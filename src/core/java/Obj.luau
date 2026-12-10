@@ -34,7 +34,7 @@ local function method(x: any, name: string): any
 	return if type(found) == "function" then found else nil
 end
 
--- The UTF-16 code units of a string, as Java holds it.
+-- The UTF-16 code units of a string, as Java holds it: Java's s.length() is their count and s.charAt(i) is unit i + 1.
 local function utf16(s: string): { number }
 	local units = {}
 	local ok = pcall(function()
@@ -66,6 +66,10 @@ end
 local function isAscii(s: string): boolean
 	return not string.find(s, "[\128-\255]")
 end
+
+Obj.utf16 = utf16
+-- Whether every byte is ASCII, so the string's UTF-16 units are its bytes.
+Obj.isAscii = isAscii
 
 -- System.identityHashCode: the order in which x was first hashed, from 1.
 function Obj.identityHashCode(x: any): number

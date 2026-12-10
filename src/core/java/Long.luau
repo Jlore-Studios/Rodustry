@@ -162,6 +162,64 @@ function Long.shr(hi: number, lo: number, n: number): (number, number)
 	return fill, bor(rshift(hi, n - 32), if n == 32 then 0 else lshift(fill, 64 - n))
 end
 
+-- Unsigned a / b and a % b, for 0 < b <= 2^63 and a < 2^64, by shifting and subtracting a bit at a time: the
+-- remainder stays under b, so doubling it stays under 2^64.
+local function udivmod(ahi: number, alo: number, bhi: number, blo: number): (number, number, number, number)
+	local qhi, qlo, rhi, rlo = 0, 0, 0, 0
+	for i = 63, 0, -1 do
+		local bit = if i >= 32 then band(rshift(ahi, i - 32), 1) else band(rshift(alo, i), 1)
+		rhi, rlo = bor(lshift(rhi, 1), rshift(rlo, 31)), bor(lshift(rlo, 1), bit)
+		if rhi > bhi or (rhi == bhi and rlo >= blo) then
+			rhi, rlo = Long.sub(rhi, rlo, bhi, blo)
+			if i >= 32 then
+				qhi = bor(qhi, lshift(1, i - 32))
+			else
+				qlo = bor(qlo, lshift(1, i))
+			end
+		end
+	end
+	return qhi, qlo, rhi, rlo
+end
+
+-- |x| as an unsigned long: Long.MIN_VALUE's is 2^63.
+local function magnitude(hi: number, lo: number): (number, number)
+	if hi >= TWO31 then
+		return Long.neg(hi, lo)
+	end
+	return hi, lo
+end
+
+-- Java's a / b on longs: truncates toward zero, Long.MIN_VALUE / -1 wraps to Long.MIN_VALUE, and b = 0 throws.
+function Long.div(ahi: number, alo: number, bhi: number, blo: number): (number, number)
+	if bhi == 0 and blo == 0 then
+		error("ArithmeticException: / by zero", 2)
+	end
+	local negA, negB = ahi >= TWO31, bhi >= TWO31
+	-- Negating Long.MIN_VALUE gives it back, which read unsigned is its magnitude, 2^63.
+	local mhi, mlo = magnitude(ahi, alo)
+	local nhi, nlo = magnitude(bhi, blo)
+	local qhi, qlo = udivmod(mhi, mlo, nhi, nlo)
+	if negA ~= negB then
+		return Long.neg(qhi, qlo)
+	end
+	return qhi, qlo
+end
+
+-- Java's a % b on longs: the sign of a, and b = 0 throws.
+function Long.rem(ahi: number, alo: number, bhi: number, blo: number): (number, number)
+	if bhi == 0 and blo == 0 then
+		error("ArithmeticException: / by zero", 2)
+	end
+	local negA = ahi >= TWO31
+	local mhi, mlo = magnitude(ahi, alo)
+	local nhi, nlo = magnitude(bhi, blo)
+	local _, _, rhi, rlo = udivmod(mhi, mlo, nhi, nlo)
+	if negA then
+		return Long.neg(rhi, rlo)
+	end
+	return rhi, rlo
+end
+
 -- x % n for a non-negative long x and an integer n in [1, 2^37]: what Java's % gives for those.
 function Long.remSmall(hi: number, lo: number, n: number): number
 	if n < 1 or n > 137438953472 or Long.isNegative(hi, lo) then

@@ -86,4 +86,39 @@ return {
 		assert.equal(cmp("100000000", "ffffffff"), 1)
 		assert.equal(cmp("12345", "12345"), 0)
 	end,
+	["div and rem are Java's: truncated toward zero, the remainder with the dividend's sign, MIN / -1 wrapping"] = function()
+		-- { a, b, a / b, a % b }, worked out with Java's rules.
+		for _, case in
+			{
+				{ "0000000000000007", "0000000000000002", "0000000000000003", "0000000000000001" },
+				{ "fffffffffffffff9", "0000000000000002", "fffffffffffffffd", "ffffffffffffffff" },
+				{ "0000000000000007", "fffffffffffffffe", "fffffffffffffffd", "0000000000000001" },
+				{ "fffffffffffffff9", "fffffffffffffffe", "0000000000000003", "ffffffffffffffff" },
+				{ "8000000000000000", "ffffffffffffffff", "8000000000000000", "0000000000000000" },
+				{ "8000000000000000", "0000000000000001", "8000000000000000", "0000000000000000" },
+				{ "7fffffffffffffff", "0000000000000001", "7fffffffffffffff", "0000000000000000" },
+				{ "8000000000000000", "8000000000000000", "0000000000000001", "0000000000000000" },
+				{ "0000000000000001", "8000000000000000", "0000000000000000", "0000000000000001" },
+				{ "7fffffffffffffff", "0de0b6b3a7640000", "0000000000000009", "031993af1d7bffff" },
+				{ "7fffffffffffffff", "0000000100000001", "000000007fffffff", "0000000080000000" },
+				{ "8000000000000000", "0000000000000007", "edb6db6db6db6db7", "ffffffffffffffff" },
+				{ "fffffefffffffffd", "0000000200000001", "ffffffffffffff81", "fffffffe0000007c" },
+				{ "01b69b4ba630f34e", "ffffffffc521974f", "fffffffff88ca6c2", "00000000336b0f70" },
+				{ "0000000000000000", "fffffffffffffffb", "0000000000000000", "0000000000000000" },
+				{ "7fffffffffffffff", "7fffffffffffffff", "0000000000000001", "0000000000000000" },
+				{ "8000000000000000", "7fffffffffffffff", "ffffffffffffffff", "ffffffffffffffff" },
+			}
+		do
+			local ahi, alo = Long.fromHex(case[1])
+			local bhi, blo = Long.fromHex(case[2])
+			assert.equal(Long.toHex(Long.div(ahi, alo, bhi, blo)), case[3], `{case[1]} / {case[2]}`)
+			assert.equal(Long.toHex(Long.rem(ahi, alo, bhi, blo)), case[4], `{case[1]} % {case[2]}`)
+		end
+		assert.errors(function()
+			Long.div(0, 5, 0, 0)
+		end, "ArithmeticException: / by zero")
+		assert.errors(function()
+			Long.rem(0, 5, 0, 0)
+		end, "ArithmeticException: / by zero")
+	end,
 }

@@ -51,6 +51,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("intfloatmap.json"), intFloatMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("bits.json"), bits().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("queue.json"), queue().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("character.json"), character().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("strings.json"), strings().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -2149,6 +2151,102 @@ public class Vectors{
             scripts.add("{\"capacity\": " + capacity + ", \"steps\": [\n" + steps + "\n]}");
         }
         return scripts.toString();
+    }
+
+    /**
+     * Character.digit over the chars (0 to 0xffff), as runs [first char, last char, digit value of the first char], each
+     * char in a run worth one more than the char before, from digit(c, 36). Java checks, for every char and every radix
+     * from -1 to 40, that digit(c, radix) is that value when it is under the radix and the radix is 2 to 36, and -1
+     * otherwise: the rule the port's Character.digit applies to the runs.
+     */
+    static String character(){
+        StringJoiner runs = new StringJoiner(",\n", "{\"runs\": [\n", "\n]}\n");
+        int start = -1, first = 0, prev = -2;
+        for(int c = 0; c <= 0x10000; c++){
+            int v = c <= 0xffff ? Character.digit((char)c, 36) : -1;
+            boolean continues = start >= 0 && v >= 0 && v == prev + 1;
+            if(start >= 0 && !continues){
+                runs.add("[" + start + ", " + (c - 1) + ", " + first + "]");
+                start = -1;
+            }
+            if(v >= 0 && start < 0){
+                start = c;
+                first = v;
+            }
+            prev = v;
+        }
+        for(int c = 0; c <= 0xffff; c++){
+            int v = Character.digit((char)c, 36);
+            for(int radix = -1; radix <= 40; radix++){
+                int want = v >= 0 && v < radix && radix >= 2 && radix <= 36 ? v : -1;
+                if(Character.digit((char)c, radix) != want){
+                    throw new IllegalStateException("Character.digit(" + c + ", " + radix + ") breaks the rule");
+                }
+            }
+        }
+        return runs.toString();
+    }
+
+    /**
+     * Strings' parsers on hand-picked strings (signs, the int and long limits, Unicode digits, every shape of float the
+     * double parser handles or refuses), random strings of digits, signs, dots, exponents and suffixes, and Java's own
+     * longs, floats and doubles as text. Each string goes through every overload, with a random radix and range for
+     * the ones that take them. parseLong's radix is never 0 here: Java divides by it before the loop, and the spec
+     * checks that it throws.
+     */
+    static String strings(){
+        Calls calls = new Calls();
+        List<String> inputs = new ArrayList<>(Arrays.asList(
+            "", "0", "-0", "+0", "+", "-", "1", "-1", "+1", "42", "007", " 5", "5 ", "1_000", "12a", "a12",
+            "2147483647", "2147483648", "-2147483648", "-2147483649", "4294967296", "99999999999",
+            "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809",
+            "18446744073709551616", "ff", "FF", "-ff", "zz", "ZZ", "z", "0x10", "1010", "777", "8",
+            "\u0661\u0662\u0663", "\uff11\uff12", "\uff26\uff46", "\u0966", "\u00b2", "\u2167", "\ud835\udfce",
+            "0.5", ".5", "5.", ".", "-.5", "+.5", "-5.", "1.2.3", "1e5", "1E5", "1e-5", "1e+5", "1e", "e5", "1e5e5",
+            "1.5e3", "1.e3", ".e3", "-1.5e-3", "1.5f", "1.5F", "2f", "1e5f", "1.5d", "1,5", "--1", "+-1", "-+1", "1.-5",
+            "1.5e3.5", "0.1", "0.2", "0.3", "3.14159265358979", "3.4028235e38", "3.4028236e38", "1e38", "1e39",
+            "1.4e-45", "1e-45", "1e-46", "7e-46", "4.9e-324", "1e-400", "1.7976931348623157e308", "1e308", "1e309",
+            "123456789012345678901234567890", "0.123456789012345678901234567890", "99999999999999999999.99999",
+            "9223372036854775807.5", "9223372036854775808.5", "12345678901234567.89", "1e9223372036854775807",
+            "1e-9223372036854775808", "1e9223372036854775808", "NaN", "Infinity", "-Infinity", "0.000001",
+            "100.0", "1.0E10", "16777217", "16777217.0", "0.30000000000000004", "2.5", "-2.5", "1e0", "00.00",
+            "922337203685477580.7", "92233720368547758.07", "1.000000000000000000001", "5e-1", "0.5e1", "-0.0"
+        ));
+        Rand r = new Rand(67);
+        String alphabet = "0123456789012345678901234567890.-+eEfF x\u0661\uff10";
+        for(int i = 0; i < 150; i++){
+            int len = r.random(0, 14);
+            StringBuilder b = new StringBuilder();
+            for(int j = 0; j < len; j++) b.append(alphabet.charAt(r.random(0, alphabet.length() - 1)));
+            inputs.add(b.toString());
+        }
+        for(int i = 0; i < 60; i++) inputs.add(Long.toString(r.nextLong() >> r.random(0, 63)));
+        for(int i = 0; i < 60; i++) inputs.add(Float.toString(Float.intBitsToFloat(r.nextInt())));
+        for(int i = 0; i < 60; i++) inputs.add(Double.toString(r.nextDouble() * Math.pow(10, r.random(-30, 30))));
+        int[] radixes = {-1, 0, 1, 2, 8, 10, 16, 36, 37};
+        int[] longRadixes = {-1, 1, 2, 8, 10, 16, 36, 37};
+        for(String s : inputs){
+            int n = s.length();
+            calls.call("parseInt", "S>I", Strings.parseInt(s), s);
+            calls.call("parseInt", "SI>I", Strings.parseInt(s, 77), s, 77);
+            calls.call("canParseInt", "S>Z", Strings.canParseInt(s), s);
+            calls.call("canParsePositiveInt", "S>Z", Strings.canParsePositiveInt(s), s);
+            calls.call("parseLong", "SJ>J", Strings.parseLong(s, 77L), s, 77L);
+            calls.call("parseDouble", "SD>D", Strings.parseDouble(s, -7.5), s, -7.5);
+            calls.call("parseFloat", "S>F", Strings.parseFloat(s), s);
+            calls.call("parseFloat", "SF>F", Strings.parseFloat(s, -7.5f), s, -7.5f);
+            calls.call("canParseFloat", "S>Z", Strings.canParseFloat(s), s);
+            calls.call("canParsePositiveFloat", "S>Z", Strings.canParsePositiveFloat(s), s);
+            int radix = radixes[r.random(0, radixes.length - 1)];
+            int longRadix = longRadixes[r.random(0, longRadixes.length - 1)];
+            calls.call("parseInt", "SII>I", Strings.parseInt(s, radix, 77), s, radix, 77);
+            calls.call("parseLong", "SIJ>J", Strings.parseLong(s, longRadix, 77L), s, longRadix, 77L);
+            // A range inside the string, or an empty one (end before start), which returns the default before it reads.
+            int start = r.random(0, n), end = r.random(start - 2, n);
+            calls.call("parseInt", "SIIII>I", Strings.parseInt(s, radix, 77, start, end), s, radix, 77, start, end);
+            calls.call("parseLong", "SIIIJ>J", Strings.parseLong(s, longRadix, start, end, 77L), s, longRadix, start, end, 77L);
+        }
+        return "{\"calls\": " + calls.out + "}\n";
     }
 
     static Object fieldOf(Object owner, Class<?> type, String name){

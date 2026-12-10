@@ -110,6 +110,10 @@ Where the port stands. Every session reads this first and updates it before it s
     `QueueTest`. `shrink()` on a full queue leaves tail at `values.length`, which Java never wraps: the port throws
     where Java's arrays and `System.arraycopy` do, and `toString`, which loops forever in Java there, errors.
   - `EnumSet` (Arc's: an array and an int mask; `of(...)` and `ofArray`), tested by hand.
+  - `Strings`, partial: its number parsers (`parseInt`, `parseLong`, `parseDouble`, `parseFloat`, the `canParse`
+    checks), replayed from `strings.json` (6,286 calls), reading text as Java's UTF-16 chars. They need
+    `src/core/java/Character.luau` (Java's `Character.digit`, its Unicode digit table held to `character.json`) and
+    `Long.div` and `Long.rem` (Java's long `/` and `%`). `StringMap` on top of them, tested by hand.
 
 ## Next
 
@@ -118,10 +122,12 @@ Where the port stands. Every session reads this first and updates it before it s
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
    - Collections. LongMap (its long keys need a 64-bit Fibonacci multiply; ControlPathfinder alone uses it),
-     LongSeq, ShortSeq, ByteSeq, BoolSeq, ArrayMap, StringMap (needs `arc.util.Strings` first: parseInt, parseFloat, parseLong), GridBits, GridMap, IntQueue, LongQueue, PQueue,
+     LongSeq, ShortSeq, ByteSeq, BoolSeq, ArrayMap, GridBits, GridMap, IntQueue, LongQueue, PQueue,
      BinaryHeap, SnapshotSeq and DelayedRemovalSeq (a subclass's metatable is its parent; copy `__iter` and
      `__tostring`). Each gets op scripts in Vectors.java like `objectMap()`.
    - Reads and Writes over buffer (big-endian).
+   - The rest of `Strings` (its header lists what isn't ported): string helpers, `format`, `stripColors`, `fixed`,
+     `parseColor` (needs `Color`), the error messages (needs a Throwable stand-in), `sha256`.
    - Port Arc's own tests for each (`arc-core/test`) under
      `tests/upstream/arc/`. Several `arc-core/test` files aren't tests (`SkinGenerator.java`) or need a GPU
      (`PixmapTest.java`). Mark them skip, and add a skip reason if none fits.
