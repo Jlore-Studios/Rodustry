@@ -44,6 +44,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("objectfloatmap.json"), objectFloatMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("orderedset.json"), orderedSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("orderedmap.json"), orderedMap().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("intset.json"), intSet().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("intmap.json"), intMap().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -1468,6 +1470,237 @@ public class Vectors{
                     + ", \"keys\": " + tableJson((Object[])fieldOf(m, ObjectMap.class, "keyTable"))
                     + ", \"values\": " + tableJson((Object[])fieldOf(m, ObjectMap.class, "valueTable"))
                     + ", \"order\": " + seqItems(order) + ", \"capacity\": " + order.items.length + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    // Keys for intSet() and intMap(): 0, which these keep outside the table, small ints, the extremes, and a few that
+    // place far apart.
+    static final int[] intKeys;
+    static{
+        List<Integer> keys = new ArrayList<>();
+        for(int i = -12; i <= 12; i++) keys.add(i);
+        keys.addAll(Arrays.asList(Integer.MIN_VALUE, Integer.MAX_VALUE, 65536, -65536, 1 << 20, 123456789, -987654321, 0, 0));
+        intKeys = new int[keys.size()];
+        for(int i = 0; i < intKeys.length; i++) intKeys[i] = keys.get(i);
+    }
+
+    static int intKey(Rand pick){
+        return intKeys[pick.random(0, intKeys.length - 1)];
+    }
+
+    static String intTableJson(int[] table){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(int i : table) out.add(Integer.toString(i));
+        return out.toString();
+    }
+
+    // A result of intSet() or intMap(): an int, a boolean or a string as JSON writes them; a map's value as hashJson.
+    static String intResultJson(Object o, boolean value){
+        if(value) return hashJson(o);
+        if(o instanceof String) return "\"" + o + "\"";
+        return String.valueOf(o);
+    }
+
+    /**
+     * IntSet scripts: random operations on sets made with different capacities and load factors, each step with its
+     * op, its arguments (ints), its result ("error" if it threw), the size, the threshold, whether the set holds 0,
+     * and the whole key table after it.
+     */
+    static String intSet(){
+        Rand pick = new Rand(41);
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = hashCapacities[script % hashCapacities.length];
+            float load = hashLoads[script % hashLoads.length];
+            IntSet s = new IntSet(capacity, load);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int k = intKey(pick), l = intKey(pick);
+                int n = pick.random(-1, 40);
+                int choice = pick.random(0, 30);
+                if(choice > 19 && s.size < 24) choice = choice % 3; // mostly add, until it holds a few
+                String op = "";
+                List<Integer> args = new ArrayList<>();
+                Object result = null;
+                try{
+                    switch(choice){
+                        case 0: case 1: op = "add"; args.add(k); result = s.add(k); break;
+                        case 2: op = "addAllArray"; args.add(k); args.add(l); s.addAll(k, l); break;
+                        case 3: op = "addAllSeq"; args.add(k); args.add(l); s.addAll(IntSeq.with(k, l)); break;
+                        case 4: op = "addAllSeqRange"; args.add(k); args.add(l); s.addAll(IntSeq.with(k, l, k), 1, 2); break;
+                        case 5: op = "addAllSet"; args.add(k); args.add(l); s.addAll(IntSet.with(k, l)); break;
+                        case 6: case 7: op = "remove"; args.add(k); result = s.remove(k); break;
+                        case 8: op = "contains"; args.add(k); result = s.contains(k); break;
+                        case 9: op = "first"; result = s.first(); break;
+                        case 10: op = "clear"; s.clear(); break;
+                        case 11: op = "clearMax"; args.add(n); s.clear(n); break;
+                        case 12: op = "shrink"; args.add(n); s.shrink(n); break;
+                        case 13: op = "ensureCapacity"; args.add(n); s.ensureCapacity(n); break;
+                        case 14: op = "hashCode"; result = s.hashCode(); break;
+                        case 15: op = "toString"; result = s.toString(); break;
+                        case 16: {
+                            op = "equalsCopy";
+                            IntSet copy = new IntSet(s);
+                            boolean added = copy.add(k);
+                            args.add(k);
+                            result = s.equals(copy) + "|" + copy.equals(s) + "|" + added + "|" + new IntSet(s).equals(s) + "|" + copy;
+                            break;
+                        }
+                        case 17: {
+                            op = "iterRemove";
+                            StringBuilder out = new StringBuilder();
+                            IntSet.IntSetIterator it = s.iterator();
+                            int count = 0;
+                            while(it.hasNext){
+                                int key = it.next();
+                                out.append(key).append(';');
+                                if(count++ % 2 == 0) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 18: {
+                            op = "toArray";
+                            IntSet.IntSetIterator it = s.iterator();
+                            if(it.hasNext) it.next();
+                            result = it.toArray().toString();
+                            break;
+                        }
+                        default: {
+                            op = "each";
+                            StringBuilder out = new StringBuilder();
+                            s.each(key -> out.append(key).append(';'));
+                            result = out.toString();
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + args + ", \"result\": " + intResultJson(result, false)
+                    + ", \"size\": " + s.size + ", \"threshold\": " + intField(s, IntSet.class, "threshold")
+                    + ", \"hasZeroValue\": " + fieldOf(s, IntSet.class, "hasZeroValue")
+                    + ", \"keys\": " + intTableJson((int[])fieldOf(s, IntSet.class, "keyTable")) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * IntMap scripts, as intSet() writes IntSet's, with the value table and the key 0's value too. Values are small
+     * ints, or null, written as hashJson writes them.
+     */
+    static String intMap(){
+        Rand pick = new Rand(43);
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = hashCapacities[script % hashCapacities.length];
+            float load = hashLoads[script % hashLoads.length];
+            IntMap<Object> m = new IntMap<>(capacity, load);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int k = intKey(pick), l = intKey(pick);
+                Integer v = pick.random(0, 9), w = pick.random(0, 9);
+                Object vn = pick.random(0, 5) == 0 ? null : v;
+                int n = pick.random(-1, 40);
+                int choice = pick.random(0, 34);
+                if(choice > 23 && m.size < 24) choice = choice % 3;
+                String op = "";
+                List<String> args = new ArrayList<>();
+                Object result = null;
+                boolean value = false;
+                try{
+                    switch(choice){
+                        case 0: case 1: op = "put"; args.add("" + k); args.add(hashJson(vn)); result = m.put(k, vn); value = true; break;
+                        case 2: op = "putMissing"; args.add("" + k); args.add(hashJson(vn)); result = m.putMissing(k, vn); value = true; break;
+                        case 3: {
+                            op = "putAll";
+                            args.add("" + k); args.add(hashJson(v)); args.add("" + l); args.add(hashJson(w));
+                            m.putAll(IntMap.of(k, v, l, w));
+                            break;
+                        }
+                        case 4: op = "get"; args.add("" + k); result = m.get(k); value = true; break;
+                        case 5: op = "getDefault"; args.add("" + k); args.add(hashJson(w)); result = m.get(k, (Object)w); value = true; break;
+                        case 6: op = "getProv"; args.add("" + k); result = m.get(k, () -> 7); value = true; break;
+                        case 7: case 8: op = "remove"; args.add("" + k); result = m.remove(k); value = true; break;
+                        case 9: op = "containsKey"; args.add("" + k); result = m.containsKey(k); break;
+                        case 10: op = "containsValue"; args.add(hashJson(vn)); result = m.containsValue(vn, false) + "|" + m.containsValue(vn, true); break;
+                        case 11: op = "findKey"; args.add(hashJson(vn)); result = m.findKey(vn, false, -99) + "|" + m.findKey(vn, true, -99); break;
+                        case 12: op = "clear"; m.clear(); break;
+                        case 13: op = "clearMax"; args.add("" + n); m.clear(n); break;
+                        case 14: op = "shrink"; args.add("" + n); m.shrink(n); break;
+                        case 15: op = "ensureCapacity"; args.add("" + n); m.ensureCapacity(n); break;
+                        case 16: op = "hashCode"; result = m.hashCode(); break;
+                        case 17: op = "toString"; result = m.toString(); break;
+                        case 18: {
+                            op = "equalsCopy";
+                            IntMap<Object> copy = new IntMap<>(m);
+                            Object old = copy.put(k, vn);
+                            args.add("" + k); args.add(hashJson(vn));
+                            result = m.equals(copy) + "|" + copy.equals(m) + "|" + hashJson(old).replace("\"", "") + "|"
+                                + new IntMap<>(m).equals(m) + "|" + m.equalsIdentity(new IntMap<>(m)) + "|" + m.equalsIdentity(copy) + "|" + copy;
+                            break;
+                        }
+                        case 19: {
+                            op = "entriesRemove";
+                            StringBuilder out = new StringBuilder();
+                            IntMap.Entries<Object> it = m.entries();
+                            int count = 0;
+                            while(it.hasNext()){
+                                IntMap.Entry<Object> e = it.next();
+                                out.append(e).append(';');
+                                if(count++ % 2 == 1) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 20: op = "keysValues"; result = m.keys().toSeq() + "|" + m.values().toArray(); break;
+                        case 21: {
+                            op = "valuesRemove";
+                            StringBuilder out = new StringBuilder();
+                            IntMap.Values<Object> it = m.values();
+                            while(it.hasNext()){
+                                Object val = it.next();
+                                out.append(val).append(';');
+                                if(val == null || (Integer)val < 4) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 22: {
+                            op = "keysRemove";
+                            StringBuilder out = new StringBuilder();
+                            IntMap.Keys it = m.keys();
+                            while(it.hasNext){
+                                int key = it.next();
+                                out.append(key).append(';');
+                                if(key % 2 == 0) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        default: {
+                            op = "forEach";
+                            StringBuilder out = new StringBuilder();
+                            for(IntMap.Entry<Object> e : m) out.append(e.key).append(':').append(e.value).append(';');
+                            result = out.toString();
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                    value = false;
+                }
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + args + ", \"result\": " + intResultJson(result, value)
+                    + ", \"size\": " + m.size + ", \"threshold\": " + intField(m, IntMap.class, "threshold")
+                    + ", \"hasZeroValue\": " + fieldOf(m, IntMap.class, "hasZeroValue")
+                    + ", \"zeroValue\": " + hashJson(fieldOf(m, IntMap.class, "zeroValue"))
+                    + ", \"keys\": " + intTableJson((int[])fieldOf(m, IntMap.class, "keyTable"))
+                    + ", \"values\": " + tableJson((Object[])fieldOf(m, IntMap.class, "valueTable")) + "}");
             }
             scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
         }

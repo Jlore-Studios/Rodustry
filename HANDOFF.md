@@ -98,6 +98,8 @@ Where the port stands. Every session reads this first and updates it before it s
     `clear(-1)`). Java picks `addAll(OrderedSet)` and `putAll(OrderedMap)` by the argument's static type, so they are
     `addAllOrderedSet` and `putAllOrderedMap`; OrderedMap's `keys` field is `keysField`. `Seq.insert` now grows a
     full array before a negative index throws, as Java's does.
+  - `IntSet` and `IntMap`, key 0 outside the table (`hasZeroValue`, `zeroValue`), replayed from `intset.json` and
+    `intmap.json` (int keys with 0 and the extremes; null values), every table compared after each op.
 
 ## Next
 
@@ -105,8 +107,9 @@ Where the port stands. Every session reads this first and updates it before it s
    - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
-   - Collections. IntMap, IntSet, IntIntMap and the other primitive maps (place is `ObjectSet.fibonacci(key,
-     shift)`; key 0 lives in `hasZeroValue` and `zeroValue`, outside the table), BinaryHeap, Queue (QueueTest), Bits
+   - Collections. IntIntMap, IntFloatMap and the other primitive maps, after IntMap (place is
+     `ObjectSet.fibonacci(key, shift)`; key 0 lives in `hasZeroValue` and `zeroValue`, outside the table). LongMap's
+     long keys need a 64-bit Fibonacci multiply (ControlPathfinder alone uses it). BinaryHeap, Queue (QueueTest), Bits
      (BitsTest), SnapshotSeq and DelayedRemovalSeq (a subclass's metatable is its parent; copy `__iter` and
      `__tostring`). Each gets op scripts in Vectors.java like `objectMap()`.
    - Reads and Writes over buffer (big-endian).

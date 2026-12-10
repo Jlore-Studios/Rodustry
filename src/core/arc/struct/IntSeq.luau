@@ -48,9 +48,12 @@ type Fields = {
 
 export type IntSeq = typeof(setmetatable({} :: Fields, IntSeq))
 
-local function isIntSeq(x: any): boolean
+-- Java's x instanceof IntSeq.
+function IntSeq.instanceOf(x: any): boolean
 	return type(x) == "table" and getmetatable(x) == IntSeq
 end
+
+local isIntSeq = IntSeq.instanceOf
 
 -- IntSeq.new(): ordered, capacity 16. new(capacity), new(ordered, capacity). new(intSeq): a copy, ordered as it is,
 -- with room for its items alone. new(array): an ordered IntSeq of a Luau array's values. new(ordered, array, start,

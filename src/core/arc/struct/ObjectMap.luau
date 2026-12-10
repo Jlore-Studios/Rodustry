@@ -53,6 +53,9 @@ local LOAD_FACTOR = f32(0.8)
 local ObjectMap = {}
 ObjectMap.__index = ObjectMap
 
+-- A value no map holds: get(key, dummy) tells a key mapped to nil from a missing one. IntMap's equals uses it too.
+ObjectMap.dummy = dummy
+
 type Fields = {
 	size: number,
 	keyTable: { any },
