@@ -127,6 +127,10 @@ Where the port stands. Every session reads this first and updates it before it s
     `place(long)` places it, replayed from `longmap.json` (keys that share a half, the extremes), and `GridMap` on top
     of it (`(x, y)` is the key `x, y` as unsigned halves). `GridBits` over Bits. An entry's long key is
     `keyHi`/`keyLo`; GridBits' private `width` and `height` are `widthField` and `heightField`.
+  - `IntQueue` and `LongQueue`, Queue's translation over an int array and over a flat array of long halves, replayed
+    from `intqueue.json` and `longqueue.json` (head, tail and the backing array after every op). They keep Java's
+    wedged states: `shrink()` on a full queue leaves tail at `values.length`, and `toString` there errors
+    `OutOfMemoryError` where Java's loops until it runs out. LongQueue's `new(array)` takes flat halves.
 
 ## Next
 
@@ -134,7 +138,7 @@ Where the port stands. Every session reads this first and updates it before it s
    - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
-   - Collections. ArrayMap, IntQueue, LongQueue, PQueue, BinaryHeap, SnapshotSeq and DelayedRemovalSeq (a
+   - Collections. ArrayMap, PQueue, BinaryHeap, SnapshotSeq and DelayedRemovalSeq (a
      subclass's metatable is its parent; copy `__iter` and `__tostring`). Each gets op scripts in Vectors.java like
      `objectMap()`.
    - Reads and Writes over buffer (big-endian).

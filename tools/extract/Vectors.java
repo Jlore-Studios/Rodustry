@@ -44,6 +44,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("byteseq.json"), byteSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("boolseq.json"), boolSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("longmap.json"), longMap().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("intqueue.json"), intQueue().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("longqueue.json"), longQueue().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -2786,6 +2788,157 @@ public class Vectors{
                 steps.add("{\"op\": \"" + op + "\", \"args\": " + argsJson + ", \"result\": " + intResultJson(result, false)
                     + ", \"size\": " + q.size + ", \"head\": " + fieldOf(q, Queue.class, "head") + ", \"tail\": "
                     + fieldOf(q, Queue.class, "tail") + ", \"values\": " + queueValuesJson(q) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * IntQueue scripts, as queue() writes Queue's: random operations on queues made with different capacities, each
+     * step with its op, its arguments, its result ("error" if it threw), the size, head, tail and the whole backing
+     * array after it. Values include both ends of the int range. As in queue(), toString isn't called once shrink()
+     * has left tail at values.length, where Java's never returns.
+     */
+    static String intQueue(){
+        Rand pick = new Rand(89);
+        int[] capacities = {-1, 0, 1, 2, 5, 8};
+        int[] extremes = {Integer.MIN_VALUE, Integer.MAX_VALUE, -1, 0};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = capacities[script % capacities.length];
+            IntQueue q = capacity < 0 ? new IntQueue() : new IntQueue(capacity);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int v = pick.random(0, 9) == 0 ? extremes[pick.random(0, 3)] : pick.random(-5, 40);
+                int k = pick.random(-5, 40);
+                int i = pick.random(-1, q.size);
+                int choice = pick.random(0, 19);
+                if(q.size < 6 && pick.random(0, 2) == 0) choice = pick.random(0, 1); // mostly add, until it holds a few
+                if(choice == 13 && q.size == 0 && pick.random(0, 3) != 0) choice = 0; // shrinking an empty queue wedges it
+                if(q.values.length == 0 && pick.random(0, 2) == 0) choice = 18; // and then most adds throw: start again
+                String op = "";
+                List<Integer> args = new ArrayList<>();
+                Object result = null;
+                try{
+                    switch(choice){
+                        case 0: op = "addLast"; args.add(v); q.addLast(v); break;
+                        case 1: op = "addFirst"; args.add(v); q.addFirst(v); break;
+                        case 2: op = "removeFirst"; result = q.removeFirst(); break;
+                        case 3: op = "removeLast"; result = q.removeLast(); break;
+                        case 4: op = "first"; result = q.first(); break;
+                        case 5: op = "last"; result = q.last(); break;
+                        case 6: op = "get"; args.add(i); result = q.get(i); break;
+                        case 7: op = "set"; args.add(i); args.add(v); q.set(i, v); break;
+                        case 8: op = "removeIndex"; args.add(i); result = q.removeIndex(i); break;
+                        case 9: op = "indexOf"; args.add(v); result = q.indexOf(v); break;
+                        case 10: op = "removeValue"; args.add(v); result = q.removeValue(v); break;
+                        case 11: op = "ensureCapacity"; args.add(k); q.ensureCapacity(k); break;
+                        case 12: op = "clear"; q.clear(); break;
+                        case 13: op = "shrink"; result = q.shrink().length; break;
+                        case 14: {
+                            op = "toString";
+                            int tail = intField(q, IntQueue.class, "tail");
+                            if(q.size > 0 && (tail < 0 || tail >= q.values.length)) throw new RuntimeException("never returns");
+                            result = q.toString();
+                            break;
+                        }
+                        case 15: op = "isEmpty"; result = q.isEmpty(); break;
+                        case 16: op = "indexOfAt"; args.add(i); result = q.size > 0 && i >= 0 && i < q.size ? q.indexOf(q.get(i)) : -1; break;
+                        case 18: op = "new"; args.add(k); q = k < 0 ? new IntQueue() : new IntQueue(k % 4); break;
+                        default: op = "addLast"; args.add(v); q.addLast(v); break;
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                StringJoiner argsJson = new StringJoiner(", ", "[", "]");
+                for(Integer a : args) argsJson.add(a.toString());
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argsJson + ", \"result\": " + intResultJson(result, false)
+                    + ", \"size\": " + q.size + ", \"head\": " + intField(q, IntQueue.class, "head") + ", \"tail\": "
+                    + intField(q, IntQueue.class, "tail") + ", \"values\": " + intTableJson(q.values) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * LongQueue scripts, as intQueue() writes IntQueue's, every long as 16 hex digits: the long arguments and results
+     * and the backing array. LongQueue also has a constructor from an array, toArray, and an identity flag on indexOf
+     * and removeValue that changes nothing for longs.
+     */
+    static String longQueue(){
+        Rand pick = new Rand(97);
+        int[] capacities = {-1, 0, 1, 2, 5, 8};
+        long[] extremes = {Long.MIN_VALUE, Long.MAX_VALUE, -1L, 0L, 0x100000000L, 0xffffffffL};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = capacities[script % capacities.length];
+            LongQueue q = capacity < 0 ? new LongQueue() : new LongQueue(capacity);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                long v = pick.random(0, 9) == 0 ? extremes[pick.random(0, extremes.length - 1)] : pick.random(-5, 40);
+                int k = pick.random(-5, 40);
+                int i = pick.random(-1, q.size);
+                int choice = pick.random(0, 21);
+                if(q.size < 6 && pick.random(0, 2) == 0) choice = pick.random(0, 1); // mostly add, until it holds a few
+                if(choice == 13 && q.size == 0 && pick.random(0, 3) != 0) choice = 0; // shrinking an empty queue wedges it
+                if(q.values.length == 0 && pick.random(0, 2) == 0) choice = 18; // and then most adds throw: start again
+                String op = "";
+                List<Object> args = new ArrayList<>();
+                Object result = null;
+                try{
+                    switch(choice){
+                        case 0: op = "addLast"; args.add(v); q.addLast(v); break;
+                        case 1: op = "addFirst"; args.add(v); q.addFirst(v); break;
+                        case 2: op = "removeFirst"; result = q.removeFirst(); break;
+                        case 3: op = "removeLast"; result = q.removeLast(); break;
+                        case 4: op = "first"; result = q.first(); break;
+                        case 5: op = "last"; result = q.last(); break;
+                        case 6: op = "get"; args.add(i); result = q.get(i); break;
+                        case 7: op = "set"; args.add(i); args.add(v); q.set(i, v); break;
+                        case 8: op = "removeIndex"; args.add(i); result = q.removeIndex(i); break;
+                        case 9: op = "indexOf"; args.add(v); args.add(k % 2); result = q.indexOf(v, k % 2 == 1); break;
+                        case 10: op = "removeValue"; args.add(v); args.add(k % 2); result = q.removeValue(v, k % 2 == 1); break;
+                        case 11: op = "ensureCapacity"; args.add(k); q.ensureCapacity(k); break;
+                        case 12: op = "clear"; q.clear(); break;
+                        case 13: op = "shrink"; result = q.shrink().length; break;
+                        case 14: {
+                            op = "toString";
+                            int tail = intField(q, LongQueue.class, "tail");
+                            if(q.size > 0 && (tail < 0 || tail >= q.values.length)) throw new RuntimeException("never returns");
+                            result = q.toString();
+                            break;
+                        }
+                        case 15: op = "isEmpty"; result = q.isEmpty(); break;
+                        case 16: op = "indexOfAt"; args.add(i); result = q.size > 0 && i >= 0 && i < q.size ? q.indexOf(q.get(i), false) : -1; break;
+                        case 17: {
+                            op = "toArray";
+                            StringJoiner out = new StringJoiner(";");
+                            for(long x : q.toArray()) out.add(String.format("%016x", x));
+                            result = out.toString();
+                            break;
+                        }
+                        case 19: {
+                            op = "newArray";
+                            long[] array = new long[pick.random(0, 20)];
+                            for(int j = 0; j < array.length; j++) array[j] = j * 0x100000001L - 3;
+                            args.add(array.length);
+                            q = new LongQueue(array);
+                            break;
+                        }
+                        case 18: op = "new"; args.add(k); q = k < 0 ? new LongQueue() : new LongQueue(k % 4); break;
+                        default: op = "addLast"; args.add(v); q.addLast(v); break;
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                StringJoiner argsJson = new StringJoiner(", ", "[", "]");
+                for(Object a : args) argsJson.add(a instanceof Long ? hex((Long)a) : a.toString());
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argsJson + ", \"result\": "
+                    + (result instanceof Long ? hex((Long)result) : intResultJson(result, false))
+                    + ", \"size\": " + q.size + ", \"head\": " + intField(q, LongQueue.class, "head") + ", \"tail\": "
+                    + intField(q, LongQueue.class, "tail") + ", \"values\": " + longTableJson(q.values) + "}");
             }
             scripts.add("{\"capacity\": " + capacity + ", \"steps\": [\n" + steps + "\n]}");
         }
