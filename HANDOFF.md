@@ -135,6 +135,12 @@ Where the port stands. Every session reads this first and updates it before it s
     one among them, and both of growToSize's ratios) and `binaryheap.json` (min and max heaps over values with
     repeats, both zeros, the float extremes, the infinities and NaN). PQueue's public field `size` is `sizeField`,
     beside its `size()`. BinaryHeap keeps Java's NullPointerExceptions where down() takes a missing right child.
+  - `SnapshotSeq` and `DelayedRemovalSeq`, the first subclasses of Seq (metatable Seq, Seq's `__iter` and
+    `__tostring` copied), replayed from `snapshotseq.json` (what each array `begin()` handed out holds after every
+    op) and `delayedremovalseq.json` (nested `begin()`s, the noted indices and the clear mark). Java's `end()` is
+    `end_()`: a keyword method with no parameter takes a trailing underscore (CLAUDE.md, rule 3). Each override
+    catches only the forms of a merged overload that Java overrides (`set(index, value)`, `pop()` but not
+    `pop(constructor)` on an empty Seq, SnapshotSeq's `removeAll(seq)`).
 
 ## Next
 
@@ -142,9 +148,7 @@ Where the port stands. Every session reads this first and updates it before it s
    - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
-   - Collections. ArrayMap, SnapshotSeq and DelayedRemovalSeq (a
-     subclass's metatable is its parent; copy `__iter` and `__tostring`). Each gets op scripts in Vectors.java like
-     `objectMap()`.
+   - Collections: ArrayMap, with op scripts in Vectors.java like `objectMap()`.
    - Reads and Writes over buffer (big-endian).
    - The rest of `Strings` (its header lists what isn't ported): string helpers, `format`, `stripColors`, `fixed`,
      `parseColor` (needs `Color`), the error messages (needs a Throwable stand-in), `sha256`.

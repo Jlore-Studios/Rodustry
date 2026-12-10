@@ -48,6 +48,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("longqueue.json"), longQueue().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("pqueue.json"), pQueue().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("binaryheap.json"), binaryHeap().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("snapshotseq.json"), snapshotSeq().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("delayedremovalseq.json"), delayedRemovalSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -3106,6 +3108,209 @@ public class Vectors{
                     + ", \"size\": " + h.size + ", \"nodes\": " + nodesJson + ", \"pool\": " + stateJson + "}");
             }
             scripts.add("{\"capacity\": " + capacity + ", \"max\": " + startMax + ", \"pool\": " + poolJson + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    // A whole Object[] as JSON: "null" in an empty slot.
+    static String objectArrayJson(Object[] array){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(Object x : array) out.add(x == null ? "\"null\"" : x.toString());
+        return out.toString();
+    }
+
+    /**
+     * SnapshotSeq scripts: random operations on SnapshotSeqs of small Integers, ordered and not, each step with its op,
+     * its arguments, its result ("error" if it threw), the size, the whole items array, how many snapshots are open,
+     * whether the snapshot is the items array, the recycled array's length (-1 for none) and the last four arrays
+     * begin() returned, as they stand: what a reader of each would see. Mathf.rand is seeded with the script's number at
+     * its start, for shuffle.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static String snapshotSeq(){
+        Rand pick = new Rand(107);
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            boolean ordered = script % 2 == 0;
+            SnapshotSeq<Integer> s = new SnapshotSeq<>(ordered, 4);
+            Mathf.rand.setSeed(script);
+            List<Object[]> taken = new ArrayList<>();
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int size = s.size;
+                Integer v = pick.random(-3, 20), w = pick.random(-3, 20);
+                int i = pick.random(-1, size), j = pick.random(-1, size);
+                int choice = pick.random(0, 27);
+                if(size < 3 && pick.random(0, 1) == 0) choice = 0;
+                String op;
+                List<Integer> args = new ArrayList<>();
+                Object result = null;
+                switch(choice){
+                    case 1: case 25: op = "begin"; break;
+                    case 2: case 26: op = "end_"; break;
+                    case 3: op = "set"; args.add(i); args.add(v); break;
+                    case 4: op = "insert"; args.add(i); args.add(v); break;
+                    case 5: op = "swap"; args.add(i); args.add(j); break;
+                    case 6: op = "remove"; args.add(v); break;
+                    case 7: op = "removeInt"; args.add(i); break;
+                    case 8: op = "removeRange"; args.add(Math.min(i, j)); args.add(Math.max(i, j)); break;
+                    case 9: op = "removeAllSeq"; args.add(v); args.add(w); break;
+                    case 10: op = "removeAllPred"; args.add(v); break;
+                    case 11: op = "pop"; break;
+                    case 12: op = "popConstructor"; break;
+                    case 13: op = "clear"; break;
+                    case 14: op = "sort"; break;
+                    case 15: op = "sortComparator"; break;
+                    case 16: op = "sortFloatf"; break;
+                    case 17: op = "reverse"; break;
+                    case 18: op = "shuffle"; break;
+                    case 19: op = "truncate"; args.add(i); break;
+                    case 20: op = "setSize"; args.add(i + 1); break;
+                    case 21: op = "setSeq"; args.add(v); args.add(w); break;
+                    case 22: op = "addAll"; args.add(v); args.add(w); break;
+                    case 23: op = "shrink"; break;
+                    case 24: op = "ensureCapacity"; args.add(i + 2); break;
+                    default: op = "add"; args.add(v); break;
+                }
+                try{
+                    switch(op){
+                        case "begin": taken.add(((SnapshotSeq)s).begin()); break;
+                        case "end_": s.end(); break;
+                        case "set": s.set(i, v); break;
+                        case "insert": s.insert(i, v); break;
+                        case "swap": s.swap(i, j); break;
+                        case "remove": result = s.remove(v); break;
+                        case "removeInt": result = s.remove(i); break;
+                        case "removeRange": s.removeRange(Math.min(i, j), Math.max(i, j)); break;
+                        case "removeAllSeq": result = s.removeAll(Seq.with(v, w), false); break;
+                        case "removeAllPred": s.removeAll(x -> x > v); break;
+                        case "pop": result = s.pop(); break;
+                        case "popConstructor": result = s.pop(() -> 99); break;
+                        case "clear": s.clear(); break;
+                        case "sort": s.sort(); break;
+                        case "sortComparator": s.sort((a, b) -> b - a); break;
+                        case "sortFloatf": s.sort(x -> -x); break;
+                        case "reverse": s.reverse(); break;
+                        case "shuffle": s.shuffle(); break;
+                        case "truncate": s.truncate(i); break;
+                        case "setSize": ((SnapshotSeq)s).setSize(i + 1); break;
+                        case "setSeq": s.set(Seq.with(v, w)); break;
+                        case "addAll": s.addAll(v, w); break;
+                        case "shrink": ((SnapshotSeq)s).shrink(); break;
+                        case "ensureCapacity": ((SnapshotSeq)s).ensureCapacity(i + 2); break;
+                        default: s.add(v); break;
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                Object[] items = (Object[])fieldOf(s, Seq.class, "items");
+                Object[] recycled = (Object[])fieldOf(s, SnapshotSeq.class, "recycled");
+                StringJoiner takenJson = new StringJoiner(", ", "[", "]");
+                for(int k = Math.max(0, taken.size() - 4); k < taken.size(); k++) takenJson.add(objectArrayJson(taken.get(k)));
+                StringJoiner argsJson = new StringJoiner(", ", "[", "]");
+                for(Integer a : args) argsJson.add(a.toString());
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argsJson + ", \"result\": " + intResultJson(result, false)
+                    + ", \"size\": " + s.size + ", \"items\": " + objectArrayJson(items) + ", \"snapshots\": "
+                    + fieldOf(s, SnapshotSeq.class, "snapshots") + ", \"snapshotIsItems\": "
+                    + (fieldOf(s, SnapshotSeq.class, "snapshot") == items) + ", \"recycled\": "
+                    + (recycled == null ? -1 : recycled.length) + ", \"taken\": " + takenJson + "}");
+            }
+            scripts.add("{\"ordered\": " + ordered + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * DelayedRemovalSeq scripts: random operations on DelayedRemovalSeqs of small Integers, ordered and not, with
+     * begin() and end() nested, each step with its op, its arguments, its result ("error" if it threw), the size, the
+     * whole items array, how deep the iteration is, the noted indices and the clear mark. removeAll(pred) runs only
+     * outside begin() and end(), where it ends. Mathf.rand is seeded with the script's number at its start, for shuffle.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static String delayedRemovalSeq(){
+        Rand pick = new Rand(109);
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            boolean ordered = script % 2 == 0;
+            DelayedRemovalSeq<Integer> s = new DelayedRemovalSeq<>(ordered, 4);
+            Mathf.rand.setSeed(script);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int size = s.size;
+                Integer v = pick.random(-3, 20), w = pick.random(-3, 20);
+                int i = pick.random(-1, size), j = pick.random(-1, size);
+                int choice = pick.random(0, 25);
+                if(size < 3 && pick.random(0, 1) == 0) choice = 0;
+                int iterating = (int)fieldOf(s, DelayedRemovalSeq.class, "iterating");
+                if(choice == 10 && iterating > 0) choice = 0; // removeAll(pred) never ends between begin and end
+                String op;
+                List<Integer> args = new ArrayList<>();
+                Object result = null;
+                switch(choice){
+                    case 1: case 23: op = "begin"; break;
+                    case 2: case 24: op = "end_"; break;
+                    case 3: op = "set"; args.add(i); args.add(v); break;
+                    case 4: op = "insert"; args.add(i); args.add(v); break;
+                    case 5: op = "swap"; args.add(i); args.add(j); break;
+                    case 6: op = "remove"; args.add(v); break;
+                    case 7: case 25: op = "removeInt"; args.add(i); break;
+                    case 8: op = "removeRange"; args.add(Math.min(i, j)); args.add(Math.max(i, j)); break;
+                    case 9: op = "removeAllSeq"; args.add(v); args.add(w); break;
+                    case 10: op = "removeAllPred"; args.add(v); break;
+                    case 11: op = "pop"; break;
+                    case 12: op = "popConstructor"; break;
+                    case 13: op = "clear"; break;
+                    case 14: op = "sort"; break;
+                    case 15: op = "sortComparator"; break;
+                    case 16: op = "reverse"; break;
+                    case 17: op = "shuffle"; break;
+                    case 18: op = "truncate"; args.add(i); break;
+                    case 19: op = "setSize"; args.add(i + 1); break;
+                    case 20: op = "setSeq"; args.add(v); args.add(w); break;
+                    case 21: op = "addAll"; args.add(v); args.add(w); break;
+                    case 22: op = "indexOf"; args.add(v); break;
+                    default: op = "add"; args.add(v); break;
+                }
+                try{
+                    switch(op){
+                        case "begin": s.begin(); break;
+                        case "end_": s.end(); break;
+                        case "set": s.set(i, v); break;
+                        case "insert": s.insert(i, v); break;
+                        case "swap": s.swap(i, j); break;
+                        case "remove": result = s.remove(v); break;
+                        case "removeInt": result = s.remove(i); break;
+                        case "removeRange": s.removeRange(Math.min(i, j), Math.max(i, j)); break;
+                        case "removeAllSeq": result = s.removeAll(Seq.with(v, w), false); break;
+                        case "removeAllPred": s.removeAll(x -> x > v); break;
+                        case "pop": result = s.pop(); break;
+                        case "popConstructor": result = s.pop(() -> 99); break;
+                        case "clear": s.clear(); break;
+                        case "sort": s.sort(); break;
+                        case "sortComparator": s.sort((a, b) -> b - a); break;
+                        case "reverse": s.reverse(); break;
+                        case "shuffle": s.shuffle(); break;
+                        case "truncate": s.truncate(i); break;
+                        case "setSize": ((DelayedRemovalSeq)s).setSize(i + 1); break;
+                        case "setSeq": s.set(Seq.with(v, w)); break;
+                        case "addAll": s.addAll(v, w); break;
+                        case "indexOf": result = s.indexOf(v); break;
+                        default: s.add(v); break;
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                IntSeq noted = (IntSeq)fieldOf(s, DelayedRemovalSeq.class, "remove");
+                StringJoiner notedJson = new StringJoiner(", ", "[", "]");
+                for(int k = 0; k < noted.size; k++) notedJson.add("" + noted.get(k));
+                StringJoiner argsJson = new StringJoiner(", ", "[", "]");
+                for(Integer a : args) argsJson.add(a.toString());
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argsJson + ", \"result\": " + intResultJson(result, false)
+                    + ", \"size\": " + s.size + ", \"items\": " + objectArrayJson((Object[])fieldOf(s, Seq.class, "items"))
+                    + ", \"iterating\": " + fieldOf(s, DelayedRemovalSeq.class, "iterating") + ", \"remove\": " + notedJson
+                    + ", \"clear\": " + fieldOf(s, DelayedRemovalSeq.class, "clear") + "}");
+            }
+            scripts.add("{\"ordered\": " + ordered + ", \"steps\": [\n" + steps + "\n]}");
         }
         return scripts.toString();
     }
