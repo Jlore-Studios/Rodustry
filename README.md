@@ -10,8 +10,9 @@ project.** Please report problems with Rodustry here, not to Mindustry.
 
 ## Status
 
-The port is at its first milestone. [docs/PLAN.md](docs/PLAN.md) lists the milestones in order, and the port tracker
-(`PORT_STATUS.md`, from milestone M2) will count every Mindustry source file as to do, ported or tested. It ports
+The port has just started. [docs/PLAN.md](docs/PLAN.md) lists the milestones in order, and
+[PORT_STATUS.md](PORT_STATUS.md) counts every upstream source file in scope by status: to do, ported, tested, replaced
+or skipped. It ports
 Mindustry **v160.8** and the Arc commit that release builds with ([UPSTREAM.md](UPSTREAM.md)).
 
 ## How it is built
@@ -31,8 +32,9 @@ sh tools/install-tools.sh     # the toolchain rokit.toml pins, into .tools/bin (
 . tools/env.sh                # put it on PATH
 sh tools/fetch-upstream.sh    # the pinned Mindustry and Arc sources, into upstream/ (never committed)
 lune run tests/run            # every test; `lune run tests/run Purity` runs the specs whose names contain Purity
-stylua src roblox tests       # format
-selene src tests              # lint the pure layers and the tests (`cd roblox && selene .` for the Roblox layer)
+stylua src roblox tests tools # format
+selene src tests tools        # lint everything but the Roblox layer (`cd roblox && selene .` for that)
+lune run tools/tracker check  # the port tracker (needs upstream/)
 rojo build demo.project.json -o build/RodustryDemo.rbxl
 ```
 

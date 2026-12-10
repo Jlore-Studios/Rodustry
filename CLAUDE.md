@@ -44,16 +44,24 @@ stands: read it first, and keep it current.
 sh tools/install-tools.sh && . tools/env.sh     # the pinned toolchain (rokit.toml) on PATH
 sh tools/fetch-upstream.sh                       # Mindustry v160.8 and Arc into upstream/
 lune run tests/run [Name ...]                    # the tests (CI: test)
-stylua --check src roblox tests                  # CI: format
-selene src tests && (cd roblox && selene .)      # CI: lint
+stylua --check src roblox tests tools            # CI: format
+selene src tests tools && (cd roblox && selene .)   # CI: lint
 luau-lsp analyze --platform standard src         # CI: types, for the pure layers
 rojo sourcemap demo.project.json -o sourcemap.json && luau-lsp analyze --platform roblox \
   --definitions=@roblox=.tools/globalTypes.d.luau --sourcemap sourcemap.json roblox   # CI: types, for roblox/
 rojo build demo.project.json -o build/RodustryDemo.rbxl                                # CI: build
+lune run tools/tracker check                     # CI: tracker (needs upstream/); `report` after editing port/status.json
 ```
 
 In a cloud container, `cd roblox && selene .` can fail: selene downloads Roblox's API dump with its own TLS roots,
 and a container's proxy certificate isn't among them. CI's runners have no such proxy, so CI runs that lint.
+
+## The tracker
+
+`port/status.json` lists every in-scope upstream file (Mindustry's `core/src/mindustry`, Arc's `arc-core/src/arc`) with
+a status: `todo`, `ported` (with `luau`), `tested` (with `luau` and `tests`), `replaced` (with `by`) or `skip` (with
+one of the reasons in `tools/tracker/lib.luau`). When you port a file, set its entry in the same change, then run
+`lune run tools/tracker report` to regenerate `PORT_STATUS.md`. Part 1 is done when nothing is `todo`.
 
 ## Working
 

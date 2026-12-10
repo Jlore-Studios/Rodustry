@@ -1,7 +1,7 @@
 # Rodustry: original file (GPL-3.0).
 # Rodustry's checks. Each job installs the toolchain rokit.toml pins (tools/install-tools.sh, cached) and stays under
 # 15 minutes. `main`'s branch protection requires every job here by name; HANDOFF.md lists them. Later milestones
-# add jobs (docs/PLAN.md): tracker (M2), content (M4), parity (M2), bench (M17).
+# add jobs (docs/PLAN.md): content (M4), parity (M2), bench (M17).
 #
 # It runs on every push to any branch, so a session's branch is checked before its pull request, and the pull
 # request shows the same runs on its head commit. A pull request from a fork needs a maintainer to push its branch.
@@ -29,7 +29,7 @@ jobs:
           path: .tools
           key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
       - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
-      - run: stylua --check src roblox tests
+      - run: stylua --check src roblox tests tools
 
   lint:
     runs-on: ubuntu-latest
@@ -41,8 +41,8 @@ jobs:
           path: .tools
           key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
       - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
-      # The pure layers and the tests, under plain Luau: a Roblox global here fails (CLAUDE.md, Purity).
-      - run: selene src tests
+      # The pure layers, the tests and the tools, under plain Luau: a Roblox global here fails (CLAUDE.md, Purity).
+      - run: selene src tests tools
       # The Roblox layer, under Roblox's standard library (selene downloads Roblox's API dump).
       - run: selene .
         working-directory: roblox
@@ -91,3 +91,23 @@ jobs:
           name: RodustryDemo
           path: build/RodustryDemo.rbxl
           retention-days: 14
+
+  # The port tracker against upstream's real file list (docs/PLAN.md, M2): every in-scope Mindustry and Arc file is
+  # listed with a valid status, each ported file's header names it, PORT_STATUS.md is current, and LICENSES.md covers
+  # every upstream asset folder (M1). The test job checks what needs no upstream; this one fetches it.
+  tracker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
+      - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: upstream
+          key: upstream-${{ hashFiles('tools/upstream.env') }}
+      - run: sh tools/fetch-upstream.sh
+      - run: lune run tools/tracker check

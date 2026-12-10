@@ -1,0 +1,165 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The port tracker (tools/tracker, docs/PLAN.md M2): its rules on made-up inputs, and the committed tracker's
+-- consistency with the repository. The checks that need upstream's file list run in CI's tracker job
+-- (lune run tools/tracker check).
+
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
+local assert = require("./assert")
+local source = require("./source")
+local lib = require("../tools/tracker/lib")
+
+local function status(entries: { lib.Entry }): lib.Status
+	return { mindustry = "v160.8", arc = "7445105cd2683daf5b9ac7033ebb07265d3e814d", entries = entries }
+end
+
+local FILES = {
+	["src/core/world/Tile.luau"] = true,
+	["tests/Tile.spec.luau"] = true,
+	["roblox/client/ui/Settings.luau"] = true,
+}
+local function exists(path: string): boolean
+	return FILES[path] == true
+end
+
+local TILE = "core/src/mindustry/world/Tile.java"
+
+return {
+	["merge adds new upstream files as todo and reports vanished ones"] = function()
+		local merged, gone = lib.merge(
+			status({
+				{ upstream = "Mindustry", path = TILE, status = "ported", luau = "src/core/world/Tile.luau" },
+				{ upstream = "Mindustry", path = "core/src/mindustry/Old.java", status = "todo" },
+			}),
+			{ Mindustry = { TILE, "core/src/mindustry/world/Build.java" }, Arc = { "arc-core/src/arc/Core.java" } }
+		)
+		assert.equal(gone, { "Mindustry:core/src/mindustry/Old.java" })
+		assert.equal(#merged.entries, 3)
+		assert.equal(merged.entries[1].path, "core/src/mindustry/world/Build.java", "Mindustry first, sorted")
+		assert.equal(merged.entries[1].status, "todo")
+		assert.equal(merged.entries[2].status, "ported", "existing entries are kept")
+		assert.equal(merged.entries[3].upstream, "Arc")
+	end,
+
+	["a consistent tracker has no problems"] = function()
+		local problems = lib.check(
+			status({
+				{
+					upstream = "Mindustry",
+					path = TILE,
+					status = "tested",
+					luau = "src/core/world/Tile.luau",
+					tests = { "tests/Tile.spec.luau" },
+				},
+				{
+					upstream = "Mindustry",
+					path = "core/src/mindustry/ui/dialogs/SettingsMenuDialog.java",
+					status = "replaced",
+					by = "roblox/client/ui/Settings.luau",
+				},
+				{
+					upstream = "Mindustry",
+					path = "core/src/mindustry/graphics/Shaders.java",
+					status = "skip",
+					reason = "gl-rendering",
+				},
+			}),
+			{
+				exists = exists,
+				derived = { { luau = "src/core/world/Tile.luau", upstream = "Mindustry", path = TILE } },
+			}
+		)
+		assert.equal(problems, {})
+	end,
+
+	["check catches each kind of mistake"] = function()
+		local problems = lib.check(
+			status({
+				{ upstream = "Mindustry", path = "a/Ported.java", status = "ported" },
+				{
+					upstream = "Mindustry",
+					path = "a/Tested.java",
+					status = "tested",
+					luau = "src/core/world/Tile.luau",
+				},
+				{ upstream = "Mindustry", path = "a/Replaced.java", status = "replaced", by = "roblox/missing.luau" },
+				{ upstream = "Mindustry", path = "a/Skipped.java", status = "skip", reason = "too-hard" },
+				{ upstream = "Mindustry", path = "a/Unused.java", status = "skip", reason = "unused-arc" },
+				{ upstream = "Mindustry", path = "a/Odd.java", status = "done" },
+				{ upstream = "Mindustry", path = TILE, status = "todo" },
+			}),
+			{
+				exists = exists,
+				derived = { { luau = "src/core/world/Tile.luau", upstream = "Mindustry", path = TILE } },
+				upstreamFiles = { Mindustry = { "a/Ported.java", "a/New.java" } },
+			}
+		)
+		local function has(fragment: string)
+			for _, p in problems do
+				if string.find(p, fragment, 1, true) then
+					return
+				end
+			end
+			error(`no problem mentions "{fragment}":\n  ` .. table.concat(problems, "\n  "))
+		end
+		has("a/Ported.java: is ported but names no luau file")
+		has("a/Tested.java: is tested but names no tests")
+		has("a/Replaced.java: the file replacing it, roblox/missing.luau, doesn't exist")
+		has([["too-hard" isn't an allowed skip reason]])
+		has("only an Arc file can be skipped as unused-arc")
+		has([[unknown status "done"]])
+		has("src/core/world/Tile.luau: its header names Mindustry:" .. TILE .. ", which the tracker has as todo")
+		has("Mindustry:a/New.java: in scope upstream but not listed")
+		has("Mindustry:a/Odd.java: listed, but upstream has no such file")
+	end,
+
+	["encode writes one entry per line and round-trips through JSON"] = function()
+		local s = status({
+			{ upstream = "Arc", path = "arc-core/src/arc/math/Mathf.java", status = "todo" },
+			{
+				upstream = "Mindustry",
+				path = TILE,
+				status = "tested",
+				luau = "src/core/world/Tile.luau",
+				tests = { "tests/Tile.spec.luau" },
+				note = 'buffer-backed, "fast"',
+			},
+		})
+		local text = lib.encode(s)
+		local decoded = serde.decode("json", text) :: lib.Status
+		assert.equal(decoded.entries[1].path, TILE, "Mindustry sorts first")
+		assert.equal(decoded.entries[1].note, 'buffer-backed, "fast"')
+		assert.equal(decoded.entries[2].upstream, "Arc")
+		assert.equal(lib.encode(decoded), text, "encoding is stable")
+	end,
+
+	["derivedFrom reads a derived header and ignores an original one"] = function()
+		local upstream, path = lib.derivedFrom(
+			"--!strict\n-- Rodustry: derived from Mindustry "
+				.. TILE
+				.. " at v160.8 (GPL-3.0, Anuke and contributors).\n"
+		)
+		assert.equal({ upstream, path }, { "Mindustry", TILE })
+		assert.equal({ lib.derivedFrom("--!strict\n-- Rodustry: original file (GPL-3.0).\nlocal x = 1\n") }, {})
+	end,
+
+	["the committed tracker is consistent with this repository"] = function()
+		local committed = serde.decode("json", fs.readFile("port/status.json")) :: lib.Status
+		local derived = {}
+		for _, dir in { "src", "roblox" } do
+			for _, path in source.files(dir) do
+				local upstream, upath = lib.derivedFrom(fs.readFile(path))
+				if upstream and upath then
+					table.insert(derived, { luau = path, upstream = upstream, path = upath })
+				end
+			end
+		end
+		assert.none(
+			lib.check(committed, { exists = fs.isFile, derived = derived }),
+			"port/status.json problems (docs/PLAN.md, M2)"
+		)
+		assert.equal(fs.readFile("PORT_STATUS.md"), lib.report(committed), "PORT_STATUS.md is current")
+		assert.equal(fs.readFile("port/status.json"), lib.encode(committed), "port/status.json is canonical")
+	end,
+}

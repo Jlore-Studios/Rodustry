@@ -14,15 +14,21 @@ Where the port stands. Every session reads this first and updates it before it s
   every manifest until a person settles them. The main UI font and some icon glyphs are third-party too, but the Roblox
   UI doesn't need them.
 
+- M2, first slice: the tracker. `tools/tracker` (update, check, report), `port/status.json` listing all 1,207
+  in-scope upstream files (823 Mindustry, 384 Arc) as todo, `PORT_STATUS.md`, `tests/Tracker.spec.luau`, and the
+  `tracker` CI job, which also checks that LICENSES.md covers every upstream asset folder.
+
 ## Next
 
-1. M2: the tracker (`tools/inventory`, `port/status.json`, `PORT_STATUS.md`, the `tracker` job), then the content
-   extractor and the parity harness.
+1. M2, rest: the content extractor (`tools/extract`, a Java test class run inside upstream's own tests module, dumping
+   every content entry as constructed and after init() into `data/upstream/`), and the parity harness (`tools/parity`,
+   `parity/scenarios/`, `parity/tolerances.json`, the `parity` job), with one trivial scenario passing.
+2. M3: foundations (math, the exact Rand, Java-semantics helpers, ordered collections, events, buffers, zlib).
 
 ## Required checks
 
-`main`'s branch protection should require these CI jobs: `format`, `lint`, `types`, `test`, `build`. Later milestones
-add `tracker`, `content`, `parity` and `bench`. Add each to the protection once it exists.
+`main`'s branch protection should require these CI jobs: `format`, `lint`, `types`, `test`, `build`, `tracker`. Later
+milestones add `content`, `parity` and `bench`. Add each to the protection once it exists.
 
 ## For the person
 
