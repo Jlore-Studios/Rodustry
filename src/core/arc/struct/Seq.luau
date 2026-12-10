@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/struct/Seq.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: all but what needs maps and sets.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: translated to Luau.
 
 -- A resizable, ordered or unordered array of objects. If unordered, this class avoids a memory copy when removing
 -- elements (the last element is moved to the removed element's position).
@@ -32,12 +32,14 @@
 --   Java's SeqIterator (hasNext, next and remove), which SeqIterable's iterator() returns in Java. Iterators allocate
 --   nothing to count, so iteratorsAllocated stays 0.
 -- - list() and toArray() return Luau arrays.
--- - What needs ObjectMap, ObjectSet or ObjectIntMap errors "Not yet ported".
 local FloatSeq = require("./FloatSeq")
 local IntSeq = require("./IntSeq")
 local Mathf = require("../math/Mathf")
 local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
+local ObjectIntMap = require("./ObjectIntMap")
+local ObjectMap = require("./ObjectMap")
+local ObjectSet = require("./ObjectSet")
 local Select = require("../util/Select")
 local Sort = require("./Sort")
 local Structs = require("../util/Structs")
@@ -68,10 +70,6 @@ type Fields = {
 }
 
 export type Seq = typeof(setmetatable({} :: Fields, Seq))
-
-local function notPorted(what: string): never
-	error(`Seq.{what}: Not yet ported (it needs a collection M3 hasn't ported yet)`, 3)
-end
 
 local function outOfBounds(message: string): never
 	error(message, 3)
@@ -180,20 +178,44 @@ function Seq.selectArray(array: { any }, test: (any) -> boolean): Seq
 	return out
 end
 
-function Seq.asMap(_self: Seq, _keygen: any, _valgen: any): any
-	return notPorted("asMap")
+-- A new ObjectMap of keygen(item) to valgen(item), or to the item itself if valgen is not given.
+function Seq.asMap(self: Seq, keygen: (any) -> any, valgen: ((any) -> any)?): ObjectMap.ObjectMap
+	local map = ObjectMap.new()
+	local i = 1
+	while i <= self.size do
+		local item = self.items[i]
+		map:put(keygen(item), if valgen then valgen(item) else item)
+		i += 1
+	end
+	return map
 end
 
-function Seq.groupBy(_self: Seq, _keygen: any): any
-	return notPorted("groupBy")
+-- A new ObjectMap of keygen(item) to a Seq of the items with that key, in order.
+function Seq.groupBy(self: Seq, keygen: (any) -> any): ObjectMap.ObjectMap
+	local map = ObjectMap.new()
+	local i = 1
+	while i <= self.size do
+		local item = self.items[i]
+		map:getProv(keygen(item), Seq.new):add(item)
+		i += 1
+	end
+	return map
 end
 
-function Seq.groupByCount(_self: Seq, _keygen: any): any
-	return notPorted("groupByCount")
+-- A new ObjectIntMap of keygen(item) to how many items have that key.
+function Seq.groupByCount(self: Seq, keygen: (any) -> any): ObjectIntMap.ObjectIntMap
+	local map = ObjectIntMap.new()
+	local i = 1
+	while i <= self.size do
+		map:increment(keygen(self.items[i]))
+		i += 1
+	end
+	return map
 end
 
-function Seq.asSet(_self: Seq): any
-	return notPorted("asSet")
+-- A new ObjectSet of the items.
+function Seq.asSet(self: Seq): ObjectSet.ObjectSet
+	return ObjectSet.withSeq(self)
 end
 
 function Seq.copy(self: Seq): Seq
@@ -908,8 +930,13 @@ function Seq.selectFrom(self: Seq, base: Seq, predicate: (any) -> boolean): Seq
 	return self
 end
 
-function Seq.distinct(_self: Seq): Seq
-	return notPorted("distinct")
+-- Removes the items equal to an earlier one. They come back in the order a new ObjectSet of them iterates in, as
+-- Java's do. Note that this allocates a new set. Mutates.
+function Seq.distinct(self: Seq): Seq
+	local set = self:asSet()
+	self:clear()
+	self:addAll(set)
+	return self
 end
 
 -- This Seq, as a Seq of another type: the same Seq here.

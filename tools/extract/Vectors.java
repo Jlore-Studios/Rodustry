@@ -40,6 +40,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("floatseq.json"), floatSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("objectfloatmap.json"), objectFloatMap().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -1182,6 +1184,241 @@ public class Vectors{
                 steps.add("{\"op\": \"" + op + "\", \"args\": " + argText + ", \"result\": " + resultJson(result, element)
                     + ", \"size\": " + m.size + ", \"threshold\": " + intField(m, ObjectMap.class, "threshold")
                     + ", \"keys\": " + tableJson(field(m, "keyTable")) + ", \"values\": " + tableJson(field(m, "valueTable")) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    static Object fieldOf(Object owner, Class<?> type, String name){
+        try{
+            java.lang.reflect.Field f = type.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(owner);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    // A float as objectfloatmap.json writes it: its bits, a signed int.
+    static String floatJson(float f){
+        return Integer.toString(Float.floatToRawIntBits(f));
+    }
+
+    /**
+     * ObjectIntMap scripts, as objectMap() writes ObjectMap's: the key table and the int value table after each op,
+     * values past a removed key's slot included. Increments reach past Integer.MAX_VALUE, so they wrap.
+     */
+    static String objectIntMap(){
+        Rand pick = new Rand(29);
+        int[] values = {0, 1, 2, 3, -5, 7, 100, Integer.MAX_VALUE, Integer.MIN_VALUE};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = hashCapacities[script % hashCapacities.length];
+            float load = hashLoads[script % hashLoads.length];
+            ObjectIntMap<Object> m = new ObjectIntMap<>(capacity, load);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                Object k = hashKey(pick), l = hashKey(pick);
+                int v = values[pick.random(0, values.length - 1)], w = values[pick.random(0, values.length - 1)];
+                int n = pick.random(-1, 40);
+                int choice = pick.random(0, 36);
+                if(choice > 26 && m.size < 30) choice = choice % 3;
+                String op = "";
+                List<String> args = new ArrayList<>();
+                String result = "null";
+                try{
+                    switch(choice){
+                        case 0: op = "put"; args.add(hashJson(k)); args.add("" + v); m.put(k, v); break;
+                        case 1: op = "put3"; args.add(hashJson(k)); args.add("" + v); args.add("" + w); result = "" + m.put(k, v, w); break;
+                        case 2: op = "putMissing"; args.add(hashJson(k)); args.add("" + v); m.putMissing(k, v); break;
+                        case 3: op = "putMissing3"; args.add(hashJson(k)); args.add("" + v); args.add("" + w); result = "" + m.putMissing(k, v, w); break;
+                        case 4: op = "putAllArray"; args.add(hashJson(k)); args.add("" + v); args.add(hashJson(l)); args.add("" + w); m.putAll(k, v, l, w); break;
+                        case 5: {
+                            op = "putAllMap";
+                            args.add(hashJson(k)); args.add("" + v); args.add(hashJson(l)); args.add("" + w);
+                            ObjectIntMap<Object> other = new ObjectIntMap<>();
+                            other.put(k, v);
+                            other.put(l, w);
+                            m.putAll(other);
+                            break;
+                        }
+                        case 6: op = "get"; args.add(hashJson(k)); result = "" + m.get(k); break;
+                        case 7: {
+                            op = "getDefault";
+                            Object key = pick.random(0, 4) == 0 ? null : k;
+                            args.add(hashJson(key)); args.add("" + w);
+                            result = "" + m.get(key, w);
+                            break;
+                        }
+                        case 8: op = "increment1"; args.add(hashJson(k)); result = "" + m.increment(k); break;
+                        case 9: op = "increment2"; args.add(hashJson(k)); args.add("" + v); result = "" + m.increment(k, v); break;
+                        case 10: op = "increment3"; args.add(hashJson(k)); args.add("" + v); args.add("" + w); result = "" + m.increment(k, v, w); break;
+                        case 11: case 12: op = "remove"; args.add(hashJson(k)); result = "" + m.remove(k); break;
+                        case 13: op = "removeDefault"; args.add(hashJson(k)); args.add("" + w); result = "" + m.remove(k, w); break;
+                        case 14: op = "containsKey"; args.add(hashJson(k)); result = "" + m.containsKey(k); break;
+                        case 15: op = "containsValue"; args.add("" + v); result = "" + m.containsValue(v); break;
+                        case 16: op = "findKey"; args.add("" + v); result = hashJson(m.findKey(v)); break;
+                        case 17: op = "clear"; m.clear(); break;
+                        case 18: op = "clearMax"; args.add("" + n); m.clear(n); break;
+                        case 19: op = "shrink"; args.add("" + n); m.shrink(n); break;
+                        case 20: op = "ensureCapacity"; args.add("" + n); m.ensureCapacity(n); break;
+                        case 21: op = "hashCode"; result = "" + m.hashCode(); break;
+                        case 22: op = "toString"; result = "\"" + m + "|" + m.toString("; ") + "\""; break;
+                        case 23: {
+                            op = "equalsCopy";
+                            ObjectIntMap<Object> copy = m.copy();
+                            copy.put(k, v);
+                            args.add(hashJson(k)); args.add("" + v);
+                            result = "\"" + m.equals(copy) + "|" + copy.equals(m) + "|" + new ObjectIntMap<>(m).equals(m) + "\"";
+                            break;
+                        }
+                        case 24: {
+                            op = "entriesRemove";
+                            StringBuilder out = new StringBuilder();
+                            ObjectIntMap.Entries<Object> it = m.entries();
+                            int count = 0;
+                            while(it.hasNext()){
+                                ObjectIntMap.Entry<Object> e = it.next();
+                                out.append(e).append(';');
+                                if(count++ % 2 == 1) it.remove();
+                            }
+                            result = "\"" + out + "\"";
+                            break;
+                        }
+                        case 25: op = "keysValues"; result = "\"" + m.keys().toSeq() + "|" + m.values().toSeq() + "|" + m.entries().toArray() + "\""; break;
+                        default: {
+                            op = "valuesRemove";
+                            StringBuilder out = new StringBuilder();
+                            ObjectIntMap.Values it = m.values();
+                            while(it.hasNext()){
+                                int value = it.next();
+                                out.append(value).append(';');
+                                if(value < 3) it.remove();
+                            }
+                            result = "\"" + out + "\"";
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "\"error\"";
+                }
+                StringJoiner valueText = new StringJoiner(", ", "[", "]");
+                for(int x : (int[])fieldOf(m, ObjectIntMap.class, "valueTable")) valueText.add("" + x);
+                steps.add("{\"op\": \"" + op + "\", \"args\": [" + String.join(", ", args) + "], \"result\": " + result
+                    + ", \"size\": " + m.size + ", \"threshold\": " + intField(m, ObjectIntMap.class, "threshold")
+                    + ", \"keys\": " + tableJson(field(m, "keyTable")) + ", \"values\": " + valueText + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * ObjectFloatMap scripts, as objectIntMap() writes ObjectIntMap's, every float as its bits. Values include -0 and
+     * floats that round when incremented; no NaN, whose payload Rodustry doesn't promise to keep.
+     */
+    static String objectFloatMap(){
+        Rand pick = new Rand(31);
+        float[] values = {0f, -0f, 1f, 1.5f, 0.1f, -2.25f, 16777216f, 3e38f, Float.POSITIVE_INFINITY};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = hashCapacities[script % hashCapacities.length];
+            float load = hashLoads[script % hashLoads.length];
+            ObjectFloatMap<Object> m = new ObjectFloatMap<>(capacity, load);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                Object k = hashKey(pick), l = hashKey(pick);
+                float v = values[pick.random(0, values.length - 1)], w = values[pick.random(0, values.length - 1)];
+                int n = pick.random(-1, 40);
+                int choice = pick.random(0, 34);
+                if(choice > 24 && m.size < 30) choice = choice % 3;
+                String op = "";
+                List<String> args = new ArrayList<>();
+                String result = "null";
+                try{
+                    switch(choice){
+                        case 0: op = "put"; args.add(hashJson(k)); args.add(floatJson(v)); m.put(k, v); break;
+                        case 1: op = "put3"; args.add(hashJson(k)); args.add(floatJson(v)); args.add(floatJson(w)); result = floatJson(m.put(k, v, w)); break;
+                        case 2: op = "putMissing"; args.add(hashJson(k)); args.add(floatJson(v)); m.putMissing(k, v); break;
+                        case 3: op = "putMissing3"; args.add(hashJson(k)); args.add(floatJson(v)); args.add(floatJson(w)); result = floatJson(m.putMissing(k, v, w)); break;
+                        case 4: op = "putAllArray"; args.add(hashJson(k)); args.add(floatJson(v)); args.add(hashJson(l)); args.add(floatJson(w)); m.putAll(k, v, l, w); break;
+                        case 5: {
+                            op = "putAllMap";
+                            args.add(hashJson(k)); args.add(floatJson(v)); args.add(hashJson(l)); args.add(floatJson(w));
+                            ObjectFloatMap<Object> other = new ObjectFloatMap<>();
+                            other.put(k, v);
+                            other.put(l, w);
+                            m.putAll(other);
+                            break;
+                        }
+                        case 6: {
+                            op = "getDefault";
+                            Object key = pick.random(0, 4) == 0 ? null : k;
+                            args.add(hashJson(key)); args.add(floatJson(w));
+                            result = floatJson(m.get(key, w));
+                            break;
+                        }
+                        case 7: case 8: op = "increment"; args.add(hashJson(k)); args.add(floatJson(v)); args.add(floatJson(w)); result = floatJson(m.increment(k, v, w)); break;
+                        case 9: case 10: op = "remove"; args.add(hashJson(k)); args.add(floatJson(w)); result = floatJson(m.remove(k, w)); break;
+                        case 11: op = "containsKey"; args.add(hashJson(k)); result = "" + m.containsKey(k); break;
+                        case 12: op = "containsValue"; args.add(floatJson(v)); result = "\"" + m.containsValue(v) + "|" + m.containsValue(v, 1f) + "\""; break;
+                        case 13: op = "findKey"; args.add(floatJson(v)); result = "\"" + hashJson(m.findKey(v)).replace("\"", "") + "|" + hashJson(m.findKey(v, 0.5f)).replace("\"", "") + "\""; break;
+                        case 14: op = "clear"; m.clear(); break;
+                        case 15: op = "clearMax"; args.add("" + n); m.clear(n); break;
+                        case 16: op = "shrink"; args.add("" + n); m.shrink(n); break;
+                        case 17: op = "ensureCapacity"; args.add("" + n); m.ensureCapacity(n); break;
+                        case 18: op = "hashCode"; result = "" + m.hashCode(); break;
+                        case 19: op = "toString"; result = "\"" + m + "|" + m.toString("; ") + "\""; break;
+                        case 20: {
+                            op = "equalsCopy";
+                            ObjectFloatMap<Object> copy = m.copy();
+                            copy.put(k, v);
+                            args.add(hashJson(k)); args.add(floatJson(v));
+                            result = "\"" + m.equals(copy) + "|" + copy.equals(m) + "|" + new ObjectFloatMap<>(m).equals(m) + "\"";
+                            break;
+                        }
+                        case 21: {
+                            op = "entriesRemove";
+                            StringBuilder out = new StringBuilder();
+                            ObjectFloatMap.Entries<Object> it = m.entries();
+                            int count = 0;
+                            while(it.hasNext()){
+                                ObjectFloatMap.Entry<Object> e = it.next();
+                                out.append(e).append(';');
+                                if(count++ % 2 == 1) it.remove();
+                            }
+                            result = "\"" + out + "\"";
+                            break;
+                        }
+                        case 22: {
+                            op = "keysValues";
+                            StringBuilder each = new StringBuilder();
+                            m.each(e -> each.append(e).append(';'));
+                            result = "\"" + m.keys().toSeq() + "|" + m.values().toSeq() + "|" + each + "\"";
+                            break;
+                        }
+                        default: {
+                            op = "valuesRemove";
+                            StringBuilder out = new StringBuilder();
+                            ObjectFloatMap.Values it = m.values();
+                            while(it.hasNext()){
+                                float value = it.next();
+                                out.append(value).append(';');
+                                if(value < 1f) it.remove();
+                            }
+                            result = "\"" + out + "\"";
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "\"error\"";
+                }
+                StringJoiner valueText = new StringJoiner(", ", "[", "]");
+                for(float x : (float[])fieldOf(m, ObjectFloatMap.class, "valueTable")) valueText.add(floatJson(x));
+                steps.add("{\"op\": \"" + op + "\", \"args\": [" + String.join(", ", args) + "], \"result\": " + result
+                    + ", \"size\": " + m.size + ", \"threshold\": " + intField(m, ObjectFloatMap.class, "threshold")
+                    + ", \"keys\": " + tableJson(field(m, "keyTable")) + ", \"values\": " + valueText + "}");
             }
             scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
         }

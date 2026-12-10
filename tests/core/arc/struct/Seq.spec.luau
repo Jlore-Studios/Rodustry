@@ -573,30 +573,27 @@ return {
 		end, "index can't be >= size: 7 >= 7")
 	end,
 
-	["what needs a collection M3 hasn't ported errors"] = function()
-		local s = Seq.with(1)
-		local function noop() end
-		for _, call in
-			{
-				function()
-					s:asMap(noop, noop)
-				end,
-				function()
-					s:groupBy(noop)
-				end,
-				function()
-					s:groupByCount(noop)
-				end,
-				function()
-					s:asSet()
-				end,
-				function()
-					s:distinct()
-				end,
-			}
-		do
-			assert.errors(call, "Not yet ported")
+	["asMap, groupBy, groupByCount, asSet and distinct, in Java's order"] = function()
+		-- Each expected string is what Arc's Seq gave on JDK 21.
+		assert.equal(Seq.with(5, 3, 5, 1, 3, 20, -4):distinct():toString(), "[5, 20, -4, 1, 3]")
+		assert.equal(Seq.with("a", "bb", "cc", "d", "Aa", "BB"):distinct():toString(), "[bb, Aa, BB, d, cc, a]")
+		local function length(x: string): number
+			return #x
 		end
+		assert.equal(Seq.with("a", "bb", "cc", "d"):groupBy(length):toString(), "{1=[a, d], 2=[bb, cc]}")
+		assert.equal(Seq.with("a", "bb", "cc", "d", "eee"):groupByCount(length):toString(), "{3=1, 1=2, 2=2}")
+		assert.equal(Seq.with("a", "bb", "cc"):asMap(length):toString(), "{1=a, 2=cc}")
+		assert.equal(
+			Seq.with("a", "bb", "cc")
+				:asMap(function(x)
+					return x
+				end, length)
+				:toString(),
+			"{a=1, cc=2, bb=2}"
+		)
+		assert.equal(Seq.with(9, 8, 7, 1, 100):asSet():toString(), "{8, 100, 1, 9, 7}")
+		local s = Seq.with(1, 1)
+		assert.equal(s:distinct(), s, "distinct mutates and returns the Seq")
 	end,
 
 	["mapInt and mapFloat make an IntSeq and a FloatSeq"] = function()

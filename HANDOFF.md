@@ -64,7 +64,7 @@ Where the port stands. Every session reads this first and updates it before it s
     helper returns -0 any more.
   - `src/core/java/Obj.luau`: Java's `equals`, `hashCode`, `toString` and `compareTo` on any value, checked against
     JDK 21's values. Identity hashes count up from the first hash, so they are the same from run to run.
-  - `Seq`, partial. Everything but what needs ObjectMap, ObjectSet or ObjectIntMap, which errors "Not yet ported".
+  - `Seq`, all of it.
     - 30 scripts of random operations Arc's Seq ran, ordered and unordered (`data/upstream/vectors/seq.json`), replay
       op by op: every result, every error, and the items after each op.
     - It keeps Java's capacity, because Java's `removeRange` leaves items behind that `setSize` brings back until
@@ -89,6 +89,9 @@ Where the port stands. Every session reads this first and updates it before it s
     24 scripts each (`objectset.json`, `objectmap.json`) on different capacities and load factors, with colliding
     string keys, ints and floats, hold every result, the threshold and the whole key (and value) table after each op
     to Java's, so they iterate in Java's order. Their iterators are Java's pairs that error when nested.
+  - `ObjectIntMap` and `ObjectFloatMap`, the same way (`objectintmap.json`, `objectfloatmap.json`), their values in a
+    table of 0s that keeps a removed key's value, as Java's array does. Seq's `asMap`, `groupBy`, `groupByCount`,
+    `asSet` and `distinct` use them, checked against Arc's output.
 
 ## Next
 
@@ -96,8 +99,7 @@ Where the port stands. Every session reads this first and updates it before it s
    - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
-   - Collections. ObjectIntMap and ObjectFloatMap (ObjectMap's shape, values in a table of 0s), then Seq's
-     asMap, groupBy, groupByCount, asSet and distinct. Then OrderedMap and OrderedSet, IntMap, IntSet, IntIntMap and
+   - Collections. OrderedMap and OrderedSet, IntMap, IntSet, IntIntMap and
      the other primitive maps (place is `ObjectSet.fibonacci(key, shift)`), BinaryHeap, Queue (QueueTest), Bits
      (BitsTest), SnapshotSeq and DelayedRemovalSeq (a subclass's metatable is its parent; copy `__iter` and
      `__tostring`). Each gets op scripts in Vectors.java like `objectMap()`.
