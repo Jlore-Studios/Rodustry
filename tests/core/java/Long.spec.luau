@@ -121,4 +121,25 @@ return {
 			Long.rem(0, 5, 0, 0)
 		end, "ArithmeticException: / by zero")
 	end,
+	["toDecimal writes a long as Java's Long.toString does"] = function()
+		for digits, text in
+			{
+				["0000000000000000"] = "0",
+				["0000000000000001"] = "1",
+				["ffffffffffffffff"] = "-1",
+				["7fffffffffffffff"] = "9223372036854775807",
+				["8000000000000000"] = "-9223372036854775808",
+				["000000003b9aca00"] = "1000000000",
+				["000000003b9ac9ff"] = "999999999",
+				["0de0b6b3a7640000"] = "1000000000000000000",
+				["0020000000000001"] = "9007199254740993",
+				["fffffffffffffc18"] = "-1000",
+				["00000002540be3ff"] = "9999999999",
+				-- 10^9 * 2^32: dividing by 10^9 leaves a low half of 0 and a high half of 1, so it isn't done yet.
+				["3b9aca0000000000"] = "4294967296000000000",
+			}
+		do
+			assert.equal(Long.toDecimal(Long.fromHex(digits)), text, digits)
+		end
+	end,
 }

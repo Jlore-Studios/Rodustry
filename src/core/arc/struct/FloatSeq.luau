@@ -63,6 +63,18 @@ local function before(a: number, b: number): boolean
 	return a == 0 and 1 / a < 0 and 1 / b > 0
 end
 
+-- Java's new T[newSize] and System.arraycopy refuse a negative size or length before resize replaces the array: a
+-- failed pop leaves size at -1, and then every resize throws.
+local function checkResize(size: number, newSize: number)
+	if newSize < 0 then
+		error(`NegativeArraySizeException: {newSize}`, 3)
+	end
+	local count = math.min(size, newSize)
+	if count < 0 then
+		error(`arraycopy: length {count} is negative`, 3)
+	end
+end
+
 local FloatSeq = {}
 FloatSeq.__index = FloatSeq
 
@@ -440,6 +452,7 @@ end
 
 -- A new array of newSize, holding as many of the values as fit. Returns it.
 function FloatSeq.resize(self: FloatSeq, newSize: number): { number }
+	checkResize(self.size, newSize)
 	local newItems = table.create(newSize, 0)
 	table.move(self.items, 1, math.min(self.size, newSize), 1, newItems)
 	self.items = newItems

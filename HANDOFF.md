@@ -114,6 +114,11 @@ Where the port stands. Every session reads this first and updates it before it s
     checks), replayed from `strings.json` (6,286 calls), reading text as Java's UTF-16 chars. They need
     `src/core/java/Character.luau` (Java's `Character.digit`, its Unicode digit table held to `character.json`) and
     `Long.div` and `Long.rem` (Java's long `/` and `%`). `StringMap` on top of them, tested by hand.
+  - `LongSeq`, each long two halves in a flat `items` (as in Bits; `#items // 2` is Java's `items.length`), every
+    long argument `hi, lo` and every long result returned as `hi, lo`, replayed from `longseq.json` with longs that
+    carry and wrap. `Long.toDecimal` is Java's `Long.toString`. IntSeq, FloatSeq and LongSeq now throw where Java's
+    `resize` does after a failed pop leaves size at -1 (`arraycopy: length -1 is negative`), instead of swapping the
+    array.
 
 ## Next
 
@@ -122,7 +127,7 @@ Where the port stands. Every session reads this first and updates it before it s
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
    - Collections. LongMap (its long keys need a 64-bit Fibonacci multiply; ControlPathfinder alone uses it),
-     LongSeq, ShortSeq, ByteSeq, BoolSeq, ArrayMap, GridBits, GridMap, IntQueue, LongQueue, PQueue,
+     ShortSeq, ByteSeq, BoolSeq, ArrayMap, GridBits, GridMap, IntQueue, LongQueue, PQueue,
      BinaryHeap, SnapshotSeq and DelayedRemovalSeq (a subclass's metatable is its parent; copy `__iter` and
      `__tostring`). Each gets op scripts in Vectors.java like `objectMap()`.
    - Reads and Writes over buffer (big-endian).

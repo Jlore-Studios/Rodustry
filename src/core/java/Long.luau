@@ -220,6 +220,38 @@ function Long.rem(ahi: number, alo: number, bhi: number, blo: number): (number, 
 	return rhi, rlo
 end
 
+-- Unsigned x / n and x % n for x < 2^64 and n in [1, 2^37], sixteen bits at a time, so each step stays under 2^53.
+local function udivSmall(hi: number, lo: number, n: number): (number, number, number)
+	local r = 0
+	local q = table.create(4, 0)
+	for i, chunk in { hi // TWO16, hi % TWO16, lo // TWO16, lo % TWO16 } do
+		local x = r * TWO16 + chunk
+		q[i] = x // n
+		r = x % n
+	end
+	return q[1] * TWO16 + q[2], q[3] * TWO16 + q[4], r
+end
+
+-- Java's Long.toString: the long in decimal, with a minus sign if it is negative.
+function Long.toDecimal(hi: number, lo: number): string
+	local negative = hi >= TWO31
+	if negative then
+		-- Long.MIN_VALUE negates to itself, 2^63 read unsigned: its magnitude.
+		hi, lo = Long.neg(hi, lo)
+	end
+	local groups = {}
+	repeat
+		local r
+		hi, lo, r = udivSmall(hi, lo, 1000000000)
+		table.insert(groups, 1, r)
+	until hi == 0 and lo == 0
+	local parts = { string.format("%d", groups[1]) }
+	for i = 2, #groups do
+		parts[i] = string.format("%09d", groups[i])
+	end
+	return (if negative then "-" else "") .. table.concat(parts)
+end
+
 -- x % n for a non-negative long x and an integer n in [1, 2^37]: what Java's % gives for those.
 function Long.remSmall(hi: number, lo: number, n: number): number
 	if n < 1 or n > 137438953472 or Long.isNegative(hi, lo) then

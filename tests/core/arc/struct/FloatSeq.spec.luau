@@ -271,5 +271,26 @@ return {
 		assert.errors(function()
 			FloatSeq.new():first()
 		end, "Array is empty.")
+		-- With size at -1, Java's resize throws in arraycopy before it replaces the array; new float[-1] in shrink
+		-- throws before that.
+		local r = FloatSeq.new(0)
+		assert.errors(function()
+			r:pop()
+		end, "out of bounds")
+		assert.errors(function()
+			r:add(1, 2)
+		end, "arraycopy: length -1 is negative")
+		assert.equal(#r.items, 0, "the array stays as it was")
+		assert.errors(function()
+			r:ensureCapacity(5)
+		end, "arraycopy: length -1 is negative")
+		assert.errors(function()
+			r:setSize(3)
+		end, "arraycopy: length -1 is negative")
+		assert.equal(r.size, -1, "setSize throws before it sets the size")
+		assert.errors(function()
+			r:shrink()
+		end, "NegativeArraySizeException: -1")
+		assert.equal(#r.items, 0)
 	end,
 }

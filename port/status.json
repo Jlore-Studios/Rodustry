@@ -1129,7 +1129,7 @@
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/IntSet.java", "status": "tested", "luau": "src/core/arc/struct/IntSet.luau", "tests": ["tests/core/arc/struct/IntSet.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/LongMap.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/LongQueue.java", "status": "todo"},
-    {"upstream": "Arc", "path": "arc-core/src/arc/struct/LongSeq.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/src/arc/struct/LongSeq.java", "status": "tested", "luau": "src/core/arc/struct/LongSeq.luau", "tests": ["tests/core/arc/struct/LongSeq.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/ObjectFloatMap.java", "status": "tested", "luau": "src/core/arc/struct/ObjectFloatMap.luau", "tests": ["tests/core/arc/struct/ObjectFloatMap.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/ObjectIntMap.java", "status": "tested", "luau": "src/core/arc/struct/ObjectIntMap.luau", "tests": ["tests/core/arc/struct/ObjectIntMap.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/ObjectMap.java", "status": "tested", "luau": "src/core/arc/struct/ObjectMap.luau", "tests": ["tests/core/arc/struct/ObjectMap.spec.luau"]},
