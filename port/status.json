@@ -999,7 +999,7 @@
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/IntQuadTree.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Intersector.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Path.java", "status": "todo"},
-    {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Point2.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Point2.java", "status": "tested", "luau": "src/core/arc/math/geom/Point2.luau", "tests": ["tests/core/arc/math/geom/Point2.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Point3.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Polygon.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Polyline.java", "status": "todo"},

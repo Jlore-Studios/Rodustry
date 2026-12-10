@@ -51,6 +51,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("snapshotseq.json"), snapshotSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("delayedremovalseq.json"), delayedRemovalSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("arraymap.json"), arrayMap().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("point2.json"), point2().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -72,7 +73,7 @@ public class Vectors{
      * argument and, after '>', of the result, as JVM descriptors do: F float (its bits, an unsigned int), D double
      * (its bits, 16 hex digits), I int, J long (16 hex digits), Z boolean, N a long the port takes as a number (a
      * decimal integer), A a float[] (an array of bits), S a string, V a Vec2 and P any other Position (each as
-     * [x, y] in bits), M a Mat (its val in bits), R a new Rand(seed) (the seed, a decimal integer). fn is the port's
+     * [x, y] in bits), M a Mat (its val in bits), R a new Rand(seed) (the seed, a decimal integer), Q a Point2 ([x, y], ints). fn is the port's
      * name for the method, which differs from Java's for overloads by type (the port's header lists them). A call
      * with no arguments to a field reads it. An instance method's receiver is its first argument, as it was before
      * the call, and a method that returns its receiver returns it as the call left it.
@@ -125,6 +126,18 @@ public class Vectors{
             call(fn, sig, result, args);
         }
 
+        interface PointOp{
+            Object apply(Point2 p);
+        }
+        /** A Point2 method: the receiver is recorded as it was before op ran on it. */
+        void pt(String fn, String sig, Point2 receiver, PointOp op, Object... rest){
+            Point2 before = receiver.cpy();
+            Object result = op.apply(receiver);
+            Object[] args = new Object[rest.length + 1];
+            args[0] = before;
+            System.arraycopy(rest, 0, args, 1, rest.length);
+            call(fn, sig, result, args);
+        }
         static Object[] box(float[] args){
             Object[] boxed = new Object[args.length];
             for(int k = 0; k < args.length; k++) boxed[k] = args[k];
@@ -138,6 +151,7 @@ public class Vectors{
         static String encode(char type, Object v){
             switch(type){
                 case 'V': return "[" + bits(((Vec2)v).x) + ", " + bits(((Vec2)v).y) + "]";
+                case 'Q': return "[" + ((Point2)v).x + ", " + ((Point2)v).y + "]";
                 case 'P': return "[" + bits(((Position)v).getX()) + ", " + bits(((Position)v).getY()) + "]";
                 case 'M':{
                     StringJoiner j = new StringJoiner(", ", "[", "]");
@@ -3465,6 +3479,55 @@ public class Vectors{
             scripts.add("{\"capacity\": " + capacity + ", \"ordered\": " + startOrdered + ", \"steps\": [\n" + steps + "\n]}");
         }
         return scripts.toString();
+    }
+
+    /**
+     * Point2's calls: the statics that pack and unpack a position into an int, and each instance method on points
+     * whose ints reach both ends of the int range (so add, sub and the distances wrap) and of the short range (so pack
+     * truncates). A Point2 is Q, [x, y].
+     */
+    static String point2(){
+        Calls c = new Calls();
+        int[] ints = {0, 1, -1, 7, -300, 32767, 32768, -32769, 65535, 100000, 46341, Integer.MAX_VALUE, Integer.MIN_VALUE};
+        List<Point2> ps = new ArrayList<>();
+        for(int i = 0; i < ints.length; i++) ps.add(new Point2(ints[i], ints[(i * 5 + 3) % ints.length]));
+        List<Point2> others = Arrays.asList(ps.get(0), ps.get(3), ps.get(4), ps.get(9), ps.get(11), ps.get(12));
+        for(int a : ints){
+            c.call("unpack", "I>Q", Point2.unpack(a), a);
+            c.call("x", "I>I", (int)Point2.x(a), a);
+            c.call("y", "I>I", (int)Point2.y(a), a);
+            for(int b : ints){
+                c.call("pack", "II>I", Point2.pack(a, b), a, b);
+                c.call("equals", "IIII>Z", Point2.equals(a, b, a, b), a, b, a, b);
+                c.call("equals", "IIII>Z", Point2.equals(a, b, b, a), a, b, b, a);
+            }
+        }
+        for(Point2 p : ps){
+            c.pt("pack", "Q>I", p.cpy(), Point2::pack);
+            c.pt("cpy", "Q>Q", p.cpy(), Point2::cpy);
+            c.pt("hashCode", "Q>I", p.cpy(), Point2::hashCode);
+            c.pt("toString", "Q>S", p.cpy(), Point2::toString);
+            for(int steps = -5; steps <= 5; steps++){
+                final int n = steps;
+                c.pt("rotate", "QI>Q", p.cpy(), q -> q.rotate(n), n);
+            }
+            for(Point2 o : others){
+                c.pt("set", "QQ>Q", p.cpy(), q -> q.set(o), o);
+                c.pt("dst2", "QQ>F", p.cpy(), q -> q.dst2(o), o);
+                c.pt("dst", "QQ>F", p.cpy(), q -> q.dst(o), o);
+                c.pt("add", "QQ>Q", p.cpy(), q -> q.add(o), o);
+                c.pt("sub", "QQ>Q", p.cpy(), q -> q.sub(o), o);
+                c.pt("equals", "QQ>Z", p.cpy(), q -> q.equals(o), o);
+                c.pt("set", "QII>Q", p.cpy(), q -> q.set(o.x, o.y), o.x, o.y);
+                c.pt("dst2", "QII>F", p.cpy(), q -> q.dst2(o.x, o.y), o.x, o.y);
+                c.pt("dst", "QII>F", p.cpy(), q -> q.dst(o.x, o.y), o.x, o.y);
+                c.pt("add", "QII>Q", p.cpy(), q -> q.add(o.x, o.y), o.x, o.y);
+                c.pt("sub", "QII>Q", p.cpy(), q -> q.sub(o.x, o.y), o.x, o.y);
+                c.pt("equals", "QII>Z", p.cpy(), q -> q.equals(o.x, o.y), o.x, o.y);
+            }
+            c.pt("equals", "QQ>Z", p.cpy(), q -> q.equals(q.cpy()), p.cpy());
+        }
+        return "{\"calls\": " + c.out + "}\n";
     }
 
     /**

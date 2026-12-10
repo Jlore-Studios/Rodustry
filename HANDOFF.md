@@ -146,11 +146,13 @@ Where the port stands. Every session reads this first and updates it before it s
     public arrays `keys` and `values` are `keysField` and `valuesField`, beside `keys()` and `values()`. Seq's
     `new(ordered, array, start, count)` and `addAll(array, start, count)` now throw on a negative count, as Java's
     do, instead of shrinking the Seq.
+  - `Point2`, replayed from `point2.json` through `Calls` (a new type, `Q`, is a Point2 as `[x, y]`), its ints at both
+    ends of the int and short ranges. Java's statics `x(pos)` and `y(pos)` keep their names beside the fields.
 
 ## Next
 
 1. M3, the rest:
-   - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
+   - Math: Interp, Rect, Geometry, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
    - Reads and Writes over buffer (big-endian).
