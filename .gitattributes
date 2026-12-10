@@ -1,0 +1,4 @@
+# Rodustry: original file (GPL-3.0).
+# Generated data: GitHub collapses its diffs and leaves it out of the language stats.
+data/upstream/** linguist-generated=true
+PORT_STATUS.md linguist-generated=true

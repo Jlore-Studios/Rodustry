@@ -1,7 +1,7 @@
 # Rodustry: original file (GPL-3.0).
 # Rodustry's checks. Each job installs the toolchain rokit.toml pins (tools/install-tools.sh, cached) and stays under
 # 15 minutes. `main`'s branch protection requires every job here by name; HANDOFF.md lists them. Later milestones
-# add jobs (docs/PLAN.md): content (M4), parity (M2), bench (M17).
+# add jobs (docs/PLAN.md): bench (M17).
 #
 # It runs on every push to any branch, so a session's branch is checked before its pull request, and the pull
 # request shows the same runs on its head commit. A pull request from a fork needs a maintainer to push its branch.
@@ -111,3 +111,36 @@ jobs:
           key: upstream-${{ hashFiles('tools/upstream.env') }}
       - run: sh tools/fetch-upstream.sh
       - run: lune run tools/tracker check
+
+  # The content dump (docs/PLAN.md, M2): run tools/extract inside upstream's own tests module and fail if the committed
+  # data/upstream/content differs from what upstream writes. M4 adds the Luau side: content after the port's init()
+  # must equal the Java dump.
+  content:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache/restore@v4
+        with:
+          path: upstream
+          key: upstream-${{ hashFiles('tools/upstream.env') }}
+      - run: sh tools/fetch-upstream.sh
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('tools/upstream.env') }}
+      - run: sh tools/extract/run.sh
+      - name: the committed dump is current
+        run: |
+          git add -N data/upstream
+          if ! git diff --quiet -- data/upstream; then
+            git diff --stat -- data/upstream
+            echo "data/upstream/content is stale: run sh tools/extract/run.sh and commit the result" >&2
+            exit 1
+          fi

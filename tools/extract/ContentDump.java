@@ -1,0 +1,355 @@
+// Rodustry: original file (GPL-3.0).
+// The content extractor (docs/PLAN.md, M2). tools/extract/run.sh copies this into upstream Mindustry's own tests
+// module and runs it there, so it starts Mindustry headless the way Mindustry's tests do. It then writes every
+// content entry (items, liquids, status effects, blocks, unit types, bullets, weathers, planets, sectors, ...) to JSON
+// twice: as constructed (after createBaseContent) and as initialized (after content.init()). The Luau port loads the
+// constructed values, runs its own translation of init(), and must arrive at the initialized ones.
+//
+// Every object is written with its fields sorted by name. Values:
+//   numbers, booleans, strings     as JSON. A float is written with Float.toString, the shortest text that reads back
+//                                  to the same 32-bit value. NaN and infinities are {"$float": "NaN"} and the like.
+//   enums                          {"$enum": "NAME"}
+//   content                        {"$ref": "<type>/<name>"}, or {"$ref": "<type>#<id>"} for unnamed content
+//   colors                         {"$color": "rrggbbaa"}
+//   textures, sounds, fonts, UI    {"$asset": "<class>"}: rendering state, not ported as data
+//   lambdas                        {"$lambda": "<class that declares it>"}: behavior, ported by hand
+//   random generators              {"$rand": true}: arc.math.Rand seeds itself from the clock; its state is not data
+//   effects                        {"$effect": <id>}, written in full in effect.json
+//   tech tree nodes                {"$tech": <index in TechTree.all>}, written in full in techtree.json
+//   lists, arrays, Seq, sets       JSON arrays; maps are {"$map": [[key, value], ...]}. Hash-ordered sets and maps are
+//                                  sorted by key (content by its ref), so two runs write the same bytes.
+//   other objects                  {"$class": "<class>", "$anon": true if anonymous, <fields>}; an anonymous class
+//                                  overrides methods, which must be ported by hand. An object met again within the same
+//                                  entry is {"$same": "<path where it was first written>"}. A field a subclass shadows
+//                                  is written as "<name>@<declaring class>".
+//
+// Each entry's own fields go one per line, so a regenerated dump diffs by field. tools/extract/run.sh runs the dump
+// twice and fails unless both runs match.
+package rodustry;
+
+import arc.*;
+import arc.backend.headless.*;
+import arc.files.*;
+import arc.graphics.*;
+import arc.struct.*;
+import mindustry.*;
+import mindustry.core.*;
+import mindustry.content.*;
+import mindustry.content.TechTree.*;
+import mindustry.ctype.*;
+import mindustry.entities.*;
+import mindustry.net.*;
+import org.junit.jupiter.api.*;
+
+import java.lang.reflect.*;
+import java.nio.charset.*;
+import java.nio.file.*;
+import java.util.*;
+
+import static mindustry.Vars.*;
+
+public class ContentDump{
+    /** A guard against a structure that nests without end; reaching it fails the dump rather than truncate it. */
+    static final int MAX_DEPTH = 64;
+
+    @Test
+    public void dump() throws Throwable{
+        String out = System.getenv("RODUSTRY_OUT");
+        if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
+        Path root = Paths.get(out);
+        boolean[] done = {false};
+        Throwable[] error = {null};
+
+        ApplicationCore core = new ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    Core.settings.setDataDirectory(new Fi(java.nio.file.Files.createTempDirectory("rodustry-dump").toFile()));
+                    headless = true;
+                    net = new Net(null);
+                    tree = new FileTree();
+                    Vars.init();
+                    world = new World();
+                    content.createBaseContent();
+                    writeAll(root.resolve("constructed"));
+                    add(logic = new Logic());
+                    add(netServer = new NetServer());
+                    content.init();
+                    writeAll(root.resolve("initialized"));
+                }catch(Throwable t){
+                    error[0] = t;
+                }
+                done[0] = true;
+            }
+        };
+        new HeadlessApplication(core, t -> error[0] = t);
+        while(!done[0] && error[0] == null) Thread.sleep(10);
+        if(error[0] != null) throw error[0];
+    }
+
+    static void writeAll(Path dir) throws Exception{
+        java.nio.file.Files.createDirectories(dir);
+        Seq<Content>[] map = content.getContentMap();
+        for(ContentType type : ContentType.all){
+            Seq<Content> list = map[type.ordinal()];
+            if(list == null || list.isEmpty()) continue;
+            StringBuilder b = new StringBuilder();
+            b.append("{\"type\": ").append(quote(type.name())).append(", \"entries\": [\n");
+            for(int i = 0; i < list.size; i++){
+                Content c = list.get(i);
+                Writer w = new Writer();
+                w.object(c, "", 0, true);
+                b.append(w.out);
+                b.append(i < list.size - 1 ? ",\n" : "\n");
+            }
+            b.append("]}\n");
+            java.nio.file.Files.write(dir.resolve(type.name() + ".json"), b.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        writeList(dir.resolve("effect.json"), "effect", Effect.all.list());
+        writeList(dir.resolve("techtree.json"), "techtree", TechTree.all.list());
+    }
+
+    static void writeList(Path file, String type, List<?> list) throws Exception{
+        StringBuilder b = new StringBuilder();
+        b.append("{\"type\": ").append(quote(type)).append(", \"entries\": [\n");
+        for(int i = 0; i < list.size(); i++){
+            Writer w = new Writer();
+            w.object(list.get(i), "", 0, true);
+            b.append(w.out);
+            b.append(i < list.size() - 1 ? ",\n" : "\n");
+        }
+        b.append("]}\n");
+        java.nio.file.Files.write(file, b.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The key a hash-ordered collection is sorted by. */
+    static String sortKey(Object o){
+        if(o instanceof Content c) return ref(c);
+        if(o instanceof Enum<?> e) return e.getDeclaringClass().getName() + "." + String.format("%08d", e.ordinal());
+        if(o instanceof Number n) return String.format("%020d", n.longValue() - Long.MIN_VALUE / 2);
+        return String.valueOf(o);
+    }
+
+    static void sortPairs(List<Object[]> pairs){
+        pairs.sort(Comparator.comparing(p -> sortKey(p[0])));
+    }
+
+    static String lambdaName(Class<?> c){
+        String n = c.getName();
+        int at = n.indexOf("$$Lambda");
+        return at >= 0 ? n.substring(0, at) : n;
+    }
+
+    static String ref(Content c){
+        String type = c.getContentType().name();
+        if(c instanceof MappableContent m) return type + "/" + m.name;
+        return type + "#" + c.id;
+    }
+
+    static String quote(String s){
+        StringBuilder b = new StringBuilder("\"");
+        for(int i = 0; i < s.length(); i++){
+            char ch = s.charAt(i);
+            switch(ch){
+                case '"' -> b.append("\\\"");
+                case '\\' -> b.append("\\\\");
+                case '\n' -> b.append("\\n");
+                case '\r' -> b.append("\\r");
+                case '\t' -> b.append("\\t");
+                default -> {
+                    if(ch < 0x20) b.append(String.format("\\u%04x", (int)ch));
+                    else b.append(ch);
+                }
+            }
+        }
+        return b.append('"').toString();
+    }
+
+    static boolean isAsset(Class<?> c){
+        String n = c.getName();
+        if(c == Color.class) return false;
+        return n.startsWith("arc.graphics.") || n.startsWith("arc.audio.") || n.startsWith("arc.scene.")
+            || n.startsWith("arc.freetype.") || n.startsWith("arc.assets.") || n.startsWith("mindustry.graphics.g3d.");
+    }
+
+    static boolean isLambda(Class<?> c){
+        return c.isSynthetic() || c.getName().contains("$$Lambda") || c.isHidden();
+    }
+
+    /** A field and the key it is written under: its name, or name@DeclaringClass for a field a subclass shadows. */
+    record Slot(String key, Field field){}
+
+    static List<Slot> fields(Class<?> c){
+        List<Slot> all = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        for(Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()){
+            for(Field f : k.getDeclaredFields()){
+                int mod = f.getModifiers();
+                if(Modifier.isStatic(mod) || Modifier.isTransient(mod) || f.isSynthetic()) continue;
+                String key = names.add(f.getName()) ? f.getName() : f.getName() + "@" + k.getName();
+                all.add(new Slot(key, f));
+            }
+        }
+        all.sort(Comparator.comparing(Slot::key));
+        return all;
+    }
+
+    static class Writer{
+        final StringBuilder out = new StringBuilder();
+        final IdentityHashMap<Object, String> seen = new IdentityHashMap<>();
+
+        void value(Object v, String path, int depth){
+            if(v == null){ out.append("null"); return; }
+            Class<?> c = v.getClass();
+            if(v instanceof Boolean || v instanceof Integer || v instanceof Long || v instanceof Short || v instanceof Byte){
+                out.append(v);
+            }else if(v instanceof Float f){
+                if(f.isNaN() || f.isInfinite()) out.append("{\"$float\": ").append(quote(f.toString())).append('}');
+                else out.append(Float.toString(f));
+            }else if(v instanceof Double d){
+                if(d.isNaN() || d.isInfinite()) out.append("{\"$float\": ").append(quote(d.toString())).append('}');
+                else out.append(Double.toString(d));
+            }else if(v instanceof Character ch){
+                out.append(quote(String.valueOf(ch)));
+            }else if(v instanceof String s){
+                out.append(quote(s));
+            }else if(v instanceof Enum<?> e){
+                out.append("{\"$enum\": ").append(quote(e.name())).append('}');
+            }else if(v instanceof Content ct && depth > 0){
+                out.append("{\"$ref\": ").append(quote(ref(ct))).append('}');
+            }else if(v instanceof Color col){
+                out.append("{\"$color\": ").append(quote(col.toString())).append('}');
+            }else if(isAsset(c)){
+                out.append("{\"$asset\": ").append(quote(c.getName())).append('}');
+            }else if(isLambda(c)){
+                out.append("{\"$lambda\": ").append(quote(lambdaName(c))).append('}');
+            }else if(v instanceof arc.math.Rand){
+                out.append("{\"$rand\": true}");
+            }else if(v instanceof Effect e && depth > 0){
+                out.append("{\"$effect\": ").append(e.id).append('}');
+            }else if(v instanceof TechNode n && depth > 0){
+                int index = TechTree.all.indexOf(n, true);
+                if(index < 0) throw new IllegalStateException("tech node outside TechTree.all at " + path);
+                out.append("{\"$tech\": ").append(index).append('}');
+            }else if(depth >= MAX_DEPTH){
+                throw new IllegalStateException("nested past " + MAX_DEPTH + " levels at " + path + " (" + c.getName() + ")");
+            }else if(seen.containsKey(v)){
+                out.append("{\"$same\": ").append(quote(seen.get(v))).append('}');
+            }else if(c.isArray()){
+                seen.put(v, path);
+                out.append('[');
+                int n = Array.getLength(v);
+                for(int i = 0; i < n; i++){
+                    if(i > 0) out.append(", ");
+                    value(Array.get(v, i), path + "[" + i + "]", depth + 1);
+                }
+                out.append(']');
+            }else if(v instanceof Seq<?> s){
+                seen.put(v, path);
+                list(s.list(), path, depth);
+            }else if(v instanceof IntSeq s){
+                out.append(Arrays.toString(s.toArray()));
+            }else if(v instanceof FloatSeq s){
+                value(s.toArray(), path, depth);
+            }else if(v instanceof ObjectSet<?> s){
+                seen.put(v, path);
+                List<Object> items = new ArrayList<>();
+                for(Object o : s) items.add(o);
+                if(!(v instanceof OrderedSet)) items.sort(Comparator.comparing(ContentDump::sortKey));
+                list(items, path, depth);
+            }else if(v instanceof ObjectMap<?, ?> m){
+                seen.put(v, path);
+                List<Object[]> pairs = new ArrayList<>();
+                for(ObjectMap.Entry<?, ?> e : m) pairs.add(new Object[]{e.key, e.value});
+                if(!(v instanceof OrderedMap)) sortPairs(pairs);
+                map(pairs, path, depth);
+            }else if(v instanceof ObjectFloatMap<?> m){
+                seen.put(v, path);
+                List<Object[]> pairs = new ArrayList<>();
+                for(ObjectFloatMap.Entry<?> e : m) pairs.add(new Object[]{e.key, e.value});
+                sortPairs(pairs);
+                map(pairs, path, depth);
+            }else if(v instanceof ObjectIntMap<?> m){
+                seen.put(v, path);
+                List<Object[]> pairs = new ArrayList<>();
+                for(ObjectIntMap.Entry<?> e : m) pairs.add(new Object[]{e.key, e.value});
+                sortPairs(pairs);
+                map(pairs, path, depth);
+            }else if(v instanceof IntIntMap m){
+                seen.put(v, path);
+                List<Object[]> pairs = new ArrayList<>();
+                for(IntIntMap.Entry e : m) pairs.add(new Object[]{e.key, e.value});
+                sortPairs(pairs);
+                map(pairs, path, depth);
+            }else if(v instanceof IntSet s){
+                int[] items = s.iterator().toArray().toArray();
+                Arrays.sort(items);
+                out.append(Arrays.toString(items));
+            }else if(v instanceof arc.struct.Queue<?> q){
+                seen.put(v, path);
+                List<Object> items = new ArrayList<>();
+                for(Object o : q) items.add(o);
+                list(items, path, depth);
+            }else if(v instanceof Collection<?> col){
+                seen.put(v, path);
+                list(new ArrayList<>(col), path, depth);
+            }else if(v instanceof Map<?, ?> m){
+                seen.put(v, path);
+                List<Object[]> pairs = new ArrayList<>();
+                for(Map.Entry<?, ?> e : m.entrySet()) pairs.add(new Object[]{e.getKey(), e.getValue()});
+                if(!(v instanceof LinkedHashMap) && !(v instanceof SortedMap)) sortPairs(pairs);
+                map(pairs, path, depth);
+            }else{
+                object(v, path, depth, false);
+            }
+        }
+
+        void list(List<?> items, String path, int depth){
+            out.append('[');
+            for(int i = 0; i < items.size(); i++){
+                if(i > 0) out.append(", ");
+                value(items.get(i), path + "[" + i + "]", depth + 1);
+            }
+            out.append(']');
+        }
+
+        void map(List<Object[]> pairs, String path, int depth){
+            out.append("{\"$map\": [");
+            for(int i = 0; i < pairs.size(); i++){
+                if(i > 0) out.append(", ");
+                out.append('[');
+                value(pairs.get(i)[0], path + "{" + i + "}", depth + 1);
+                out.append(", ");
+                value(pairs.get(i)[1], path + "{" + i + "}", depth + 1);
+                out.append(']');
+            }
+            out.append("]}");
+        }
+
+        void object(Object v, String path, int depth, boolean top){
+            seen.put(v, path.isEmpty() ? "." : path);
+            Class<?> c = v.getClass();
+            String sep = top ? ",\n  " : ", ";
+            out.append(top ? "{\n  " : "{").append("\"$class\": ").append(quote(c.getName()));
+            if(c.isAnonymousClass()) out.append(sep).append("\"$anon\": true");
+            if(top && v instanceof Content ct){
+                out.append(sep).append("\"$ref\": ").append(quote(ref(ct)));
+            }
+            if(top && v instanceof TechNode n){
+                out.append(sep).append("\"$tech\": ").append(TechTree.all.indexOf(n, true));
+            }
+            for(Slot slot : fields(c)){
+                Object fv;
+                try{
+                    slot.field().setAccessible(true);
+                    fv = slot.field().get(v);
+                }catch(Throwable t){
+                    continue;
+                }
+                out.append(sep).append(quote(slot.key())).append(": ");
+                value(fv, path + "." + slot.key(), depth + 1);
+            }
+            out.append(top ? "\n}" : "}");
+        }
+    }
+}
