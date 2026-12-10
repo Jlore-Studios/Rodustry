@@ -1,0 +1,128 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Color (src/core/arc/graphics/Color.luau) against the calls Arc's Color answered (data/upstream/vectors/color.json,
+-- from tools/extract/Vectors.java): its statics, every method on the named colors, on random ones and on ones only
+-- Java's fields can hold (out of range, -0, NaN, the infinities, each 0-255 step's edges), held to Java's bits. Arc
+-- has no test of its own for Color. Then what the calls can't show: which methods return their receiver, the setter
+-- names, and the overload errors.
+
+local fs = require("@lune/fs")
+local assert = require("../../../assert")
+local calls = require("../../../calls")
+local colors = require("../../../colors")
+local json = require("../../../../tools/json")
+local Color = require("../../../../src/core/arc/graphics/Color")
+local Mathf = require("../../../../src/core/arc/math/Mathf")
+local Obj = require("../../../../src/core/java/Obj")
+local Vec3 = require("../../../../src/core/arc/math/geom/Vec3")
+
+local vectors = json.decode(fs.readFile("data/upstream/vectors/color.json"))
+
+local types: { [string]: calls.Type } = table.clone(colors.types)
+types.T = {
+	decode = function(v: any): any
+		return Vec3.new(calls.float(v[1]), calls.float(v[2]), calls.float(v[3]))
+	end,
+}
+
+local hooks = {
+	["@seed"] = function(seed: number)
+		Mathf.rand:setSeed(seed)
+	end,
+}
+
+-- What the vectors don't call, and the test that covers each instead.
+local ELSEWHERE = {
+	__index = "the metatable",
+	__tostring = "the chaining test below",
+}
+
+return {
+	["every method and static gives Java's result, bit for bit"] = function()
+		local failures, covered = calls.replay(Color, vectors.calls, { types = types, hooks = hooks })
+		assert.equal(#failures, 0, calls.summary(failures))
+
+		local missing = {}
+		for name in Color do
+			if not covered[name] and not ELSEWHERE[name] then
+				table.insert(missing, name)
+			end
+		end
+		table.sort(missing)
+		assert.none(missing, "Color names the vectors never call")
+	end,
+
+	["the methods that change a color return it, so calls chain"] = function()
+		local c = Color.new(0.5, 0.5, 0.5, 1)
+		for _, step in
+			{
+				function()
+					return c:set(Color.red)
+				end,
+				function()
+					return c:mul(0.5)
+				end,
+				function()
+					return c:add(0.1, 0.1, 0.1)
+				end,
+				function()
+					return c:lerp(Color.blue, 0.5)
+				end,
+				function()
+					return c:aFloat(0.5)
+				end,
+				function()
+					return c:hue(90)
+				end,
+				function()
+					return c:rgba8888(0x11223344)
+				end,
+				function()
+					return c:setInt(0x11223344)
+				end,
+				function()
+					return c:fromHsv({ 10, 0.5, 0.5 })
+				end,
+			}
+		do
+			assert.truthy(rawequal(step(), c), "returns its receiver")
+		end
+		local target = Color.new()
+		assert.truthy(rawequal(c:write(target), target), "write returns its target")
+		assert.truthy(rawequal(Color.HSVtoRGB(10, 50, 50, target), target), "HSVtoRGB into a target returns it")
+		assert.equal(tostring(Color.new(0x0a0b0c0d)), "0a0b0c0d", "__tostring is toString")
+		assert.equal(Obj.toString(Color.orange), "ffa500ff", "and Obj.toString reads it")
+	end,
+
+	["the setters that share a field's name are rFloat, gFloat, bFloat and aFloat, and set them unclamped"] = function()
+		local c = Color.new():rFloat(2):gFloat(-1):bFloat(0.25):aFloat(3)
+		assert.equal({ c.r, c.g, c.b, c.a }, { 2, -1, 0.25, 3 })
+		assert.equal(c:clamp().r, 1)
+	end,
+
+	["equals and hashCode are Java's: a Color equals a Color that packs the same, and Obj uses them"] = function()
+		assert.truthy(Obj.equals(Color.new(0.5, 0, 0, 1), Color.new(0.501, 0, 0, 1)), "both pack to 7f")
+		assert.truthy(not Obj.equals(Color.white, Color.black))
+		assert.truthy(not Obj.equals(Color.white, "ffffffff"), "a string is no Color")
+		assert.truthy(not Color.white:equals(nil))
+		assert.equal(Obj.hashCode(Color.white), Color.white:hashCode())
+	end,
+
+	["the overloads Luau can't tell apart by type error rather than guess"] = function()
+		assert.errors(function()
+			Color.new():set(0x11223344)
+		end, "Color.set(int rgba) is setInt")
+		assert.errors(function()
+			Color.valueOf("#12")
+		end, "StringIndexOutOfBoundsException")
+	end,
+
+	["the named statics are shared tables, made once"] = function()
+		assert.truthy(rawequal(Color.white, Color.white))
+		assert.truthy(getmetatable(Color.maroon) == Color)
+		assert.equal(Color.whiteFloatBits, Color.white:toFloatBits())
+		assert.equal(Color.clearRgba, 0)
+		local copy = Color.white:cpy()
+		assert.truthy(not rawequal(copy, Color.white) and Obj.equals(copy, Color.white))
+	end,
+}
