@@ -722,6 +722,20 @@ return {
 		end, "cannot select from empty array")
 	end,
 
+	["a negative count throws before anything changes, as Java's arrays do"] = function()
+		assert.errors(function()
+			Seq.new(true, { 1, 2 }, 2, -1)
+		end, "NegativeArraySizeException: -1")
+		local s = Seq.with(1, 2, 3)
+		assert.errors(function()
+			s:addAll({ 4, 5 }, 1, -1)
+		end, "arraycopy: length -1 is negative")
+		assert.errors(function()
+			s:addAll({ 4, 5 }, -1, 1)
+		end, "arraycopy: source index -1")
+		assert.truthy(s.size == 3 and s:toString() == "[1, 2, 3]")
+	end,
+
 	["iterator: hasNext, next and remove, as Java's SeqIterator"] = function()
 		local s = Seq.with(1, 2, 3, 4)
 		local it = s:iterator()

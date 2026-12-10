@@ -50,6 +50,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("binaryheap.json"), binaryHeap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("snapshotseq.json"), snapshotSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("delayedremovalseq.json"), delayedRemovalSeq().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("arraymap.json"), arrayMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -3311,6 +3312,157 @@ public class Vectors{
                     + ", \"clear\": " + fieldOf(s, DelayedRemovalSeq.class, "clear") + "}");
             }
             scripts.add("{\"ordered\": " + ordered + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * ArrayMap scripts: random operations on ordered and unordered maps of small Integers (now and then null, as key
+     * or value), made with different capacities, each step with its op, its arguments ("null" for null), its result
+     * ("error" if it threw), the size, the capacity and both whole arrays after it. Indices run from -1 past size, so
+     * Java's array and arraycopy exceptions show. Mathf.rand is seeded with the script's number at its start, for
+     * shuffle.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static String arrayMap(){
+        Rand pick = new Rand(113);
+        int[] capacities = {-1, 0, 1, 3, 8};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = capacities[script % capacities.length];
+            boolean ordered = script % 3 != 0;
+            ArrayMap<Integer, Integer> m = capacity < 0 ? new ArrayMap<>() : new ArrayMap<>(ordered, capacity);
+            boolean startOrdered = m.ordered;
+            Mathf.rand.setSeed(script);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int size = m.size;
+                Integer k = pick.random(0, 12) == 0 ? null : pick.random(0, 9);
+                Integer v = pick.random(0, 12) == 0 ? null : pick.random(-5, 30);
+                int i = pick.random(-1, size + 1), n = pick.random(-1, 4);
+                int choice = pick.random(0, 33);
+                if(size < 4 && pick.random(0, 1) == 0) choice = 0;
+                String op;
+                List<Integer> args = new ArrayList<>();
+                Object result = null;
+                switch(choice){
+                    case 1: op = "putAt"; args.add(k); args.add(v); args.add(i); break;
+                    case 2: op = "get"; args.add(k); break;
+                    case 3: op = "getKey"; args.add(v); args.add(n & 1); break;
+                    case 4: op = "getKeyAt"; args.add(i); break;
+                    case 5: op = "getValueAt"; args.add(i); break;
+                    case 6: op = "firstKey"; break;
+                    case 7: op = "firstValue"; break;
+                    case 8: op = "setKey"; args.add(i); args.add(k); break;
+                    case 9: op = "setValue"; args.add(i); args.add(v); break;
+                    case 10: op = "insert"; args.add(i); args.add(k); args.add(v); break;
+                    case 11: op = "containsKey"; args.add(k); break;
+                    case 12: op = "containsValue"; args.add(v); args.add(n & 1); break;
+                    case 13: op = "indexOfKey"; args.add(k); break;
+                    case 14: op = "indexOfValue"; args.add(v); args.add(n & 1); break;
+                    case 15: op = "removeKey"; args.add(k); break;
+                    case 16: op = "removeValue"; args.add(v); args.add(n & 1); break;
+                    case 17: op = "removeIndex"; args.add(i); break;
+                    case 18: op = "peekKey"; break;
+                    case 19: op = "peekValue"; break;
+                    case 20: op = "clear"; break;
+                    case 21: op = "clearMax"; args.add(n * 3); break;
+                    case 22: op = "shrink"; break;
+                    case 23: op = "ensureCapacity"; args.add(n); break;
+                    case 24: op = "reverse"; break;
+                    case 25: op = "shuffle"; break;
+                    case 26: op = "truncate"; args.add(i - 1); break;
+                    case 27: op = "hashCode"; break;
+                    case 28: op = "toString"; break;
+                    case 29: op = "equalsCopy"; args.add(k); args.add(v); break;
+                    case 30: op = "putAllCopy"; args.add(n + 1); args.add(n); break;
+                    case 31: op = "entries"; args.add(n & 1); break;
+                    case 32: op = "toArrays"; args.add(n + 1); break;
+                    case 33: op = "nested"; break;
+                    default: op = "put"; args.add(k); args.add(v); break;
+                }
+                try{
+                    switch(op){
+                        case "putAt": result = m.put(k, v, i); break;
+                        case "get": result = m.get(k); break;
+                        case "getKey": result = m.getKey(v, (n & 1) == 1); break;
+                        case "getKeyAt": result = m.getKeyAt(i); break;
+                        case "getValueAt": result = m.getValueAt(i); break;
+                        case "firstKey": result = m.firstKey(); break;
+                        case "firstValue": result = m.firstValue(); break;
+                        case "setKey": m.setKey(i, k); break;
+                        case "setValue": m.setValue(i, v); break;
+                        case "insert": m.insert(i, k, v); break;
+                        case "containsKey": result = m.containsKey(k); break;
+                        case "containsValue": result = m.containsValue(v, (n & 1) == 1); break;
+                        case "indexOfKey": result = m.indexOfKey(k); break;
+                        case "indexOfValue": result = m.indexOfValue(v, (n & 1) == 1); break;
+                        case "removeKey": result = m.removeKey(k); break;
+                        case "removeValue": result = m.removeValue(v, (n & 1) == 1); break;
+                        case "removeIndex": m.removeIndex(i); break;
+                        case "peekKey": result = m.peekKey(); break;
+                        case "peekValue": result = m.peekValue(); break;
+                        case "clear": m.clear(); break;
+                        case "clearMax": m.clear(n * 3); break;
+                        case "shrink": m.shrink(); break;
+                        case "ensureCapacity": m.ensureCapacity(n); break;
+                        case "reverse": m.reverse(); break;
+                        case "shuffle": m.shuffle(); break;
+                        case "truncate": m.truncate(i - 1); break;
+                        case "hashCode": result = m.hashCode(); break;
+                        case "toString": result = m.toString(); break;
+                        case "equalsCopy": {
+                            ArrayMap<Integer, Integer> copy = new ArrayMap<>(m), reversed = new ArrayMap<>(!m.ordered, 2);
+                            // Raw arrays: the map's are Object[], and m.keys[j] would cast them to Integer[].
+                            Object[] mk = (Object[])fieldOf(m, ArrayMap.class, "keys"), mv = (Object[])fieldOf(m, ArrayMap.class, "values");
+                            for(int j = m.size - 1; j >= 0; j--) ((ArrayMap)reversed).put(mk[j], mv[j]);
+                            String before = m.equals(copy) + "|" + copy.equals(m) + "|" + (m.hashCode() == copy.hashCode()) + "|" + m.equals(reversed);
+                            copy.put(k, v);
+                            result = before + "|" + m.equals(copy) + "|" + copy.equals(m) + "|" + m.equals(null) + "|" + m.equals(m);
+                            break;
+                        }
+                        case "putAllCopy": {
+                            ArrayMap<Integer, Integer> copy = new ArrayMap<>(m);
+                            m.putAll(copy, n + 1, n);
+                            break;
+                        }
+                        case "entries": {
+                            StringBuilder out = new StringBuilder();
+                            Iterator<ObjectMap.Entry<Integer, Integer>> it = m.entries();
+                            int count = 0;
+                            while(it.hasNext()){
+                                ObjectMap.Entry<Integer, Integer> e = it.next();
+                                out.append(e.key).append('=').append(e.value).append(';');
+                                if((n & 1) == 1 && count++ % 2 == 0) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case "toArrays": {
+                            ArrayMap.Keys<Integer> keys = m.keys();
+                            ArrayMap.Values<Integer> values = m.values();
+                            for(int j = 0; j < n + 1 && keys.hasNext(); j++){ keys.next(); values.next(); }
+                            result = keys.toArray() + "|" + values.toArray(Seq.with(99));
+                            break;
+                        }
+                        case "nested": {
+                            ArrayMap.Keys<Integer> a = m.keys();
+                            m.keys();
+                            result = "" + a.hasNext();
+                            break;
+                        }
+                        default: result = m.put(k, v); break;
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                StringJoiner argsJson = new StringJoiner(", ", "[", "]");
+                for(Integer a : args) argsJson.add(a == null ? "\"null\"" : a.toString());
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argsJson + ", \"result\": " + intResultJson(result, false)
+                    + ", \"size\": " + m.size + ", \"keys\": " + objectArrayJson((Object[])fieldOf(m, ArrayMap.class, "keys"))
+                    + ", \"values\": " + objectArrayJson((Object[])fieldOf(m, ArrayMap.class, "values")) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"ordered\": " + startOrdered + ", \"steps\": [\n" + steps + "\n]}");
         }
         return scripts.toString();
     }

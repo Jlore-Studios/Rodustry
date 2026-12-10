@@ -102,6 +102,9 @@ function Seq.new(a: any?, b: any?, c: number?, d: number?): Seq
 		self.ordered = a
 		if type(b) == "table" then
 			local start, count = c :: number, d :: number
+			if count < 0 then
+				error(`NegativeArraySizeException: {count}`, 2)
+			end
 			table.move(b, start + 1, start + count, 1, self.items)
 			self.size = count
 			self.capacity = count
@@ -545,6 +548,12 @@ function Seq.addAll(self: Seq, a: any, start: number?, count: number?): Seq
 	local sizeNeeded = self.size + n
 	if sizeNeeded > self.capacity then
 		self:resize(grown(sizeNeeded, F1_75))
+	end
+	-- Java's System.arraycopy throws before it copies, leaving size as it was.
+	if from < 0 then
+		error(`arraycopy: source index {from} out of bounds for object array`, 2)
+	elseif n < 0 then
+		error(`arraycopy: length {n} is negative`, 2)
 	end
 	table.move(array, from + 1, from + n, self.size + 1, self.items)
 	self.size = sizeNeeded

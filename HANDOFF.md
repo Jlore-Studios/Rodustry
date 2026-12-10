@@ -141,6 +141,11 @@ Where the port stands. Every session reads this first and updates it before it s
     `end_()`: a keyword method with no parameter takes a trailing underscore (CLAUDE.md, rule 3). Each override
     catches only the forms of a merged overload that Java overrides (`set(index, value)`, `pop()` but not
     `pop(constructor)` on an empty Seq, SnapshotSeq's `removeAll(seq)`).
+  - `ArrayMap`, replayed from `arraymap.json` (ordered and unordered, null keys and values, indices from -1 past
+    size, so Java's array and arraycopy exceptions show, and the wedged size of -1 a `removeIndex(-1)` leaves). Its
+    public arrays `keys` and `values` are `keysField` and `valuesField`, beside `keys()` and `values()`. Seq's
+    `new(ordered, array, start, count)` and `addAll(array, start, count)` now throw on a negative count, as Java's
+    do, instead of shrinking the Seq.
 
 ## Next
 
@@ -148,7 +153,6 @@ Where the port stands. Every session reads this first and updates it before it s
    - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
-   - Collections: ArrayMap, with op scripts in Vectors.java like `objectMap()`.
    - Reads and Writes over buffer (big-endian).
    - The rest of `Strings` (its header lists what isn't ported): string helpers, `format`, `stripColors`, `fixed`,
      `parseColor` (needs `Color`), the error messages (needs a Throwable stand-in), `sha256`.

@@ -1110,7 +1110,7 @@
     {"upstream": "Arc", "path": "arc-core/src/arc/scene/utils/Disableable.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/scene/utils/Elem.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/scene/utils/Selection.java", "status": "todo"},
-    {"upstream": "Arc", "path": "arc-core/src/arc/struct/ArrayMap.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/src/arc/struct/ArrayMap.java", "status": "tested", "luau": "src/core/arc/struct/ArrayMap.luau", "tests": ["tests/core/arc/struct/ArrayMap.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/BinaryHeap.java", "status": "tested", "luau": "src/core/arc/struct/BinaryHeap.luau", "tests": ["tests/core/arc/struct/BinaryHeap.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/Bits.java", "status": "tested", "luau": "src/core/arc/struct/Bits.luau", "tests": ["tests/core/arc/struct/Bits.spec.luau", "tests/upstream/arc/utils/BitsTest.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/BoolSeq.java", "status": "tested", "luau": "src/core/arc/struct/BoolSeq.luau", "tests": ["tests/core/arc/struct/BoolSeq.spec.luau"]},
