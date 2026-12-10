@@ -21,8 +21,8 @@ local ELSEWHERE = {
 	signs = "the arrays test below",
 	zeroOne = "the arrays test below",
 	booleans = "the arrays test below",
-	arrive = "the test below, until Vec2 is ported",
-	arrivePosition = "the test below, until Vec2 is ported",
+	arrive = "the Vec2 spec, which has Vec2s to pass it",
+	arrivePosition = "the Vec2 spec, which has Vec2s to pass it",
 }
 
 return {
@@ -39,13 +39,15 @@ return {
 
 	["every function and constant gives Java's result, bit for bit"] = function()
 		local failures, covered = calls.replay(Mathf, vectors.calls, {
-			["@time"] = function(delta: number, now: number)
-				Time.delta = delta
-				Time.time = now
-			end,
-			["@seed"] = function(seed: number)
-				Mathf.rand:setSeed(seed)
-			end,
+			hooks = {
+				["@time"] = function(delta: number, now: number)
+					Time.delta = delta
+					Time.time = now
+				end,
+				["@seed"] = function(seed: number)
+					Mathf.rand:setSeed(seed)
+				end,
+			},
 		})
 		Time.delta = 1
 		Time.time = 0
@@ -65,14 +67,5 @@ return {
 		assert.equal(Mathf.signs, { -1, 1 })
 		assert.equal(Mathf.zeroOne, { 0, 1 })
 		assert.equal(Mathf.booleans, { true, false })
-	end,
-
-	["arrive errors until Vec2 is ported"] = function()
-		assert.errors(function()
-			Mathf.arrive(0, 0, 1, 1, {}, 1, 0, 1, 1)
-		end, "Not yet ported")
-		assert.errors(function()
-			Mathf.arrivePosition({}, {}, {}, 1, 0, 1, 1)
-		end, "Not yet ported")
 	end,
 }

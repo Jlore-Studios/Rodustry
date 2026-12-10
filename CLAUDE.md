@@ -36,8 +36,13 @@ stands: read it first, and keep it current.
    - `int` wraps at 32 bits. Use `Num.int32`. A `long` is two unsigned 32-bit halves, passed as `hi, lo`: `Long`.
    - Overloads that differ only in argument types get distinct names: the float one keeps upstream's, the int one
      takes an `Int` suffix (`Rand.random` and `Rand.randomInt`), a long one `Long` and a boolean one `Bool`. A double
-     overload is the float one. Overloads that differ in arity are optional arguments. The module's header lists its
-     renames.
+     overload is the float one. Overloads that differ in arity are optional arguments. Overloads by an object's class
+     (a Vec2, any other Position) are one method that tells them apart as it runs (Vec2's header says how). The
+     module's header lists its renames.
+   - A functional interface (`Cons`, `Floatc2`) is a Luau function. An interface's default methods live in its module,
+     and a class that implements it copies the ones it doesn't define (`Vec2.angleTo = Position.angleTo`).
+   - Java has no trouble with classes that use each other. A Luau module can't require one that is still loading, so
+     the one that needs the other only inside a method requires it there, on first use (Vec2's `Angles`).
    - An enum is a frozen table of `JavaEnum.value(name, ordinal)` constants. Never iterate it with `pairs()`: use
      `JavaEnum.values`.
    - A class is a table that is its instances' metatable (`Foo.new`, `Foo.method(self: Foo)`). An event class is

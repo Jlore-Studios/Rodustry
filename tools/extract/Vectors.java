@@ -9,6 +9,7 @@
 package rodustry;
 
 import arc.math.*;
+import arc.math.geom.*;
 import arc.util.*;
 import org.junit.jupiter.api.*;
 
@@ -22,19 +23,25 @@ public class Vectors{
     public void write() throws Exception{
         String out = System.getenv("RODUSTRY_OUT");
         if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
-        Path dir = Paths.get(out, "vectors");
+        java.nio.file.Path dir = Paths.get(out, "vectors");
         java.nio.file.Files.createDirectories(dir);
         java.nio.file.Files.write(dir.resolve("rand.json"), rand().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("zlib.json"), zlib().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("mathf.json"), mathf().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("num.json"), num().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("vec2.json"), vec2().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("angles.json"), angles().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
      * Calls to one class's static methods, each with its arguments and result. A call's sig gives the type of each
      * argument and, after '>', of the result, as JVM descriptors do: F float (its bits, an unsigned int), D double
      * (its bits, 16 hex digits), I int, J long (16 hex digits), Z boolean, N a long the port takes as a number (a
-     * decimal integer), A a float[] (an array of bits). fn is the port's name for the method, which differs from
-     * Java's for overloads by type (the port's header lists them). A call with no arguments to a field reads it.
+     * decimal integer), A a float[] (an array of bits), S a string, V a Vec2 and P any other Position (each as
+     * [x, y] in bits), M a Mat (its val in bits), R a new Rand(seed) (the seed, a decimal integer). fn is the port's
+     * name for the method, which differs from Java's for overloads by type (the port's header lists them). A call
+     * with no arguments to a field reads it. An instance method's receiver is its first argument, as it was before
+     * the call, and a method that returns its receiver returns it as the call left it.
      */
     static final class Calls{
         final StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
@@ -70,14 +77,49 @@ public class Vectors{
             call(fn, "I".repeat(args.length) + ">I", result, boxed);
         }
 
+        interface VecOp{
+            Object apply(Vec2 v);
+        }
+
+        /** A Vec2 method: the receiver is recorded as it was before op ran on it. */
+        void vec(String fn, String sig, Vec2 receiver, VecOp op, Object... rest){
+            Vec2 before = receiver.cpy();
+            Object result = op.apply(receiver);
+            Object[] args = new Object[rest.length + 1];
+            args[0] = before;
+            System.arraycopy(rest, 0, args, 1, rest.length);
+            call(fn, sig, result, args);
+        }
+
         static Object[] box(float[] args){
             Object[] boxed = new Object[args.length];
             for(int k = 0; k < args.length; k++) boxed[k] = args[k];
             return boxed;
         }
 
+        static String bits(float f){
+            return Long.toString(Float.floatToRawIntBits(f) & 0xffffffffL);
+        }
+
         static String encode(char type, Object v){
             switch(type){
+                case 'V': return "[" + bits(((Vec2)v).x) + ", " + bits(((Vec2)v).y) + "]";
+                case 'P': return "[" + bits(((Position)v).getX()) + ", " + bits(((Position)v).getY()) + "]";
+                case 'M':{
+                    StringJoiner j = new StringJoiner(", ", "[", "]");
+                    for(float f : ((Mat)v).val) j.add(bits(f));
+                    return j.toString();
+                }
+                case 'R': return Long.toString((Long)v);
+                case 'S':{
+                    StringBuilder b = new StringBuilder("\"");
+                    for(char ch : ((String)v).toCharArray()){
+                        if(ch == '"' || ch == '\\') b.append('\\');
+                        if(ch < 0x20) throw new IllegalArgumentException("control character in " + v);
+                        b.append(ch);
+                    }
+                    return b.append('"').toString();
+                }
                 case 'F': return Long.toString(Float.floatToRawIntBits((Float)v) & 0xffffffffL);
                 case 'D': return hex(Double.doubleToRawLongBits((Double)v));
                 case 'I': return Integer.toString((Integer)v);
@@ -92,6 +134,280 @@ public class Vectors{
                 default: throw new IllegalArgumentException("type " + type);
             }
         }
+    }
+
+    /** A Position that isn't a Vec2, as entities and tiles are. */
+    static Position pos(float x, float y){
+        return new Position(){
+            @Override
+            public float getX(){
+                return x;
+            }
+
+            @Override
+            public float getY(){
+                return y;
+            }
+        };
+    }
+
+    static String vec2(){
+        Calls c = new Calls(), m = new Calls(), p = new Calls();
+        Rand r = new Rand(23);
+        List<Vec2> vs = new ArrayList<>(Arrays.asList(new Vec2(0f, 0f), new Vec2(1f, 0f), new Vec2(0f, 1f),
+            new Vec2(3f, 4f), new Vec2(-2.5f, 7.25f), new Vec2(1e-3f, -1e-3f), new Vec2(1000.75f, -12345.678f),
+            new Vec2(0.6f, 0.8f), new Vec2(Float.NaN, 1f), new Vec2(-0f, 5f)));
+        for(int i = 0; i < 2; i++) vs.add(new Vec2(r.random(-100f, 100f), r.random(-100f, 100f)));
+        // A shorter list for the second vector of each pair.
+        List<Vec2> others = Arrays.asList(vs.get(0), vs.get(1), vs.get(3), vs.get(4), vs.get(8), vs.get(10));
+        float[] fs = {0f, 1f, -1f, 0.5f, 90f, -45f, 1e-6f, 1000f, 0.37f};
+        Mat mat = new Mat(new float[]{0.5f, -1.25f, 0f, 2f, 0.75f, 0f, 10f, -3.5f, 1f});
+
+        Time.delta = 1.5f;
+        c.call("@time", "FF>F", 0f, Time.delta, Time.time);
+        for(Vec2 a : vs){
+            c.vec("snap", "V>V", a.cpy(), Vec2::snap);
+            c.vec("cpy", "V>V", a.cpy(), Vec2::cpy);
+            c.vec("len", "V>F", a.cpy(), Vec2::len);
+            c.vec("len2", "V>F", a.cpy(), Vec2::len2);
+            c.vec("nor", "V>V", a.cpy(), Vec2::nor);
+            c.vec("inv", "V>V", a.cpy(), Vec2::inv);
+            c.vec("toString", "V>S", a.cpy(), Vec2::toString);
+            c.vec("fromString", "VS>V", new Vec2(), v -> v.fromString(a.toString()), a.toString());
+            c.vec("tryFromString", "VS>V", a.cpy(), v -> v.tryFromString(a.toString()), a.toString());
+            c.vec("tryFromString", "VS>V", a.cpy(), v -> v.tryFromString("(1,2"), "(1,2");
+            c.vec("tryFromString", "VS>V", a.cpy(), v -> v.tryFromString("(x,2)"), "(x,2)");
+            c.vec("mul", "VM>V", a.cpy(), v -> v.mul(mat), mat);
+            c.vec("angle", "V>F", a.cpy(), Vec2::angle);
+            c.vec("angleRad", "V>F", a.cpy(), Vec2::angleRad);
+            c.vec("hashCode", "V>I", a.cpy(), Vec2::hashCode);
+            c.vec("isNaN", "V>Z", a.cpy(), Vec2::isNaN);
+            c.vec("isInfinite", "V>Z", a.cpy(), Vec2::isInfinite);
+            c.vec("isUnit", "V>Z", a.cpy(), Vec2::isUnit);
+            c.vec("isZero", "V>Z", a.cpy(), Vec2::isZero);
+            c.vec("setZero", "V>V", a.cpy(), Vec2::setZero);
+            c.vec("getX", "V>F", a.cpy(), Vec2::getX);
+            c.vec("getY", "V>F", a.cpy(), Vec2::getY);
+            c.vec("unaryMinus", "V>V", a.cpy(), Vec2::unaryMinus);
+            for(int dir : new int[]{1, 0, -1}) c.vec("rotate90", "VI>V", a.cpy(), v -> v.rotate90(dir), dir);
+            for(float f : fs){
+                c.vec("trns", "VFF>V", a.cpy(), v -> v.trns(f, a.x), f, a.x);
+                c.vec("trns", "VFFF>V", a.cpy(), v -> v.trns(f, a.y, a.x), f, a.y, a.x);
+                c.vec("trnsExact", "VFF>V", a.cpy(), v -> v.trnsExact(f, a.y), f, a.y);
+                c.vec("set", "VFF>V", a.cpy(), v -> v.set(f, -f), f, -f);
+                c.vec("sub", "VFF>V", a.cpy(), v -> v.sub(f, f * 2f), f, f * 2f);
+                c.vec("add", "VFF>V", a.cpy(), v -> v.add(f, f * 2f), f, f * 2f);
+                c.vec("dot", "VFF>F", a.cpy(), v -> v.dot(f, f * 2f), f, f * 2f);
+                c.vec("scl", "VF>V", a.cpy(), v -> v.scl(f), f);
+                c.vec("scl", "VFF>V", a.cpy(), v -> v.scl(f, -f), f, -f);
+                c.vec("dst", "VFF>F", a.cpy(), v -> v.dst(f, -f), f, -f);
+                c.vec("dst2", "VFF>F", a.cpy(), v -> v.dst2(f, -f), f, -f);
+                c.vec("clampLength", "VFF>V", a.cpy(), v -> v.clampLength(f, f * 3f), f, f * 3f);
+                c.vec("limit", "VF>V", a.cpy(), v -> v.limit(f), f);
+                c.vec("limit2", "VF>V", a.cpy(), v -> v.limit2(f), f);
+                c.vec("clamp", "VFF>V", a.cpy(), v -> v.clamp(f, f * 3f), f, f * 3f);
+                c.vec("clamp", "VFFFF>V", a.cpy(), v -> v.clamp(-f, -f * 2f, f, f * 2f), -f, -f * 2f, f, f * 2f);
+                c.vec("setLength", "VF>V", a.cpy(), v -> v.setLength(f), f);
+                c.vec("setLength2", "VF>V", a.cpy(), v -> v.setLength2(f), f);
+                c.vec("crs", "VFF>F", a.cpy(), v -> v.crs(f, f * 2f), f, f * 2f);
+                c.vec("setAngle", "VF>V", a.cpy(), v -> v.setAngle(f), f);
+                c.vec("setAngleRad", "VF>V", a.cpy(), v -> v.setAngleRad(f), f);
+                c.vec("rotateTo", "VFF>V", a.cpy(), v -> v.rotateTo(f, 10f), f, 10f);
+                c.vec("rotate", "VF>V", a.cpy(), v -> v.rotate(f), f);
+                c.vec("rotateRad", "VF>V", a.cpy(), v -> v.rotateRad(f), f);
+                c.vec("rotateRadExact", "VF>V", a.cpy(), v -> v.rotateRadExact(f), f);
+                c.vec("lerpDelta", "VFFF>V", a.cpy(), v -> v.lerpDelta(f, -f, 0.25f), f, -f, 0.25f);
+                c.vec("lerp", "VFFF>V", a.cpy(), v -> v.lerp(f, -f, 0.25f), f, -f, 0.25f);
+                c.vec("epsilonEquals", "VFFF>Z", a.cpy(), v -> v.epsilonEquals(f, f, 0.5f), f, f, 0.5f);
+                c.vec("epsilonEquals", "VFF>Z", a.cpy(), v -> v.epsilonEquals(f, f), f, f);
+                c.vec("isUnit", "VF>Z", a.cpy(), v -> v.isUnit(f), f);
+                c.vec("isZero", "VF>Z", a.cpy(), v -> v.isZero(f), f);
+                c.vec("angleTo", "VFF>F", a.cpy(), v -> v.angleTo(f, -f), f, -f);
+                c.vec("within", "VFFF>Z", a.cpy(), v -> v.within(f, -f, 3f), f, -f, 3f);
+            }
+            for(Vec2 b : others){
+                Position q = pos(b.y, b.x);
+                c.vec("div", "VV>V", a.cpy(), v -> v.div(b), b);
+                c.vec("set", "VV>V", a.cpy(), v -> v.set(b), b);
+                c.vec("set", "VP>V", a.cpy(), v -> v.set(q), q);
+                c.vec("sub", "VV>V", a.cpy(), v -> v.sub(b), b);
+                c.vec("sub", "VP>V", a.cpy(), v -> v.sub(q), q);
+                c.vec("add", "VV>V", a.cpy(), v -> v.add(b), b);
+                c.vec("add", "VP>V", a.cpy(), v -> v.add(q), q);
+                c.vec("add", "VVF>V", a.cpy(), v -> v.add(b, 0.5f), b, 0.5f);
+                c.vec("dot", "VV>F", a.cpy(), v -> v.dot(b), b);
+                c.vec("scl", "VV>V", a.cpy(), v -> v.scl(b), b);
+                c.vec("mulAdd", "VVF>V", a.cpy(), v -> v.mulAdd(b, 1.5f), b, 1.5f);
+                c.vec("mulAdd", "VVV>V", a.cpy(), v -> v.mulAdd(b, a), b, a);
+                c.vec("dst", "VV>F", a.cpy(), v -> v.dst(b), b);
+                c.vec("dst", "VP>F", a.cpy(), v -> v.dst(q), q);
+                c.vec("dst2", "VV>F", a.cpy(), v -> v.dst2(b), b);
+                c.vec("dst2", "VP>F", a.cpy(), v -> v.dst2(q), q);
+                c.vec("crs", "VV>F", a.cpy(), v -> v.crs(b), b);
+                c.vec("angle", "VV>F", a.cpy(), v -> v.angle(b), b);
+                c.vec("angleRad", "VV>F", a.cpy(), v -> v.angleRad(b), b);
+                c.vec("rotateAround", "VVF>V", a.cpy(), v -> v.rotateAround(b, 30f), b, 30f);
+                c.vec("rotateAroundRad", "VVF>V", a.cpy(), v -> v.rotateAroundRad(b, 0.5f), b, 0.5f);
+                c.vec("approachDelta", "VVF>V", a.cpy(), v -> v.approachDelta(b, 2f), b, 2f);
+                c.vec("approach", "VVF>V", a.cpy(), v -> v.approach(b, 3f), b, 3f);
+                c.vec("lerpPast", "VVF>V", a.cpy(), v -> v.lerpPast(b, 1.25f), b, 1.25f);
+                c.vec("lerpDelta", "VPF>V", a.cpy(), v -> v.lerpDelta(q, 0.25f), q, 0.25f);
+                c.vec("lerp", "VPF>V", a.cpy(), v -> v.lerp(q, 0.25f), q, 0.25f);
+                c.vec("lerp", "VVF>V", a.cpy(), v -> v.lerp(b, 0.75f), b, 0.75f);
+                c.vec("equals", "VV>Z", a.cpy(), v -> v.equals(b), b);
+                c.vec("epsilonEquals", "VVF>Z", a.cpy(), v -> v.epsilonEquals(b, 50f), b, 50f);
+                c.vec("epsilonEquals", "VV>Z", a.cpy(), v -> v.epsilonEquals(b), b);
+                c.vec("isOnLine", "VV>Z", a.cpy(), v -> v.isOnLine(b), b);
+                c.vec("isOnLine", "VVF>Z", a.cpy(), v -> v.isOnLine(b, 1f), b, 1f);
+                c.vec("isCollinear", "VV>Z", a.cpy(), v -> v.isCollinear(b), b);
+                c.vec("isCollinear", "VVF>Z", a.cpy(), v -> v.isCollinear(b, 1f), b, 1f);
+                c.vec("isCollinearOpposite", "VV>Z", a.cpy(), v -> v.isCollinearOpposite(b), b);
+                c.vec("isCollinearOpposite", "VVF>Z", a.cpy(), v -> v.isCollinearOpposite(b, 1f), b, 1f);
+                c.vec("isPerpendicular", "VV>Z", a.cpy(), v -> v.isPerpendicular(b), b);
+                c.vec("isPerpendicular", "VVF>Z", a.cpy(), v -> v.isPerpendicular(b, 1f), b, 1f);
+                c.vec("hasSameDirection", "VV>Z", a.cpy(), v -> v.hasSameDirection(b), b);
+                c.vec("hasOppositeDirection", "VV>Z", a.cpy(), v -> v.hasOppositeDirection(b), b);
+                c.vec("angleTo", "VP>F", a.cpy(), v -> v.angleTo(q), q);
+                c.vec("within", "VPF>Z", a.cpy(), v -> v.within(q, 40f), q, 40f);
+                c.vec("plus", "VV>V", a.cpy(), v -> v.plus(b), b);
+                c.vec("minus", "VV>V", a.cpy(), v -> v.minus(b), b);
+                c.vec("times", "VV>V", a.cpy(), v -> v.times(b), b);
+
+                Position pa = pos(a.x, a.y);
+                p.call("dst", "PP>F", pa.dst(q), pa, q);
+                p.call("dst2", "PP>F", pa.dst2(q), pa, q);
+                p.call("dst", "PFF>F", pa.dst(b.x, 2f), pa, b.x, 2f);
+                p.call("dst2", "PFF>F", pa.dst2(b.x, 2f), pa, b.x, 2f);
+                p.call("within", "PPF>Z", pa.within(q, 40f), pa, q, 40f);
+                p.call("within", "PFFF>Z", pa.within(b.x, 2f, 40f), pa, b.x, 2f, 40f);
+                p.call("angleTo", "PP>F", pa.angleTo(q), pa, q);
+                p.call("angleTo", "PFF>F", pa.angleTo(b.x, 2f), pa, b.x, 2f);
+
+                for(float f : new float[]{0f, 5f, 50f}){
+                    Vec2 vel = new Vec2(b.y * 0.1f, -b.x * 0.1f);
+                    m.call("arrive", "FFFFVFFFF>V", Mathf.arrive(a.x, a.y, b.x, b.y, vel, 20f, f, 4f, 2f), a.x, a.y,
+                        b.x, b.y, vel, 20f, f, 4f, 2f);
+                    m.call("arrivePosition", "PPVFFFF>V", Mathf.arrive(pa, q, vel, f, 1f, 4f, 2f), pa, q, vel, f, 1f,
+                        4f, 2f);
+                }
+            }
+        }
+        Time.delta = 1f;
+        c.call("@time", "FF>F", 0f, Time.delta, Time.time);
+
+        // What draws from Mathf.rand, in one sequence, and from a Rand of its own.
+        Mathf.rand.setSeed(99);
+        c.call("@seed", "N>F", 0f, 99L);
+        for(Vec2 a : vs){
+            c.vec("rnd", "VF>V", a.cpy(), v -> v.rnd(3f), 3f);
+            c.vec("setToRandomDirection", "V>V", a.cpy(), Vec2::setToRandomDirection);
+            long seed = (long)(a.x * 1000);
+            c.vec("setToRandomDirection", "VR>V", a.cpy(), v -> v.setToRandomDirection(new Rand(seed)), seed);
+        }
+
+        return "{\"calls\": " + c.out + ",\n\"position\": " + p.out + ",\n\"mathf\": " + m.out + "}\n";
+    }
+
+    static String angles(){
+        Calls c = new Calls();
+        // Round angles for the edges, and random ones, whose differences a float can't always hold.
+        Rand r = new Rand(29);
+        float[] as = {0f, -0f, 1f, -1f, 45f, 90f, 135f, 180f, 225f, 270f, 315f, 359.5f, 360f, 361f, -90f, -359f, 720f,
+            1000.75f, 0.5f, Float.NaN, r.random(-720f, 720f), r.random(-720f, 720f), r.random(0f, 1f), r.random(300f)};
+        float[] bs = {0f, -0f, 1f, 90f, 180f, 270f, 359.5f, 361f, -90f, Float.NaN, r.random(-720f, 720f),
+            r.random(360f)};
+        float[] speeds = {0f, 0.37f, 5f, 200f};
+        for(float a : as){
+            c.f("angle", Angles.angle(a, a * 0.5f - 3f), a, a * 0.5f - 3f);
+            for(float b : bs){
+                c.f("forwardDistance", Angles.forwardDistance(a, b), a, b);
+                c.f("backwardDistance", Angles.backwardDistance(a, b), a, b);
+                c.f("angleDist", Angles.angleDist(a, b), a, b);
+                c.f("angle", Angles.angle(a, b, b * 0.5f, a - 2f), a, b, b * 0.5f, a - 2f);
+                c.f("angleRad", Angles.angleRad(a, b, b * 0.5f, a - 2f), a, b, b * 0.5f, a - 2f);
+                c.f("trnsx", Angles.trnsx(a, b), a, b);
+                c.f("trnsy", Angles.trnsy(a, b), a, b);
+                c.f("trnsx", Angles.trnsx(a, b, 3f), a, b, 3f);
+                c.f("trnsy", Angles.trnsy(a, b, 3f), a, b, 3f);
+                for(float s : speeds){
+                    c.fz("within", Angles.within(a, b, s), a, b, s);
+                    c.fz("near", Angles.near(a, b, s), a, b, s);
+                    c.f("clampRange", Angles.clampRange(a, b, s), a, b, s);
+                    c.f("moveToward", Angles.moveToward(a, b, s), a, b, s);
+                }
+            }
+        }
+
+        // What hands its points to a consumer: each call's points in order, as floats.
+        for(int points : new int[]{1, 3, 8}){
+            for(float length : new float[]{1f, 7.5f}){
+                c.call("circleVectors", "IF>A", collect(cons -> Angles.circleVectors(points, length, cons)), points,
+                    length);
+                c.call("circleVectors", "IFF>A", collect(cons -> Angles.circleVectors(points, length, 22.5f, cons)),
+                    points, length, 22.5f);
+            }
+        }
+        for(long seed : new long[]{0L, 5L, -77L, 123456789L}){
+            c.call("randVectors", "NIF>A", collect(cons -> Angles.randVectors(seed, 6, 4f, cons)), seed, 6, 4f);
+            c.call("randLenVectors", "NIF>A", collect(cons -> Angles.randLenVectors(seed, 6, 4f, cons)), seed, 6, 4f);
+            c.call("randLenVectors", "NIFF>A", collect(cons -> Angles.randLenVectors(seed, 6, 1f, 4f, cons)), seed, 6,
+                1f, 4f);
+            c.call("randLenVectors", "NIFFF>A", collect(cons -> Angles.randLenVectors(seed, 6, 4f, 90f, 30f, cons)),
+                seed, 6, 4f, 90f, 30f);
+            c.call("randLenVectors", "NIFFFF>A",
+                collect(cons -> Angles.randLenVectors(seed, 6, 4f, 90f, 30f, 2f, cons)), seed, 6, 4f, 90f, 30f, 2f);
+            c.call("randLenVectorsParticle", "NFIF>A", collect4(cons -> Angles.randLenVectors(seed, 0.4f, 5, 8f, cons)),
+                seed, 0.4f, 5, 8f);
+            c.call("randLenVectorsParticle", "NFIFFF>A",
+                collect4(cons -> Angles.randLenVectors(seed, 0.4f, 5, 8f, 45f, 10f, cons)), seed, 0.4f, 5, 8f, 45f, 10f);
+        }
+        return "{\"calls\": " + c.out + "}\n";
+    }
+
+    static float[] collect(arc.func.Cons<arc.func.Floatc2> run){
+        List<Float> out = new ArrayList<>();
+        run.get((x, y) -> {
+            out.add(x);
+            out.add(y);
+        });
+        return unbox(out);
+    }
+
+    static float[] collect4(arc.func.Cons<Angles.ParticleConsumer> run){
+        List<Float> out = new ArrayList<>();
+        run.get((x, y, fin, fout) -> {
+            out.add(x);
+            out.add(y);
+            out.add(fin);
+            out.add(fout);
+        });
+        return unbox(out);
+    }
+
+    static float[] unbox(List<Float> values){
+        float[] out = new float[values.size()];
+        for(int i = 0; i < out.length; i++) out[i] = values.get(i);
+        return out;
+    }
+
+    /** Java's own views of floats: Float.toString and Float.floatToIntBits, each by the float's raw bits. */
+    static String num(){
+        List<Float> values = new ArrayList<>();
+        for(float f : floats(9, 0, 0f)) values.add(f);
+        for(float f : new float[]{1e7f, 9999999f, 1e-3f, 9.999999e-4f, 0.1f, 0.2f, 0.3f, 100f, 1234567f, 1.0E-4f,
+            Float.MAX_VALUE, -Float.MAX_VALUE, Float.MIN_NORMAL, 2f / 3f, 1f / 3f, 16777216f, 16777215f, 3.4e38f,
+            1.17549435E-38f, 1.4E-45f, 123456.79f, 0.007f, 2.5e-5f}) values.add(f);
+        Rand r = new Rand(17);
+        for(int i = 0; i < 300; i++) values.add(r.random(-1f, 1f) * (float)Math.pow(10, r.random(-12, 12)));
+        for(int i = 0; i < 100; i++) values.add(Float.intBitsToFloat(r.nextInt()));
+        values.add(Float.intBitsToFloat(0xffc00001));
+
+        StringJoiner entries = new StringJoiner(",\n", "{\"floats\": [\n", "\n]}\n");
+        for(float f : values){
+            entries.add("[" + (Float.floatToRawIntBits(f) & 0xffffffffL) + ", \"" + Float.toString(f) + "\", "
+                + Float.floatToIntBits(f) + "]");
+        }
+        return entries.toString();
     }
 
     /** Floats to call things with: the edges, the angles, and a spread from Rand. */

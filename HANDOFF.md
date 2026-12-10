@@ -45,24 +45,29 @@ Where the port stands. Every session reads this first and updates it before it s
     - What it deflates inflates back under both it and Lune's own zlib. Its deflate uses fixed Huffman codes, and
       stores what doesn't compress.
   - `tools/json.luau` reads JSON numbers exactly, where Lune's serde can be an ulp off. The tracker gained `set`.
-  - `Mathf` matches Arc's bit for bit: its sine table, its constants, and 10,270 calls to every function, NaN, the
-    infinities and -0 included (`data/upstream/vectors/mathf.json`).
-    - Arc's math now rounds every float step (`Num.f32`), so its specs can demand Java's exact bits. CLAUDE.md
-      (rule 3) and docs/PLAN.md say so.
-    - `tests/calls.luau` replays any class's recorded calls (`Calls` in Vectors.java), so the next modules' vectors
-      are a few lines each.
-    - Its renames by type are in its header (`roundIntStep`, `signBool`, `clampLong`, ...).
-    - It's `partial` until Vec2 lands: `arrive` and `arrivePosition` error "Not yet ported". Vec2 requires Mathf, so
-      `arrive` must require Vec2 lazily, inside the function.
-    - Arc's `MathfTest` is ported (`tests/upstream/arc/math/MathfTest.spec.luau`).
-  - `Num` gained `toInt` (Java's `(int)` cast), `min` and `max` (Java's NaN and -0 rules). `Long` gained `fromDouble`
-    and `compare`. No int helper returns -0 any more.
+  - Arc's math matches Java bit for bit, NaN, the infinities and -0 included. Each class replays the calls Java
+    answered (`data/upstream/vectors/*.json`, from `Calls` in `tools/extract/Vectors.java`, through
+    `tests/calls.luau`):
+    - `Mathf`: its sine table, its constants, and 10,270 calls.
+    - `Vec2`: 7,155 calls with Vec2s, other Positions and numbers.
+    - `Position`'s and `Vector`'s default methods, and `Mathf.arrive`.
+    - `Angles`: 6,000-odd calls, with every point it hands its consumers. `mouseAngle` is "Not yet ported": it reads
+      `Core.camera` and `Core.input`, which the pure core doesn't have.
+    - Arc's `MathfTest` and `Vector2Test` are ported (`tests/upstream/arc/math/`).
+    - A mutation check proved the vectors catch a missing `f32` (Vec2.len, Angles.moveToward). Keep each class's
+      inputs irregular (random floats), or a float step that happens to be exact hides a missing rounding.
+  - Arc's math rounds every float step (`Num.f32`). CLAUDE.md (rule 3) and docs/PLAN.md say so, and CLAUDE.md now
+    covers overloads by class (one method that dispatches as it runs), functional interfaces (Luau functions),
+    interface defaults (copied into the class), and modules that use each other (a lazy require inside the method).
+  - `Num` gained `toInt` (Java's `(int)`), `min` and `max` (Java's NaN and -0 rules), `floatToIntBits`,
+    `floatToString` (Java 19+'s shortest form) and `parseFloat`. `Long` gained `fromDouble` and `compare`. No int
+    helper returns -0 any more.
 
 ## Next
 
 1. M3, the rest:
-   - Math: Vec2 (then finish Mathf's `arrive`), Angles, Position, Rect, Geometry, Interp, Point2, and the noise
-     (Simplex, Ridged). Round every float step, and record each class's calls with `Calls` in Vectors.java.
+   - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
+     class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
    - Ordered collections: Seq, OrderedMap and the others the port needs, IntSeq, BinaryHeap.
    - Reads and Writes over buffer (big-endian).

@@ -2,8 +2,13 @@
 -- Rodustry: original file (GPL-3.0).
 -- Java's number semantics (src/core/java/Num.luau), against values Java gives.
 
+local fs = require("@lune/fs")
 local assert = require("../../assert")
+local calls = require("../../calls")
+local json = require("../../../tools/json")
 local Num = require("../../../src/core/java/Num")
+
+local vectors = json.decode(fs.readFile("data/upstream/vectors/num.json"))
 
 return {
 	["f32 rounds to the nearest 32-bit float, as Java's (float) cast does"] = function()
@@ -65,5 +70,32 @@ return {
 		assert.equal(1 / Num.max(0, -0), math.huge)
 		assert.equal(Num.min(2, 3), 2)
 		assert.equal(Num.max(2, 3), 3)
+	end,
+
+	["floatToString and floatToIntBits write floats as Java's Float does"] = function()
+		local failures = {}
+		for _, entry in vectors.floats do
+			local x = calls.float(entry[1])
+			local text, bits = Num.floatToString(x), Num.floatToIntBits(x)
+			if text ~= entry[2] or bits ~= entry[3] then
+				table.insert(failures, `{calls.show(x)}: {text} and {bits}, Java {entry[2]} and {entry[3]}`)
+			end
+		end
+		assert.none(failures, "floats Java writes differently")
+	end,
+
+	["parseFloat reads what Float.parseFloat reads, and nothing else"] = function()
+		assert.equal(Num.parseFloat(" 1.5 "), 1.5, "trims whitespace")
+		assert.equal(Num.parseFloat("-2.5e3"), -2500)
+		assert.equal(Num.parseFloat("+3D"), 3, "a sign and a suffix")
+		assert.equal(Num.parseFloat(".5"), 0.5)
+		assert.equal(Num.parseFloat("5."), 5)
+		assert.equal(Num.parseFloat("0.1"), Num.f32(0.1), "rounded to a float")
+		assert.equal(Num.parseFloat("-Infinity"), -math.huge)
+		local nan = Num.parseFloat("NaN") :: number
+		assert.truthy(nan ~= nan)
+		for _, bad in { ".", "1e", "x", "0x10", "1.2.3", "", "inf", "nan" } do
+			assert.equal(Num.parseFloat(bad), nil, `"{bad}" is not a Java float`)
+		end
 	end,
 }

@@ -6,12 +6,24 @@
 --
 -- A call's sig types its arguments and, after '>', its result: F float (its bits), D double (16 hex digits of its
 -- bits), I int, J long (16 hex digits, passed to the port as hi, lo and returned as hi, lo), N a long the port takes
--- as a number, Z boolean, A a float[] (an array of bits, passed as a Luau array). A call with no arguments to a name
--- the module holds as a value reads that value. A name in hooks is run with the decoded arguments instead of called.
+-- as a number, Z boolean, A a float[] (an array of bits, passed and returned as a Luau array), S a string. A spec
+-- adds its own types (Vec2's V, say) through options.types. A call with no arguments to a name the module holds as a
+-- value reads that value. A name in options.hooks is run with the decoded arguments instead of called.
 
 local Long = require("../src/core/java/Long")
 
 local scratch = buffer.create(8)
+
+-- A type a spec adds: how to turn its JSON into an argument, and how to check a result of it against its JSON.
+export type Type = {
+	decode: (any) -> any,
+	check: ((results: { any }, want: any) -> (boolean, string))?,
+}
+
+export type Options = {
+	hooks: { [string]: (...any) -> () }?,
+	types: { [string]: Type }?,
+}
 
 local function float(bits: number): number
 	buffer.writeu32(scratch, 0, bits)
@@ -36,8 +48,10 @@ local function show(x: any): string
 end
 
 -- Appends the decoded value of type t to args: two values for a long.
-local function decode(t: string, v: any, args: { any })
-	if t == "F" then
+local function decode(t: string, v: any, args: { any }, types: { [string]: Type })
+	if types[t] then
+		table.insert(args, types[t].decode(v))
+	elseif t == "F" then
 		table.insert(args, float(v))
 	elseif t == "D" then
 		table.insert(args, double(v))
@@ -68,9 +82,20 @@ local function same(got: any, want: number): boolean
 	return want ~= 0 or 1 / got == 1 / want
 end
 
-local function check(t: string, want: any, results: { any }): (boolean, string)
+local function check(t: string, want: any, results: { any }, types: { [string]: Type }): (boolean, string)
 	local got = results[1]
-	if t == "F" then
+	local custom = types[t]
+	if custom then
+		return (custom.check :: any)(results, want)
+	elseif t == "A" then
+		local values = {}
+		local ok = type(got) == "table" and #got == #want
+		for i, bits in want do
+			values[i] = show(float(bits))
+			ok = ok and same(got[i], float(bits))
+		end
+		return ok, `\{{table.concat(values, ", ")}\}`
+	elseif t == "F" then
 		local value = float(want)
 		return same(got, value), show(value)
 	elseif t == "D" then
@@ -87,12 +112,14 @@ end
 
 local calls = {}
 
+calls.float = float
+calls.same = same
+calls.show = show
+
 -- The failures, as lines, and the names the calls covered.
-function calls.replay(
-	module: { [string]: any },
-	list: { any },
-	hooks: { [string]: (...any) -> () }?
-): ({ string }, { [string]: boolean })
+function calls.replay(module: { [string]: any }, list: { any }, options: Options?): ({ string }, { [string]: boolean })
+	local hooks = options and options.hooks
+	local types = options and options.types or {}
 	local failures: { string } = {}
 	local covered: { [string]: boolean } = {}
 	for _, call in list do
@@ -100,7 +127,7 @@ function calls.replay(
 		local arrow = string.find(sig, ">", 1, true) :: number
 		local args: { any } = {}
 		for i, v in call.args do
-			decode(string.sub(sig, i, i), v, args)
+			decode(string.sub(sig, i, i), v, args, types)
 		end
 		local hook = hooks and hooks[call.fn]
 		if hook then
@@ -115,15 +142,16 @@ function calls.replay(
 		else
 			results = { target }
 		end
-		local ok, want = check(string.sub(sig, arrow + 1, arrow + 1), call.out, results)
+		local ok, want = check(string.sub(sig, arrow + 1, arrow + 1), call.out, results, types)
 		if not ok then
 			local shown = {}
 			for i, v in args do
-				shown[i] = if type(v) == "table" then "{...}" else show(v)
+				shown[i] = if type(v) == "table" then tostring(v) else show(v)
 			end
 			local gotShown = {}
 			for i = 1, math.max(results.n or #results, 1) do
-				gotShown[i] = show(results[i])
+				local v = results[i]
+				gotShown[i] = if type(v) == "table" and getmetatable(v) == nil then "{...}" else show(v)
 			end
 			table.insert(
 				failures,

@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/Mathf.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: all but arrive(), which waits for Vec2.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: floats rounded per step; overloads by type renamed.
 --
 -- The translation:
 -- - Each float operation rounds to a 32-bit float, as Java's float arithmetic does (Num.f32), so float arguments give
@@ -84,6 +84,10 @@ end
 Mathf.sinTable = sinTable
 
 Mathf.rand = Rand.new()
+
+-- The scratch vectors arrive() uses (Java's v1 and v3), made on its first call: Vec2 requires this module, so this
+-- one requires Vec2 only then.
+local v1: any, v3: any
 
 local function sinRad(radians: number): number
 	return readf32(sinTable, band(toInt(f32(radians * radToIndex)), sinMask) * 4)
@@ -664,32 +668,58 @@ function Mathf.dstm(x1: number, y1: number, x2: number, y2: number): number
 	return f32(abs(f32(x1 - x2)) + abs(f32(y1 - y2)))
 end
 
--- arrive() for two Positions. Not yet ported: it waits for Vec2 (M3).
+-- arrive() for two Positions.
 function Mathf.arrivePosition(
-	_pos: any,
-	_target: any,
-	_curVel: any,
-	_radius: number,
-	_tolerance: number,
-	_speed: number,
-	_smoothTime: number
+	pos: any,
+	target: any,
+	curVel: any,
+	radius: number,
+	tolerance: number,
+	speed: number,
+	smoothTime: number
 ): any
-	error("Mathf.arrivePosition: Not yet ported (it waits for Vec2)", 2)
+	return Mathf.arrive(
+		pos:getX(),
+		pos:getY(),
+		target:getX(),
+		target:getY(),
+		curVel,
+		radius,
+		tolerance,
+		speed,
+		smoothTime
+	)
 end
 
--- The velocity that brings (x, y) to (destX, destY). Not yet ported: it waits for Vec2 (M3).
+-- The velocity that brings (x, y) to (destX, destY) from curVel: speed until within radius, slower inside it, and
+-- zero within tolerance. It returns a shared Vec2, which the next call overwrites.
 function Mathf.arrive(
-	_x: number,
-	_y: number,
-	_destX: number,
-	_destY: number,
-	_curVel: any,
-	_radius: number,
-	_tolerance: number,
-	_speed: number,
-	_accel: number
+	x: number,
+	y: number,
+	destX: number,
+	destY: number,
+	curVel: any,
+	radius: number,
+	tolerance: number,
+	speed: number,
+	accel: number
 ): any
-	error("Mathf.arrive: Not yet ported (it waits for Vec2)", 2)
+	if v1 == nil then
+		local Vec2 = (require :: any)("./geom/Vec2")
+		v1, v3 = Vec2.new(), Vec2.new()
+	end
+	local toTarget = v1:set(destX, destY):sub(x, y)
+	local distance = toTarget:len()
+
+	if distance <= tolerance then
+		return v3:setZero()
+	end
+	local targetSpeed = speed
+	if distance <= radius then
+		targetSpeed = f32(targetSpeed * f32(distance / radius))
+	end
+
+	return toTarget:sub(f32(curVel.x / accel), f32(curVel.y / accel)):limit(targetSpeed)
 end
 
 -- within(x1, y1, x2, y2, dst): whether two points are within dst of each other. within(x1, y1, dst): whether

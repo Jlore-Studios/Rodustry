@@ -73,4 +73,85 @@ function Num.max(a: number, b: number): number
 	return if a >= b then a else b
 end
 
+-- Float.floatToIntBits: a float's bits as a signed int, with every NaN as the one NaN Java uses, 0x7fc00000.
+function Num.floatToIntBits(x: number): number
+	if x ~= x then
+		return 0x7fc00000
+	end
+	buffer.writef32(scratch, 0, x)
+	return buffer.readi32(scratch, 0)
+end
+
+-- Float.toString, as Java 19 and later write it: the shortest decimal that reads back as the same float (the closest
+-- of those, and never fewer than two digits to choose from), plain from 10^-3 up to 10^7 and in Java's E notation
+-- outside that, always with a digit after the point ("1.0", "1.0E10", "1.0E-4").
+function Num.floatToString(x: number): string
+	x = Num.f32(x)
+	if x ~= x then
+		return "NaN"
+	elseif x == math.huge then
+		return "Infinity"
+	elseif x == -math.huge then
+		return "-Infinity"
+	elseif x == 0 then
+		return if 1 / x < 0 then "-0.0" else "0.0"
+	end
+	local sign = if x < 0 then "-" else ""
+	local magnitude = math.abs(x)
+	-- The closest decimal with n significant digits, for the fewest n (from 2) that reads back as this float.
+	local digits, exponent
+	for n = 2, 9 do
+		local text = string.format(`%.{n - 1}e`, magnitude)
+		if Num.f32(tonumber(text) :: number) == magnitude then
+			local mantissa, e = string.match(text, "^(%d%.?%d*)e([-+]%d+)$")
+			digits = string.gsub(mantissa :: string, "%.", "")
+			exponent = tonumber(e) :: number
+			break
+		end
+	end
+	digits = string.gsub(digits, "0+$", "")
+	if digits == "" then
+		digits = "0"
+	end
+	if magnitude >= 1e-3 and magnitude < 1e7 then
+		if exponent < 0 then
+			return `{sign}0.{string.rep("0", -exponent - 1)}{digits}`
+		end
+		local whole = string.sub(digits, 1, exponent + 1)
+		whole ..= string.rep("0", exponent + 1 - #whole)
+		local fraction = string.sub(digits, exponent + 2)
+		return `{sign}{whole}.{if fraction == "" then "0" else fraction}`
+	end
+	local rest = string.sub(digits, 2)
+	return `{sign}{string.sub(digits, 1, 1)}.{if rest == "" then "0" else rest}E{exponent}`
+end
+
+-- Float.parseFloat, or nil where Java throws NumberFormatException: leading and trailing whitespace trimmed, an
+-- optional sign, then NaN, Infinity, or a decimal with an optional exponent and an optional f, F, d or D suffix.
+-- Java rounds the decimal straight to a float, and this reads it as a double first, so the two can differ in the
+-- last bit. Java's hexadecimal floats (0x1.8p1) are not read.
+function Num.parseFloat(text: string): number?
+	local s = string.match(text, "^[%z\1- ]*(.-)[%z\1- ]*$") :: string
+	local sign, rest = string.match(s, "^([+-]?)(.*)$")
+	local negative = sign == "-"
+	if rest == "NaN" then
+		return 0 / 0
+	elseif rest == "Infinity" then
+		return if negative then -math.huge else math.huge
+	end
+	local digits = string.gsub(rest :: string, "[fFdD]$", "", 1)
+	local mantissa: string?, exponent: string? = string.match(digits, "^([%d%.]+)(.*)$")
+	if mantissa == nil or exponent == nil then
+		return nil
+	elseif
+		mantissa == "."
+		or select(2, string.gsub(mantissa, "%.", "")) > 1
+		or not (exponent == "" or string.match(exponent, "^[eE][+-]?%d+$"))
+	then
+		return nil
+	end
+	local value = Num.f32(tonumber(mantissa .. exponent) :: number)
+	return if negative then -value else value
+end
+
 return table.freeze(Num)
