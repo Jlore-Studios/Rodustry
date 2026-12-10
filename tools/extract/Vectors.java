@@ -38,6 +38,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("select.json"), select().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("intseq.json"), intSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("floatseq.json"), floatSeq().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -914,6 +916,276 @@ public class Vectors{
         if(o instanceof String) return "\"" + o + "\"";
         if(o instanceof Float) return Long.toString(Float.floatToRawIntBits((Float)o) & 0xffffffffL);
         return o.toString();
+    }
+
+    // Keys for objectSet() and objectMap(): ints, strings whose hashes collide ("Aa" and "BB", and their pairs) or
+    // are Integer.MIN_VALUE ("polygenelubricants"), and floats that aren't whole.
+    static final Object[] hashKeys;
+    static{
+        List<Object> keys = new ArrayList<>();
+        for(int i = -16; i <= 16; i++) keys.add(i);
+        keys.addAll(Arrays.asList("a", "b", "c", "Aa", "BB", "AaAa", "BBBB", "AaBB", "polygenelubricants", ""));
+        keys.addAll(Arrays.asList(0.5f, -2.25f, 1e-3f));
+        hashKeys = keys.toArray();
+    }
+
+    static Object hashKey(Rand pick){
+        return hashKeys[pick.random(0, hashKeys.length - 1)];
+    }
+
+    // A key or value as objectset.json and objectmap.json write it: "i:5", "s:Aa", "f:" and a float's bits, or "n" for
+    // null.
+    static String hashJson(Object o){
+        if(o == null) return "\"n\"";
+        if(o instanceof Integer) return "\"i:" + o + "\"";
+        if(o instanceof Float) return "\"f:" + Float.floatToRawIntBits((Float)o) + "\"";
+        return "\"s:" + o + "\"";
+    }
+
+    // A result: null, a boolean, an int, a string, or a key or value (Rodustry's spec tells them apart by op).
+    static String resultJson(Object o, boolean element){
+        if(element || o == null) return hashJson(o);
+        if(o instanceof String) return "\"" + o + "\"";
+        return o.toString();
+    }
+
+    static String tableJson(Object[] table){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(Object o : table) out.add(hashJson(o));
+        return out.toString();
+    }
+
+    static Object[] field(Object owner, String name){
+        try{
+            java.lang.reflect.Field f = owner.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return (Object[])f.get(owner);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    static int intField(Object owner, Class<?> type, String name){
+        try{
+            java.lang.reflect.Field f = type.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.getInt(owner);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    static final int[] hashCapacities = {0, 1, 4, 13, 51};
+    static final float[] hashLoads = {0.8f, 0.5f, 0.9f};
+
+    /**
+     * ObjectSet scripts: random operations on sets made with different capacities and load factors, each step with its
+     * op, its arguments, its result ("error" if it threw), the size and threshold, and the whole key table after it,
+     * so the order a set's keys sit in, which is the order it iterates in, is Java's.
+     */
+    static String objectSet(){
+        Rand pick = new Rand(19);
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = hashCapacities[script % hashCapacities.length];
+            float load = hashLoads[script % hashLoads.length];
+            ObjectSet<Object> s = new ObjectSet<>(capacity, load);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                Object k = hashKey(pick), l = hashKey(pick);
+                int n = pick.random(-1, 40);
+                int choice = pick.random(0, 30);
+                if(choice > 20 && s.size < 30) choice = choice % 3; // mostly add, until it holds a few
+                String op = "";
+                List<Object> args = new ArrayList<>();
+                Object result = null;
+                boolean element = false;
+                try{
+                    switch(choice){
+                        case 0: case 1: op = "add"; args.add(k); result = s.add(k); break;
+                        case 2: op = "addAllArray"; args.add(k); args.add(l); result = s.addAll(k, l); break;
+                        case 3: op = "addAllSeq"; args.add(k); args.add(l); s.addAll(Seq.with(k, l)); break;
+                        case 4: op = "addAllSet"; args.add(k); args.add(l); s.addAll(ObjectSet.with(k, l)); break;
+                        case 5: case 6: op = "remove"; args.add(k); result = s.remove(k); break;
+                        case 7: op = "removeAllArray"; args.add(k); args.add(l); s.removeAll(new Object[]{k, l}); break;
+                        case 8: op = "contains"; args.add(k); result = s.contains(k); break;
+                        case 9: op = "get"; args.add(k); result = s.get(k); element = true; break;
+                        case 10: op = "first"; result = s.first(); element = true; break;
+                        case 11: op = "clear"; s.clear(); break;
+                        case 12: op = "clearMax"; args.add(n); s.clear(n); break;
+                        case 13: op = "shrink"; args.add(n); s.shrink(n); break;
+                        case 14: op = "ensureCapacity"; args.add(n); s.ensureCapacity(n); break;
+                        case 15: op = "hashCode"; result = s.hashCode(); break;
+                        case 16: op = "toString"; result = s.toString() + "|" + s.toString("; "); break;
+                        case 17: {
+                            op = "equalsCopy";
+                            ObjectSet<Object> copy = s.copy();
+                            boolean added = copy.add(k);
+                            args.add(k);
+                            result = s.equals(copy) + "|" + copy.equals(s) + "|" + added + "|" + new ObjectSet<>(s).equals(s);
+                            break;
+                        }
+                        case 18: {
+                            op = "iterRemove";
+                            StringBuilder out = new StringBuilder();
+                            ObjectSet.ObjectSetIterator<Object> it = s.iterator();
+                            int count = 0;
+                            while(it.hasNext()){
+                                Object key = it.next();
+                                out.append(key).append(';');
+                                if(count++ % 2 == 0) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 19: {
+                            op = "select";
+                            ObjectSet<Object> picked = s.select(key -> key instanceof Integer);
+                            result = picked.toString() + "|" + s.toSeq();
+                            break;
+                        }
+                        default: {
+                            op = "find";
+                            result = s.find(key -> key instanceof String);
+                            element = true;
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                    element = false;
+                }
+                StringJoiner argText = new StringJoiner(", ", "[", "]");
+                for(Object a : args) argText.add(a instanceof Integer && (op.equals("clearMax") || op.equals("shrink") || op.equals("ensureCapacity")) ? a.toString() : hashJson(a));
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argText + ", \"result\": " + resultJson(result, element)
+                    + ", \"size\": " + s.size + ", \"threshold\": " + intField(s, ObjectSet.class, "threshold")
+                    + ", \"keys\": " + tableJson(field(s, "keyTable")) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * ObjectMap scripts, as objectSet() writes ObjectSet's, with the value table too. Values are small ints, or null.
+     */
+    static String objectMap(){
+        Rand pick = new Rand(23);
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = hashCapacities[script % hashCapacities.length];
+            float load = hashLoads[script % hashLoads.length];
+            ObjectMap<Object, Object> m = new ObjectMap<>(capacity, load);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                Object k = hashKey(pick), l = hashKey(pick);
+                Integer v = pick.random(0, 9), w = pick.random(0, 9);
+                Object vn = pick.random(0, 5) == 0 ? null : v;
+                int n = pick.random(-1, 40);
+                int choice = pick.random(0, 34);
+                if(choice > 24 && m.size < 30) choice = choice % 3;
+                String op = "";
+                List<Object> args = new ArrayList<>();
+                Object result = null;
+                boolean element = false;
+                try{
+                    switch(choice){
+                        case 0: case 1: op = "put"; args.add(k); args.add(vn); result = m.put(k, vn); element = true; break;
+                        case 2: op = "putMissing"; args.add(k); args.add(vn); result = m.putMissing(k, vn); element = true; break;
+                        case 3: op = "putAllArray"; args.add(k); args.add(v); args.add(l); args.add(w); m.putAll(k, v, l, w); break;
+                        case 4: {
+                            op = "putAllMap";
+                            args.add(k); args.add(v); args.add(l); args.add(w);
+                            m.putAll(ObjectMap.of(k, v, l, w));
+                            break;
+                        }
+                        case 5: op = "get"; args.add(k); result = m.get(k); element = true; break;
+                        case 6: {
+                            op = "getDefault";
+                            Object key = pick.random(0, 4) == 0 ? null : k;
+                            args.add(key); args.add(w);
+                            result = m.get(key, w);
+                            element = true;
+                            break;
+                        }
+                        case 7: op = "getProv"; args.add(k); result = m.get(k, () -> 7); element = true; break;
+                        case 8: case 9: op = "remove"; args.add(k); result = m.remove(k); element = true; break;
+                        case 10: op = "containsKey"; args.add(k); result = m.containsKey(k); break;
+                        case 11: op = "containsValue"; args.add(vn); result = m.containsValue(vn, false) + "|" + m.containsValue(vn, true); break;
+                        case 12: op = "findKey"; args.add(vn); result = m.findKey(vn, false); element = true; break;
+                        case 13: op = "clear"; m.clear(); break;
+                        case 14: op = "clearMax"; args.add(n); m.clear(n); break;
+                        case 15: op = "shrink"; args.add(n); m.shrink(n); break;
+                        case 16: op = "ensureCapacity"; args.add(n); m.ensureCapacity(n); break;
+                        case 17: op = "hashCode"; result = m.hashCode(); break;
+                        case 18: op = "toString"; result = m.toString() + "|" + m.toString("; ") + "|" + m.toString("/", true); break;
+                        case 19: {
+                            op = "equalsCopy";
+                            ObjectMap<Object, Object> copy = m.copy();
+                            Object old = copy.put(k, vn);
+                            args.add(k); args.add(vn);
+                            result = m.equals(copy) + "|" + copy.equals(m) + "|" + hashJson(old).replace("\"", "") + "|" + new ObjectMap<>(m).equals(m);
+                            break;
+                        }
+                        case 20: {
+                            op = "entriesRemove";
+                            StringBuilder out = new StringBuilder();
+                            ObjectMap.Entries<Object, Object> it = m.entries();
+                            int count = 0;
+                            while(it.hasNext()){
+                                ObjectMap.Entry<Object, Object> e = it.next();
+                                out.append(e).append(';');
+                                if(count++ % 2 == 1) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 21: op = "keysValues"; result = m.keys().toSeq() + "|" + m.values().toSeq(); break;
+                        case 22: {
+                            op = "each";
+                            StringBuilder out = new StringBuilder();
+                            m.each((key, value) -> out.append(key).append(':').append(value).append(';'));
+                            result = out.toString();
+                            break;
+                        }
+                        case 23: {
+                            op = "valuesRemove";
+                            StringBuilder out = new StringBuilder();
+                            ObjectMap.Values<Object> it = m.values();
+                            while(it.hasNext()){
+                                Object value = it.next();
+                                out.append(value).append(';');
+                                if(value == null || (Integer)value < 4) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        default: {
+                            op = "keysRemove";
+                            StringBuilder out = new StringBuilder();
+                            ObjectMap.Keys<Object> it = m.keys();
+                            while(it.hasNext()){
+                                Object key = it.next();
+                                out.append(key).append(';');
+                                if(key instanceof String) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                    element = false;
+                }
+                StringJoiner argText = new StringJoiner(", ", "[", "]");
+                for(Object a : args) argText.add(a instanceof Integer && (op.equals("clearMax") || op.equals("shrink") || op.equals("ensureCapacity")) ? a.toString() : hashJson(a));
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argText + ", \"result\": " + resultJson(result, element)
+                    + ", \"size\": " + m.size + ", \"threshold\": " + intField(m, ObjectMap.class, "threshold")
+                    + ", \"keys\": " + tableJson(field(m, "keyTable")) + ", \"values\": " + tableJson(field(m, "valueTable")) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
     }
 
     static int sortCalls, sortHash;

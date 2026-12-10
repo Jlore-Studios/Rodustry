@@ -84,6 +84,11 @@ Where the port stands. Every session reads this first and updates it before it s
     set, so `#items` is Java's `items.length`. 24 scripts each (`intseq.json`, `floatseq.json`) replay op by op with
     the whole backing array, past size too, compared after each op. FloatSeq rounds every value it stores or takes
     to a float. `Num.imul` is Java's `int * int`, exact past 2^53.
+  - `ObjectSet` and `ObjectMap`, with Java's linear probing, Fibonacci placement (`ObjectSet.fibonacci`, Java's
+    `(int)(hash * 0x9E3779B97F4A7C15L >>> shift)`) and backward-shift removal, on `Obj.hashCode` and `Obj.equals`.
+    24 scripts each (`objectset.json`, `objectmap.json`) on different capacities and load factors, with colliding
+    string keys, ints and floats, hold every result, the threshold and the whole key (and value) table after each op
+    to Java's, so they iterate in Java's order. Their iterators are Java's pairs that error when nested.
 
 ## Next
 
@@ -91,10 +96,11 @@ Where the port stands. Every session reads this first and updates it before it s
    - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
-   - Collections. ObjectMap, ObjectSet and ObjectIntMap, then
-     asMap, groupBy, asSet and distinct: port Arc's linear probing with Fibonacci hashing on `Obj.hashCode`, so they
-     iterate in Java's order. Then OrderedMap, IntMap, BinaryHeap, Queue (QueueTest), Bits (BitsTest), SnapshotSeq
-     and DelayedRemovalSeq (a subclass's metatable is Seq; copy `__iter` and `__tostring`).
+   - Collections. ObjectIntMap and ObjectFloatMap (ObjectMap's shape, values in a table of 0s), then Seq's
+     asMap, groupBy, groupByCount, asSet and distinct. Then OrderedMap and OrderedSet, IntMap, IntSet, IntIntMap and
+     the other primitive maps (place is `ObjectSet.fibonacci(key, shift)`), BinaryHeap, Queue (QueueTest), Bits
+     (BitsTest), SnapshotSeq and DelayedRemovalSeq (a subclass's metatable is its parent; copy `__iter` and
+     `__tostring`). Each gets op scripts in Vectors.java like `objectMap()`.
    - Reads and Writes over buffer (big-endian).
    - Port Arc's own tests for each (`arc-core/test`: MathfTest, Vector2Test, BitsTest, QueueTest, ...) under
      `tests/upstream/arc/`. Several `arc-core/test` files aren't tests (`SkinGenerator.java`) or need a GPU
