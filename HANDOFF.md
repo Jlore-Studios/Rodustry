@@ -8,10 +8,15 @@ Where the port stands. Every session reads this first and updates it before it s
   (`rokit.toml`, `tools/install-tools.sh`), the Lune test runner, the purity, header, upstream and API specs, CI
   (`.github/workflows/ci.yml`), and the demo place (`demo.project.json`).
 
+- M1 license audit: `LICENSES.md`. Code: Mindustry GPL-3.0, Arc Apache-2.0 (some Arc files carry their own notices,
+  which derived files keep). Sprites, maps and translations: usable under GPL-3.0. **Sounds and music: unclear**
+  (third-party freesound.org and OpenGameArt material, no per-file terms, no composer credits), so they stay out of
+  every manifest until a person settles them. The main UI font and some icon glyphs are third-party too, but the Roblox
+  UI doesn't need them.
+
 ## Next
 
-1. M1: the license audit (`LICENSES.md`).
-2. M2: the tracker (`tools/inventory`, `port/status.json`, `PORT_STATUS.md`, the `tracker` job), then the content
+1. M2: the tracker (`tools/inventory`, `port/status.json`, `PORT_STATUS.md`, the `tracker` job), then the content
    extractor and the parity harness.
 
 ## Required checks
@@ -27,4 +32,5 @@ add `tracker`, `content`, `parity` and `bench`. Add each to the protection once 
 
 ## Open problems
 
-- None yet.
+- Sounds and music terms (LICENSES.md, What follows): a person asks Anuke, or decides to replace them. This blocks
+  nothing until Part 3 ships assets.

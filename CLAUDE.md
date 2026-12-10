@@ -12,7 +12,10 @@ stands: read it first, and keep it current.
    `-- Translated to Luau by Jlore Studios, <YYYY-MM-DD>. Changes: <one line>.`
    An Arc file says `derived from Arc <path> at 7445105cd2 (Apache-2.0, Anuke and contributors).` instead.
    An original file: `-- Rodustry: original file (GPL-3.0).` `tests/Headers.spec.luau` enforces all of this.
-   Never commit upstream source. It lives in `upstream/`, fetched by `tools/fetch-upstream.sh`.
+   If the upstream file carries its own copyright notice (some Arc files do: libGDX's, TimSort's), copy that notice
+   verbatim under these two lines. Never commit upstream source. It lives in `upstream/`, fetched by
+   `tools/fetch-upstream.sh`. [LICENSES.md](LICENSES.md) says which upstream assets may be used. Sounds and music
+   may not, until a person settles their terms.
 2. **Purity.** `src/core`, `src/view`, `src/net` and `src/api` never touch Roblox, the clock or an unseeded random
    source. That means no `game`, `workspace`, `script`, `Instance`, `task`, `tick`, `time`, `os.time`, `os.clock`,
    `DateTime`, `wait`, `math.random` or `Random`. Randomness goes through the ported `Rand`, seeded from world state.
