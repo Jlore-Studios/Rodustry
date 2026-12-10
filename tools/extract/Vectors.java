@@ -9,7 +9,9 @@
 package rodustry;
 
 import arc.math.*;
+import arc.func.*;
 import arc.math.geom.*;
+import arc.struct.*;
 import arc.util.*;
 import org.junit.jupiter.api.*;
 
@@ -31,6 +33,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("num.json"), num().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("vec2.json"), vec2().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("angles.json"), angles().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("seq.json"), seq().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -391,6 +394,182 @@ public class Vectors{
     }
 
     /** Java's own views of floats: Float.toString and Float.floatToIntBits, each by the float's raw bits. */
+    /**
+     * Seq scripts: random operations on a Seq<Integer>, ordered and unordered, each step with its op, its arguments,
+     * its result, and the items and the capacity (items.length) after it. Elements are 0 to 9, so equal ones are common, or null, written -1 (a JSON
+     * null would leave a hole in the port's array). An op that throws has the result "error". Mathf.rand is seeded
+     * with the script's number at its start, for shuffle and random. The ops' names are the port's: an op named for a
+     * predicate (removeBoolfEq) builds it from its last argument, as the spec says.
+     */
+    static String seq(){
+        Rand pick = new Rand(11);
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 30; script++){
+            boolean ordered = script % 2 == 0;
+            Seq<Integer> s = new Seq<>(ordered, 4, Integer.class);
+            Mathf.rand.setSeed(script);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int size = s.size;
+                Integer v = element(pick), w = element(pick);
+                int i = pick.random(-1, size), j = pick.random(-1, size);
+                int choice = pick.random(0, size > 20 ? 50 : 40);
+                if(choice > 40) choice = 6 + (choice - 41) % 4; // a long Seq removes more
+                String op;
+                List<Object> args = new ArrayList<>();
+                Object result;
+                try{
+                    switch(choice){
+                        case 0: op = "add"; args.add(v); s.add(v); result = null; break;
+                        case 1: op = "add2"; args.add(v); args.add(w); s.add(v, w); result = null; break;
+                        case 2: {
+                            op = "add4";
+                            Integer x = element(pick), y = element(pick);
+                            args.add(v); args.add(w); args.add(x); args.add(y);
+                            s.add(v, w, x, y);
+                            result = null;
+                            break;
+                        }
+                        case 3: {
+                            op = "addAllArray";
+                            Integer[] array = elements(pick, pick.random(0, 4));
+                            args.addAll(Arrays.asList(array));
+                            s.addAll(array);
+                            result = null;
+                            break;
+                        }
+                        case 4: {
+                            op = "addAllRange";
+                            Integer[] array = elements(pick, 5);
+                            int start = pick.random(0, 5), count = pick.random(0, 5 - start);
+                            args.add(start); args.add(count); args.addAll(Arrays.asList(array));
+                            s.addAll(array, start, count);
+                            result = null;
+                            break;
+                        }
+                        case 5: {
+                            op = "addAllSeq";
+                            Integer[] array = elements(pick, pick.random(0, 3));
+                            args.addAll(Arrays.asList(array));
+                            s.addAll(new Seq<>(array));
+                            result = null;
+                            break;
+                        }
+                        case 6: op = "removeInt"; args.add(i); result = s.remove((int)i); break;
+                        case 7: op = "remove"; args.add(v); result = s.remove((Integer)v); break;
+                        case 8: op = "removeIdentity"; args.add(v); result = s.remove(v, true); break;
+                        case 9: {
+                            op = "removeRange";
+                            int end = pick.random(i, size);
+                            args.add(i); args.add(end);
+                            s.removeRange(i, end);
+                            result = null;
+                            break;
+                        }
+                        case 10: {
+                            op = "removeAllSeq";
+                            Integer[] array = nonNull(pick, pick.random(0, 3));
+                            args.addAll(Arrays.asList(array));
+                            result = s.removeAll(new Seq<>(array));
+                            break;
+                        }
+                        case 11: {
+                            op = "removeAllSeqIdentity";
+                            Integer[] array = elements(pick, pick.random(0, 3));
+                            args.addAll(Arrays.asList(array));
+                            result = s.removeAll(new Seq<>(array), true);
+                            break;
+                        }
+                        case 12: op = "insert"; args.add(i + 1); args.add(v); s.insert(i + 1, v); result = null; break;
+                        case 13: op = "swap"; args.add(i); args.add(j); s.swap(i, j); result = null; break;
+                        case 14: op = "set"; args.add(i); args.add(v); s.set(i, v); result = null; break;
+                        case 15: op = "replace"; args.add(v); args.add(w); result = s.replace(v, w); break;
+                        case 16: op = "indexOf"; args.add(v); result = s.indexOf(v); break;
+                        case 17: op = "lastIndexOf"; args.add(v); result = s.lastIndexOf(v, false); break;
+                        case 18: op = "contains"; args.add(v); result = s.contains(v); break;
+                        case 19: op = "pop"; result = s.pop(); break;
+                        case 20: op = "peek"; result = s.peek(); break;
+                        case 21: op = "first"; result = s.first(); break;
+                        case 22: op = "truncate"; args.add(i); s.truncate(i); result = null; break;
+                        case 23: op = "setSize"; args.add(j + 2); s.setSize(j + 2); result = null; break;
+                        case 24: op = "reverse"; s.reverse(); result = null; break;
+                        case 25: op = "shuffle"; s.shuffle(); result = null; break;
+                        case 26: op = "random"; result = s.random(); break;
+                        case 27: op = "randomExclude"; args.add(v); result = s.random(v); break;
+                        case 28: op = "get"; args.add(i); result = s.get(i); break;
+                        case 29: {
+                            // An unordered Seq hashes by identity, which differs from run to run: write only that.
+                            op = "hashCode";
+                            result = ordered ? (Object)s.hashCode() : s.hashCode() == System.identityHashCode(s) ? "identity" : "other";
+                            break;
+                        }
+                        case 30: op = "toString"; result = s.toString() + "|" + s.toString("; "); break;
+                        case 31: op = "addUnique"; args.add(v); result = s.addUnique(v); break;
+                        case 32: op = "removeBoolfEq"; args.add(v); result = s.remove((Boolf<Integer>)x -> Objects.equals(x, v)); break;
+                        case 33: op = "removeAllLess"; args.add(v); s.removeAll(x -> x != null && v != null && x < v); result = null; break;
+                        case 34: op = "countLess"; args.add(v); result = s.count(x -> x != null && v != null && x < v); break;
+                        case 35: op = "indexOfBoolfEq"; args.add(v); result = s.indexOf((Boolf<Integer>)x -> Objects.equals(x, v)); break;
+                        case 36: op = "sum"; result = s.sum(x -> x == null ? 100 : x); break;
+                        case 37: op = "minFloatf"; result = s.min((Floatf<Integer>)x -> x == null ? 4.5f : x); break;
+                        case 38: op = "maxFloatf"; result = s.max((Floatf<Integer>)x -> x == null ? 4.5f : x); break;
+                        case 39: op = "min"; result = s.min((Comparator<Integer>)(a, b) -> Integer.compare(a == null ? 5 : a, b == null ? 5 : b)); break;
+                        default: {
+                            op = "equalsCopy";
+                            Seq<Integer> copy = new Seq<>(s);
+                            if(v != null && copy.size > 0) copy.set(0, v);
+                            args.add(v);
+                            result = s.equals(copy) + "|" + copy.equals(s) + "|" + s.equals(s);
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    op = opName(choice);
+                    result = "error";
+                }
+                StringJoiner items = new StringJoiner(", ", "[", "]");
+                for(int k = 0; k < s.size; k++) items.add(json(s.items[k]));
+                StringJoiner argText = new StringJoiner(", ", "[", "]");
+                for(Object a : args) argText.add(json(a));
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argText + ", \"result\": " + json(result) + ", \"items\": " + items + ", \"capacity\": " + s.items.length + "}");
+            }
+            scripts.add("{\"ordered\": " + ordered + ", \"seed\": " + script + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    // The op names in seq(), for a step that threw before it named its op.
+    static String opName(int choice){
+        String[] names = {"add", "add2", "add4", "addAllArray", "addAllRange", "addAllSeq", "removeInt", "remove",
+            "removeIdentity", "removeRange", "removeAllSeq", "removeAllSeqIdentity", "insert", "swap", "set", "replace",
+            "indexOf", "lastIndexOf", "contains", "pop", "peek", "first", "truncate", "setSize", "reverse", "shuffle",
+            "random", "randomExclude", "get", "hashCode", "toString", "addUnique", "removeBoolfEq", "removeAllLess",
+            "countLess", "indexOfBoolfEq", "sum", "minFloatf", "maxFloatf", "min"};
+        return choice < names.length ? names[choice] : "equalsCopy";
+    }
+
+    static Integer element(Rand pick){
+        return pick.chance(0.08) ? null : pick.random(0, 9);
+    }
+
+    static Integer[] elements(Rand pick, int n){
+        Integer[] out = new Integer[n];
+        for(int k = 0; k < n; k++) out[k] = element(pick);
+        return out;
+    }
+
+    static Integer[] nonNull(Rand pick, int n){
+        Integer[] out = new Integer[n];
+        for(int k = 0; k < n; k++) out[k] = pick.random(0, 9);
+        return out;
+    }
+
+    // A seq() value: an element (null is -1), an int, a boolean or a string.
+    static String json(Object o){
+        if(o == null) return "-1";
+        if(o instanceof String) return "\"" + o + "\"";
+        return o.toString();
+    }
+
     static String num(){
         List<Float> values = new ArrayList<>();
         for(float f : floats(9, 0, 0f)) values.add(f);

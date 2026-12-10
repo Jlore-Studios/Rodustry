@@ -37,8 +37,15 @@ stands: read it first, and keep it current.
    - Overloads that differ only in argument types get distinct names: the float one keeps upstream's, the int one
      takes an `Int` suffix (`Rand.random` and `Rand.randomInt`), a long one `Long` and a boolean one `Bool`. A double
      overload is the float one. Overloads that differ in arity are optional arguments. Overloads by an object's class
-     (a Vec2, any other Position) are one method that tells them apart as it runs (Vec2's header says how). The
-     module's header lists its renames.
+     (a Vec2, any other Position) are one method that tells them apart as it runs (Vec2's header says how). Where
+     the types are an object's or a function's, the renamed one takes its parameter's Java type as a suffix
+     (`Seq.remove(T)` and `Seq.removeBoolf`, `Seq.removeInt` for `remove(int)`), and a parameter of a generic type
+     `T` always gets its own name, since a `T` can be a function or a collection. The module's header lists its
+     renames.
+   - `equals`, `hashCode`, `toString` and `compareTo` on a value of any type are `Obj`'s: Java's rules for strings,
+     numbers and booleans, and the class's own method or identity for the rest.
+   - A Java `Iterable` iterates as `for _, item in x`: its `__iter` yields the item second (`Seq` yields its index
+     first). `x instanceof Seq` is `Seq.instanceOf(x)`; a subclass's metatable is its parent class.
    - A functional interface (`Cons`, `Floatc2`) is a Luau function. An interface's default methods live in its module,
      and a class that implements it copies the ones it doesn't define (`Vec2.angleTo = Position.angleTo`).
    - Java has no trouble with classes that use each other. A Luau module can't require one that is still loading, so
