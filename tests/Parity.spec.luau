@@ -5,8 +5,8 @@
 -- parity/expected/ from Java and fails if it changed.
 
 local fs = require("@lune/fs")
-local serde = require("@lune/serde")
 local assert = require("./assert")
+local json = require("../tools/json")
 local lib = require("../tools/parity/lib")
 
 local SCENARIO: lib.Scenario = {
@@ -80,10 +80,10 @@ return {
 	["every scenario has Java's digest, and the port agrees with it"] = function()
 		local scenarios = names("parity/scenarios", "%.json")
 		assert.equal(names("parity/expected", "%.json"), scenarios, "parity/expected matches parity/scenarios")
-		local tolerances = serde.decode("json", fs.readFile("parity/tolerances.json")).metrics
+		local tolerances = json.decode(fs.readFile("parity/tolerances.json")).metrics
 		for _, name in scenarios do
-			local scenario = serde.decode("json", fs.readFile(`parity/scenarios/{name}.json`))
-			local java = serde.decode("json", fs.readFile(`parity/expected/{name}.json`))
+			local scenario = json.decode(fs.readFile(`parity/scenarios/{name}.json`))
+			local java = json.decode(fs.readFile(`parity/expected/{name}.json`))
 			assert.none(lib.compare(scenario, java, lib.run(name, scenario), tolerances), `parity: {name}`)
 		end
 	end,

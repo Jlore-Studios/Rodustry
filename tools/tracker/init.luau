@@ -8,8 +8,10 @@
 --                                   ported file whose header doesn't match, a stale PORT_STATUS.md, an asset folder
 --                                   LICENSES.md doesn't cover (CI's tracker job; needs upstream/)
 --   lune run tools/tracker report   rewrite PORT_STATUS.md only
+--   lune run tools/tracker set <Upstream>:<path> <status> [tests=<a,b>] [by=<path>] [reason=<r>] [note=<text>]
+--                                   set one entry (its luau is upstream's path, lib.luauPath) and rewrite both files
 --
--- To mark progress, edit port/status.json by hand (one entry per line), then run report.
+-- port/status.json can also be edited by hand (one entry per line); run report after.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -145,6 +147,42 @@ elseif command == "report" then
 	local status = readStatus()
 	fs.writeFile(REPORT_FILE, lib.report(status))
 	print(`tracker: wrote {REPORT_FILE}`)
+elseif command == "set" then
+	local key, newStatus = process.args[2], process.args[3]
+	local status = readStatus()
+	local entry: lib.Entry? = nil
+	for _, e in status.entries do
+		if lib.key(e.upstream, e.path) == key then
+			entry = e
+		end
+	end
+	if entry == nil or newStatus == nil then
+		print(`tracker: usage: set <Upstream>:<path> <status> [field=value ...]; no entry {key or ""}`)
+		process.exit(2)
+		return
+	end
+	local e = entry :: lib.Entry
+	e.status = newStatus
+	e.luau = if newStatus == "partial"
+			or newStatus == "ported"
+			or newStatus == "tested"
+		then lib.luauPath(e.upstream, e.path)
+		else nil
+	e.tests, e.by, e.reason = nil, nil, nil
+	for i = 4, #process.args do
+		local field, value = string.match(process.args[i], "^(%a+)=(.*)$")
+		if field == "tests" and value then
+			e.tests = string.split(value, ",")
+		elseif field == "by" or field == "reason" or field == "note" then
+			(e :: any)[field] = value
+		else
+			print(`tracker: unknown field in {process.args[i]}`)
+			process.exit(2)
+		end
+	end
+	fs.writeFile(STATUS_FILE, lib.encode(status))
+	fs.writeFile(REPORT_FILE, lib.report(status))
+	print(`tracker: {key} is {newStatus}`)
 elseif command == "check" then
 	local status = readStatus()
 	local problems = lib.check(status, {
@@ -172,6 +210,6 @@ elseif command == "check" then
 	print(`tracker: {#status.entries} entries, {#problems} problems`)
 	process.exit(if #problems == 0 then 0 else 1)
 else
-	print("usage: lune run tools/tracker (update | check | report)")
+	print("usage: lune run tools/tracker (update | check | report | set <key> <status> [field=value ...])")
 	process.exit(2)
 end

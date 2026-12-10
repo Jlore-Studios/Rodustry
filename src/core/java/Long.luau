@@ -1,0 +1,149 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Java's long (a 64-bit two's complement integer) on Luau's doubles, which hold only 53 bits exactly. A long is a pair
+-- of unsigned 32-bit numbers, hi and lo, passed and returned as two values so no table is allocated: Long.add(ahi,
+-- alo, bhi, blo) returns hi, lo. Every operation wraps at 64 bits, as Java's does.
+
+local Long = {}
+
+local TWO32 = 4294967296
+local TWO31 = 2147483648
+local TWO16 = 65536
+
+local band, bor, bxor, lshift, rshift = bit32.band, bit32.bor, bit32.bxor, bit32.lshift, bit32.rshift
+
+-- The low 32 bits of a * b, for a and b in [0, 2^32): each partial product stays under 2^53.
+local function mul32(a: number, b: number): number
+	local ah, al = a // TWO16, a % TWO16
+	return (al * b + ((ah * b) % TWO16) * TWO16) % TWO32
+end
+
+-- The full 64-bit product of a and b in [0, 2^32), as hi, lo.
+local function mul32wide(a: number, b: number): (number, number)
+	local a1, a0 = a // TWO16, a % TWO16
+	local b1, b0 = b // TWO16, b % TWO16
+	local p00 = a0 * b0
+	local mid = a0 * b1 + a1 * b0 + p00 // TWO16
+	local lo = p00 % TWO16 + (mid % TWO16) * TWO16
+	local hi = a1 * b1 + mid // TWO16
+	return hi, lo
+end
+
+-- The long with the value of x, an integer with |x| < 2^53.
+function Long.fromNumber(x: number): (number, number)
+	if x >= 0 then
+		return (x // TWO32) % TWO32, x % TWO32
+	end
+	-- Two's complement: 2^64 + x, built without leaving exact range.
+	local hi, lo = Long.fromNumber(-x)
+	return Long.neg(hi, lo)
+end
+
+-- The long's value as a double: exact when it is within 2^53 of zero, the nearest double otherwise.
+function Long.toNumber(hi: number, lo: number): number
+	if hi >= TWO31 then
+		local nhi, nlo = Long.neg(hi, lo)
+		return -(nhi * TWO32 + nlo)
+	end
+	return hi * TWO32 + lo
+end
+
+-- Java's (int) cast of a long: its low 32 bits, signed.
+function Long.toInt(_hi: number, lo: number): number
+	return if lo >= TWO31 then lo - TWO32 else lo
+end
+
+-- The long written as 16 hex digits (an unsigned view of its bits), and back.
+function Long.toHex(hi: number, lo: number): string
+	return string.format("%08x%08x", hi, lo)
+end
+
+function Long.fromHex(text: string): (number, number)
+	local digits = string.gsub(string.lower(text), "^0x", "")
+	if not string.match(digits, "^%x+$") or #digits > 16 then
+		error(`not a long in hex: {text}`, 2)
+	end
+	digits = string.rep("0", 16 - #digits) .. digits
+	return tonumber(string.sub(digits, 1, 8), 16) :: number, tonumber(string.sub(digits, 9, 16), 16) :: number
+end
+
+function Long.isNegative(hi: number, _lo: number): boolean
+	return hi >= TWO31
+end
+
+function Long.neg(hi: number, lo: number): (number, number)
+	return Long.add(bxor(hi, 0xffffffff), bxor(lo, 0xffffffff), 0, 1)
+end
+
+function Long.add(ahi: number, alo: number, bhi: number, blo: number): (number, number)
+	local lo = alo + blo
+	local carry = if lo >= TWO32 then 1 else 0
+	return (ahi + bhi + carry) % TWO32, lo % TWO32
+end
+
+function Long.sub(ahi: number, alo: number, bhi: number, blo: number): (number, number)
+	local nhi, nlo = Long.neg(bhi, blo)
+	return Long.add(ahi, alo, nhi, nlo)
+end
+
+function Long.mul(ahi: number, alo: number, bhi: number, blo: number): (number, number)
+	local hi, lo = mul32wide(alo, blo)
+	return (hi + mul32(ahi, blo) + mul32(alo, bhi)) % TWO32, lo
+end
+
+function Long.bxor(ahi: number, alo: number, bhi: number, blo: number): (number, number)
+	return bxor(ahi, bhi), bxor(alo, blo)
+end
+
+function Long.band(ahi: number, alo: number, bhi: number, blo: number): (number, number)
+	return band(ahi, bhi), band(alo, blo)
+end
+
+function Long.bor(ahi: number, alo: number, bhi: number, blo: number): (number, number)
+	return bor(ahi, bhi), bor(alo, blo)
+end
+
+-- x << n, for n in [0, 63].
+function Long.shl(hi: number, lo: number, n: number): (number, number)
+	if n == 0 then
+		return hi, lo
+	elseif n < 32 then
+		return bor(lshift(hi, n), rshift(lo, 32 - n)), lshift(lo, n)
+	end
+	return lshift(lo, n - 32), 0
+end
+
+-- x >>> n, for n in [0, 63]: zeros shift in.
+function Long.ushr(hi: number, lo: number, n: number): (number, number)
+	if n == 0 then
+		return hi, lo
+	elseif n < 32 then
+		return rshift(hi, n), bor(rshift(lo, n), lshift(hi, 32 - n))
+	end
+	return 0, rshift(hi, n - 32)
+end
+
+-- x >> n, for n in [0, 63]: the sign bit shifts in.
+function Long.shr(hi: number, lo: number, n: number): (number, number)
+	local fill = if hi >= TWO31 then 0xffffffff else 0
+	if n == 0 then
+		return hi, lo
+	elseif n < 32 then
+		return bor(rshift(hi, n), lshift(fill, 32 - n)), bor(rshift(lo, n), lshift(hi, 32 - n))
+	end
+	return fill, bor(rshift(hi, n - 32), if n == 32 then 0 else lshift(fill, 64 - n))
+end
+
+-- x % n for a non-negative long x and an integer n in [1, 2^37]: what Java's % gives for those.
+function Long.remSmall(hi: number, lo: number, n: number): number
+	if n < 1 or n > 137438953472 or Long.isNegative(hi, lo) then
+		error("remSmall needs x >= 0 and 1 <= n <= 2^37", 2)
+	end
+	-- Sixteen bits at a time, so r * 2^16 + chunk stays under 2^53.
+	local r = (hi // TWO16) % n
+	r = (r * TWO16 + hi % TWO16) % n
+	r = (r * TWO16 + lo // TWO16) % n
+	return (r * TWO16 + lo % TWO16) % n
+end
+
+return table.freeze(Long)

@@ -7,13 +7,14 @@
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
+local json = require("./json")
 local lib = require("@self/lib")
 
 local SCENARIOS = "parity/scenarios"
 local EXPECTED = "parity/expected"
 
 local function scenario(name: string): lib.Scenario
-	return serde.decode("json", fs.readFile(`{SCENARIOS}/{name}.json`))
+	return json.decode(fs.readFile(`{SCENARIOS}/{name}.json`))
 end
 
 local function names(): { string }
@@ -30,7 +31,7 @@ end
 
 local command = process.args[1]
 if command == "check" then
-	local tolerances = serde.decode("json", fs.readFile("parity/tolerances.json")).metrics
+	local tolerances = json.decode(fs.readFile("parity/tolerances.json")).metrics
 	local chosen = if #process.args > 1 then { table.unpack(process.args, 2) } else names()
 	local failed = 0
 	for _, name in chosen do
@@ -43,7 +44,7 @@ if command == "check" then
 		local s = scenario(name)
 		local ok, result = pcall(lib.run, name, s)
 		local problems = if ok
-			then lib.compare(s, serde.decode("json", fs.readFile(path)), result, tolerances)
+			then lib.compare(s, json.decode(fs.readFile(path)), result, tolerances)
 			else { tostring(result) }
 		if #problems == 0 then
 			print(`ok   {name}`)

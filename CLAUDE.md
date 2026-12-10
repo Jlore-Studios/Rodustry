@@ -31,7 +31,10 @@ stands: read it first, and keep it current.
    - `float` is 32-bit and Luau's numbers are doubles. `Num.f32` rounds where a test shows upstream's rounding
      matters. Parity compares with tolerances.
    - Integer `/` and `%` truncate toward zero, where Luau's `//` and `%` floor. Use `Num.idiv` and `Num.imod`.
-   - `int` wraps at 32 bits. Use `Num.int32`.
+   - `int` wraps at 32 bits. Use `Num.int32`. A `long` is two unsigned 32-bit halves, passed as `hi, lo`: `Long`.
+   - Overloads that differ only in argument types get distinct names: the float one keeps upstream's, the int one
+     takes an `Int` suffix (`Rand.random` and `Rand.randomInt`). Overloads that differ in arity are optional
+     arguments.
    - An enum is a frozen table of `JavaEnum.value(name, ordinal)` constants. Never iterate it with `pairs()`: use
      `JavaEnum.values`.
    - A class is a table that is its instances' metatable (`Foo.new`, `Foo.method(self: Foo)`). An event class is
@@ -66,8 +69,12 @@ sh tools/parity/run.sh                           # CI: parity. Java's digests in
 sh tools/extract/run.sh                          # CI: content. The content dump into data/upstream/content (JDK 21)
 ```
 
-`tools/upstream-test.sh` runs a Java class of Rodustry's inside upstream's own tests module (the extractor and the
-parity runner use it). Maven Central sometimes refuses a burst of downloads with 429; the script retries those.
+`tools/upstream-test.sh` runs Rodustry's Java classes inside upstream's own tests module. The extractor, the test
+vectors (`tools/extract/Vectors.java`, into `data/upstream/vectors/`) and the parity runner use it. Maven Central
+sometimes refuses a burst of downloads with 429; the script retries those.
+
+Read JSON with numbers in it through `tools/json.luau`, not Lune's `serde`. serde can read a double one unit in the
+last place off, and the specs compare Java's numbers to the bit.
 
 In a cloud container, `cd roblox && selene .` can fail: selene downloads Roblox's API dump with its own TLS roots,
 and a container's proxy certificate isn't among them. CI's runners have no such proxy, so CI runs that lint.

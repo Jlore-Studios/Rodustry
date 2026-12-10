@@ -1,0 +1,66 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Java's long on 32-bit halves (src/core/java/Long.luau), against values Java gives.
+
+local assert = require("../../assert")
+local Long = require("../../../src/core/java/Long")
+
+local function hex(hi: number, lo: number): string
+	return Long.toHex(hi, lo)
+end
+
+return {
+	["fromNumber and toNumber round-trip, negatives in two's complement"] = function()
+		assert.equal(hex(Long.fromNumber(0)), "0000000000000000")
+		assert.equal(hex(Long.fromNumber(-1)), "ffffffffffffffff")
+		assert.equal(hex(Long.fromNumber(9007199254740991)), "001fffffffffffff")
+		assert.equal(hex(Long.fromNumber(-9007199254740991)), "ffe0000000000001")
+		for _, x in { 0, 1, -1, 4294967296, -4294967297, 123456789012, -9007199254740991 } do
+			assert.equal(Long.toNumber(Long.fromNumber(x)), x)
+		end
+		assert.equal(Long.toInt(Long.fromNumber(4294967295)), -1, "(int) keeps the low 32 bits")
+	end,
+
+	["add, sub and neg wrap at 64 bits"] = function()
+		assert.equal(hex(Long.add(0x7fffffff, 0xffffffff, 0, 1)), "8000000000000000", "MAX_VALUE + 1")
+		assert.equal(hex(Long.sub(0x80000000, 0, 0, 1)), "7fffffffffffffff", "MIN_VALUE - 1")
+		assert.equal(hex(Long.neg(0x80000000, 0)), "8000000000000000", "-MIN_VALUE")
+		assert.equal(hex(Long.add(0, 0xffffffff, 0, 1)), "0000000100000000", "carry")
+	end,
+
+	["mul keeps the low 64 bits of the product"] = function()
+		-- murmurHash3's constants: 0xff51afd7ed558ccd * 0xc4ceb9fe1a85ec53 mod 2^64.
+		assert.equal(hex(Long.mul(0xff51afd7, 0xed558ccd, 0xc4ceb9fe, 0x1a85ec53)), "ed77e7f1c90aa277")
+		assert.equal(hex(Long.mul(0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff)), "0000000000000001", "-1 * -1")
+		assert.equal(hex(Long.mul(0, 0xffffffff, 0, 0xffffffff)), "fffffffe00000001")
+	end,
+
+	["shifts: << and >>> fill zeros, >> fills the sign"] = function()
+		local hi, lo = Long.fromHex("8000000000000001")
+		assert.equal(hex(Long.shl(hi, lo, 1)), "0000000000000002")
+		assert.equal(hex(Long.shl(hi, lo, 40)), "0000010000000000")
+		assert.equal(hex(Long.ushr(hi, lo, 1)), "4000000000000000")
+		assert.equal(hex(Long.ushr(hi, lo, 33)), "0000000040000000")
+		assert.equal(hex(Long.shr(hi, lo, 1)), "c000000000000000")
+		assert.equal(hex(Long.shr(hi, lo, 32)), "ffffffff80000000")
+		assert.equal(hex(Long.shr(hi, lo, 63)), "ffffffffffffffff")
+		assert.equal(hex(Long.shr(0x40000000, 0, 62)), "0000000000000001")
+	end,
+
+	["remSmall is Java's % for a non-negative long"] = function()
+		local hi, lo = Long.fromHex("7fffffffffffffff")
+		assert.equal(Long.remSmall(hi, lo, 1000), 807, "Long.MAX_VALUE % 1000")
+		assert.equal(Long.remSmall(hi, lo, 2147483647), 1, "Long.MAX_VALUE % Integer.MAX_VALUE")
+		assert.errors(function()
+			Long.remSmall(0xffffffff, 0, 3)
+		end, "x >= 0")
+	end,
+
+	["fromHex reads 16 hex digits, or fewer"] = function()
+		assert.equal({ Long.fromHex("ff") }, { 0, 255 })
+		assert.equal({ Long.fromHex("0x0000000100000002") }, { 1, 2 })
+		assert.errors(function()
+			Long.fromHex("xyz")
+		end, "not a long")
+	end,
+}

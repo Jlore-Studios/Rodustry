@@ -2,7 +2,8 @@
 // The content extractor (docs/PLAN.md, M2). tools/extract/run.sh copies this into upstream Mindustry's own tests
 // module and runs it there, so it starts Mindustry headless the way Mindustry's tests do. It then writes every
 // content entry (items, liquids, status effects, blocks, unit types, bullets, weathers, planets, sectors, ...) to JSON
-// twice: as constructed (after createBaseContent) and as initialized (after content.init()). The Luau port loads the
+// twice: as constructed (after createBaseContent) and as initialized (after content.init()), under
+// RODUSTRY_OUT/content/. The Luau port loads the
 // constructed values, runs its own translation of init(), and must arrive at the initialized ones.
 //
 // Every object is written with its fields sorted by name. Values:
@@ -71,11 +72,11 @@ public class ContentDump{
                     Vars.init();
                     world = new World();
                     content.createBaseContent();
-                    writeAll(root.resolve("constructed"));
+                    writeAll(root.resolve("content/constructed"));
                     add(logic = new Logic());
                     add(netServer = new NetServer());
                     content.init();
-                    writeAll(root.resolve("initialized"));
+                    writeAll(root.resolve("content/initialized"));
                 }catch(Throwable t){
                     error[0] = t;
                 }

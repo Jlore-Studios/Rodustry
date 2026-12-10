@@ -984,7 +984,7 @@
     {"upstream": "Arc", "path": "arc-core/src/arc/math/LinearRegression.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/Mat.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/Mathf.java", "status": "todo"},
-    {"upstream": "Arc", "path": "arc-core/src/arc/math/Rand.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/src/arc/math/Rand.java", "status": "tested", "luau": "src/core/arc/math/Rand.luau", "tests": ["tests/core/arc/math/Rand.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/Scaled.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/WindowedMean.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/BSpline.java", "status": "todo"},
