@@ -28,13 +28,16 @@ stands: read it first, and keep it current.
    `src/core/core/Logic.luau`. `arc-core/src/arc/util/Time.java` is `src/core/arc/util/Time.luau`. An upstream test,
    `tests/src/test/java/ApplicationTests.java`, is `tests/upstream/mindustry/ApplicationTests.spec.luau`, with each
    test under its Java name. The tracker checks these paths. Java semantics to watch (helpers in `src/core/java/`):
-   - `float` is 32-bit and Luau's numbers are doubles. `Num.f32` rounds where a test shows upstream's rounding
-     matters. Parity compares with tolerances.
+   - `float` is 32-bit and Luau's numbers are doubles. Arc's math (`Mathf` and its kin) rounds every float step with
+     `Num.f32`, and its specs hold it to Java's results bit for bit. Elsewhere, `Num.f32` rounds where a test shows
+     upstream's rounding matters, and parity compares with tolerances. Java's `(int)` cast of a float is `Num.toInt`,
+     and `Math.min` and `Math.max` of floats are `Num.min` and `Num.max` (NaN and -0 behave as Java's do).
    - Integer `/` and `%` truncate toward zero, where Luau's `//` and `%` floor. Use `Num.idiv` and `Num.imod`.
    - `int` wraps at 32 bits. Use `Num.int32`. A `long` is two unsigned 32-bit halves, passed as `hi, lo`: `Long`.
    - Overloads that differ only in argument types get distinct names: the float one keeps upstream's, the int one
-     takes an `Int` suffix (`Rand.random` and `Rand.randomInt`). Overloads that differ in arity are optional
-     arguments.
+     takes an `Int` suffix (`Rand.random` and `Rand.randomInt`), a long one `Long` and a boolean one `Bool`. A double
+     overload is the float one. Overloads that differ in arity are optional arguments. The module's header lists its
+     renames.
    - An enum is a frozen table of `JavaEnum.value(name, ordinal)` constants. Never iterate it with `pairs()`: use
      `JavaEnum.values`.
    - A class is a table that is its instances' metatable (`Foo.new`, `Foo.method(self: Foo)`). An event class is

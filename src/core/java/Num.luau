@@ -21,7 +21,8 @@ function Num.idiv(a: number, b: number): number
 		error("/ by zero", 2)
 	end
 	local q = a / b
-	return if q < 0 then math.ceil(q) else math.floor(q)
+	-- + 0 turns a -0 (0 / -5, or ceil(-0.5)) into 0: Java's ints have no negative zero.
+	return (if q < 0 then math.ceil(q) else math.floor(q)) + 0
 end
 
 -- Java's int % int: takes the sign of the dividend, where Luau's % takes the divisor's.
@@ -36,6 +37,40 @@ end
 function Num.int32(x: number): number
 	local u = x % 4294967296
 	return if u >= 2147483648 then u - 4294967296 else u
+end
+
+-- Java's (int) cast of a float or double: truncates toward zero, saturates at the int range, and takes NaN to 0.
+function Num.toInt(x: number): number
+	if x ~= x then
+		return 0
+	elseif x >= 2147483647 then
+		return 2147483647
+	elseif x <= -2147483648 then
+		return -2147483648
+	end
+	-- + 0 turns a -0 into 0: Java's ints have no negative zero.
+	return (if x < 0 then math.ceil(x) else math.floor(x)) + 0
+end
+
+-- Java's Math.min of two floats or doubles: NaN if either is NaN, and -0 below 0. Luau's math.min keeps its first
+-- argument when the second is NaN, and returns whichever zero comes first. Ints can use math.min.
+function Num.min(a: number, b: number): number
+	if a ~= a then
+		return a
+	elseif a == 0 and b == 0 and 1 / b < 0 then
+		return b
+	end
+	return if a <= b then a else b
+end
+
+-- Java's Math.max of two floats or doubles: NaN if either is NaN, and 0 above -0.
+function Num.max(a: number, b: number): number
+	if a ~= a then
+		return a
+	elseif a == 0 and b == 0 and 1 / a < 0 then
+		return b
+	end
+	return if a >= b then a else b
 end
 
 return table.freeze(Num)

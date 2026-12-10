@@ -21,6 +21,8 @@ return {
 		assert.equal(Num.idiv(-7, 2), -3, "Luau's // gives -4")
 		assert.equal(Num.idiv(7, -2), -3)
 		assert.equal(Num.idiv(-7, -2), 3)
+		assert.equal(1 / Num.idiv(-1, 2), math.huge, "-1 / 2 is 0, not -0")
+		assert.equal(1 / Num.idiv(0, -5), math.huge, "0 / -5 is 0, not -0")
 		assert.errors(function()
 			Num.idiv(1, 0)
 		end, "/ by zero")
@@ -39,5 +41,29 @@ return {
 		assert.equal(Num.int32(-2147483649), 2147483647, "Integer.MIN_VALUE - 1")
 		assert.equal(Num.int32(4294967296 + 5), 5)
 		assert.equal(Num.int32(-1), -1)
+	end,
+
+	["toInt is Java's (int) cast: truncates, saturates, and takes NaN to 0"] = function()
+		assert.equal(Num.toInt(2.9), 2)
+		assert.equal(Num.toInt(-2.9), -2)
+		assert.equal(1 / Num.toInt(-0.5), math.huge, "-0.5 casts to 0, not -0")
+		assert.equal(1 / Num.toInt(-0), math.huge, "-0 casts to 0")
+		assert.equal(Num.toInt(1e10), 2147483647)
+		assert.equal(Num.toInt(-1e10), -2147483648)
+		assert.equal(Num.toInt(math.huge), 2147483647)
+		assert.equal(Num.toInt(-math.huge), -2147483648)
+		assert.equal(Num.toInt(0 / 0), 0)
+	end,
+
+	["min and max are Java's Math.min and Math.max on floats: NaN wins, and -0 is below 0"] = function()
+		local nan = 0 / 0
+		assert.truthy(Num.min(1, nan) ~= Num.min(1, nan), "Math.min(1, NaN) is NaN; math.min gives 1")
+		assert.truthy(Num.max(nan, 1) ~= Num.max(nan, 1))
+		assert.equal(1 / Num.min(0, -0), -math.huge)
+		assert.equal(1 / Num.min(-0, 0), -math.huge)
+		assert.equal(1 / Num.max(-0, 0), math.huge, "math.max(-0, 0) gives -0")
+		assert.equal(1 / Num.max(0, -0), math.huge)
+		assert.equal(Num.min(2, 3), 2)
+		assert.equal(Num.max(2, 3), 3)
 	end,
 }

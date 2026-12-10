@@ -48,6 +48,22 @@ function Long.toNumber(hi: number, lo: number): number
 	return hi * TWO32 + lo
 end
 
+-- Java's (long) cast of a double: truncates toward zero, saturates at the long range, and takes NaN to 0.
+function Long.fromDouble(x: number): (number, number)
+	if x ~= x then
+		return 0, 0
+	elseif x >= 2 ^ 63 then
+		return 0x7fffffff, 0xffffffff
+	elseif x <= -(2 ^ 63) then
+		return 0x80000000, 0
+	elseif x < 0 then
+		return Long.neg(Long.fromDouble(-x))
+	end
+	-- Past 2^53 a double is already an integer, and dividing it by 2^32 is exact.
+	local t = math.floor(x)
+	return t // TWO32, t % TWO32
+end
+
 -- Java's (int) cast of a long: its low 32 bits, signed.
 function Long.toInt(_hi: number, lo: number): number
 	return if lo >= TWO31 then lo - TWO32 else lo
@@ -65,6 +81,18 @@ function Long.fromHex(text: string): (number, number)
 	end
 	digits = string.rep("0", 16 - #digits) .. digits
 	return tonumber(string.sub(digits, 1, 8), 16) :: number, tonumber(string.sub(digits, 9, 16), 16) :: number
+end
+
+-- Long.compare: -1, 0 or 1 as a < b, a == b or a > b, signed.
+function Long.compare(ahi: number, alo: number, bhi: number, blo: number): number
+	-- Flipping the sign bits turns the signed order of the high halves into their unsigned order.
+	local a, b = bxor(ahi, 0x80000000), bxor(bhi, 0x80000000)
+	if a ~= b then
+		return if a < b then -1 else 1
+	elseif alo ~= blo then
+		return if alo < blo then -1 else 1
+	end
+	return 0
 end
 
 function Long.isNegative(hi: number, _lo: number): boolean

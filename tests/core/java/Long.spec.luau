@@ -63,4 +63,27 @@ return {
 			Long.fromHex("xyz")
 		end, "not a long")
 	end,
+
+	["fromDouble is Java's (long) cast: truncates, saturates, and takes NaN to 0"] = function()
+		assert.equal(hex(Long.fromDouble(2.9)), "0000000000000002")
+		assert.equal(hex(Long.fromDouble(-2.9)), "fffffffffffffffe")
+		assert.equal(hex(Long.fromDouble(2 ^ 62 + 2 ^ 40)), "4000010000000000")
+		assert.equal(hex(Long.fromDouble(-(2 ^ 62))), "c000000000000000")
+		assert.equal(hex(Long.fromDouble(1e30)), "7fffffffffffffff")
+		assert.equal(hex(Long.fromDouble(-1e30)), "8000000000000000")
+		assert.equal(hex(Long.fromDouble(0 / 0)), "0000000000000000")
+	end,
+
+	["compare orders longs as signed"] = function()
+		local function cmp(a: string, b: string): number
+			local ahi, alo = Long.fromHex(a)
+			local bhi, blo = Long.fromHex(b)
+			return Long.compare(ahi, alo, bhi, blo)
+		end
+		assert.equal(cmp("1", "2"), -1)
+		assert.equal(cmp("ffffffffffffffff", "0"), -1, "-1 < 0")
+		assert.equal(cmp("8000000000000000", "7fffffffffffffff"), -1, "MIN_VALUE < MAX_VALUE")
+		assert.equal(cmp("100000000", "ffffffff"), 1)
+		assert.equal(cmp("12345", "12345"), 0)
+	end,
 }

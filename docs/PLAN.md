@@ -37,7 +37,7 @@ GROUND RULES
 4. Purity. src/core, src/view, src/net and src/api never touch Roblox or the clock: no game, workspace, script, Instance, task, tick, time, os.time, os.clock, DateTime, wait, math.random, Random, or any Roblox service. Randomness goes only through the ported Rand (M3), seeded from world state. A scan test and selene's std config enforce this. Determinism: the same seed and the same intents give the same state hash, and a test proves it.
 
 5. Translate, don't redesign. Keep upstream's names and structure wherever Luau allows, so a reader can diff a module against its Java file. One Luau module per Java class where practical. Watch Java semantics:
-   - Java's float is 32-bit and Luau's number is a 64-bit double. Expect tiny drift. Parity compares with tolerances (M2). Round to float32 (a buffer write and read) only where a test proves parity needs it.
+   - Java's float is 32-bit and Luau's number is a 64-bit double. Arc's math (Mathf, Angles, Vec2 and their kin) rounds every float step to float32 (a buffer write and read), so its specs can hold it to Java bit for bit, and whatever runs on it starts from Java's numbers. Elsewhere, expect tiny drift: parity compares with tolerances (M2), and code rounds to float32 only where a test proves parity needs it.
    - Java integer / and % truncate toward zero. Lua's // and % floor, so they differ on negatives. Use the idiv and imod helpers (M3) wherever a value can be negative.
    - Java int wraps at 32 bits. Use the int32 helpers for hashes and packed positions (Point2.pack and the like).
    - Arrays are 0-based in Java and 1-based in Luau. Keep upstream's 0-based indices in data that is saved, sent or packed, and convert at the edges.
