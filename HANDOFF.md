@@ -148,12 +148,19 @@ Where the port stands. Every session reads this first and updates it before it s
     do, instead of shrinking the Seq.
   - `Point2`, replayed from `point2.json` through `Calls` (a new type, `Q`, is a Point2 as `[x, y]`), its ints at both
     ends of the int and short ranges. Java's statics `x(pos)` and `y(pos)` keep their names beside the fields.
+  - `Rect`, `Circle` and `Shape2D`, with Arc's `RectangleTest` and `Shape2DTest`, replayed from `rect.json` and
+    `circle.json` through `Calls` (new types: `B` a Rect, `C` a Circle, `W` a Vec2[]; `on` records any class's
+    instance method). The rectangles have -0, the float limits, a NaN of another payload and edges that meet exactly.
+    `rect.json` also holds `fromString` on each rectangle's `toString` and on malformed strings, null where Java
+    throws. Overloads by class tell a Rect (a width), a Circle (a radius) and a Vec2 apart by their fields, so a
+    subclass passes. Shape2D has no default methods, so its module is a type.
 
 ## Next
 
 1. M3, the rest:
-   - Math: Interp, Rect, Geometry, and the noise (Simplex, Ridged). Round every float step, and record each
-     class's calls with `Calls` in Vectors.java (`vec` records an instance method).
+   - Math: Interp, Geometry, the other shapes in `math/geom` (Polygon, Ellipse, Bezier and the rest), and the noise
+     (Simplex, Ridged). Round every float step, and record each class's calls with `Calls` in Vectors.java (`on`
+     records an instance method).
    - Bit ops in `src/core/java/`.
    - Reads and Writes over buffer (big-endian).
    - The rest of `Strings` (its header lists what isn't ported): string helpers, `format`, `stripColors`, `fixed`,

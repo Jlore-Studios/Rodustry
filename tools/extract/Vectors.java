@@ -52,6 +52,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("delayedremovalseq.json"), delayedRemovalSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("arraymap.json"), arrayMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("point2.json"), point2().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("rect.json"), rect().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("circle.json"), circle().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -73,10 +75,11 @@ public class Vectors{
      * argument and, after '>', of the result, as JVM descriptors do: F float (its bits, an unsigned int), D double
      * (its bits, 16 hex digits), I int, J long (16 hex digits), Z boolean, N a long the port takes as a number (a
      * decimal integer), A a float[] (an array of bits), S a string, V a Vec2 and P any other Position (each as
-     * [x, y] in bits), M a Mat (its val in bits), R a new Rand(seed) (the seed, a decimal integer), Q a Point2 ([x, y], ints). fn is the port's
-     * name for the method, which differs from Java's for overloads by type (the port's header lists them). A call
-     * with no arguments to a field reads it. An instance method's receiver is its first argument, as it was before
-     * the call, and a method that returns its receiver returns it as the call left it.
+     * [x, y] in bits), M a Mat (its val in bits), R a new Rand(seed) (the seed, a decimal integer), Q a Point2
+     * ([x, y], ints), B a Rect ([x, y, width, height] in bits), C a Circle ([x, y, radius] in bits) and W a Vec2[] (an
+     * array of V). fn is the port's name for the method, which differs from Java's for overloads by type (the port's
+     * header lists them). A call with no arguments to a field reads it. An instance method's receiver is its first
+     * argument, as it was before the call, and a method that returns its receiver returns it as the call left it.
      */
     static final class Calls{
         final StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
@@ -138,6 +141,20 @@ public class Vectors{
             System.arraycopy(rest, 0, args, 1, rest.length);
             call(fn, sig, result, args);
         }
+
+        interface Op<T>{
+            Object apply(T t);
+        }
+
+        /** A method of any class: the receiver is recorded as before, a copy made before op ran on receiver. */
+        <T> void on(String fn, String sig, T before, T receiver, Op<T> op, Object... rest){
+            Object result = op.apply(receiver);
+            Object[] args = new Object[rest.length + 1];
+            args[0] = before;
+            System.arraycopy(rest, 0, args, 1, rest.length);
+            call(fn, sig, result, args);
+        }
+
         static Object[] box(float[] args){
             Object[] boxed = new Object[args.length];
             for(int k = 0; k < args.length; k++) boxed[k] = args[k];
@@ -152,6 +169,16 @@ public class Vectors{
             switch(type){
                 case 'V': return "[" + bits(((Vec2)v).x) + ", " + bits(((Vec2)v).y) + "]";
                 case 'Q': return "[" + ((Point2)v).x + ", " + ((Point2)v).y + "]";
+                case 'B':{
+                    Rect r = (Rect)v;
+                    return "[" + bits(r.x) + ", " + bits(r.y) + ", " + bits(r.width) + ", " + bits(r.height) + "]";
+                }
+                case 'C': return "[" + bits(((Circle)v).x) + ", " + bits(((Circle)v).y) + ", " + bits(((Circle)v).radius) + "]";
+                case 'W':{
+                    StringJoiner j = new StringJoiner(", ", "[", "]");
+                    for(Vec2 p : (Vec2[])v) j.add(encode('V', p));
+                    return j.toString();
+                }
                 case 'P': return "[" + bits(((Position)v).getX()) + ", " + bits(((Position)v).getY()) + "]";
                 case 'M':{
                     StringJoiner j = new StringJoiner(", ", "[", "]");
@@ -3526,6 +3553,166 @@ public class Vectors{
                 c.pt("equals", "QII>Z", p.cpy(), q -> q.equals(o.x, o.y), o.x, o.y);
             }
             c.pt("equals", "QQ>Z", p.cpy(), q -> q.equals(q.cpy()), p.cpy());
+        }
+        return "{\"calls\": " + c.out + "}\n";
+    }
+
+    /**
+     * Rect's methods over hand-picked rectangles (Arc's tests', unit squares, negative and zero sizes), rectangles of
+     * awkward floats (-0, the float limits, infinity, NaN) and random ones on a quarter grid, so edges meet exactly.
+     * Each is the receiver of every method, and of the two-argument ones with a shorter list of rectangles, points and
+     * circles. fromString runs on each rectangle's toString and on malformed strings: out is the rectangle it read, as
+     * B, or null where Java throws.
+     */
+    static String rect(){
+        Calls c = new Calls();
+        float[] fs = {0f, -0f, 1f, -1f, 0.5f, 2.5f, -3.75f, 0.1f, 1e-3f, 100f, 3e7f, 1e30f, -1e30f, Float.MIN_VALUE,
+            Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NaN};
+        int n = fs.length;
+        List<Rect> rs = new ArrayList<>(Arrays.asList(new Rect(0, 0, 1, 1), new Rect(1, 0, 2, 1), new Rect(0, 0, 10, 10),
+            new Rect(2, 2, 3, 3), new Rect(-5, -5, 10, 10), new Rect(0.5f, 0.5f, 0.25f, 0.25f),
+            new Rect(5f, -4.1f, 0.03f, -0.02f), new Rect(), new Rect(0, 0, 4, 2), new Rect(1, 1, 2, 4),
+            new Rect(3, 3, 0, 5), new Rect(-1, -2, -3, -4), new Rect(0.1f, 0.2f, 0.3f, 0.7f), new Rect(1, 1, 2, 9),
+            new Rect(1, 1, 9, 2), new Rect(Float.NaN, 0, 1, 1), new Rect(0.1f, 0.1f, 0.7f, 0.7f),
+            new Rect(Float.MIN_VALUE, Float.MIN_VALUE, Float.MIN_VALUE, Float.MIN_VALUE),
+            new Rect(Float.intBitsToFloat(0xffc00000), 1, 2, 3)));
+        int hand = rs.size();
+        for(int i = 0; i < 11; i++) rs.add(new Rect(fs[i], fs[(i * 3 + 1) % n], fs[(i * 5 + 2) % n], fs[(i * 7 + 3) % n]));
+        Random r = new Random(31);
+        for(int i = 0; i < 12; i++){
+            rs.add(new Rect((r.nextInt(81) - 40) / 4f, (r.nextInt(81) - 40) / 4f, (r.nextInt(73) - 8) / 4f, (r.nextInt(73) - 8) / 4f));
+        }
+        // Arc's two, a box round others' edges, the awkward floats, NaN, -0, and two random ones.
+        List<Rect> others = Arrays.asList(rs.get(0), rs.get(1), rs.get(2), rs.get(5), rs.get(11), rs.get(12), rs.get(13),
+            rs.get(14), rs.get(15), rs.get(16), rs.get(hand + 1), rs.get(hand + 6), rs.get(hand + 15), rs.get(hand + 19));
+        List<Vec2> points = Arrays.asList(new Vec2(0, 0), new Vec2(1, 1), new Vec2(0.5f, 0.5f), new Vec2(10, 10),
+            new Vec2(2, 5), new Vec2(-5, -4.1f), new Vec2(Float.NaN, 0), new Vec2(1e30f, -0f));
+        List<Circle> circles = Arrays.asList(new Circle(0, 0, 1), new Circle(0.5f, 0.5f, 0.5f), new Circle(5, 5, 5),
+            new Circle(2, 2, 0), new Circle(1, 1, 1.5f), new Circle(-0f, 0, 0.25f), new Circle(3, 3, 1), new Circle(Float.NaN, 0, 1),
+            new Circle(0.6f, 0.6f, 0.2f));
+        float[] amounts = {0f, 1f, -1f, 2.5f, 1e-3f, Float.MIN_VALUE};
+        StringJoiner from = new StringJoiner(",\n", "[\n", "\n]");
+        for(Rect a : rs){
+            c.on("toString", "B>S", new Rect(a), new Rect(a), Rect::toString);
+            c.on("hashCode", "B>I", new Rect(a), new Rect(a), Rect::hashCode);
+            c.on("area", "B>F", new Rect(a), new Rect(a), Rect::area);
+            c.on("perimeter", "B>F", new Rect(a), new Rect(a), Rect::perimeter);
+            c.on("normalize", "B>B", new Rect(a), new Rect(a), Rect::normalize);
+            c.on("getAspectRatio", "B>F", new Rect(a), new Rect(a), Rect::getAspectRatio);
+            c.on("getX", "B>F", new Rect(a), new Rect(a), Rect::getX);
+            c.on("getY", "B>F", new Rect(a), new Rect(a), Rect::getY);
+            c.on("getWidth", "B>F", new Rect(a), new Rect(a), Rect::getWidth);
+            c.on("getHeight", "B>F", new Rect(a), new Rect(a), Rect::getHeight);
+            Vec2 junk = new Vec2(7f, -7f);
+            c.on("getPosition", "BV>V", new Rect(a), new Rect(a), q -> q.getPosition(junk.cpy()), junk.cpy());
+            c.on("getSize", "BV>V", new Rect(a), new Rect(a), q -> q.getSize(junk.cpy()), junk.cpy());
+            c.on("getCenter", "BV>V", new Rect(a), new Rect(a), q -> q.getCenter(junk.cpy()), junk.cpy());
+            c.on("equals", "BB>Z", new Rect(a), new Rect(a), q -> q.equals(new Rect(a)), new Rect(a));
+            for(float f : amounts){
+                c.on("setCentered", "BFFF>B", new Rect(a), new Rect(a), q -> q.setCentered(a.y, f, a.width), a.y, f, a.width);
+                c.on("setCentered", "BFFFF>B", new Rect(a), new Rect(a), q -> q.setCentered(f, a.x, a.height, f), f, a.x, a.height, f);
+                c.on("setX", "BF>B", new Rect(a), new Rect(a), q -> q.setX(f), f);
+                c.on("setY", "BF>B", new Rect(a), new Rect(a), q -> q.setY(f), f);
+                c.on("setWidth", "BF>B", new Rect(a), new Rect(a), q -> q.setWidth(f), f);
+                c.on("setHeight", "BF>B", new Rect(a), new Rect(a), q -> q.setHeight(f), f);
+                c.on("setSize", "BF>B", new Rect(a), new Rect(a), q -> q.setSize(f), f);
+                c.on("setSize", "BFF>B", new Rect(a), new Rect(a), q -> q.setSize(f, a.x), f, a.x);
+                c.on("grow", "BF>B", new Rect(a), new Rect(a), q -> q.grow(f), f);
+                c.on("grow", "BFF>B", new Rect(a), new Rect(a), q -> q.grow(a.y, f), a.y, f);
+                c.on("move", "BFF>B", new Rect(a), new Rect(a), q -> q.move(f, a.width), f, a.width);
+                c.on("set", "BFFFF>B", new Rect(a), new Rect(a), q -> q.set(f, a.height, a.x, f), f, a.height, a.x, f);
+            }
+            for(Rect o : others){
+                c.on("set", "BB>B", new Rect(a), new Rect(a), q -> q.set(o), new Rect(o));
+                c.on("contains", "BB>Z", new Rect(a), new Rect(a), q -> q.contains(o), new Rect(o));
+                c.on("overlaps", "BB>Z", new Rect(a), new Rect(a), q -> q.overlaps(o), new Rect(o));
+                c.on("overlaps", "BFFFF>Z", new Rect(a), new Rect(a), q -> q.overlaps(o.x, o.y, o.width, o.height), o.x, o.y, o.width, o.height);
+                c.on("merge", "BB>B", new Rect(a), new Rect(a), q -> q.merge(o), new Rect(o));
+                c.on("fitOutside", "BB>B", new Rect(a), new Rect(a), q -> q.fitOutside(o), new Rect(o));
+                c.on("fitInside", "BB>B", new Rect(a), new Rect(a), q -> q.fitInside(o), new Rect(o));
+                c.on("equals", "BB>Z", new Rect(a), new Rect(a), q -> q.equals(o), new Rect(o));
+                c.call("contains", "FFFFFFFF>Z", Rect.contains(a.x, a.y, a.width, a.height, o.x, o.y, o.width, o.height),
+                    a.x, a.y, a.width, a.height, o.x, o.y, o.width, o.height);
+            }
+            for(Vec2 p : points){
+                c.on("contains", "BFF>Z", new Rect(a), new Rect(a), q -> q.contains(p.x, p.y), p.x, p.y);
+                c.on("contains", "BV>Z", new Rect(a), new Rect(a), q -> q.contains(p), p.cpy());
+                c.call("contains", "FFFFFF>Z", Rect.contains(a.x, a.y, a.width, a.height, p.x, p.y), a.x, a.y, a.width, a.height, p.x, p.y);
+                c.on("merge", "BFF>B", new Rect(a), new Rect(a), q -> q.merge(p.x, p.y), p.x, p.y);
+                c.on("merge", "BV>B", new Rect(a), new Rect(a), q -> q.merge(p), p.cpy());
+                c.on("setPosition", "BFF>B", new Rect(a), new Rect(a), q -> q.setPosition(p.x, p.y), p.x, p.y);
+                c.on("setPosition", "BV>B", new Rect(a), new Rect(a), q -> q.setPosition(p), p.cpy());
+                c.on("setCenter", "BFF>B", new Rect(a), new Rect(a), q -> q.setCenter(p.x, p.y), p.x, p.y);
+                c.on("setCenter", "BV>B", new Rect(a), new Rect(a), q -> q.setCenter(p), p.cpy());
+            }
+            for(Circle o : circles){
+                c.on("contains", "BC>Z", new Rect(a), new Rect(a), q -> q.contains(o), new Circle(o));
+            }
+            c.on("merge", "BFF>B", new Rect(a), new Rect(a), q -> q.merge(a.x, a.y), a.x, a.y);
+            c.on("merge", "BV>B", new Rect(a), new Rect(a), q -> q.merge(new Vec2(a.x, a.y)), new Vec2(a.x, a.y));
+            for(int k : new int[]{0, 1, 3, points.size()}){
+                Vec2[] vs = points.subList(0, k).toArray(new Vec2[0]);
+                c.on("merge", "BW>B", new Rect(a), new Rect(a), q -> q.merge(vs), (Object)vs);
+            }
+            from.add("{\"in\": " + Calls.encode('S', a.toString()) + ", \"out\": " + Calls.encode('B', new Rect().fromString(a.toString())) + "}");
+        }
+        String[] malformed = {"", "[", "]", "[]", "[1,2,3]", "[1,2,3,4", "1,2,3,4]", "(1,2,3,4)", "[1,2,3,4,5]", "[a,2,3,4]",
+            "[,1,2,3]", "[1,,2,3]", "[1,2,3,]", "[1,2,3,4] ", " [1,2,3,4]", "[ 1, 2 ,3 ,4 ]", "[1f,2d,3F,4D]", "[NaN,-Infinity,Infinity,-0]",
+            "[1e40,1e-50,-1e40,3.4028235E38]", "[+1,-2,+3.5,-.5]", "[1.,.5,1e3,1E-3]", "[1e,2,3,4]", "[0x10,2,3,4]", "[1..2,2,3,4]",
+            "[1,2,3,4]]", "[[1,2,3,4]", "[1 2,3,4,5]", "[1,2,3,45", "[1,2,3,4)", ",1,2,3,4]"};
+        for(String v : malformed){
+            String out;
+            try{
+                out = Calls.encode('B', new Rect().fromString(v));
+            }catch(ArcRuntimeException e){
+                out = "null";
+            }
+            from.add("{\"in\": " + Calls.encode('S', v) + ", \"out\": " + out + "}");
+        }
+        return "{\"calls\": " + c.out + ",\n\"fromString\": " + from + "}\n";
+    }
+
+    /**
+     * Circle's methods over hand-picked circles (Arc's tests', zero and negative radii, -0, NaN, infinity) and random
+     * ones on a quarter grid, each the receiver of every method, with a shorter list of circles and points for the
+     * two-argument ones. set(center, edge) measures the radius as the constructor of the same arguments does.
+     */
+    static String circle(){
+        Calls c = new Calls();
+        List<Circle> cs = new ArrayList<>(Arrays.asList(new Circle(0, 0, 1), new Circle(0, 0, 1), new Circle(2, 0, 1),
+            new Circle(0, 0, 2), new Circle(), new Circle(0.5f, 0.5f, 0.5f), new Circle(-3, 4, 5), new Circle(1, 1, -1),
+            new Circle(-0f, 0f, 0.25f), new Circle(Float.NaN, 0, 1), new Circle(0, 0, Float.POSITIVE_INFINITY),
+            new Circle(1e30f, -1e30f, 1e20f), new Circle(0.1f, 0.2f, 0.3f), new Circle(0, 0.1f, 0.2f),
+            new Circle(1.1f, 2.2f, 1.1f)));
+        Random r = new Random(41);
+        for(int i = 0; i < 10; i++) cs.add(new Circle((r.nextInt(41) - 20) / 4f, (r.nextInt(41) - 20) / 4f, (r.nextInt(33) - 4) / 4f));
+        List<Circle> others = Arrays.asList(cs.get(0), cs.get(2), cs.get(3), cs.get(5), cs.get(6), cs.get(8), cs.get(13), cs.get(17));
+        List<Vec2> points = Arrays.asList(new Vec2(0, 0), new Vec2(0, 1), new Vec2(0, 2), new Vec2(0.5f, -0.5f),
+            new Vec2(3, 4), new Vec2(-1.25f, 2.75f), new Vec2(Float.NaN, 0), new Vec2(1e30f, -0f), new Vec2(0, 0.3f));
+        float[] radii = {0f, 1f, -1f, 2.5f, 1e-3f};
+        for(Circle a : cs){
+            c.on("toString", "C>S", new Circle(a), new Circle(a), Circle::toString);
+            c.on("hashCode", "C>I", new Circle(a), new Circle(a), Circle::hashCode);
+            c.on("circumference", "C>F", new Circle(a), new Circle(a), Circle::circumference);
+            c.on("area", "C>F", new Circle(a), new Circle(a), Circle::area);
+            c.on("equals", "CC>Z", new Circle(a), new Circle(a), q -> q.equals(new Circle(a)), new Circle(a));
+            for(Circle o : others){
+                c.on("set", "CC>C", new Circle(a), new Circle(a), q -> q.set(o), new Circle(o));
+                c.on("contains", "CC>Z", new Circle(a), new Circle(a), q -> q.contains(o), new Circle(o));
+                c.on("overlaps", "CC>Z", new Circle(a), new Circle(a), q -> q.overlaps(o), new Circle(o));
+                c.on("equals", "CC>Z", new Circle(a), new Circle(a), q -> q.equals(o), new Circle(o));
+            }
+            for(int i = 0; i < points.size(); i++){
+                Vec2 p = points.get(i), e = points.get((i + 3) % points.size());
+                float f = radii[i % radii.length];
+                c.on("contains", "CFF>Z", new Circle(a), new Circle(a), q -> q.contains(p.x, p.y), p.x, p.y);
+                c.on("contains", "CV>Z", new Circle(a), new Circle(a), q -> q.contains(p), p.cpy());
+                c.on("setPosition", "CFF>C", new Circle(a), new Circle(a), q -> q.setPosition(p.x, p.y), p.x, p.y);
+                c.on("setPosition", "CV>C", new Circle(a), new Circle(a), q -> q.setPosition(p), p.cpy());
+                c.on("set", "CFFF>C", new Circle(a), new Circle(a), q -> q.set(p.x, p.y, f), p.x, p.y, f);
+                c.on("set", "CVF>C", new Circle(a), new Circle(a), q -> q.set(p, f), p.cpy(), f);
+                c.on("set", "CVV>C", new Circle(a), new Circle(a), q -> q.set(p, e), p.cpy(), e.cpy());
+            }
         }
         return "{\"calls\": " + c.out + "}\n";
     }
