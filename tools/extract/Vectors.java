@@ -22,6 +22,44 @@ public class Vectors{
         Path dir = Paths.get(out, "vectors");
         java.nio.file.Files.createDirectories(dir);
         java.nio.file.Files.write(dir.resolve("rand.json"), rand().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("zlib.json"), zlib().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Sample inputs, each deflated by java.util.zip at several levels, all base64. */
+    static String zlib() throws Exception{
+        Map<String, byte[]> samples = new LinkedHashMap<>();
+        samples.put("empty", new byte[0]);
+        samples.put("one", new byte[]{42});
+        samples.put("text", ("Mindustry is a factory-building game with tower defense and real-time strategy elements. "
+            .repeat(40)).getBytes(StandardCharsets.UTF_8));
+        samples.put("zeros", new byte[70000]);
+        byte[] noise = new byte[50000];
+        new Rand(7).nextBytes(noise);
+        samples.put("noise", noise);
+        // Something shaped like a map's tiles: runs of block ids with a little noise, past the 32K window.
+        byte[] tiles = new byte[120000];
+        Rand r = new Rand(11);
+        for(int i = 0; i < tiles.length; i++) tiles[i] = (byte)((i / 300) % 7 + (r.chance(0.05) ? r.random(40) : 0));
+        samples.put("tiles", tiles);
+
+        Base64.Encoder b64 = Base64.getEncoder();
+        StringJoiner entries = new StringJoiner(",\n", "{\"samples\": [\n", "\n]}\n");
+        for(var e : samples.entrySet()){
+            StringJoiner levels = new StringJoiner(", ", "{", "}");
+            for(int level : new int[]{0, 1, 6, 9}){
+                java.util.zip.Deflater d = new java.util.zip.Deflater(level);
+                d.setInput(e.getValue());
+                d.finish();
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] chunk = new byte[4096];
+                while(!d.finished()) out.write(chunk, 0, d.deflate(chunk));
+                d.end();
+                levels.add("\"" + level + "\": \"" + b64.encodeToString(out.toByteArray()) + "\"");
+            }
+            entries.add("{\"name\": \"" + e.getKey() + "\", \"data\": \"" + b64.encodeToString(e.getValue())
+                + "\", \"deflated\": " + levels + "}");
+        }
+        return entries.toString();
     }
 
     static String hex(long v){

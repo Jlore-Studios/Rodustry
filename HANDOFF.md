@@ -36,17 +36,30 @@ Where the port stands. Every session reads this first and updates it before it s
       rather than diverging.
     - Helpers in `src/core/java`: `Num` (f32, idiv, imod, int32) and `JavaEnum`.
 
+- M3 (foundations), in progress. Both of its "done when" items pass:
+  - The exact `Rand`, on Java's long as 32-bit halves (`src/core/java/Long.luau`), matches every value Arc's Rand
+    gives for eleven seeds.
+    - The vectors are in `data/upstream/vectors/rand.json`, from `tools/extract/Vectors.java`.
+  - zlib (`src/core/java/Zlib.luau`) inflates everything Java's Deflater wrote at levels 0, 1, 6 and 9
+    (`data/upstream/vectors/zlib.json`).
+    - What it deflates inflates back under both it and Lune's own zlib. Its deflate uses fixed Huffman codes, and
+      stores what doesn't compress.
+  - `tools/json.luau` reads JSON numbers exactly, where Lune's serde can be an ulp off. The tracker gained `set`.
+
 ## Next
 
-1. M3: foundations.
-   - Math: Mathf, Angles, Vec2, Rect, Geometry, Interp, Point2, the noise.
-   - The exact `Rand`, specced against sequences dumped from Java. Add a dump class beside
-     `tools/extract/ContentDump.java`.
-   - Ordered collections (Seq and the rest that the port needs), Reads and Writes over buffer, and zlib.
+1. M3, the rest:
+   - Math: Mathf (check its sin table against Java's, element by element, through the vectors), Angles, Vec2, Rect,
+     Geometry, Interp, Point2, and the noise (Simplex, Ridged).
+   - Bit ops in `src/core/java/`.
+   - Ordered collections: Seq, OrderedMap and the others the port needs, IntSeq, BinaryHeap.
+   - Reads and Writes over buffer (big-endian).
    - Port Arc's own tests for each (`arc-core/test`: MathfTest, Vector2Test, BitsTest, QueueTest, ...) under
-     `tests/upstream/arc/`.
-   - Several `arc-core/test` files aren't tests (`SkinGenerator.java`) or need a GPU (`PixmapTest.java`). Mark them
-     skip with a reason; the tracker has none yet that fits a non-test, so add one if needed.
+     `tests/upstream/arc/`. Several `arc-core/test` files aren't tests (`SkinGenerator.java`) or need a GPU
+     (`PixmapTest.java`). Mark them skip, and add a skip reason if none fits.
+   - Add a vectors method to `tools/extract/Vectors.java` for each.
+   - Possible improvement: dynamic Huffman codes in Zlib.deflate. Java's output is about 20% smaller on map-like
+     data, which matters for saves under DataStore's 4 MB limit.
 2. M4: content and world. The content check compares the port's content after init with `data/upstream/content`.
 
 ## Required checks
