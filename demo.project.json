@@ -1,0 +1,29 @@
+{
+  "name": "RodustryDemo",
+  "globIgnorePaths": ["**/*.md", "**/selene.toml"],
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Rodustry": {
+        "$path": "src"
+      }
+    },
+    "ServerScriptService": {
+      "RodustryServer": {
+        "$path": "roblox/server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "RodustryClient": {
+          "$path": "roblox/client"
+        }
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "FilteringEnabled": true
+      }
+    }
+  }
+}

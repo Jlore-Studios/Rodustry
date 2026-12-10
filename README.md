@@ -1,2 +1,39 @@
 # Rodustry
-Mindustry's game logic ported to Luau for Roblox (GPL-3.0). Not affiliated with Anuke.
+
+Rodustry is [Mindustry](https://github.com/Anuken/Mindustry)'s game logic ported from Java to Luau, so it can run on
+Roblox. It aims to port everything: both planets (Serpulo and Erekir), every block and unit, the AI, the campaign,
+logic processors, the game modes and the map editor's tools.
+
+Rodustry is derived from Mindustry by Anuke and contributors and is licensed, like Mindustry, under the GNU General
+Public License version 3 ([LICENSE](LICENSE)). It is **not affiliated with or endorsed by Anuke or the Mindustry
+project.** Please report problems with Rodustry here, not to Mindustry.
+
+## Status
+
+The port is at its first milestone. [docs/PLAN.md](docs/PLAN.md) lists the milestones in order, and the port tracker
+(`PORT_STATUS.md`, from milestone M2) will count every Mindustry source file as to do, ported or tested. It ports
+Mindustry **v160.8** and the Arc commit that release builds with ([UPSTREAM.md](UPSTREAM.md)).
+
+## How it is built
+
+- `src/` is pure Luau: the simulation, content, campaign, logic processors and modes (`src/core`), what to draw
+  (`src/view`), player intents and snapshots (`src/net`), and the public API (`src/api`). It uses no Roblox API, no
+  clock and no unseeded randomness, so it runs and is tested outside Roblox, under [Lune](https://lune-org.github.io/docs).
+- `roblox/` is the Roblox layer: the server runner, networking, a 2D top-down renderer and the UI.
+  `demo.project.json` builds a demo place from both with [Rojo](https://rojo.space).
+- Each Luau file derived from Mindustry or Arc names its source file at the top, says it was translated to Luau by
+  Jlore Studios, and gives the date and what changed.
+
+## Working on it
+
+```sh
+sh tools/install-tools.sh     # the toolchain rokit.toml pins, into .tools/bin (Linux x86_64); elsewhere: rokit install
+. tools/env.sh                # put it on PATH
+sh tools/fetch-upstream.sh    # the pinned Mindustry and Arc sources, into upstream/ (never committed)
+lune run tests/run            # every test; `lune run tests/run Purity` runs the specs whose names contain Purity
+stylua src roblox tests       # format
+selene src tests              # lint the pure layers and the tests (`cd roblox && selene .` for the Roblox layer)
+rojo build demo.project.json -o build/RodustryDemo.rbxl
+```
+
+[CLAUDE.md](CLAUDE.md) has the rules every change follows. [NOTICE](NOTICE) has the credits.

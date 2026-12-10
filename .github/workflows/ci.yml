@@ -1,0 +1,93 @@
+# Rodustry: original file (GPL-3.0).
+# Rodustry's checks. Each job installs the toolchain rokit.toml pins (tools/install-tools.sh, cached) and stays under
+# 15 minutes. `main`'s branch protection requires every job here by name; HANDOFF.md lists them. Later milestones
+# add jobs (docs/PLAN.md): tracker (M2), content (M4), parity (M2), bench (M17).
+#
+# It runs on every push to any branch, so a session's branch is checked before its pull request, and the pull
+# request shows the same runs on its head commit. A pull request from a fork needs a maintainer to push its branch.
+name: ci
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
+      - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - run: stylua --check src roblox tests
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
+      - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      # The pure layers and the tests, under plain Luau: a Roblox global here fails (CLAUDE.md, Purity).
+      - run: selene src tests
+      # The Roblox layer, under Roblox's standard library (selene downloads Roblox's API dump).
+      - run: selene .
+        working-directory: roblox
+
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
+      - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      # The pure layers on the standard platform: no Roblox types exist there, so a Roblox global is a type error.
+      - run: luau-lsp analyze --platform standard src
+      # The Roblox layer with Roblox's definitions and the demo place's sourcemap.
+      - run: rojo sourcemap demo.project.json -o sourcemap.json
+      - run: luau-lsp analyze --platform roblox --definitions=@roblox=.tools/globalTypes.d.luau --sourcemap sourcemap.json roblox
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
+      - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - run: lune run tests/run
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
+      - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - run: mkdir -p build && rojo build demo.project.json -o build/RodustryDemo.rbxl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RodustryDemo
+          path: build/RodustryDemo.rbxl
+          retention-days: 14

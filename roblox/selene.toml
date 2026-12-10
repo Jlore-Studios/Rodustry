@@ -1,0 +1,3 @@
+# Selene for the Roblox layer: the Roblox standard library (game, workspace, Instance, task, ...). Run from this
+# folder: `cd roblox && selene .`.
+std = "roblox"

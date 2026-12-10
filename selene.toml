@@ -1,0 +1,5 @@
+# Selene, the Luau linter (rokit.toml pins it), for everything outside roblox/: the pure core and the tests.
+# The plain Luau standard library has no Roblox globals, so `game`, `workspace`, `Instance`, `task` and the rest
+# fail lint here: one of the two checks that keep src/ pure (CLAUDE.md, Purity; tests/Purity.spec.luau is the
+# other). roblox/ has its own selene.toml with the Roblox standard library.
+std = "luau"

@@ -1,0 +1,23 @@
+Rodustry
+Copyright (C) 2026 Jlore Studios
+
+Rodustry is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License version 3, as published by the Free Software Foundation (see LICENSE). It is distributed WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Rodustry is derived from Mindustry:
+  https://github.com/Anuken/Mindustry
+  Copyright (C) Anuke and contributors
+  Licensed under the GNU General Public License version 3.
+
+Rodustry translates parts of Arc, the framework Mindustry is built on:
+  https://github.com/Anuken/Arc
+  Copyright (C) Anuke and contributors
+  Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+
+The exact upstream versions are in UPSTREAM.md. Every Luau file derived from Mindustry or Arc names its upstream
+source file and states that Jlore Studios translated it to Luau, with the date and a summary of the changes.
+
+Rodustry is not affiliated with or endorsed by Anuke or the Mindustry project.
+
+The terms of Mindustry's art, sound, music, fonts and other assets are recorded in LICENSES.md.

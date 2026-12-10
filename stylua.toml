@@ -1,0 +1,9 @@
+# StyLua, the Luau formatter (rokit.toml pins it). `stylua src roblox tests` formats; CI runs it with --check.
+# Tabs, as Roblox Studio's script editor writes them.
+syntax = "Luau"
+column_width = 120
+line_endings = "Unix"
+indent_type = "Tabs"
+indent_width = 4
+quote_style = "AutoPreferDouble"
+call_parentheses = "Always"

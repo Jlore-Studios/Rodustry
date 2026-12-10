@@ -1,0 +1,102 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- CLAUDE.md, Purity: the pure layers (src/core, src/view, src/net, src/api) never touch Roblox, the clock or an
+-- unseeded random source, so they run the same under Lune and in Roblox and a world replays exactly from its seed
+-- and its intents. selene's plain-Luau std (selene.toml) is the other check.
+
+local fs = require("@lune/fs")
+local assert = require("./assert")
+local source = require("./source")
+
+local PURE_DIRS = { "src/core", "src/view", "src/net", "src/api" }
+
+-- Globals a pure module may not name: Roblox's, the clock's and the engine's scheduler.
+local BANNED = {
+	"game",
+	"workspace",
+	"script",
+	"plugin",
+	"shared",
+	"Instance",
+	"Enum",
+	"task",
+	"tick",
+	"time",
+	"elapsedTime",
+	"wait",
+	"delay",
+	"spawn",
+	"DateTime",
+	"Random",
+	"Vector2",
+	"Vector3",
+	"CFrame",
+	"Color3",
+	"UDim",
+	"UDim2",
+	"settings",
+	"UserSettings",
+}
+-- Library functions a pure module may not call.
+local BANNED_FIELDS = {
+	os = { "time", "clock", "date" },
+	math = { "random", "randomseed" },
+}
+
+local bannedSet: { [string]: boolean } = {}
+for _, name in BANNED do
+	bannedSet[name] = true
+end
+
+-- Each violation in `text`, as "path:line: what".
+local function violations(path: string, text: string): { string }
+	local code = source.codeOnly(text)
+	local found: { string } = {}
+	for at, name in string.gmatch(code, "()([%a_][%w_]*)") do
+		local before = string.match(string.sub(code, 1, at - 1), "([^%s])%s*$")
+		local isField = before == "." or before == ":"
+		if not isField and bannedSet[name] then
+			table.insert(found, `{path}:{source.lineAt(code, at)}: uses {name}`)
+		end
+		local fields = BANNED_FIELDS[name]
+		if not isField and fields then
+			local field = string.match(code, "^%s*%.%s*([%a_][%w_]*)", at + #name)
+			if field and table.find(fields, field) then
+				table.insert(found, `{path}:{source.lineAt(code, at)}: uses {name}.{field}`)
+			end
+		end
+	end
+	return found
+end
+
+return {
+	["no pure module uses Roblox, the clock or an unseeded random source"] = function()
+		local found: { string } = {}
+		for _, dir in PURE_DIRS do
+			for _, path in source.files(dir) do
+				for _, v in violations(path, fs.readFile(path)) do
+					table.insert(found, v)
+				end
+			end
+		end
+		assert.none(found, "impure code in a pure layer (CLAUDE.md, Purity)")
+	end,
+
+	["the scan catches what it bans and ignores comments, strings and fields"] = function()
+		local planted = table.concat({
+			"local a = game:GetService('x')",
+			"local b = os.clock()",
+			"local c = math.random(1, 6)",
+			"-- task.wait() in a comment is fine",
+			"local d = 'workspace in a string is fine'",
+			"local e = self.time + world.task",
+			"local f = math.floor(2.5)",
+		}, "\n")
+		local found = violations("planted", planted)
+		assert.equal(found, {
+			"planted:1: uses game",
+			"planted:2: uses os.clock",
+			"planted:3: uses math.random",
+		})
+	end,
+}

@@ -1,0 +1,11 @@
+# The pinned upstream sources (tools/fetch-upstream.sh). Never committed.
+/upstream/
+# The toolchain tools/install-tools.sh downloads.
+/.tools/
+# Build output: places, sourcemaps, bench and parity scratch.
+/build/
+/sourcemap.json
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
