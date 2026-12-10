@@ -67,6 +67,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("affine2.json"), affine2().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("polygon.json"), polygon().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("intersector.json"), intersector().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("quadtree.json"), quadTree().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("bezier.json"), bezier().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -91,8 +93,8 @@ public class Vectors{
      * [x, y] in bits), M a Mat (its val in bits), R a new Rand(seed) (the seed, a decimal integer), Q a Point2
      * ([x, y], ints), B a Rect ([x, y, width, height] in bits), C a Circle ([x, y, radius] in bits), W a Vec2[] (an
      * array of V), K an int[], E a double from Math.pow (as D; noise() says why), T a Vec3 ([x, y, z] in bits), X
-     * an Affine2 ([m00, m01, m02, m10, m11, m12] in bits) and G a Polygon (its private fields, polygonJson()). A V
-     * may be null. fn is the
+     * an Affine2 ([m00, m01, m02, m10, m11, m12] in bits), G a Polygon (its private fields, polygonJson()) and U a
+     * Vec3[] (an array of T). A V may be null. fn is the
      * port's name for the method, which differs from Java's for overloads by type (the port's header lists them). A call with no arguments to a field reads it. An instance method's receiver is its first
      * argument, as it was before the call, and a method that returns its receiver returns it as the call left it.
      */
@@ -222,6 +224,11 @@ public class Vectors{
                 case 'W':{
                     StringJoiner j = new StringJoiner(", ", "[", "]");
                     for(Vec2 p : (Vec2[])v) j.add(encode('V', p));
+                    return j.toString();
+                }
+                case 'U':{
+                    StringJoiner j = new StringJoiner(", ", "[", "]");
+                    for(Vec3 p : (Vec3[])v) j.add(encode('T', p));
                     return j.toString();
                 }
                 case 'P': return "[" + bits(((Position)v).getX()) + ", " + bits(((Position)v).getY()) + "]";
@@ -5014,6 +5021,464 @@ public class Vectors{
             c.call("intersectSegmentRectangle", "FFFFFFFF>Z", Intersector.intersectSegmentRectangle(s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]),
                 s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]);
         }
+    }
+
+    static Vec2[] copies(Vec2[] points){
+        Vec2[] out = new Vec2[points.length];
+        for(int i = 0; i < points.length; i++) out[i] = new Vec2(points[i]);
+        return out;
+    }
+
+    static Vec3[] copies(Vec3[] points){
+        Vec3[] out = new Vec3[points.length];
+        for(int i = 0; i < points.length; i++) out[i] = new Vec3(points[i]);
+        return out;
+    }
+
+    /**
+     * Bezier: the static curves and derivatives with Vec2s and Vec3s, and a curve of 2, 3 or 4 random points, made from
+     * its points (W or U), for valueAt, derivativeAt, approximate, locate and approxLength, at t in and out of 0..1 and at
+     * NaN. new with 1 or 5 points throws. Each out vector starts at 7s, as does each tmp; "linearTmp" and the like
+     * record the tmp a static left behind.
+     */
+    static String bezier(){
+        Calls c = new Calls();
+        Rand r = new Rand(59);
+        float[] ts = {0f, 1f, 0.5f, 0.25f, -0.5f, 1.5f, Float.NaN, 0.37f, 0.9f};
+        for(int round = 0; round < 12; round++){
+            Vec2[] p = new Vec2[4];
+            Vec3[] q = new Vec3[4];
+            for(int i = 0; i < 4; i++){
+                p[i] = new Vec2(r.random(-10f, 10f), r.random(-10f, 10f));
+                q[i] = new Vec3(r.random(-10f, 10f), r.random(-10f, 10f), r.random(-10f, 10f));
+            }
+            if(round == 0){
+                p[3].set(p[0]);
+                q[3].set(q[0]);
+            }
+            float[] rounds = round < 2 ? ts : new float[]{r.random(-0.2f, 1.2f), r.random(1f), r.random(1f)};
+            for(float t : rounds){
+                Vec2 tmp = new Vec2(7f, 7f);
+                c.call("linear", "VFVVV>V", Bezier.linear(new Vec2(7f, 7f), t, p[0], p[1], tmp), new Vec2(7f, 7f), t, p[0], p[1], new Vec2(7f, 7f));
+                c.call("linearTmp", "FVV>V", tmp, t, p[0], p[1]);
+                c.call("linearDerivative", "VFVVV>V", Bezier.linearDerivative(new Vec2(7f, 7f), t, p[0], p[1], new Vec2(7f, 7f)),
+                    new Vec2(7f, 7f), t, p[0], p[1], new Vec2(7f, 7f));
+                tmp = new Vec2(7f, 7f);
+                c.call("quadratic", "VFVVVV>V", Bezier.quadratic(new Vec2(7f, 7f), t, p[0], p[1], p[2], tmp), new Vec2(7f, 7f), t, p[0], p[1], p[2],
+                    new Vec2(7f, 7f));
+                c.call("quadraticTmp", "FVVV>V", tmp, t, p[0], p[1], p[2]);
+                tmp = new Vec2(7f, 7f);
+                c.call("quadraticDerivative", "VFVVVV>V", Bezier.quadraticDerivative(new Vec2(7f, 7f), t, p[0], p[1], p[2], tmp), new Vec2(7f, 7f), t,
+                    p[0], p[1], p[2], new Vec2(7f, 7f));
+                c.call("quadraticDerivativeTmp", "FVVV>V", tmp, t, p[0], p[1], p[2]);
+                tmp = new Vec2(7f, 7f);
+                c.call("cubic", "VFVVVVV>V", Bezier.cubic(new Vec2(7f, 7f), t, p[0], p[1], p[2], p[3], tmp), new Vec2(7f, 7f), t, p[0], p[1], p[2], p[3],
+                    new Vec2(7f, 7f));
+                c.call("cubicTmp", "FVVVV>V", tmp, t, p[0], p[1], p[2], p[3]);
+                tmp = new Vec2(7f, 7f);
+                c.call("cubicDerivative", "VFVVVVV>V", Bezier.cubicDerivative(new Vec2(7f, 7f), t, p[0], p[1], p[2], p[3], tmp), new Vec2(7f, 7f), t,
+                    p[0], p[1], p[2], p[3], new Vec2(7f, 7f));
+                c.call("cubicDerivativeTmp", "FVVVV>V", tmp, t, p[0], p[1], p[2], p[3]);
+                c.call("cubic", "TFTTTTT>T", Bezier.cubic(new Vec3(7f, 7f, 7f), t, q[0], q[1], q[2], q[3], new Vec3(7f, 7f, 7f)), new Vec3(7f, 7f, 7f),
+                    t, q[0], q[1], q[2], q[3], new Vec3(7f, 7f, 7f));
+                c.call("quadraticDerivative", "TFTTTT>T", Bezier.quadraticDerivative(new Vec3(7f, 7f, 7f), t, q[0], q[1], q[2], new Vec3(7f, 7f, 7f)),
+                    new Vec3(7f, 7f, 7f), t, q[0], q[1], q[2], new Vec3(7f, 7f, 7f));
+                for(int n = 2; n <= 4; n++){
+                    Vec2[] points = Arrays.copyOf(p, n);
+                    Vec3[] points3 = Arrays.copyOf(q, n);
+                    c.call("valueAt", "WVF>V", new Bezier<>(copies(points)).valueAt(new Vec2(7f, 7f), t), points, new Vec2(7f, 7f), t);
+                    c.call("derivativeAt", "WVF>V", new Bezier<>(copies(points)).derivativeAt(new Vec2(7f, 7f), t), points, new Vec2(7f, 7f), t);
+                    c.call("valueAt", "UTF>T", new Bezier<>(copies(points3)).valueAt(new Vec3(7f, 7f, 7f), t), points3, new Vec3(7f, 7f, 7f), t);
+                    c.call("derivativeAt", "UTF>T", new Bezier<>(copies(points3)).derivativeAt(new Vec3(7f, 7f, 7f), t), points3, new Vec3(7f, 7f, 7f), t);
+                }
+            }
+            for(int n = 2; n <= 4; n++){
+                Vec2[] points = Arrays.copyOf(p, n);
+                Vec3[] points3 = Arrays.copyOf(q, n);
+                Vec2 v = new Vec2(r.random(-10f, 10f), r.random(-10f, 10f));
+                Vec3 v3 = new Vec3(r.random(-10f, 10f), r.random(-10f, 10f), r.random(-10f, 10f));
+                for(Vec2 at : new Vec2[]{v, new Vec2(p[0]), new Vec2(p[n - 1])}){
+                    c.call("approximate", "WV>F", new Bezier<>(copies(points)).approximate(at), points, at);
+                    c.call("locate", "WV>F", new Bezier<>(copies(points)).locate(at), points, at);
+                }
+                c.call("approximate", "UT>F", new Bezier<>(copies(points3)).approximate(v3), points3, v3);
+                for(int samples : new int[]{0, 1, 2, 3, 10, 37}){
+                    c.call("approxLength", "WI>F", new Bezier<>(copies(points)).approxLength(samples), points, samples);
+                    c.call("approxLength", "UI>F", new Bezier<>(copies(points3)).approxLength(samples), points3, samples);
+                }
+            }
+        }
+        Vec2[] one = {new Vec2(1f, 2f)}, five = {new Vec2(), new Vec2(), new Vec2(), new Vec2(), new Vec2()};
+        c.attempt("new", "W>Z", () -> new Bezier<>(one) != null, (Object)one);
+        c.attempt("new", "W>Z", () -> new Bezier<>(five) != null, (Object)five);
+        c.attempt("new", "W>Z", () -> new Bezier<>(Arrays.copyOf(five, 4)) != null, (Object)Arrays.copyOf(five, 4));
+        return "{\"calls\": " + c.out + "}\n";
+    }
+
+    /** A QuadTree object: its hitbox is the box it holds, which a step can move. */
+    static final class Box implements QuadTree.QuadTreeObject{
+        final int id;
+        float x, y, w, h;
+
+        Box(int id, float[] box){
+            this.id = id;
+            set(box);
+        }
+
+        void set(float[] box){
+            x = box[0];
+            y = box[1];
+            w = box[2];
+            h = box[3];
+        }
+
+        @Override
+        public void hitbox(Rect out){
+            out.set(x, y, w, h);
+        }
+    }
+
+    static String floatBits(float... values){
+        StringJoiner j = new StringJoiner(", ", "[", "]");
+        for(float f : values) j.add(Calls.bits(f));
+        return j.toString();
+    }
+
+    /**
+     * A box in or around bounds: a point, a small box, a large one, one with an edge on a midline of the tree's nodes
+     * (xs and ys, as the tree computes them), or, outside an IntQuadTree, one with a negative width or height. An
+     * IntQuadTree splits without a floor, so its points are boxes of 0.5 to 1: six of one point would split it until its
+     * nodes had no width.
+     */
+    static float[] quadBox(Rand r, Rect b, boolean ints, float[] xs, float[] ys){
+        float x = b.x + r.random(-0.1f, 1.1f) * b.width, y = b.y + r.random(-0.1f, 1.1f) * b.height;
+        int kind = r.random(11);
+        if(kind < 3){
+            float size = ints ? r.random(0.5f, 1f) : 0f;
+            return new float[]{x, y, size, size};
+        }
+        if(kind < 6) return new float[]{x, y, r.random(b.width / 8f), r.random(b.height / 8f)};
+        if(kind < 8) return new float[]{x, y, r.random(b.width / 4f, b.width * 0.6f), r.random(b.height / 4f, b.height * 0.6f)};
+        if(kind < 10 || ints){
+            float w = r.random(0.1f, b.width / 8f), h = r.random(0.1f, b.height / 8f);
+            if(r.chance(0.5)){
+                float line = xs[r.random(xs.length - 1)];
+                x = r.chance(0.5) ? line : line - w;
+            }else{
+                float line = ys[r.random(ys.length - 1)];
+                y = r.chance(0.5) ? line : line - h;
+            }
+            return new float[]{x, y, w, h};
+        }
+        return r.chance(0.5) ? new float[]{x, y, -r.random(b.width / 8f), r.random(b.height / 8f)}
+            : new float[]{x, y, r.random(b.width / 8f), -r.random(b.height / 8f)};
+    }
+
+    /** The midlines of a tree's nodes down to depth, each computed as getFittingChild and split compute them. */
+    static void midlines(Rect b, int depth, Set<Float> xs, Set<Float> ys){
+        if(depth == 0) return;
+        xs.add(b.x + (b.width / 2));
+        ys.add(b.y + (b.height / 2));
+        float subW = b.width / 2, subH = b.height / 2;
+        midlines(new Rect(b.x, b.y, subW, subH), depth - 1, xs, ys);
+        midlines(new Rect(b.x + subW, b.y, subW, subH), depth - 1, xs, ys);
+        midlines(new Rect(b.x, b.y + subH, subW, subH), depth - 1, xs, ys);
+        midlines(new Rect(b.x + subW, b.y + subH, subW, subH), depth - 1, xs, ys);
+    }
+
+    static float[] unbox(Set<Float> values){
+        float[] out = new float[values.size()];
+        int i = 0;
+        for(float v : values) out[i++] = v;
+        return out;
+    }
+
+    /** A tree's shape: L (leaf) or N, totalObjects, its objects' ids in order, then its children if it has made them. */
+    static String shape(QuadTree<Box> t){
+        StringBuilder s = new StringBuilder(t.leaf ? "L" : "N").append(t.totalObjects).append('[');
+        for(int i = 0; i < t.objects.size; i++) s.append(i > 0 ? "," : "").append(t.objects.get(i).id);
+        s.append(']');
+        if(t.botLeft != null) s.append('(').append(shape(t.botLeft)).append(shape(t.botRight)).append(shape(t.topLeft)).append(shape(t.topRight)).append(')');
+        return s.toString();
+    }
+
+    static String shape(IntQuadTree t){
+        StringBuilder s = new StringBuilder(t.leaf ? "L" : "N").append(t.totalObjects).append('[');
+        for(int i = 0; i < t.objects.size; i++) s.append(i > 0 ? "," : "").append(t.objects.get(i));
+        s.append(']');
+        if(t.botLeft != null) s.append('(').append(shape(t.botLeft)).append(shape(t.botRight)).append(shape(t.topLeft)).append(shape(t.topRight)).append(')');
+        return s.toString();
+    }
+
+    /** Every node's bounds, as the bits of x, y, width and height, children after their parent. */
+    static String boundsOf(Rect b, Object botLeft, Object botRight, Object topLeft, Object topRight){
+        StringBuilder s = new StringBuilder("<").append(Calls.bits(b.x)).append(' ').append(Calls.bits(b.y)).append(' ')
+            .append(Calls.bits(b.width)).append(' ').append(Calls.bits(b.height));
+        if(botLeft != null){
+            for(Object child : new Object[]{botLeft, botRight, topLeft, topRight}){
+                if(child instanceof IntQuadTree){
+                    IntQuadTree c = (IntQuadTree)child;
+                    s.append(boundsOf(c.bounds, c.botLeft, c.botRight, c.topLeft, c.topRight));
+                }else{
+                    @SuppressWarnings("unchecked") QuadTree<Box> c = (QuadTree<Box>)child;
+                    s.append(boundsOf(c.bounds, c.botLeft, c.botRight, c.topLeft, c.topRight));
+                }
+            }
+        }
+        return s.append('>').toString();
+    }
+
+    /**
+     * QuadTree and IntQuadTree: scripts of random steps on a tree of 40 boxes, in three bounds (a power of two, an odd
+     * one, and one too narrow for QuadTree to split). A step inserts, removes, moves a box (its hitbox changes, the tree
+     * doesn't know), fills the tree from a list, clears it, or queries it. Each step that can change the tree records its
+     * shape after; each query records what it found, in the order it found it. Then every box is removed, in a random order,
+     * so the tree unsplits, and at the end every node's bounds are recorded.
+     */
+    static String quadTree() throws Exception{
+        Rand r = new Rand(53);
+        StringJoiner scenarios = new StringJoiner(",\n", "[", "]");
+        Rect[] boundsList = {new Rect(0f, 0f, 128f, 128f), new Rect(-37.5f, 12.25f, 210.3f, 77.7f), new Rect(0f, 0f, 10f, 80f),
+            new Rect(0f, 0f, 80f, 40f)};
+        for(Rect b : boundsList){
+            for(boolean ints : new boolean[]{false, true}){
+                scenarios.add(quadScenario(r, b, ints));
+            }
+        }
+        return "{\"scenarios\": " + scenarios + ", \"calls\": " + fittingChild() + "}\n";
+    }
+
+    /** A box's x and width (or y and height) on, just off and across a midline, and well to either side. */
+    static List<float[]> across(float mid, float start, float size){
+        List<float[]> out = new ArrayList<>();
+        for(float w : new float[]{0.37f, 0f, -0.37f}){
+            for(float x : new float[]{mid, Math.nextDown(mid), Math.nextUp(mid), mid - w, start + size * 0.1f, start + size * 0.9f}){
+                out.add(new float[]{x, w});
+            }
+        }
+        return out;
+    }
+
+    /**
+     * getFittingChild (protected, called by reflection): which child a box fits, as 0 to 3 (botLeft, botRight, topLeft,
+     * topRight) or -1, for boxes on, just off and across a node's midlines, in nodes whose midpoints round and nodes
+     * whose midpoints don't. IntQuadTree's is the same code; its spec replays these too.
+     */
+    static String fittingChild() throws Exception{
+        Calls c = new Calls();
+        java.lang.reflect.Method fitting = hidden(QuadTree.class, "getFittingChild", Rect.class);
+        Rect odd = new Rect(-37.5f, 12.25f, 210.3f, 77.7f);
+        Rect deep = new Rect(odd.x + odd.width / 2, odd.y + odd.height / 2, odd.width / 2, odd.height / 2);
+        deep = new Rect(deep.x + deep.width / 2, deep.y, deep.width / 2, deep.height / 2);
+        for(Rect b : new Rect[]{new Rect(0f, 0f, 128f, 128f), odd, deep, new Rect(0.1f, 0.3f, 10.3f, 7.7f)}){
+            QuadTree<Box> tree = new QuadTree<>(new Rect(b));
+            tree.botLeft = new QuadTree<>(new Rect());
+            tree.botRight = new QuadTree<>(new Rect());
+            tree.topLeft = new QuadTree<>(new Rect());
+            tree.topRight = new QuadTree<>(new Rect());
+            float vertical = b.x + (b.width / 2), horizontal = b.y + (b.height / 2);
+            for(float[] xw : across(vertical, b.x, b.width)){
+                for(float[] yh : across(horizontal, b.y, b.height)){
+                    Rect box = new Rect(xw[0], yh[0], xw[1], yh[1]);
+                    Object child = fitting.invoke(tree, box);
+                    int index = child == tree.botLeft ? 0 : child == tree.botRight ? 1 : child == tree.topLeft ? 2 : child == tree.topRight ? 3 : -1;
+                    c.call("getFittingChild", "BB>I", index, b, box);
+                }
+            }
+        }
+        return c.out.toString();
+    }
+
+    /**
+     * The fixed steps every script starts with. Boxes 0 to 2 in the bottom left quarter and 3 to 5 in the bottom right
+     * split the tree; box 6 in the bottom right sticks out below the tree and box 7 in the top left out to its left,
+     * and queries outside the tree that only they overlap (stopping at them) find nothing once the tree has split, as a
+     * child's own bounds are checked first.
+     * Removing 7, 6, 5 and 4 unsplits it, the bottom left's objects first. Then boxes 8 to 14, tiny and close together
+     * in the bottom left corner, split it as deep as it goes. The scripts' own boxes are replaced: their first values
+     * are these.
+     */
+    static void quadWarmup(Rect b, Box[] objs, List<String> boxes, QuadTree<Box> tree, IntQuadTree itree, boolean ints, StringJoiner steps){
+        float[][] fixed = new float[15][];
+        for(int i = 0; i < 3; i++) fixed[i] = new float[]{b.x + b.width * (0.1f + i * 0.1f), b.y + b.height * 0.1f, 0.5f, 0.5f};
+        for(int i = 0; i < 3; i++) fixed[3 + i] = new float[]{b.x + b.width * (0.6f + i * 0.1f), b.y + b.height * 0.2f, 0.5f, 0.5f};
+        fixed[6] = new float[]{b.x + b.width * 0.75f, b.y - b.height * 0.1f, 0.5f, b.height * 0.15f};
+        fixed[7] = new float[]{b.x - b.width * 0.1f, b.y + b.height * 0.75f, b.width * 0.15f, 0.5f};
+        for(int i = 0; i < 7; i++) fixed[8 + i] = new float[]{b.x + b.width * (0.02f + i * 0.01f), b.y + b.height * (0.07f - i * 0.008f), 0.05f, 0.05f};
+        for(int i = 0; i < fixed.length; i++){
+            objs[i].set(fixed[i]);
+            boxes.set(i, floatBits(fixed[i]));
+        }
+        for(int id = 0; id < 8; id++){
+            if(ints) itree.insert(id); else tree.insert(objs[id]);
+            steps.add("{\"op\": \"insert\", \"id\": " + id + ", \"shape\": \"" + (ints ? shape(itree) : shape(tree)) + "\"}");
+        }
+        float[][] outside = {{b.x + b.width * 0.7f, b.y - b.height * 0.3f, b.width * 0.2f, b.height * 0.25f},
+            {b.x - b.width * 0.3f, b.y + b.height * 0.7f, b.width * 0.25f, b.height * 0.2f}};
+        for(int k = 0; k < outside.length; k++){
+            float[] q = outside[k];
+            int stop = 6 + k;
+            boolean any = ints ? itree.any(q[0], q[1], q[2], q[3]) : tree.any(q[0], q[1], q[2], q[3]);
+            steps.add("{\"op\": \"any\", \"rect\": " + floatBits(q) + ", \"found\": [], \"result\": " + any + "}");
+            StringJoiner found = new StringJoiner(", ", "[", "]");
+            if(ints) itree.intersect(q[0], q[1], q[2], q[3], (Intc)i -> found.add(Integer.toString(i)));
+            else tree.intersect(q[0], q[1], q[2], q[3], (Cons<Box>)o -> found.add(Integer.toString(o.id)));
+            steps.add("{\"op\": \"intersect\", \"rect\": " + floatBits(q) + ", \"found\": " + found + "}");
+            if(!ints){
+                StringJoiner visited = new StringJoiner(", ", "[", "]");
+                boolean result = tree.intersect(q[0], q[1], q[2], q[3], (Boolf<Box>)o -> {
+                    visited.add(Integer.toString(o.id));
+                    return o.id == stop;
+                });
+                steps.add("{\"op\": \"intersectBoolf\", \"rect\": " + floatBits(q) + ", \"found\": " + visited + ", \"stop\": " + stop + ", \"result\": " + result + "}");
+                StringJoiner looked = new StringJoiner(", ", "[", "]");
+                Box first = tree.find(q[0], q[1], q[2], q[3], o -> {
+                    looked.add(Integer.toString(o.id));
+                    return o.id == stop;
+                });
+                steps.add("{\"op\": \"find\", \"rect\": " + floatBits(q) + ", \"found\": " + looked + ", \"stop\": " + stop + ", \"result\": " + (first == null ? -1 : first.id) + "}");
+            }
+        }
+        for(int id = 7; id >= 4; id--){
+            boolean out = ints ? itree.remove(id) : tree.remove(objs[id]);
+            steps.add("{\"op\": \"remove\", \"id\": " + id + ", \"out\": " + out + ", \"shape\": \"" + (ints ? shape(itree) : shape(tree)) + "\"}");
+        }
+        for(int id = 8; id < 15; id++){
+            if(ints) itree.insert(id); else tree.insert(objs[id]);
+            steps.add("{\"op\": \"insert\", \"id\": " + id + ", \"shape\": \"" + (ints ? shape(itree) : shape(tree)) + "\"}");
+        }
+    }
+
+    /** Most of the time, one of the boxes a query would find, so find and intersectBoolf stop early; else any id. */
+    static int stopAmong(Rand r, QuadTree<Box> tree, float x, float y, float w, float h, int id){
+        Seq<Box> found = new Seq<>();
+        tree.intersect(x, y, w, h, found);
+        return found.isEmpty() || r.chance(0.2) ? id : found.get(r.random(found.size - 1)).id;
+    }
+
+    static String quadScenario(Rand r, Rect b, boolean ints){
+        int n = 40;
+        Set<Float> lineXs = new LinkedHashSet<>(), lineYs = new LinkedHashSet<>();
+        midlines(b, 5, lineXs, lineYs);
+        float[] xs = unbox(lineXs), ys = unbox(lineYs);
+        List<String> boxes = new ArrayList<>();
+        Box[] objs = new Box[n];
+        for(int i = 0; i < n; i++){
+            float[] box = quadBox(r, b, ints, xs, ys);
+            boxes.add(floatBits(box));
+            objs[i] = new Box(i, box);
+        }
+        QuadTree<Box> tree = new QuadTree<>(new Rect(b));
+        IntQuadTree itree = new IntQuadTree(new Rect(b), (id, out) -> objs[id].hitbox(out));
+        StringJoiner steps = new StringJoiner(",\n", "[", "]");
+        quadWarmup(b, objs, boxes, tree, itree, ints, steps);
+        for(int step = 0; step < 250; step++){
+            int op = r.random(99);
+            int id = r.random(n - 1);
+            String json;
+            if(op < 35){
+                if(ints) itree.insert(id); else tree.insert(objs[id]);
+                json = "{\"op\": \"insert\", \"id\": " + id;
+            }else if(op < 52){
+                boolean out = ints ? itree.remove(id) : tree.remove(objs[id]);
+                json = "{\"op\": \"remove\", \"id\": " + id + ", \"out\": " + out;
+            }else if(op < 60){
+                float[] box = quadBox(r, b, ints, xs, ys);
+                objs[id].set(box);
+                steps.add("{\"op\": \"move\", \"id\": " + id + ", \"box\": " + floatBits(box) + "}");
+                continue;
+            }else if(op < 62 && !ints){
+                Seq<Box> list = new Seq<>();
+                StringJoiner ids = new StringJoiner(", ", "[", "]");
+                for(int k = r.random(n); k > 0; k--){
+                    int pick = r.random(n - 1);
+                    list.add(objs[pick]);
+                    ids.add(Integer.toString(pick));
+                }
+                tree.fill(list);
+                json = "{\"op\": \"fill\", \"ids\": " + ids;
+            }else if(op < 63){
+                if(ints) itree.clear(); else tree.clear();
+                json = "{\"op\": \"clear\"";
+            }else{
+                float qx = b.x + r.random(-0.2f, 1.2f) * b.width, qy = b.y + r.random(-0.2f, 1.2f) * b.height;
+                float qw = r.random(b.width / 2f), qh = r.random(b.height / 2f);
+                String rect = floatBits(qx, qy, qw, qh);
+                StringJoiner found = new StringJoiner(", ", "[", "]");
+                int kind = r.random(ints ? 5 : 7);
+                String name;
+                String extra = "";
+                if(kind == 0){
+                    name = "intersect";
+                    if(ints) itree.intersect(qx, qy, qw, qh, (Intc)i -> found.add(Integer.toString(i)));
+                    else tree.intersect(qx, qy, qw, qh, (Cons<Box>)o -> found.add(Integer.toString(o.id)));
+                }else if(kind == 1){
+                    name = "intersectRect";
+                    if(ints) itree.intersect(new Rect(qx, qy, qw, qh), (Intc)i -> found.add(Integer.toString(i)));
+                    else tree.intersect(new Rect(qx, qy, qw, qh), (Cons<Box>)o -> found.add(Integer.toString(o.id)));
+                }else if(kind == 2 || kind == 3){
+                    name = kind == 2 ? "intersectSeq" : "intersectRectSeq";
+                    if(ints){
+                        IntSeq out = new IntSeq();
+                        if(kind == 2) itree.intersect(qx, qy, qw, qh, out); else itree.intersect(new Rect(qx, qy, qw, qh), out);
+                        for(int i = 0; i < out.size; i++) found.add(Integer.toString(out.get(i)));
+                    }else{
+                        Seq<Box> out = new Seq<>();
+                        if(kind == 2) tree.intersect(qx, qy, qw, qh, out); else tree.intersect(new Rect(qx, qy, qw, qh), out);
+                        for(Box o : out) found.add(Integer.toString(o.id));
+                    }
+                }else if(kind == 4){
+                    name = "any";
+                    extra = ", \"result\": " + (ints ? itree.any(qx, qy, qw, qh) : tree.any(qx, qy, qw, qh));
+                }else if(kind == 5){
+                    name = "getObjects";
+                    if(ints){
+                        IntSeq out = new IntSeq();
+                        itree.getObjects(out);
+                        for(int i = 0; i < out.size; i++) found.add(Integer.toString(out.get(i)));
+                    }else{
+                        Seq<Box> out = new Seq<>();
+                        tree.getObjects(out);
+                        for(Box o : out) found.add(Integer.toString(o.id));
+                    }
+                }else if(kind == 6){
+                    name = "intersectBoolf";
+                    int stop = stopAmong(r, tree, qx, qy, qw, qh, id);
+                    boolean result = tree.intersect(qx, qy, qw, qh, (Boolf<Box>)o -> {
+                        found.add(Integer.toString(o.id));
+                        return o.id == stop;
+                    });
+                    extra = ", \"stop\": " + stop + ", \"result\": " + result;
+                }else{
+                    name = "find";
+                    int stop = stopAmong(r, tree, qx, qy, qw, qh, id);
+                    Box result = tree.find(qx, qy, qw, qh, o -> {
+                        found.add(Integer.toString(o.id));
+                        return o.id == stop;
+                    });
+                    extra = ", \"stop\": " + stop + ", \"result\": " + (result == null ? -1 : result.id);
+                }
+                steps.add("{\"op\": \"" + name + "\", \"rect\": " + rect + ", \"found\": " + found + extra + "}");
+                continue;
+            }
+            steps.add(json + ", \"shape\": \"" + (ints ? shape(itree) : shape(tree)) + "\"}");
+        }
+        // Then remove every box, in a random order, so a split tree shrinks back and unsplits.
+        int[] order = new int[n];
+        for(int i = 0; i < n; i++) order[i] = i;
+        for(int i = n - 1; i > 0; i--){
+            int j = r.random(i), t = order[i];
+            order[i] = order[j];
+            order[j] = t;
+        }
+        for(int id : order){
+            boolean out = ints ? itree.remove(id) : tree.remove(objs[id]);
+            steps.add("{\"op\": \"remove\", \"id\": " + id + ", \"out\": " + out + ", \"shape\": \"" + (ints ? shape(itree) : shape(tree)) + "\"}");
+        }
+        String bounds = ints ? boundsOf(itree.bounds, itree.botLeft, itree.botRight, itree.topLeft, itree.topRight)
+            : boundsOf(tree.bounds, tree.botLeft, tree.botRight, tree.topLeft, tree.topRight);
+        return "{\"ints\": " + ints + ", \"bounds\": " + floatBits(b.x, b.y, b.width, b.height) + ", \"boxes\": [" + String.join(", ", boxes) + "]"
+            + ", \"steps\": " + steps + ", \"nodes\": \"" + bounds + "\"}";
     }
 
     /** An Affine2 method: the receiver is recorded as it was before op ran on a copy of it. */

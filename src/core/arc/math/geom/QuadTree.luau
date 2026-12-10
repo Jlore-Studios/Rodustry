@@ -1,0 +1,485 @@
+--!strict
+-- Rodustry: derived from Arc arc-core/src/arc/math/geom/QuadTree.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: floats rounded per step; intersect(Boolf) is intersectBoolf.
+
+-- The translation:
+-- - Each float operation rounds to a 32-bit float (Num.f32), as Java's does.
+-- - QuadTreeObject is any object with a hitbox(out) method: Luau calls it as obj:hitbox(rect).
+-- - intersect(x, y, width, height, out) takes a Cons (a function) or a Seq to fill, and intersect(rect, out) takes a
+--   Rect in place of the four floats. The Boolf overload, which Luau can't tell from the Cons one, is intersectBoolf.
+-- - A subclass (Mindustry's quadtrees) overrides hitbox and newChild: the tree calls both as methods, as Java's
+--   protected methods are called.
+-- - split walks objects' items itself, as Java's does, so the order objects end up in matches Java's.
+local Num = require("../../../java/Num")
+local Rect = require("./Rect")
+local Seq = require("../../struct/Seq")
+
+local f32 = Num.f32
+
+local QuadTree = {}
+QuadTree.__index = QuadTree
+
+-- if many objects are stacked on a point, it may split infinitely, so floor the size
+QuadTree.minNodeSize = 10
+QuadTree.maxObjectsPerNode = 5
+
+-- Represents an object in a QuadTree: hitbox(out) fills the out parameter with this element's rough bounding box.
+-- This should never be smaller than the actual object, but may be larger.
+export type QuadTreeObject = any
+
+type Fields = {
+	tmp: Rect.Rect,
+	bounds: Rect.Rect,
+	objects: Seq.Seq,
+	botLeft: QuadTree?,
+	botRight: QuadTree?,
+	topLeft: QuadTree?,
+	topRight: QuadTree?,
+	leaf: boolean,
+	totalObjects: number,
+	-- scratch partitioning lists reused across fill() calls to avoid allocating every rebuild
+	fillBL: Seq.Seq?,
+	fillBR: Seq.Seq?,
+	fillTL: Seq.Seq?,
+	fillTR: Seq.Seq?,
+}
+export type QuadTree = typeof(setmetatable({} :: Fields, QuadTree))
+
+function QuadTree.new(bounds: Rect.Rect): QuadTree
+	return setmetatable(
+		{
+			tmp = Rect.new(),
+			bounds = bounds,
+			objects = Seq.new(false),
+			botLeft = nil,
+			botRight = nil,
+			topLeft = nil,
+			topRight = nil,
+			leaf = true,
+			totalObjects = 0,
+			fillBL = nil,
+			fillBR = nil,
+			fillTL = nil,
+			fillTR = nil,
+		} :: Fields,
+		QuadTree
+	)
+end
+
+-- The four children, made on the first split or fill.
+local function makeChildren(self: QuadTree)
+	local bounds = self.bounds
+	local subW = f32(bounds.width / 2)
+	local subH = f32(bounds.height / 2)
+	self.botLeft = self:newChild(Rect.new(bounds.x, bounds.y, subW, subH))
+	self.botRight = self:newChild(Rect.new(f32(bounds.x + subW), bounds.y, subW, subH))
+	self.topLeft = self:newChild(Rect.new(bounds.x, f32(bounds.y + subH), subW, subH))
+	self.topRight = self:newChild(Rect.new(f32(bounds.x + subW), f32(bounds.y + subH), subW, subH))
+end
+
+function QuadTree.split(self: QuadTree)
+	if not self.leaf or self.bounds.width <= QuadTree.minNodeSize or self.bounds.height <= QuadTree.minNodeSize then
+		return
+	end
+
+	if self.botLeft == nil then
+		makeChildren(self)
+	end
+	self.leaf = false
+
+	local objects = self.objects
+	local items = objects.items
+
+	-- Transfer objects to children if they fit entirely in one
+	local i = 0
+	while i < objects.size do
+		local obj = items[i + 1]
+		self:hitbox(obj)
+		local child = self:getFittingChild(self.tmp)
+		if child ~= nil then
+			child:insert(obj)
+			objects.size -= 1
+			items[i + 1] = items[objects.size + 1]
+			items[objects.size + 1] = nil
+			i -= 1
+		end
+		i += 1
+	end
+end
+
+function QuadTree.unsplit(self: QuadTree)
+	if self.leaf then
+		return
+	end
+	local botLeft, botRight = self.botLeft :: QuadTree, self.botRight :: QuadTree
+	local topLeft, topRight = self.topLeft :: QuadTree, self.topRight :: QuadTree
+	self.objects:addAll(botLeft.objects)
+	self.objects:addAll(botRight.objects)
+	self.objects:addAll(topLeft.objects)
+	self.objects:addAll(topRight.objects)
+	botLeft:clear()
+	botRight:clear()
+	topLeft:clear()
+	topRight:clear()
+	self.leaf = true
+end
+
+-- Inserts an object into this node or its child nodes. This will split a leaf node if it exceeds the object limit.
+function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
+	self:hitbox(obj)
+	if not self.bounds:overlaps(self.tmp) then
+		-- New object not in quad tree, ignoring
+		-- throw an exception?
+		return
+	end
+
+	self.totalObjects += 1
+
+	if self.leaf and self.objects.size + 1 > QuadTree.maxObjectsPerNode then
+		self:split()
+	end
+
+	if self.leaf then
+		-- Leaf, so no need to add to children, just add to root
+		self.objects:add(obj)
+	else
+		self:hitbox(obj)
+		-- Add to relevant child, or root if can't fit completely in a child
+		local child = self:getFittingChild(self.tmp)
+		if child ~= nil then
+			child:insert(obj)
+		else
+			self.objects:add(obj)
+		end
+	end
+end
+
+-- Rebuilds this tree from scratch using the given list of objects.
+function QuadTree.fill(self: QuadTree, list: Seq.Seq)
+	self:clear()
+	self.totalObjects = list.size
+
+	local bounds = self.bounds
+	if
+		list.size <= QuadTree.maxObjectsPerNode
+		or bounds.width <= QuadTree.minNodeSize
+		or bounds.height <= QuadTree.minNodeSize
+	then
+		self.objects:addAll(list)
+		return
+	end
+
+	if self.botLeft == nil then
+		makeChildren(self)
+	end
+	self.leaf = false
+
+	if self.fillBL == nil then
+		self.fillBL = Seq.new(false)
+		self.fillBR = Seq.new(false)
+		self.fillTL = Seq.new(false)
+		self.fillTR = Seq.new(false)
+	end
+	local fillBL, fillBR = self.fillBL :: Seq.Seq, self.fillBR :: Seq.Seq
+	local fillTL, fillTR = self.fillTL :: Seq.Seq, self.fillTR :: Seq.Seq
+	fillBL:clear()
+	fillBR:clear()
+	fillTL:clear()
+	fillTR:clear()
+
+	local items = list.items
+	local size = list.size
+
+	-- single partitioning pass instead of one split()-check per insert
+	for i = 1, size do
+		local obj = items[i]
+		self:hitbox(obj)
+		local child = self:getFittingChild(self.tmp)
+
+		if child == self.botLeft then
+			fillBL:add(obj)
+		elseif child == self.botRight then
+			fillBR:add(obj)
+		elseif child == self.topLeft then
+			fillTL:add(obj)
+		elseif child == self.topRight then
+			fillTR:add(obj)
+		else
+			self.objects:add(obj) -- doesn't fit any quadrant, stays in this node
+		end
+	end
+
+	(self.botLeft :: QuadTree):fill(fillBL);
+	(self.botRight :: QuadTree):fill(fillBR);
+	(self.topLeft :: QuadTree):fill(fillTL);
+	(self.topRight :: QuadTree):fill(fillTR)
+end
+
+-- Removes an object from this node or its child nodes.
+function QuadTree.remove(self: QuadTree, obj: QuadTreeObject): boolean
+	local result
+	if self.leaf then
+		-- Leaf, no children, remove from root
+		result = self.objects:remove(obj, true)
+	else
+		-- Remove from relevant child
+		self:hitbox(obj)
+		local child = self:getFittingChild(self.tmp)
+
+		if child ~= nil then
+			result = child:remove(obj)
+		else
+			-- Or root if object doesn't fit in a child
+			result = self.objects:remove(obj, true)
+		end
+
+		if self.totalObjects <= QuadTree.maxObjectsPerNode then
+			self:unsplit()
+		end
+	end
+	if result then
+		self.totalObjects -= 1
+	end
+	return result
+end
+
+-- Removes all objects.
+function QuadTree.clear(self: QuadTree)
+	self.objects:clear()
+	self.totalObjects = 0
+	if not self.leaf then
+		(self.topLeft :: QuadTree):clear();
+		(self.topRight :: QuadTree):clear();
+		(self.botLeft :: QuadTree):clear();
+		(self.botRight :: QuadTree):clear()
+	end
+	self.leaf = true
+end
+
+function QuadTree.getFittingChild(self: QuadTree, boundingBox: Rect.Rect): QuadTree?
+	local bounds = self.bounds
+	local verticalMidpoint = f32(bounds.x + f32(bounds.width / 2))
+	local horizontalMidpoint = f32(bounds.y + f32(bounds.height / 2))
+
+	-- Object can completely fit within the top quadrants
+	local topQuadrant = boundingBox.y > horizontalMidpoint
+	-- Object can completely fit within the bottom quadrants
+	local bottomQuadrant = boundingBox.y < horizontalMidpoint
+		and f32(boundingBox.y + boundingBox.height) < horizontalMidpoint
+
+	-- Object can completely fit within the left quadrants
+	if boundingBox.x < verticalMidpoint and f32(boundingBox.x + boundingBox.width) < verticalMidpoint then
+		if topQuadrant then
+			return self.topLeft
+		elseif bottomQuadrant then
+			return self.botLeft
+		end
+	elseif boundingBox.x > verticalMidpoint then -- Object can completely fit within the right quadrants
+		if topQuadrant then
+			return self.topRight
+		elseif bottomQuadrant then
+			return self.botRight
+		end
+	end
+
+	-- Else, object needs to be in parent cause it can't fit completely in a quadrant
+	return nil
+end
+
+-- The children in the order every query visits them.
+local function children(self: QuadTree): (QuadTree, QuadTree, QuadTree, QuadTree)
+	return self.topLeft :: QuadTree, self.topRight :: QuadTree, self.botLeft :: QuadTree, self.botRight :: QuadTree
+end
+
+-- intersect(x, y, width, height, out) and intersect(rect, out): with out a Cons (a function), processes objects that
+-- may intersect the given rectangle; this will never result in false positives. With out a Seq, fills it with any
+-- objects that may intersect the given rectangle.
+function QuadTree.intersect(self: QuadTree, a: any, b: any, c: number?, d: number?, e: any)
+	if type(a) ~= "number" then
+		local rect = a :: Rect.Rect
+		self:intersect(rect.x, rect.y, rect.width, rect.height, b)
+		return
+	end
+	local x, y, width, height, out = a :: number, b :: number, c :: number, d :: number, e
+	local isCons = type(out) == "function"
+	if not self.leaf then
+		local topLeft, topRight, botLeft, botRight = children(self)
+		if topLeft.bounds:overlaps(x, y, width, height) then
+			topLeft:intersect(x, y, width, height, out)
+		end
+		if topRight.bounds:overlaps(x, y, width, height) then
+			topRight:intersect(x, y, width, height, out)
+		end
+		if botLeft.bounds:overlaps(x, y, width, height) then
+			botLeft:intersect(x, y, width, height, out)
+		end
+		if botRight.bounds:overlaps(x, y, width, height) then
+			botRight:intersect(x, y, width, height, out)
+		end
+	end
+
+	local objects = self.objects
+
+	local i = 0
+	while i < objects.size do
+		local item = objects.items[i + 1]
+		self:hitbox(item)
+		if self.tmp:overlaps(x, y, width, height) then
+			if isCons then
+				out(item)
+			else
+				out:add(item)
+			end
+		end
+		i += 1
+	end
+end
+
+-- Processes objects that may intersect the given rectangle. Returning true will break out of the function.
+-- This will never result in false positives.
+function QuadTree.intersectBoolf(
+	self: QuadTree,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	out: (QuadTreeObject) -> boolean
+): boolean
+	if not self.leaf then
+		local topLeft, topRight, botLeft, botRight = children(self)
+		if topLeft.bounds:overlaps(x, y, width, height) and topLeft:intersectBoolf(x, y, width, height, out) then
+			return true
+		end
+		if topRight.bounds:overlaps(x, y, width, height) and topRight:intersectBoolf(x, y, width, height, out) then
+			return true
+		end
+		if botLeft.bounds:overlaps(x, y, width, height) and botLeft:intersectBoolf(x, y, width, height, out) then
+			return true
+		end
+		if botRight.bounds:overlaps(x, y, width, height) and botRight:intersectBoolf(x, y, width, height, out) then
+			return true
+		end
+	end
+
+	local objects = self.objects
+
+	local i = 0
+	while i < objects.size do
+		local item = objects.items[i + 1]
+		self:hitbox(item)
+		if self.tmp:overlaps(x, y, width, height) and out(item) then
+			return true
+		end
+		i += 1
+	end
+	return false
+end
+
+-- Tries to find any object matching the predicate in this tree.
+-- This will never result in false positives.
+function QuadTree.find(
+	self: QuadTree,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	out: (QuadTreeObject) -> boolean
+): QuadTreeObject?
+	if not self.leaf then
+		local topLeft, topRight, botLeft, botRight = children(self)
+		local result
+		if topLeft.bounds:overlaps(x, y, width, height) then
+			result = topLeft:find(x, y, width, height, out)
+			if result ~= nil then
+				return result
+			end
+		end
+		if topRight.bounds:overlaps(x, y, width, height) then
+			result = topRight:find(x, y, width, height, out)
+			if result ~= nil then
+				return result
+			end
+		end
+		if botLeft.bounds:overlaps(x, y, width, height) then
+			result = botLeft:find(x, y, width, height, out)
+			if result ~= nil then
+				return result
+			end
+		end
+		if botRight.bounds:overlaps(x, y, width, height) then
+			result = botRight:find(x, y, width, height, out)
+			if result ~= nil then
+				return result
+			end
+		end
+	end
+
+	local objects = self.objects
+
+	local i = 0
+	while i < objects.size do
+		local item = objects.items[i + 1]
+		self:hitbox(item)
+		if self.tmp:overlaps(x, y, width, height) and out(item) then
+			return item
+		end
+		i += 1
+	end
+	return nil
+end
+
+-- @return whether an object overlaps this rectangle.
+-- This will never result in false positives.
+function QuadTree.any(self: QuadTree, x: number, y: number, width: number, height: number): boolean
+	if not self.leaf then
+		local topLeft, topRight, botLeft, botRight = children(self)
+		if topLeft.bounds:overlaps(x, y, width, height) and topLeft:any(x, y, width, height) then
+			return true
+		end
+		if topRight.bounds:overlaps(x, y, width, height) and topRight:any(x, y, width, height) then
+			return true
+		end
+		if botLeft.bounds:overlaps(x, y, width, height) and botLeft:any(x, y, width, height) then
+			return true
+		end
+		if botRight.bounds:overlaps(x, y, width, height) and botRight:any(x, y, width, height) then
+			return true
+		end
+	end
+
+	local objects = self.objects
+
+	local i = 0
+	while i < objects.size do
+		local item = objects.items[i + 1]
+		self:hitbox(item)
+		if self.tmp:overlaps(x, y, width, height) then
+			return true
+		end
+		i += 1
+	end
+	return false
+end
+
+-- Adds all quadtree objects to the specified Seq.
+function QuadTree.getObjects(self: QuadTree, out: Seq.Seq)
+	out:addAll(self.objects)
+
+	if not self.leaf then
+		local topLeft, topRight, botLeft, botRight = children(self)
+		topLeft:getObjects(out)
+		topRight:getObjects(out)
+		botLeft:getObjects(out)
+		botRight:getObjects(out)
+	end
+end
+
+function QuadTree.newChild(_self: QuadTree, rect: Rect.Rect): QuadTree
+	return QuadTree.new(rect)
+end
+
+function QuadTree.hitbox(self: QuadTree, t: QuadTreeObject)
+	t:hitbox(self.tmp)
+end
+
+return QuadTree

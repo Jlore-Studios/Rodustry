@@ -211,16 +211,23 @@ Where the port stands. Every session reads this first and updates it before it s
     unrounded `i * 360 / sides` (rounded again with the rotation), and in `overlapConvexPolygons` the `elseif`, the
     `min1 <= min2` clause the other covers, the containment and `mins <= maxs` ties (both add 0 or the same value),
     and `math.huge` for Float.MAX_VALUE (no finite overlap reaches either).
+  - `QuadTree` and `IntQuadTree`. `intersect(Boolf)` is `intersectBoolf`; the Cons and Seq overloads are one
+    `intersect`, and `intersect(rect, out)` takes a Rect first. A subclass overrides `hitbox` and `newChild` (Mindustry's
+    quadtrees do), and IntQuadTree's provider is a function. Their vectors (`quadtree.json`) are scripts: random inserts,
+    removes, moves, fills, clears and queries after a fixed warm-up (unsplit order, objects that stick out of the tree,
+    a cluster down to the 10-unit floor), each step's tree shape compared with Java's (`tests/quadtrees.luau`), plus
+    `getFittingChild` (protected, by reflection) over boxes on, beside and across the midlines. The one survivor,
+    `remove(obj, false)`, is equivalent: a QuadTree object has no `equals`.
+  - `Bezier` and `Path`, with Arc's `BezierTest` (its six parameter cases as a loop). Bezier works on Vec2s and Vec3s;
+    `set`'s forms are one method (an array, a Seq or three vectors). A new vector type, `U`, a Vec3[]. Survivors judged
+    equivalent: where a factor of 2 sits (doubling a float is exact).
+  - Point3 and FloatCounter go with SpriteBatch (skip `gl-rendering`) and PerformanceCounter(s) (skip `unused-arc`).
   - Thirteen Arc math classes nothing in Mindustry or Arc's core uses (only Arc's extensions, out of scope) are
     skip `unused-arc`: the springs, splines, triangulators, Polyline, Ellipse, BoundingBox, ConvexHull and the rest.
 
 ## Next
 
 1. M3, the rest:
-   - Math: the math classes Mindustry uses: QuadTree, IntQuadTree, and Bezier and Path (Arc's Tmp holds Bezier
-     temporaries). Point3 and
-     FloatCounter are used only by skipped classes (SpriteBatch, PerformanceCounter): skip them with those. Round every
-     float step, and record each class's calls with `Calls` in Vectors.java (`on` records an instance method).
    - Bit ops in `src/core/java/`.
    - Reads and Writes over buffer (big-endian).
    - The rest of `Strings` (its header lists what isn't ported): string helpers, `format`, `stripColors`, `fixed`,
