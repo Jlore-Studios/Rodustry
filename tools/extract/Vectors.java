@@ -54,6 +54,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("point2.json"), point2().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("rect.json"), rect().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("circle.json"), circle().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("interp.json"), interp().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -3670,6 +3671,86 @@ public class Vectors{
             from.add("{\"in\": " + Calls.encode('S', v) + ", \"out\": " + out + "}");
         }
         return "{\"calls\": " + c.out + ",\n\"fromString\": " + from + "}\n";
+    }
+
+    /**
+     * Interp: every named Interp (its interface's fields, found by reflection, in declaration order) over a values in
+     * and around 0 to 1, NaN among them, and each class over a range of its constructor's arguments: fn is the class's
+     * name, and its arguments are the constructor's, then a. Bounce[], BounceIn[] and BounceOut[] are the classes'
+     * (widths, heights) constructors. apply is the default apply(start, end, a) of the named Interp its S names.
+     */
+    static String interp() throws Exception{
+        Calls c = new Calls();
+        List<Float> as = new ArrayList<>(Arrays.asList(-0.5f, -0.1f, -0f, 0f, 1e-3f, 0.05f, 0.1f, 0.2f, 0.25f, 0.3f,
+            1f / 3f, 0.4f, 0.49f, 0.5f, 0.51f, 0.6f, 0.7f, 0.75f, 0.8f, 0.9f, 0.99f, 0.995f, 1f, 1.1f, 1.5f, 2f, Float.NaN,
+            // where sine's a * PI rounding to a float first changes Mathf.cos's table index
+            (float)(246582 / 2000000.0), (float)(248291 / 2000000.0), (float)(276123 / 2000000.0)));
+        Random r = new Random(53);
+        for(int i = 0; i < 30; i++) as.add(r.nextFloat());
+        List<String> names = new ArrayList<>();
+        for(java.lang.reflect.Field f : Interp.class.getFields()){
+            Interp in = (Interp)f.get(null);
+            names.add(f.getName());
+            for(float a : as) c.call(f.getName(), "F>F", in.apply(a), a);
+        }
+        for(float p : new float[]{0.5f, 1.5f, 2f, 3f, 2.5f, -1f, 0f, 7f}){
+            for(float a : as){
+                c.call("Pow", "FF>F", new Interp.Pow(p).apply(a), p, a);
+                c.call("PowIn", "FF>F", new Interp.PowIn(p).apply(a), p, a);
+                c.call("PowOut", "FF>F", new Interp.PowOut(p).apply(a), p, a);
+            }
+        }
+        float[][] exps = {{2f, 10f}, {2f, 5f}, {3f, 4f}, {1.5f, 2.5f}, {10f, 0.5f}, {0.5f, 3f}};
+        for(float[] e : exps){
+            for(float a : as){
+                c.call("Exp", "FFF>F", new Interp.Exp(e[0], e[1]).apply(a), e[0], e[1], a);
+                c.call("ExpIn", "FFF>F", new Interp.ExpIn(e[0], e[1]).apply(a), e[0], e[1], a);
+                c.call("ExpOut", "FFF>F", new Interp.ExpOut(e[0], e[1]).apply(a), e[0], e[1], a);
+            }
+        }
+        float[][] elastics = {{2f, 10f, 7f, 1f}, {2f, 10f, 6f, 1f}, {3f, 5f, 4f, 1.5f}, {1.5f, 2f, 1f, 0.5f}, {2f, 8f, 3f, 2f}};
+        for(float[] e : elastics){
+            int b = (int)e[2];
+            for(float a : as){
+                c.call("Elastic", "FFIFF>F", new Interp.Elastic(e[0], e[1], b, e[3]).apply(a), e[0], e[1], b, e[3], a);
+                c.call("ElasticIn", "FFIFF>F", new Interp.ElasticIn(e[0], e[1], b, e[3]).apply(a), e[0], e[1], b, e[3], a);
+                c.call("ElasticOut", "FFIFF>F", new Interp.ElasticOut(e[0], e[1], b, e[3]).apply(a), e[0], e[1], b, e[3], a);
+            }
+        }
+        for(int b = 2; b <= 5; b++){
+            for(float a : as){
+                c.call("Bounce", "IF>F", new Interp.Bounce(b).apply(a), b, a);
+                c.call("BounceIn", "IF>F", new Interp.BounceIn(b).apply(a), b, a);
+                c.call("BounceOut", "IF>F", new Interp.BounceOut(b).apply(a), b, a);
+            }
+        }
+        // {0.9}, {0.3}: 4 / width rounds to a float before it multiplies the height, and that shows.
+        float[][][] tables = {{{0.5f, 0.3f, 0.2f}, {1f, 0.3f, 0.1f}}, {{0.8f, 0.2f}, {1f, 0.2f}}, {{1.2f}, {1f}}, {{0.9f}, {0.3f}}};
+        for(float[][] t : tables){
+            for(float a : as){
+                c.call("Bounce[]", "AAF>F", new Interp.Bounce(t[0], t[1]).apply(a), t[0], t[1], a);
+                c.call("BounceIn[]", "AAF>F", new Interp.BounceIn(t[0], t[1]).apply(a), t[0], t[1], a);
+                c.call("BounceOut[]", "AAF>F", new Interp.BounceOut(t[0], t[1]).apply(a), t[0], t[1], a);
+            }
+        }
+        for(float s : new float[]{0f, 0.5f, 1f, 1.5f, 2f, -1f, 0.3f, 1e-8f, 123.456f, 0.7f, 0.95f}){
+            for(float a : as){
+                c.call("Swing", "FF>F", new Interp.Swing(s).apply(a), s, a);
+                c.call("SwingIn", "FF>F", new Interp.SwingIn(s).apply(a), s, a);
+                c.call("SwingOut", "FF>F", new Interp.SwingOut(s).apply(a), s, a);
+            }
+        }
+        float[][] ranges = {{0f, 1f}, {-3.5f, 12.25f}, {10f, 0.1f}};
+        for(String name : names){
+            Interp in = (Interp)Interp.class.getField(name).get(null);
+            for(float[] e : ranges){
+                for(int i = 0; i < as.size(); i += 4){
+                    float a = as.get(i);
+                    c.call("apply", "SFFF>F", in.apply(e[0], e[1], a), name, e[0], e[1], a);
+                }
+            }
+        }
+        return "{\"calls\": " + c.out + "}\n";
     }
 
     /**

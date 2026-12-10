@@ -154,12 +154,20 @@ Where the port stands. Every session reads this first and updates it before it s
     `rect.json` also holds `fromString` on each rectangle's `toString` and on malformed strings, null where Java
     throws. Overloads by class tell a Rect (a width), a Circle (a radius) and a Vec2 apart by their fields, so a
     subclass passes. Shape2D has no default methods, so its module is a type.
+  - `Interp`, replayed from `interp.json`: every named Interp (found by reflection) and each class over a range of
+    its constructor's arguments. An Interp is a function, as rule 3 says of a functional interface: `interp.apply(a)`
+    is `interp(a)`, the default `apply(start, end, a)` is `Interp.apply(interp, start, end, a)`, and each class's
+    `new()` returns a closure. Java's `Math.cbrt` is a Newton-refined `^ (1/3)`.
+  - Thirteen Arc math classes nothing in Mindustry or Arc's core uses (only Arc's extensions, out of scope) are
+    skip `unused-arc`: the springs, splines, triangulators, Polyline, Ellipse, BoundingBox, ConvexHull and the rest.
 
 ## Next
 
 1. M3, the rest:
-   - Math: Interp, Geometry, the other shapes in `math/geom` (Polygon, Ellipse, Bezier and the rest), and the noise
-     (Simplex, Ridged). Round every float step, and record each class's calls with `Calls` in Vectors.java (`on`
+   - Math: Geometry, the noise (Simplex, Ridged and the rest of `arc/util/noise`), then the math classes Mindustry
+     uses: Mat, Affine2, Vec3, Intersector, QuadTree, IntQuadTree, Polygon, Bresenham2, Scaled, WindowedMean, and
+     Bezier and Path (Arc's Tmp holds Bezier temporaries). Point3 and FloatCounter are used only by skipped classes
+     (SpriteBatch, PerformanceCounter): skip them with those. Round every float step, and record each class's calls with `Calls` in Vectors.java (`on`
      records an instance method).
    - Bit ops in `src/core/java/`.
    - Reads and Writes over buffer (big-endian).
