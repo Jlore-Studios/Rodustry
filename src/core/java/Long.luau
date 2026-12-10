@@ -162,6 +162,11 @@ function Long.shr(hi: number, lo: number, n: number): (number, number)
 	return fill, bor(rshift(hi, n - 32), if n == 32 then 0 else lshift(fill, 64 - n))
 end
 
+-- Long.numberOfLeadingZeros: the zero bits above the highest one bit, 64 for 0.
+function Long.numberOfLeadingZeros(hi: number, lo: number): number
+	return if hi ~= 0 then bit32.countlz(hi) else 32 + bit32.countlz(lo)
+end
+
 -- Unsigned a / b and a % b, for 0 < b <= 2^63 and a < 2^64, by shifting and subtracting a bit at a time: the
 -- remainder stays under b, so doubling it stays under 2^64.
 local function udivmod(ahi: number, alo: number, bhi: number, blo: number): (number, number, number, number)

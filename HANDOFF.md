@@ -224,17 +224,23 @@ Where the port stands. Every session reads this first and updates it before it s
   - Point3 and FloatCounter go with SpriteBatch (skip `gl-rendering`) and PerformanceCounter(s) (skip `unused-arc`).
   - Thirteen Arc math classes nothing in Mindustry or Arc's core uses (only Arc's extensions, out of scope) are
     skip `unused-arc`: the springs, splines, triangulators, Polyline, Ellipse, BoundingBox, ConvexHull and the rest.
+  - `Integer` (`src/core/java/`): Java's int operators that bit32 doesn't give as Java does (`shl`, `shr`, `ushr`
+    take the count mod 32; `band`, `bor`, `bxor`, `bnot` return signed ints) and the Integer statics upstream calls
+    (`parseInt` and `valueOf` with Java's NumberFormatException messages and Unicode digits, `toString` with a radix,
+    `toHexString`, `compare`, `numberOfLeadingZeros`, the constants). `Long.numberOfLeadingZeros`. Vectors in
+    `integer.json`. New code uses these for Java's int bit operators instead of raw bit32. parseInt drops Java's
+    `limit / radix` pre-check, which a double can't need (its mutant survives, equivalent).
+  - `SkinGenerator` is skip `unused-arc` (a hand-run code generator). `PixmapTest` stays todo: it tests Pixmap, which
+    Mindustry's maps, schematics and editor use, so it is ported with Pixmap (its `normals` test reads files on
+    Anuke's machine).
 
 ## Next
 
 1. M3, the rest:
-   - Bit ops in `src/core/java/`.
    - Reads and Writes over buffer (big-endian).
    - The rest of `Strings` (its header lists what isn't ported): string helpers, `format`, `stripColors`, `fixed`,
      `parseColor` (needs `Color`), the error messages (needs a Throwable stand-in), `sha256`.
-   - Port Arc's own tests for each (`arc-core/test`) under
-     `tests/upstream/arc/`. Several `arc-core/test` files aren't tests (`SkinGenerator.java`) or need a GPU
-     (`PixmapTest.java`). Mark them skip, and add a skip reason if none fits.
+   - Port Arc's own tests for each (`arc-core/test`) under `tests/upstream/arc/`.
    - Add a vectors method to `tools/extract/Vectors.java` for each.
    - Possible improvement: dynamic Huffman codes in Zlib.deflate. Java's output is about 20% smaller on map-like
      data, which matters for saves under DataStore's 4 MB limit.

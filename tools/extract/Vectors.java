@@ -34,6 +34,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("zlib.json"), zlib().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("mathf.json"), mathf().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("num.json"), num().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("integer.json"), integer().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("vec2.json"), vec2().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("angles.json"), angles().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("seq.json"), seq().getBytes(StandardCharsets.UTF_8));
@@ -6227,6 +6228,72 @@ public class Vectors{
         Rand r = new Rand(seed);
         for(int i = 0; i < count; i++) out[edges.length + i] = r.random(-range, range);
         return out;
+    }
+
+    /**
+     * Java's int operators and the Integer statics upstream calls (src/core/java/Integer.luau), and
+     * Long.numberOfLeadingZeros: edge ints, shift counts past 31 and below 0, and parseInt's valid and invalid strings,
+     * Unicode digits and a digit past U+FFFF among them.
+     */
+    static String integer(){
+        Calls c = new Calls(), l = new Calls();
+        Rand r = new Rand(23);
+        List<Integer> ints = new ArrayList<>(Arrays.asList(0, 1, -1, 2, -2, 7, 31, 32, 33, -31, -32, -33, 255, 256,
+            65535, 65536, 0x55555555, 0xaaaaaaaa, 123456789, -987654321, Integer.MAX_VALUE, Integer.MIN_VALUE,
+            Integer.MAX_VALUE - 1, Integer.MIN_VALUE + 1));
+        int edges = ints.size();
+        for(int i = 0; i < 24; i++) ints.add(r.nextInt());
+        for(int i = 0; i < 8; i++) ints.add(r.nextInt() >> r.random(0, 31));
+        int[] counts = {0, 1, 7, 15, 16, 31, 32, 33, 63, 64, 100, -1, -31, -32, -33, Integer.MIN_VALUE};
+        for(int a : ints){
+            c.call("bnot", "I>I", ~a, a);
+            c.call("numberOfLeadingZeros", "I>I", Integer.numberOfLeadingZeros(a), a);
+            c.call("toHexString", "I>S", Integer.toHexString(a), a);
+            c.call("toString", "I>S", Integer.toString(a), a);
+            for(int radix : new int[]{2, 8, 16, 36, 7, 1, 37, 0, -16}){
+                c.call("toString", "II>S", Integer.toString(a, radix), a, radix);
+            }
+            for(int radix : new int[]{10, 2, 8, 16, 36, 7}){
+                String text = Integer.toString(a, radix);
+                c.attempt("parseInt", "SI>I", () -> Integer.parseInt(text, radix), text, radix);
+            }
+            for(int n : counts){
+                c.call("shl", "II>I", a << n, a, n);
+                c.call("shr", "II>I", a >> n, a, n);
+                c.call("ushr", "II>I", a >>> n, a, n);
+            }
+        }
+        for(int i = 0; i < ints.size(); i++){
+            int a = ints.get(i);
+            for(int j = 0; j < ints.size(); j += (i < edges ? 1 : 5)){
+                int b = ints.get(j);
+                c.call("band", "II>I", a & b, a, b);
+                c.call("bor", "II>I", a | b, a, b);
+                c.call("bxor", "II>I", a ^ b, a, b);
+                c.call("compare", "II>I", Integer.compare(a, b), a, b);
+            }
+        }
+        String[] texts = {"0", "-0", "+0", "123", "-123", "+5", "007", "2147483647", "-2147483648", "2147483648",
+            "-2147483649", "4294967295", "99999999999", "00000000000000000001", "-00000000002147483648", "", "+", "-",
+            "--1", "+-1", "abc", "12a", " 12", "12 ", "0x10", "1_000", "1.0", "1e3", "\u0663\u0664",
+            "\uff11\uff12", "-\u0665", "\ud835\udfce", "\u00b2", "\u2167", "ff", "FF", "zz", "Kona", "1010", "2",
+            "7fffffff", "80000000", "-80000000", "ffffffff", "-7FFFFFFF", "\u0661\u0660"};
+        for(String text : texts){
+            c.attempt("parseInt", "S>I", () -> Integer.parseInt(text), text);
+            c.attempt("valueOf", "S>I", () -> Integer.valueOf(text), text);
+            for(int radix : new int[]{2, 16, 27, 36, 1, 37}){
+                c.attempt("parseInt", "SI>I", () -> Integer.parseInt(text, radix), text, radix);
+            }
+        }
+        c.call("MIN_VALUE", ">I", Integer.MIN_VALUE);
+        c.call("MAX_VALUE", ">I", Integer.MAX_VALUE);
+        c.call("SIZE", ">I", Integer.SIZE);
+
+        List<Long> longs = new ArrayList<>(Arrays.asList(0L, 1L, -1L, 1L << 31, 1L << 32, (1L << 32) - 1,
+            1L << 62, Long.MIN_VALUE, Long.MAX_VALUE, 0xffffffffL, 0x100000000L, 0x80000000L));
+        for(int i = 0; i < 40; i++) longs.add(r.nextLong() >>> r.random(0, 63));
+        for(long v : longs) l.call("numberOfLeadingZeros", "J>I", Long.numberOfLeadingZeros(v), v);
+        return "{\"integer\": " + c.out + ",\n\"long\": " + l.out + "}\n";
     }
 
     static String mathf() throws Exception{
