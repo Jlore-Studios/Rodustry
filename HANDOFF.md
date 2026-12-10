@@ -92,6 +92,12 @@ Where the port stands. Every session reads this first and updates it before it s
   - `ObjectIntMap` and `ObjectFloatMap`, the same way (`objectintmap.json`, `objectfloatmap.json`), their values in a
     table of 0s that keeps a removed key's value, as Java's array does. Seq's `asMap`, `groupBy`, `groupByCount`,
     `asSet` and `distinct` use them, checked against Arc's output.
+  - `OrderedSet` and `OrderedMap`, subclasses whose metatable is ObjectSet's or ObjectMap's (`Super.add(self, key)`
+    is Java's `super.add(key)`), replayed the same way (`orderedset.json`, `orderedmap.json`) with the order Seq and
+    its capacity after each op, Java's inconsistent states included (an `add(key, index)` past the end, a
+    `clear(-1)`). Java picks `addAll(OrderedSet)` and `putAll(OrderedMap)` by the argument's static type, so they are
+    `addAllOrderedSet` and `putAllOrderedMap`; OrderedMap's `keys` field is `keysField`. `Seq.insert` now grows a
+    full array before a negative index throws, as Java's does.
 
 ## Next
 
@@ -99,8 +105,8 @@ Where the port stands. Every session reads this first and updates it before it s
    - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
-   - Collections. OrderedMap and OrderedSet, IntMap, IntSet, IntIntMap and
-     the other primitive maps (place is `ObjectSet.fibonacci(key, shift)`), BinaryHeap, Queue (QueueTest), Bits
+   - Collections. IntMap, IntSet, IntIntMap and the other primitive maps (place is `ObjectSet.fibonacci(key,
+     shift)`; key 0 lives in `hasZeroValue` and `zeroValue`, outside the table), BinaryHeap, Queue (QueueTest), Bits
      (BitsTest), SnapshotSeq and DelayedRemovalSeq (a subclass's metatable is its parent; copy `__iter` and
      `__tostring`). Each gets op scripts in Vectors.java like `objectMap()`.
    - Reads and Writes over buffer (big-endian).

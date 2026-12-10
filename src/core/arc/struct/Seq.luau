@@ -586,11 +586,15 @@ end
 
 -- Inserts value at index, moving what follows up one if ordered, or the item there to the end if not.
 function Seq.insert(self: Seq, index: number, value: any)
-	if index > self.size or index < 0 then
+	if index > self.size then
 		outOfBounds(`index can't be > size: {index} > {self.size}`)
 	end
 	if self.size == self.capacity then
 		self:resize(grown(self.size, F1_75))
+	end
+	if index < 0 then
+		-- Java's array throws only here, once a full array has grown.
+		outOfBounds(`Index {index} out of bounds for length {self.capacity}`)
 	end
 	local items = self.items
 	if self.ordered then

@@ -42,6 +42,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectfloatmap.json"), objectFloatMap().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("orderedset.json"), orderedSet().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("orderedmap.json"), orderedMap().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -1184,6 +1186,288 @@ public class Vectors{
                 steps.add("{\"op\": \"" + op + "\", \"args\": " + argText + ", \"result\": " + resultJson(result, element)
                     + ", \"size\": " + m.size + ", \"threshold\": " + intField(m, ObjectMap.class, "threshold")
                     + ", \"keys\": " + tableJson(field(m, "keyTable")) + ", \"values\": " + tableJson(field(m, "valueTable")) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    // A Seq's items, from 0 to size, as hashJson writes each.
+    static String seqItems(Seq<?> seq){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < seq.size; i++) out.add(hashJson(seq.items[i]));
+        return out.toString();
+    }
+
+    // An op's arguments: a Long is an index or a capacity, written as a number; anything else is a key or a value.
+    static String argsJson(List<Object> args){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(Object a : args) out.add(a instanceof Long ? a.toString() : hashJson(a));
+        return out.toString();
+    }
+
+    /**
+     * OrderedSet scripts, as objectSet() writes ObjectSet's, with the order too: the items Seq's items and its capacity
+     * (the backing array's length) after each op. Java picks addAll's overload by its argument's static type, so
+     * "addAllSet" passes an ObjectSet and "addAllOrderedSet" an OrderedSet. An add at an index past the items' end
+     * puts the key in the table and then throws, leaving the set's size past the items', so an index is rarely out
+     * of range.
+     */
+    static String orderedSet(){
+        Rand pick = new Rand(31);
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = hashCapacities[script % hashCapacities.length];
+            float load = hashLoads[script % hashLoads.length];
+            OrderedSet<Object> s = new OrderedSet<>(capacity, load);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                Object k = hashKey(pick), l = hashKey(pick);
+                int n = pick.random(-1, 40);
+                int index = pick.random(0, 15) == 0 ? (pick.random(0, 1) == 0 ? -1 : s.size + 1) : pick.random(0, s.size); // mostly in range
+                int choice = pick.random(0, 35);
+                if(choice > 25 && s.size < 30) choice = choice % 3; // mostly add, until it holds a few
+                String op = "";
+                List<Object> args = new ArrayList<>();
+                Object result = null;
+                boolean element = false;
+                try{
+                    switch(choice){
+                        case 0: case 1: op = "add"; args.add(k); result = s.add(k); break;
+                        case 2: op = "addIndex"; args.add(k); args.add((long)index); result = s.add(k, index); break;
+                        case 3: op = "addAllArray"; args.add(k); args.add(l); result = s.addAll(k, l); break;
+                        case 4: op = "addAllSeq"; args.add(k); args.add(l); s.addAll(Seq.with(k, l)); break;
+                        case 5: {
+                            op = "addAllSet";
+                            args.add(k); args.add(l);
+                            ObjectSet<Object> other = ObjectSet.with(k, l);
+                            s.addAll(other);
+                            break;
+                        }
+                        case 6: op = "addAllOrderedSet"; args.add(k); args.add(l); s.addAll(OrderedSet.with(k, l)); break;
+                        case 7: case 8: op = "remove"; args.add(k); result = s.remove(k); break;
+                        case 9: op = "removeIndex"; args.add((long)index); result = s.removeIndex(index); element = true; break;
+                        case 10: op = "alter"; args.add(k); args.add(l); result = s.alter(k, l); break;
+                        case 11: op = "alterIndex"; args.add((long)index); args.add(l); result = s.alterIndex(index, l); break;
+                        case 12: op = "removeAllArray"; args.add(k); args.add(l); s.removeAll(new Object[]{k, l}); break;
+                        case 13: op = "contains"; args.add(k); result = s.contains(k); break;
+                        case 14: op = "get"; args.add(k); result = s.get(k); element = true; break;
+                        case 15: op = "first"; result = s.first(); element = true; break;
+                        case 16: op = "clear"; s.clear(); break;
+                        case 17: op = "clearMax"; args.add((long)n); s.clear(n); break;
+                        case 18: op = "shrink"; args.add((long)n); s.shrink(n); break;
+                        case 19: op = "ensureCapacity"; args.add((long)n); s.ensureCapacity(n); break;
+                        case 20: op = "hashCode"; result = s.hashCode(); break;
+                        case 21: op = "toString"; result = s.toString() + "|" + s.toString("; "); break;
+                        case 22: {
+                            op = "equalsCopy";
+                            OrderedSet<Object> copy = new OrderedSet<>(s);
+                            boolean added = copy.add(k);
+                            args.add(k);
+                            result = s.equals(copy) + "|" + copy.equals(s) + "|" + added + "|" + s.copy().equals(s) + "|"
+                                + s.copy().equals(copy) + "|" + copy.orderedItems() + "|" + s.copy();
+                            break;
+                        }
+                        case 23: {
+                            op = "iterRemove";
+                            StringBuilder out = new StringBuilder();
+                            OrderedSet.OrderedSetIterator<Object> it = s.iterator();
+                            int count = 0;
+                            while(it.hasNext()){
+                                Object key = it.next();
+                                out.append(key).append(';');
+                                if(count++ % 2 == 0) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 24: {
+                            op = "select";
+                            ObjectSet<Object> picked = s.select(key -> key instanceof Integer);
+                            result = picked.toString() + "|" + s.toSeq();
+                            break;
+                        }
+                        case 25: {
+                            op = "iterToSeq";
+                            OrderedSet.OrderedSetIterator<Object> it = s.iterator();
+                            if(it.hasNext()) it.next();
+                            result = it.toSeq().toString();
+                            break;
+                        }
+                        default: {
+                            op = "find";
+                            result = s.find(key -> key instanceof String);
+                            element = true;
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                    element = false;
+                }
+                Seq<Object> items = s.orderedItems();
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argsJson(args) + ", \"result\": " + resultJson(result, element)
+                    + ", \"size\": " + s.size + ", \"threshold\": " + intField(s, ObjectSet.class, "threshold")
+                    + ", \"keys\": " + tableJson((Object[])fieldOf(s, ObjectSet.class, "keyTable"))
+                    + ", \"items\": " + seqItems(items) + ", \"capacity\": " + items.items.length + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * OrderedMap scripts, as objectMap() writes ObjectMap's, with the order too: the keys Seq's items and its capacity
+     * after each op. Java picks putAll's overload by its argument's static type: "putAllMap" passes an ObjectMap,
+     * "putAllOrderedMap" an OrderedMap, and merge and set, which pass on an ObjectMap, take ObjectMap's.
+     */
+    static String orderedMap(){
+        Rand pick = new Rand(37);
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = hashCapacities[script % hashCapacities.length];
+            float load = hashLoads[script % hashLoads.length];
+            OrderedMap<Object, Object> m = new OrderedMap<>(capacity, load);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                Object k = hashKey(pick), l = hashKey(pick);
+                Integer v = pick.random(0, 9), w = pick.random(0, 9);
+                Object vn = pick.random(0, 5) == 0 ? null : v;
+                int n = pick.random(-1, 40);
+                int index = pick.random(0, 15) == 0 ? (pick.random(0, 1) == 0 ? -1 : m.size + 1) : pick.random(0, m.size); // mostly in range
+                int choice = pick.random(0, 40);
+                if(choice > 30 && m.size < 30) choice = choice % 3;
+                String op = "";
+                List<Object> args = new ArrayList<>();
+                Object result = null;
+                boolean element = false;
+                try{
+                    switch(choice){
+                        case 0: case 1: op = "put"; args.add(k); args.add(vn); result = m.put(k, vn); element = true; break;
+                        case 2: op = "putMissing"; args.add(k); args.add(vn); result = m.putMissing(k, vn); element = true; break;
+                        case 3: op = "putAllArray"; args.add(k); args.add(v); args.add(l); args.add(w); m.putAll(k, v, l, w); break;
+                        case 4: {
+                            op = "putAllMap";
+                            args.add(k); args.add(v); args.add(l); args.add(w);
+                            ObjectMap<Object, Object> other = ObjectMap.of(k, v, l, w);
+                            m.putAll(other);
+                            break;
+                        }
+                        case 5: {
+                            op = "putAllOrderedMap";
+                            args.add(k); args.add(v); args.add(l); args.add(w);
+                            m.putAll(OrderedMap.of(k, v, l, w));
+                            break;
+                        }
+                        case 6: op = "get"; args.add(k); result = m.get(k); element = true; break;
+                        case 7: {
+                            op = "getDefault";
+                            Object key = pick.random(0, 4) == 0 ? null : k;
+                            args.add(key); args.add(w);
+                            result = m.get(key, w);
+                            element = true;
+                            break;
+                        }
+                        case 8: op = "getProv"; args.add(k); result = m.get(k, () -> 7); element = true; break;
+                        case 9: case 10: op = "remove"; args.add(k); result = m.remove(k); element = true; break;
+                        case 11: op = "removeIndex"; args.add((long)index); result = m.removeIndex(index); element = true; break;
+                        case 12: op = "alter"; args.add(k); args.add(l); result = m.alter(k, l); break;
+                        case 13: op = "alterIndex"; args.add((long)index); args.add(l); result = m.alterIndex(index, l); break;
+                        case 14: op = "containsKey"; args.add(k); result = m.containsKey(k); break;
+                        case 15: op = "containsValue"; args.add(vn); result = m.containsValue(vn, false) + "|" + m.containsValue(vn, true); break;
+                        case 16: op = "findKey"; args.add(vn); result = m.findKey(vn, false); element = true; break;
+                        case 17: op = "clear"; m.clear(); break;
+                        case 18: op = "clearMax"; args.add((long)n); m.clear(n); break;
+                        case 19: op = "shrink"; args.add((long)n); m.shrink(n); break;
+                        case 20: op = "ensureCapacity"; args.add((long)n); m.ensureCapacity(n); break;
+                        case 21: op = "hashCode"; result = m.hashCode(); break;
+                        case 22: op = "toString"; result = m.toString() + "|" + m.toString("; ") + "|" + m.toString("/", true); break;
+                        case 23: {
+                            op = "equalsCopy";
+                            OrderedMap<Object, Object> copy = new OrderedMap<>(m);
+                            Object old = copy.put(k, vn);
+                            args.add(k); args.add(vn);
+                            result = m.equals(copy) + "|" + copy.equals(m) + "|" + hashJson(old).replace("\"", "") + "|"
+                                + m.copy().equals(m) + "|" + copy.orderedKeys() + "|" + m.copy();
+                            break;
+                        }
+                        case 24: {
+                            op = "entriesRemove";
+                            StringBuilder out = new StringBuilder();
+                            ObjectMap.Entries<Object, Object> it = m.entries();
+                            int count = 0;
+                            while(it.hasNext()){
+                                ObjectMap.Entry<Object, Object> e = it.next();
+                                out.append(e).append(';');
+                                if(count++ % 2 == 1) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 25: op = "keysValues"; result = m.keys().toSeq() + "|" + m.values().toSeq(); break;
+                        case 26: {
+                            op = "each";
+                            StringBuilder out = new StringBuilder();
+                            m.each((key, value) -> out.append(key).append(':').append(value).append(';'));
+                            result = out.toString();
+                            break;
+                        }
+                        case 27: {
+                            op = "valuesRemove";
+                            StringBuilder out = new StringBuilder();
+                            ObjectMap.Values<Object> it = m.values();
+                            while(it.hasNext()){
+                                Object value = it.next();
+                                out.append(value).append(';');
+                                if(value == null || (Integer)value < 4) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 28: {
+                            op = "keysRemove";
+                            StringBuilder out = new StringBuilder();
+                            ObjectMap.Keys<Object> it = m.keys();
+                            while(it.hasNext()){
+                                Object key = it.next();
+                                out.append(key).append(';');
+                                if(key instanceof String) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 29: {
+                            op = "partialToSeq";
+                            ObjectMap.Keys<Object> keys = m.keys();
+                            if(keys.hasNext()) keys.next();
+                            ObjectMap.Values<Object> values = m.values();
+                            if(values.hasNext()) values.next();
+                            result = keys.toSeq() + "|" + values.toSeq();
+                            break;
+                        }
+                        case 30: {
+                            op = "merge";
+                            args.add(k); args.add(v); args.add(l); args.add(w);
+                            m.merge(OrderedMap.of(k, v, l, w));
+                            break;
+                        }
+                        default: {
+                            op = "set";
+                            args.add(k); args.add(v); args.add(l); args.add(w);
+                            m.set(OrderedMap.of(k, v, l, w));
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                    element = false;
+                }
+                Seq<Object> order = m.orderedKeys();
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argsJson(args) + ", \"result\": " + resultJson(result, element)
+                    + ", \"size\": " + m.size + ", \"threshold\": " + intField(m, ObjectMap.class, "threshold")
+                    + ", \"keys\": " + tableJson((Object[])fieldOf(m, ObjectMap.class, "keyTable"))
+                    + ", \"values\": " + tableJson((Object[])fieldOf(m, ObjectMap.class, "valueTable"))
+                    + ", \"order\": " + seqItems(order) + ", \"capacity\": " + order.items.length + "}");
             }
             scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
         }

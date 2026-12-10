@@ -263,6 +263,15 @@ return {
 			s:add(1, 2, 3, 4, 5)
 		end, "add takes one to four values")
 
+		local full = Seq.new(0)
+		assert.errors(function()
+			full:insert(-1, "x")
+		end, "Index -1 out of bounds for length 8")
+		assert.truthy(full.capacity == 8 and full.size == 0, "Java's insert grows a full array, then throws on -1")
+		assert.errors(function()
+			full:insert(1, "x")
+		end, "index can't be > size: 1 > 0")
+
 		local u = Seq.new(false, 4)
 		u:add(3, 7, 8, 2)
 		u:removeRange(1, 2)
