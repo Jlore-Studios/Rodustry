@@ -498,9 +498,10 @@ function Vec2.lerp(self: Vec2, a: any, b: number, c: number?): Vec2
 	return lerpTo(self, tx, ty, b)
 end
 
--- Interpolates toward target by alpha, through an Interp.
-function Vec2.interpolate(self: Vec2, target: Vec2, alpha: number, interpolation: any): Vec2
-	return self:lerp(target, interpolation:apply(alpha))
+-- Interpolates toward target by alpha, through an Interp: a function, so Java's interpolation.apply(alpha) is
+-- interpolation(alpha).
+function Vec2.interpolate(self: Vec2, target: Vec2, alpha: number, interpolation: (number) -> number): Vec2
+	return self:lerp(target, interpolation(alpha))
 end
 
 -- Sets this vector to a random unit vector, from Mathf.rand or the given Rand.

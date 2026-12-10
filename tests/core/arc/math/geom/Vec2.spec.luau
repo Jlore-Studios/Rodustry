@@ -125,11 +125,9 @@ return {
 	end,
 
 	["interpolate lerps by what the Interp makes of alpha"] = function()
-		local square = {
-			apply = function(_: any, a: number): number
-				return a * a
-			end,
-		}
+		local function square(a: number): number
+			return a * a
+		end
 		local v = Vec2.new(0, 0):interpolate(Vec2.new(8, -4), 0.5, square)
 		assert.equal({ v.x, v.y }, { 2, -1 })
 	end,

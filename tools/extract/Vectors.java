@@ -61,6 +61,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("scaled.json"), scaled().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("windowedmean.json"), windowedMean().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("bresenham2.json"), bresenham2().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("mat.json"), mat().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("vec3.json"), vec3().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -84,7 +86,8 @@ public class Vectors{
      * decimal integer), A a float[] (an array of bits), S a string, V a Vec2 and P any other Position (each as
      * [x, y] in bits), M a Mat (its val in bits), R a new Rand(seed) (the seed, a decimal integer), Q a Point2
      * ([x, y], ints), B a Rect ([x, y, width, height] in bits), C a Circle ([x, y, radius] in bits), W a Vec2[] (an
-     * array of V), K an int[] and E a double from Math.pow (as D; noise() says why). A V may be null. fn is the
+     * array of V), K an int[], E a double from Math.pow (as D; noise() says why), T a Vec3 ([x, y, z] in bits) and X
+     * an Affine2 ([m00, m01, m02, m10, m11, m12] in bits). A V may be null. fn is the
      * port's name for the method, which differs from Java's for overloads by type (the port's header lists them). A call with no arguments to a field reads it. An instance method's receiver is its first
      * argument, as it was before the call, and a method that returns its receiver returns it as the call left it.
      */
@@ -199,6 +202,12 @@ public class Vectors{
             switch(type){
                 case 'V': return v == null ? "null" : "[" + bits(((Vec2)v).x) + ", " + bits(((Vec2)v).y) + "]";
                 case 'Q': return "[" + ((Point2)v).x + ", " + ((Point2)v).y + "]";
+                case 'T': return "[" + bits(((Vec3)v).x) + ", " + bits(((Vec3)v).y) + ", " + bits(((Vec3)v).z) + "]";
+                case 'X':{
+                    Affine2 a = (Affine2)v;
+                    return "[" + bits(a.m00) + ", " + bits(a.m01) + ", " + bits(a.m02) + ", " + bits(a.m10) + ", "
+                        + bits(a.m11) + ", " + bits(a.m12) + "]";
+                }
                 case 'B':{
                     Rect r = (Rect)v;
                     return "[" + bits(r.x) + ", " + bits(r.y) + ", " + bits(r.width) + ", " + bits(r.height) + "]";
@@ -220,8 +229,8 @@ public class Vectors{
                     StringBuilder b = new StringBuilder("\"");
                     for(char ch : ((String)v).toCharArray()){
                         if(ch == '"' || ch == '\\') b.append('\\');
-                        if(ch < 0x20) throw new IllegalArgumentException("control character in " + v);
-                        b.append(ch);
+                        if(ch < 0x20) b.append(String.format("\\u%04x", (int)ch));
+                        else b.append(ch);
                     }
                     return b.append('"').toString();
                 }
@@ -4307,6 +4316,294 @@ public class Vectors{
             Seq<Point2> output = Seq.with(new Point2(7, 7));
             c.call("lineOnto", "IIII>K", flat(bres.line(l[0], l[1], l[2], l[3], Pools.get(Point2.class, Point2::new), output)), l[0], l[1], l[2], l[3]);
             c.call("lineNoDiagonal", "IIII>K", flat(bres.lineNoDiagonal(l[0], l[1], l[2], l[3], Pools.get(Point2.class, Point2::new), new Seq<>())), l[0], l[1], l[2], l[3]);
+        }
+        return "{\"calls\": " + c.out + "}\n";
+    }
+
+    /** A Mat method: the receiver is recorded as it was before op ran on a copy of it. */
+    static void onMat(Calls c, String fn, String sig, Mat m, Calls.Op<Mat> op, Object... rest){
+        c.on(fn, sig, new Mat(m), new Mat(m), op, rest);
+    }
+
+    /**
+     * Mat: every method on a set of matrices (the identity, a rotation with a translation, two singular ones, one with
+     * NaN, an infinity and a negative zero, and random ones), with floats, Vec2s, Vec3s, an Affine2 and other Mats.
+     */
+    static String mat(){
+        Calls c = new Calls();
+        Rand r = new Rand(31);
+        List<Mat> ms = new ArrayList<>(Arrays.asList(new Mat(),
+            new Mat(new float[]{0.5f, -1.25f, 0f, 2f, 0.75f, 0f, 10f, -3.5f, 1f}),
+            new Mat().setToRotation(30f).trn(5f, -2f),
+            new Mat(new float[]{1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f}),
+            new Mat(new float[]{2f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f}),
+            new Mat(new float[]{Float.NaN, 0f, -0f, 1f, Float.POSITIVE_INFINITY, 0f, -0f, 0f, 1f})));
+        for(int i = 0; i < 4; i++){
+            float[] v = new float[9];
+            for(int k = 0; k < 9; k++) v[k] = r.random(-10f, 10f);
+            ms.add(new Mat(v));
+        }
+        List<Mat> others = Arrays.asList(ms.get(0), ms.get(1), ms.get(2), ms.get(5), ms.get(6));
+        float[] fs = {0f, 1f, -1f, 0.5f, 30f, 90f, -45f, 1e-6f, 1000f, 0.37f, -0f};
+        float[] few = {0f, -1f, 0.5f, 30f, 1000f, -0f};
+        List<Vec2> v2s = Arrays.asList(new Vec2(2f, 3f), new Vec2(-0.5f, 0.25f), new Vec2(0f, 0f));
+        List<Vec3> v3s = Arrays.asList(new Vec3(0f, 0f, 1f), new Vec3(1f, 0f, 0f), new Vec3(0.6f, 0f, 0.8f),
+            new Vec3(1f, 2f, 3f).nor(), new Vec3(2f, -1f, 0.5f));
+        Affine2 affine = new Affine2().setToTrnRotScl(3f, -4f, 33f, 1.5f, 0.75f);
+
+        c.call("M00", ">I", Mat.M00);
+        c.call("M01", ">I", Mat.M01);
+        c.call("M02", ">I", Mat.M02);
+        c.call("M10", ">I", Mat.M10);
+        c.call("M11", ">I", Mat.M11);
+        c.call("M12", ">I", Mat.M12);
+        c.call("M20", ">I", Mat.M20);
+        c.call("M21", ">I", Mat.M21);
+        c.call("M22", ">I", Mat.M22);
+        c.call("new", ">M", new Mat());
+        c.attempt("new", "A>M", () -> new Mat(new float[8]), (Object)new float[8]);
+        for(Mat m : ms){
+            float[] vals = m.val.clone();
+            c.call("new", "A>M", new Mat(vals), (Object)vals);
+            c.call("new", "M>M", new Mat(m), m);
+            onMat(c, "idt", "M>M", m, Mat::idt);
+            onMat(c, "toString", "M>S", m, Mat::toString);
+            onMat(c, "det", "M>F", m, Mat::det);
+            Mat inverse = new Mat(m);
+            c.attempt("inv", "M>M", inverse::inv, new Mat(m));
+            onMat(c, "getValues", "M>A", m, Mat::getValues);
+            onMat(c, "getTranslation", "MV>V", m, x -> x.getTranslation(new Vec2(7f, 7f)), new Vec2(7f, 7f));
+            onMat(c, "getScale", "MV>V", m, x -> x.getScale(new Vec2(7f, 7f)), new Vec2(7f, 7f));
+            onMat(c, "getRotation", "M>F", m, Mat::getRotation);
+            onMat(c, "getRotationRad", "M>F", m, Mat::getRotationRad);
+            onMat(c, "transpose", "M>M", m, Mat::transpose);
+            onMat(c, "set", "MX>M", m, x -> x.set(affine), affine);
+            float[] longer = {9f, 8f, 7f, 6f, 5f, 4f, 3f, 2f, 1f, 0f};
+            onMat(c, "set", "MA>M", m, x -> x.set(longer), (Object)longer);
+            float[] shorter = {9f, 8f, 7f};
+            c.attempt("set", "MA>M", () -> new Mat(m).set(shorter), new Mat(m), shorter);
+            for(float f : few){
+                onMat(c, "rotate", "MF>M", m, x -> x.rotate(f), f);
+                onMat(c, "rotateRad", "MF>M", m, x -> x.rotateRad(f), f);
+                onMat(c, "scl", "MF>M", m, x -> x.scl(f), f);
+                onMat(c, "trn", "MFF>M", m, x -> x.trn(f, -f), f, -f);
+                onMat(c, "translate", "MFF>M", m, x -> x.translate(f, 2f), f, 2f);
+                onMat(c, "scale", "MFF>M", m, x -> x.scale(f, 0.5f), f, 0.5f);
+            }
+            for(Vec2 v : v2s){
+                onMat(c, "trn", "MV>M", m, x -> x.trn(v), v);
+                onMat(c, "translate", "MV>M", m, x -> x.translate(v), v);
+                onMat(c, "scale", "MV>M", m, x -> x.scale(v), v);
+                onMat(c, "scl", "MV>M", m, x -> x.scl(v), v);
+            }
+            for(Vec3 v : v3s){
+                onMat(c, "trn", "MT>M", m, x -> x.trn(v), v);
+                onMat(c, "scl", "MT>M", m, x -> x.scl(v), v);
+            }
+            for(Mat o : others){
+                onMat(c, "mul", "MM>M", m, x -> x.mul(o), o);
+                onMat(c, "mulLeft", "MM>M", m, x -> x.mulLeft(o), o);
+                onMat(c, "set", "MM>M", m, x -> x.set(o), o);
+            }
+        }
+        // The setters read the matrix only for what they leave, so one random receiver serves.
+        Mat one = ms.get(6);
+        for(float f : fs){
+            onMat(c, "setToRotation", "MF>M", one, x -> x.setToRotation(f), f);
+            onMat(c, "setToRotationRad", "MF>M", one, x -> x.setToRotationRad(f), f);
+            onMat(c, "setToTranslation", "MFF>M", one, x -> x.setToTranslation(f, -f), f, -f);
+            onMat(c, "setToScaling", "MFF>M", one, x -> x.setToScaling(f, 2f), f, 2f);
+            onMat(c, "setOrtho", "MFFFF>M", one, x -> x.setOrtho(f, -f, 800f, f + 3f), f, -f, 800f, f + 3f);
+            for(Vec3 v : v3s){
+                onMat(c, "setToRotation", "MTF>M", one, x -> x.setToRotation(v, f), v, f);
+                float cos = Mathf.cosDeg(f), sin = Mathf.sinDeg(f);
+                onMat(c, "setToRotation", "MTFF>M", one, x -> x.setToRotation(v, cos, sin), v, cos, sin);
+            }
+        }
+        for(Vec2 v : v2s){
+            onMat(c, "setToTranslation", "MV>M", one, x -> x.setToTranslation(v), v);
+            onMat(c, "setToScaling", "MV>M", one, x -> x.setToScaling(v), v);
+        }
+        // Random projections and rotations, whose float steps round where round numbers don't, and random matrices'
+        // determinants and inverses.
+        for(int i = 0; i < 16; i++){
+            float x = r.random(-1000f, 1000f), y = r.random(-1000f, 1000f), w = r.random(1f, 2000f), h = r.random(1f, 2000f);
+            onMat(c, "setOrtho", "MFFFF>M", one, m -> m.setOrtho(x, y, w, h), x, y, w, h);
+            Vec3 axis = new Vec3(r.random(-1f, 1f), r.random(-1f, 1f), r.random(-1f, 1f)).nor();
+            float degrees = r.random(-360f, 360f), cos = r.random(-1f, 1f), sin = r.random(-1f, 1f);
+            onMat(c, "setToRotation", "MTF>M", one, m -> m.setToRotation(axis, degrees), axis, degrees);
+            onMat(c, "setToRotation", "MTFF>M", one, m -> m.setToRotation(axis, cos, sin), axis, cos, sin);
+        }
+        for(int i = 0; i < 40; i++){
+            float[] v = new float[9];
+            for(int k = 0; k < 9; k++) v[k] = r.random(-10f, 10f);
+            Mat m = new Mat(v);
+            onMat(c, "det", "M>F", m, Mat::det);
+            Mat inverse = new Mat(m);
+            c.attempt("inv", "M>M", inverse::inv, new Mat(m));
+        }
+        return "{\"calls\": " + c.out + "}\n";
+    }
+
+    /** A Vec3 method: the receiver is recorded as it was before op ran on a copy of it. */
+    static void onVec3(Calls c, String fn, String sig, Vec3 a, Calls.Op<Vec3> op, Object... rest){
+        c.on(fn, sig, a.cpy(), a.cpy(), op, rest);
+    }
+
+    /**
+     * Vec3: every method and static on a set of vectors (the axes, unit vectors, ones with NaN and negative zeros, a
+     * large one and random ones), with floats, other Vec3s, a Vec2, a Mat and float[]s. setToRandomDirection draws from
+     * Mathf.rand, seeded by "@seed", and from a Rand of its own.
+     */
+    static String vec3(){
+        Calls c = new Calls();
+        Rand r = new Rand(37);
+        List<Vec3> vs = new ArrayList<>(Arrays.asList(new Vec3(), new Vec3(1f, 0f, 0f), new Vec3(0f, 1f, 0f),
+            new Vec3(0f, 0f, 1f), new Vec3(3f, 4f, 12f), new Vec3(-2.5f, 7.25f, 0.125f),
+            new Vec3(1e-3f, -1e-3f, 1e-3f), new Vec3(1000.75f, -12345.678f, 0.1f), new Vec3(0.6f, 0.8f, 0f),
+            new Vec3(Float.NaN, 1f, 2f), new Vec3(-0f, 5f, -0f), new Vec3(0.57735026f, 0.57735026f, 0.57735026f),
+            new Vec3(-0.6f, -0.8f, 1e-5f)));
+        for(int i = 0; i < 2; i++) vs.add(new Vec3(r.random(-100f, 100f), r.random(-100f, 100f), r.random(-100f, 100f)));
+        List<Vec3> others = Arrays.asList(vs.get(0), vs.get(1), vs.get(4), vs.get(5), vs.get(8), vs.get(9),
+            vs.get(11), vs.get(12), vs.get(13));
+        float[] fs = {0f, 1f, -1f, 0.5f, 90f, -45f, 1e-6f, 1000f, 0.37f, -0f};
+        Mat mat = new Mat(new float[]{0.5f, -1.25f, 0f, 2f, 0.75f, 0f, 10f, -3.5f, 1f});
+        float[] m43 = {0.5f, -1.25f, 0f, 2f, 0.75f, 0f, 10f, -3.5f, 1f, 4f, -2f, 0.25f};
+
+        c.call("X", ">T", Vec3.X);
+        c.call("Y", ">T", Vec3.Y);
+        c.call("Z", ">T", Vec3.Z);
+        c.call("Zero", ">T", Vec3.Zero);
+        c.call("new", ">T", new Vec3());
+        c.attempt("new", "A>T", () -> new Vec3(new float[2]), (Object)new float[2]);
+        for(String bad : new String[]{"(1,2)", "(1,2,x)", "1,2,3", "(1,2,3", "(,1,2)"}){
+            c.attempt("fromString", "TS>T", () -> new Vec3().fromString(bad), new Vec3(), bad);
+        }
+        for(Vec3 a : vs){
+            c.call("new", "FFF>T", new Vec3(a.x, a.y, a.z), a.x, a.y, a.z);
+            c.call("new", "T>T", new Vec3(a), a);
+            float[] arr = {a.x, a.y, a.z, 9f};
+            c.call("new", "A>T", new Vec3(arr), (Object)arr);
+            Vec2 flat = new Vec2(a.x, a.y);
+            c.call("new", "VF>T", new Vec3(flat, a.z), flat, a.z);
+            c.call("len", "FFF>F", Vec3.len(a.x, a.y, a.z), a.x, a.y, a.z);
+            c.call("len2", "FFF>F", Vec3.len2(a.x, a.y, a.z), a.x, a.y, a.z);
+
+            onVec3(c, "len", "T>F", a, Vec3::len);
+            onVec3(c, "len2", "T>F", a, Vec3::len2);
+            onVec3(c, "cpy", "T>T", a, Vec3::cpy);
+            onVec3(c, "nor", "T>T", a, Vec3::nor);
+            onVec3(c, "unaryMinus", "T>T", a, Vec3::unaryMinus);
+            onVec3(c, "toString", "T>S", a, Vec3::toString);
+            String text = a.toString();
+            onVec3(c, "fromString", "TS>T", new Vec3(), v -> v.fromString(text), text);
+            onVec3(c, "hashCode", "T>I", a, Vec3::hashCode);
+            onVec3(c, "isUnit", "T>Z", a, Vec3::isUnit);
+            onVec3(c, "isZero", "T>Z", a, Vec3::isZero);
+            onVec3(c, "setZero", "T>T", a, Vec3::setZero);
+            onVec3(c, "set", "TFFF>T", a, v -> v.set(1.5f, -2f, 0.25f), 1.5f, -2f, 0.25f);
+            onVec3(c, "set", "TT>T", new Vec3(9f, 9f, 9f), v -> v.set(a), a);
+            onVec3(c, "set", "TA>T", new Vec3(9f, 9f, 9f), v -> v.set(arr), (Object)arr);
+            onVec3(c, "set", "TAI>T", new Vec3(9f, 9f, 9f), v -> v.set(arr, 1), arr, 1);
+            for(int offset : new int[]{2, 5, -1}){
+                c.attempt("set", "TAI>T", () -> new Vec3(9f, 9f, 9f).set(arr, offset), new Vec3(9f, 9f, 9f), arr, offset);
+            }
+            onVec3(c, "set", "TVF>T", new Vec3(9f, 9f, 9f), v -> v.set(flat, a.z), flat, a.z);
+            onVec3(c, "mul", "TM>T", a, v -> v.mul(mat), mat);
+            onVec3(c, "traMul", "TM>T", a, v -> v.traMul(mat), mat);
+            onVec3(c, "mul4x3", "TA>T", a, v -> v.mul4x3(m43), (Object)m43);
+            for(float f : fs){
+                onVec3(c, "add", "TF>T", a, v -> v.add(f), f);
+                onVec3(c, "sub", "TF>T", a, v -> v.sub(f), f);
+                onVec3(c, "scl", "TF>T", a, v -> v.scl(f), f);
+                onVec3(c, "isUnit", "TF>Z", a, v -> v.isUnit(f), f);
+                onVec3(c, "isZero", "TF>Z", a, v -> v.isZero(f), f);
+                onVec3(c, "limit", "TF>T", a, v -> v.limit(f), f);
+                onVec3(c, "limit2", "TF>T", a, v -> v.limit2(f), f);
+                onVec3(c, "setLength", "TF>T", a, v -> v.setLength(f), f);
+                onVec3(c, "setLength2", "TF>T", a, v -> v.setLength2(f), f);
+                onVec3(c, "clamp", "TFF>T", a, v -> v.clamp(f, 50f), f, 50f);
+                onVec3(c, "clamp", "TFF>T", a, v -> v.clamp(0.5f, f), 0.5f, f);
+                onVec3(c, "setFromSpherical", "TFF>T", a, v -> v.setFromSpherical(f, 0.5f * f), f, 0.5f * f);
+                onVec3(c, "add", "TFFF>T", a, v -> v.add(f, -f, 2f), f, -f, 2f);
+                onVec3(c, "sub", "TFFF>T", a, v -> v.sub(f, -f, 2f), f, -f, 2f);
+                onVec3(c, "scl", "TFFF>T", a, v -> v.scl(f, -f, 2f), f, -f, 2f);
+                onVec3(c, "crs", "TFFF>T", a, v -> v.crs(f, -f, 2f), f, -f, 2f);
+                onVec3(c, "dot", "TFFF>F", a, v -> v.dot(f, -f, 2f), f, -f, 2f);
+                onVec3(c, "dst", "TFFF>F", a, v -> v.dst(f, -f, 2f), f, -f, 2f);
+                onVec3(c, "dst2", "TFFF>F", a, v -> v.dst2(f, -f, 2f), f, -f, 2f);
+                onVec3(c, "epsilonEquals", "TFFF>Z", a, v -> v.epsilonEquals(f, a.y, a.z), f, a.y, a.z);
+                onVec3(c, "epsilonEquals", "TFFFF>Z", a, v -> v.epsilonEquals(a.x, f, a.z, 0.5f), a.x, f, a.z, 0.5f);
+                onVec3(c, "epsilonEquals", "TFFFF>Z", a, v -> v.epsilonEquals(a.x, a.y, f, f), a.x, a.y, f, f);
+            }
+            for(Vec3 b : others){
+                c.call("dst", "FFFFFF>F", Vec3.dst(a.x, a.y, a.z, b.x, b.y, b.z), a.x, a.y, a.z, b.x, b.y, b.z);
+                c.call("dst2", "FFFFFF>F", Vec3.dst2(a.x, a.y, a.z, b.x, b.y, b.z), a.x, a.y, a.z, b.x, b.y, b.z);
+                c.call("dot", "FFFFFF>F", Vec3.dot(a.x, a.y, a.z, b.x, b.y, b.z), a.x, a.y, a.z, b.x, b.y, b.z);
+                onVec3(c, "add", "TT>T", a, v -> v.add(b), b);
+                onVec3(c, "sub", "TT>T", a, v -> v.sub(b), b);
+                onVec3(c, "scl", "TT>T", a, v -> v.scl(b), b);
+                onVec3(c, "div", "TT>T", a, v -> v.div(b), b);
+                onVec3(c, "add", "TTF>T", a, v -> v.add(b, 0.37f), b, 0.37f);
+                onVec3(c, "sub", "TTF>T", a, v -> v.sub(b, 0.37f), b, 0.37f);
+                onVec3(c, "mulAdd", "TTF>T", a, v -> v.mulAdd(b, 0.5f), b, 0.5f);
+                onVec3(c, "mulAdd", "TTT>T", a, v -> v.mulAdd(b, a), b, a);
+                onVec3(c, "plus", "TT>T", a, v -> v.plus(b), b);
+                onVec3(c, "minus", "TT>T", a, v -> v.minus(b), b);
+                onVec3(c, "times", "TT>T", a, v -> v.times(b), b);
+                onVec3(c, "cpy", "TT>T", a, v -> v.cpy(new Vec3(b)), b);
+                onVec3(c, "idt", "TT>Z", a, v -> v.idt(b), b);
+                onVec3(c, "equals", "TT>Z", a, v -> v.equals(b), b);
+                onVec3(c, "dst", "TT>F", a, v -> v.dst(b), b);
+                onVec3(c, "dst2", "TT>F", a, v -> v.dst2(b), b);
+                onVec3(c, "within", "TTF>Z", a, v -> v.within(b, 5f), b, 5f);
+                onVec3(c, "dot", "TT>F", a, v -> v.dot(b), b);
+                onVec3(c, "angleRad", "TT>F", a, v -> v.angleRad(b), b);
+                onVec3(c, "angle", "TT>F", a, v -> v.angle(b), b);
+                onVec3(c, "crs", "TT>T", a, v -> v.crs(b), b);
+                onVec3(c, "rotate", "TTF>T", a, v -> v.rotate(b, 30f), b, 30f);
+                onVec3(c, "isOnLine", "TT>Z", a, v -> v.isOnLine(b), b);
+                onVec3(c, "isOnLine", "TTF>Z", a, v -> v.isOnLine(b, 0.01f), b, 0.01f);
+                onVec3(c, "isOnLine", "TTF>Z", a, v -> v.isOnLine(b, 0f), b, 0f);
+                onVec3(c, "isCollinear", "TT>Z", a, v -> v.isCollinear(b), b);
+                onVec3(c, "isCollinear", "TTF>Z", a, v -> v.isCollinear(b, 0.01f), b, 0.01f);
+                onVec3(c, "isCollinearOpposite", "TT>Z", a, v -> v.isCollinearOpposite(b), b);
+                onVec3(c, "isCollinearOpposite", "TTF>Z", a, v -> v.isCollinearOpposite(b, 0.01f), b, 0.01f);
+                onVec3(c, "isPerpendicular", "TT>Z", a, v -> v.isPerpendicular(b), b);
+                onVec3(c, "isPerpendicular", "TTF>Z", a, v -> v.isPerpendicular(b, 0.01f), b, 0.01f);
+                onVec3(c, "hasSameDirection", "TT>Z", a, v -> v.hasSameDirection(b), b);
+                onVec3(c, "hasOppositeDirection", "TT>Z", a, v -> v.hasOppositeDirection(b), b);
+                onVec3(c, "lerp", "TTF>T", a, v -> v.lerp(b, 0.25f), b, 0.25f);
+                onVec3(c, "slerp", "TTF>T", a, v -> v.slerp(b, 0.25f), b, 0.25f);
+                onVec3(c, "slerp", "TTF>T", a, v -> v.slerp(b, 0.75f), b, 0.75f);
+                onVec3(c, "epsilonEquals", "TT>Z", a, v -> v.epsilonEquals(b), b);
+                onVec3(c, "epsilonEquals", "TTF>Z", a, v -> v.epsilonEquals(b, 1f), b, 1f);
+            }
+        }
+
+        // slerp between random unit vectors, across its branches: nearly opposite vectors (a dot in [-0.9995, -0.999)),
+        // and targets so short that what's left of them is under its 0.0001 or just over it.
+        List<Vec3[]> pairs = new ArrayList<>(Arrays.asList(new Vec3[]{new Vec3(1f, 0f, 0f), new Vec3(0f, 0.02f, 0f)},
+            new Vec3[]{new Vec3(1f, 0f, 0f), new Vec3(0f, 0.005f, 0f)},
+            new Vec3[]{new Vec3(1f, 0f, 0f), new Vec3(-0.9993f, 0.0374f, 0f)},
+            new Vec3[]{new Vec3(0f, 1f, 0f), new Vec3(0.03f, -0.9992f, 0.01f)}));
+        for(int i = 0; i < 24; i++){
+            pairs.add(new Vec3[]{new Vec3(r.random(-1f, 1f), r.random(-1f, 1f), r.random(-1f, 1f)).nor(),
+                new Vec3(r.random(-1f, 1f), r.random(-1f, 1f), r.random(-1f, 1f)).nor()});
+        }
+        for(Vec3[] pair : pairs){
+            for(float alpha : new float[]{0.25f, 0.75f}){
+                onVec3(c, "slerp", "TTF>T", pair[0], v -> v.slerp(pair[1], alpha), pair[1], alpha);
+            }
+        }
+
+        // What draws from Mathf.rand, in one sequence, and from a Rand of its own.
+        Mathf.rand.setSeed(99);
+        c.call("@seed", "N>F", 0f, 99L);
+        for(Vec3 a : vs){
+            onVec3(c, "setToRandomDirection", "T>T", a, Vec3::setToRandomDirection);
+            long seed = (long)(a.x * 1000);
+            onVec3(c, "setToRandomDirection", "TR>T", a, v -> v.setToRandomDirection(new Rand(seed)), seed);
         }
         return "{\"calls\": " + c.out + "}\n";
     }

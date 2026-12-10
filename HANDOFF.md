@@ -187,14 +187,23 @@ Where the port stands. Every session reads this first and updates it before it s
     Mutation survivors judged equivalent: rawMean's bound (lastValue and addedValues agree until the window fills),
     Bresenham's `abs` at MIN_VALUE (a line 2^31 long), the step sign on an axis that never moves, and the diagonal
     swap.
+  - `Mat` and `Vec3`, with Arc's `Vector3Test`. Vec3's statics `len`, `len2`, `dst`, `dst2` and `dot` share their
+    names with instance methods: called with numbers, each is the static one. Mat's `set(Affine2)` reads the
+    affine's fields; its spec stands an Affine2 in with a table of them until Affine2 is ported. New vector types:
+    `T` a Vec3 and `X` an Affine2. A string vector writes control characters as `\u` escapes (Mat's `toString` has
+    newlines). `Vec2.interpolate` called its Interp as an object; an Interp is a function, so it is now called as one.
+    Mutation survivors judged equivalent: a commuted product in `inv`'s cross terms, `det == 0` against NaN, the
+    sign of dst's deltas, `2 * v`, the boundaries where `nor`, `setLength2` and `clamp` scale by exactly 1, `0.9995`
+    (no float equals it), `fromString`'s comma searches (both fail on the same strings), and `setToRandomDirection`'s
+    unrounded angle (it moves the sine table's index about once in a thousand draws).
   - Thirteen Arc math classes nothing in Mindustry or Arc's core uses (only Arc's extensions, out of scope) are
     skip `unused-arc`: the springs, splines, triangulators, Polyline, Ellipse, BoundingBox, ConvexHull and the rest.
 
 ## Next
 
 1. M3, the rest:
-   - Math: the math classes Mindustry uses: Mat, Affine2, Vec3, Intersector, QuadTree, IntQuadTree, Polygon, and
-     Bezier and Path (Arc's Tmp holds Bezier temporaries). Point3 and
+   - Math: the math classes Mindustry uses: Affine2 (then Mat.spec's stand-in becomes the real one), Intersector,
+     QuadTree, IntQuadTree, Polygon, and Bezier and Path (Arc's Tmp holds Bezier temporaries). Point3 and
      FloatCounter are used only by skipped classes (SpriteBatch, PerformanceCounter): skip them with those. Round every
      float step, and record each class's calls with `Calls` in Vectors.java (`on` records an instance method).
    - Bit ops in `src/core/java/`.
