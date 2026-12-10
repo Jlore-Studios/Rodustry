@@ -63,6 +63,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("bresenham2.json"), bresenham2().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("mat.json"), mat().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("vec3.json"), vec3().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("affine2.json"), affine2().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -4441,6 +4442,131 @@ public class Vectors{
             onMat(c, "det", "M>F", m, Mat::det);
             Mat inverse = new Mat(m);
             c.attempt("inv", "M>M", inverse::inv, new Mat(m));
+        }
+        return "{\"calls\": " + c.out + "}\n";
+    }
+
+    /** An Affine2 method: the receiver is recorded as it was before op ran on a copy of it. */
+    static void onAffine(Calls c, String fn, String sig, Affine2 a, Calls.Op<Affine2> op, Object... rest){
+        c.on(fn, sig, new Affine2(a), new Affine2(a), op, rest);
+    }
+
+    static Affine2 affine(float m00, float m01, float m02, float m10, float m11, float m12){
+        Affine2 a = new Affine2();
+        a.m00 = m00;
+        a.m01 = m01;
+        a.m02 = m02;
+        a.m10 = m10;
+        a.m11 = m11;
+        a.m12 = m12;
+        return a;
+    }
+
+    /**
+     * Affine2: every method on a set of matrices (the identity, a translation, a rotation with a translation and a
+     * scale, a shear, a singular one, one with NaN, an infinity and a negative zero, and random ones), with floats,
+     * Vec2s, a Mat and other affine matrices. applyTo returns nothing, so its record's result is the point it changed;
+     * "setToProductLeft" and "setToProductRight" are setToProduct with the receiver as l or as r, and "mulSelf" and
+     * "preMulSelf" a matrix by itself.
+     */
+    static String affine2(){
+        Calls c = new Calls();
+        Rand r = new Rand(41);
+        List<Affine2> as = new ArrayList<>(Arrays.asList(new Affine2(), new Affine2().setToTranslation(5f, -2f),
+            new Affine2().setToTrnRotScl(3f, -4f, 33f, 1.5f, 0.75f), new Affine2().setToShearing(0.5f, -0.25f),
+            affine(1f, 2f, 3f, 2f, 4f, -1f), affine(Float.NaN, 0f, -0f, 1f, Float.POSITIVE_INFINITY, -0f),
+            affine(1f, 0f, 7f, 0f, 1f, 0f), affine(1f, 0f, 0f, 0f, 1f, 0.5f), affine(1f, 0f, 0f, 0.5f, 1f, 0f)));
+        for(int i = 0; i < 6; i++){
+            as.add(affine(r.random(-10f, 10f), r.random(-10f, 10f), r.random(-10f, 10f), r.random(-10f, 10f),
+                r.random(-10f, 10f), r.random(-10f, 10f)));
+        }
+        List<Affine2> others = Arrays.asList(as.get(0), as.get(2), as.get(3), as.get(8), as.get(9));
+        float[] fs = {0f, 1f, -1f, 0.5f, 30f, 90f, -45f, 1e-6f, 1000f, 0.37f, -0f};
+        float[] few = {0f, -1f, 0.37f, 30f, 1000f, -0f};
+        List<Vec2> v2s = Arrays.asList(new Vec2(2f, 3f), new Vec2(-0.5f, 0.37f), new Vec2(0f, 0f));
+        Mat mat = new Mat(new float[]{0.5f, -1.25f, 0f, 2f, 0.75f, 0f, 10f, -3.5f, 1f});
+
+        c.call("new", ">X", new Affine2());
+        for(Affine2 a : as){
+            c.call("new", "X>X", new Affine2(a), a);
+            onAffine(c, "idt", "X>X", a, Affine2::idt);
+            onAffine(c, "det", "X>F", a, Affine2::det);
+            Affine2 inverse = new Affine2(a);
+            c.attempt("inv", "X>X", inverse::inv, new Affine2(a));
+            onAffine(c, "isTranslation", "X>Z", a, Affine2::isTranslation);
+            onAffine(c, "isIdt", "X>Z", a, Affine2::isIdt);
+            onAffine(c, "toString", "X>S", a, Affine2::toString);
+            onAffine(c, "getTranslation", "XV>V", a, x -> x.getTranslation(new Vec2(7f, 7f)), new Vec2(7f, 7f));
+            onAffine(c, "set", "XM>X", a, x -> x.set(mat), mat);
+            onAffine(c, "mulSelf", "X>X", a, x -> x.mul(x));
+            onAffine(c, "preMulSelf", "X>X", a, x -> x.preMul(x));
+            for(Vec2 v : v2s){
+                onAffine(c, "applyTo", "XV>V", a, x -> {
+                    Vec2 p = new Vec2(v);
+                    x.applyTo(p);
+                    return p;
+                }, v);
+                onAffine(c, "translate", "XV>X", a, x -> x.translate(v), v);
+                onAffine(c, "preTranslate", "XV>X", a, x -> x.preTranslate(v), v);
+                onAffine(c, "scale", "XV>X", a, x -> x.scale(v), v);
+                onAffine(c, "preScale", "XV>X", a, x -> x.preScale(v), v);
+                onAffine(c, "shear", "XV>X", a, x -> x.shear(v), v);
+                onAffine(c, "preShear", "XV>X", a, x -> x.preShear(v), v);
+            }
+            for(float f : few){
+                onAffine(c, "rotate", "XF>X", a, x -> x.rotate(f), f);
+                onAffine(c, "rotateRad", "XF>X", a, x -> x.rotateRad(f), f);
+                onAffine(c, "preRotate", "XF>X", a, x -> x.preRotate(f), f);
+                onAffine(c, "preRotateRad", "XF>X", a, x -> x.preRotateRad(f), f);
+                onAffine(c, "translate", "XFF>X", a, x -> x.translate(f, 0.37f), f, 0.37f);
+                onAffine(c, "preTranslate", "XFF>X", a, x -> x.preTranslate(f, 0.37f), f, 0.37f);
+                onAffine(c, "scale", "XFF>X", a, x -> x.scale(f, 0.37f), f, 0.37f);
+                onAffine(c, "preScale", "XFF>X", a, x -> x.preScale(0.37f, f), 0.37f, f);
+                onAffine(c, "shear", "XFF>X", a, x -> x.shear(f, 0.37f), f, 0.37f);
+                onAffine(c, "preShear", "XFF>X", a, x -> x.preShear(0.37f, f), 0.37f, f);
+            }
+            for(Affine2 o : others){
+                onAffine(c, "set", "XX>X", a, x -> x.set(o), o);
+                onAffine(c, "mul", "XX>X", a, x -> x.mul(o), o);
+                onAffine(c, "preMul", "XX>X", a, x -> x.preMul(o), o);
+                onAffine(c, "setToProduct", "XXX>X", new Affine2(), x -> x.setToProduct(a, o), a, o);
+                onAffine(c, "setToProductLeft", "XX>X", a, x -> x.setToProduct(x, o), o);
+                onAffine(c, "setToProductRight", "XX>X", a, x -> x.setToProduct(o, x), o);
+            }
+        }
+        // The setters read the matrix only for what they leave, so one random receiver serves.
+        Affine2 one = as.get(8);
+        for(float f : fs){
+            onAffine(c, "setToTranslation", "XFF>X", one, x -> x.setToTranslation(f, -f), f, -f);
+            onAffine(c, "setToScaling", "XFF>X", one, x -> x.setToScaling(f, 2f), f, 2f);
+            onAffine(c, "setToRotation", "XF>X", one, x -> x.setToRotation(f), f);
+            onAffine(c, "setToRotationRad", "XF>X", one, x -> x.setToRotationRad(f), f);
+            onAffine(c, "setToRotation", "XFF>X", one, x -> x.setToRotation(f, 0.37f), f, 0.37f);
+            onAffine(c, "setToShearing", "XFF>X", one, x -> x.setToShearing(f, -f), f, -f);
+            onAffine(c, "setToTrnRotScl", "XFFFFF>X", one, x -> x.setToTrnRotScl(1.5f, -2f, f, 0.37f, 3f), 1.5f, -2f, f, 0.37f, 3f);
+            onAffine(c, "setToTrnRotRadScl", "XFFFFF>X", one, x -> x.setToTrnRotRadScl(1.5f, -2f, f, 0.37f, 3f), 1.5f, -2f, f, 0.37f, 3f);
+            onAffine(c, "setToTrnScl", "XFFFF>X", one, x -> x.setToTrnScl(f, -2f, 0.37f, f), f, -2f, 0.37f, f);
+            Vec2 trn = new Vec2(f, -2f), scl = new Vec2(0.37f, 3f);
+            onAffine(c, "setToTrnRotScl", "XVFV>X", one, x -> x.setToTrnRotScl(trn, f, scl), trn, f, scl);
+            onAffine(c, "setToTrnRotRadScl", "XVFV>X", one, x -> x.setToTrnRotRadScl(trn, f, scl), trn, f, scl);
+            onAffine(c, "setToTrnScl", "XVV>X", one, x -> x.setToTrnScl(trn, scl), trn, scl);
+        }
+        for(Vec2 v : v2s){
+            onAffine(c, "setToTranslation", "XV>X", one, x -> x.setToTranslation(v), v);
+            onAffine(c, "setToScaling", "XV>X", one, x -> x.setToScaling(v), v);
+            onAffine(c, "setToShearing", "XV>X", one, x -> x.setToShearing(v), v);
+        }
+        // Random rotations and products, whose float steps round where round numbers don't.
+        for(int i = 0; i < 30; i++){
+            float degrees = r.random(-720f, 720f), radians = r.random(-10f, 10f);
+            Affine2 a = affine(r.random(-10f, 10f), r.random(-10f, 10f), r.random(-10f, 10f), r.random(-10f, 10f),
+                r.random(-10f, 10f), r.random(-10f, 10f));
+            onAffine(c, "rotate", "XF>X", a, x -> x.rotate(degrees), degrees);
+            onAffine(c, "preRotateRad", "XF>X", a, x -> x.preRotateRad(radians), radians);
+            onAffine(c, "setToTrnRotScl", "XFFFFF>X", one, x -> x.setToTrnRotScl(a.m00, a.m01, degrees, a.m02, a.m10),
+                a.m00, a.m01, degrees, a.m02, a.m10);
+            Affine2 inverse = new Affine2(a);
+            c.attempt("inv", "X>X", inverse::inv, new Affine2(a));
         }
         return "{\"calls\": " + c.out + "}\n";
     }

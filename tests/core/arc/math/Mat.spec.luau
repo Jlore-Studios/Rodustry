@@ -9,14 +9,12 @@ local fs = require("@lune/fs")
 local assert = require("../../../assert")
 local calls = require("../../../calls")
 local json = require("../../../../tools/json")
+local Affine2 = require("../../../../src/core/arc/math/Affine2")
 local Mat = require("../../../../src/core/arc/math/Mat")
 local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
 local Vec3 = require("../../../../src/core/arc/math/geom/Vec3")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/mat.json"))
-
--- Affine2 isn't ported yet: Mat.set reads only its fields, so a table with those and a class of its own stands in.
-local Affine2Stub = {}
 
 local function floats(v: { any }): { number }
 	local out = {}
@@ -71,7 +69,9 @@ local types: { [string]: calls.Type } = {
 	X = {
 		decode = function(v: any): any
 			local f = floats(v)
-			return setmetatable({ m00 = f[1], m01 = f[2], m02 = f[3], m10 = f[4], m11 = f[5], m12 = f[6] }, Affine2Stub)
+			local a = Affine2.new()
+			a.m00, a.m01, a.m02, a.m10, a.m11, a.m12 = f[1], f[2], f[3], f[4], f[5], f[6]
+			return a
 		end,
 	},
 }

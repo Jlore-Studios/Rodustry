@@ -9,8 +9,8 @@
 -- - Each float operation rounds to a 32-bit float (Num.f32), as Java's does, and the spec holds Mat to Java's bits.
 -- - val is a Luau array: Java's val[M00] is val[M00 + 1]. The index constants keep Java's values.
 -- - Java overloads by an argument's class. Here one method takes each set of overloads and tells them apart as it
---   runs: numbers by type(), a float[] as a table without a metatable, a Mat by its metatable, an Affine2 by its m00,
---   and a vector (a Vec2 or a Vec3) by its x and y. setToRotation(degrees), setToRotation(axis, degrees) and
+--   runs: numbers by type(), a float[] as a table without a metatable, a Mat by its metatable, an Affine2 as any
+--   other class, and a vector (a Vec2 or a Vec3) by its x and y. setToRotation(degrees), setToRotation(axis, degrees) and
 --   setToRotation(axis, cos, sin) are one method too.
 -- - The private static mul(float[], float[]) is the local mulArrays.
 -- - toString() writes floats as Java's Float.toString() does.

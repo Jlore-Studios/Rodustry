@@ -973,7 +973,7 @@
     {"upstream": "Arc", "path": "arc-core/src/arc/input/KeyBind.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/input/KeyCode.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/input/KeyboardDevice.java", "status": "todo"},
-    {"upstream": "Arc", "path": "arc-core/src/arc/math/Affine2.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/src/arc/math/Affine2.java", "status": "tested", "luau": "src/core/arc/math/Affine2.luau", "tests": ["tests/core/arc/math/Affine2.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/Angles.java", "status": "partial", "luau": "src/core/arc/math/Angles.luau"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/CumulativeDistribution.java", "status": "skip", "reason": "unused-arc"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/DelaunayTriangulator.java", "status": "skip", "reason": "unused-arc"},
