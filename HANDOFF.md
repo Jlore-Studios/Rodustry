@@ -106,6 +106,9 @@ Where the port stands. Every session reads this first and updates it before it s
   - `Bits`, each long word as two unsigned 32-bit halves, replayed from `bits.json` (two Bits per script, words at
     their edges, negative indices, Java's out-of-bounds reads in `set(from, to)` and `hashCode`), and Arc's
     `BitsTest` under `tests/upstream/arc/utils/`. `and` and `or` are `andBits` and `orBits` (CLAUDE.md, rule 3).
+  - `Queue`, replayed from `queue.json` (capacities from 0, nil items, the iterators' hand-out), and Arc's
+    `QueueTest`. `shrink()` on a full queue leaves tail at `values.length`, which Java never wraps: the port throws
+    where Java's arrays and `System.arraycopy` do, and `toString`, which loops forever in Java there, errors.
 
 ## Next
 
@@ -115,10 +118,10 @@ Where the port stands. Every session reads this first and updates it before it s
    - Bit ops in `src/core/java/`.
    - Collections. LongMap (its long keys need a 64-bit Fibonacci multiply; ControlPathfinder alone uses it),
      LongSeq, ShortSeq, ByteSeq, BoolSeq, ArrayMap, StringMap, EnumSet, GridBits, GridMap, IntQueue, LongQueue, PQueue,
-     BinaryHeap, Queue (QueueTest), SnapshotSeq and DelayedRemovalSeq (a subclass's metatable is its parent; copy `__iter` and
+     BinaryHeap, SnapshotSeq and DelayedRemovalSeq (a subclass's metatable is its parent; copy `__iter` and
      `__tostring`). Each gets op scripts in Vectors.java like `objectMap()`.
    - Reads and Writes over buffer (big-endian).
-   - Port Arc's own tests for each (`arc-core/test`: QueueTest, ...) under
+   - Port Arc's own tests for each (`arc-core/test`) under
      `tests/upstream/arc/`. Several `arc-core/test` files aren't tests (`SkinGenerator.java`) or need a GPU
      (`PixmapTest.java`). Mark them skip, and add a skip reason if none fits.
    - Add a vectors method to `tools/extract/Vectors.java` for each.

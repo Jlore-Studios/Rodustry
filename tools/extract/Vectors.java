@@ -12,6 +12,7 @@ import arc.math.*;
 import arc.func.*;
 import arc.math.geom.*;
 import arc.struct.*;
+import arc.struct.Queue; // not java.util.Queue
 import arc.util.*;
 import org.junit.jupiter.api.*;
 
@@ -49,6 +50,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("intintmap.json"), intIntMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("intfloatmap.json"), intFloatMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("bits.json"), bits().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("queue.json"), queue().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -2012,6 +2014,139 @@ public class Vectors{
                     + intResultJson(result, false) + ", \"a\": " + bitsJson(both[0]) + ", \"b\": " + bitsJson(both[1]) + "}");
             }
             scripts.add("{\"sizeA\": " + sizeA + ", \"sizeB\": " + sizeB + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    // A Queue's backing array, null where a slot is empty.
+    static String queueValuesJson(Queue<Integer> q){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        // Through reflection: the array is an Object[], and q.values would cast it to Integer[].
+        for(Object v : (Object[])fieldOf(q, Queue.class, "values")) out.add(v == null ? "\"null\"" : v.toString());
+        return out.toString();
+    }
+
+    /**
+     * Queue scripts: random operations on queues of small Integers (and now and then null), made with different
+     * capacities, each step with its op, its arguments (ints, the string "null" for a null item), its result ("error"
+     * if it threw), the size, head, tail and the whole backing array after it ("null" in an empty slot: the port's
+     * JSON reader turns a null in an array into a hole). Items stay within Integer's cache (-128 to 127), so
+     * Java's identity compares them as the port's rawequal does. Java's toString never returns once shrink() has left
+     * tail at values.length (it loops until it runs out of memory): the script writes "error" there without calling it.
+     */
+    static String queue(){
+        Rand pick = new Rand(61);
+        int[] capacities = {-1, 0, 1, 2, 5, 8};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = capacities[script % capacities.length];
+            Queue<Integer> q = capacity < 0 ? new Queue<>() : new Queue<>(capacity);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                Integer v = pick.random(0, 15) == 0 ? null : pick.random(-5, 40);
+                int k = pick.random(-5, 40);
+                int i = pick.random(-1, q.size);
+                int choice = pick.random(0, 31);
+                if(q.size < 6 && pick.random(0, 2) == 0) choice = pick.random(0, 2); // mostly add, until it holds a few
+                if(choice == 16 && q.size == 0 && pick.random(0, 3) != 0) choice = 0; // shrinking an empty queue wedges it
+                Object[] array = (Object[])fieldOf(q, Queue.class, "values");
+                if(array.length == 0 && pick.random(0, 2) == 0) choice = 28; // and then most adds throw: start again
+                String op = "";
+                List<Integer> args = new ArrayList<>();
+                Object result = null;
+                try{
+                    switch(choice){
+                        case 0: op = "addLast"; args.add(v); q.addLast(v); break;
+                        case 1: op = "addFirst"; args.add(v); q.addFirst(v); break;
+                        case 2: op = "add"; args.add(v); q.add(v); break;
+                        case 3: op = "removeFirst"; result = q.removeFirst(); break;
+                        case 4: op = "removeLast"; result = q.removeLast(); break;
+                        case 5: op = "first"; result = q.first(); break;
+                        case 6: op = "last"; result = q.last(); break;
+                        case 7: op = "get"; args.add(i); result = q.get(i); break;
+                        case 8: op = "removeIndex"; args.add(i); result = q.removeIndex(i); break;
+                        case 9: op = "indexOf"; args.add(v); args.add(k % 2); result = q.indexOf(v, k % 2 == 1); break;
+                        case 10: op = "contains"; args.add(v); result = q.contains(v); break;
+                        case 11: op = "containsEquals"; args.add(v); result = q.contains(v, false); break;
+                        case 12: op = "remove"; args.add(v); result = q.remove(v); break;
+                        case 13: op = "removeIdentity"; args.add(v); result = q.remove(v, true); break;
+                        case 14: op = "indexOfBoolf"; args.add(k); result = q.indexOf(x -> x != null && x > k); break;
+                        case 15: op = "removeBoolf"; args.add(k); result = q.remove(x -> x != null && x > k); break;
+                        case 16: {
+                            op = "shrink";
+                            Object[] shrunk = ((Queue<?>)q).shrink();
+                            result = shrunk.length;
+                            break;
+                        }
+                        case 17: op = "ensureCapacity"; args.add(k); q.ensureCapacity(k); break;
+                        case 18: op = "clear"; q.clear(); break;
+                        case 19: {
+                            op = "toString";
+                            int tail = (int)fieldOf(q, Queue.class, "tail");
+                            if(q.size > 0 && (tail < 0 || tail >= ((Object[])fieldOf(q, Queue.class, "values")).length)) throw new RuntimeException("never returns");
+                            result = q.toString();
+                            break;
+                        }
+                        case 20: op = "hashCode"; result = q.hashCode(); break;
+                        case 21: {
+                            op = "equalsCopy";
+                            Queue<Integer> copy = new Queue<>(pick.random(1, 9));
+                            for(int j = 0; j < q.size; j++) copy.addFirst(q.get(q.size - 1 - j));
+                            args.add(k);
+                            boolean before = q.equals(copy) && copy.equals(q) && q.hashCode() == copy.hashCode();
+                            copy.addLast(k);
+                            result = before + "|" + q.equals(copy) + "|" + copy.equals(q) + "|" + q.equals(null) + "|" + q.equals(q);
+                            break;
+                        }
+                        case 22: {
+                            op = "each";
+                            StringBuilder out = new StringBuilder();
+                            q.each(x -> out.append(x).append(';'));
+                            result = out.toString();
+                            break;
+                        }
+                        case 23: op = "find"; args.add(k); result = q.find(x -> x != null && x > k); break;
+                        case 24: {
+                            op = "iterRemove";
+                            StringBuilder out = new StringBuilder();
+                            Iterator<Integer> it = q.iterator();
+                            int count = 0;
+                            while(it.hasNext()){
+                                out.append(it.next()).append(';');
+                                if(count++ % 2 == 0) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 25: {
+                            op = "iterators";
+                            Iterator<Integer> a = q.iterator(), b = q.iterator(), c = q.iterator();
+                            while(a.hasNext()) a.next();
+                            Iterator<Integer> d = q.iterator();
+                            result = (a != b) + "|" + (c != a && c != b) + "|" + (d == a);
+                            break;
+                        }
+                        case 26: {
+                            op = "toArray";
+                            StringJoiner out = new StringJoiner(";");
+                            for(Integer x : q.toArray(Integer.class)) out.add(String.valueOf(x));
+                            result = out.toString();
+                            break;
+                        }
+                        case 27: op = "isEmpty"; result = q.isEmpty(); break;
+                        case 28: op = "new"; args.add(k); q = k < 0 ? new Queue<>() : new Queue<>(k % 4); break;
+                        default: op = "addLast"; args.add(v); q.addLast(v); break;
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                StringJoiner argsJson = new StringJoiner(", ", "[", "]");
+                for(Integer a : args) argsJson.add(a == null ? "\"null\"" : a.toString());
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argsJson + ", \"result\": " + intResultJson(result, false)
+                    + ", \"size\": " + q.size + ", \"head\": " + fieldOf(q, Queue.class, "head") + ", \"tail\": "
+                    + fieldOf(q, Queue.class, "tail") + ", \"values\": " + queueValuesJson(q) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"steps\": [\n" + steps + "\n]}");
         }
         return scripts.toString();
     }
