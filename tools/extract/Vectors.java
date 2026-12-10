@@ -46,6 +46,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("orderedmap.json"), orderedMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("intset.json"), intSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("intmap.json"), intMap().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("intintmap.json"), intIntMap().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("intfloatmap.json"), intFloatMap().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -1701,6 +1703,221 @@ public class Vectors{
                     + ", \"zeroValue\": " + hashJson(fieldOf(m, IntMap.class, "zeroValue"))
                     + ", \"keys\": " + intTableJson((int[])fieldOf(m, IntMap.class, "keyTable"))
                     + ", \"values\": " + tableJson((Object[])fieldOf(m, IntMap.class, "valueTable")) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * IntIntMap scripts, as intMap() writes IntMap's, with int values that wrap when incremented. The value table is
+     * written whole: Java leaves a removed key's value in its slot, and clear() leaves them all.
+     */
+    static String intIntMap(){
+        Rand pick = new Rand(47);
+        int[] values = {0, 1, 2, 3, -5, 7, 100, Integer.MAX_VALUE, Integer.MIN_VALUE};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = hashCapacities[script % hashCapacities.length];
+            float load = hashLoads[script % hashLoads.length];
+            IntIntMap m = new IntIntMap(capacity, load);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int k = intKey(pick), l = intKey(pick);
+                int v = values[pick.random(0, values.length - 1)], w = values[pick.random(0, values.length - 1)];
+                int n = pick.random(-1, 40);
+                int choice = pick.random(0, 36);
+                if(choice > 26 && m.size < 24) choice = choice % 3;
+                String op = "";
+                List<Integer> args = new ArrayList<>();
+                String result = "null";
+                try{
+                    switch(choice){
+                        case 0: op = "put"; args.add(k); args.add(v); m.put(k, v); break;
+                        case 1: op = "put3"; args.add(k); args.add(v); args.add(w); result = "" + m.put(k, v, w); break;
+                        case 2: op = "putMissing"; args.add(k); args.add(v); result = "" + m.putMissing(k, v); break;
+                        case 3: op = "putMissing3"; args.add(k); args.add(v); args.add(w); result = "" + m.putMissing(k, v, w); break;
+                        case 4: op = "putAll"; args.add(k); args.add(v); args.add(l); args.add(w); m.putAll(IntIntMap.of(k, v, l, w)); break;
+                        case 5: op = "get"; args.add(k); result = "" + m.get(k); break;
+                        case 6: op = "getDefault"; args.add(k); args.add(w); result = "" + m.get(k, w); break;
+                        case 7: op = "increment1"; args.add(k); result = "" + m.increment(k); break;
+                        case 8: op = "increment2"; args.add(k); args.add(v); result = "" + m.increment(k, v); break;
+                        case 9: op = "increment3"; args.add(k); args.add(v); args.add(w); result = "" + m.increment(k, v, w); break;
+                        case 10: case 11: op = "remove"; args.add(k); result = "" + m.remove(k); break;
+                        case 12: op = "removeDefault"; args.add(k); args.add(w); result = "" + m.remove(k, w); break;
+                        case 13: op = "containsKey"; args.add(k); result = "" + m.containsKey(k); break;
+                        case 14: op = "containsValue"; args.add(v); result = "" + m.containsValue(v); break;
+                        case 15: op = "findKey"; args.add(v); result = "" + m.findKey(v, -99); break;
+                        case 16: op = "clear"; m.clear(); break;
+                        case 17: op = "clearMax"; args.add(n); m.clear(n); break;
+                        case 18: op = "shrink"; args.add(n); m.shrink(n); break;
+                        case 19: op = "ensureCapacity"; args.add(n); m.ensureCapacity(n); break;
+                        case 20: op = "hashCode"; result = "" + m.hashCode(); break;
+                        case 21: op = "toString"; result = "\"" + m + "\""; break;
+                        case 22: {
+                            op = "equalsCopy";
+                            IntIntMap copy = new IntIntMap(m);
+                            copy.put(k, v);
+                            args.add(k); args.add(v);
+                            result = "\"" + m.equals(copy) + "|" + copy.equals(m) + "|" + new IntIntMap(m).equals(m) + "|" + copy + "\"";
+                            break;
+                        }
+                        case 23: {
+                            op = "entriesRemove";
+                            StringBuilder out = new StringBuilder();
+                            IntIntMap.Entries it = m.entries();
+                            int count = 0;
+                            while(it.hasNext()){
+                                IntIntMap.Entry e = it.next();
+                                out.append(e).append(';');
+                                if(count++ % 2 == 1) it.remove();
+                            }
+                            result = "\"" + out + "\"";
+                            break;
+                        }
+                        case 24: op = "keysValues"; result = "\"" + m.keys().toArray() + "|" + m.values().toArray() + "\""; break;
+                        case 25: {
+                            op = "valuesRemove";
+                            StringBuilder out = new StringBuilder();
+                            IntIntMap.Values it = m.values();
+                            while(it.hasNext()){
+                                int value = it.next();
+                                out.append(value).append(';');
+                                if(value < 3) it.remove();
+                            }
+                            result = "\"" + out + "\"";
+                            break;
+                        }
+                        default: {
+                            op = "forEach";
+                            StringBuilder out = new StringBuilder();
+                            for(IntIntMap.Entry e : m) out.append(e.key).append(':').append(e.value).append(';');
+                            result = "\"" + out + "\"";
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "\"error\"";
+                }
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + args + ", \"result\": " + result
+                    + ", \"size\": " + m.size + ", \"threshold\": " + intField(m, IntIntMap.class, "threshold")
+                    + ", \"hasZeroValue\": " + fieldOf(m, IntIntMap.class, "hasZeroValue")
+                    + ", \"zeroValue\": " + fieldOf(m, IntIntMap.class, "zeroValue")
+                    + ", \"keys\": " + intTableJson((int[])fieldOf(m, IntIntMap.class, "keyTable"))
+                    + ", \"values\": " + intTableJson((int[])fieldOf(m, IntIntMap.class, "valueTable")) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * IntFloatMap scripts, as intIntMap() writes IntIntMap's, every float (an argument, a result, a value) as its bits,
+     * a signed int. Values include -0 and floats that round when incremented; no NaN.
+     */
+    static String intFloatMap(){
+        Rand pick = new Rand(53);
+        float[] values = {0f, -0f, 1f, 1.5f, 0.1f, -2.25f, 16777216f, 3e38f, Float.POSITIVE_INFINITY};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = hashCapacities[script % hashCapacities.length];
+            float load = hashLoads[script % hashLoads.length];
+            IntFloatMap m = new IntFloatMap(capacity, load);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int k = intKey(pick), l = intKey(pick);
+                float v = values[pick.random(0, values.length - 1)], w = values[pick.random(0, values.length - 1)];
+                int n = pick.random(-1, 40);
+                int choice = pick.random(0, 38);
+                if(choice > 28 && m.size < 24) choice = choice % 3;
+                String op = "";
+                List<String> args = new ArrayList<>();
+                String result = "null";
+                try{
+                    switch(choice){
+                        case 0: op = "put"; args.add("" + k); args.add(floatJson(v)); m.put(k, v); break;
+                        case 1: op = "put3"; args.add("" + k); args.add(floatJson(v)); args.add(floatJson(w)); result = floatJson(m.put(k, v, w)); break;
+                        case 2: op = "putMissing"; args.add("" + k); args.add(floatJson(v)); m.putMissing(k, v); break;
+                        case 3: op = "putMissing3"; args.add("" + k); args.add(floatJson(v)); args.add(floatJson(w)); result = floatJson(m.putMissing(k, v, w)); break;
+                        case 4: {
+                            op = "putAll";
+                            args.add("" + k); args.add(floatJson(v)); args.add("" + l); args.add(floatJson(w));
+                            IntFloatMap other = new IntFloatMap();
+                            other.put(k, v);
+                            other.put(l, w);
+                            m.putAll(other);
+                            break;
+                        }
+                        case 5: op = "get"; args.add("" + k); result = floatJson(m.get(k)); break;
+                        case 6: op = "getDefault"; args.add("" + k); args.add(floatJson(w)); result = floatJson(m.get(k, w)); break;
+                        case 7: op = "increment1"; args.add("" + k); result = floatJson(m.increment(k)); break;
+                        case 8: op = "increment2"; args.add("" + k); args.add(floatJson(v)); result = floatJson(m.increment(k, v)); break;
+                        case 9: op = "increment3"; args.add("" + k); args.add(floatJson(v)); args.add(floatJson(w)); result = floatJson(m.increment(k, v, w)); break;
+                        case 10: case 11: op = "remove"; args.add("" + k); args.add(floatJson(w)); result = floatJson(m.remove(k, w)); break;
+                        case 12: op = "containsKey"; args.add("" + k); result = "" + m.containsKey(k); break;
+                        case 13: op = "containsValue"; args.add(floatJson(v)); result = "" + m.containsValue(v); break;
+                        case 14: op = "containsValueEpsilon"; args.add(floatJson(v)); result = "" + m.containsValue(v, 0.5f); break;
+                        case 15: op = "findKey"; args.add(floatJson(v)); result = "" + m.findKey(v, -99); break;
+                        case 16: op = "findKeyEpsilon"; args.add(floatJson(v)); result = "" + m.findKey(v, 0.5f, -99); break;
+                        case 17: op = "clear"; m.clear(); break;
+                        case 18: op = "clearMax"; args.add("" + n); m.clear(n); break;
+                        case 19: op = "shrink"; args.add("" + n); m.shrink(n); break;
+                        case 20: op = "ensureCapacity"; args.add("" + n); m.ensureCapacity(n); break;
+                        case 21: op = "hashCode"; result = "" + m.hashCode(); break;
+                        case 22: op = "toString"; result = "\"" + m + "\""; break;
+                        case 23: {
+                            op = "equalsCopy";
+                            IntFloatMap copy = new IntFloatMap(m);
+                            copy.put(k, v);
+                            args.add("" + k); args.add(floatJson(v));
+                            result = "\"" + m.equals(copy) + "|" + copy.equals(m) + "|" + new IntFloatMap(m).equals(m) + "|" + copy + "\"";
+                            break;
+                        }
+                        case 24: {
+                            op = "entriesRemove";
+                            StringBuilder out = new StringBuilder();
+                            IntFloatMap.Entries it = m.entries();
+                            int count = 0;
+                            while(it.hasNext()){
+                                IntFloatMap.Entry e = it.next();
+                                out.append(e).append(';');
+                                if(count++ % 2 == 1) it.remove();
+                            }
+                            result = "\"" + out + "\"";
+                            break;
+                        }
+                        case 25: op = "keysValues"; result = "\"" + m.keys().toArray() + "|" + m.values().toArray() + "\""; break;
+                        case 26: {
+                            op = "valuesRemove";
+                            StringBuilder out = new StringBuilder();
+                            IntFloatMap.Values it = m.values();
+                            while(it.hasNext()){
+                                float value = it.next();
+                                out.append(value).append(';');
+                                if(value < 1.5f) it.remove();
+                            }
+                            result = "\"" + out + "\"";
+                            break;
+                        }
+                        default: {
+                            op = "forEach";
+                            StringBuilder out = new StringBuilder();
+                            for(IntFloatMap.Entry e : m) out.append(e.key).append(':').append(e.value).append(';');
+                            result = "\"" + out + "\"";
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "\"error\"";
+                }
+                StringJoiner valueText = new StringJoiner(", ", "[", "]");
+                for(float x : (float[])fieldOf(m, IntFloatMap.class, "valueTable")) valueText.add(floatJson(x));
+                steps.add("{\"op\": \"" + op + "\", \"args\": [" + String.join(", ", args) + "], \"result\": " + result
+                    + ", \"size\": " + m.size + ", \"threshold\": " + intField(m, IntFloatMap.class, "threshold")
+                    + ", \"hasZeroValue\": " + fieldOf(m, IntFloatMap.class, "hasZeroValue")
+                    + ", \"zeroValue\": " + floatJson((Float)fieldOf(m, IntFloatMap.class, "zeroValue"))
+                    + ", \"keys\": " + intTableJson((int[])fieldOf(m, IntFloatMap.class, "keyTable"))
+                    + ", \"values\": " + valueText + "}");
             }
             scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
         }

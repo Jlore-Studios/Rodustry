@@ -74,9 +74,12 @@ type Fields = {
 
 export type FloatSeq = typeof(setmetatable({} :: Fields, FloatSeq))
 
-local function isFloatSeq(x: any): boolean
+-- Java's x instanceof FloatSeq.
+function FloatSeq.instanceOf(x: any): boolean
 	return type(x) == "table" and getmetatable(x) == FloatSeq
 end
+
+local isFloatSeq = FloatSeq.instanceOf
 
 -- FloatSeq.new(): ordered, capacity 16. new(capacity), new(ordered, capacity). new(floatSeq): a copy, ordered as it
 -- is, with room for its values alone. new(array): an ordered FloatSeq of a Luau array's values. new(ordered, array,
