@@ -196,14 +196,29 @@ Where the port stands. Every session reads this first and updates it before it s
     sign of dst's deltas, `2 * v`, the boundaries where `nor`, `setLength2` and `clamp` scale by exactly 1, `0.9995`
     (no float equals it), `fromString`'s comma searches (both fail on the same strings), and `setToRandomDirection`'s
     unrounded angle (it moves the sine table's index about once in a thousand draws).
+  - `Polygon` and `Intersector`, with Arc's `IntersectorTest` (it holds only a helper, no tests). Polygon's `dirty`
+    flag is `dirtyField`, as `dirty()` is a method. A new vector type, `G`, a Polygon by its private fields, lives in
+    `tests/polygons.luau` for both specs. Intersector's overloads dispatch by type and arity (a Seq or a float[], a
+    Polygon, a Vec3 or a Vec2 or floats, a Circle by its `radius`). What Java fills in (an intersection, a
+    displacement, an overlap Rect or Polygon, an mtv) the vectors record under a spec wrapper's name:
+    `intersectLinesPoint`, `intersectSegmentsPoint`, `intersectSegmentCircleDisplaceVector`, `intersectRectanglesRect`,
+    `intersectPolygonsOverlap` and `overlapConvexPolygonsMtv`. `intersectorBounds` in Vectors.java records the
+    boundaries a random point never hits: points on edges with their float neighbours, a circle exactly at a segment's
+    squared distance (read back from Intersector's `tmp2`), touching shapes, -0 rectangles, and segments found by
+    search where `u == l` exactly. Mutation survivors judged equivalent: Polygon's `math.min` for its ternary and its
+    `maxY <=` tie; Intersector's `u <= 0` (only -0 differs, and a squared distance can't see it), `rectW / 2` (exact),
+    the `>=` where both branches pick the same point, the redundant `f32` before FloatSeq.add (which rounds), the
+    unrounded `i * 360 / sides` (rounded again with the rotation), and in `overlapConvexPolygons` the `elseif`, the
+    `min1 <= min2` clause the other covers, the containment and `mins <= maxs` ties (both add 0 or the same value),
+    and `math.huge` for Float.MAX_VALUE (no finite overlap reaches either).
   - Thirteen Arc math classes nothing in Mindustry or Arc's core uses (only Arc's extensions, out of scope) are
     skip `unused-arc`: the springs, splines, triangulators, Polyline, Ellipse, BoundingBox, ConvexHull and the rest.
 
 ## Next
 
 1. M3, the rest:
-   - Math: the math classes Mindustry uses: Intersector, QuadTree, IntQuadTree, Polygon, and Bezier and Path (Arc's
-     Tmp holds Bezier temporaries). Point3 and
+   - Math: the math classes Mindustry uses: QuadTree, IntQuadTree, and Bezier and Path (Arc's Tmp holds Bezier
+     temporaries). Point3 and
      FloatCounter are used only by skipped classes (SpriteBatch, PerformanceCounter): skip them with those. Round every
      float step, and record each class's calls with `Calls` in Vectors.java (`on` records an instance method).
    - Bit ops in `src/core/java/`.

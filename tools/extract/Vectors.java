@@ -11,6 +11,7 @@ package rodustry;
 import arc.math.*;
 import arc.func.*;
 import arc.math.geom.*;
+import arc.math.geom.Intersector.MinimumTranslationVector;
 import arc.struct.*;
 import arc.struct.Queue; // not java.util.Queue
 import arc.util.*;
@@ -64,6 +65,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("mat.json"), mat().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("vec3.json"), vec3().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("affine2.json"), affine2().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("polygon.json"), polygon().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("intersector.json"), intersector().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -87,8 +90,9 @@ public class Vectors{
      * decimal integer), A a float[] (an array of bits), S a string, V a Vec2 and P any other Position (each as
      * [x, y] in bits), M a Mat (its val in bits), R a new Rand(seed) (the seed, a decimal integer), Q a Point2
      * ([x, y], ints), B a Rect ([x, y, width, height] in bits), C a Circle ([x, y, radius] in bits), W a Vec2[] (an
-     * array of V), K an int[], E a double from Math.pow (as D; noise() says why), T a Vec3 ([x, y, z] in bits) and X
-     * an Affine2 ([m00, m01, m02, m10, m11, m12] in bits). A V may be null. fn is the
+     * array of V), K an int[], E a double from Math.pow (as D; noise() says why), T a Vec3 ([x, y, z] in bits), X
+     * an Affine2 ([m00, m01, m02, m10, m11, m12] in bits) and G a Polygon (its private fields, polygonJson()). A V
+     * may be null. fn is the
      * port's name for the method, which differs from Java's for overloads by type (the port's header lists them). A call with no arguments to a field reads it. An instance method's receiver is its first
      * argument, as it was before the call, and a method that returns its receiver returns it as the call left it.
      */
@@ -204,6 +208,7 @@ public class Vectors{
                 case 'V': return v == null ? "null" : "[" + bits(((Vec2)v).x) + ", " + bits(((Vec2)v).y) + "]";
                 case 'Q': return "[" + ((Point2)v).x + ", " + ((Point2)v).y + "]";
                 case 'T': return "[" + bits(((Vec3)v).x) + ", " + bits(((Vec3)v).y) + ", " + bits(((Vec3)v).z) + "]";
+                case 'G': return polygonJson((Polygon)v);
                 case 'X':{
                     Affine2 a = (Affine2)v;
                     return "[" + bits(a.m00) + ", " + bits(a.m01) + ", " + bits(a.m02) + ", " + bits(a.m10) + ", "
@@ -4444,6 +4449,571 @@ public class Vectors{
             c.attempt("inv", "M>M", inverse::inv, new Mat(m));
         }
         return "{\"calls\": " + c.out + "}\n";
+    }
+
+    static final String[] POLYGON_FLOATS = {"x", "y", "originX", "originY", "rotation", "scaleX", "scaleY"};
+
+    static Object polygonField(Polygon p, String name){
+        try{
+            java.lang.reflect.Field f = Polygon.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(p);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    static void setPolygonField(Polygon p, String name, Object value){
+        try{
+            java.lang.reflect.Field f = Polygon.class.getDeclaredField(name);
+            f.setAccessible(true);
+            f.set(p, value);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * A Polygon's private fields: {"local": its vertices, "world": its transformed vertices or null, then x, y,
+     * originX, originY, rotation, scaleX and scaleY in bits, and dirty}. Its bounds are a cache every
+     * getBoundingRectangle() overwrites, so they are left out.
+     */
+    static String polygonJson(Polygon p){
+        float[] world = (float[])polygonField(p, "worldVertices");
+        StringBuilder b = new StringBuilder("{\"local\": " + floatBitsJson((float[])polygonField(p, "localVertices"))
+            + ", \"world\": " + (world == null ? "null" : floatBitsJson(world)));
+        for(String name : POLYGON_FLOATS) b.append(", \"" + name + "\": " + Calls.bits((Float)polygonField(p, name)));
+        return b.append(", \"dirty\": " + polygonField(p, "dirty") + "}").toString();
+    }
+
+    /** A copy of a Polygon, its arrays cloned. */
+    static Polygon copyPolygon(Polygon p){
+        Polygon copy = new Polygon();
+        setPolygonField(copy, "localVertices", ((float[])polygonField(p, "localVertices")).clone());
+        float[] world = (float[])polygonField(p, "worldVertices");
+        setPolygonField(copy, "worldVertices", world == null ? null : world.clone());
+        for(String name : POLYGON_FLOATS) setPolygonField(copy, name, polygonField(p, name));
+        setPolygonField(copy, "dirty", polygonField(p, "dirty"));
+        return copy;
+    }
+
+    /** A Polygon method: the receiver is recorded as it was before op ran on a copy of it. */
+    static void onPolygon(Calls c, String fn, String sig, Polygon p, Calls.Op<Polygon> op, Object... rest){
+        c.on(fn, sig, copyPolygon(p), copyPolygon(p), op, rest);
+    }
+
+    /**
+     * Polygon: every method on a set of polygons (a triangle, a square, a concave one, a random one, each plain,
+     * transformed and with its transformed vertices cached or dirty, an empty one and one with an odd count), with
+     * floats, points inside, outside, on vertices and on edges, and float[]s. A void method's result is the polygon it
+     * changed.
+     */
+    static String polygon(){
+        Calls c = new Calls();
+        Rand r = new Rand(43);
+        List<float[]> shapes = new ArrayList<>(Arrays.asList(new float[]{0f, 0f, 4f, 0f, 0f, 3f},
+            new float[]{0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f}, new float[]{0f, 0f, 4f, 0f, 4f, 4f, 2f, 1f, 0f, 4f}));
+        float[] random = new float[12];
+        for(int i = 0; i < random.length; i++) random[i] = r.random(-10f, 10f);
+        shapes.add(random);
+        List<Polygon> ps = new ArrayList<>();
+        for(float[] shape : shapes){
+            ps.add(new Polygon(shape.clone()));
+            Polygon moved = new Polygon(shape.clone());
+            moved.setOrigin(0.5f, -0.25f);
+            moved.setPosition(3.37f, -2f);
+            moved.setRotation(33f);
+            moved.setScale(1.5f, 0.75f);
+            ps.add(moved);
+            Polygon cached = new Polygon(shape.clone());
+            cached.setPosition(-1f, 0.37f);
+            cached.setRotation(-90f);
+            cached.getTransformedVertices();
+            ps.add(cached);
+            Polygon scaled = new Polygon(shape.clone());
+            scaled.scale(0.37f);
+            ps.add(scaled);
+        }
+        // Dirty states whose transforms round: a scale on y alone, a negative rotation, inexact origins and positions,
+        // and a scale with no rotation. Then a cache longer than the vertices set since, and a 0 and -0 on y.
+        Polygon yOnly = new Polygon(random.clone());
+        yOnly.setScale(1f, 0.37f);
+        yOnly.setPosition(0.1f, 0.3f);
+        ps.add(yOnly);
+        Polygon negative = new Polygon(random.clone());
+        negative.setRotation(-33.3f);
+        negative.setPosition(0.1f, 0.3f);
+        negative.setOrigin(0.37f, 0.1f);
+        ps.add(negative);
+        Polygon unrotated = new Polygon(random.clone());
+        unrotated.setScale(0.37f, 1.37f);
+        unrotated.setPosition(0.1f, 0.3f);
+        unrotated.setOrigin(0.3f, 0.1f);
+        ps.add(unrotated);
+        Polygon shrunk = new Polygon(shapes.get(2).clone());
+        shrunk.getTransformedVertices();
+        shrunk.setVertices(shapes.get(1).clone());
+        ps.add(shrunk);
+        ps.add(new Polygon(new float[]{0f, 0f, 1f, 0f, 2f, -0f}));
+        Polygon empty = new Polygon();
+        Polygon odd = new Polygon(new float[]{0f, 0f, 4f, 0f, 0f, 3f, 1f});
+        float[] fs = {0f, 1f, -1f, 0.37f, 90f, -45f, 1000f, -0f};
+
+        c.call("new", ">G", new Polygon());
+        c.attempt("new", "A>G", () -> new Polygon(new float[5]), (Object)new float[5]);
+        for(float[] shape : shapes) c.call("new", "A>G", new Polygon(shape.clone()), (Object)shape.clone());
+        onPolygon(c, "getTransformedVertices", "G>A", empty, Polygon::getTransformedVertices);
+        onPolygon(c, "area", "G>F", empty, Polygon::area);
+        onPolygon(c, "contains", "GFF>Z", empty, x -> x.contains(0f, 0f), 0f, 0f);
+        c.attempt("getBoundingRectangle", "G>B", () -> copyPolygon(empty).getBoundingRectangle(), copyPolygon(empty));
+        c.attempt("getTransformedVertices", "G>A", () -> copyPolygon(odd).getTransformedVertices(), copyPolygon(odd));
+        float[] five = {1f, 2f, 3f, 4f, 5f};
+        c.attempt("setVertices", "GA>G", () -> {
+            Polygon x = copyPolygon(ps.get(0));
+            x.setVertices(five);
+            return x;
+        }, copyPolygon(ps.get(0)), five);
+
+        for(Polygon p : ps){
+            onPolygon(c, "getVertices", "G>A", p, Polygon::getVertices);
+            onPolygon(c, "getTransformedVertices", "G>A", p, Polygon::getTransformedVertices);
+            onPolygon(c, "area", "G>F", p, Polygon::area);
+            onPolygon(c, "getBoundingRectangle", "G>B", p, Polygon::getBoundingRectangle);
+            onPolygon(c, "getX", "G>F", p, Polygon::getX);
+            onPolygon(c, "getY", "G>F", p, Polygon::getY);
+            onPolygon(c, "getOriginX", "G>F", p, Polygon::getOriginX);
+            onPolygon(c, "getOriginY", "G>F", p, Polygon::getOriginY);
+            onPolygon(c, "getRotation", "G>F", p, Polygon::getRotation);
+            onPolygon(c, "getScaleX", "G>F", p, Polygon::getScaleX);
+            onPolygon(c, "getScaleY", "G>F", p, Polygon::getScaleY);
+            onPolygon(c, "dirty", "G>G", p, x -> {
+                x.dirty();
+                return x;
+            });
+            float[] other = {1f, 1f, 2f, 1f, 2f, 2f, 1f, 2f};
+            onPolygon(c, "setVertices", "GA>G", p, x -> {
+                x.setVertices(other);
+                return x;
+            }, (Object)other);
+            for(float f : fs){
+                onPolygon(c, "setOrigin", "GFF>G", p, x -> {
+                    x.setOrigin(f, 0.1f);
+                    return x;
+                }, f, 0.1f);
+                onPolygon(c, "setPosition", "GFF>G", p, x -> {
+                    x.setPosition(0.37f, f);
+                    return x;
+                }, 0.37f, f);
+                onPolygon(c, "translate", "GFF>G", p, x -> {
+                    x.translate(f, 0.1f);
+                    return x;
+                }, f, 0.1f);
+                onPolygon(c, "rotate", "GF>G", p, x -> {
+                    x.rotate(f);
+                    return x;
+                }, f);
+                onPolygon(c, "setRotation", "GF>G", p, x -> {
+                    x.setRotation(f);
+                    return x;
+                }, f);
+                onPolygon(c, "setScale", "GFF>G", p, x -> {
+                    x.setScale(f, 0.37f);
+                    return x;
+                }, f, 0.37f);
+                onPolygon(c, "scale", "GF>G", p, x -> {
+                    x.scale(f);
+                    return x;
+                }, f);
+            }
+            // Points: each vertex, each edge's midpoint, and random points in and around the bounds.
+            float[] v = copyPolygon(p).getTransformedVertices();
+            Rect bounds = copyPolygon(p).getBoundingRectangle();
+            List<Vec2> points = new ArrayList<>();
+            for(int i = 0; i < v.length; i += 2){
+                points.add(new Vec2(v[i], v[i + 1]));
+                points.add(new Vec2((v[i] + v[(i + 2) % v.length]) / 2f, (v[i + 1] + v[(i + 3) % v.length]) / 2f));
+            }
+            for(int i = 0; i < 16; i++){
+                points.add(new Vec2(bounds.x + r.random(-0.25f, 1.25f) * bounds.width, bounds.y + r.random(-0.25f, 1.25f) * bounds.height));
+            }
+            for(Vec2 point : points){
+                onPolygon(c, "contains", "GFF>Z", p, x -> x.contains(point.x, point.y), point.x, point.y);
+            }
+            onPolygon(c, "contains", "GV>Z", p, x -> x.contains(points.get(points.size() - 1)), points.get(points.size() - 1));
+        }
+        return "{\"calls\": " + c.out + "}\n";
+    }
+
+    static float[] mtvOf(Intersector.MinimumTranslationVector m){
+        return new float[]{m.normal.x, m.normal.y, m.depth};
+    }
+
+    /**
+     * Intersector: every static, with random points and degenerate ones (parallel and collinear lines, zero-length
+     * segments, ends that touch), triangles, polygons (float[]s, a Seq of Vec2 and Polygons, both windings), rectangles
+     * and circles. Where Java fills in an argument, a call under a name of the spec's records what it filled:
+     * "intersectLinesPoint" and "intersectSegmentsPoint" the intersection (from (7, 7)), "nearestSegmentPoint" returns
+     * its own, "intersectSegmentCircleDisplaceVector" the displacement (from (7, 7)), "intersectRectanglesRect" the
+     * intersection Rect (from (7, 7, 7, 7)), "overlapConvexPolygonsMtv" the mtv's [normal.x, normal.y, depth] and
+     * "intersectPolygonsOverlap" the overlap Polygon. The plain names pass null for those. Every argument is recorded
+     * as it was before the call. det and detd are package-private, called by reflection.
+     */
+    static String intersector() throws Exception{
+        Calls c = new Calls();
+        Rand r = new Rand(47);
+        java.lang.reflect.Method det = hidden(Intersector.class, "det", float.class, float.class, float.class, float.class);
+        java.lang.reflect.Method detd = hidden(Intersector.class, "detd", double.class, double.class, double.class, double.class);
+
+        // Four points at a time: the first two a line or segment, the last two another, or a point and a radius.
+        List<Vec2[]> quads = new ArrayList<>(Arrays.asList(
+            new Vec2[]{new Vec2(0f, 0f), new Vec2(4f, 4f), new Vec2(0f, 4f), new Vec2(4f, 0f)},
+            new Vec2[]{new Vec2(0f, 0f), new Vec2(4f, 0f), new Vec2(0f, 1f), new Vec2(4f, 1f)},
+            new Vec2[]{new Vec2(0f, 0f), new Vec2(4f, 0f), new Vec2(2f, 0f), new Vec2(6f, 0f)},
+            new Vec2[]{new Vec2(0f, 0f), new Vec2(4f, 0f), new Vec2(4f, 0f), new Vec2(4f, 3f)},
+            new Vec2[]{new Vec2(0f, 0f), new Vec2(4f, 0f), new Vec2(2f, -1f), new Vec2(2f, 0f)},
+            new Vec2[]{new Vec2(1f, 1f), new Vec2(1f, 1f), new Vec2(0f, 0f), new Vec2(3f, 3f)},
+            new Vec2[]{new Vec2(0f, 0f), new Vec2(1f, 2f), new Vec2(3f, -1f), new Vec2(-2f, 5f)},
+            new Vec2[]{new Vec2(-0f, 0f), new Vec2(0f, -0f), new Vec2(0.1f, 0.3f), new Vec2(0.37f, -0.2f)},
+            new Vec2[]{new Vec2(Float.NaN, 0f), new Vec2(1f, 1f), new Vec2(0f, 1f), new Vec2(1f, 0f)},
+            new Vec2[]{new Vec2(2f, 0f), new Vec2(2f, 4f), new Vec2(0f, 0f), new Vec2(4f, 0f)},
+            new Vec2[]{new Vec2(-0f, -0f), new Vec2(1f, 0f), new Vec2(0f, 1f), new Vec2(1f, 1f)}));
+        for(int i = 0; i < 60; i++){
+            quads.add(new Vec2[]{new Vec2(r.random(-10f, 10f), r.random(-10f, 10f)), new Vec2(r.random(-10f, 10f), r.random(-10f, 10f)),
+                new Vec2(r.random(-10f, 10f), r.random(-10f, 10f)), new Vec2(r.random(-10f, 10f), r.random(-10f, 10f))});
+        }
+        // The third point at an end of the first segment, where nearestSegmentPoint's t is 0 or 1 exactly.
+        for(int i = 0; i < 8; i++){
+            Vec2 a = new Vec2(r.random(-10f, 10f), r.random(-10f, 10f)), b = new Vec2(r.random(-10f, 10f), r.random(-10f, 10f));
+            quads.add(new Vec2[]{new Vec2(a), new Vec2(b), new Vec2(a), new Vec2(r.random(-10f, 10f), r.random(-10f, 10f))});
+            quads.add(new Vec2[]{new Vec2(a), new Vec2(b), new Vec2(b), new Vec2(r.random(-10f, 10f), r.random(-10f, 10f))});
+        }
+        for(Vec2[] q : quads){
+            Vec2 a = q[0], b = q[1], p = q[2], d = q[3];
+            float[] f = {a.x, a.y, b.x, b.y, p.x, p.y, d.x, d.y};
+            c.call("intersectLines", "VVVV>Z", Intersector.intersectLines(a, b, p, d, null), a, b, p, d);
+            c.call("intersectLines", "FFFFFFFF>Z", Intersector.intersectLines(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], null),
+                f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]);
+            Vec2 at = new Vec2(7f, 7f);
+            Intersector.intersectLines(a, b, p, d, at);
+            c.call("intersectLinesPoint", "VVVV>V", at, a, b, p, d);
+            at = new Vec2(7f, 7f);
+            Intersector.intersectLines(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], at);
+            c.call("intersectLinesPoint", "FFFFFFFF>V", at, f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]);
+            c.call("intersectSegments", "VVVV>Z", Intersector.intersectSegments(a, b, p, d, null), a, b, p, d);
+            c.call("intersectSegments", "FFFFFFFF>Z", Intersector.intersectSegments(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], null),
+                f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]);
+            at = new Vec2(7f, 7f);
+            Intersector.intersectSegments(a, b, p, d, at);
+            c.call("intersectSegmentsPoint", "VVVV>V", at, a, b, p, d);
+            at = new Vec2(7f, 7f);
+            Intersector.intersectSegments(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], at);
+            c.call("intersectSegmentsPoint", "FFFFFFFF>V", at, f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]);
+            c.call("intersectRayRay", "VVVV>F", Intersector.intersectRayRay(a, b, p, d), a, b, p, d);
+            c.call("pointLineSide", "VVV>I", Intersector.pointLineSide(a, b, p), a, b, p);
+            c.call("pointLineSide", "FFFFFF>I", Intersector.pointLineSide(f[0], f[1], f[2], f[3], f[4], f[5]), f[0], f[1], f[2], f[3], f[4], f[5]);
+            c.call("distanceLinePoint", "VVV>F", Intersector.distanceLinePoint(a, b, p), a, b, p);
+            c.call("distanceLinePoint", "FFFFFF>F", Intersector.distanceLinePoint(f[0], f[1], f[2], f[3], f[4], f[5]), f[0], f[1], f[2], f[3], f[4], f[5]);
+            c.call("distanceSegmentPoint", "VVV>F", Intersector.distanceSegmentPoint(a, b, p), a, b, p);
+            c.call("distanceSegmentPoint", "FFFFFF>F", Intersector.distanceSegmentPoint(f[0], f[1], f[2], f[3], f[4], f[5]), f[0], f[1], f[2], f[3], f[4], f[5]);
+            c.call("nearestSegmentPoint", "VVVV>V", Intersector.nearestSegmentPoint(a, b, p, new Vec2(7f, 7f)), a, b, p, new Vec2(7f, 7f));
+            c.call("nearestSegmentPoint", "FFFFFFV>V", Intersector.nearestSegmentPoint(f[0], f[1], f[2], f[3], f[4], f[5], new Vec2(7f, 7f)),
+                f[0], f[1], f[2], f[3], f[4], f[5], new Vec2(7f, 7f));
+            float radius = Math.abs(d.x) + 0.37f;
+            c.call("intersectSegmentCircle", "VVVF>Z", Intersector.intersectSegmentCircle(a, b, p, radius * radius), a, b, p, radius * radius);
+            c.call("intersectSegmentCircleDisplace", "VVVFV>F", Intersector.intersectSegmentCircleDisplace(a, b, p, radius, new Vec2(7f, 7f)),
+                a, b, p, radius, new Vec2(7f, 7f));
+            Vec2 displacement = new Vec2(7f, 7f);
+            Intersector.intersectSegmentCircleDisplace(a, b, p, radius, displacement);
+            c.call("intersectSegmentCircleDisplaceVector", "VVVF>V", displacement, a, b, p, radius);
+            c.call("isInTriangle", "VVVV>Z", Intersector.isInTriangle(d, a, b, p), d, a, b, p);
+            c.call("isInTriangle", "FFFFFFFF>Z", Intersector.isInTriangle(f[6], f[7], f[0], f[1], f[2], f[3], f[4], f[5]),
+                f[6], f[7], f[0], f[1], f[2], f[3], f[4], f[5]);
+            Vec3 point = new Vec3(d.x, d.y, 0f), t1 = new Vec3(a.x, a.y, 0f), t2 = new Vec3(b.x, b.y, 0f), t3 = new Vec3(p.x, p.y, 0f);
+            c.call("isInTriangle", "TTTT>Z", Intersector.isInTriangle(point, t1, t2, t3), point, t1, t2, t3);
+            Vec3 lifted = new Vec3(d.x, d.y, r.random(-1f, 1f));
+            c.call("isInTriangle", "TTTT>Z", Intersector.isInTriangle(lifted, t3, t1, t2), lifted, t3, t1, t2);
+            float size = Math.abs(b.x) + 0.5f;
+            c.call("isInsideHexagon", "FFFFF>Z", Intersector.isInsideHexagon(a.x, a.y, size, d.x, d.y), a.x, a.y, size, d.x, d.y);
+            int sides = 3 + Math.abs((int)(b.y * 7)) % 6;
+            c.call("isInRegularPolygon", "IFFFFFF>Z", Intersector.isInRegularPolygon(sides, a.x, a.y, size, p.x * 36f, d.x, d.y),
+                sides, a.x, a.y, size, p.x * 36f, d.x, d.y);
+            float w = Math.abs(d.x) + 0.1f, h = Math.abs(d.y) + 0.3f;
+            c.call("intersectSegmentRectangleFast", "FFFFFFFF>Z", Intersector.intersectSegmentRectangleFast(a.x, a.y, b.x, b.y, p.x, p.y, w, h),
+                a.x, a.y, b.x, b.y, p.x, p.y, w, h);
+            c.call("intersectSegmentRectangle", "FFFFFFFF>Z", Intersector.intersectSegmentRectangle(a.x, a.y, b.x, b.y, p.x, p.y, w, h),
+                a.x, a.y, b.x, b.y, p.x, p.y, w, h);
+            Rect rect = new Rect(p.x, p.y, w, h);
+            c.call("intersectSegmentRectangle", "FFFFB>Z", Intersector.intersectSegmentRectangle(a.x, a.y, b.x, b.y, rect), a.x, a.y, b.x, b.y, rect);
+            c.call("intersectSegmentRectangle", "VVB>Z", Intersector.intersectSegmentRectangle(a, b, rect), a, b, rect);
+            c.call("overlapsRect", "FFFFFFFF>Z", Intersector.overlapsRect(a.x, a.y, w, h, b.x, b.y, h, w), a.x, a.y, w, h, b.x, b.y, h, w);
+            c.call("det", "FFFF>F", det.invoke(null, a.x, a.y, b.x, b.y), a.x, a.y, b.x, b.y);
+            c.call("detd", "DDDD>D", detd.invoke(null, (double)a.x / 3, (double)a.y, (double)b.x, (double)b.y / 7),
+                (double)a.x / 3, (double)a.y, (double)b.x, (double)b.y / 7);
+            Rect other = new Rect(b.x, b.y, h, w);
+            Circle circle = new Circle(a.x, a.y, w), circle2 = new Circle(d.x, d.y, h);
+            c.call("overlaps", "BB>Z", Intersector.overlaps(rect, other), rect, other);
+            c.call("overlaps", "CC>Z", Intersector.overlaps(circle, circle2), circle, circle2);
+            c.call("overlaps", "CB>Z", Intersector.overlaps(circle, rect), circle, rect);
+            c.call("overlaps", "CB>Z", Intersector.overlaps(circle2, other), circle2, other);
+            c.call("intersectRectangles", "BBB>Z", Intersector.intersectRectangles(rect, other, new Rect(7f, 7f, 7f, 7f)), rect, other,
+                new Rect(7f, 7f, 7f, 7f));
+            Rect overlap = new Rect(7f, 7f, 7f, 7f);
+            Intersector.intersectRectangles(rect, other, overlap);
+            c.call("intersectRectanglesRect", "BB>B", overlap, rect, other);
+        }
+
+        intersectorBounds(c, r, quads);
+
+        // Polygons: both windings of a triangle and a square, a regular hexagon, a concave one and random convex ones
+        // (jittered regular polygons), as float[]s and as Polygons, plain and moved.
+        List<float[]> shapes = new ArrayList<>(Arrays.asList(new float[]{0f, 0f, 0f, 3f, 4f, 0f}, new float[]{0f, 0f, 4f, 0f, 0f, 3f},
+            new float[]{0f, 0f, 0f, 2f, 2f, 2f, 2f, 0f}, new float[]{0f, 0f, 2f, 0f, 2f, 2f, 0f, 2f},
+            new float[]{1f, 0f, 3f, 0f, 4f, 1.7320508f, 3f, 3.4641016f, 1f, 3.4641016f, 0f, 1.7320508f},
+            new float[]{0f, 0f, 0f, 4f, 2f, 1f, 4f, 4f, 4f, 0f}));
+        for(int i = 0; i < 6; i++){
+            int n = 3 + i % 4;
+            float cx = r.random(-2f, 4f), cy = r.random(-2f, 4f), radius = r.random(1f, 4f);
+            float[] v = new float[n * 2];
+            for(int k = 0; k < n; k++){
+                float angle = -(k * 360f / n + r.random(-10f, 10f));
+                v[k * 2] = cx + Mathf.cosDeg(angle) * radius;
+                v[k * 2 + 1] = cy + Mathf.sinDeg(angle) * radius;
+            }
+            shapes.add(v);
+        }
+        List<Polygon> polys = new ArrayList<>();
+        for(float[] shape : shapes){
+            polys.add(new Polygon(shape.clone()));
+            Polygon moved = new Polygon(shape.clone());
+            moved.setPosition(0.37f, -0.5f);
+            moved.setRotation(20f);
+            polys.add(moved);
+        }
+        List<Vec2> probes = new ArrayList<>(Arrays.asList(new Vec2(1f, 1f), new Vec2(0f, 0f), new Vec2(2f, 0f), new Vec2(-1f, -1f),
+            new Vec2(1f, 0.5f), new Vec2(3.9f, 0.1f)));
+        for(int i = 0; i < 10; i++) probes.add(new Vec2(r.random(-3f, 6f), r.random(-3f, 6f)));
+
+        for(float[] shape : shapes){
+            // Points on each edge (a vertex, the midpoint and a third of the way), and their float neighbours in x.
+            Vec2[] corners = new Vec2[shape.length / 2];
+            for(int k = 0; k < corners.length; k++) corners[k] = new Vec2(shape[k * 2], shape[k * 2 + 1]);
+            Seq<Vec2> cornerSeq = new Seq<>(corners);
+            for(int k = 0; k < shape.length; k += 2){
+                float x1 = shape[k], y1 = shape[k + 1], x2 = shape[(k + 2) % shape.length], y2 = shape[(k + 3) % shape.length];
+                float[][] on = {{x1, y1}, {(x1 + x2) / 2f, (y1 + y2) / 2f}, {x1 + (x2 - x1) * 0.3f, y1 + (y2 - y1) * 0.3f}};
+                for(float[] pt : on){
+                    for(float x : near(pt[0])){
+                        c.call("isInPolygon", "AIIFF>Z", Intersector.isInPolygon(shape, 0, shape.length, x, pt[1]), shape, 0, shape.length, x, pt[1]);
+                        Vec2 q = new Vec2(x, pt[1]);
+                        c.call("isInPolygon", "WV>Z", Intersector.isInPolygon(cornerSeq, q), corners, q);
+                    }
+                }
+            }
+            for(Vec2 q : probes){
+                c.call("isInPolygon", "AIIFF>Z", Intersector.isInPolygon(shape, 0, shape.length, q.x, q.y), shape, 0, shape.length, q.x, q.y);
+            }
+            float[] padded = new float[shape.length + 4];
+            padded[0] = 99f;
+            padded[1] = -99f;
+            System.arraycopy(shape, 0, padded, 2, shape.length);
+            c.call("isInPolygon", "AIIFF>Z", Intersector.isInPolygon(padded, 2, shape.length, 1f, 1f), padded, 2, shape.length, 1f, 1f);
+            Vec2[] vertices = new Vec2[shape.length / 2];
+            for(int k = 0; k < vertices.length; k++) vertices[k] = new Vec2(shape[k * 2], shape[k * 2 + 1]);
+            Seq<Vec2> seq = new Seq<>(vertices);
+            for(Vec2 q : probes){
+                c.call("isInPolygon", "WV>Z", Intersector.isInPolygon(seq, q), vertices, q);
+            }
+            for(float[] clip : shapes){
+                c.call("intersectPolygons", "AA>Z", Intersector.intersectPolygons(shape.clone(), clip.clone()), shape, clip);
+                MinimumTranslationVector mtv = new MinimumTranslationVector();
+                c.call("overlapConvexPolygons", "AA>Z", Intersector.overlapConvexPolygons(shape.clone(), clip.clone(), null), shape, clip);
+                Intersector.overlapConvexPolygons(shape.clone(), clip.clone(), mtv);
+                c.call("overlapConvexPolygonsMtv", "AA>A", mtvOf(mtv), shape, clip);
+            }
+            c.call("overlapConvexPolygons", "AIIAII>Z", Intersector.overlapConvexPolygons(padded, 2, shape.length, shapes.get(3), 0, 8, null),
+                padded, 2, shape.length, shapes.get(3), 0, 8);
+            MinimumTranslationVector mtv = new MinimumTranslationVector();
+            Intersector.overlapConvexPolygons(shapes.get(3), 0, 8, padded, 2, shape.length, mtv);
+            c.call("overlapConvexPolygonsMtv", "AIIAII>A", mtvOf(mtv), shapes.get(3), 0, 8, padded, 2, shape.length);
+            mtv = new MinimumTranslationVector();
+            Intersector.overlapConvexPolygons(padded, 2, shape.length, shapes.get(3), 0, 8, mtv);
+            c.call("overlapConvexPolygonsMtv", "AIIAII>A", mtvOf(mtv), padded, 2, shape.length, shapes.get(3), 0, 8);
+        }
+        c.call("intersectPolygons", "AA>Z", Intersector.intersectPolygons(new float[0], shapes.get(0).clone()), new float[0], shapes.get(0));
+        c.call("intersectPolygons", "AA>Z", Intersector.intersectPolygons(shapes.get(0).clone(), new float[0]), shapes.get(0), new float[0]);
+        c.attempt("isInPolygon", "WV>Z", () -> Intersector.isInPolygon(new Seq<>(), new Vec2()), new Vec2[0], new Vec2());
+
+        Polygon square = new Polygon(new float[]{0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f});
+        Polygon triangle = new Polygon(new float[]{5f, 5f, 6f, 5f, 5f, 6f});
+        // Every polygon against a sample of the others: both windings of the triangle and the square, the concave one,
+        // and moved and random ones.
+        List<Polygon> against = Arrays.asList(polys.get(0), polys.get(2), polys.get(5), polys.get(6), polys.get(10), polys.get(15),
+            polys.get(19));
+        for(Polygon p1 : polys){
+            for(Polygon p2 : against){
+                c.call("intersectPolygons", "GG>Z", Intersector.intersectPolygons(copyPolygon(p1), copyPolygon(p2), null), p1, p2);
+                for(Polygon into : new Polygon[]{square, triangle}){
+                    c.call("intersectPolygons", "GGG>Z", Intersector.intersectPolygons(copyPolygon(p1), copyPolygon(p2), copyPolygon(into)),
+                        p1, p2, into);
+                    Polygon overlap = copyPolygon(into);
+                    Intersector.intersectPolygons(copyPolygon(p1), copyPolygon(p2), overlap);
+                    c.call("intersectPolygonsOverlap", "GGG>G", overlap, p1, p2, into);
+                }
+                c.call("overlapConvexPolygons", "GG>Z", Intersector.overlapConvexPolygons(copyPolygon(p1), copyPolygon(p2)), p1, p2);
+                MinimumTranslationVector mtv = new MinimumTranslationVector();
+                Intersector.overlapConvexPolygons(copyPolygon(p1), copyPolygon(p2), mtv);
+                c.call("overlapConvexPolygonsMtv", "GG>A", mtvOf(mtv), p1, p2);
+            }
+            for(Vec2[] q : quads.subList(0, 20)){
+                c.call("intersectLinePolygon", "VVG>Z", Intersector.intersectLinePolygon(q[0], q[1], copyPolygon(p1)), q[0], q[1], p1);
+                c.call("intersectSegmentPolygon", "VVG>Z", Intersector.intersectSegmentPolygon(q[0], q[1], copyPolygon(p1)), q[0], q[1], p1);
+            }
+        }
+        c.call("intersectPolygons", "GG>Z", Intersector.intersectPolygons(new Polygon(), copyPolygon(square), null), new Polygon(), square);
+        c.attempt("intersectLinePolygon", "VVG>Z", () -> Intersector.intersectLinePolygon(new Vec2(), new Vec2(1f, 1f), new Polygon()),
+            new Vec2(), new Vec2(1f, 1f), new Polygon());
+        c.attempt("intersectSegmentPolygon", "VVG>Z", () -> Intersector.intersectSegmentPolygon(new Vec2(), new Vec2(1f, 1f), new Polygon()),
+            new Vec2(), new Vec2(1f, 1f), new Polygon());
+        return "{\"calls\": " + c.out + "}\n";
+    }
+
+    /** A float and its neighbours: the float below it, it, and the float above it. */
+    static float[] near(float v){
+        return new float[]{Math.nextDown(v), v, Math.nextUp(v)};
+    }
+
+    /**
+     * Intersector at its boundaries, where a strict comparison or a rounding step decides: points on a triangle's
+     * edges and a hexagon's or a regular polygon's sides with their float neighbours, a circle exactly at a segment's
+     * squared distance (read back from Intersector's own tmp2) and exactly at its displacement distance, a circle
+     * touching a rectangle's corner, touching rectangles, -0 rectangles, and segments that end on a rectangle's side.
+     */
+    static void intersectorBounds(Calls c, Rand r, List<Vec2[]> quads) throws Exception{
+        java.lang.reflect.Field tmp2 = Intersector.class.getDeclaredField("tmp2");
+        tmp2.setAccessible(true);
+        for(Vec2[] q : quads){
+            Vec2 a = q[0], b = q[1], p = q[2];
+            Intersector.intersectSegmentCircle(a, b, p, 0f);
+            Vec3 nearest = (Vec3)tmp2.get(null);
+            float x = p.x - nearest.x, y = p.y - nearest.y, dist2 = x * x + y * y;
+            for(float sq : new float[]{dist2, Math.nextDown(dist2)}){
+                c.call("intersectSegmentCircle", "VVVF>Z", Intersector.intersectSegmentCircle(a, b, p, sq), a, b, p, sq);
+            }
+            float d = Intersector.intersectSegmentCircleDisplace(a, b, p, Float.POSITIVE_INFINITY, new Vec2());
+            if(d != Float.POSITIVE_INFINITY){
+                for(float radius : new float[]{d, Math.nextUp(d)}){
+                    c.call("intersectSegmentCircleDisplace", "VVVFV>F", Intersector.intersectSegmentCircleDisplace(a, b, p, radius, new Vec2(7f, 7f)),
+                        a, b, p, radius, new Vec2(7f, 7f));
+                }
+            }
+        }
+
+        // Segments whose end is the circle's center with the projection u exactly the length l, where Java takes the
+        // end itself and start + direction * u would miss it: a circle of radius 0 there touches the segment.
+        int found = 0;
+        for(int i = 0; i < 100000 && found < 6; i++){
+            Vec2 a = new Vec2(r.random(-10f, 10f), r.random(-10f, 10f)), b = new Vec2(r.random(-10f, 10f), r.random(-10f, 10f));
+            Vec3 dir = new Vec3(b.x - a.x, b.y - a.y, 0f);
+            float l = dir.len();
+            dir.nor();
+            float u = new Vec3(b.x - a.x, b.y - a.y, 0f).dot(dir);
+            if(u == l && (dir.x * u + a.x != b.x || dir.y * u + a.y != b.y)){
+                found++;
+                c.call("intersectSegmentCircle", "VVVF>Z", Intersector.intersectSegmentCircle(a, b, b, 0f), a, b, b, 0f);
+            }
+        }
+        if(found < 6) throw new IllegalStateException("only " + found + " segments with u == l");
+
+        for(int i = 0; i < 12; i++){
+            Vec2 a = new Vec2(r.random(-10f, 10f), r.random(-10f, 10f)), b = new Vec2(r.random(-10f, 10f), r.random(-10f, 10f)),
+                p = new Vec2(r.random(-10f, 10f), r.random(-10f, 10f));
+            Vec2[][] edges = {{a, b}, {b, p}, {p, a}};
+            for(Vec2[] edge : edges){
+                for(float t : new float[]{0f, 0.5f, r.random(1f)}){
+                    Vec2 on = new Vec2(edge[0]).lerp(edge[1], t);
+                    for(float x : near(on.x)){
+                        Vec2 at = new Vec2(x, on.y);
+                        c.call("isInTriangle", "VVVV>Z", Intersector.isInTriangle(at, a, b, p), at, a, b, p);
+                        c.call("isInTriangle", "FFFFFFFF>Z", Intersector.isInTriangle(x, on.y, a.x, a.y, b.x, b.y, p.x, p.y),
+                            x, on.y, a.x, a.y, b.x, b.y, p.x, p.y);
+                    }
+                }
+            }
+        }
+
+        float side = 0.25f * Mathf.sqrt3;
+        for(float size : new float[]{1f, 0.7f, 3f}){
+            float cx = r.random(-5f, 5f), cy = r.random(-5f, 5f);
+            for(int k = 0; k <= 6; k++){
+                float dy = side * k / 6f, dx = 0.5f - 0.25f * dy / side;
+                float[][] on = {{cx + size * dx, cy + size * dy}, {cx - size * dx, cy - size * dy}, {cx + size * 0.25f * k / 6f, cy + size * side}};
+                for(float[] pt : on){
+                    for(float x : near(pt[0])){
+                        for(float y : near(pt[1])){
+                            c.call("isInsideHexagon", "FFFFF>Z", Intersector.isInsideHexagon(cx, cy, size, x, y), cx, cy, size, x, y);
+                        }
+                    }
+                }
+            }
+        }
+
+        for(int sides = 3; sides <= 8; sides++){
+            float cx = r.random(-5f, 5f), cy = r.random(-5f, 5f), radius = r.random(1f, 4f), rotation = r.random(360f);
+            for(int i = 0; i < sides; i++){
+                Vec2 v = new Vec2().trns(i * 360f / sides + rotation, radius), w = new Vec2().trns((i + 1) * 360f / sides + rotation, radius);
+                float vx = cx + v.x, vy = cy + v.y, wx = cx + w.x, wy = cy + w.y;
+                float[][] on = {{vx, vy}, {(vx + wx) / 2f, (vy + wy) / 2f}};
+                for(float[] pt : on){
+                    for(float x : near(pt[0])){
+                        c.call("isInRegularPolygon", "IFFFFFF>Z", Intersector.isInRegularPolygon(sides, cx, cy, radius, rotation, x, pt[1]),
+                            sides, cx, cy, radius, rotation, x, pt[1]);
+                    }
+                }
+            }
+        }
+
+        Rect unit = new Rect(1f, -1f, 2f, 2f);
+        c.call("overlaps", "CB>Z", Intersector.overlaps(new Circle(0f, 0f, 1f), unit), new Circle(0f, 0f, 1f), unit);
+        c.call("overlaps", "CB>Z", Intersector.overlaps(new Circle(4f, 0f, 1f), unit), new Circle(4f, 0f, 1f), unit);
+        for(int i = 0; i < 20; i++){
+            Rect rect = new Rect(r.random(-5f, 5f), r.random(-5f, 5f), r.random(0.1f, 3f), r.random(0.1f, 3f));
+            float cx = rect.x - r.random(0.01f, 2f), cy = rect.y - r.random(0.01f, 2f);
+            float dx = rect.x - cx, dy = rect.y - cy;
+            float radius = (float)Math.sqrt(dx * dx + dy * dy);
+            for(float rad : near(radius)){
+                Circle circle = new Circle(cx, cy, rad);
+                c.call("overlaps", "CB>Z", Intersector.overlaps(circle, rect), circle, rect);
+            }
+        }
+
+        float[][] touching = {{0f, 0f, 1f, 1f, 1f, 0f, 1f, 1f}, {1f, 0f, 1f, 1f, 0f, 0f, 1f, 1f}, {0f, 0f, 1f, 1f, 0f, 1f, 1f, 1f},
+            {0f, 1f, 1f, 1f, 0f, 0f, 1f, 1f}};
+        for(float[] t : touching){
+            c.call("overlapsRect", "FFFFFFFF>Z", Intersector.overlapsRect(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]),
+                t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]);
+        }
+        Rect negative = new Rect(-0f, -0f, 2f, 2f), positive = new Rect(0f, 0f, 1f, 1f);
+        for(Rect[] pair : new Rect[][]{{negative, positive}, {positive, negative}}){
+            c.call("intersectRectangles", "BBB>Z", Intersector.intersectRectangles(pair[0], pair[1], new Rect(7f, 7f, 7f, 7f)), pair[0], pair[1],
+                new Rect(7f, 7f, 7f, 7f));
+            Rect overlap = new Rect(7f, 7f, 7f, 7f);
+            Intersector.intersectRectangles(pair[0], pair[1], overlap);
+            c.call("intersectRectanglesRect", "BB>B", overlap, pair[0], pair[1]);
+        }
+
+        List<float[]> segments = new ArrayList<>(Arrays.asList(new float[]{2f, 1f, 3f, 1f, 0f, 0f, 2f, 2f},
+            new float[]{-1f, 1f, 0f, 1f, 0f, 0f, 2f, 2f}, new float[]{1f, 3f, 1f, 2f, 0f, 0f, 2f, 2f}, new float[]{1f, -1f, 1f, 0f, 0f, 0f, 2f, 2f}));
+        for(int i = 0; i < 16; i++){
+            float rx = r.random(-5f, 5f), ry = r.random(-5f, 5f), rw = r.random(0.1f, 3f), rh = r.random(0.1f, 3f);
+            float ex = i % 2 == 0 ? rx : rx + rw, ey = ry + rh * r.random(1f);
+            segments.add(new float[]{rx + r.random(-6f, 6f), ry + r.random(-6f, 6f), ex, ey, rx, ry, rw, rh});
+        }
+        for(float[] s : segments){
+            c.call("intersectSegmentRectangleFast", "FFFFFFFF>Z", Intersector.intersectSegmentRectangleFast(s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]),
+                s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]);
+            c.call("intersectSegmentRectangle", "FFFFFFFF>Z", Intersector.intersectSegmentRectangle(s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]),
+                s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]);
+        }
     }
 
     /** An Affine2 method: the receiver is recorded as it was before op ran on a copy of it. */
