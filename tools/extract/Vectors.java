@@ -56,6 +56,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("circle.json"), circle().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("interp.json"), interp().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("geometry.json"), geometry().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("noise.json"), noise().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -79,8 +80,8 @@ public class Vectors{
      * decimal integer), A a float[] (an array of bits), S a string, V a Vec2 and P any other Position (each as
      * [x, y] in bits), M a Mat (its val in bits), R a new Rand(seed) (the seed, a decimal integer), Q a Point2
      * ([x, y], ints), B a Rect ([x, y, width, height] in bits), C a Circle ([x, y, radius] in bits), W a Vec2[] (an
-     * array of V) and K an int[]. A V may be null. fn is the port's name for the method, which differs from Java's for overloads by type (the port's
-     * header lists them). A call with no arguments to a field reads it. An instance method's receiver is its first
+     * array of V), K an int[] and E a double from Math.pow (as D; noise() says why). A V may be null. fn is the
+     * port's name for the method, which differs from Java's for overloads by type (the port's header lists them). A call with no arguments to a field reads it. An instance method's receiver is its first
      * argument, as it was before the call, and a method that returns its receiver returns it as the call left it.
      */
     static final class Calls{
@@ -221,7 +222,7 @@ public class Vectors{
                     return b.append('"').toString();
                 }
                 case 'F': return Long.toString(Float.floatToRawIntBits((Float)v) & 0xffffffffL);
-                case 'D': return hex(Double.doubleToRawLongBits((Double)v));
+                case 'D': case 'E': return hex(Double.doubleToRawLongBits((Double)v));
                 case 'I': return Integer.toString((Integer)v);
                 case 'J': return hex((Long)v);
                 case 'N': return Long.toString((Long)v);
@@ -3973,6 +3974,180 @@ public class Vectors{
                 a[0], a[1], a[2], a[3], b[0], b[1], b[4], b[5], new Vec2(7, 7));
         }
         return "{\"calls\": " + c.out + "}\n";
+    }
+
+    /** A static method of arc.util.noise that only its package can call, opened by reflection. */
+    static java.lang.reflect.Method hidden(Class<?> type, String name, Class<?>... params) throws Exception{
+        java.lang.reflect.Method m = type.getDeclaredMethod(name, params);
+        m.setAccessible(true);
+        return m;
+    }
+
+    /**
+     * Arc's noise, and the java.util.Random Noise seeds its tables from. Four lists: random (each seed's draws: "@seed"
+     * makes a new Random from the long it gives, then nextDouble and nextLong draw), noise (Noise, its tables seeded
+     * with 100 as Java's start, then reseeded by "@seed" and put back), simplex and ridged. The package-private
+     * helpers (Noise's rawNoise of three, Simplex's perm, fastfloor and dot, Ridged's range, gradient noise, lerp and
+     * curves) are called by reflection under their own names. E is a double Math.pow made: written as D is, but Java
+     * lets Math.pow differ from the exact power's nearest double by an ulp, and HotSpot's x86 intrinsic does where C's
+     * pow doesn't, so the spec holds the port to an ulp of it.
+     */
+    static String noise() throws Exception{
+        Random r = new Random(61);
+
+        Calls random = new Calls();
+        List<Long> seeds = new ArrayList<>(Arrays.asList(0L, 1L, -1L, 100L, 42L, 0x5DEECE66DL, -0x5DEECE66DL,
+            Long.MIN_VALUE, Long.MAX_VALUE, 0xffffffffffffL, 1L << 48, 123456789012345L));
+        for(int i = 0; i < 4; i++) seeds.add(r.nextLong());
+        for(long seed : seeds){
+            Random j = new Random(seed);
+            random.call("@seed", "J>F", 0f, seed);
+            for(int i = 0; i < 12; i++){
+                if(i % 3 == 2) random.call("nextLong", ">J", j.nextLong());
+                else random.call("nextDouble", ">D", j.nextDouble());
+            }
+        }
+
+        List<Double> ds = new ArrayList<>(Arrays.asList(0.0, -0.0, 0.5, 1.0, -1.0, 1.5, -1.5, 3.7, -3.7, 0.999999,
+            100.25, -100.25, 255.9, 256.0, 257.3, -256.5, -257.5, -0.25, 1e6 + 0.3, -1e6 - 0.7, 1073741823.5, 1073741824.0,
+            1073741824.5, -1073741824.0, -1073741824.5, 3e9 + 0.5, -3e9 - 0.5, 1e10 + 0.125, 1e17, -1e17, Double.NaN,
+            Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY));
+        for(int i = 0; i < 24; i++) ds.add(r.nextDouble() * (i < 12 ? 20.0 : 2000.0) - (i < 12 ? 10.0 : 1000.0));
+        List<double[]> points = new ArrayList<>();
+        for(int i = 0; i < ds.size(); i++) points.add(new double[]{ds.get(i), ds.get((i * 7 + 3) % ds.size()),
+            ds.get((i * 13 + 5) % ds.size()), ds.get((i * 5 + 11) % ds.size())});
+        // Two coordinates equal, where the simplex functions choose between two corners on a tie.
+        double[][] ties = {{0.3, 0.3, 0.9, -0.2}, {1.25, 1.25, 0.5, 2}, {-2.7, 0.4, -2.7, 1.1}, {0.6, 0.2, 0.2, 0.6},
+            {2.7, 2.7, 2.7, 2.7}, {-1.3, 0.4, 0.8, 0.8}, {0.45, -0.1, 0.45, 0.45}, {5.1, 3.3, 3.3, -4}, {0.7, 0.1, 0.4, 0.4},
+            {0.2, 0.55, 0.55, 0.9}, {-0.4, -0.4, 0.35, 0.35}, {0.15, 0.8, 0.15, 0.6}};
+        points.addAll(Arrays.asList(ties));
+        for(int i = 0; i < 60; i++){
+            double scale = i < 30 ? 8.0 : 300.0;
+            points.add(new double[]{r.nextDouble() * scale * 2 - scale, r.nextDouble() * scale * 2 - scale,
+                r.nextDouble() * scale * 2 - scale, r.nextDouble() * scale * 2 - scale});
+        }
+        List<Float> fs = new ArrayList<>();
+        for(double[] p : points) fs.add((float)p[0]);
+
+        Calls noise = new Calls();
+        java.lang.reflect.Method raw3 = hidden(arc.util.noise.Noise.class, "rawNoise", double.class, double.class, double.class);
+        boolean first = true;
+        for(int seed : new int[]{100, 7, -3, 100}){
+            if(!first){
+                arc.util.noise.Noise.setSeed(seed);
+                noise.call("@seed", "I>F", 0f, seed);
+            }
+            first = false;
+            for(double[] p : points){
+                noise.call("rawNoise", "D>D", arc.util.noise.Noise.rawNoise(p[0]), p[0]);
+                noise.call("rawNoise", "DD>D", arc.util.noise.Noise.rawNoise(p[0], p[1]), p[0], p[1]);
+                noise.call("rawNoise", "DDD>D", raw3.invoke(null, p[0], p[1], p[2]), p[0], p[1], p[2]);
+            }
+            float[][] scales = {{11f, 7f}, {0.3f, 2.5f}, {40f, -3f}};
+            for(int i = 0; i < fs.size(); i++){
+                // Java's starting tables get every point, the others a quarter of them.
+                if(seed != 100 && i % 4 != 0) continue;
+                float x = fs.get(i), y = fs.get((i * 7 + 3) % fs.size()), z = fs.get((i * 11 + 1) % fs.size());
+                for(float[] s : scales){
+                    noise.call("snoise", "FFFF>F", arc.util.noise.Noise.snoise(x, y, s[0], s[1]), x, y, s[0], s[1]);
+                    noise.call("snoise", "FFFFF>E", arc.util.noise.Noise.snoise(x, y, s[0], s[1], 2f), x, y, s[0], s[1], 2f);
+                    noise.call("snoise", "FFFFF>E", arc.util.noise.Noise.snoise(x, y, s[0], s[1], 1.7f), x, y, s[0], s[1], 1.7f);
+                    noise.call("snoise3", "FFFFF>F", arc.util.noise.Noise.snoise3(x, y, z, s[0], s[1]), x, y, z, s[0], s[1]);
+                    noise.call("nnoise", "FFFF>F", arc.util.noise.Noise.nnoise(x, y, s[0], s[1]), x, y, s[0], s[1]);
+                    noise.call("noise", "FFFF>F", arc.util.noise.Noise.noise(x, y, s[0], s[1]), x, y, s[0], s[1]);
+                    noise.call("noise", "FFFFF>F", arc.util.noise.Noise.noise(x, y, s[0], s[1], 3f), x, y, s[0], s[1], 3f);
+                    noise.call("fnoise", "FFFF>F", arc.util.noise.Noise.fnoise(x, y, s[0], s[1]), x, y, s[0], s[1]);
+                }
+            }
+        }
+
+        Calls simplex = new Calls();
+        java.lang.reflect.Method perm = hidden(arc.util.noise.Simplex.class, "perm", int.class, int.class);
+        java.lang.reflect.Method fastfloor = hidden(arc.util.noise.Simplex.class, "fastfloor", double.class);
+        java.lang.reflect.Method dot2 = hidden(arc.util.noise.Simplex.class, "dot", int[].class, double.class, double.class);
+        java.lang.reflect.Method dot3 = hidden(arc.util.noise.Simplex.class, "dot", int[].class, double.class, double.class, double.class);
+        java.lang.reflect.Method dot4 = hidden(arc.util.noise.Simplex.class, "dot", int[].class, double.class, double.class, double.class, double.class);
+        int[] simplexSeeds = {0, 1, -1, 7, 12345, Integer.MAX_VALUE, Integer.MIN_VALUE, r.nextInt(), r.nextInt()};
+        for(int seed : simplexSeeds){
+            for(int x : new int[]{0, 1, -1, 255, 256, -256, 1000, Integer.MAX_VALUE, Integer.MIN_VALUE, r.nextInt()}){
+                simplex.call("perm", "II>I", perm.invoke(null, seed, x), seed, x);
+            }
+        }
+        for(double d : ds) simplex.call("fastfloor", "D>I", fastfloor.invoke(null, d), d);
+        int[][] gs = {{1, -1, 0, 1}, {-1, 0, 1, -1}, {0, 1, -1, 0}};
+        for(double[] p : points.subList(0, 20)){
+            for(int[] g : gs){
+                simplex.call("dot", "KDD>D", dot2.invoke(null, g, p[0], p[1]), g, p[0], p[1]);
+                simplex.call("dot", "KDDD>D", dot3.invoke(null, g, p[0], p[1], p[2]), g, p[0], p[1], p[2]);
+                simplex.call("dot", "KDDDD>D", dot4.invoke(null, g, p[0], p[1], p[2], p[3]), g, p[0], p[1], p[2], p[3]);
+            }
+        }
+        for(int s = 0; s < simplexSeeds.length; s++){
+            int seed = simplexSeeds[s];
+            for(int i = 0; i < points.size(); i++){
+                if((i + s) % 3 != 0 && s > 2) continue;
+                double[] p = points.get(i);
+                simplex.call("raw2d", "IDD>D", arc.util.noise.Simplex.raw2d(seed, p[0], p[1]), seed, p[0], p[1]);
+                simplex.call("raw3d", "IDDD>D", arc.util.noise.Simplex.raw3d(seed, p[0], p[1], p[2]), seed, p[0], p[1], p[2]);
+            }
+        }
+        for(double[] p : points) simplex.call("raw4d", "DDDD>D", arc.util.noise.Simplex.raw4d(p[0], p[1], p[2], p[3]), p[0], p[1], p[2], p[3]);
+        double[][] octaves = {{1, 0.5, 1.0 / 20.0}, {3, 0.5, 0.01}, {3.5, 0.7, 1.0}, {5, 0.3, 0.123456}, {0, 0.5, 1}, {8, 1, 0.0025},
+            {2, 0, 0.5}, {-1, 0.5, 1}, {4, 0.6, (double)(1f / 75f)}};
+        for(int i = 0; i < points.size(); i += 2){
+            double[] p = points.get(i);
+            int seed = simplexSeeds[i % simplexSeeds.length];
+            for(double[] o : octaves){
+                simplex.call("noise2d", "IDDDDD>F", arc.util.noise.Simplex.noise2d(seed, o[0], o[1], o[2], p[0], p[1]), seed, o[0], o[1], o[2], p[0], p[1]);
+                simplex.call("noise3d", "IDDDDDD>F", arc.util.noise.Simplex.noise3d(seed, o[0], o[1], o[2], p[0], p[1], p[2]), seed, o[0], o[1], o[2], p[0], p[1], p[2]);
+                simplex.call("noise4d", "DDDDDDD>F", arc.util.noise.Simplex.noise4d(o[0], o[1], o[2], p[0], p[1], p[2], p[3]), o[0], o[1], o[2], p[0], p[1], p[2], p[3]);
+            }
+        }
+        double[][] tiles = {{0, 0, 10, 10, 1}, {5, -3, 64, 32, 4}, {-2.5, 7, 100, 100, 0.5}, {0.1, 0.2, 3, 7, 13}};
+        for(int i = 0; i < points.size(); i += 3){
+            double[] p = points.get(i);
+            for(double[] t : tiles){
+                simplex.call("rawTiled", "DDDDDDD>D", arc.util.noise.Simplex.rawTiled(p[0], p[1], t[0], t[1], t[2], t[3], t[4]), p[0], p[1], t[0], t[1], t[2], t[3], t[4]);
+            }
+        }
+
+        Calls ridged = new Calls();
+        Class<?> rc = arc.util.noise.Ridged.class;
+        java.lang.reflect.Method range = hidden(rc, "range", double.class);
+        java.lang.reflect.Method grad2 = hidden(rc, "gradientNoise", double.class, double.class, int.class, int.class, int.class);
+        java.lang.reflect.Method grad3 = hidden(rc, "gradientNoise3D", double.class, double.class, double.class, int.class, int.class, int.class, int.class);
+        java.lang.reflect.Method lerp = hidden(rc, "lerp", double.class, double.class, double.class);
+        java.lang.reflect.Method scurve3 = hidden(rc, "scurve3", double.class);
+        java.lang.reflect.Method scurve5 = hidden(rc, "scurve5", double.class);
+        for(double d : ds){
+            ridged.call("range", "D>D", range.invoke(null, d), d);
+            ridged.call("scurve3", "D>D", scurve3.invoke(null, d), d);
+            ridged.call("scurve5", "D>D", scurve5.invoke(null, d), d);
+        }
+        int[] ints = {0, 1, -1, 7, 100000, -100000, 1 << 30, Integer.MAX_VALUE, Integer.MIN_VALUE, r.nextInt(), r.nextInt()};
+        for(int i = 0; i < 40; i++){
+            double[] p = points.get(i);
+            int a = ints[i % ints.length], b = ints[(i * 3 + 1) % ints.length], s = ints[(i * 5 + 2) % ints.length];
+            ridged.call("gradientNoise", "DDIII>D", grad2.invoke(null, p[0], p[1], a, b, s), p[0], p[1], a, b, s);
+            ridged.call("gradientNoise3D", "DDDIIII>D", grad3.invoke(null, p[0], p[1], p[2], a, b, b ^ a, s), p[0], p[1], p[2], a, b, b ^ a, s);
+            ridged.call("lerp", "DDD>D", lerp.invoke(null, p[0], p[1], p[2]), p[0], p[1], p[2]);
+        }
+        int[] ridgedSeeds = {0, 1, 12345, Integer.MAX_VALUE, -5, r.nextInt()};
+        for(int i = 0; i < points.size(); i++){
+            double[] p = points.get(i);
+            int seed = ridgedSeeds[i % ridgedSeeds.length];
+            double f = new double[]{1.0 / 40.0, 0.01, 1.0, 0.3}[i % 4];
+            float ff = new float[]{1f / 40f, 0.01f, 1f, 0.3f}[i % 4];
+            int oct = new int[]{1, 2, 3, 5, 0, 8}[i % 6];
+            ridged.call("noise2d", "IDDD>F", arc.util.noise.Ridged.noise2d(seed, p[0], p[1], f), seed, p[0], p[1], f);
+            ridged.call("noise2d", "IDDID>F", arc.util.noise.Ridged.noise2d(seed, p[0], p[1], oct, f), seed, p[0], p[1], oct, f);
+            ridged.call("noise2d", "IDDIDD>F", arc.util.noise.Ridged.noise2d(seed, p[0], p[1], oct, 0.7, f), seed, p[0], p[1], oct, 0.7, f);
+            ridged.call("noise3d", "IDDDF>F", arc.util.noise.Ridged.noise3d(seed, p[0], p[1], p[2], ff), seed, p[0], p[1], p[2], ff);
+            ridged.call("noise3d", "IDDDIF>F", arc.util.noise.Ridged.noise3d(seed, p[0], p[1], p[2], oct, ff), seed, p[0], p[1], p[2], oct, ff);
+        }
+
+        return "{\"random\": " + random.out + ",\n\"noise\": " + noise.out + ",\n\"simplex\": " + simplex.out
+            + ",\n\"ridged\": " + ridged.out + "}\n";
     }
 
     /**

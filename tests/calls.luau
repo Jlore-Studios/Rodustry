@@ -7,7 +7,8 @@
 -- A call's sig types its arguments and, after '>', its result: F float (its bits), D double (16 hex digits of its
 -- bits), I int, J long (16 hex digits, passed to the port as hi, lo and returned as hi, lo), N a long the port takes
 -- as a number, Z boolean, A a float[] (an array of bits, passed and returned as a Luau array), K an int[] (a Luau
--- array of ints), S a string. A spec adds its own types (Vec2's V, say) through options.types. A call with no
+-- array of ints), S a string, and E a double Math.pow made, written as D is but held to an ulp: Java lets Math.pow be an
+-- ulp off the exact power's nearest double, and HotSpot's x86 intrinsic is where C's pow isn't. A spec adds its own types (Vec2's V, say) through options.types. A call with no
 -- arguments to a name the module holds as a value reads that value. A name in options.hooks is run with the decoded
 -- arguments instead of called. A call Java threw on has "error" (the exception's class) in place of "out", and the
 -- port must error on it too.
@@ -39,6 +40,20 @@ local function double(hex: string): number
 	return buffer.readf64(scratch, 0)
 end
 
+-- The doubles one ulp either side of x, by its bits.
+local function neighbors(x: number): (number, number)
+	buffer.writef64(scratch, 0, x)
+	local lo, hi = buffer.readu32(scratch, 0), buffer.readu32(scratch, 4)
+	local uhi, ulo = Long.add(hi, lo, 0, 1)
+	local dhi, dlo = Long.sub(hi, lo, 0, 1)
+	buffer.writeu32(scratch, 0, ulo)
+	buffer.writeu32(scratch, 4, uhi)
+	local up = buffer.readf64(scratch, 0)
+	buffer.writeu32(scratch, 0, dlo)
+	buffer.writeu32(scratch, 4, dhi)
+	return up, buffer.readf64(scratch, 0)
+end
+
 local function show(x: any): string
 	if type(x) == "number" then
 		if x == 0 and 1 / x < 0 then
@@ -55,7 +70,7 @@ local function decode(t: string, v: any, args: { any }, types: { [string]: Type 
 		table.insert(args, types[t].decode(v))
 	elseif t == "F" then
 		table.insert(args, float(v))
-	elseif t == "D" then
+	elseif t == "D" or t == "E" then
 		table.insert(args, double(v))
 	elseif t == "J" then
 		local hi, lo = Long.fromHex(v)
@@ -109,6 +124,11 @@ local function check(t: string, want: any, results: { any }, types: { [string]: 
 	elseif t == "D" then
 		local value = double(want)
 		return same(got, value), show(value)
+	elseif t == "E" then
+		local value = double(want)
+		local up, down = neighbors(value)
+		local ok = same(got, value) or (value == value and value ~= 0 and (same(got, up) or same(got, down)))
+		return ok, `{show(value)} or an ulp either side`
 	elseif t == "I" then
 		return same(got, want) and (want ~= 0 or 1 / got > 0), show(want)
 	elseif t == "J" then

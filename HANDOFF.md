@@ -166,17 +166,27 @@ Where the port stands. Every session reads this first and updates it before it s
     Java's does. Mutation survivors judged equivalent: `i % 4` for `Mathf.mod` (a positive divisor), the default
     checker's `<=` (no exact tie), regPoly's angle rounding (Mathf's sine table absorbs it), raycast's `sy` when
     the rows are equal, overlap's clamp, its radius swap, and the halving in quadrilateralCentroid.
+  - The noise (`arc/util/noise`): `Noise` (Perlin), `Simplex`, `Ridged` and its `VectorTable`, with Arc's
+    `NoiseTest` (a timing loop; Math.random is a seeded Rand). Replayed from `noise.json`, package-private helpers
+    included (Vectors.java calls them by reflection), Noise under its starting seed, reseeded and seeded back. Their
+    doubles match Java's bit for bit, cos and sin included. Noise seeds its tables from `java.util.Random`, now
+    `src/core/java/JavaRandom.luau` (the purity scan bans the name `Random`). Java's `Math.pow` is Luau's `^`, which
+    can be an ulp off HotSpot's x86 intrinsic (Java allows it; C's pow was the exact one in both cases found), so
+    pow results are a new vector type, `E`, held to an ulp. VoronoiNoise is skip `unused-arc`. Mutation survivors
+    judged equivalent: Noise's copy of the slot past the last one read, `fmod` and its fix-up against a floored `%`,
+    nnoise's exact halving; Simplex's 2D tie (the middle corner's kernel is zero on the diagonal) and `t <= 0` at an
+    exact 0; Ridged's high bits (only the low 16 reach the table: the shift kind, the seed mask), its never-negative
+    weight and the corner at exactly 0.
   - Thirteen Arc math classes nothing in Mindustry or Arc's core uses (only Arc's extensions, out of scope) are
     skip `unused-arc`: the springs, splines, triangulators, Polyline, Ellipse, BoundingBox, ConvexHull and the rest.
 
 ## Next
 
 1. M3, the rest:
-   - Math: the noise (Simplex, Ridged and the rest of `arc/util/noise`), then the math classes Mindustry
-     uses: Mat, Affine2, Vec3, Intersector, QuadTree, IntQuadTree, Polygon, Bresenham2, Scaled, WindowedMean, and
-     Bezier and Path (Arc's Tmp holds Bezier temporaries). Point3 and FloatCounter are used only by skipped classes
-     (SpriteBatch, PerformanceCounter): skip them with those. Round every float step, and record each class's calls with `Calls` in Vectors.java (`on`
-     records an instance method).
+   - Math: the math classes Mindustry uses: Mat, Affine2, Vec3, Intersector, QuadTree, IntQuadTree, Polygon,
+     Bresenham2, Scaled, WindowedMean, and Bezier and Path (Arc's Tmp holds Bezier temporaries). Point3 and
+     FloatCounter are used only by skipped classes (SpriteBatch, PerformanceCounter): skip them with those. Round every
+     float step, and record each class's calls with `Calls` in Vectors.java (`on` records an instance method).
    - Bit ops in `src/core/java/`.
    - Reads and Writes over buffer (big-endian).
    - The rest of `Strings` (its header lists what isn't ported): string helpers, `format`, `stripColors`, `fixed`,
