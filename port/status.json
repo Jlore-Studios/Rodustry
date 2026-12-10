@@ -1117,7 +1117,7 @@
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/ByteSeq.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/ComparableTimSort.java", "status": "tested", "luau": "src/core/arc/struct/ComparableTimSort.luau", "tests": ["tests/core/arc/struct/Sort.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/DelayedRemovalSeq.java", "status": "todo"},
-    {"upstream": "Arc", "path": "arc-core/src/arc/struct/EnumSet.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/src/arc/struct/EnumSet.java", "status": "tested", "luau": "src/core/arc/struct/EnumSet.luau", "tests": ["tests/core/arc/struct/EnumSet.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/FloatSeq.java", "status": "tested", "luau": "src/core/arc/struct/FloatSeq.luau", "tests": ["tests/core/arc/struct/FloatSeq.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/GridBits.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/GridMap.java", "status": "todo"},
