@@ -46,6 +46,10 @@ stands: read it first, and keep it current.
      numbers and booleans, and the class's own method or identity for the rest.
    - A Java `Iterable` iterates as `for _, item in x`: its `__iter` yields the item second (`Seq` yields its index
      first). `x instanceof Seq` is `Seq.instanceOf(x)`; a subclass's metatable is its parent class.
+   - A Java array is a Luau array, from 1: Java's `a[i]` is `a[i + 1]`, and every index a method takes or returns stays
+     Java's, from 0. A varargs parameter (`T...`) is a Luau array too: a call that passes separate values wraps them,
+     `addAll({a, b, c})`. Only methods that exist to make an array or a collection of their arguments (`Seq.with`,
+     `Structs.arr`) take Luau varargs.
    - A functional interface (`Cons`, `Floatc2`) is a Luau function. An interface's default methods live in its module,
      and a class that implements it copies the ones it doesn't define (`Vec2.angleTo = Position.angleTo`).
    - Java has no trouble with classes that use each other. A Luau module can't require one that is still loading, so

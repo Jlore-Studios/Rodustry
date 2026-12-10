@@ -34,6 +34,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("vec2.json"), vec2().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("angles.json"), angles().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("seq.json"), seq().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("sort.json"), sort().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("select.json"), select().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -568,6 +570,152 @@ public class Vectors{
         if(o == null) return "-1";
         if(o instanceof String) return "\"" + o + "\"";
         return o.toString();
+    }
+
+    /**
+     * Sorts that Arc's Sort ran, in order, on one Sort: its TimSort keeps minGallop from one sort to the next. Each case
+     * sorts the ids 0 to n-1 by keys from a pattern (sortKeys, which the spec rebuilds with the same Rand), through a
+     * Comparator or through Comparable items, over the whole array or a range. It writes how many comparisons it made,
+     * a hash of them (h = 31 * h + 4096 * a + b over each compare(a, b), as ints), a hash of the order it left
+     * (h = 31 * h + id), and whether it threw. The "nan" pattern's comparison is inconsistent, as a float comparator's
+     * is with NaN: a key divisible by 3 equals every other key, which can make TimSort throw.
+     */
+    static String sort(){
+        Sort sort = new Sort();
+        int[] sizes = {0, 1, 2, 3, 7, 31, 32, 33, 63, 64, 65, 100, 250, 513, 1000, 2500};
+        String[] patterns = {"random", "few", "ascending", "descending", "noisy", "sawtooth", "pipe", "equal", "runs",
+            "halves", "ladder", "nan"};
+        StringJoiner out = new StringJoiner(",\n", "{\"sorts\": [\n", "\n]}\n");
+        int seed = 0;
+        for(String pattern : patterns){
+            for(int n : sizes){
+                for(int kind = 0; kind < 2; kind++){
+                    seed++;
+                    int[] keys = sortKeys(pattern, n, new Rand(seed));
+                    boolean nan = pattern.equals("nan");
+                    int lo = 0, hi = n;
+                    if(seed % 5 == 0 && n > 4){
+                        lo = 2;
+                        hi = n - 1;
+                    }
+                    sortCalls = 0;
+                    sortHash = 0;
+                    boolean error = false;
+                    int orderHash = 0;
+                    try{
+                        if(kind == 0){
+                            Integer[] a = new Integer[n];
+                            for(int i = 0; i < n; i++) a[i] = i;
+                            try{
+                                sort.sort(a, (x, y) -> sortCompare(x, y, keys, nan), lo, hi);
+                            }finally{
+                                for(Integer id : a) orderHash = 31 * orderHash + id;
+                            }
+                        }else{
+                            SortItem[] a = new SortItem[n];
+                            for(int i = 0; i < n; i++) a[i] = new SortItem(i, keys, nan);
+                            try{
+                                sort.sort(a, lo, hi);
+                            }finally{
+                                for(SortItem item : a) orderHash = 31 * orderHash + item.id;
+                            }
+                        }
+                    }catch(IllegalArgumentException e){
+                        error = true;
+                    }
+                    out.add("{\"pattern\": \"" + pattern + "\", \"n\": " + n + ", \"seed\": " + seed + ", \"comparable\": "
+                        + (kind == 1) + ", \"lo\": " + lo + ", \"hi\": " + hi + ", \"calls\": " + sortCalls
+                        + ", \"callHash\": " + sortHash + ", \"orderHash\": " + orderHash + ", \"error\": " + error + "}");
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    /**
+     * Selections that Arc's Seq.selectRankedIndex made, each on a new Seq of the ids 0 to n-1 by keys from sortKeys,
+     * for the lowest, the highest, the median and a random rank: the index it returned, its comparisons (hashed as
+     * sort() hashes them) and the order it left the Seq in, which quickselect partly sorts (h = 31 * h + id).
+     */
+    static String select(){
+        StringJoiner out = new StringJoiner(",\n", "{\"selects\": [\n", "\n]}\n");
+        String[] patterns = {"random", "few", "ascending", "descending", "equal", "pipe"};
+        int[] sizes = {1, 2, 3, 5, 10, 33, 100, 400};
+        int seed = 1000;
+        for(String pattern : patterns){
+            for(int n : sizes){
+                seed++;
+                Rand r = new Rand(seed);
+                int[] keys = sortKeys(pattern, n, r);
+                int[] ranks = {1, n, (n + 1) / 2, 1 + r.random(n - 1)};
+                for(int k : ranks){
+                    Seq<Integer> s = new Seq<>();
+                    for(int i = 0; i < n; i++) s.add(i);
+                    sortCalls = 0;
+                    sortHash = 0;
+                    int index = s.selectRankedIndex((x, y) -> sortCompare(x, y, keys, false), k);
+                    int orderHash = 0;
+                    for(int i = 0; i < n; i++) orderHash = 31 * orderHash + s.get(i);
+                    out.add("{\"pattern\": \"" + pattern + "\", \"n\": " + n + ", \"seed\": " + seed + ", \"k\": " + k
+                        + ", \"index\": " + index + ", \"calls\": " + sortCalls + ", \"callHash\": " + sortHash
+                        + ", \"orderHash\": " + orderHash + "}");
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    static int sortCalls, sortHash;
+
+    static int[] sortKeys(String pattern, int n, Rand r){
+        int[] keys = new int[n];
+        for(int i = 0; i < n; i++){
+            switch(pattern){
+                case "random": keys[i] = r.random(0, 1000000); break;
+                case "few": keys[i] = r.random(0, 4); break;
+                case "ascending": keys[i] = i; break;
+                case "descending": keys[i] = n - i; break;
+                case "noisy": keys[i] = i + r.random(0, 10); break;
+                case "sawtooth": keys[i] = i % 37; break;
+                case "pipe": keys[i] = Math.min(i, n - i); break;
+                case "equal": keys[i] = 7; break;
+                case "runs": keys[i] = (i / 50) * 50 + (49 - i % 50); break;
+                case "halves": keys[i] = i < n / 2 ? 2 * i : 2 * (i - n / 2) + 1; break;
+                case "ladder": { // natural runs of 300, 200 and 100: one run's length is the next two's
+                    int p = i % 600;
+                    keys[i] = p < 300 ? p : p < 500 ? p - 300 : p - 500;
+                    break;
+                }
+                case "nan": keys[i] = r.random(0, 9); break;
+                default: throw new IllegalArgumentException(pattern);
+            }
+        }
+        return keys;
+    }
+
+    static int sortCompare(int a, int b, int[] keys, boolean nan){
+        sortCalls++;
+        sortHash = 31 * sortHash + 4096 * a + b;
+        int ka = keys[a], kb = keys[b];
+        if(nan && (ka % 3 == 0 || kb % 3 == 0)) return 0;
+        return Integer.compare(ka, kb);
+    }
+
+    static final class SortItem implements Comparable<SortItem>{
+        final int id;
+        final int[] keys;
+        final boolean nan;
+
+        SortItem(int id, int[] keys, boolean nan){
+            this.id = id;
+            this.keys = keys;
+            this.nan = nan;
+        }
+
+        @Override
+        public int compareTo(SortItem o){
+            return sortCompare(id, o.id, keys, nan);
+        }
     }
 
     static String num(){

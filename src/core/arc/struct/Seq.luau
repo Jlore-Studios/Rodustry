@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/struct/Seq.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: all but what needs maps, sets, IntSeq, Sort, Select.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: all but what needs maps, sets, IntSeq, FloatSeq.
 
 -- A resizable, ordered or unordered array of objects. If unordered, this class avoids a memory copy when removing
 -- elements (the last element is moved to the removed element's position).
@@ -28,14 +28,17 @@
 --   is addAll({a, b, c}).
 -- - x instanceof Seq is Seq.instanceOf(x), true for a subclass too. A subclass's metatable is its parent class.
 -- - for i, item in seq do ... end iterates as Java's for-each does, i from 0, reading size as it goes. Any Java
---   Iterable iterates as for _, item in x, its item the second value. Java's iterator can remove the item it last
---   returned; a loop that removes uses an index instead. Iterators allocate nothing to count, so iteratorsAllocated
---   stays 0.
+--   Iterable iterates as for _, item in x, its item the second value. Code that removes as it walks uses iterator(),
+--   Java's SeqIterator (hasNext, next and remove), which SeqIterable's iterator() returns in Java. Iterators allocate
+--   nothing to count, so iteratorsAllocated stays 0.
 -- - list() and toArray() return Luau arrays.
--- - What needs ObjectMap, ObjectSet, ObjectIntMap, IntSeq, FloatSeq, Sort or Select errors "Not yet ported".
+-- - What needs ObjectMap, ObjectSet, ObjectIntMap, IntSeq or FloatSeq errors "Not yet ported".
 local Mathf = require("../math/Mathf")
 local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
+local Select = require("../util/Select")
+local Sort = require("./Sort")
+local Structs = require("../util/Structs")
 
 local f32, int32 = Num.f32, Num.int32
 local equals = Obj.equals
@@ -856,16 +859,23 @@ function Seq.resize(self: Seq, newSize: number): { any }
 	return newItems
 end
 
-function Seq.sort(_self: Seq, _comparator: any): Seq
-	return notPorted("sort")
+-- Sorts the items, stably: by comparator, or without one by Comparable's order (Obj.compareTo). This method is not
+-- thread safe (uses Sort.instance()).
+function Seq.sort(self: Seq, comparator: ((any, any) -> number)?): Seq
+	Sort.instance():sort(self, comparator)
+	return self
 end
 
-function Seq.sortFloatf(_self: Seq, _comparator: any): Seq
-	return notPorted("sortFloatf")
+-- Sorts the items by comparator(item), a float, lowest first. Java's sort(Floatf).
+function Seq.sortFloatf(self: Seq, comparator: (any) -> number): Seq
+	Sort.instance():sort(self, Structs.comparingFloat(comparator))
+	return self
 end
 
-function Seq.sortComparing(_self: Seq, _keyExtractor: any): Seq
-	return notPorted("sortComparing")
+-- Sorts the items by keyExtractor(item), in its Comparable order.
+function Seq.sortComparing(self: Seq, keyExtractor: (any) -> any): Seq
+	self:sort(Structs.comparing(keyExtractor))
+	return self
 end
 
 -- Clears this Seq, then adds the items of base that pass predicate.
@@ -921,12 +931,25 @@ function Seq.count(self: Seq, predicate: (any) -> boolean): number
 	return count
 end
 
-function Seq.selectRanked(_self: Seq, _comparator: any, _kthLowest: number): any
-	return notPorted("selectRanked")
+-- Selects the nth-lowest element from the Seq according to Comparator ranking. This might partially sort the Array.
+-- The array must have a size greater than 0, or an error is thrown.
+-- @param comparator used for comparison
+-- @param kthLowest rank of desired object according to comparison, n is based on ordinal numbers, not array indices.
+--   for min value use 1, for max value use size of array, using 0 results in runtime exception.
+-- @return the value of the Nth lowest ranked object.
+function Seq.selectRanked(self: Seq, comparator: (any, any) -> number, kthLowest: number): any
+	if kthLowest < 1 then
+		error("nth_lowest must be greater than 0, 1 = first, 2 = second...", 2)
+	end
+	return Select.instance():select(self.items, comparator, kthLowest, self.size)
 end
 
-function Seq.selectRankedIndex(_self: Seq, _comparator: any, _kthLowest: number): number
-	return notPorted("selectRankedIndex")
+-- As selectRanked, but returns the index, from 0, of the Nth lowest ranked object.
+function Seq.selectRankedIndex(self: Seq, comparator: (any, any) -> number, kthLowest: number): number
+	if kthLowest < 1 then
+		error("nth_lowest must be greater than 0, 1 = first, 2 = second...", 2)
+	end
+	return Select.instance():selectIndex(self.items, comparator, kthLowest, self.size)
 end
 
 function Seq.reverse(self: Seq): Seq
@@ -1069,6 +1092,41 @@ end
 
 Seq.__tostring = function(self: Seq): string
 	return self:toString()
+end
+
+-- Java's SeqIterator, for code that walks a Seq with an Iterator: hasNext, next, and remove, which removes the item
+-- next last returned. A for loop over the Seq (__iter, below) is the for-each loop.
+local SeqIterator = {}
+SeqIterator.__index = SeqIterator
+
+type SeqIterator = {
+	array: Seq,
+	index: number,
+	allowRemove: boolean,
+}
+
+function Seq.iterator(self: Seq): SeqIterator
+	return setmetatable({ array = self, index = 0, allowRemove = true }, SeqIterator) :: any
+end
+
+function SeqIterator.hasNext(self: SeqIterator): boolean
+	return self.index < self.array.size
+end
+
+function SeqIterator.next(self: SeqIterator): any
+	if self.index >= self.array.size then
+		error(`NoSuchElementException: {self.index}`, 2)
+	end
+	self.index += 1
+	return self.array.items[self.index]
+end
+
+function SeqIterator.remove(self: SeqIterator)
+	if not self.allowRemove then
+		error("Remove not allowed.", 2)
+	end
+	self.index -= 1
+	self.array:removeInt(self.index)
 end
 
 -- for i, item in seq: i from 0, reading size and items as it goes, as Java's iterator does.

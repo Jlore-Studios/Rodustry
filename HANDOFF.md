@@ -64,14 +64,23 @@ Where the port stands. Every session reads this first and updates it before it s
     helper returns -0 any more.
   - `src/core/java/Obj.luau`: Java's `equals`, `hashCode`, `toString` and `compareTo` on any value, checked against
     JDK 21's values. Identity hashes count up from the first hash, so they are the same from run to run.
-  - `Seq`, partial. Everything but what needs ObjectMap, ObjectSet, ObjectIntMap, IntSeq, FloatSeq, Sort or Select,
-    which errors "Not yet ported".
+  - `Seq`, partial. Everything but what needs ObjectMap, ObjectSet, ObjectIntMap, IntSeq or FloatSeq, which errors
+    "Not yet ported".
     - 30 scripts of random operations Arc's Seq ran, ordered and unordered (`data/upstream/vectors/seq.json`), replay
       op by op: every result, every error, and the items after each op.
     - It keeps Java's capacity, because Java's `removeRange` leaves items behind that `setSize` brings back until
       the array grows. Callback loops re-read `size` as Java's do.
     - CLAUDE.md (rule 3) now says how overloads by an object's or a function's type are named (`removeBoolf`,
       `removeInt`), that `Obj` gives Java's equality, and how an Iterable iterates.
+  - Sorting and selecting, translated line by line: `Sort`, `TimSort` and `ComparableTimSort` (`src/core/arc/struct/`),
+    and `Select` and `QuickSelect` (`src/core/arc/util/`).
+    - 384 sorts that Arc's Sort ran in order (`sort.json`) replay comparison by comparison: the count and a hash of
+      every compare call, the order left, and the 10 that throw "violates its general contract" on an inconsistent
+      comparator. 192 `selectRankedIndex` calls (`select.json`) do the same.
+    - A mutation check showed each vector set catches a changed constant or test in its algorithm. The "ladder"
+      pattern exists to pin mergeCollapse's `<=`.
+  - `Structs` (`src/core/arc/util/`), with a hand spec. Seq now sorts and selects, and has `iterator()`.
+  - CLAUDE.md (rule 3) says arrays are Luau arrays with Java's indices, and that varargs parameters take an array.
 
 ## Next
 
@@ -79,8 +88,7 @@ Where the port stands. Every session reads this first and updates it before it s
    - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
-   - Collections. Sort (with TimSort and ComparableTimSort, ported as they are) and Select first, then Seq's
-     sort and selectRanked. IntSeq and FloatSeq, then mapInt and mapFloat. ObjectMap, ObjectSet and ObjectIntMap, then
+   - Collections. IntSeq and FloatSeq, then Seq's mapInt and mapFloat. ObjectMap, ObjectSet and ObjectIntMap, then
      asMap, groupBy, asSet and distinct: port Arc's linear probing with Fibonacci hashing on `Obj.hashCode`, so they
      iterate in Java's order. Then OrderedMap, IntMap, BinaryHeap, Queue (QueueTest), Bits (BitsTest), SnapshotSeq
      and DelayedRemovalSeq (a subclass's metatable is Seq; copy `__iter` and `__tostring`).

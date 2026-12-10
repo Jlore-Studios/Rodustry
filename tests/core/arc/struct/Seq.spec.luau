@@ -9,10 +9,13 @@ local fs = require("@lune/fs")
 local assert = require("../../../assert")
 local json = require("../../../../tools/json")
 local Mathf = require("../../../../src/core/arc/math/Mathf")
+local Num = require("../../../../src/core/java/Num")
+local Rand = require("../../../../src/core/arc/math/Rand")
 local Obj = require("../../../../src/core/java/Obj")
 local Seq = require("../../../../src/core/arc/struct/Seq")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/seq.json"))
+local selects = json.decode(fs.readFile("data/upstream/vectors/select.json")).selects
 
 -- seq.json writes a null element as -1.
 local function el(x: any): any
@@ -594,26 +597,126 @@ return {
 					s:mapFloat(noop)
 				end,
 				function()
-					s:sort()
-				end,
-				function()
-					s:sortFloatf(noop)
-				end,
-				function()
-					s:sortComparing(noop)
-				end,
-				function()
 					s:distinct()
-				end,
-				function()
-					s:selectRanked(noop, 1)
-				end,
-				function()
-					s:selectRankedIndex(noop, 1)
 				end,
 			}
 		do
 			assert.errors(call, "Not yet ported")
 		end
+	end,
+
+	["sort, sortFloatf and sortComparing, stable, through Sort"] = function()
+		local s = Seq.with(3, 1, 2, 1)
+		s:sort()
+		assert.equal(collect(s), { 1, 1, 2, 3 }, "Comparable's order")
+		local words = Seq.with("bb", "a", "cc", "d")
+		words:sort(function(x, y)
+			return #y - #x
+		end)
+		assert.equal(collect(words), { "bb", "cc", "a", "d" }, "longest first, stable")
+
+		local floats = Seq.with(0.5, 0 / 0, -0, 0, -1)
+		floats:sortFloatf(function(x)
+			return x
+		end)
+		local shown = floats:map(function(x)
+			return Num.floatToString(x)
+		end)
+		assert.equal(shown:toString(), "[-1.0, -0.0, 0.0, 0.5, NaN]", "Float.compare: -0 below 0, NaN last")
+		local near = Seq.with("b", "a")
+		near:sortFloatf(function(x)
+			return if x == "a" then 1 + 2 ^ -30 else 1
+		end)
+		assert.equal(collect(near), { "b", "a" }, "keys rounded to floats are equal, so the sort is stable")
+
+		local byLength = Seq.with("ccc", "a", "bb")
+		byLength:sortComparing(function(x)
+			return #x
+		end)
+		assert.equal(collect(byLength), { "a", "bb", "ccc" })
+		assert.truthy(rawequal(byLength:sort(), byLength), "returns this")
+	end,
+
+	["select.json: selectRankedIndex returns, compares and reorders as Arc's"] = function()
+		local calls, callHash = 0, 0
+		for _, case in selects do
+			local n = case.n
+			local r = Rand.new(case.seed)
+			local keys = table.create(n, 0)
+			for i = 0, n - 1 do
+				local key
+				if case.pattern == "random" then
+					key = r:randomInt(0, 1000000)
+				elseif case.pattern == "few" then
+					key = r:randomInt(0, 4)
+				elseif case.pattern == "ascending" then
+					key = i
+				elseif case.pattern == "descending" then
+					key = n - i
+				elseif case.pattern == "equal" then
+					key = 7
+				else
+					key = math.min(i, n - i)
+				end
+				keys[i + 1] = key
+			end
+			local s = Seq.new()
+			for i = 0, n - 1 do
+				s:add(i)
+			end
+			calls, callHash = 0, 0
+			local index = s:selectRankedIndex(function(x, y)
+				calls += 1
+				callHash = Num.int32(31 * callHash + 4096 * x + y)
+				local kx, ky = keys[x + 1], keys[y + 1]
+				return if kx < ky then -1 elseif kx > ky then 1 else 0
+			end, case.k)
+			local order = 0
+			for i = 0, n - 1 do
+				order = Num.int32(31 * order + s:get(i))
+			end
+			local label = `{case.pattern} n={n} k={case.k}`
+			assert.equal(index, case.index, label)
+			assert.equal(calls, case.calls, `{label}: comparisons`)
+			assert.equal(callHash, case.callHash, `{label}: the comparisons, in order`)
+			assert.equal(order, case.orderHash, `{label}: the order it left`)
+		end
+	end,
+
+	["selectRanked returns the item, and checks its rank"] = function()
+		local s = Seq.with(5, 3, 9, 1)
+		local function byValue(x: number, y: number): number
+			return x - y
+		end
+		assert.equal(s:selectRanked(byValue, 1), 1)
+		assert.equal(s:selectRanked(byValue, 4), 9)
+		assert.equal(s:selectRanked(byValue, 2), 3)
+		assert.errors(function()
+			s:selectRanked(byValue, 0)
+		end, "nth_lowest must be greater than 0")
+		assert.errors(function()
+			s:selectRankedIndex(byValue, 5)
+		end, "Kth rank is larger than size. k: 5, size: 4")
+		assert.errors(function()
+			Seq.new():selectRanked(byValue, 1)
+		end, "cannot select from empty array")
+	end,
+
+	["iterator: hasNext, next and remove, as Java's SeqIterator"] = function()
+		local s = Seq.with(1, 2, 3, 4)
+		local it = s:iterator()
+		local seen = {}
+		while it:hasNext() do
+			local x = it:next()
+			table.insert(seen, x)
+			if x % 2 == 0 then
+				it:remove()
+			end
+		end
+		assert.equal(seen, { 1, 2, 3, 4 })
+		assert.equal(collect(s), { 1, 3 })
+		assert.errors(function()
+			it:next()
+		end, "NoSuchElementException: 2")
 	end,
 }
