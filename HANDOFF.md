@@ -64,8 +64,7 @@ Where the port stands. Every session reads this first and updates it before it s
     helper returns -0 any more.
   - `src/core/java/Obj.luau`: Java's `equals`, `hashCode`, `toString` and `compareTo` on any value, checked against
     JDK 21's values. Identity hashes count up from the first hash, so they are the same from run to run.
-  - `Seq`, partial. Everything but what needs ObjectMap, ObjectSet, ObjectIntMap, IntSeq or FloatSeq, which errors
-    "Not yet ported".
+  - `Seq`, partial. Everything but what needs ObjectMap, ObjectSet or ObjectIntMap, which errors "Not yet ported".
     - 30 scripts of random operations Arc's Seq ran, ordered and unordered (`data/upstream/vectors/seq.json`), replay
       op by op: every result, every error, and the items after each op.
     - It keeps Java's capacity, because Java's `removeRange` leaves items behind that `setSize` brings back until
@@ -81,6 +80,10 @@ Where the port stands. Every session reads this first and updates it before it s
       pattern exists to pin mergeCollapse's `<=`.
   - `Structs` (`src/core/arc/util/`), with a hand spec. Seq now sorts and selects, and has `iterator()`.
   - CLAUDE.md (rule 3) says arrays are Luau arrays with Java's indices, and that varargs parameters take an array.
+  - `IntSeq` and `FloatSeq`, and Seq's `mapInt` and `mapFloat`. Their `items` is as long as Java's array, every slot
+    set, so `#items` is Java's `items.length`. 24 scripts each (`intseq.json`, `floatseq.json`) replay op by op with
+    the whole backing array, past size too, compared after each op. FloatSeq rounds every value it stores or takes
+    to a float. `Num.imul` is Java's `int * int`, exact past 2^53.
 
 ## Next
 
@@ -88,7 +91,7 @@ Where the port stands. Every session reads this first and updates it before it s
    - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
-   - Collections. IntSeq and FloatSeq, then Seq's mapInt and mapFloat. ObjectMap, ObjectSet and ObjectIntMap, then
+   - Collections. ObjectMap, ObjectSet and ObjectIntMap, then
      asMap, groupBy, asSet and distinct: port Arc's linear probing with Fibonacci hashing on `Obj.hashCode`, so they
      iterate in Java's order. Then OrderedMap, IntMap, BinaryHeap, Queue (QueueTest), Bits (BitsTest), SnapshotSeq
      and DelayedRemovalSeq (a subclass's metatable is Seq; copy `__iter` and `__tostring`).

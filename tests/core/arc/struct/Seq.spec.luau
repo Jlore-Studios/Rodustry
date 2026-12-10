@@ -591,18 +591,32 @@ return {
 					s:asSet()
 				end,
 				function()
-					s:mapInt(noop)
-				end,
-				function()
-					s:mapFloat(noop)
-				end,
-				function()
 					s:distinct()
 				end,
 			}
 		do
 			assert.errors(call, "Not yet ported")
 		end
+	end,
+
+	["mapInt and mapFloat make an IntSeq and a FloatSeq"] = function()
+		local s = Seq.with("a", "bbb", "cc")
+		local lengths = s:mapInt(function(x)
+			return #x
+		end)
+		assert.equal(lengths:toArray(), { 1, 3, 2 })
+		assert.equal(#lengths.items, 3, "new IntSeq(size)")
+		local long = s:mapInt(function(x)
+			return #x
+		end, function(x)
+			return #x > 1
+		end)
+		assert.equal(long:toArray(), { 3, 2 })
+		local tenths = s:mapFloat(function(x)
+			return #x / 10
+		end)
+		assert.equal(tenths:toArray(), { Num.f32(0.1), Num.f32(0.3), Num.f32(0.2) }, "as floats")
+		assert.equal(Seq.new():mapFloat(tostring :: any).size, 0)
 	end,
 
 	["sort, sortFloatf and sortComparing, stable, through Sort"] = function()

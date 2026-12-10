@@ -48,6 +48,19 @@ return {
 		assert.equal(Num.int32(-1), -1)
 	end,
 
+	["imul wraps like Java's int * int, exactly past 2^53"] = function()
+		-- Values from JDK 21.
+		assert.equal(Num.imul(2147483647, 2147483647), 1)
+		assert.equal(Num.imul(123456789, 987654321), -67153019)
+		assert.equal(Num.imul(-123456789, 987654321), 67153019)
+		assert.equal(Num.imul(-2147483648, -1), -2147483648)
+		assert.equal(Num.imul(46341, 46341), -2147479015)
+		assert.equal(Num.imul(-3, -2147483648), -2147483648)
+		assert.equal(Num.imul(65537, 65537), 131073)
+		assert.equal(Num.imul(-7, 6), -42)
+		assert.equal(1 / Num.imul(0, -5), math.huge, "ints have no -0")
+	end,
+
 	["toInt is Java's (int) cast: truncates, saturates, and takes NaN to 0"] = function()
 		assert.equal(Num.toInt(2.9), 2)
 		assert.equal(Num.toInt(-2.9), -2)

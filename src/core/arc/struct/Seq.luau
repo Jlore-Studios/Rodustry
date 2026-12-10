@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/struct/Seq.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: all but what needs maps, sets, IntSeq, FloatSeq.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: all but what needs maps and sets.
 
 -- A resizable, ordered or unordered array of objects. If unordered, this class avoids a memory copy when removing
 -- elements (the last element is moved to the removed element's position).
@@ -32,7 +32,9 @@
 --   Java's SeqIterator (hasNext, next and remove), which SeqIterable's iterator() returns in Java. Iterators allocate
 --   nothing to count, so iteratorsAllocated stays 0.
 -- - list() and toArray() return Luau arrays.
--- - What needs ObjectMap, ObjectSet, ObjectIntMap, IntSeq or FloatSeq errors "Not yet ported".
+-- - What needs ObjectMap, ObjectSet or ObjectIntMap errors "Not yet ported".
+local FloatSeq = require("./FloatSeq")
+local IntSeq = require("./IntSeq")
 local Mathf = require("../math/Mathf")
 local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
@@ -296,12 +298,29 @@ function Seq.map(self: Seq, mapper: (any) -> any): Seq
 	return arr
 end
 
-function Seq.mapInt(_self: Seq, _mapper: any, _retain: any): any
-	return notPorted("mapInt")
+-- mapInt(mapper): a new IntSeq of each item through mapper. mapInt(mapper, retain): of the items retain keeps.
+function Seq.mapInt(self: Seq, mapper: (any) -> number, retain: ((any) -> boolean)?): IntSeq.IntSeq
+	local arr = IntSeq.new(self.size)
+	local i = 1
+	while i <= self.size do
+		local item = self.items[i]
+		if retain == nil or retain(item) then
+			arr:add(mapper(item))
+		end
+		i += 1
+	end
+	return arr
 end
 
-function Seq.mapFloat(_self: Seq, _mapper: any): any
-	return notPorted("mapFloat")
+-- A new FloatSeq of each item through mapper.
+function Seq.mapFloat(self: Seq, mapper: (any) -> number): FloatSeq.FloatSeq
+	local arr = FloatSeq.new(self.size)
+	local i = 1
+	while i <= self.size do
+		arr:add(mapper(self.items[i]))
+		i += 1
+	end
+	return arr
 end
 
 -- reducer(item, result) over the items, from initial.

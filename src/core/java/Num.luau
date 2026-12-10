@@ -39,6 +39,16 @@ function Num.int32(x: number): number
 	return if u >= 2147483648 then u - 4294967296 else u
 end
 
+-- Java's int * int: the product wrapped to 32 bits. a * b in doubles loses the low bits once the product passes 2^53,
+-- so this multiplies by 16-bit halves. a and b must be integers.
+function Num.imul(a: number, b: number): number
+	a %= 4294967296
+	b %= 4294967296
+	local al, ah = a % 65536, a // 65536
+	local bl, bh = b % 65536, b // 65536
+	return Num.int32(al * bl + ((ah * bl + al * bh) % 65536) * 65536)
+end
+
 -- Java's (int) cast of a float or double: truncates toward zero, saturates at the int range, and takes NaN to 0.
 function Num.toInt(x: number): number
 	if x ~= x then
