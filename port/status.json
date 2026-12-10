@@ -1112,7 +1112,7 @@
     {"upstream": "Arc", "path": "arc-core/src/arc/scene/utils/Selection.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/ArrayMap.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/BinaryHeap.java", "status": "todo"},
-    {"upstream": "Arc", "path": "arc-core/src/arc/struct/Bits.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/src/arc/struct/Bits.java", "status": "tested", "luau": "src/core/arc/struct/Bits.luau", "tests": ["tests/core/arc/struct/Bits.spec.luau", "tests/upstream/arc/utils/BitsTest.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/BoolSeq.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/ByteSeq.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/struct/ComparableTimSort.java", "status": "tested", "luau": "src/core/arc/struct/ComparableTimSort.luau", "tests": ["tests/core/arc/struct/Sort.spec.luau"]},
@@ -1231,7 +1231,7 @@
     {"upstream": "Arc", "path": "arc-core/test/math/Shape2DTest.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/test/math/Vector2Test.java", "status": "ported", "luau": "tests/upstream/arc/math/Vector2Test.spec.luau"},
     {"upstream": "Arc", "path": "arc-core/test/math/Vector3Test.java", "status": "todo"},
-    {"upstream": "Arc", "path": "arc-core/test/utils/BitsTest.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/test/utils/BitsTest.java", "status": "ported", "luau": "tests/upstream/arc/utils/BitsTest.spec.luau"},
     {"upstream": "Arc", "path": "arc-core/test/utils/JvalTest.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/test/utils/QueueTest.java", "status": "todo"}
   ]

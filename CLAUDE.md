@@ -41,7 +41,8 @@ stands: read it first, and keep it current.
      the types are an object's or a function's, the renamed one takes its parameter's Java type as a suffix
      (`Seq.remove(T)` and `Seq.removeBoolf`, `Seq.removeInt` for `remove(int)`), and a parameter of a generic type
      `T` always gets its own name, since a `T` can be a function or a collection. The module's header lists its
-     renames.
+     renames. A Java method named for a Luau keyword (`and`, `or`, `not`, `end`, `repeat`, `until`, `then`, `in`)
+     takes its parameter's type as a suffix the same way (`Bits.andBits`).
    - `equals`, `hashCode`, `toString` and `compareTo` on a value of any type are `Obj`'s: Java's rules for strings,
      numbers and booleans, and the class's own method or identity for the rest.
    - A Java `Iterable` iterates as `for _, item in x`: its `__iter` yields the item second (`Seq` yields its index

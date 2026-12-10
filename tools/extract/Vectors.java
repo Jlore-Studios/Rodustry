@@ -48,6 +48,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("intmap.json"), intMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("intintmap.json"), intIntMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("intfloatmap.json"), intFloatMap().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("bits.json"), bits().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -1920,6 +1921,97 @@ public class Vectors{
                     + ", \"values\": " + valueText + "}");
             }
             scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    // A Bits's words, each a long as 16 hex digits.
+    static String bitsJson(Bits b){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(long word : (long[])fieldOf(b, Bits.class, "bits")) out.add("\"" + String.format("%016x", word) + "\"");
+        return out.toString();
+    }
+
+    // An index for bits(): mostly under 300, the edges of a word often, now and then far out or negative.
+    static int bitIndex(Rand pick, boolean negative){
+        int roll = pick.random(0, 19);
+        if(roll < 4) return Math.max(0, 64 * pick.random(0, 4) + pick.random(-1, 0));
+        if(roll == 4) return pick.random(300, 700);
+        if(roll == 5 && negative) return pick.random(-70, -1);
+        return pick.random(0, 299);
+    }
+
+    /**
+     * Bits scripts: random operations on two Bits, a and b, made with different sizes, each step with its op, the one
+     * it ran on (0 for a, 1 for b), its arguments (ints), its result ("error" if it threw) and both word arrays after
+     * it. Indices that would grow an array by millions of words (a negative one, set's to of 0) aren't used where they
+     * would.
+     */
+    static String bits(){
+        Rand pick = new Rand(59);
+        int[] sizes = {-1, 0, 1, 64, 65, 200};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int sizeA = sizes[script % sizes.length], sizeB = sizes[(script / sizes.length) % sizes.length];
+            Bits[] both = {sizeA < 0 ? new Bits() : new Bits(sizeA), sizeB < 0 ? new Bits() : new Bits(sizeB)};
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int target = pick.random(0, 1);
+                Bits s = both[target], o = both[1 - target];
+                int k = bitIndex(pick, false), any = bitIndex(pick, true);
+                int choice = pick.random(0, 29);
+                String op = "";
+                List<Integer> args = new ArrayList<>();
+                Object result = null;
+                try{
+                    switch(choice){
+                        case 0: case 1: case 2: op = "set"; args.add(k); s.set(k); break;
+                        case 3: {
+                            op = "setRange";
+                            int from = bitIndex(pick, false), to = bitIndex(pick, false);
+                            if(to == 0) to = from;
+                            args.add(from); args.add(to);
+                            s.set(from, to);
+                            break;
+                        }
+                        case 4: op = "setBool"; args.add(k); args.add(k % 2); s.set(k, k % 2 == 1); break;
+                        case 5: op = "clear"; args.add(any); s.clear(any); break;
+                        case 6: op = "clearAll"; s.clear(); break;
+                        case 7: case 8: op = "get"; args.add(any); result = s.get(any); break;
+                        case 9: op = "getAndClear"; args.add(any); result = s.getAndClear(any); break;
+                        case 10: op = "getAndSet"; args.add(k); result = s.getAndSet(k); break;
+                        case 11: op = "flip"; args.add(k); s.flip(k); break;
+                        case 12: op = "numBits"; result = s.numBits(); break;
+                        case 13: op = "length"; result = s.length(); break;
+                        case 14: op = "isEmpty"; result = s.isEmpty(); break;
+                        case 15: op = "nextSetBit"; args.add(any); result = s.nextSetBit(any); break;
+                        case 16: op = "nextClearBit"; args.add(any); result = s.nextClearBit(any); break;
+                        case 17: op = "and"; s.and(o); break;
+                        case 18: op = "andNot"; s.andNot(o); break;
+                        case 19: op = "or"; s.or(o); break;
+                        case 20: op = "xor"; s.xor(o); break;
+                        case 21: op = "intersects"; result = s.intersects(o); break;
+                        case 22: op = "containsAll"; result = s.containsAll(o); break;
+                        case 23: case 24: op = "hashCode"; result = s.hashCode(); break;
+                        case 25: op = "equals"; result = s.equals(o) + "|" + o.equals(s) + "|" + s.equals(s) + "|" + s.equals(null); break;
+                        case 26: op = "setBits"; s.set(o); break;
+                        case 27: op = "andSelf"; s.and(s); s.or(s); result = s.intersects(s) + "|" + s.containsAll(s); break;
+                        case 28: op = "xorSelf"; s.xor(s); break;
+                        default: {
+                            op = "new";
+                            int n = pick.random(-1, 300);
+                            args.add(n);
+                            both[target] = n < 0 ? new Bits() : new Bits(n);
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                steps.add("{\"op\": \"" + op + "\", \"target\": " + target + ", \"args\": " + args + ", \"result\": "
+                    + intResultJson(result, false) + ", \"a\": " + bitsJson(both[0]) + ", \"b\": " + bitsJson(both[1]) + "}");
+            }
+            scripts.add("{\"sizeA\": " + sizeA + ", \"sizeB\": " + sizeB + ", \"steps\": [\n" + steps + "\n]}");
         }
         return scripts.toString();
     }
