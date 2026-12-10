@@ -131,6 +131,10 @@ Where the port stands. Every session reads this first and updates it before it s
     from `intqueue.json` and `longqueue.json` (head, tail and the backing array after every op). They keep Java's
     wedged states: `shrink()` on a full queue leaves tail at `values.length`, and `toString` there errors
     `OutOfMemoryError` where Java's loops until it runs out. LongQueue's `new(array)` takes flat halves.
+  - `PQueue` and `BinaryHeap` (with its `Node`), replayed from `pqueue.json` (four comparators, Astar's all-equal
+    one among them, and both of growToSize's ratios) and `binaryheap.json` (min and max heaps over values with
+    repeats, both zeros, the float extremes, the infinities and NaN). PQueue's public field `size` is `sizeField`,
+    beside its `size()`. BinaryHeap keeps Java's NullPointerExceptions where down() takes a missing right child.
 
 ## Next
 
@@ -138,7 +142,7 @@ Where the port stands. Every session reads this first and updates it before it s
    - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
-   - Collections. ArrayMap, PQueue, BinaryHeap, SnapshotSeq and DelayedRemovalSeq (a
+   - Collections. ArrayMap, SnapshotSeq and DelayedRemovalSeq (a
      subclass's metatable is its parent; copy `__iter` and `__tostring`). Each gets op scripts in Vectors.java like
      `objectMap()`.
    - Reads and Writes over buffer (big-endian).

@@ -46,6 +46,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("longmap.json"), longMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("intqueue.json"), intQueue().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("longqueue.json"), longQueue().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("pqueue.json"), pQueue().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("binaryheap.json"), binaryHeap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -2941,6 +2943,169 @@ public class Vectors{
                     + intField(q, LongQueue.class, "tail") + ", \"values\": " + longTableJson(q.values) + "}");
             }
             scripts.add("{\"capacity\": " + capacity + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    // The comparators pQueue() makes its queues with: 0 none (natural order), 1 all equal (as Astar's), 2 reversed,
+    // 3 by |x| % 4.
+    static Comparator<Integer> pQueueComparator(int id){
+        switch(id){
+            case 1: return (a, b) -> 0;
+            case 2: return (a, b) -> b - a;
+            case 3: return (a, b) -> Integer.compare(Math.abs(a) % 4, Math.abs(b) % 4);
+            default: return null;
+        }
+    }
+
+    /**
+     * PQueue scripts: random operations on priority queues of small Integers, made with different capacities and
+     * comparators (pQueueComparator), each step with its op, its arguments, its result ("error" if it threw), the size,
+     * the array's length and the whole array after it ("null" in an empty slot), which shows where siftUp and siftDown
+     * put each element, ties included. The queues of 40 and 64 only grow and poll, to pass both of growToSize's ratios.
+     */
+    static String pQueue(){
+        Rand pick = new Rand(101);
+        int[] capacities = {-1, 0, 1, 3, 40, 64};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = capacities[script % capacities.length];
+            int comparator = capacity < 0 ? 0 : (script / capacities.length) % 4;
+            PQueue<Integer> q = capacity < 0 ? new PQueue<>() : new PQueue<>(capacity, pQueueComparator(comparator));
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 100; step++){
+                Integer v = pick.random(0, 20) == 0 ? null : pick.random(-9, 30);
+                int i = pick.random(-1, q.size + 1);
+                int choice = pick.random(0, 9);
+                if(q.size < 4 && pick.random(0, 1) == 0) choice = 0;
+                if(capacity >= 40 && (pick.random(0, 3) != 0 || choice == 6 || choice == 7)) choice = 0; // never cleared
+                String op = "";
+                List<Integer> args = new ArrayList<>();
+                Object result = null;
+                try{
+                    switch(choice){
+                        case 1: op = "poll"; result = q.poll(); break;
+                        case 2: op = "peek"; result = q.peek(); break;
+                        case 3: op = "get"; args.add(i); result = q.get(i); break;
+                        case 4: op = "size"; result = q.size(); break;
+                        case 5: op = "empty"; result = q.empty(); break;
+                        case 6: op = "clear"; q.clear(); break;
+                        case 7: {
+                            op = "new";
+                            int k = pick.random(-1, 5), c = pick.random(0, 3);
+                            args.add(k);
+                            args.add(c);
+                            q = new PQueue<>(k, pQueueComparator(c));
+                            break;
+                        }
+                        default: op = "add"; args.add(v); result = q.add(v); break;
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                StringJoiner argsJson = new StringJoiner(", ", "[", "]");
+                for(Integer a : args) argsJson.add(a == null ? "\"null\"" : a.toString());
+                StringJoiner queueJson = new StringJoiner(", ", "[", "]");
+                for(Object x : q.queue) queueJson.add(x == null ? "\"null\"" : x.toString());
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argsJson + ", \"result\": " + intResultJson(result, false)
+                    + ", \"size\": " + q.size + ", \"capacity\": " + q.queue.length + ", \"queue\": " + queueJson + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"comparator\": " + comparator + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    // binaryHeap()'s node values: repeats, both signs of zero, the extremes, infinities and NaN.
+    static final float[] heapValues = {0f, -0f, 1f, 1f, 1.5f, 2f, -3f, 0.1f, 7.25f, -2.5f, 100f, Float.NaN, Float.MIN_VALUE,
+        Float.MAX_VALUE, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY};
+
+    static int heapPlace(BinaryHeap.Node[] pool, Object node){
+        if(node == null) return -1;
+        for(int j = 0; j < pool.length; j++) if(pool[j] == node) return j;
+        throw new IllegalStateException("not a pool node");
+    }
+
+    /**
+     * BinaryHeap scripts: random operations on min and max heaps over a pool of 10 nodes, each step with its op, its
+     * arguments (a node by its place in the pool, -1 for null; a value as its float bits), its result (a node's place,
+     * a value's bits, "error" if it threw), the size, the array's length, the array after it (pool places, -1 in an
+     * empty slot) and each pool node's value bits and index. The values (heapValues) take down() to the missing right
+     * child that Java dereferences, and NaN past every comparison.
+     */
+    static String binaryHeap(){
+        Rand pick = new Rand(103);
+        int[] capacities = {-1, 0, 1, 2, 5, 16};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = capacities[script % capacities.length];
+            boolean max = capacity >= 0 && script % 4 >= 2;
+            final boolean startMax = max; // new() changes max as the script runs
+            BinaryHeap<BinaryHeap.Node> h = capacity < 0 ? new BinaryHeap<>() : new BinaryHeap<>(capacity, max);
+            BinaryHeap.Node[] pool = new BinaryHeap.Node[10];
+            StringJoiner poolJson = new StringJoiner(", ", "[", "]");
+            for(int j = 0; j < pool.length; j++){
+                pool[j] = new BinaryHeap.Node(heapValues[pick.random(0, heapValues.length - 1)]);
+                poolJson.add(floatJson(pool[j].getValue()));
+            }
+            StringJoiner steps = new StringJoiner(",\n");
+            boolean failed = false;
+            for(int step = 0; step < 80; step++){
+                int p = pick.random(0, 12) == 0 ? -1 : pick.random(0, 9);
+                BinaryHeap.Node node = p < 0 ? null : pool[p];
+                float value = heapValues[pick.random(0, heapValues.length - 1)];
+                int k = pick.random(-1, 6);
+                int choice = pick.random(0, 15);
+                if(h.size < 4 && pick.random(0, 1) == 0) choice = pick.random(0, 1);
+                if(failed && pick.random(0, 2) == 0) choice = 12;
+                String op = "";
+                List<String> args = new ArrayList<>();
+                String result = "null";
+                failed = false;
+                try{
+                    switch(choice){
+                        case 1: op = "addValue"; args.add("" + p); args.add(floatJson(value)); result = "" + heapPlace(pool, h.add(node, value)); break;
+                        case 2: op = "peek"; result = "" + heapPlace(pool, h.peek()); break;
+                        case 3: op = "pop"; result = "" + heapPlace(pool, h.pop()); break;
+                        case 4: op = "remove"; args.add("" + p); result = "" + heapPlace(pool, h.remove(node)); break;
+                        case 5: op = "contains"; args.add("" + p); args.add("" + (k & 1)); result = "" + h.contains(node, (k & 1) == 1); break;
+                        case 6: op = "setValue"; args.add("" + p); args.add(floatJson(value)); h.setValue(node, value); break;
+                        case 7: op = "clear"; h.clear(); break;
+                        case 8: op = "isEmpty"; result = "" + h.isEmpty(); break;
+                        case 9: op = "hashCode"; result = "" + h.hashCode(); break;
+                        case 10: op = "toString"; result = "\"" + h.toString() + "\""; break;
+                        case 11: {
+                            op = "equalsCopy";
+                            args.add("" + k);
+                            BinaryHeap.Node[] nodes = (BinaryHeap.Node[])fieldOf(h, BinaryHeap.class, "nodes");
+                            BinaryHeap<BinaryHeap.Node> copy = new BinaryHeap<>(k, max);
+                            for(int j = 0; j < h.size; j++) copy.add(new BinaryHeap.Node(nodes[j].getValue()));
+                            String before = h.equals(copy) + "|" + copy.equals(h) + "|" + (h.hashCode() == copy.hashCode());
+                            copy.add(new BinaryHeap.Node(1f));
+                            result = "\"" + before + "|" + h.equals(copy) + "|" + h.equals(null) + "|" + h.equals(h) + "\"";
+                            break;
+                        }
+                        case 12: {
+                            op = "new";
+                            max = (p & 1) == 1;
+                            args.add("" + k);
+                            args.add("" + (p & 1));
+                            h = new BinaryHeap<>(k, max);
+                            break;
+                        }
+                        default: op = "add"; args.add("" + p); result = "" + heapPlace(pool, h.add(node)); break;
+                    }
+                }catch(RuntimeException e){
+                    result = "\"error\"";
+                    failed = true;
+                }
+                StringJoiner nodesJson = new StringJoiner(", ", "[", "]");
+                for(Object x : (Object[])fieldOf(h, BinaryHeap.class, "nodes")) nodesJson.add("" + heapPlace(pool, x));
+                StringJoiner stateJson = new StringJoiner(", ", "[", "]");
+                for(BinaryHeap.Node x : pool) stateJson.add("[" + floatJson(x.getValue()) + ", " + fieldOf(x, BinaryHeap.Node.class, "index") + "]");
+                steps.add("{\"op\": \"" + op + "\", \"args\": [" + String.join(", ", args) + "], \"result\": " + result
+                    + ", \"size\": " + h.size + ", \"nodes\": " + nodesJson + ", \"pool\": " + stateJson + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"max\": " + startMax + ", \"pool\": " + poolJson + ", \"steps\": [\n" + steps + "\n]}");
         }
         return scripts.toString();
     }
