@@ -14,6 +14,7 @@ import arc.math.geom.*;
 import arc.struct.*;
 import arc.struct.Queue; // not java.util.Queue
 import arc.util.*;
+import arc.util.pooling.*;
 import org.junit.jupiter.api.*;
 
 import java.nio.*;
@@ -57,6 +58,9 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("interp.json"), interp().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("geometry.json"), geometry().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("noise.json"), noise().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("scaled.json"), scaled().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("windowedmean.json"), windowedMean().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("bresenham2.json"), bresenham2().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -4148,6 +4152,163 @@ public class Vectors{
 
         return "{\"random\": " + random.out + ",\n\"noise\": " + noise.out + ",\n\"simplex\": " + simplex.out
             + ",\n\"ridged\": " + ridged.out + "}\n";
+    }
+
+    /**
+     * Scaled's default methods on a Scaled whose fin() is the first argument: fout with and without a margin,
+     * foutInterp and finInterp with an Interp named by its field (S), and the pow and slope ones.
+     */
+    static String scaled() throws Exception{
+        Calls c = new Calls();
+        List<Float> fins = new ArrayList<>(Arrays.asList(-0.5f, -0f, 0f, 1e-3f, 0.1f, 0.25f, 0.3f, 1f / 3f, 0.5f, 0.6f, 0.7f,
+            0.75f, 0.8f, 0.9f, 0.95f, 0.99f, 1f, 1.25f, 2f, Float.NaN, Float.POSITIVE_INFINITY));
+        Random r = new Random(67);
+        for(int i = 0; i < 20; i++) fins.add(r.nextFloat());
+        float[] margins = {0.1f, 0.2f, 0.25f, 0.3f, 0.5f, 1f, 0f, -0.1f, 0.05f, 2f / 3f};
+        for(float f : fins){
+            Scaled s = () -> f;
+            c.call("fout", "F>F", s.fout(), f);
+            for(float m : margins) c.call("fout", "FF>F", s.fout(m), f, m);
+            for(String name : new String[]{"linear", "pow2", "smooth", "bounceOut", "swingIn"}){
+                Interp in = (Interp)Interp.class.getField(name).get(null);
+                c.call("foutInterp", "FS>F", s.fout(in), f, name);
+                c.call("finInterp", "FS>F", s.fin(in), f, name);
+            }
+            c.call("finpow", "F>F", s.finpow(), f);
+            c.call("foutpow", "F>F", s.foutpow(), f);
+            c.call("finpowdown", "F>F", s.finpowdown(), f);
+            c.call("foutpowdown", "F>F", s.foutpowdown(), f);
+            c.call("fslope", "F>F", s.fslope(), f);
+        }
+        return "{\"calls\": " + c.out + "}\n";
+    }
+
+    /** The bits of a float[] as a JSON array. */
+    static String floatBitsJson(float[] values){
+        StringJoiner j = new StringJoiner(", ", "[", "]");
+        for(float v : values) j.add(Long.toString(Float.floatToRawIntBits(v) & 0xffffffffL));
+        return j.toString();
+    }
+
+    /**
+     * Scripts of random operations on a WindowedMean of each window size, each step with its op, its arguments (a
+     * float's bits or an int), its result (a float's bits, an int, a boolean, a float[]'s bits, null for none, or
+     * "error" where Java threw) and the fields after it: values (bits), addedValues, lastValue, mean (bits) and dirty.
+     * A script of window -1 only shows the constructor throwing, and the last script is fixed: lowest and highest
+     * over NaN and both zeros.
+     */
+    static String windowedMean() throws Exception{
+        Rand pick = new Rand(71);
+        float[] extremes = {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -0f, Float.MAX_VALUE, -Float.MAX_VALUE,
+            Float.MIN_NORMAL, Float.MIN_VALUE, 1e-30f, 0.1f};
+        int[] windows = {1, 2, 3, 5, 8, 0, 4};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        String negative;
+        try{
+            new WindowedMean(-1);
+            negative = "null";
+        }catch(RuntimeException e){
+            negative = "\"error\"";
+        }
+        scripts.add("{\"window\": -1, \"steps\": [], \"new\": " + negative + "}");
+        java.lang.reflect.Field meanField = WindowedMean.class.getDeclaredField("mean");
+        java.lang.reflect.Field valuesField = WindowedMean.class.getDeclaredField("values");
+        java.lang.reflect.Field dirtyField = WindowedMean.class.getDeclaredField("dirty");
+        meanField.setAccessible(true);
+        valuesField.setAccessible(true);
+        dirtyField.setAccessible(true);
+        // NaN and the zeros, where Java's Math.min and Math.max differ from Luau's math.min and math.max.
+        float[][] fixed = {{0, Float.NaN}, {0, 1f}, {6, 0}, {7, 0}, {0, 0f}, {0, -0f}, {6, 0}, {7, 0}, {0, -0f}, {0, 0f}, {6, 0}};
+        for(int script = 0; script < 15; script++){
+            int window = script == 14 ? 2 : windows[script % windows.length];
+            WindowedMean w = new WindowedMean(window);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < (script == 14 ? fixed.length : 70); step++){
+                int choice;
+                float v;
+                int i;
+                if(script == 14){
+                    choice = (int)fixed[step][0];
+                    v = fixed[step][1];
+                    i = 0;
+                }else{
+                    boolean wild = script >= 7 && pick.random(0, 5) == 0;
+                    v = wild ? extremes[pick.random(0, extremes.length - 1)] : (pick.random(0, 3) == 0 ? pick.random(-5, 5) : pick.random(-10f, 10f));
+                    i = pick.random(-3, window + 3);
+                    choice = pick.random(0, 19);
+                    if(choice > 15 || (step < 12 && pick.random(0, 1) == 0)) choice = 0;
+                }
+                String op = "";
+                String args = "[]";
+                String result = "null";
+                try{
+                    switch(choice){
+                        case 0: op = "add"; args = "[" + Calls.bits(v) + "]"; w.add(v); break;
+                        case 1: op = "mean"; result = Calls.bits(w.mean()); break;
+                        case 2: op = "rawMean"; result = Calls.bits(w.rawMean()); break;
+                        case 3: op = "oldest"; result = Calls.bits(w.oldest()); break;
+                        case 4: op = "latest"; result = Calls.bits(w.latest()); break;
+                        case 5: op = "standardDeviation"; result = Calls.bits(w.standardDeviation()); break;
+                        case 6: op = "lowest"; result = Calls.bits(w.lowest()); break;
+                        case 7: op = "highest"; result = Calls.bits(w.highest()); break;
+                        case 8: op = "getCount"; result = Integer.toString(w.getCount()); break;
+                        case 9: op = "getWindowSize"; result = Integer.toString(w.getWindowSize()); break;
+                        case 10: op = "getWindowValues"; result = floatBitsJson(w.getWindowValues()); break;
+                        case 11: op = "get"; args = "[" + i + "]"; result = Calls.bits(w.get(i)); break;
+                        case 12: op = "hasEnoughData"; result = Boolean.toString(w.hasEnoughData()); break;
+                        case 13: op = "reset"; w.reset(); break;
+                        case 14: op = "clear"; w.clear(); break;
+                        default: op = "fill"; args = "[" + Calls.bits(v) + "]"; w.fill(v); break;
+                    }
+                }catch(RuntimeException e){
+                    result = "\"error\"";
+                }
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + args + ", \"result\": " + result + ", \"values\": "
+                    + floatBitsJson((float[])valuesField.get(w)) + ", \"addedValues\": " + intField(w, WindowedMean.class, "addedValues")
+                    + ", \"lastValue\": " + intField(w, WindowedMean.class, "lastValue") + ", \"mean\": " + Calls.bits(meanField.getFloat(w))
+                    + ", \"dirty\": " + dirtyField.getBoolean(w) + "}");
+            }
+            scripts.add("{\"window\": " + window + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /** A Seq of Point2 as an int[] of x and y in turn. */
+    static int[] flat(Seq<Point2> points){
+        int[] out = new int[points.size * 2];
+        for(int i = 0; i < points.size; i++){
+            out[i * 2] = points.get(i).x;
+            out[i * 2 + 1] = points.get(i).y;
+        }
+        return out;
+    }
+
+    /**
+     * Bresenham2's lines between hand-picked and random endpoints, each point as x and y in turn: lineConsumer is the
+     * static line (what its consumer was given), line and linePoints an instance's line of four ints and of two
+     * Point2, lineNoDiagonal itself, and lineOnto the line of six arguments onto an output that already holds (7, 7).
+     */
+    static String bresenham2(){
+        Calls c = new Calls();
+        Bresenham2 bres = new Bresenham2();
+        List<int[]> lines = new ArrayList<>(Arrays.asList(new int[]{0, 0, 0, 0}, new int[]{0, 0, 5, 0},
+            new int[]{0, 0, 0, 5}, new int[]{0, 0, 5, 5}, new int[]{0, 0, -5, 3}, new int[]{3, -2, -4, -9},
+            new int[]{0, 0, 7, 2}, new int[]{0, 0, 2, 7}, new int[]{1, 1, -6, 2}, new int[]{-3, 4, 9, -1},
+            new int[]{Integer.MAX_VALUE - 2, 0, Integer.MAX_VALUE, 3}, new int[]{Integer.MIN_VALUE + 3, 5, Integer.MIN_VALUE, 1},
+            new int[]{Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE - 4, Integer.MAX_VALUE - 1}));
+        Random r = new Random(73);
+        for(int i = 0; i < 40; i++) lines.add(new int[]{r.nextInt(41) - 20, r.nextInt(41) - 20, r.nextInt(41) - 20, r.nextInt(41) - 20});
+        for(int[] l : lines){
+            Seq<Point2> got = new Seq<>();
+            Bresenham2.line(l[0], l[1], l[2], l[3], (x, y) -> got.add(new Point2(x, y)));
+            c.call("lineConsumer", "IIII>K", flat(got), l[0], l[1], l[2], l[3]);
+            c.call("line", "IIII>K", flat(bres.line(l[0], l[1], l[2], l[3])), l[0], l[1], l[2], l[3]);
+            c.call("linePoints", "QQ>K", flat(bres.line(new Point2(l[0], l[1]), new Point2(l[2], l[3]))), new Point2(l[0], l[1]), new Point2(l[2], l[3]));
+            Seq<Point2> output = Seq.with(new Point2(7, 7));
+            c.call("lineOnto", "IIII>K", flat(bres.line(l[0], l[1], l[2], l[3], Pools.get(Point2.class, Point2::new), output)), l[0], l[1], l[2], l[3]);
+            c.call("lineNoDiagonal", "IIII>K", flat(bres.lineNoDiagonal(l[0], l[1], l[2], l[3], Pools.get(Point2.class, Point2::new), new Seq<>())), l[0], l[1], l[2], l[3]);
+        }
+        return "{\"calls\": " + c.out + "}\n";
     }
 
     /**

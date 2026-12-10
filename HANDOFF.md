@@ -177,14 +177,24 @@ Where the port stands. Every session reads this first and updates it before it s
     nnoise's exact halving; Simplex's 2D tie (the middle corner's kernel is zero on the diagonal) and `t <= 0` at an
     exact 0; Ridged's high bits (only the low 16 reach the table: the shift kind, the seed mask), its never-negative
     weight and the corner at exactly 0.
+  - `Pool` and `Pools` (`arc/util/pooling`), with Arc's `PoolTest` (it only logs memory). Pool's abstract
+    `newObject` is the constructor's first argument. `instanceof Poolable` can't be read off an object's methods, so a
+    class that implements Poolable sets `Class[Pool.Poolable] = true`. Pools keys its pools by class table, an
+    object's `getmetatable`.
+  - `Scaled` (an interface: its default methods take self; the Interp overloads are `foutInterp` and `finInterp`),
+    `WindowedMean` (its field `mean` is `meanField`), replayed from scripts with its fields after each step, and
+    `Bresenham2`, whose static and instance `line` are one function that tells them apart by the first argument.
+    Mutation survivors judged equivalent: rawMean's bound (lastValue and addedValues agree until the window fills),
+    Bresenham's `abs` at MIN_VALUE (a line 2^31 long), the step sign on an axis that never moves, and the diagonal
+    swap.
   - Thirteen Arc math classes nothing in Mindustry or Arc's core uses (only Arc's extensions, out of scope) are
     skip `unused-arc`: the springs, splines, triangulators, Polyline, Ellipse, BoundingBox, ConvexHull and the rest.
 
 ## Next
 
 1. M3, the rest:
-   - Math: the math classes Mindustry uses: Mat, Affine2, Vec3, Intersector, QuadTree, IntQuadTree, Polygon,
-     Bresenham2, Scaled, WindowedMean, and Bezier and Path (Arc's Tmp holds Bezier temporaries). Point3 and
+   - Math: the math classes Mindustry uses: Mat, Affine2, Vec3, Intersector, QuadTree, IntQuadTree, Polygon, and
+     Bezier and Path (Arc's Tmp holds Bezier temporaries). Point3 and
      FloatCounter are used only by skipped classes (SpriteBatch, PerformanceCounter): skip them with those. Round every
      float step, and record each class's calls with `Calls` in Vectors.java (`on` records an instance method).
    - Bit ops in `src/core/java/`.
