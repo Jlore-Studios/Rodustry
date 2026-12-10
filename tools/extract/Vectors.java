@@ -43,6 +43,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("shortseq.json"), shortSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("byteseq.json"), byteSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("boolseq.json"), boolSeq().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("longmap.json"), longMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -2197,6 +2198,155 @@ public class Vectors{
                     + ", \"zeroValue\": " + hashJson(fieldOf(m, IntMap.class, "zeroValue"))
                     + ", \"keys\": " + intTableJson((int[])fieldOf(m, IntMap.class, "keyTable"))
                     + ", \"values\": " + tableJson((Object[])fieldOf(m, IntMap.class, "valueTable")) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    // Keys for longMap(): 0, keys whose halves are equal (so key ^ key >>> 32 has a low half of 0), keys that share a
+    // low half or a high half, the extremes, and enough small ones to grow a map through several resizes.
+    static final long[] longKeys;
+    static{
+        List<Long> keys = new ArrayList<>();
+        for(long i = -4; i <= 20; i++) keys.add(i);
+        keys.addAll(Arrays.asList(0x100000000L, 0x100000001L, 0x500000005L, 0x2a0000002aL, -0x100000000L, 0xffffffffL,
+            Long.MIN_VALUE, Long.MAX_VALUE, 0x123456789abcdefL, 1L << 40, 0x7fffffff00000000L, 0x80000000L));
+        longKeys = new long[keys.size()];
+        for(int i = 0; i < longKeys.length; i++) longKeys[i] = keys.get(i);
+    }
+
+    static long longKey(Rand pick){
+        return longKeys[pick.random(0, longKeys.length - 1)];
+    }
+
+    static String longTableJson(long[] table){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(long x : table) out.add(hex(x));
+        return out.toString();
+    }
+
+    /**
+     * LongMap scripts, as intMap() writes IntMap's, every long as 16 hex digits: the keys in the arguments, findKey's
+     * results and the key table. LongMap has no of(...) or get(long, Prov): putAll takes a map built with put, and
+     * case 6 is eachValue.
+     */
+    static String longMap(){
+        Rand pick = new Rand(83);
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            int capacity = hashCapacities[script % hashCapacities.length];
+            float load = hashLoads[script % hashLoads.length];
+            LongMap<Object> m = new LongMap<>(capacity, load);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                long k = longKey(pick), l = longKey(pick);
+                Integer v = pick.random(0, 9), w = pick.random(0, 9);
+                Object vn = pick.random(0, 5) == 0 ? null : v;
+                int n = pick.random(-1, 40);
+                int choice = pick.random(0, 34);
+                if(choice > 23 && m.size < 24) choice = choice % 3;
+                String op = "";
+                List<String> args = new ArrayList<>();
+                Object result = null;
+                boolean value = false;
+                try{
+                    switch(choice){
+                        case 0: case 1: op = "put"; args.add(hex(k)); args.add(hashJson(vn)); result = m.put(k, vn); value = true; break;
+                        case 2: op = "putMissing"; args.add(hex(k)); args.add(hashJson(vn)); result = m.putMissing(k, vn); value = true; break;
+                        case 3: {
+                            op = "putAll";
+                            args.add(hex(k)); args.add(hashJson(v)); args.add(hex(l)); args.add(hashJson(w));
+                            LongMap<Object> other = new LongMap<>();
+                            other.put(k, v);
+                            other.put(l, w);
+                            m.putAll(other);
+                            break;
+                        }
+                        case 4: op = "get"; args.add(hex(k)); result = m.get(k); value = true; break;
+                        case 5: op = "getDefault"; args.add(hex(k)); args.add(hashJson(w)); result = m.get(k, (Object)w); value = true; break;
+                        case 6: {
+                            op = "eachValue";
+                            StringBuilder out = new StringBuilder();
+                            m.eachValue(x -> out.append(x).append(';'));
+                            result = out.toString();
+                            break;
+                        }
+                        case 7: case 8: op = "remove"; args.add(hex(k)); result = m.remove(k); value = true; break;
+                        case 9: op = "containsKey"; args.add(hex(k)); result = m.containsKey(k); break;
+                        case 10: op = "containsValue"; args.add(hashJson(vn)); result = m.containsValue(vn, false) + "|" + m.containsValue(vn, true); break;
+                        case 11: op = "findKey"; args.add(hashJson(vn)); result = String.format("%016x|%016x", m.findKey(vn, false, -99), m.findKey(vn, true, -99)); break;
+                        case 12: op = "clear"; m.clear(); break;
+                        case 13: op = "clearMax"; args.add("" + n); m.clear(n); break;
+                        case 14: op = "shrink"; args.add("" + n); m.shrink(n); break;
+                        case 15: op = "ensureCapacity"; args.add("" + n); m.ensureCapacity(n); break;
+                        case 16: op = "hashCode"; result = m.hashCode(); break;
+                        case 17: op = "toString"; result = m.toString(); break;
+                        case 18: {
+                            op = "equalsCopy";
+                            LongMap<Object> copy = new LongMap<>(m);
+                            Object old = copy.put(k, vn);
+                            args.add(hex(k)); args.add(hashJson(vn));
+                            result = m.equals(copy) + "|" + copy.equals(m) + "|" + hashJson(old).replace("\"", "") + "|"
+                                + new LongMap<>(m).equals(m) + "|" + m.equalsIdentity(new LongMap<>(m)) + "|" + m.equalsIdentity(copy) + "|" + copy;
+                            break;
+                        }
+                        case 19: {
+                            op = "entriesRemove";
+                            StringBuilder out = new StringBuilder();
+                            LongMap.Entries<Object> it = m.entries();
+                            int count = 0;
+                            while(it.hasNext()){
+                                LongMap.Entry<Object> e = it.next();
+                                out.append(e).append(';');
+                                if(count++ % 2 == 1) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 20: op = "keysValues"; result = m.keys().toSeq() + "|" + m.values().toSeq(); break;
+                        case 21: {
+                            op = "valuesRemove";
+                            StringBuilder out = new StringBuilder();
+                            LongMap.Values<Object> it = m.values();
+                            while(it.hasNext()){
+                                Object val = it.next();
+                                out.append(val).append(';');
+                                if(val == null || (Integer)val < 4) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        case 22: {
+                            op = "keysRemove";
+                            StringBuilder out = new StringBuilder();
+                            LongMap.Keys it = m.keys();
+                            while(it.hasNext){
+                                long key = it.next();
+                                out.append(key).append(';');
+                                if(key % 2 == 0) it.remove();
+                            }
+                            result = out.toString();
+                            break;
+                        }
+                        default: {
+                            op = "forEach";
+                            StringBuilder out = new StringBuilder();
+                            for(LongMap.Entry<Object> e : m) out.append(e.key).append(':').append(e.value).append(';');
+                            result = out.toString();
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                    value = false;
+                }
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + args + ", \"result\": " + intResultJson(result, value)
+                    + ", \"size\": " + m.size + ", \"threshold\": " + intField(m, LongMap.class, "threshold")
+                    + ", \"hasZeroValue\": " + fieldOf(m, LongMap.class, "hasZeroValue")
+                    + ", \"zeroValue\": " + hashJson(fieldOf(m, LongMap.class, "zeroValue"))
+                    + ", \"keys\": " + longTableJson((long[])fieldOf(m, LongMap.class, "keyTable"))
+                    + ", \"values\": " + tableJson((Object[])fieldOf(m, LongMap.class, "valueTable")) + "}");
             }
             scripts.add("{\"capacity\": " + capacity + ", \"loadFactor\": " + Float.floatToRawIntBits(load) + ", \"steps\": [\n" + steps + "\n]}");
         }

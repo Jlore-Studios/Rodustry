@@ -123,6 +123,10 @@ Where the port stands. Every session reads this first and updates it before it s
     `(short)` and `(byte)` casts) or with booleans, each replayed from its own scripts (`shortseq.json`,
     `byteseq.json`, `boolseq.json`). ShortSeq's `add(int)` is `addInt`; its `lastIndexOf` takes a char, ByteSeq's a
     byte.
+  - `LongMap`, IntMap's translation with each key two halves in a flat `keyTable` and placed as Java's
+    `place(long)` places it, replayed from `longmap.json` (keys that share a half, the extremes), and `GridMap` on top
+    of it (`(x, y)` is the key `x, y` as unsigned halves). `GridBits` over Bits. An entry's long key is
+    `keyHi`/`keyLo`; GridBits' private `width` and `height` are `widthField` and `heightField`.
 
 ## Next
 
@@ -130,8 +134,7 @@ Where the port stands. Every session reads this first and updates it before it s
    - Math: Interp, Rect, Geometry, Point2, and the noise (Simplex, Ridged). Round every float step, and record each
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
-   - Collections. LongMap (its long keys need a 64-bit Fibonacci multiply; ControlPathfinder alone uses it),
-     ArrayMap, GridBits, GridMap, IntQueue, LongQueue, PQueue, BinaryHeap, SnapshotSeq and DelayedRemovalSeq (a
+   - Collections. ArrayMap, IntQueue, LongQueue, PQueue, BinaryHeap, SnapshotSeq and DelayedRemovalSeq (a
      subclass's metatable is its parent; copy `__iter` and `__tostring`). Each gets op scripts in Vectors.java like
      `objectMap()`.
    - Reads and Writes over buffer (big-endian).
