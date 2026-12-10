@@ -1,0 +1,23 @@
+{"scenario": "wave-countdown", "samples": [
+{"tick": 0, "wave": 1, "wavetime": 240.0, "enemies": 0, "updateId": 0, "gameOver": false, "time": 0.0},
+{"tick": 30, "wave": 1, "wavetime": 210.0, "enemies": 0, "updateId": 30, "gameOver": false, "time": 30.0},
+{"tick": 60, "wave": 1, "wavetime": 180.0, "enemies": 0, "updateId": 60, "gameOver": false, "time": 60.0},
+{"tick": 90, "wave": 1, "wavetime": 150.0, "enemies": 0, "updateId": 90, "gameOver": false, "time": 90.0},
+{"tick": 120, "wave": 1, "wavetime": 120.0, "enemies": 0, "updateId": 120, "gameOver": false, "time": 120.0},
+{"tick": 150, "wave": 1, "wavetime": 90.0, "enemies": 0, "updateId": 150, "gameOver": false, "time": 150.0},
+{"tick": 180, "wave": 1, "wavetime": 60.0, "enemies": 0, "updateId": 180, "gameOver": false, "time": 180.0},
+{"tick": 210, "wave": 1, "wavetime": 30.0, "enemies": 0, "updateId": 210, "gameOver": false, "time": 210.0},
+{"tick": 240, "wave": 2, "wavetime": 120.0, "enemies": 0, "updateId": 240, "gameOver": false, "time": 240.0},
+{"tick": 270, "wave": 2, "wavetime": 90.0, "enemies": 0, "updateId": 270, "gameOver": false, "time": 270.0},
+{"tick": 300, "wave": 2, "wavetime": 60.0, "enemies": 0, "updateId": 300, "gameOver": false, "time": 300.0},
+{"tick": 330, "wave": 2, "wavetime": 30.0, "enemies": 0, "updateId": 330, "gameOver": false, "time": 330.0},
+{"tick": 360, "wave": 3, "wavetime": 120.0, "enemies": 0, "updateId": 360, "gameOver": false, "time": 360.0},
+{"tick": 390, "wave": 3, "wavetime": 90.0, "enemies": 0, "updateId": 390, "gameOver": false, "time": 390.0},
+{"tick": 420, "wave": 3, "wavetime": 60.0, "enemies": 0, "updateId": 420, "gameOver": false, "time": 420.0},
+{"tick": 450, "wave": 3, "wavetime": 30.0, "enemies": 0, "updateId": 450, "gameOver": false, "time": 450.0},
+{"tick": 480, "wave": 4, "wavetime": 120.0, "enemies": 0, "updateId": 480, "gameOver": false, "time": 480.0},
+{"tick": 510, "wave": 4, "wavetime": 90.0, "enemies": 0, "updateId": 510, "gameOver": false, "time": 510.0},
+{"tick": 540, "wave": 4, "wavetime": 60.0, "enemies": 0, "updateId": 540, "gameOver": false, "time": 540.0},
+{"tick": 570, "wave": 4, "wavetime": 30.0, "enemies": 0, "updateId": 570, "gameOver": false, "time": 570.0},
+{"tick": 600, "wave": 5, "wavetime": 120.0, "enemies": 0, "updateId": 600, "gameOver": false, "time": 600.0}
+]}

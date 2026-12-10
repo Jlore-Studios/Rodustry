@@ -76,7 +76,7 @@ M1 License audit. Read upstream's LICENSE, README and CONTRIBUTING, and check ev
    Done when: LICENSES.md covers every folder. Stop and ask if a term is ambiguous.
 
 M2 Tracker, extractor, parity harness.
-   - tools/inventory lists every .java file under upstream core/src/mindustry, plus the Arc classes the logic uses, into port/status.json: {file, package, status: todo|ported|tested|replaced|skip, luau, reason}.
+   - tools/inventory lists every .java file under upstream core/src/mindustry, plus the Arc classes the logic uses, into port/status.json: {file, package, status: todo|partial|ported|tested|replaced|skip, luau, reason}. (Built as tools/tracker. It also lists upstream's own tests, Mindustry's tests/src/test/java and Arc's arc-core/test, since every milestone ports them. partial marks a file translated in part, which a milestone may need before the one that finishes it. A partial port errors on what it lacks rather than diverging.)
    - skip is allowed only for: gl-rendering (shaders, batches, framebuffers: replaced by src/view and the Roblox renderer), platform (launchers, Steam, Discord, the updater, crash reporting), net-transport (sockets, wire packets: replaced by Roblox remotes; the sync logic itself is ported), mod-scripting (JS and Java mods: Rodustry allows data-only mods), audio-backend.
    - UI dialogs are "replaced", pointing to the roblox/ module that gives the player the same function.
    - PORT_STATUS.md is generated from status.json: counts by package and status.

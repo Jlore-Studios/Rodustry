@@ -17,15 +17,25 @@ stands: read it first, and keep it current.
    `tools/fetch-upstream.sh`. [LICENSES.md](LICENSES.md) says which upstream assets may be used. Sounds and music
    may not, until a person settles their terms.
 2. **Purity.** `src/core`, `src/view`, `src/net` and `src/api` never touch Roblox, the clock or an unseeded random
-   source. That means no `game`, `workspace`, `script`, `Instance`, `task`, `tick`, `time`, `os.time`, `os.clock`,
-   `DateTime`, `wait`, `math.random` or `Random`. Randomness goes through the ported `Rand`, seeded from world state.
-   Three checks enforce it: `tests/Purity.spec.luau`, selene's plain-Luau std, and luau-lsp's standard platform.
-   The same seed and the same intents must give the same state hash.
-3. **Translate, don't redesign.** Keep upstream's names and structure, one Luau module per Java class where
-   practical, so a reader can diff a module against its Java file. Java semantics to watch:
-   - `float` is 32-bit and Luau's numbers are doubles. Parity compares with tolerances.
-   - Integer `/` and `%` truncate toward zero, where Luau's `//` and `%` floor. Use the `idiv` and `imod` helpers.
-   - `int` wraps at 32 bits. Use the int32 helpers.
+   source. That means no `game`, `workspace`, `script`, `Instance`, `Enum`, `task`, `tick`, `time`, `delay`, `os.time`,
+   `os.clock`, `DateTime`, `wait`, `math.random` or `Random`. Randomness goes through the ported `Rand`, seeded from
+   world state. Three checks enforce it: `tests/Purity.spec.luau`, selene's plain-Luau std, and luau-lsp's standard
+   platform. The scan bans these names as identifiers, so a local or a parameter can't take one (Time.run's `delay`
+   is `delayTicks`). A field can (`state.tick`, `{ tick = 0 }`, `{ tick: number }`). The same seed and the same
+   intents must give the same state hash.
+3. **Translate, don't redesign.** Keep upstream's names and structure, one Luau module per Java file, at the path
+   upstream's gives it, so a reader can diff a module against its Java file. `core/src/mindustry/core/Logic.java` is
+   `src/core/core/Logic.luau`. `arc-core/src/arc/util/Time.java` is `src/core/arc/util/Time.luau`. An upstream test,
+   `tests/src/test/java/ApplicationTests.java`, is `tests/upstream/mindustry/ApplicationTests.spec.luau`, with each
+   test under its Java name. The tracker checks these paths. Java semantics to watch (helpers in `src/core/java/`):
+   - `float` is 32-bit and Luau's numbers are doubles. `Num.f32` rounds where a test shows upstream's rounding
+     matters. Parity compares with tolerances.
+   - Integer `/` and `%` truncate toward zero, where Luau's `//` and `%` floor. Use `Num.idiv` and `Num.imod`.
+   - `int` wraps at 32 bits. Use `Num.int32`.
+   - An enum is a frozen table of `JavaEnum.value(name, ordinal)` constants. Never iterate it with `pairs()`: use
+     `JavaEnum.values`.
+   - A class is a table that is its instances' metatable (`Foo.new`, `Foo.method(self: Foo)`). An event class is
+     also how `Events` keys its listeners. Statics are module fields: `Vars.state`, `Time.delta`.
    - Java is 0-based. Keep 0-based indices in anything saved, sent or packed.
    - Never let behavior depend on `pairs()` order.
 4. **Numbers.** Every rules number comes from upstream content (`data/upstream/`) or a named constant in a config
@@ -51,17 +61,33 @@ rojo sourcemap demo.project.json -o sourcemap.json && luau-lsp analyze --platfor
   --definitions=@roblox=.tools/globalTypes.d.luau --sourcemap sourcemap.json roblox   # CI: types, for roblox/
 rojo build demo.project.json -o build/RodustryDemo.rbxl                                # CI: build
 lune run tools/tracker check                     # CI: tracker (needs upstream/); `report` after editing port/status.json
+lune run tools/parity check                      # the port against parity/expected/ (also in tests/run)
+sh tools/parity/run.sh                           # CI: parity. Java's digests into parity/expected/, then check (JDK 21)
+sh tools/extract/run.sh                          # CI: content. The content dump into data/upstream/content (JDK 21)
 ```
+
+`tools/upstream-test.sh` runs a Java class of Rodustry's inside upstream's own tests module (the extractor and the
+parity runner use it). Maven Central sometimes refuses a burst of downloads with 429; the script retries those.
 
 In a cloud container, `cd roblox && selene .` can fail: selene downloads Roblox's API dump with its own TLS roots,
 and a container's proxy certificate isn't among them. CI's runners have no such proxy, so CI runs that lint.
 
 ## The tracker
 
-`port/status.json` lists every in-scope upstream file (Mindustry's `core/src/mindustry`, Arc's `arc-core/src/arc`) with
-a status: `todo`, `ported` (with `luau`), `tested` (with `luau` and `tests`), `replaced` (with `by`) or `skip` (with
-one of the reasons in `tools/tracker/lib.luau`). When you port a file, set its entry in the same change, then run
-`lune run tools/tracker report` to regenerate `PORT_STATUS.md`. Part 1 is done when nothing is `todo`.
+`port/status.json` lists every in-scope upstream file with a status. In scope are Mindustry's `core/src/mindustry` and
+its tests, `tests/src/test/java`, and Arc's `arc-core/src/arc` and its tests, `arc-core/test`. The statuses:
+
+- `todo`
+- `partial`: started. It has a `luau`, whose header's `Changes:` says "partial: <what it has>", and the module marks
+  what it lacks "Not yet ported".
+- `ported`: has a `luau`.
+- `tested`: has a `luau` and `tests`.
+- `replaced`: has a `by`.
+- `skip`: has one of the reasons in `tools/tracker/lib.luau`.
+
+A partial port must error on a path it can't take yet (Logic's `notPorted`), never quietly diverge. When you change a
+file's port, set its entry in the same change, then run `lune run tools/tracker report` to regenerate
+`PORT_STATUS.md`. Part 1 is done when nothing is `todo` or `partial`.
 
 ## Working
 

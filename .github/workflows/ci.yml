@@ -1,7 +1,7 @@
 # Rodustry: original file (GPL-3.0).
 # Rodustry's checks. Each job installs the toolchain rokit.toml pins (tools/install-tools.sh, cached) and stays under
-# 15 minutes. `main`'s branch protection requires every job here by name; HANDOFF.md lists them. Later milestones
-# add jobs (docs/PLAN.md): bench (M17).
+# 15 minutes. `main`'s branch protection requires every job here by name; HANDOFF.md lists them. M17 adds bench
+# (docs/PLAN.md).
 #
 # It runs on every push to any branch, so a session's branch is checked before its pull request, and the pull
 # request shows the same runs on its head commit. A pull request from a fork needs a maintainer to push its branch.
@@ -142,5 +142,43 @@ jobs:
           if ! git diff --quiet -- data/upstream; then
             git diff --stat -- data/upstream
             echo "data/upstream/content is stale: run sh tools/extract/run.sh and commit the result" >&2
+            exit 1
+          fi
+
+  # The parity harness (docs/PLAN.md, M2; parity/README.md): every scenario in real Mindustry, headless, then in the
+  # port. Fails if parity/expected/ differs from what Java writes now, or if the port disagrees with it. The test job
+  # checks the port against the committed parity/expected/ without Java.
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
+      - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache/restore@v4
+        with:
+          path: upstream
+          key: upstream-${{ hashFiles('tools/upstream.env') }}
+      - run: sh tools/fetch-upstream.sh
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('tools/upstream.env') }}
+      - run: sh tools/parity/run.sh
+      - name: the committed digests are current
+        run: |
+          git add -N parity/expected
+          if ! git diff --quiet -- parity/expected; then
+            git diff -- parity/expected | head -40
+            echo "parity/expected is stale: run sh tools/parity/run.sh and commit the result" >&2
             exit 1
           fi

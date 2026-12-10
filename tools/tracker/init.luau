@@ -35,15 +35,34 @@ local function readStatus(): lib.Status
 	return serde.decode("json", fs.readFile(STATUS_FILE)) :: lib.Status
 end
 
--- Every .java file under `dir`, relative to `root`.
-local function javaFiles(root: string, dir: string, into: { string })
-	local full = `{root}/{dir}`
-	for _, name in fs.readDir(full) do
-		local child = `{dir}/{name}`
-		if fs.isDir(`{root}/{child}`) then
-			javaFiles(root, child, into)
-		elseif string.match(name, "%.java$") then
-			table.insert(into, child)
+-- The files git tracks under `dir` in the clone at `root`, relative to `root`: upstream's own files, never what a
+-- build (tools/upstream-test.sh) leaves there.
+local function tracked(root: string, dir: string): { string }
+	local result = process.exec("git", { "-C", root, "ls-files", "-z", "--", dir })
+	if not result.ok then
+		print(`tracker: git ls-files failed in {root}: {result.stderr}`)
+		process.exit(2)
+	end
+	local files = {}
+	for _, path in string.split(result.stdout, "\0") do
+		if path ~= "" then
+			table.insert(files, path)
+		end
+	end
+	return files
+end
+
+-- Every .java file under `dir`, relative to `root`, outside the folders in `exclude`.
+local function javaFiles(root: string, dir: string, exclude: { string }, into: { string })
+	for _, path in tracked(root, dir) do
+		local excluded = false
+		for _, folder in exclude do
+			if string.sub(path, 1, #folder + 1) == folder .. "/" then
+				excluded = true
+			end
+		end
+		if not excluded and string.match(path, "%.java$") then
+			table.insert(into, path)
 		end
 	end
 end
@@ -57,15 +76,15 @@ local function upstreamFiles(): { [string]: { string } }
 		end
 		files[upstream] = {}
 		for _, dir in lib.SCOPE[upstream] do
-			javaFiles(root, dir, files[upstream])
+			javaFiles(root, dir, lib.EXCLUDE[upstream], files[upstream])
 		end
 		table.sort(files[upstream])
 	end
 	return files
 end
 
--- Every derived Luau file under src/ and roblox/, with what its header names.
-local function derivedFiles(): { { luau: string, upstream: string, path: string } }
+-- Every derived Luau file under src/, roblox/ and tests/, with what its header names.
+local function derivedFiles(): { lib.Derived }
 	local found = {}
 	local function scan(dir: string)
 		if not fs.isDir(dir) then
@@ -76,15 +95,16 @@ local function derivedFiles(): { { luau: string, upstream: string, path: string 
 			if fs.isDir(child) then
 				scan(child)
 			elseif string.match(name, "%.luau$") then
-				local upstream, path = lib.derivedFrom(fs.readFile(child))
+				local upstream, path, changes = lib.derivedFrom(fs.readFile(child))
 				if upstream and path then
-					table.insert(found, { luau = child, upstream = upstream, path = path })
+					table.insert(found, { luau = child, upstream = upstream, path = path, changes = changes })
 				end
 			end
 		end
 	end
 	scan("src")
 	scan("roblox")
+	scan("tests")
 	return found
 end
 
@@ -93,8 +113,11 @@ local function uncoveredAssets(): { string }
 	local licenses = fs.readFile("LICENSES.md")
 	local missing = {}
 	for _, dir in { "core/assets", "core/assets-raw" } do
-		for _, name in fs.readDir(`{UPSTREAM_DIRS.Mindustry}/{dir}`) do
-			local path = `{dir}/{name}`
+		local entries: { [string]: boolean } = {}
+		for _, path in tracked(UPSTREAM_DIRS.Mindustry, dir) do
+			entries[string.match(path, "^" .. string.gsub(dir, "%-", "%%-") .. "/[^/]+") :: string] = true
+		end
+		for path in entries do
 			if not string.find(licenses, path, 1, true) then
 				table.insert(missing, `LICENSES.md doesn't cover {path}`)
 			end

@@ -1,0 +1,7 @@
+{
+  "about": "How far a Luau digest may be from the Java one, per metric: |luau - java| <= abs + rel * |java|. A metric not listed must match exactly. A scenario's own \"tolerances\" override these for it.",
+  "metrics": {
+    "wavetime": {"abs": 0.001, "rel": 0},
+    "time": {"abs": 0.001, "rel": 0}
+  }
+}

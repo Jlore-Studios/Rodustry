@@ -114,6 +114,65 @@ return {
 		has("Mindustry:a/Odd.java: listed, but upstream has no such file")
 	end,
 
+	["partial entries, translated paths and upstream's tests"] = function()
+		local APP = "tests/src/test/java/ApplicationTests.java"
+		assert.equal(lib.luauPath("Mindustry", TILE), "src/core/world/Tile.luau")
+		assert.equal(lib.luauPath("Mindustry", "core/src/mindustry/Vars.java"), "src/core/Vars.luau")
+		assert.equal(lib.luauPath("Arc", "arc-core/src/arc/util/Time.java"), "src/core/arc/util/Time.luau")
+		assert.equal(lib.luauPath("Mindustry", APP), "tests/upstream/mindustry/ApplicationTests.spec.luau")
+		assert.equal(
+			lib.luauPath("Arc", "arc-core/test/math/MathfTest.java"),
+			"tests/upstream/arc/math/MathfTest.spec.luau"
+		)
+		assert.equal(lib.luauPath("Mindustry", "a/Elsewhere.java"), nil)
+
+		local files = {
+			["src/core/world/Tile.luau"] = true,
+			["src/world/Tile.luau"] = true,
+			["tests/upstream/mindustry/ApplicationTests.spec.luau"] = true,
+		}
+		local function has(path: string): boolean
+			return files[path] == true
+		end
+		local appSpec = "tests/upstream/mindustry/ApplicationTests.spec.luau"
+		local ok = lib.check(
+			status({
+				{ upstream = "Mindustry", path = TILE, status = "partial", luau = "src/core/world/Tile.luau" },
+				{ upstream = "Mindustry", path = APP, status = "partial", luau = appSpec },
+			}),
+			{
+				exists = has,
+				derived = {
+					{ luau = "src/core/world/Tile.luau", upstream = "Mindustry", path = TILE, changes = "partial: x." },
+					{ luau = appSpec, upstream = "Mindustry", path = APP, changes = "partial: timers." },
+				},
+			}
+		)
+		assert.equal(ok, {})
+
+		local problems = lib.check(
+			status({
+				{ upstream = "Mindustry", path = TILE, status = "ported", luau = "src/world/Tile.luau" },
+				{ upstream = "Mindustry", path = APP, status = "partial", luau = appSpec },
+			}),
+			{
+				exists = has,
+				derived = {
+					{ luau = "src/world/Tile.luau", upstream = "Mindustry", path = TILE, changes = "partial: x." },
+					{ luau = appSpec, upstream = "Mindustry", path = APP, changes = "none." },
+				},
+			}
+		)
+		assert.equal(problems, { -- sorted
+			"Mindustry:"
+				.. TILE
+				.. ": its luau file is src/world/Tile.luau, but upstream's path puts it at "
+				.. "src/core/world/Tile.luau",
+			"src/world/Tile.luau: its header says partial, but the tracker has it as ported",
+			appSpec .. ": is partial, but its header's Changes doesn't start with \"partial:\"",
+		})
+	end,
+
 	["encode writes one entry per line and round-trips through JSON"] = function()
 		local s = status({
 			{ upstream = "Arc", path = "arc-core/src/arc/math/Mathf.java", status = "todo" },
@@ -135,23 +194,24 @@ return {
 	end,
 
 	["derivedFrom reads a derived header and ignores an original one"] = function()
-		local upstream, path = lib.derivedFrom(
+		local upstream, path, changes = lib.derivedFrom(
 			"--!strict\n-- Rodustry: derived from Mindustry "
 				.. TILE
 				.. " at v160.8 (GPL-3.0, Anuke and contributors).\n"
+				.. "-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the floor so far.\n"
 		)
-		assert.equal({ upstream, path }, { "Mindustry", TILE })
+		assert.equal({ upstream, path, changes }, { "Mindustry", TILE, "partial: the floor so far." })
 		assert.equal({ lib.derivedFrom("--!strict\n-- Rodustry: original file (GPL-3.0).\nlocal x = 1\n") }, {})
 	end,
 
 	["the committed tracker is consistent with this repository"] = function()
 		local committed = serde.decode("json", fs.readFile("port/status.json")) :: lib.Status
 		local derived = {}
-		for _, dir in { "src", "roblox" } do
+		for _, dir in { "src", "roblox", "tests" } do
 			for _, path in source.files(dir) do
-				local upstream, upath = lib.derivedFrom(fs.readFile(path))
+				local upstream, upath, changes = lib.derivedFrom(fs.readFile(path))
 				if upstream and upath then
-					table.insert(derived, { luau = path, upstream = upstream, path = upath })
+					table.insert(derived, { luau = path, upstream = upstream, path = upath, changes = changes })
 				end
 			end
 		end

@@ -55,6 +55,15 @@ local function violations(path: string, text: string): { string }
 	for at, name in string.gmatch(code, "()([%a_][%w_]*)") do
 		local before = string.match(string.sub(code, 1, at - 1), "([^%s])%s*$")
 		local isField = before == "." or before == ":"
+		-- A key in a table constructor ({ tick = 0 }) or a field in a table type ({ tick: number }) is a name, not
+		-- the global: upstream's GameState.tick keeps its name. A method call (game:GetService) has no space after
+		-- the colon, as StyLua writes it.
+		if before == "{" or before == "," then
+			local rest = string.sub(code, at + #name, at + #name + 2)
+			if string.match(rest, "^%s*=[^=]") or string.match(rest, "^%s*:%s") then
+				isField = true
+			end
+		end
 		if not isField and bannedSet[name] then
 			table.insert(found, `{path}:{source.lineAt(code, at)}: uses {name}`)
 		end
@@ -91,12 +100,23 @@ return {
 			"local d = 'workspace in a string is fine'",
 			"local e = self.time + world.task",
 			"local f = math.floor(2.5)",
+			"local g = { wave = 1, tick = 0 }",
+			"type H = { tick: number,",
+			"\ttime: number }",
+			"local i = { tick }",
+			"local j = f(a, tick)",
+			"local k = { game:GetService('x') }",
+			"local l = { x = 1, y = tick == 1 }",
 		}, "\n")
 		local found = violations("planted", planted)
 		assert.equal(found, {
 			"planted:1: uses game",
 			"planted:2: uses os.clock",
 			"planted:3: uses math.random",
+			"planted:11: uses tick",
+			"planted:12: uses tick",
+			"planted:13: uses game",
+			"planted:14: uses tick",
 		})
 	end,
 }

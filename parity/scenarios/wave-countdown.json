@@ -1,0 +1,8 @@
+{
+  "about": "An empty 32x32 stone map with waves every 120 ticks and no game over: the first wave waits 240 ticks, then one comes every 120, so 600 ticks see waves 2 to 5.",
+  "map": {"width": 32, "height": 32, "floor": "stone"},
+  "rules": {"waves": true, "waveSpacing": 120, "canGameOver": false},
+  "ticks": 600,
+  "sample": 30,
+  "metrics": ["wave", "wavetime", "enemies", "updateId", "gameOver", "time"]
+}

@@ -4,10 +4,16 @@
 -- port/status.json lists every upstream source file in scope, each with a status:
 --
 --   todo      not started
+--   partial   being translated: `luau` names the Luau file, whose header names this upstream file and says what it
+--             has so far; counted as not done, like todo
 --   ported    translated: `luau` names the Luau file, whose header names this upstream file
 --   tested    ported, and `tests` names the specs (or parity scenarios) that prove its behavior
 --   replaced  its job is done another way in Rodustry: `by` names the file that does it (UI dialogs go to roblox/)
 --   skip      not ported, for one of SKIP_REASONS
+--
+-- A translated file lives where upstream's does (lib.luauPath): core/src/mindustry/world/Tile.java is
+-- src/core/world/Tile.luau, arc-core/src/arc/util/Time.java is src/core/arc/util/Time.luau, and an upstream test,
+-- tests/src/test/java/ApplicationTests.java, is the spec tests/upstream/mindustry/ApplicationTests.spec.luau.
 --
 -- tools/tracker/init.luau is the command line around this (update, check, report).
 
@@ -24,13 +30,18 @@ export type Entry = {
 	note: string?,
 }
 
+export type Derived = { luau: string, upstream: string, path: string, changes: string? }
+
 export type Status = {
 	mindustry: string,
 	arc: string,
 	entries: { Entry },
 }
 
-lib.STATUSES = { "todo", "ported", "tested", "replaced", "skip" }
+lib.STATUSES = { "todo", "partial", "ported", "tested", "replaced", "skip" }
+
+-- The statuses whose entry names its Luau translation.
+local TRANSLATED: { [string]: boolean } = { partial = true, ported = true, tested = true }
 
 -- Why a file may be left unported. Anything else is ported, or replaced by something that does its job.
 lib.SKIP_REASONS = {
@@ -42,11 +53,47 @@ lib.SKIP_REASONS = {
 	["unused-arc"] = "An Arc class nothing Rodustry ports depends on.",
 }
 
--- The upstream files in scope: everything under these folders, for each upstream.
+-- The upstream files in scope: everything under these folders, for each upstream. The first is the code; the second
+-- is upstream's own tests, which the port translates into specs (docs/PLAN.md, M2).
 lib.SCOPE = {
-	Mindustry = { "core/src/mindustry" },
-	Arc = { "arc-core/src/arc" },
+	Mindustry = { "core/src/mindustry", "tests/src/test/java" },
+	Arc = { "arc-core/src/arc", "arc-core/test" },
 }
+
+-- Folders under the scope that aren't upstream's: Rodustry's own Java classes, which tools/upstream-test.sh copies
+-- into upstream's tests module to run.
+lib.EXCLUDE = {
+	Mindustry = { "tests/src/test/java/rodustry" },
+	Arc = {},
+}
+
+-- Where each scope folder's files are translated to, and the suffix they take there.
+local TARGETS: { [string]: { dir: string, suffix: string, name: string } } = {
+	["Mindustry:core/src/mindustry"] = { dir = "src/core", suffix = ".luau", name = "" },
+	["Mindustry:tests/src/test/java"] = { dir = "tests/upstream/mindustry", suffix = ".spec.luau", name = "tests" },
+	["Arc:arc-core/src/arc"] = { dir = "src/core/arc", suffix = ".luau", name = "" },
+	["Arc:arc-core/test"] = { dir = "tests/upstream/arc", suffix = ".spec.luau", name = "tests" },
+}
+
+-- The scope folder `path` is under, and the rest of the path after it; nil when it is under none.
+local function scopeOf(upstream: string, path: string): (string?, string?)
+	for _, root in lib.SCOPE[upstream] or {} do
+		if string.sub(path, 1, #root + 1) == root .. "/" then
+			return root, string.sub(path, #root + 2)
+		end
+	end
+	return nil, nil
+end
+
+-- The path the Luau translation of an upstream file must have, or nil when the file is outside the scope.
+function lib.luauPath(upstream: string, path: string): string?
+	local root, rest = scopeOf(upstream, path)
+	if root == nil or rest == nil then
+		return nil
+	end
+	local target = TARGETS[`{upstream}:{root}`]
+	return `{target.dir}/{string.gsub(rest, "%.java$", "")}{target.suffix}`
+end
 
 -- The key an entry is known by.
 function lib.key(upstream: string, path: string): string
@@ -94,9 +141,9 @@ export type Inputs = {
 	upstreamFiles: { [string]: { string } }?,
 	-- Whether a repository file exists.
 	exists: (path: string) -> boolean,
-	-- Every Luau file in the repository that says it is derived from upstream: its path, and the upstream and
-	-- upstream path its header names.
-	derived: { { luau: string, upstream: string, path: string } },
+	-- Every Luau file in the repository that says it is derived from upstream: its path, the upstream and upstream
+	-- path its header names, and its header's "Changes:" text.
+	derived: { Derived },
 }
 
 -- Every problem with `status`, as readable lines. Empty means the tracker is consistent.
@@ -126,11 +173,14 @@ function lib.check(status: Status, inputs: Inputs): { string }
 			continue
 		end
 		local s = entry.status
-		if s == "ported" or s == "tested" then
+		if TRANSLATED[s] then
+			local expected = lib.luauPath(entry.upstream, entry.path)
 			if not entry.luau then
 				problem(`{key}: is {s} but names no luau file`)
 			elseif not inputs.exists(entry.luau) then
 				problem(`{key}: its luau file {entry.luau} doesn't exist`)
+			elseif expected and entry.luau ~= expected then
+				problem(`{key}: its luau file is {entry.luau}, but upstream's path puts it at {expected}`)
 			end
 		end
 		if s == "tested" then
@@ -165,26 +215,33 @@ function lib.check(status: Status, inputs: Inputs): { string }
 		end
 	end
 
-	-- Each derived Luau file is the luau of a ported or tested entry for the file its header names.
+	-- Each derived Luau file is the luau of a partial, ported or tested entry for the file its header names.
 	for _, d in inputs.derived do
 		local key = lib.key(d.upstream, d.path)
 		local entry = seen[key]
 		if not entry then
 			problem(`{d.luau}: its header names {key}, which the tracker doesn't list`)
-		elseif entry.status ~= "ported" and entry.status ~= "tested" then
+		elseif not TRANSLATED[entry.status] then
 			problem(`{d.luau}: its header names {key}, which the tracker has as {entry.status}`)
 		elseif entry.luau ~= d.luau then
 			problem(`{d.luau}: its header names {key}, whose luau is {entry.luau or "nothing"}`)
+		elseif d.changes ~= nil then
+			local saysPartial = string.match(d.changes, "^partial:") ~= nil
+			if entry.status == "partial" and not saysPartial then
+				problem(`{d.luau}: is partial, but its header's Changes doesn't start with "partial:"`)
+			elseif entry.status ~= "partial" and saysPartial then
+				problem(`{d.luau}: its header says partial, but the tracker has it as {entry.status}`)
+			end
 		end
 	end
-	-- And each ported or tested entry's luau file says it derives from that entry's file.
+	-- And each translated entry's luau file says it derives from that entry's file.
 	local byLuau: { [string]: { [string]: boolean } } = {}
 	for _, d in inputs.derived do
 		byLuau[d.luau] = byLuau[d.luau] or {}
 		byLuau[d.luau][lib.key(d.upstream, d.path)] = true
 	end
 	for _, entry in status.entries do
-		if (entry.status == "ported" or entry.status == "tested") and entry.luau and inputs.exists(entry.luau) then
+		if TRANSLATED[entry.status] and entry.luau and inputs.exists(entry.luau) then
 			local key = lib.key(entry.upstream, entry.path)
 			if not (byLuau[entry.luau] and byLuau[entry.luau][key]) then
 				problem(`{key}: its luau file {entry.luau} has no header naming it`)
@@ -211,10 +268,17 @@ function lib.check(status: Status, inputs: Inputs): { string }
 	return problems
 end
 
--- The package an entry is counted under in the report: Mindustry's top-level package, or Arc's.
+-- The package an entry is counted under in the report: Mindustry's top-level package, or Arc's; upstream's tests are
+-- counted together.
 local function package(entry: Entry): string
-	local root = lib.SCOPE[entry.upstream] and lib.SCOPE[entry.upstream][1] or ""
-	local rest = string.sub(entry.path, #root + 2)
+	local root, rest = scopeOf(entry.upstream, entry.path)
+	if root == nil or rest == nil then
+		return `{entry.upstream} (outside the scope)`
+	end
+	local name = TARGETS[`{entry.upstream}:{root}`].name
+	if name ~= "" then
+		return `{entry.upstream} {name}`
+	end
 	local top = string.match(rest, "^([^/]+)/") or "(root)"
 	return `{entry.upstream} {top}`
 end
@@ -236,7 +300,7 @@ function lib.report(status: Status): string
 	table.sort(packages)
 
 	local total = #status.entries
-	local settled = total - (totals.todo or 0)
+	local settled = total - (totals.todo or 0) - (totals.partial or 0)
 	local percent = if total == 0 then 0 else math.floor(settled * 1000 / total) / 10
 
 	local lines = {
@@ -248,10 +312,10 @@ function lib.report(status: Status): string
 		"",
 		`**{settled} of {total} upstream files settled ({percent}%).** `
 			.. `tested {totals.tested or 0}, ported {totals.ported or 0}, replaced {totals.replaced or 0}, `
-			.. `skipped {totals.skip or 0}, to do {totals.todo or 0}.`,
+			.. `skipped {totals.skip or 0}, partial {totals.partial or 0}, to do {totals.todo or 0}.`,
 		"",
-		"| Package | Files | Tested | Ported | Replaced | Skipped | To do |",
-		"|---|---:|---:|---:|---:|---:|---:|",
+		"| Package | Files | Tested | Ported | Replaced | Skipped | Partial | To do |",
+		"|---|---:|---:|---:|---:|---:|---:|---:|",
 	}
 	for _, p in packages do
 		local c = byPackage[p]
@@ -261,7 +325,8 @@ function lib.report(status: Status): string
 		end
 		table.insert(
 			lines,
-			`| {p} | {n} | {c.tested or 0} | {c.ported or 0} | {c.replaced or 0} | {c.skip or 0} | {c.todo or 0} |`
+			`| {p} | {n} | {c.tested or 0} | {c.ported or 0} | {c.replaced or 0} | {c.skip or 0} | {c.partial or 0} | `
+				.. `{c.todo or 0} |`
 		)
 	end
 	table.insert(lines, "")
@@ -310,18 +375,19 @@ function lib.encode(status: Status): string
 	return table.concat(out, "\n")
 end
 
--- The upstream and path a Luau file's header says it derives from, or nil for an original file.
-function lib.derivedFrom(text: string): (string?, string?)
+-- The upstream and path a Luau file's header says it derives from, and its "Changes:" text; nil for an original file.
+function lib.derivedFrom(text: string): (string?, string?, string?)
+	local upstream, path
 	for line in string.gmatch(text, "[^\n]+") do
 		if not string.match(line, "^%-%-") then
-			return nil, nil
+			break
 		end
-		local upstream, path = string.match(line, "^%-%- Rodustry: derived from (%a+) (%S+) at ")
 		if upstream then
-			return upstream, path
+			return upstream, path, string.match(line, "^%-%- Translated to Luau by .-%. Changes: (.*)$")
 		end
+		upstream, path = string.match(line, "^%-%- Rodustry: derived from (%a+) (%S+) at ")
 	end
-	return nil, nil
+	return upstream, path, nil
 end
 
 return lib

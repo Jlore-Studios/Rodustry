@@ -14,21 +14,45 @@ Where the port stands. Every session reads this first and updates it before it s
   every manifest until a person settles them. The main UI font and some icon glyphs are third-party too, but the Roblox
   UI doesn't need them.
 
-- M2, first slice: the tracker. `tools/tracker` (update, check, report), `port/status.json` listing all 1,207
-  in-scope upstream files (823 Mindustry, 384 Arc) as todo, `PORT_STATUS.md`, `tests/Tracker.spec.luau`, and the
-  `tracker` CI job, which also checks that LICENSES.md covers every upstream asset folder.
+- M2 (tracker, extractor, parity harness):
+  - The tracker: `tools/tracker`, `port/status.json` and `PORT_STATUS.md`.
+    - It lists 1,232 upstream files: Mindustry's code and its tests, and Arc's code and its tests.
+    - Statuses: todo, partial, ported, tested, replaced, skip. It reads upstream's file list through `git ls-files`,
+      so build output can't leak in.
+    - It checks that each translation sits at the path upstream's file maps to (CLAUDE.md, rule 3), and that a
+      partial port's header says so.
+  - The content extractor: `tools/extract` writes `data/upstream/content`, 16 MB, as constructed and after init.
+    - Effects and the tech trees are in files of their own.
+    - Hash-ordered collections are sorted. Lambdas lose their addresses, and clock-seeded `Rand`s lose their state.
+    - It runs twice and fails unless both runs match byte for byte. The `content` job regenerates the dump and fails
+      on a stale one.
+  - The parity harness: `tools/parity`, `parity/` (its README has the format) and `tools/upstream-test.sh`.
+    - One scenario, `wave-countdown` (an empty map, 600 ticks, waves 1 to 5), agrees with real Mindustry.
+    - Java's digests are committed in `parity/expected/`. The `test` job checks the port against them, and the
+      `parity` job regenerates them from Java and fails if they changed.
+  - First translations, enough for the countdown:
+    - Ported and tested: Arc's `Events` and `Time` (upstream's `timers`, `manyTimers` and `longTimers` tests pass).
+    - Partial: `Vars`, `GameState`, `Rules`, `EventType`, `Logic`, `ApplicationTests`. Each errors on what it lacks
+      rather than diverging.
+    - Helpers in `src/core/java`: `Num` (f32, idiv, imod, int32) and `JavaEnum`.
 
 ## Next
 
-1. M2, rest: the content extractor (`tools/extract`, a Java test class run inside upstream's own tests module, dumping
-   every content entry as constructed and after init() into `data/upstream/`), and the parity harness (`tools/parity`,
-   `parity/scenarios/`, `parity/tolerances.json`, the `parity` job), with one trivial scenario passing.
-2. M3: foundations (math, the exact Rand, Java-semantics helpers, ordered collections, events, buffers, zlib).
+1. M3: foundations.
+   - Math: Mathf, Angles, Vec2, Rect, Geometry, Interp, Point2, the noise.
+   - The exact `Rand`, specced against sequences dumped from Java. Add a dump class beside
+     `tools/extract/ContentDump.java`.
+   - Ordered collections (Seq and the rest that the port needs), Reads and Writes over buffer, and zlib.
+   - Port Arc's own tests for each (`arc-core/test`: MathfTest, Vector2Test, BitsTest, QueueTest, ...) under
+     `tests/upstream/arc/`.
+   - Several `arc-core/test` files aren't tests (`SkinGenerator.java`) or need a GPU (`PixmapTest.java`). Mark them
+     skip with a reason; the tracker has none yet that fits a non-test, so add one if needed.
+2. M4: content and world. The content check compares the port's content after init with `data/upstream/content`.
 
 ## Required checks
 
-`main`'s branch protection should require these CI jobs: `format`, `lint`, `types`, `test`, `build`, `tracker`. Later
-milestones add `content`, `parity` and `bench`. Add each to the protection once it exists.
+`main`'s branch protection should require these CI jobs: `format`, `lint`, `types`, `test`, `build`, `tracker`,
+`content` and `parity`. M17 adds `bench`; add it to the protection once it exists.
 
 ## For the person
 

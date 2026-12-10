@@ -1,0 +1,91 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/game/EventType.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: Trigger and the events the game loop fires so far.
+
+-- The game's events (arc/Events). Each event class is a table that is also its instances' metatable, which is how
+-- Events keys listeners by class; triggers are JavaEnum constants. Events are frozen once built, as their final
+-- fields are.
+--
+-- Partial (port/status.json): the rest of upstream's events come with the systems that fire them.
+local JavaEnum = require("../java/JavaEnum")
+
+local EventType = {}
+
+EventType.Trigger = table.freeze({
+	shock = JavaEnum.value("shock", 0),
+	cannotUpgrade = JavaEnum.value("cannotUpgrade", 1),
+	fireCreate = JavaEnum.value("fireCreate", 2),
+	openConsole = JavaEnum.value("openConsole", 3),
+	blastFreeze = JavaEnum.value("blastFreeze", 4),
+	impactPower = JavaEnum.value("impactPower", 5),
+	blastGenerator = JavaEnum.value("blastGenerator", 6),
+	shockwaveTowerUse = JavaEnum.value("shockwaveTowerUse", 7),
+	forceProjectorBreak = JavaEnum.value("forceProjectorBreak", 8),
+	thoriumReactorOverheat = JavaEnum.value("thoriumReactorOverheat", 9),
+	neoplasmReact = JavaEnum.value("neoplasmReact", 10),
+	fireExtinguish = JavaEnum.value("fireExtinguish", 11),
+	acceleratorUse = JavaEnum.value("acceleratorUse", 12),
+	newGame = JavaEnum.value("newGame", 13),
+	tutorialComplete = JavaEnum.value("tutorialComplete", 14),
+	flameAmmo = JavaEnum.value("flameAmmo", 15),
+	resupplyTurret = JavaEnum.value("resupplyTurret", 16),
+	turretCool = JavaEnum.value("turretCool", 17),
+	enablePixelation = JavaEnum.value("enablePixelation", 18),
+	exclusionDeath = JavaEnum.value("exclusionDeath", 19),
+	suicideBomb = JavaEnum.value("suicideBomb", 20),
+	openWiki = JavaEnum.value("openWiki", 21),
+	teamCoreDamage = JavaEnum.value("teamCoreDamage", 22),
+	socketConfigChanged = JavaEnum.value("socketConfigChanged", 23),
+	update = JavaEnum.value("update", 24),
+	beforeGameUpdate = JavaEnum.value("beforeGameUpdate", 25),
+	afterGameUpdate = JavaEnum.value("afterGameUpdate", 26),
+	unitCommandChange = JavaEnum.value("unitCommandChange", 27),
+	unitCommandPosition = JavaEnum.value("unitCommandPosition", 28),
+	unitCommandAttack = JavaEnum.value("unitCommandAttack", 29),
+	unitCommandBoost = JavaEnum.value("unitCommandBoost", 30),
+	importMod = JavaEnum.value("importMod", 31),
+	draw = JavaEnum.value("draw", 32),
+	drawOver = JavaEnum.value("drawOver", 33),
+	preDraw = JavaEnum.value("preDraw", 34),
+	postDraw = JavaEnum.value("postDraw", 35),
+	uiDrawBegin = JavaEnum.value("uiDrawBegin", 36),
+	uiDrawEnd = JavaEnum.value("uiDrawEnd", 37),
+	universeDrawBegin = JavaEnum.value("universeDrawBegin", 38),
+	universeDraw = JavaEnum.value("universeDraw", 39),
+	universeDrawEnd = JavaEnum.value("universeDrawEnd", 40),
+})
+
+local PlayEvent = {}
+PlayEvent.__index = PlayEvent
+export type PlayEvent = typeof(setmetatable({}, PlayEvent))
+function PlayEvent.new(): PlayEvent
+	return table.freeze(setmetatable({}, PlayEvent))
+end
+EventType.PlayEvent = PlayEvent
+
+local ResetEvent = {}
+ResetEvent.__index = ResetEvent
+export type ResetEvent = typeof(setmetatable({}, ResetEvent))
+function ResetEvent.new(): ResetEvent
+	return table.freeze(setmetatable({}, ResetEvent))
+end
+EventType.ResetEvent = ResetEvent
+
+local WaveEvent = {}
+WaveEvent.__index = WaveEvent
+export type WaveEvent = typeof(setmetatable({}, WaveEvent))
+function WaveEvent.new(): WaveEvent
+	return table.freeze(setmetatable({}, WaveEvent))
+end
+EventType.WaveEvent = WaveEvent
+
+local StateChangeEvent = {}
+StateChangeEvent.__index = StateChangeEvent
+export type StateChangeEvent =
+	typeof(setmetatable({} :: { from: JavaEnum.Value, to: JavaEnum.Value }, StateChangeEvent))
+function StateChangeEvent.new(from: JavaEnum.Value, to: JavaEnum.Value): StateChangeEvent
+	return table.freeze(setmetatable({ from = from, to = to }, StateChangeEvent))
+end
+EventType.StateChangeEvent = StateChangeEvent
+
+return table.freeze(EventType)
