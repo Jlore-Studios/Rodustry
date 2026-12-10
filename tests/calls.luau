@@ -6,9 +6,11 @@
 --
 -- A call's sig types its arguments and, after '>', its result: F float (its bits), D double (16 hex digits of its
 -- bits), I int, J long (16 hex digits, passed to the port as hi, lo and returned as hi, lo), N a long the port takes
--- as a number, Z boolean, A a float[] (an array of bits, passed and returned as a Luau array), S a string. A spec
--- adds its own types (Vec2's V, say) through options.types. A call with no arguments to a name the module holds as a
--- value reads that value. A name in options.hooks is run with the decoded arguments instead of called.
+-- as a number, Z boolean, A a float[] (an array of bits, passed and returned as a Luau array), K an int[] (a Luau
+-- array of ints), S a string. A spec adds its own types (Vec2's V, say) through options.types. A call with no
+-- arguments to a name the module holds as a value reads that value. A name in options.hooks is run with the decoded
+-- arguments instead of called. A call Java threw on has "error" (the exception's class) in place of "out", and the
+-- port must error on it too.
 
 local Long = require("../src/core/java/Long")
 
@@ -95,6 +97,12 @@ local function check(t: string, want: any, results: { any }, types: { [string]: 
 			ok = ok and same(got[i], float(bits))
 		end
 		return ok, `\{{table.concat(values, ", ")}\}`
+	elseif t == "K" then
+		local ok = type(got) == "table" and #got == #want
+		for i, value in want do
+			ok = ok and same(got[i], value) and (value ~= 0 or 1 / got[i] > 0)
+		end
+		return ok, `\{{table.concat(want, ", ")}\}`
 	elseif t == "F" then
 		local value = float(want)
 		return same(got, value), show(value)
@@ -136,6 +144,12 @@ function calls.replay(module: { [string]: any }, list: { any }, options: Options
 		end
 		covered[call.fn] = true
 		local target = module[call.fn]
+		if call.error ~= nil then
+			if pcall(target, table.unpack(args)) then
+				table.insert(failures, `{call.fn}({#args} arguments) returned, Java threw {call.error}`)
+			end
+			continue
+		end
 		local results: { any }
 		if type(target) == "function" then
 			results = table.pack(target(table.unpack(args)))

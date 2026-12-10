@@ -158,13 +158,21 @@ Where the port stands. Every session reads this first and updates it before it s
     its constructor's arguments. An Interp is a function, as rule 3 says of a functional interface: `interp.apply(a)`
     is `interp(a)`, the default `apply(start, end, a)` is `Interp.apply(interp, start, end, a)`, and each class's
     `new()` returns a closure. Java's `Math.cbrt` is a Newton-refined `^ (1/3)`.
+  - `Geometry`, replayed from `geometry.json`. A call that throws in Java is recorded by `Calls.attempt` as
+    `"error": "<exception class>"`, and `tests/calls.luau` expects the port to error there too. New types: `K`, an
+    int[]; `V` now takes null. Its public arrays `d4`, `d8`, `d4x` and the rest are `d4Field` and the like, beside
+    the methods `d4(i)` and kin. Its callbacks' arguments are recorded as calls of their own (`raycastPoints`,
+    `iterateLinePoints`), and pixelCircle runs under four checkers, one of which, at index -0.75, divides by zero as
+    Java's does. Mutation survivors judged equivalent: `i % 4` for `Mathf.mod` (a positive divisor), the default
+    checker's `<=` (no exact tie), regPoly's angle rounding (Mathf's sine table absorbs it), raycast's `sy` when
+    the rows are equal, overlap's clamp, its radius swap, and the halving in quadrilateralCentroid.
   - Thirteen Arc math classes nothing in Mindustry or Arc's core uses (only Arc's extensions, out of scope) are
     skip `unused-arc`: the springs, splines, triangulators, Polyline, Ellipse, BoundingBox, ConvexHull and the rest.
 
 ## Next
 
 1. M3, the rest:
-   - Math: Geometry, the noise (Simplex, Ridged and the rest of `arc/util/noise`), then the math classes Mindustry
+   - Math: the noise (Simplex, Ridged and the rest of `arc/util/noise`), then the math classes Mindustry
      uses: Mat, Affine2, Vec3, Intersector, QuadTree, IntQuadTree, Polygon, Bresenham2, Scaled, WindowedMean, and
      Bezier and Path (Arc's Tmp holds Bezier temporaries). Point3 and FloatCounter are used only by skipped classes
      (SpriteBatch, PerformanceCounter): skip them with those. Round every float step, and record each class's calls with `Calls` in Vectors.java (`on`

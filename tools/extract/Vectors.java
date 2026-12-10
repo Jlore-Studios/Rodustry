@@ -55,6 +55,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("rect.json"), rect().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("circle.json"), circle().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("interp.json"), interp().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("geometry.json"), geometry().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -77,8 +78,8 @@ public class Vectors{
      * (its bits, 16 hex digits), I int, J long (16 hex digits), Z boolean, N a long the port takes as a number (a
      * decimal integer), A a float[] (an array of bits), S a string, V a Vec2 and P any other Position (each as
      * [x, y] in bits), M a Mat (its val in bits), R a new Rand(seed) (the seed, a decimal integer), Q a Point2
-     * ([x, y], ints), B a Rect ([x, y, width, height] in bits), C a Circle ([x, y, radius] in bits) and W a Vec2[] (an
-     * array of V). fn is the port's name for the method, which differs from Java's for overloads by type (the port's
+     * ([x, y], ints), B a Rect ([x, y, width, height] in bits), C a Circle ([x, y, radius] in bits), W a Vec2[] (an
+     * array of V) and K an int[]. A V may be null. fn is the port's name for the method, which differs from Java's for overloads by type (the port's
      * header lists them). A call with no arguments to a field reads it. An instance method's receiver is its first
      * argument, as it was before the call, and a method that returns its receiver returns it as the call left it.
      */
@@ -92,6 +93,29 @@ public class Vectors{
             for(int i = 0; i < args.length; i++) a.add(encode(parts[0].charAt(i), args[i]));
             out.add("{\"fn\": \"" + fn + "\", \"sig\": \"" + sig + "\", \"args\": " + a + ", \"out\": "
                 + encode(parts[1].charAt(0), result) + "}");
+        }
+
+        interface Attempt{
+            Object get();
+        }
+
+        /**
+         * A call that may throw: its result if it returns, and if it throws, "error" with the exception's class in place
+         * of "out", which the replay holds the port to erroring on too.
+         */
+        void attempt(String fn, String sig, Attempt f, Object... args){
+            Object result;
+            try{
+                result = f.get();
+            }catch(RuntimeException e){
+                String[] parts = sig.split(">", -1);
+                StringJoiner a = new StringJoiner(", ", "[", "]");
+                for(int i = 0; i < args.length; i++) a.add(encode(parts[0].charAt(i), args[i]));
+                out.add("{\"fn\": \"" + fn + "\", \"sig\": \"" + sig + "\", \"args\": " + a + ", \"error\": \""
+                    + e.getClass().getSimpleName() + "\"}");
+                return;
+            }
+            call(fn, sig, result, args);
         }
 
         /** A method of floats to a float. */
@@ -168,7 +192,7 @@ public class Vectors{
 
         static String encode(char type, Object v){
             switch(type){
-                case 'V': return "[" + bits(((Vec2)v).x) + ", " + bits(((Vec2)v).y) + "]";
+                case 'V': return v == null ? "null" : "[" + bits(((Vec2)v).x) + ", " + bits(((Vec2)v).y) + "]";
                 case 'Q': return "[" + ((Point2)v).x + ", " + ((Point2)v).y + "]";
                 case 'B':{
                     Rect r = (Rect)v;
@@ -207,6 +231,7 @@ public class Vectors{
                     for(float f : (float[])v) j.add(Long.toString(Float.floatToRawIntBits(f) & 0xffffffffL));
                     return j.toString();
                 }
+                case 'K': return Arrays.toString((int[])v);
                 default: throw new IllegalArgumentException("type " + type);
             }
         }
@@ -3749,6 +3774,203 @@ public class Vectors{
                     c.call("apply", "SFFF>F", in.apply(e[0], e[1], a), name, e[0], e[1], a);
                 }
             }
+        }
+        return "{\"calls\": " + c.out + "}\n";
+    }
+
+    /** The index of o in list by identity, or -1: which element findClosest and findFurthest returned. */
+    static int indexIn(Object[] list, Object o){
+        for(int i = 0; i < list.length; i++) if(list[i] == o) return i;
+        return -1;
+    }
+
+    /**
+     * Geometry's static methods over hand-picked and random arguments. A method that takes a callback (circle,
+     * raycast, iterateLine, the polygon iterators) also has a call whose result is everything the callback was given,
+     * in order: fn names it (circle's own result is its points, raycastPoints and iterateLinePoints are the others').
+     * findClosest and findFurthest give the index of the element they found (-1 for none): findClosestSeq and
+     * findFurthestSeq pass the list as a Seq, and the If forms take a predicate, x > 0. pixelCircleSquare's checker
+     * is solid for 0 <= x, y < index * 2 - 1, pixelCircleDiamond's for |x| + |y| < index,
+     * pixelCircleCorner's for (-1, -1) alone, and ensureCCW's result is the array it reordered. The calls share
+     * Geometry's temporaries in order, and the first sets the one overlap reads.
+     */
+    static String geometry(){
+        Calls c = new Calls();
+        Rect r0 = new Rect(0, 0, 2, 2), r1 = new Rect(1, 0, 2, 2);
+        c.call("overlap", "BBZ>V", Geometry.overlap(r0, r1, true), new Rect(r0), new Rect(r1), true);
+
+        for(int i : new int[]{-9, -5, -4, -1, 0, 1, 3, 4, 7, 8, 13, Integer.MAX_VALUE, Integer.MIN_VALUE}){
+            c.call("d4", "I>Q", Geometry.d4(i), i);
+            c.call("d4x", "I>I", Geometry.d4x(i), i);
+            c.call("d4y", "I>I", Geometry.d4y(i), i);
+            c.call("d8", "I>Q", Geometry.d8(i), i);
+            c.call("d8edge", "I>Q", Geometry.d8edge(i), i);
+        }
+
+        for(int[] a : new int[][]{{0, 0, 0}, {0, 0, 1}, {3, -2, 2}, {5, 5, 3}, {-4, 7, 4}, {0, 0, -1}}){
+            IntSeq got = new IntSeq();
+            Geometry.circle(a[0], a[1], a[2], (x, y) -> got.add(x, y));
+            c.call("circle", "III>K", got.toArray(), a[0], a[1], a[2]);
+        }
+        for(int[] a : new int[][]{{0, 0, 5, 5, 2}, {4, 4, 5, 5, 3}, {2, 3, 4, 6, 1}, {10, 10, 5, 5, 2}, {-1, -1, 3, 3, 2}, {2, 2, 3, 3, 0}}){
+            IntSeq got = new IntSeq();
+            Geometry.circle(a[0], a[1], a[2], a[3], a[4], (x, y) -> got.add(x, y));
+            c.call("circle", "IIIII>K", got.toArray(), a[0], a[1], a[2], a[3], a[4]);
+        }
+
+        Vec2 same = new Vec2(1, 1);
+        Vec2[] pts = {new Vec2(0, 0), new Vec2(3, 4), new Vec2(-3, 4), same, new Vec2(Float.NaN, 0), new Vec2(1, 1),
+            new Vec2(10, -10), new Vec2(-0f, 0), new Vec2(0.5f, 0.5f)};
+        float[][] queries = {{0, 0}, {1, 1}, {2, 3}, {-5, 5}, {100, 100}, {Float.NaN, Float.NaN}, {0.5f, 0.5f}, {-0.1f, 0.2f}};
+        for(int k : new int[]{0, 1, 4, 5, pts.length}){
+            Vec2[] list = Arrays.copyOf(pts, k);
+            Seq<Vec2> seq = new Seq<>(list);
+            for(float[] q : queries){
+                float x = q[0], y = q[1];
+                c.call("findClosest", "FFW>I", indexIn(list, Geometry.findClosest(x, y, list)), x, y, (Object)list);
+                c.call("findFurthest", "FFW>I", indexIn(list, Geometry.findFurthest(x, y, seq)), x, y, (Object)list);
+                c.call("findClosestSeq", "FFW>I", indexIn(list, Geometry.findClosest(x, y, seq)), x, y, (Object)list);
+                c.call("findClosestIf", "FFW>I", indexIn(list, Geometry.findClosest(x, y, seq, v -> v.x > 0)), x, y, (Object)list);
+                c.call("findFurthestIf", "FFW>I", indexIn(list, Geometry.findFurthest(x, y, seq, v -> v.x > 0)), x, y, (Object)list);
+            }
+        }
+
+        for(float index : new float[]{0f, 0.5f, 1f, 1.5f, 1.75f, 2f, 2.5f, 3f, 3.5f, 4f, 5f, 6.5f, 8f, 10f, -0.75f, -1.25f}){
+            c.attempt("pixelCircle", "F>W", () -> Geometry.pixelCircle(index), index);
+            c.attempt("pixelCircleSquare", "F>W", () -> Geometry.pixelCircle(index, (i, x, y) -> x >= 0 && y >= 0 && x < i * 2 - 1 && y < i * 2 - 1), index);
+            c.attempt("pixelCircleDiamond", "F>W", () -> Geometry.pixelCircle(index, (i, x, y) -> Math.abs(x) + Math.abs(y) < i), index);
+            c.attempt("pixelCircleCorner", "F>W", () -> Geometry.pixelCircle(index, (i, x, y) -> x == -1 && y == -1), index);
+        }
+
+        for(int amount : new int[]{-1, 0, 1, 3, 4, 5, 6, 7, 9, 11, 12, 13, 17, 23, 31, 100}){
+            for(float size : new float[]{1f, 2.5f, 0.1f, 100f}){
+                c.attempt("regPoly", "IF>A", () -> Geometry.regPoly(amount, size), amount, size);
+            }
+        }
+
+        float[][] lines = {{0, 0, 0, 10, 0, 1}, {0, 0, 0, 3, 4, 0.7f}, {5, -2, 1, 7, -3, 0.25f}, {0, 1, 1, 1, 1, 1},
+            {0, 0, 0, 1, 1, 2}, {0, -5.5f, 3.25f, 12.1f, -7.7f, 1.3f}, {0, 0, 0, 1, 0, 0.1f}, {0, 0, 0, 3, 0, -1}};
+        for(float[] l : lines){
+            FloatSeq got = new FloatSeq();
+            float offset = Geometry.iterateLine(l[0], l[1], l[2], l[3], l[4], l[5], got::add);
+            c.call("iterateLine", "FFFFFF>F", offset, l[0], l[1], l[2], l[3], l[4], l[5]);
+            c.call("iterateLinePoints", "FFFFFF>A", got.toArray(), l[0], l[1], l[2], l[3], l[4], l[5]);
+        }
+
+        Random r = new Random(61);
+        float[] random = new float[12];
+        for(int i = 0; i < random.length; i++) random[i] = r.nextFloat() * 100f - 50f;
+        float[][] polygons = {{0, 0, 1, 0, 1, 1, 0, 1}, {0, 0, 0, 1, 1, 1, 1, 0}, {0, 0, 4, 0, 0, 3}, Geometry.regPoly(5, 2f),
+            Geometry.regPoly(7, 1.5f), {0, 0, 4, 0, 4, 4, 2, 1, 0, 4}, {0, 0, 1, 1, 2, 2}, random,
+            {0.1f, 0.2f, 0.7f, 0.3f, 0.9f, 0.8f, 0.3f, 0.95f, -0.1f, 0.6f}, {5, 5}, {}};
+        for(float[] p : polygons){
+            FloatSeq got = new FloatSeq();
+            if(p.length >= 2) Geometry.iteratePolySegments(p, (x, y, x2, y2) -> got.add(x, y, x2, y2));
+            c.call("iteratePolySegments", "A>A", got.toArray(), p.clone());
+            FloatSeq path = new FloatSeq();
+            Geometry.iteratePolygon((x, y) -> path.add(x, y), p);
+            c.call("iteratePolygon", "A>A", path.toArray(), p.clone());
+            int n = p.length;
+            int[][] ranges = {{0, n}, {2, n - 2}, {0, n - 2}, {2, n - 4}, {0, 4}, {0, n + 2}, {0, n - 1}, {2, n - 3}};
+            for(int[] range : ranges){
+                int o = range[0], k = range[1];
+                if(k < 0) continue;
+                c.attempt("polygonCentroid", "AIIV>V", () -> Geometry.polygonCentroid(p.clone(), o, k, new Vec2(7, 7)), p.clone(), o, k, new Vec2(7, 7));
+                c.attempt("polygonArea", "AII>F", () -> Geometry.polygonArea(p.clone(), o, k), p.clone(), o, k);
+                c.attempt("isClockwise", "AII>Z", () -> Geometry.isClockwise(p.clone(), o, k), p.clone(), o, k);
+                c.attempt("ensureCCW", "AII>A", () -> {
+                    float[] q = p.clone();
+                    Geometry.ensureCCW(q, o, k);
+                    return q;
+                }, p.clone(), o, k);
+            }
+            c.attempt("ensureCCW", "A>A", () -> {
+                float[] q = p.clone();
+                Geometry.ensureCCW(q);
+                return q;
+            }, p.clone());
+        }
+
+        int[][] rays = {{0, 0, 5, 3, 99, 99}, {0, 0, 5, 3, 2, 1}, {3, 3, 3, 3, 99, 99}, {-2, 4, 6, -1, 99, 99}, {0, 0, 0, -7, 0, -4},
+            {10, 0, -10, 5, 99, 99}, {0, 0, 1, 7, 99, 99}, {0, 0, 2, 4, 99, 99}, {0, 0, 3, 6, 99, 99}, {5, 5, 1, -3, 99, 99}};
+        for(int[] a : rays){
+            IntSeq got = new IntSeq();
+            boolean hit = Geometry.raycast(a[0], a[1], a[2], a[3], (x, y) -> {
+                got.add(x, y);
+                return x == a[4] && y == a[5];
+            });
+            c.call("raycast", "IIIIII>Z", hit, a[0], a[1], a[2], a[3], a[4], a[5]);
+            c.call("raycastPoints", "IIIIII>K", got.toArray(), a[0], a[1], a[2], a[3], a[4], a[5]);
+        }
+
+        Rect[] rects = {new Rect(0, 0, 10, 10), new Rect(2, 2, 3, 3), new Rect(-5, -5, 2, 8), new Rect(0, 0, 0, 0),
+            new Rect(1, 1, 4, 0), new Rect(0.1f, 0.3f, 0.7f, 0.9f), new Rect(1, 0, 2, 2)};
+        // {-5, 5, 0, 5} ends on the first box's edge, and {-5, 0, 15, 0} runs along its bottom. {0.4, 1.22487271, 0.4, 0.3}
+        // enters (0.1, 0.3, 0.7, 0.9) from above where the top edge's sum must round before the subtraction.
+        List<float[]> segments = new ArrayList<>(Arrays.asList(new float[]{-5, 5, 15, 5}, new float[]{5, -5, 5, 15},
+            new float[]{0, 0, 10, 10}, new float[]{5, 5, 6, 6}, new float[]{20, 20, 30, 30}, new float[]{12, 5, -3, 5},
+            new float[]{5, 5, 5, 5}, new float[]{-1, -1, -1, 20}, new float[]{0, 10, 10, 0}, new float[]{0.2f, -1, 0.6f, 2},
+            new float[]{-5, 5, 0, 5}, new float[]{-5, 0, 15, 0}, new float[]{0.4f, 1.22487271f, 0.4f, 0.3f}));
+        for(int i = 0; i < 10; i++) segments.add(new float[]{r.nextFloat() * 30f - 10f, r.nextFloat() * 30f - 10f, r.nextFloat() * 30f - 10f, r.nextFloat() * 30f - 10f});
+        for(Rect rect : rects){
+            for(float[] s : segments){
+                c.call("raycastRect", "FFFFB>V", Geometry.raycastRect(s[0], s[1], s[2], s[3], rect), s[0], s[1], s[2], s[3], new Rect(rect));
+                float cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
+                float hx = rect.height / 2f, hy = rect.width / 2f;
+                c.call("raycastRect", "FFFFFFFF>V", Geometry.raycastRect(s[0], s[1], s[2], s[3], cx, cy, hx, hy), s[0], s[1], s[2], s[3], cx, cy, hx, hy);
+            }
+            boolean flag = false;
+            for(Rect o : rects){
+                c.call("overlap", "BBZ>V", Geometry.overlap(rect, o, flag), new Rect(rect), new Rect(o), flag);
+                flag = !flag;
+            }
+        }
+
+        Vec2[][] triangles = {{new Vec2(0, 0), new Vec2(4, 0), new Vec2(0, 4)}, {new Vec2(1, 1), new Vec2(5, 2), new Vec2(2, 6)},
+            {new Vec2(0, 0), new Vec2(1, 1), new Vec2(2, 2)}, {new Vec2(0.1f, 0.2f), new Vec2(-3.3f, 0.7f), new Vec2(1.9f, -2.6f)}};
+        Vec2[] ps = {new Vec2(1, 1), new Vec2(0, 0), new Vec2(4, 0), new Vec2(3, 3), new Vec2(-1, 2), new Vec2(0.5f, 0.25f), new Vec2(0.3f, 0.3f)};
+        for(Vec2[] t : triangles){
+            for(Vec2 p : ps){
+                Vec2 bary = Geometry.toBarycoord(p, t[0], t[1], t[2], new Vec2(7, -7));
+                c.call("toBarycoord", "VVVVV>V", bary, p, t[0], t[1], t[2], new Vec2(7, -7));
+                c.call("barycoordInsideTriangle", "V>Z", Geometry.barycoordInsideTriangle(bary), bary);
+                c.call("fromBarycoord", "VVVVV>V", Geometry.fromBarycoord(bary, t[0], t[1], t[2], new Vec2(7, -7)), bary, t[0], t[1], t[2], new Vec2(7, -7));
+                c.call("fromBarycoord", "VFFF>F", Geometry.fromBarycoord(bary, p.x, t[1].y, -3.5f), bary, p.x, t[1].y, -3.5f);
+                c.call("fromBarycoord", "VVVVV>V", Geometry.fromBarycoord(p, t[0], t[1], t[2], new Vec2(7, -7)), p, t[0], t[1], t[2], new Vec2(7, -7));
+            }
+        }
+
+        float[][] quads = {{1, -3, 2}, {1, 2, 1}, {1, 0, 1}, {0, 1, 1}, {2, -1, -1}, {-1, 3, 4}, {1, -5, 6}, {0.5f, 0.1f, -0.3f},
+            {1e-3f, 2, 1}, {1, 1, -6}, {0, 0, 0}, {1, -2, 1}, {Float.NaN, 1, 1}, {1, -2, 0}, {1, 2, 0}};
+        for(float[] q : quads) c.f("lowestPositiveRoot", Geometry.lowestPositiveRoot(q[0], q[1], q[2]), q[0], q[1], q[2]);
+
+        List<float[]> tris = new ArrayList<>(Arrays.asList(new float[]{0, 0, 4, 0, 0, 4}, new float[]{1, 1, 5, 2, 2, 6},
+            new float[]{0, 0, 1, 1, 2, 2}, new float[]{0, 0, 0, 1, 0, 2}, new float[]{1, 1, 1, 1, 1, 1}, new float[]{0, 0, 1, 1e-7f, 2, 0},
+            new float[]{0, 0, 4, 0, 2, 3}, new float[]{0, 0, 2, 3, 4, 3}, new float[]{0.1f, 0.2f, -3.3f, 0.7f, 1.9f, -2.6f},
+            new float[]{-1, 0, 1, 0, 0, 1.7320508f}, new float[]{0, 0, 1e-4f, 0, 0, 1e-4f},
+            // a determinant of exactly FLOAT_ROUNDING_ERROR, and y2 - y1 under it as a double but not as a float
+            new float[]{0, 0, 1, 0, 0, 1e-6f}, new float[]{0, 1e-6f, 1, 1e-20f, 0.5f, 3},
+            // the third point nearest the origin
+            new float[]{5, 5, 6, 0, 0.5f, 0.5f}));
+        for(int i = 0; i < 12; i++){
+            float[] t = new float[6];
+            for(int j = 0; j < 6; j++) t[j] = i < 6 ? (r.nextInt(41) - 20) / 4f : r.nextFloat() * 100f - 50f;
+            tris.add(t);
+        }
+        for(float[] t : tris){
+            c.fz("colinear", Geometry.colinear(t[0], t[1], t[2], t[3], t[4], t[5]), t);
+            c.f("triangleCircumradius", Geometry.triangleCircumradius(t[0], t[1], t[2], t[3], t[4], t[5]), t);
+            c.f("triangleQuality", Geometry.triangleQuality(t[0], t[1], t[2], t[3], t[4], t[5]), t);
+            c.f("triangleArea", Geometry.triangleArea(t[0], t[1], t[2], t[3], t[4], t[5]), t);
+            c.call("triangleCentroid", "FFFFFFV>V", Geometry.triangleCentroid(t[0], t[1], t[2], t[3], t[4], t[5], new Vec2(7, 7)),
+                t[0], t[1], t[2], t[3], t[4], t[5], new Vec2(7, 7));
+            c.attempt("triangleCircumcenter", "FFFFFFV>V", () -> Geometry.triangleCircumcenter(t[0], t[1], t[2], t[3], t[4], t[5], new Vec2(7, 7)),
+                t[0], t[1], t[2], t[3], t[4], t[5], new Vec2(7, 7));
+        }
+        for(int i = 0; i + 1 < tris.size(); i++){
+            float[] a = tris.get(i), b = tris.get(i + 1);
+            c.call("quadrilateralCentroid", "FFFFFFFFV>V", Geometry.quadrilateralCentroid(a[0], a[1], a[2], a[3], b[0], b[1], b[4], b[5], new Vec2(7, 7)),
+                a[0], a[1], a[2], a[3], b[0], b[1], b[4], b[5], new Vec2(7, 7));
         }
         return "{\"calls\": " + c.out + "}\n";
     }

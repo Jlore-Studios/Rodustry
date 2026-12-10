@@ -995,7 +995,7 @@
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Circle.java", "status": "tested", "luau": "src/core/arc/math/geom/Circle.luau", "tests": ["tests/core/arc/math/geom/Circle.spec.luau", "tests/upstream/arc/math/Shape2DTest.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/ConvexHull.java", "status": "skip", "reason": "unused-arc"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Ellipse.java", "status": "skip", "reason": "unused-arc"},
-    {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Geometry.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Geometry.java", "status": "tested", "luau": "src/core/arc/math/geom/Geometry.luau", "tests": ["tests/core/arc/math/geom/Geometry.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/IntQuadTree.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Intersector.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/math/geom/Path.java", "status": "todo"},
