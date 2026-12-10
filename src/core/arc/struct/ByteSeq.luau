@@ -1,0 +1,511 @@
+--!strict
+-- Rodustry: derived from Arc arc-core/src/arc/struct/ByteSeq.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: IntSeq's translation; values wrap to 8 bits with Num.
+
+-- A resizable, ordered or unordered byte array. Avoids the boxing that occurs with ArrayList<Byte>. If unordered, this
+-- class avoids a memory copy when removing elements (the last element is moved to the removed element's position).
+-- @author Nathan Sweet
+--
+-- The translation follows IntSeq's (src/core/arc/struct/IntSeq.luau):
+-- - items is a Luau array as long as Java's, every slot set (0 until written), so #items is Java's items.length and
+--   what Java leaves past size stays there too. Java's items[i] is items[i + 1]; every index a method takes or returns
+--   is Java's, from 0. An index outside the array errors, as Java's ArrayIndexOutOfBoundsException does, and where
+--   Java would have changed something first (pop's size, insert's resize) this changes it too.
+-- - A value is a number in the byte range. incr and mul wrap theirs to it, as Java's compound assignment does.
+-- - The constructors are ByteSeq.new: new(), new(capacity), new(ordered, capacity), new(byteSeq) (a copy),
+--   new(array) and new(ordered, array, start, count). The static with(byte...) takes the values:
+--   ByteSeq.with(1, 2, 3).
+-- - add with one to four values is one method, as is addAll (a ByteSeq or a Luau array, with an optional offset and
+--   length): Java's varargs addAll(1, 2, 3) is addAll({1, 2, 3}).
+-- - shuffle and random use Mathf.rand, as Java's do.
+-- - equals, hashCode and toString are Java's, so Obj's helpers use them.
+local Mathf = require("../math/Mathf")
+local Num = require("../../java/Num")
+local Obj = require("../../java/Obj")
+
+local int32, int8 = Num.int32, Num.int8
+
+-- Java's growth: (int)(size * factor) in floats, and never below 8.
+local function grown(size: number, factor: number): number
+	return math.max(8, Num.toInt(Num.f32(size * factor)))
+end
+
+local F1_75, F1_8 = 1.75, Num.f32(1.8)
+
+-- Java's ArrayIndexOutOfBoundsException, for an index outside the array.
+local function checkIndex(items: { number }, index: number)
+	if index < 0 or index >= #items then
+		error(`Index {index} out of bounds for length {#items}`, 3)
+	end
+end
+
+-- Java's new T[newSize] and System.arraycopy refuse a negative size or length before resize replaces the array: a
+-- failed pop leaves size at -1, and then every resize throws.
+local function checkResize(size: number, newSize: number)
+	if newSize < 0 then
+		error(`NegativeArraySizeException: {newSize}`, 3)
+	end
+	local count = math.min(size, newSize)
+	if count < 0 then
+		error(`arraycopy: length {count} is negative`, 3)
+	end
+end
+
+local ByteSeq = {}
+ByteSeq.__index = ByteSeq
+
+type Fields = {
+	items: { number },
+	size: number,
+	ordered: boolean,
+}
+
+export type ByteSeq = typeof(setmetatable({} :: Fields, ByteSeq))
+
+-- Java's x instanceof ByteSeq.
+function ByteSeq.instanceOf(x: any): boolean
+	return type(x) == "table" and getmetatable(x) == ByteSeq
+end
+
+local isByteSeq = ByteSeq.instanceOf
+
+-- ByteSeq.new(): ordered, capacity 16. new(capacity), new(ordered, capacity). new(byteSeq): a copy, ordered as it is,
+-- with room for its items alone. new(array): an ordered ByteSeq of a Luau array's values. new(ordered, array, start,
+-- count): count values of array from its index start (from 0).
+function ByteSeq.new(a: any?, b: any?, c: number?, d: number?): ByteSeq
+	local ordered, items, size = true, nil :: { number }?, 0
+	if type(a) == "boolean" then
+		ordered = a
+		if type(b) == "table" then
+			local start, count = c :: number, d :: number
+			items = table.move(b, start + 1, start + count, 1, table.create(count, 0))
+			size = count
+		else
+			items = table.create((b :: number?) or 16, 0)
+		end
+	elseif type(a) == "number" then
+		items = table.create(a, 0)
+	elseif isByteSeq(a) then
+		local other = a :: ByteSeq
+		ordered = other.ordered
+		size = other.size
+		items = table.move(other.items, 1, size, 1, table.create(size, 0))
+	elseif type(a) == "table" then
+		local array = a :: { number }
+		size = #array
+		items = table.move(array, 1, size, 1, table.create(size, 0))
+	else
+		items = table.create(16, 0)
+	end
+	return setmetatable({ items = items :: { number }, size = size, ordered = ordered } :: Fields, ByteSeq)
+end
+
+-- An ordered ByteSeq of the given values.
+function ByteSeq.with(...: number): ByteSeq
+	return ByteSeq.new({ ... })
+end
+
+-- Adds one to four values: Java's add(byte) to add(byte, byte, byte, byte), each growing the array when its
+-- own test says to.
+function ByteSeq.add(self: ByteSeq, value1: number, value2: number?, value3: number?, value4: number?)
+	local size = self.size
+	local n = if value4 ~= nil then 4 elseif value3 ~= nil then 3 elseif value2 ~= nil then 2 else 1
+	if size + n - 1 >= #self.items then
+		self:resize(grown(size, if n == 4 then F1_8 else F1_75)) -- 1.75 isn't enough when size=5.
+	end
+	local items = self.items
+	if size < 0 then
+		-- Only a failed pop leaves size below 0. Java's items[size++] = value counts before it throws.
+		if n == 1 then
+			self.size = size + 1
+		end
+		checkIndex(items, size)
+	end
+	items[size + 1] = value1
+	if n >= 2 then
+		items[size + 2] = value2 :: number
+		if n >= 3 then
+			items[size + 3] = value3 :: number
+			if n == 4 then
+				items[size + 4] = value4 :: number
+			end
+		end
+	end
+	self.size = size + n
+end
+
+-- addAll(byteSeq): another ByteSeq's values. addAll(byteSeq, offset, length): length of them from offset.
+-- addAll(array) and addAll(array, offset, length): a Luau array's, offset from 0.
+function ByteSeq.addAll(self: ByteSeq, a: ByteSeq | { number }, offset: number?, length: number?)
+	if isByteSeq(a) then
+		local array = a :: ByteSeq
+		if offset ~= nil then
+			if offset + (length :: number) > array.size then
+				error(`offset + length must be <= size: {offset} + {length} <= {array.size}`, 2)
+			end
+			self:addAll(array.items, offset, length)
+		else
+			self:addAll(array.items, 0, array.size)
+		end
+		return
+	end
+	local array = a :: { number }
+	local from = offset or 0
+	local n = length or #array
+	local sizeNeeded = self.size + n
+	if sizeNeeded > #self.items then
+		self:resize(grown(sizeNeeded, F1_75))
+	end
+	if from < 0 or n < 0 or from + n > #array or self.size < 0 then
+		error(`arraycopy: last source index {from + n} out of bounds for length {#array}`, 2)
+	end
+	table.move(array, from + 1, from + n, self.size + 1, self.items)
+	self.size = sizeNeeded
+end
+
+function ByteSeq.get(self: ByteSeq, index: number): number
+	if index >= self.size then
+		error(`index can't be >= size: {index} >= {self.size}`, 2)
+	end
+	checkIndex(self.items, index)
+	return self.items[index + 1]
+end
+
+function ByteSeq.set(self: ByteSeq, index: number, value: number)
+	if index >= self.size then
+		error(`index can't be >= size: {index} >= {self.size}`, 2)
+	end
+	checkIndex(self.items, index)
+	self.items[index + 1] = value
+end
+
+-- Adds value to the value at index.
+function ByteSeq.incr(self: ByteSeq, index: number, value: number)
+	if index >= self.size then
+		error(`index can't be >= size: {index} >= {self.size}`, 2)
+	end
+	checkIndex(self.items, index)
+	self.items[index + 1] = int8(self.items[index + 1] + value)
+end
+
+-- Multiplies the value at index by value.
+function ByteSeq.mul(self: ByteSeq, index: number, value: number)
+	if index >= self.size then
+		error(`index can't be >= size: {index} >= {self.size}`, 2)
+	end
+	checkIndex(self.items, index)
+	self.items[index + 1] = int8(self.items[index + 1] * value)
+end
+
+function ByteSeq.insert(self: ByteSeq, index: number, value: number)
+	if index > self.size then
+		error(`index can't be > size: {index} > {self.size}`, 2)
+	end
+	if self.size == #self.items then
+		self:resize(grown(self.size, F1_75))
+	end
+	local items = self.items
+	checkIndex(items, index)
+	if self.ordered then
+		table.move(items, index + 1, self.size, index + 2)
+	else
+		items[self.size + 1] = items[index + 1]
+	end
+	self.size += 1
+	items[index + 1] = value
+end
+
+function ByteSeq.swap(self: ByteSeq, first: number, second: number)
+	if first >= self.size then
+		error(`first can't be >= size: {first} >= {self.size}`, 2)
+	end
+	if second >= self.size then
+		error(`second can't be >= size: {second} >= {self.size}`, 2)
+	end
+	local items = self.items
+	checkIndex(items, first)
+	checkIndex(items, second)
+	items[first + 1], items[second + 1] = items[second + 1], items[first + 1]
+end
+
+function ByteSeq.contains(self: ByteSeq, value: number): boolean
+	local items = self.items
+	for i = self.size, 1, -1 do
+		if items[i] == value then
+			return true
+		end
+	end
+	return false
+end
+
+-- The first index of value, or -1.
+function ByteSeq.indexOf(self: ByteSeq, value: number): number
+	local items = self.items
+	for i = 1, self.size do
+		if items[i] == value then
+			return i - 1
+		end
+	end
+	return -1
+end
+
+-- The last index of value, or -1.
+function ByteSeq.lastIndexOf(self: ByteSeq, value: number): number
+	local items = self.items
+	for i = self.size, 1, -1 do
+		if items[i] == value then
+			return i - 1
+		end
+	end
+	return -1
+end
+
+-- Removes the first value equal to value. Returns whether one was found.
+function ByteSeq.removeValue(self: ByteSeq, value: number): boolean
+	local items = self.items
+	for i = 1, self.size do
+		if items[i] == value then
+			self:removeIndex(i - 1)
+			return true
+		end
+	end
+	return false
+end
+
+-- Removes and returns the value at index.
+function ByteSeq.removeIndex(self: ByteSeq, index: number): number
+	if index >= self.size then
+		error(`index can't be >= size: {index} >= {self.size}`, 2)
+	end
+	local items = self.items
+	checkIndex(items, index)
+	local value = items[index + 1]
+	self.size -= 1
+	if self.ordered then
+		table.move(items, index + 2, self.size + 1, index + 1)
+	else
+		items[index + 1] = items[self.size + 1]
+	end
+	return value
+end
+
+-- Removes the values from start to end, both included.
+function ByteSeq.removeRange(self: ByteSeq, start: number, finish: number)
+	if finish >= self.size then
+		error(`end can't be >= size: {finish} >= {self.size}`, 2)
+	end
+	if start > finish then
+		error(`start can't be > end: {start} > {finish}`, 2)
+	end
+	local items = self.items
+	checkIndex(items, start)
+	local count = finish - start + 1
+	if self.ordered then
+		table.move(items, start + count + 1, self.size, start + 1)
+	else
+		local lastIndex = self.size - 1
+		for i = 0, count - 1 do
+			items[start + i + 1] = items[lastIndex - i + 1]
+		end
+	end
+	self.size -= count
+end
+
+-- Removes the first value equal to each of array's. Returns whether any was removed.
+function ByteSeq.removeAll(self: ByteSeq, array: ByteSeq): boolean
+	local size = self.size
+	local startSize = size
+	local items = self.items
+	for i = 0, array.size - 1 do
+		local item = array:get(i)
+		for ii = 0, size - 1 do
+			if item == items[ii + 1] then
+				self:removeIndex(ii)
+				size -= 1
+				break
+			end
+		end
+	end
+	return size ~= startSize
+end
+
+-- Removes and returns the last value. On an empty ByteSeq it errors, leaving size at -1 as Java does.
+function ByteSeq.pop(self: ByteSeq): number
+	self.size -= 1
+	checkIndex(self.items, self.size)
+	return self.items[self.size + 1]
+end
+
+-- The last value.
+function ByteSeq.peek(self: ByteSeq): number
+	checkIndex(self.items, self.size - 1)
+	return self.items[self.size]
+end
+
+-- The first value.
+function ByteSeq.first(self: ByteSeq): number
+	if self.size == 0 then
+		error("Array is empty.", 2)
+	end
+	return self.items[1]
+end
+
+function ByteSeq.isEmpty(self: ByteSeq): boolean
+	return self.size == 0
+end
+
+-- Sets size to 0. The values stay in the array, as Java's do.
+function ByteSeq.clear(self: ByteSeq)
+	self.size = 0
+end
+
+-- Shrinks the array to the size, if it is larger. Returns items.
+function ByteSeq.shrink(self: ByteSeq): { number }
+	if #self.items ~= self.size then
+		self:resize(self.size)
+	end
+	return self.items
+end
+
+-- Grows the array, if it must, to hold additionalCapacity more values. Returns items.
+function ByteSeq.ensureCapacity(self: ByteSeq, additionalCapacity: number): { number }
+	if additionalCapacity < 0 then
+		error(`additionalCapacity must be >= 0: {additionalCapacity}`, 2)
+	end
+	local sizeNeeded = self.size + additionalCapacity
+	if sizeNeeded > #self.items then
+		self:resize(math.max(8, sizeNeeded))
+	end
+	return self.items
+end
+
+-- Sets the size, growing the array if it must. Values past the old size are whatever the array holds there.
+-- Returns items.
+function ByteSeq.setSize(self: ByteSeq, newSize: number): { number }
+	if newSize < 0 then
+		error(`newSize must be >= 0: {newSize}`, 2)
+	end
+	if newSize > #self.items then
+		self:resize(math.max(8, newSize))
+	end
+	self.size = newSize
+	return self.items
+end
+
+-- A new array of newSize, holding as many of the values as fit. Returns it.
+function ByteSeq.resize(self: ByteSeq, newSize: number): { number }
+	checkResize(self.size, newSize)
+	local newItems = table.create(newSize, 0)
+	table.move(self.items, 1, math.min(self.size, newSize), 1, newItems)
+	self.items = newItems
+	return newItems
+end
+
+-- Sorts the values ascending.
+function ByteSeq.sort(self: ByteSeq)
+	local size = self.size
+	local sorted = table.move(self.items, 1, size, 1, table.create(size))
+	table.sort(sorted)
+	table.move(sorted, 1, size, 1, self.items)
+end
+
+function ByteSeq.reverse(self: ByteSeq)
+	local items = self.items
+	local lastIndex = self.size - 1
+	for i = 0, Num.idiv(self.size, 2) - 1 do
+		local ii = lastIndex - i
+		items[i + 1], items[ii + 1] = items[ii + 1], items[i + 1]
+	end
+end
+
+-- Shuffles the values with Mathf.rand.
+function ByteSeq.shuffle(self: ByteSeq)
+	local items = self.items
+	for i = self.size - 1, 0, -1 do
+		local ii = Mathf.randomInt(i)
+		items[i + 1], items[ii + 1] = items[ii + 1], items[i + 1]
+	end
+end
+
+-- Reduces the size to newSize, if it is larger. The values stay in the array.
+function ByteSeq.truncate(self: ByteSeq, newSize: number)
+	if self.size > newSize then
+		self.size = newSize
+	end
+end
+
+-- A random value, from Mathf.rand, or 0 if empty.
+function ByteSeq.random(self: ByteSeq): number
+	if self.size == 0 then
+		return 0
+	end
+	return self.items[Mathf.randomInt(0, self.size - 1) + 1]
+end
+
+-- The values, as a new Luau array.
+function ByteSeq.toArray(self: ByteSeq): { number }
+	return table.move(self.items, 1, self.size, 1, table.create(self.size))
+end
+
+-- Java's hashCode: by the values in order if ordered, by identity if not.
+function ByteSeq.hashCode(self: ByteSeq): number
+	if not self.ordered then
+		return Obj.identityHashCode(self)
+	end
+	local items = self.items
+	local h = 1
+	for i = 1, self.size do
+		h = int32(h * 31 + items[i])
+	end
+	return h
+end
+
+-- Java's equals: another ordered ByteSeq with the same values, in order. An unordered ByteSeq equals only itself.
+function ByteSeq.equals(self: ByteSeq, object: any): boolean
+	if rawequal(object, self) then
+		return true
+	end
+	if not self.ordered then
+		return false
+	end
+	if not isByteSeq(object) then
+		return false
+	end
+	local array = object :: ByteSeq
+	if not array.ordered then
+		return false
+	end
+	local n = self.size
+	if n ~= array.size then
+		return false
+	end
+	for i = 1, n do
+		if self.items[i] ~= array.items[i] then
+			return false
+		end
+	end
+	return true
+end
+
+-- toString(): "[1, 2, 3]". toString(separator): the values joined by separator.
+function ByteSeq.toString(self: ByteSeq, separator: string?): string
+	if self.size == 0 then
+		return if separator == nil then "[]" else ""
+	end
+	-- Java writes items[0] before it looks at size again.
+	checkIndex(self.items, 0)
+	local parts = { string.format("%d", self.items[1]) }
+	for i = 2, self.size do
+		parts[i] = string.format("%d", self.items[i])
+	end
+	if separator == nil then
+		return `[{table.concat(parts, ", ")}]`
+	end
+	return table.concat(parts, separator)
+end
+
+ByteSeq.__tostring = function(self: ByteSeq): string
+	return self:toString()
+end
+
+return ByteSeq

@@ -39,6 +39,18 @@ function Num.int32(x: number): number
 	return if u >= 2147483648 then u - 4294967296 else u
 end
 
+-- Java's (short) cast of an int: x wrapped to a signed 16-bit short. x must be an integer.
+function Num.int16(x: number): number
+	local u = x % 65536
+	return if u >= 32768 then u - 65536 else u
+end
+
+-- Java's (byte) cast of an int: x wrapped to a signed 8-bit byte. x must be an integer.
+function Num.int8(x: number): number
+	local u = x % 256
+	return if u >= 128 then u - 256 else u
+end
+
 -- Java's int * int: the product wrapped to 32 bits. a * b in doubles loses the low bits once the product passes 2^53,
 -- so this multiplies by 16-bit halves. a and b must be integers.
 function Num.imul(a: number, b: number): number

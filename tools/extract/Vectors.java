@@ -40,6 +40,9 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("intseq.json"), intSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("floatseq.json"), floatSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("longseq.json"), longSeq().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("shortseq.json"), shortSeq().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("byteseq.json"), byteSeq().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("boolseq.json"), boolSeq().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectset.json"), objectSet().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectmap.json"), objectMap().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("objectintmap.json"), objectIntMap().getBytes(StandardCharsets.UTF_8));
@@ -943,6 +946,356 @@ public class Vectors{
                 steps.add("{\"op\": \"" + op + "\", \"args\": " + argText + ", \"result\": "
                     + (result instanceof Long ? hex((Long)result) : primJson(result)) + ", \"size\": " + s.size
                     + ", \"items\": " + items + "}");
+            }
+            scripts.add("{\"ordered\": " + ordered + ", \"seed\": " + script + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * ShortSeq scripts, as intSeq() writes IntSeq's. Values come from a list with both ends of the short range, so
+     * incr and mul wrap as Java's compound assignment does, and addInt (Java's add(int)) casts ints past it.
+     * lastIndexOf takes a char, as Java's lastIndexOf(char) does: its argument is the char's number.
+     */
+    static String shortSeq(){
+        Rand pick = new Rand(71);
+        short[] values = {0, 1, -1, 7, 65, 300, -300, Short.MAX_VALUE, Short.MIN_VALUE, 12345};
+        short[] factors = {-3, 2, 300, Short.MIN_VALUE};
+        int[] ints = {5, 70000, -32769, 65535, 32768, -1};
+        char[] chars = {0, 1, 7, 65, 0x7fff, 0x8000, 0xffff};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            boolean ordered = script % 2 == 0;
+            ShortSeq s = new ShortSeq(ordered, 4);
+            Mathf.rand.setSeed(script);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int size = s.size;
+                short v = values[pick.random(0, values.length - 1)], w = values[pick.random(0, values.length - 1)];
+                int i = pick.random(-1, size), j = pick.random(-1, size);
+                int choice = pick.random(0, size > 20 ? 45 : 37);
+                if(choice > 37) choice = 16 + (choice - 38) % 4;
+                String op = "";
+                List<Object> args = new ArrayList<>();
+                Object result = null;
+                try{
+                    switch(choice){
+                        case 0: op = "add"; args.add(v); s.add(v); break;
+                        case 1: op = "add2"; args.add(v); args.add(w); s.add(v, w); break;
+                        case 2: op = "add3"; args.add(v); args.add(w); args.add(7); s.add(v, w, (short)7); break;
+                        case 3: op = "add4"; args.add(v); args.add(w); args.add(7); args.add(-1); s.add(v, w, (short)7, (short)-1); break;
+                        case 4: {
+                            op = "addAllArray";
+                            short[] array = new short[pick.random(0, 4)];
+                            for(int k = 0; k < array.length; k++) array[k] = values[pick.random(0, values.length - 1)];
+                            for(short x : array) args.add(x);
+                            s.addAll(array);
+                            break;
+                        }
+                        case 5: {
+                            op = "addAllRange";
+                            short[] array = {4, 5, Short.MIN_VALUE, 300, -8};
+                            int offset = pick.random(0, 5), length = pick.random(0, 5 - offset);
+                            args.add(offset); args.add(length);
+                            s.addAll(array, offset, length);
+                            break;
+                        }
+                        case 6: op = "addAllSeq"; args.add(v); args.add(w); s.addAll(ShortSeq.with(v, w)); break;
+                        case 7: op = "get"; args.add(i); result = s.get(i); break;
+                        case 8: op = "set"; args.add(i); args.add(v); s.set(i, v); break;
+                        case 9: op = "incr"; args.add(i); args.add(v); s.incr(i, v); break;
+                        case 10: {
+                            op = "mul";
+                            short factor = factors[pick.random(0, factors.length - 1)];
+                            args.add(i); args.add(factor);
+                            s.mul(i, factor);
+                            break;
+                        }
+                        case 11: op = "insert"; args.add(i + 1); args.add(v); s.insert(i + 1, v); break;
+                        case 12: op = "swap"; args.add(i); args.add(j); s.swap(i, j); break;
+                        case 13: op = "contains"; args.add(v); result = s.contains(v); break;
+                        case 14: op = "indexOf"; args.add(v); result = s.indexOf(v); break;
+                        case 15: {
+                            op = "lastIndexOf";
+                            char c = chars[pick.random(0, chars.length - 1)];
+                            args.add((int)c);
+                            result = s.lastIndexOf(c);
+                            break;
+                        }
+                        case 16: op = "removeValue"; args.add(v); result = s.removeValue(v); break;
+                        case 17: op = "removeIndex"; args.add(i); result = s.removeIndex(i); break;
+                        case 18: {
+                            op = "removeRange";
+                            int end = pick.random(i, size);
+                            args.add(i); args.add(end);
+                            s.removeRange(i, end);
+                            break;
+                        }
+                        case 19: op = "removeAll"; args.add(v); args.add(w); result = s.removeAll(ShortSeq.with(v, w)); break;
+                        case 20: op = "pop"; if(size > 0) result = s.pop(); break;
+                        case 21: op = "peek"; if(size > 0) result = s.peek(); break;
+                        case 22: op = "first"; result = s.first(); break;
+                        case 23: op = "clear"; s.clear(); break;
+                        case 24: op = "shrink"; s.shrink(); break;
+                        case 25: op = "ensureCapacity"; args.add(j); s.ensureCapacity(j); break;
+                        case 26: op = "setSize"; args.add(j + 3); s.setSize(j + 3); break;
+                        case 27: op = "sort"; s.sort(); break;
+                        case 28: op = "reverse"; s.reverse(); break;
+                        case 29: op = "shuffle"; s.shuffle(); break;
+                        case 30: op = "truncate"; args.add(i + 1); s.truncate(i + 1); break;
+                        case 31: op = "random"; result = s.random(); break;
+                        case 32: op = "hashCode"; result = ordered ? (Object)s.hashCode() : "identity"; break;
+                        case 33: op = "toString"; result = s.toString() + "|" + s.toString("; "); break;
+                        case 34: {
+                            op = "addAllSeqRange";
+                            ShortSeq other = ShortSeq.with(v, w, (short)3);
+                            int offset = pick.random(0, 3), length = pick.random(0, 4 - offset);
+                            args.add(v); args.add(w); args.add(offset); args.add(length);
+                            s.addAll(other, offset, length);
+                            break;
+                        }
+                        case 35: op = "toArray"; result = Arrays.toString(s.toArray()); break;
+                        case 36: op = "addInt"; { int x = ints[pick.random(0, ints.length - 1)]; args.add(x); s.add(x); } break;
+                        default: {
+                            op = "equalsCopy";
+                            ShortSeq copy = new ShortSeq(s);
+                            if(copy.size > 0) copy.set(0, v);
+                            args.add(v);
+                            result = s.equals(copy) + "|" + copy.equals(s) + "|" + s.equals(s);
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                StringJoiner items = new StringJoiner(", ", "[", "]");
+                for(short x : s.items) items.add(Integer.toString(x));
+                StringJoiner argText = new StringJoiner(", ", "[", "]");
+                for(Object a : args) argText.add(a.toString());
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argText + ", \"result\": " + primJson(result) + ", \"size\": "
+                    + s.size + ", \"items\": " + items + "}");
+            }
+            scripts.add("{\"ordered\": " + ordered + ", \"seed\": " + script + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * ByteSeq scripts, as shortSeq() writes ShortSeq's, with values at both ends of the byte range. ByteSeq
+     * has no add(int), so its case 36 is isEmpty, and its lastIndexOf takes a byte.
+     */
+    static String byteSeq(){
+        Rand pick = new Rand(73);
+        byte[] values = {0, 1, -1, 7, 65, 100, -100, Byte.MAX_VALUE, Byte.MIN_VALUE, 99};
+        byte[] factors = {-3, 2, 100, Byte.MIN_VALUE};
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            boolean ordered = script % 2 == 0;
+            ByteSeq s = new ByteSeq(ordered, 4);
+            Mathf.rand.setSeed(script);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int size = s.size;
+                byte v = values[pick.random(0, values.length - 1)], w = values[pick.random(0, values.length - 1)];
+                int i = pick.random(-1, size), j = pick.random(-1, size);
+                int choice = pick.random(0, size > 20 ? 45 : 37);
+                if(choice > 37) choice = 16 + (choice - 38) % 4;
+                String op = "";
+                List<Object> args = new ArrayList<>();
+                Object result = null;
+                try{
+                    switch(choice){
+                        case 0: op = "add"; args.add(v); s.add(v); break;
+                        case 1: op = "add2"; args.add(v); args.add(w); s.add(v, w); break;
+                        case 2: op = "add3"; args.add(v); args.add(w); args.add(7); s.add(v, w, (byte)7); break;
+                        case 3: op = "add4"; args.add(v); args.add(w); args.add(7); args.add(-1); s.add(v, w, (byte)7, (byte)-1); break;
+                        case 4: {
+                            op = "addAllArray";
+                            byte[] array = new byte[pick.random(0, 4)];
+                            for(int k = 0; k < array.length; k++) array[k] = values[pick.random(0, values.length - 1)];
+                            for(byte x : array) args.add(x);
+                            s.addAll(array);
+                            break;
+                        }
+                        case 5: {
+                            op = "addAllRange";
+                            byte[] array = {4, 5, Byte.MIN_VALUE, 100, -8};
+                            int offset = pick.random(0, 5), length = pick.random(0, 5 - offset);
+                            args.add(offset); args.add(length);
+                            s.addAll(array, offset, length);
+                            break;
+                        }
+                        case 6: op = "addAllSeq"; args.add(v); args.add(w); s.addAll(ByteSeq.with(v, w)); break;
+                        case 7: op = "get"; args.add(i); result = s.get(i); break;
+                        case 8: op = "set"; args.add(i); args.add(v); s.set(i, v); break;
+                        case 9: op = "incr"; args.add(i); args.add(v); s.incr(i, v); break;
+                        case 10: {
+                            op = "mul";
+                            byte factor = factors[pick.random(0, factors.length - 1)];
+                            args.add(i); args.add(factor);
+                            s.mul(i, factor);
+                            break;
+                        }
+                        case 11: op = "insert"; args.add(i + 1); args.add(v); s.insert(i + 1, v); break;
+                        case 12: op = "swap"; args.add(i); args.add(j); s.swap(i, j); break;
+                        case 13: op = "contains"; args.add(v); result = s.contains(v); break;
+                        case 14: op = "indexOf"; args.add(v); result = s.indexOf(v); break;
+                        case 15: op = "lastIndexOf"; args.add(v); result = s.lastIndexOf(v); break;
+                        case 16: op = "removeValue"; args.add(v); result = s.removeValue(v); break;
+                        case 17: op = "removeIndex"; args.add(i); result = s.removeIndex(i); break;
+                        case 18: {
+                            op = "removeRange";
+                            int end = pick.random(i, size);
+                            args.add(i); args.add(end);
+                            s.removeRange(i, end);
+                            break;
+                        }
+                        case 19: op = "removeAll"; args.add(v); args.add(w); result = s.removeAll(ByteSeq.with(v, w)); break;
+                        case 20: op = "pop"; if(size > 0) result = s.pop(); break;
+                        case 21: op = "peek"; if(size > 0) result = s.peek(); break;
+                        case 22: op = "first"; result = s.first(); break;
+                        case 23: op = "clear"; s.clear(); break;
+                        case 24: op = "shrink"; s.shrink(); break;
+                        case 25: op = "ensureCapacity"; args.add(j); s.ensureCapacity(j); break;
+                        case 26: op = "setSize"; args.add(j + 3); s.setSize(j + 3); break;
+                        case 27: op = "sort"; s.sort(); break;
+                        case 28: op = "reverse"; s.reverse(); break;
+                        case 29: op = "shuffle"; s.shuffle(); break;
+                        case 30: op = "truncate"; args.add(i + 1); s.truncate(i + 1); break;
+                        case 31: op = "random"; result = s.random(); break;
+                        case 32: op = "hashCode"; result = ordered ? (Object)s.hashCode() : "identity"; break;
+                        case 33: op = "toString"; result = s.toString() + "|" + s.toString("; "); break;
+                        case 34: {
+                            op = "addAllSeqRange";
+                            ByteSeq other = ByteSeq.with(v, w, (byte)3);
+                            int offset = pick.random(0, 3), length = pick.random(0, 4 - offset);
+                            args.add(v); args.add(w); args.add(offset); args.add(length);
+                            s.addAll(other, offset, length);
+                            break;
+                        }
+                        case 35: op = "toArray"; result = Arrays.toString(s.toArray()); break;
+                        case 36: op = "isEmpty"; result = s.isEmpty(); break;
+                        default: {
+                            op = "equalsCopy";
+                            ByteSeq copy = new ByteSeq(s);
+                            if(copy.size > 0) copy.set(0, v);
+                            args.add(v);
+                            result = s.equals(copy) + "|" + copy.equals(s) + "|" + s.equals(s);
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                StringJoiner items = new StringJoiner(", ", "[", "]");
+                for(byte x : s.items) items.add(Integer.toString(x));
+                StringJoiner argText = new StringJoiner(", ", "[", "]");
+                for(Object a : args) argText.add(a.toString());
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argText + ", \"result\": " + primJson(result) + ", \"size\": "
+                    + s.size + ", \"items\": " + items + "}");
+            }
+            scripts.add("{\"ordered\": " + ordered + ", \"seed\": " + script + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    /**
+     * BoolSeq scripts, as intSeq() writes IntSeq's, without the ops BoolSeq lacks (incr, mul, contains, indexOf,
+     * lastIndexOf, removeValue, sort).
+     */
+    static String boolSeq(){
+        Rand pick = new Rand(79);
+        StringJoiner scripts = new StringJoiner(",\n", "{\"scripts\": [\n", "\n]}\n");
+        for(int script = 0; script < 24; script++){
+            boolean ordered = script % 2 == 0;
+            BoolSeq s = new BoolSeq(ordered, 4);
+            Mathf.rand.setSeed(script);
+            StringJoiner steps = new StringJoiner(",\n");
+            for(int step = 0; step < 80; step++){
+                int size = s.size;
+                boolean v = pick.chance(0.5), w = pick.chance(0.5);
+                int i = pick.random(-1, size), j = pick.random(-1, size);
+                int choice = pick.random(0, size > 20 ? 37 : 29);
+                if(choice > 29) choice = 10 + (choice - 30) % 4;
+                String op = "";
+                List<Object> args = new ArrayList<>();
+                Object result = null;
+                try{
+                    switch(choice){
+                        case 0: op = "add"; args.add(v); s.add(v); break;
+                        case 1: op = "add2"; args.add(v); args.add(w); s.add(v, w); break;
+                        case 2: op = "add3"; args.add(v); args.add(w); args.add(true); s.add(v, w, true); break;
+                        case 3: op = "add4"; args.add(v); args.add(w); args.add(true); args.add(false); s.add(v, w, true, false); break;
+                        case 4: {
+                            op = "addAllArray";
+                            boolean[] array = new boolean[pick.random(0, 4)];
+                            for(int k = 0; k < array.length; k++) array[k] = pick.chance(0.5);
+                            for(boolean x : array) args.add(x);
+                            s.addAll(array);
+                            break;
+                        }
+                        case 5: {
+                            op = "addAllRange";
+                            boolean[] array = {true, false, false, true, true};
+                            int offset = pick.random(0, 5), length = pick.random(0, 5 - offset);
+                            args.add(offset); args.add(length);
+                            s.addAll(array, offset, length);
+                            break;
+                        }
+                        case 6: op = "addAllSeq"; args.add(v); args.add(w); s.addAll(BoolSeq.with(v, w)); break;
+                        case 7: op = "get"; args.add(i); result = s.get(i); break;
+                        case 8: op = "set"; args.add(i); args.add(v); s.set(i, v); break;
+                        case 9: op = "insert"; args.add(i + 1); args.add(v); s.insert(i + 1, v); break;
+                        case 10: op = "swap"; args.add(i); args.add(j); s.swap(i, j); break;
+                        case 11: op = "removeIndex"; args.add(i); result = s.removeIndex(i); break;
+                        case 12: {
+                            op = "removeRange";
+                            int end = pick.random(i, size);
+                            args.add(i); args.add(end);
+                            s.removeRange(i, end);
+                            break;
+                        }
+                        case 13: op = "removeAll"; args.add(v); args.add(w); result = s.removeAll(BoolSeq.with(v, w)); break;
+                        case 14: op = "pop"; if(size > 0) result = s.pop(); break;
+                        case 15: op = "peek"; if(size > 0) result = s.peek(); break;
+                        case 16: op = "first"; result = s.first(); break;
+                        case 17: op = "clear"; s.clear(); break;
+                        case 18: op = "shrink"; s.shrink(); break;
+                        case 19: op = "ensureCapacity"; args.add(j); s.ensureCapacity(j); break;
+                        case 20: op = "setSize"; args.add(j + 3); s.setSize(j + 3); break;
+                        case 21: op = "reverse"; s.reverse(); break;
+                        case 22: op = "shuffle"; s.shuffle(); break;
+                        case 23: op = "truncate"; args.add(i + 1); s.truncate(i + 1); break;
+                        case 24: op = "random"; result = s.random(); break;
+                        case 25: op = "hashCode"; result = ordered ? (Object)s.hashCode() : "identity"; break;
+                        case 26: op = "toString"; result = s.toString() + "|" + s.toString("; "); break;
+                        case 27: {
+                            op = "addAllSeqRange";
+                            BoolSeq other = BoolSeq.with(v, w, true);
+                            int offset = pick.random(0, 3), length = pick.random(0, 4 - offset);
+                            args.add(v); args.add(w); args.add(offset); args.add(length);
+                            s.addAll(other, offset, length);
+                            break;
+                        }
+                        case 28: op = "toArray"; result = Arrays.toString(s.toArray()); break;
+                        default: {
+                            op = "equalsCopy";
+                            BoolSeq copy = new BoolSeq(s);
+                            if(copy.size > 0) copy.set(0, v);
+                            args.add(v);
+                            result = s.equals(copy) + "|" + copy.equals(s) + "|" + s.equals(s);
+                            break;
+                        }
+                    }
+                }catch(RuntimeException e){
+                    result = "error";
+                }
+                StringJoiner items = new StringJoiner(", ", "[", "]");
+                for(boolean x : s.items) items.add(Boolean.toString(x));
+                StringJoiner argText = new StringJoiner(", ", "[", "]");
+                for(Object a : args) argText.add(a.toString());
+                steps.add("{\"op\": \"" + op + "\", \"args\": " + argText + ", \"result\": " + primJson(result) + ", \"size\": "
+                    + s.size + ", \"items\": " + items + "}");
             }
             scripts.add("{\"ordered\": " + ordered + ", \"seed\": " + script + ", \"steps\": [\n" + steps + "\n]}");
         }

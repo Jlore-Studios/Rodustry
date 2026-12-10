@@ -119,6 +119,10 @@ Where the port stands. Every session reads this first and updates it before it s
     carry and wrap. `Long.toDecimal` is Java's `Long.toString`. IntSeq, FloatSeq and LongSeq now throw where Java's
     `resize` does after a failed pop leaves size at -1 (`arraycopy: length -1 is negative`), instead of swapping the
     array.
+  - `ShortSeq`, `ByteSeq` and `BoolSeq`, IntSeq's translation narrowed (`Num.int16` and `Num.int8` are Java's
+    `(short)` and `(byte)` casts) or with booleans, each replayed from its own scripts (`shortseq.json`,
+    `byteseq.json`, `boolseq.json`). ShortSeq's `add(int)` is `addInt`; its `lastIndexOf` takes a char, ByteSeq's a
+    byte.
 
 ## Next
 
@@ -127,9 +131,9 @@ Where the port stands. Every session reads this first and updates it before it s
      class's calls with `Calls` in Vectors.java (`vec` records an instance method).
    - Bit ops in `src/core/java/`.
    - Collections. LongMap (its long keys need a 64-bit Fibonacci multiply; ControlPathfinder alone uses it),
-     ShortSeq, ByteSeq, BoolSeq, ArrayMap, GridBits, GridMap, IntQueue, LongQueue, PQueue,
-     BinaryHeap, SnapshotSeq and DelayedRemovalSeq (a subclass's metatable is its parent; copy `__iter` and
-     `__tostring`). Each gets op scripts in Vectors.java like `objectMap()`.
+     ArrayMap, GridBits, GridMap, IntQueue, LongQueue, PQueue, BinaryHeap, SnapshotSeq and DelayedRemovalSeq (a
+     subclass's metatable is its parent; copy `__iter` and `__tostring`). Each gets op scripts in Vectors.java like
+     `objectMap()`.
    - Reads and Writes over buffer (big-endian).
    - The rest of `Strings` (its header lists what isn't ported): string helpers, `format`, `stripColors`, `fixed`,
      `parseColor` (needs `Color`), the error messages (needs a Throwable stand-in), `sha256`.

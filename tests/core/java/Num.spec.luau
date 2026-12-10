@@ -40,6 +40,19 @@ return {
 		assert.equal(Num.imod(-7, -3), -1)
 	end,
 
+	["int16 and int8 wrap like Java's (short) and (byte) casts"] = function()
+		assert.equal(Num.int16(32767), 32767)
+		assert.equal(Num.int16(32768), -32768, "Short.MAX_VALUE + 1")
+		assert.equal(Num.int16(-32769), 32767, "Short.MIN_VALUE - 1")
+		assert.equal(Num.int16(65535), -1)
+		assert.equal(Num.int16(-65536 * 3 + 7), 7)
+		assert.equal(Num.int8(127), 127)
+		assert.equal(Num.int8(128), -128, "Byte.MAX_VALUE + 1")
+		assert.equal(Num.int8(-129), 127, "Byte.MIN_VALUE - 1")
+		assert.equal(Num.int8(255), -1)
+		assert.equal(Num.int8(-128 * -128), 0, "(byte)(-128 * -128)")
+	end,
+
 	["int32 wraps like Java's int"] = function()
 		assert.equal(Num.int32(2147483647), 2147483647)
 		assert.equal(Num.int32(2147483648), -2147483648, "Integer.MAX_VALUE + 1")
