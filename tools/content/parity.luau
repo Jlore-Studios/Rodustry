@@ -388,16 +388,13 @@ function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 				if actual == nil then
 					table.insert(out, { type = typeName, ref = ref, class = class, field = nil, why = "missing" })
 				elseif ContentData.isStandIn(actual) then
-					table.insert(
-						out,
-						{
-							type = typeName,
-							ref = ref,
-							class = class,
-							field = nil,
-							why = `{class} isn't ported (a stand-in)`,
-						}
-					)
+					table.insert(out, {
+						type = typeName,
+						ref = ref,
+						class = class,
+						field = nil,
+						why = `{class} isn't ported (a stand-in)`,
+					})
 				else
 					local seen = { [""] = actual }
 					for _, key in fieldNames(entry) do
