@@ -51,6 +51,7 @@ lib.SKIP_REASONS = {
 	["mod-scripting"] = "JavaScript and Java mods. Rodustry allows data-only mods.",
 	["audio-backend"] = "Audio devices and decoding. Roblox plays sounds.",
 	["unused-arc"] = "An Arc class nothing Rodustry ports depends on.",
+	["annotation"] = "A Java annotation with no behavior. Luau's types say what it says (`T?` for @Nullable).",
 }
 
 -- The upstream files in scope: everything under these folders, for each upstream. The first is the code; the second

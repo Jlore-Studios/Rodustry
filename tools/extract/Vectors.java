@@ -35,6 +35,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("mathf.json"), mathf().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("num.json"), num().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("integer.json"), integer().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("util.json"), util().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("vec2.json"), vec2().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("angles.json"), angles().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("seq.json"), seq().getBytes(StandardCharsets.UTF_8));
@@ -6294,6 +6295,185 @@ public class Vectors{
         for(int i = 0; i < 40; i++) longs.add(r.nextLong() >>> r.random(0, 63));
         for(long v : longs) l.call("numberOfLeadingZeros", "J>I", Long.numberOfLeadingZeros(v), v);
         return "{\"integer\": " + c.out + ",\n\"long\": " + l.out + "}\n";
+    }
+
+    static int[] ints(byte[] a){
+        int[] out = new int[a.length];
+        for(int i = 0; i < a.length; i++) out[i] = a[i];
+        return out;
+    }
+
+    static int[] ints(short[] a){
+        int[] out = new int[a.length];
+        for(int i = 0; i < a.length; i++) out[i] = a[i];
+        return out;
+    }
+
+    /**
+     * Small arc.util classes: Pack's every method over bytes, shorts, edge ints and longs (bytes outside 0 to 15 for
+     * byteByte too); Align's flags over 0 to 31; and Interval scripts, "@new" making one of some capacity and "@time"
+     * setting Time.time (backwards too), between gets, checks, resets (recorded as getTime after), clears and getTimes.
+     */
+    static String util(){
+        Calls pk = new Calls(), al = new Calls(), iv = new Calls();
+        Rand r = new Rand(29);
+        for(float x : floats(31, 12, 2f)){
+            for(float y : new float[]{0f, -0f, 0.5f, 1f, 1.5f, -1f, 0.25f, 0.99999994f, 1e-5f, Float.NaN, 0.33333334f}){
+                pk.call("packUv", "FF>F", Pack.packUv(x, y), x, y);
+            }
+        }
+        // Where x * 65535 lands just under or over an int, rounding it to a float first can carry it across. The
+        // other coordinate is 0.25 and y stays under 32640, since a high half from 0x7f80 up makes the float a NaN,
+        // which matches any NaN.
+        for(int k = 0; k < 120; k++){
+            float x = (float)r.random(0, 65535) / 65535f, y = (float)r.random(0, 32639) / 65535f;
+            for(int d = -1; d <= 1; d++){
+                float vx = d < 0 ? Math.nextDown(x) : d > 0 ? Math.nextUp(x) : x;
+                float vy = d < 0 ? Math.nextDown(y) : d > 0 ? Math.nextUp(y) : y;
+                pk.call("packUv", "FF>F", Pack.packUv(vx, 0.25f), vx, 0.25f);
+                pk.call("packUv", "FF>F", Pack.packUv(0.25f, vy), 0.25f, vy);
+            }
+        }
+        for(int b = -128; b < 128; b++){
+            byte v = (byte)b;
+            pk.call("u", "I>I", Pack.u(v), b);
+            pk.call("leftByte", "I>I", (int)Pack.leftByte(v), b);
+            pk.call("rightByte", "I>I", (int)Pack.rightByte(v), b);
+        }
+        short[] shorts = {0, 1, -1, 255, 256, -256, 0x7fff, (short)0x8000, (short)0x8001, 0x1234, (short)0xfedc, 15, -129};
+        for(short a : shorts){
+            pk.call("uShort", "I>I", Pack.u(a), (int)a);
+            pk.call("leftByteShort", "I>I", (int)Pack.leftByte(a), (int)a);
+            pk.call("rightByteShort", "I>I", (int)Pack.rightByte(a), (int)a);
+            for(short b : shorts) pk.call("shortInt", "II>I", Pack.shortInt(a, b), (int)a, (int)b);
+        }
+        byte[] bytes = {0, 1, 2, 7, 15, 16, -1, -16, 127, -128, 0x55, -0x56};
+        for(byte a : bytes){
+            for(byte b : bytes){
+                pk.call("byteByte", "II>I", (int)Pack.byteByte(a, b), (int)a, (int)b);
+                pk.call("shortByte", "II>I", (int)Pack.shortByte(a, b), (int)a, (int)b);
+            }
+        }
+        List<Integer> ints = new ArrayList<>(Arrays.asList(0, 1, -1, 0xffff, 0x10000, 0x7fff8000, 0x12345678, 0x89abcdef,
+            Integer.MAX_VALUE, Integer.MIN_VALUE, -65536, 32768));
+        for(int i = 0; i < 12; i++) ints.add(r.nextInt());
+        for(int a : ints){
+            pk.call("uInt", "I>J", Pack.u(a), a);
+            pk.call("leftShort", "I>I", (int)Pack.leftShort(a), a);
+            pk.call("rightShort", "I>I", (int)Pack.rightShort(a), a);
+            pk.call("bytes", "I>K", ints(Pack.bytes(a, new byte[4])), a);
+            for(int b : ints){
+                pk.call("longInt", "II>J", Pack.longInt(a, b), a, b);
+                pk.call("bitmask", "IIZ>I", Pack.bitmask(a, b, true), a, b, true);
+                pk.call("bitmask", "IIZ>I", Pack.bitmask(a, b, false), a, b, false);
+            }
+        }
+        List<Long> longs = new ArrayList<>(Arrays.asList(0L, 1L, -1L, Long.MIN_VALUE, Long.MAX_VALUE, 0xffffffffL,
+            0x100000000L, 0x0123456789abcdefL, 0xfedcba9876543210L, 0x80008000_80008000L));
+        for(int i = 0; i < 12; i++) longs.add(r.nextLong());
+        for(long v : longs){
+            pk.call("leftInt", "J>I", Pack.leftInt(v), v);
+            pk.call("rightInt", "J>I", Pack.rightInt(v), v);
+            short[] parts = Pack.shorts(v, new short[4]);
+            pk.call("shorts", "J>K", ints(parts), v);
+            pk.call("longShorts", "K>J", Pack.longShorts(parts), (Object)ints(parts));
+        }
+        for(int k = 0; k < 40; k++){
+            short[] parts = {(short)r.nextInt(), (short)r.nextInt(), (short)r.nextInt(), (short)r.nextInt()};
+            pk.call("longShorts", "K>J", Pack.longShorts(parts), (Object)ints(parts));
+            byte[] four = {(byte)r.nextInt(), (byte)r.nextInt(), (byte)r.nextInt(), (byte)r.nextInt()};
+            pk.call("intBytes", "IIII>I", Pack.intBytes(four[0], four[1], four[2], four[3]), (int)four[0], (int)four[1],
+                (int)four[2], (int)four[3]);
+            pk.call("intBytes", "K>I", Pack.intBytes(four), (Object)ints(four));
+        }
+        pk.call("byteValue", "Z>I", (int)Pack.byteValue(true), true);
+        pk.call("byteValue", "Z>I", (int)Pack.byteValue(false), false);
+
+        for(String name : new String[]{"center", "top", "bottom", "left", "right", "topLeft", "topRight", "bottomLeft",
+            "bottomRight"}){
+            try{
+                al.call(name, ">I", Align.class.getField(name).getInt(null));
+            }catch(ReflectiveOperationException e){
+                throw new RuntimeException(e);
+            }
+        }
+        for(int a = 0; a < 32; a++){
+            al.call("isLeft", "I>Z", Align.isLeft(a), a);
+            al.call("isRight", "I>Z", Align.isRight(a), a);
+            al.call("isTop", "I>Z", Align.isTop(a), a);
+            al.call("isBottom", "I>Z", Align.isBottom(a), a);
+            al.call("isCenterVertical", "I>Z", Align.isCenterVertical(a), a);
+            al.call("isCenterHorizontal", "I>Z", Align.isCenterHorizontal(a), a);
+            al.call("toString", "I>S", Align.toString(a), a);
+        }
+
+        float saved = Time.time;
+        float[] times = {0f, 0.1f, 1f, 2.5f, 7f, 59.9f, 60f, 100.3f, 1e6f, 16777216f, -3f, 33.333332f};
+        for(int s = 0; s < 6; s++){
+            int capacity = 1 + r.random(0, 4);
+            Interval in = new Interval(capacity);
+            iv.call("@new", "I>Z", true, capacity);
+            float now = 0f;
+            Time.time = now;
+            iv.call("@time", "F>Z", true, now);
+            for(int step = 0; step < 120; step++){
+                int op = r.random(0, 9);
+                int id = r.random(0, capacity);
+                float t = r.chance(0.3) ? times[r.random(0, times.length - 1)] : r.random(0f, 40f);
+                if(op <= 2){
+                    // Now and then a jump to a time far from the timers', where a difference isn't a float.
+                    now = r.chance(0.1) ? now - r.random(0f, 30f) : r.chance(0.1) ? times[r.random(0, times.length - 1)]
+                        + r.random(0f, 1f) : now + r.random(0f, 25f);
+                    Time.time = now;
+                    iv.call("@time", "F>Z", true, now);
+                }else if(op == 3 && id < capacity && r.chance(0.5)){
+                    // A time at the float difference, or an ulp either side: the difference is rounded to a float.
+                    float gap = Time.time - in.getTimes()[id];
+                    float[] near = {Math.nextDown(gap), gap, Math.nextUp(gap)};
+                    float edge = near[r.random(0, 2)];
+                    iv.call("check", "IF>Z", in.check(id, edge), id, edge);
+                }else if(op == 3){
+                    iv.attempt("get", "IF>Z", () -> in.get(id, t), id, t);
+                }else if(op == 4){
+                    iv.call("get", "F>Z", in.get(t), t);
+                }else if(op == 5){
+                    iv.attempt("check", "IF>Z", () -> in.check(id, t), id, t);
+                }else if(op == 6){
+                    iv.attempt("reset", "IF>F", () -> {
+                        in.reset(id, t);
+                        return in.getTime(id);
+                    }, id, t);
+                }else if(op == 7){
+                    iv.attempt("getTime", "I>F", () -> in.getTime(id), id);
+                }else if(op == 8){
+                    in.clear();
+                    iv.call("clear", ">A", in.getTimes());
+                }else{
+                    iv.call("getTimes", ">A", in.getTimes().clone());
+                }
+            }
+        }
+        // A timer that went off at a small time, checked at far times: the difference isn't a float, and rounding
+        // it to one can carry it up to the time checked for.
+        for(float last : new float[]{0.1f, 0.3f, 1f / 3f, 7.77f}){
+            Interval in = new Interval(1);
+            Time.time = last;
+            iv.call("@new", "I>Z", true, 1);
+            iv.call("@time", "F>Z", true, last);
+            iv.call("get", "IF>Z", in.get(0, 0f), 0, 0f);
+            for(int k = 0; k < 12; k++){
+                float far = (float)r.random(1000f, 2e7f);
+                Time.time = far;
+                iv.call("@time", "F>Z", true, far);
+                float gap = far - last;
+                for(float edge : new float[]{Math.nextDown(gap), gap, Math.nextUp(gap)}){
+                    iv.call("check", "IF>Z", in.check(0, edge), 0, edge);
+                }
+                iv.call("getTime", "I>F", in.getTime(0), 0);
+            }
+        }
+        Time.time = saved;
+        return "{\"pack\": " + pk.out + ",\n\"align\": " + al.out + ",\n\"interval\": " + iv.out + "}\n";
     }
 
     static String mathf() throws Exception{

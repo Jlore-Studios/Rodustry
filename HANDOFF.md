@@ -230,6 +230,14 @@ Where the port stands. Every session reads this first and updates it before it s
     `toHexString`, `compare`, `numberOfLeadingZeros`, the constants). `Long.numberOfLeadingZeros`. Vectors in
     `integer.json`. New code uses these for Java's int bit operators instead of raw bit32. parseInt drops Java's
     `limit / radix` pre-check, which a double can't need (its mutant survives, equivalent).
+  - Arc's functional interfaces (`arc/func`, 27 files) are replaced by `src/core/arc/func/Functions.luau`, which names
+    each as a Luau function type. None has a default method.
+  - Small `arc/util` classes: `Pack` (every method; overload renames in its header), `Interval` (game-tick timers; its
+    `time` parameter is `ticks`, since the purity scan bans `time`), `Align`, `Disposable`, `Eachable`. Vectors in
+    `util.json`, with float edges where `packUv` and Interval's float rounding show. `Nullable` is skip `annotation`, a
+    new reason. `Timekeeper` and `Ratekeeper` read the wall clock and only the network code uses them: they wait for
+    the net milestone. Equivalent survivors: Pack's `>>` vs `>>>` where a mask or a narrowing cast drops the bits
+    that differ.
   - `SkinGenerator` is skip `unused-arc` (a hand-run code generator). `PixmapTest` stays todo: it tests Pixmap, which
     Mindustry's maps, schematics and editor use, so it is ported with Pixmap (its `normals` test reads files on
     Anuke's machine).
