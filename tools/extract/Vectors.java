@@ -90,6 +90,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("character.json"), character().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("strings.json"), strings().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("color.json"), color().getBytes(StandardCharsets.UTF_8));
+        // Last: loading Team reseeds Mathf.rand from an unseeded Rand.
+        java.nio.file.Files.write(dir.resolve("team.json"), team().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -6655,6 +6657,30 @@ public class Vectors{
      * ints at and around their edges. "calls" are Color's; "colors" are Colors' in order (its keys, lookups, a put, a
      * reset), as one script against the shared map.
      */
+    /**
+     * Pal's colors, by field, and every Team's id, name, color, palette, palettei, hasPalette and ignoreUnitCap. Team's
+     * static block draws the 249 placeholder teams' colors from Mathf.rand, seeded 8.
+     */
+    static String team() throws Exception{
+        StringJoiner pal = new StringJoiner(",\n", "[\n", "\n]");
+        for(java.lang.reflect.Field f : mindustry.graphics.Pal.class.getFields()){
+            pal.add("{\"name\": " + Calls.encode('S', f.getName()) + ", \"color\": "
+                + TypedCalls.encode('Y', f.get(null)) + "}");
+        }
+        StringJoiner teams = new StringJoiner(",\n", "[\n", "\n]");
+        for(mindustry.game.Team t : mindustry.game.Team.all){
+            StringJoiner palette = new StringJoiner(", ", "[", "]"), palettei = new StringJoiner(", ", "[", "]");
+            for(arc.graphics.Color c : t.palette) palette.add(TypedCalls.encode('Y', c));
+            for(int v : t.palettei) palettei.add(Integer.toString(v));
+            teams.add("{\"id\": " + t.id + ", \"name\": " + Calls.encode('S', t.name) + ", \"color\": "
+                + TypedCalls.encode('Y', t.color) + ", \"palette\": " + palette + ", \"palettei\": " + palettei
+                + ", \"hasPalette\": " + t.hasPalette + ", \"ignoreUnitCap\": " + t.ignoreUnitCap + "}");
+        }
+        StringJoiner base = new StringJoiner(", ", "[", "]");
+        for(mindustry.game.Team t : mindustry.game.Team.baseTeams) base.add(t == null ? "null" : Integer.toString(t.id));
+        return "{\"pal\": " + pal + ",\n\"teams\": " + teams + ",\n\"baseTeams\": " + base + "}\n";
+    }
+
     static String color(){
         TypedCalls c = new TypedCalls(), m = new TypedCalls();
         Rand r = new Rand(41);

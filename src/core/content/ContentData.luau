@@ -87,6 +87,9 @@ local DATA: { [string]: () -> Data } = {
 -- constructor's other arguments, which only set values, aren't needed. An enum's module gives its constants ($enum), a
 -- class's its static instances ($static), and any module stands for its class ($javaclass).
 local MODULES: { [string]: () -> any } = {
+	["mindustry.game.Team"] = function()
+		return (require :: any)("../game/Team")
+	end,
 	["mindustry.type.Item"] = function()
 		return (require :: any)("../type/Item")
 	end,

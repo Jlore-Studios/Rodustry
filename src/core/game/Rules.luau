@@ -1,11 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Rules.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the wave timer's and game over's fields so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the wave timer's, game over's and team fields so far.
 
 -- Defines current rules on how the game should function. Does not store game state, just configuration.
 --
 -- Partial (port/status.json): the fields the ported game loop reads, in upstream's order, with upstream's defaults.
 -- The rest come with the systems that read them.
+local Team = require("./Team")
 local Time = require("../arc/util/Time")
 
 local Rules = {}
@@ -37,6 +38,10 @@ export type Rules = {
 	sector: any,
 	-- If true, fog of war is enabled. Enemy units and buildings are hidden unless in radar view.
 	fog: boolean,
+	-- team of the player by default.
+	defaultTeam: Team.Team,
+	-- team of the enemy in waves/sectors.
+	waveTeam: Team.Team,
 }
 
 function Rules.new(): Rules
@@ -54,6 +59,8 @@ function Rules.new(): Rules
 		winWave = 0,
 		sector = nil,
 		fog = false,
+		defaultTeam = Team.sharded,
+		waveTeam = Team.crux,
 	}
 end
 
