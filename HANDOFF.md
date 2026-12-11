@@ -241,11 +241,20 @@ Where the port stands. Every session reads this first and updates it before it s
   - `SkinGenerator` is skip `unused-arc` (a hand-run code generator). `PixmapTest` stays todo: it tests Pixmap, which
     Mindustry's maps, schematics and editor use, so it is ported with Pixmap (its `normals` test reads files on
     Anuke's machine).
+  - Java's byte streams over Luau buffers (`src/core/java`, original files): `InputStream`, `OutputStream` and their
+    Filter, ByteArray, Data, Inflater and Deflater forms, and `JavaString` (a Java String's UTF-16 chars to and from a
+    Luau string). Big-endian, modified UTF-8 with Java's 65535-byte limit and exact messages, float and double bits as
+    Java keeps them; a Java `byte[]` is a buffer. Arc's `Reads`, `Writes`, `CounterInputStream`,
+    `ReusableByteIn/OutStream` and `FastDeflaterOutputStream` are tested; `Streams` is partial (`copyString` needs a
+    charset decoder; the ByteBuffer copies wait for a caller). Vectors in `io.json`, replayed by `tests/io.luau`.
+    `ByteBufferInput/Output` (only ArcNetProvider's sockets use them), `CRC` and `LittleEndianInputStream` are skip
+    `unused-arc`. Known differences: `InflaterInputStream` inflates the whole stream on its first read (an error comes
+    then, and a stream cut inside its checksum errors before giving out data, where Java gives the data first); Reads
+    and Writes raise IOExceptions unwrapped; CounterInputStream's count isn't wrapped to 32 bits.
 
 ## Next
 
 1. M3, the rest:
-   - Reads and Writes over buffer (big-endian).
    - The rest of `Strings` (its header lists what isn't ported): string helpers, `format`, `stripColors`, `fixed`,
      `parseColor` (needs `Color`), the error messages (needs a Throwable stand-in), `sha256`.
    - Port Arc's own tests for each (`arc-core/test`) under `tests/upstream/arc/`.
@@ -266,6 +275,11 @@ Where the port stands. Every session reads this first and updates it before it s
 - Once it's public, protect `main` with the required checks above, and allow auto-merge.
 
 ## Open problems
+
+- `PropertiesUtils` (bundles, Version, Mods, CrashHandler) needs a Reader stand-in, and its `store` with a date reads
+  the clock: port it without the date.
+- `Obj.utf16` goes through `utf8.codes`, which rejects the 3-byte form of a lone surrogate that `tools/json.luau`
+  writes; `JavaString` reads that form. Make `Obj.utf16` use `JavaString`'s decoder.
 
 - Sounds and music terms (LICENSES.md, What follows): a person asks Anuke, or decides to replace them. This blocks
   nothing until Part 3 ships assets.

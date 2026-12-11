@@ -432,7 +432,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/mod/data/PatchAsset.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/mod/data/SoundAsset.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/net/Administration.java", "status": "todo"},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/net/ArcNetProvider.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/net/ArcNetProvider.java", "status": "skip", "reason": "net-transport", "note": "Arc's TCP and UDP sockets"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/net/BeControl.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/net/CrashHandler.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/net/Host.java", "status": "todo"},
