@@ -110126,7 +110126,7 @@
   "lightRadius": 70.0,
   "lightningColor": {"$color": "ffd37fff"},
   "lightningDamage": 40.0,
-  "lightningLaunchChance": 0.8,
+  "lightningLaunchChance": {"$double": "0.8"},
   "lightningLengthMax": 25,
   "lightningLengthMin": 5,
   "lightningOffset": 24.0,

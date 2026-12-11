@@ -6,9 +6,15 @@
 -- a test compares: data/upstream, parity/. tests/Json.spec.luau holds the case serde gets wrong.
 --
 -- Objects decode to tables with string keys, arrays to arrays, and null to nil (inside an array too, so an array with
--- a null has a hole: avoid them where it matters).
+-- a null has a hole: avoid them where it matters). options.null, if given, is what null decodes to instead, and
+-- options.number, if given, decodes each number from its text (tools/content keeps a float's text to read it exact).
 
 local json = {}
+
+export type Options = {
+	null: any?,
+	number: ((text: string) -> any)?,
+}
 
 local ESCAPES: { [string]: string } = {
 	['"'] = '"',
@@ -21,8 +27,10 @@ local ESCAPES: { [string]: string } = {
 	t = "\t",
 }
 
-function json.decode(text: string): any
+function json.decode(text: string, options: Options?): any
 	local pos = 1
+	local null = options and options.null
+	local numberOf = options and options.number
 
 	local function fail(what: string): never
 		error(`json: {what} at byte {pos}`, 0)
@@ -138,7 +146,7 @@ function json.decode(text: string): any
 			return false
 		elseif string.sub(text, pos, pos + 3) == "null" then
 			pos += 4
-			return nil
+			return null
 		end
 		local token = string.match(text, "^-?%d+%.?%d*[eE]?[-+]?%d*", pos)
 		local number = token and tonumber(token)
@@ -146,6 +154,9 @@ function json.decode(text: string): any
 			return fail("unexpected input")
 		end
 		pos += #token
+		if numberOf then
+			return numberOf(token)
+		end
 		return number
 	end
 

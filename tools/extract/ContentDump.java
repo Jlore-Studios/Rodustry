@@ -9,6 +9,7 @@
 // Every object is written with its fields sorted by name. Values:
 //   numbers, booleans, strings     as JSON. A float is written with Float.toString, the shortest text that reads back
 //                                  to the same 32-bit value. NaN and infinities are {"$float": "NaN"} and the like.
+//                                  A double is {"$double": "<Double.toString>"}, so a reader can tell it from a float.
 //   enums                          {"$enum": "NAME"}
 //   content                        {"$ref": "<type>/<name>"}, or {"$ref": "<type>#<id>"} for unnamed content
 //   colors                         {"$color": "rrggbbaa"}
@@ -233,8 +234,7 @@ public class ContentDump{
                 if(f.isNaN() || f.isInfinite()) out.append("{\"$float\": ").append(quote(f.toString())).append('}');
                 else out.append(Float.toString(f));
             }else if(v instanceof Double d){
-                if(d.isNaN() || d.isInfinite()) out.append("{\"$float\": ").append(quote(d.toString())).append('}');
-                else out.append(Double.toString(d));
+                out.append("{\"$double\": ").append(quote(d.toString())).append('}');
             }else if(v instanceof Character ch){
                 out.append(quote(String.valueOf(ch)));
             }else if(v instanceof String s){

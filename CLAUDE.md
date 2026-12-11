@@ -88,6 +88,7 @@ lune run tools/tracker check                     # CI: tracker (needs upstream/)
 lune run tools/parity check                      # the port against parity/expected/ (also in tests/run)
 sh tools/parity/run.sh                           # CI: parity. Java's digests into parity/expected/, then check (JDK 21)
 sh tools/extract/run.sh                          # CI: content. The content dump into data/upstream/content (JDK 21)
+lune run tools/content generate                  # the dump as Luau data modules, src/core/content/data (after extract)
 ```
 
 `tools/upstream-test.sh` runs Rodustry's Java classes inside upstream's own tests module. The extractor, the test
