@@ -230,6 +230,43 @@ return {
 		assert.equal(Strings.stripGlyphs(utf8.char(0xd83d, 0xe000, 0xde00)), "😀")
 	end,
 
+	["UTF-8 reads as Java's chars, beside a surrogate half too, and bytes that aren't UTF-8 as one char each"] = function()
+		local function length(text: string): number
+			return Strings.levenshtein(text, "")
+		end
+		-- A high half no char below has, so it pairs with none: WTF-8, which utf8.codes refuses.
+		local half = utf8.char(0xd9aa)
+		for _, cp in { 0x41, 0x7f, 0x80, 0xe9, 0x7ff, 0x800, 0xffff, 0x10000, 0x1f600, 0x10ffff } do
+			local units = if cp >= 0x10000 then 2 else 1
+			for _, text in { utf8.char(cp), utf8.char(cp) .. half, half .. utf8.char(cp) } do
+				assert.equal(length(text), units + (if text == utf8.char(cp) then 0 else 1), `U+{cp}`)
+				assert.equal(Strings.replaceChar(text, 0xd9aa, ""), utf8.char(cp), `U+{cp}, each char read back`)
+			end
+		end
+		local malformed = {
+			{ 0x80 },
+			{ 0xc1, 0xbf },
+			{ 0xc2 },
+			{ 0xc2, 0x41 },
+			{ 0xc2, 0xc0 },
+			{ 0xe0, 0x9f, 0xbf },
+			{ 0xe2, 0x82 },
+			{ 0xf0, 0x8f, 0xbf, 0xbf },
+			{ 0xf4, 0x90, 0x80, 0x80 },
+			{ 0xf5, 0x80, 0x80, 0x80 },
+			{ 0xff },
+		}
+		for _, bytes in malformed do
+			local shown = table.concat(bytes, " ")
+			for _, text in { "é" .. string.char(table.unpack(bytes)), half .. string.char(table.unpack(bytes)) } do
+				-- é's bytes and the half's are chars of their own then too.
+				local before = if string.sub(text, 1, 2) == "é" then 2 else 3
+				assert.equal(length(text), before + #bytes, `{shown}: a char a byte`)
+				assert.equal(Strings.countChar(text, bytes[1]), 1, shown)
+			end
+		end
+	end,
+
 	["an empty find or substring, which Java loops on forever, errors"] = function()
 		assert.errors(function()
 			Strings.count("abc", "")

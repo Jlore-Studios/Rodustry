@@ -107,6 +107,7 @@ return {
 		assert.equal(Character.toLowerCase(0x10400), 0x10428, "Deseret, past the BMP")
 		assert.equal(Character.toLowerCase(0xd801), 0xd801, "a surrogate is itself")
 		assert.truthy(Character.isDigit(0x0663) and Character.isDigit(string.byte("0")))
+		assert.truthy(Character.isDigit(0x0669) and Character.isDigit(string.byte("9")), "nine, in every script")
 		assert.truthy(not Character.isDigit(string.byte("a")) and not Character.isDigit(0x00b2))
 	end,
 }

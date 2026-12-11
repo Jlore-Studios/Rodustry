@@ -64,18 +64,23 @@ local CHAR_UPPER_E, CHAR_LOWER_E, CHAR_UPPER_F, CHAR_LOWER_F = 69, 101, 70, 102
 -- (-Integer.MAX_VALUE) / 36, in Java's truncating division.
 local LIMIT_FOR_MAX_RADIX = Num.idiv(-INT_MAX, 36)
 
+-- A string's bytes as chars, one each, as Obj.utf16 reads what isn't UTF-8.
+local function byteUnits(s: string): { number }
+	local units = table.create(#s)
+	for i = 1, #s do
+		units[i] = string.byte(s, i)
+	end
+	return units
+end
+
 -- A Java String's chars: its UTF-16 code units. A Luau string is UTF-8, except that a surrogate that isn't half of a
--- pair is held as UTF-8 would write its number (WTF-8). Bytes that are neither read as one unit each, as Obj.utf16
--- reads them.
+-- pair is held as UTF-8 would write its number (WTF-8). Bytes that are neither read as one unit each.
 local function chars(s: string): { number }
+	if Obj.isAscii(s) then
+		return byteUnits(s)
+	end
 	local n = #s
 	local units = table.create(n)
-	if Obj.isAscii(s) then
-		for i = 1, n do
-			units[i] = string.byte(s, i)
-		end
-		return units
-	end
 	local i = 1
 	while i <= n do
 		local b = string.byte(s, i)
@@ -89,18 +94,18 @@ local function chars(s: string): { number }
 		elseif b >= 0xf0 and b < 0xf5 then
 			size, cp = 4, b - 0xf0
 		else
-			return Obj.utf16(s)
+			return byteUnits(s)
 		end
 		for k = 1, size - 1 do
 			local c = string.byte(s, i + k)
 			if c == nil or c < 0x80 or c > 0xbf then
-				return Obj.utf16(s)
+				return byteUnits(s)
 			end
 			cp = cp * 64 + c - 0x80
 		end
 		-- The shortest form only, and nothing past U+10FFFF.
 		if size == 3 and cp < 0x800 or size == 4 and (cp < 0x10000 or cp > 0x10ffff) then
-			return Obj.utf16(s)
+			return byteUnits(s)
 		end
 		if cp >= 0x10000 then
 			cp -= 0x10000
@@ -126,13 +131,13 @@ local function isLongMin(hi: number, lo: number): boolean
 	return hi == LONG_MIN_HI and lo == LONG_MIN_LO
 end
 
--- The string of units[first] to units[last] (from 1): a surrogate pair as its code point, any other unit as itself.
-local function fromUnits(units: { number }, first: number?, last: number?): string
+-- The string of units: a surrogate pair as its code point, any other unit as itself.
+local function fromUnits(units: { number }): string
 	local parts = {}
-	local i, finish = first or 1, last or #units
-	while i <= finish do
+	local i = 1
+	while i <= #units do
 		local unit = units[i]
-		local nextUnit = if i < finish then units[i + 1] else nil
+		local nextUnit = units[i + 1]
 		if unit >= 0xd800 and unit < 0xdc00 and nextUnit and nextUnit >= 0xdc00 and nextUnit < 0xe000 then
 			table.insert(parts, utf8.char(0x10000 + (unit - 0xd800) * 0x400 + nextUnit - 0xdc00))
 			i += 2
