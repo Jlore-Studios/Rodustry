@@ -80,27 +80,17 @@ local DATA: { [string]: () -> Data } = {
 	end,
 }
 
--- The ported content classes, by Java class name: the module, required on first use (the classes require this
--- module's users, and the cast keeps the type checker from counting that as a cycle), and the constructor's arguments
--- from the entry. Only the constructor's own work matters: finish sets
--- every value the dump has.
-local CLASSES: { [string]: { class: () -> any, args: (entry: Entry) -> ...any } } = {
-	["mindustry.type.Item"] = {
-		class = function()
-			return (require :: any)("../type/Item")
-		end,
-		args = function(entry)
-			return entry.name
-		end,
-	},
-	["mindustry.type.Liquid"] = {
-		class = function()
-			return (require :: any)("../type/Liquid")
-		end,
-		args = function(entry)
-			return entry.name
-		end,
-	},
+-- The ported content classes, by Java class name, each required on first use (the classes require this module's users,
+-- and the cast keeps the type checker from counting that as a cycle). Each is made with Class.new(name), or Class.new()
+-- for unnamed content (a bullet): finish sets every value the dump has, so a constructor's other arguments, which only
+-- set values, aren't needed.
+local CLASSES: { [string]: () -> any } = {
+	["mindustry.type.Item"] = function()
+		return (require :: any)("../type/Item")
+	end,
+	["mindustry.type.Liquid"] = function()
+		return (require :: any)("../type/Liquid")
+	end,
 }
 
 local function dataOf(typeName: string): Data
@@ -169,13 +159,13 @@ local function setField(entry: Entry, object: any, holderName: string?, holder: 
 end
 
 local function construct(typeName: string, entry: Entry): any
-	local spec = CLASSES[entry["$class"]]
-	if spec == nil and entry["$anon"] and #entry["$overrides"] == 0 then
+	local class = CLASSES[entry["$class"]]
+	if class == nil and entry["$anon"] and #entry["$overrides"] == 0 then
 		-- An anonymous class that only sets fields (Java's double-brace initializer) is its superclass.
-		spec = CLASSES[entry["$extends"]]
+		class = CLASSES[entry["$extends"]]
 	end
-	if spec ~= nil then
-		return spec.class().new(spec.args(entry))
+	if class ~= nil then
+		return if entry.name ~= nil then class().new(entry.name) else class().new()
 	end
 	local object = setmetatable({ ["$class"] = entry["$class"] }, standInClass(typeName)) :: any
 	local contentType = ContentType[typeName]
