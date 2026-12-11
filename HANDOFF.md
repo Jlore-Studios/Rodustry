@@ -269,8 +269,7 @@ Where the port stands. Every session reads this first and updates it before it s
   against 1267 undeflate vectors. The char overloads are `countChar`/`replaceChar`. New shared pieces: `Throwable.luau`
   (a Throwable/StackTraceElement stand-in with Java's `printStackTrace` text), Java 21's case tables in `Character`, and
   `Num.floatToRawIntBits`/`intBitsToFloat`. `deflate`'s bytes differ from Java's (valid zlib that round-trips); `count`
-  and `replace` with an empty find error where Java loops forever. A mutation pass left eight survivors that need hand
-  tests (Open problems).
+  and `replace` with an empty find error where Java loops forever.
 
 - M4 (content and world), in progress. Slice 1, the content pipeline:
   - The content dump names each entry's holder field (`$field`, `Items.copper`) and each anonymous class's superclass
@@ -343,11 +342,6 @@ Where the port stands. Every session reads this first and updates it before it s
   writes; `JavaString` reads that form. Make `Obj.utf16` use `JavaString`'s decoder.
 - Sounds and music terms (LICENSES.md, What follows): a person asks Anuke, or decides to replace them. This blocks
   nothing until Part 3 ships assets.
-- Strings' mutation pass left eight survivors that want a hand test each: `isSafeFilename`/`sanitizeFilename` with
-  CON, AUX, PRN and NUL; `format("@", {{a, a}})` with `a = {1}` printing `a` twice; `parseColorOrNull("#ff000000")`
-  and an alpha with a bad digit; `fixed(d, 8)` with `d*1e8` just under a whole number; `formatMillis(549000)` is
-  "0:09:09"; `sanitizeVersion("1.2..")` is {1, 2, 0, 0}; `checkNewerSemver("1.0.0.2", "1.0.0.1")` is true; undeflate
-  of ED 9F BF FF is U+D7FF then U+FFFD.
 - A Java array of nulls (`new TextureRegion[12]`, rain's `splashes`) decodes to an empty Luau table. Rendering state;
   fix it when the pipeline needs arrays of nulls.
 - A color upstream shares between fields (`noiseColor = color`) comes back from the dump as two Color objects.

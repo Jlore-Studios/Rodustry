@@ -510,4 +510,53 @@ return {
 		assert.equal(Strings.parseFloat("x"), -math.huge)
 		assert.equal(Strings.parseFloat("x", 2), 2)
 	end,
+
+	-- The edges a mutation pass found no test held (HANDOFF, Open problems), each value read off Strings.java.
+	["each reserved Windows name is unsafe, in any case and with any extension, and sanitizing prefixes it"] = function()
+		for _, name in { "CON", "aux.txt", "prn", "NUL", "Con.msch" } do
+			assert.equal(Strings.isSafeFilename(name), false, name)
+			assert.equal(Strings.sanitizeFilename(name), "_" .. name, name)
+		end
+		assert.equal(Strings.isSafeFilename("nulx"), true)
+		assert.equal(Strings.sanitizeFilename("nulx"), "nulx")
+	end,
+
+	["format prints an array met twice in full: only an array inside itself is [...]"] = function()
+		local a = { 1 }
+		assert.equal(Strings.format("@", { { a, a } }), "[[1], [1]]")
+	end,
+
+	["parseColorOrNull takes an alpha of 0, and fails on a bad digit in any channel"] = function()
+		local c = Strings.parseColorOrNull(Color.new(), "#ff000000")
+		assert.truthy(c ~= nil, "#ff000000 parses")
+		assert.equal((c :: any):toString(), "ff000000")
+		assert.equal(Strings.parseColorOrNull(Color.new(), "#ff0000zz"), nil)
+		assert.equal(Strings.parseColorOrNull(Color.new(), "ff00z000"), nil)
+	end,
+
+	["fixed with 8 places multiplies by exactly 10^8 before the float rounds"] = function()
+		-- Each sits where 10^8 + 1 (or - 1) would round to the next float: Java gives these.
+		assert.equal(Strings.fixed(3.0000033378601074, 8), "3.00000320")
+		assert.equal(Strings.fixed(3.000011682510376, 8), "3.00001184")
+	end,
+
+	["formatMillis pads a single digit, 9 included"] = function()
+		assert.equal(Strings.formatMillis(0, 549000), "0:09:09")
+		assert.equal(Strings.formatMillis(0, 600000), "0:10:00")
+	end,
+
+	["sanitizeVersion drops trailing dots, and checkNewerSemver reads the fourth number"] = function()
+		assert.equal(Strings.sanitizeVersion("1.2.."), { 1, 2, 0, 0 })
+		assert.equal(Strings.checkNewerSemver("1.0.0.2", "1.0.0.1"), true)
+		assert.equal(Strings.checkNewerSemver("1.0.0.1", "1.0.0.2"), false)
+	end,
+
+	["undeflate reads ED 9F BF as U+D7FF, the last code point before the surrogates"] = function()
+		local deflated = Zlib.deflate(buffer.fromstring(string.char(0xed, 0x9f, 0xbf, 0xff)))
+		local bytes = {}
+		for i = 0, buffer.len(deflated) - 1 do
+			bytes[i + 1] = buffer.readi8(deflated, i)
+		end
+		assert.equal(Strings.undeflate(bytes), utf8.char(0xd7ff) .. utf8.char(0xfffd))
+	end,
 }
