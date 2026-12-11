@@ -32,6 +32,7 @@ public class Vectors{
         java.nio.file.Files.createDirectories(dir);
         java.nio.file.Files.write(dir.resolve("rand.json"), rand().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("zlib.json"), zlib().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("io.json"), io().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("mathf.json"), mathf().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("num.json"), num().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("integer.json"), integer().getBytes(StandardCharsets.UTF_8));
@@ -5776,6 +5777,705 @@ public class Vectors{
      * ones on a quarter grid, each the receiver of every method, with a shorter list of circles and points for the
      * two-argument ones. set(center, edge) measures the radius as the constructor of the same arguments does.
      */
+    /**
+     * Java's data streams under Arc's Reads and Writes (io.json), for src/core/java's streams and arc/util/io:
+     * - "writes": scripts of calls to a Writes over a DataOutputStream over a ReusableByteOutStream of a given capacity
+     *   (-1: the default), each call with the stream's size(), the byte count and the capacity (getBytes().length)
+     *   after it, or the error it threw; and the bytes written, as hex, or their SHA-256 (with their length) when they
+     *   are many.
+     * - "reads": scripts of calls to a Reads over a DataInputStream over a CounterInputStream over a
+     *   ReusableByteInStream (setBytes(bytes), or setBytes(bytes, off, len) when "off" is given), each call with its
+     *   result or error, the counter's count, and the stream's available() and position() after it. "zlib" scripts
+     *   read through an InflaterInputStream instead, over a ByteArrayInputStream of the zlib stream "hex", whose
+     *   uncompressed bytes are "raw" (Java's DeflaterOutputStream, or Arc's FastDeflaterOutputStream when "fast").
+     * - "sha256": Streams.sha256 of byte arrays; "progress": Streams.copyProgress's reports.
+     * Bytes are hex. A string is written with every char outside printable ASCII as a \\u escape, so lone surrogates
+     * survive; null is a missing field. A float is its bits, a double and a long 16 hex digits. An error is the
+     * exception's simple class name and message, and where Reads or Writes wrapped an IOException in a
+     * RuntimeException, the IOException's, which the port raises itself. A NullPointerException's message is left out
+     * (it names Java's variables).
+     */
+    static String io() throws Exception{
+        Rand rand = new Rand(1729);
+        StringJoiner writes = new StringJoiner(",\n", "[\n", "\n]");
+        StringJoiner reads = new StringJoiner(",\n", "[\n", "\n]");
+
+        int[] ints = {0, 1, -1, 2, 127, 128, 255, 256, -128, -129, 32767, 32768, -32768, -32769, 65535, 65536, 0x12345678,
+            0x80000000, 0x7fffffff, 0xdeadbeef, -0x01000000};
+        long[] longs = {0L, 1L, -1L, Long.MAX_VALUE, Long.MIN_VALUE, 0xffffffffL, 0x100000000L, 0x7fffffffL, 0x80000000L,
+            -0x80000000L, 0x0123456789abcdefL, 0xfedcba9876543210L, 9007199254740993L};
+        float[] floats = {0f, -0f, 1f, -1.5f, Float.NaN, Float.intBitsToFloat(0x7f800123), Float.intBitsToFloat(0xffc00001),
+            Float.intBitsToFloat(0x7fffffff), Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.MIN_VALUE,
+            Float.MIN_NORMAL, Float.MAX_VALUE, -Float.MAX_VALUE, 3.14159f, 1e-40f, 123456.79f};
+        double[] doubles = {0d, -0d, 1d, -2.5d, Double.NaN, Double.longBitsToDouble(0x7ff0000000000123L),
+            Double.longBitsToDouble(0xfff8000000000001L), Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY,
+            Double.MIN_VALUE, Double.MIN_NORMAL, Double.MAX_VALUE, Math.PI, 0.1d, 1e300d, -1e-310d};
+        String[] strings = {"", "a", "hello, world", "\0", "a\0b", "é", "ß", "€", "\u007f", "\u0080",
+            "߿", "ࠀ", "￿", "😀", "\ud800", "\udc00", "\udc00\ud800", "x\ud800y", "􏿿",
+            "café € 😀 中文", "\ud83d", "a😀\ud83d", "\u0001\u001f ~\""};
+        for(int i = 0; i < 6; i++){
+            int n = rand.random(1, 12);
+            StringBuilder b = new StringBuilder();
+            for(int k = 0; k < n; k++) b.append((char)ioUnit(rand));
+            strings = Arrays.copyOf(strings, strings.length + 1);
+            strings[strings.length - 1] = b.toString();
+        }
+        for(int i = 0; i < 4; i++) ints = ioGrow(ints, rand.nextInt());
+        for(int i = 0; i < 4; i++){
+            longs = Arrays.copyOf(longs, longs.length + 1);
+            longs[longs.length - 1] = rand.nextLong();
+        }
+        for(int i = 0; i < 4; i++){
+            floats = Arrays.copyOf(floats, floats.length + 1);
+            floats[floats.length - 1] = Float.intBitsToFloat(rand.nextInt());
+            doubles = Arrays.copyOf(doubles, doubles.length + 1);
+            doubles[doubles.length - 1] = Double.longBitsToDouble(rand.nextLong());
+        }
+        byte[] someBytes = {1, -2, 3, -128, 127, 0, 42, -1};
+
+        List<IoWriter> small = new ArrayList<>();
+        // Each kind of value in a script of its own, through Writes and through DataOutputStream.
+        IoWriter w = new IoWriter(-1);
+        for(int v : ints) w.i(v);
+        small.add(w);
+        w = new IoWriter(-1);
+        for(int v : ints) w.s(v);
+        for(int v : ints) w.writeShort(v);
+        for(int v : ints) w.writeChar(v);
+        small.add(w);
+        w = new IoWriter(-1);
+        for(int v : ints) w.b(v);
+        for(int v : ints) w.writeByte(v);
+        for(int v : ints) w.write(v);
+        small.add(w);
+        w = new IoWriter(-1);
+        for(long v : longs) w.l(v);
+        for(long v : longs) w.writeLong(v);
+        small.add(w);
+        w = new IoWriter(-1);
+        for(float v : floats) w.f(v);
+        for(float v : floats) w.writeFloat(v);
+        small.add(w);
+        w = new IoWriter(-1);
+        for(double v : doubles) w.d(v);
+        for(double v : doubles) w.writeDouble(v);
+        small.add(w);
+        w = new IoWriter(-1);
+        w.bool(true);
+        w.bool(false);
+        w.writeBoolean(true);
+        w.writeBoolean(false);
+        small.add(w);
+        w = new IoWriter(-1);
+        for(String s : strings) w.str(s);
+        w.str(null);
+        small.add(w);
+        w = new IoWriter(-1);
+        for(String s : strings) w.writeUTF(s);
+        w.writeUTF(null);
+        small.add(w);
+        w = new IoWriter(-1);
+        for(String s : strings) w.writeBytes(s);
+        for(String s : strings) w.writeChars(s);
+        small.add(w);
+        // Byte arrays, in range and out of it.
+        w = new IoWriter(-1);
+        w.bArray(someBytes);
+        w.bArray(new byte[0]);
+        w.writeArray(someBytes);
+        for(int[] r : new int[][]{{0, 8}, {2, 3}, {8, 0}, {0, 0}, {7, 1}, {-1, 2}, {2, -1}, {5, 4}, {9, 0}, {0, 9}}){
+            w.bRange(someBytes, r[0], r[1]);
+            w.writeRange(someBytes, r[0], r[1]);
+        }
+        small.add(w);
+        // Capacities from 0, growing by doubling or to what a write needs, and reset.
+        for(int cap : new int[]{0, 1, 7, 64}){
+            w = new IoWriter(cap);
+            w.b(1);
+            w.i(2);
+            w.bArray(new byte[cap + 5]);
+            w.l(-3L);
+            w.reset();
+            w.s(4);
+            w.bArray(new byte[3 * cap + 40]);
+            w.str("€€");
+            small.add(w);
+        }
+        // Random scripts of every call.
+        for(int script = 0; script < 24; script++){
+            w = new IoWriter(rand.chance(0.5) ? -1 : rand.random(0, 40));
+            int count = rand.random(1, 30);
+            for(int k = 0; k < count; k++) ioRandomWrite(w, rand, ints, longs, floats, doubles, strings, someBytes);
+            small.add(w);
+        }
+        for(IoWriter s : small) writes.add(s.done());
+
+        // writeUTF's limit, 65535 bytes, from every side, and its message.
+        String[] big = {ioRepeat("a", 65535), ioRepeat("a", 65536), ioRepeat("€", 21845), ioRepeat("€", 21846),
+            ioRepeat("é", 32767) + "a", ioRepeat("é", 32768), ioRepeat("\0", 32767) + "z",
+            "😀😀😀\ud83d" + ioRepeat("€", 21845) + "\ude00ééééx\ud800",
+            ioRepeat("b", 70000)};
+        for(String s : big){
+            w = new IoWriter(-1);
+            w.str(s);
+            w.writeUTF(s);
+            w.i(7);
+            writes.add(w.done());
+        }
+
+        // Chars at the edges of UTF-8's and UTF-16's forms, and lengths whose high byte isn't 0, written every way and
+        // read back. (No draws: the scripts after it stay as they were.)
+        String[] edges = {"\u1000\u3000\uf000\u0fff\u07ff\u0800\u0080",
+            "\ud800\udc00\ud801\udc00\ud8bf\udfff\ud8c0\udc00\udbc0\udc00\udbff\udfff",
+            ioRepeat("a", 255), ioRepeat("a", 256), ioRepeat("a", 257), ioRepeat("a", 512), ioRepeat("\u00e9", 256) + "a"};
+        for(String s : edges){
+            w = new IoWriter(-1);
+            w.str(s);
+            w.writeUTF(s);
+            w.writeChars(s);
+            w.writeBytes(s);
+            writes.add(w.done());
+            IoReader edgeReads = new IoReader(w.out.toByteArray(), -1, 0);
+            for(String op : w.mirror) edgeReads.mirror(op);
+            reads.add(edgeReads.done());
+        }
+
+        // What was written, read back by the matching reads, then past the end.
+        for(IoWriter s : small){
+            byte[] bytes = s.out.toByteArray();
+            IoReader r = new IoReader(bytes, -1, 0);
+            for(String op : s.mirror) r.mirror(op);
+            r.i();
+            r.checkEOF();
+            r.readUTF();
+            reads.add(r.done());
+        }
+
+        // Random reads of random bytes, and of what the random scripts wrote.
+        for(int script = 0; script < 40; script++){
+            byte[] bytes;
+            if(script % 2 == 0){
+                bytes = new byte[rand.random(0, 48)];
+                for(int k = 0; k < bytes.length; k++) bytes[k] = (byte)rand.nextInt();
+            }else{
+                bytes = small.get(rand.random(0, small.size() - 1)).out.toByteArray();
+            }
+            IoReader r = script % 5 == 1 && bytes.length > 0
+                ? new IoReader(bytes, rand.random(0, bytes.length), rand.random(-2, bytes.length + 4))
+                : new IoReader(bytes, -1, 0);
+            int count = rand.random(1, 30);
+            for(int k = 0; k < count; k++) ioRandomRead(r, rand);
+            reads.add(r.done());
+        }
+
+        // Modified UTF-8, well and badly formed: a length, then pieces of characters.
+        int[][] pieces = {{0x41}, {0x00}, {0x7f}, {0xc3, 0xa9}, {0xc0, 0x80}, {0xc1, 0x81}, {0xdf, 0xbf}, {0xe2, 0x82, 0xac},
+            {0xe0, 0x80, 0x80}, {0xed, 0xa0, 0xbd}, {0xed, 0xb8, 0x80}, {0xef, 0xbf, 0xbf}, {0x80}, {0xbf}, {0xc3},
+            {0xe2, 0x82}, {0xc3, 0x41}, {0xe2, 0x41, 0xac}, {0xe2, 0x82, 0x41}, {0xf0, 0x9f, 0x98, 0x80}, {0xf8}, {0xff},
+            {0xc3, 0xc3}, {0xe2, 0xe2, 0xe2}};
+        for(int k = 0; k < 160; k++){
+            java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+            int n = rand.random(0, 6);
+            for(int p = 0; p < n; p++){
+                for(int b : pieces[rand.random(0, pieces.length - 1)]) body.write(b);
+            }
+            byte[] text = body.toByteArray();
+            int len = text.length + (rand.chance(0.25) ? rand.random(-2, 2) : 0);
+            if(len < 0) len = 0;
+            byte[] bytes = new byte[2 + text.length];
+            bytes[0] = (byte)(len >>> 8);
+            bytes[1] = (byte)len;
+            System.arraycopy(text, 0, bytes, 2, text.length);
+            IoReader r = new IoReader(bytes, -1, 0);
+            switch(k % 3){
+                case 0: r.readUTF(); break;
+                case 1: r.str(); break;
+                default: r.strMax(rand.random(-1, len + 1));
+            }
+            r.read();
+            reads.add(r.done());
+        }
+        // Each piece between letters, and after one with the length a byte short, by each reader: no draws.
+        for(int[] piece : pieces){
+            for(int shortBy = 0; shortBy < 2; shortBy++){
+                java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+                body.write(0x41);
+                for(int b : piece) body.write(b);
+                if(shortBy == 0){
+                    body.write(0x42);
+                    body.write(0x43);
+                }
+                byte[] text = body.toByteArray();
+                int len = text.length - shortBy;
+                byte[] bytes = new byte[2 + text.length];
+                bytes[0] = (byte)(len >>> 8);
+                bytes[1] = (byte)len;
+                System.arraycopy(text, 0, bytes, 2, text.length);
+                for(int mode = 0; mode < 3; mode++){
+                    IoReader r = new IoReader(bytes, -1, 0);
+                    switch(mode){
+                        case 0: r.readUTF(); break;
+                        case 1: r.str(); break;
+                        default: r.strMax(len);
+                    }
+                    r.read();
+                    reads.add(r.done());
+                }
+            }
+        }
+
+        // Every read cut short: the end of the input part-way through the value.
+        String[] cut = {"readShort", "readUnsignedShort", "readChar", "readInt", "readLong", "readFloat", "readDouble",
+            "readUTF", "l", "i", "s", "us", "f", "d", "str", "readFully", "bLen", "bool", "ub"};
+        byte[] full = {0, 5, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47};
+        for(String op : cut){
+            for(int n = 0; n < 9; n++){
+                IoReader r = new IoReader(Arrays.copyOf(full, n), -1, 0);
+                r.mirror(op);
+                r.read();
+                reads.add(r.done());
+            }
+        }
+
+        // Java's zlib streams, read through an InflaterInputStream: whole, cut short and corrupt.
+        StringJoiner zlib = new StringJoiner(",\n", "[\n", "\n]");
+        for(int k = 0; k < small.size(); k += 3){
+            IoWriter s = small.get(k);
+            byte[] raw = s.out.toByteArray();
+            boolean fast = k % 2 == 0;
+            java.io.ByteArrayOutputStream z = new java.io.ByteArrayOutputStream();
+            java.io.OutputStream def = fast ? new arc.util.io.FastDeflaterOutputStream(z) : new java.util.zip.DeflaterOutputStream(z);
+            if(fast){
+                for(byte b : raw) def.write(b);
+            }else{
+                def.write(raw);
+            }
+            def.close();
+            byte[] deflated = z.toByteArray();
+            IoReader r = new IoReader(new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(deflated)));
+            for(String op : s.mirror) r.mirror(op);
+            r.i();
+            r.checkEOF();
+            zlib.add("{\"hex\": \"" + ioHex(deflated) + "\", \"raw\": \"" + ioHex(raw) + "\", \"fast\": " + fast + ", \"ops\": "
+                + r.ops + "}");
+            if(deflated.length > 8){
+                byte[] shortened = Arrays.copyOf(deflated, deflated.length / 2);
+                r = new IoReader(new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(shortened)));
+                r.readFully(raw.length);
+                zlib.add("{\"hex\": \"" + ioHex(shortened) + "\", \"ops\": " + r.ops + "}");
+                byte[] corrupt = deflated.clone();
+                corrupt[1] ^= 0x01;
+                r = new IoReader(new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(corrupt)));
+                r.i();
+                zlib.add("{\"hex\": \"" + ioHex(corrupt) + "\", \"ops\": " + r.ops + "}");
+            }
+        }
+        IoReader empty = new IoReader(new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(new byte[0])));
+        empty.read();
+        zlib.add("{\"hex\": \"\", \"ops\": " + empty.ops + "}");
+
+        // SHA-256 at the edges of its 64-byte blocks, and of more.
+        StringJoiner sha = new StringJoiner(",\n", "[\n", "\n]");
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        for(int n : new int[]{0, 1, 3, 31, 54, 55, 56, 57, 63, 64, 65, 100, 119, 120, 127, 128, 129, 1000, 4097}){
+            byte[] bytes = new byte[n];
+            for(int k = 0; k < n; k++) bytes[k] = (byte)(n < 200 ? k * 31 + 7 : rand.nextInt());
+            sha.add("{\"hex\": \"" + ioHex(bytes) + "\", \"digest\": \"" + ioHex(arc.util.io.Streams.sha256(bytes)) + "\"}");
+            if(!Arrays.equals(digest.digest(bytes), arc.util.io.Streams.sha256(bytes))) throw new IllegalStateException("sha256");
+        }
+
+        // copyProgress: each report, as float bits, for inputs read in pieces of bufferSize.
+        StringJoiner progress = new StringJoiner(",\n", "[\n", "\n]");
+        for(int[] c : new int[][]{{0, 4, 10}, {10, 4, 10}, {10, 3, 7}, {1000, 64, 999}, {77, 10, 0}, {9, 100, 9}}){
+            StringJoiner got = new StringJoiner(", ", "[", "]");
+            arc.util.io.Streams.copyProgress(new java.io.ByteArrayInputStream(new byte[c[0]]), new java.io.ByteArrayOutputStream(), c[2], c[1],
+                p -> got.add(Long.toString(Float.floatToRawIntBits(p) & 0xffffffffL)));
+            progress.add("{\"length\": " + c[0] + ", \"bufferSize\": " + c[1] + ", \"totalLength\": " + c[2] + ", \"progress\": " + got + "}");
+        }
+
+        return "{\"writes\": " + writes + ",\n\"reads\": " + reads + ",\n\"zlib\": " + zlib + ",\n\"sha256\": " + sha
+            + ",\n\"progress\": " + progress + "}\n";
+    }
+
+    /** A random char for a string: mostly ASCII, some of each UTF-8 length, NUL and surrogates. */
+    static int ioUnit(Rand rand){
+        switch(rand.random(0, 7)){
+            case 0: return 0;
+            case 1: return rand.random(0x80, 0x7ff);
+            case 2: return rand.random(0x800, 0xffff);
+            case 3: return rand.random(0xd800, 0xdfff);
+            default: return rand.random(0x20, 0x7e);
+        }
+    }
+
+    static int[] ioGrow(int[] a, int v){
+        int[] b = Arrays.copyOf(a, a.length + 1);
+        b[a.length] = v;
+        return b;
+    }
+
+    static String ioRepeat(String s, int n){
+        StringBuilder b = new StringBuilder(s.length() * n);
+        for(int i = 0; i < n; i++) b.append(s);
+        return b.toString();
+    }
+
+    static final char[] IO_HEX = "0123456789abcdef".toCharArray();
+
+    static String ioHex(byte[] b){
+        char[] out = new char[b.length * 2];
+        for(int i = 0; i < b.length; i++){
+            out[2 * i] = IO_HEX[(b[i] >> 4) & 15];
+            out[2 * i + 1] = IO_HEX[b[i] & 15];
+        }
+        return new String(out);
+    }
+
+    static String ioStr(String s){
+        if(s == null) return "null";
+        StringBuilder b = new StringBuilder("\"");
+        for(int i = 0; i < s.length(); i++){
+            char c = s.charAt(i);
+            if(c == '"' || c == '\\') b.append('\\').append(c);
+            else if(c < 0x20 || c >= 0x7f) b.append(String.format("\\u%04x", (int)c));
+            else b.append(c);
+        }
+        return b.append('"').toString();
+    }
+
+    static String ioErr(Throwable e){
+        if(e.getCause() != null && e.getMessage() != null && e.getMessage().equals(e.getCause().toString())) return ioErr(e.getCause());
+        if(e instanceof NullPointerException) return "NullPointerException";
+        return e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+    }
+
+    static String ioFloat(float f){
+        return Long.toString(Float.floatToRawIntBits(f) & 0xffffffffL);
+    }
+
+    /** A string argument: "s", or for a long one "parts", its runs of one char as [char, count]; nothing for null. */
+    static String ioString(String s){
+        if(s == null) return "";
+        if(s.length() <= 200) return ", \"s\": " + ioStr(s);
+        StringJoiner parts = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < s.length();){
+            int j = i;
+            while(j < s.length() && s.charAt(j) == s.charAt(i)) j++;
+            parts.add("[" + ioStr(s.substring(i, i + 1)) + ", " + (j - i) + "]");
+            i = j;
+        }
+        return ", \"parts\": " + parts;
+    }
+
+    interface IoBody{
+        void run() throws Exception;
+    }
+
+    interface IoResult{
+        String run() throws Exception;
+    }
+
+    /** A write script: Writes over a DataOutputStream over a ReusableByteOutStream, each call recorded. */
+    static final class IoWriter{
+        final int capacity;
+        final arc.util.io.ReusableByteOutStream out;
+        final java.io.DataOutputStream dos;
+        final arc.util.io.Writes w;
+        final StringJoiner ops = new StringJoiner(",\n ", "[", "]");
+        /** The reads that read back what each call wrote (nothing for one that threw). */
+        final List<String> mirror = new ArrayList<>();
+
+        IoWriter(int capacity){
+            this.capacity = capacity;
+            out = capacity < 0 ? new arc.util.io.ReusableByteOutStream() : new arc.util.io.ReusableByteOutStream(capacity);
+            dos = new java.io.DataOutputStream(out);
+            w = new arc.util.io.Writes(dos);
+        }
+
+        void op(String json, String read, IoBody body){
+            String error = null;
+            try{
+                body.run();
+                if(read != null) mirror.add(read);
+            }catch(Exception e){
+                error = ioErr(e);
+            }
+            ops.add("{\"op\": " + json + ", \"size\": " + dos.size() + ", \"count\": " + out.size() + ", \"cap\": "
+                + out.getBytes().length + (error == null ? "" : ", \"error\": " + ioStr(error)) + "}");
+        }
+
+        void i(int v){ op("\"i\", \"i\": " + v, "i", () -> w.i(v)); }
+        void s(int v){ op("\"s\", \"i\": " + v, "s", () -> w.s(v)); }
+        void b(int v){ op("\"b\", \"i\": " + v, "b", () -> w.b(v)); }
+        void l(long v){ op("\"l\", \"j\": " + hex(v), "l", () -> w.l(v)); }
+        void f(float v){ op("\"f\", \"f\": " + ioFloat(v), "f", () -> w.f(v)); }
+        void d(double v){ op("\"d\", \"d\": " + hex(Double.doubleToRawLongBits(v)), "d", () -> w.d(v)); }
+        void bool(boolean v){ op("\"bool\", \"z\": " + v, "bool", () -> w.bool(v)); }
+        void str(String v){ op("\"str\"" + ioString(v), "str", () -> w.str(v)); }
+        void bArray(byte[] v){ op("\"bArray\", \"hex\": \"" + ioHex(v) + "\"", "bLen " + v.length, () -> w.b(v)); }
+        void bRange(byte[] v, int off, int len){
+            op("\"bRange\", \"hex\": \"" + ioHex(v) + "\", \"off\": " + off + ", \"len\": " + len, "bLen " + len, () -> w.b(v, off, len));
+        }
+        void write(int v){ op("\"write\", \"i\": " + v, "readByte", () -> dos.write(v)); }
+        void writeArray(byte[] v){ op("\"writeArray\", \"hex\": \"" + ioHex(v) + "\"", "readFully " + v.length, () -> dos.write(v)); }
+        void writeRange(byte[] v, int off, int len){
+            op("\"writeRange\", \"hex\": \"" + ioHex(v) + "\", \"off\": " + off + ", \"len\": " + len, "readFully " + len,
+                () -> dos.write(v, off, len));
+        }
+        void writeBoolean(boolean v){ op("\"writeBoolean\", \"z\": " + v, "readBoolean", () -> dos.writeBoolean(v)); }
+        void writeByte(int v){ op("\"writeByte\", \"i\": " + v, "readUnsignedByte", () -> dos.writeByte(v)); }
+        void writeShort(int v){ op("\"writeShort\", \"i\": " + v, "readUnsignedShort", () -> dos.writeShort(v)); }
+        void writeChar(int v){ op("\"writeChar\", \"i\": " + v, "readChar", () -> dos.writeChar(v)); }
+        void writeInt(int v){ op("\"writeInt\", \"i\": " + v, "readInt", () -> dos.writeInt(v)); }
+        void writeLong(long v){ op("\"writeLong\", \"j\": " + hex(v), "readLong", () -> dos.writeLong(v)); }
+        void writeFloat(float v){ op("\"writeFloat\", \"f\": " + ioFloat(v), "readFloat", () -> dos.writeFloat(v)); }
+        void writeDouble(double v){
+            op("\"writeDouble\", \"d\": " + hex(Double.doubleToRawLongBits(v)), "readDouble", () -> dos.writeDouble(v));
+        }
+        void writeBytes(String v){ op("\"writeBytes\"" + ioString(v), "readFully " + v.length(), () -> dos.writeBytes(v)); }
+        void writeChars(String v){ op("\"writeChars\"" + ioString(v), "readFully " + 2 * v.length(), () -> dos.writeChars(v)); }
+        void writeUTF(String v){ op("\"writeUTF\"" + ioString(v), "readUTF", () -> dos.writeUTF(v)); }
+        void flush(){ op("\"flush\"", null, () -> dos.flush()); }
+        void reset(){
+            op("\"reset\"", null, () -> out.reset());
+            mirror.clear();
+        }
+
+        String done(){
+            byte[] bytes = out.toByteArray();
+            String result;
+            if(bytes.length <= 4096){
+                result = "\"hex\": \"" + ioHex(bytes) + "\"";
+            }else{
+                try{
+                    result = "\"length\": " + bytes.length + ", \"sha256\": \""
+                        + ioHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)) + "\"";
+                }catch(Exception e){
+                    throw new RuntimeException(e);
+                }
+            }
+            return "{\"capacity\": " + capacity + ", \"ops\": " + ops + ", " + result + "}";
+        }
+    }
+
+    static void ioRandomWrite(IoWriter w, Rand rand, int[] ints, long[] longs, float[] floats, double[] doubles,
+        String[] strings, byte[] bytes){
+        int i = ints[rand.random(0, ints.length - 1)];
+        switch(rand.random(0, 23)){
+            case 0: w.i(i); break;
+            case 1: w.s(i); break;
+            case 2: w.b(i); break;
+            case 3: w.l(longs[rand.random(0, longs.length - 1)]); break;
+            case 4: w.f(floats[rand.random(0, floats.length - 1)]); break;
+            case 5: w.d(doubles[rand.random(0, doubles.length - 1)]); break;
+            case 6: w.bool(rand.chance(0.5)); break;
+            case 7: w.str(strings[rand.random(0, strings.length - 1)]); break;
+            case 8: w.bArray(Arrays.copyOf(bytes, rand.random(0, bytes.length))); break;
+            case 9: w.bRange(bytes, rand.random(-1, 9), rand.random(-1, 9)); break;
+            case 10: w.write(i); break;
+            case 11: w.writeArray(Arrays.copyOf(bytes, rand.random(0, bytes.length))); break;
+            case 12: w.writeRange(bytes, rand.random(-1, 9), rand.random(-1, 9)); break;
+            case 13: w.writeBoolean(rand.chance(0.5)); break;
+            case 14: w.writeByte(i); break;
+            case 15: w.writeShort(i); break;
+            case 16: w.writeChar(i); break;
+            case 17: w.writeInt(i); break;
+            case 18: w.writeLong(longs[rand.random(0, longs.length - 1)]); break;
+            case 19: w.writeFloat(floats[rand.random(0, floats.length - 1)]); break;
+            case 20: w.writeDouble(doubles[rand.random(0, doubles.length - 1)]); break;
+            case 21: w.writeBytes(strings[rand.random(0, strings.length - 1)]); break;
+            case 22: w.writeChars(strings[rand.random(0, strings.length - 1)]); break;
+            default: w.writeUTF(strings[rand.random(0, strings.length - 1)]); w.flush();
+        }
+    }
+
+    /** A read script: Reads over a DataInputStream over a CounterInputStream over a stream, each call recorded. */
+    static final class IoReader{
+        final arc.util.io.ReusableByteInStream in;
+        final arc.util.io.CounterInputStream counter;
+        final java.io.DataInputStream dis;
+        final arc.util.io.Reads r;
+        final StringJoiner ops = new StringJoiner(",\n ", "[", "]");
+        final String head;
+
+        IoReader(byte[] bytes, int off, int len){
+            in = new arc.util.io.ReusableByteInStream();
+            if(off < 0) in.setBytes(bytes);
+            else in.setBytes(bytes, off, len);
+            head = "{\"hex\": \"" + ioHex(bytes) + "\"" + (off < 0 ? "" : ", \"off\": " + off + ", \"len\": " + len);
+            counter = new arc.util.io.CounterInputStream(in);
+            dis = new java.io.DataInputStream(counter);
+            r = new arc.util.io.Reads(dis);
+        }
+
+        IoReader(java.io.InputStream stream){
+            in = null;
+            head = null;
+            counter = new arc.util.io.CounterInputStream(stream);
+            dis = new java.io.DataInputStream(counter);
+            r = new arc.util.io.Reads(dis);
+        }
+
+        void op(String json, IoResult body){
+            String out = null, error = null;
+            try{
+                out = body.run();
+            }catch(Exception e){
+                error = ioErr(e);
+            }
+            ops.add("{\"op\": " + json + (out == null ? "" : ", \"out\": " + out) + ", \"count\": " + counter.count
+                + (in == null ? "" : ", \"left\": " + in.available() + ", \"pos\": " + in.position())
+                + (error == null ? "" : ", \"error\": " + ioStr(error)) + "}");
+        }
+
+        static String bytes(byte[] b){
+            return "\"" + ioHex(b) + "\"";
+        }
+
+        void checkEOF(){ op("\"checkEOF\"", () -> Integer.toString(r.checkEOF())); }
+        void l(){ op("\"l\"", () -> hex(r.l())); }
+        void i(){ op("\"i\"", () -> Integer.toString(r.i())); }
+        void s(){ op("\"s\"", () -> Integer.toString(r.s())); }
+        void us(){ op("\"us\"", () -> Integer.toString(r.us())); }
+        void b(){ op("\"b\"", () -> Integer.toString(r.b())); }
+        void bLen(int n){ op("\"bLen\", \"n\": " + n, () -> bytes(r.b(n))); }
+        void bArr(int n){ op("\"bArr\", \"n\": " + n, () -> bytes(r.b(new byte[n]))); }
+        void bRange(int n, int off, int len){
+            op("\"bRange\", \"n\": " + n + ", \"off\": " + off + ", \"len\": " + len, () -> bytes(r.b(new byte[n], off, len)));
+        }
+        void ub(){ op("\"ub\"", () -> Integer.toString(r.ub())); }
+        void bool(){ op("\"bool\"", () -> Boolean.toString(r.bool())); }
+        void f(){ op("\"f\"", () -> ioFloat(r.f())); }
+        void d(){ op("\"d\"", () -> hex(Double.doubleToRawLongBits(r.d()))); }
+        void str(){ op("\"str\"", () -> ioStr(r.str())); }
+        void strMax(int max){ op("\"strMax\", \"n\": " + max, () -> ioStr(r.str(max))); }
+        void skip(int n){ op("\"skip\", \"n\": " + n, () -> { r.skip(n); return null; }); }
+        void read(){ op("\"read\"", () -> Integer.toString(dis.read())); }
+        void readArr(int n){
+            op("\"readArr\", \"n\": " + n, () -> {
+                byte[] b = new byte[n];
+                int got = dis.read(b);
+                return "[" + got + ", " + bytes(b) + "]";
+            });
+        }
+        void readRange(int n, int off, int len){
+            op("\"readRange\", \"n\": " + n + ", \"off\": " + off + ", \"len\": " + len, () -> {
+                byte[] b = new byte[n];
+                int got = dis.read(b, off, len);
+                return "[" + got + ", " + bytes(b) + "]";
+            });
+        }
+        void readFully(int n){
+            op("\"readFully\", \"n\": " + n, () -> {
+                byte[] b = new byte[n];
+                dis.readFully(b);
+                return bytes(b);
+            });
+        }
+        void readFullyRange(int n, int off, int len){
+            op("\"readFullyRange\", \"n\": " + n + ", \"off\": " + off + ", \"len\": " + len, () -> {
+                byte[] b = new byte[n];
+                dis.readFully(b, off, len);
+                return bytes(b);
+            });
+        }
+        void skipBytes(int n){ op("\"skipBytes\", \"n\": " + n, () -> Integer.toString(dis.skipBytes(n))); }
+        void skipStream(int n){ op("\"skipStream\", \"n\": " + n, () -> Long.toString(dis.skip(n))); }
+        void readBoolean(){ op("\"readBoolean\"", () -> Boolean.toString(dis.readBoolean())); }
+        void readByte(){ op("\"readByte\"", () -> Integer.toString(dis.readByte())); }
+        void readUnsignedByte(){ op("\"readUnsignedByte\"", () -> Integer.toString(dis.readUnsignedByte())); }
+        void readShort(){ op("\"readShort\"", () -> Integer.toString(dis.readShort())); }
+        void readUnsignedShort(){ op("\"readUnsignedShort\"", () -> Integer.toString(dis.readUnsignedShort())); }
+        void readChar(){ op("\"readChar\"", () -> Integer.toString(dis.readChar())); }
+        void readInt(){ op("\"readInt\"", () -> Integer.toString(dis.readInt())); }
+        void readLong(){ op("\"readLong\"", () -> hex(dis.readLong())); }
+        void readFloat(){ op("\"readFloat\"", () -> ioFloat(dis.readFloat())); }
+        void readDouble(){ op("\"readDouble\"", () -> hex(Double.doubleToRawLongBits(dis.readDouble()))); }
+        void readUTF(){ op("\"readUTF\"", () -> ioStr(dis.readUTF())); }
+        void available(){ op("\"available\"", () -> Integer.toString(dis.available())); }
+        void mark(){ op("\"mark\"", () -> { dis.mark(100); return null; }); }
+        void reset(){ op("\"reset\"", () -> { dis.reset(); return null; }); }
+
+        /** The read a write script's call names ("bLen 8" takes its argument). */
+        void mirror(String op){
+            String[] parts = op.split(" ");
+            int n = parts.length > 1 ? Integer.parseInt(parts[1]) : 5;
+            switch(parts[0]){
+                case "i": i(); break;
+                case "s": s(); break;
+                case "b": b(); break;
+                case "l": l(); break;
+                case "f": f(); break;
+                case "d": d(); break;
+                case "bool": bool(); break;
+                case "str": str(); break;
+                case "us": us(); break;
+                case "ub": ub(); break;
+                case "bLen": bLen(n); break;
+                case "readByte": readByte(); break;
+                case "readFully": readFully(n); break;
+                case "readBoolean": readBoolean(); break;
+                case "readUnsignedByte": readUnsignedByte(); break;
+                case "readShort": readShort(); break;
+                case "readUnsignedShort": readUnsignedShort(); break;
+                case "readChar": readChar(); break;
+                case "readInt": readInt(); break;
+                case "readLong": readLong(); break;
+                case "readFloat": readFloat(); break;
+                case "readDouble": readDouble(); break;
+                case "readUTF": readUTF(); break;
+                default: throw new IllegalArgumentException(op);
+            }
+        }
+
+        String done(){
+            return head + ", \"ops\": " + ops + "}";
+        }
+    }
+
+    static void ioRandomRead(IoReader r, Rand rand){
+        int n = rand.random(0, 6);
+        switch(rand.random(0, 36)){
+            case 0: r.checkEOF(); break;
+            case 1: r.l(); break;
+            case 2: r.i(); break;
+            case 3: r.s(); break;
+            case 4: r.us(); break;
+            case 5: r.b(); break;
+            case 6: r.bLen(rand.random(-1, 6)); break;
+            case 7: r.bArr(n); break;
+            case 8: r.bRange(n, rand.random(-1, 7), rand.random(-1, 7)); break;
+            case 9: r.ub(); break;
+            case 10: r.bool(); break;
+            case 11: r.f(); break;
+            case 12: r.d(); break;
+            case 13: r.str(); break;
+            case 14: r.strMax(rand.random(-1, 8)); break;
+            case 15: r.skip(rand.random(-2, 8)); break;
+            case 16: r.read(); break;
+            case 17: r.readArr(n); break;
+            case 18: r.readRange(n, rand.random(-1, 7), rand.random(-1, 7)); break;
+            case 19: r.readFully(n); break;
+            case 20: r.readFullyRange(n, rand.random(-1, 7), rand.random(-1, 7)); break;
+            case 21: r.skipBytes(rand.random(-2, 8)); break;
+            case 22: r.skipStream(rand.random(-2, 8)); break;
+            case 23: r.readBoolean(); break;
+            case 24: r.readByte(); break;
+            case 25: r.readUnsignedByte(); break;
+            case 26: r.readShort(); break;
+            case 27: r.readUnsignedShort(); break;
+            case 28: r.readChar(); break;
+            case 29: r.readInt(); break;
+            case 30: r.readLong(); break;
+            case 31: r.readFloat(); break;
+            case 32: r.readDouble(); break;
+            case 33: r.readUTF(); break;
+            case 34: r.available(); break;
+            case 35: r.mark(); break;
+            default: r.reset();
+        }
+    }
+
     static String circle(){
         Calls c = new Calls();
         List<Circle> cs = new ArrayList<>(Arrays.asList(new Circle(0, 0, 1), new Circle(0, 0, 1), new Circle(2, 0, 1),
