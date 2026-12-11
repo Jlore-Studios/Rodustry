@@ -6532,6 +6532,12 @@ public class Vectors{
             }
         };
         for(String in : inputs) addRead.accept(in);
+        // Objects that outgrow their first arrays.
+        for(int n : new int[]{16, 17, 28, 29, 49, 50}){
+            StringBuilder b = new StringBuilder("{");
+            for(int k = 0; k < n; k++) b.append("k").append(k).append(":").append(k).append(k % 2 == 0 ? "," : "\n");
+            addRead.accept(b.append("}").toString());
+        }
 
         Random r = new Random(5331);
         for(int i = 0; i < 700; i++){
@@ -6604,6 +6610,24 @@ public class Vectors{
             bytes.add("{\"bytes\": " + list + ", \"chars\": " + jvalStr(chars.toString()) + ", "
                 + jvalRead(() -> arc.util.serialization.Jval.read(fin)) + "}");
         }
+        // Each lead byte against second bytes at the edges of what it takes, then continuations or not, cut short or not.
+        for(int lead : new int[]{0xc1, 0xc2, 0xdf, 0xe0, 0xe1, 0xed, 0xee, 0xef, 0xf0, 0xf1, 0xf4, 0xf5, 0xf7, 0xf8}){
+            for(int second : new int[]{0x7f, 0x80, 0x8f, 0x90, 0x9f, 0xa0, 0xbf, 0xc0}){
+                for(int tail = 0; tail < 3; tail++){
+                    byte[] data = tail == 0 ? new byte[]{'"', (byte)lead, (byte)second, '"'}
+                        : new byte[]{'"', (byte)lead, (byte)second, (byte)(tail == 1 ? 0x80 : 0xbf), (byte)0xbf, '"'};
+                    java.io.Reader reader = new java.io.InputStreamReader(new java.io.ByteArrayInputStream(data));
+                    StringBuilder chars = new StringBuilder();
+                    char[] buf = new char[64];
+                    int got;
+                    while((got = reader.read(buf)) != -1) chars.append(buf, 0, got);
+                    StringJoiner list = new StringJoiner(", ", "[", "]");
+                    for(byte x : data) list.add(Integer.toString(x & 0xff));
+                    bytes.add("{\"bytes\": " + list + ", \"chars\": " + jvalStr(chars.toString()) + ", "
+                        + jvalRead(() -> arc.util.serialization.Jval.read(data)) + "}");
+                }
+            }
+        }
         json.append(",\n\"bytes\": ").append(bytes);
 
         // The package-private helpers.
@@ -6671,7 +6695,8 @@ public class Vectors{
             "0x1.000001p0", "0x1.0000008p0", "0x1.0000018p0", "0x1.00000080000001p0", "0x1.00000000000008p0",
             "0x1.00000000000018p0", "0x1.000000000000081p0", "0x1.fffffffp127", "0x1.ffffffp127", "0x1.fffffe8p127",
             "0x0p0", "-0x0p0", "0x0.0p99", "0x1p99999999999", "0x1p-99999999999", "-0x1p99999999999", "0x00000001p0",
-            "0x1p2147483647", "0x1p2147483648", "0x1p+3", " 0x1p3 ", "0x1g", "+0x10p0", "0x8p-1077", "1.2.3", "1..2",
+            "0x1p2147483647", "0x1p2147483648", "0x1.7ffffffffffff8p-1074", "0x1.80000000000008p-1074",
+            "0x1.7fffff8p-149", "0x1.8000008p-149", "0x1.7ffffffffffff8p-1060", "0x1.7fffff8p-140", "0x1p+3", " 0x1p3 ", "0x1g", "+0x10p0", "0x8p-1077", "1.2.3", "1..2",
             "--1", "1e1e1", "3.4028235e38", "3.4028236e38", "3.4028235677973366e38", "3.4028235677973362e38",
             "3.40282356779733661637539395458142568448e38", "3.40282356779733661637539395458142568447e38",
             "3.40282356779733661637539395458142568449e38", "1.4e-45", "7e-46", "7.006492321624085e-46",

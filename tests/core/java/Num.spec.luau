@@ -145,6 +145,7 @@ return {
 			end
 		end
 		assert.none(failures, "floats Java writes differently")
+		assert.equal(Num.floatToString(0.1), "0.1", "a double is rounded to a float first")
 	end,
 
 	["parseFloat reads what Float.parseFloat reads, and nothing else"] = function()

@@ -638,6 +638,142 @@ return {
 		assert.equal(made.offset, 3)
 	end,
 
+	["read takes a Luau string's UTF-8 as a Java String's chars, and other bytes as a char each"] = function()
+		-- Each case: the text inside quotes, the string read back, and how many chars Java's String would have.
+		local latin = function(s: string): string
+			local parts = {}
+			for i = 1, #s do
+				parts[i] = utf8.char(string.byte(s, i))
+			end
+			return table.concat(parts)
+		end
+		local cases = {
+			{ "\127", "\127", 1 },
+			{ "\194\128", "\194\128", 1 },
+			{ "\223\191", "\223\191", 1 },
+			{ "\224\160\128", "\224\160\128", 1 },
+			{ "\239\191\191", "\239\191\191", 1 },
+			{ "\240\144\128\128", "\240\144\128\128", 2 },
+			{ "\244\143\191\191", "\244\143\191\191", 2 },
+			-- Surrogates on their own stay as they are; a high one before a low one makes their code point.
+			{ "\237\160\128", "\237\160\128", 1 },
+			{ "\237\191\191", "\237\191\191", 1 },
+			{ "\237\160\189\237\184\128", "\240\159\152\128", 2 },
+			{ "\237\160\189\237\191\191", "\240\159\159\191", 2 },
+			{ "\237\175\191\237\176\128", "\244\143\176\128", 2 },
+			{ "\237\160\128\237\176\128", "\240\144\128\128", 2 },
+			{ "\237\159\191\237\176\128", "\237\159\191\237\176\128", 2 },
+			{ "\238\128\128\237\176\128", "\238\128\128\237\176\128", 2 },
+			{ "\237\176\128\237\160\189", "\237\176\128\237\160\189", 2 },
+			{ "\237\160\189\237\160\189", "\237\160\189\237\160\189", 2 },
+			{ "\237\160\189\237\175\191", "\237\160\189\237\175\191", 2 },
+			{ "\237\160\189\238\128\128", "\237\160\189\238\128\128", 2 },
+			{ "\237\160\189a", "\237\160\189a", 2 },
+			{ "\237\176\128\237\176\128", "\237\176\128\237\176\128", 2 },
+			{ "\242\144\128\128", "\242\144\128\128", 2 },
+			{ "\195\169\127", "\195\169\127", 2 },
+		}
+		-- Not UTF-8: overlong forms, past U+10FFFF, stray continuations, sequences cut short.
+		for _, s in
+			{
+				"\192\128",
+				"\193\191",
+				"\224\159\191",
+				"\240\143\191\191",
+				"\244\144\128\128",
+				"\245\128\128\128",
+				"\128",
+				"\191",
+				"\195",
+				"\195\195",
+				"\226\130",
+				"\226\065\130",
+				"\226\130\065",
+				"\240\159\152",
+				"\240\159\152\065",
+				"\240\065\152\128",
+				"\240\159\065\128",
+				"\248\128\128\128\128",
+				"\255",
+				"a\195\169\255",
+				"\195\127",
+				"\195\192",
+				"\195\169\128",
+			}
+		do
+			table.insert(cases, { s, latin(s), #s })
+		end
+		for _, case in cases do
+			local text, want, count = case[1], case[2], case[3]
+			assert.equal(Jval.read(`"{text}"`):asString(), want, quote(text))
+			local ok, err = pcall(Jval.read, `"{text}" x`)
+			assert.truthy(not ok and getmetatable(err) == Jval.JsonParseException, quote(text))
+			assert.equal(err.column, count + 3, `{quote(text)}: the column counts Java's chars`)
+		end
+	end,
+
+	["read takes \\u escapes in either case, and numbers of any length"] = function()
+		assert.equal(Jval.read('"\\u00ff\\u00FF\\u0aA0\\uFfFd"'):asString(), utf8.char(0xff, 0xff, 0xaa0, 0xfffd))
+		for _, bad in { "\\u00@0", "\\u00`0", "\\u00g0", "\\u00G0", "\\u00/0", "\\u00:0" } do
+			assert.errors(function()
+				Jval.read(`"{bad}"`)
+			end, "Expected hexadecimal digit", bad)
+		end
+		-- A number read in pieces: 5001 digits that make 1 only if none is lost or repeated.
+		local long = "1" .. string.rep("0", 5000) .. "e-5000"
+		assert.equal(Jval.read(`[{long}]`):asArray():get(0):asDouble(), 1)
+		-- Java's UTF-8 decoder at the ends of the supplementary planes.
+		local function bytes(list: { number }): buffer
+			local b = buffer.create(#list)
+			for i, x in list do
+				buffer.writeu8(b, i - 1, x)
+			end
+			return b
+		end
+		assert.equal(Jval.decodeUtf8(bytes({ 0xF0, 0x90, 0x80, 0x80 })), { 0xD800, 0xDC00 })
+		assert.equal(Jval.decodeUtf8(bytes({ 0xF4, 0x8F, 0xBF, 0xBF })), { 0xDBFF, 0xDFFF })
+	end,
+
+	["Hjson quotes a string that a reader would take for a comment, or that holds a triple quote"] = function()
+		local hjson = Jformat.hjson
+		assert.equal(Jval.valueOfString("//x"):toString(hjson), '"//x"')
+		assert.equal(Jval.valueOfString("/*x"):toString(hjson), '"/*x"')
+		assert.equal(Jval.valueOfString("/x"):toString(hjson), "/x")
+		assert.equal(Jval.valueOfString("//"):toString(hjson), '"//"')
+		assert.equal(Jval.valueOfString("/*"):toString(hjson), '"/*"')
+		assert.equal(Jval.read("a: '''x\0y'''"):getString("a"), "x\0y", "a NUL is a char like any other")
+		assert.equal(Jval.valueOfString("'''\nx"):toString(hjson), "\"'''\\nx\"", "not a multiline string")
+		assert.equal(Jval.valueOfString("a\n'''"):toString(hjson), "\"a\\n'''\"")
+	end,
+
+	["numbers convert as Java's do where rounding twice would differ"] = function()
+		-- (float) of a long rounds once: 2^53 + 2^29 + 1, past a float's midpoint, as a double is the midpoint.
+		assert.equal(Jval.valueOfLong(0x200000, 0x20000001):asFloat(), 2 ^ 53 + 2 ^ 30)
+		-- The double nearest this decimal is the midpoint between Float.MAX_VALUE and 2^128; the decimal is past it.
+		assert.equal(Jval.valueOfString("3.4028235677973367e38"):asFloat(), math.huge)
+		assert.equal(Jval.valueOfString("3.4028235677973366e38"):asFloat(), Num.f32(3.4028234663852886e38))
+		assert.equal(Jval.valueOfString("1e5f"):asDouble(), 1e5)
+		assert.equal(Jval.valueOfString("-2E+3d"):asDouble(), -2000)
+		for _, bad in { "NaX", "Infinitx", "NaNN", "1e5x", "1e5fx" } do
+			assert.errors(function()
+				Jval.valueOfString(bad):asFloat()
+			end, `NumberFormatException: For input string: "{bad}"`, bad)
+		end
+	end,
+
+	["Jtype and Jformat keep Java's order"] = function()
+		local names = {}
+		for i, value in JavaEnum.values(Jval.Jtype) do
+			names[i] = value.name
+		end
+		assert.equal(table.concat(names, " "), "string number object array bool nil")
+		names = {}
+		for i, value in FORMATS do
+			names[i] = value.name
+		end
+		assert.equal(table.concat(names, " "), "plain minimal formatted hjson")
+	end,
+
 	["JsonMap and JsonArray are an ArrayMap and a Seq"] = function()
 		local object, array = Jval.newObject(), Jval.newArray()
 		object:put("k", "v")
@@ -648,6 +784,15 @@ return {
 		assert.equal(array:asArray():first():asString(), "x")
 		assert.truthy(getmetatable(Jval.JsonMap.new()) == Jval.JsonMap)
 		assert.truthy(getmetatable(Jval.JsonArray.new()) == Jval.JsonArray)
+		local items = {}
+		for _, item in Jval.read("[1, x, true]"):asArray() do
+			table.insert(items, item:toString())
+		end
+		assert.equal(table.concat(items, " "), "1 x true", "a JsonArray iterates as a Seq")
+		local map, seq = Jval.read("{a: 1, b: [x]}"):asObject(), Jval.read("[1, x]"):asArray()
+		assert.equal(tostring(map), map:toString())
+		assert.equal(tostring(seq), seq:toString())
+		assert.equal(1 / Jval.valueOfInt(-0):asDouble(), math.huge, "an int has no -0")
 		assert.equal(Jval.Jtype.nil_.name, "nil")
 		assert.equal(Jval.NULL:getType(), Jval.Jtype.nil_)
 	end,
