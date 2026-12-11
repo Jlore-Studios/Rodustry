@@ -1,0 +1,451 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The content check (docs/PLAN.md, M4): the port's content after init, held to upstream's after init
+-- (data/upstream/content/initialized, which tools/extract/ContentDump.java writes).
+--
+-- It builds the base content as a game does (Vars.init, createBaseContent, init) and holds every entry the dump has to
+-- the port's, field by field: a number to the bit, a reference to the same content, a color by its text, a list in
+-- order, a set by its members. A field the port has and the dump doesn't is the port's own business. A stand-in
+-- (ContentData) is a mismatch in itself: its class isn't ported.
+--
+-- port/content-pending.json lists what isn't expected to match yet, each a string:
+--   "block"              every entry of the type
+--   "item.stats"         that field of every entry of the type
+--   "block/duo"          one entry ("bullet#12" for unnamed content, "effect#3", "techtree#40")
+--   "block/duo.health"   one entry's field
+-- The check fails on a mismatch nothing pending covers, and on a pending string that covers none, so the list only
+-- shrinks as the port grows. A type pending whole isn't compared while it has a stand-in, and nothing narrower may be
+-- pending under it.
+
+local fs = require("@lune/fs")
+
+local ContentData = require("../../src/core/content/ContentData")
+local ContentType = require("../../src/core/ctype/ContentType")
+local Vars = require("../../src/core/Vars")
+local json = require("../json")
+local lib = require("./lib")
+
+local parity = {}
+
+parity.SOURCE = "data/upstream/content/initialized"
+parity.PENDING = "port/content-pending.json"
+
+export type Mismatch = { type: string, ref: string, field: string?, why: string }
+
+local NULL = lib.NULL
+
+-- The dump's reference for a piece of content: "<type>/<name>", or "<type>#<id>" for unnamed content.
+local function refOf(x: any): string?
+	if type(x) ~= "table" or type(x.getContentType) ~= "function" then
+		return nil
+	end
+	local contentType = x:getContentType()
+	if contentType == nil then
+		return nil
+	end
+	if x.name ~= nil and contentType ~= ContentType.bullet then
+		return `{contentType.name}/{x.name}`
+	end
+	return `{contentType.name}#{x.id}`
+end
+
+local function show(v: any): string
+	if v == NULL then
+		return "null"
+	elseif type(v) == "table" then
+		local ok, text = pcall(lib.write, v, 0)
+		local shown = if ok then text else "<table>"
+		return if #shown > 80 then string.sub(shown, 1, 77) .. "..." else shown
+	end
+	return tostring(v)
+end
+
+local function isNaN(x: any): boolean
+	return x ~= x
+end
+
+local FLOATS = { NaN = 0 / 0, Infinity = math.huge, ["-Infinity"] = -math.huge }
+
+-- A key for a member of a set, comparable across the dump and the port: content by its reference, anything plain by
+-- its text.
+local function expectedKey(v: any): string
+	if type(v) == "table" and v["$ref"] ~= nil then
+		return v["$ref"]
+	end
+	return show(v)
+end
+
+local function actualKey(v: any): string
+	return refOf(v) or show(v)
+end
+
+-- Whether a Luau value is a Seq, an ObjectSet or one of their kin: a collection with a size and items.
+local function isCollection(x: any): boolean
+	return type(x) == "table" and getmetatable(x) ~= nil and type(x.size) == "number"
+end
+
+local compare: (expected: any, actual: any, path: string, seen: { [string]: any }) -> string?
+
+-- An object's fields, sorted, without the markers.
+local function fieldNames(value: { [string]: any }): { string }
+	local names = {}
+	for key in value do
+		if string.sub(key, 1, 1) ~= "$" then
+			table.insert(names, key)
+		end
+	end
+	table.sort(names)
+	return names
+end
+
+local function compareObject(expected: { [string]: any }, actual: any, path: string, seen: { [string]: any }): string?
+	if type(actual) ~= "table" then
+		return `{path}: expected a {expected["$class"]}, got {show(actual)}`
+	end
+	if ContentData.isStandIn(actual) then
+		return `{path}: {expected["$class"]} isn't ported (a stand-in)`
+	end
+	seen[path] = actual
+	for _, key in fieldNames(expected) do
+		local why = compare(expected[key], (actual :: any)[key], `{path}.{key}`, seen)
+		if why then
+			return why
+		end
+	end
+	return nil
+end
+
+local function itemsOf(actual: any): { any }?
+	if isCollection(actual) then
+		if type(actual.items) == "table" and type(actual.get) == "function" and actual.keyTable == nil then
+			-- A Seq (or kin): its items in order.
+			local out = {}
+			for i = 0, actual.size - 1 do
+				out[i + 1] = actual:get(i)
+			end
+			return out
+		end
+		return nil
+	elseif type(actual) == "table" and getmetatable(actual) == nil and actual["$class"] == nil then
+		return actual
+	end
+	return nil
+end
+
+local function compareArray(expected: { any }, actual: any, path: string, seen: { [string]: any }): string?
+	local list = itemsOf(actual)
+	if list ~= nil then
+		seen[path] = actual
+		local n = if isCollection(actual) then actual.size else #list
+		if n ~= #expected then
+			return `{path}: expected {#expected} items, got {n}`
+		end
+		for i, item in expected do
+			local why = compare(item, list[i], `{path}[{i - 1}]`, seen)
+			if why then
+				return why
+			end
+		end
+		return nil
+	elseif isCollection(actual) then
+		-- A set: the same members, in any order (the dump sorts a hash-ordered set).
+		seen[path] = actual
+		if actual.size ~= #expected then
+			return `{path}: expected {#expected} members, got {actual.size}`
+		end
+		local want = {}
+		for _, item in expected do
+			want[expectedKey(item)] = true
+		end
+		for _, item in actual do
+			if not want[actualKey(item)] then
+				return `{path}: has {actualKey(item)}, which upstream's doesn't`
+			end
+		end
+		return nil
+	end
+	return `{path}: expected a list, got {show(actual)}`
+end
+
+local function compareMap(expected: { any }, actual: any, path: string, seen: { [string]: any }): string?
+	if type(actual) == "table" and actual["$map"] ~= nil then
+		-- A stand-in's map: its pairs in the dump's order.
+		seen[path] = actual
+		local pairList = actual["$map"]
+		if #pairList ~= #expected then
+			return `{path}: expected {#expected} entries, got {#pairList}`
+		end
+		for i, pair in expected do
+			local at = `{path}\{{i - 1}}`
+			local why = compare(pair[1], pairList[i][1], at, seen) or compare(pair[2], pairList[i][2], at, seen)
+			if why then
+				return why
+			end
+		end
+		return nil
+	elseif isCollection(actual) and type(actual.get) == "function" then
+		seen[path] = actual
+		if actual.size ~= #expected then
+			return `{path}: expected {#expected} entries, got {actual.size}`
+		end
+		local byKey = {}
+		for _, pair in expected do
+			byKey[expectedKey(pair[1])] = pair[2]
+		end
+		for _, entry in actual do
+			local key = actualKey(entry.key)
+			local want = byKey[key]
+			if want == nil then
+				return `{path}: has the key {key}, which upstream's doesn't`
+			end
+			local why = compare(want, entry.value, `{path}\{{key}}`, seen)
+			if why then
+				return why
+			end
+		end
+		return nil
+	end
+	return `{path}: expected a map, got {show(actual)}`
+end
+
+compare = function(expected: any, actual: any, path: string, seen: { [string]: any }): string?
+	if expected == NULL then
+		return if actual == nil then nil else `{path}: expected null, got {show(actual)}`
+	end
+	local kind = type(expected)
+	if kind ~= "table" then
+		if
+			kind == "number"
+			and type(actual) == "number"
+			and (actual == expected or (isNaN(actual) and isNaN(expected)))
+		then
+			return nil
+		elseif actual == expected then
+			return nil
+		end
+		return `{path}: expected {show(expected)}, got {show(actual)}`
+	end
+	if expected["$asset"] ~= nil then
+		return nil -- Rendering state: not ported as data.
+	elseif expected["$ref"] ~= nil then
+		local ref = refOf(actual)
+		return if ref == expected["$ref"] then nil else `{path}: expected {expected["$ref"]}, got {show(ref or actual)}`
+	elseif expected["$color"] ~= nil then
+		local text = if type(actual) == "table" and actual.r ~= nil then actual:toString() else nil
+		return if text == expected["$color"]
+			then nil
+			else `{path}: expected the color {expected["$color"]}, got {show(text or actual)}`
+	elseif expected["$float"] ~= nil then
+		local want = FLOATS[expected["$float"]]
+		return if actual == want or (isNaN(want) and type(actual) == "number" and isNaN(actual))
+			then nil
+			else `{path}: expected {expected["$float"]}, got {show(actual)}`
+	elseif expected["$double"] ~= nil then
+		local want = tonumber(expected["$double"])
+		return if actual == want then nil else `{path}: expected the double {expected["$double"]}, got {show(actual)}`
+	elseif expected["$enum"] ~= nil then
+		local name = if type(actual) == "table" then actual.name or actual["$enum"] else nil
+		return if name == expected["$enum"] then nil else `{path}: expected {expected["$enum"]}, got {show(actual)}`
+	elseif expected["$lambda"] ~= nil then
+		local ok = type(actual) == "function" or (type(actual) == "table" and actual["$lambda"] == expected["$lambda"])
+		return if ok then nil else `{path}: expected a lambda, got {show(actual)}`
+	elseif expected["$rand"] ~= nil then
+		return if actual ~= nil then nil else `{path}: expected a random generator, got nil`
+	elseif expected["$effect"] ~= nil then
+		local want = ContentData.effects()[expected["$effect"] + 1]
+		return if actual == want and want ~= nil then nil else `{path}: expected effect {expected["$effect"]}`
+	elseif expected["$tech"] ~= nil then
+		local want = ContentData.techNodes()[expected["$tech"] + 1]
+		return if actual == want and want ~= nil then nil else `{path}: expected tech node {expected["$tech"]}`
+	elseif expected["$same"] ~= nil then
+		local want = seen[expected["$same"]]
+		return if actual == want and want ~= nil then nil else `{path}: expected the object at {expected["$same"]}`
+	elseif expected["$map"] ~= nil then
+		return compareMap(expected["$map"], actual, path, seen)
+	elseif expected["$class"] ~= nil then
+		return compareObject(expected, actual, path, seen)
+	end
+	return compareArray(expected, actual, path, seen)
+end
+
+-- The pending strings, from port/content-pending.json.
+function parity.readPending(): { string }
+	local list = json.decode(fs.readFile(parity.PENDING))
+	return list.pending
+end
+
+-- The data types, in the dump's files.
+local function types(): { string }
+	local out = {}
+	for _, file in fs.readDir(parity.SOURCE) do
+		local name = string.match(file, "^(.+)%.json$")
+		if name then
+			table.insert(out, name)
+		end
+	end
+	table.sort(out)
+	return out
+end
+
+-- The port's object for a dump entry, and the entry's reference.
+local function find(typeName: string, entry: { [string]: any }): (any, string)
+	if typeName == "effect" then
+		return ContentData.effects()[entry.id + 1], `effect#{entry.id}`
+	elseif typeName == "techtree" then
+		return ContentData.techNodes()[entry["$tech"] + 1], `techtree#{entry["$tech"]}`
+	end
+	local contentType = ContentType[typeName]
+	local ref = if entry.name ~= nil and typeName ~= "bullet"
+		then `{typeName}/{entry.name}`
+		else `{typeName}#{entry.id}`
+	return Vars.content:getByID(contentType, entry.id), ref
+end
+
+-- Whether any entry of a type is a stand-in.
+local function hasStandIn(typeName: string): boolean
+	if typeName == "effect" then
+		for _, effect in ContentData.effects() do
+			if ContentData.isStandIn(effect) then
+				return true
+			end
+		end
+		return false
+	elseif typeName == "techtree" then
+		for _, node in ContentData.techNodes() do
+			if ContentData.isStandIn(node) then
+				return true
+			end
+		end
+		return false
+	end
+	for _, content in Vars.content:getBy(ContentType[typeName]) do
+		if ContentData.isStandIn(content) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Builds the base content and initializes it, as a game does.
+function parity.build()
+	Vars.init()
+	Vars.content:createBaseContent()
+	Vars.content:init()
+end
+
+-- The dump's entries of a type after init, read once.
+local initialized: { [string]: { { [string]: any } } } = {}
+
+local function entriesOf(typeName: string): { { [string]: any } }
+	local entries = initialized[typeName]
+	if entries == nil then
+		entries = lib.decode(fs.readFile(`{parity.SOURCE}/{typeName}.json`)).entries
+		initialized[typeName] = entries
+	end
+	return entries :: { { [string]: any } }
+end
+
+-- Whether a value matches the dump's: nil if it does, or why not.
+function parity.compare(expected: any, actual: any): string?
+	return compare(expected, actual, "", { [""] = actual })
+end
+
+-- Every mismatch in the types not pending whole, with how many entries were compared.
+function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
+	local out: { Mismatch } = {}
+	local compared = 0
+	for _, typeName in types() do
+		if not skip[typeName] then
+			for _, entry in entriesOf(typeName) do
+				compared += 1
+				local actual, ref = find(typeName, entry)
+				if actual == nil then
+					table.insert(out, { type = typeName, ref = ref, field = nil, why = "missing" })
+				elseif ContentData.isStandIn(actual) then
+					table.insert(
+						out,
+						{ type = typeName, ref = ref, field = nil, why = `{entry["$class"]} isn't ported (a stand-in)` }
+					)
+				else
+					local seen = { [""] = actual }
+					for _, key in fieldNames(entry) do
+						local why = compare(entry[key], actual[key], `.{key}`, seen)
+						if why then
+							table.insert(out, { type = typeName, ref = ref, field = key, why = why })
+						end
+					end
+				end
+			end
+		end
+	end
+	return out, compared
+end
+
+export type Result = {
+	-- Mismatches nothing pending covers.
+	failures: { Mismatch },
+	-- Pending strings that cover no mismatch, or sit under a type pending whole.
+	stale: { string },
+	-- Entries compared, and mismatches pending covers.
+	compared: number,
+	covered: number,
+}
+
+-- Runs the check against the pending list (by default port/content-pending.json's), on content it builds, or on
+-- Vars.content as it is when built is true.
+function parity.check(pending: { string }?, built: boolean?): Result
+	local list = pending or parity.readPending()
+	if not built then
+		parity.build()
+	end
+
+	-- A type pending whole isn't compared while it has a stand-in: it can't match yet.
+	local skip: { [string]: boolean } = {}
+	for _, key in list do
+		if not string.find(key, "[./#]") and hasStandIn(key) then
+			skip[key] = true
+		end
+	end
+
+	local mismatches, compared = parity.mismatches(skip)
+	local pendingSet: { [string]: boolean } = {}
+	for _, key in list do
+		pendingSet[key] = true
+	end
+	local used: { [string]: boolean } = {}
+	local failures: { Mismatch } = {}
+	local covered = 0
+	for _, m in mismatches do
+		local keys = { m.type, m.ref }
+		if m.field ~= nil then
+			table.insert(keys, `{m.type}.{m.field}`)
+			table.insert(keys, `{m.ref}.{m.field}`)
+		end
+		local hit = false
+		for _, key in keys do
+			if pendingSet[key] then
+				used[key] = true
+				hit = true
+			end
+		end
+		if hit then
+			covered += 1
+		else
+			table.insert(failures, m)
+		end
+	end
+
+	local stale: { string } = {}
+	for _, key in list do
+		local typeName = string.match(key, "^([^./#]+)") :: string
+		if key ~= typeName and skip[typeName] then
+			table.insert(stale, `{key} (its type is pending whole)`)
+		elseif not used[key] and not skip[key] then
+			table.insert(stale, key)
+		end
+	end
+	table.sort(stale)
+	return { failures = failures, stale = stale, compared = compared, covered = covered }
+end
+
+return table.freeze(parity)

@@ -1,0 +1,244 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/core/ContentLoader.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: base content from data; no mods, loading or colors.
+
+-- Holds every piece of content by type, id and name. Vars.content is the game's.
+--
+-- createBaseContent builds the base game's content from the data modules (src/core/content/ContentData.luau), in
+-- upstream's order, rather than from upstream's content classes (Items.java, Blocks.java), which set the same values.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported": mods (createModContent, the mod name prefix
+-- in transformName is ported), load() and loadColors (rendering), logContent (debug logging), removeLast and remove
+-- (data patches), and the temporary id mapper of a save whose content ids differ (setTemporaryMapper).
+local ContentType = require("../ctype/ContentType")
+local ObjectMap = require("../arc/struct/ObjectMap")
+local ObjectSet = require("../arc/struct/ObjectSet")
+local Seq = require("../arc/struct/Seq")
+local SaveFileReader = require("../io/SaveFileReader")
+
+local ContentLoader = {}
+ContentLoader.__index = ContentLoader
+
+export type ContentLoader = typeof(setmetatable(
+	{} :: {
+		contentNameMap: { any },
+		contentMap: { any },
+		nameMap: any,
+		currentMod: any?,
+		lastAdded: any?,
+		initialization: any,
+	},
+	ContentLoader
+))
+
+local function notPorted(what: string): never
+	error(`ContentLoader: not yet ported ({what})`, 3)
+end
+
+function ContentLoader.new(): ContentLoader
+	local self = setmetatable({
+		-- By ordinal, from 1: contentNameMap[type.ordinal + 1].
+		contentNameMap = table.create(#ContentType.all),
+		contentMap = table.create(#ContentType.all),
+		nameMap = ObjectMap.new(),
+		currentMod = nil,
+		lastAdded = nil,
+		initialization = ObjectSet.new(),
+	}, ContentLoader)
+	for _, type in ContentType.all do
+		self.contentMap[type.ordinal + 1] = Seq.new()
+		self.contentNameMap[type.ordinal + 1] = ObjectMap.new()
+	end
+	return self
+end
+
+function ContentLoader.copy(self: ContentLoader): ContentLoader
+	local result = ContentLoader.new()
+	result.initialization:addAll(self.initialization)
+	result.lastAdded = self.lastAdded
+	result.currentMod = self.currentMod
+	result.nameMap:putAll(self.nameMap)
+	for i = 1, #self.contentMap do
+		result.contentMap[i]:addAll(self.contentMap[i])
+		result.contentNameMap[i]:putAll(self.contentNameMap[i])
+	end
+	return result
+end
+
+-- Creates all base types. Each holder's load(), or ContentData.load for a type with no holder module yet, constructs its
+-- type's content from the dump in upstream's order, which gives each its id; ContentData.finish then sets every value.
+-- (Required here, on first use: the content classes require Vars, which holds this loader.)
+function ContentLoader.createBaseContent(_self: ContentLoader)
+	local ContentData = (require :: any)("../content/ContentData")
+	local Items = (require :: any)("../content/Items")
+	local Liquids = (require :: any)("../content/Liquids")
+	local StatusEffects = (require :: any)("../content/StatusEffects")
+
+	ContentData.load("unitCommand") -- UnitCommand.loadAll()
+	-- TeamEntries.load() makes nothing at v160.8.
+	Items.load()
+	ContentData.load("unitStance") -- UnitStance.loadAll(), which needs to access items
+	StatusEffects.load()
+	Liquids.load()
+	-- Bullets.load(); the bullets that UnitTypes and Blocks make inline come after these, in id order, so loading them
+	-- all here gives each its id.
+	ContentData.load("bullet")
+	ContentData.load("unit") -- UnitTypes.load()
+	ContentData.load("block") -- Blocks.load()
+	-- Loadouts.load() makes schematics, not content: it comes with schematics.
+	ContentData.load("weather") -- Weathers.load()
+	ContentData.load("planet") -- Planets.load()
+	ContentData.load("sector") -- SectorPresets.load()
+	ContentData.load("techtree") -- SerpuloTechTree.load() and ErekirTechTree.load()
+	ContentData.finish()
+end
+
+-- Creates mod content, if applicable.
+function ContentLoader.createModContent(_self: ContentLoader)
+	notPorted("mods")
+end
+
+function ContentLoader.logContent(_self: ContentLoader)
+	notPorted("logging")
+end
+
+-- Calls init() and then postInit() on everything. Use only after all modules have been created. (Upstream then
+-- initializes logic ids and fires ContentInitEvent; those come with logic and the events that need them.)
+function ContentLoader.init(self: ContentLoader)
+	self:initialize("init")
+	self:initialize("postInit")
+end
+
+-- Calls loadIcon() and load() on everything: rendering, which Rodustry's renderer does.
+function ContentLoader.load(_self: ContentLoader)
+	notPorted("rendering")
+end
+
+-- Calls the method of the given name on every piece of content, once per name: upstream keys this by the method
+-- reference (Content::init), here by its name.
+function ContentLoader.initialize(self: ContentLoader, method: string)
+	if self.initialization:contains(method) then
+		return
+	end
+	for _, type in ContentType.all do
+		for _, content in self.contentMap[type.ordinal + 1] do
+			content[method](content)
+		end
+	end
+	self.initialization:add(method)
+end
+
+function ContentLoader.loadColors(_self: ContentLoader)
+	notPorted("rendering")
+end
+
+-- The last piece of content created, for error-handling purposes.
+function ContentLoader.getLastAdded(self: ContentLoader): any?
+	return self.lastAdded
+end
+
+function ContentLoader.removeLast(_self: ContentLoader)
+	notPorted("data patches")
+end
+
+function ContentLoader.handleContent(self: ContentLoader, content: any)
+	self.lastAdded = content
+	self.contentMap[content:getContentType().ordinal + 1]:add(content)
+end
+
+function ContentLoader.setCurrentMod(self: ContentLoader, mod: any?)
+	self.currentMod = mod
+end
+
+function ContentLoader.transformName(self: ContentLoader, name: string): string
+	return if self.currentMod == nil then name else (self.currentMod :: any).name .. "-" .. name
+end
+
+function ContentLoader.handleMappableContent(self: ContentLoader, content: any)
+	local ordinal = content:getContentType().ordinal + 1
+	if self.contentNameMap[ordinal]:containsKey(content.name) then
+		local list = self.contentMap[ordinal]
+		-- This method is only called when registering content, and after handleContent. If this is the last
+		-- registered content, and it is invalid, make sure to remove it from the list to prevent invalid stuff from
+		-- being registered.
+		if list.size > 0 and list:peek() == content then
+			list:pop()
+		end
+		error(`Two content objects defined with the same name: '{content.name}'`, 2)
+	end
+	if self.currentMod ~= nil then
+		notPorted("mods")
+	end
+	self.contentNameMap[ordinal]:put(content.name, content)
+	self.nameMap:put(content.name, content)
+end
+
+function ContentLoader.setTemporaryMapper(_self: ContentLoader, _temporaryMapper: any)
+	notPorted("save id mapping")
+end
+
+-- The last registered content with the specified name. Note that the content loader makes no attempt to resolve name
+-- conflicts. This method can be unreliable.
+function ContentLoader.byName(self: ContentLoader, name: string): any?
+	return self.nameMap:get(name)
+end
+
+-- The content of each type, by ordinal from 1.
+function ContentLoader.getContentMap(self: ContentLoader): { any }
+	return self.contentMap
+end
+
+function ContentLoader.each(self: ContentLoader, cons: (any) -> ())
+	for _, seq in self.contentMap do
+		seq:each(cons)
+	end
+end
+
+function ContentLoader.getByName(self: ContentLoader, type: any, name: string?): any?
+	if name == nil then
+		return nil
+	end
+	-- Load fallbacks. (Upstream names the map through SaveVersion, which inherits it from SaveFileReader.)
+	if type == ContentType.block then
+		name = SaveFileReader.modContentNameMap:get(name, name)
+	end
+	return self.contentNameMap[type.ordinal + 1]:get(name)
+end
+
+function ContentLoader.getByID(self: ContentLoader, type: any, id: number): any?
+	local list = self.contentMap[type.ordinal + 1]
+	if id >= list.size or id < 0 then
+		return nil
+	end
+	return list:get(id)
+end
+
+function ContentLoader.getBy(self: ContentLoader, type: any): any
+	return self.contentMap[type.ordinal + 1]
+end
+
+function ContentLoader.getNamesBy(self: ContentLoader, type: any): any
+	return self.contentNameMap[type.ordinal + 1]
+end
+
+function ContentLoader.remove(_self: ContentLoader, _content: any)
+	notPorted("data patches")
+end
+
+function ContentLoader.items(self: ContentLoader): any
+	return self:getBy(ContentType.item)
+end
+
+function ContentLoader.item(self: ContentLoader, a: number | string): any?
+	return if type(a) == "number" then self:getByID(ContentType.item, a) else self:getByName(ContentType.item, a)
+end
+
+function ContentLoader.liquids(self: ContentLoader): any
+	return self:getBy(ContentType.liquid)
+end
+
+function ContentLoader.liquid(self: ContentLoader, a: number | string): any?
+	return if type(a) == "number" then self:getByID(ContentType.liquid, a) else self:getByName(ContentType.liquid, a)
+end
+
+return ContentLoader

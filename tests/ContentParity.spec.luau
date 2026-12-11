@@ -1,0 +1,137 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The content check (tools/content/parity.luau): the port's content after init is upstream's, but for what
+-- port/content-pending.json lists, and that list only shrinks.
+
+local assert = require("./assert")
+local parity = require("../tools/content/parity")
+local lib = require("../tools/content/lib")
+local Color = require("../src/core/arc/graphics/Color")
+local ObjectSet = require("../src/core/arc/struct/ObjectSet")
+local Seq = require("../src/core/arc/struct/Seq")
+local Items = require("../src/core/content/Items")
+local Liquids = require("../src/core/content/Liquids")
+
+local function without(list: { string }, key: string): { string }
+	local out = {}
+	for _, k in list do
+		if k ~= key then
+			table.insert(out, k)
+		end
+	end
+	return out
+end
+
+local function with(list: { string }, key: string): { string }
+	local out = table.clone(list)
+	table.insert(out, key)
+	return out
+end
+
+local function report(result: parity.Result): string
+	local lines = {}
+	for i = 1, math.min(#result.failures, 10) do
+		local m = result.failures[i]
+		table.insert(lines, `{m.ref}: {m.why}`)
+	end
+	for _, key in result.stale do
+		table.insert(lines, `stale pending: {key}`)
+	end
+	return table.concat(lines, "\n")
+end
+
+local built = false
+local function check(pending: { string }?): parity.Result
+	local result = parity.check(pending, built)
+	built = true
+	return result
+end
+
+return {
+	["the content after init is upstream's, but for what is pending"] = function()
+		local result = check()
+		assert.truthy(
+			#result.failures == 0 and #result.stale == 0,
+			"run lune run tools/content parity:\n" .. report(result)
+		)
+		assert.truthy(result.compared > 0, "it compares something")
+	end,
+
+	["a mismatch nothing pending covers fails"] = function()
+		local result = check(without(parity.readPending(), "item.shownPlanets"))
+		assert.truthy(#result.failures > 0)
+		assert.equal(result.failures[1].field, "shownPlanets")
+		assert.equal(#result.stale, 0)
+	end,
+
+	["a stand-in is a mismatch in itself"] = function()
+		local result = check(without(parity.readPending(), "status"))
+		assert.truthy(#result.failures > 0)
+		assert.equal(result.failures[1].ref, "status/none")
+		assert.equal(result.failures[1].why, "mindustry.type.StatusEffect isn't ported (a stand-in)")
+	end,
+
+	["a pending string that covers no mismatch is stale"] = function()
+		local result = check(with(parity.readPending(), "item.hardness"))
+		assert.equal(#result.failures, 0)
+		assert.equal(table.concat(result.stale, ","), "item.hardness")
+		result = check(with(parity.readPending(), "item/copper.hardness"))
+		assert.equal(table.concat(result.stale, ","), "item/copper.hardness")
+	end,
+
+	["a pending entry covers its fields, and a field of a type covers it in every entry"] = function()
+		local pending = without(without(parity.readPending(), "item.shownPlanets"), "item.databaseTabs")
+		local result = check(pending)
+		local failing = #result.failures
+		result = check(with(pending, "item/copper"))
+		assert.equal(#result.failures, failing - 2, "copper's two fields")
+		result = check(with(pending, "item/copper.shownPlanets"))
+		assert.equal(#result.failures, failing - 1)
+	end,
+
+	["nothing narrower may be pending under a type pending whole"] = function()
+		local result = check(with(parity.readPending(), "block/duo"))
+		assert.equal(table.concat(result.stale, ","), "block/duo (its type is pending whole)")
+	end,
+
+	["it compares numbers to the bit, and null to nil"] = function()
+		check()
+		assert.equal(parity.compare(lib.number("0.1"), 0.10000000149011612), nil)
+		assert.truthy(parity.compare(lib.number("0.1"), 0.1) ~= nil, "a double isn't the float")
+		assert.equal(parity.compare(lib.NULL, nil), nil)
+		assert.truthy(parity.compare(lib.NULL, 0) ~= nil)
+		assert.equal(parity.compare({ ["$float"] = "NaN" }, 0 / 0), nil)
+		assert.equal(parity.compare({ ["$double"] = "0.8" }, 0.8), nil)
+	end,
+
+	["it compares content by reference and colors by their text"] = function()
+		check()
+		assert.equal(parity.compare({ ["$ref"] = "item/copper" }, Items.copper), nil)
+		assert.truthy(parity.compare({ ["$ref"] = "item/lead" }, Items.copper) ~= nil)
+		assert.equal(parity.compare({ ["$color"] = "596ab8ff" }, Color.valueOf("596ab8ff")), nil)
+		assert.truthy(parity.compare({ ["$color"] = "596ab8ff" }, Color.valueOf("596ab9ff")) ~= nil)
+	end,
+
+	["it compares a list in order and a set by its members"] = function()
+		check()
+		local refs = { { ["$ref"] = "item/copper" }, { ["$ref"] = "item/lead" } }
+		assert.equal(parity.compare(refs, Seq.with(Items.copper, Items.lead)), nil)
+		assert.truthy(parity.compare(refs, Seq.with(Items.lead, Items.copper)) ~= nil)
+		assert.truthy(parity.compare(refs, Seq.with(Items.copper)) ~= nil)
+		local set = ObjectSet.new()
+		set:add(Items.lead)
+		set:add(Items.copper)
+		assert.equal(parity.compare(refs, set), nil)
+		set:add(Liquids.water)
+		assert.truthy(parity.compare(refs, set) ~= nil)
+	end,
+
+	["an object met again is the same object"] = function()
+		check()
+		local shared = { ["$class"] = "X", n = 1 }
+		local expected = { ["$class"] = "Y", a = shared, b = { ["$same"] = ".a" } }
+		local one = { n = 1 }
+		assert.equal(parity.compare(expected, { a = one, b = one }), nil)
+		assert.truthy(parity.compare(expected, { a = one, b = { n = 1 } }) ~= nil)
+	end,
+}

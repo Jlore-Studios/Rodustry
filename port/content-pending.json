@@ -1,0 +1,21 @@
+{
+  "note": "What the content check (tools/content/parity.luau) doesn't expect to match yet. It only shrinks: a string that covers no mismatch fails the check. Its header says what each form covers.",
+  "pending": [
+    "block",
+    "bullet",
+    "effect",
+    "item.databaseTabs",
+    "item.shownPlanets",
+    "liquid.databaseTabs",
+    "liquid.shownPlanets",
+    "liquid/neoplasm",
+    "planet",
+    "sector",
+    "status",
+    "techtree",
+    "unit",
+    "unitCommand",
+    "unitStance",
+    "weather"
+  ]
+}

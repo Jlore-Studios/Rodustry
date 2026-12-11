@@ -1,0 +1,152 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- ContentLoader (src/core/core/ContentLoader.luau): the base content by type, id and name, in upstream's order, and
+-- what it does with names that clash or were renamed.
+
+local assert = require("../../assert")
+local ContentLoader = require("../../../src/core/core/ContentLoader")
+local ContentType = require("../../../src/core/ctype/ContentType")
+local Item = require("../../../src/core/type/Item")
+local Items = require("../../../src/core/content/Items")
+local Liquid = require("../../../src/core/type/Liquid")
+local Liquids = require("../../../src/core/content/Liquids")
+local Vars = require("../../../src/core/Vars")
+local data = require("../../../src/core/content/ContentData")
+
+local function build()
+	Vars.init()
+	Vars.content:createBaseContent()
+	Vars.content:init()
+end
+
+return {
+	["the base content has upstream's ids and names, each type from 0"] = function()
+		build()
+		for _, typeName in { "item", "liquid", "status", "bullet", "unit", "block", "weather", "planet", "sector" } do
+			local entries = data.entries(typeName)
+			local seq = Vars.content:getBy(ContentType[typeName])
+			assert.equal(seq.size, #entries, `{typeName} count`)
+			for i, entry in entries do
+				local content = seq:get(i - 1)
+				assert.equal(content.id, i - 1, `{typeName} {i - 1}'s id`)
+				if entry.name ~= nil and typeName ~= "bullet" then
+					assert.equal(content.name, entry.name, `{typeName} {i - 1}'s name`)
+				end
+			end
+		end
+		assert.equal(Vars.content:item(0), Items.copper)
+		assert.equal(Vars.content:item("copper"), Items.copper)
+		assert.equal(Vars.content:liquid("water"), Liquids.water)
+		assert.equal(Vars.content:liquid(Liquids.water.id), Liquids.water)
+		assert.equal(Vars.content:items().size, 22)
+		assert.equal(Vars.content:liquids().size, 11)
+	end,
+
+	["getByName finds a renamed block by its old name, and only a block"] = function()
+		build()
+		local crater = Vars.content:getByName(ContentType.block, "crater-stone")
+		assert.truthy(crater ~= nil)
+		assert.equal(Vars.content:getByName(ContentType.block, "craters"), crater)
+		assert.equal(
+			Vars.content:getByName(ContentType.block, "water"),
+			Vars.content:getByName(ContentType.block, "shallow-water")
+		)
+		assert.equal(Vars.content:getByName(ContentType.liquid, "water"), Liquids.water, "not renamed for a liquid")
+		assert.equal(Vars.content:getByName(ContentType.item, nil), nil)
+		assert.equal(Vars.content:getByName(ContentType.item, "nothing"), nil)
+	end,
+
+	["getByID is nil out of range"] = function()
+		build()
+		assert.equal(Vars.content:getByID(ContentType.item, -1), nil)
+		assert.equal(Vars.content:getByID(ContentType.item, 22), nil)
+		assert.equal(Vars.content:getByID(ContentType.item, 21), Vars.content:items():peek())
+	end,
+
+	["two content objects of a type can't share a name, and the second isn't kept"] = function()
+		build()
+		local count = Vars.content:items().size
+		assert.errors(function()
+			Item.new("copper")
+		end, "Two content objects defined with the same name: 'copper'")
+		assert.equal(Vars.content:items().size, count)
+		assert.equal(Vars.content:item("copper"), Items.copper)
+	end,
+
+	["byName gives the last content registered under a name, of any type"] = function()
+		build()
+		assert.equal(Vars.content:byName("copper"), Items.copper)
+		assert.equal(Vars.content:byName("nothing"), nil)
+		assert.equal(Vars.content:byName("water"), Liquids.water)
+		Vars.init()
+		local item = Item.new("thing")
+		assert.equal(Vars.content:byName("thing"), item)
+		local liquid = Liquid.new("thing")
+		assert.equal(Vars.content:byName("thing"), liquid)
+		assert.equal(Vars.content:item("thing"), item)
+	end,
+
+	["init and postInit run once each, init first"] = function()
+		Vars.init()
+		local calls = {}
+		local probe = Item.new("probe") :: any
+		probe.init = function()
+			table.insert(calls, "init")
+		end
+		probe.postInit = function()
+			table.insert(calls, "postInit")
+		end
+		Vars.content:init()
+		Vars.content:init()
+		assert.equal(table.concat(calls, ","), "init,postInit")
+		assert.equal(Vars.content:getLastAdded(), probe)
+	end,
+
+	["copy keeps the content and what has been initialized"] = function()
+		Vars.init()
+		local probe = Item.new("probe")
+		Vars.content:initialize("init")
+		local copy = Vars.content:copy()
+		assert.equal(copy:item("probe"), probe)
+		assert.equal(copy:items().size, 1)
+		assert.truthy(copy.initialization:contains("init"))
+		assert.equal(copy:byName("probe"), probe)
+		copy:items():clear()
+		assert.equal(Vars.content:items().size, 1, "the copy's lists are its own")
+	end,
+
+	["transformName prefixes the current mod's name"] = function()
+		local loader = ContentLoader.new()
+		assert.equal(loader:transformName("thing"), "thing")
+		loader:setCurrentMod({ name = "mod" })
+		assert.equal(loader:transformName("thing"), "mod-thing")
+	end,
+
+	["what isn't ported errors"] = function()
+		local loader = ContentLoader.new()
+		for _, call in
+			{
+				function()
+					loader:load()
+				end,
+				function()
+					loader:loadColors()
+				end,
+				function()
+					loader:createModContent()
+				end,
+				function()
+					loader:logContent()
+				end,
+				function()
+					loader:removeLast()
+				end,
+				function()
+					loader:setTemporaryMapper({})
+				end,
+			}
+		do
+			assert.errors(call, "not yet ported")
+		end
+	end,
+}

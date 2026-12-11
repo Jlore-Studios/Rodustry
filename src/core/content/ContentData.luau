@@ -1,0 +1,401 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+
+-- Builds the base game's content from the content dump: the data modules in ./data, which tools/content generates from
+-- data/upstream/content/constructed, the state upstream's createBaseContent leaves. Upstream's content classes
+-- (Items.java, Blocks.java and the rest) construct each piece of content and set its values in code; here
+-- ContentLoader.createBaseContent calls load for each type, in upstream's order, and then finish:
+--
+--   1. load constructs each entry of a type, in id order, as an instance of its class. A ported class (CLASSES) runs
+--      its constructor, which takes the next id and registers with Vars.content as Java's does. Every other class is
+--      a stand-in (below). An entry a holder's static field names ("$field": "Items.copper") is set on that holder as
+--      it is made, so a constructor that reads one (Liquid's StatusEffects.none) finds it, as in Java.
+--   2. finish then sets every entry's values from the dump, its references to other content, effects and tech nodes
+--      resolved. Upstream sets them as it goes; the end state is the same, since no constructor reads a value that an
+--      entry's own initializer sets after it.
+--
+-- A stand-in is an entry whose class isn't ported yet. It has its id and name, is registered as its type's content,
+-- and holds its constructed values, decoded. It does nothing else: init and postInit pass over it, so its values stay
+-- the constructed ones, and any other method is missing, so calling one errors. The content check
+-- (tools/content/parity.luau) holds the port's content after init to upstream's, and lists what is still a stand-in
+-- as pending (port/content-pending.json).
+--
+-- Values decode by their markers (tools/extract/ContentDump.java lists them). Where a ported object's field already
+-- holds a value, it decides: a Seq or an ObjectSet is refilled, an object of a ported class is filled field by field,
+-- and a lambda or a random generator the port's own constructor made is kept. Elsewhere, an array is a Luau array, an
+-- object is a table that keeps its "$class", a map is { ["$map"] = { { key, value }, ... } }, and an enum, a lambda or a
+-- random generator keeps its marker. A color is a Color read from its "rrggbbaa" text, which is all the dump keeps of
+-- it: a component that isn't a whole number of 255ths comes back rounded to one.
+local Color = require("../arc/graphics/Color")
+local ContentType = require("../ctype/ContentType")
+local ObjectSet = require("../arc/struct/ObjectSet")
+local Seq = require("../arc/struct/Seq")
+local Vars = require("../Vars")
+
+local ContentData = {}
+
+type Entry = { [string]: any }
+type Data = { type: string, entries: { Entry } }
+
+-- The data modules, required on first use: block's is 3 MB.
+local DATA: { [string]: () -> Data } = {
+	block = function()
+		return require("./data/block")
+	end,
+	bullet = function()
+		return require("./data/bullet")
+	end,
+	effect = function()
+		return require("./data/effect")
+	end,
+	item = function()
+		return require("./data/item")
+	end,
+	liquid = function()
+		return require("./data/liquid")
+	end,
+	planet = function()
+		return require("./data/planet")
+	end,
+	sector = function()
+		return require("./data/sector")
+	end,
+	status = function()
+		return require("./data/status")
+	end,
+	techtree = function()
+		return require("./data/techtree")
+	end,
+	unit = function()
+		return require("./data/unit")
+	end,
+	unitCommand = function()
+		return require("./data/unitCommand")
+	end,
+	unitStance = function()
+		return require("./data/unitStance")
+	end,
+	weather = function()
+		return require("./data/weather")
+	end,
+}
+
+-- The ported content classes, by Java class name: the module, required on first use (the classes require this
+-- module's users, and the cast keeps the type checker from counting that as a cycle), and the constructor's arguments
+-- from the entry. Only the constructor's own work matters: finish sets
+-- every value the dump has.
+local CLASSES: { [string]: { class: () -> any, args: (entry: Entry) -> ...any } } = {
+	["mindustry.type.Item"] = {
+		class = function()
+			return (require :: any)("../type/Item")
+		end,
+		args = function(entry)
+			return entry.name
+		end,
+	},
+	["mindustry.type.Liquid"] = {
+		class = function()
+			return (require :: any)("../type/Liquid")
+		end,
+		args = function(entry)
+			return entry.name
+		end,
+	},
+}
+
+local function dataOf(typeName: string): Data
+	local get = DATA[typeName]
+	if get == nil then
+		error(`ContentData: no data for type '{typeName}'`, 3)
+	end
+	return get()
+end
+
+-- Stand-ins --------------------------------------------------------------------------------------------------------
+
+-- Each stand-in's class: one per data type, keyed by the class table. A stand-in content object's getContentType gives
+-- its type; init and postInit pass over it.
+local standInClasses: { [any]: boolean } = {}
+local standInByType: { [string]: any } = {}
+
+local function standInClass(typeName: string): any
+	local class = standInByType[typeName]
+	if class == nil then
+		local contentType = ContentType[typeName]
+		class = {}
+		class.__index = class
+		function class.getContentType(_self: any): any
+			return contentType
+		end
+		-- Not ported: the stand-in's values stay the constructed ones.
+		function class.init(_self: any) end
+		function class.postInit(_self: any) end
+		standInByType[typeName] = class
+		standInClasses[class] = true
+	end
+	return class
+end
+
+-- Whether x is a stand-in: content, an effect or a tech node whose class isn't ported yet.
+function ContentData.isStandIn(x: any): boolean
+	return type(x) == "table" and standInClasses[getmetatable(x) :: any] == true
+end
+
+-- Building ---------------------------------------------------------------------------------------------------------
+
+-- What finish has yet to fill: each entry with the object made for it, in the order made.
+local building: { { entry: Entry, object: any } } = {}
+
+-- The effects (Fx), by id from 1, and the tech nodes (TechTree.all), by index from 1.
+local effects: { any } = {}
+local techNodes: { any } = {}
+
+-- Every object a holder's static field names, by "Holder.field".
+local fields: { [string]: any } = {}
+
+local function setField(entry: Entry, object: any, holderName: string?, holder: { [string]: any }?)
+	local name = entry["$field"]
+	if name == nil then
+		return
+	end
+	fields[name] = object
+	if holder ~= nil then
+		local prefix, field = string.match(name, "^([^.]+)%.(.+)$")
+		if prefix ~= holderName then
+			error(`ContentData: {name} isn't a field of {holderName}`, 3)
+		end
+		holder[field :: string] = object
+	end
+end
+
+local function construct(typeName: string, entry: Entry): any
+	local spec = CLASSES[entry["$class"]]
+	if spec == nil and entry["$anon"] and #entry["$overrides"] == 0 then
+		-- An anonymous class that only sets fields (Java's double-brace initializer) is its superclass.
+		spec = CLASSES[entry["$extends"]]
+	end
+	if spec ~= nil then
+		return spec.class().new(spec.args(entry))
+	end
+	local object = setmetatable({ ["$class"] = entry["$class"] }, standInClass(typeName)) :: any
+	local contentType = ContentType[typeName]
+	if contentType ~= nil then
+		-- Content's constructor, and MappableContent's for named content.
+		object.id = Vars.content:getBy(contentType).size
+		Vars.content:handleContent(object)
+		if entry.name ~= nil and typeName ~= "bullet" then
+			object.name = Vars.content:transformName(entry.name)
+			Vars.content:handleMappableContent(object)
+		end
+	end
+	return object
+end
+
+-- Constructs every entry of a type, in id order, setting each one a holder's field names on that holder (holderName is
+-- its class's simple name, "Items"). finish sets their values.
+function ContentData.load(typeName: string, holderName: string?, holder: { [string]: any }?)
+	local data = dataOf(typeName)
+	local contentType = ContentType[typeName]
+	for i, entry in data.entries do
+		local object = construct(typeName, entry)
+		if contentType ~= nil and object.id ~= entry.id then
+			error(`ContentData: {typeName} '{entry.name}' got id {object.id}, upstream's is {entry.id}`, 2)
+		end
+		if typeName == "techtree" then
+			if entry["$tech"] ~= i - 1 then
+				error(`ContentData: tech node {i - 1} is upstream's {entry["$tech"]}`, 2)
+			end
+			techNodes[i] = object
+		end
+		setField(entry, object, holderName, holder)
+		table.insert(building, { entry = entry, object = object })
+	end
+end
+
+-- Values -----------------------------------------------------------------------------------------------------------
+
+-- Whether x's class is cls or extends it.
+local function isA(x: any, cls: any): boolean
+	if type(x) ~= "table" then
+		return false
+	end
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == cls then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+-- A table's own keys, but not its markers ("$class"), sorted: the dump's order, which "$same" paths count on.
+local function fieldNames(value: { [string]: any }): { string }
+	local names = {}
+	for key in value do
+		if string.sub(key, 1, 1) ~= "$" then
+			table.insert(names, key)
+		end
+	end
+	table.sort(names)
+	return names
+end
+
+local function resolveRef(ref: string): any
+	local typeName, name = string.match(ref, "^([^/#]+)/(.+)$")
+	if typeName ~= nil then
+		local found = Vars.content:getNamesBy(ContentType[typeName]):get(name)
+		if found == nil then
+			error(`ContentData: no content {ref}`, 0)
+		end
+		return found
+	end
+	local unnamedType, id = string.match(ref, "^([^/#]+)#(%d+)$")
+	if unnamedType == nil then
+		error(`ContentData: bad reference '{ref}'`, 0)
+	end
+	local found = Vars.content:getByID(ContentType[unnamedType :: string], tonumber(id) :: number)
+	if found == nil then
+		error(`ContentData: no content {ref}`, 0)
+	end
+	return found
+end
+
+local FLOATS = { NaN = 0 / 0, Infinity = math.huge, ["-Infinity"] = -math.huge }
+
+local decode: (value: any, current: any, path: string, seen: { [string]: any }) -> any
+
+-- Sets an object's fields from the dump's: those of a ported object into it, as their current values decide.
+local function fill(object: any, value: { [string]: any }, path: string, seen: { [string]: any })
+	seen[path] = object
+	for _, key in fieldNames(value) do
+		object[key] = decode(value[key], object[key], `{path}.{key}`, seen)
+	end
+end
+
+decode = function(value: any, current: any, path: string, seen: { [string]: any }): any
+	if type(value) ~= "table" then
+		return value
+	end
+	if value["$null"] then
+		return nil
+	elseif value["$ref"] ~= nil then
+		return resolveRef(value["$ref"])
+	elseif value["$color"] ~= nil then
+		return Color.valueOf(value["$color"])
+	elseif value["$float"] ~= nil then
+		return FLOATS[value["$float"]]
+	elseif value["$double"] ~= nil then
+		return tonumber(value["$double"])
+	elseif value["$effect"] ~= nil then
+		local effect = effects[value["$effect"] + 1]
+		if effect == nil then
+			error(`ContentData: no effect {value["$effect"]} at {path}`, 0)
+		end
+		return effect
+	elseif value["$tech"] ~= nil then
+		local node = techNodes[value["$tech"] + 1]
+		if node == nil then
+			error(`ContentData: no tech node {value["$tech"]} at {path}`, 0)
+		end
+		return node
+	elseif value["$same"] ~= nil then
+		local same = seen[value["$same"]]
+		if same == nil then
+			error(`ContentData: {path} is the same as {value["$same"]}, which isn't decoded`, 0)
+		end
+		return same
+	elseif value["$lambda"] ~= nil or value["$rand"] ~= nil then
+		-- Behavior and a clock-seeded generator: the port's own, where its constructor made one.
+		return if current ~= nil then current else value
+	elseif value["$enum"] ~= nil then
+		return value
+	elseif value["$map"] ~= nil then
+		local entries = {}
+		local out = { ["$map"] = entries }
+		seen[path] = out
+		for i, pair in value["$map"] do
+			local at = `{path}\{{i - 1}}`
+			entries[i] = { decode(pair[1], nil, at, seen), decode(pair[2], nil, at, seen) }
+		end
+		return out
+	elseif value["$class"] ~= nil then
+		if type(current) == "table" and getmetatable(current) ~= nil and not ContentData.isStandIn(current) then
+			fill(current, value, path, seen)
+			return current
+		end
+		local object = {
+			["$class"] = value["$class"],
+			["$anon"] = value["$anon"],
+			["$extends"] = value["$extends"],
+			["$overrides"] = value["$overrides"],
+		}
+		fill(object, value, path, seen)
+		return object
+	end
+	-- An array, a list or a set: item i's path is path[i - 1], its Java index.
+	if isA(current, Seq) or isA(current, ObjectSet) then
+		seen[path] = current
+		current:clear()
+		for i, item in value do
+			current:add(decode(item, nil, `{path}[{i - 1}]`, seen))
+		end
+		return current
+	end
+	local out = table.create(#value)
+	seen[path] = out
+	for i, item in value do
+		out[i] = decode(item, nil, `{path}[{i - 1}]`, seen)
+	end
+	return out
+end
+
+-- Sets every loaded entry's values from the dump. ContentLoader.createBaseContent calls it once every type is loaded.
+function ContentData.finish()
+	local done = building
+	building = {}
+	for _, built in done do
+		fill(built.object, built.entry, "", {})
+	end
+end
+
+-- Builds the effects, Fx's static fields, into the holder: Fx's static initializer. Effects aren't content and refer
+-- only to each other, so this needs no content loaded.
+function ContentData.loadEffects(holder: { [string]: any })
+	local data = dataOf("effect")
+	local made = {}
+	for i, entry in data.entries do
+		if entry.id ~= i - 1 then
+			error(`ContentData: effect {i - 1} is upstream's {entry.id}`, 2)
+		end
+		local object = setmetatable({ ["$class"] = entry["$class"] }, standInClass("effect")) :: any
+		effects[i] = object
+		made[i] = object
+		setField(entry, object, "Fx", holder)
+	end
+	for i, entry in data.entries do
+		fill(made[i], entry, "", {})
+	end
+end
+
+-- The object a holder's static field names ("Blocks.scrapWall"), as the last load made it.
+function ContentData.field(name: string): any
+	return fields[name]
+end
+
+-- The tech nodes, TechTree.all's, by index from 1, as the last load made them.
+function ContentData.techNodes(): { any }
+	return techNodes
+end
+
+-- The effects, by id from 1.
+function ContentData.effects(): { any }
+	return effects
+end
+
+-- The dump's entries of a type: the constructed values, for the content check.
+function ContentData.entries(typeName: string): { Entry }
+	return dataOf(typeName).entries
+end
+
+return table.freeze(ContentData)

@@ -1,13 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/Vars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the game state so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the game state and the content loader so far.
 
 -- The game's globals. Upstream keeps them as static fields that Vars.init() and the launcher fill in; here they are
 -- this module's fields, which a host (and each test) sets up the same way.
 --
--- Partial (port/status.json): the rest of upstream's globals (world, content, the modules, the constants) come with
+-- Partial (port/status.json): the rest of upstream's globals (world, the modules, the constants) come with
 -- the systems that use them. The modules a launcher adds (logic, netServer, ...) are not globals here yet: the caller
 -- holds them.
+local ContentLoader = require("./core/ContentLoader")
 local GameState = require("./core/GameState")
 
 local Vars = {}
@@ -15,9 +16,13 @@ local Vars = {}
 -- Current game state.
 Vars.state = GameState.new()
 
--- Vars.init()'s state setup: a fresh game state.
+-- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
+Vars.content = (nil :: any) :: ContentLoader.ContentLoader
+
+-- Vars.init()'s setup of what is ported so far: a fresh game state and an empty content loader.
 function Vars.init()
 	Vars.state = GameState.new()
+	Vars.content = ContentLoader.new()
 end
 
 return Vars

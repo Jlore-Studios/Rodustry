@@ -1,0 +1,111 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/type/Item.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no stats, icons or logic sensing.
+
+-- An item: a resource that conveyors carry, drills mine and blocks cost.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported": setStats (Stats), loadIcon and createIcons
+-- (rendering: the frame animation), and sense and senseObject (logic's LAccess). isOnPlanet is UnlockableContent's,
+-- which waits for Planets.
+local Color = require("../arc/graphics/Color")
+local ContentType = require("../ctype/ContentType")
+local UnlockableContent = require("../ctype/UnlockableContent")
+
+local Item = setmetatable({}, UnlockableContent)
+Item.__index = Item
+
+export type Item = any
+
+local function notPorted(what: string): never
+	error(`Item: not yet ported ({what})`, 3)
+end
+
+-- Item(name, color), and Item(name), whose color is a new black.
+function Item.construct(self: Item, name: string, color: any?)
+	UnlockableContent.construct(self, name)
+	-- how explosive this item is.
+	self.explosiveness = 0
+	-- flammability above 0.3 makes this eligible for item burners.
+	self.flammability = 0
+	-- how radioactive this item is.
+	self.radioactivity = 0
+	-- how electrically potent this item is.
+	self.charge = 0
+	-- drill hardness of the item
+	self.hardness = 0
+	-- base material cost of this item, used for calculating place times; 1 cost = 1 tick added to build time
+	self.cost = 1
+	-- When this item is present in the build cost, a block's default health is multiplied by 1 + scaling, where
+	-- 'scaling' is summed together for all item requirement types.
+	self.healthScaling = 0
+	-- if true, this item is of the lowest priority to drills.
+	self.lowPriority = false
+	-- If >0, this item is animated.
+	self.frames = 0
+	-- Number of generated transition frames between each frame
+	self.transitionFrames = 0
+	-- Ticks in-between animation frames.
+	self.frameTime = 5
+	-- If true, this material is used by buildings. If false, this material will be incinerated in certain cores.
+	self.buildable = true
+	self.hidden = false
+
+	-- The constructor's body. (Java's color field has no initializer.)
+	self.color = if color ~= nil then color else Color.new(Color.black)
+end
+
+function Item.new(name: string, color: any?): Item
+	local self = setmetatable({}, Item)
+	Item.construct(self, name, color)
+	return self
+end
+
+function Item.isOnPlanet(self: Item, planet: any): boolean
+	-- hidden items should not appear on any planet's resource selection screen
+	return UnlockableContent.isOnPlanet(self, planet) and not self.hidden
+end
+
+function Item.isHidden(self: Item): boolean
+	return self.hidden
+end
+
+function Item.loadIcon(_self: Item)
+	notPorted("rendering")
+end
+
+function Item.setStats(_self: Item)
+	notPorted("Stats")
+end
+
+function Item.toString(self: Item): string
+	return self.localizedName
+end
+
+function Item.getContentType(_self: Item): any
+	return ContentType.item
+end
+
+function Item.createIcons(_self: Item, _packer: any)
+	notPorted("rendering")
+end
+
+function Item.sense(_self: Item, _sensor: any): number
+	return notPorted("logic")
+end
+
+function Item.senseObject(_self: Item, _sensor: any): any
+	return notPorted("logic")
+end
+
+function Item.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == Item then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+return Item

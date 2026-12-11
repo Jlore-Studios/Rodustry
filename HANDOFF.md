@@ -251,6 +251,38 @@ Where the port stands. Every session reads this first and updates it before it s
     `unused-arc`. Known differences: `InflaterInputStream` inflates the whole stream on its first read (an error comes
     then, and a stream cut inside its checksum errors before giving out data, where Java gives the data first); Reads
     and Writes raise IOExceptions unwrapped; CounterInputStream's count isn't wrapped to 32 bits.
+  - `Jval` (`arc/util/serialization`), Arc's Hjson reader and JSON/Hjson writer, with Arc's `JvalTest` (its
+    `parseLongRules` compares with JsonReader, which isn't ported: Vectors.java records JsonReader's output in
+    `jval.json`). The parser reads text as Java's UTF-16 units, so offsets, columns and error positions match. A number
+    keeps its Java box (`numberType`: int, long as hi/lo, float, double), which decides how it's written, converted and
+    compared. Java's parsers behind `asInt` and the rest (with Unicode digits, hex floats, suffixes and one rounding)
+    are private to the module. Renames: `valueOf` (float), `valueOfInt`, `valueOfLong(hi, lo)`, `valueOfDouble`,
+    `valueOfString`, `valueOfBool`; `addInt`/`addLong`/`addDouble`, `putInt`/`putLong`/`putDouble`; `Jtype.nil_`;
+    `read(bytes)` takes a buffer. Java's `add((Jval)null)` has no Luau form. Vectors: `jval.json`, `jvalvalues.json`,
+    `doubletostring.json`. `Num.doubleToString` is new (Java 19+'s shortest digits), and `Num.floatToString` was wrong
+    at 2^-96, 2^87 and 2^90 and is fixed. `SerializationException` stays todo until JsonReader needs it.
+
+- M4 (content and world), in progress. Slice 1, the content pipeline:
+  - The content dump names each entry's holder field (`$field`, `Items.copper`) and each anonymous class's superclass
+    and overridden methods (`$extends`, `$overrides`), and tags a double (`$double`). `lune run tools/content generate`
+    writes it as Luau data modules, `src/core/content/data/<type>.luau` (7.3 MB, loaded on first use), with exact
+    floats; `tests/ContentData.spec.luau` holds them current.
+  - The content base classes: `ContentType`, `Content`, `MappableContent`, `UnlockableContent` (no bundle, settings,
+    stats or icons) and `ContentLoader` (no mods, data patches or rendering). A class's Java constructor is its
+    `construct(self, ...)`, run on an instance that already has its final class; `Class.new` makes and constructs.
+    `Vars.content` is the loader. `SaveFileReader`'s renamed-content maps (getByName's fallback for blocks).
+  - `src/core/content/ContentData.luau` builds the base content from the data: `createBaseContent` loads each type in
+    upstream's order (ids match upstream's, checked), then sets every value, resolving `$ref`, `$effect`, `$tech` and
+    `$same`. A ported class (`Item`, `Liquid`, its CLASSES table) constructs itself; any other is a stand-in that has
+    its id, name and values, is skipped by init, and has no methods. The holders `Items`, `Liquids`, `StatusEffects`
+    and `Fx` get their fields as upstream's do. A whole build takes about 0.5 s.
+  - The content check, `tools/content/parity.luau` (`lune run tools/content parity`, and `tests/ContentParity.spec`):
+    the port's content after init against `data/upstream/content/initialized`, field by field.
+    `port/content-pending.json` lists what may still differ (a type, a type's field, an entry, an entry's field); a
+    stale string fails, so it only shrinks. Items and liquids match but for `shownPlanets` and `databaseTabs`
+    (Planets' init) and neoplasm (a CellLiquid).
+  - Known gap: the dump writes a color only as `rrggbbaa`, so a color whose components aren't whole 255ths decodes
+    rounded. The dump should write such a color's floats too.
 
 ## Next
 
@@ -261,7 +293,10 @@ Where the port stands. Every session reads this first and updates it before it s
    - Add a vectors method to `tools/extract/Vectors.java` for each.
    - Possible improvement: dynamic Huffman codes in Zlib.deflate. Java's output is about 20% smaller on map-like
      data, which matters for saves under DataStore's 4 MB limit.
-2. M4: content and world. The content check compares the port's content after init with `data/upstream/content`.
+2. M4, the rest: port the content classes, shrinking `port/content-pending.json`: `StatusEffect` (and
+   `StatusEffects`' lambdas), `Planet` (its init gives items and liquids their `shownPlanets`), `BulletType` and its
+   kin, `UnitType`, `Block` and its subclasses, `Weather`, `SectorPreset`, `UnitCommand`, `UnitStance`, `TechTree`,
+   `Effect`. Then the world: `World`, `Tile`, `Tiles`, the map format.
 
 ## Required checks
 
@@ -276,10 +311,11 @@ Where the port stands. Every session reads this first and updates it before it s
 
 ## Open problems
 
+- `Num.parseFloat` rounds twice and doesn't read hex floats. Jval's private `parseFloating` is exact: move it to
+  `src/core/java` and make `Num.parseFloat` use it.
 - `PropertiesUtils` (bundles, Version, Mods, CrashHandler) needs a Reader stand-in, and its `store` with a date reads
   the clock: port it without the date.
 - `Obj.utf16` goes through `utf8.codes`, which rejects the 3-byte form of a lone surrogate that `tools/json.luau`
   writes; `JavaString` reads that form. Make `Obj.utf16` use `JavaString`'s decoder.
-
 - Sounds and music terms (LICENSES.md, What follows): a person asks Anuke, or decides to replace them. This blocks
   nothing until Part 3 ships assets.

@@ -1,0 +1,172 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/ctype/UnlockableContent.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no bundle, settings, stats, icons or campaign unlocks.
+
+-- Content that the tech tree can unlock and the core database shows.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported":
+--   - The bundle: localizedName is the name and description, details and credit are nil, as Java's are with no
+--     bundle loaded (the dump shows it). Text comes with the UI.
+--   - Settings: unlocked starts false, and unlock, quietUnlock and clearUnlock, which save to settings, wait for the
+--     campaign. unlocked() reads as a server's does (Rodustry's simulation never runs as a network client).
+--   - Stats, logic ids, emoji and icons (loadIcon, createIcons, makeOutline): the database, logic and rendering.
+--   - isOnPlanet waits for Planets.
+local MappableContent = require("./MappableContent")
+local ObjectSet = require("../arc/struct/ObjectSet")
+local Seq = require("../arc/struct/Seq")
+local Vars = require("../Vars")
+
+local UnlockableContent = setmetatable({}, MappableContent)
+UnlockableContent.__index = UnlockableContent
+
+export type UnlockableContent = any
+
+local function notPorted(what: string): never
+	error(`UnlockableContent: not yet ported ({what})`, 3)
+end
+
+function UnlockableContent.construct(self: UnlockableContent, name: string)
+	MappableContent.construct(self, name)
+	-- Localized, formal name. Never nil. Set to internal name if not found in bundle.
+	self.localizedName = self.name
+	-- Localized description & details. May be nil.
+	self.description = nil
+	self.details = nil
+	self.credit = nil
+	-- Whether this content is always unlocked in the tech tree.
+	self.alwaysUnlocked = false
+	-- Whether to show the description in the research dialog preview.
+	self.inlineDescription = true
+	-- Whether details are hidden in custom games if this hasn't been unlocked in campaign mode.
+	self.hideDetails = true
+	-- Whether this is hidden from the Core Database.
+	self.hideDatabase = false
+	-- If false, all icon generation is disabled for this content; createIcons is not called.
+	self.generateIcons = true
+	-- How big the content appears in certain selection menus
+	self.selectionSize = 24
+	-- Override for the full icon. Useful for mod content with duplicate icons. Overrides any other full icon.
+	self.fullOverride = ""
+	-- If true, this content will appear in all database tabs.
+	self.allDatabaseTabs = false
+	-- Planets that this content is made for. If empty, a planet is decided based on item requirements. Currently,
+	-- this is only meaningful for blocks.
+	self.shownPlanets = ObjectSet.new()
+	-- Content - usually a planet - that dictates which database tab(s) this content will appear in. If nothing is
+	-- defined, it will use the values in shownPlanets. If shownPlanets is also empty, it will use Serpulo as the
+	-- "default" tab.
+	self.databaseTabs = ObjectSet.new()
+	-- Content category: the primary category of content classification in core database ("block", "liquid", "unit").
+	-- Uses getContentType().name as a fallback when the value is nil or empty.
+	self.databaseCategory = nil
+	-- Category tags: the secondary category in the core database ("turret", "wall"). Uses "default" as a fallback
+	-- when the value is nil or empty. When using "default", no extra tag label is displayed.
+	self.databaseTag = nil
+	-- The tech tree node for this content, if applicable. Nil if not part of a tech tree.
+	self.techNode = nil
+	-- Tech nodes for all trees that this content is part of.
+	self.techNodes = Seq.new()
+	-- Unlock state. Loaded from settings. Do not modify outside the constructor.
+	self.unlocked = false
+end
+
+function UnlockableContent.postInit(self: UnlockableContent)
+	MappableContent.postInit(self)
+	if self.databaseCategory == nil or self.databaseCategory == "" then
+		self.databaseCategory = self:getContentType().name
+	end
+	if self.databaseTag == nil or self.databaseTag == "" then
+		self.databaseTag = "default"
+	end
+	self.databaseTabs:addAll(self.shownPlanets)
+end
+
+function UnlockableContent.isBanned(_self: UnlockableContent): boolean
+	return false
+end
+
+function UnlockableContent.isOnPlanet(_self: UnlockableContent, _planet: any): boolean
+	return notPorted("Planets")
+end
+
+function UnlockableContent.getLogicId(_self: UnlockableContent): number
+	return notPorted("logic ids")
+end
+
+function UnlockableContent.displayDescription(_self: UnlockableContent): string
+	return notPorted("the bundle")
+end
+
+-- Initializes stats on demand. Called every time the block stats are shown.
+function UnlockableContent.setStats(_self: UnlockableContent) end
+
+function UnlockableContent.computeStats(_self: UnlockableContent): any
+	return notPorted("Stats")
+end
+
+-- Items needed to research this content.
+function UnlockableContent.researchRequirements(_self: UnlockableContent): { any }
+	return {}
+end
+
+-- Iterates through any implicit dependencies of this content. For blocks, this would be the items required to build
+-- it.
+function UnlockableContent.getDependencies(_self: UnlockableContent, _cons: (any) -> ()) end
+
+-- Called when this content is unlocked. Use this to unlock other related content.
+function UnlockableContent.onUnlock(_self: UnlockableContent) end
+
+-- Whether this content is always hidden in the content database dialog.
+function UnlockableContent.isHidden(_self: UnlockableContent): boolean
+	return false
+end
+
+-- Whether to show a notification toast when this is unlocked.
+function UnlockableContent.showUnlock(_self: UnlockableContent): boolean
+	return true
+end
+
+function UnlockableContent.logicVisible(self: UnlockableContent): boolean
+	return not self:isHidden()
+end
+
+-- Makes this piece of content unlocked; if it already unlocked, nothing happens.
+function UnlockableContent.unlock(_self: UnlockableContent)
+	notPorted("settings")
+end
+
+-- Unlocks this content, but does not fire any events.
+function UnlockableContent.quietUnlock(_self: UnlockableContent)
+	notPorted("settings")
+end
+
+function UnlockableContent.unlockedNowHost(self: UnlockableContent): boolean
+	return not Vars.state:isCampaign() or self:unlockedHost()
+end
+
+-- In multiplayer, whether this is unlocked for the host player, otherwise, whether it is unlocked for the local
+-- player (same as unlocked()).
+function UnlockableContent.unlockedHost(self: UnlockableContent): boolean
+	return self.unlocked or self.alwaysUnlocked
+end
+
+-- Whether this content is unlocked, or the player is in a custom (non-campaign) game.
+function UnlockableContent.unlockedNow(self: UnlockableContent): boolean
+	return self:isUnlocked() or not Vars.state:isCampaign()
+end
+
+-- Java's unlocked(), renamed since the unlocked field shares its name.
+function UnlockableContent.isUnlocked(self: UnlockableContent): boolean
+	return self.unlocked or self.alwaysUnlocked
+end
+
+-- Locks this content again.
+function UnlockableContent.clearUnlock(_self: UnlockableContent)
+	notPorted("settings")
+end
+
+function UnlockableContent.locked(self: UnlockableContent): boolean
+	return not self:isUnlocked()
+end
+
+return UnlockableContent

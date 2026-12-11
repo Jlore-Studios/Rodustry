@@ -4,6 +4,7 @@
 --
 --   lune run tools/content generate   write src/core/content/data/<type>.luau from data/upstream/content/constructed
 --   lune run tools/content check      fail if a data module isn't what generate writes (CI's content job)
+--   lune run tools/content parity     the content check (parity.luau): the port's content after init against upstream's
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -56,7 +57,39 @@ elseif command == "check" then
 		process.exit(1)
 	end
 	print("content: data modules current")
+elseif command == "parity" then
+	local parity = require("@self/parity")
+	local result = parity.check()
+	-- Group the failures by type and field, the way a pending string would name them.
+	local groups: { [string]: { string } } = {}
+	local order = {}
+	for _, m in result.failures do
+		local key = if m.field ~= nil then `{m.type}.{m.field}` else m.type
+		if groups[key] == nil then
+			groups[key] = {}
+			table.insert(order, key)
+		end
+		table.insert(groups[key], `{m.ref}: {m.why}`)
+	end
+	table.sort(order)
+	for _, key in order do
+		local list = groups[key]
+		print(`{key}: {#list} mismatched`)
+		for i = 1, math.min(#list, 3) do
+			print("  " .. list[i])
+		end
+	end
+	for _, key in result.stale do
+		print(`stale pending: {key}`)
+	end
+	print(
+		`content parity: {result.compared} entries compared, {result.covered} mismatches pending, `
+			.. `{#result.failures} failures, {#result.stale} stale`
+	)
+	if #result.failures > 0 or #result.stale > 0 then
+		process.exit(1)
+	end
 else
-	print("usage: lune run tools/content generate|check")
+	print("usage: lune run tools/content generate|check|parity")
 	process.exit(2)
 end

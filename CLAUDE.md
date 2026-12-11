@@ -44,6 +44,10 @@ stands: read it first, and keep it current.
      renames. A Java method named for a Luau keyword (`and`, `or`, `not`, `end`, `repeat`, `until`, `then`, `in`)
      takes its parameter's type as a suffix the same way (`Bits.andBits`), and one without a parameter a trailing
      underscore (`SnapshotSeq.end_`).
+   - A method can't share its name with a field in a Luau table. In a content class the field keeps its name, which
+     the content dump uses, and the method takes `get` or `is` (`Liquid.getBarColor` for `barColor()`,
+     `UnlockableContent.isUnlocked` for `unlocked()`). Elsewhere the field takes a `Field` suffix
+     (`OrderedMap.keysField`).
    - `equals`, `hashCode`, `toString` and `compareTo` on a value of any type are `Obj`'s: Java's rules for strings,
      numbers and booleans, and the class's own method or identity for the rest.
    - A Java `Iterable` iterates as `for _, item in x`: its `__iter` yields the item second (`Seq` yields its index
@@ -89,6 +93,7 @@ lune run tools/parity check                      # the port against parity/expec
 sh tools/parity/run.sh                           # CI: parity. Java's digests into parity/expected/, then check (JDK 21)
 sh tools/extract/run.sh                          # CI: content. The content dump into data/upstream/content (JDK 21)
 lune run tools/content generate                  # the dump as Luau data modules, src/core/content/data (after extract)
+lune run tools/content parity                    # the content check (also in tests/run), its pending list in port/
 ```
 
 `tools/upstream-test.sh` runs Rodustry's Java classes inside upstream's own tests module. The extractor, the test
