@@ -17,9 +17,11 @@ local json = require("../../../../tools/json")
 local Color = require("../../../../src/core/arc/graphics/Color")
 local Colors = require("../../../../src/core/arc/graphics/Colors")
 local Long = require("../../../../src/core/java/Long")
+local Num = require("../../../../src/core/java/Num")
 local Seq = require("../../../../src/core/arc/struct/Seq")
 local Strings = require("../../../../src/core/arc/util/Strings")
 local Throwable = require("../../../../src/core/java/Throwable")
+local Zlib = require("../../../../src/core/java/Zlib")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/strings.json"))
 
@@ -249,6 +251,7 @@ return {
 			{ 0xc2 },
 			{ 0xc2, 0x41 },
 			{ 0xc2, 0xc0 },
+			{ 0xc4, 0x7f },
 			{ 0xe0, 0x9f, 0xbf },
 			{ 0xe2, 0x82 },
 			{ 0xf0, 0x8f, 0xbf, 0xbf },
@@ -265,6 +268,84 @@ return {
 				assert.equal(Strings.countChar(text, bytes[1]), 1, shown)
 			end
 		end
+	end,
+
+	["a surrogate pair is a high half then a low one; Java's bytes write any other half as '?'"] = function()
+		local function wtf(units: { number }): string
+			local parts = {}
+			for i, unit in units do
+				parts[i] = utf8.char(unit)
+			end
+			return table.concat(parts)
+		end
+		local c = utf8.char
+		-- The units, then the string Strings writes them as, then what Java's getBytes(UTF_8) leaves of them.
+		local cases = {
+			{ { 0xd7ff, 0xdc00 }, nil, c(0xd7ff) .. "?" },
+			{ { 0xd7ff, 0xd9aa }, nil, c(0xd7ff) .. "?" },
+			{ { 0xd800, 0xdbff }, nil, "??" },
+			{ { 0xd800, 0xdc00 }, c(0x10000), c(0x10000) },
+			{ { 0xdbff, 0xdfff }, c(0x10ffff), c(0x10ffff) },
+			{ { 0xdbff, 0xe000 }, nil, "?" .. c(0xe000) },
+			{ { 0xdc00, 0xdc00 }, nil, "??" },
+			{ { 0xe000, 0xdc00 }, nil, c(0xe000) .. "?" },
+			{ { 0xd800, 0xdc00, 0xdc00 }, c(0x10000) .. c(0xdc00), c(0x10000) .. "?" },
+		}
+		for _, case in cases do
+			local text = wtf(case[1])
+			local shown = string.format(string.rep("%x ", #case[1]), table.unpack(case[1]))
+			assert.equal(Strings.replaceChar(text .. "x", 0x78, ""), case[2] or text, shown)
+			assert.equal(Strings.undeflate(Strings.deflate(text)), case[3], `{shown}: Java's bytes`)
+		end
+	end,
+
+	["lowercasing joins a pair into its code point and splits it back, and leaves halves that aren't one"] = function()
+		local c = utf8.char
+		local function third(text: string): number
+			-- One string starts the other, so a third of the distance: of the empty string, its length in chars.
+			return Strings.biasedLevenshtein(text, "")
+		end
+		assert.equal(Strings.matches("𐐨", "𐐀"), true, "Deseret's U+10400 lowercases to U+10428")
+		assert.equal(Strings.biasedLevenshtein("𐐀", "𐐨"), 0)
+		assert.equal(Strings.matches("𐐨", c(0xd800) .. c(0xe000)), false, "U+E000 is no low half")
+		assert.equal(third(c(0xd7ff) .. c(0xdf21)), Num.f32(2 / 3), "U+D7FF is no high half")
+		assert.equal(third(c(0xd800) .. c(0xdbff)), Num.f32(2 / 3), "U+DBFF is no low half")
+		assert.equal(third(c(0xffff)), Num.f32(1 / 3), "U+FFFF is one char")
+		assert.equal(third("𐀀"), Num.f32(2 / 3), "U+10000 is two")
+		assert.equal(Strings.matches(c(0xdbff), c(0x10fc00)), true, "U+10FC00's high half is U+DBFF")
+		assert.equal(Strings.matches(c(0xd800), "𐀀"), true, "a half finds its pair's")
+	end,
+
+	["sha256 writes bytes from 128 up as negative, and 127 as itself"] = function()
+		-- Python's hashlib.sha256(b"abc32").
+		local hex = "19cbd2208046d6b1d22fb1393b7f618a53bb91bdb279e0b81def1285322f74e3"
+		local want = {}
+		for i = 1, #hex, 2 do
+			local byte = tonumber(string.sub(hex, i, i + 1), 16) :: number
+			table.insert(want, if byte > 127 then byte - 256 else byte)
+		end
+		assert.equal(Strings.sha256("abc32"), want)
+	end,
+
+	["stripColors: a [] tag goes, and a hex tag only with 1 to 8 hex digits"] = function()
+		assert.equal(Strings.stripColors("a[]b"), "ab")
+		assert.equal(Strings.stripColors("[#09afAF]x"), "x")
+		for _, ch in { "/", ":", "`", "@", "G", "g", "z" } do
+			local text = `[#{ch}0]x`
+			assert.equal(Strings.stripColors(text), text, ch)
+		end
+		assert.equal(Strings.stripColors("[#zz]x"), "[#zz]x")
+	end,
+
+	["neatError skips a frame whose class has MethodAccessor anywhere in its name"] = function()
+		local StackTraceElement = Throwable.StackTraceElement
+		local e = Throwable.new("java.lang.RuntimeException", "boom")
+		e:setStackTrace({
+			StackTraceElement.new("MethodAccessor", "invoke", nil, 1),
+			StackTraceElement.new("a.NativeMethodAccessorImpl", "invoke0", nil, 2),
+			StackTraceElement.new("a.b.Main", "run", "Main.java", 5),
+		})
+		assert.equal(Strings.neatError(e), "> Runtime: 'boom'\nMain.run: 5\n")
 	end,
 
 	["an empty find or substring, which Java loops on forever, errors"] = function()
@@ -319,6 +400,28 @@ return {
 		assert.truthy(not rawequal(a, b) and a:equals(Color.new(0, 0, 0, 0)))
 		local fallback = Color.new(1, 1, 1, 1)
 		assert.truthy(rawequal(Strings.parseColor("nope", fallback), fallback))
+	end,
+
+	["undeflate ends a sequence at a byte below 0x80, as Java's decoder does, past its second byte too"] = function()
+		local function undeflateRaw(raw: string): string
+			local deflated = Zlib.deflate(buffer.fromstring(raw))
+			local bytes = {}
+			for i = 0, buffer.len(deflated) - 1 do
+				bytes[i + 1] = buffer.readi8(deflated, i)
+			end
+			return Strings.undeflate(bytes)
+		end
+		local replacement = utf8.char(0xfffd)
+		-- The longest start of a sequence is one U+FFFD; the byte that stopped it reads as itself.
+		assert.equal(undeflateRaw(string.char(0xe2, 0x82, 0x7f)), replacement .. "\127")
+		assert.equal(undeflateRaw(string.char(0xf0, 0x90, 0x80, 0x7f)), replacement .. "\127")
+		assert.equal(undeflateRaw(string.char(0xc3, 0x7f)), replacement .. "\127")
+	end,
+
+	["parseDouble gives the default for a sign, a dot or a suffix alone"] = function()
+		for _, text in { "-", "+", ".", "f", "-.", "+f", "-F" } do
+			assert.equal(Strings.parseDouble(text, 7), 7, text)
+		end
 	end,
 
 	["undeflate errors on what isn't zlib, and on a stream that stops short"] = function()

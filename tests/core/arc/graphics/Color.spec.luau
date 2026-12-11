@@ -13,6 +13,7 @@ local colors = require("../../../colors")
 local json = require("../../../../tools/json")
 local Color = require("../../../../src/core/arc/graphics/Color")
 local Mathf = require("../../../../src/core/arc/math/Mathf")
+local Num = require("../../../../src/core/java/Num")
 local Obj = require("../../../../src/core/java/Obj")
 local Vec3 = require("../../../../src/core/arc/math/geom/Vec3")
 
@@ -105,7 +106,18 @@ return {
 		assert.truthy(not Obj.equals(Color.white, Color.black))
 		assert.truthy(not Obj.equals(Color.white, "ffffffff"), "a string is no Color")
 		assert.truthy(not Color.white:equals(nil))
+		assert.truthy(Color.white:equals(Color.white), "itself")
+		assert.truthy(not Color.white:equals({}), "a table that isn't a Color")
 		assert.equal(Obj.hashCode(Color.white), Color.white:hashCode())
+	end,
+
+	["edges the calls miss: muli's blue at 254, a component past 255 in bits, randHue's alpha"] = function()
+		assert.equal(Color.muliInt(0xfe00, 0xff00), 0xfe00, "254 * 255 / 255 is 254")
+		assert.equal(Color.muliInt(-16843010, -1), -16843010, "every channel at 254, as an int")
+		local f = Num.f32(259 / 255)
+		assert.equal(Color.toDoubleBitsInt(259, 259, 259, 259), Color.toDoubleBits(f, f, f, f))
+		local c = Color.new(0.5, 0.5, 0.5, 0.25)
+		assert.equal(c:randHue().a, 1, "randHue sets alpha too")
 	end,
 
 	["the overloads Luau can't tell apart by type error rather than guess"] = function()

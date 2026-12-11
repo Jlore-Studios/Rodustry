@@ -117,5 +117,13 @@ return {
 			first:printStackTrace(),
 			"a.First: 1\nCaused by: a.Third: 3\nCaused by: a.Second: 2\nCaused by: [CIRCULAR REFERENCE: a.First: 1]\n"
 		)
+		-- A loop below the top: each cause is marked as it prints.
+		local a = Throwable.new("a.A", "a")
+		local b = Throwable.new("a.B", "b", a)
+		a.cause = b
+		assert.equal(
+			Throwable.new("a.Top", nil, a):printStackTrace(),
+			"a.Top\nCaused by: a.A: a\nCaused by: a.B: b\nCaused by: [CIRCULAR REFERENCE: a.A: a]\n"
+		)
 	end,
 }
