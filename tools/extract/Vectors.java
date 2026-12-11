@@ -59,6 +59,9 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("interp.json"), interp().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("geometry.json"), geometry().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("noise.json"), noise().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("jval.json"), jval().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("jvalvalues.json"), jvalValues().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("doubletostring.json"), doubleToString().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("scaled.json"), scaled().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("windowedmean.json"), windowedMean().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("bresenham2.json"), bresenham2().getBytes(StandardCharsets.UTF_8));
@@ -6196,6 +6199,686 @@ public class Vectors{
         public int compareTo(SortItem o){
             return sortCompare(id, o.id, keys, nan);
         }
+    }
+
+    /**
+     * Double.toString, as Java 19 and later write it (shortest round-trip digits), and Float.toString at the floats
+     * where that is hardest: every power of two (the doubles below are twice as close as those above) and its
+     * neighbours, the thresholds of plain notation, random bits, random scaled values and short decimals. Each entry
+     * is [bits, text]: a double's bits as 16 hex digits, a float's as an unsigned int.
+     */
+    static String doubleToString(){
+        List<Double> ds = new ArrayList<>(Arrays.asList(0.0, -0.0, 1.0, -1.0, 0.1, 0.2, 0.3, 1.0 / 3.0, 2.0 / 3.0,
+            100.0, 1e7, 1e-3, 0.001, 9999999.0, 9999999.999999998, 1e21, 1e22, 1e23, 1e-5, 123456.789, 1e100, 1e300,
+            Double.MAX_VALUE, Double.MIN_VALUE, Double.MIN_NORMAL, Double.NaN, Double.POSITIVE_INFINITY,
+            Double.NEGATIVE_INFINITY, 4.9e-324, 2.2250738585072009e-308, 9007199254740993.0, 9.223372036854776E18,
+            Math.PI, Math.E, 1e-300, 5e-324, 1.7976931348623157e308, 2e-3, 2.5e-4, 0.5, 0.25, 0.125, 1.5, 12.5));
+        ds.add(Math.nextDown(1e-3));
+        ds.add(Math.nextUp(1e-3));
+        ds.add(Math.nextDown(1e7));
+        ds.add(Math.nextUp(1e7));
+        for(int k = -1074; k <= 1023; k++){
+            double p = Math.scalb(1.0, k);
+            ds.add(p);
+            if(k % 5 == 0){
+                ds.add(Math.nextUp(p));
+                ds.add(Math.nextDown(p));
+                ds.add(-p);
+            }
+        }
+        Random r = new Random(71);
+        for(int i = 0; i < 1500; i++) ds.add(Double.longBitsToDouble(r.nextLong()));
+        for(int i = 0; i < 1500; i++) ds.add((r.nextDouble() - 0.5) * Math.pow(10, r.nextInt(44) - 22));
+        for(int i = 0; i < 600; i++) ds.add(Double.parseDouble((r.nextInt(20000) - 10000) + "e" + (r.nextInt(100) - 50)));
+        StringJoiner doubles = new StringJoiner(",\n", "[\n", "\n]");
+        for(double d : ds) doubles.add("[" + hex(Double.doubleToRawLongBits(d)) + ", \"" + Double.toString(d) + "\"]");
+
+        List<Float> fs = new ArrayList<>();
+        for(int k = -149; k <= 127; k++){
+            float p = Math.scalb(1f, k);
+            fs.add(p);
+            fs.add(Math.nextUp(p));
+            fs.add(Math.nextDown(p));
+        }
+        for(int i = 0; i < 300; i++) fs.add(Float.intBitsToFloat(r.nextInt()));
+        StringJoiner floats = new StringJoiner(",\n", "[\n", "\n]");
+        for(float f : fs) floats.add("[" + (Float.floatToRawIntBits(f) & 0xffffffffL) + ", \"" + Float.toString(f) + "\"]");
+        return "{\"doubles\": " + doubles + ",\n\"floats\": " + floats + "}\n";
+    }
+
+    /** A Java string as JSON, each char outside printable ASCII a \\u escape of its UTF-16 unit (lone surrogates too). */
+    static String jvalStr(String s){
+        if(s == null) return "null";
+        StringBuilder b = new StringBuilder("\"");
+        for(int i = 0; i < s.length(); i++){
+            char ch = s.charAt(i);
+            if(ch == '"' || ch == '\\') b.append('\\').append(ch);
+            else if(ch < 0x20 || ch > 0x7e) b.append(String.format("\\u%04x", (int)ch));
+            else b.append(ch);
+        }
+        return b.append('"').toString();
+    }
+
+    static java.lang.reflect.Field jvalValueField;
+
+    static Object jvalValue(arc.util.serialization.Jval v) throws Exception{
+        if(jvalValueField == null){
+            jvalValueField = arc.util.serialization.Jval.class.getDeclaredField("value");
+            jvalValueField.setAccessible(true);
+        }
+        return jvalValueField.get(v);
+    }
+
+    /**
+     * A Jval as a tree: ["nil", shared], ["bool", b, shared] (shared: it is Jval's NULL, TRUE or FALSE), ["str", s],
+     * ["int", i], ["long", hex], ["float", bits], ["double", hex], ["obj", capacity, [[key, tree], ...]] and
+     * ["arr", capacity, [tree, ...]]: a number's box and bits, and the length of an object's or array's backing arrays.
+     */
+    static String jvalTree(arc.util.serialization.Jval v) throws Exception{
+        if(v == null) return "null";
+        Object o = jvalValue(v);
+        if(o == null) return "[\"nil\", " + (v == arc.util.serialization.Jval.NULL) + "]";
+        if(o instanceof Boolean) return "[\"bool\", " + o + ", " + (v == arc.util.serialization.Jval.TRUE || v == arc.util.serialization.Jval.FALSE) + "]";
+        if(o instanceof String) return "[\"str\", " + jvalStr((String)o) + "]";
+        if(o instanceof Integer) return "[\"int\", " + o + "]";
+        if(o instanceof Long) return "[\"long\", " + hex((Long)o) + "]";
+        if(o instanceof Float) return "[\"float\", " + (Float.floatToRawIntBits((Float)o) & 0xffffffffL) + "]";
+        if(o instanceof Double) return "[\"double\", " + hex(Double.doubleToRawLongBits((Double)o)) + "]";
+        if(o instanceof arc.util.serialization.Jval.JsonMap){
+            @SuppressWarnings("rawtypes") ArrayMap m = (ArrayMap)o;
+            Object[] keys = m.keys, values = m.values;
+            StringJoiner j = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < m.size; i++) j.add("[" + jvalStr((String)keys[i]) + ", " + jvalTree((arc.util.serialization.Jval)values[i]) + "]");
+            return "[\"obj\", " + keys.length + ", " + j + "]";
+        }
+        if(o instanceof arc.util.serialization.Jval.JsonArray){
+            @SuppressWarnings("rawtypes") Seq a = (Seq)o;
+            Object[] items = a.items;
+            StringJoiner j = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < a.size; i++) j.add(jvalTree((arc.util.serialization.Jval)items[i]));
+            return "[\"arr\", " + items.length + ", " + j + "]";
+        }
+        throw new IllegalStateException("value " + o.getClass());
+    }
+
+    interface JvalGet{
+        String get() throws Exception;
+    }
+
+    /** What f returns, or {"error": class, "message": message} for what it throws. */
+    static String jvalTry(JvalGet f) throws Exception{
+        try{
+            return f.get();
+        }catch(RuntimeException e){
+            return "{\"error\": " + jvalStr(e.getClass().getSimpleName()) + ", \"message\": " + jvalStr(e.getMessage()) + "}";
+        }
+    }
+
+    interface JvalSource{
+        arc.util.serialization.Jval get() throws Exception;
+    }
+
+    /**
+     * A read's result, as fields: its "tree" and "out" (toString() and toString in each Jformat), or its "error" and
+     * "message", with a JsonParseException's offset, line and column as "pos".
+     */
+    static String jvalRead(JvalSource read) throws Exception{
+        arc.util.serialization.Jval v;
+        try{
+            v = read.get();
+        }catch(RuntimeException e){
+            String s = "\"error\": " + jvalStr(e.getClass().getSimpleName()) + ", \"message\": " + jvalStr(e.getMessage());
+            if(e instanceof arc.util.serialization.Jval.JsonParseException){
+                arc.util.serialization.Jval.JsonParseException p = (arc.util.serialization.Jval.JsonParseException)e;
+                s += ", \"pos\": [" + p.offset + ", " + p.line + ", " + p.column + "]";
+            }
+            return s;
+        }
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        out.add(jvalTry(() -> jvalStr(v.toString())));
+        for(arc.util.serialization.Jval.Jformat f : arc.util.serialization.Jval.Jformat.values()) out.add(jvalTry(() -> jvalStr(v.toString(f))));
+        return "\"tree\": " + jvalTree(v) + ", \"out\": " + out;
+    }
+
+    static final String[] JVAL_STRINGS = {"", " ", "  ", "a", "abc", "a b", " a", "a ", "\t", "\n", "a\nb", "a\n", "\na",
+        "a\r\nb", "\r", "a\tb", "true", "false", "null", "true,", "true ", "true #c", "true //c", "true /*", "true /",
+        "true]", "true}", "trueish", "nullx", "false x", "1", "-1", "1.5", "1e5", "-", "-0", "0", "01", "1.", ".5", "1 ",
+        "1,", "1 ,", "1 #", "1 //", "1 /*", "1 /", "1 /x", "1x", "1]", "1}", "#x", "//x", "/*x", "/x", "{", "}", "[",
+        "]", ",", ":", "a:b", "a,b", "a]b", "a[b", "a{b", "\"", "'", "\"q\"", "'q'", "say \"hi\"", "back\\slash", "'''",
+        "a'''b", "''", "a''", "\f", "\b", "a\fb", "a\bb", "\u000b", "a\u000bb", "\u00e9", "caf\u00e9", "\u65e5\u672c",
+        "\ud83d\ude00", "\ud83d", "\ude00", "x\ud83d", "\u2028", "\u0000", "\u007f", "a/b", "a//b", "a/*b", "   \n  ",
+        "x\n\ny", "x\n  y\n", " lead\nx", "tab\tin", "q\"\nx", "'''\nx", "x\r\ny", "\\n", "{}", "[]", "1.0", "1e400",
+        "Infinity", "NaN", "0x10", "1_000", "x\n'''", "\"x\ny", "a\n\n", "\n\n", " x\ny ", "x\n\ty"};
+
+    static final String[] JVAL_TOKENS = {"{", "}", "[", "]", ":", ",", " ", "  ", "\n", "\r\n", "\r", "\t", "#c\n", "# c",
+        "//c\n", "//", "/*c*/", "/*", "*/", "/", "*", "\"", "'", "'''", "\\", "\\n", "\\t", "\\u00e9", "\\u12", "\\ud83d",
+        "\\ude00", "\\x", "\\\"", "\\'", "\\/", "\\#", "\\\\", "\\b", "\\f", "\\r", "a", "key", "b c", "true", "false",
+        "null", "tru", "nul", "-", "0", "1", "12", "007", ".", "5", "e", "E", "+", "1e5", "1E+5", "2e-3", "-0", "0.5",
+        "-1.5e3", "9223372036854775807", "9223372036854775808", "-9223372036854775809", "1e400", "\u00e9",
+        "\ud83d\ude00", "\ud83d", "\u65e5", "\u0000", "\b", "\f", "\u000b", "x y", "a:b", "'a'", "\"a\"", "\n  ", "''"};
+
+    static String jvalRandomString(Random r){
+        if(r.nextInt(3) > 0) return JVAL_STRINGS[r.nextInt(JVAL_STRINGS.length)];
+        StringBuilder b = new StringBuilder();
+        int n = r.nextInt(6);
+        for(int i = 0; i < n; i++) b.append(JVAL_TOKENS[r.nextInt(JVAL_TOKENS.length)]);
+        return b.toString();
+    }
+
+    static float jvalRandomFloat(Random r){
+        switch(r.nextInt(4)){
+            case 0: return Float.intBitsToFloat(r.nextInt());
+            case 1: return r.nextInt(2000) - 1000;
+            case 2: return (r.nextFloat() - 0.5f) * (float)Math.pow(10, r.nextInt(30) - 15);
+            default: return new float[]{0f, -0f, 0.5f, 1e10f, 1e-5f, Float.NaN, Float.POSITIVE_INFINITY, 1e7f, 1e-3f}[r.nextInt(9)];
+        }
+    }
+
+    static double jvalRandomDouble(Random r){
+        switch(r.nextInt(4)){
+            case 0: return Double.longBitsToDouble(r.nextLong());
+            case 1: return r.nextInt(2000) - 1000;
+            case 2: return (r.nextDouble() - 0.5) * Math.pow(10, r.nextInt(50) - 25);
+            default: return new double[]{0.0, -0.0, 0.5, 1e21, 1e-7, Double.NaN, Double.NEGATIVE_INFINITY, 1e7, 1e-3}[r.nextInt(9)];
+        }
+    }
+
+    static long jvalRandomLong(Random r){
+        switch(r.nextInt(3)){
+            case 0: return r.nextLong();
+            case 1: return r.nextInt(2000) - 1000;
+            default: return new long[]{0L, Long.MAX_VALUE, Long.MIN_VALUE, 1L << 53, (1L << 53) + 1, 1L << 31, -(1L << 31) - 1}[r.nextInt(7)];
+        }
+    }
+
+    static arc.util.serialization.Jval jvalRandomTree(Random r, int depth){
+        int k = r.nextInt(depth <= 0 ? 8 : 11);
+        switch(k){
+            case 0: return arc.util.serialization.Jval.NULL;
+            case 1: return arc.util.serialization.Jval.valueOf(r.nextBoolean());
+            case 2: case 3: return arc.util.serialization.Jval.valueOf(jvalRandomString(r));
+            case 4: return arc.util.serialization.Jval.valueOf(r.nextInt(3) == 0 ? r.nextInt() : r.nextInt(200) - 100);
+            case 5: return arc.util.serialization.Jval.valueOf(jvalRandomLong(r));
+            case 6: return arc.util.serialization.Jval.valueOf(jvalRandomFloat(r));
+            case 7: return arc.util.serialization.Jval.valueOf(jvalRandomDouble(r));
+            case 8: case 9:{
+                arc.util.serialization.Jval o = arc.util.serialization.Jval.newObject();
+                int n = r.nextInt(5);
+                for(int i = 0; i < n; i++) o.add(jvalRandomString(r), jvalRandomTree(r, depth - 1));
+                return o;
+            }
+            default:{
+                arc.util.serialization.Jval a = arc.util.serialization.Jval.newArray();
+                int n = r.nextInt(5);
+                for(int i = 0; i < n; i++) a.add(jvalRandomTree(r, depth - 1));
+                return a;
+            }
+        }
+    }
+
+    /**
+     * Jval (arc.util.serialization), Arc's Hjson reader and JSON and Hjson writer, as data/upstream/vectors/jval.json:
+     * - reads: Jval.read on hand-picked text (Arc's JvalTest's among it: comments, quoteless and multiline strings,
+     *   escapes, keys, numbers at every edge, the errors and where they point), random soups of tokens, and what
+     *   Jval wrote of random trees in every format, read back. Each has its result as jvalRead writes it.
+     * - bytes: Jval.read(byte[]) on UTF-8 with malformed bytes put in, with the chars Java's decoder made of them.
+     * - helpers: the package-private Hparser.tryParseNumber(String), Hwriter.escapeName and its tests, and
+     *   Jwriter.escapeString, on strings; and the chars each char test is true for.
+     * - jsonReader: the text Arc's JvalTest.parseLongRules reads, and what JsonReader (not ported) writes of it.
+     * And as jvalvalues.json (jvalValues):
+     * - values: each conversion (asInt and the rest), test and toString of numbers in every box, strings Java's parsers
+     *   take or refuse, booleans, null, objects and arrays: {"v": tree, "r": {name: result}}.
+     * - equals: Jval.equals over values pairwise, a row of 0s and 1s for each.
+     * - scripts: edits of an object and an array (add, put, remove, get and the typed getters), each op's result and
+     *   the tree after it. args are typed: ["s", string], ["j", tree], ["f", float bits], ["i", int], ["l", hex long],
+     *   ["d", hex double], ["b", boolean]. A script that starts from Jval.read has its text.
+     */
+    static String jval() throws Exception{
+        StringBuilder json = new StringBuilder("{\"charset\": " + jvalStr(java.nio.charset.Charset.defaultCharset().name()));
+
+        // Sanity: the parser's Character.toLowerCase(c) == 'e' is c == 'e' or 'E', and Boolean.parseBoolean's
+        // equalsIgnoreCase("true") takes only ASCII letters, which the port relies on.
+        for(int c = 0; c <= 0xffff; c++){
+            if((Character.toLowerCase((char)c) == 'e') != (c == 'e' || c == 'E')) throw new IllegalStateException("toLowerCase " + c);
+            String one = String.valueOf((char)c);
+            for(int at = 0; at < 4; at++){
+                String s = "true".substring(0, at) + one + "true".substring(at + 1);
+                boolean ascii = Character.toLowerCase((char)c) == "true".charAt(at) && c < 128;
+                if(Boolean.parseBoolean(s) != ascii) throw new IllegalStateException("parseBoolean " + c);
+            }
+        }
+
+        List<String> inputs = new ArrayList<>(Arrays.asList(
+            // Arc's JvalTest
+            "{a: 1e-4, b: 1e92}", "{\nkey: [result, result2]\n}", "[\nO, T,\n]", "it: it,",
+            "name: Molten Silver\ndescription: Imagine silver, but not solid at all.\ntemperature: 0.9,//comment\nviscosity: 0.8\neffect: melting\ncolor: a4a2bd\nempty: \"\"",
+            "name: always,",
+            "\n\n  // Live demo.\n  # comments are useful\n  \"rate\": 1000\n\n  // maybe\n  /* or old */\n\n  key: \"value\"\n  text: comma, no quotes!\n  commas:\n  {\n    one: 1//comment\n    two: 2\n  }\n  trailing:\n  {\n    one: 1,//comment\n    two: 2,\n  }\n  haiku:\n    '''\n    aba1111\n    ddd\n    eee\n    '''\n  favNumbers: [ 1, 2, 3, 6, 42 ]\n\n  ",
+            "\"key with spaces\": spaced key\n\"key.with.dots\": dotted key\n\"123numericKey\": value\nunquoted_key: regular value",
+            "// Header comment\n# Hash comment\n/* Block comment */\nitem: value // inline JS comment\nitem2: value2 # inline Hash comment\narray: [\n  /* block in array */ 1,\n  2 // inline in array\n]",
+            "boolTrue: true\nboolFalse: false\nnullVal: null\nstringTrue: \"true\"\nstringNumber: \"12345\"\nnegativeNum: -987.654\nzeroNum: 0",
+            "emptyObj: {}\nemptyArr: []\ncommentObj: {\n  // empty\n}\ncommentArr: [\n  # empty\n]",
+            "smiley: \"\\u263A\"\ncombined: \"caf\\u00e9\"\nemoji: \"\\ud83d\\ude00\"\n",
+            "sci1: 1.5e10\nsci2: 2E-5\nsci3: 1e+3\nmaxLong: 9223372036854775807\nminLong: -9223372036854775808\noverflow: 99999999999999999999\ntiny: 0.0000001\n",
+            "leadingZero: 0123\njustDot: .5\ntrailingDot: 5.\nplusSign: +5\nnotANumber: 5-5\nversionString: 1.2.3\nnegZero: -0\nonlyMinus: -\n",
+            "truthy: trueish\nfalsey: falsely\nnully: nullable\nexactTrue: true\nexactFalse: false\nexactNull: null\n",
+            "escaped: \"line1\\nline2\\ttabbed\"\nbackslash: \"C:\\\\Users\\\\test\"\nquotes: \"It said \\\"hi\\\"\"\n",
+            "note: '''single line note'''\n",
+            "items: [\n  bare word,\n  \"quoted string\",\n  42,\n  true,\n  null\n]\n",
+            "outer: {\n  inner: {\n    deep: value\n  }\n  list: [1, 2, [3, 4]]\n}\n",
+            "emptyObj: {}\nemptyArr: []\nemptyString: \"\"\n",
+            "\"\": emptyKeyName\n_underscore_key: value1\nkey-with-dashes: value2\nkey123: value3\ncaf\u00e9: value4\n\u65e5\u672c\u8a9e: japanese value\n",
+            "a: 1,\nb: two,\nnoNewlineAtEnd: last value without newline",
+            "spaced:   value   with   spaces   \nsingle: word\n",
+            "{fog:true,planet:sun}",
+            // structure
+            "", " ", "\n", "#", "//", "/*", "/* x", "/**/", "/* */ a: 1", "{}", "[]", "{", "[", "}", "]", ",", ":", "a",
+            "a:", "a: ", "a:1", "a:1,", "a:1,,", "a::1", ":1", " :1", "a b:1", "a :1", "a\t:1", "a\n:1", "\"a\":1",
+            "'a':1", "'a' :1", "a\"b:1", "a{:1", "a,:1", "a]:1", "a\u0001:1", "{a:1}", "{a:1,}", "{a:1 b:2}",
+            "{a:1\nb:2}", "{,}", "[,]", "[1,]", "[1,,2]", "[1 2]", "[1\n2]", "[a b]", "[a,b]", "[\"a\",b]", "[[]]",
+            "[[], x, y]", "[[1],x,y]", "a: [], b: hello, world", "a: [1], b: hello, world", "[{}]", "[{a:1}]", "[true]",
+            "[true false]", "[true,false]", "[true\nfalse]", "true", "false", "null", "1", "-1", "1.5", "\"s\"", "'s'",
+            "abc", "1 2", "true x", "{} x", "[] x", "{}{}", "\"a\" \"b\"", "a: b\nc: d", "a: [1,2]\nb: 3",
+            "a: {b: {c: {}}}", "a: 'x' y", "a: \"x\" y", "a: \"x\"#c", "a: \"x\"//c", "a: \"x\"/*c*/", "a: 1 #c",
+            "a: x#c", "a: x //c", "a: http://x", "a: x/y", "a: x/*y", "a: x/*y*/z", "a: {b: 1}c: 2", "a: {b: 1} c: 2",
+            "a:1\nb", "a:1\n\nb c: 2", "{\n  a: 1\n  b\n}", "[\n1,\n2", "{a:1", "{a:1,", "{\n", "[\n", "{a", "{a:",
+            "{\"a", "{'a':", "a:{", "a:[", "a: [1,", "a: {b:1,", "a:\n", "a:\n\nb:1", "a: # c\nb: 1", "a: // c\n 1",
+            "a: /* c */ 1", "a: /* c", "a: /* c *", "a: /* c */", "/* c */", "a: 1 /* c", "\ufeffa: 1", "a: 1\r\nb: 2\r\n",
+            "a:1\rb:2", "a: x\r", "a: 'x'\r\n", "  a  :  1  ", "\ta:\t1\t", "{ } ", " [ ] ", "[ ,1]", "[1 , 2 ,]",
+            "{a:[1,{b:[2,{c:3}]}]}", "{a:1,b:'2',c:3.5,a:x,d:true,e:null,f:[1],g:{h:1}}", "{\"a\":{\"b\":[1,2,{\"c\":null}]},\"d\":true}",
+            // strings and escapes
+            "a: \"\\u00e9\"", "a: \"\\u00E9\"", "a: \"\\u00g9\"", "a: \"\\u00\"", "a: \"\\u", "a: \"\\q\"", "a: \"\\", "a: \"\\u12",
+            "a: \"x", "a: 'x", "\"x", "'x", "\"\\n", "\"ab", "'ab'", "a: '\\''", "a: \"\\'\"", "a: '\"'", "a: \"\\/\\#\"",
+            "a: \"\\b\\f\\n\\r\\t\"", "a: \"\\ud83d\"", "a: \"\\ude00\\ud83d\"", "a: \"\\ud83d\\ude00x\"", "a: \"x\\ud83d\"",
+            "a: \"\\\"\"", "a: \"a\\\\\"", "a: \"\\\\\\\\\"", "a: \"x\\ny\\tz\"", "\"a\\nb\": 1", "'a\\'b': 1",
+            "a: \"line\nbreak\"", "a: 'multi\nline'", "\"\": 1", "'': 1", "a: \"\"", "a: ''", "a: '' ", "a: ''\n",
+            "a: ' '", "a: \"\" x", "a: '' x",
+            // multiline strings
+            "a: '''x'''", "a: '''\nx\n'''", "a: '''\n  x\n    y\n  z\n  '''", "  a: '''\n    x\n    '''", "a: ''' x '''",
+            "a: '''x", "a: ''''''", "a: '''''x''''", "a: '''\r\nx\r\n'''", "[''']", "['''x''']", "[\n  '''\n  a\n  '''\n]",
+            "a:\n  '''\n  one\n\n  three\n  '''", "a: '''\n\tx\n'''", "a: '''   \n   x\n   '''", "a: '''\nx''''",
+            "a: '''\nx'''y", "a: '''\n'''", "a: '''x\n'''", "a: '''\n\n'''", "'''x'''", "'''\nx\n'''", "''''''",
+            "a: '''\n  x\n'''", "    b: '''\n  x\n      y\n    '''", "a: '''\n  a\n  ''b'\n  '''", "a: '''x''' y",
+            "a: ''x", "a: '''\\n'''", "a: '''\u00e9\n\u00e9'''",
+            // numbers
+            "a: 0", "a: -0", "a: 00", "a: 0.0", "a: -0.0", "a: 1e5", "a: 1E5", "a: 1e+5", "a: 1e-5", "a: 1e", "a: 1e+",
+            "a: 1.", "a: .1", "a: 1.e5", "a: 1.5e", "a: 9223372036854775807", "a: 9223372036854775808",
+            "a: -9223372036854775808", "a: -9223372036854775809", "a: 1e308", "a: 1e309", "a: -1e309",
+            "a: 2.2250738585072011e-308", "a: 4.9e-324", "a: 2e-324", "a: 3e-324", "a: 1e-400", "a: 0.1",
+            "a: 123456789012345678901234567890", "a: 1 x", "a: 1 ,", "a: 1,x", "a: 1 , x", "[1,x]", "[1 ,x]",
+            "a: 1 # c", "a: 1 // c", "a: 1 /* c */", "a: 1/2", "a: 1 /2", "a: -", "a: --1", "a: +1", "a: 1-",
+            "a: 1.2.3", "a: 0x10", "a: Infinity", "a: NaN", "a: 1e5\n", "[-]", "[1e]", "[1e5]", "[1E5,2]",
+            "[0.1,0.2]", "[1.0]", "[100]", "[1.5e300]", "[-1.0E-10]", "[1e21]", "[1e-7]", "[0.001]", "[1e7]",
+            "[9999999]", "[12345678]", "a: 1\t", "a: 1\t,", "a: 1 \t ", "a: 0.000001", "a: 1000000.0",
+            "a: 99999999999999999999.5", "a: -0e0", "a: 0e-0", "a: 5e-1", "1e5", "-5", "0", "-0", "-0.0", "1.0",
+            "9223372036854775808", "1e999", "[01]", "[-01]", "[0.]", "[-.5]", "[1e1.5]", "[1_0]",
+            // keywords
+            "a: true", "a: true,", "a: true x", "a: true ,x", "a: true\t,x", "a: trueish", "a: null", "a: nulls",
+            "a: false #c", "a: false//c", "a: false/*c", "a: true/x", "[true,false,null]", "[true x]", "[null ,1]",
+            "a: t", "a: f", "a: n", "a: tru", "a: True", "a: NULL", "a: true\n", "[ true ]", "[ true , false ]",
+            // other chars
+            "\u00e9: 1", "a: \u00e9", "\u65e5\u672c\u8a9e: x", "a: \"\ud83d\ude00\"", "a: \ud83d\ude00", "\ud83d: 1",
+            "a: \ud83d", "a: '''\n  \u00e9\n  '''", ", \u00e9", "{\u00e9}", "\u00e9 \u00e9: 1", "a: \u00e9\n\u00e9",
+            "[\ud83d\ude00, \ud83d]", "\ud83d\ude00\ud83d\ude00: '\ud83d\ude00'", "a\u00a0b: 1", "a: x\u00a0",
+            "a: \u0000", "a\u0000: 1", "a: x\u0001", "\u0001", "{\u0001}", "a: \u2028x", "a: x\u0085y"
+        ));
+
+        StringJoiner reads = new StringJoiner(",\n", "[\n", "\n]");
+        java.util.function.Consumer<String> addRead = in -> {
+            try{
+                reads.add("{\"in\": " + jvalStr(in) + ", " + jvalRead(() -> arc.util.serialization.Jval.read(in)) + "}");
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+        };
+        for(String in : inputs) addRead.accept(in);
+
+        Random r = new Random(5331);
+        for(int i = 0; i < 700; i++){
+            StringBuilder b = new StringBuilder();
+            int n = 1 + r.nextInt(14);
+            for(int k = 0; k < n; k++) b.append(JVAL_TOKENS[r.nextInt(JVAL_TOKENS.length)]);
+            addRead.accept(b.toString());
+        }
+        // Random "key: value" lines, closer to what mods write.
+        String[] keys = {"a", "b", "type", "x y", "\"q\"", "'s'", "\u00e9", "k1", "", "#", "-"};
+        for(int i = 0; i < 200; i++){
+            StringBuilder b = new StringBuilder();
+            int n = 1 + r.nextInt(5);
+            for(int k = 0; k < n; k++){
+                b.append(keys[r.nextInt(keys.length)]).append(r.nextBoolean() ? ": " : ":");
+                b.append(r.nextInt(3) == 0 ? JVAL_TOKENS[r.nextInt(JVAL_TOKENS.length)] : jvalRandomString(r));
+                b.append(new String[]{"\n", ",", ", ", "\r\n", " # c\n", "\n\n", " "}[r.nextInt(7)]);
+            }
+            addRead.accept(b.toString());
+        }
+        // What Jval writes of random trees, read back.
+        for(int i = 0; i < 160; i++){
+            arc.util.serialization.Jval tree = jvalRandomTree(r, 3);
+            addRead.accept(tree.toString());
+            for(arc.util.serialization.Jval.Jformat f : arc.util.serialization.Jval.Jformat.values()) addRead.accept(tree.toString(f));
+        }
+        json.append(",\n\"reads\": ").append(reads);
+
+        // Bytes, UTF-8 with malformed sequences put in.
+        int[] odd = {0x80, 0x8f, 0x90, 0x9f, 0xa0, 0xbf, 0xc0, 0xc1, 0xc2, 0xdf, 0xe0, 0xe1, 0xed, 0xee, 0xef, 0xf0, 0xf1,
+            0xf3, 0xf4, 0xf5, 0xf7, 0xf8, 0xfe, 0xff};
+        StringJoiner bytes = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 400; i++){
+            byte[] data;
+            if(i % 4 == 0){
+                data = new byte[1 + r.nextInt(8)];
+                for(int k = 0; k < data.length; k++) data[k] = (byte)(r.nextInt(4) == 0 ? r.nextInt(256) : odd[r.nextInt(odd.length)]);
+            }else{
+                String base = i % 4 == 1 ? "a: x" : inputs.get(r.nextInt(inputs.size()));
+                byte[] utf = base.getBytes(StandardCharsets.UTF_8);
+                List<Byte> list = new ArrayList<>();
+                for(byte x : utf) list.add(x);
+                int edits = 1 + r.nextInt(3);
+                for(int k = 0; k < edits; k++){
+                    int at = r.nextInt(list.size() + 1);
+                    switch(r.nextInt(3)){
+                        case 0: list.add(at, (byte)odd[r.nextInt(odd.length)]); break;
+                        case 1:{
+                            // A valid lead byte with too few or bad continuations.
+                            int lead = new int[]{0xc3, 0xe2, 0xed, 0xf0, 0xf4}[r.nextInt(5)];
+                            list.add(at, (byte)lead);
+                            int conts = r.nextInt(4);
+                            for(int c = 0; c < conts; c++) list.add(at + 1 + c, (byte)(0x80 + r.nextInt(64)));
+                            break;
+                        }
+                        default: if(at < list.size()) list.subList(at, list.size()).clear();
+                    }
+                }
+                data = new byte[list.size()];
+                for(int k = 0; k < data.length; k++) data[k] = list.get(k);
+            }
+            java.io.Reader reader = new java.io.InputStreamReader(new java.io.ByteArrayInputStream(data));
+            StringBuilder chars = new StringBuilder();
+            char[] buf = new char[64];
+            int got;
+            while((got = reader.read(buf)) != -1) chars.append(buf, 0, got);
+            StringJoiner list = new StringJoiner(", ", "[", "]");
+            for(byte x : data) list.add(Integer.toString(x & 0xff));
+            byte[] fin = data;
+            bytes.add("{\"bytes\": " + list + ", \"chars\": " + jvalStr(chars.toString()) + ", "
+                + jvalRead(() -> arc.util.serialization.Jval.read(fin)) + "}");
+        }
+        json.append(",\n\"bytes\": ").append(bytes);
+
+        // The package-private helpers.
+        Class<?> hparser = Class.forName("arc.util.serialization.Jval$Hparser");
+        Class<?> hwriter = Class.forName("arc.util.serialization.Jval$Hwriter");
+        Class<?> jwriter = Class.forName("arc.util.serialization.Jval$Jwriter");
+        java.lang.reflect.Method tryParse = hidden(hparser, "tryParseNumber", String.class);
+        java.lang.reflect.Method escapeName = hidden(hwriter, "escapeName", String.class);
+        java.lang.reflect.Method needsEscapeName = hidden(hwriter, "needsEscapeName", String.class);
+        java.lang.reflect.Method startsWithKeyword = hidden(hwriter, "startsWithKeyword", String.class);
+        java.lang.reflect.Method containsQuoteChar = hidden(hwriter, "containsQuoteChar", String.class);
+        java.lang.reflect.Method escapeString = hidden(jwriter, "escapeString", String.class);
+        List<String> helperStrings = new ArrayList<>(Arrays.asList(JVAL_STRINGS));
+        helperStrings.addAll(jvalTexts());
+        helperStrings.addAll(Arrays.asList("1 ,", "1\t}", "1 ]", "1 #", "1 /", "1 //x", "1 /*", "1\n", "1 x", "-1e5 ,",
+            "0 ,x", "1e5]", "1.5 }", "1/", "1/x", "1//", "1 #x", "true\t", "true  ,", "true/", "true/x", "null //",
+            "false/*", "falsex", "nul", "tru", "truex", "true\n,", "true\t]", "x/y", "x//y", "/", "//", "/*", "a/", "a:"));
+        for(int i = 0; i < 300; i++) helperStrings.add(jvalRandomString(r));
+        StringJoiner helpers = new StringJoiner(",\n", "[\n", "\n]");
+        for(String s : helperStrings){
+            helpers.add("[" + jvalStr(s) + ", " + jvalTry(() -> jvalTree((arc.util.serialization.Jval)tryParse.invoke(null, s))) + ", "
+                + jvalStr((String)escapeName.invoke(null, s)) + ", " + needsEscapeName.invoke(null, s) + ", "
+                + startsWithKeyword.invoke(null, s) + ", " + containsQuoteChar.invoke(null, s) + ", "
+                + jvalStr((String)escapeString.invoke(null, s)) + "]");
+        }
+        json.append(",\n\"helpers\": ").append(helpers);
+
+        // The chars each char test is true for.
+        java.lang.reflect.Method isWhiteSpace = hidden(hparser, "isWhiteSpace", int.class);
+        java.lang.reflect.Method isPunctuator = hidden(hwriter, "isPunctuatorChar", int.class);
+        java.lang.reflect.Method needsQuotes = hidden(hwriter, "needsQuotes", char.class);
+        java.lang.reflect.Method needsEscape = hidden(hwriter, "needsEscape", char.class);
+        java.lang.reflect.Method needsEscapeML = hidden(hwriter, "needsEscapeML", char.class);
+        StringJoiner chars = new StringJoiner(",\n", "{\n", "\n}");
+        for(java.lang.reflect.Method m : new java.lang.reflect.Method[]{isWhiteSpace, isPunctuator, needsQuotes, needsEscape, needsEscapeML}){
+            StringJoiner yes = new StringJoiner(", ", "[", "]");
+            for(int c = -1; c <= 0xffff; c++){
+                if(c < 0 && m.getParameterTypes()[0] == char.class) continue;
+                Object arg = m.getParameterTypes()[0] == char.class ? (Object)(char)c : (Object)c;
+                if((Boolean)m.invoke(null, arg)) yes.add(Integer.toString(c));
+            }
+            chars.add(jvalStr(m.getName()) + ": " + yes);
+        }
+        json.append(",\n\"chars\": ").append(chars);
+
+        // Arc's JvalTest compares one output with JsonReader's, which isn't ported: its text, as Java wrote it.
+        String rules = "{teams:{0:{protectCores:false,checkPlacement:false},1:{},2:{infiniteResources:true},3:{infiniteResources:true},4:{},5:{},6:{},7:{},8:{},9:{},10:{},11:{},12:{},13:{},14:{},15:{},16:{},17:{},18:{},19:{},20:{},21:{},22:{},23:{},24:{},25:{},26:{},27:{},28:{},29:{},30:{},31:{},32:{},33:{},34:{},35:{},36:{},37:{},38:{},39:{},40:{},41:{},42:{},43:{},44:{},45:{},46:{},47:{},48:{},49:{},50:{},51:{},52:{},53:{},54:{},55:{},56:{},57:{},58:{},59:{},60:{},61:{},62:{},63:{},64:{},65:{},66:{},67:{},68:{},69:{},70:{},71:{},72:{},73:{},74:{},75:{},76:{},77:{},78:{},79:{},80:{},81:{},82:{},83:{},84:{},85:{},86:{},87:{},88:{},89:{},90:{},91:{},92:{},93:{},94:{},95:{},96:{},97:{},98:{},99:{},100:{},101:{},102:{},103:{},104:{},105:{},106:{},107:{},108:{},109:{},110:{},111:{},112:{},113:{},114:{},115:{},116:{},117:{},118:{},119:{},120:{},121:{},122:{},123:{},124:{},125:{},126:{},127:{},128:{},129:{},130:{},131:{},132:{},133:{},134:{},135:{},136:{},137:{},138:{},139:{},140:{},141:{},142:{},143:{},144:{},145:{},146:{},147:{},148:{},149:{},150:{},151:{},152:{},153:{},154:{},155:{},156:{},157:{},158:{},159:{},160:{},161:{},162:{},163:{},164:{},165:{},166:{},167:{},168:{},169:{},170:{},171:{},172:{},173:{},174:{},175:{},176:{},177:{},178:{},179:{},180:{},181:{},182:{},183:{},184:{},185:{},186:{},187:{},188:{},189:{},190:{},191:{},192:{},193:{},194:{},195:{},196:{},197:{},198:{},199:{},200:{},201:{},202:{},203:{},204:{},205:{},206:{},207:{},208:{},209:{},210:{},211:{},212:{},213:{},214:{},215:{},216:{},217:{},218:{},219:{},220:{},221:{},222:{},223:{},224:{},225:{},226:{},227:{},228:{},229:{},230:{},231:{},232:{},233:{},234:{},235:{},236:{},237:{},238:{},239:{},240:{},241:{},242:{},243:{},244:{},245:{},246:{},247:{},248:{},249:{},250:{},251:{},252:{},253:{},254:{},255:{}},waveSending:false,airUseSpawns:true,wavesSpawnAtCores:false,attackMode:true,reactorExplosions:false,fire:false,logicUnitBuild:false,enemyCoreBuildRadius:80,onlyDepositCore:true,coreDestroyClear:true,hideBannedBlocks:true,dropZoneRadius:64,waveSpacing:18000,initialWaveSpacing:36000,attributes:{},spawns:[{type:arkyid,spacing:4,max:1000,scaling:0.5,shields:1000,shieldScaling:500,amount:2,effect:none,team:3},{type:locus,max:350,scaling:0.2857143,shields:150,shieldScaling:250,amount:20,effect:none,team:3},{type:precept,max:120,scaling:0.5,shields:300,shieldScaling:400,amount:10,effect:none,team:3},{type:vanquish,max:60,scaling:1.25,amount:5,effect:none,team:3},{type:conquer,begin:5,end:19,max:60,scaling:0.8,shields:3000,shieldScaling:800,amount:4,effect:none,team:3},{type:quell,begin:5,max:80,scaling:0.33333334,shields:300,shieldScaling:200,amount:2,effect:overdrive,team:3},{type:conquer,begin:14,max:60,scaling:0.6666667,shields:6000,shieldScaling:1000,amount:10,effect:shielded,team:3},{type:disrupt,begin:17,spacing:3,scaling:1.4285715,shields:1000,shieldScaling:300,amount:6,effect:overclock,team:3},{type:reign,begin:39,end:40,max:1,effect:boss,team:3}],loadout:[{item:graphite,amount:300},{item:silicon,amount:300},{item:beryllium,amount:1000},{item:tungsten,amount:160}],bannedBlocks:{values:[diode,pulverizer,inverted-sorter,mechanical-drill,overflow-gate,pulse-conduit,titanium-wall-large,junction,payload-conveyor,spore-press,meltdown,ripple,core-foundation,overdrive-dome,overdrive-projector,mass-driver,scrap-wall-large,plastanium-wall,repair-point,surge-smelter,multi-press,switch,solar-panel-large,message,hail,tile-logic-display,illuminator,kiln,unloader,liquid-container,thorium-reactor,battery,mechanical-pump,scrap-wall-huge,router,tsunami,underflow-gate,ground-factory,additive-reconstructor,hyper-processor,air-factory,graphite-press,plastanium-wall-large,door,logic-processor,cryofluid-mixer,repair-turret,scrap-wall-gigantic,swarmer,surge-tower,memory-cell,scorch,armored-conveyor,phase-wall-large,bridge-conveyor,blast-drill,blast-mixer,parallax,conduit,impulse-pump,phase-wall,phase-weaver,payload-router,titanium-wall,mend-projector,separator,rotary-pump,logic-display,salvo,titanium-conveyor,advanced-launch-pad,launch-pad,blast-door,segment,battery-large,steam-generator,shock-mine,large-logic-display,thruster,pneumatic-drill,core-shard,liquid-junction,rtg-generator,force-projector,scrap-wall,tetrative-reconstructor,plastanium-compressor,fuse,multiplicative-reconstructor,vault,thorium-wall,naval-factory,plastanium-conveyor,exponential-reconstructor,impact-reactor,copper-wall,scatter,differential-generator,laser-drill,copper-wall-large,memory-bank,cultivator,landing-pad,spectre,thermal-generator,liquid-router,core-nucleus,arc,pyratite-mixer,power-node-large,container,phase-conveyor,oil-extractor,coal-centrifuge,silicon-crucible,wave,distributor,duo,cyclone,combustion-generator,melter,sorter,disassembler,conveyor,surge-wall,plated-conduit,phase-conduit,interplanetary-accelerator,surge-wall-large,mender,bridge-conduit,power-node,solar-panel,micro-processor,water-extractor,liquid-tank,silicon-smelter,thorium-wall-large]},objectives:[],fog:true,lighting:true,ambientLight:6200005b,waveTeam:3,planet:sun}";
+        json.append(",\n\"jsonReader\": [" + jvalStr(rules) + ", "
+            + jvalStr(new arc.util.serialization.JsonReader().parse(rules).toJson(arc.util.serialization.JsonWriter.OutputType.minimal)) + "]");
+        return json.append("}\n").toString();
+    }
+
+    /** The strings jvalValues reads as values and jval tests the helpers on: Java's parsers' edges, and decimals near float midpoints. */
+    static List<String> jvalTexts(){
+        Random r = new Random(5339);
+        List<String> texts = new ArrayList<>(Arrays.asList("0", "-0", "+0", "1", "-1", "+1", "+", "-", "", "  ", "127",
+            "128", "-128", "-129", "255", "32767", "32768", "-32768", "-32769", "2147483647", "2147483648", "-2147483648",
+            "-2147483649", "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809",
+            "007", "1_0", "12a", " 5", "5 ", "\t5\n", "\u0663", "\u0661\u0662", "\uff11\uff12", "\ud835\udfce", "-\u0661",
+            "0.5", ".5", "5.", "-.5", "+.5", ".", "1e5", "1E5", "1e-5", "1e+5", "1e", "1e+", "e5", "1.5f", "1.5F", "1.5d",
+            "1.5D", "1.5x", "1.5ff", "1f", "NaN", "-NaN", "+NaN", "nan", "Infinity", "-Infinity", "+Infinity",
+            "infinity", "Inf", "NaNx", "Infinityx", "0x1p3", "0x1.8p1", "-0x1p-3", "0X1P3", "0x.8p1", "0x1.p1", "0x1p",
+            "0x1", "0xp1", "0x.p1", "0x1p3f", "0x1p3d", "0x1fp1", "0x1.fffffffffffffp1023", "0x1p1024", "0x1p-1074",
+            "0x1p-1075", "0x1.8p-1075", "0x0.0000000000001p-1022", "0x1p-149", "0x1p-150", "0x1.8p-150", "0x1p-151",
+            "0x1.000001p0", "0x1.0000008p0", "0x1.0000018p0", "0x1.00000080000001p0", "0x1.00000000000008p0",
+            "0x1.00000000000018p0", "0x1.000000000000081p0", "0x1.fffffffp127", "0x1.ffffffp127", "0x1.fffffe8p127",
+            "0x0p0", "-0x0p0", "0x0.0p99", "0x1p99999999999", "0x1p-99999999999", "-0x1p99999999999", "0x00000001p0",
+            "0x1p2147483647", "0x1p2147483648", "0x1p+3", " 0x1p3 ", "0x1g", "+0x10p0", "0x8p-1077", "1.2.3", "1..2",
+            "--1", "1e1e1", "3.4028235e38", "3.4028236e38", "3.4028235677973366e38", "3.4028235677973362e38",
+            "3.40282356779733661637539395458142568448e38", "3.40282356779733661637539395458142568447e38",
+            "3.40282356779733661637539395458142568449e38", "1.4e-45", "7e-46", "7.006492321624085e-46",
+            "7.0064923216240853546186479164495807e-46", "7.0064923216240853546186479164495806e-46",
+            "7.0064923216240853546186479164495807e-46", "1e-46", "4.9e-324", "2.4703282292062327e-324",
+            "2.4703282292062328e-324", "1e-400", "1e400", "1.7976931348623157e308", "1.7976931348623159e308", "0.1", "0.2",
+            "0.30000000000000004", "123456789012345678901234567890", "1e99999999999", "1e-99999999999",
+            "0e99999999999", "0.000000000000000000000000000000001e40", "100000000000000000000000e-30",
+            "1.00000017881393432617187499", "1.000000178813934326171875", "1.00000017881393432617187501",
+            "000000000000000000000000000000001", "0.0000000000000000000000000000000000000000000000000000000000001e60",
+            "1" + "0".repeat(400) + "e-400", "0." + "0".repeat(400) + "1e400", "1e2147483647", "1e2147483648",
+            "1e-2147483648", "true", "TRUE", "True", "tRuE", "false", "yes", "t", "truee", " true", "true ", "\u00e9"));
+        // Decimals within a hair of a float's midpoint, which a double reads as the midpoint itself.
+        for(int i = 0; i < 30; i++){
+            float f = i < 10 ? Float.intBitsToFloat(1 + r.nextInt(0x800000)) : i < 15 ? Math.nextDown(Float.MAX_VALUE) : jvalRandomFloat(r);
+            if(Float.isNaN(f) || Float.isInfinite(f)) continue;
+            f = Math.abs(f);
+            double mid = ((double)f + (double)Math.nextUp(f)) / 2;
+            java.math.BigDecimal exact = new java.math.BigDecimal(mid);
+            java.math.BigDecimal hair = java.math.BigDecimal.ONE.movePointLeft(exact.scale() + 3);
+            texts.add(exact.toString());
+            texts.add(exact.add(hair).toString());
+            texts.add(exact.subtract(hair).toString());
+            texts.add("-" + exact.add(hair).toPlainString());
+        }
+        return texts;
+    }
+
+    /** Jval's values, equals and scripts, as data/upstream/vectors/jvalvalues.json: see jval. */
+    static String jvalValues() throws Exception{
+        StringBuilder json = new StringBuilder("{");
+        Random r = new Random(5347);
+        // Values, and every conversion of each.
+        List<arc.util.serialization.Jval> values = new ArrayList<>();
+        java.lang.reflect.Constructor<arc.util.serialization.Jval> make = arc.util.serialization.Jval.class.getDeclaredConstructor(Object.class);
+        make.setAccessible(true);
+        // For Jval.equals: the same numbers in every box, both zeros, NaNs, equal and unequal containers.
+        values.addAll(Arrays.asList(arc.util.serialization.Jval.valueOf(1), arc.util.serialization.Jval.valueOf(1L),
+            arc.util.serialization.Jval.valueOf(1f), arc.util.serialization.Jval.valueOf(1.0), arc.util.serialization.Jval.valueOf("1"),
+            arc.util.serialization.Jval.TRUE, make.newInstance(true), arc.util.serialization.Jval.FALSE, arc.util.serialization.Jval.NULL,
+            make.newInstance((Object)null), arc.util.serialization.Jval.valueOf(0f), arc.util.serialization.Jval.valueOf(-0f),
+            arc.util.serialization.Jval.valueOf(0.0), arc.util.serialization.Jval.valueOf(-0.0), arc.util.serialization.Jval.valueOf(Float.NaN),
+            arc.util.serialization.Jval.valueOf(Float.intBitsToFloat(0x7fc00001)), arc.util.serialization.Jval.valueOf(Double.NaN),
+            arc.util.serialization.Jval.read("{a:1}"), arc.util.serialization.Jval.read("{a:1}"), arc.util.serialization.Jval.read("{a:1.0}"),
+            arc.util.serialization.Jval.read("{a:1,b:2}"), arc.util.serialization.Jval.read("{b:2,a:1}"), arc.util.serialization.Jval.read("{a:1,a:2}"),
+            arc.util.serialization.Jval.read("{a:2,a:1}"), arc.util.serialization.Jval.read("{a:1,b:1}"), arc.util.serialization.Jval.read("{a:null}"),
+            arc.util.serialization.Jval.read("{b:null}"), arc.util.serialization.Jval.read("[1,2]"), arc.util.serialization.Jval.read("[1,2]"),
+            arc.util.serialization.Jval.read("[2,1]"), arc.util.serialization.Jval.read("[1,2,3]"), arc.util.serialization.Jval.read("[[1],{a:x}]"),
+            arc.util.serialization.Jval.read("[[1],{a:x}]"), arc.util.serialization.Jval.read("[]"), arc.util.serialization.Jval.read("{}"),
+            arc.util.serialization.Jval.newArray(), arc.util.serialization.Jval.newObject(), arc.util.serialization.Jval.valueOf(""),
+            arc.util.serialization.Jval.valueOf("a"), arc.util.serialization.Jval.valueOf("a"), arc.util.serialization.Jval.valueOf(2L),
+            arc.util.serialization.Jval.valueOf(Long.MAX_VALUE), arc.util.serialization.Jval.valueOf(Long.MAX_VALUE), arc.util.serialization.Jval.valueOf(2),
+            arc.util.serialization.Jval.valueOf(2.5f), arc.util.serialization.Jval.valueOf(2.5), arc.util.serialization.Jval.valueOf("true")));
+        int equalsCount = values.size();
+        int[] ints = {0, 1, -1, 127, 128, -128, -129, 255, 256, 32767, 32768, -32768, -32769, 65535, 65536,
+            Integer.MAX_VALUE, Integer.MIN_VALUE, 16777217, -16777217, 1000000};
+        for(int v : ints) values.add(arc.util.serialization.Jval.valueOf(v));
+        for(int i = 0; i < 20; i++) values.add(arc.util.serialization.Jval.valueOf(r.nextInt()));
+        List<Long> longs = new ArrayList<>(Arrays.asList(0L, 1L, -1L, 127L, 128L, 255L, 256L, 32768L, 65535L,
+            (1L << 31) - 1, 1L << 31, -(1L << 31), -(1L << 31) - 1, 1L << 32, (1L << 32) + 5, 1L << 53, (1L << 53) + 1,
+            -(1L << 53) - 1, Long.MAX_VALUE, Long.MIN_VALUE, (1L << 24) + 1, 0x80000000ffL, -0x80000000ffL));
+        for(int k = 25; k < 63; k += 3){
+            long base = 1L << k, half = 1L << (k - 24);
+            longs.add(base + half);
+            longs.add(base + half + 1);
+            longs.add(base + 3 * half);
+            longs.add(base + half - 1);
+            longs.add(-(base + half));
+            longs.add(-(base + 3 * half) - 1);
+        }
+        for(int i = 0; i < 20; i++) longs.add(r.nextLong());
+        for(long v : longs) values.add(arc.util.serialization.Jval.valueOf(v));
+        float[] floats = {0f, -0f, 1f, -1f, 0.5f, 1.5f, -1.5f, 0.1f, 1e10f, -1e10f, 1e-5f, 3e9f, -3e9f, 127.9f, -128.9f,
+            128f, -129f, 32767.5f, 32768f, 65536.7f, 2.5e9f, 1e20f, -1e20f, 9.2e18f, 9.3e18f, -9.3e18f, Float.MAX_VALUE,
+            Float.MIN_VALUE, Float.MIN_NORMAL, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 16777217f,
+            1e7f, 1e-3f, 9.999999e-4f, 100f, 1234567.9f, 0.3f};
+        for(float v : floats) values.add(arc.util.serialization.Jval.valueOf(v));
+        for(int i = 0; i < 20; i++) values.add(arc.util.serialization.Jval.valueOf(jvalRandomFloat(r)));
+        double[] doubles = {0.0, -0.0, 1.0, -1.0, 0.1, 1e10, 1e100, 1e300, -1e300, 1e-300, 4.9e-324, Double.MAX_VALUE,
+            Double.MIN_NORMAL, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 3e9, -3e9, 0x1p63,
+            -0x1p63, 9.3e18, 0x1p31, -0x1p31 - 0.5, 127.9, -128.9, 1e7, 1e-3, Math.nextDown(1e-3), 123456.789, 1e21,
+            1e22, 1e23, 0x1p-1022, 3.4028235677973366e38, 3.4028235677973362e38, 1.401298464324817e-45, 7.006492321624085e-46,
+            0x1.000001p0, 0x1.0000010000001p0, 32767.9, -32768.9, 2147483647.5, 100.0, 1e-7};
+        for(double v : doubles) values.add(arc.util.serialization.Jval.valueOf(v));
+        for(int i = 0; i < 20; i++) values.add(arc.util.serialization.Jval.valueOf(jvalRandomDouble(r)));
+        List<String> texts = jvalTexts();
+        for(String t : texts) values.add(arc.util.serialization.Jval.valueOf(t));
+        values.addAll(Arrays.asList(arc.util.serialization.Jval.read("{a:1,b:[1,2,{c:d}],\"e f\":\"g\\nh\"}"),
+            arc.util.serialization.Jval.read("[1, x, '''\n  a\n  b\n  ''', \"q\\\"\"]"), arc.util.serialization.Jval.read("[[],[[]],{}]"),
+            make.newInstance(false)));
+
+        String[] names = {"getType", "isObject", "isArray", "isNumber", "isString", "isBoolean", "isTrue", "isFalse",
+            "isNull", "asByte", "asShort", "asInt", "asLong", "asFloat", "asDouble", "asString", "asBool", "toString",
+            "plain", "minimal", "formatted", "hjson", "asObject", "asArray"};
+        StringJoiner valueList = new StringJoiner(",\n", "[\n", "\n]");
+        for(arc.util.serialization.Jval v : values){
+            StringJoiner res = new StringJoiner(", ", "{", "}");
+            for(String name : names){
+                String result = jvalTry(() -> {
+                    switch(name){
+                        case "getType": return jvalStr(v.getType().name());
+                        case "isObject": return "" + v.isObject();
+                        case "isArray": return "" + v.isArray();
+                        case "isNumber": return "" + v.isNumber();
+                        case "isString": return "" + v.isString();
+                        case "isBoolean": return "" + v.isBoolean();
+                        case "isTrue": return "" + v.isTrue();
+                        case "isFalse": return "" + v.isFalse();
+                        case "isNull": return "" + v.isNull();
+                        case "asByte": return "" + v.asByte();
+                        case "asShort": return "" + v.asShort();
+                        case "asInt": return "" + v.asInt();
+                        case "asLong": return hex(v.asLong());
+                        case "asFloat": return "" + (Float.floatToRawIntBits(v.asFloat()) & 0xffffffffL);
+                        case "asDouble": return hex(Double.doubleToRawLongBits(v.asDouble()));
+                        case "asString": return jvalStr(v.asString());
+                        case "asBool": return "" + v.asBool();
+                        case "toString": return jvalStr(v.toString());
+                        case "plain": return jvalStr(v.toString(arc.util.serialization.Jval.Jformat.plain));
+                        case "minimal": return jvalStr(v.toString(arc.util.serialization.Jval.Jformat.minimal));
+                        case "formatted": return jvalStr(v.toString(arc.util.serialization.Jval.Jformat.formatted));
+                        case "hjson": return jvalStr(v.toString(arc.util.serialization.Jval.Jformat.hjson));
+                        case "asObject": return "" + v.asObject().size;
+                        default: return "" + v.asArray().size;
+                    }
+                });
+                res.add(jvalStr(name) + ": " + result);
+            }
+            valueList.add("{\"v\": " + jvalTree(v) + ", \"r\": " + res + "}");
+        }
+        json.append("\"values\": ").append(valueList);
+
+        StringJoiner equals = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < equalsCount; i++){
+            StringBuilder row = new StringBuilder();
+            for(int j = 0; j < equalsCount; j++) row.append(values.get(i).equals(values.get(j)) ? '1' : '0');
+            row.append(values.get(i).equals(null) ? '1' : '0');
+            row.append(values.get(i).equals("1") ? '1' : '0');
+            equals.add("\"" + row + "\"");
+        }
+        json.append(",\n\"equals\": ").append(equals);
+
+        // Scripts of edits.
+        String[] opNames = {"a", "b", "c", "", "a b", "\u00e9", "\ud83d\ude00", "x", "\"q\"", "1"};
+        String scriptText = "{a:1,b:'2',c:3.5,a:x\nd:true,e:null,f:[1],g:{h:1},i:9223372036854775807,j:yes\n}";
+        StringJoiner scripts = new StringJoiner(",\n", "[\n", "\n]");
+        for(int s = 0; s < 48; s++){
+            boolean array = s % 3 == 2;
+            arc.util.serialization.Jval target = array ? arc.util.serialization.Jval.newArray()
+                : s % 6 == 1 ? arc.util.serialization.Jval.read(scriptText)
+                : arc.util.serialization.Jval.newObject();
+            StringJoiner ops = new StringJoiner(",\n", "[\n", "\n]");
+            for(int step = 0; step < 30; step++){
+                String name = r.nextInt(25) == 0 ? null : opNames[r.nextInt(opNames.length)];
+                arc.util.serialization.Jval value = r.nextInt(20) == 0 ? null : jvalRandomTree(r, 1);
+                String text = r.nextInt(10) == 0 ? null : jvalRandomString(r);
+                float f = jvalRandomFloat(r);
+                int iv = r.nextInt(5) == 0 ? r.nextInt() : r.nextInt(100);
+                long lv = jvalRandomLong(r);
+                double dv = jvalRandomDouble(r);
+                boolean bv = r.nextBoolean();
+                String fs = "[\"f\", " + (Float.floatToRawIntBits(f) & 0xffffffffL) + "]", is = "[\"i\", " + iv + "]";
+                String ls = "[\"l\", " + hex(lv) + "]", dvs = "[\"d\", " + hex(Double.doubleToRawLongBits(dv)) + "]";
+                String ns = "[\"s\", " + jvalStr(name) + "]", ts = "[\"s\", " + jvalStr(text) + "]";
+                String js = "[\"j\", " + jvalTree(value) + "]", bs = "[\"b\", " + bv + "]";
+                int pick = r.nextInt(array ? 12 : 26);
+                if(array && pick >= 8) pick = 8 + r.nextInt(18);
+                String op, args;
+                JvalGet run;
+                arc.util.serialization.Jval t = target;
+                switch(pick){
+                    // add((Jval)null) puts a Java null in the array, which the port's add(nil), add((String)null), can't.
+                    case 0: op = "add"; args = value == null ? "[\"j\", " + jvalTree(arc.util.serialization.Jval.NULL) + "]" : js;
+                        run = () -> t.add(value == null ? arc.util.serialization.Jval.NULL : value) == t ? "\"self\"" : "\"other\""; break;
+                    case 1: op = "add"; args = ts; run = () -> t.add(text) == t ? "\"self\"" : "\"other\""; break;
+                    case 2: op = "add"; args = fs; run = () -> t.add((Number)f) == t ? "\"self\"" : "\"other\""; break;
+                    case 3: op = "add"; args = bs; run = () -> t.add(bv) == t ? "\"self\"" : "\"other\""; break;
+                    case 4: op = "addInt"; args = is; run = () -> t.add((Number)iv) == t ? "\"self\"" : "\"other\""; break;
+                    case 5: op = "addLong"; args = ls; run = () -> t.add((Number)lv) == t ? "\"self\"" : "\"other\""; break;
+                    case 6: op = "addDouble"; args = dvs; run = () -> t.add((Number)dv) == t ? "\"self\"" : "\"other\""; break;
+                    case 7: op = "get"; args = ns; run = () -> jvalTree(t.get(name)); break;
+                    case 8: op = "add"; args = ns + ", " + js; run = () -> { t.add(name, value); return "null"; }; break;
+                    case 9: op = "add"; args = ns + ", " + ts; run = () -> { t.add(name, text); return "null"; }; break;
+                    case 10: op = "put"; args = ns + ", " + js; run = () -> t.put(name, value) == t ? "\"self\"" : "\"other\""; break;
+                    case 11: op = "put"; args = ns + ", " + ts; run = () -> t.put(name, text) == t ? "\"self\"" : "\"other\""; break;
+                    case 12: op = "put"; args = ns + ", " + fs; run = () -> t.put(name, (Number)f) == t ? "\"self\"" : "\"other\""; break;
+                    case 13: op = "put"; args = ns + ", " + bs; run = () -> t.put(name, bv) == t ? "\"self\"" : "\"other\""; break;
+                    case 14: op = "putInt"; args = ns + ", " + is; run = () -> t.put(name, (Number)iv) == t ? "\"self\"" : "\"other\""; break;
+                    case 15: op = "putLong"; args = ns + ", " + ls; run = () -> t.put(name, (Number)lv) == t ? "\"self\"" : "\"other\""; break;
+                    case 16: op = "putDouble"; args = ns + ", " + dvs; run = () -> t.put(name, (Number)dv) == t ? "\"self\"" : "\"other\""; break;
+                    case 17: op = "remove"; args = ns; run = () -> jvalTree(t.remove(name)); break;
+                    case 18: op = "has"; args = ns; run = () -> "" + t.has(name); break;
+                    case 19: op = "getInt"; args = ns + ", " + is; run = () -> "" + t.getInt(name, iv); break;
+                    case 20: op = "getLong"; args = ns + ", " + ls; run = () -> hex(t.getLong(name, lv)); break;
+                    case 21: op = "getFloat"; args = ns + ", " + fs; run = () -> "" + (Float.floatToRawIntBits(t.getFloat(name, f)) & 0xffffffffL); break;
+                    case 22: op = "getDouble"; args = ns + ", " + dvs; run = () -> hex(Double.doubleToRawLongBits(t.getDouble(name, dv))); break;
+                    case 23: op = "getBool"; args = ns + ", " + bs; run = () -> "" + t.getBool(name, bv); break;
+                    case 24: op = "getString"; args = ns; run = () -> jvalStr(t.getString(name)); break;
+                    default: op = "getString"; args = ns + ", " + ts; run = () -> jvalStr(t.getString(name, text)); break;
+                }
+                String out = jvalTry(run);
+                ops.add("{\"op\": \"" + op + "\", \"args\": [" + args + "], \"out\": " + out + ", \"after\": " + jvalTree(target) + "}");
+            }
+            scripts.add("{\"start\": " + (s % 6 == 1 ? "\"read\", \"text\": " + jvalStr(scriptText) : array ? "\"array\"" : "\"object\"") + ", \"ops\": " + ops + "}");
+        }
+        json.append(",\n\"scripts\": ").append(scripts);
+        return json.append("}\n").toString();
     }
 
     static String num(){

@@ -104,6 +104,20 @@ function Num.floatToIntBits(x: number): number
 	return buffer.readi32(scratch, 0)
 end
 
+-- The digits (no trailing zeros) and decimal exponent of decimal `digits` (d.ddd times 10^exponent) one unit up in its
+-- last digit: "1299", 2 is "13", 2 and "999", 2 is "1", 3.
+local function nextDecimal(digits: string, exponent: number): (string, number)
+	local n = #digits
+	local i = n
+	while i >= 1 and string.byte(digits, i) == 57 do
+		i -= 1
+	end
+	if i == 0 then
+		return "1", exponent + 1
+	end
+	return string.sub(digits, 1, i - 1) .. string.char(string.byte(digits, i) + 1), exponent
+end
+
 -- Float.toString, as Java 19 and later write it: the shortest decimal that reads back as the same float (the closest
 -- of those, and never fewer than two digits to choose from), plain from 10^-3 up to 10^7 and in Java's E notation
 -- outside that, always with a digit after the point ("1.0", "1.0E10", "1.0E-4").
@@ -120,15 +134,25 @@ function Num.floatToString(x: number): string
 	end
 	local sign = if x < 0 then "-" else ""
 	local magnitude = math.abs(x)
-	-- The closest decimal with n significant digits, for the fewest n (from 2) that reads back as this float.
+	-- The closest decimal with n significant digits, for the fewest n (from 2) that reads back as this float; at a
+	-- power of two, where the floats below are twice as close, the one above it when the closest reads back as the
+	-- float below (see doubleToString).
+	local powerOfTwo = math.frexp(magnitude) == 0.5
 	local digits, exponent
 	for n = 2, 9 do
 		local text = string.format(`%.{n - 1}e`, magnitude)
-		if Num.f32(tonumber(text) :: number) == magnitude then
-			local mantissa, e = string.match(text, "^(%d%.?%d*)e([-+]%d+)$")
+		local mantissa, e = string.match(text, "^(%d%.?%d*)e([-+]%d+)$")
+		local closest = Num.f32(tonumber(text) :: number)
+		if closest == magnitude then
 			digits = string.gsub(mantissa :: string, "%.", "")
 			exponent = tonumber(e) :: number
 			break
+		elseif powerOfTwo and closest < magnitude then
+			local up, upExponent = nextDecimal(string.gsub(mantissa :: string, "%.", ""), tonumber(e) :: number)
+			if Num.f32(tonumber(`{string.sub(up, 1, 1)}.{string.sub(up, 2)}0e{upExponent}`) :: number) == magnitude then
+				digits, exponent = up, upExponent
+				break
+			end
 		end
 	end
 	digits = string.gsub(digits, "0+$", "")
@@ -136,6 +160,56 @@ function Num.floatToString(x: number): string
 		digits = "0"
 	end
 	if magnitude >= 1e-3 and magnitude < 1e7 then
+		if exponent < 0 then
+			return `{sign}0.{string.rep("0", -exponent - 1)}{digits}`
+		end
+		local whole = string.sub(digits, 1, exponent + 1)
+		whole ..= string.rep("0", exponent + 1 - #whole)
+		local fraction = string.sub(digits, exponent + 2)
+		return `{sign}{whole}.{if fraction == "" then "0" else fraction}`
+	end
+	local rest = string.sub(digits, 2)
+	return `{sign}{string.sub(digits, 1, 1)}.{if rest == "" then "0" else rest}E{exponent}`
+end
+
+-- Double.toString, as Java 19 and later write it: the shortest decimal that reads back as the same double (the
+-- closest of those, and never fewer than two digits to choose from), plain from 10^-3 up to 10^7 and in Java's E
+-- notation outside that, always with a digit after the point ("1.0", "1.0E10", "1.0E-4"). Java picks the notation
+-- by the decimal, not the double. At a power of two the doubles below are twice as close as those above, so the
+-- closest decimal of n digits can read back as the double below while the next one up reads back as this one: that
+-- one is the closest Java can choose.
+function Num.doubleToString(x: number): string
+	if x ~= x then
+		return "NaN"
+	elseif x == math.huge then
+		return "Infinity"
+	elseif x == -math.huge then
+		return "-Infinity"
+	elseif x == 0 then
+		return if 1 / x < 0 then "-0.0" else "0.0"
+	end
+	local sign = if x < 0 then "-" else ""
+	local magnitude = math.abs(x)
+	local powerOfTwo = math.frexp(magnitude) == 0.5
+	local digits, exponent
+	for n = 2, 17 do
+		local text = string.format(`%.{n - 1}e`, magnitude)
+		local mantissa, e = string.match(text, "^(%d%.?%d*)e([-+]%d+)$")
+		local closest = tonumber(text) :: number
+		if closest == magnitude then
+			digits = string.gsub(mantissa :: string, "%.", "")
+			exponent = tonumber(e) :: number
+			break
+		elseif powerOfTwo and closest < magnitude then
+			local up, upExponent = nextDecimal(string.gsub(mantissa :: string, "%.", ""), tonumber(e) :: number)
+			if tonumber(`{string.sub(up, 1, 1)}.{string.sub(up, 2)}0e{upExponent}`) == magnitude then
+				digits, exponent = up, upExponent
+				break
+			end
+		end
+	end
+	digits = string.gsub(digits, "0+$", "")
+	if exponent >= -3 and exponent < 7 then
 		if exponent < 0 then
 			return `{sign}0.{string.rep("0", -exponent - 1)}{digits}`
 		end
