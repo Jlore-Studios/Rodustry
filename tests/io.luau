@@ -443,6 +443,26 @@ function io.replayZlib(script: any, label: string, failures: { string })
 	replayReads(script.ops, label, failures, CounterInputStream.new(input), nil, true)
 end
 
+-- fn errors with exactly `message`: a Java exception is raised at level 0, so no position comes before it.
+function io.raises(fn: () -> (), message: string, label: string?)
+	local ok, err = pcall(fn)
+	if ok then
+		error(`{label or "call"}: expected the error {message}, but it returned`, 2)
+	end
+	if err ~= message then
+		error(`{label or "call"}: expected the error {message}, got {tostring(err)}`, 2)
+	end
+end
+
+-- fn errors with a message that ends in `ending`: what isn't ported errors at its caller's position, then this.
+function io.raisesEnding(fn: () -> (), ending: string, label: string?)
+	local ok, err = pcall(fn)
+	local text = tostring(err)
+	if ok or string.sub(text, -#ending) ~= ending then
+		error(`{label or "call"}: expected an error ending {ending}, got {if ok then "none" else text}`, 2)
+	end
+end
+
 -- At most `limit` failures, and how many there were.
 function io.summary(failures: { string }, limit: number?): string
 	return calls.summary(failures, limit)

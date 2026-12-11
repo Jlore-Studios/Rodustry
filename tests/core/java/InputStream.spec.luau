@@ -5,6 +5,7 @@
 -- spec replays Java's own reads through ByteArrayInputStream (Arc's ReusableByteInStream) and FilterInputStream.
 
 local assert = require("../../assert")
+local io = require("../../io")
 local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
 local FilterInputStream = require("../../../src/core/java/FilterInputStream")
 local InputStream = require("../../../src/core/java/InputStream")
@@ -29,7 +30,65 @@ function Counting.read(self: any, b: buffer?, off: number?, len: number?): numbe
 	return string.byte(self.text, self.at)
 end
 
+-- An InputStream that defines read(b, off, len), as a Java subclass that overrides it would, and keeps each call's
+-- off and len: the bytes of text, each read giving at most what `limits` says for that call (all it can when nil).
+local Scripted = setmetatable({}, InputStream)
+Scripted.__index = Scripted
+
+local function scripted(text: string, limits: { number }?): any
+	return setmetatable({ text = text, at = 0, limits = limits or {}, calls = {} }, Scripted)
+end
+
+function Scripted.read(self: any, b: buffer?, off: number?, len: number?): number
+	assert.truthy(b ~= nil and off ~= nil and len ~= nil, "only read(b, off, len) is called")
+	local o, l = off :: number, len :: number
+	table.insert(self.calls, `{o},{l}`)
+	if l == 0 then
+		return 0
+	end
+	if self.at >= #self.text then
+		return -1
+	end
+	local n = math.min(l, #self.text - self.at, self.limits[#self.calls] or l)
+	buffer.writestring(b :: buffer, o, string.sub(self.text, self.at + 1, self.at + n))
+	self.at += n
+	return n
+end
+
 return {
+	["InputStream skips through reads of at most 2048 bytes, past reads of none, to the end"] = function()
+		local s = scripted(string.rep("x", 5000) .. "yz")
+		assert.equal(s:skip(5000), 5000)
+		assert.equal(s.calls, { "0,2048", "0,2048", "0,904" })
+		assert.equal(s:skip(1), 1)
+		local stalls = scripted("abcdef", { 0, 2 })
+		assert.equal(stalls:skip(3), 3, "a read of none doesn't stop it")
+		assert.equal(stalls.calls, { "0,3", "0,3", "0,1" })
+		assert.equal(stalls:skip(20), 3, "a read of -1 does")
+		assert.equal(stalls.calls, { "0,3", "0,3", "0,1", "0,20", "0,17" })
+	end,
+
+	["InputStream's readAllBytes reads as Java's readNBytes"] = function()
+		local s = scripted(string.rep("q", 20000))
+		assert.equal(buffer.tostring(s:readAllBytes()), string.rep("q", 20000))
+		-- A chunk of 16384 bytes is read until full (then a read of length 0 says so), then the next.
+		assert.equal(s.calls, { "0,16384", "16384,0", "0,16384", "3616,12768" })
+		local stalls = scripted("abcdef", { 2, 0 })
+		assert.equal(buffer.tostring(stalls:readAllBytes()), "abcdef")
+		-- A read of none ends the chunk; a new chunk follows until a read gives -1.
+		assert.equal(stalls.calls, { "0,16384", "2,16382", "0,16384", "4,16380" })
+		local trickle = scripted("abc", { 1 })
+		assert.equal(buffer.tostring(trickle:readAllBytes()), "abc")
+		assert.equal(trickle.calls, { "0,16384", "1,16383", "3,16381" }, "a read of one byte doesn't end the chunk")
+		assert.equal(buffer.tostring(scripted("a"):readAllBytes()), "a")
+		local one = scripted("hello")
+		assert.equal(buffer.tostring(one:readAllBytes()), "hello")
+		assert.equal(one.calls, { "0,16384", "5,16379" })
+		local exact = scripted(string.rep("z", 16384))
+		assert.equal(buffer.len(exact:readAllBytes()), 16384)
+		assert.equal(exact.calls, { "0,16384", "16384,0", "0,16384" })
+	end,
+
 	["InputStream reads arrays by read()"] = function()
 		local s = counting("abcdef")
 		local b = buffer.create(4)
@@ -43,9 +102,9 @@ return {
 		assert.errors(function()
 			s:read(b, 2, 3)
 		end, "IndexOutOfBoundsException: Range [2, 2 + 3) out of bounds for length 4")
-		assert.errors(function()
+		io.raises(function()
 			InputStream.read(setmetatable({}, InputStream))
-		end, "AbstractMethodError")
+		end, "AbstractMethodError: InputStream.read()")
 	end,
 
 	["InputStream skips by reading, and reads everything left"] = function()
@@ -66,7 +125,7 @@ return {
 		assert.equal(s:markSupported(), false)
 		s:mark(10)
 		s:close()
-		assert.errors(function()
+		io.raises(function()
 			s:reset()
 		end, "IOException: mark/reset not supported")
 		assert.truthy(InputStream.instanceOf(s), "a subclass's instance is an InputStream")
@@ -90,6 +149,14 @@ return {
 		assert.equal(s:skip(3), 0)
 		s:close()
 		assert.equal(buffer.len(s:readAllBytes()), 0)
+	end,
+
+	["ByteArrayInputStream resets to the start before any mark"] = function()
+		local s = ByteArrayInputStream.new(buffer.fromstring("abc"))
+		assert.equal(s:read(), string.byte("a"))
+		assert.equal(s:read(), string.byte("b"))
+		s:reset()
+		assert.equal(s:read(), string.byte("a"))
 	end,
 
 	["ByteArrayInputStream over part of a buffer"] = function()

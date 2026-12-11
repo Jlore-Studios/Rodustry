@@ -80,7 +80,7 @@ return {
 		assert.equal(serde.decompress("zlib", buffer.tostring(out.inner:toByteArray())), "abcdefg")
 		s:finish()
 		assert.equal(out.inner:size(), size, "a second finish writes nothing")
-		assert.errors(function()
+		io.raises(function()
 			s:write(1)
 		end, "IOException: write beyond end of stream")
 		s:close()
@@ -93,13 +93,34 @@ return {
 		local out = counting()
 		local s = DeflaterOutputStream.new(out)
 		for _, range in { { -1, 1 }, { 0, -1 }, { 2, 2 } } do
-			assert.errors(function()
+			io.raises(function()
 				s:write(buffer.create(3), range[1], range[2])
 			end, "IndexOutOfBoundsException")
 		end
 		s:write(buffer.create(3), 3, 0)
 		s:close()
 		assert.equal(serde.decompress("zlib", buffer.tostring(out.inner:toByteArray())), "")
+	end,
+
+	["it deflates at Java's default level, whose header Java's streams start with"] = function()
+		local java = string.sub(io.vectors.zlib[1].hex, 1, 4)
+		assert.equal(java, "789c", "Java's default level")
+		for _, make in { DeflaterOutputStream.new, FastDeflaterOutputStream.new } do
+			local out = ByteArrayOutputStream.new()
+			local s = make(out)
+			s:write(buffer.fromstring(string.rep("level", 50)))
+			s:close()
+			assert.equal(io.hex(out:toByteArray()):sub(1, 4), java)
+		end
+	end,
+
+	["one write can be many times its first buffer"] = function()
+		local out = ByteArrayOutputStream.new()
+		local s = DeflaterOutputStream.new(out)
+		local text = string.rep("abcdefghij", 500)
+		s:write(buffer.fromstring(text))
+		s:close()
+		assert.equal(serde.decompress("zlib", buffer.tostring(out:toByteArray())), text)
 	end,
 
 	["it grows past its first buffer"] = function()

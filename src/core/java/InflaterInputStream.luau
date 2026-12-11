@@ -34,7 +34,6 @@ function InflaterInputStream.new(input: any): InflaterInputStream
 	local self: any = setmetatable({}, InflaterInputStream)
 	self.in_ = input
 	self.closed = false
-	self.reachEOF = false
 	-- What the stream inflated to, once read, and the position in it.
 	self.inflated = nil
 	self.pos = 0
@@ -88,7 +87,6 @@ function InflaterInputStream.read(self: InflaterInputStream, b: buffer?, off: nu
 	local inflated = inflate(self)
 	local left = buffer.len(inflated) - self.pos
 	if left <= 0 then
-		self.reachEOF = true
 		return -1
 	end
 	local n = math.min(len, left)
@@ -97,15 +95,12 @@ function InflaterInputStream.read(self: InflaterInputStream, b: buffer?, off: nu
 	return n
 end
 
--- 0 once every inflated byte is read, else 1.
+-- 0 once every inflated byte is read, else 1. (Java's reachEOF is that state: it inflates as it goes, and this whole
+-- stream at the first read.)
 function InflaterInputStream.available(self: InflaterInputStream): number
 	ensureOpen(self)
-	if self.reachEOF then
-		return 0
-	end
 	local inflated = self.inflated
 	if inflated ~= nil and self.pos >= buffer.len(inflated) then
-		self.reachEOF = true
 		return 0
 	end
 	return 1
@@ -124,9 +119,6 @@ function InflaterInputStream.skip(self: InflaterInputStream, n: number): number
 	local inflated = inflate(self)
 	local skipped = math.max(0, math.min(max, buffer.len(inflated) - self.pos))
 	self.pos += skipped
-	if skipped < max then
-		self.reachEOF = true
-	end
 	return skipped
 end
 

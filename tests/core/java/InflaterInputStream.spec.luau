@@ -36,21 +36,46 @@ return {
 		assert.equal(s:available(), 0)
 		assert.equal(s:read(b), -1)
 		assert.equal(s:read(), -1)
+		assert.equal(s:read(b, 0, 0), 0, "nothing asked, nothing read, even at the end")
 		assert.equal(s:available(), 0)
 		assert.errors(function()
 			s:read(b, 8, 3)
 		end, "IndexOutOfBoundsException")
 	end,
 
+	["nothing asked reads nothing, so it doesn't inflate"] = function()
+		-- Zlib reads this as a block of a type that doesn't exist.
+		local corrupt = buffer.fromstring(string.char(0x78, 0x9c, 0x07, 0, 0, 0, 0, 0, 0, 0))
+		local s = InflaterInputStream.new(ByteArrayInputStream.new(corrupt))
+		assert.equal(s:read(buffer.create(4), 0, 0), 0)
+		assert.equal(s:skip(0), 0)
+		assert.equal(s:available(), 1)
+		io.raises(function()
+			s:read()
+		end, "ZipException: bad block type", "then a read errors with Zlib's message")
+	end,
+
+	["a stream that stops in its checksum ends early"] = function()
+		local data = Zlib.deflate(buffer.fromstring("hello"))
+		for cut = 1, 4 do
+			local short = buffer.create(buffer.len(data) - cut)
+			buffer.copy(short, 0, data, 0, buffer.len(short))
+			io.raises(function()
+				InflaterInputStream.new(ByteArrayInputStream.new(short)):read()
+			end, "EOFException: Unexpected end of ZLIB input stream", `{cut} bytes short`)
+		end
+	end,
+
 	["skip skips inflated bytes"] = function()
 		local s = inflater("abcdefgh")
 		assert.equal(s:skip(0), 0)
-		assert.equal(s:skip(3), 3)
+		assert.equal(s:skip(1), 1)
+		assert.equal(s:skip(2), 2)
 		assert.equal(s:read(), string.byte("d"))
 		assert.equal(s:skip(4), 4)
 		assert.equal(s:available(), 0, "every byte skipped or read")
 		assert.equal(s:skip(5), 0)
-		assert.errors(function()
+		io.raises(function()
 			s:skip(-1)
 		end, "IllegalArgumentException: negative skip length")
 		local whole = inflater("xyz")
@@ -89,22 +114,34 @@ return {
 		s:close()
 		s:close()
 		assert.equal(closed, 1)
-		assert.errors(function()
-			s:read()
-		end, "IOException: Stream closed")
-		assert.errors(function()
-			s:available()
-		end, "IOException: Stream closed")
-		assert.errors(function()
-			s:skip(1)
-		end, "IOException: Stream closed")
+		for _, call in
+			{
+				function()
+					s:read()
+				end,
+				function()
+					s:read(buffer.create(2))
+				end,
+				function()
+					s:read(buffer.create(2), 0, 1)
+				end,
+				function()
+					s:available()
+				end,
+				function()
+					s:skip(1)
+				end,
+			}
+		do
+			io.raises(call, "IOException: Stream closed")
+		end
 	end,
 
 	["it has no marks"] = function()
 		local s = inflater("a")
 		assert.equal(s:markSupported(), false)
 		s:mark(10)
-		assert.errors(function()
+		io.raises(function()
 			s:reset()
 		end, "IOException: mark/reset not supported")
 	end,

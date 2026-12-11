@@ -34,6 +34,8 @@ return {
 		assert.equal(chars(utf8.char(0x7f, 0x80, 0x7ff, 0x800, 0xffff)), { 0x7f, 0x80, 0x7ff, 0x800, 0xffff })
 		assert.equal(chars(utf8.char(0x1f600)), { 0xd83d, 0xde00 })
 		assert.equal(chars(utf8.char(0x10000, 0x10ffff)), { 0xd800, 0xdc00, 0xdbff, 0xdfff })
+		assert.equal(chars(utf8.char(0x103ff, 0x10400)), { 0xd800, 0xdfff, 0xd801, 0xdc00 })
+		assert.equal(chars(string.char(0xc2, 0x80, 0xdf, 0xbf, 0xe0, 0xa0, 0x80)), { 0x80, 0x7ff, 0x800 })
 		for _, s in { "plain", "café €", utf8.char(0x4e2d, 0x6587, 0x1f600) } do
 			assert.equal(chars(s), Obj.utf16(s), `{s}: as Obj.utf16 reads it`)
 		end
@@ -59,6 +61,14 @@ return {
 				string.char(0xe2, 0x82),
 				string.char(0xe2, 0x41, 0xac),
 				string.char(0xf8, 0x88, 0x80, 0x80, 0x80),
+				-- Each next to UTF-8 that would read as chars, were it alone.
+				string.char(0x80) .. "é",
+				"é" .. string.char(0xc1, 0xbf),
+				"é" .. string.char(0xc3, 0x7f),
+				"é" .. string.char(0xc3, 0xc0),
+				"é" .. string.char(0xc3, 0x41),
+				"é" .. string.char(0xe0, 0x9f, 0xbf),
+				"é" .. string.char(0xf0, 0x8f, 0xbf, 0xbf),
 			}
 		do
 			local want = {}
@@ -79,6 +89,8 @@ return {
 				utf8.char(0x1f600, 0x10ffff, 0xffff),
 				string.char(0xed, 0xa0, 0x80),
 				string.char(0xed, 0xbf, 0xbf) .. "z",
+				utf8.char(0x1000, 0x3000, 0xfff, 0x7ff, 0x800),
+				utf8.char(0x10000, 0x10400, 0x3ffff, 0x40000, 0x7ffff, 0x80000, 0x100000),
 			}
 		do
 			assert.equal(fromChars(chars(s)), s, string.format("%q", s))
@@ -90,12 +102,26 @@ return {
 		assert.equal(fromChars({ 0xde00, 0xd83d }), string.char(0xed, 0xb8, 0x80, 0xed, 0xa0, 0xbd))
 		assert.equal(fromChars({ 0xd83d, 0x41 }), string.char(0xed, 0xa0, 0xbd) .. "A")
 		assert.equal(fromChars({ 0xd83d }), string.char(0xed, 0xa0, 0xbd))
+		-- The ends of each half's range.
+		assert.equal(fromChars({ 0xd800, 0xdc00 }), utf8.char(0x10000))
+		assert.equal(fromChars({ 0xdbff, 0xdfff }), utf8.char(0x10ffff))
+		assert.equal(fromChars({ 0xd7ff, 0xdc00 }), string.char(0xed, 0x9f, 0xbf, 0xed, 0xb0, 0x80))
+		assert.equal(fromChars({ 0xdc00, 0xdc00 }), string.char(0xed, 0xb0, 0x80, 0xed, 0xb0, 0x80))
+		assert.equal(fromChars({ 0xd800, 0xdbff }), string.char(0xed, 0xa0, 0x80, 0xed, 0xaf, 0xbf))
+		assert.equal(fromChars({ 0xd800, 0xe000 }), string.char(0xed, 0xa0, 0x80, 0xee, 0x80, 0x80))
 		-- A pair split by the range given stays apart.
 		local buf = buffer.create(4)
 		buffer.writeu16(buf, 0, 0xd83d)
 		buffer.writeu16(buf, 2, 0xde00)
 		assert.equal(JavaString.fromChars(buf, 0, 1), string.char(0xed, 0xa0, 0xbd))
 		assert.equal(JavaString.fromChars(buf, 1, 1), string.char(0xed, 0xb8, 0x80))
+	end,
+
+	["fromChars takes three bytes a char, however long the string"] = function()
+		local ascii = table.create(100000, 0x61)
+		assert.equal(fromChars(ascii), string.rep("a", 100000))
+		local wide = table.create(140000, 0x4e2d)
+		assert.equal(fromChars(wide), string.rep(utf8.char(0x4e2d), 140000))
 	end,
 
 	["toChars fills the buffer it is given when it is long enough"] = function()

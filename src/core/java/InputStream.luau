@@ -23,7 +23,7 @@ InputStream.__index = InputStream
 export type InputStream = any
 
 local SKIP_BUFFER_SIZE = 2048
-local READ_CHUNK = 8192
+local DEFAULT_BUFFER_SIZE = 16384
 
 -- Whether x is an instance of class (InputStream by default) or of a subclass of it: Java's instanceof.
 function InputStream.instanceOf(x: any, class: any?): boolean
@@ -89,24 +89,42 @@ function InputStream.skip(self: InputStream, n: number): number
 	return n - remaining
 end
 
--- Every byte left, read until the end, in a new buffer.
+-- Every byte left, read until the end, in a new buffer: Java's readNBytes(Integer.MAX_VALUE), which fills chunks of
+-- 16384 bytes, each by reads until one returns 0 or less, until a read returns -1. (Its limit of about 2 GiB is past
+-- what a buffer holds.)
 function InputStream.readAllBytes(self: InputStream): buffer
-	local data = buffer.create(READ_CHUNK)
-	local size = 0
-	while true do
-		if size == buffer.len(data) then
-			local grown = buffer.create(2 * size)
-			buffer.copy(grown, 0, data, 0, size)
-			data = grown
+	local chunks: { buffer } = {}
+	local total = 0
+	local n
+	repeat
+		local chunk = buffer.create(DEFAULT_BUFFER_SIZE)
+		local nread = 0
+		while true do
+			n = self:read(chunk, nread, DEFAULT_BUFFER_SIZE - nread)
+			if n <= 0 then
+				break
+			end
+			nread += n
 		end
-		local n = self:read(data, size, buffer.len(data) - size)
-		if n < 0 then
-			break
+		if nread > 0 then
+			if nread < DEFAULT_BUFFER_SIZE then
+				local cut = buffer.create(nread)
+				buffer.copy(cut, 0, chunk, 0, nread)
+				chunk = cut
+			end
+			total += nread
+			table.insert(chunks, chunk)
 		end
-		size += n
+	until n < 0
+	if #chunks == 1 then
+		return chunks[1]
 	end
-	local result = buffer.create(size)
-	buffer.copy(result, 0, data, 0, size)
+	local result = buffer.create(total)
+	local at = 0
+	for _, chunk in chunks do
+		buffer.copy(result, at, chunk)
+		at += buffer.len(chunk)
+	end
 	return result
 end
 

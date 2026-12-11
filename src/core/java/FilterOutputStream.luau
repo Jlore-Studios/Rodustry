@@ -38,7 +38,7 @@ function FilterOutputStream.flush(self: FilterOutputStream)
 end
 
 -- Flushes, then closes the stream it wraps, once: a second close does nothing. A flush that fails still closes it,
--- and its error is the one raised.
+-- and its error is the one raised, unless the close fails too: then the close's is, as in Java.
 function FilterOutputStream.close(self: FilterOutputStream)
 	if self.closed then
 		return
@@ -49,7 +49,10 @@ function FilterOutputStream.close(self: FilterOutputStream)
 		self.out:close()
 		return
 	end
-	pcall(self.out.close, self.out)
+	local closedOk, closeErr = pcall(self.out.close, self.out)
+	if not closedOk then
+		error(closeErr, 0)
+	end
 	error(err, 0)
 end
 

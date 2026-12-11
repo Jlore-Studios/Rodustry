@@ -47,14 +47,8 @@ function DataInputStream.instanceOf(x: any): boolean
 	return InputStream.instanceOf(x, DataInputStream)
 end
 
--- read(): FilterInputStream's. read(b) and read(b, off, len) read straight from the wrapped stream.
+-- read(), read(b) and read(b, off, len) read straight from the wrapped stream.
 function DataInputStream.read(self: DataInputStream, b: buffer?, off: number?, len: number?): number
-	if b == nil then
-		return self.in_:read()
-	end
-	if off == nil or len == nil then
-		return self.in_:read(b, 0, buffer.len(b))
-	end
 	return self.in_:read(b, off, len)
 end
 

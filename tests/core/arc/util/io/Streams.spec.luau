@@ -76,13 +76,34 @@ return {
 		end
 	end,
 
+	["copyProgress rounds both counts to floats before it divides, as Java's long / float does"] = function()
+		-- A stream that says it read 2^24 + 1 bytes: no float holds that count, nor 2^24 + 3.
+		local claims = setmetatable({ left = 1 }, InputStream)
+		function claims.read(self: any, _b: buffer): number
+			if self.left == 0 then
+				return -1
+			end
+			self.left -= 1
+			return 16777217
+		end
+		local sink = setmetatable({}, ByteArrayOutputStream)
+		function sink.write() end
+		local got = {}
+		Streams.copyProgress(claims, sink, 16777219, 4, function(p: number)
+			table.insert(got, p)
+		end)
+		-- (float) 16777217 / (float) 16777219 is 16777216f / 16777220f.
+		assert.equal(got, { 0.9999997615814209 })
+	end,
+
 	["copy copies everything, through a buffer of the size asked"] = function()
 		local text = string.rep("abcdefghij", 1000)
 		local out = ByteArrayOutputStream.new()
 		local trickle: any = setmetatable({ inner = bytes(text), step = 100000, lengths = {} }, Trickle)
 		Streams.copy(trickle, out)
 		assert.equal(buffer.tostring(out:toByteArray()), text)
-		assert.equal(trickle.lengths[1], Streams.defaultBufferSize, "a buffer of defaultBufferSize")
+		assert.equal(Streams.defaultBufferSize, 8192, "Arc's")
+		assert.equal(trickle.lengths[1], 8192, "a buffer of defaultBufferSize")
 		trickle = setmetatable({ inner = bytes("xyz"), step = 2, lengths = {} }, Trickle)
 		out = ByteArrayOutputStream.new()
 		Streams.copy(trickle, out, 7)
@@ -93,9 +114,9 @@ return {
 		Streams.copy(bytes("hello"), out, given)
 		assert.equal(buffer.tostring(out:toByteArray()), "hello")
 		assert.equal(buffer.tostring(given), "oell", "the buffer given is the one used")
-		assert.errors(function()
+		io.raisesEnding(function()
 			Streams.copy(bytes("a"), {})
-		end, "Not yet ported")
+		end, "Not yet ported: Streams.copy into a ByteBuffer")
 	end,
 
 	["copyBytes copies the rest, uncopied when the estimate was exact"] = function()
@@ -123,9 +144,9 @@ return {
 		})
 		assert.equal(closed, 1)
 		assert.equal(buffer.len(Streams.emptyBytes), 0)
-		assert.errors(function()
+		io.raisesEnding(function()
 			Streams.copyString(bytes("a"))
-		end, "Not yet ported")
+		end, "Not yet ported: Streams.copyString")
 	end,
 
 	["every name is tested"] = function()

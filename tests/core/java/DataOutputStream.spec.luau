@@ -59,6 +59,32 @@ return {
 		assert.equal(s:size(), 1 + 1 + 2 + 2 + 4 + 8 + 4 + 8 + 2 + 4 + 3 + 1 + 3 + 2)
 	end,
 
+	["write(int) gets the int Java's passes: writeByte's as given, writeBytes' each char as a signed byte"] = function()
+		local got = {}
+		local flushed, closed = 0, 0
+		local out = setmetatable({}, OutputStream)
+		function out.write(_, b: any)
+			table.insert(got, b)
+		end
+		function out.flush()
+			flushed += 1
+		end
+		function out.close()
+			closed += 1
+		end
+		local s = DataOutputStream.new(out)
+		s:writeBoolean(true)
+		s:writeBoolean(false)
+		s:writeByte(300)
+		s:writeBytes("a" .. utf8.char(0xff, 0x20ac, 0x141))
+		assert.equal(got, { 1, 0, 300, 97, -1, -84, 65 })
+		s:flush()
+		assert.equal(flushed, 1, "flush flushes the wrapped stream")
+		s:close()
+		s:close()
+		assert.equal({ flushed, closed }, { 2, 1 }, "close flushes and closes it, once")
+	end,
+
 	["size() stops at the largest int"] = function()
 		local s = DataOutputStream.new(recording())
 		s.written = 2147483646

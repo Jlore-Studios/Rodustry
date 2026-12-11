@@ -6,6 +6,7 @@
 -- on the stream it wraps, and what isn't ported.
 
 local assert = require("../../assert")
+local io = require("../../io")
 local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
 local DataInputStream = require("../../../src/core/java/DataInputStream")
 local Long = require("../../../src/core/java/Long")
@@ -31,6 +32,16 @@ return {
 		assert.errors(function()
 			DataInputStream.readUTF(other)
 		end, "EOFException")
+		local ascii = string.rep("plain", 10)
+		inner = data(string.char(0x00, #ascii) .. ascii)
+		assert.equal(DataInputStream.readUTF(other), ascii, "a char for every byte")
+	end,
+
+	["readUTF reads 80 chars into the arrays it starts with"] = function()
+		local text = string.rep("0123456789", 8)
+		local s = data(string.char(0x00, 80) .. text)
+		assert.equal(s:readUTF(), text)
+		assert.equal(buffer.len(s.bytearr), 80, "not grown")
 	end,
 
 	["readUTF grows the arrays it keeps"] = function()
@@ -68,6 +79,48 @@ return {
 		end, "EOFException")
 	end,
 
+	["readFully reads on past a read of none"] = function()
+		local inner = ByteArrayInputStream.new(buffer.fromstring("wxyz"))
+		local first = true
+		local stalling = {
+			read = function(_, b: buffer, off: number, len: number): number
+				if first then
+					first = false
+					return 0
+				end
+				return inner:read(b, off, len)
+			end,
+		}
+		local b = buffer.create(4)
+		DataInputStream.new(stalling):readFully(b)
+		assert.equal(buffer.tostring(b), "wxyz")
+	end,
+
+	["skipBytes skips through the wrapped stream until it skips none"] = function()
+		-- A stream that skips at most `most` bytes a call, and keeps what it was asked.
+		local function stingy(size: number, most: number): any
+			local s = { left = size, asked = {} }
+			function s.skip(_, n: number): number
+				table.insert(s.asked, n)
+				local k = math.max(0, math.min(n, most, s.left))
+				s.left -= k
+				return k
+			end
+			return s
+		end
+		local three = stingy(10, 3)
+		local s = DataInputStream.new(three)
+		assert.equal(s:skipBytes(5), 5)
+		assert.equal(three.asked, { 5, 2 })
+		assert.equal(s:skipBytes(9), 5, "as many as are left")
+		assert.equal(three.asked, { 5, 2, 9, 6, 4 })
+		local one = stingy(10, 1)
+		assert.equal(DataInputStream.new(one):skipBytes(3), 3, "one at a time")
+		assert.equal(one.asked, { 3, 2, 1 })
+		assert.equal(DataInputStream.new(stingy(10, 3)):skipBytes(0), 0)
+		assert.equal(DataInputStream.new(stingy(10, 3)):skipBytes(-2), 0)
+	end,
+
 	["a value cut short errors EOFException"] = function()
 		local s = data(string.char(0x01, 0x02, 0x03))
 		assert.errors(function()
@@ -86,8 +139,8 @@ return {
 	end,
 
 	["readLine isn't ported"] = function()
-		assert.errors(function()
+		io.raisesEnding(function()
 			data("x\n"):readLine()
-		end, "Not yet ported")
+		end, "Not yet ported: DataInputStream.readLine")
 	end,
 }

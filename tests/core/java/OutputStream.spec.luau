@@ -6,6 +6,7 @@
 -- included.
 
 local assert = require("../../assert")
+local io = require("../../io")
 local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")
 local FilterOutputStream = require("../../../src/core/java/FilterOutputStream")
 local OutputStream = require("../../../src/core/java/OutputStream")
@@ -48,9 +49,9 @@ return {
 		assert.errors(function()
 			s:write(b, 3, 2)
 		end, "IndexOutOfBoundsException: Range [3, 3 + 2) out of bounds for length 4")
-		assert.errors(function()
+		io.raises(function()
 			OutputStream.write(setmetatable({}, OutputStream), 1)
-		end, "AbstractMethodError")
+		end, "AbstractMethodError: OutputStream.write(int)")
 		OutputStream.flush(s)
 		OutputStream.close(s)
 		assert.truthy(OutputStream.instanceOf(s), "a subclass's instance is an OutputStream")
@@ -82,10 +83,20 @@ return {
 		failing.flush = function()
 			error("flush failed", 0)
 		end
-		assert.errors(function()
+		io.raises(function()
 			FilterOutputStream.new(failing):close()
 		end, "flush failed")
 		assert.equal(failing.closed, 1, "a failed flush still closes")
+		local both = keeping()
+		both.flush = function()
+			error("flush failed", 0)
+		end
+		both.close = function()
+			error("close failed", 0)
+		end
+		io.raises(function()
+			FilterOutputStream.new(both):close()
+		end, "close failed", "when both fail, the close's error")
 	end,
 
 	["ByteArrayOutputStream grows to twice its size or to what it needs"] = function()
@@ -101,7 +112,7 @@ return {
 		empty:write(6)
 		assert.equal(buffer.len(empty.buf), 2)
 		assert.equal(buffer.tostring(empty:toByteArray()), "\5\6")
-		assert.errors(function()
+		io.raises(function()
 			ByteArrayOutputStream.new(-1)
 		end, "IllegalArgumentException: Negative initial size: -1")
 	end,

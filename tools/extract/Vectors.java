@@ -5921,6 +5921,23 @@ public class Vectors{
             writes.add(w.done());
         }
 
+        // Chars at the edges of UTF-8's and UTF-16's forms, and lengths whose high byte isn't 0, written every way and
+        // read back. (No draws: the scripts after it stay as they were.)
+        String[] edges = {"\u1000\u3000\uf000\u0fff\u07ff\u0800\u0080",
+            "\ud800\udc00\ud801\udc00\ud8bf\udfff\ud8c0\udc00\udbc0\udc00\udbff\udfff",
+            ioRepeat("a", 255), ioRepeat("a", 256), ioRepeat("a", 257), ioRepeat("a", 512), ioRepeat("\u00e9", 256) + "a"};
+        for(String s : edges){
+            w = new IoWriter(-1);
+            w.str(s);
+            w.writeUTF(s);
+            w.writeChars(s);
+            w.writeBytes(s);
+            writes.add(w.done());
+            IoReader edgeReads = new IoReader(w.out.toByteArray(), -1, 0);
+            for(String op : w.mirror) edgeReads.mirror(op);
+            reads.add(edgeReads.done());
+        }
+
         // What was written, read back by the matching reads, then past the end.
         for(IoWriter s : small){
             byte[] bytes = s.out.toByteArray();
@@ -5975,6 +5992,34 @@ public class Vectors{
             }
             r.read();
             reads.add(r.done());
+        }
+        // Each piece between letters, and after one with the length a byte short, by each reader: no draws.
+        for(int[] piece : pieces){
+            for(int shortBy = 0; shortBy < 2; shortBy++){
+                java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+                body.write(0x41);
+                for(int b : piece) body.write(b);
+                if(shortBy == 0){
+                    body.write(0x42);
+                    body.write(0x43);
+                }
+                byte[] text = body.toByteArray();
+                int len = text.length - shortBy;
+                byte[] bytes = new byte[2 + text.length];
+                bytes[0] = (byte)(len >>> 8);
+                bytes[1] = (byte)len;
+                System.arraycopy(text, 0, bytes, 2, text.length);
+                for(int mode = 0; mode < 3; mode++){
+                    IoReader r = new IoReader(bytes, -1, 0);
+                    switch(mode){
+                        case 0: r.readUTF(); break;
+                        case 1: r.str(); break;
+                        default: r.strMax(len);
+                    }
+                    r.read();
+                    reads.add(r.done());
+                }
+            }
         }
 
         // Every read cut short: the end of the input part-way through the value.

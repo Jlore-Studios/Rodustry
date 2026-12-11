@@ -7,7 +7,8 @@
 -- and read() counts one even then. It is a number, not wrapped to 32 bits: no save comes near 2 GB.
 --
 -- The translation follows src/core/java/InputStream.luau's header: read(), read(b) and read(b, off, len) are one
--- method, and read(b) goes through read(b, 0, len) as FilterInputStream's does.
+-- method, and read(b) reads all of b from the wrapped stream and counts it, as Java's FilterInputStream.read(b) does
+-- through read(b, 0, len).
 local FilterInputStream = require("../../../java/FilterInputStream")
 
 local CounterInputStream = setmetatable({}, FilterInputStream)
@@ -36,9 +37,6 @@ function CounterInputStream.read(self: CounterInputStream, bytes: buffer?, offse
 	if bytes == nil then
 		self.count += 1
 		return self.in_:read()
-	end
-	if offset == nil or length == nil then
-		return FilterInputStream.read(self, bytes)
 	end
 	local total = self.in_:read(bytes, offset, length)
 	self.count += total

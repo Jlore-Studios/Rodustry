@@ -177,8 +177,9 @@ local function tooLongMsg(units: buffer, slen: number, utflen: number): string
 	return `encoded string ({head}...{tail}) too long: {utflen} bytes`
 end
 
--- writeUTF(str), and Java's static writeUTF(str, out) for a DataOutput: returns the bytes written.
-local function writeUTF(str: string?, out: any): number
+-- The string in modified UTF-8 after its length in bytes, as an unsigned short, in one write to the wrapped stream.
+-- (Java's static writeUTF(str, out), for other DataOutputs, isn't here: nothing else calls it.)
+function DataOutputStream.writeUTF(self: DataOutputStream, str: string?)
 	if str == nil then
 		error("NullPointerException", 0)
 	end
@@ -195,15 +196,10 @@ local function writeUTF(str: string?, out: any): number
 		error(`UTFDataFormatException: {tooLongMsg(units, strlen, utflen)}`, 0)
 	end
 
-	local bytearr: buffer
-	if DataOutputStream.instanceOf(out) then
-		if out.bytearr == nil or buffer.len(out.bytearr) < utflen + 2 then
-			out.bytearr = buffer.create(utflen * 2 + 2)
-		end
-		bytearr = out.bytearr
-	else
-		bytearr = buffer.create(utflen + 2)
+	if self.bytearr == nil or buffer.len(self.bytearr) < utflen + 2 then
+		self.bytearr = buffer.create(utflen * 2 + 2)
 	end
+	local bytearr = self.bytearr
 
 	writeu8(bytearr, 0, utflen // 256)
 	writeu8(bytearr, 1, utflen)
@@ -224,12 +220,7 @@ local function writeUTF(str: string?, out: any): number
 			count += 2
 		end
 	end
-	out:write(bytearr, 0, utflen + 2)
-	return utflen + 2
-end
-
-function DataOutputStream.writeUTF(self: DataOutputStream, str: string?)
-	writeUTF(str, self)
+	self:write(bytearr, 0, utflen + 2)
 end
 
 -- The number of bytes written so far.
