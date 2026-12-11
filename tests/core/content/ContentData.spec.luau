@@ -11,6 +11,7 @@ local Item = require("../../../src/core/type/Item")
 local Items = require("../../../src/core/content/Items")
 local Liquid = require("../../../src/core/type/Liquid")
 local Liquids = require("../../../src/core/content/Liquids")
+local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local Vars = require("../../../src/core/Vars")
@@ -38,19 +39,18 @@ return {
 
 	["a stand-in has its id, name and values, and no behavior"] = function()
 		build()
-		local none = StatusEffects.none
-		assert.truthy(ContentData.isStandIn(none))
-		assert.equal(none.id, 0)
-		assert.equal(none.name, "none")
-		assert.equal(none:getContentType(), ContentType.status)
-		assert.equal(Vars.content:getByName(ContentType.status, "none"), none)
-		assert.equal(StatusEffects.invincible.healthMultiplier, math.huge, "a float marker")
-		local burning = StatusEffects.burning :: any
+		local dagger = ContentData.field("UnitTypes.dagger")
+		assert.truthy(ContentData.isStandIn(dagger))
+		assert.equal(dagger.id, 0)
+		assert.equal(dagger.name, "dagger")
+		assert.equal(dagger:getContentType(), ContentType.unit)
+		assert.equal(Vars.content:getByName(ContentType.unit, "dagger"), dagger)
+		assert.equal(dagger.mineBeamOffset, -math.huge, "a float marker")
 		assert.errors(function()
-			burning:update(nil, nil)
+			dagger:update(nil)
 		end)
 		Vars.content:init()
-		assert.equal(none.databaseTag, nil, "init passes over it: postInit would set 'default'")
+		assert.equal(dagger.databaseTag, nil, "init passes over it: postInit would set 'default'")
 	end,
 
 	["a reference is the content it names, by name or, for a bullet, by id"] = function()
@@ -83,6 +83,16 @@ return {
 		local stayOn = Liquids.oil.canStayOn
 		assert.equal(stayOn.size, 1)
 		assert.truthy(stayOn:contains(Liquids.water))
+	end,
+
+	["a ported object's map is refilled in place"] = function()
+		build()
+		local transitions = StatusEffects.burning.transitions
+		assert.truthy(ObjectMap.instanceOf(transitions), "the constructor's ObjectMap, not a decoded map")
+		assert.equal(transitions.size, 0, "the dump's, before init")
+		Vars.content:init()
+		assert.equal(StatusEffects.burning.transitions, transitions)
+		assert.equal(transitions.size, 3)
 	end,
 
 	["an object met again in an entry is the same object"] = function()

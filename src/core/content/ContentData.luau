@@ -21,14 +21,15 @@
 -- as pending (port/content-pending.json).
 --
 -- Values decode by their markers (tools/extract/ContentDump.java lists them). Where a ported object's field already
--- holds a value, it decides: a Seq or an ObjectSet is refilled, an object of a ported class is filled field by field,
--- and a lambda or a random generator the port's own constructor made is kept. An enum constant, a shared static
--- instance and a class are the ported module's (MODULES). Elsewhere, an array is a Luau array, an object is a table
--- that keeps its "$class", a map is { ["$map"] = { { key, value }, ... } }, and an enum, a static, a class, a lambda or a
--- random generator of a class not ported keeps its marker. A color is a new Color, its exact floats where the dump has
--- them.
+-- holds a value, it decides: a Seq, an ObjectSet or an ObjectMap is refilled, an object of a ported class is filled
+-- field by field, and a lambda or a random generator the port's own constructor made is kept. An enum constant, a shared
+-- static instance and a class are the ported module's (MODULES). Elsewhere, an array is a Luau array, an object is a
+-- table that keeps its "$class", a map is { ["$map"] = { { key, value }, ... } }, and an enum, a static, a class, a
+-- lambda or a random generator of a class not ported keeps its marker. A color is a new Color, its exact floats where
+-- the dump has them.
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
+local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
 local Vars = require("../Vars")
@@ -95,6 +96,9 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.type.Liquid"] = function()
 		return (require :: any)("../type/Liquid")
+	end,
+	["mindustry.type.StatusEffect"] = function()
+		return (require :: any)("../type/StatusEffect")
 	end,
 }
 
@@ -344,6 +348,15 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		end
 		return constant
 	elseif value["$map"] ~= nil then
+		if isA(current, ObjectMap) then
+			seen[path] = current
+			current:clear()
+			for i, pair in value["$map"] do
+				local at = `{path}\{{i - 1}}`
+				current:put(decode(pair[1], nil, at, seen), decode(pair[2], nil, at, seen))
+			end
+			return current
+		end
 		local entries = {}
 		local out = { ["$map"] = entries }
 		seen[path] = out

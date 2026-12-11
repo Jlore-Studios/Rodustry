@@ -1,18 +1,45 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- StatusEffect (src/core/type/StatusEffect.luau): its defaults, init and its block, how opposites and affinities wire
--- their transitions, what a transition does to a unit's entry, and what isn't ported yet.
+-- their transitions, what a transition does to a unit's entry, and what isn't ported yet; and the reactions the base
+-- effects' init blocks (src/core/content/StatusEffects.luau) set up. The base effects' values after init are the content
+-- check's (tests/ContentParity.spec.luau).
 
 local assert = require("../../assert")
 local Color = require("../../../src/core/arc/graphics/Color")
+local EventType = require("../../../src/core/game/EventType")
+local Events = require("../../../src/core/arc/Events")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Fx = require("../../../src/core/content/Fx")
 local Num = require("../../../src/core/java/Num")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local ObjectSet = require("../../../src/core/arc/struct/ObjectSet")
 local StatusEffect = require("../../../src/core/type/StatusEffect")
+local StatusEffects = require("../../../src/core/content/StatusEffects")
 local StatusEntry = require("../../../src/core/entities/units/StatusEntry")
+local Team = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
+
+local function build()
+	Vars.init()
+	Vars.content:createBaseContent()
+	Vars.content:init()
+end
+
+-- A unit that records the damage it takes.
+local function dummyUnit(): any
+	local unit = { x = 4, y = 6, hits = {} }
+	function unit.damagePierce(self: any, amount: number)
+		table.insert(self.hits, `pierce {amount}`)
+	end
+	function unit.damage(self: any, amount: number)
+		table.insert(self.hits, `{amount}`)
+	end
+	function unit.bounds(_self: any): number
+		return 8
+	end
+	return unit
+end
 
 local function members(set: any): string
 	local names = {}
@@ -211,5 +238,118 @@ return {
 		effect:onRemoved({})
 		effect:draw({})
 		effect:draw({}, 60)
+	end,
+
+	["the base effects are StatusEffects, and their init blocks wire upstream's opposites and affinities"] = function()
+		build()
+		local S = StatusEffects
+		assert.truthy(StatusEffect.instanceOf(S.none) and StatusEffect.instanceOf(S.burning))
+		assert.equal(members(S.burning.opposites), "freezing,wet")
+		assert.equal(members(S.burning.affinities), "tarred")
+		assert.equal(members(S.freezing.opposites), "burning,melting")
+		assert.equal(members(S.freezing.affinities), "blasted")
+		assert.equal(members(S.wet.opposites), "burning,melting")
+		assert.equal(members(S.wet.affinities), "shocked")
+		assert.equal(members(S.melting.opposites), "freezing,wet")
+		assert.equal(members(S.tarred.affinities), "burning,melting")
+		assert.equal(members(S.slow.opposites), "fast")
+		assert.equal(members(S.fast.opposites), "slow")
+		assert.equal(members(S.shocked.affinities), "wet")
+		assert.equal(members(S.blasted.affinities), "freezing")
+		assert.equal(S.burning.transitions.size, 3)
+		assert.equal(S.tarred.transitions.size, 2)
+		assert.equal(S.wet:reactsWith(S.shocked), true)
+		assert.equal(S.shocked:reactsWith(S.wet), false, "a reactive effect only reacts through its affinity's")
+		assert.equal(S.freezing:reactsWith(S.blasted), true)
+		assert.equal(S.blasted:reactsWith(S.freezing), false)
+		assert.equal(S.tarred:reactsWith(S.burning), true)
+		assert.equal(S.burning:reactsWith(S.tarred), true)
+		assert.equal(S.burning:reactsWith(S.melting), false)
+		assert.equal(S.none.transitions.size, 0)
+		assert.equal(S.overdrive:reactsWith(S.none), false)
+	end,
+
+	["the base opposites cut each other's time"] = function()
+		build()
+		local entry = StatusEntry.new():set(StatusEffects.wet, 100)
+		assert.equal(StatusEffects.wet:applyTransition(nil, StatusEffects.burning, entry, 60), true)
+		assert.equal(entry.time, 70)
+		assert.equal(entry.effect, StatusEffects.wet)
+		entry:set(StatusEffects.fast, 20)
+		StatusEffects.fast:applyTransition(nil, StatusEffects.slow, entry, 60)
+		assert.equal(entry.effect, StatusEffects.slow)
+		assert.equal(entry.time, 60)
+	end,
+
+	["tarred's reactions add the applied time to the entry's, in floats, and hand it the applied effect"] = function()
+		build()
+		local entry = StatusEntry.new():set(StatusEffects.tarred, Num.f32(10.1))
+		assert.equal(StatusEffects.tarred:applyTransition(nil, StatusEffects.melting, entry, Num.f32(0.3)), true)
+		assert.equal(entry.effect, StatusEffects.melting)
+		assert.equal(entry.time, 10.40000057220459, "10.1f + 0.3f, not the double 10.400000393390656")
+		entry:set(StatusEffects.tarred, 250.5)
+		StatusEffects.tarred:applyTransition(nil, StatusEffects.burning, entry, 60.25)
+		assert.equal(entry.effect, StatusEffects.burning)
+		assert.equal(entry.time, 310.75)
+	end,
+
+	["burning's and melting's reactions with tarred deal their damage, then need Effect for Fx.burning"] = function()
+		build()
+		local unit = dummyUnit()
+		local entry = StatusEntry.new():set(StatusEffects.burning, 100)
+		assert.errors(function()
+			StatusEffects.burning:applyTransition(unit, StatusEffects.tarred, entry, 60)
+		end, "not yet ported (Effect)")
+		assert.equal(table.concat(unit.hits, ","), "pierce 8", "burning's transition damage")
+		assert.errors(function()
+			StatusEffects.melting:applyTransition(unit, StatusEffects.tarred, entry, 60)
+		end, "not yet ported (Effect)")
+		assert.equal(table.concat(unit.hits, ","), "pierce 8,pierce 8", "melting's own 8")
+		assert.equal(StatusEffects.melting.transitionDamage, 0)
+	end,
+
+	["freezing's reaction with blasted and wet's with shocked deal their damage, and fire their trigger on the wave team"] = function()
+		build()
+		local fired = {}
+		local function onShock()
+			table.insert(fired, "shock")
+		end
+		local function onBlastFreeze()
+			table.insert(fired, "blastFreeze")
+		end
+		Events.on(EventType.Trigger.shock, onShock)
+		Events.on(EventType.Trigger.blastFreeze, onBlastFreeze)
+		local ok, err = pcall(function()
+			local unit = dummyUnit()
+			unit.team = Team.sharded
+			local entry = StatusEntry.new():set(StatusEffects.freezing, 100)
+			StatusEffects.freezing:applyTransition(unit, StatusEffects.blasted, entry, 60)
+			assert.equal(table.concat(unit.hits, ","), "pierce 18")
+			StatusEffects.wet:applyTransition(unit, StatusEffects.shocked, entry, 60)
+			assert.equal(table.concat(unit.hits, ","), "pierce 18,14", "wet's damage isn't piercing")
+			assert.equal(#fired, 0, "no trigger off the wave team")
+			assert.equal(entry.effect, StatusEffects.freezing, "neither touches the entry")
+			assert.equal(entry.time, 100)
+
+			unit.team = Vars.state.rules.waveTeam
+			StatusEffects.freezing:applyTransition(unit, StatusEffects.blasted, entry, 60)
+			StatusEffects.wet:applyTransition(unit, StatusEffects.shocked, entry, 60)
+			assert.equal(table.concat(fired, ","), "blastFreeze,shock")
+		end)
+		Events.remove(EventType.Trigger.shock, onShock)
+		Events.remove(EventType.Trigger.blastFreeze, onBlastFreeze)
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
+	["a rebuilt game's reactions hand over its own effects"] = function()
+		build()
+		local first = StatusEffects.melting
+		build()
+		assert.truthy(StatusEffects.melting ~= first)
+		local entry = StatusEntry.new():set(StatusEffects.tarred, 1)
+		StatusEffects.tarred:applyTransition(nil, StatusEffects.melting, entry, 1)
+		assert.equal(entry.effect, StatusEffects.melting)
 	end,
 }

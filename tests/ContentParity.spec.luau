@@ -66,10 +66,10 @@ return {
 	end,
 
 	["a stand-in is a mismatch in itself"] = function()
-		local result = check(without(parity.readPending(), "status"))
+		local result = check(without(parity.readPending(), "unit"))
 		assert.truthy(#result.failures > 0)
-		assert.equal(result.failures[1].ref, "status/none")
-		assert.equal(result.failures[1].why, "mindustry.type.StatusEffect isn't ported (a stand-in)")
+		assert.equal(result.failures[1].ref, "unit/dagger")
+		assert.equal(result.failures[1].why, "mindustry.type.UnitType isn't ported (a stand-in)")
 	end,
 
 	["a pending string that covers no mismatch is stale"] = function()
