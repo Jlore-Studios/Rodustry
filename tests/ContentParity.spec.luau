@@ -6,6 +6,7 @@
 local assert = require("./assert")
 local parity = require("../tools/content/parity")
 local lib = require("../tools/content/lib")
+local Bits = require("../src/core/arc/struct/Bits")
 local Color = require("../src/core/arc/graphics/Color")
 local ContentData = require("../src/core/content/ContentData")
 local ObjectSet = require("../src/core/arc/struct/ObjectSet")
@@ -151,6 +152,17 @@ return {
 		assert.equal(parity.compare(refs, set), nil)
 		set:add(Liquids.water)
 		assert.truthy(parity.compare(refs, set) ~= nil)
+	end,
+
+	["a Bits compares by its words"] = function()
+		check()
+		local bits = Bits.new()
+		for _, i in { 1, 2, 3 } do
+			bits:set(i)
+		end
+		assert.equal(parity.compare({ ["$class"] = "arc.struct.Bits", bits = { 14 } }, bits), nil)
+		assert.truthy(parity.compare({ ["$class"] = "arc.struct.Bits", bits = { 46 } }, bits) ~= nil)
+		assert.truthy(parity.compare({ ["$class"] = "arc.struct.Bits", bits = { 14, 0 } }, bits) ~= nil)
 	end,
 
 	["an object met again is the same object"] = function()

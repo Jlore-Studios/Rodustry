@@ -13,8 +13,6 @@
     "sector",
     "techtree",
     "unit",
-    "unitStance.incompatibleCommandBits",
-    "unitStance.incompatibleStanceBits",
     "weather/rain.splashes"
   ]
 }

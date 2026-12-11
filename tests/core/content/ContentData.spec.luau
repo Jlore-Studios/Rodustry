@@ -14,6 +14,7 @@ local Liquids = require("../../../src/core/content/Liquids")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
+local UnitStance = require("../../../src/core/ai/UnitStance")
 local Vars = require("../../../src/core/Vars")
 
 local function build()
@@ -93,6 +94,42 @@ return {
 		Vars.content:init()
 		assert.equal(StatusEffects.burning.transitions, transitions)
 		assert.equal(transitions.size, 3)
+	end,
+
+	["a ported Bits takes the dump's long words as its halves, and init sets them as Java's does"] = function()
+		build()
+		assert.equal(table.concat(UnitStance.mineAuto.incompatibleStanceBits.bits, ","), "0,0", "constructed: one word")
+		Vars.content:init()
+		local bits = UnitStance.mineAuto.incompatibleStanceBits
+		assert.equal(table.concat(bits.bits, ","), "1073741568,0")
+		assert.equal(bits:get(8), true)
+		assert.equal(bits:get(7), false)
+		assert.equal(table.concat(UnitStance.patrol.incompatibleCommandBits.bits, ","), "14,0")
+		assert.equal(UnitStance.patrol.incompatibleCommandBits:get(1), true)
+	end,
+
+	["longHalves splits a word low half first, two's complement for a negative one"] = function()
+		assert.equal(
+			table.concat(ContentData.longHalves({ 0, 14, -1, 2 ^ 40 + 5, -(2 ^ 32) }), ","),
+			table.concat({
+				0,
+				0,
+				14,
+				0,
+				0xffffffff,
+				0xffffffff,
+				5,
+				256,
+				0,
+				0xffffffff,
+			}, ",")
+		)
+		assert.errors(function()
+			ContentData.longHalves({ 2 ^ 53 })
+		end, "isn't exact")
+		assert.errors(function()
+			ContentData.longHalves({ 0.5 })
+		end, "isn't exact")
 	end,
 
 	["an object met again in an entry is the same object"] = function()

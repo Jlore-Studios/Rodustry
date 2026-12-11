@@ -21,12 +21,13 @@
 -- as pending (port/content-pending.json).
 --
 -- Values decode by their markers (tools/extract/ContentDump.java lists them). Where a ported object's field already
--- holds a value, it decides: a Seq, an ObjectSet or an ObjectMap is refilled, an object of a ported class is filled
--- field by field, and a lambda or a random generator the port's own constructor made is kept. An enum constant, a shared
+-- holds a value, it decides: a Seq, an ObjectSet or an ObjectMap is refilled, a Bits takes the dump's long words as its
+-- halves (longHalves), an object of a ported class is filled field by field, and a lambda or a random generator the port's own constructor made is kept. An enum constant, a shared
 -- static instance and a class are the ported module's (MODULES). Elsewhere, an array is a Luau array, an object is a
 -- table that keeps its "$class", a map is { ["$map"] = { { key, value }, ... } }, and an enum, a static, a class, a
 -- lambda or a random generator of a class not ported keeps its marker. A color is a new Color, its exact floats where
 -- the dump has them.
+local Bits = require("../arc/struct/Bits")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local ObjectMap = require("../arc/struct/ObjectMap")
@@ -184,6 +185,21 @@ end
 -- Whether x is a stand-in: content, an effect or a tech node whose class isn't ported yet.
 function ContentData.isStandIn(x: any): boolean
 	return type(x) == "table" and standInClasses[getmetatable(x) :: any] == true
+end
+
+-- A Java long[] the dump wrote as numbers, as the port keeps one (Bits): two unsigned 32-bit halves a word, the low
+-- half first. A word past 2^53 in size can't have come through the dump exactly, so it errors.
+function ContentData.longHalves(words: { number }): { number }
+	local out = table.create(#words * 2)
+	for i, word in words do
+		if word ~= math.floor(word) or math.abs(word) >= 2 ^ 53 then
+			error(`ContentData: long word {i - 1} ({word}) isn't exact in the dump`, 2)
+		end
+		local lo = word % 2 ^ 32
+		out[2 * i - 1] = lo
+		out[2 * i] = ((word - lo) / 2 ^ 32) % 2 ^ 32
+	end
+	return out
 end
 
 -- Building ---------------------------------------------------------------------------------------------------------
@@ -392,6 +408,11 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		end
 		return out
 	elseif value["$class"] ~= nil then
+		if isA(current, Bits) then
+			seen[path] = current
+			current.bits = ContentData.longHalves(value.bits)
+			return current
+		end
 		if type(current) == "table" and getmetatable(current) ~= nil and not ContentData.isStandIn(current) then
 			fill(current, value, path, seen)
 			return current

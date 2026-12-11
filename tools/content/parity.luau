@@ -22,6 +22,7 @@
 
 local fs = require("@lune/fs")
 
+local Bits = require("../../src/core/arc/struct/Bits")
 local ContentData = require("../../src/core/content/ContentData")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Vars = require("../../src/core/Vars")
@@ -109,6 +110,19 @@ local function compareObject(expected: { [string]: any }, actual: any, path: str
 		return `{path}: {expected["$class"]} isn't ported (a stand-in)`
 	end
 	seen[path] = actual
+	if expected["$class"] == "arc.struct.Bits" and getmetatable(actual) == Bits then
+		-- A Bits: its words, which the port keeps as halves.
+		local want, got = ContentData.longHalves(expected.bits), actual.bits
+		if #got ~= #want then
+			return `{path}.bits: expected {#want // 2} words, got {#got // 2}`
+		end
+		for i, half in want do
+			if got[i] ~= half then
+				return `{path}.bits: word {(i - 1) // 2} differs`
+			end
+		end
+		return nil
+	end
 	for _, key in fieldNames(expected) do
 		local why = compare(expected[key], (actual :: any)[key], `{path}.{key}`, seen)
 		if why then

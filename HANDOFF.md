@@ -309,7 +309,8 @@ Where the port stands. Every session reads this first and updates it before it s
       `UnitCommand`, `UnitStance` and `ItemUnitStance`. ContentData makes each item's stance from its item
       (`ItemUnitStance.ByName`). Weather entities (WeatherState), drawing, units, the AI controllers, the bundle and
       icons error; attrs and sound aren't made. Weather, unitCommand and unitStance match but for
-      `weather/rain.splashes` and the stances' Bits (Open problems).
+      `weather/rain.splashes` (Open problems). ContentData reads a Bits' long words into its 32-bit halves
+      (`longHalves`), and the content check compares a Bits by its words.
 
 ## Next
 
@@ -347,10 +348,6 @@ Where the port stands. Every session reads this first and updates it before it s
   and an alpha with a bad digit; `fixed(d, 8)` with `d*1e8` just under a whole number; `formatMillis(549000)` is
   "0:09:09"; `sanitizeVersion("1.2..")` is {1, 2, 0, 0}; `checkNewerSemver("1.0.0.2", "1.0.0.1")` is true; undeflate
   of ED 9F BF FF is U+D7FF then U+FFFD.
-- ContentData decodes a Bits' `long[]` (`[14]`) into its `bits` as one element, where the port's Bits keeps two 32-bit
-  halves a word (`{14, 0}`). `UnitStance.init`'s `set()` repairs the shape, so behavior is right today; decode should
-  read a Bits' words into halves, and the content check should compare a Bits by its words. Then drop the two
-  `unitStance.*Bits` pending strings.
 - A Java array of nulls (`new TextureRegion[12]`, rain's `splashes`) decodes to an empty Luau table. Rendering state;
   fix it when the pipeline needs arrays of nulls.
 - A color upstream shares between fields (`noiseColor = color`) comes back from the dump as two Color objects.
