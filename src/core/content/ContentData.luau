@@ -88,6 +88,17 @@ local DATA: { [string]: () -> Data } = {
 -- constructor's other arguments, which only set values, aren't needed. An enum's module gives its constants ($enum), a
 -- class's its static instances ($static), and any module stands for its class ($javaclass).
 local MODULES: { [string]: () -> any } = {
+	-- Made from its item: the dump names it ("item-copper"), and ByName.new finds the item. The dump only names this
+	-- class as a $class, so no $static or $javaclass reaches the adapter.
+	["mindustry.ai.ItemUnitStance"] = function()
+		return (require :: any)("../ai/ItemUnitStance").ByName
+	end,
+	["mindustry.ai.UnitCommand"] = function()
+		return (require :: any)("../ai/UnitCommand")
+	end,
+	["mindustry.ai.UnitStance"] = function()
+		return (require :: any)("../ai/UnitStance")
+	end,
 	["mindustry.game.Team"] = function()
 		return (require :: any)("../game/Team")
 	end,
@@ -99,6 +110,21 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.type.StatusEffect"] = function()
 		return (require :: any)("../type/StatusEffect")
+	end,
+	["mindustry.type.Weather"] = function()
+		return (require :: any)("../type/Weather")
+	end,
+	["mindustry.type.weather.MagneticStorm"] = function()
+		return (require :: any)("../type/weather/MagneticStorm")
+	end,
+	["mindustry.type.weather.ParticleWeather"] = function()
+		return (require :: any)("../type/weather/ParticleWeather")
+	end,
+	["mindustry.type.weather.RainWeather"] = function()
+		return (require :: any)("../type/weather/RainWeather")
+	end,
+	["mindustry.type.weather.SolarFlare"] = function()
+		return (require :: any)("../type/weather/SolarFlare")
 	end,
 }
 

@@ -73,11 +73,14 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	local Items = (require :: any)("../content/Items")
 	local Liquids = (require :: any)("../content/Liquids")
 	local StatusEffects = (require :: any)("../content/StatusEffects")
+	local UnitCommand = (require :: any)("../ai/UnitCommand")
+	local UnitStance = (require :: any)("../ai/UnitStance")
+	local Weathers = (require :: any)("../content/Weathers")
 
-	ContentData.load("unitCommand") -- UnitCommand.loadAll()
+	UnitCommand.loadAll()
 	-- TeamEntries.load() makes nothing at v160.8.
 	Items.load()
-	ContentData.load("unitStance") -- UnitStance.loadAll(), which needs to access items
+	UnitStance.loadAll() -- needs to access items
 	StatusEffects.load()
 	Liquids.load()
 	-- Bullets.load(); the bullets that UnitTypes and Blocks make inline come after these, in id order, so loading them
@@ -86,7 +89,7 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	ContentData.load("unit") -- UnitTypes.load()
 	ContentData.load("block") -- Blocks.load()
 	-- Loadouts.load() makes schematics, not content: it comes with schematics.
-	ContentData.load("weather") -- Weathers.load()
+	Weathers.load()
 	ContentData.load("planet") -- Planets.load()
 	ContentData.load("sector") -- SectorPresets.load()
 	ContentData.load("techtree") -- SerpuloTechTree.load() and ErekirTechTree.load()

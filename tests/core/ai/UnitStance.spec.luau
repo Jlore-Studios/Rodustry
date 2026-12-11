@@ -1,0 +1,157 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- UnitStance (src/core/ai/UnitStance.luau): its constructors and defaults, the stances loadAll builds, how init turns
+-- the incompatibility lists into bits both ways, which commands each is compatible with, loadAfterMods, and what errors
+-- "not yet ported". Their values after init are the content check's (tests/ContentParity.spec.luau).
+
+local assert = require("../../assert")
+local ContentType = require("../../../src/core/ctype/ContentType")
+local Item = require("../../../src/core/type/Item")
+local ItemUnitStance = require("../../../src/core/ai/ItemUnitStance")
+local Items = require("../../../src/core/content/Items")
+local UnitCommand = require("../../../src/core/ai/UnitCommand")
+local UnitStance = require("../../../src/core/ai/UnitStance")
+local Vars = require("../../../src/core/Vars")
+
+local function build()
+	Vars.init()
+	Vars.content:createBaseContent()
+	Vars.content:init()
+end
+
+local NAMES = {
+	{ "stop", "stop" },
+	{ "holdFire", "holdfire" },
+	{ "pursueTarget", "pursuetarget" },
+	{ "patrol", "patrol" },
+	{ "ram", "ram" },
+	{ "boost", "boost" },
+	{ "holdPosition", "holdposition" },
+	{ "mineAuto", "mineauto" },
+}
+
+return {
+	["a stance starts with upstream's defaults, and toggles unless told not to"] = function()
+		Vars.init()
+		local key = { name = "a_key" }
+		local stance = UnitStance.new("probe", "cancel", key)
+		assert.equal(stance.name, "probe")
+		assert.equal(stance.icon, "cancel")
+		assert.equal(stance.keybind, key)
+		assert.equal(stance.toggle, true)
+		assert.equal(stance.incompatibleCommands.size, 0)
+		assert.equal(stance.incompatibleStances.size, 0)
+		assert.equal(stance.incompatibleStanceBits:isEmpty(), true)
+		assert.equal(stance.incompatibleCommandBits:isEmpty(), true)
+		assert.equal(stance.incompatibleStanceBits:numBits(), 64, "Bits(32): one long")
+		assert.equal(UnitStance.new("once", "none", nil, false).toggle, false)
+		assert.equal(Vars.content:getByName(ContentType.unitStance, "once").toggle, false)
+	end,
+
+	["it says what it is"] = function()
+		Vars.init()
+		local stance = UnitStance.new("probe", "cancel", nil)
+		assert.equal(stance:toString(), "UnitStance:probe")
+		assert.equal(stance:getContentType(), ContentType.unitStance)
+		assert.truthy(UnitStance.instanceOf(stance))
+		assert.equal(UnitStance.instanceOf(UnitCommand.new("move", "right")), false)
+		assert.equal(UnitStance.instanceOf(nil), false)
+	end,
+
+	["init makes stances incompatible both ways, skips itself, and marks its commands"] = function()
+		Vars.init()
+		local moveTo = UnitCommand.new("moveTo", "right")
+		local fix = UnitCommand.new("fix", "hammer")
+		local a = UnitStance.new("a", "none", nil)
+		local b = UnitStance.new("b", "none", nil)
+		local c = UnitStance.new("c", "none", nil)
+		a.incompatibleStances:add(a):add(c)
+		a.incompatibleCommands:add(fix)
+		a:init()
+		assert.equal(a.incompatibleStanceBits:get(a.id), false, "not itself")
+		assert.equal(a.incompatibleStanceBits:get(c.id), true)
+		assert.equal(c.incompatibleStanceBits:get(a.id), true, "both ways")
+		assert.equal(b.incompatibleStanceBits:isEmpty(), true)
+		assert.equal(c.incompatibleCommandBits:isEmpty(), true, "commands only one way")
+		assert.equal(a:isCompatible(fix), false)
+		assert.equal(a:isCompatible(moveTo), true)
+		assert.equal(a:isCompatible(nil), true, "no command")
+		assert.equal(c:isCompatible(fix), true)
+	end,
+
+	["loadAll builds upstream's stances, in its order, each its static, then one for each item"] = function()
+		build()
+		local all = Vars.content:getBy(ContentType.unitStance)
+		local items = Vars.content:items()
+		assert.equal(all.size, #NAMES + items.size)
+		for i, pair in NAMES do
+			local stance = UnitStance[pair[1]]
+			assert.equal(stance, all:get(i - 1), pair[1])
+			assert.equal(stance.id, i - 1)
+			assert.equal(stance.name, pair[2])
+		end
+		for i = 0, items.size - 1 do
+			local stance = all:get(#NAMES + i)
+			assert.truthy(ItemUnitStance.instanceOf(stance))
+			assert.equal(stance.item, items:get(i))
+		end
+		assert.equal(UnitStance.stop.toggle, false)
+		assert.equal(UnitStance.mineAuto.toggle, false)
+		assert.equal(UnitStance.mineAuto.keybind, nil)
+		assert.equal(UnitStance.patrol.icon, "refresh")
+	end,
+
+	["the base stances are compatible with the commands upstream's are"] = function()
+		build()
+		local repair, assist, rebuild = UnitCommand.repairCommand, UnitCommand.assistCommand, UnitCommand.rebuildCommand
+		for _, command in { repair, assist, rebuild } do
+			assert.equal(UnitStance.patrol:isCompatible(command), false)
+			assert.equal(UnitStance.boost:isCompatible(command), false)
+			assert.equal(UnitStance.ram:isCompatible(command), true)
+		end
+		assert.equal(UnitStance.boost:isCompatible(UnitCommand.enterPayloadCommand), false)
+		assert.equal(UnitStance.patrol:isCompatible(UnitCommand.enterPayloadCommand), true)
+		assert.equal(UnitStance.patrol:isCompatible(UnitCommand.moveCommand), true)
+		assert.equal(UnitStance.stop:isCompatible(UnitCommand.mineCommand), true)
+	end,
+
+	["mining by hand and mining an item exclude each other"] = function()
+		build()
+		local copper = ItemUnitStance.getByItem(Items.copper)
+		for _, stance in ItemUnitStance.all() do
+			assert.equal(UnitStance.mineAuto.incompatibleStanceBits:get(stance.id), true, stance.name)
+			assert.equal(stance.incompatibleStanceBits:get(UnitStance.mineAuto.id), true, stance.name)
+		end
+		assert.equal(copper.incompatibleStanceBits:get(ItemUnitStance.getByItem(Items.lead).id), false)
+		assert.equal(UnitStance.mineAuto.incompatibleStanceBits:get(UnitStance.stop.id), false)
+	end,
+
+	["loadAfterMods gives a stance to each item without one, and only those"] = function()
+		build()
+		local count = Vars.content:getBy(ContentType.unitStance).size
+		UnitStance.loadAfterMods()
+		assert.equal(Vars.content:getBy(ContentType.unitStance).size, count, "the base items have theirs")
+		local ore = Item.new("ore")
+		UnitStance.loadAfterMods()
+		local stance = ItemUnitStance.getByItem(ore)
+		assert.truthy(stance ~= nil)
+		assert.equal(stance.name, "item-ore")
+		assert.equal(stance.id, count)
+		UnitStance.loadAfterMods()
+		assert.equal(Vars.content:getBy(ContentType.unitStance).size, count + 1)
+	end,
+
+	["its text and icons aren't ported"] = function()
+		Vars.init()
+		local stance = UnitStance.new("probe", "cancel", nil)
+		assert.errors(function()
+			stance:localized()
+		end, "not yet ported (the bundle)")
+		assert.errors(function()
+			stance:getIcon()
+		end, "not yet ported (icons)")
+		assert.errors(function()
+			stance:getEmoji()
+		end, "not yet ported (icons)")
+	end,
+}
