@@ -262,6 +262,16 @@ Where the port stands. Every session reads this first and updates it before it s
     `doubletostring.json`. `Num.doubleToString` is new (Java 19+'s shortest digits), and `Num.floatToString` was wrong
     at 2^-96, 2^87 and 2^90 and is fixed. `SerializationException` stays todo until JsonReader needs it.
 
+- `Color` and `Colors` (tested), the rest of `Strings` (partial: lowercasing a capital sigma, which Java does by its
+  place in a word, errors "not yet ported", so `matches` and `biasedLevenshtein` error on one) and Arc's `StringsTest`
+  (Java's own parsers as stand-ins). Strings reads a string as Java's UTF-16 chars: a lone surrogate is held as WTF-8,
+  and text that isn't UTF-8 is read one char a byte. Bytes follow Java's `getBytes`/`new String(UTF_8)`, checked
+  against 1267 undeflate vectors. The char overloads are `countChar`/`replaceChar`. New shared pieces: `Throwable.luau`
+  (a Throwable/StackTraceElement stand-in with Java's `printStackTrace` text), Java 21's case tables in `Character`, and
+  `Num.floatToRawIntBits`/`intBitsToFloat`. `deflate`'s bytes differ from Java's (valid zlib that round-trips); `count`
+  and `replace` with an empty find error where Java loops forever. A mutation pass left eight survivors that need hand
+  tests (Open problems).
+
 - M4 (content and world), in progress. Slice 1, the content pipeline:
   - The content dump names each entry's holder field (`$field`, `Items.copper`) and each anonymous class's superclass
     and overridden methods (`$extends`, `$overrides`), and tags a double (`$double`). `lune run tools/content generate`
@@ -273,7 +283,7 @@ Where the port stands. Every session reads this first and updates it before it s
     `Vars.content` is the loader. `SaveFileReader`'s renamed-content maps (getByName's fallback for blocks).
   - `src/core/content/ContentData.luau` builds the base content from the data: `createBaseContent` loads each type in
     upstream's order (ids match upstream's, checked), then sets every value, resolving `$ref`, `$effect`, `$tech` and
-    `$same`. A ported class (`Item`, `Liquid`, its CLASSES table) constructs itself; any other is a stand-in that has
+    `$same`. A ported class (`Item`, `Liquid`, the MODULES registry) constructs itself; any other is a stand-in that has
     its id, name and values, is skipped by init, and has no methods. The holders `Items`, `Liquids`, `StatusEffects`
     and `Fx` get their fields as upstream's do. A whole build takes about 0.5 s.
   - The content check, `tools/content/parity.luau` (`lune run tools/content parity`, and `tests/ContentParity.spec`):
@@ -285,20 +295,31 @@ Where the port stands. Every session reads this first and updates it before it s
     `BuildVisibility.shown`, `CacheLayer.normal`) and a Class value as `$javaclass`, and gives a color's floats where
     its text would round them. ContentData's MODULES registry (Java class name to Luau module) resolves all of these
     for what is ported, and keeps the marker for what isn't.
+  - Slice 2, the first content classes:
+    - `Team` (partial: `items()`, `rules()`, `data()` and what reads them error until ItemModule, TeamRules and Teams
+      are ported), `Pal`, `LAccess` and `Senseable`, and Rules' `defaultTeam` and `waveTeam`. Team's static block draws
+      the 249 placeholder teams from `Mathf.rand` seeded 8, as Java's does, then puts `Mathf.rand` back where Java
+      reseeds it from an unseeded Rand. `team.json` holds Java's Pal colors and all 256 teams, checked bit for bit.
+    - `StatusEffect` (partial: `update`, `applied`'s apply effect, `setStats` and `createIcons` error) and
+      `StatusEntry` (`set(effect, duration)`: `time` is a banned name). ContentData refills a ported object's
+      ObjectMap in place (`transitions`). `StatusEffects.load()` gives burning, freezing, slow, fast, wet, melting and
+      tarred upstream's init blocks; the reactions with tarred error at `Fx.burning` (Effect). Every status effect
+      matches.
+    - `Weather` (with `WeatherEntry`), `ParticleWeather`, `RainWeather`, `MagneticStorm`, `SolarFlare` and `Weathers`;
+      `UnitCommand`, `UnitStance` and `ItemUnitStance`. ContentData makes each item's stance from its item
+      (`ItemUnitStance.ByName`). Weather entities (WeatherState), drawing, units, the AI controllers, the bundle and
+      icons error; attrs and sound aren't made. Weather, unitCommand and unitStance match but for
+      `weather/rain.splashes` and the stances' Bits (Open problems).
 
 ## Next
 
-1. M3, the rest:
-   - The rest of `Strings` (its header lists what isn't ported): string helpers, `format`, `stripColors`, `fixed`,
-     `parseColor` (needs `Color`), the error messages (needs a Throwable stand-in), `sha256`.
-   - Port Arc's own tests for each (`arc-core/test`) under `tests/upstream/arc/`.
-   - Add a vectors method to `tools/extract/Vectors.java` for each.
-   - Possible improvement: dynamic Huffman codes in Zlib.deflate. Java's output is about 20% smaller on map-like
-     data, which matters for saves under DataStore's 4 MB limit.
-2. M4, the rest: port the content classes, shrinking `port/content-pending.json`: `StatusEffect` (and
-   `StatusEffects`' lambdas), `Planet` (its init gives items and liquids their `shownPlanets`), `BulletType` and its
-   kin, `UnitType`, `Block` and its subclasses, `Weather`, `SectorPreset`, `UnitCommand`, `UnitStance`, `TechTree`,
-   `Effect`. Then the world: `World`, `Tile`, `Tiles`, the map format.
+1. M4, the rest: port the content classes, shrinking `port/content-pending.json`: `Block` and its subclasses (a
+   subagent's `wt/block` has Block, the meta classes and the environment blocks in progress), `Planet` (its init gives
+   items and liquids their `shownPlanets`), `BulletType` and its kin, `UnitType`, `SectorPreset`, `TechTree`,
+   `Effect`, `Teams` and `ItemModule`. Then the world: `World`, `Tile`, `Tiles`, the map format.
+2. M3's loose ends: `ArcRuntimeException` and `SerializationException` (todo until something throws them), and
+   dynamic Huffman codes in Zlib.deflate (Java's output is about 20% smaller on map-like data, which matters for saves
+   under DataStore's 4 MB limit).
 
 ## Required checks
 
@@ -321,3 +342,17 @@ Where the port stands. Every session reads this first and updates it before it s
   writes; `JavaString` reads that form. Make `Obj.utf16` use `JavaString`'s decoder.
 - Sounds and music terms (LICENSES.md, What follows): a person asks Anuke, or decides to replace them. This blocks
   nothing until Part 3 ships assets.
+- Strings' mutation pass left eight survivors that want a hand test each: `isSafeFilename`/`sanitizeFilename` with
+  CON, AUX, PRN and NUL; `format("@", {{a, a}})` with `a = {1}` printing `a` twice; `parseColorOrNull("#ff000000")`
+  and an alpha with a bad digit; `fixed(d, 8)` with `d*1e8` just under a whole number; `formatMillis(549000)` is
+  "0:09:09"; `sanitizeVersion("1.2..")` is {1, 2, 0, 0}; `checkNewerSemver("1.0.0.2", "1.0.0.1")` is true; undeflate
+  of ED 9F BF FF is U+D7FF then U+FFFD.
+- ContentData decodes a Bits' `long[]` (`[14]`) into its `bits` as one element, where the port's Bits keeps two 32-bit
+  halves a word (`{14, 0}`). `UnitStance.init`'s `set()` repairs the shape, so behavior is right today; decode should
+  read a Bits' words into halves, and the content check should compare a Bits by its words. Then drop the two
+  `unitStance.*Bits` pending strings.
+- A Java array of nulls (`new TextureRegion[12]`, rain's `splashes`) decodes to an empty Luau table. Rendering state;
+  fix it when the pipeline needs arrays of nulls.
+- A color upstream shares between fields (`noiseColor = color`) comes back from the dump as two Color objects.
+- `StatusEffect.update` draws its random visual effect, and so uses `Mathf.rand`, only when the game isn't headless.
+  When Unit is ported, decide how Rodustry treats `Vars.headless` so the simulation stays deterministic.
