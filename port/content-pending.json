@@ -14,8 +14,8 @@
     "status",
     "techtree",
     "unit",
-    "unitCommand",
-    "unitStance",
-    "weather"
+    "unitStance.incompatibleCommandBits",
+    "unitStance.incompatibleStanceBits",
+    "weather/rain.splashes"
   ]
 }

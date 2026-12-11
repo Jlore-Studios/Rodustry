@@ -85,6 +85,31 @@ local DATA: { [string]: () -> Data } = {
 -- for unnamed content (a bullet): finish sets every value the dump has, so a constructor's other arguments, which only
 -- set values, aren't needed.
 local CLASSES: { [string]: () -> any } = {
+	-- Made from its item: the dump names it ("item-copper"), and ByName.new finds the item.
+	["mindustry.ai.ItemUnitStance"] = function()
+		return (require :: any)("../ai/ItemUnitStance").ByName
+	end,
+	["mindustry.ai.UnitCommand"] = function()
+		return (require :: any)("../ai/UnitCommand")
+	end,
+	["mindustry.ai.UnitStance"] = function()
+		return (require :: any)("../ai/UnitStance")
+	end,
+	["mindustry.type.Weather"] = function()
+		return (require :: any)("../type/Weather")
+	end,
+	["mindustry.type.weather.MagneticStorm"] = function()
+		return (require :: any)("../type/weather/MagneticStorm")
+	end,
+	["mindustry.type.weather.ParticleWeather"] = function()
+		return (require :: any)("../type/weather/ParticleWeather")
+	end,
+	["mindustry.type.weather.RainWeather"] = function()
+		return (require :: any)("../type/weather/RainWeather")
+	end,
+	["mindustry.type.weather.SolarFlare"] = function()
+		return (require :: any)("../type/weather/SolarFlare")
+	end,
 	["mindustry.type.Item"] = function()
 		return (require :: any)("../type/Item")
 	end,
