@@ -97,12 +97,14 @@ return {
 		assert.equal(entry.always, false)
 
 		local odd = Weather.new("odd")
-		odd.duration = f32(0.3)
+		local duration = f32(0.7)
+		odd.duration = duration
 		entry = WeatherEntry.new(odd)
-		assert.equal(entry.minFrequency, f32(f32(0.3) * 2))
-		assert.equal(entry.maxFrequency, f32(f32(0.3) * 6), "rounded to a float")
-		assert.equal(entry.minDuration, f32(f32(0.3) / 2))
-		assert.equal(entry.maxDuration, f32(f32(0.3) * 1.5))
+		assert.equal(entry.minFrequency, duration * 2)
+		assert.truthy(f32(duration * 6) ~= duration * 6, "0.7f * 6 isn't a float")
+		assert.equal(entry.maxFrequency, f32(duration * 6), "rounded to a float")
+		assert.equal(entry.minDuration, duration / 2)
+		assert.equal(entry.maxDuration, f32(duration * 1.5), "rounded to a float")
 	end,
 
 	["an entry's cooldown is a random float between its frequencies, by Mathf.rand"] = function()
