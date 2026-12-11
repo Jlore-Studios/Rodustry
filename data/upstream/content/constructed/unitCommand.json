@@ -2,7 +2,10 @@
 {
   "$class": "mindustry.ai.UnitCommand$1",
   "$anon": true,
+  "$extends": "mindustry.ai.UnitCommand",
+  "$overrides": [],
   "$ref": "unitCommand/move",
+  "$field": "UnitCommand.moveCommand",
   "controller": {"$lambda": "mindustry.ai.UnitCommand"},
   "drawTarget": true,
   "exactArrival": false,
@@ -21,6 +24,7 @@
 {
   "$class": "mindustry.ai.UnitCommand",
   "$ref": "unitCommand/repair",
+  "$field": "UnitCommand.repairCommand",
   "controller": {"$lambda": "mindustry.ai.UnitCommand"},
   "drawTarget": false,
   "exactArrival": false,
@@ -39,6 +43,7 @@
 {
   "$class": "mindustry.ai.UnitCommand",
   "$ref": "unitCommand/rebuild",
+  "$field": "UnitCommand.rebuildCommand",
   "controller": {"$lambda": "mindustry.ai.UnitCommand"},
   "drawTarget": false,
   "exactArrival": false,
@@ -57,6 +62,7 @@
 {
   "$class": "mindustry.ai.UnitCommand",
   "$ref": "unitCommand/assist",
+  "$field": "UnitCommand.assistCommand",
   "controller": {"$lambda": "mindustry.ai.UnitCommand"},
   "drawTarget": false,
   "exactArrival": false,
@@ -75,7 +81,10 @@
 {
   "$class": "mindustry.ai.UnitCommand$2",
   "$anon": true,
+  "$extends": "mindustry.ai.UnitCommand",
+  "$overrides": [],
   "$ref": "unitCommand/mine",
+  "$field": "UnitCommand.mineCommand",
   "controller": {"$lambda": "mindustry.ai.UnitCommand"},
   "drawTarget": false,
   "exactArrival": false,
@@ -94,7 +103,10 @@
 {
   "$class": "mindustry.ai.UnitCommand$3",
   "$anon": true,
+  "$extends": "mindustry.ai.UnitCommand",
+  "$overrides": [],
   "$ref": "unitCommand/enterPayload",
+  "$field": "UnitCommand.enterPayloadCommand",
   "controller": {"$lambda": "mindustry.ai.UnitCommand"},
   "drawTarget": true,
   "exactArrival": false,
@@ -113,7 +125,10 @@
 {
   "$class": "mindustry.ai.UnitCommand$4",
   "$anon": true,
+  "$extends": "mindustry.ai.UnitCommand",
+  "$overrides": [],
   "$ref": "unitCommand/loadUnits",
+  "$field": "UnitCommand.loadUnitsCommand",
   "controller": {"$lambda": "mindustry.ai.UnitCommand"},
   "drawTarget": true,
   "exactArrival": false,
@@ -132,7 +147,10 @@
 {
   "$class": "mindustry.ai.UnitCommand$5",
   "$anon": true,
+  "$extends": "mindustry.ai.UnitCommand",
+  "$overrides": [],
   "$ref": "unitCommand/loadBlocks",
+  "$field": "UnitCommand.loadBlocksCommand",
   "controller": {"$lambda": "mindustry.ai.UnitCommand"},
   "drawTarget": true,
   "exactArrival": true,
@@ -151,7 +169,10 @@
 {
   "$class": "mindustry.ai.UnitCommand$6",
   "$anon": true,
+  "$extends": "mindustry.ai.UnitCommand",
+  "$overrides": [],
   "$ref": "unitCommand/unloadPayload",
+  "$field": "UnitCommand.unloadPayloadCommand",
   "controller": {"$lambda": "mindustry.ai.UnitCommand"},
   "drawTarget": true,
   "exactArrival": false,
@@ -170,7 +191,10 @@
 {
   "$class": "mindustry.ai.UnitCommand$7",
   "$anon": true,
+  "$extends": "mindustry.ai.UnitCommand",
+  "$overrides": [],
   "$ref": "unitCommand/loopPayload",
+  "$field": "UnitCommand.loopPayloadCommand",
   "controller": {"$lambda": "mindustry.ai.UnitCommand"},
   "drawTarget": true,
   "exactArrival": false,

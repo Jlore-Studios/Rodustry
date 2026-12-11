@@ -19,10 +19,14 @@
 //   tech tree nodes                {"$tech": <index in TechTree.all>}, written in full in techtree.json
 //   lists, arrays, Seq, sets       JSON arrays; maps are {"$map": [[key, value], ...]}. Hash-ordered sets and maps are
 //                                  sorted by key (content by its ref), so two runs write the same bytes.
-//   other objects                  {"$class": "<class>", "$anon": true if anonymous, <fields>}; an anonymous class
-//                                  overrides methods, which must be ported by hand. An object met again within the same
+//   other objects                  {"$class": "<class>", "$anon": true if anonymous, <fields>}. An anonymous class
+//                                  also has "$extends", its superclass, and "$overrides", the methods it declares,
+//                                  sorted: those are ported by hand, and an empty list means it only sets fields. An object met again within the same
 //                                  entry is {"$same": "<path where it was first written>"}. A field a subclass shadows
 //                                  is written as "<name>@<declaring class>".
+//
+// A top-level entry also has "$field" where a static field holds it: "Blocks.scrapWall" (FIELD_HOLDERS lists the
+// classes looked in), which is how the port names it.
 //
 // Each entry's own fields go one per line, so a regenerated dump diffs by field. tools/extract/run.sh runs the dump
 // twice and fails unless both runs match.
@@ -52,6 +56,26 @@ import static mindustry.Vars.*;
 public class ContentDump{
     /** A guard against a structure that nests without end; reaching it fails the dump rather than truncate it. */
     static final int MAX_DEPTH = 64;
+
+    /** The classes whose public static fields name content and effects ($field). */
+    static final Class<?>[] FIELD_HOLDERS = {Items.class, Liquids.class, StatusEffects.class, Blocks.class,
+        Bullets.class, UnitTypes.class, Weathers.class, Planets.class, SectorPresets.class, Fx.class,
+        mindustry.ai.UnitCommand.class, mindustry.ai.UnitStance.class};
+
+    /** Each content or effect a holder's static field refers to, by identity, and the first field that does. */
+    static final IdentityHashMap<Object, String> FIELDS = new IdentityHashMap<>();
+
+    static void findFields() throws IllegalAccessException{
+        FIELDS.clear();
+        for(Class<?> holder : FIELD_HOLDERS){
+            for(Field f : holder.getDeclaredFields()){
+                int mod = f.getModifiers();
+                if(!Modifier.isStatic(mod) || !Modifier.isPublic(mod) || f.isSynthetic()) continue;
+                Object v = f.get(null);
+                if(v instanceof Content || v instanceof Effect) FIELDS.putIfAbsent(v, holder.getSimpleName() + "." + f.getName());
+            }
+        }
+    }
 
     @Test
     public void dump() throws Throwable{
@@ -90,6 +114,7 @@ public class ContentDump{
 
     static void writeAll(Path dir) throws Exception{
         java.nio.file.Files.createDirectories(dir);
+        findFields();
         Seq<Content>[] map = content.getContentMap();
         for(ContentType type : ContentType.all){
             Seq<Content> list = map[type.ordinal()];
@@ -332,9 +357,22 @@ public class ContentDump{
             Class<?> c = v.getClass();
             String sep = top ? ",\n  " : ", ";
             out.append(top ? "{\n  " : "{").append("\"$class\": ").append(quote(c.getName()));
-            if(c.isAnonymousClass()) out.append(sep).append("\"$anon\": true");
+            if(c.isAnonymousClass()){
+                out.append(sep).append("\"$anon\": true");
+                out.append(sep).append("\"$extends\": ").append(quote(c.getSuperclass().getName()));
+                TreeSet<String> methods = new TreeSet<>();
+                for(Method m : c.getDeclaredMethods()){
+                    if(!m.isSynthetic() && !m.isBridge()) methods.add(m.getName());
+                }
+                StringJoiner j = new StringJoiner(", ", "[", "]");
+                for(String m : methods) j.add(quote(m));
+                out.append(sep).append("\"$overrides\": ").append(j);
+            }
             if(top && v instanceof Content ct){
                 out.append(sep).append("\"$ref\": ").append(quote(ref(ct)));
+            }
+            if(top && FIELDS.containsKey(v)){
+                out.append(sep).append("\"$field\": ").append(quote(FIELDS.get(v)));
             }
             if(top && v instanceof TechNode n){
                 out.append(sep).append("\"$tech\": ").append(TechTree.all.indexOf(n, true));

@@ -1,6 +1,7 @@
 {"type": "effect", "entries": [
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.none",
   "baseRotation": 0.0,
   "clip": 0.0,
   "followParent": true,
@@ -14,6 +15,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.blockCrash",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -27,6 +29,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.trailFade",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -40,6 +43,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitSpawn",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -53,6 +57,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitCapKill",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -66,6 +71,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitEnvKill",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -79,6 +85,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitControl",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -92,6 +99,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitDespawn",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -105,6 +113,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitSpirit",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -118,6 +127,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.itemTransfer",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -131,6 +141,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.pointBeam",
   "baseRotation": 0.0,
   "clip": 300.0,
   "followParent": true,
@@ -144,6 +155,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.pointHit",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -157,6 +169,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitScepterSecondary",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -170,6 +183,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.lightning",
   "baseRotation": 0.0,
   "clip": 500.0,
   "followParent": true,
@@ -183,6 +197,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.coreBuildShockwave",
   "baseRotation": 0.0,
   "clip": 500.0,
   "followParent": true,
@@ -196,6 +211,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.coreBuildBlock",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -209,6 +225,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.pointShockwave",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -222,6 +239,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.moveCommand",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -235,6 +253,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.attackCommand",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -248,6 +267,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.commandSend",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -261,6 +281,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.upgradeCore",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -274,6 +295,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.upgradeCoreBloom",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -287,6 +309,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.placeBlock",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -300,6 +323,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.coreLaunchConstruct",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -313,6 +337,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.tapBlock",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -326,6 +351,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.breakBlock",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -339,6 +365,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.payloadDeposit",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -352,6 +379,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.select",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -365,6 +393,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.smoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -378,6 +407,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.fallSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -391,6 +421,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitWreck",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -404,6 +435,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.rocketSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -417,6 +449,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.rocketSmokeLarge",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -430,6 +463,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.magmasmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -443,6 +477,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.spawn",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -456,6 +491,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitAssemble",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -469,6 +505,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.padlaunch",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -482,6 +519,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.breakProp",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -495,6 +533,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitDrop",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -508,6 +547,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitLand",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -521,6 +561,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitDust",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -534,6 +575,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitLandSmall",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -547,6 +589,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitPickup",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -560,6 +603,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.crawlDust",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -573,6 +617,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.landShock",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -586,6 +631,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.pickup",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -599,6 +645,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.sparkExplosion",
   "baseRotation": 0.0,
   "clip": 160.0,
   "followParent": true,
@@ -612,6 +659,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.titanExplosion",
   "baseRotation": 0.0,
   "clip": 160.0,
   "followParent": true,
@@ -625,6 +673,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.titanExplosionLarge",
   "baseRotation": 0.0,
   "clip": 220.0,
   "followParent": true,
@@ -638,6 +687,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.titanExplosionSmall",
   "baseRotation": 0.0,
   "clip": 120.0,
   "followParent": true,
@@ -651,6 +701,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.titanExplosionFrag",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -664,6 +715,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.titanSmoke",
   "baseRotation": 0.0,
   "clip": 300.0,
   "followParent": true,
@@ -677,6 +729,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.titanSmokeLarge",
   "baseRotation": 0.0,
   "clip": 400.0,
   "followParent": true,
@@ -690,6 +743,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.titanSmokeSmall",
   "baseRotation": 0.0,
   "clip": 200.0,
   "followParent": true,
@@ -703,6 +757,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.coreExplosion",
   "baseRotation": 0.0,
   "clip": 240.0,
   "followParent": true,
@@ -716,6 +771,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.smokeAoeCloud",
   "baseRotation": 0.0,
   "clip": 250.0,
   "followParent": true,
@@ -729,6 +785,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.missileTrailSmoke",
   "baseRotation": 0.0,
   "clip": 300.0,
   "followParent": true,
@@ -742,6 +799,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.missileTrailSmokeSmall",
   "baseRotation": 0.0,
   "clip": 200.0,
   "followParent": true,
@@ -755,6 +813,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.neoplasmSplat",
   "baseRotation": 0.0,
   "clip": 300.0,
   "followParent": true,
@@ -768,6 +827,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.scatheExplosion",
   "baseRotation": 0.0,
   "clip": 160.0,
   "followParent": true,
@@ -781,6 +841,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.scatheExplosionSmall",
   "baseRotation": 0.0,
   "clip": 160.0,
   "followParent": true,
@@ -794,6 +855,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.scatheLight",
   "baseRotation": 0.0,
   "clip": 160.0,
   "followParent": true,
@@ -807,6 +869,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.scatheLightSmall",
   "baseRotation": 0.0,
   "clip": 160.0,
   "followParent": true,
@@ -820,6 +883,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.titanLightSmall",
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -833,6 +897,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.scatheSlash",
   "baseRotation": 0.0,
   "clip": 160.0,
   "followParent": true,
@@ -846,6 +911,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.dynamicSpikes",
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -859,6 +925,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.greenBomb",
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -872,6 +939,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.greenLaserCharge",
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -885,6 +953,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.greenLaserChargeSmall",
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -898,6 +967,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.greenCloud",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -911,6 +981,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.healWaveDynamic",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -924,6 +995,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.healWave",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -937,6 +1009,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.heal",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -950,6 +1023,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.dynamicWave",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -963,6 +1037,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shieldWave",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -976,6 +1051,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shieldApply",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -989,6 +1065,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.disperseTrail",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1002,6 +1079,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitBulletSmall",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1015,6 +1093,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitBulletColor",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1028,6 +1107,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitSquaresColor",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1041,6 +1121,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.squareWaveEffect",
   "baseRotation": 0.0,
   "clip": 40.0,
   "followParent": true,
@@ -1054,6 +1135,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitFuse",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1067,6 +1149,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitBulletBig",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1080,6 +1163,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitFlameSmall",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1093,6 +1177,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitFlamePlasma",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1106,6 +1191,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitLiquid",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1119,6 +1205,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitLaserBlast",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1132,6 +1219,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitEmpSpark",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1145,6 +1233,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitLancer",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1158,6 +1247,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitLancerLow",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1171,6 +1261,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitBeam",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1184,6 +1275,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitFlameBeam",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1197,6 +1289,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitMeltdown",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1210,6 +1303,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitMeltHeal",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1223,6 +1317,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.instBomb",
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -1236,6 +1331,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.instTrail",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1249,6 +1345,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.instShoot",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1262,6 +1359,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.instHit",
   "baseRotation": 0.0,
   "clip": 200.0,
   "followParent": true,
@@ -1275,6 +1373,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitLaser",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1288,6 +1387,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.hitLaserColor",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1301,6 +1401,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.despawn",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1314,6 +1415,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.airBubble",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1327,6 +1429,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.flakExplosion",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1340,6 +1443,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.plasticExplosion",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1353,6 +1457,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.plasticExplosionFlak",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1366,6 +1471,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.blastExplosion",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1379,6 +1485,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.sapExplosion",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1392,6 +1499,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.massiveExplosion",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1405,6 +1513,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.artilleryTrail",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1418,6 +1527,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.incendTrail",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1431,6 +1541,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.missileTrail",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1444,6 +1555,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.missileTrailShort",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1457,6 +1569,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.bulletSparkSmokeTrailSmall",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1470,6 +1583,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.colorTrail",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1483,6 +1597,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.absorb",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1496,6 +1611,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.forceShrink",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1509,6 +1625,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.flakExplosionBig",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1522,6 +1639,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.burning",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1535,6 +1653,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.fireRemove",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1548,6 +1667,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.fire",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1561,6 +1681,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.fireHit",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1574,6 +1695,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.fireSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1587,6 +1709,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.neoplasmHeal",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1600,6 +1723,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.steam",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1613,6 +1737,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.ventSteam",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1626,6 +1751,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.drillSteam",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1639,6 +1765,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.fluxVapor",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1652,6 +1779,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.corrosionVapor",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1665,6 +1793,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.vapor",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1678,6 +1807,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.vaporSmall",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1691,6 +1821,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.fireballsmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1704,6 +1835,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.ballfire",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1717,6 +1849,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.freezing",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1730,6 +1863,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.melting",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1743,6 +1877,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.wet",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1756,6 +1891,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.muddy",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1769,6 +1905,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.sapped",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1782,6 +1919,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.electrified",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1795,6 +1933,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.sporeSlowed",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1808,6 +1947,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.oily",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1821,6 +1961,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.overdriven",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1834,6 +1975,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.overclocked",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1847,6 +1989,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.dropItem",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1860,6 +2003,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shockwave",
   "baseRotation": 0.0,
   "clip": 80.0,
   "followParent": true,
@@ -1873,6 +2017,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shockwaveSmaller",
   "baseRotation": 0.0,
   "clip": 80.0,
   "followParent": true,
@@ -1886,6 +2031,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.bigShockwave",
   "baseRotation": 0.0,
   "clip": 80.0,
   "followParent": true,
@@ -1899,6 +2045,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.spawnShockwave",
   "baseRotation": 0.0,
   "clip": 400.0,
   "followParent": true,
@@ -1912,6 +2059,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.podLandShockwave",
   "baseRotation": 0.0,
   "clip": 80.0,
   "followParent": true,
@@ -1925,6 +2073,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.explosion",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1938,6 +2087,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.dynamicExplosion",
   "baseRotation": 0.0,
   "clip": 500.0,
   "followParent": true,
@@ -1951,6 +2101,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.reactorExplosion",
   "baseRotation": 0.0,
   "clip": 500.0,
   "followParent": true,
@@ -1964,6 +2115,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.impactReactorExplosion",
   "baseRotation": 0.0,
   "clip": 500.0,
   "followParent": true,
@@ -1977,6 +2129,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.blockExplosionSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -1990,6 +2143,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.steamCoolSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2003,6 +2157,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.smokePuff",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2016,6 +2171,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmall",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2029,6 +2185,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmallColor",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2042,6 +2199,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootHeal",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2055,6 +2213,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootHealYellow",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2068,6 +2227,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmallSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2081,6 +2241,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootBig",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2094,6 +2255,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootBig2",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2107,6 +2269,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootBigColor",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2120,6 +2283,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootScepterSecondary",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2133,6 +2297,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootQuellPulse",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2146,6 +2311,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootTitan",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2159,6 +2325,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootBigSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2172,6 +2339,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootBigSmoke2",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2185,6 +2353,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmokeDisperse",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2198,6 +2367,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmokeSquare",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2211,6 +2381,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmokeSquareSparse",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2224,6 +2395,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmokeSquareBig",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2237,6 +2409,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmokeTitan",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2250,6 +2423,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmokeSmite",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2263,6 +2437,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmokeMissile",
   "baseRotation": 0.0,
   "clip": 300.0,
   "followParent": true,
@@ -2276,6 +2451,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmokeMissileColor",
   "baseRotation": 0.0,
   "clip": 300.0,
   "followParent": true,
@@ -2289,6 +2465,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.regenParticle",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2302,6 +2479,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.regenSuppressParticle",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2315,6 +2493,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.regenSuppressSeek",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": false,
@@ -2328,6 +2507,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.surgeCruciSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2341,6 +2521,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.neoplasiaSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2354,6 +2535,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.heatReactorSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2367,6 +2549,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.circleColorSpark",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2380,6 +2563,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.colorSpark",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2393,6 +2577,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.colorSparkBig",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2406,6 +2591,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.randLifeSpark",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2419,6 +2605,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootPayloadDriver",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2432,6 +2619,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootSmallFlame",
   "baseRotation": 0.0,
   "clip": 80.0,
   "followParent": false,
@@ -2445,6 +2633,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootPyraFlame",
   "baseRotation": 0.0,
   "clip": 80.0,
   "followParent": false,
@@ -2458,6 +2647,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shootLiquid",
   "baseRotation": 0.0,
   "clip": 80.0,
   "followParent": true,
@@ -2471,6 +2661,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.casing1",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2484,6 +2675,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.casing2",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2497,6 +2689,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.casing3",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2510,6 +2703,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.casing4",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2523,6 +2717,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.casing2Double",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2536,6 +2731,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.casing3Double",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2549,6 +2745,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.railShoot",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2562,6 +2759,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.railTrail",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2575,6 +2773,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.railHit",
   "baseRotation": 0.0,
   "clip": 200.0,
   "followParent": true,
@@ -2588,6 +2787,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.lancerLaserShoot",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2601,6 +2801,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.lancerLaserShootSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2614,6 +2815,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.lancerLaserCharge",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2627,6 +2829,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.lancerLaserChargeBegin",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2640,6 +2843,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.lightningCharge",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2653,6 +2857,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.sparkShoot",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2666,6 +2871,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.lightningShoot",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2679,6 +2885,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.thoriumShoot",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2692,6 +2899,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.reactorsmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2705,6 +2913,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.redgeneratespark",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2718,6 +2927,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.turbinegenerate",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2731,6 +2941,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.generatespark",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2744,6 +2955,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.fuelburn",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2757,6 +2969,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.incinerateSlag",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2770,6 +2983,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.coreBurn",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2783,6 +2997,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.plasticburn",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2796,6 +3011,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.conveyorPoof",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2809,6 +3025,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.pulverize",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2822,6 +3039,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.pulverizeRed",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2835,6 +3053,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.pulverizeSmall",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2848,6 +3067,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.pulverizeMedium",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2861,6 +3081,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitMine",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2874,6 +3095,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.producesmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2887,6 +3109,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.artilleryTrailSmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2900,6 +3123,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.smokeCloud",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2913,6 +3137,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.smeltsmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2926,6 +3151,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.coalSmeltsmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2939,6 +3165,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.formsmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2952,6 +3179,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.blastsmoke",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2965,6 +3193,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.lava",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2978,6 +3207,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.dooropen",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -2991,6 +3221,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.doorclose",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3004,6 +3235,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.dooropenlarge",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3017,6 +3249,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.doorcloselarge",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3030,6 +3263,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.generate",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3043,6 +3277,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.mineWallSmall",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3056,6 +3291,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.mineSmall",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3069,6 +3305,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.mine",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3082,6 +3319,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.mineBig",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3095,6 +3333,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.mineHuge",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3108,6 +3347,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.mineImpact",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3121,6 +3361,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.mineImpactWave",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3134,6 +3375,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.payloadReceive",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3147,6 +3389,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.teleportActivate",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3160,6 +3403,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.teleport",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3173,6 +3417,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.teleportOut",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3186,6 +3431,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.ripple",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3199,6 +3445,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.bubble",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3212,6 +3459,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.launchAccelerator",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3225,6 +3473,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.launch",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3238,6 +3487,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.launchPod",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3251,6 +3501,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.healWaveMend",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3264,6 +3515,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.overdriveWave",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3277,6 +3529,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.healBlock",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3290,6 +3543,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.healBlockFull",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3303,6 +3557,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.rotateBlock",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3316,6 +3571,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.lightBlock",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3329,6 +3585,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.overdriveBlockFull",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3342,6 +3599,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.shieldBreak",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3355,6 +3613,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.arcShieldBreak",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3368,6 +3627,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.coreLandDust",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3381,6 +3641,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.podLandDust",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3394,6 +3655,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.unitShieldBreak",
   "baseRotation": 0.0,
   "clip": 50.0,
   "followParent": true,
@@ -3407,6 +3669,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.chainLightning",
   "baseRotation": 0.0,
   "clip": 300.0,
   "followParent": false,
@@ -3420,6 +3683,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.chainEmp",
   "baseRotation": 0.0,
   "clip": 300.0,
   "followParent": false,
@@ -3433,6 +3697,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.legDestroy",
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3446,6 +3711,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.debugLine",
   "baseRotation": 0.0,
   "clip": 1.0E12,
   "followParent": true,
@@ -3459,6 +3725,7 @@
 },
 {
   "$class": "mindustry.entities.Effect",
+  "$field": "Fx.debugRect",
   "baseRotation": 0.0,
   "clip": 1.0E12,
   "followParent": true,
@@ -3500,6 +3767,8 @@
 {
   "$class": "mindustry.content.UnitTypes$33$2$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3529,6 +3798,8 @@
 {
   "$class": "mindustry.content.UnitTypes$33$2$1$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3623,6 +3894,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3652,6 +3925,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3681,6 +3956,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3710,6 +3987,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3739,6 +4018,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3768,6 +4049,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3797,6 +4080,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3826,6 +4111,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3855,6 +4142,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3884,6 +4173,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3913,6 +4204,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3942,6 +4235,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -3971,6 +4266,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -4027,6 +4324,8 @@
 {
   "$class": "mindustry.content.UnitTypes$44$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "8ca9e8ff"},
@@ -4070,6 +4369,8 @@
 {
   "$class": "mindustry.content.UnitTypes$45$2$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "8ca9e8ff"},
@@ -4153,6 +4454,8 @@
 {
   "$class": "mindustry.content.UnitTypes$46$2$4$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "8ca9e8ff"},
@@ -4212,6 +4515,8 @@
 {
   "$class": "mindustry.content.UnitTypes$46$2$4$2$2$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "8ca9e8ff"},
@@ -4255,6 +4560,8 @@
 {
   "$class": "mindustry.content.UnitTypes$47$2$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -4298,6 +4605,8 @@
 {
   "$class": "mindustry.content.UnitTypes$48$1$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -4327,6 +4636,8 @@
 {
   "$class": "mindustry.content.UnitTypes$48$1$2$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -4384,6 +4695,8 @@
 {
   "$class": "mindustry.content.UnitTypes$51$2$1$2",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "ffffffff"},
@@ -4427,6 +4740,8 @@
 {
   "$class": "mindustry.content.UnitTypes$51$2$1$3",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -4472,6 +4787,8 @@
 {
   "$class": "mindustry.content.UnitTypes$53$3$2$1$3$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -4848,6 +5165,8 @@
 {
   "$class": "mindustry.content.Blocks$315$2$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "ffffffff"},
@@ -4905,6 +5224,8 @@
 {
   "$class": "mindustry.content.Blocks$317$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "ffffffff"},
@@ -4948,6 +5269,8 @@
 {
   "$class": "mindustry.content.Blocks$317$1$2",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.ExplosionEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 100.0,
   "followParent": true,
@@ -4977,6 +5300,8 @@
 {
   "$class": "mindustry.content.Blocks$317$1$3$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "f3e979ff"},
@@ -5006,6 +5331,8 @@
 {
   "$class": "mindustry.content.Blocks$319$1$1$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "ffffffff"},
@@ -5049,6 +5376,8 @@
 {
   "$class": "mindustry.content.Blocks$319$2$1$2$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "ffffffff"},
@@ -5106,6 +5435,8 @@
 {
   "$class": "mindustry.content.Blocks$319$3$1$1$1$1$1$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "ffffffff"},
@@ -5149,6 +5480,8 @@
 {
   "$class": "mindustry.content.Blocks$320$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "ffd37fff"},
@@ -5192,6 +5525,8 @@
 {
   "$class": "mindustry.content.Blocks$320$1$2",
   "$anon": true,
+  "$extends": "mindustry.entities.effect.WaveEffect",
+  "$overrides": [],
   "baseRotation": 0.0,
   "clip": 0.0,
   "colorFrom": {"$color": "ffd37fff"},

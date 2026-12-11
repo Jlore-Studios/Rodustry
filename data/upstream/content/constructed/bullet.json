@@ -2,7 +2,10 @@
 {
   "$class": "mindustry.content.Bullets$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#0",
+  "$field": "Bullets.placeholder",
   "absorbable": true,
   "accel": 0.0,
   "ammoMultiplier": 2.0,
@@ -204,7 +207,10 @@
 {
   "$class": "mindustry.content.Bullets$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#1",
+  "$field": "Bullets.damageLightning",
   "absorbable": true,
   "accel": 0.0,
   "ammoMultiplier": 2.0,
@@ -391,7 +397,10 @@
 {
   "$class": "mindustry.content.Bullets$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#2",
+  "$field": "Bullets.damageLightningGround",
   "absorbable": true,
   "accel": 0.0,
   "ammoMultiplier": 2.0,
@@ -578,7 +587,10 @@
 {
   "$class": "mindustry.content.Bullets$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#3",
+  "$field": "Bullets.damageLightningAir",
   "absorbable": true,
   "accel": 0.0,
   "ammoMultiplier": 2.0,
@@ -765,7 +777,10 @@
 {
   "$class": "mindustry.content.Bullets$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FireBulletType",
+  "$overrides": [],
   "$ref": "bullet#4",
+  "$field": "Bullets.fireball",
   "absorbable": true,
   "accel": 0.0,
   "ammoMultiplier": 2.0,
@@ -962,7 +977,10 @@
 {
   "$class": "mindustry.content.Bullets$4",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.SpaceLiquidBulletType",
+  "$overrides": [],
   "$ref": "bullet#5",
+  "$field": "Bullets.spaceLiquid",
   "absorbable": true,
   "accel": 0.0,
   "ammoMultiplier": 2.0,
@@ -1150,6 +1168,8 @@
 {
   "$class": "mindustry.content.UnitTypes$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#6",
   "absorbable": true,
   "accel": 0.0,
@@ -1352,6 +1372,8 @@
 {
   "$class": "mindustry.content.UnitTypes$2$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#7",
   "absorbable": true,
   "accel": 0.0,
@@ -1539,6 +1561,8 @@
 {
   "$class": "mindustry.content.UnitTypes$3$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#8",
   "absorbable": true,
   "accel": 0.0,
@@ -1743,6 +1767,8 @@
 {
   "$class": "mindustry.content.UnitTypes$4$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#9",
   "absorbable": true,
   "accel": 0.0,
@@ -1945,6 +1971,8 @@
 {
   "$class": "mindustry.content.UnitTypes$4$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#10",
   "absorbable": true,
   "accel": 0.0,
@@ -2147,6 +2175,8 @@
 {
   "$class": "mindustry.content.UnitTypes$4$2$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LightningBulletType",
+  "$overrides": [],
   "$ref": "bullet#11",
   "absorbable": true,
   "accel": 0.0,
@@ -2334,6 +2364,8 @@
 {
   "$class": "mindustry.content.UnitTypes$5$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#12",
   "absorbable": true,
   "accel": 0.0,
@@ -2536,6 +2568,8 @@
 {
   "$class": "mindustry.content.UnitTypes$5$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#13",
   "absorbable": true,
   "accel": 0.0,
@@ -2738,6 +2772,8 @@
 {
   "$class": "mindustry.content.UnitTypes$6$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBoltBulletType",
+  "$overrides": [],
   "$ref": "bullet#14",
   "absorbable": true,
   "accel": 0.0,
@@ -2942,6 +2978,8 @@
 {
   "$class": "mindustry.content.UnitTypes$7$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LightningBulletType",
+  "$overrides": [],
   "$ref": "bullet#15",
   "absorbable": true,
   "accel": 0.0,
@@ -3129,6 +3167,8 @@
 {
   "$class": "mindustry.content.UnitTypes$7$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#16",
   "absorbable": true,
   "accel": 0.0,
@@ -3316,6 +3356,8 @@
 {
   "$class": "mindustry.content.UnitTypes$8$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#17",
   "absorbable": false,
   "accel": 0.0,
@@ -3515,6 +3557,8 @@
 {
   "$class": "mindustry.content.UnitTypes$9$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ContinuousLaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#18",
   "absorbable": false,
   "accel": 0.0,
@@ -3720,6 +3764,8 @@
 {
   "$class": "mindustry.content.UnitTypes$9$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#19",
   "absorbable": true,
   "accel": 0.0,
@@ -3907,6 +3953,8 @@
 {
   "$class": "mindustry.content.UnitTypes$10$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#20",
   "absorbable": false,
   "accel": 0.0,
@@ -4106,6 +4154,8 @@
 {
   "$class": "mindustry.content.UnitTypes$11$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#21",
   "absorbable": true,
   "accel": 0.0,
@@ -4293,6 +4343,8 @@
 {
   "$class": "mindustry.content.UnitTypes$12$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LiquidBulletType",
+  "$overrides": [],
   "$ref": "bullet#22",
   "absorbable": true,
   "accel": 0.0,
@@ -4484,6 +4536,8 @@
 {
   "$class": "mindustry.content.UnitTypes$13$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.SapBulletType",
+  "$overrides": [],
   "$ref": "bullet#23",
   "absorbable": true,
   "accel": 0.0,
@@ -4679,6 +4733,8 @@
 {
   "$class": "mindustry.content.UnitTypes$13$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.SapBulletType",
+  "$overrides": [],
   "$ref": "bullet#24",
   "absorbable": true,
   "accel": 0.0,
@@ -4874,6 +4930,8 @@
 {
   "$class": "mindustry.content.UnitTypes$14$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.SapBulletType",
+  "$overrides": [],
   "$ref": "bullet#25",
   "absorbable": true,
   "accel": 0.0,
@@ -5069,6 +5127,8 @@
 {
   "$class": "mindustry.content.UnitTypes$14$5$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#26",
   "absorbable": true,
   "accel": 0.0,
@@ -5273,6 +5333,8 @@
 {
   "$class": "mindustry.content.UnitTypes$15$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ShrapnelBulletType",
+  "$overrides": [],
   "$ref": "bullet#27",
   "absorbable": false,
   "accel": 0.0,
@@ -5471,6 +5533,8 @@
 {
   "$class": "mindustry.content.UnitTypes$15$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#28",
   "absorbable": true,
   "accel": 0.0,
@@ -5675,6 +5739,8 @@
 {
   "$class": "mindustry.content.UnitTypes$15$2$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#29",
   "absorbable": true,
   "accel": 0.0,
@@ -5879,6 +5945,8 @@
 {
   "$class": "mindustry.content.UnitTypes$16$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#30",
   "absorbable": true,
   "accel": 0.0,
@@ -6081,6 +6149,8 @@
 {
   "$class": "mindustry.content.UnitTypes$17$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BombBulletType",
+  "$overrides": [],
   "$ref": "bullet#31",
   "absorbable": true,
   "accel": 0.0,
@@ -6283,6 +6353,8 @@
 {
   "$class": "mindustry.content.UnitTypes$18$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.MissileBulletType",
+  "$overrides": [],
   "$ref": "bullet#32",
   "absorbable": true,
   "accel": 0.0,
@@ -6485,6 +6557,8 @@
 {
   "$class": "mindustry.content.UnitTypes$19$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.MissileBulletType",
+  "$overrides": [],
   "$ref": "bullet#33",
   "absorbable": true,
   "accel": 0.0,
@@ -6687,6 +6761,8 @@
 {
   "$class": "mindustry.content.UnitTypes$19$4$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#34",
   "absorbable": true,
   "accel": 0.0,
@@ -6889,6 +6965,8 @@
 {
   "$class": "mindustry.content.UnitTypes$20$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FlakBulletType",
+  "$overrides": [],
   "$ref": "bullet#35",
   "absorbable": true,
   "accel": 0.0,
@@ -7095,6 +7173,8 @@
 {
   "$class": "mindustry.content.UnitTypes$20$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#36",
   "absorbable": false,
   "accel": 0.0,
@@ -7294,6 +7374,8 @@
 {
   "$class": "mindustry.content.UnitTypes$22$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.MissileBulletType",
+  "$overrides": [],
   "$ref": "bullet#37",
   "absorbable": true,
   "accel": 0.0,
@@ -7496,6 +7578,8 @@
 {
   "$class": "mindustry.content.UnitTypes$23$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBoltBulletType",
+  "$overrides": [],
   "$ref": "bullet#38",
   "absorbable": true,
   "accel": 0.0,
@@ -7700,6 +7784,8 @@
 {
   "$class": "mindustry.content.UnitTypes$23$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBoltBulletType",
+  "$overrides": [],
   "$ref": "bullet#39",
   "absorbable": true,
   "accel": 0.0,
@@ -7904,6 +7990,8 @@
 {
   "$class": "mindustry.content.UnitTypes$24$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#40",
   "absorbable": true,
   "accel": 0.0,
@@ -8106,6 +8194,8 @@
 {
   "$class": "mindustry.content.UnitTypes$26$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#41",
   "absorbable": true,
   "accel": 0.0,
@@ -8308,6 +8398,8 @@
 {
   "$class": "mindustry.content.UnitTypes$26$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.MissileBulletType",
+  "$overrides": [],
   "$ref": "bullet#42",
   "absorbable": true,
   "accel": 0.0,
@@ -8510,6 +8602,8 @@
 {
   "$class": "mindustry.content.UnitTypes$27$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FlakBulletType",
+  "$overrides": [],
   "$ref": "bullet#43",
   "absorbable": true,
   "accel": 0.0,
@@ -8716,6 +8810,8 @@
 {
   "$class": "mindustry.content.UnitTypes$27$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#44",
   "absorbable": true,
   "accel": 0.0,
@@ -8920,6 +9016,8 @@
 {
   "$class": "mindustry.content.UnitTypes$28$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#45",
   "absorbable": true,
   "accel": 0.0,
@@ -9124,6 +9222,8 @@
 {
   "$class": "mindustry.content.UnitTypes$28$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.MissileBulletType",
+  "$overrides": [],
   "$ref": "bullet#46",
   "absorbable": true,
   "accel": 0.0,
@@ -9326,6 +9426,8 @@
 {
   "$class": "mindustry.content.UnitTypes$29$1$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.MissileBulletType",
+  "$overrides": [],
   "$ref": "bullet#47",
   "absorbable": true,
   "accel": 0.0,
@@ -9528,6 +9630,8 @@
 {
   "$class": "mindustry.content.UnitTypes$29$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#48",
   "absorbable": true,
   "accel": 0.0,
@@ -9730,6 +9834,8 @@
 {
   "$class": "mindustry.content.UnitTypes$30$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.RailBulletType",
+  "$overrides": [],
   "$ref": "bullet#49",
   "absorbable": true,
   "accel": 0.0,
@@ -9923,6 +10029,8 @@
 {
   "$class": "mindustry.content.UnitTypes$31$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#50",
   "absorbable": true,
   "accel": 0.0,
@@ -10110,6 +10218,8 @@
 {
   "$class": "mindustry.content.UnitTypes$31$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBoltBulletType",
+  "$overrides": [],
   "$ref": "bullet#51",
   "absorbable": true,
   "accel": 0.0,
@@ -10314,6 +10424,8 @@
 {
   "$class": "mindustry.content.UnitTypes$31$3$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#52",
   "absorbable": true,
   "accel": 0.0,
@@ -10516,6 +10628,8 @@
 {
   "$class": "mindustry.content.UnitTypes$32$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#53",
   "absorbable": true,
   "accel": 0.0,
@@ -10703,6 +10817,8 @@
 {
   "$class": "mindustry.content.UnitTypes$32$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#54",
   "absorbable": true,
   "accel": 0.0,
@@ -10890,6 +11006,8 @@
 {
   "$class": "mindustry.content.UnitTypes$33$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#55",
   "absorbable": true,
   "accel": 0.0,
@@ -11077,6 +11195,8 @@
 {
   "$class": "mindustry.content.UnitTypes$33$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FlakBulletType",
+  "$overrides": [],
   "$ref": "bullet#56",
   "absorbable": true,
   "accel": 0.0,
@@ -11283,6 +11403,8 @@
 {
   "$class": "mindustry.content.UnitTypes$33$2$1$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.MissileBulletType",
+  "$overrides": [],
   "$ref": "bullet#57",
   "absorbable": true,
   "accel": 0.0,
@@ -11485,6 +11607,8 @@
 {
   "$class": "mindustry.content.UnitTypes$34$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#58",
   "absorbable": true,
   "accel": 0.0,
@@ -11672,6 +11796,8 @@
 {
   "$class": "mindustry.content.UnitTypes$34$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#59",
   "absorbable": true,
   "accel": 0.0,
@@ -11859,6 +11985,8 @@
 {
   "$class": "mindustry.content.UnitTypes$35$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.EmpBulletType",
+  "$overrides": [],
   "$ref": "bullet#60",
   "absorbable": true,
   "accel": 0.0,
@@ -12071,6 +12199,8 @@
 {
   "$class": "mindustry.content.UnitTypes$35$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ContinuousLaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#61",
   "absorbable": false,
   "accel": 0.0,
@@ -12276,6 +12406,8 @@
 {
   "$class": "mindustry.content.UnitTypes$35$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ContinuousLaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#62",
   "absorbable": false,
   "accel": 0.0,
@@ -12481,6 +12613,8 @@
 {
   "$class": "mindustry.content.UnitTypes$35$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ContinuousLaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#63",
   "absorbable": false,
   "accel": 0.0,
@@ -12686,6 +12820,8 @@
 {
   "$class": "mindustry.content.UnitTypes$35$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ContinuousLaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#64",
   "absorbable": false,
   "accel": 0.0,
@@ -12891,6 +13027,8 @@
 {
   "$class": "mindustry.content.UnitTypes$36$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBoltBulletType",
+  "$overrides": [],
   "$ref": "bullet#65",
   "absorbable": true,
   "accel": 0.0,
@@ -13095,6 +13233,8 @@
 {
   "$class": "mindustry.content.UnitTypes$37$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBoltBulletType",
+  "$overrides": [],
   "$ref": "bullet#66",
   "absorbable": true,
   "accel": 0.0,
@@ -13299,6 +13439,8 @@
 {
   "$class": "mindustry.content.UnitTypes$38$1$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBoltBulletType",
+  "$overrides": [],
   "$ref": "bullet#67",
   "absorbable": true,
   "accel": 0.0,
@@ -13503,6 +13645,8 @@
 {
   "$class": "mindustry.content.UnitTypes$39$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#68",
   "absorbable": true,
   "accel": 0.0,
@@ -13705,6 +13849,8 @@
 {
   "$class": "mindustry.content.UnitTypes$40$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.RailBulletType",
+  "$overrides": [],
   "$ref": "bullet#69",
   "absorbable": true,
   "accel": 0.0,
@@ -13898,6 +14044,8 @@
 {
   "$class": "mindustry.content.UnitTypes$41$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#70",
   "absorbable": true,
   "accel": 0.0,
@@ -14100,6 +14248,8 @@
 {
   "$class": "mindustry.content.UnitTypes$41$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#71",
   "absorbable": true,
   "accel": 0.0,
@@ -14302,6 +14452,8 @@
 {
   "$class": "mindustry.content.UnitTypes$42$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#72",
   "absorbable": true,
   "accel": 0.0,
@@ -14504,6 +14656,8 @@
 {
   "$class": "mindustry.content.UnitTypes$42$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#73",
   "absorbable": true,
   "accel": 0.0,
@@ -14706,6 +14860,8 @@
 {
   "$class": "mindustry.content.UnitTypes$42$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#74",
   "absorbable": true,
   "accel": 0.0,
@@ -14908,6 +15064,8 @@
 {
   "$class": "mindustry.content.UnitTypes$42$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#75",
   "absorbable": true,
   "accel": 0.0,
@@ -15110,6 +15268,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#76",
   "absorbable": true,
   "accel": 0.0,
@@ -15312,6 +15472,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#77",
   "absorbable": true,
   "accel": 0.0,
@@ -15514,6 +15676,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#78",
   "absorbable": true,
   "accel": 0.0,
@@ -15716,6 +15880,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#79",
   "absorbable": true,
   "accel": 0.0,
@@ -15918,6 +16084,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#80",
   "absorbable": true,
   "accel": 0.0,
@@ -16120,6 +16288,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#81",
   "absorbable": true,
   "accel": 0.0,
@@ -16322,6 +16492,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#82",
   "absorbable": true,
   "accel": 0.0,
@@ -16524,6 +16696,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#83",
   "absorbable": true,
   "accel": 0.0,
@@ -16726,6 +16900,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#84",
   "absorbable": true,
   "accel": 0.0,
@@ -16928,6 +17104,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#85",
   "absorbable": true,
   "accel": 0.0,
@@ -17130,6 +17308,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#86",
   "absorbable": true,
   "accel": 0.0,
@@ -17332,6 +17512,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#87",
   "absorbable": true,
   "accel": 0.0,
@@ -17534,6 +17716,8 @@
 {
   "$class": "mindustry.content.UnitTypes$43$1$6$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#88",
   "absorbable": true,
   "accel": 0.0,
@@ -17736,6 +17920,8 @@
 {
   "$class": "mindustry.content.UnitTypes$44$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#89",
   "absorbable": true,
   "accel": 0.0,
@@ -17940,6 +18126,8 @@
 {
   "$class": "mindustry.content.UnitTypes$45$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#90",
   "absorbable": true,
   "accel": 0.0,
@@ -18142,6 +18330,8 @@
 {
   "$class": "mindustry.content.UnitTypes$45$3$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#91",
   "absorbable": true,
   "accel": 0.0,
@@ -18329,6 +18519,8 @@
 {
   "$class": "mindustry.content.UnitTypes$46$2$4",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#92",
   "absorbable": true,
   "accel": 0.0,
@@ -18516,6 +18708,8 @@
 {
   "$class": "mindustry.content.UnitTypes$46$2$4$2$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ExplosionBulletType",
+  "$overrides": [],
   "$ref": "bullet#93",
   "absorbable": true,
   "accel": 0.0,
@@ -18703,6 +18897,8 @@
 {
   "$class": "mindustry.content.UnitTypes$47$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.MissileBulletType",
+  "$overrides": [],
   "$ref": "bullet#94",
   "absorbable": true,
   "accel": 0.0,
@@ -18905,6 +19101,8 @@
 {
   "$class": "mindustry.content.UnitTypes$48$1$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#95",
   "absorbable": true,
   "accel": 0.0,
@@ -19109,6 +19307,8 @@
 {
   "$class": "mindustry.content.UnitTypes$48$1$2$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#96",
   "absorbable": true,
   "accel": 0.0,
@@ -19311,6 +19511,8 @@
 {
   "$class": "mindustry.content.UnitTypes$49$3$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#97",
   "absorbable": true,
   "accel": 0.0,
@@ -19513,6 +19715,8 @@
 {
   "$class": "mindustry.content.UnitTypes$50$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#98",
   "absorbable": true,
   "accel": 0.0,
@@ -19715,6 +19919,8 @@
 {
   "$class": "mindustry.content.UnitTypes$50$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#99",
   "absorbable": true,
   "accel": 0.0,
@@ -19917,6 +20123,8 @@
 {
   "$class": "mindustry.content.UnitTypes$51$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#100",
   "absorbable": true,
   "accel": 0.0,
@@ -20119,6 +20327,8 @@
 {
   "$class": "mindustry.content.UnitTypes$51$2$1$4",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LightningBulletType",
+  "$overrides": [],
   "$ref": "bullet#101",
   "absorbable": true,
   "accel": 0.0,
@@ -20306,6 +20516,8 @@
 {
   "$class": "mindustry.content.UnitTypes$51$2$1$4$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#102",
   "absorbable": true,
   "accel": 0.0,
@@ -20493,6 +20705,8 @@
 {
   "$class": "mindustry.content.UnitTypes$52$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#103",
   "absorbable": true,
   "accel": 0.0,
@@ -20695,6 +20909,8 @@
 {
   "$class": "mindustry.content.UnitTypes$52$2$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#104",
   "absorbable": true,
   "accel": 0.0,
@@ -20882,6 +21098,8 @@
 {
   "$class": "mindustry.content.UnitTypes$52$2$1$1$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ExplosionBulletType",
+  "$overrides": [],
   "$ref": "bullet#105",
   "absorbable": true,
   "accel": 0.0,
@@ -21069,6 +21287,8 @@
 {
   "$class": "mindustry.content.UnitTypes$53$3$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#106",
   "absorbable": true,
   "accel": 0.0,
@@ -21256,6 +21476,8 @@
 {
   "$class": "mindustry.content.UnitTypes$53$3$2$1$3$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ExplosionBulletType",
+  "$overrides": [],
   "$ref": "bullet#107",
   "absorbable": true,
   "accel": 0.0,
@@ -21443,6 +21665,8 @@
 {
   "$class": "mindustry.content.UnitTypes$56$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#108",
   "absorbable": true,
   "accel": 0.0,
@@ -21630,6 +21854,8 @@
 {
   "$class": "mindustry.content.UnitTypes$57$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#109",
   "absorbable": true,
   "accel": 0.0,
@@ -22003,6 +22229,8 @@
 {
   "$class": "mindustry.content.UnitTypes$58$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#111",
   "absorbable": true,
   "accel": 0.0,
@@ -22391,6 +22619,8 @@
 {
   "$class": "mindustry.content.Blocks$294$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#113",
   "absorbable": true,
   "accel": 0.0,
@@ -22593,6 +22823,8 @@
 {
   "$class": "mindustry.content.Blocks$294$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#114",
   "absorbable": true,
   "accel": 0.0,
@@ -22795,6 +23027,8 @@
 {
   "$class": "mindustry.content.Blocks$294$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#115",
   "absorbable": true,
   "accel": 0.0,
@@ -22997,6 +23231,8 @@
 {
   "$class": "mindustry.content.Blocks$295$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FlakBulletType",
+  "$overrides": [],
   "$ref": "bullet#116",
   "absorbable": true,
   "accel": 0.0,
@@ -23203,6 +23439,8 @@
 {
   "$class": "mindustry.content.Blocks$295$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FlakBulletType",
+  "$overrides": [],
   "$ref": "bullet#117",
   "absorbable": true,
   "accel": 0.0,
@@ -23409,6 +23647,8 @@
 {
   "$class": "mindustry.content.Blocks$295$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FlakBulletType",
+  "$overrides": [],
   "$ref": "bullet#118",
   "absorbable": true,
   "accel": 0.0,
@@ -23615,6 +23855,8 @@
 {
   "$class": "mindustry.content.Blocks$295$3$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#119",
   "absorbable": true,
   "accel": 0.0,
@@ -23817,6 +24059,8 @@
 {
   "$class": "mindustry.content.Blocks$296$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#120",
   "absorbable": true,
   "accel": 0.0,
@@ -24004,6 +24248,8 @@
 {
   "$class": "mindustry.content.Blocks$296$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#121",
   "absorbable": true,
   "accel": 0.0,
@@ -24191,6 +24437,8 @@
 {
   "$class": "mindustry.content.Blocks$297$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#122",
   "absorbable": true,
   "accel": 0.0,
@@ -24395,6 +24643,8 @@
 {
   "$class": "mindustry.content.Blocks$297$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#123",
   "absorbable": true,
   "accel": 0.0,
@@ -24599,6 +24849,8 @@
 {
   "$class": "mindustry.content.Blocks$297$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#124",
   "absorbable": true,
   "accel": 0.0,
@@ -24803,6 +25055,8 @@
 {
   "$class": "mindustry.content.Blocks$298$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LiquidBulletType",
+  "$overrides": [],
   "$ref": "bullet#125",
   "absorbable": true,
   "accel": 0.0,
@@ -24994,6 +25248,8 @@
 {
   "$class": "mindustry.content.Blocks$298$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LiquidBulletType",
+  "$overrides": [],
   "$ref": "bullet#126",
   "absorbable": true,
   "accel": 0.0,
@@ -25185,6 +25441,8 @@
 {
   "$class": "mindustry.content.Blocks$298$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LiquidBulletType",
+  "$overrides": [],
   "$ref": "bullet#127",
   "absorbable": true,
   "accel": 0.0,
@@ -25376,6 +25634,8 @@
 {
   "$class": "mindustry.content.Blocks$298$4",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LiquidBulletType",
+  "$overrides": [],
   "$ref": "bullet#128",
   "absorbable": true,
   "accel": 0.0,
@@ -25567,6 +25827,8 @@
 {
   "$class": "mindustry.content.Blocks$299$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#129",
   "absorbable": false,
   "accel": 0.0,
@@ -25766,6 +26028,8 @@
 {
   "$class": "mindustry.content.Blocks$300$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LightningBulletType",
+  "$overrides": [],
   "$ref": "bullet#130",
   "absorbable": true,
   "accel": 0.0,
@@ -25953,6 +26217,8 @@
 {
   "$class": "mindustry.content.Blocks$300$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#131",
   "absorbable": true,
   "accel": 0.0,
@@ -26140,6 +26406,8 @@
 {
   "$class": "mindustry.content.Blocks$302$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.MissileBulletType",
+  "$overrides": [],
   "$ref": "bullet#132",
   "absorbable": true,
   "accel": 0.0,
@@ -26342,6 +26610,8 @@
 {
   "$class": "mindustry.content.Blocks$302$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.MissileBulletType",
+  "$overrides": [],
   "$ref": "bullet#133",
   "absorbable": true,
   "accel": 0.0,
@@ -26544,6 +26814,8 @@
 {
   "$class": "mindustry.content.Blocks$302$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.MissileBulletType",
+  "$overrides": [],
   "$ref": "bullet#134",
   "absorbable": true,
   "accel": 0.0,
@@ -26746,6 +27018,8 @@
 {
   "$class": "mindustry.content.Blocks$303$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#135",
   "absorbable": true,
   "accel": 0.0,
@@ -26948,6 +27222,8 @@
 {
   "$class": "mindustry.content.Blocks$303$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#136",
   "absorbable": true,
   "accel": 0.0,
@@ -27150,6 +27426,8 @@
 {
   "$class": "mindustry.content.Blocks$303$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#137",
   "absorbable": true,
   "accel": 0.0,
@@ -27352,6 +27630,8 @@
 {
   "$class": "mindustry.content.Blocks$303$4",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#138",
   "absorbable": true,
   "accel": 0.0,
@@ -27554,6 +27834,8 @@
 {
   "$class": "mindustry.content.Blocks$303$5",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#139",
   "absorbable": true,
   "accel": 0.0,
@@ -27756,6 +28038,8 @@
 {
   "$class": "mindustry.content.Blocks$305$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LiquidBulletType",
+  "$overrides": [],
   "$ref": "bullet#140",
   "absorbable": true,
   "accel": 0.0,
@@ -27947,6 +28231,8 @@
 {
   "$class": "mindustry.content.Blocks$305$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LiquidBulletType",
+  "$overrides": [],
   "$ref": "bullet#141",
   "absorbable": true,
   "accel": 0.0,
@@ -28138,6 +28424,8 @@
 {
   "$class": "mindustry.content.Blocks$305$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LiquidBulletType",
+  "$overrides": [],
   "$ref": "bullet#142",
   "absorbable": true,
   "accel": 0.0,
@@ -28329,6 +28617,8 @@
 {
   "$class": "mindustry.content.Blocks$305$4",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LiquidBulletType",
+  "$overrides": [],
   "$ref": "bullet#143",
   "absorbable": true,
   "accel": 0.0,
@@ -28520,6 +28810,8 @@
 {
   "$class": "mindustry.content.Blocks$306$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ShrapnelBulletType",
+  "$overrides": [],
   "$ref": "bullet#144",
   "absorbable": false,
   "accel": 0.0,
@@ -28718,6 +29010,8 @@
 {
   "$class": "mindustry.content.Blocks$306$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ShrapnelBulletType",
+  "$overrides": [],
   "$ref": "bullet#145",
   "absorbable": false,
   "accel": 0.0,
@@ -28916,6 +29210,8 @@
 {
   "$class": "mindustry.content.Blocks$307$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#146",
   "absorbable": true,
   "accel": 0.0,
@@ -29120,6 +29416,8 @@
 {
   "$class": "mindustry.content.Blocks$307$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#147",
   "absorbable": true,
   "accel": 0.0,
@@ -29324,6 +29622,8 @@
 {
   "$class": "mindustry.content.Blocks$307$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#148",
   "absorbable": true,
   "accel": 0.0,
@@ -29528,6 +29828,8 @@
 {
   "$class": "mindustry.content.Blocks$307$4",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#149",
   "absorbable": true,
   "accel": 0.0,
@@ -29732,6 +30034,8 @@
 {
   "$class": "mindustry.content.Blocks$307$5",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#150",
   "absorbable": true,
   "accel": 0.0,
@@ -29936,6 +30240,8 @@
 {
   "$class": "mindustry.content.Blocks$307$5$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#151",
   "absorbable": true,
   "accel": 0.0,
@@ -30138,6 +30444,8 @@
 {
   "$class": "mindustry.content.Blocks$308$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FlakBulletType",
+  "$overrides": [],
   "$ref": "bullet#152",
   "absorbable": true,
   "accel": 0.0,
@@ -30344,6 +30652,8 @@
 {
   "$class": "mindustry.content.Blocks$308$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#153",
   "absorbable": true,
   "accel": 0.0,
@@ -30546,6 +30856,8 @@
 {
   "$class": "mindustry.content.Blocks$308$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FlakBulletType",
+  "$overrides": [],
   "$ref": "bullet#154",
   "absorbable": true,
   "accel": 0.0,
@@ -30752,6 +31064,8 @@
 {
   "$class": "mindustry.content.Blocks$308$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FlakBulletType",
+  "$overrides": [],
   "$ref": "bullet#155",
   "absorbable": true,
   "accel": 0.0,
@@ -30958,6 +31272,8 @@
 {
   "$class": "mindustry.content.Blocks$308$3$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#156",
   "absorbable": true,
   "accel": 0.0,
@@ -31160,6 +31476,8 @@
 {
   "$class": "mindustry.content.Blocks$308$4",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FlakBulletType",
+  "$overrides": [],
   "$ref": "bullet#157",
   "absorbable": true,
   "accel": 0.0,
@@ -31366,6 +31684,8 @@
 {
   "$class": "mindustry.content.Blocks$309$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.RailBulletType",
+  "$overrides": [],
   "$ref": "bullet#158",
   "absorbable": true,
   "accel": 0.0,
@@ -31559,6 +31879,8 @@
 {
   "$class": "mindustry.content.Blocks$310$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#159",
   "absorbable": true,
   "accel": 0.0,
@@ -31761,6 +32083,8 @@
 {
   "$class": "mindustry.content.Blocks$310$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#160",
   "absorbable": true,
   "accel": 0.0,
@@ -31963,6 +32287,8 @@
 {
   "$class": "mindustry.content.Blocks$310$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#161",
   "absorbable": true,
   "accel": 0.0,
@@ -32165,6 +32491,8 @@
 {
   "$class": "mindustry.content.Blocks$311$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ContinuousLaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#162",
   "absorbable": false,
   "accel": 0.0,
@@ -32370,6 +32698,8 @@
 {
   "$class": "mindustry.content.Blocks$312$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#163",
   "absorbable": true,
   "accel": 0.0,
@@ -32572,6 +32902,8 @@
 {
   "$class": "mindustry.content.Blocks$312$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#164",
   "absorbable": true,
   "accel": 0.0,
@@ -32774,6 +33106,8 @@
 {
   "$class": "mindustry.content.Blocks$312$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#165",
   "absorbable": true,
   "accel": 0.0,
@@ -32976,6 +33310,8 @@
 {
   "$class": "mindustry.content.Blocks$312$3$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#166",
   "absorbable": true,
   "accel": 0.0,
@@ -33178,6 +33514,8 @@
 {
   "$class": "mindustry.content.Blocks$313$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#167",
   "absorbable": true,
   "accel": 0.0,
@@ -33380,6 +33718,8 @@
 {
   "$class": "mindustry.content.Blocks$313$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#168",
   "absorbable": true,
   "accel": 0.0,
@@ -33582,6 +33922,8 @@
 {
   "$class": "mindustry.content.Blocks$313$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#169",
   "absorbable": true,
   "accel": 0.0,
@@ -33784,6 +34126,8 @@
 {
   "$class": "mindustry.content.Blocks$314$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ContinuousFlameBulletType",
+  "$overrides": [],
   "$ref": "bullet#170",
   "absorbable": false,
   "accel": 0.0,
@@ -33994,6 +34338,8 @@
 {
   "$class": "mindustry.content.Blocks$314$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ContinuousFlameBulletType",
+  "$overrides": [],
   "$ref": "bullet#171",
   "absorbable": false,
   "accel": 0.0,
@@ -34204,6 +34550,8 @@
 {
   "$class": "mindustry.content.Blocks$315$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#172",
   "absorbable": true,
   "accel": 0.0,
@@ -34408,6 +34756,8 @@
 {
   "$class": "mindustry.content.Blocks$315$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#173",
   "absorbable": true,
   "accel": 0.0,
@@ -34612,6 +34962,8 @@
 {
   "$class": "mindustry.content.Blocks$315$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#174",
   "absorbable": true,
   "accel": 0.0,
@@ -34816,6 +35168,8 @@
 {
   "$class": "mindustry.content.Blocks$315$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#175",
   "absorbable": true,
   "accel": 0.0,
@@ -35020,6 +35374,8 @@
 {
   "$class": "mindustry.content.Blocks$315$3$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.EmptyBulletType",
+  "$overrides": [],
   "$ref": "bullet#176",
   "absorbable": true,
   "accel": 0.0,
@@ -35207,6 +35563,8 @@
 {
   "$class": "mindustry.content.Blocks$315$3$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.EmptyBulletType",
+  "$overrides": [],
   "$ref": "bullet#177",
   "absorbable": true,
   "accel": 0.0,
@@ -35394,6 +35752,8 @@
 {
   "$class": "mindustry.content.Blocks$316$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#178",
   "absorbable": true,
   "accel": 0.0,
@@ -35596,6 +35956,8 @@
 {
   "$class": "mindustry.content.Blocks$316$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#179",
   "absorbable": true,
   "accel": 0.0,
@@ -35798,6 +36160,8 @@
 {
   "$class": "mindustry.content.Blocks$316$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#180",
   "absorbable": true,
   "accel": 0.0,
@@ -36000,6 +36364,8 @@
 {
   "$class": "mindustry.content.Blocks$316$4",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#181",
   "absorbable": true,
   "accel": 0.0,
@@ -36202,6 +36568,8 @@
 {
   "$class": "mindustry.content.Blocks$316$4$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#182",
   "absorbable": true,
   "accel": 0.0,
@@ -36389,6 +36757,8 @@
 {
   "$class": "mindustry.content.Blocks$317$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#183",
   "absorbable": true,
   "accel": 0.0,
@@ -36591,6 +36961,8 @@
 {
   "$class": "mindustry.content.Blocks$317$1$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#184",
   "absorbable": true,
   "accel": 0.0,
@@ -36793,6 +37165,8 @@
 {
   "$class": "mindustry.content.Blocks$318$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.PointLaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#185",
   "absorbable": false,
   "accel": 0.0,
@@ -36991,6 +37365,8 @@
 {
   "$class": "mindustry.content.Blocks$319$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#186",
   "absorbable": true,
   "accel": 0.0,
@@ -37178,6 +37554,8 @@
 {
   "$class": "mindustry.content.Blocks$319$1$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ExplosionBulletType",
+  "$overrides": [],
   "$ref": "bullet#187",
   "absorbable": true,
   "accel": 0.0,
@@ -37365,6 +37743,8 @@
 {
   "$class": "mindustry.content.Blocks$319$1$1$1$1$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#188",
   "absorbable": true,
   "accel": 0.0,
@@ -37569,6 +37949,8 @@
 {
   "$class": "mindustry.content.Blocks$319$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#189",
   "absorbable": true,
   "accel": 0.0,
@@ -37756,6 +38138,8 @@
 {
   "$class": "mindustry.content.Blocks$319$2$1$2$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ExplosionBulletType",
+  "$overrides": [],
   "$ref": "bullet#190",
   "absorbable": true,
   "accel": 0.0,
@@ -37943,6 +38327,8 @@
 {
   "$class": "mindustry.content.Blocks$319$2$1$2$1$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ArtilleryBulletType",
+  "$overrides": [],
   "$ref": "bullet#191",
   "absorbable": true,
   "accel": 0.0,
@@ -38147,6 +38533,8 @@
 {
   "$class": "mindustry.content.Blocks$319$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#192",
   "absorbable": true,
   "accel": 0.0,
@@ -38334,6 +38722,8 @@
 {
   "$class": "mindustry.content.Blocks$319$3$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ExplosionBulletType",
+  "$overrides": [],
   "$ref": "bullet#193",
   "absorbable": true,
   "accel": 0.0,
@@ -38521,6 +38911,8 @@
 {
   "$class": "mindustry.content.Blocks$319$3$1$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#194",
   "absorbable": true,
   "accel": 0.0,
@@ -38708,6 +39100,8 @@
 {
   "$class": "mindustry.content.Blocks$319$3$1$1$1$1$1$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.ExplosionBulletType",
+  "$overrides": [],
   "$ref": "bullet#195",
   "absorbable": true,
   "accel": 0.0,
@@ -38895,6 +39289,8 @@
 {
   "$class": "mindustry.content.Blocks$320$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BasicBulletType",
+  "$overrides": [],
   "$ref": "bullet#196",
   "absorbable": true,
   "accel": 0.0,
@@ -39097,6 +39493,8 @@
 {
   "$class": "mindustry.content.Blocks$320$1$3",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LightningBulletType",
+  "$overrides": [],
   "$ref": "bullet#197",
   "absorbable": true,
   "accel": 0.0,
@@ -39284,6 +39682,8 @@
 {
   "$class": "mindustry.content.Blocks$320$1$3$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.BulletType",
+  "$overrides": [],
   "$ref": "bullet#198",
   "absorbable": true,
   "accel": 0.0,
@@ -39471,6 +39871,8 @@
 {
   "$class": "mindustry.content.Blocks$321$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.FlakBulletType",
+  "$overrides": [],
   "$ref": "bullet#199",
   "absorbable": true,
   "accel": 0.0,
@@ -39677,6 +40079,8 @@
 {
   "$class": "mindustry.content.Blocks$321$1$1",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LightningBulletType",
+  "$overrides": [],
   "$ref": "bullet#200",
   "absorbable": true,
   "accel": 0.0,
@@ -39864,6 +40268,8 @@
 {
   "$class": "mindustry.content.Blocks$321$1$2",
   "$anon": true,
+  "$extends": "mindustry.entities.bullet.LaserBulletType",
+  "$overrides": [],
   "$ref": "bullet#201",
   "absorbable": false,
   "accel": 0.0,
