@@ -104,6 +104,20 @@ function Num.floatToIntBits(x: number): number
 	return buffer.readi32(scratch, 0)
 end
 
+-- Float.floatToRawIntBits: a float's bits as a signed int, a NaN's payload kept. A signaling NaN reaches Luau as a
+-- double already quieted, so its quiet bit comes back set.
+function Num.floatToRawIntBits(x: number): number
+	buffer.writef32(scratch, 0, x)
+	return buffer.readi32(scratch, 0)
+end
+
+-- Float.intBitsToFloat: the float whose bits are the int's low 32. A NaN keeps its payload, quieted as a signaling
+-- NaN is on its way to a double.
+function Num.intBitsToFloat(bits: number): number
+	buffer.writeu32(scratch, 0, bits % 4294967296)
+	return buffer.readf32(scratch, 0)
+end
+
 -- Float.toString, as Java 19 and later write it: the shortest decimal that reads back as the same float (the closest
 -- of those, and never fewer than two digits to choose from), plain from 10^-3 up to 10^7 and in Java's E notation
 -- outside that, always with a digit after the point ("1.0", "1.0E10", "1.0E-4").

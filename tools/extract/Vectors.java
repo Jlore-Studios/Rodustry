@@ -86,6 +86,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("queue.json"), queue().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("character.json"), character().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("strings.json"), strings().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("color.json"), color().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -6517,6 +6518,768 @@ public class Vectors{
     }
 
     /**
+     * Calls as Calls records them, with types more: Y a Color ([r, g, b, a] in bits, or null), O a Color[] (an array of
+     * Y), L a byte[] (its signed values), H a Throwable (throwableJson), a a String[] (an array of strings), q an
+     * Iterable of strings (as a), and g the Object[] of a format call (formatArgJson). An S argument may be null,
+     * written {"null": true} (a JSON null would leave a hole in the arguments); a null result is null. color() and
+     * strings() record through it.
+     */
+    static final class TypedCalls{
+        final StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+
+        void call(String fn, String sig, Object result, Object... args){
+            String[] parts = sig.split(">", -1);
+            if(parts[0].length() != args.length) throw new IllegalArgumentException(fn + ": " + sig);
+            out.add("{\"fn\": \"" + fn + "\", \"sig\": \"" + sig + "\", \"args\": " + args(parts[0], args) + ", \"out\": "
+                + encode(parts[1].charAt(0), result) + "}");
+        }
+
+        void attempt(String fn, String sig, Calls.Attempt f, Object... args){
+            Object result;
+            try{
+                result = f.get();
+            }catch(RuntimeException e){
+                out.add("{\"fn\": \"" + fn + "\", \"sig\": \"" + sig + "\", \"args\": " + args(sig.split(">", -1)[0], args)
+                    + ", \"error\": \"" + e.getClass().getSimpleName() + "\"}");
+                return;
+            }
+            call(fn, sig, result, args);
+        }
+
+        /** An instance method: before is the receiver as it was (a copy), and op runs on receiver. */
+        <T> void on(String fn, String sig, T before, T receiver, Calls.Op<T> op, Object... rest){
+            Object[] args = new Object[rest.length + 1];
+            args[0] = before;
+            System.arraycopy(rest, 0, args, 1, rest.length);
+            attempt(fn, sig, () -> op.apply(receiver), args);
+        }
+
+        static String args(String types, Object[] args){
+            StringJoiner a = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < args.length; i++){
+                a.add(types.charAt(i) == 'S' && args[i] == null ? "{\"null\": true}" : encode(types.charAt(i), args[i]));
+            }
+            return a.toString();
+        }
+
+        static String encode(char type, Object v){
+            switch(type){
+                case 'Y':{
+                    if(v == null) return "null";
+                    arc.graphics.Color c = (arc.graphics.Color)v;
+                    return "[" + Calls.bits(c.r) + ", " + Calls.bits(c.g) + ", " + Calls.bits(c.b) + ", " + Calls.bits(c.a) + "]";
+                }
+                case 'O':{
+                    StringJoiner j = new StringJoiner(", ", "[", "]");
+                    for(arc.graphics.Color c : (arc.graphics.Color[])v) j.add(encode('Y', c));
+                    return j.toString();
+                }
+                case 'L': return v == null ? "null" : Arrays.toString((byte[])v);
+                case 'H': return throwableJson((Throwable)v);
+                case 'a':{
+                    StringJoiner j = new StringJoiner(", ", "[", "]");
+                    for(String s : (String[])v) j.add(Calls.encode('S', s));
+                    return j.toString();
+                }
+                case 'q':{
+                    StringJoiner j = new StringJoiner(", ", "[", "]");
+                    for(Object s : (Iterable<?>)v) j.add(Calls.encode('S', s));
+                    return j.toString();
+                }
+                case 'g':{
+                    StringJoiner j = new StringJoiner(", ", "[", "]");
+                    for(Object o : (Object[])v) j.add(formatArgJson(o));
+                    return j.toString();
+                }
+                case 'S': if(v == null) return "null";
+                default: return Calls.encode(type, v);
+            }
+        }
+    }
+
+    /**
+     * A Throwable as {"class": its class's name, "message": getMessage() or null, "trace": [[class, method, file or null,
+     * line], ...], "cause": the cause's or null}.
+     */
+    static String throwableJson(Throwable e){
+        if(e == null) return "null";
+        StringJoiner trace = new StringJoiner(", ", "[", "]");
+        for(StackTraceElement s : e.getStackTrace()){
+            trace.add("[" + Calls.encode('S', s.getClassName()) + ", " + Calls.encode('S', s.getMethodName()) + ", "
+                + (s.getFileName() == null ? "null" : Calls.encode('S', s.getFileName())) + ", " + s.getLineNumber() + "]");
+        }
+        return "{\"class\": " + Calls.encode('S', e.getClass().getName()) + ", \"message\": "
+            + (e.getMessage() == null ? "null" : Calls.encode('S', e.getMessage())) + ", \"trace\": " + trace + ", \"cause\": "
+            + throwableJson(e.getCause()) + "}";
+    }
+
+    /** One argument of a format call: a string, an int, a boolean, or {"null"}, {"float"}, {"ints"}, {"array"}, {"color"}. */
+    static String formatArgJson(Object o){
+        if(o == null) return "{\"null\": true}";
+        if(o instanceof String s) return Calls.encode('S', s);
+        if(o instanceof Integer || o instanceof Boolean) return o.toString();
+        if(o instanceof Float f) return "{\"float\": " + Calls.bits(f) + "}";
+        if(o instanceof int[] a) return "{\"ints\": " + Arrays.toString(a) + "}";
+        if(o instanceof arc.graphics.Color c) return "{\"color\": " + TypedCalls.encode('Y', c) + "}";
+        if(o instanceof Object[] a){
+            StringJoiner j = new StringJoiner(", ", "[", "]");
+            for(Object e : a) j.add(formatArgJson(e));
+            return "{\"array\": " + j + "}";
+        }
+        throw new IllegalArgumentException("format argument " + o);
+    }
+
+    /** A Throwable for the error helpers' vectors, of a nested class. */
+    static class NestedProblemException extends RuntimeException{
+        NestedProblemException(String message, Throwable cause){
+            super(message, cause);
+        }
+    }
+
+    /** A Color with the given components, unclamped, as Java's fields can hold them. */
+    static arc.graphics.Color rawColor(float r, float g, float b, float a){
+        arc.graphics.Color c = new arc.graphics.Color();
+        c.r = r;
+        c.g = g;
+        c.b = b;
+        c.a = a;
+        return c;
+    }
+
+    /**
+     * Arc's Color: its statics, each method on the named colors, random ones, and ones Java's fields can hold but the
+     * constructors clamp away (out of range, -0, NaN, the infinities, the edges of each 0-255 step), with floats and
+     * ints at and around their edges. "calls" are Color's; "colors" are Colors' in order (its keys, lookups, a put, a
+     * reset), as one script against the shared map.
+     */
+    static String color(){
+        TypedCalls c = new TypedCalls(), m = new TypedCalls();
+        Rand r = new Rand(41);
+        arc.graphics.Color[] statics = {arc.graphics.Color.white, arc.graphics.Color.lightGray, arc.graphics.Color.gray,
+            arc.graphics.Color.darkGray, arc.graphics.Color.black, arc.graphics.Color.clear, arc.graphics.Color.blue,
+            arc.graphics.Color.navy, arc.graphics.Color.royal, arc.graphics.Color.slate, arc.graphics.Color.sky,
+            arc.graphics.Color.cyan, arc.graphics.Color.teal, arc.graphics.Color.green, arc.graphics.Color.acid,
+            arc.graphics.Color.lime, arc.graphics.Color.forest, arc.graphics.Color.olive, arc.graphics.Color.yellow,
+            arc.graphics.Color.gold, arc.graphics.Color.goldenrod, arc.graphics.Color.orange, arc.graphics.Color.brown,
+            arc.graphics.Color.tan, arc.graphics.Color.brick, arc.graphics.Color.red, arc.graphics.Color.scarlet,
+            arc.graphics.Color.crimson, arc.graphics.Color.coral, arc.graphics.Color.salmon, arc.graphics.Color.pink,
+            arc.graphics.Color.magenta, arc.graphics.Color.purple, arc.graphics.Color.violet, arc.graphics.Color.maroon};
+        String[] names = {"white", "lightGray", "gray", "darkGray", "black", "clear", "blue", "navy", "royal", "slate",
+            "sky", "cyan", "teal", "green", "acid", "lime", "forest", "olive", "yellow", "gold", "goldenrod", "orange",
+            "brown", "tan", "brick", "red", "scarlet", "crimson", "coral", "salmon", "pink", "magenta", "purple", "violet",
+            "maroon"};
+        for(int i = 0; i < statics.length; i++) c.call(names[i], ">Y", statics[i]);
+        c.call("whiteFloatBits", ">F", arc.graphics.Color.whiteFloatBits);
+        c.call("clearFloatBits", ">F", arc.graphics.Color.clearFloatBits);
+        c.call("blackFloatBits", ">F", arc.graphics.Color.blackFloatBits);
+        c.call("whiteRgba", ">I", arc.graphics.Color.whiteRgba);
+        c.call("clearRgba", ">I", arc.graphics.Color.clearRgba);
+        c.call("blackRgba", ">I", arc.graphics.Color.blackRgba);
+
+        float nan = Float.NaN, inf = Float.POSITIVE_INFINITY;
+        List<Float> fs = new ArrayList<>(Arrays.asList(0f, -0f, 1f, 0.5f, -1f, 2f, 0.25f, 1f / 255f, 254.5f / 255f,
+            0.999f, 1e-30f, nan, inf, -inf, 360f, 359.5f, 720f, -30f, 100f, 50f, 0.1f, 75.3f, Float.MIN_VALUE,
+            Math.nextDown(1f), 127.5f / 255f, 60f, 300f));
+        for(int i = 0; i < 12; i++) fs.add(r.random(-2f, 2f));
+        for(int i = 0; i < 6; i++) fs.add(r.random(0f, 400f));
+        List<Integer> is = new ArrayList<>(Arrays.asList(0, 1, -1, 255, 256, -256, Integer.MAX_VALUE, Integer.MIN_VALUE,
+            0x12345678, 0xff00ff80, 0x80000000 | 0x7f, 0x01000000, 0xfeffffff, 0x7f800000, 0xff7fffff, 0x00ff0000));
+        for(int i = 0; i < 12; i++) is.add(r.nextInt());
+        int[] channels = {0, 1, 127, 128, 254, 255, 256, -1, 300, 77};
+
+        List<arc.graphics.Color> colors = new ArrayList<>();
+        for(int i = 0; i < statics.length; i += 3) colors.add(new arc.graphics.Color(statics[i]));
+        colors.add(rawColor(0.5f, 0.25f, 0.75f, 1f));
+        colors.add(rawColor(1f, 1f, 1f, 0.5f));
+        colors.add(rawColor(1.5f, -0.5f, 2f, -1f));
+        colors.add(rawColor(-0f, 0f, -0f, 1f));
+        colors.add(rawColor(nan, 0.5f, 0.5f, 1f));
+        colors.add(rawColor(0.5f, nan, 0.2f, nan));
+        colors.add(rawColor(inf, -inf, 0.3f, 1f));
+        colors.add(rawColor(1e-30f, 1e-8f, 0.999999f, 1f));
+        colors.add(rawColor(254.5f / 255f, 0.5f / 255f, 127.5f / 255f, 1f));
+        colors.add(rawColor(Float.MIN_VALUE, Math.nextDown(1f), 0.1f, 0.9f));
+        colors.add(rawColor(0.3f, 0.3f, 0.3f, 0.3f));
+        colors.add(rawColor(0.5f, 0.5f, 0.2f, 1f));
+        colors.add(rawColor(0.2f, 0.5f, 0.5f, 1f));
+        colors.add(rawColor(0.5f, 0.2f, 0.5f, 1f));
+        colors.add(rawColor(0f, 0f, 0f, 0f));
+        for(int i = 0; i < 18; i++) colors.add(rawColor(r.random(0f, 1f), r.random(0f, 1f), r.random(0f, 1f), r.random(0f, 1f)));
+        for(int i = 0; i < 6; i++) colors.add(rawColor(r.random(-0.5f, 1.5f), r.random(-0.5f, 1.5f), r.random(-0.5f, 1.5f), r.random(-0.5f, 1.5f)));
+        for(int i = 0; i < 6; i++) colors.add(new arc.graphics.Color(r.nextInt()));
+
+        // The statics of numbers.
+        for(int i = 0; i < 90; i++){
+            float a = fs.get(r.random(0, fs.size() - 1)), b = fs.get(r.random(0, fs.size() - 1));
+            float d = fs.get(r.random(0, fs.size() - 1)), e = fs.get(r.random(0, fs.size() - 1));
+            if(i % 3 == 0){ a = r.random(0f, 1f); b = r.random(0f, 1f); d = r.random(0f, 1f); e = r.random(0f, 1f); }
+            c.call("toFloatBits", "FFFF>F", arc.graphics.Color.toFloatBits(a, b, d, e), a, b, d, e);
+            c.call("toDoubleBits", "FFFF>D", arc.graphics.Color.toDoubleBits(a, b, d, e), a, b, d, e);
+            c.call("rgb565", "FFF>I", arc.graphics.Color.rgb565(a, b, d), a, b, d);
+            c.call("rgba4444", "FFFF>I", arc.graphics.Color.rgba4444(a, b, d, e), a, b, d, e);
+            c.call("rgb888", "FFF>I", arc.graphics.Color.rgb888(a, b, d), a, b, d);
+            c.call("rgba8888", "FFFF>I", arc.graphics.Color.rgba8888(a, b, d, e), a, b, d, e);
+            c.call("argb8888", "FFFF>I", arc.graphics.Color.argb8888(a, b, d, e), a, b, d, e);
+            c.call("luminanceAlpha", "FF>I", arc.graphics.Color.luminanceAlpha(a, b), a, b);
+            int ca = channels[r.random(0, channels.length - 1)], cb = channels[r.random(0, channels.length - 1)];
+            int cc = channels[r.random(0, channels.length - 1)], cd = channels[r.random(0, channels.length - 1)];
+            c.call("toFloatBitsInt", "IIII>F", arc.graphics.Color.toFloatBits(ca, cb, cc, cd), ca, cb, cc, cd);
+            c.call("toDoubleBitsInt", "IIII>D", arc.graphics.Color.toDoubleBits(ca, cb, cc, cd), ca, cb, cc, cd);
+            c.call("abgr", "IIII>I", arc.graphics.Color.abgr(ca, cb, cc, cd), ca, cb, cc, cd);
+            c.call("packRgba", "IIII>I", arc.graphics.Color.packRgba(ca, cb, cc, cd), ca, cb, cc, cd);
+            c.call("rgb", "III>Y", arc.graphics.Color.rgb(ca, cb, cc), ca, cb, cc);
+            int ia = is.get(r.random(0, is.size() - 1)), ib = is.get(r.random(0, is.size() - 1));
+            c.call("muliInt", "II>I", arc.graphics.Color.muli(ia, ib), ia, ib);
+            c.call("muli", "IF>I", arc.graphics.Color.muli(ia, a * 2f), ia, a * 2f);
+        }
+        for(float f : fs){
+            c.call("alpha", "F>I", arc.graphics.Color.alpha(f), f);
+            c.call("grays", "F>Y", arc.graphics.Color.grays(f), f);
+            c.call("floatToIntColor", "F>I", arc.graphics.Color.floatToIntColor(f), f);
+        }
+        for(int i = 0; i < 30; i++){
+            float f = Float.intBitsToFloat(r.nextInt());
+            c.call("floatToIntColor", "F>I", arc.graphics.Color.floatToIntColor(f), f);
+        }
+        for(int v : is){
+            c.call("intToFloatColor", "I>F", arc.graphics.Color.intToFloatColor(v), v);
+            c.call("floatToIntColor", "F>I", arc.graphics.Color.floatToIntColor(arc.graphics.Color.intToFloatColor(v)), arc.graphics.Color.intToFloatColor(v));
+            c.call("ri", "I>I", arc.graphics.Color.ri(v), v);
+            c.call("gi", "I>I", arc.graphics.Color.gi(v), v);
+            c.call("bi", "I>I", arc.graphics.Color.bi(v), v);
+            c.call("ai", "I>I", arc.graphics.Color.ai(v), v);
+            c.call("new", "I>Y", new arc.graphics.Color(v), v);
+        }
+        float[] hues = {-10f, 0f, 30f, 59.99f, 60f, 119f, 180f, 240f, 300f, 359f, 360f, 361f, nan, -0f};
+        float[] percents = {-5f, 0f, 25f, 50f, 99.9f, 100f, 101f, nan};
+        for(int i = 0; i < 60; i++){
+            float h = i % 2 == 0 ? hues[r.random(0, hues.length - 1)] : r.random(0f, 360f);
+            float s = i % 3 == 0 ? percents[r.random(0, percents.length - 1)] : r.random(0f, 100f);
+            float v = i % 5 == 0 ? percents[r.random(0, percents.length - 1)] : r.random(0f, 100f);
+            float al = fs.get(r.random(0, fs.size() - 1));
+            c.call("HSVtoRGB", "FFF>Y", arc.graphics.Color.HSVtoRGB(h, s, v), h, s, v);
+            c.call("HSVtoRGB", "FFFF>Y", arc.graphics.Color.HSVtoRGB(h, s, v, al), h, s, v, al);
+            arc.graphics.Color target = colors.get(r.random(0, colors.size() - 1));
+            c.call("HSVtoRGB", "FFFY>Y", arc.graphics.Color.HSVtoRGB(h, s, v, new arc.graphics.Color(target)), h, s, v, target);
+            float rr = r.random(-0.2f, 1.2f), gg = r.random(-0.2f, 1.2f), bb = i % 4 == 0 ? rr : r.random(-0.2f, 1.2f);
+            c.call("RGBtoHSV", "FFF>K", arc.graphics.Color.RGBtoHSV(rr, gg, bb), rr, gg, bb);
+        }
+        c.call("new", ">Y", new arc.graphics.Color());
+        for(int i = 0; i < 20; i++){
+            float a = fs.get(r.random(0, fs.size() - 1)), b = fs.get(r.random(0, fs.size() - 1)), d = fs.get(r.random(0, fs.size() - 1));
+            float e = fs.get(r.random(0, fs.size() - 1));
+            c.call("new", "FFFF>Y", new arc.graphics.Color(a, b, d, e), a, b, d, e);
+            c.call("new", "FFF>Y", new arc.graphics.Color(a, b, d), a, b, d);
+        }
+        String[] hexes = {"ffffff", "#ff8000", "ff800080", "#FF800080", "0a0b0c", "000000ff", "ffffffff", "1234567",
+            "123456789", "gg0000", "١٢ffff", "ＡＢcdef", "##ffffff", "#123456", "fFfFfF7f", "abcdef0"};
+        for(String h : hexes){
+            c.attempt("valueOf", "S>Y", () -> arc.graphics.Color.valueOf(h), h);
+            arc.graphics.Color target = colors.get(r.random(0, colors.size() - 1));
+            c.attempt("valueOf", "YS>Y", () -> arc.graphics.Color.valueOf(new arc.graphics.Color(target), h), target, h);
+        }
+        for(String h : new String[]{"#12", "", "#", "12345", "#fffff"}){
+            c.attempt("valueOf", "S>Y", () -> arc.graphics.Color.valueOf(h), h);
+        }
+
+        // Each method on each color, the receiver a fresh copy.
+        String[] prefixes = {"", "ab", "é", "1234567890"};
+        for(int k = 0; k < colors.size(); k++){
+            arc.graphics.Color col = colors.get(k);
+            c.on("rgb565", "Y>I", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.rgb565());
+            c.on("rgba4444", "Y>I", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.rgba4444());
+            c.on("rgb888", "Y>I", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.rgb888());
+            c.on("rgba8888", "Y>I", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.rgba8888());
+            c.on("argb8888", "Y>I", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.argb8888());
+            c.on("abgr", "Y>I", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.abgr());
+            c.on("rgba", "Y>I", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.rgba());
+            c.on("toFloatBits", "Y>F", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.toFloatBits());
+            c.on("toDoubleBits", "Y>D", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.toDoubleBits());
+            c.on("hashCode", "Y>I", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.hashCode());
+            c.on("toString", "Y>S", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.toString());
+            String prefix = prefixes[k % prefixes.length];
+            c.on("toString", "YS>S", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> {
+                StringBuilder b = new StringBuilder(prefix);
+                x.toString(b);
+                return b.toString();
+            }, prefix);
+            c.on("sum", "Y>F", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.sum());
+            c.on("hue", "Y>F", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.hue());
+            c.on("saturation", "Y>F", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.saturation());
+            c.on("value", "Y>F", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.value());
+            c.on("cpy", "Y>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.cpy());
+            c.on("inv", "Y>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.inv());
+            c.on("premultiplyAlpha", "Y>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.premultiplyAlpha());
+            c.on("clamp", "Y>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.clamp());
+            c.on("toHsv", "YA>A", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.toHsv(new float[3]), (Object)new float[3]);
+            c.call("RGBtoHSV", "Y>K", arc.graphics.Color.RGBtoHSV(new arc.graphics.Color(col)), col);
+            c.call("new", "Y>Y", new arc.graphics.Color(col), col);
+            c.on("equals", "YY>Z", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.equals(new arc.graphics.Color(col)), col);
+            c.on("diff", "YY>F", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.diff(new arc.graphics.Color(col)), col);
+
+            for(int n = 0; n < 3; n++){
+                float f = fs.get(r.random(0, fs.size() - 1));
+                c.on("mul", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.mul(f), f);
+                c.on("mula", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.mula(f), f);
+                c.on("mulA", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.mulA(f), f);
+                c.on("hue", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.hue(f), f);
+                c.on("saturation", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.saturation(f), f);
+                c.on("value", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.value(f), f);
+                c.on("shiftHue", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.shiftHue(f), f);
+                c.on("shiftSaturation", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.shiftSaturation(f), f);
+                c.on("shiftValue", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.shiftValue(f), f);
+            }
+            float f = fs.get(r.random(0, fs.size() - 1));
+            c.on("rFloat", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.r(f), f);
+            c.on("gFloat", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.g(f), f);
+            c.on("bFloat", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.b(f), f);
+            c.on("aFloat", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.a(f), f);
+            float bitsFloat = k % 2 == 0 ? Float.intBitsToFloat(r.nextInt()) : arc.graphics.Color.toFloatBits(r.random(0f, 1f), r.random(0f, 1f), r.random(0f, 1f), r.random(0f, 1f));
+            c.on("abgr8888", "YF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.abgr8888(bitsFloat), bitsFloat);
+            double bitsDouble = k % 2 == 0 ? Double.longBitsToDouble(r.nextLong()) : arc.graphics.Color.toDoubleBits(r.random(0f, 1f), r.random(0f, 1f), r.random(0f, 1f), r.random(0f, 1f));
+            c.on("fromDouble", "YD>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.fromDouble(bitsDouble), bitsDouble);
+
+            float h = k % 2 == 0 ? hues[r.random(0, hues.length - 1)] : r.random(-400f, 800f);
+            float s = r.random(-0.2f, 1.2f), v = k % 3 == 0 ? fs.get(r.random(0, fs.size() - 1)) : r.random(0f, 1f);
+            c.on("fromHsv", "YFFF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.fromHsv(h, s, v), h, s, v);
+            c.on("fromHsv", "YA>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.fromHsv(new float[]{v, h, s}), (Object)new float[]{v, h, s});
+
+            float a1 = fs.get(r.random(0, fs.size() - 1)), a2 = r.random(-1f, 2f), a3 = r.random(0f, 1f), a4 = fs.get(r.random(0, fs.size() - 1));
+            float t = k % 4 == 0 ? fs.get(r.random(0, fs.size() - 1)) : r.random(0f, 1f);
+            c.on("set", "YFFFF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.set(a1, a2, a3, a4), a1, a2, a3, a4);
+            c.on("set", "YFFF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.set(a1, a2, a3), a1, a2, a3);
+            c.on("add", "YFFFF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.add(a1, a2, a3, a4), a1, a2, a3, a4);
+            c.on("add", "YFFF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.add(a2, a3, a1), a2, a3, a1);
+            c.on("sub", "YFFFF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.sub(a1, a2, a3, a4), a1, a2, a3, a4);
+            c.on("sub", "YFFF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.sub(a3, a1, a2), a3, a1, a2);
+            c.on("mul", "YFFFF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.mul(a1, a2, a3, a4), a1, a2, a3, a4);
+            c.on("lerp", "YFFFFF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.lerp(a1, a2, a3, a4, t), a1, a2, a3, a4, t);
+            Vec3 vec = new Vec3(a2, a3, a1);
+            c.on("set", "YT>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.set(vec), vec);
+
+            int value = is.get(r.random(0, is.size() - 1));
+            c.on("rgb565", "YI>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.rgb565(value), value);
+            c.on("rgba4444", "YI>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.rgba4444(value), value);
+            c.on("rgb888", "YI>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.rgb888(value), value);
+            c.on("rgba8888", "YI>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.rgba8888(value), value);
+            c.on("argb8888", "YI>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.argb8888(value), value);
+            c.on("setInt", "YI>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.set(value), value);
+
+            for(int n = 0; n < 2; n++){
+                arc.graphics.Color o = colors.get(r.random(0, colors.size() - 1));
+                float by = n == 0 ? r.random(0f, 1f) : fs.get(r.random(0, fs.size() - 1));
+                c.on("mul", "YY>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.mul(new arc.graphics.Color(o)), o);
+                c.on("add", "YY>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.add(new arc.graphics.Color(o)), o);
+                c.on("sub", "YY>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.sub(new arc.graphics.Color(o)), o);
+                c.on("set", "YY>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.set(new arc.graphics.Color(o)), o);
+                c.on("lerp", "YYF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.lerp(new arc.graphics.Color(o), by), o, by);
+                c.on("diff", "YY>F", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.diff(new arc.graphics.Color(o)), o);
+                c.on("dst", "YY>F", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.dst(new arc.graphics.Color(o)), o);
+                c.on("equals", "YY>Z", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.equals(new arc.graphics.Color(o)), o);
+                c.on("write", "YY>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.write(new arc.graphics.Color(o)), o);
+            }
+            int count = 1 + k % 4;
+            arc.graphics.Color[] list = new arc.graphics.Color[count];
+            for(int n = 0; n < count; n++) list[n] = new arc.graphics.Color(colors.get(r.random(0, colors.size() - 1)));
+            float[] along = {0f, 0.3f, 0.5f, 0.999f, 1f, 1.5f, -0.5f, nan, r.random(0f, 1f)};
+            float sAlong = along[k % along.length];
+            c.on("lerp", "YOF>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.lerp(list, sAlong), (Object)list, sAlong);
+        }
+        // rand and randHue draw from Mathf.rand.
+        Mathf.rand.setSeed(7);
+        c.call("@seed", "N>F", 0f, 7L);
+        for(int k = 0; k < 6; k++){
+            arc.graphics.Color col = colors.get(k * 5);
+            c.on("rand", "Y>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.rand());
+            c.on("randHue", "Y>Y", new arc.graphics.Color(col), new arc.graphics.Color(col), x -> x.randHue());
+        }
+
+        // Colors, as one script: the map's keys in order, every lookup, then a put and a reset.
+        arc.graphics.Colors.reset();
+        m.call("keys", ">S", arc.graphics.Colors.getColors().orderedKeys().toString(","));
+        for(String key : arc.graphics.Colors.getColors().orderedKeys()) m.call("get", "S>Y", arc.graphics.Colors.get(key), key);
+        for(String key : new String[]{"nope", "Red", "", "light_gray", "LIGHTGRAY"}) m.call("get", "S>Y", arc.graphics.Colors.get(key), key);
+        arc.graphics.Color custom = arc.graphics.Color.valueOf("123456");
+        m.call("put", "SY>Y", arc.graphics.Colors.put("custom", custom), "custom", custom);
+        m.call("get", "S>Y", arc.graphics.Colors.get("custom"), "custom");
+        m.call("put", "SY>Y", arc.graphics.Colors.put("custom", arc.graphics.Color.violet), "custom", arc.graphics.Color.violet);
+        m.call("put", "SY>Y", arc.graphics.Colors.put("red", arc.graphics.Color.sky), "red", arc.graphics.Color.sky);
+        m.call("keys", ">S", arc.graphics.Colors.getColors().orderedKeys().toString(","));
+        arc.graphics.Colors.reset();
+        m.call("reset", ">Y", null);
+        m.call("get", "S>Y", arc.graphics.Colors.get("custom"), "custom");
+        m.call("get", "S>Y", arc.graphics.Colors.get("red"), "red");
+        m.call("keys", ">S", arc.graphics.Colors.getColors().orderedKeys().toString(","));
+        return "{\"calls\": " + c.out + ",\n\"colors\": " + m.out + "}\n";
+    }
+
+    /**
+     * The rest of Strings, through TypedCalls: each helper on hand-picked text (Unicode, the edges of each rule) and on
+     * random text, the throwable helpers on Throwables with stack traces set by hand (StackTraceElement's four-argument
+     * constructor, so no module or class loader shows), and undeflate on what Java's deflate wrote. Truncations never
+     * split a surrogate pair here: a lone surrogate can't be written as UTF-8, so the spec checks those by hand.
+     */
+    static String stringHelpers(){
+        TypedCalls t = new TypedCalls();
+        Rand r = new Rand(71);
+        t.call("utf8", ">S", Strings.utf8.name());
+        t.call("ascii", ">S", Strings.ascii.name());
+
+        List<String> texts = new ArrayList<>(Arrays.asList("", "a", "abc", "The quick brown fox jumps over the lazy dog",
+            "\u00e9t\u00e9", "\u65e5\u672c", "\ud83d\ude00", "x".repeat(55), "x".repeat(56), "x".repeat(63), "x".repeat(64),
+            "x".repeat(65), "y".repeat(119), "y".repeat(120), "z".repeat(1000)));
+        for(String s : texts){
+            byte[] h = Strings.sha256(s);
+            t.call("sha256", "S>L", h, s);
+            t.call("bytesToHex", "L>S", Strings.bytesToHex(h), h);
+            t.call("undeflate", "L>S", Strings.undeflate(Strings.deflate(s)), Strings.deflate(s));
+        }
+        byte[] every = new byte[256];
+        for(int i = 0; i < 256; i++) every[i] = (byte)i;
+        t.call("bytesToHex", "L>S", Strings.bytesToHex(every), every);
+        t.call("bytesToHex", "L>S", Strings.bytesToHex(new byte[0]), new byte[0]);
+
+        List<Long> sizes = new ArrayList<>(Arrays.asList(0L, 1L, -1L, 999L, -999L, 1000L, -1000L, 1049L, 1050L, 1051L,
+            -1050L, 1149L, 1150L, 1151L, 1250L, 2550L, 999949L, 999950L, -999950L, -999949L, 999999L, 1000000L, 1500000L,
+            999_949_999L, 999_950_000L, 1L << 40, Long.MAX_VALUE, Long.MIN_VALUE, Long.MIN_VALUE + 1, -1234567L,
+            1_000_000_000_000_000_000L, 3599999L, 3600000L, 59999L, 60000L, 86399999L, 360000000000L));
+        for(int i = 0; i < 60; i++) sizes.add(r.nextLong() >> r.random(0, 63));
+        for(int i = 0; i < 60; i++) sizes.add((long)r.random(-2000000, 2000000));
+        for(long n : sizes){
+            t.call("formatByteCount", "J>S", Strings.formatByteCount(n), n);
+            t.call("formatMillis", "J>S", Strings.formatMillis(n), n);
+        }
+
+        for(String p : new String[]{"", "a", "a.txt", "dir/a.txt", "dir.d/a", "dir.d/a.b.c", ".hidden", "a.", "/", "/a/b/",
+            "a/b/.c", "C:\\dir\\file.txt", "\u00e9/\u00e8.\u00e7", "a..b", "x/y.z/w", "maps/\ud83d\ude00.msav"}){
+            t.call("getFileExtension", "S>S", Strings.getFileExtension(p), p);
+            t.call("getFileName", "S>S", Strings.getFileName(p), p);
+            t.call("getFileNameWithoutExtension", "S>S", Strings.getFileNameWithoutExtension(p), p);
+        }
+
+        String[][] matchPairs = {{"", "x"}, {"a", "ABC"}, {"Bc", "abc"}, {"x", "abc"}, {"abc", "ab"}, {"\u00c9", "caf\u00e9"},
+            {"i\u0307", "\u0130stanbul"}, {"\u0130", "i\u0307x"}, {"\ud801\udc28", "\ud801\udc00\ud801\udc01"},
+            {"\u00df", "STRASSE"}, {"\u01c5", "\u01c4"}, {"\u212a", "k"}, {"\u0399", "\u03b9"}, {"ab", ""}, {null, "a"},
+            {"a", null}, {null, null}, {"", null}, {"\u2c6f", "\u0250"}};
+        for(String[] p : matchPairs) t.call("matches", "SS>Z", Strings.matches(p[0], p[1]), p[0], p[1]);
+
+        String[][] countPairs = {{"aaaa", "aa"}, {"abcabc", "bc"}, {"", "a"}, {"\u00e9\u00e9", "\u00e9"}, {"abc", "abcd"},
+            {"a.b.c", "."}, {"\ud83d\ude00\ud83d\ude00", "\ud83d\ude00"}};
+        for(String[] p : countPairs) t.call("count", "SS>I", Strings.count(p[0], p[1]), p[0], p[1]);
+        Object[][] charCounts = {{"hello", (int)'l'}, {"h\u00e9ll\u00e9", 0xe9}, {"\ud83d\ude00", 0xd83d}, {"abc", (int)'z'},
+            {"", (int)'a'}, {"a\u0000b\u0000", 0}};
+        for(Object[] p : charCounts){
+            int ch = (Integer)p[1];
+            t.call("count", "SI>I", Strings.count((String)p[0], (char)ch), p[0], ch);
+        }
+
+        Object[][] truncations = {{"hello", 3}, {"hello", 5}, {"hello", 10}, {"hello", 0}, {"\u00e9t\u00e9", 2},
+            {"\ud83d\ude00x", 2}, {"", 0}, {"abc", -1}};
+        for(Object[] p : truncations){
+            String s = (String)p[0];
+            int n = (Integer)p[1];
+            t.attempt("truncate", "SI>S", () -> Strings.truncate(s, n), s, n);
+            t.attempt("truncate", "SIS>S", () -> Strings.truncate(s, n, "..."), s, n, "...");
+        }
+
+        List<String> markup = new ArrayList<>(Arrays.asList("", "plain", "[red]hi[]", "[[escaped", "[#ff0000]x",
+            "[#12]", "[#1]", "[#123456789]", "[#12345678]", "[unknown]x", "[", "a[", "[RED]", "[]", "[ red]", "[#ggg]",
+            "[#ffffff", "[[[red]]]", "[light_gray]", "[lightgray]x[]", "[#]", "]", "[#ABCDEF]a[#abcdef]b", "[\u00e9]",
+            "\u00e9[red]\u00e8", "[clear][black]", "[accent]", "[scarlet][[x]"));
+        String alphabet = "[]#abcdefABCDEF0123456789 redREDwhite_x\u00e9";
+        for(int i = 0; i < 80; i++){
+            int len = r.random(0, 16);
+            StringBuilder b = new StringBuilder();
+            for(int j = 0; j < len; j++) b.append(alphabet.charAt(r.random(0, alphabet.length() - 1)));
+            markup.add(b.toString());
+        }
+        for(String s : markup) t.call("stripColors", "S>S", Strings.stripColors(s), s);
+        for(String s : new String[]{"", "abc", "\ue000", "a\ue001b", "\uf8ff\uf900\ue7ff", "\ud83d\ude00",
+            "\u00e9\ue123\u00e8", "\ud7ff\ue000x"}){
+            t.call("stripGlyphs", "S>S", Strings.stripGlyphs(s), s);
+        }
+
+        for(String s : new String[]{"test", "test.txt", "test/test", "CON", "CON.a/test", ".", "..", "..txt", "con",
+            "Con.txt", "COM1", "COM10", "LPT9.x", "lpt0", "AUX.", "NUL.\n", "CON\n", "PRN.a\u2028b", "PRN.a\u0085b",
+            "PRN.a\rb", "ab/cd", "a\0b", "'", "!", "a:b*c?d|e<f>g\"h\\i", "...", "\u00e9t\u00e9", "CONX", "xCON", "COM",
+            "LPT\u0661", "con.msch", "nul.a.b", ""}){
+            t.call("sanitizeFilename", "S>S", Strings.sanitizeFilename(s), s);
+            t.call("isSafeFilename", "S>Z", Strings.isSafeFilename(s), s);
+        }
+
+        for(String s : new String[]{"", "abc", "a b", "a+b&c=d", "~!@#$%^&*()_-.", "\u00e9", "\u65e5\u672c", "\ud83d\ude00",
+            "\n\t", "AZaz09", "\u007f\u0080"}){
+            t.call("encode", "S>S", Strings.encode(s), s);
+        }
+
+        Object[][] formats = {{"no args"}, {"@", "x"}, {"@ and @", "a", 1}, {"@@@", "a"}, {"x@y", null}, {"@", true},
+            {"@ @", 1.5f, -0.25f}, {"@", new int[]{1, 2}}, {"@", new Object[]{"a", new int[]{3}, null}}, {"no @ here"},
+            {"@", arc.graphics.Color.red}, {"@ @ @", "only one"}, {"\u00e9@\u00e8", "\u00e7"}, {"@@", 5, 6, 7},
+            {"[@]", -2147483648}, {"@", new Object[0]}};
+        for(Object[] f : formats){
+            String text = (String)f[0];
+            Object[] args = Arrays.copyOfRange(f, 1, f.length);
+            t.call("format", "Sg>S", Strings.format(text, args), text, args);
+        }
+
+        String[][] joins = {{",", "a", "b", "c"}, {"", "a", "b"}, {", ", "x"}, {"--"}, {""}, {"\u00e9", "a", "b"}};
+        for(String[] j : joins){
+            String[] strings = Arrays.copyOfRange(j, 1, j.length);
+            t.attempt("join", "Sa>S", () -> Strings.join(j[0], strings), j[0], strings);
+            Seq<String> seq = Seq.with(strings);
+            t.attempt("join", "Sq>S", () -> Strings.join(j[0], seq), j[0], seq);
+        }
+
+        List<String[]> pairs = new ArrayList<>(Arrays.asList(new String[][]{{"", ""}, {"", "abc"}, {"kitten", "sitting"},
+            {"flaw", "lawn"}, {"Copper", "copper"}, {"cop", "copper"}, {"pper", "copper"}, {"silicon", "COPPER"},
+            {"\u00e9t\u00e9", "ete"}, {"\u0130", "i\u0307"}, {"\ud801\udc00", "\ud801\udc28"}, {"abc", "xbcx"}}));
+        String letters = "abcAB \u00e9\u00c9";
+        for(int i = 0; i < 40; i++){
+            String[] p = new String[2];
+            for(int k = 0; k < 2; k++){
+                StringBuilder b = new StringBuilder();
+                int len = r.random(0, 8);
+                for(int j = 0; j < len; j++) b.append(letters.charAt(r.random(0, letters.length() - 1)));
+                p[k] = b.toString();
+            }
+            pairs.add(p);
+        }
+        for(String[] p : pairs){
+            t.call("levenshtein", "SS>I", Strings.levenshtein(p[0], p[1]), p[0], p[1]);
+            t.call("biasedLevenshtein", "SS>F", Strings.biasedLevenshtein(p[0], p[1]), p[0], p[1]);
+        }
+
+        Object[][] animations = {{0f, 3, 1f, "."}, {5.5f, 4, 1f, "."}, {100f, 4, 10f, "ab"}, {-7f, 3, 1f, "x"},
+            {1e10f, 7, 1f, "."}, {-1e10f, 3, 1f, "y"}, {Float.NaN, 3, 1f, "."}, {5f, 0, 1f, "."}, {5f, -3, 1f, "z"},
+            {Float.MAX_VALUE, 5, 1f, "q"}, {7f, 3, 0f, "."}, {13.7f, 5, 1.3f, "\u00e9"}, {9f, 10, 1f, ""}};
+        for(Object[] a : animations){
+            float time = (Float)a[0], scale = (Float)a[2];
+            int length = (Integer)a[1];
+            String replacement = (String)a[3];
+            t.attempt("animated", "FIFS>S", () -> Strings.animated(time, length, scale, replacement), time, length, scale, replacement);
+        }
+
+        List<String> cases = new ArrayList<>(Arrays.asList("hello-world", "hello_world_again", "-lead", "trail-", "a--b",
+            "HelloWorld", "helloWorld", "HTTPServer", "already camel", "Camel Case String", "", "x", "X", "\u00e9-\u00e9t\u00e9",
+            "stra\u00dfe-\u00df", "\u01c6-\u01c5-\u01c4", "\u0391\u03b2\u0393-\u03b4", "\u03a3\u03c3-\u03c2", "\ufb03-a",
+            "i-\u0131-\u0130", "\ud801\udc28-\ud801\udc00", "\u24d0-\u24d1\u24b6", "\u2160-\u2170", "_x_y", "a_-b",
+            "snake_Case-Kebab", " lead space", "\u0149-n", "\u1e9e\u00df", "\u0345-\u03b9"));
+        String caseLetters = "aAbB-_ \u00e9\u00c9\u00df\u01c5\u03a3\u03c3\u0130\u0131\u24d0\u24b6";
+        for(int i = 0; i < 40; i++){
+            StringBuilder b = new StringBuilder();
+            int len = r.random(0, 10);
+            for(int j = 0; j < len; j++) b.append(caseLetters.charAt(r.random(0, caseLetters.length() - 1)));
+            cases.add(b.toString());
+        }
+        for(String s : cases){
+            t.call("kebabToCamel", "S>S", Strings.kebabToCamel(s), s);
+            t.call("camelToKebab", "S>S", Strings.camelToKebab(s), s);
+            t.call("capitalize", "S>S", Strings.capitalize(s), s);
+            t.call("insertSpaces", "S>S", Strings.insertSpaces(s), s);
+            t.call("camelize", "S>S", Strings.camelize(s), s);
+        }
+
+        for(String s : new String[]{"red", "RED", "Red", "ff0000", "#ff000080", "#ff00", "zzzzzz", "12345g",
+            "\u0661\u0662\u0663\u0664\u0665\u0666", "", "#", "clear", "lightgray", "light_gray", "LIGHT_GRAY", "#\uff21\uff22\uff23\uff24\uff25\uff26",
+            "ff00ff8", "##ff00ff", "0000007f"}){
+            t.call("parseColor", "S>Y", Strings.parseColor(s), s);
+            arc.graphics.Color fallback = rawColor(0.1f, 0.2f, 0.3f, 0.4f);
+            t.call("parseColor", "SY>Y", Strings.parseColor(s, fallback), s, fallback);
+            arc.graphics.Color into = rawColor(0.5f, 0.5f, 0.5f, 0.5f);
+            t.call("parseColorOrNull", "YS>Y", Strings.parseColorOrNull(new arc.graphics.Color(into), s), into, s);
+        }
+        t.attempt("parseColor", "S>Y", () -> Strings.parseColor(null), (Object)null);
+        t.call("parseColorOrNull", "YS>Y", Strings.parseColorOrNull(new arc.graphics.Color(), null), new arc.graphics.Color(), null);
+
+        List<Float> fixedValues = new ArrayList<>(Arrays.asList(1.327f, 1.3005f, 0.0001f, 2.435f, 2.99f, 2.99999f, 0f, -0f,
+            -1.5f, -0.3f, 0.5f, 1e-9f, 123456.78f, 16777216f, 1e10f, 3e9f, -3e9f, Float.NaN, Float.POSITIVE_INFINITY,
+            Float.NEGATIVE_INFINITY, 0.005f, 0.015f, 0.125f, 99.995f, -0.0001f, 1f / 3f, 2f / 3f, 1e-5f, 7f));
+        for(int i = 0; i < 60; i++) fixedValues.add(i % 2 == 0 ? r.random(-1000f, 1000f) : r.random(0f, 1f));
+        for(int i = 0; i < 20; i++) fixedValues.add(r.random(-100, 100) / 8f);
+        for(float v : fixedValues){
+            for(int p = 0; p <= 4; p++){
+                int places = p;
+                t.attempt("autoFixed", "FI>S", () -> Strings.autoFixed(v, places), v, places);
+                t.attempt("fixed", "FI>S", () -> Strings.fixed(v, places), v, places);
+            }
+            int places = r.random(-1, 9);
+            t.attempt("fixed", "FI>S", () -> Strings.fixed(v, places), v, places);
+            t.attempt("autoFixed", "FI>S", () -> Strings.autoFixed(v, places), v, places);
+            t.attempt("fixedBuilder", "FI>S", () -> Strings.fixedBuilder(v, places).toString(), v, places);
+        }
+
+        String[][] replaces = {{"a.b.c", ".", "\\."}, {"aaa", "a", "aa"}, {"abcabc", "bc", ""}, {"x", "y", "z"},
+            {"\u00e9.\u00e9", "\u00e9", "e"}, {"aXbXc", "X", "XX"}, {"", "a", "b"}, {"abab", "ab", "abab"}};
+        for(String[] p : replaces){
+            t.call("replace", "SSS>S", Strings.replace(new StringBuilder(p[0]), p[1], p[2]).toString(), p[0], p[1], p[2]);
+        }
+        Object[][] charReplaces = {{"a\\b", (int)'\\', "\\\\"}, {"line\nnext\n", (int)'\n', "\\n"}, {"\u00e9t\u00e9", 0xe9, "e"},
+            {"tab\there", (int)'\t', ""}, {"xx", (int)'x', "xx"}, {"", (int)'a', "b"}, {"\u65e5\u672c\u65e5", 0x65e5, "\ud83d\ude00"}};
+        for(Object[] p : charReplaces){
+            int ch = (Integer)p[1];
+            t.call("replace", "SIS>S", Strings.replace(new StringBuilder((String)p[0]), (char)ch, (String)p[2]).toString(), p[0], ch, p[2]);
+        }
+
+        String[] versions = {"v1", "2.0", "alpha 2.0.0 release", "1.2.3.4", "1.2.3.4.5", "1..2", "", "abc", " 3 ", "v146",
+            "1.2b", "1.2-b3", "\u0661.\u0662", "99999999999.1", "2147483647", "2147483648", "1.", ".1", "v7.0.0-beta",
+            "build 146.1", "\t\n5\u0000", "0.0.0.0", null};
+        for(String v : versions) t.call("sanitizeVersion", "S>K", Strings.sanitizeVersion(v), v);
+        for(int i = 0; i < versions.length; i++){
+            for(int k = 0; k < 4; k++){
+                String a = versions[i], b = versions[(i + 1 + k * 5) % versions.length];
+                t.call("checkNewerSemver", "SS>Z", Strings.checkNewerSemver(a, b), a, b);
+            }
+        }
+        String[][] semvers = {{"1.0.1", "1.0.0"}, {"1.0.0", "1.0.1"}, {"2", "1.9.9.9"}, {"1.2", "1.2.0"}, {"v8", "v8"},
+            {"x", "y"}, {"x", "x"}, {"146", "145.1"}, {"1.10", "1.9"}};
+        for(String[] p : semvers) t.call("checkNewerSemver", "SS>Z", Strings.checkNewerSemver(p[0], p[1]), p[0], p[1]);
+
+        // The throwable helpers.
+        StackTraceElement[] trace = {
+            new StackTraceElement("arc.util.Foo", "run", "Foo.java", 12),
+            new StackTraceElement("jdk.internal.reflect.NativeMethodAccessorImpl", "invoke0", null, -2),
+            new StackTraceElement("java.lang.reflect.Method", "invoke", "Method.java", 580),
+            new StackTraceElement("mindustry.core.Logic", "update", "Logic.java", -1),
+            new StackTraceElement("Main", "main", null, 3),
+            new StackTraceElement("Main", "main", "Main.java", 3)
+        };
+        StackTraceElement[] inner = {
+            new StackTraceElement("arc.util.Bar", "call", "Bar.java", 40),
+            trace[2], trace[3], trace[4], trace[5]
+        };
+        List<Throwable> throwables = new ArrayList<>();
+        RuntimeException plain = new RuntimeException("plain");
+        plain.setStackTrace(Arrays.copyOfRange(trace, 0, 3));
+        throwables.add(plain);
+        IllegalStateException bare = new IllegalStateException();
+        bare.setStackTrace(trace);
+        throwables.add(bare);
+        IllegalArgumentException cause = new IllegalArgumentException("inner");
+        cause.setStackTrace(inner);
+        RuntimeException outer = new RuntimeException("outer", cause);
+        outer.setStackTrace(trace);
+        throwables.add(outer);
+        java.io.UncheckedIOException io = new java.io.UncheckedIOException(new java.io.IOException("io"));
+        io.setStackTrace(new StackTraceElement[0]);
+        io.getCause().setStackTrace(trace);
+        throwables.add(io);
+        RuntimeException wrapped = new RuntimeException(io);
+        wrapped.setStackTrace(inner);
+        throwables.add(wrapped);
+        NullPointerException npe = new NullPointerException();
+        npe.setStackTrace(new StackTraceElement[]{trace[0]});
+        RuntimeException middle = new RuntimeException((String)null, npe);
+        middle.setStackTrace(new StackTraceElement[]{trace[5]});
+        NestedProblemException nested = new NestedProblemException("nested", middle);
+        nested.setStackTrace(trace);
+        throwables.add(nested);
+        arc.util.ArcRuntimeException arcError = new arc.util.ArcRuntimeException("arc ExceptionException");
+        arcError.setStackTrace(trace);
+        throwables.add(arcError);
+        RuntimeException anonymous = new RuntimeException("anonymous"){};
+        anonymous.setStackTrace(new StackTraceElement[0]);
+        throwables.add(anonymous);
+        OutOfMemoryError oom = new OutOfMemoryError("Java heap space");
+        oom.setStackTrace(trace);
+        throwables.add(oom);
+        IllegalStateException same = new IllegalStateException("same", plain);
+        same.setStackTrace(Arrays.copyOfRange(trace, 0, 3));
+        throwables.add(same);
+        RuntimeException empty = new RuntimeException("");
+        empty.setStackTrace(new StackTraceElement[0]);
+        throwables.add(empty);
+        for(Throwable e : throwables){
+            t.call("getSimpleMessage", "H>S", Strings.getSimpleMessage(e), e);
+            t.call("getSimpleMessages", "H>S", Strings.getSimpleMessages(e), e);
+            t.call("getFinalMessage", "H>S", Strings.getFinalMessage(e), e);
+            t.call("getFinalCause", "H>S", Strings.getFinalCause(e).toString(), e);
+            t.call("getCauses", "H>S", Strings.getCauses(e).toString("|"), e);
+            t.call("getStackTrace", "H>S", Strings.getStackTrace(e), e);
+            t.call("neatError", "H>S", Strings.neatError(e), e);
+            t.call("neatError", "HZ>S", Strings.neatError(e, false), e, false);
+            t.call("neatError", "HZ>S", Strings.neatError(e, true), e, true);
+        }
+        // Causes that loop: printStackTrace marks the one it has seen.
+        RuntimeException first = new RuntimeException("first");
+        IllegalStateException second = new IllegalStateException("second");
+        first.setStackTrace(new StackTraceElement[]{trace[0], trace[5]});
+        second.setStackTrace(new StackTraceElement[]{trace[3], trace[5]});
+        first.initCause(second);
+        second.initCause(first);
+        t.call("getStackTraceCircular", ">S", Strings.getStackTrace(first));
+        return t.out.toString();
+    }
+
+    /**
+     * Java's case tables, over every code point: lower and upper as runs [first, last, delta, step] (each code point
+     * first, first + step, ... up to last maps to itself plus delta, and those between map to themselves), and isUpper
+     * as runs [first, last, step] of the code points Character.isUpperCase holds for. Java decodes the runs again and
+     * checks them against Character's own answers for every code point, and that isDigit(c) is digit(c, 10) >= 0 for
+     * every char, which is how the port reads isDigit.
+     */
+    static String caseTables(){
+        java.util.function.IntUnaryOperator[] maps = {Character::toLowerCase, Character::toUpperCase};
+        String[] mapped = new String[2];
+        for(int k = 0; k < 2; k++){
+            List<int[]> runs = new ArrayList<>();
+            int[] cur = null;
+            for(int c = 0; c <= Character.MAX_CODE_POINT; c++){
+                int d = maps[k].applyAsInt(c) - c;
+                if(d == 0) continue;
+                if(cur != null && d == cur[2] && (cur[3] == 0 ? c - cur[1] <= 2 : c - cur[1] == cur[3])){
+                    if(cur[3] == 0) cur[3] = c - cur[1];
+                    cur[1] = c;
+                    continue;
+                }
+                cur = new int[]{c, c, d, 0};
+                runs.add(cur);
+            }
+            int[] want = new int[Character.MAX_CODE_POINT + 1];
+            for(int c = 0; c <= Character.MAX_CODE_POINT; c++) want[c] = c;
+            StringJoiner j = new StringJoiner(",\n", "[\n", "\n]");
+            for(int[] run : runs){
+                if(run[3] == 0) run[3] = 1;
+                for(int c = run[0]; c <= run[1]; c += run[3]) want[c] = c + run[2];
+                j.add("[" + run[0] + ", " + run[1] + ", " + run[2] + ", " + run[3] + "]");
+            }
+            for(int c = 0; c <= Character.MAX_CODE_POINT; c++){
+                if(want[c] != maps[k].applyAsInt(c)) throw new IllegalStateException("case run " + k + " at " + c);
+            }
+            mapped[k] = j.toString();
+        }
+        List<int[]> upper = new ArrayList<>();
+        int[] cur = null;
+        for(int c = 0; c <= Character.MAX_CODE_POINT; c++){
+            if(!Character.isUpperCase(c)) continue;
+            if(cur != null && (cur[2] == 0 ? c - cur[1] <= 2 : c - cur[1] == cur[2])){
+                if(cur[2] == 0) cur[2] = c - cur[1];
+                cur[1] = c;
+                continue;
+            }
+            cur = new int[]{c, c, 0};
+            upper.add(cur);
+        }
+        boolean[] isUpper = new boolean[Character.MAX_CODE_POINT + 1];
+        StringJoiner j = new StringJoiner(",\n", "[\n", "\n]");
+        for(int[] run : upper){
+            if(run[2] == 0) run[2] = 1;
+            for(int c = run[0]; c <= run[1]; c += run[2]) isUpper[c] = true;
+            j.add("[" + run[0] + ", " + run[1] + ", " + run[2] + "]");
+        }
+        for(int c = 0; c <= Character.MAX_CODE_POINT; c++){
+            if(isUpper[c] != Character.isUpperCase(c)) throw new IllegalStateException("isUpperCase run at " + c);
+        }
+        for(int c = 0; c <= 0xffff; c++){
+            if(Character.isDigit((char)c) != Character.digit((char)c, 10) >= 0) throw new IllegalStateException("isDigit at " + c);
+            if(Character.toLowerCase((char)c) != Character.toLowerCase(c) || Character.toUpperCase((char)c) != Character.toUpperCase(c)
+                || Character.isUpperCase((char)c) != Character.isUpperCase(c)){
+                throw new IllegalStateException("char and code point case differ at " + c);
+            }
+        }
+        return "{\"lower\": " + mapped[0] + ",\n\"upper\": " + mapped[1] + ",\n\"isUpper\": " + j + "}";
+    }
+
+    /**
      * Character.digit over the chars (0 to 0xffff), as runs [first char, last char, digit value of the first char], each
      * char in a run worth one more than the char before, from digit(c, 36). Java checks, for every char and every radix
      * from -1 to 40, that digit(c, radix) is that value when it is under the radix and the radix is 2 to 36, and -1
@@ -6609,7 +7372,7 @@ public class Vectors{
             calls.call("parseInt", "SIIII>I", Strings.parseInt(s, radix, 77, start, end), s, radix, 77, start, end);
             calls.call("parseLong", "SIIIJ>J", Strings.parseLong(s, longRadix, start, end, 77L), s, longRadix, start, end, 77L);
         }
-        return "{\"calls\": " + calls.out + "}\n";
+        return "{\"calls\": " + calls.out + ",\n\"helpers\": " + stringHelpers() + ",\n\"case\": " + caseTables() + "}\n";
     }
 
     static Object fieldOf(Object owner, Class<?> type, String name){

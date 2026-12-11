@@ -110,6 +110,25 @@ return {
 		assert.none(failures, "floats Java writes differently")
 	end,
 
+	["intBitsToFloat and floatToRawIntBits are Float's: every bit kept, -0, subnormals and NaN payloads too"] = function()
+		assert.equal(Num.intBitsToFloat(0x3f800000), 1)
+		assert.equal(Num.intBitsToFloat(-1082130432), -1, "0xbf800000 as a signed int")
+		assert.equal(Num.intBitsToFloat(0xbf800000), -1, "or unsigned")
+		assert.equal(Num.intBitsToFloat(1), 2 ^ -149, "the smallest subnormal")
+		assert.equal(Num.intBitsToFloat(0x7f800000), math.huge)
+		local negativeZero = Num.intBitsToFloat(0x80000000)
+		assert.truthy(negativeZero == 0 and 1 / negativeZero < 0, "-0")
+		local nan = Num.intBitsToFloat(0x7fc12345)
+		assert.truthy(nan ~= nan)
+		assert.equal(Num.floatToRawIntBits(nan), 0x7fc12345, "the payload, where floatToIntBits makes it 0x7fc00000")
+		assert.equal(Num.floatToIntBits(nan), 0x7fc00000)
+		assert.equal(Num.floatToRawIntBits(-0), -2147483648)
+		assert.equal(Num.floatToRawIntBits(-1), -1082130432)
+		for _, bits in { 0, 1, 0x007fffff, 0x00800000, 0x3eaaaaab, 0x7f7fffff, -1, -2147483647, 0x7f800000 } do
+			assert.equal(Num.floatToRawIntBits(Num.intBitsToFloat(bits)), Num.int32(bits), `{bits} round-trips`)
+		end
+	end,
+
 	["parseFloat reads what Float.parseFloat reads, and nothing else"] = function()
 		assert.equal(Num.parseFloat(" 1.5 "), 1.5, "trims whitespace")
 		assert.equal(Num.parseFloat("-2.5e3"), -2500)
