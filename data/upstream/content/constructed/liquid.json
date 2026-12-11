@@ -27,7 +27,7 @@
   "fullIcon": null,
   "fullOverride": "",
   "gas": false,
-  "gasColor": {"$color": "e5e5e5ff"},
+  "gasColor": {"$color": "e5e5e5ff", "rgba": [0.9, 0.9, 0.9, 1.0]},
   "generateIcons": true,
   "heatCapacity": 0.4,
   "hidden": false,

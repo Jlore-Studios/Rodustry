@@ -6,7 +6,7 @@
 -- (Items.java, Blocks.java and the rest) construct each piece of content and set its values in code; here
 -- ContentLoader.createBaseContent calls load for each type, in upstream's order, and then finish:
 --
---   1. load constructs each entry of a type, in id order, as an instance of its class. A ported class (CLASSES) runs
+--   1. load constructs each entry of a type, in id order, as an instance of its class. A ported class (MODULES) runs
 --      its constructor, which takes the next id and registers with Vars.content as Java's does. Every other class is
 --      a stand-in (below). An entry a holder's static field names ("$field": "Items.copper") is set on that holder as
 --      it is made, so a constructor that reads one (Liquid's StatusEffects.none) finds it, as in Java.
@@ -22,10 +22,11 @@
 --
 -- Values decode by their markers (tools/extract/ContentDump.java lists them). Where a ported object's field already
 -- holds a value, it decides: a Seq or an ObjectSet is refilled, an object of a ported class is filled field by field,
--- and a lambda or a random generator the port's own constructor made is kept. Elsewhere, an array is a Luau array, an
--- object is a table that keeps its "$class", a map is { ["$map"] = { { key, value }, ... } }, and an enum, a lambda or a
--- random generator keeps its marker. A color is a Color read from its "rrggbbaa" text, which is all the dump keeps of
--- it: a component that isn't a whole number of 255ths comes back rounded to one.
+-- and a lambda or a random generator the port's own constructor made is kept. An enum constant, a shared static
+-- instance and a class are the ported module's (MODULES). Elsewhere, an array is a Luau array, an object is a table
+-- that keeps its "$class", a map is { ["$map"] = { { key, value }, ... } }, and an enum, a static, a class, a lambda or a
+-- random generator of a class not ported keeps its marker. A color is a new Color, its exact floats where the dump has
+-- them.
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local ObjectSet = require("../arc/struct/ObjectSet")
@@ -80,11 +81,12 @@ local DATA: { [string]: () -> Data } = {
 	end,
 }
 
--- The ported content classes, by Java class name, each required on first use (the classes require this module's users,
--- and the cast keeps the type checker from counting that as a cycle). Each is made with Class.new(name), or Class.new()
--- for unnamed content (a bullet): finish sets every value the dump has, so a constructor's other arguments, which only
--- set values, aren't needed.
-local CLASSES: { [string]: () -> any } = {
+-- The ported modules, by Java class name, each required on first use (the content classes require this module's
+-- users, and the cast keeps the type checker from counting that as a cycle). A content class among them is made with
+-- Class.new(name), or Class.new() for unnamed content (a bullet): finish sets every value the dump has, so a
+-- constructor's other arguments, which only set values, aren't needed. An enum's module gives its constants ($enum), a
+-- class's its static instances ($static), and any module stands for its class ($javaclass).
+local MODULES: { [string]: () -> any } = {
 	["mindustry.type.Item"] = function()
 		return (require :: any)("../type/Item")
 	end,
@@ -92,6 +94,26 @@ local CLASSES: { [string]: () -> any } = {
 		return (require :: any)("../type/Liquid")
 	end,
 }
+
+-- The ported module for a Java class name, or nil.
+function ContentData.module(className: string): any
+	local get = MODULES[className]
+	return if get ~= nil then get() else nil
+end
+
+-- The object a static field names ("mindustry.world.meta.BuildVisibility.shown"), or nil if its class isn't ported.
+function ContentData.static(name: string): any
+	local className, field = string.match(name, "^(.*)%.([^.]+)$")
+	local module = ContentData.module(className :: string)
+	if module == nil then
+		return nil
+	end
+	local found = module[field :: string]
+	if found == nil then
+		error(`ContentData: {className} is ported but has no static {field}`, 2)
+	end
+	return found
+end
 
 local function dataOf(typeName: string): Data
 	local get = DATA[typeName]
@@ -159,10 +181,10 @@ local function setField(entry: Entry, object: any, holderName: string?, holder: 
 end
 
 local function construct(typeName: string, entry: Entry): any
-	local class = CLASSES[entry["$class"]]
+	local class = MODULES[entry["$class"]]
 	if class == nil and entry["$anon"] and #entry["$overrides"] == 0 then
 		-- An anonymous class that only sets fields (Java's double-brace initializer) is its superclass.
-		class = CLASSES[entry["$extends"]]
+		class = MODULES[entry["$extends"]]
 	end
 	if class ~= nil then
 		return if entry.name ~= nil then class().new(entry.name) else class().new()
@@ -272,7 +294,17 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 	elseif value["$ref"] ~= nil then
 		return resolveRef(value["$ref"])
 	elseif value["$color"] ~= nil then
+		local rgba = value.rgba
+		if rgba ~= nil then
+			return Color.new(rgba[1], rgba[2], rgba[3], rgba[4])
+		end
 		return Color.valueOf(value["$color"])
+	elseif value["$static"] ~= nil then
+		local found = ContentData.static(value["$static"])
+		return if found ~= nil then found else value
+	elseif value["$javaclass"] ~= nil then
+		local module = ContentData.module(value["$javaclass"])
+		return if module ~= nil then module else value
 	elseif value["$float"] ~= nil then
 		return FLOATS[value["$float"]]
 	elseif value["$double"] ~= nil then
@@ -299,7 +331,15 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		-- Behavior and a clock-seeded generator: the port's own, where its constructor made one.
 		return if current ~= nil then current else value
 	elseif value["$enum"] ~= nil then
-		return value
+		local enum = ContentData.module(value["$of"])
+		if enum == nil then
+			return value
+		end
+		local constant = enum[value["$enum"]]
+		if constant == nil then
+			error(`ContentData: {value["$of"]} is ported but has no constant {value["$enum"]}`, 0)
+		end
+		return constant
 	elseif value["$map"] ~= nil then
 		local entries = {}
 		local out = { ["$map"] = entries }

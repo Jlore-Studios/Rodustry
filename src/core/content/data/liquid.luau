@@ -26,7 +26,7 @@ local entries: { any } = {
 		flammability = 0,
 		fullOverride = "",
 		gas = false,
-		gasColor = { ["$color"] = "e5e5e5ff" },
+		gasColor = { ["$color"] = "e5e5e5ff", rgba = { 0.8999999761581421, 0.8999999761581421, 0.8999999761581421, 1 } },
 		generateIcons = true,
 		heatCapacity = 0.4000000059604645,
 		hidden = false,

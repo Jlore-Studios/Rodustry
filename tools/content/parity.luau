@@ -4,8 +4,9 @@
 -- (data/upstream/content/initialized, which tools/extract/ContentDump.java writes).
 --
 -- It builds the base content as a game does (Vars.init, createBaseContent, init) and holds every entry the dump has to
--- the port's, field by field: a number to the bit, a reference to the same content, a color by its text, a list in
--- order, a set by its members. A field the port has and the dump doesn't is the port's own business. A stand-in
+-- the port's, field by field: a number to the bit, a reference to the same content, a color by its text (and its floats
+-- where the dump has them), an enum constant by name, a static instance by identity, a list in order, a set by its
+-- members. A field the port has and the dump doesn't is the port's own business. A stand-in
 -- (ContentData) is a mismatch in itself: its class isn't ported.
 --
 -- port/content-pending.json lists what isn't expected to match yet, each a string:
@@ -232,9 +233,28 @@ compare = function(expected: any, actual: any, path: string, seen: { [string]: a
 		return if ref == expected["$ref"] then nil else `{path}: expected {expected["$ref"]}, got {show(ref or actual)}`
 	elseif expected["$color"] ~= nil then
 		local text = if type(actual) == "table" and actual.r ~= nil then actual:toString() else nil
-		return if text == expected["$color"]
-			then nil
-			else `{path}: expected the color {expected["$color"]}, got {show(text or actual)}`
+		if text ~= expected["$color"] then
+			return `{path}: expected the color {expected["$color"]}, got {show(text or actual)}`
+		end
+		local rgba = expected.rgba
+		if
+			rgba ~= nil and (actual.r ~= rgba[1] or actual.g ~= rgba[2] or actual.b ~= rgba[3] or actual.a ~= rgba[4])
+		then
+			return `{path}: expected the color {show(rgba)}, got {actual.r}, {actual.g}, {actual.b}, {actual.a}`
+		end
+		return nil
+	elseif expected["$static"] ~= nil then
+		local want = ContentData.static(expected["$static"])
+		local ok = if want ~= nil
+			then actual == want
+			else type(actual) == "table" and actual["$static"] == expected["$static"]
+		return if ok then nil else `{path}: expected {expected["$static"]}, got {show(actual)}`
+	elseif expected["$javaclass"] ~= nil then
+		-- A class the port has is that module. An anonymous class, or one not ported, has none to be: its object's
+		-- class, or a marker, will do.
+		local want = ContentData.module(expected["$javaclass"])
+		local ok = if want ~= nil then actual == want else type(actual) == "table"
+		return if ok then nil else `{path}: expected the class {expected["$javaclass"]}, got {show(actual)}`
 	elseif expected["$float"] ~= nil then
 		local want = FLOATS[expected["$float"]]
 		return if actual == want or (isNaN(want) and type(actual) == "number" and isNaN(actual))

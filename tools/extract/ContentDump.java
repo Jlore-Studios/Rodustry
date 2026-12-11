@@ -10,9 +10,14 @@
 //   numbers, booleans, strings     as JSON. A float is written with Float.toString, the shortest text that reads back
 //                                  to the same 32-bit value. NaN and infinities are {"$float": "NaN"} and the like.
 //                                  A double is {"$double": "<Double.toString>"}, so a reader can tell it from a float.
-//   enums                          {"$enum": "NAME"}
+//   enums                          {"$enum": "NAME", "$of": "<the enum's class>"}
 //   content                        {"$ref": "<type>/<name>"}, or {"$ref": "<type>#<id>"} for unnamed content
-//   colors                         {"$color": "rrggbbaa"}
+//   colors                         {"$color": "rrggbbaa"}, which Color.valueOf reads back. A color with a component
+//                                  that text rounds (not a whole number of 255ths) also has "rgba": [r, g, b, a].
+//   classes                        {"$javaclass": "<name>"}: a java.lang.Class value
+//   shared instances               {"$static": "<class>.<field>"}: an object (not content, an effect, a color, an enum,
+//                                  a collection or an array) that a public static field of its own class or a
+//                                  superclass holds, by identity: BuildVisibility.shown, CacheLayer.normal
 //   textures, sounds, fonts, UI    {"$asset": "<class>"}: rendering state, not ported as data
 //   lambdas                        {"$lambda": "<class that declares it>"}: behavior, ported by hand
 //   random generators              {"$rand": true}: arc.math.Rand seeds itself from the clock; its state is not data
@@ -199,6 +204,40 @@ public class ContentDump{
             || n.startsWith("arc.freetype.") || n.startsWith("arc.assets.") || n.startsWith("mindustry.graphics.g3d.");
     }
 
+    /** Whether Color.valueOf(color.toString()) gives this component back: a whole number of 255ths, as toString truncates. */
+    static boolean byteExact(float f){
+        return (int)(f * 255) / 255f == f;
+    }
+
+    /** Whether v is an object the dump writes field by field: not an array, a collection or a map. */
+    static boolean isPlainObject(Object v){
+        return !v.getClass().isArray() && !(v instanceof Iterable<?>) && !(v instanceof Map<?, ?>)
+            && !(v instanceof IntSeq) && !(v instanceof FloatSeq) && !(v instanceof IntSet) && !(v instanceof IntIntMap);
+    }
+
+    /** The objects each class's public static fields (its own and its superclasses') hold, by identity. */
+    static final Map<Class<?>, IdentityHashMap<Object, String>> STATICS = new HashMap<>();
+
+    /** The public static field of v's class or a superclass that holds v, as "Class.field", or null. */
+    static String staticName(Object v){
+        return STATICS.computeIfAbsent(v.getClass(), k -> {
+            IdentityHashMap<Object, String> names = new IdentityHashMap<>();
+            for(Class<?> s = k; s != null && s != Object.class; s = s.getSuperclass()){
+                for(Field f : s.getDeclaredFields()){
+                    int mod = f.getModifiers();
+                    if(!Modifier.isStatic(mod) || !Modifier.isPublic(mod) || f.isSynthetic() || f.getType().isPrimitive()) continue;
+                    try{
+                        Object o = f.get(null);
+                        if(o != null && !(o instanceof String)) names.putIfAbsent(o, s.getName() + "." + f.getName());
+                    }catch(Throwable t){
+                        //not readable: no name from it
+                    }
+                }
+            }
+            return names;
+        }).get(v);
+    }
+
     static boolean isLambda(Class<?> c){
         return c.isSynthetic() || c.getName().contains("$$Lambda") || c.isHidden();
     }
@@ -239,12 +278,20 @@ public class ContentDump{
                 out.append(quote(String.valueOf(ch)));
             }else if(v instanceof String s){
                 out.append(quote(s));
+            }else if(v instanceof Class<?> k){
+                out.append("{\"$javaclass\": ").append(quote(k.getName())).append('}');
             }else if(v instanceof Enum<?> e){
-                out.append("{\"$enum\": ").append(quote(e.name())).append('}');
+                out.append("{\"$enum\": ").append(quote(e.name())).append(", \"$of\": ")
+                    .append(quote(e.getDeclaringClass().getName())).append('}');
             }else if(v instanceof Content ct && depth > 0){
                 out.append("{\"$ref\": ").append(quote(ref(ct))).append('}');
             }else if(v instanceof Color col){
-                out.append("{\"$color\": ").append(quote(col.toString())).append('}');
+                out.append("{\"$color\": ").append(quote(col.toString()));
+                if(!byteExact(col.r) || !byteExact(col.g) || !byteExact(col.b) || !byteExact(col.a)){
+                    out.append(", \"rgba\": [").append(Float.toString(col.r)).append(", ").append(Float.toString(col.g))
+                        .append(", ").append(Float.toString(col.b)).append(", ").append(Float.toString(col.a)).append(']');
+                }
+                out.append('}');
             }else if(isAsset(c)){
                 out.append("{\"$asset\": ").append(quote(c.getName())).append('}');
             }else if(isLambda(c)){
@@ -257,6 +304,8 @@ public class ContentDump{
                 int index = TechTree.all.indexOf(n, true);
                 if(index < 0) throw new IllegalStateException("tech node outside TechTree.all at " + path);
                 out.append("{\"$tech\": ").append(index).append('}');
+            }else if(depth > 0 && isPlainObject(v) && staticName(v) != null){
+                out.append("{\"$static\": ").append(quote(staticName(v))).append('}');
             }else if(depth >= MAX_DEPTH){
                 throw new IllegalStateException("nested past " + MAX_DEPTH + " levels at " + path + " (" + c.getName() + ")");
             }else if(seen.containsKey(v)){

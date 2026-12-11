@@ -281,8 +281,10 @@ Where the port stands. Every session reads this first and updates it before it s
     `port/content-pending.json` lists what may still differ (a type, a type's field, an entry, an entry's field); a
     stale string fails, so it only shrinks. Items and liquids match but for `shownPlanets` and `databaseTabs`
     (Planets' init) and neoplasm (a CellLiquid).
-  - Known gap: the dump writes a color only as `rrggbbaa`, so a color whose components aren't whole 255ths decodes
-    rounded. The dump should write such a color's floats too.
+  - The dump names an enum constant's class (`$of`), writes a shared static instance by its field (`$static`:
+    `BuildVisibility.shown`, `CacheLayer.normal`) and a Class value as `$javaclass`, and gives a color's floats where
+    its text would round them. ContentData's MODULES registry (Java class name to Luau module) resolves all of these
+    for what is ported, and keeps the marker for what isn't.
 
 ## Next
 
