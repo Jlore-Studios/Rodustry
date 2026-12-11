@@ -14,6 +14,8 @@
 --   "item.stats"         that field of every entry of the type
 --   "block/duo"          one entry ("bullet#12" for unnamed content, "effect#3", "techtree#40")
 --   "block/duo.health"   one entry's field
+--   "block:mindustry.world.blocks.defense.turrets.ItemTurret"
+--                        every entry of that class (an anonymous class that only sets fields counts as its superclass)
 -- The check fails on a mismatch nothing pending covers, and on a pending string that covers none, so the list only
 -- shrinks as the port grows. A type pending whole isn't compared while it has a stand-in, and nothing narrower may be
 -- pending under it.
@@ -31,7 +33,7 @@ local parity = {}
 parity.SOURCE = "data/upstream/content/initialized"
 parity.PENDING = "port/content-pending.json"
 
-export type Mismatch = { type: string, ref: string, field: string?, why: string }
+export type Mismatch = { type: string, ref: string, class: string, field: string?, why: string }
 
 local NULL = lib.NULL
 
@@ -379,19 +381,29 @@ function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 			for _, entry in entriesOf(typeName) do
 				compared += 1
 				local actual, ref = find(typeName, entry)
+				-- The class the port makes it as: an anonymous class that only sets fields is its superclass.
+				local class = if entry["$anon"] and #entry["$overrides"] == 0
+					then entry["$extends"]
+					else entry["$class"]
 				if actual == nil then
-					table.insert(out, { type = typeName, ref = ref, field = nil, why = "missing" })
+					table.insert(out, { type = typeName, ref = ref, class = class, field = nil, why = "missing" })
 				elseif ContentData.isStandIn(actual) then
 					table.insert(
 						out,
-						{ type = typeName, ref = ref, field = nil, why = `{entry["$class"]} isn't ported (a stand-in)` }
+						{
+							type = typeName,
+							ref = ref,
+							class = class,
+							field = nil,
+							why = `{class} isn't ported (a stand-in)`,
+						}
 					)
 				else
 					local seen = { [""] = actual }
 					for _, key in fieldNames(entry) do
 						local why = compare(entry[key], actual[key], `.{key}`, seen)
 						if why then
-							table.insert(out, { type = typeName, ref = ref, field = key, why = why })
+							table.insert(out, { type = typeName, ref = ref, class = class, field = key, why = why })
 						end
 					end
 				end
@@ -422,7 +434,7 @@ function parity.check(pending: { string }?, built: boolean?): Result
 	-- A type pending whole isn't compared while it has a stand-in: it can't match yet.
 	local skip: { [string]: boolean } = {}
 	for _, key in list do
-		if not string.find(key, "[./#]") and hasStandIn(key) then
+		if not string.find(key, "[./#:]") and hasStandIn(key) then
 			skip[key] = true
 		end
 	end
@@ -436,7 +448,7 @@ function parity.check(pending: { string }?, built: boolean?): Result
 	local failures: { Mismatch } = {}
 	local covered = 0
 	for _, m in mismatches do
-		local keys = { m.type, m.ref }
+		local keys = { m.type, m.ref, `{m.type}:{m.class}` }
 		if m.field ~= nil then
 			table.insert(keys, `{m.type}.{m.field}`)
 			table.insert(keys, `{m.ref}.{m.field}`)
@@ -457,7 +469,7 @@ function parity.check(pending: { string }?, built: boolean?): Result
 
 	local stale: { string } = {}
 	for _, key in list do
-		local typeName = string.match(key, "^([^./#]+)") :: string
+		local typeName = string.match(key, "^([^./#:]+)") :: string
 		if key ~= typeName and skip[typeName] then
 			table.insert(stale, `{key} (its type is pending whole)`)
 		elseif not used[key] and not skip[key] then

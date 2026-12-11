@@ -7,6 +7,7 @@ local assert = require("./assert")
 local parity = require("../tools/content/parity")
 local lib = require("../tools/content/lib")
 local Color = require("../src/core/arc/graphics/Color")
+local ContentData = require("../src/core/content/ContentData")
 local ObjectSet = require("../src/core/arc/struct/ObjectSet")
 local Seq = require("../src/core/arc/struct/Seq")
 local Items = require("../src/core/content/Items")
@@ -87,6 +88,32 @@ return {
 		assert.equal(#result.failures, failing - 2, "copper's two fields")
 		result = check(with(pending, "item/copper.shownPlanets"))
 		assert.equal(#result.failures, failing - 1)
+	end,
+
+	["a class pending covers its entries, an anonymous class that only sets fields counting as its superclass"] = function()
+		check()
+		local classes: { [string]: boolean } = {}
+		for _, entry in ContentData.entries("unit") do
+			local class = if entry["$anon"] and #entry["$overrides"] == 0 then entry["$extends"] else entry["$class"]
+			classes[`unit:{class}`] = true
+		end
+		local pending = without(parity.readPending(), "unit")
+		local names = {}
+		for key in classes do
+			table.insert(names, key)
+		end
+		table.sort(names)
+		for _, key in names do
+			table.insert(pending, key)
+		end
+		local result = check(pending)
+		assert.equal(#result.failures, 0, report(result))
+		assert.equal(#result.stale, 0, report(result))
+		result = check(without(pending, "unit:mindustry.type.UnitType"))
+		assert.truthy(#result.failures > 0)
+		assert.equal(result.failures[1].class, "mindustry.type.UnitType")
+		result = check(with(parity.readPending(), "unit:mindustry.type.UnitType"))
+		assert.equal(table.concat(result.stale, ","), "unit:mindustry.type.UnitType (its type is pending whole)")
 	end,
 
 	["nothing narrower may be pending under a type pending whole"] = function()

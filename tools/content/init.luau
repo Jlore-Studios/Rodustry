@@ -5,6 +5,7 @@
 --   lune run tools/content generate   write src/core/content/data/<type>.luau from data/upstream/content/constructed
 --   lune run tools/content check      fail if a data module isn't what generate writes (CI's content job)
 --   lune run tools/content parity     the content check (parity.luau): the port's content after init against upstream's
+--                                     (--suggest: the pending strings that would cover its failures, to judge)
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -81,6 +82,21 @@ elseif command == "parity" then
 	end
 	for _, key in result.stale do
 		print(`stale pending: {key}`)
+	end
+	if process.args[2] == "--suggest" then
+		-- The pending strings that would cover the failures: a stand-in's class, a field of a type.
+		local suggest: { [string]: boolean } = {}
+		for _, m in result.failures do
+			suggest[if m.field ~= nil then `{m.type}.{m.field}` else `{m.type}:{m.class}`] = true
+		end
+		local list = {}
+		for key in suggest do
+			table.insert(list, key)
+		end
+		table.sort(list)
+		for _, key in list do
+			print(`suggest: "{key}",`)
+		end
 	end
 	print(
 		`content parity: {result.compared} entries compared, {result.covered} mismatches pending, `
