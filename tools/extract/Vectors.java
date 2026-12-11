@@ -5876,12 +5876,12 @@ public class Vectors{
                 case 'H': return throwableJson((Throwable)v);
                 case 'a':{
                     StringJoiner j = new StringJoiner(", ", "[", "]");
-                    for(String s : (String[])v) j.add(Calls.encode('S', s));
+                    for(String s : (String[])v) j.add(encode('S', s));
                     return j.toString();
                 }
                 case 'q':{
                     StringJoiner j = new StringJoiner(", ", "[", "]");
-                    for(Object s : (Iterable<?>)v) j.add(Calls.encode('S', s));
+                    for(Object s : (Iterable<?>)v) j.add(encode('S', (String)s));
                     return j.toString();
                 }
                 case 'g':{
@@ -5889,9 +5889,35 @@ public class Vectors{
                     for(Object o : (Object[])v) j.add(formatArgJson(o));
                     return j.toString();
                 }
-                case 'S': if(v == null) return "null";
+                case 'S': return v == null ? "null" : jsonString((String)v);
                 default: return Calls.encode(type, v);
             }
+        }
+
+        /** Calls.encode's string, but a surrogate that isn't half of a pair is a \\u escape, so the file stays UTF-8. */
+        static String jsonString(String s){
+            StringBuilder b = new StringBuilder("\"");
+            for(int i = 0; i < s.length(); i++){
+                char ch = s.charAt(i);
+                boolean paired = Character.isHighSurrogate(ch) && i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))
+                    || Character.isLowSurrogate(ch) && i > 0 && Character.isHighSurrogate(s.charAt(i - 1));
+                if(ch == '"' || ch == '\\') b.append('\\');
+                if(ch < 0x20 || Character.isSurrogate(ch) && !paired) b.append(String.format("\\u%04x", (int)ch));
+                else b.append(ch);
+            }
+            return b.append('"').toString();
+        }
+
+        /** Java's Deflater's bytes for in, as Strings.deflate writes them for a string's. */
+        static byte[] deflateBytes(byte[] in){
+            java.util.zip.Deflater deflater = new java.util.zip.Deflater();
+            deflater.setInput(in);
+            deflater.finish();
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[1024];
+            while(!deflater.finished()) out.write(buffer, 0, deflater.deflate(buffer));
+            deflater.end();
+            return out.toByteArray();
         }
     }
 
@@ -6232,6 +6258,42 @@ public class Vectors{
             t.call("bytesToHex", "L>S", Strings.bytesToHex(h), h);
             t.call("undeflate", "L>S", Strings.undeflate(Strings.deflate(s)), Strings.deflate(s));
         }
+        // Surrogates that aren't half of a pair: getBytes writes each as '?'.
+        for(String s : new String[]{"\ud800", "a\udc00b", "\udc00\ud800", "\ud83d\ude00\ud83d", "x\udfff"}){
+            t.call("sha256", "S>L", Strings.sha256(s), s);
+            byte[] z = Strings.deflate(s);
+            t.call("undeflate", "L>S", Strings.undeflate(z), z);
+            t.call("encode", "S>S", Strings.encode(s), s);
+        }
+        // Bytes that aren't UTF-8, deflated: new String(bytes, utf8) writes U+FFFD for each malformed sequence.
+        int[][] malformed = {{0x80}, {0xbf, 0x41}, {0xc0, 0x80}, {0xc1, 0xbf}, {0xc2}, {0xc2, 0x41}, {0xdf, 0xbf},
+            {0xe0, 0x80, 0x80}, {0xe0, 0x9f, 0xbf}, {0xe0, 0xa0}, {0xe0, 0xa0, 0x41}, {0xe0, 0xa0, 0x80}, {0xe2, 0x82},
+            {0xe2, 0x82, 0xac}, {0xe2, 0x41, 0xac}, {0xed, 0xa0, 0x80}, {0xed, 0x9f, 0xbf}, {0xed, 0xbf, 0xbf},
+            {0xed, 0xa0}, {0xef, 0xbf, 0xbf}, {0xf0, 0x8f, 0xbf, 0xbf}, {0xf0, 0x90, 0x80, 0x80}, {0xf0, 0x90, 0x80},
+            {0xf0, 0x90}, {0xf0}, {0xf0, 0x8f}, {0xf0, 0x8f, 0x80}, {0xf4, 0x8f, 0xbf, 0xbf}, {0xf4, 0x90, 0x80, 0x80},
+            {0xf4, 0x90}, {0xf4, 0x90, 0x80}, {0xf5, 0x80, 0x80, 0x80}, {0xf5}, {0xf8, 0x88, 0x80, 0x80, 0x80}, {0xfe},
+            {0xff, 0x41}, {0xf0, 0x9f, 0x98}, {0xf0, 0x9f, 0x98, 0x41}, {0xf0, 0x9f, 0x41, 0x41}, {0xf0, 0x41},
+            {0xf1, 0x80, 0x41}, {0xe1, 0x41, 0x80}, {0xe1, 0x80}, {0xe1, 0x80, 0x41}, {0xc2, 0xa9, 0xe2, 0x82, 0xac},
+            {0x41, 0xe2, 0x82}, {0xf0, 0x9f, 0x98, 0x80, 0x80}};
+        List<byte[]> raw = new ArrayList<>();
+        for(int[] m : malformed){
+            byte[] b = new byte[m.length];
+            for(int i = 0; i < m.length; i++) b[i] = (byte)m[i];
+            raw.add(b);
+        }
+        int[] bytePool = {0x41, 0x80, 0x8f, 0x90, 0x9f, 0xa0, 0xbf, 0xc0, 0xc1, 0xc2, 0xdf, 0xe0, 0xe1, 0xed, 0xee, 0xef,
+            0xf0, 0xf1, 0xf3, 0xf4, 0xf5, 0xf8, 0xff};
+        for(int i = 0; i < 1200; i++){
+            byte[] b = new byte[r.random(1, 7)];
+            for(int k = 0; k < b.length; k++){
+                b[k] = (byte)(r.chance(0.8) ? bytePool[r.random(0, bytePool.length - 1)] : r.random(0, 255));
+            }
+            raw.add(b);
+        }
+        for(byte[] b : raw){
+            byte[] z = TypedCalls.deflateBytes(b);
+            t.call("undeflate", "L>S", Strings.undeflate(z), z);
+        }
         byte[] every = new byte[256];
         for(int i = 0; i < 256; i++) every[i] = (byte)i;
         t.call("bytesToHex", "L>S", Strings.bytesToHex(every), every);
@@ -6258,21 +6320,25 @@ public class Vectors{
         String[][] matchPairs = {{"", "x"}, {"a", "ABC"}, {"Bc", "abc"}, {"x", "abc"}, {"abc", "ab"}, {"\u00c9", "caf\u00e9"},
             {"i\u0307", "\u0130stanbul"}, {"\u0130", "i\u0307x"}, {"\ud801\udc28", "\ud801\udc00\ud801\udc01"},
             {"\u00df", "STRASSE"}, {"\u01c5", "\u01c4"}, {"\u212a", "k"}, {"\u0399", "\u03b9"}, {"ab", ""}, {null, "a"},
-            {"a", null}, {null, null}, {"", null}, {"\u2c6f", "\u0250"}};
+            {"a", null}, {null, null}, {"", null}, {"\u2c6f", "\u0250"},
+            {"\ud801", "\ud801\udc00"}, {"\udc28", "\ud801\udc00"}, {"\udc00", "\ud801\udc28"}};
         for(String[] p : matchPairs) t.call("matches", "SS>Z", Strings.matches(p[0], p[1]), p[0], p[1]);
 
         String[][] countPairs = {{"aaaa", "aa"}, {"abcabc", "bc"}, {"", "a"}, {"\u00e9\u00e9", "\u00e9"}, {"abc", "abcd"},
-            {"a.b.c", "."}, {"\ud83d\ude00\ud83d\ude00", "\ud83d\ude00"}};
+            {"a.b.c", "."}, {"\ud83d\ude00\ud83d\ude00", "\ud83d\ude00"},
+            {"\ud83d\ude00\ud83d", "\ud83d"}, {"x\udc00", "\udc00"}};
         for(String[] p : countPairs) t.call("count", "SS>I", Strings.count(p[0], p[1]), p[0], p[1]);
         Object[][] charCounts = {{"hello", (int)'l'}, {"h\u00e9ll\u00e9", 0xe9}, {"\ud83d\ude00", 0xd83d}, {"abc", (int)'z'},
-            {"", (int)'a'}, {"a\u0000b\u0000", 0}};
+            {"", (int)'a'}, {"a\u0000b\u0000", 0},
+            {"\ud83d\ude00\ud83d", 0xd83d}};
         for(Object[] p : charCounts){
             int ch = (Integer)p[1];
             t.call("count", "SI>I", Strings.count((String)p[0], (char)ch), p[0], ch);
         }
 
         Object[][] truncations = {{"hello", 3}, {"hello", 5}, {"hello", 10}, {"hello", 0}, {"\u00e9t\u00e9", 2},
-            {"\ud83d\ude00x", 2}, {"", 0}, {"abc", -1}};
+            {"\ud83d\ude00x", 2}, {"", 0}, {"abc", -1},
+            {"\ud83d\ude00x", 1}, {"a\ud83d\ude00", 2}, {"\ud83d\ude00", 0}};
         for(Object[] p : truncations){
             String s = (String)p[0];
             int n = (Integer)p[1];
@@ -6293,14 +6359,15 @@ public class Vectors{
         }
         for(String s : markup) t.call("stripColors", "S>S", Strings.stripColors(s), s);
         for(String s : new String[]{"", "abc", "\ue000", "a\ue001b", "\uf8ff\uf900\ue7ff", "\ud83d\ude00",
-            "\u00e9\ue123\u00e8", "\ud7ff\ue000x"}){
+            "\u00e9\ue123\u00e8", "\ud7ff\ue000x", "\udfff\ue000", "\ud83d"}){
             t.call("stripGlyphs", "S>S", Strings.stripGlyphs(s), s);
         }
 
         for(String s : new String[]{"test", "test.txt", "test/test", "CON", "CON.a/test", ".", "..", "..txt", "con",
             "Con.txt", "COM1", "COM10", "LPT9.x", "lpt0", "AUX.", "NUL.\n", "CON\n", "PRN.a\u2028b", "PRN.a\u0085b",
             "PRN.a\rb", "ab/cd", "a\0b", "'", "!", "a:b*c?d|e<f>g\"h\\i", "...", "\u00e9t\u00e9", "CONX", "xCON", "COM",
-            "LPT\u0661", "con.msch", "nul.a.b", ""}){
+            "LPT\u0661", "con.msch", "nul.a.b", "", "CON.\ud83d",
+            "Aux.\ud83d\ude00", "CON.\u2029", "CON.\u0085x", "lPt5.TXT"}){
             t.call("sanitizeFilename", "S>S", Strings.sanitizeFilename(s), s);
             t.call("isSafeFilename", "S>Z", Strings.isSafeFilename(s), s);
         }
@@ -6330,7 +6397,8 @@ public class Vectors{
 
         List<String[]> pairs = new ArrayList<>(Arrays.asList(new String[][]{{"", ""}, {"", "abc"}, {"kitten", "sitting"},
             {"flaw", "lawn"}, {"Copper", "copper"}, {"cop", "copper"}, {"pper", "copper"}, {"silicon", "COPPER"},
-            {"\u00e9t\u00e9", "ete"}, {"\u0130", "i\u0307"}, {"\ud801\udc00", "\ud801\udc28"}, {"abc", "xbcx"}}));
+            {"\u00e9t\u00e9", "ete"}, {"\u0130", "i\u0307"}, {"\ud801\udc00", "\ud801\udc28"}, {"abc", "xbcx"},
+            {"\ud83d\ude00", "\ud83d"}, {"\ud801\udc00", "\udc00"}, {"\udc28", "\ud801\udc00x"}}));
         String letters = "abcAB \u00e9\u00c9";
         for(int i = 0; i < 40; i++){
             String[] p = new String[2];
@@ -6361,7 +6429,8 @@ public class Vectors{
             "HelloWorld", "helloWorld", "HTTPServer", "already camel", "Camel Case String", "", "x", "X", "\u00e9-\u00e9t\u00e9",
             "stra\u00dfe-\u00df", "\u01c6-\u01c5-\u01c4", "\u0391\u03b2\u0393-\u03b4", "\u03a3\u03c3-\u03c2", "\ufb03-a",
             "i-\u0131-\u0130", "\ud801\udc28-\ud801\udc00", "\u24d0-\u24d1\u24b6", "\u2160-\u2170", "_x_y", "a_-b",
-            "snake_Case-Kebab", " lead space", "\u0149-n", "\u1e9e\u00df", "\u0345-\u03b9"));
+            "snake_Case-Kebab", " lead space", "\u0149-n", "\u1e9e\u00df", "\u0345-\u03b9", "\ud801-\udc28",
+            "\ud801_\udc28x", "\ud801\udc00Ab"));
         String caseLetters = "aAbB-_ \u00e9\u00c9\u00df\u01c5\u03a3\u03c3\u0130\u0131\u24d0\u24b6";
         for(int i = 0; i < 40; i++){
             StringBuilder b = new StringBuilder();

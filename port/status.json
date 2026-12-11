@@ -1221,7 +1221,7 @@
     {"upstream": "Arc", "path": "arc-core/src/arc/util/viewport/Viewport.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/test/PixmapTest.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/test/SkinGenerator.java", "status": "todo"},
-    {"upstream": "Arc", "path": "arc-core/test/StringsTest.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/test/StringsTest.java", "status": "ported", "luau": "tests/upstream/arc/StringsTest.spec.luau"},
     {"upstream": "Arc", "path": "arc-core/test/math/BezierTest.java", "status": "ported", "luau": "tests/upstream/arc/math/BezierTest.spec.luau"},
     {"upstream": "Arc", "path": "arc-core/test/math/IntersectorTest.java", "status": "ported", "luau": "tests/upstream/arc/math/IntersectorTest.spec.luau"},
     {"upstream": "Arc", "path": "arc-core/test/math/MathfTest.java", "status": "ported", "luau": "tests/upstream/arc/math/MathfTest.spec.luau"},

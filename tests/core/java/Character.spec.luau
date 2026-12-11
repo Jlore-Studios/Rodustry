@@ -90,6 +90,12 @@ return {
 		end
 	end,
 
+	["a char's case is a char: Strings' helpers map chars, as Java's Character.toUpperCase(char) does"] = function()
+		for ch = 0, 0xffff do
+			assert.truthy(Character.toLowerCase(ch) <= 0xffff and Character.toUpperCase(ch) <= 0xffff, `char {ch}`)
+		end
+	end,
+
 	["the case of letters in several scripts, and isDigit"] = function()
 		assert.equal(Character.toLowerCase(string.byte("A")), string.byte("a"))
 		assert.equal(Character.toUpperCase(0x00df), 0x00df, "sharp s has no one-char uppercase")
