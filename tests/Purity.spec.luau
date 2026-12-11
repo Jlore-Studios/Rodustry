@@ -53,7 +53,16 @@ local function violations(path: string, text: string): { string }
 	local code = source.codeOnly(text)
 	local found: { string } = {}
 	for at, name in string.gmatch(code, "()([%a_][%w_]*)") do
-		local before = string.match(string.sub(code, 1, at - 1), "([^%s])%s*$")
+		if not bannedSet[name] and not BANNED_FIELDS[name] then
+			continue
+		end
+		-- The last character before the name that isn't a space. (Looking back from the name, not matching the whole
+		-- text before it, which made the scan quadratic in a file's length.)
+		local back = at - 1
+		while back > 0 and string.find(string.sub(code, back, back), "^%s") do
+			back -= 1
+		end
+		local before = if back > 0 then string.sub(code, back, back) else nil
 		local isField = before == "." or before == ":"
 		-- A key in a table constructor ({ tick = 0 }) or a field in a table type ({ tick: number }) is a name, not
 		-- the global: upstream's GameState.tick keeps its name. A method call (game:GetService) has no space after
