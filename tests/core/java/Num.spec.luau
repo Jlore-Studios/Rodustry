@@ -6,9 +6,20 @@ local fs = require("@lune/fs")
 local assert = require("../../assert")
 local calls = require("../../calls")
 local json = require("../../../tools/json")
+local Long = require("../../../src/core/java/Long")
 local Num = require("../../../src/core/java/Num")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/num.json"))
+local shortest = json.decode(fs.readFile("data/upstream/vectors/doubletostring.json"))
+
+-- The double whose bits are the 16 hex digits hex.
+local function double(hex: string): number
+	local hi, lo = Long.fromHex(hex)
+	local b = buffer.create(8)
+	buffer.writeu32(b, 0, lo)
+	buffer.writeu32(b, 4, hi)
+	return buffer.readf64(b, 0)
+end
 
 return {
 	["f32 rounds to the nearest 32-bit float, as Java's (float) cast does"] = function()
@@ -127,6 +138,33 @@ return {
 		for _, bits in { 0, 1, 0x007fffff, 0x00800000, 0x3eaaaaab, 0x7f7fffff, -1, -2147483647, 0x7f800000 } do
 			assert.equal(Num.floatToRawIntBits(Num.intBitsToFloat(bits)), Num.int32(bits), `{bits} round-trips`)
 		end
+	end,
+
+	["doubleToString writes doubles as Java's Double does"] = function()
+		local failures = {}
+		for _, entry in shortest.doubles do
+			local x = double(entry[1])
+			local text = Num.doubleToString(x)
+			if text ~= entry[2] then
+				table.insert(failures, `{entry[1]}: {text}, Java {entry[2]}`)
+			end
+		end
+		assert.none(failures, "doubles Java writes differently")
+		assert.equal(Num.doubleToString(1e23), "1.0E23", "the shortest digits, not %.17g's 9.9999999999999992E22")
+		assert.equal(Num.doubleToString(2 ^ -1074), "4.9E-324")
+	end,
+
+	["floatToString writes every power of two and its neighbours as Java's Float does"] = function()
+		local failures = {}
+		for _, entry in shortest.floats do
+			local x = calls.float(entry[1])
+			local text = Num.floatToString(x)
+			if text ~= entry[2] then
+				table.insert(failures, `{calls.show(x)}: {text}, Java {entry[2]}`)
+			end
+		end
+		assert.none(failures, "floats Java writes differently")
+		assert.equal(Num.floatToString(0.1), "0.1", "a double is rounded to a float first")
 	end,
 
 	["parseFloat reads what Float.parseFloat reads, and nothing else"] = function()

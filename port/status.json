@@ -1208,7 +1208,7 @@
     {"upstream": "Arc", "path": "arc-core/src/arc/util/serialization/JsonReader.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/util/serialization/JsonValue.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/util/serialization/JsonWriter.java", "status": "todo"},
-    {"upstream": "Arc", "path": "arc-core/src/arc/util/serialization/Jval.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/src/arc/util/serialization/Jval.java", "status": "tested", "luau": "src/core/arc/util/serialization/Jval.luau", "tests": ["tests/core/arc/util/serialization/Jval.spec.luau", "tests/upstream/arc/utils/JvalTest.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/util/serialization/SerializationException.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/util/serialization/UBJsonReader.java", "status": "todo"},
     {"upstream": "Arc", "path": "arc-core/src/arc/util/serialization/UBJsonWriter.java", "status": "todo"},
@@ -1232,7 +1232,7 @@
     {"upstream": "Arc", "path": "arc-core/test/math/Vector2Test.java", "status": "ported", "luau": "tests/upstream/arc/math/Vector2Test.spec.luau"},
     {"upstream": "Arc", "path": "arc-core/test/math/Vector3Test.java", "status": "ported", "luau": "tests/upstream/arc/math/Vector3Test.spec.luau"},
     {"upstream": "Arc", "path": "arc-core/test/utils/BitsTest.java", "status": "ported", "luau": "tests/upstream/arc/utils/BitsTest.spec.luau"},
-    {"upstream": "Arc", "path": "arc-core/test/utils/JvalTest.java", "status": "todo"},
+    {"upstream": "Arc", "path": "arc-core/test/utils/JvalTest.java", "status": "ported", "luau": "tests/upstream/arc/utils/JvalTest.spec.luau"},
     {"upstream": "Arc", "path": "arc-core/test/utils/QueueTest.java", "status": "ported", "luau": "tests/upstream/arc/utils/QueueTest.spec.luau"}
   ]
 }
