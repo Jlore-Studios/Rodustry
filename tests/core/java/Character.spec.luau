@@ -2,7 +2,9 @@
 -- Rodustry: original file (GPL-3.0).
 -- Character.digit (src/core/java/Character.luau) against Java 21's: RUNS must be the runs Java's Character.digit
 -- gives over every char (data/upstream/vectors/character.json, which Java also checked the radix rule against for
--- every char and every radix from -1 to 40), and digit must read them by that rule.
+-- every char and every radix from -1 to 40), and digit must read them by that rule. LOWER, UPPER and UPPERCASE must be
+-- Java's case runs (data/upstream/vectors/strings.json's "case", which Java checked against toLowerCase, toUpperCase
+-- and isUpperCase for every code point), and the functions must read them by their rule for every code point.
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
@@ -10,6 +12,8 @@ local json = require("../../../tools/json")
 local Character = require("../../../src/core/java/Character")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/character.json"))
+-- Java's case tables, which strings.json holds because Strings' case helpers are what read them.
+local cases = json.decode(fs.readFile("data/upstream/vectors/strings.json")).case
 
 return {
 	["RUNS is Java's table of digits, run for run"] = function()
@@ -48,5 +52,62 @@ return {
 		assert.equal(Character.digit(0xff21, 11), 10, "FULLWIDTH LATIN CAPITAL LETTER A")
 		assert.equal(Character.digit(0x00b2, 10), -1, "SUPERSCRIPT TWO is no decimal digit")
 		assert.equal(Character.digit(string.byte(" "), 36), -1)
+	end,
+
+	["LOWER, UPPER and UPPERCASE are Java's case runs, run for run"] = function()
+		assert.equal(Character.LOWER, cases.lower)
+		assert.equal(Character.UPPER, cases.upper)
+		assert.equal(Character.UPPERCASE, cases.isUpper)
+	end,
+
+	["toLowerCase, toUpperCase and isUpperCase read the runs for every code point"] = function()
+		-- The answers the runs give, decoded here on their own, and every code point checked against them.
+		local lower: { [number]: number } = {}
+		local upper: { [number]: number } = {}
+		local isUpper: { [number]: boolean } = {}
+		for _, run in cases.lower do
+			for ch = run[1], run[2], run[4] do
+				lower[ch] = ch + run[3]
+			end
+		end
+		for _, run in cases.upper do
+			for ch = run[1], run[2], run[4] do
+				upper[ch] = ch + run[3]
+			end
+		end
+		for _, run in cases.isUpper do
+			for ch = run[1], run[2], run[3] do
+				isUpper[ch] = true
+			end
+		end
+		for ch = 0, 0x10ffff do
+			local l, u, up = Character.toLowerCase(ch), Character.toUpperCase(ch), Character.isUpperCase(ch)
+			if l ~= (lower[ch] or ch) or u ~= (upper[ch] or ch) or up ~= (isUpper[ch] == true) then
+				error(
+					`code point {ch}: {l}, {u}, {up}; Java's {lower[ch] or ch}, {upper[ch] or ch}, {isUpper[ch] == true}`
+				)
+			end
+		end
+	end,
+
+	["a char's case is a char: Strings' helpers map chars, as Java's Character.toUpperCase(char) does"] = function()
+		for ch = 0, 0xffff do
+			assert.truthy(Character.toLowerCase(ch) <= 0xffff and Character.toUpperCase(ch) <= 0xffff, `char {ch}`)
+		end
+	end,
+
+	["the case of letters in several scripts, and isDigit"] = function()
+		assert.equal(Character.toLowerCase(string.byte("A")), string.byte("a"))
+		assert.equal(Character.toUpperCase(0x00df), 0x00df, "sharp s has no one-char uppercase")
+		assert.equal(Character.toUpperCase(0x01c6), 0x01c4, "dz digraph")
+		assert.truthy(not Character.isUpperCase(0x01c5), "titlecase Dz is not uppercase")
+		assert.equal(Character.toLowerCase(0x0130), 0x69, "dotted capital I, as one char")
+		assert.equal(Character.toUpperCase(0x0345), 0x0399, "combining ypogegrammeni")
+		assert.truthy(Character.isUpperCase(0x24b6), "circled A is Other_Uppercase")
+		assert.equal(Character.toLowerCase(0x10400), 0x10428, "Deseret, past the BMP")
+		assert.equal(Character.toLowerCase(0xd801), 0xd801, "a surrogate is itself")
+		assert.truthy(Character.isDigit(0x0663) and Character.isDigit(string.byte("0")))
+		assert.truthy(Character.isDigit(0x0669) and Character.isDigit(string.byte("9")), "nine, in every script")
+		assert.truthy(not Character.isDigit(string.byte("a")) and not Character.isDigit(0x00b2))
 	end,
 }
