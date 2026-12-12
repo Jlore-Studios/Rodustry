@@ -24,6 +24,7 @@ export type Entry = {
 	path: string, -- relative to that upstream's repository root
 	status: string,
 	luau: string?,
+	also: { string }?, -- other Luau files this port covers (an entity assembly for a comp entry)
 	tests: { string }?,
 	by: string?,
 	reason: string?,
@@ -183,6 +184,13 @@ function lib.check(status: Status, inputs: Inputs): { string }
 			elseif expected and entry.luau ~= expected then
 				problem(`{key}: its luau file is {entry.luau}, but upstream's path puts it at {expected}`)
 			end
+			if entry.also then
+				for _, extra in entry.also do
+					if not inputs.exists(extra) then
+						problem(`{key}: its also file {extra} doesn't exist`)
+					end
+				end
+			end
 		end
 		if s == "tested" then
 			if not entry.tests or #entry.tests == 0 then
@@ -211,20 +219,30 @@ function lib.check(status: Status, inputs: Inputs): { string }
 				problem(`{key}: only an Arc file can be skipped as unused-arc`)
 			end
 		end
-		if (s == "todo" or s == "skip") and entry.luau then
+		if (s == "todo" or s == "skip") and (entry.luau or entry.also) then
 			problem(`{key}: is {s} but names a luau file`)
 		end
 	end
 
-	-- Each derived Luau file is the luau of a partial, ported or tested entry for the file its header names.
+	-- Each derived Luau file is the luau (or one of the also files) of a partial, ported or tested entry for
+	-- the file its header names.
 	for _, d in inputs.derived do
 		local key = lib.key(d.upstream, d.path)
 		local entry = seen[key]
+		local covered = entry ~= nil and entry.luau == d.luau
+		if not covered and entry ~= nil and entry.also ~= nil then
+			for _, extra in entry.also do
+				if extra == d.luau then
+					covered = true
+					break
+				end
+			end
+		end
 		if not entry then
 			problem(`{d.luau}: its header names {key}, which the tracker doesn't list`)
 		elseif not TRANSLATED[entry.status] then
 			problem(`{d.luau}: its header names {key}, which the tracker has as {entry.status}`)
-		elseif entry.luau ~= d.luau then
+		elseif not covered then
 			problem(`{d.luau}: its header names {key}, whose luau is {entry.luau or "nothing"}`)
 		elseif d.changes ~= nil then
 			local saysPartial = string.match(d.changes, "^partial:") ~= nil
@@ -358,6 +376,13 @@ function lib.encode(status: Status): string
 				table.insert(tests, quote(t))
 			end
 			table.insert(fields, `"tests": [{table.concat(tests, ", ")}]`)
+		end
+		if e.also then
+			local also = {}
+			for _, a in e.also do
+				table.insert(also, quote(a))
+			end
+			table.insert(fields, `"also": [{table.concat(also, ", ")}]`)
 		end
 		if e.by then
 			table.insert(fields, `"by": {quote(e.by)}`)

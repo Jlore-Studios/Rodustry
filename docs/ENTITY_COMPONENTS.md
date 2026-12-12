@@ -62,10 +62,10 @@ Nothing below changes Java's semantics; it only fixes where each piece lives.
 
 - A mixin module's header cites its comp file, as usual. An entity module cites its `@EntityDef`-bearing comp
   (e.g. `BuildingComp.java` for `Building`) and lists the other comps it assembles in a comment below the header.
-- The tracker records every `*Comp.java` file against its mixin module, with the usual statuses. Generated
-  interfaces (`*c`) and generated classes are build artifacts with no upstream source file, so they get no tracker
-  entries of their own; the entity modules that replace them are recorded under their `@EntityDef`-bearing comp
-  file's entry, named in its `note` field.
+- The tracker records every `*Comp.java` file against its mixin module, with the usual statuses, and lists
+  the entity assemblies the mixin ships in under `also` (e.g. the `BuildingComp` entry names
+  `src/core/entities/Building.luau`). Generated interfaces (`*c`) get no entries (pure build artifacts). An
+  entity module's header cites its `@EntityDef`-bearing comp and lists the assembled comps in a comment below.
 
 ## Staging
 
