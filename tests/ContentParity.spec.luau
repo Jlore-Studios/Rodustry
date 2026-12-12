@@ -60,17 +60,17 @@ return {
 	end,
 
 	["a mismatch nothing pending covers fails"] = function()
-		local result = check(without(parity.readPending(), "item.shownPlanets"))
+		local result = check(without(parity.readPending(), "item.databaseTabs"))
 		assert.truthy(#result.failures > 0)
-		assert.equal(result.failures[1].field, "shownPlanets")
+		assert.equal(result.failures[1].field, "databaseTabs")
 		assert.equal(#result.stale, 0)
 	end,
 
 	["a stand-in is a mismatch in itself"] = function()
-		local result = check(without(parity.readPending(), "unit"))
+		local result = check(without(parity.readPending(), "bullet"))
 		assert.truthy(#result.failures > 0)
-		assert.equal(result.failures[1].ref, "unit/dagger")
-		assert.equal(result.failures[1].why, "mindustry.type.UnitType isn't ported (a stand-in)")
+		assert.equal(result.failures[1].ref, "bullet#0")
+		assert.equal(result.failures[1].why, "mindustry.entities.bullet.BasicBulletType isn't ported (a stand-in)")
 	end,
 
 	["a pending string that covers no mismatch is stale"] = function()
@@ -82,23 +82,31 @@ return {
 	end,
 
 	["a pending entry covers its fields, and a field of a type covers it in every entry"] = function()
-		local pending = without(without(parity.readPending(), "item.shownPlanets"), "item.databaseTabs")
+		local pending = without(without(parity.readPending(), "sector.databaseTabs"), "sector.sector")
 		local result = check(pending)
 		local failing = #result.failures
-		result = check(with(pending, "item/copper"))
-		assert.equal(#result.failures, failing - 2, "copper's two fields")
-		result = check(with(pending, "item/copper.shownPlanets"))
+		result = check(with(pending, "sector/groundZero"))
+		assert.equal(#result.failures, failing - 2, "groundZero's two fields")
+		result = check(with(pending, "sector/groundZero.databaseTabs"))
 		assert.equal(#result.failures, failing - 1)
+	end,
+
+	["unit targetFlags match, Java's trailing nulls dropped"] = function()
+		local result = check(without(parity.readPending(), "unit"))
+		assert.truthy(#result.failures > 0, "units still mismatch elsewhere until their init lands")
+		for _, m in result.failures do
+			assert.truthy(m.field ~= "targetFlags", `{m.ref}: {m.why}`)
+		end
 	end,
 
 	["a class pending covers its entries, an anonymous class that only sets fields counting as its superclass"] = function()
 		check()
 		local classes: { [string]: boolean } = {}
-		for _, entry in ContentData.entries("unit") do
+		for _, entry in ContentData.entries("bullet") do
 			local class = if entry["$anon"] and #entry["$overrides"] == 0 then entry["$extends"] else entry["$class"]
-			classes[`unit:{class}`] = true
+			classes[`bullet:{class}`] = true
 		end
-		local pending = without(parity.readPending(), "unit")
+		local pending = without(parity.readPending(), "bullet")
 		local names = {}
 		for key in classes do
 			table.insert(names, key)
@@ -110,11 +118,14 @@ return {
 		local result = check(pending)
 		assert.equal(#result.failures, 0, report(result))
 		assert.equal(#result.stale, 0, report(result))
-		result = check(without(pending, "unit:mindustry.type.UnitType"))
+		result = check(without(pending, "bullet:mindustry.entities.bullet.BasicBulletType"))
 		assert.truthy(#result.failures > 0)
-		assert.equal(result.failures[1].class, "mindustry.type.UnitType")
-		result = check(with(parity.readPending(), "unit:mindustry.type.UnitType"))
-		assert.equal(table.concat(result.stale, ","), "unit:mindustry.type.UnitType (its type is pending whole)")
+		assert.equal(result.failures[1].class, "mindustry.entities.bullet.BasicBulletType")
+		result = check(with(parity.readPending(), "bullet:mindustry.entities.bullet.BasicBulletType"))
+		assert.equal(
+			table.concat(result.stale, ","),
+			"bullet:mindustry.entities.bullet.BasicBulletType (its type is pending whole)"
+		)
 	end,
 
 	["nothing narrower may be pending under a type pending whole"] = function()

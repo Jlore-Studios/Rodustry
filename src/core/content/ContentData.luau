@@ -127,11 +127,32 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.type.Liquid"] = function()
 		return (require :: any)("../type/Liquid")
 	end,
+	["mindustry.type.Planet"] = function()
+		return (require :: any)("../type/Planet")
+	end,
+	["mindustry.type.SectorPreset"] = function()
+		return (require :: any)("../type/SectorPreset")
+	end,
 	["mindustry.type.StatusEffect"] = function()
 		return (require :: any)("../type/StatusEffect")
 	end,
+	["mindustry.type.UnitType"] = function()
+		return (require :: any)("../type/UnitType")
+	end,
 	["mindustry.type.Weather"] = function()
 		return (require :: any)("../type/Weather")
+	end,
+	["mindustry.type.unit.ErekirUnitType"] = function()
+		return (require :: any)("../type/unit/ErekirUnitType")
+	end,
+	["mindustry.type.unit.MissileUnitType"] = function()
+		return (require :: any)("../type/unit/MissileUnitType")
+	end,
+	["mindustry.type.unit.NeoplasmUnitType"] = function()
+		return (require :: any)("../type/unit/NeoplasmUnitType")
+	end,
+	["mindustry.type.unit.TankUnitType"] = function()
+		return (require :: any)("../type/unit/TankUnitType")
 	end,
 	["mindustry.type.weather.MagneticStorm"] = function()
 		return (require :: any)("../type/weather/MagneticStorm")

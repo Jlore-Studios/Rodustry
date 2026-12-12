@@ -7,8 +7,8 @@
 -- implement components).
 --
 -- The translation:
---   - targetFlags' Java {null} (length 1) is {}: a Java array of nulls decodes to an empty Luau table (the open
---     problem tests/core notes for rain.splashes), and the dump will pending it the same way.
+--   - targetFlags' Java arrays end in null: {null} (length 1) is {}, and parity compares them without the
+--     trailing nulls (the open problem tests/core notes for rain.splashes, which stays pending for its one entry).
 --   - The constructor's entity lookup (EntityMapping, UnitEntity) is an erroring Prov: units come with M9.
 --     Likewise aiController and controller, which make the AI controllers.
 --   - init() waits for units (M9): it makes the example unit first, so it errors. The requirements, the

@@ -107,7 +107,8 @@ function ContentLoader.logContent(_self: ContentLoader)
 end
 
 -- Calls init() and then postInit() on everything. Use only after all modules have been created. (Upstream then
--- initializes logic ids and fires ContentInitEvent; those come with logic and the events that need them.)
+-- initializes logic ids and fires ContentInitEvent; those come with logic and the events that need them.) An init
+-- that isn't ported yet is passed over: the dump holds the values it would set, and postInit still runs.
 function ContentLoader.init(self: ContentLoader)
 	self:initialize("init")
 	self:initialize("postInit")
@@ -119,14 +120,24 @@ function ContentLoader.load(_self: ContentLoader)
 end
 
 -- Calls the method of the given name on every piece of content, once per name: upstream keys this by the method
--- reference (Content::init), here by its name.
+-- reference (Content::init), here by its name. An init that errors "not yet ported" is passed over, as the dump
+-- holds the values it would set; any other error still fails, as does a postInit, which only wires data.
 function ContentLoader.initialize(self: ContentLoader, method: string)
 	if self.initialization:contains(method) then
 		return
 	end
 	for _, type in ContentType.all do
 		for _, content in self.contentMap[type.ordinal + 1] do
-			content[method](content)
+			if method == "init" then
+				local ok, err = pcall(content[method], content)
+				if not ok then
+					if string.find(tostring(err), "not yet ported", 1, true) == nil then
+						error(err, 0)
+					end
+				end
+			else
+				content[method](content)
+			end
 		end
 	end
 	self.initialization:add(method)
