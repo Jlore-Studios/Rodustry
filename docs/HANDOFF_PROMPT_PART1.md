@@ -19,9 +19,10 @@ check passes (docs/PLAN.md, "PART 1 IS DONE WHEN"). Parts 2 and 3, the private g
 in another repository. Never put private or monetization code here.
 
 0. WHERE THE WORK IS
-- All work so far is on branch claude/intelligent-lovelace-1ije1u. main holds only the initial commit, and no pull
-  request is open. Unless HANDOFF.md says main has caught up, start from that branch:
-    git fetch origin claude/intelligent-lovelace-1ije1u && git switch -c <your session branch> FETCH_HEAD
+- main holds all the work so far: it was fast-forwarded to the first session's branch on 2026-12-12. Start your
+  session branch from it:
+    git fetch origin main && git switch -c <your session branch> FETCH_HEAD
+  If HANDOFF.md names a branch with work that isn't on main yet, start from that branch instead.
 - Push only to the branch your session is told to use. Open or merge a pull request only when the person asks.
 - Read these, in order, and read long files by section:
   - CLAUDE.md: the rules, which bind you;

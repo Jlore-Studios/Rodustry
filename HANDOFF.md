@@ -318,7 +318,8 @@ Where the port stands. Every session reads this first and updates it before it s
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
-subagents, and this queue.
+subagents, and this queue. `main` holds all the work: on 2026-12-12 it was fast-forwarded to the first session's
+branch, `claude/intelligent-lovelace-1ije1u`. Start new work from `main`.
 
 1. Reconcile `port/wip/`. Three subagents were stopped on 2026-12-12 before they finished. Their unfinished work is
    saved as patches there: Block, the meta classes and the environment blocks in `block-wip.patch`; ItemStack and
@@ -343,9 +344,9 @@ subagents, and this queue.
    - The open problems below.
 6. M5 to M17 in `docs/PLAN.md` order.
 
-Last check on 2026-12-12: all eight CI checks green at `c1a6283`. `lune run tests/run` passed 688 tests in 134 specs.
-The content check compared 102 entries: 60 differences still pending, 0 failures. 161 of 1,232 upstream files were
-settled.
+Last check on 2026-12-12: all eight CI checks green at `8b03f24`, the commit `main` was fast-forwarded to.
+`lune run tests/run` passed 688 tests in 134 specs. The content check compared 102 entries: 60 differences still
+pending, 0 failures. 161 of 1,232 upstream files were settled.
 
 ## Required checks
 
