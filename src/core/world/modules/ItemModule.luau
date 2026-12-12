@@ -286,7 +286,8 @@ function ItemModule.add(self: ItemModule, a: any, b: number?)
 		self.items[id + 1] += b
 		self.totalField += b
 		if self.flow ~= nil then
-			cacheSums[id + 1] += b
+			-- Set with the caches: flow is never set without them.
+			(cacheSums :: { number })[id + 1] += b
 		end
 		return
 	end
@@ -305,13 +306,15 @@ end
 -- Adds one item's flow without adding it, for networks that only pass items through.
 function ItemModule.handleFlow(self: ItemModule, item: any, amount: number)
 	if self.flow ~= nil then
-		cacheSums[item.id + 1] += amount
+		-- Set with the caches: flow is never set without them.
+		(cacheSums :: { number })[item.id + 1] += amount
 	end
 end
 
 function ItemModule.undoFlow(self: ItemModule, item: any)
 	if self.flow ~= nil then
-		cacheSums[item.id + 1] -= 1
+		-- Set with the caches: flow is never set without them.
+		(cacheSums :: { number })[item.id + 1] -= 1
 	end
 end
 
