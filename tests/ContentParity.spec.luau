@@ -128,10 +128,7 @@ return {
 		assert.truthy(#result.failures > 0)
 		assert.equal(result.failures[1].class, "mindustry.type.UnitType")
 		result = check(with(parity.readPending(), "unit:mindustry.type.UnitType"))
-		assert.equal(
-			table.concat(result.stale, ","),
-			"unit:mindustry.type.UnitType (its type is pending whole)"
-		)
+		assert.equal(table.concat(result.stale, ","), "unit:mindustry.type.UnitType (its type is pending whole)")
 	end,
 
 	["nothing narrower may be pending under a type pending whole"] = function()
