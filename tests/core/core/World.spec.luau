@@ -1,0 +1,353 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- World (src/core/core/World.luau) against World.java: construction, the grid lookups, the coordinate
+-- conversions, resizing, the darkness computation against a hand-traced gradient, and the raycasts. The sector,
+-- map, save, team and entity paths error, naming their cause. Fake walls stand in for content; one group uses
+-- the real air.
+
+local assert = require("../../assert")
+local Block = require("../../../src/core/world/Block")
+local Point2 = require("../../../src/core/arc/math/geom/Point2")
+local Vars = require("../../../src/core/Vars")
+local World = require("../../../src/core/core/World")
+
+local built: any = nil
+local function withContent()
+	Vars.init()
+	if built == nil then
+		Vars.content:createBaseContent()
+		built = Vars.content
+	else
+		Vars.content = built
+	end
+end
+
+local nextName = 0
+local function fakeWall(solid: boolean): any
+	withContent()
+	nextName += 1
+	local wall = Block.new(`test-wall-{nextName}`)
+	wall.size = 1
+	wall.offset = 0
+	wall.solid = solid
+	wall.solidifes = false
+	wall.destructible = false
+	wall.update = false
+	wall.fillsTile = true
+	return wall
+end
+
+-- Puts Vars.darkRadius at upstream's 4 for the test, then back.
+local function withDarkRadius(fn: () -> ())
+	local V: any = Vars
+	local saved = V.darkRadius
+	V.darkRadius = 4
+	local ok, err = pcall(fn)
+	V.darkRadius = saved
+	if not ok then
+		error(err, 0)
+	end
+end
+
+local function darkWorld(size: number, holeX: number?, holeY: number?): any
+	withContent()
+	local solid, open = fakeWall(true), fakeWall(false)
+	local world = World.new()
+	world:resize(size, size)
+	world.tiles:fill()
+	for _, tile in world.tiles do
+		tile.blockField = solid
+		if holeX ~= nil and tile.x == holeX and tile.y == holeY then
+			tile.blockField = open
+		end
+	end
+	return world
+end
+
+return {
+	["new starts empty, with the counters Java's constructor leaves"] = function()
+		withContent()
+		local world = World.new()
+		assert.equal(world:width(), 0)
+		assert.equal(world:height(), 0)
+		assert.equal(world.tileChanges, 1)
+		assert.equal(world.floorChanges, 1)
+		assert.equal(world:isGenerating(), false)
+		assert.equal(world:isInvalidMap(), false)
+	end,
+
+	["setGenerating flips, resize swaps the grid"] = function()
+		withContent()
+		local world = World.new()
+		world:setGenerating(true)
+		assert.equal(world:isGenerating(), true)
+		world:setGenerating(false)
+		local tiles = world:resize(3, 4)
+		assert.equal(world:width(), 3)
+		assert.equal(world:height(), 4)
+		assert.equal(world.tiles, tiles)
+		-- Resizing only fills through loading; the grid stays empty until then.
+		world.tiles:fill()
+		assert.equal(world:resize(3, 4), tiles)
+		assert.equal(world:packArray(2, 1), 2 + 1 * 3)
+	end,
+
+	["unit dimensions scale by the tile size"] = function()
+		withContent()
+		local world = World.new()
+		world:resize(3, 4)
+		assert.equal(world:unitWidth(), 24)
+		assert.equal(world:unitHeight(), 32)
+	end,
+
+	["tile, build and their packed forms read the grid"] = function()
+		local world = darkWorld(3, nil, nil)
+		world.tiles:fill()
+		local tile = world:tile(2, 1)
+		assert.equal(tile, world:rawTile(2, 1))
+		assert.equal(world:tile(Point2.pack(2, 1)), tile)
+		assert.equal(world:tile(9, 9), nil)
+		assert.equal(world:tile(Point2.pack(9, 9)), nil)
+		-- No builds without the Building entity.
+		assert.equal(world:build(2, 1), nil)
+		assert.equal(world:build(Point2.pack(2, 1)), nil)
+		assert.equal(world:tileBuilding(2, 1), tile)
+		assert.equal(world:tileBuilding(9, 9), nil)
+		assert.errors(function()
+			world:rawTile(9, 9)
+		end, "IllegalArgumentException")
+	end,
+
+	["solid and passable treat out-of-bounds as solid, walls as they read"] = function()
+		local world = darkWorld(3, nil, nil)
+		world.tiles:fill()
+		for _, tile in world.tiles do
+			tile.blockField = fakeWall(false)
+		end
+		assert.equal(world:solid(9, 9), true)
+		assert.equal(world:passable(9, 9), false)
+		assert.equal(world:solid(1, 1), false)
+		assert.equal(world:passable(1, 1), true)
+		assert.equal(world:wallSolid(9, 9), true)
+		assert.equal(world:wallSolidFull(9, 9), true)
+	end,
+
+	["wallSolid and isAccessible read the solid walls"] = function()
+		-- A solid ring around an open center: the center is walled in, the ring's own tiles are not.
+		local world = darkWorld(3, 1, 1)
+		world.tiles:fill()
+		for _, tile in world.tiles do
+			tile.blockField = fakeWall(not (tile.x == 1 and tile.y == 1))
+		end
+		assert.equal(world:wallSolid(1, 1), false)
+		assert.equal(world:wallSolid(0, 1), true)
+		assert.equal(world:wallSolidFull(0, 1), true)
+		assert.equal(world:isAccessible(1, 1), false)
+		-- An open grid reaches everywhere.
+		local open = darkWorld(3, nil, nil)
+		open.tiles:fill()
+		for _, tile in open.tiles do
+			tile.blockField = fakeWall(false)
+		end
+		assert.equal(open:isAccessible(1, 1), true)
+		assert.equal(open:isAccessible(0, 0), true)
+	end,
+
+	["floor reads the tile, falling back to air"] = function()
+		local world = darkWorld(3, nil, nil)
+		world.tiles:fill()
+		local air = Vars.content:block("air")
+		assert.equal(world:floor(9, 9), air)
+		assert.equal(world:floorWorld(9 * 8, 9 * 8), air)
+		local tile = world:tile(1, 1)
+		assert.equal(world:floor(1, 1), tile:floor())
+	end,
+
+	["conv, unconv and toTile convert as Java's Math.round does"] = function()
+		assert.equal(World.conv(16), 2)
+		assert.equal(World.unconv(2), 16)
+		assert.equal(World.toTile(8), 1)
+		assert.equal(World.toTile(4), 1)
+		assert.equal(World.toTile(3), 0)
+		assert.equal(World.toTile(12), 2)
+		-- Java's Math.round(-0.5f) is 0, not -1.
+		assert.equal(World.toTile(-4), 0)
+		assert.equal(World.toTile(-8), -1)
+	end,
+
+	["tileWorld and buildWorld round world coordinates to tiles"] = function()
+		local world = darkWorld(4, nil, nil)
+		world.tiles:fill()
+		assert.equal(world:tileWorld(9, 25), world:tile(1, 3))
+		assert.equal(world:buildWorld(9, 25), nil)
+	end,
+
+	["addDarkness spreads from the open tiles, hand-traced"] = function()
+		-- 5x5, every wall dark and solid but the center. Each of the four passes peels one ring off the hole:
+		-- distance 1 ends at 0, distance 2 at 1, distance 3 at 2, and the corners at 3.
+		local world = darkWorld(5, 2, 2)
+		withDarkRadius(function()
+			world:addDarkness(world.tiles)
+		end)
+		local data: { [number]: { [number]: number } } = {}
+		for _, tile in world.tiles do
+			data[tile.y * 5 + tile.x + 1] = tile.data
+		end
+		assert.equal(data[2 * 5 + 2 + 1], 0, "the hole keeps its data")
+		assert.equal(data[2 * 5 + 1 + 1], 0, "distance 1 decays to 0")
+		assert.equal(data[1 * 5 + 2 + 1], 0, "distance 1 decays to 0")
+		assert.equal(data[2 * 5 + 0 + 1], 1, "distance 2 decays to 1")
+		assert.equal(data[1 * 5 + 1 + 1], 1, "diagonal distance 2 decays to 1")
+		assert.equal(data[1 * 5 + 0 + 1], 2, "distance 3 decays to 2")
+		assert.equal(data[0 * 5 + 0 + 1], 3, "the corners decay to 3")
+	end,
+
+	["addDarkness marks fully surrounded walls, and reads the radius lazily"] = function()
+		local world = darkWorld(3, nil, nil)
+		withDarkRadius(function()
+			world:addDarkness(world.tiles)
+		end)
+		for _, tile in world.tiles do
+			assert.equal(tile.data, 5)
+		end
+		assert.errors(function()
+			world:addDarkness(world.tiles)
+		end, "World: not yet ported (Vars.darkRadius)")
+	end,
+
+	["getWallDarkness counts to the nearest open tile"] = function()
+		local world = darkWorld(3, nil, nil)
+		withDarkRadius(function()
+			assert.equal(world:getWallDarkness(world:tile(1, 1)), 4)
+		end)
+		local holed = darkWorld(3, 1, 1)
+		withDarkRadius(function()
+			-- The corner's nearest open tile is the hole, two steps away.
+			assert.equal(holed:getWallDarkness(holed:tile(0, 0)), 1)
+			-- The hole itself is not darkened.
+			assert.equal(holed:getWallDarkness(holed:tile(1, 1)), 0)
+		end)
+	end,
+
+	["the context reads the grid, and sectors ride along"] = function()
+		local world = darkWorld(3, nil, nil)
+		world.tiles:fill()
+		assert.equal(world.context.tile(4), world.tiles:geti(4))
+		assert.equal(world.context.isGenerating(), false)
+		assert.equal(world.context.getSector(), nil)
+		assert.equal(world.context.isMap(), false)
+		world.context.resize(2, 2)
+		assert.equal(world:width(), 2)
+		local sector = { id = 7 }
+		local ctx = world:makeSectorContext(sector)
+		assert.equal(ctx.getSector(), sector)
+		assert.errors(function()
+			world.context.begin()
+		end, "World: not yet ported (EventType.WorldLoadBeginEvent)")
+	end,
+
+	["clearBuildings stops at the first entity, which needs Building"] = function()
+		local world = darkWorld(3, nil, nil)
+		world.tiles:fill()
+		world:tile(1, 1).build = { team = "sharded" }
+		assert.errors(function()
+			world:clearBuildings()
+		end, "World: not yet ported (Building)")
+		world:tile(1, 1).build = nil
+		world:clearBuildings()
+	end,
+
+	["addMapLoader stores the loader"] = function()
+		withContent()
+		local world = World.new()
+		local ran = 0
+		world:addMapLoader("custom", function()
+			ran += 1
+		end)
+		assert.equal(world.customMapLoaders:get("custom") ~= nil, true)
+		world.customMapLoaders:get("custom")()
+		assert.equal(ran, 1)
+	end,
+
+	["raycastEach walks the Bresenham line, stopping where told"] = function()
+		local seen = {}
+		World.raycastEach(0, 0, 3, 0, function(x: number, y: number): boolean
+			table.insert(seen, { x, y })
+			return false
+		end)
+		assert.equal(seen, { { 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 } })
+		seen = {}
+		World.raycastEach(0, 0, 3, 0, function(x: number, y: number): boolean
+			table.insert(seen, { x, y })
+			return x == 1
+		end)
+		assert.equal(seen, { { 0, 0 }, { 1, 0 } })
+		assert.equal(
+			World.raycast(0, 0, 3, 0, function()
+				return false
+			end),
+			false
+		)
+		assert.equal(
+			World.raycast(0, 0, 3, 0, function(x: number)
+				return x == 2
+			end),
+			true
+		)
+	end,
+
+	["raycastEachNoDiagonal never steps diagonally"] = function()
+		local seen = {}
+		World.raycastEachNoDiagonal(0, 0, 2, 1, function(x: number, y: number): boolean
+			table.insert(seen, { x, y })
+			return false
+		end)
+		assert.equal(seen, { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 2, 1 } })
+	end,
+
+	["the world-coordinate raycasts convert to tiles"] = function()
+		local seen = {}
+		World.raycastEachWorld(0, 0, 24, 0, function(x: number, y: number): boolean
+			table.insert(seen, { x, y })
+			return false
+		end)
+		assert.equal(seen, { { 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 } })
+		seen = {}
+		World.raycastEachNoDiagonalWorld(0, 0, 16, 8, function(x: number, y: number): boolean
+			table.insert(seen, { x, y })
+			return false
+		end)
+		assert.equal(seen, { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 2, 1 } })
+	end,
+
+	["the sector, map, team and entity paths error, naming their cause"] = function()
+		local world = darkWorld(3, nil, nil)
+		assert.errors(function()
+			world:beginMapLoad()
+		end, "World: not yet ported (EventType.WorldLoadBeginEvent)")
+		assert.errors(function()
+			world:endMapLoad()
+		end, "World: not yet ported (Groups)")
+		assert.errors(function()
+			world:loadSector({})
+		end, "World: not yet ported (Sector)")
+		assert.errors(function()
+			world:loadMap({})
+		end, "World: not yet ported (SaveIO)")
+		assert.errors(function()
+			world:getDarkness(1, 1)
+		end, "World: not yet ported (Sector)")
+		assert.errors(function()
+			world:checkMapArea(0, 0, 1, 1)
+		end, "World: not yet ported (Teams)")
+		assert.errors(function()
+			world:isInMapArea(1, 1)
+		end, "World: not yet ported (Rules.limitMapArea)")
+		assert.errors(function()
+			world:getQuadBounds({})
+		end, "World: not yet ported (Vars.finalWorldBounds)")
+		assert.errors(function()
+			world:filterContext({})
+		end, "World: not yet ported (Map)")
+	end,
+}
