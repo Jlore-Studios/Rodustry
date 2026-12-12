@@ -339,11 +339,10 @@ branch, `claude/intelligent-lovelace-1ije1u`. Start new work from `main`.
    `SerializationException`. Saves and map metadata read through it. Done on 2026-12-12 (single session, no
    subagents): everything is ported and tested except `Json`, which is partial (settings, tags, serializers,
    value-level reads and writes are exact; field reflection waits for the M3/M4 component decision).
-3. The Building base and the entity component model. Mindustry generates `Building` and the unit classes from
-   `entities/comp/*Comp.java`. The generated sources appear under upstream's
-   `core/build/generated/source/kapt/main/mindustry/gen/` after any `tools/upstream-test.sh` run. Decide how
-   components become Luau modules, and how the tracker records the comp files, and write the decision up in `docs/`
-   before porting. This is the open design decision for M4 and M9.
+3. The Building base and the entity component model. Done on 2026-12-12: `docs/ENTITY_COMPONENTS.md` records
+   the decision (comp files become mixin modules 1:1, entity classes become assembly modules with flattened merged
+   methods, I/O field lists come from the committed upstream revision files via a Lune extraction tool, per-type
+   unit classes with identical comp sets share one module). No porting yet; step 4 builds on it.
 4. M4, the rest: port the content classes, shrinking `port/content-pending.json`. That means `Planet` (its init gives
    items and liquids their `shownPlanets`), `BulletType` and its kin, `UnitType`, `SectorPreset`, `TechTree`,
    `Effect`, `Teams` and `ItemModule`. Then the world (`World`, `Tile`, buffer-backed `Tiles`) and the map and save
