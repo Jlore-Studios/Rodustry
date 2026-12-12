@@ -13,6 +13,13 @@ local Time = require("../arc/util/Time")
 
 local Rules = {}
 
+local TeamRule = {}
+local TeamRules = {}
+TeamRules.__index = TeamRules
+
+Rules.TeamRule = TeamRule
+Rules.TeamRules = TeamRules
+
 export type TeamRule = {
 	-- Whether, when AI is enabled, ships should be spawned from the core.
 	aiCoreSpawn: boolean,
@@ -64,9 +71,7 @@ export type TeamRule = {
 	extraCoreBuildRadius: number,
 }
 
-export type TeamRules = {
-	values: { TeamRule? },
-}
+export type TeamRules = typeof(setmetatable({} :: { values: { TeamRule? } }, TeamRules))
 
 export type Rules = {
 	-- If true, blocks don't require power or resources.
@@ -134,13 +139,6 @@ export type Rules = {
 	teams: TeamRules,
 }
 
-local TeamRule = {}
-local TeamRules = {}
-TeamRules.__index = TeamRules
-
-Rules.TeamRule = TeamRule
-Rules.TeamRules = TeamRules
-
 function TeamRule.new(team: Team.Team?): TeamRule
 	local self: TeamRule = {
 		aiCoreSpawn = true,
@@ -181,11 +179,12 @@ end
 
 function TeamRules.get(self: TeamRules, team: Team.Team): TeamRule
 	local out = self.values[team.id + 1]
-	if out == nil then
-		out = TeamRule.new(team)
-		self.values[team.id + 1] = out
+	if out ~= nil then
+		return out
 	end
-	return out
+	local made = TeamRule.new(team)
+	self.values[team.id + 1] = made
+	return made
 end
 
 function Rules.new(): Rules
