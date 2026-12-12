@@ -142,7 +142,11 @@ return {
 
 	["a lambda a stand-in holds keeps its marker"] = function()
 		build()
-		assert.equal(Fx.none.renderer["$lambda"], "mindustry.content.Fx")
+		-- Fx.none used to be the stand-in here; effects are real Effects now, so the
+		-- marker case moves to a unit stand-in (units are still stand-ins).
+		local dagger = ContentData.field("UnitTypes.dagger")
+		assert.truthy(ContentData.isStandIn(dagger))
+		assert.equal(dagger.aiController["$lambda"], "mindustry.type.UnitType")
 	end,
 
 	["Items' lists are upstream's, and a rebuilt game's hold its own items"] = function()
