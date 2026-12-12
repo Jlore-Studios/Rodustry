@@ -1,0 +1,585 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/type/Planet.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius and tech-tree wiring, and the data-only methods; no grid, map generation, sectors, settings, rendering, sound or campaign.
+--
+-- A planet: serpulo, erekir. ContentData builds the base game's from the dump
+-- (src/core/content/data/planet.luau); the dump's nested sectors are Sector state, which no class holds yet.
+--
+-- The translation:
+--   - Planet(name, parent, radius) and Planet(name, parent, radius, sectorSize) are new(name, parent?, radius?,
+--     sectorSize?): ContentData makes each with its name and fills the rest. A sector size needs the planet grid,
+--     which errors. Java's (int) casts of floats are Num.toInt, and its Math.max of floats Num.max.
+--   - visible() shares its name with the visible field, so it is isVisible (CLAUDE.md, rule 3).
+--   - init's settings reads are what they are with fresh settings, which is what the dump holds: loadRules and
+--     loadStats change nothing, and are skipped; applyDefaultRules copies the defaults over the rules, as JsonIO
+--     would (the dump shows erekir's fog and rtsAI coming from its defaults). The tech-tree lookup falls back to
+--     nil, as TechTree.roots is empty until the tree loaders land; the dump names each tech tree outright.
+--   - init's sector loop and updateBaseCoverage wait for the grid and Sector: the dump keeps neither the tiles they
+--     read nor what they compute (threat, shieldTarget), and port/content-pending.json covers the sectors field.
+--   - getData reads no files: with loadPlanetData and no data it errors, and otherwise returns the data.
+--   - applyRules waits for the campaign rules: it errors without applying anything.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported":
+--   - The grid: the sectorSize branch of new, hasGrid's grid half, getSector(tile), and the sector loop,
+--     generateSector and updateBaseCoverage of init (PlanetGrid, the generators, Sector).
+--   - Settings (Core.settings): saveRules, loadRules, loadStats, saveStats, clearStats, getLastSector and
+--     setLastSector.
+--   - Rendering and the launch UI: load, reloadMesh, reloadMeshAsync, draw, drawAtmosphere, drawClouds,
+--     drawBorders, fill, drawSelection, renderSectors, drawArc, drawArcLine, setPlane, project and lookAt (meshes,
+--     shaders, the camera, the atlas), and the mesh/grid-mesh loaders.
+--   - Sound and music: launchMusic, ambientMusic and darkMusic stay nil (LICENSES.md).
+--   - Campaign: applyRules, applyDefaultRules' JsonIO (done by hand above), stats(), CampaignStats and CampaignRules.
+--   - The universe clock: getOrbitAngle, getRotation and getLightNormal (universe, Tmp).
+--   - Rays and matrices: getSector(ray) and getTransform (Intersector3D, Mat3D).
+--   - Blocks as floors: preset (it sets a floor), timeDestroy's replacements.
+local Angles = require("../arc/math/Angles")
+local Attributes = require("../world/blocks/Attributes")
+local Blocks = require("../content/Blocks")
+local Color = require("../arc/graphics/Color")
+local ContentType = require("../ctype/ContentType")
+local Env = require("../world/meta/Env")
+local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+local ObjectIntMap = require("../arc/struct/ObjectIntMap")
+local ObjectMap = require("../arc/struct/ObjectMap")
+local ObjectSet = require("../arc/struct/ObjectSet")
+local Seq = require("../arc/struct/Seq")
+local UnlockableContent = require("../ctype/UnlockableContent")
+local Vec3 = require("../arc/math/geom/Vec3")
+
+local f32 = Num.f32
+
+local Planet = setmetatable({}, UnlockableContent)
+Planet.__index = Planet
+
+export type Planet = any
+
+local function notPorted(what: string): never
+	error(`Planet: not yet ported ({what})`, 3)
+end
+
+-- Planet(name, parent, radius) and Planet(name, parent, radius, sectorSize). With only a name, for ContentData,
+-- the radius is 0 and there is no grid; a sector size needs the planet grid and errors.
+function Planet.construct(self: Planet, name: string, parent: Planet?, radius: number?, sectorSize: number?)
+	UnlockableContent.construct(self, name)
+	-- Mesh used for rendering. Created on load() - will be null on the server!
+	self.mesh = nil
+	-- Mesh used for rendering planet clouds. Null if no clouds are present.
+	self.cloudMesh = nil
+	-- Mesh used for rendering planet grid outlines. Null on server or if grid is null.
+	self.gridMesh = nil
+	-- Position in global coordinates. Will be 0,0,0 until the Universe updates it.
+	self.position = Vec3.new()
+	-- Grid used for the sectors on the planet. Null if this planet can't be landed on.
+	self.grid = nil
+	-- Generator that will make the planet. Can be null for planets that don't need to be landed on.
+	self.generator = nil
+	-- Array of sectors; directly maps to tiles in the grid.
+	self.sectors = Seq.new()
+	-- Default spacing between planet orbits in world units. This is defined per-parent!
+	self.orbitSpacing = 12
+	-- Radius of this planet's sphere. Does not take into account satellites.
+	self.radius = 0
+	-- Camera radius offset.
+	self.camRadius = 0
+	-- Minimum camera zoom value.
+	self.minZoom = 0.5
+	-- Maximum camera zoom value.
+	self.maxZoom = 2
+	-- Whether to draw the orbital circle.
+	self.drawOrbit = true
+	-- Atmosphere radius adjustment parameters.
+	self.atmosphereRadIn = 0
+	self.atmosphereRadOut = f32(0.3)
+	-- Frustum sphere clip radius.
+	self.clipRadius = -1
+	-- Orbital radius around the sun. Do not change unless you know exactly what you are doing.
+	self.orbitRadius = 0
+	-- Total radius of this planet and all its children.
+	self.totalRadius = 0
+	-- Time for the planet to orbit around the sun once, in seconds. One year.
+	self.orbitTime = 0
+	-- Time for the planet to perform a full revolution, in seconds. One day.
+	self.rotateTime = f32(24 * 60)
+	-- Random orbit angle offset to prevent planets from starting out in a line.
+	self.orbitOffset = 0
+	-- Approx. radius of one sector.
+	self.sectorApproxRadius = 0
+	-- Whether this planet is tidally locked relative to its parent.
+	self.tidalLock = false
+	-- Whether this planet is listed in the planet access UI.
+	self.accessible = true
+	-- Environment flags for sectors on this planet.
+	self.defaultEnv = bit32.bor(Env.terrestrial, Env.spores, Env.groundOil, Env.groundWater, Env.oxygen)
+	-- Environment attributes.
+	self.defaultAttributes = Attributes.new()
+	-- If true, a day/night cycle is simulated.
+	self.updateLighting = true
+	-- Day/night cycle parameters.
+	self.lightSrcFrom = 0
+	self.lightSrcTo = f32(0.8)
+	self.lightDstFrom = f32(0.2)
+	self.lightDstTo = 1
+	-- The default starting sector displayed to the map dialog.
+	self.startSector = 0
+	-- Seed for sector base generation on this planet. -1 to use a random one based on ID.
+	self.sectorSeed = -1
+	-- multiplier for core item capacity when launching
+	self.launchCapacityMultiplier = 0.25
+	-- Whether the bloom render effect is enabled.
+	self.bloom = false
+	-- Whether this planet is displayed.
+	self.visible = true
+	-- Tint of clouds displayed when landing.
+	self.landCloudColor = Color.new(1, 1, 1, 0.5)
+	-- For suns, this is the color that shines on other planets. Does nothing for children.
+	self.lightColor = Color.white:cpy()
+	-- Atmosphere tint for landable planets.
+	self.atmosphereColor = Color.new(f32(0.3), f32(0.7), 1.0)
+	-- Icon for appearance in planet list.
+	self.iconColor = Color.white:cpy()
+	-- Whether this planet has an atmosphere.
+	self.hasAtmosphere = true
+	-- Whether to allow users to specify a custom launch schematic for this map.
+	self.allowLaunchSchematics = false
+	-- Whether to allow users to specify the resources they take to this map.
+	self.allowLaunchLoadout = false
+	-- Whether to simulate sector invasions from enemy bases.
+	self.allowSectorInvasion = false
+	-- If true, legacy launch pads can be enabled.
+	self.allowLegacyLaunchPads = false
+	-- If true, sectors saves are cleared when lost.
+	self.clearSectorOnLose = false
+	-- Multiplier for enemy rebuild speeds; only applied in campaign (not standard rules)
+	self.enemyBuildSpeedMultiplier = 1
+	-- Default activation delay for enemy factories, if not set in the campaign.
+	self.enemyFactoryActivationDelay = 0
+	-- If true, the enemy team always has infinite items.
+	self.enemyInfiniteItems = true
+	-- If true, enemy cores are replaced with spawnpoints on this planet (for invasions)
+	self.enemyCoreSpawnReplace = false
+	-- If true, blocks in the radius of the core will be removed and "built up" in a shockwave upon landing.
+	self.prebuildBase = true
+	-- If true, waves are created on sector loss. TODO remove.
+	self.allowWaves = false
+	-- If false, players are unable to land on this planet's numbered sectors.
+	self.allowLaunchToNumbered = true
+	-- If true, the player is allowed to change the difficulty/rules in the planet UI.
+	self.allowCampaignRules = false
+	-- Icon as displayed in the planet selection dialog. This is a string, as drawables are null at load time.
+	self.icon = "planet"
+	-- Plays in the planet dialog when this planet is selected.
+	self.launchMusic = nil
+	-- Overrides random ambient music to be played.
+	self.ambientMusic = nil
+	-- Overrides music that is played in certain situations, like during boss waves or low core health.
+	self.darkMusic = nil
+	-- If true, this overrides the game setting to always play ambient music.
+	self.alwaysPlayMusic = false
+	-- Default core block for launching.
+	self.defaultCore = Blocks.coreShard
+	-- Parent body that this planet orbits around. If null, this planet is considered to be in the middle of the
+	-- solar system.
+	self.parent = nil
+	-- The root parent of the whole solar system this planet is in.
+	self.solarSystem = nil
+	-- All planets orbiting this one, in ascending order of radius.
+	self.children = Seq.new()
+	-- Default root node shown when the tech tree is opened here.
+	self.techTree = nil
+	-- Planets that can be launched to from this one.
+	self.launchCandidates = Seq.new()
+	-- Whether interplanetary accelerators can launch to 'any' procedural sector on this planet's surface.
+	self.allowSelfSectorLaunch = false
+	-- If true, all content in this planet's tech tree will be assigned this planet in their shownPlanets.
+	self.autoAssignPlanet = true
+	-- Content (usually planet-specific) that is unlocked upon landing here.
+	self.unlockedOnLand = Seq.new()
+	-- Loads the mesh. Clientside only.
+	self.meshLoader = function(): any
+		return notPorted("rendering")
+	end
+	self.cloudMeshLoader = function(): any
+		return notPorted("rendering")
+	end
+	-- Loads the planet grid outline mesh. Clientside only.
+	self.gridMeshLoader = function(): any
+		return notPorted("rendering")
+	end
+
+	-- If set, this planet will have the same stats as its parent. Use for shared campaigns.
+	self.statParent = nil
+
+	-- Planets that are allowed to update at the same time as this one for background calculations.
+	self.updateGroup = ObjectSet.new()
+	-- Global difficulty/modifier settings for this planet's campaign.
+	self.campaignRules = nil
+	-- Defaults applied to the rules.
+	self.campaignRuleDefaults = nil
+	-- Sets up rules on game load for any sector on this planet.
+	self.ruleSetter = function(_rules: any) end
+	-- Replaces specific blocks on the map upon sector capture.
+	self.sectorCaptureReplacements = ObjectMap.new()
+	-- If true, RTS AI can be customized.
+	self.showRtsAIRule = false
+
+	-- If true, planet data is loaded as 'planets/{name}.json'. This is only tested/functional in vanilla!
+	self.loadPlanetData = false
+	-- Data indicating attack sector positions and sector mappings.
+	self.data = nil
+
+	-- Statistics of this planet campaign.
+	self.campaignStats = nil
+
+	-- The constructor's bodies. For ContentData, parent and radius are nil and 0, and the dump fills them.
+	self.radius = if radius ~= nil then radius else 0
+	self.parent = parent
+	self.orbitOffset = Mathf.randomSeed(self.id + 1, 360)
+
+	-- total radius is initially just the radius
+	self.totalRadius = self.radius
+
+	-- get orbit radius by extending past the parent's total radius
+	self.orbitRadius = if parent == nil then 0 else parent.totalRadius + parent.orbitSpacing + self.totalRadius
+
+	-- orbit time is based on radius [kepler's third law]
+	self.orbitTime = f32(Mathf.pow(self.orbitRadius, 1.5) * 1000)
+
+	-- add this planet to list of children and update parent's radius
+	if parent ~= nil then
+		parent.children:add(self)
+		parent:updateTotalRadius()
+	end
+
+	-- calculate solar system
+	local system: any = self
+	while system.parent ~= nil do
+		system = system.parent
+	end
+	self.solarSystem = system
+	self.allowCampaignRules = self:isVanilla()
+
+	if sectorSize ~= nil and sectorSize > 0 then
+		-- The grid and its sectors need PlanetGrid and Sector.
+		notPorted("PlanetGrid")
+	end
+end
+
+function Planet.new(name: string, parent: Planet?, radius: number?, sectorSize: number?): Planet
+	local self = setmetatable({}, Planet)
+	Planet.construct(self, name, parent, radius, sectorSize)
+	return self
+end
+
+function Planet.removeContent(self: Planet)
+	UnlockableContent.removeContent(self)
+
+	if self.parent ~= nil then
+		self.parent.children:remove(self)
+		self.parent:updateTotalRadius()
+		if self.mesh ~= nil then
+			self.mesh:dispose()
+		end
+		if self.cloudMesh ~= nil then
+			self.cloudMesh:dispose()
+		end
+	end
+end
+
+function Planet.saveRules(_self: Planet)
+	notPorted("settings")
+end
+
+function Planet.loadRules(_self: Planet)
+	notPorted("settings")
+end
+
+function Planet.stats(self: Planet): any
+	if self.statParent ~= nil then
+		return self.statParent:stats()
+	end
+	return self.campaignStats
+end
+
+function Planet.loadStats(_self: Planet)
+	notPorted("settings")
+end
+
+function Planet.saveStats(_self: Planet)
+	notPorted("settings")
+end
+
+function Planet.clearStats(_self: Planet)
+	notPorted("settings")
+end
+
+function Planet.getStartSector(self: Planet): any?
+	if self.sectors.size == 0 then
+		return nil
+	end
+	return self.sectors:get(self.startSector)
+end
+
+function Planet.applyRules(_self: Planet, _rules: any, _customGame: boolean?)
+	notPorted("CampaignRules")
+end
+
+-- Copies the defaults over the rules, as JsonIO would: the values are plain data (bools and an enum marker), so a
+-- field copy is the deep copy here.
+function Planet.applyDefaultRules(self: Planet, rules: any)
+	for key, value in self.campaignRuleDefaults do
+		if string.sub(key, 1, 1) ~= "$" then
+			rules[key] = value
+		end
+	end
+end
+
+function Planet.getLastSector(_self: Planet): any?
+	return notPorted("settings")
+end
+
+function Planet.setLastSector(_self: Planet, _sector: any)
+	notPorted("settings")
+end
+
+function Planet.preset(self: Planet, index: number, preset: any)
+	self.sectors:get(index).preset = preset
+end
+
+-- @return whether this planet has a sector grid to select.
+function Planet.hasGrid(self: Planet): boolean
+	return self.grid ~= nil and self.generator ~= nil and self.sectors.size > 0
+end
+
+-- @return whether this planet has any sectors to land on.
+function Planet.isLandable(self: Planet): boolean
+	return self.sectors.size > 0
+end
+
+function Planet.updateTotalRadius(self: Planet)
+	self.totalRadius = self.radius
+	for _, child in self.children do
+		-- max with highest outer bound planet
+		self.totalRadius = Num.max(self.totalRadius, f32(child.orbitRadius + child.totalRadius))
+	end
+end
+
+function Planet.getLightNormal(_self: Planet): any
+	return notPorted("the universe")
+end
+
+-- Calculates orbital rotation based on universe time.
+function Planet.getOrbitAngle(_self: Planet): number
+	return notPorted("the universe")
+end
+
+-- Calculates rotation on own axis based on universe time.
+function Planet.getRotation(_self: Planet): number
+	return notPorted("the universe")
+end
+
+-- Adds this planet's offset relative to its parent to the vector. Used for calculating world positions.
+function Planet.addParentOffset(self: Planet, input: any): any
+	-- planets with no parents are at the center, so they appear at 0,0
+	if self.parent == nil or Mathf.zero(self.orbitRadius) then
+		return input
+	end
+
+	local angle = self:getOrbitAngle()
+	return input:add(Angles.trnsx(angle, self.orbitRadius), 0, Angles.trnsy(angle, self.orbitRadius))
+end
+
+-- Gets the absolute world position of this planet, taking into account all parents. O(n) complexity.
+function Planet.getWorldPosition(self: Planet, input: any): any
+	input:setZero()
+	local current: any = self
+	while current ~= nil do
+		current:addParentOffset(input)
+		current = current.parent
+	end
+	return input
+end
+
+-- Updates wave coverage of bases.
+function Planet.updateBaseCoverage(_self: Planet)
+	notPorted("Sector")
+end
+
+-- @return the supplied matrix with transformation applied.
+function Planet.getTransform(_self: Planet, _mat: any): any
+	return notPorted("rendering")
+end
+
+-- Regenerates the planet mesh.
+function Planet.reloadMesh(_self: Planet)
+	notPorted("rendering")
+end
+
+function Planet.reloadMeshAsync(_self: Planet)
+	notPorted("rendering")
+end
+
+function Planet.load(_self: Planet)
+	notPorted("rendering")
+end
+
+function Planet.init(self: Planet)
+	UnlockableContent.init(self)
+	Planet.applyDefaultRules(self, self.campaignRules)
+
+	if self.techTree == nil then
+		-- The roots are empty until the tree loaders land; the dump names each tech tree outright.
+		local TechTree = (require :: any)("../content/TechTree")
+		self.techTree = TechTree.roots:find(function(n: any)
+			return n.planet == self
+		end)
+	end
+
+	if self.techTree ~= nil and self.autoAssignPlanet then
+		self.techTree:addDatabaseTab(self)
+		self.techTree:addPlanet(self)
+	end
+
+	-- The sectors, their saves and their tiles need Sector and the grid: the dump keeps neither what loadInfo and
+	-- generateSector read nor what they and updateBaseCoverage compute, and planet.sectors stays pending.
+	if self.generator ~= nil then
+		notPorted("Sector")
+	end
+
+	self.clipRadius = Num.max(self.clipRadius, f32(f32(self.radius + self.atmosphereRadOut) + 0.5))
+end
+
+function Planet.getData(self: Planet): any?
+	if self.loadPlanetData and self.data == nil then
+		return notPorted("planet data files")
+	end
+
+	return self.data
+end
+
+-- getSector(tile): the sector at a tile position. getSector(ray) and getSector(ray, radius): the sector a ray
+-- hits, which needs the 3D intersection and errors.
+function Planet.getSector(self: Planet, target: any, radius: number?): any?
+	if radius == nil and type(target) == "table" and target.tiles ~= nil then
+		return self.sectors:get(target.id)
+	end
+	return notPorted("rendering")
+end
+
+-- @return the sector that is hit by this ray, or null if nothing intersects it.
+function Planet.intersect(_self: Planet, _ray: any, _radius: number): any?
+	return notPorted("rendering")
+end
+
+-- Planets cannot be viewed in the database dialog.
+function Planet.isHidden(_self: Planet): boolean
+	return true
+end
+
+function Planet.getContentType(_self: Planet): any
+	return ContentType.planet
+end
+
+function Planet.isVisible(self: Planet): boolean
+	return self.visible
+end
+
+function Planet.draw(_self: Planet, _params: any, _projection: any, _transform: any)
+	notPorted("rendering")
+end
+
+function Planet.drawAtmosphere(_self: Planet, _atmosphere: any, _cam: any)
+	notPorted("rendering")
+end
+
+function Planet.drawClouds(_self: Planet, _params: any, _projection: any, _transform: any)
+	notPorted("rendering")
+end
+
+-- Draws sector borders. Supply the batch with triangle vertices.
+function Planet.drawBorders(_self: Planet, _batch: any, _sector: any, _base: any, _alpha: number)
+	notPorted("rendering")
+end
+
+-- Draws sector plane. Supply the batch with triangle vertices.
+function Planet.fill(_self: Planet, _batch: any, _sector: any, _color: any, _offset: number)
+	notPorted("rendering")
+end
+
+-- Draws sector when selected. Supply the batch with triangle vertices.
+function Planet.drawSelection(_self: Planet, _batch: any, _sector: any, _color: any, _stroke: number, _length: number)
+	notPorted("rendering")
+end
+
+-- Renders sector outlines.
+function Planet.renderSectors(_self: Planet, _batch: any, _cam: any, _params: any)
+	notPorted("rendering")
+end
+
+-- Draws an arc from one point to another on the planet.
+function Planet.drawArc(
+	_self: Planet,
+	_batch: any,
+	_a: any,
+	_b: any,
+	_from: any,
+	_to: any,
+	_length: number,
+	_timeScale: number,
+	_pointCount: number
+)
+	notPorted("rendering")
+end
+
+-- Draws an arc from one point to another on the planet. Has thickness.
+function Planet.drawArcLine(
+	_self: Planet,
+	_batch: any,
+	_a: any,
+	_b: any,
+	_from: any,
+	_to: any,
+	_length: number,
+	_timeScale: number,
+	_pointCount: number,
+	_stroke: number
+)
+	notPorted("rendering")
+end
+
+function Planet.lookAt(_self: Planet, _sector: any, _out: any): any
+	return notPorted("rendering")
+end
+
+function Planet.project(_self: Planet, _sector: any, _cam: any, _out: any): any
+	return notPorted("rendering")
+end
+
+function Planet.setPlane(_self: Planet, _sector: any, _projector: any)
+	notPorted("rendering")
+end
+
+function Planet.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == Planet then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+-- Data indicating attack sector positions and sector mappings.
+local PlanetData = {}
+PlanetData.__index = PlanetData
+Planet.PlanetData = PlanetData
+
+function PlanetData.new(): any
+	return setmetatable({
+		presets = ObjectIntMap.new(),
+		attackSectors = {},
+	}, PlanetData)
+end
+
+return Planet
