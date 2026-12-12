@@ -271,6 +271,10 @@ Where the port stands. Every session reads this first and updates it before it s
   `Num.floatToRawIntBits`/`intBitsToFloat`. `deflate`'s bytes differ from Java's (valid zlib that round-trips); `count`
   and `replace` with an empty find error where Java loops forever.
 
+- `Log` (handlers and formatters are functions; it prints through `print`), `ColorCodes` (the ANSI codes always on),
+  `ArcRuntimeException` (on the Throwable stand-in) and `Tmp` (partial: `tr1` and `tr2`, TextureRegions, error), each
+  with a hand spec.
+
 - M4 (content and world), in progress. Slice 1, the content pipeline:
   - The content dump names each entry's holder field (`$field`, `Items.copper`) and each anonymous class's superclass
     and overridden methods (`$extends`, `$overrides`), and tags a double (`$double`). `lune run tools/content generate`
@@ -313,13 +317,35 @@ Where the port stands. Every session reads this first and updates it before it s
 
 ## Next
 
-1. M4, the rest: port the content classes, shrinking `port/content-pending.json`: `Block` and its subclasses (a
-   subagent's `wt/block` has Block, the meta classes and the environment blocks in progress), `Planet` (its init gives
+`docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
+subagents, and this queue.
+
+1. Reconcile `port/wip/`. Three subagents were stopped on 2026-12-12 before they finished. Their unfinished work is
+   saved as patches there: Block, the meta classes and the environment blocks in `block-wip.patch`; ItemStack and
+   BlockModule in `modules-wip.patch`. The third agent (Arc's JSON) had made no changes. **The patches are
+   unreviewed and unchecked.** `port/wip/README.md` says how to apply them and resolve their conflicts with `main`.
+2. Arc's JSON layer: `JsonValue`, `JsonReader`, `JsonWriter`, `Json`, `UBJson`, `Base64Coder` and
+   `SerializationException`. Saves and map metadata read through it.
+3. The Building base and the entity component model. Mindustry generates `Building` and the unit classes from
+   `entities/comp/*Comp.java`. The generated sources appear under upstream's
+   `core/build/generated/source/kapt/main/mindustry/gen/` after any `tools/upstream-test.sh` run. Decide how
+   components become Luau modules, and how the tracker records the comp files, and write the decision up in `docs/`
+   before porting. This is the open design decision for M4 and M9.
+4. M4, the rest: port the content classes, shrinking `port/content-pending.json`. That means `Planet` (its init gives
    items and liquids their `shownPlanets`), `BulletType` and its kin, `UnitType`, `SectorPreset`, `TechTree`,
-   `Effect`, `Teams` and `ItemModule`. Then the world: `World`, `Tile`, `Tiles`, the map format.
-2. M3's loose ends: `ArcRuntimeException` and `SerializationException` (todo until something throws them), and
-   dynamic Huffman codes in Zlib.deflate (Java's output is about 20% smaller on map-like data, which matters for saves
-   under DataStore's 4 MB limit).
+   `Effect`, `Teams` and `ItemModule`. Then the world (`World`, `Tile`, buffer-backed `Tiles`) and the map and save
+   formats (`MapIO`, `SaveIO`, every `SaveVersion`). M4 is done when the content check passes with nothing pending,
+   every built-in map loads, and a save then load round-trips.
+5. M3's loose ends:
+   - `SerializationException` stays todo until something throws it.
+   - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
+     for saves under DataStore's 4 MB limit.
+   - The open problems below.
+6. M5 to M17 in `docs/PLAN.md` order.
+
+Last check on 2026-12-12: all eight CI checks green at `c1a6283`. `lune run tests/run` passed 688 tests in 134 specs.
+The content check compared 102 entries: 60 differences still pending, 0 failures. 161 of 1,232 upstream files were
+settled.
 
 ## Required checks
 
