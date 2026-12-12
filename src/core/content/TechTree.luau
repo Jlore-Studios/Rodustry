@@ -150,17 +150,22 @@ function TechNode.each(self: any, consumer: (any) -> ())
 	end
 end
 
--- Adds the specified database tab to all the content in this tree.
+-- Adds the specified database tab to all the content in this tree. Stand-in content is skipped: finish fills its
+-- tabs from the dump, and it has no set of its own until its class lands.
 function TechNode.addDatabaseTab(self: any, tab: any)
 	TechNode.each(self, function(node: any)
-		node.content.databaseTabs:add(tab)
+		if not ContentData.isStandIn(node.content) then
+			node.content.databaseTabs:add(tab)
+		end
 	end)
 end
 
--- Adds the specified planet to the shownPlanets of all the content in this tree.
+-- Adds the specified planet to the shownPlanets of all the content in this tree. Stand-ins skipped, as above.
 function TechNode.addPlanet(self: any, planet: any)
 	TechNode.each(self, function(node: any)
-		node.content.shownPlanets:add(planet)
+		if not ContentData.isStandIn(node.content) then
+			node.content.shownPlanets:add(planet)
+		end
 	end)
 end
 

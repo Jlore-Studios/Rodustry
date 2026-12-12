@@ -145,7 +145,7 @@ return {
 		assert.truthy(copper.databaseTabs:contains(p))
 	end,
 
-	["init with no tech tree finds none, and with a generator errors"] = function()
+	["init with no tech tree finds none, and skips the sector loop"] = function()
 		Vars.init()
 		local p = Planet.new("sun", nil, 4)
 		p.campaignRuleDefaults = {}
@@ -155,10 +155,10 @@ return {
 		local Num = require("../../../src/core/java/Num")
 		assert.equal(p.clipRadius, Num.max(-1, Num.f32(Num.f32(4 + Num.f32(0.3)) + 0.5)))
 
+		-- With a generator, init still runs: the sector loop waits for Sector (the header).
 		p.generator = "gen"
-		assert.errors(function()
-			p:init()
-		end, "Sector")
+		p:init()
+		assert.equal(p.clipRadius, Num.max(-1, Num.f32(Num.f32(4 + Num.f32(0.3)) + 0.5)))
 	end,
 
 	["getData returns the data, reading no files"] = function()

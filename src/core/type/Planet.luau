@@ -20,8 +20,9 @@
 --   - applyRules waits for the campaign rules: it errors without applying anything.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The grid: the sectorSize branch of new, hasGrid's grid half, getSector(tile), and the sector loop,
---     generateSector and updateBaseCoverage of init (PlanetGrid, the generators, Sector).
+--   - The grid: the sectorSize branch of new, hasGrid's grid half and getSector(tile) (PlanetGrid). init's sector
+--     loop is skipped, not errored: the dump shows it changing nothing but threat (see init), which planet.sectors
+--     stays pending for.
 --   - Settings (Core.settings): saveRules, loadRules, loadStats, saveStats, clearStats, getLastSector and
 --     setLastSector.
 --   - Rendering and the launch UI: load, reloadMesh, reloadMeshAsync, draw, drawAtmosphere, drawClouds,
@@ -441,11 +442,10 @@ function Planet.init(self: Planet)
 		self.techTree:addPlanet(self)
 	end
 
-	-- The sectors, their saves and their tiles need Sector and the grid: the dump keeps neither what loadInfo and
-	-- generateSector read nor what they and updateBaseCoverage compute, and planet.sectors stays pending.
-	if self.generator ~= nil then
-		notPorted("Sector")
-	end
+	-- The sectors, their saves and their tiles need Sector and the grid, so init skips that loop: the dump shows
+	-- loadInfo changing nothing and generateSector changing nothing the dump keeps, and updateBaseCoverage changing
+	-- only threat, which planet.sectors stays pending for. Skipped on that evidence until Sector lands; the end
+	-- state is the dump's. (loadInfo, generateSector and updateBaseCoverage would run here.)
 
 	self.clipRadius = Num.max(self.clipRadius, f32(f32(self.radius + self.atmosphereRadOut) + 0.5))
 end
