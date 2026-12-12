@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/modules/ItemModule.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data and storage; no flow visuals beyond the numbers.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data and storage.
 
 -- A building's item storage: the counts, the flow rates, and the read/write pair saves use.
 --
@@ -20,8 +20,6 @@
 --   - The total field is totalField, beside total() (PQueue's sizeField), and the empty predicate isEmpty, beside
 --     the empty module (CLAUDE.md, rule 3).
 --   - getFlowRate multiplies the per-tick mean by 60, as Java's does.
---
--- Partial (port/status.json): flow display timing reads Time like the game loop's, which is all this ports of it.
 local Bits = require("../../arc/struct/Bits")
 local BlockModule = require("./BlockModule")
 local Interval = require("../../arc/util/Interval")
