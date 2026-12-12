@@ -1,0 +1,302 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/Floor.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: floor data, init and the data-only methods; no drawing.
+
+-- A floor: the ground a tile has under its block, and what units walk or swim on.
+--
+-- The translation:
+-- - Floor(name) and Floor(name, variants) are construct(self, name, variants?), variants defaulting to 3.
+--   variant(x, y) and variant(x, y, max) are one variant, max optional.
+-- - The methods edges(x, y) and edge(x, y, rx, ry) share their names with the fields edges and edge: they are
+--   getEdgesAt (Block has a getEdges of its own) and getEdge.
+-- - The walk sound is nil (sounds aren't ported), so init's choice of the water step sound does nothing.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": rendering (load, icons,
+-- createIcons, every draw method, the edges and autotiling, variant without a max, which counts the variant regions)
+-- and what reads a Tile (checkAutotileSame, realBlendId, doEdge, getDisplayName for a floor that drops nothing). The
+-- texture fields stay nil, as a headless game's do.
+local Block = require("../../Block")
+local Blocks = require("../../../content/Blocks")
+local Bits = require("../../../arc/struct/Bits")
+local Fx = require("../../../content/Fx")
+local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
+local Point2 = require("../../../arc/math/geom/Point2")
+local Seq = require("../../../arc/struct/Seq")
+local StatusEffects = require("../../../content/StatusEffects")
+local Vars = require("../../../Vars")
+
+local f32 = Num.f32
+
+local Floor = setmetatable({}, Block)
+Floor.__index = Floor
+
+export type Floor = any
+
+local function notPorted(what: string): never
+	error(`Floor: not yet ported ({what})`, 3)
+end
+
+function Floor.construct(self: Floor, name: string, variants: number?)
+	Block.construct(self, name)
+	-- edge fallback, used mainly for ores
+	self.edge = "stone"
+	-- Multiplies unit velocity by this when walked on.
+	self.speedMultiplier = 1
+	-- Multiplies unit drag by this when walked on.
+	self.dragMultiplier = 1
+	-- Damage taken per tick on this tile.
+	self.damageTaken = 0
+	-- How many ticks it takes to drown on this. 0 to disable.
+	self.drownTime = 0
+	-- Effect when walking on this floor.
+	self.walkEffect = Fx.none
+	-- Sound made when walking.
+	self.walkSound = nil -- Sounds.none (sounds aren't ported)
+	-- Volume of sound made when walking.
+	self.walkSoundVolume = f32(0.1)
+	self.walkSoundPitchMin = f32(0.8)
+	self.walkSoundPitchMax = f32(1.2)
+	-- Effect displayed when drowning on this floor.
+	self.drownUpdateEffect = Fx.bubble
+	-- Status effect applied when walking on.
+	self.status = StatusEffects.none
+	-- Intensity of applied status effect.
+	self.statusDuration = 60
+	-- liquids that drop from this block, used for pumps.
+	self.liquidDrop = nil
+	-- Multiplier for pumped liquids, used for deep water.
+	self.liquidMultiplier = 1
+	-- whether this block is liquid.
+	self.isLiquid = false
+	-- for liquid floors, this is the opacity of the overlay drawn on top.
+	self.overlayAlpha = f32(0.65)
+	-- whether this floor supports an overlay floor
+	self.supportsOverlay = false
+	-- if false, this floor can't be used as an overlay (liquid underlay), even if the floor it's placed on supports it
+	self.supportsBeingOverlaid = true
+	-- shallow water flag used for generation
+	self.shallow = false
+	-- Group of blocks that this block does not draw edges on.
+	self.blendGroup = self
+	-- Whether this ore generates in maps by default.
+	self.oreDefault = false
+	-- Ore generation params.
+	self.oreScale = 24
+	self.oreThreshold = f32(0.828)
+	-- Wall variant of this block. May be Blocks.air if not found.
+	self.wall = Blocks.air
+	-- Decoration block. Usually a rock. May be air.
+	self.decoration = Blocks.air
+	-- Whether units can draw shadows over this.
+	self.canShadow = true
+	-- If true, this floor ignores the obstructsLight flag of overlays.
+	self.forceDrawLight = false
+	-- Whether this overlay needs a surface to be on. False for floating blocks, like spawns.
+	self.needsSurface = true
+	-- If true, cores can be placed on this floor.
+	self.allowCorePlacement = false
+	-- If true, this ore is allowed on walls.
+	self.wallOre = false
+	-- Actual ID used for blend groups. Internal.
+	self.blendId = -1
+	-- If >0, this floor is drawn as parts of a large texture.
+	self.tilingVariants = 0
+	-- If true, this floor uses autotiling; variants are not supported. See https://github.com/GglLfr/tile-gen
+	self.autotile = false
+	-- If >1, the middle region of the autotile has random variants.
+	self.autotileMidVariants = 1
+	-- Variants of the main autotile sprite.
+	self.autotileVariants = 1
+	-- If true (default), this floor will draw edges of other floors on itself.
+	self.drawEdgeIn = true
+	-- If true (default), this floor will draw its edges onto other floors.
+	self.drawEdgeOut = true
+
+	self.tilingRegions = nil
+	self.autotileRegions = nil
+	self.autotileMidRegions = nil
+	self.autotileVariantRegions = nil
+	self.tilingSize = 0
+	self.edges = nil
+	self.blenders = Seq.new()
+	self.blended = Bits.new(256)
+	self.dirs = table.create(8, 0)
+	self.edgeRegion = nil
+
+	-- The constructor's body.
+	self.variants = if variants == nil then 3 else variants
+	self.placeableLiquid = true
+	self.allowRectanglePlacement = true
+	self.instantBuild = true
+	self.ignoreBuildDarkness = true
+	self.obstructsLight = false
+	self.placeEffect = Fx.rotateBlock
+end
+
+function Floor.new(name: string, variants: number?): Floor
+	local self = setmetatable({}, Floor)
+	Floor.construct(self, name, variants)
+	return self
+end
+
+function Floor.load(_self: Floor)
+	notPorted("rendering")
+end
+
+function Floor.init(self: Floor)
+	Block.init(self)
+
+	self.blendId = self.blendGroup.id
+
+	if self.wall == Blocks.air then
+		self.wall = Vars.content:block(self.name .. "-wall")
+		if self.wall == nil then
+			local name = string.gsub(self.name, "darksand", "dune")
+			self.wall = Vars.content:block(name .. "-wall")
+		end
+	end
+
+	-- keep default value if not found...
+	if self.wall == nil then
+		self.wall = Blocks.air
+	end
+
+	-- try to load the default boulder
+	if self.decoration == nil then
+		self.decoration = Vars.content:block(self.name .. "-boulder")
+	end
+
+	if self.isLiquid and self.walkEffect == Fx.none then
+		self.walkEffect = Fx.ripple
+	end
+
+	-- A liquid's walk sound, when it has none, is Sounds.stepWater here: sounds aren't ported.
+end
+
+function Floor.getDisplayIcon(_self: Floor, _tile: any): any
+	return notPorted("rendering")
+end
+
+function Floor.getDisplayName(self: Floor, tile: any): string
+	if self.liquidDrop == nil then
+		return Block.getDisplayName(self, tile)
+	end
+	return self.liquidDrop.localizedName
+end
+
+function Floor.createIcons(_self: Floor, _packer: any)
+	notPorted("rendering")
+end
+
+function Floor.drawBase(_self: Floor, _tile: any)
+	notPorted("rendering")
+end
+
+function Floor.drawMain(_self: Floor, _tile: any)
+	notPorted("rendering")
+end
+
+function Floor.checkAutotileSame(_self: Floor, _tile: any, _other: any): boolean
+	return notPorted("Tile")
+end
+
+-- variant(x, y), and variant(x, y, max): a random variant for a position, of max (the variant regions by default).
+function Floor.variant(_self: Floor, x: number, y: number, max: number?): number
+	if max == nil then
+		-- variantRegions.length
+		return notPorted("rendering")
+	end
+	return Mathf.randomSeedInt(Point2.pack(x, y), 0, math.max(0, max - 1))
+end
+
+function Floor.drawOverlay(_self: Floor, _tile: any)
+	notPorted("rendering")
+end
+
+function Floor.icons(_self: Floor): { any }
+	return notPorted("rendering")
+end
+
+-- Called when this floor is set on the specified tile.
+function Floor.floorChanged(_self: Floor, _tile: any) end
+
+-- Whether to index this floor by flag.
+function Floor.shouldIndex(_self: Floor, _tile: any): boolean
+	return true
+end
+
+-- TODO currently broken for dynamically edited floor tiles
+-- True if this floor should be updated in the render loop, e.g. for effects. Do NOT overuse this!
+function Floor.updateRender(_self: Floor, _tile: any): boolean
+	return false
+end
+
+function Floor.renderUpdate(_self: Floor, _tile: any) end
+
+-- Whether this floor has a valid surface on which to place things, e.g. scorch marks.
+function Floor.hasSurface(self: Floor): boolean
+	return not self.isLiquid and not self.solid
+end
+
+function Floor.isDeep(self: Floor): boolean
+	return self.drownTime > 0
+end
+
+function Floor.drawNonLayer(_self: Floor, _tile: any, _layer: any)
+	notPorted("rendering")
+end
+
+function Floor.drawEdges(_self: Floor, _tile: any)
+	notPorted("rendering")
+end
+
+function Floor.drawBlended(_self: Floor, _tile: any, _checkId: boolean)
+	notPorted("rendering")
+end
+
+function Floor.realBlendId(_self: Floor, _tile: any): number
+	return notPorted("Tile")
+end
+
+-- Returns the edge array that should be used to draw at the specified tile position. Java's edges(x, y).
+function Floor.getEdgesAt(self: Floor, _x: number, _y: number): any
+	return self.blendGroup:asFloor().edges
+end
+
+-- Java's edge(x, y, rx, ry).
+function Floor.getEdge(_self: Floor, _x: number, _y: number, _rx: number, _ry: number): any
+	return notPorted("rendering")
+end
+
+-- Whether the edges from other should be drawn onto this tile.
+function Floor.doEdge(_self: Floor, _tile: any, _otherTile: any, _other: Floor): boolean
+	return notPorted("Tile")
+end
+
+-- Whether being on this floor can damage a unit.
+function Floor.damages(self: Floor): boolean
+	return self.damageTaken > 0 or (self.status ~= nil and self.status.damage > 0)
+end
+
+-- A floor's state in the render loop.
+local UpdateRenderState = {}
+UpdateRenderState.__index = UpdateRenderState
+Floor.UpdateRenderState = UpdateRenderState
+
+function UpdateRenderState.new(tile: any, floor: Floor): any
+	return setmetatable({ tile = tile, floor = floor, data = 0 }, UpdateRenderState)
+end
+
+function Floor.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == Floor then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+return Floor
