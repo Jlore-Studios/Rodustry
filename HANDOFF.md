@@ -347,7 +347,10 @@ branch, `claude/intelligent-lovelace-1ije1u`. Start new work from `main`.
    items and liquids their `shownPlanets`), `BulletType` and its kin, `UnitType`, `SectorPreset`, `TechTree`,
    `Effect`, `Teams` and `ItemModule`. Then the world (`World`, `Tile`, buffer-backed `Tiles`) and the map and save
    formats (`MapIO`, `SaveIO`, every `SaveVersion`). M4 is done when the content check passes with nothing pending,
-   every built-in map loads, and a save then load round-trips.
+   every built-in map loads, and a save then load round-trips. In progress 2026-12-12: three worktree subagents for
+   content classes, world/tiles, and the entity-I/O tool plus the `Building` base; entity and world slices reviewed
+   and merged (tracker grew an `also` field for entity assemblies, `docs/ENTITY_COMPONENTS.md` records the rule);
+   the content-classes slice is still running.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
