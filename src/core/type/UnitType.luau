@@ -1,0 +1,1042 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the type data, requirements and the data-only methods; no units, AI, weapons, abilities, drawing, sounds or pathfinding.
+--
+-- A unit type: dagger, flare, scepter. This is the TYPE data only: stats, weapons refs, AI defaults. The units
+-- themselves (M9) and their entities are not here (docs/ENTITY_COMPONENTS.md: a type holds data, it doesn't
+-- implement components).
+--
+-- The translation:
+--   - targetFlags' Java {null} (length 1) is {}: a Java array of nulls decodes to an empty Luau table (the open
+--     problem tests/core notes for rain.splashes), and the dump will pending it the same way.
+--   - The constructor's entity lookup (EntityMapping, UnitEntity) is an erroring Prov: units come with M9.
+--     Likewise aiController and controller, which make the AI controllers.
+--   - init() waits for units (M9): it makes the example unit first, so it errors. The requirements, the
+--     dependencies and estimateDPS below it stay runnable.
+--   - researchRequirements and getRequirements read the reconstructor, factory and assembler blocks through
+--     ContentData, as Block's researchRequirements does: none are ported, so nothing matches and the requirements
+--     are none, until they land.
+--   - targetable, killable and hittable read the unit's payload through the Payloadc interface, once it is ported:
+--     until then no unit has one. The three share their names with fields, so they take is (CLAUDE.md, rule 3),
+--     as does the drawBody and drawCell hooks' rename to drawUnitBody and drawUnitCell.
+--   - Sounds (deathSound, wreckSound, loopSound, stepSound, tankMoveSound, moveSound, mineSound) aren't ported
+--     (LICENSES.md): the fields stay nil, which the content check skips. buildRange reads Vars, which doesn't have
+--     it yet: it stays nil, which the dump fills.
+--   - update, updatePayload, killed and landed are empty, as upstream's are. drawBody is here, as written: it
+--     errors with the rest of drawing, and the one unit that overrides it stays a stand-in.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported":
+--   - Units (M9): init (the example unit, EntityMapping), createController, create and spawn, the constructor,
+--     aiController and controller provs, faceTarget-style queries that read the entity.
+--   - AI: getUnitStances and allowStance (controllers, the indexer).
+--   - Weapons (Weapon, Weapon.init, Weapon.dps): init's mirror and reload wiring, estimateDPS off real weapons.
+--   - Abilities (Ability): init's ability loop.
+--   - Rendering and the atlas: load, getRegionsToOutline, createIcons and every draw method (regions stay nil).
+--   - Stats: setStats. UI: display. Logic: sense and senseObject (LAccess, logic ids).
+--   - Pathfinding (Pathfinder, ControlPathfinder): initPathType and afterPatch's half of it.
+--   - Settings (Core.settings): beforeParse's data-patch half is here; the settings-backed halves wait.
+local Color = require("../arc/graphics/Color")
+local ContentData = require("../content/ContentData")
+local ContentType = require("../ctype/ContentType")
+local Env = require("../world/meta/Env")
+local Fx = require("../content/Fx")
+local Items = require("../content/Items")
+local ItemStack = require("./ItemStack")
+local Layer = require("../graphics/Layer")
+local Num = require("../java/Num")
+local ObjectSet = require("../arc/struct/ObjectSet")
+local Pal = require("../graphics/Pal")
+local Rules = require("../game/Rules")
+local Seq = require("../arc/struct/Seq")
+local Structs = require("../arc/util/Structs")
+local UI = require("../core/UI")
+local UnlockableContent = require("../ctype/UnlockableContent")
+local Vars = require("../Vars")
+
+local f32 = Num.f32
+
+local UnitType = setmetatable({}, UnlockableContent)
+UnitType.__index = UnitType
+
+export type UnitType = any
+
+local function notPorted(what: string): never
+	error(`UnitType: not yet ported ({what})`, 3)
+end
+
+-- Whether x's class is cls or extends it (Java's instanceof), once cls is ported: until then nothing matches.
+local function isA(x: any, className: string): boolean
+	local cls = ContentData.module(className)
+	if cls == nil then
+		return false
+	end
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == cls then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+function UnitType.construct(self: UnitType, name: string)
+	UnlockableContent.construct(self, name)
+	-- Environmental flags that are *all* required for this unit to function. 0 = any environment
+	self.envRequired = 0
+	-- The environment flags that this unit can function in. If the env matches any of these, it will be enabled.
+	self.envEnabled = Env.terrestrial
+	-- The environment flags that this unit *cannot* function in. If the env matches any of these, it will explode
+	-- or be disabled.
+	self.envDisabled = Env.scorching
+
+	-- movement speed (world units/t)
+	self.speed = f32(1.1)
+	-- multiplier for speed when boosting
+	self.boostMultiplier = 1
+	-- how affected this unit is by terrain
+	self.floorMultiplier = 1
+	-- body rotation speed in degrees/t
+	self.rotateSpeed = 5
+	-- mech base rotation speed in degrees/t
+	self.baseRotateSpeed = 5
+	-- movement drag as fraction
+	self.drag = f32(0.3)
+	-- acceleration as fraction of speed
+	self.accel = f32(0.5)
+	-- size of one side of the hitbox square
+	self.hitSize = 6
+	-- shake on unit death
+	self.deathShake = -1
+	-- shake on each step for leg/mech units
+	self.stepShake = -1
+	-- ripple / dust size for legged units
+	self.rippleScale = 1
+	-- boosting rise speed as fraction
+	self.riseSpeed = f32(0.08)
+	-- boosting descent speed as fraction
+	self.descentSpeed = f32(0.08)
+	-- how fast this unit falls upon death
+	self.fallSpeed = f32(0.018)
+	-- how many ticks it takes this missile to accelerate to full speed
+	self.missileAccelTime = 0
+	-- raw health amount
+	self.health = 200
+	-- incoming damage is reduced by this amount
+	self.armor = 0
+	-- minimum range of any weapon; used for approaching targets. can be overridden by setting a value > 0.
+	self.range = -1
+	-- maximum range of any weapon
+	self.maxRange = -1
+	-- range at which this unit can mine ores
+	self.mineRange = 70
+	-- range at which this unit can build
+	self.buildRange = (Vars :: any).buildingRange
+	-- radius for circleTarget, if true
+	self.circleTargetRadius = 80
+	-- multiplier for damage this (flying) unit deals when crashing on enemy things
+	self.crashDamageMultiplier = 1
+	-- multiplier for health that this flying unit has for its wreck, based on its max health.
+	self.wreckHealthMultiplier = f32(0.25)
+	-- a VERY ROUGH estimate of unit DPS; initialized in init()
+	self.dpsEstimate = -1
+	-- graphics clipping size; <0 to calculate automatically
+	self.clipSize = -1
+	-- multiplier for how slowly this unit drowns - higher numbers, slower drowning.
+	self.drownTimeMultiplier = 1
+	-- fractional movement speed penalty for this unit when it is moving in the opposite direction that it is facing
+	self.strafePenalty = f32(0.5)
+	-- multiplier for cost of research in tech tree
+	self.researchCostMultiplier = 50
+	-- multiplier for knockback this unit receives
+	self.knockbackMultiplier = 1
+
+	-- for ground units, the layer upon which this unit is drawn
+	self.groundLayer = Layer.groundUnit
+	-- For units that fly, the layer upon which this unit is drawn. If no value is set, defaults to
+	-- Layer.flyingUnitLow or Layer.flyingUnit depending on lowAltitude
+	self.flyingLayer = -1
+	-- Payload capacity of this unit in world units^2
+	self.payloadCapacity = 8
+	-- building speed multiplier; <0 to disable.
+	self.buildSpeed = -1
+	-- Minimum distance from this unit that weapons can target. Prevents units from firing "inside" the unit.
+	self.aimDst = -1
+	-- Visual offset of the build beam from the front.
+	self.buildBeamOffset = f32(3.8)
+	-- Visual offset of the mining beam from the front. Defaults to half the hitsize.
+	self.mineBeamOffset = -math.huge
+	-- WIP: Units of low priority will always be ignored in favor of those with higher priority, regardless of
+	-- distance.
+	self.targetPriority = 0
+	-- Elevation of shadow drawn under this (ground) unit. Visual only.
+	self.shadowElevation = -1
+	-- Scale for length of shadow drawn under this unit. Does nothing if this unit has no shadow.
+	self.shadowElevationScl = 1
+	-- backwards engine offset from center of unit
+	self.engineOffset = 5
+	-- main engine radius
+	self.engineSize = f32(2.5)
+	-- layer of all engines (<0 for default)
+	self.engineLayer = -1
+	-- visual backwards offset of items on unit
+	self.itemOffsetY = 3
+	-- radius of light emitted, <0 for default
+	self.lightRadius = -1
+	-- light color opacity
+	self.lightOpacity = f32(0.6)
+	-- scale of soft shadow - its size is calculated based off of region size
+	self.softShadowScl = 1
+	-- fog view radius in tiles. <0 for automatic radius.
+	self.fogRadius = -1
+
+	-- horizontal offset of wave trail in naval units
+	self.waveTrailX = 4
+	-- vertical offset of wave trail in naval units
+	self.waveTrailY = -3
+	-- width of all trails (including naval ones)
+	self.trailScl = 1
+
+	-- if true, this unit counts as an enemy in the wave counter (usually false for support-only units)
+	self.isEnemy = true
+	-- if true, the unit is always at elevation 1
+	self.flying = false
+	-- whether this flying unit should wobble around
+	self.wobble = true
+	-- whether this unit tries to attack air units
+	self.targetAir = true
+	-- whether this unit tries to attack ground units
+	self.targetGround = true
+	-- if true, this unit will attempt to face its target when shooting/aiming at it
+	self.faceTarget = true
+	-- AI flag: if true, this flying unit circles around its target like a bomber
+	self.circleTarget = false
+	-- AI flag: if true, this unit will drop bombs under itself even when it is not next to its 'real' target. used
+	-- for carpet bombers
+	self.autoDropBombs = false
+	-- For the mobile version only: If false, this unit will not auto-target buildings to attach when a player
+	-- controls it.
+	self.targetBuildingsMobile = true
+	-- if true, this unit can boost into the air if a player/processors controls it
+	self.canBoost = false
+	-- if true, this unit will always boost when using builder AI
+	self.boostWhenBuilding = true
+	-- if true, this unit will always boost when using miner AI
+	self.boostWhenMining = true
+	-- if false, logic processors cannot control this unit
+	self.logicControllable = true
+	-- if false, players cannot control this unit
+	self.playerControllable = true
+	-- If true, the unit can be selected with the global selection hotkey (shift+g).
+	self.controlSelectGlobal = true
+	-- if false, this unit cannot be moved into payloads
+	self.allowedInPayloads = true
+	-- if false, this unit cannot be hit by bullets or explosions
+	self.hittable = true
+	-- if false, this unit does not take damage and cannot be kill() / destroy()-ed.
+	self.killable = true
+	-- if false, this unit is not targeted by anything.
+	self.targetable = true
+	-- if true, this unit can be hit/targeted when it has payloads (assuming hittable/targetable is false)
+	self.vulnerableWithPayloads = false
+	-- if true, this payload unit can pick up units
+	self.pickupUnits = true
+	-- if false, this unit does not physically collide with others.
+	self.physics = true
+	-- if true, this ground unit will drown in deep liquids.
+	self.canDrown = true
+	-- if false, this unit ignores the unit cap and can be spawned infinitely
+	self.useUnitCap = true
+	-- if true, this core unit will "dock" to other units, making it re-appear when "undocking".
+	self.coreUnitDock = false
+	-- if false, no falling "corpse" is created when this unit dies.
+	self.createWreck = true
+	-- if false, no scorch marks are created when this unit dies
+	self.createScorch = true
+	-- if true, this unit will be drawn under effects/bullets; this is a visual change only.
+	self.lowAltitude = false
+	-- if true, this unit will look at whatever it is building
+	self.rotateToBuilding = true
+	-- if true and this is a legged unit, this unit can walk over blocks.
+	self.allowLegStep = false
+	-- for legged units, setting this to false forces it to be on the ground physics layer.
+	self.legPhysicsLayer = true
+	-- if true, this unit will not be affected by the floor under it.
+	self.hovering = false
+	-- if true, this unit can move in any direction regardless of rotation. if false, this unit can only move in the
+	-- direction it is facing.
+	self.omniMovement = true
+	-- if true, the unit faces its moving direction before actually moving.
+	self.rotateMoveFirst = false
+	-- if true, this unit flashes when being healed
+	self.healFlash = true
+	-- whether the unit can heal blocks. Initialized in init()
+	self.canHeal = false
+	-- if true, all weapons will attack the same target.
+	self.singleTarget = false
+	-- if true, this unit will be able to have multiple targets, even if it only has one mirrored weapon.
+	self.forceMultiTarget = false
+	-- if false, this unit has no weapons that can attack.
+	self.canAttack = true
+	-- if true, this unit won't show up in the database or various other UIs.
+	self.hidden = false
+	-- if true, this unit is for internal use only and does not have a sprite generated.
+	self.internal = false
+	-- For certain units, generating sprites is still necessary, despite being internal.
+	self.internalGenerateSprites = false
+	-- If false, this unit is not pushed away from map edges.
+	self.bounded = true
+	-- if true, this unit is detected as naval - do NOT assign this manually! Initialized in init()
+	self.naval = false
+	-- if false, RTS AI controlled units do not automatically attack things while moving.
+	self.autoFindTarget = true
+	-- If false, 'under' blocks like conveyors are not targeted.
+	self.targetUnderBlocks = true
+	-- if true, this unit will always shoot while moving regardless of slowdown
+	self.alwaysShootWhenMoving = false
+
+	-- whether this unit has a hover tooltip
+	self.hoverable = true
+	-- if true, this modded unit always has a -outline region generated for its base. Normally, outlines are ignored
+	-- if there are no top = false weapons.
+	self.alwaysCreateOutline = false
+	-- for vanilla content only - if false, skips the full icon generation step.
+	self.generateFullIcon = true
+	-- if true, this unit has a square shadow.
+	self.squareShape = false
+	-- if true, this unit will draw its building beam towards blocks.
+	self.drawBuildBeam = true
+	-- if true, this unit will draw its mining beam towards blocks
+	self.drawMineBeam = true
+	-- if false, the team indicator/cell is not drawn.
+	self.drawCell = true
+	-- if false, carried items are not drawn.
+	self.drawItems = true
+	-- if false, the unit shield (usually seen in waves) is not drawn.
+	self.drawShields = true
+	-- if false, the unit body is not drawn.
+	self.drawBody = true
+	-- if false, the soft shadow is not drawn.
+	self.drawSoftShadow = true
+	-- if false, the unit is not drawn on the minimap.
+	self.drawMinimap = true
+
+	-- The default AI controller to assign on creation.
+	self.aiController = function(): any
+		return notPorted("AI")
+	end
+	-- Function that chooses AI controller based on unit entity.
+	self.controller = function(_u: any): any
+		return notPorted("AI")
+	end
+	-- Creates a new instance of this unit class.
+	self.constructor = function(): any
+		return notPorted("units (M9)")
+	end
+
+	-- list of "abilities", which are various behaviors that update each frame
+	self.abilities = Seq.new()
+	-- All weapons that this unit will shoot with.
+	self.weapons = Seq.new()
+	-- None of the status effects in this set can be applied to this unit.
+	self.immunities = ObjectSet.new()
+
+	-- color that this unit flashes when getting healed (if healFlash is true)
+	self.healColor = Pal.heal
+	-- Color of light that this unit produces when lighting is enabled in the map.
+	self.lightColor = Pal.powerLight
+	-- override for unit shield colour.
+	self.shieldColor = nil
+	-- sound played when this unit explodes (*not* when it is shot down)
+	self.deathSound = nil
+	-- volume of death sound
+	self.deathSoundVolume = 1
+	-- sound played when the unit wreck is shot down
+	self.wreckSound = nil
+	-- volume of wreck falling sound
+	self.wreckSoundVolume = 1
+	-- sound played on loop when this unit is around.
+	self.loopSound = nil
+	-- volume of loop sound
+	self.loopSoundVolume = f32(0.5)
+	-- sound played when this mech/insect unit does a step
+	self.stepSound = nil
+	-- volume of step sound
+	self.stepSoundVolume = f32(0.5)
+	-- base pitch of step sound
+	self.stepSoundPitch = 1
+	self.stepSoundPitchRange = f32(0.1)
+	-- sound looped when tank moves
+	self.tankMoveSound = nil
+	-- sound looped when the unit moves; volume depends on velocity
+	self.moveSound = nil
+	-- volume of movement sound
+	self.moveSoundVolume = 1
+	-- pitch of movement sound based on velocity
+	self.moveSoundPitchMin = 1
+	self.moveSoundPitchMax = 1
+	-- volume of tank move sfx
+	self.tankMoveVolume = f32(0.5)
+	-- effect that this unit emits when falling
+	self.fallEffect = Fx.fallSmoke
+	-- effect created at engine when unit falls.
+	self.fallEngineEffect = Fx.fallSmoke
+	-- effect created when this unit dies
+	self.deathExplosionEffect = Fx.dynamicExplosion
+	-- optional effect created when this tank moves
+	self.treadEffect = nil
+	-- extra (usually animated) visual parts
+	self.parts = Seq.new()
+	-- list of engines, or "thrusters"
+	self.engines = Seq.new()
+	-- if false, the thruster is always displayed at its normal size regardless of elevation
+	self.useEngineElevation = true
+	-- override for all engine colors
+	self.engineColor = nil
+	-- color for inner portions of engines
+	self.engineColorInner = Color.white
+	-- length of engine trail (if flying) or wave trail (if naval)
+	self.trailLength = 0
+	-- override for engine trail color
+	self.trailColor = nil
+
+	-- Cost type ID for flow field/enemy AI pathfinding.
+	self.flowfieldPathType = -1
+	-- Function used for calculating cost of moving with ControlPathfinder. Does not affect "normal" flow field
+	-- pathfinding.
+	self.pathCost = nil
+	-- ID for path cost, to be used in the control path finder. This is the value that actually matters; do not
+	-- assign manually. Set in init().
+	self.pathCostId = 0
+	-- A sample of the unit that this type creates. Do not modify!
+	self.sample = nil
+
+	-- Flags to target based on priority. Null indicates that the closest target should be found. The closest enemy
+	-- core is used as a fallback.
+	self.targetFlags = {}
+
+	-- A value of false is used to hide command changing UI in unit factories.
+	self.allowChangeCommands = true
+	-- Commands available to this unit through RTS controls. An empty array means commands will be assigned based on
+	-- unit capabilities in init().
+	self.commands = Seq.new()
+	-- Command to assign to this unit upon creation. Null indicates the first command in the array.
+	self.defaultCommand = nil
+	-- Stances this unit can have. An empty array means stances will be assigned based on unit capabilities in init().
+	self.stances = Seq.new()
+
+	-- color for outline generated around sprites
+	self.outlineColor = Pal.darkerMetal
+	-- thickness for sprite outline
+	self.outlineRadius = 3
+	-- if false, no sprite outlines are generated
+	self.outlines = true
+
+	-- amount of items this unit can carry; <0 to determine based on hitSize.
+	self.itemCapacity = -1
+	-- @deprecated only kept for compatibility with some turrets that query this field! Remove this from your code
+	-- immediately!
+	self.ammoCapacity = 1
+
+	-- max hardness of ore that this unit can mine (<0 to disable)
+	self.mineTier = -1
+	-- mining speed in weird arbitrary units
+	self.mineSpeed = 1
+	-- whether this unit can mine ores from floors/walls, respectively
+	self.mineWalls = false
+	self.mineFloor = true
+	-- if true, harder materials will take longer to mine
+	self.mineHardnessScaling = true
+	-- continuous sound emitted when mining.
+	self.mineSound = nil
+	-- volume of mining sound.
+	self.mineSoundVolume = f32(0.6)
+	-- Target items to mine. Used in MinerAI
+	self.mineItems = Seq.with(Items.copper, Items.lead, Items.titanium, Items.thorium)
+
+	--LEG UNITS
+
+	-- number of legs this unit has (must have the correct type to function!)
+	self.legCount = 4
+	-- size of groups in which legs move. for example, insects (6 legs) usually move legs in groups of 3.
+	self.legGroupSize = 2
+
+	-- total length of a leg (both segments)
+	self.legLength = 10
+	-- how fast individual legs move towards their destination (non-linear)
+	self.legSpeed = f32(0.1)
+	-- scale for how far in front (relative to unit velocity) legs try to place themselves; if legs lag behind a
+	-- unit, increase this number
+	self.legForwardScl = 1
+	-- leg offset from the center of the unit
+	self.legBaseOffset = 0
+	-- scaling for space between leg movements
+	self.legMoveSpace = 1
+	-- for legs without "joints", this is how much the second leg sprite is moved "back" by, so it covers the joint
+	-- region (it's hard to explain without an image)
+	self.legExtension = 0
+	-- Higher values of this field make groups of legs move less in-sync with each other.
+	self.legPairOffset = 0
+	-- scaling for how far away legs *try* to be from the body (not their actual length); e.g. if set to 0.5, legs
+	-- will appear somewhat folded
+	self.legLengthScl = 1
+	-- if legStraightness > 0, this is the scale for how far away legs are from the body horizontally
+	self.legStraightLength = 1
+	-- maximum length of an individual leg as fraction of real length
+	self.legMaxLength = f32(1.75)
+	-- minimum length of an individual leg as fraction of real length
+	self.legMinLength = 0
+	-- splash damage dealt when a leg touches the ground
+	self.legSplashDamage = 0
+	-- splash damage radius of legs
+	self.legSplashRange = 5
+	-- how straight the leg base/origin is (0 = circular, 1 = line)
+	self.baseLegStraightness = 0
+	-- how straight the leg outward angles are (0 = circular, 1 = horizontal line)
+	self.legStraightness = 0
+
+	-- If true, the base (further away) leg region is drawn under instead of over.
+	self.legBaseUnder = false
+	-- If true, legs are locked to the base of the unit instead of being on an implicit rotating "mount".
+	self.lockLegBase = false
+	-- If true, legs always try to move around even when the unit is not moving (leads to more natural behavior)
+	self.legContinuousMove = false
+	-- TODO neither of these appear to do much
+	self.flipBackLegs = true
+	self.flipLegSide = false
+	-- Whether to emit a splashing noise in water.
+	self.emitWalkSound = true
+	-- Whether to emit a splashing effect in water (fasle implies emitWalkSound false).
+	self.emitWalkEffect = true
+
+	--MECH UNITS
+
+	-- screen shake amount for when this mech lands after boosting
+	self.mechLandShake = 0
+	-- parameters for mech swaying animation
+	self.mechSideSway = f32(0.54)
+	self.mechFrontSway = f32(0.1)
+	self.mechStride = -1
+	-- whether particles are created when this mech takes a step
+	self.mechStepParticles = false
+	-- color that legs change to when moving, to simulate depth
+	self.mechLegColor = Pal.darkMetal
+
+	--TANK UNITS
+
+	-- list of treads as rectangles in IMAGE COORDINATES, relative to the center. these are mirrored.
+	self.treadRects = {}
+	-- number of frames of movement in a tread
+	self.treadFrames = 18
+	-- how much of a top part of a tread sprite is "cut off" relative to the pattern; this is corrected for
+	self.treadPullOffset = 0
+	-- if true, 'fragile' blocks will instantly be crushed in a 1x1 area around the tank
+	self.crushFragile = false
+
+	--SEGMENTED / CRAWL UNITS (this is WIP content!)
+
+	-- number of independent segments
+	self.segments = 0
+	-- TODO wave support - for multi-unit segmented units, this is the number of independent units that are spawned
+	self.segmentUnits = 1
+	-- unit spawned in segments; if null, the same unit is used
+	self.segmentUnit = nil
+	-- unit spawned at the end; if null, the segment unit is used
+	self.segmentEndUnit = nil
+	-- true - parent segments are on higher layers; false - parent segments are on lower layers than head
+	self.segmentLayerOrder = true
+	-- magnitude of sine offset between segments
+	self.segmentMag = 2
+	-- scale of sine offset between segments
+	self.segmentScl = 4
+	-- index multiplier of sine offset between segments
+	self.segmentPhase = 5
+	-- how fast each segment moves towards the next one
+	self.segmentRotSpeed = 1
+	-- maximum difference between segment angles
+	self.segmentMaxRot = 30
+	-- spacing between separate unit segments (only used for multi-unit worms)
+	self.segmentSpacing = -1
+	-- rotation between segments is clamped to this range
+	self.segmentRotationRange = 80
+	-- speed multiplier this unit will have when crawlSlowdownFrac is met.
+	self.crawlSlowdown = f32(0.5)
+	-- damage dealt to blocks under this tank/crawler every frame.
+	self.crushDamage = 0
+	-- the fraction of solids under this block necessary for it to reach crawlSlowdown.
+	self.crawlSlowdownFrac = f32(0.55)
+
+	--MISSILE UNITS
+
+	-- lifetime of this missile.
+	self.lifetime = 300
+	-- ticks that must pass before this missile starts homing.
+	self.homingDelay = 10
+
+	--REGIONS
+
+	--(undocumented, you shouldn't need to use these, and if you do just check how they're drawn and copy that)
+	self.baseRegion = nil
+	self.legRegion = nil
+	self.region = nil
+	self.previewRegion = nil
+	self.shadowRegion = nil
+	self.cellRegion = nil
+	self.itemCircleRegion = nil
+	self.softShadowRegion = nil
+	self.jointRegion = nil
+	self.footRegion = nil
+	self.legBaseRegion = nil
+	self.baseJointRegion = nil
+	self.outlineRegion = nil
+	self.treadRegion = nil
+	self.mineLaserRegion = nil
+	self.mineLaserEndRegion = nil
+	self.wreckRegions = nil
+	self.segmentRegions = nil
+	self.segmentCellRegions = nil
+	self.segmentOutlineRegions = nil
+	self.treadRegions = nil
+
+	--INTERNAL REQUIREMENTS
+
+	self.buildTime = -1
+	self.totalRequirements = nil
+	self.cachedRequirements = nil
+	self.firstRequirements = nil
+
+	-- The constructor's body.
+	self.selectionSize = 30
+end
+
+function UnitType.new(name: string): UnitType
+	local self = setmetatable({}, UnitType)
+	UnitType.construct(self, name)
+	return self
+end
+
+function UnitType.postInit(self: UnitType)
+	if self.databaseTag == nil or self.databaseTag == "" then
+		if self.flying then
+			self.databaseTag = "unit-air"
+		elseif self.naval then
+			self.databaseTag = "unit-naval"
+		else
+			self.databaseTag = "unit-ground"
+		end
+	end
+
+	UnlockableContent.postInit(self)
+end
+
+function UnitType.createController(_self: UnitType, _unit: any): any
+	return notPorted("units (M9)")
+end
+
+function UnitType.create(_self: UnitType, _team: any): any
+	return notPorted("units (M9)")
+end
+
+-- @param cons Callback that gets called with every unit that is spawned. This is used for multi-unit segmented
+-- units.
+function UnitType.spawn(_self: UnitType, _team: any, _x: number, _y: number, _rotation: number?, _cons: any?): any
+	return notPorted("units (M9)")
+end
+
+function UnitType.hasWeapons(self: UnitType): boolean
+	return self.weapons.size > 0
+end
+
+function UnitType.isTargetable(self: UnitType, unit: any, _targeter: any): boolean
+	return self.targetable or (self.vulnerableWithPayloads and isA(unit, "mindustry.gen.Payloadc"))
+end
+
+function UnitType.isKillable(self: UnitType, _unit: any): boolean
+	return self.killable
+end
+
+function UnitType.isHittable(self: UnitType, unit: any): boolean
+	return self.hittable or (self.vulnerableWithPayloads and isA(unit, "mindustry.gen.Payloadc"))
+end
+
+-- Adds all available unit stances based on the unit's current state. This can change based on the command of the
+-- unit.
+function UnitType.getUnitStances(_self: UnitType, _unit: any, _out: any)
+	notPorted("units (M9)")
+end
+
+function UnitType.allowStance(_self: UnitType, _unit: any, _stance: any): boolean
+	return notPorted("units (M9)")
+end
+
+function UnitType.allowCommand(self: UnitType, _unit: any, command: any): boolean
+	return self.commands:contains(command)
+end
+
+function UnitType.update(_self: UnitType, _unit: any) end
+
+function UnitType.updatePayload(_self: UnitType, _unit: any, _unitHolder: any, _buildingHolder: any) end
+
+function UnitType.killed(_self: UnitType, _unit: any) end
+
+function UnitType.landed(_self: UnitType, _unit: any) end
+
+function UnitType.display(_self: UnitType, _unit: any, _table: any)
+	notPorted("UI")
+end
+
+-- @return whether this block supports a specific environment.
+function UnitType.supportsEnv(self: UnitType, env: number): boolean
+	return bit32.band(self.envEnabled, env) ~= 0
+		and bit32.band(self.envDisabled, env) == 0
+		and (self.envRequired == 0 or bit32.band(self.envRequired, env) == self.envRequired)
+end
+
+function UnitType.isBanned(self: UnitType): boolean
+	-- Rules.isBannedUnitType comes with Rules' next fields (bannedUnits, unitWhitelist).
+	local isBannedUnitType = (Rules :: any).isBannedUnitType
+	if isBannedUnitType == nil then
+		return notPorted("Rules.bannedUnits")
+	end
+	return isBannedUnitType(Vars.state.rules, self)
+end
+
+function UnitType.getDependencies(self: UnitType, cons: (any) -> ())
+	-- units require reconstructors being researched
+	for _, block in Vars.content:blocks() do
+		if isA(block, "mindustry.world.blocks.units.Reconstructor") then
+			for _, recipe in block.upgrades do
+				-- result of reconstruction is this, so it must be a dependency
+				if recipe[2] == self then
+					cons(block)
+				end
+			end
+		end
+	end
+
+	for _, stack in self:researchRequirements() do
+		cons(stack.item)
+	end
+end
+
+function UnitType.isHidden(self: UnitType): boolean
+	return self.hidden
+end
+
+function UnitType.setStats(_self: UnitType)
+	notPorted("Stats")
+end
+
+function UnitType.checkEntityMapping(_self: UnitType, _example: any)
+	notPorted("units (M9)")
+end
+
+function UnitType.initPathType(_self: UnitType)
+	notPorted("pathfinders")
+end
+
+function UnitType.init(_self: UnitType)
+	notPorted("units (M9)")
+end
+
+function UnitType.estimateDps(self: UnitType): number
+	-- calculate estimated DPS for one target based on weapons
+	if self.dpsEstimate < 0 then
+		self.dpsEstimate = self.weapons:sumf(function(w: any)
+			return w:dps()
+		end)
+
+		-- suicide enemy
+		if self.weapons:containsBoolf(function(w: any)
+			return w.bullet.killShooter
+		end) then
+			-- scale down DPS to be insignificant
+			self.dpsEstimate = f32(self.dpsEstimate / 15)
+		end
+	end
+
+	return self.dpsEstimate
+end
+
+function UnitType.load(_self: UnitType)
+	notPorted("rendering")
+end
+
+function UnitType.getRegionsToOutline(_self: UnitType, _out: any)
+	notPorted("rendering")
+end
+
+function UnitType.needsBodyOutline(self: UnitType): boolean
+	return self.alwaysCreateOutline
+end
+
+function UnitType.createIcons(_self: UnitType, _packer: any)
+	notPorted("rendering")
+end
+
+function UnitType.afterPatch(self: UnitType)
+	UnlockableContent.afterPatch(self)
+	self.totalRequirements = nil
+	self.cachedRequirements = nil
+	self.firstRequirements = nil
+
+	-- this will technically reset any assigned values, but in vanilla, they're not reassigned anyway
+	self.flowfieldPathType = -1
+	self.pathCost = nil
+	self.pathCostId = -1
+	self:initPathType()
+end
+
+function UnitType.beforeParse(self: UnitType)
+	self.totalRequirements = nil
+	self.cachedRequirements = nil
+	self.firstRequirements = nil
+end
+
+-- @return the time required to build this unit, as a value that takes into account reconstructors
+function UnitType.getBuildTime(self: UnitType): number
+	self:getTotalRequirements()
+	return self.buildTime
+end
+
+-- @return all items needed to build this unit, including reconstructor steps.
+function UnitType.getTotalRequirements(self: UnitType): { any }
+	if self.totalRequirements == nil then
+		-- prevents stack overflow if requirements are circular and result != nil
+		self.totalRequirements = {}
+		local result, prev = self:getRequirements()
+		if result ~= nil then
+			local total: { any } = {}
+			for _, stack in result do
+				table.insert(total, stack)
+			end
+			if prev ~= nil then
+				for _, stack in prev:getTotalRequirements() do
+					table.insert(total, stack)
+				end
+			end
+			self.totalRequirements = total
+			for _, stack in total do
+				self.buildTime = f32(self.buildTime + stack.item.cost * stack.amount)
+			end
+		end
+	end
+	return self.totalRequirements
+end
+
+-- @return item requirements based on reconstructors or factories found; returns previous unit in array if provided.
+-- The reconstructor, factory and assembler branches wait for those block classes: until they land, nothing
+-- matches and the requirements are none.
+function UnitType.getRequirements(_self: UnitType): ({ any }?, any?, number?)
+	return nil, nil, nil
+end
+
+function UnitType.getFirstRequirements(self: UnitType): { any }?
+	if self.firstRequirements == nil then
+		self.firstRequirements = self:getRequirements()
+	end
+	return self.firstRequirements
+end
+
+function UnitType.researchRequirements(self: UnitType): { any }
+	if self.cachedRequirements ~= nil then
+		return self.cachedRequirements
+	end
+
+	local stacks = self:getRequirements()
+
+	if stacks ~= nil then
+		local out: { any } = table.create(#stacks)
+		for i, stack in stacks do
+			out[i] = ItemStack.new(stack.item, UI.roundAmount(Num.toInt(stack.amount * self.researchCostMultiplier)))
+		end
+
+		-- remove zero-requirements for automatic unlocks
+		out = Structs.filter(ItemStack, out, function(stack: any)
+			return stack.amount > 0
+		end)
+
+		self.cachedRequirements = out
+
+		return out
+	end
+
+	return UnlockableContent.researchRequirements(self)
+end
+
+function UnitType.sense(_self: UnitType, _sensor: any): number
+	return notPorted("logic")
+end
+
+function UnitType.senseObject(_self: UnitType, _sensor: any): any
+	return notPorted("logic")
+end
+
+function UnitType.getContentType(_self: UnitType): any
+	return ContentType.unit
+end
+
+-- Sets up engines, mirroring the contents of the specified array.
+function UnitType.setEnginesMirror(self: UnitType, array: { any })
+	for _, base in array do
+		self.engines:add(base)
+
+		local engine = base:copy()
+		engine.x *= -1
+		engine.rotation = 180 - engine.rotation
+		if engine.rotation < 0 then
+			engine.rotation += 360
+		end
+		self.engines:add(engine)
+	end
+end
+
+function UnitType.draw(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawMining(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawMiningBeam(_self: UnitType, _unit: any, _px: number, _py: number)
+	notPorted("rendering")
+end
+
+function UnitType.drawPayload(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawShield(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawShadow(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawSoftShadow(_self: UnitType, _unit: any, _alpha: number?)
+	notPorted("rendering")
+end
+
+function UnitType.drawItems(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawTrail(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawEngines(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawWeapons(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawWeaponOutlines(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawOutline(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawUnitBody(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawUnitCell(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.cellColor(_self: UnitType, _unit: any): any
+	return notPorted("rendering")
+end
+
+function UnitType.drawLight(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawTank(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawLegs(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawCrawl(_self: UnitType, _crawl: any)
+	notPorted("rendering")
+end
+
+function UnitType.drawMech(_self: UnitType, _mech: any)
+	notPorted("rendering")
+end
+
+function UnitType.applyOutlineColor(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.applyColor(_self: UnitType, _unit: any)
+	notPorted("rendering")
+end
+
+function UnitType.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == UnitType then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+local UnitEngine = {}
+UnitEngine.__index = UnitEngine
+UnitType.UnitEngine = UnitEngine
+
+export type UnitEngine = typeof(setmetatable(
+	{} :: {
+		x: number,
+		y: number,
+		radius: number,
+		rotation: number,
+		color: any?,
+	},
+	UnitEngine
+))
+
+function UnitEngine.new(x: number?, y: number?, radius: number?, rotation: number?): UnitEngine
+	return setmetatable(
+		{
+			x = if x ~= nil then x else 0,
+			y = if y ~= nil then y else 0,
+			radius = if radius ~= nil then radius else 0,
+			rotation = if rotation ~= nil then rotation else 0,
+			color = nil,
+		} :: any,
+		UnitEngine
+	)
+end
+
+function UnitEngine.copy(self: UnitEngine): UnitEngine
+	return setmetatable(
+		{
+			x = self.x,
+			y = self.y,
+			radius = self.radius,
+			rotation = self.rotation,
+			color = self.color,
+		} :: any,
+		UnitEngine
+	)
+end
+
+function UnitEngine.draw(_self: UnitEngine, _unit: any)
+	notPorted("rendering")
+end
+
+return UnitType
