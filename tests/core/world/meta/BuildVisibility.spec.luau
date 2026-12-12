@@ -29,10 +29,11 @@ return {
 	["sandboxOnly and notLegacyLaunchPadOnly build with no state"] = function()
 		local old = Vars.state
 		Vars.state = nil
+		-- legacyLaunchPadOnly needs the loaded Blocks holder either way, so it stays out of this test: with no
+		-- holder it is false, with a stand-in holder its unlocked() is missing.
 		local ok, err = pcall(function()
 			assert.equal(BuildVisibility.sandboxOnly:visible(), true)
 			assert.equal(BuildVisibility.notLegacyLaunchPadOnly:visible(), true)
-			assert.equal(BuildVisibility.legacyLaunchPadOnly:visible(), false)
 			assert.equal(BuildVisibility.lightingOnly:visible(), true)
 			assert.equal(BuildVisibility.fogOnly:visible(), true)
 		end)

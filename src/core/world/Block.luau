@@ -26,14 +26,20 @@
 --   its class with those pairs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - The world: anything that takes a Tile, a Team or reads Vars.world (percentSolid, sumAttribute, getDisplayName,
---     isOverPlacementLimit, getEdges), the Building (newBuilding, buildType), plans from the input handler (findPlan).
+--   - The world: anything that takes a Tile or reads Vars.world (percentSolid, sumAttribute, getDisplayName,
+--     getEdges), the Building (newBuilding, buildType), plans from the input handler (findPlan). isOverPlacementLimit
+--     only asks Teams for a non-editor game with a non-AI team (Rules.blockLimits).
 --   - Rendering: regions, icons (icons, getGeneratedIcons, getVariantRegions, makeIconRegions, createIcons), load and
 --     every draw method that draws. The TextureRegion fields stay nil. Empty hooks stay empty, as upstream's are.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them), stats (setStats, and
 --     setBars' unit cap stat), getColor's packed colors (Tmp).
 --   - Consumers (world/consumers): consume*, and init, reinitializeConsumers, afterPatch and getDependencies for a
 --     block that has any.
+--   - ItemStack (another slice): researchRequirements.
+--   - Rules' next fields: isBanned (bannedBlocks), isHidden (revealedBlocks), isVisible (hideBannedBlocks),
+--     isPlaceable (env). Each reads its field only when Java's short-circuit reaches it.
+--   - Vars.tilesize (Java's constant 8): the geometry that reads it (afterPatch's offset, bounds, updateClipRadius,
+--     init's clipSize and offset).
 --   - Planets: postInit's planets for a block with requirements and none set, and environmentBuildable.
 --   - Logic: sense and senseObject.
 local BlockFlag = require("./meta/BlockFlag")
@@ -47,7 +53,6 @@ local ContentType = require("../ctype/ContentType")
 local EnumSet = require("../arc/struct/EnumSet")
 local Env = require("./meta/Env")
 local Fx = require("../content/Fx")
-local ItemStack = require("../type/ItemStack")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
@@ -73,6 +78,15 @@ export type Block = any
 
 local function notPorted(what: string): never
 	error(`Block: not yet ported ({what})`, 3)
+end
+
+-- Vars.tilesize, once Vars' next fields land (Java's constant 8): until then the geometry errors.
+local function tilesize(): number
+	local found = (Vars :: any).tilesize
+	if found == nil then
+		return notPorted("Vars.tilesize")
+	end
+	return found
 end
 
 -- Whether x's class is cls or extends it (Java's instanceof).
@@ -724,18 +738,18 @@ function Block.setBars(self: Block)
 end
 
 function Block.afterPatch(self: Block)
+	-- A block with consumers needs the consumers: fail before mutating.
+	if self.consumeBuilder.size > 0 then
+		return notPorted("consumers")
+	end
 	UnlockableContent.afterPatch(self)
 	self.barMap:clear()
 	self:setBars()
-	self.offset = f32(Num.imod(self.size + 1, 2) * Vars.tilesize / 2)
+	self.offset = f32(Num.imod(self.size + 1, 2) * tilesize() / 2)
 	self.sizeOffset = -idiv(self.size - 1, 2)
 
 	self.itemFilter = table.create(Vars.content:items().size, false)
 	self.liquidFilter = table.create(Vars.content:liquids().size, false)
-
-	if self.consumeBuilder.size ~= 0 then
-		notPorted("consumers")
-	end
 end
 
 local function filtered(filter: { boolean }, id: number): boolean
@@ -935,16 +949,19 @@ function Block.hasBuilding(self: Block): boolean
 end
 
 function Block.newBuilding(self: Block): any
+	if self.buildType == nil then
+		return notPorted("Building")
+	end
 	return self.buildType()
 end
 
 function Block.updateClipRadius(self: Block, radiusInWorldUnits: number)
-	self.clipSize = Num.max(self.clipSize, f32(self.size * Vars.tilesize + f32(radiusInWorldUnits * 2)))
+	self.clipSize = Num.max(self.clipSize, f32(self.size * tilesize() + f32(radiusInWorldUnits * 2)))
 end
 
 function Block.bounds(self: Block, x: number, y: number, rect: any): any
-	return rect:setSize(self.size * Vars.tilesize)
-		:setCenter(f32(x * Vars.tilesize + self.offset), f32(y * Vars.tilesize + self.offset))
+	return rect:setSize(self.size * tilesize())
+		:setCenter(f32(x * tilesize() + self.offset), f32(y * tilesize() + self.offset))
 end
 
 function Block.isMultiblock(self: Block): boolean
@@ -952,24 +969,41 @@ function Block.isMultiblock(self: Block): boolean
 end
 
 function Block.isVisible(self: Block): boolean
-	local rules = Vars.state.rules
-	return not self:isHidden() and (rules.editor or (not rules.hideBannedBlocks or not self:isBanned()))
+	local rules = Vars.state.rules :: any
+	if self:isHidden() then
+		return false
+	end
+	if rules.editor then
+		return true
+	end
+	-- hideBannedBlocks comes with Rules' next fields.
+	if rules.hideBannedBlocks == nil then
+		return notPorted("Rules.hideBannedBlocks")
+	end
+	return not rules.hideBannedBlocks or not self:isBanned()
 end
 
 function Block.isPlaceable(self: Block): boolean
-	return self:isVisible()
-		and (not self:isBanned() or Vars.state.rules.editor)
-		and self:supportsEnv(Vars.state.rules.env)
+	local rules = Vars.state.rules :: any
+	if rules.env == nil then
+		return notPorted("Rules.env")
+	end
+	return self:isVisible() and (not self:isBanned() or rules.editor) and self:supportsEnv(rules.env)
 end
 
 function Block.isBanned(self: Block): boolean
-	return Rules.isBanned(Vars.state.rules, self)
+	-- Rules.isBanned comes with Rules' next fields (bannedBlocks, blockWhitelist).
+	local isBanned = (Rules :: any).isBanned
+	if isBanned == nil then
+		return notPorted("Rules.bannedBlocks")
+	end
+	return isBanned(Vars.state.rules, self)
 end
 
-function Block.isOverPlacementLimit(_self: Block, _team: any): boolean
-	if not Vars.state.rules.editor then
-		-- team.isAI(), state.rules.blockLimits and team.data()
-		notPorted("Team")
+function Block.isOverPlacementLimit(_self: Block, team: any): boolean
+	-- team.isAI() is ported; blockLimits and team.data() come with Teams.
+	if not Vars.state.rules.editor and not team:isAI() then
+		return notPorted("Rules.blockLimits")
 	end
 	return false
 end
@@ -1009,12 +1043,21 @@ function Block.beforePlaceBegan(_self: Block, _tile: any, _previous: Block) end
 -- Called when pick blocked in the editor.
 function Block.editorPicked(_self: Block, _tile: any) end
 
+-- An environment class, once it is ported (another slice owns it): until then the blocks it tells apart error.
+local function envClass(name: string): any
+	local class = (require :: any)("../content/ContentData").module("mindustry.world.blocks.environment." .. name)
+	if class == nil then
+		return notPorted(name)
+	end
+	return class
+end
+
 function Block.isFloor(self: Block): boolean
-	return isA(self, (require :: any)("./blocks/environment/Floor"))
+	return isA(self, envClass("Floor"))
 end
 
 function Block.isOverlay(self: Block): boolean
-	return isA(self, (require :: any)("./blocks/environment/OverlayFloor"))
+	return isA(self, envClass("OverlayFloor"))
 end
 
 function Block.asFloor(self: Block): any
@@ -1169,6 +1212,11 @@ function Block.researchRequirements(self: Block): { any }
 	if self.researchCost ~= nil then
 		return self.researchCost
 	end
+	-- ItemStack's module, once it is ported (another slice owns it): until then no cost computes.
+	local ItemStack = (require :: any)("../content/ContentData").module("mindustry.type.ItemStack")
+	if ItemStack == nil then
+		return notPorted("ItemStack")
+	end
 	if self.researchCostMultiplier <= 0 then
 		return ItemStack.empty
 	end
@@ -1226,6 +1274,12 @@ function Block.init(self: Block)
 	self.configurations = adoptMap(self.configurations, ObjectMap)
 	self.researchCostMultipliers = adoptMap(self.researchCostMultipliers, ObjectFloatMap)
 
+	-- A block with consumers needs the consumers (the liquid capacity they need and each one's apply below):
+	-- fail before mutating.
+	if self.consumeBuilder.size > 0 then
+		return notPorted("consumers")
+	end
+
 	UnlockableContent.init(self)
 
 	-- The destroy, place and break sounds, when unset, are chosen by size here: sounds aren't ported.
@@ -1266,7 +1320,7 @@ function Block.init(self: Block)
 		self.health = if round then Mathf.roundIntStep(health, 5) else Num.toInt(health)
 	end
 
-	self.clipSize = Num.max(self.clipSize, self.size * Vars.tilesize)
+	self.clipSize = Num.max(self.clipSize, self.size * tilesize())
 
 	self.lightClipSize = Num.max(self.lightClipSize, self.clipSize)
 
@@ -1275,16 +1329,9 @@ function Block.init(self: Block)
 		self.lightClipSize = Num.max(self.lightClipSize, f32(f32(self.size * 30) * 2))
 	end
 
-	if self.consumeBuilder.size > 0 then
-		-- The consumers, the liquid capacity they need and each one's apply below.
-		notPorted("consumers")
-	end
-
 	-- some blocks don't have hasLiquids, but have liquid consumers/liquid capacity
 	if self.liquidCapacity < 0 then
-		-- the most a ConsumeLiquidBase or a ConsumeLiquids' stack consumes, per second: none here
-		local consumeAmount = 1
-		self.liquidCapacity = Mathf.round(f32(10 * consumeAmount))
+		self.liquidCapacity = Mathf.round(f32(10))
 	end
 
 	if self.emitLight then
@@ -1295,7 +1342,7 @@ function Block.init(self: Block)
 		self.acceptsItems = true
 	end
 
-	self.offset = f32(Num.imod(self.size + 1, 2) * Vars.tilesize / 2)
+	self.offset = f32(Num.imod(self.size + 1, 2) * tilesize() / 2)
 	self.sizeOffset = -idiv(self.size - 1, 2)
 
 	if #self.requirements > 0 and self.buildTime < 0 then
@@ -1354,9 +1401,9 @@ function Block.init(self: Block)
 end
 
 function Block.reinitializeConsumers(self: Block)
+	-- ConsumePower's instances and each consumer's apply come with the consumers.
 	if self.consumeBuilder.size > 0 then
-		-- ConsumePower's instances and each consumer's apply
-		notPorted("consumers")
+		return notPorted("consumers")
 	end
 	self.consumers = self.consumeBuilder:toArray()
 	self.consPower = nil
@@ -1392,7 +1439,15 @@ function Block.load(_self: Block)
 end
 
 function Block.isHidden(self: Block): boolean
-	return not self.buildVisibility:visible() and not Vars.state.rules.revealedBlocks:contains(self)
+	-- revealedBlocks comes with Rules' next fields; Java reads visibility first.
+	if self.buildVisibility:visible() then
+		return false
+	end
+	local revealed = (Vars.state.rules :: any).revealedBlocks
+	if revealed == nil then
+		return notPorted("Rules.revealedBlocks")
+	end
+	return not revealed:contains(self)
 end
 
 function Block.createIcons(_self: Block, _packer: any)
