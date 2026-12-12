@@ -2,7 +2,10 @@
   "note": "What the content check (tools/content/parity.luau) doesn't expect to match yet. It only shrinks: a string that covers no mismatch fails the check. Its header says what each form covers.",
   "pending": [
     "block",
-    "bullet",
+    "bullet#108.healPercent",
+    "bullet#109.healPercent",
+    "bullet#111.healPercent",
+    "bullet.cachedDps",
     "effect",
     "item.databaseTabs",
     "item.shownPlanets",
