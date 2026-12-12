@@ -74,6 +74,7 @@ function LaserBulletType.estimateDPS(self: LaserBulletType): number
 	return Num.f32(BulletType.estimateDPS(self) * 3)
 end
 
+-- init(), the content init, and init(bullet), the entity init: one method told apart by arity.
 function LaserBulletType.init(self: LaserBulletType, b: any?)
 	if b ~= nil then
 		return notPorted("entities (M9)")

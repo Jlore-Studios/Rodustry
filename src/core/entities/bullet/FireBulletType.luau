@@ -55,8 +55,12 @@ function FireBulletType.new(speed: number?, damage: number?): FireBulletType
 	return self
 end
 
-function FireBulletType.init(_self: FireBulletType, _b: any)
-	notPorted("entities (M9)")
+-- init() is BulletType's; init(bullet) needs the entity and errors.
+function FireBulletType.init(self: FireBulletType, b: any?)
+	if b ~= nil then
+		return notPorted("entities (M9)")
+	end
+	BulletType.init(self)
 end
 
 function FireBulletType.draw(_self: FireBulletType, _b: any)

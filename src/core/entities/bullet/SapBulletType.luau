@@ -73,8 +73,12 @@ function SapBulletType.calculateRange(self: SapBulletType): number
 	return Num.max(self.length, self.maxRange)
 end
 
-function SapBulletType.init(_self: SapBulletType, _b: any)
-	notPorted("entities (M9)")
+-- init() is BulletType's; init(bullet) needs the entity and errors.
+function SapBulletType.init(self: SapBulletType, b: any?)
+	if b ~= nil then
+		return notPorted("entities (M9)")
+	end
+	BulletType.init(self)
 end
 
 function SapBulletType.instanceOf(x: any): boolean

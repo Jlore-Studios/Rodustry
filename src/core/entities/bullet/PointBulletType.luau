@@ -34,8 +34,12 @@ function PointBulletType.new(): PointBulletType
 	return self
 end
 
-function PointBulletType.init(_self: PointBulletType, _b: any)
-	notPorted("entities (M9)")
+-- init() is BulletType's; init(bullet) needs the entity and errors.
+function PointBulletType.init(self: PointBulletType, b: any?)
+	if b ~= nil then
+		return notPorted("entities (M9)")
+	end
+	BulletType.init(self)
 end
 
 function PointBulletType.instanceOf(x: any): boolean

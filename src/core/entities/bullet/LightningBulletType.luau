@@ -50,8 +50,12 @@ function LightningBulletType.estimateDPS(self: LightningBulletType): number
 	return Num.f32(BulletType.estimateDPS(self) * Num.max(Num.f32(self.lightningLength / 10), 1))
 end
 
-function LightningBulletType.init(_self: LightningBulletType, _b: any)
-	notPorted("entities (M9)")
+-- init() is BulletType's; init(bullet) needs the entity and errors.
+function LightningBulletType.init(self: LightningBulletType, b: any?)
+	if b ~= nil then
+		return notPorted("entities (M9)")
+	end
+	BulletType.init(self)
 end
 
 function LightningBulletType.instanceOf(x: any): boolean

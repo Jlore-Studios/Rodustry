@@ -56,8 +56,12 @@ function RailBulletType.handlePierce(_self: RailBulletType, _b: any, _initialHea
 	notPorted("entities (M9)")
 end
 
-function RailBulletType.init(_self: RailBulletType, _b: any)
-	notPorted("entities (M9)")
+-- init() is BulletType's; init(bullet) needs the entity and errors.
+function RailBulletType.init(self: RailBulletType, b: any?)
+	if b ~= nil then
+		return notPorted("entities (M9)")
+	end
+	BulletType.init(self)
 end
 
 function RailBulletType.testCollision(_self: RailBulletType, _bullet: any, _tile: any): boolean

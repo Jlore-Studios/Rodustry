@@ -488,15 +488,15 @@ function BulletType.calculateRange(self: BulletType): number
 		return self.rangeOverride
 	end
 	if self.spawnUnit ~= nil then
-		return self.spawnUnit.lifetime * self.spawnUnit.speed
+		return f32(self.spawnUnit.lifetime * self.spawnUnit.speed)
 	end
 	if self.despawnUnit ~= nil then
-		return self.despawnUnit.lifetime * self.despawnUnit.speed
+		return f32(self.despawnUnit.lifetime * self.despawnUnit.speed)
 	end
 	return Num.max(
 		if Mathf.zero(self.drag)
 			then f32(self.speed * self.lifetime)
-			else f32(self.speed * f32(f32(1 - Mathf.pow(f32(1 - self.drag), self.lifetime)) / self.drag)),
+			else f32(f32(self.speed * f32(1 - Mathf.pow(f32(1 - self.drag), self.lifetime))) / self.drag),
 		self.maxRange
 	)
 end
