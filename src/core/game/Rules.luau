@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Rules.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the timer, game over, team, ban and env fields.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the timer, game over, team, ban, env and map-limit fields.
 
 -- Defines current rules on how the game should function. Does not store game state, just configuration.
 --
@@ -62,6 +62,15 @@ export type Rules = {
 	fog: boolean,
 	-- If true, the map uses lighting.
 	lighting: boolean,
+	-- If true, the map uses border darkness.
+	borderDarkness: boolean,
+	-- If true, the map is limited to a rectangle.
+	limitMapArea: boolean,
+	-- The limited map rectangle. Width and height default to 1.
+	limitX: number,
+	limitY: number,
+	limitWidth: number,
+	limitHeight: number,
 	-- team of the player by default.
 	defaultTeam: Team.Team,
 	-- team of the enemy in waves/sectors.
@@ -94,6 +103,12 @@ function Rules.new(): Rules
 		revealedBlocks = ObjectSet.new(),
 		fog = false,
 		lighting = false,
+		borderDarkness = true,
+		limitMapArea = false,
+		limitX = 0,
+		limitY = 0,
+		limitWidth = 1,
+		limitHeight = 1,
 		defaultTeam = Team.sharded,
 		waveTeam = Team.crux,
 	}

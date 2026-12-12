@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- TeamComp (src/core/entities/comp/TeamComp.luau): the team field, derelict as upstream's is. cheating() reads
--- Team.rules() and core() reads Team.data(), so both error until ItemModule and Teams are ported; inFogTo() reads
--- fogControl and closestCore()/closestEnemyCore() read state.teams, which wait for M4.
+-- TeamComp (src/core/entities/comp/TeamComp.luau): the team field, derelict as upstream's is. core() reads the
+-- team's data; cheating() reads Team.rules(), inFogTo() reads fogControl, and closestCore()/closestEnemyCore()
+-- read the teams' active sets, which wait for their systems.
 
 local assert = require("../../../assert")
 local Team = require("../../../../src/core/game/Team")
@@ -14,12 +14,12 @@ return {
 		assert.truthy(Team.get(0) == Team.derelict)
 	end,
 
-	["the readers wait for their systems"] = function()
+	["core reads the team's data, and the rest wait for their systems"] = function()
 		local entity = { team = Team.sharded }
+		assert.equal(TeamComp.core(entity), nil, "no cores yet")
 		local cases = {
 			{ name = "cheating", args = {} },
 			{ name = "inFogTo", args = { Team.crux } },
-			{ name = "core", args = {} },
 			{ name = "closestCore", args = {} },
 			{ name = "closestEnemyCore", args = {} },
 		}

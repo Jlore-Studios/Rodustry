@@ -8,16 +8,12 @@
 -- the grid, the coordinate conversions, resizing, the darkness computation, and the raycasts. Everything through
 -- the content (floors for floor()), Vars.world-adjacent state (Events for begin/endMapLoad, Groups and LegacyBlock
 -- for endMapLoad, the sector, planet, map and filter systems for loadSector, loadMap and filterContext, SaveIO,
--- the fog, pathfinder and indexer systems, CampaignRules, the UI, and net Call), Vars.darkRadius and
--- Vars.finalWorldBounds (not in Vars yet), Rules' limitMapArea and borderDarkness (not in Rules yet), and the
--- Building and unit entities errors "not yet ported". The constructor does not subscribe to the tile-change
--- events yet: EventType has no tile events, so tileChanges and floorChanges only move where the ported paths move
--- them.
+-- the fog, pathfinder and indexer systems, CampaignRules, the UI, and net Call) and the Building and unit entities
+-- errors "not yet ported". The constructor does not subscribe to the tile-change events yet: EventType has no tile
+-- events, so tileChanges and floorChanges only move where the ported paths move them.
 --
 -- Where the port differs from Java:
 -- - A Java byte[] is a buffer: addDarkness works over two Luau buffers, read and written a byte at a time.
--- - Vars.darkRadius and Vars.finalWorldBounds are read lazily and error until Vars has them, as Block reads its
---   tilesize.
 -- - Java's Math.round(float) in toTile rounds half up; a local rounds as Java's does.
 -- - The inner Context is the context field's table of closures over the world; FilterContext waits for Map.
 local Num = require("../java/Num")

@@ -202,17 +202,12 @@ return {
 		assert.equal(data[0 * 5 + 0 + 1], 3, "the corners decay to 3")
 	end,
 
-	["addDarkness marks fully surrounded walls, and reads the radius lazily"] = function()
+	["addDarkness marks fully surrounded walls, reading Vars.darkRadius"] = function()
 		local world = darkWorld(3, nil, nil)
-		withDarkRadius(function()
-			world:addDarkness(world.tiles)
-		end)
+		world:addDarkness(world.tiles)
 		for _, tile in world.tiles do
 			assert.equal(tile.data, 5)
 		end
-		assert.errors(function()
-			world:addDarkness(world.tiles)
-		end, "World: not yet ported (Vars.darkRadius)")
 	end,
 
 	["getWallDarkness counts to the nearest open tile"] = function()
@@ -340,9 +335,7 @@ return {
 		assert.errors(function()
 			world:checkMapArea(0, 0, 1, 1)
 		end, "World: not yet ported (Teams)")
-		assert.errors(function()
-			world:isInMapArea(1, 1)
-		end, "World: not yet ported (Rules.limitMapArea)")
+		assert.equal(world:isInMapArea(1, 1), true, "no limit rect means the whole map")
 		assert.errors(function()
 			world:getQuadBounds({})
 		end, "World: not yet ported (Vars.finalWorldBounds)")

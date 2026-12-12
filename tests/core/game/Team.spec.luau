@@ -157,8 +157,13 @@ return {
 		assert.equal(rules.waveTeam, Team.crux)
 	end,
 
-	["what reads Teams, TeamRules, ItemModule or the bundle errors not yet ported"] = function()
+	["data, core, active, isAlive and cores read the teams, and the rest errors not yet ported"] = function()
 		withState(function()
+			assert.truthy(Team.crux:data() ~= nil)
+			assert.equal(Team.crux:core(), nil, "no cores yet")
+			assert.equal(Team.crux:active(), false)
+			assert.equal(Team.crux:isAlive(), false)
+			assert.equal(Team.crux:cores().size, 0)
 			for _, call in
 				{
 					function()
@@ -166,21 +171,6 @@ return {
 					end,
 					function()
 						Team.crux:rules()
-					end,
-					function()
-						Team.crux:data()
-					end,
-					function()
-						Team.crux:core()
-					end,
-					function()
-						Team.crux:active()
-					end,
-					function()
-						Team.crux:isAlive()
-					end,
-					function()
-						Team.crux:cores()
 					end,
 					function()
 						Team.crux:activateUnitFactories()

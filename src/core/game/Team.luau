@@ -115,8 +115,8 @@ function Team.rules(_self: Team): any
 	return notPorted("Rules.teams")
 end
 
-function Team.data(_self: Team): any
-	return notPorted("Teams")
+function Team.data(self: Team): any
+	return teams():get(self)
 end
 
 function Team.core(self: Team): any

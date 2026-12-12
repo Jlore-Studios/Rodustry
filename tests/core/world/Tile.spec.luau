@@ -424,8 +424,6 @@ return {
 		assert.errors(function()
 			Tile.setTileBlocks(wall, Team.derelict, {})
 		end, "Tile: not yet ported (Vars.world)")
-		assert.errors(function()
-			tile:interactable(Team.sharded)
-		end, "Tile: not yet ported (Teams)")
+		assert.equal(tile:interactable(Team.sharded), true, "a derelict tile is interactable")
 	end,
 }
