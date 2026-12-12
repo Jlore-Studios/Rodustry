@@ -1,12 +1,12 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- BlockFlag (src/core/world/meta/BlockFlag.luau) against BlockFlag.java: the 17 constants in order, and allLogic's 10.
+-- BlockFlag (src/core/world/meta/BlockFlag.luau) against BlockFlag.java: the 18 constants in order, and allLogic's 10.
 
 local assert = require("../../../assert")
 local BlockFlag = require("../../../../src/core/world/meta/BlockFlag")
 
 return {
-	["the 17 flags have ordinals 0 to 16, in Java's order"] = function()
+	["the 18 flags have ordinals 0 to 17, in Java's order"] = function()
 		local names = {
 			"core",
 			"storage",
@@ -16,6 +16,7 @@ return {
 			"repair",
 			"battery",
 			"reactor",
+			"extinguisher",
 			"drill",
 			"shield",
 			"launchPad",
@@ -26,14 +27,14 @@ return {
 			"blockRepair",
 			"synced",
 		}
-		assert.equal(#names, 17)
+		assert.equal(#names, 18)
 		local ordinal = 0
 		for _, name in names do
 			assert.equal(BlockFlag[name].ordinal, ordinal, name)
 			ordinal += 1
 		end
 		assert.equal(BlockFlag.all[1], BlockFlag.core)
-		assert.equal(#BlockFlag.all, 17)
+		assert.equal(#BlockFlag.all, 18)
 		for i, flag in BlockFlag.all do
 			assert.equal(flag.ordinal, i - 1)
 		end

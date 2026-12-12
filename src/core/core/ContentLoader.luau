@@ -69,6 +69,7 @@ end
 -- type's content from the dump in upstream's order, which gives each its id; ContentData.finish then sets every value.
 -- (Required here, on first use: the content classes require Vars, which holds this loader.)
 function ContentLoader.createBaseContent(_self: ContentLoader)
+	local Blocks = (require :: any)("../content/Blocks")
 	local ContentData = (require :: any)("../content/ContentData")
 	local Items = (require :: any)("../content/Items")
 	local Liquids = (require :: any)("../content/Liquids")
@@ -87,7 +88,7 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	-- all here gives each its id.
 	ContentData.load("bullet")
 	ContentData.load("unit") -- UnitTypes.load()
-	ContentData.load("block") -- Blocks.load()
+	Blocks.load()
 	-- Loadouts.load() makes schematics, not content: it comes with schematics.
 	Weathers.load()
 	ContentData.load("planet") -- Planets.load()
@@ -242,6 +243,14 @@ end
 
 function ContentLoader.liquid(self: ContentLoader, a: number | string): any?
 	return if type(a) == "number" then self:getByID(ContentType.liquid, a) else self:getByName(ContentType.liquid, a)
+end
+
+function ContentLoader.blocks(self: ContentLoader): any
+	return self:getBy(ContentType.block)
+end
+
+function ContentLoader.block(self: ContentLoader, a: number | string): any?
+	return if type(a) == "number" then self:getByID(ContentType.block, a) else self:getByName(ContentType.block, a)
 end
 
 return ContentLoader

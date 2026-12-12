@@ -1104,8 +1104,8 @@ writeJson = function(object: JsonValue, pieces: { string }, outputType: ValueTyp
 	end
 end
 
-local function prettyPrintPieces(object: JsonValue, p: Pieces, indent: number, settings: PrettyPrintSettings)
-	local outputType = settings.outputType
+local function prettyPrintPieces(object: JsonValue, p: Pieces, indent: number, opts: PrettyPrintSettings)
+	local outputType = opts.outputType
 	if object:isObject() then
 		if object.childField == nil then
 			piecesAppend(p, "{}")
@@ -1122,12 +1122,12 @@ local function prettyPrintPieces(object: JsonValue, p: Pieces, indent: number, s
 					end
 					piecesAppend(p, quoteName(outputType, child.nameField :: string))
 					piecesAppend(p, ": ")
-					prettyPrintPieces(child, p, indent + 1, settings)
+					prettyPrintPieces(child, p, indent + 1, opts)
 					if (not newLines or outputType ~= JsonWriter.OutputType.minimal) and child.nextField ~= nil then
 						piecesAppend(p, ",")
 					end
 					piecesAppend(p, if newLines then "\n" else " ")
-					if not newLines and p.length - start > settings.singleLineColumns then
+					if not newLines and p.length - start > opts.singleLineColumns then
 						piecesSetLength(p, start)
 						newLines = true
 						rewound = true
@@ -1149,7 +1149,7 @@ local function prettyPrintPieces(object: JsonValue, p: Pieces, indent: number, s
 			piecesAppend(p, "[]")
 		else
 			local newLines = not isFlat(object)
-			local wrap = settings.wrapNumericArrays or not isNumeric(object)
+			local wrap = opts.wrapNumericArrays or not isNumeric(object)
 			local start = p.length
 			while true do
 				piecesAppend(p, if newLines then "[\n" else "[ ")
@@ -1159,12 +1159,12 @@ local function prettyPrintPieces(object: JsonValue, p: Pieces, indent: number, s
 					if newLines then
 						indentPieces(p, indent)
 					end
-					prettyPrintPieces(child, p, indent + 1, settings)
+					prettyPrintPieces(child, p, indent + 1, opts)
 					if (not newLines or outputType ~= JsonWriter.OutputType.minimal) and child.nextField ~= nil then
 						piecesAppend(p, ",")
 					end
 					piecesAppend(p, if newLines then "\n" else " ")
-					if wrap and not newLines and p.length - start > settings.singleLineColumns then
+					if wrap and not newLines and p.length - start > opts.singleLineColumns then
 						piecesSetLength(p, start)
 						newLines = true
 						rewound = true
@@ -1196,13 +1196,8 @@ local function prettyPrintPieces(object: JsonValue, p: Pieces, indent: number, s
 	end
 end
 
-local function prettyPrintSink(
-	object: JsonValue,
-	sink: (text: string) -> (),
-	indent: number,
-	settings: PrettyPrintSettings
-)
-	local outputType = settings.outputType
+local function prettyPrintSink(object: JsonValue, sink: (text: string) -> (), indent: number, opts: PrettyPrintSettings)
+	local outputType = opts.outputType
 	if object:isObject() then
 		if object.childField == nil then
 			sink("{}")
@@ -1218,7 +1213,7 @@ local function prettyPrintSink(
 				end
 				sink(quoteName(outputType, child.nameField :: string))
 				sink(": ")
-				prettyPrintSink(child, sink, indent + 1, settings)
+				prettyPrintSink(child, sink, indent + 1, opts)
 				if (not newLines or outputType ~= JsonWriter.OutputType.minimal) and child.nextField ~= nil then
 					sink(",")
 				end
@@ -1245,7 +1240,7 @@ local function prettyPrintSink(
 						sink("\t")
 					end
 				end
-				prettyPrintSink(child, sink, indent + 1, settings)
+				prettyPrintSink(child, sink, indent + 1, opts)
 				if (not newLines or outputType ~= JsonWriter.OutputType.minimal) and child.nextField ~= nil then
 					sink(",")
 				end
@@ -1274,13 +1269,13 @@ local function prettyPrintSink(
 	end
 end
 
--- prettyPrint(outputType, columns) and prettyPrint(settings) write a string; prettyPrint(outputType, sink) hands
+-- prettyPrint(outputType, columns) and prettyPrint(opts) write a string; prettyPrint(outputType, sink) hands
 -- each piece to the sink, as JsonWriter's does. Told apart as they run.
 function JsonValue.prettyPrint(self: JsonValue, a: ValueType | PrettyPrintSettings, b: any): string?
 	if type(a) == "table" and (a :: any).singleLineColumns ~= nil then
-		local settings = a :: PrettyPrintSettings
+		local opts = a :: PrettyPrintSettings
 		local p: Pieces = { pieces = {}, lengths = {}, length = 0 }
-		prettyPrintPieces(self, p, 0, settings)
+		prettyPrintPieces(self, p, 0, opts)
 		return piecesText(p)
 	end
 	local outputType = a :: ValueType

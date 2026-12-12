@@ -1,8 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Block (src/core/world/Block.luau) against Block.java: the data-only surface. The world, rendering, UI, consumers,
--- ItemStack, Rules' next fields, Vars.tilesize, planets and logic paths error not yet ported (see the partial list in
--- the module's header); requirement stacks below are ItemStack-shaped { item, amount } tables until ItemStack lands.
+-- planets and logic paths error not yet ported (see the partial list in the module's header).
 
 local assert = require("../../assert")
 local Attribute = require("../../../src/core/world/meta/Attribute")
@@ -16,6 +15,7 @@ local Color = require("../../../src/core/arc/graphics/Color")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Env = require("../../../src/core/world/meta/Env")
 local Item = require("../../../src/core/type/Item")
+local ItemStack = require("../../../src/core/type/ItemStack")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
 local Seq = require("../../../src/core/arc/struct/Seq")
@@ -23,8 +23,7 @@ local TargetPriority = require("../../../src/core/entities/TargetPriority")
 local Team = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
 
--- Runs fn with a fresh loader and state, then puts the old ones back. Vars.tilesize stays whatever the outer scope
--- set: the geometry tests set Java's 8, standing in for Vars' pending edit.
+-- Runs fn with a fresh loader and state, then puts the old ones back.
 local function withWorld(fn: () -> ())
 	local oldState, oldContent = Vars.state, Vars.content
 	Vars.init()
@@ -509,20 +508,22 @@ return {
 		end)
 	end,
 
-	["the geometry errors without Vars.tilesize"] = function()
+	["the geometry reads Vars.tilesize"] = function()
 		withWorld(function()
 			local V: any = Vars
-			assert.equal(V.tilesize, nil)
+			assert.equal(V.tilesize, 8)
 			local block = newBlock()
-			assert.errors(function()
-				block:afterPatch()
-			end, "not yet ported (Vars.tilesize)")
-			assert.errors(function()
-				block:bounds(0, 0, Rect.new())
-			end, "not yet ported (Vars.tilesize)")
-			assert.errors(function()
-				block:updateClipRadius(1)
-			end, "not yet ported (Vars.tilesize)")
+			block:afterPatch()
+			assert.equal(block.offset, 0)
+			assert.equal(block.sizeOffset, 0)
+			local rect = Rect.new()
+			assert.equal(block:bounds(0, 0, rect), rect)
+			assert.equal(rect.width, 8)
+			assert.equal(rect.height, 8)
+			assert.equal(rect.x, -4)
+			assert.equal(rect.y, -4)
+			block:updateClipRadius(1)
+			assert.equal(block.clipSize, 10)
 		end)
 	end,
 
@@ -643,20 +644,16 @@ return {
 		end)
 	end,
 
-	["researchRequirements returns the override, then asks for ItemStack"] = function()
+	["researchRequirements returns the override, then computes from ItemStack"] = function()
 		withWorld(function()
 			local block = newBlock()
 			local override = { { item = { id = 1 }, amount = 2 } }
 			block.researchCost = override
 			assert.equal(block:researchRequirements(), override)
 			block.researchCost = nil
-			assert.errors(function()
-				block:researchRequirements()
-			end, "not yet ported (ItemStack)")
+			assert.equal(block:researchRequirements(), {})
 			block.researchCostMultiplier = 0
-			assert.errors(function()
-				block:researchRequirements()
-			end, "not yet ported (ItemStack)")
+			assert.equal(block:researchRequirements(), ItemStack.empty)
 		end)
 	end,
 
@@ -699,22 +696,17 @@ return {
 		end
 	end,
 
-	["the missing Rules fields error by name"] = function()
+	["isHidden, isBanned, isVisible and isPlaceable read the Rules fields"] = function()
 		withWorld(function()
 			local block = newBlock()
-			assert.errors(function()
-				block:isHidden()
-			end, "Rules.revealedBlocks")
-			assert.errors(function()
-				block:isBanned()
-			end, "Rules.bannedBlocks")
+			assert.equal(block:isHidden(), true)
+			assert.equal(block:isBanned(), false)
+			assert.equal(block:isVisible(), false)
+			assert.equal(block:isPlaceable(), false)
 			block.buildVisibility = BuildVisibility.shown
-			assert.errors(function()
-				block:isVisible()
-			end, "Rules.hideBannedBlocks")
-			assert.errors(function()
-				block:isPlaceable()
-			end, "Rules.env")
+			assert.equal(block:isHidden(), false)
+			assert.equal(block:isVisible(), true)
+			assert.equal(block:isPlaceable(), true)
 			assert.errors(function()
 				block:isOverPlacementLimit(Team.crux)
 			end, "Rules.blockLimits")
@@ -748,12 +740,8 @@ return {
 			assert.errors(function()
 				Block.findPlan(nil, 0, 0, nil)
 			end, "not yet ported (InputHandler)")
-			assert.errors(function()
-				block:isFloor()
-			end, "not yet ported (Floor)")
-			assert.errors(function()
-				block:isOverlay()
-			end, "not yet ported (OverlayFloor)")
+			assert.equal(block:isFloor(), false)
+			assert.equal(block:isOverlay(), false)
 			assert.errors(function()
 				block:environmentBuildable()
 			end, "not yet ported (Planets)")

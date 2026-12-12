@@ -35,11 +35,6 @@
 --     setBars' unit cap stat), getColor's packed colors (Tmp).
 --   - Consumers (world/consumers): consume*, and init, reinitializeConsumers, afterPatch and getDependencies for a
 --     block that has any.
---   - ItemStack (another slice): researchRequirements.
---   - Rules' next fields: isBanned (bannedBlocks), isHidden (revealedBlocks), isVisible (hideBannedBlocks),
---     isPlaceable (env). Each reads its field only when Java's short-circuit reaches it.
---   - Vars.tilesize (Java's constant 8): the geometry that reads it (afterPatch's offset, bounds, updateClipRadius,
---     init's clipSize and offset).
 --   - Planets: postInit's planets for a block with requirements and none set, and environmentBuildable.
 --   - Logic: sense and senseObject.
 local BlockFlag = require("./meta/BlockFlag")

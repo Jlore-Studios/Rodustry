@@ -235,8 +235,8 @@ return {
 		root:addChild("b", JsonValue.newLong(0, 2, nil))
 		assert.equal(root:prettyPrint(OutputType.minimal, 1000), "{ a: 1, b: 2 }")
 		assert.equal(root:prettyPrint(OutputType.minimal, 5), "{\na: 1\nb: 2\n}")
-		local settings = { outputType = OutputType.json, singleLineColumns = 1000, wrapNumericArrays = false }
-		assert.equal(root:prettyPrint(settings), '{ "a": 1, "b": 2 }')
+		local opts = { outputType = OutputType.json, singleLineColumns = 1000, wrapNumericArrays = false }
+		assert.equal(root:prettyPrint(opts), '{ "a": 1, "b": 2 }')
 		local pieces = {}
 		root:prettyPrint(OutputType.minimal, function(text: string)
 			table.insert(pieces, text)

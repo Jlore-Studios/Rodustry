@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/meta/BuildVisibility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: coreZoneOnly, the launch pads and Rules' next fields need ports to come.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: coreZoneOnly and the launch pads need ports to come.
 
 -- Whether a block can be built now: each shared instance holds a condition, which visible() reads.
 --
@@ -8,9 +8,8 @@
 -- visibleField.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": coreZoneOnly asks the block indexer
--- (Vars.indexer), legacyLaunchPadOnly and notLegacyLaunchPadOnly ask the campaign's planet (GameState.getPlanet),
--- and sandboxOnly, worldProcessorOnly, lightingOnly and notLegacyLaunchPadOnly ask Rules' next fields
--- (infiniteResources, allowEditWorldProcessors, lighting).
+-- (Vars.indexer), and legacyLaunchPadOnly and notLegacyLaunchPadOnly ask the campaign's planet
+-- (GameState.getPlanet).
 local Vars = require("../../Vars")
 
 local BuildVisibility = {}

@@ -314,6 +314,16 @@ Where the port stands. Every session reads this first and updates it before it s
       icons error; attrs and sound aren't made. Weather, unitCommand and unitStance match but for
       `weather/rain.splashes` (Open problems). ContentData reads a Bits' long words into its 32-bit halves
       (`longHalves`), and the content check compares a Bits by its words.
+    - Slice 3, blocks and items: `Block` (partial: data, init and the data-only methods) and `content/Blocks`,
+      the meta classes (`Attribute`, `BlockFlag`, `BlockGroup`, `BuildVisibility`, `Env`), `Attributes`,
+      `CacheLayer`, `BuildingCacheLayer`, `Layer`, `Category`, `TargetPriority`, a `UI` stand-in, the environment
+      blocks (26 classes), `ItemStack` and `BlockModule`; `Vars.tilesize`, the Rules ban and environment fields,
+      `ContentLoader.blocks`/`block`, and the MODULES lines they need. The content check still lists the whole
+      `block` type pending (partial rendering, sounds and consumers).
+    - Arc's JSON layer, queue step 2: `SerializationException`, `Base64Coder`, `BaseJsonReader`, `BaseJsonWriter`,
+      `JsonWriter` (with `OutputType`), `JsonValue`, `JsonReader` (Ragel's machine, replaying the recorded rules
+      text byte-for-byte through `toJson`), `UBJsonReader`, `UBJsonWriter`, and a partial `Json` (settings, tags,
+      serializers, value-level reads and writes; field reflection waits for the component decision).
 
 ## Next
 
@@ -321,12 +331,14 @@ Where the port stands. Every session reads this first and updates it before it s
 subagents, and this queue. `main` holds all the work: on 2026-12-12 it was fast-forwarded to the first session's
 branch, `claude/intelligent-lovelace-1ije1u`. Start new work from `main`.
 
-1. Reconcile `port/wip/`. Three subagents were stopped on 2026-12-12 before they finished. Their unfinished work is
-   saved as patches there: Block, the meta classes and the environment blocks in `block-wip.patch`; ItemStack and
-   BlockModule in `modules-wip.patch`. The third agent (Arc's JSON) had made no changes. **The patches are
-   unreviewed and unchecked.** `port/wip/README.md` says how to apply them and resolve their conflicts with `main`.
+1. Reconcile `port/wip/`. Done on 2026-12-12: three worktree subagents reconciled the patches slice by slice
+   (ItemStack and BlockModule; Block and the meta classes; the environment blocks), each reviewed, merged with
+   Loop 2 green, and the patches deleted. Review caught one agent error: `BlockFlag.extinguisher` is real
+   (upstream line 22) and was restored after the agent dropped it as hallucinated.
 2. Arc's JSON layer: `JsonValue`, `JsonReader`, `JsonWriter`, `Json`, `UBJson`, `Base64Coder` and
-   `SerializationException`. Saves and map metadata read through it.
+   `SerializationException`. Saves and map metadata read through it. Done on 2026-12-12 (single session, no
+   subagents): everything is ported and tested except `Json`, which is partial (settings, tags, serializers,
+   value-level reads and writes are exact; field reflection waits for the M3/M4 component decision).
 3. The Building base and the entity component model. Mindustry generates `Building` and the unit classes from
    `entities/comp/*Comp.java`. The generated sources appear under upstream's
    `core/build/generated/source/kapt/main/mindustry/gen/` after any `tools/upstream-test.sh` run. Decide how
@@ -344,9 +356,9 @@ branch, `claude/intelligent-lovelace-1ije1u`. Start new work from `main`.
    - The open problems below.
 6. M5 to M17 in `docs/PLAN.md` order.
 
-Last check on 2026-12-12: all eight CI checks green at `8b03f24`, the commit `main` was fast-forwarded to.
-`lune run tests/run` passed 688 tests in 134 specs. The content check compared 102 entries: 60 differences still
-pending, 0 failures. 161 of 1,232 upstream files were settled.
+Last check on 2026-12-12: `lune run tests/run` passed 861 tests in 163 specs, with 1 failure (the Simplex ARM
+open problem below). The content check compared 102 entries: 60 differences still pending, 0 failures, 0 stale.
+182 of 1,232 upstream files are settled.
 
 ## Required checks
 
@@ -361,6 +373,9 @@ pending, 0 failures. 161 of 1,232 upstream files were settled.
 
 ## Open problems
 
+- `Simplex.spec` fails by 1 ulp in `rawTiled` on ARM Macs (macOS libm vs Linux libm): 8 calls differ in the last
+  place. It passes on Linux CI and failed the same way on a clean `main` checkout, so it is environmental and
+  pre-existing, not a regression. Sessions on Apple silicon ignore this one failure.
 - `Num.parseFloat` rounds twice and doesn't read hex floats. Jval's private `parseFloating` is exact: move it to
   `src/core/java` and make `Num.parseFloat` use it.
 - `PropertiesUtils` (bundles, Version, Mods, CrashHandler) needs a Reader stand-in, and its `store` with a date reads

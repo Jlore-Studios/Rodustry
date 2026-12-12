@@ -22,19 +22,21 @@ local BlockFlag: { [string]: any } = {
 	battery = JavaEnum.value("battery", 6),
 	-- Any reactor block.
 	reactor = JavaEnum.value("reactor", 7),
+	-- Blocks that extinguishes fires.
+	extinguisher = JavaEnum.value("extinguisher", 8),
 	-- Is a drill.
-	drill = JavaEnum.value("drill", 8),
+	drill = JavaEnum.value("drill", 9),
 	-- Force projector block.
-	shield = JavaEnum.value("shield", 9),
+	shield = JavaEnum.value("shield", 10),
 
 	-- special, internal identifiers
-	launchPad = JavaEnum.value("launchPad", 10),
-	unitCargoUnloadPoint = JavaEnum.value("unitCargoUnloadPoint", 11),
-	unitAssembler = JavaEnum.value("unitAssembler", 12),
-	hasFogRadius = JavaEnum.value("hasFogRadius", 13),
-	steamVent = JavaEnum.value("steamVent", 14),
-	blockRepair = JavaEnum.value("blockRepair", 15),
-	synced = JavaEnum.value("synced", 16),
+	launchPad = JavaEnum.value("launchPad", 11),
+	unitCargoUnloadPoint = JavaEnum.value("unitCargoUnloadPoint", 12),
+	unitAssembler = JavaEnum.value("unitAssembler", 13),
+	hasFogRadius = JavaEnum.value("hasFogRadius", 14),
+	steamVent = JavaEnum.value("steamVent", 15),
+	blockRepair = JavaEnum.value("blockRepair", 16),
+	synced = JavaEnum.value("synced", 17),
 }
 
 -- values(): computed before the all field joins the table, which JavaEnum.values would trip on.

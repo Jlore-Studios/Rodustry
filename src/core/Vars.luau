@@ -13,6 +13,9 @@ local GameState = require("./core/GameState")
 
 local Vars = {}
 
+-- The tile size in pixels. Java's constant 8.
+Vars.tilesize = 8
+
 -- Current game state.
 Vars.state = GameState.new()
 
@@ -23,6 +26,9 @@ Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 function Vars.init()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
+	-- The default cache layers, which content loading reads off the module.
+	local CacheLayer = (require :: any)("./graphics/CacheLayer")
+	CacheLayer.init()
 end
 
 return Vars

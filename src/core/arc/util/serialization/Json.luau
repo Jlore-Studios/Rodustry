@@ -1,7 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/serialization/Json.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial (single numbers stand in for Java's ints,
--- floats, doubles and bytes; field reflection waits for a design; see below).
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: value-level API only; no field reflection.
 --
 -- Reads and writes Lua values to and from JSON, automatically. A Java Class is a class module table (a ported
 -- class), a registered tag (addClassTag), or one of the type names: "string", "boolean", "byte", "short", "char",

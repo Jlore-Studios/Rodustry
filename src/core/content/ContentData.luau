@@ -100,11 +100,29 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.ai.UnitStance"] = function()
 		return (require :: any)("../ai/UnitStance")
 	end,
+	["mindustry.entities.TargetPriority"] = function()
+		return (require :: any)("../entities/TargetPriority")
+	end,
 	["mindustry.game.Team"] = function()
 		return (require :: any)("../game/Team")
 	end,
+	["mindustry.graphics.BuildingCacheLayer"] = function()
+		return (require :: any)("../graphics/BuildingCacheLayer")
+	end,
+	["mindustry.graphics.CacheLayer"] = function()
+		return (require :: any)("../graphics/CacheLayer")
+	end,
+	["mindustry.graphics.Layer"] = function()
+		return (require :: any)("../graphics/Layer")
+	end,
+	["mindustry.type.Category"] = function()
+		return (require :: any)("../type/Category")
+	end,
 	["mindustry.type.Item"] = function()
 		return (require :: any)("../type/Item")
+	end,
+	["mindustry.type.ItemStack"] = function()
+		return (require :: any)("../type/ItemStack")
 	end,
 	["mindustry.type.Liquid"] = function()
 		return (require :: any)("../type/Liquid")
@@ -126,6 +144,105 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.type.weather.SolarFlare"] = function()
 		return (require :: any)("../type/weather/SolarFlare")
+	end,
+	["mindustry.world.Block"] = function()
+		return (require :: any)("../world/Block")
+	end,
+	["mindustry.world.blocks.Attributes"] = function()
+		return (require :: any)("../world/blocks/Attributes")
+	end,
+	["mindustry.world.blocks.environment.AirBlock"] = function()
+		return (require :: any)("../world/blocks/environment/AirBlock")
+	end,
+	["mindustry.world.blocks.environment.CharacterOverlay"] = function()
+		return (require :: any)("../world/blocks/environment/CharacterOverlay")
+	end,
+	["mindustry.world.blocks.environment.Cliff"] = function()
+		return (require :: any)("../world/blocks/environment/Cliff")
+	end,
+	["mindustry.world.blocks.environment.ColoredFloor"] = function()
+		return (require :: any)("../world/blocks/environment/ColoredFloor")
+	end,
+	["mindustry.world.blocks.environment.ColoredWall"] = function()
+		return (require :: any)("../world/blocks/environment/ColoredWall")
+	end,
+	["mindustry.world.blocks.environment.EmptyFloor"] = function()
+		return (require :: any)("../world/blocks/environment/EmptyFloor")
+	end,
+	["mindustry.world.blocks.environment.Floor"] = function()
+		return (require :: any)("../world/blocks/environment/Floor")
+	end,
+	["mindustry.world.blocks.environment.OreBlock"] = function()
+		return (require :: any)("../world/blocks/environment/OreBlock")
+	end,
+	["mindustry.world.blocks.environment.OverlayFloor"] = function()
+		return (require :: any)("../world/blocks/environment/OverlayFloor")
+	end,
+	["mindustry.world.blocks.environment.Prop"] = function()
+		return (require :: any)("../world/blocks/environment/Prop")
+	end,
+	["mindustry.world.blocks.environment.RemoveOre"] = function()
+		return (require :: any)("../world/blocks/environment/RemoveOre")
+	end,
+	["mindustry.world.blocks.environment.RemoveWall"] = function()
+		return (require :: any)("../world/blocks/environment/RemoveWall")
+	end,
+	["mindustry.world.blocks.environment.RuneOverlay"] = function()
+		return (require :: any)("../world/blocks/environment/RuneOverlay")
+	end,
+	["mindustry.world.blocks.environment.SeaBush"] = function()
+		return (require :: any)("../world/blocks/environment/SeaBush")
+	end,
+	["mindustry.world.blocks.environment.Seaweed"] = function()
+		return (require :: any)("../world/blocks/environment/Seaweed")
+	end,
+	["mindustry.world.blocks.environment.ShallowLiquid"] = function()
+		return (require :: any)("../world/blocks/environment/ShallowLiquid")
+	end,
+	["mindustry.world.blocks.environment.SpawnBlock"] = function()
+		return (require :: any)("../world/blocks/environment/SpawnBlock")
+	end,
+	["mindustry.world.blocks.environment.StaticProp"] = function()
+		return (require :: any)("../world/blocks/environment/StaticProp")
+	end,
+	["mindustry.world.blocks.environment.StaticTree"] = function()
+		return (require :: any)("../world/blocks/environment/StaticTree")
+	end,
+	["mindustry.world.blocks.environment.StaticWall"] = function()
+		return (require :: any)("../world/blocks/environment/StaticWall")
+	end,
+	["mindustry.world.blocks.environment.SteamVent"] = function()
+		return (require :: any)("../world/blocks/environment/SteamVent")
+	end,
+	["mindustry.world.blocks.environment.TallBlock"] = function()
+		return (require :: any)("../world/blocks/environment/TallBlock")
+	end,
+	["mindustry.world.blocks.environment.TiledFloor"] = function()
+		return (require :: any)("../world/blocks/environment/TiledFloor")
+	end,
+	["mindustry.world.blocks.environment.TiledWall"] = function()
+		return (require :: any)("../world/blocks/environment/TiledWall")
+	end,
+	["mindustry.world.blocks.environment.TreeBlock"] = function()
+		return (require :: any)("../world/blocks/environment/TreeBlock")
+	end,
+	["mindustry.world.blocks.environment.WobbleProp"] = function()
+		return (require :: any)("../world/blocks/environment/WobbleProp")
+	end,
+	["mindustry.world.meta.Attribute"] = function()
+		return (require :: any)("../world/meta/Attribute")
+	end,
+	["mindustry.world.meta.BlockFlag"] = function()
+		return (require :: any)("../world/meta/BlockFlag")
+	end,
+	["mindustry.world.meta.BlockGroup"] = function()
+		return (require :: any)("../world/meta/BlockGroup")
+	end,
+	["mindustry.world.meta.BuildVisibility"] = function()
+		return (require :: any)("../world/meta/BuildVisibility")
+	end,
+	["mindustry.world.meta.Env"] = function()
+		return (require :: any)("../world/meta/Env")
 	end,
 }
 

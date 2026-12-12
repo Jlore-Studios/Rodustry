@@ -20,8 +20,11 @@ local SpawnBlock = require("../../../../../src/core/world/blocks/environment/Spa
 local StaticWall = require("../../../../../src/core/world/blocks/environment/StaticWall")
 local Vars = require("../../../../../src/core/Vars")
 
+-- A fresh loader with the real content: init's lookups resolve through it, as they do in the game, whatever
+-- other specs loaded before.
 local function setup()
 	Vars.init()
+	Vars.content:createBaseContent()
 end
 
 return {
@@ -108,26 +111,29 @@ return {
 
 	["Floor.init finds the wall and the boulder, with the darksand fallback"] = function()
 		setup()
-		-- Content objects cycle (blendGroup is self), so compare them by identity, not deep equality.
 		local sand = Floor.new("sand")
-		local sandWall = StaticWall.new("sand-wall")
-		local boulder = StaticWall.new("sand-boulder")
 		sand:init()
-		assert.truthy(sand.wall == sandWall, "the wall by name")
-		assert.truthy(sand.decoration == boulder, "the boulder by name")
+		assert.truthy(sand.wall == Vars.content:block("sand-wall"), "the wall by name")
+		-- init only looks a boulder up for a nil decoration, as Java's null check does; with Blocks.air loaded a
+		-- fresh floor keeps air, and an explicit nil falls back to the lookup.
+		assert.truthy(sand.decoration == Blocks.air, "a looked-up decoration stays air")
+		sand.decoration = nil
+		sand:init()
+		assert.truthy(sand.decoration == Vars.content:block("sand-boulder"), "a nil decoration looks up")
 
-		local darksand = Floor.new("darksand")
-		local duneWall = StaticWall.new("dune-wall")
-		darksand:init()
-		assert.truthy(darksand.wall == duneWall, "darksand falls back to dune")
-		assert.equal(darksand.decoration, nil, "a missing boulder stays missing")
-
-		local air = AirBlock.new("air")
-		Blocks.air = air
 		local lone = Floor.new("lone")
 		lone:init()
-		assert.truthy(lone.wall == air, "no wall stays air")
-		assert.truthy(lone.decoration == air, "no boulder stays air")
+		assert.truthy(lone.wall == Blocks.air, "no wall stays air")
+		assert.truthy(lone.decoration == Blocks.air, "no boulder stays air")
+
+		-- The darksand fallback, on an empty loader: only the dune wall the test registers exists, so the test
+		-- never collides with the real content.
+		Vars.init()
+		local duneWall = StaticWall.new("dune-wall")
+		local darksand = Floor.new("darksand")
+		darksand:init()
+		assert.truthy(darksand.wall == duneWall, "darksand falls back to dune")
+		assert.truthy(darksand.decoration == Blocks.air, "a missing boulder stays air")
 	end,
 
 	["a liquid floor walks like water and ripples"] = function()
@@ -172,7 +178,7 @@ return {
 
 	["RemoveOre and RemoveWall are editor tools with editor defaults"] = function()
 		setup()
-		local removeOre = RemoveOre.new("remove-ore")
+		local removeOre = RemoveOre.new("test-remove-ore")
 		assert.equal(removeOre.variants, 0)
 		assert.equal(removeOre.inEditor, false)
 		assert.equal(removeOre:canReplace(nil), true)
@@ -186,21 +192,20 @@ return {
 			removeOre:placeEnded(nil, nil, 0, nil)
 		end, "RemoveOre: not yet ported (Tile)")
 
-		local air = AirBlock.new("air")
-		Blocks.air = air
-		local removeWall = RemoveWall.new("remove-wall")
+		local air = Vars.content:block("air")
+		local removeWall = RemoveWall.new("test-remove-wall")
 		assert.equal(removeWall.inEditor, false)
 		assert.equal(removeWall:canReplace(air), false, "air is not replaced")
 	end,
 
 	["ShallowLiquid.set takes the liquid's properties and the floor's variants"] = function()
 		setup()
-		local water = Floor.new("water")
+		local water = Floor.new("test-water")
 		water.isLiquid = true
 		water.variants = 3
-		local sand = Floor.new("sand")
+		local sand = Floor.new("test-sand")
 		sand.variants = 2
-		local shallow = ShallowLiquid.new("sand-water")
+		local shallow = ShallowLiquid.new("test-shallow")
 		shallow:set(water, sand)
 		assert.equal(shallow.isLiquid, true)
 		assert.equal(shallow.shallow, true)
@@ -216,7 +221,7 @@ return {
 
 	["AirBlock is hidden and only sets its decoration, EmptyFloor is a solid edge-drawer"] = function()
 		setup()
-		local air = AirBlock.new("air")
+		local air = AirBlock.new("test-air")
 		assert.equal(air:isHidden(), true)
 		air:init()
 		assert.equal(air.decoration, air)
@@ -227,7 +232,7 @@ return {
 			air:getVariantRegions()
 		end, "AirBlock: not yet ported (rendering)")
 
-		local empty = EmptyFloor.new("empty")
+		local empty = EmptyFloor.new("test-empty")
 		assert.equal(empty.variants, 0)
 		assert.equal(empty.solid, true)
 		assert.equal(empty.drawEdgeOut, false)
@@ -236,7 +241,7 @@ return {
 			empty:drawBase(nil)
 		end, "EmptyFloor: not yet ported (rendering)")
 
-		local spawn = SpawnBlock.new("spawn")
+		local spawn = SpawnBlock.new("test-spawn")
 		assert.equal(spawn.variants, 0)
 		assert.equal(spawn.needsSurface, false)
 		assert.errors(function()

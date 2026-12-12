@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/serialization/JsonWriter.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the writer is a sink function; valueLong writes a long
--- and valueChar a code.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the writer is a sink function.
+--
+-- valueLong writes a long, hi and lo; valueChar writes a code.
 --
 -- Builder style API for emitting JSON. The sink takes each piece of text in one call, as Jval's writers hand theirs
 -- to a function. A Java char is a character code here: valueChar takes one. OutputType is Java's nested enum: json,

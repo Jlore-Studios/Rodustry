@@ -57,20 +57,14 @@ return {
 		end)
 	end,
 
-	["coreZoneOnly and the conditions on Rules' next fields error not yet ported"] = function()
+	["coreZoneOnly errors, and the Rules conditions read the new fields"] = function()
 		withState(function()
-			for _, visibility in
-				{
-					BuildVisibility.coreZoneOnly,
-					BuildVisibility.worldProcessorOnly,
-					BuildVisibility.sandboxOnly,
-					BuildVisibility.lightingOnly,
-				}
-			do
-				assert.errors(function()
-					visibility:visible()
-				end, "not yet ported")
-			end
+			assert.errors(function()
+				BuildVisibility.coreZoneOnly:visible()
+			end, "not yet ported")
+			assert.equal(BuildVisibility.worldProcessorOnly:visible(), false)
+			assert.equal(BuildVisibility.sandboxOnly:visible(), false)
+			assert.equal(BuildVisibility.lightingOnly:visible(), true)
 		end)
 	end,
 }

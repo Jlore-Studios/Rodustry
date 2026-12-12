@@ -75,9 +75,8 @@ function CacheLayer.addLast(layers: { CacheLayer })
 	end
 end
 
--- Loads default cache layers.
-function CacheLayer.init()
-	CacheLayer.all = {}
+-- Makes the default layers, as Java's static initializers do: content loading reads them off the module.
+local function makeDefaults()
 	local ShaderLayer = CacheLayer.ShaderLayer
 	CacheLayer.water = ShaderLayer.new(nil)
 	CacheLayer.mud = ShaderLayer.new(nil)
@@ -99,6 +98,12 @@ function CacheLayer.init()
 		CacheLayer.normal,
 		CacheLayer.walls,
 	})
+end
+
+-- Loads default cache layers.
+function CacheLayer.init()
+	CacheLayer.all = {}
+	makeDefaults()
 end
 
 -- Called before the cache layer begins rendering. Begin FBOs here.
@@ -133,5 +138,7 @@ end
 function ShaderLayer.end_(_self: CacheLayer)
 	error("CacheLayer: not yet ported (rendering)", 2)
 end
+
+makeDefaults()
 
 return CacheLayer
