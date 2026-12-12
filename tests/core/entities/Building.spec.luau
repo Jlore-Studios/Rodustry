@@ -1,0 +1,357 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Building (src/core/entities/Building.luau): tile attach through create/init, add/remove, the save IO against
+-- hand-computed bytes, and the method-merge spot-check (each merged method names its winning comp). Team.get in
+-- readBase is the content filter saves use: a saved team id resolves through the ported Team.
+
+local assert = require("../../assert")
+local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
+local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")
+local DataInputStream = require("../../../src/core/java/DataInputStream")
+local DataOutputStream = require("../../../src/core/java/DataOutputStream")
+local Pal = require("../../../src/core/graphics/Pal")
+local Reads = require("../../../src/core/arc/util/io/Reads")
+local Team = require("../../../src/core/game/Team")
+local Vars = require("../../../src/core/Vars")
+local Writes = require("../../../src/core/arc/util/io/Writes")
+local Building = require("../../../src/core/entities/Building")
+local BuildingComp = require("../../../src/core/entities/comp/BuildingComp")
+local EntityComp = require("../../../src/core/entities/comp/EntityComp")
+local HealthComp = require("../../../src/core/entities/comp/HealthComp")
+local PosComp = require("../../../src/core/entities/comp/PosComp")
+
+-- A block with no modules, sounds or map limits: create and init run without the unported systems.
+local function block(): any
+	return {
+		health = 100,
+		timers = 0,
+		hasItems = false,
+		hasLiquids = false,
+		hasPower = false,
+		ambientSound = nil,
+		privileged = false,
+		supportsEnv = function(_self: any, _env: number)
+			return true
+		end,
+	}
+end
+
+local function tile(b: any): any
+	return {
+		x = 3,
+		y = 5,
+		build = nil,
+		block = function()
+			return b
+		end,
+		drawx = function()
+			return 28
+		end,
+		drawy = function()
+			return 44
+		end,
+	}
+end
+
+local function hex(buf: buffer): string
+	local parts = {}
+	for i = 0, buffer.len(buf) - 1 do
+		table.insert(parts, string.format("%02X", buffer.readu8(buf, i)))
+	end
+	return table.concat(parts, " ")
+end
+
+local function writeBytes(entity: any): buffer
+	local out = ByteArrayOutputStream.new()
+	Building.writeBase(entity, Writes.new(DataOutputStream.new(out)))
+	return out:toByteArray()
+end
+
+local function readBytes(entity: any, buf: buffer, revision: number?)
+	local input = DataInputStream.new(ByteArrayInputStream.new(buf))
+	if revision ~= nil then
+		Building.readAll(entity, Reads.new(input), revision)
+	else
+		Building.readBase(entity, Reads.new(input))
+	end
+end
+
+local function byteBuffer(...: number): buffer
+	local bytes = { ... }
+	local buf = buffer.create(#bytes)
+	for i, b in bytes do
+		buffer.writeu8(buf, i - 1, b)
+	end
+	return buf
+end
+
+return {
+	["new holds every mixin's defaults"] = function()
+		local entity = Building.new()
+		assert.truthy(not entity.added)
+		assert.equal(entity.x, 0)
+		assert.equal(entity.y, 0)
+		assert.truthy(entity.team == Team.derelict)
+		assert.equal(entity.health, 0)
+		assert.equal(entity.hitTime, 0)
+		assert.equal(entity.maxHealth, 1)
+		assert.truthy(not entity.dead)
+		assert.truthy(entity.enabled)
+		assert.equal(entity.rotation, 0)
+		assert.equal(entity.timeScale, 1)
+		assert.equal(entity.efficiency, 0)
+		assert.equal(entity.lastHealTime, -1200)
+		assert.equal(entity.healSuppressionTime, -1)
+		assert.equal(entity.lastDamageTime, -300)
+		assert.equal(entity.visibleFlagsHi, 0)
+		assert.equal(entity.visibleFlagsLo, 0)
+		assert.truthy(not entity.initialized)
+		assert.truthy(entity.suppressColor == Pal.sapBullet)
+		assert.equal(entity.proximity.size, 0)
+		assert.truthy(entity.proximity ~= Building.new().proximity)
+		assert.equal(#entity.timer:getTimes(), 6)
+	end,
+
+	["create sets the block, team, health and timer"] = function()
+		local b = block()
+		local entity = Building.create(Building.new(), b, Team.sharded)
+		assert.truthy(entity.block == b)
+		assert.truthy(entity.team == Team.sharded)
+		assert.equal(entity.health, 100)
+		assert.equal(entity.maxHealth, 100)
+		assert.equal(#entity.timer:getTimes(), 0)
+		assert.truthy(entity.initialized)
+		assert.truthy(not entity.added)
+	end,
+
+	["init attaches the tile and adds"] = function()
+		local b = block()
+		local t = tile(b)
+		local entity = Building.init(Building.new(), t, Team.sharded, true, 2)
+		assert.truthy(entity.tile == t)
+		assert.equal(entity.rotation, 2)
+		assert.equal(entity.x, 28)
+		assert.equal(entity.y, 44)
+		assert.truthy(entity.added)
+		assert.truthy(entity.enabled)
+		assert.equal(entity.proximity.size, 0)
+	end,
+
+	["tileX and tileY read the tile, isValid the tile's build"] = function()
+		local b = block()
+		local t = tile(b)
+		local entity = Building.init(Building.new(), t, Team.sharded, false, 0)
+		assert.equal(Building.tileX(entity), 3)
+		assert.equal(Building.tileY(entity), 5)
+		assert.truthy(not (Building.isValid(entity)))
+		t.build = entity
+		assert.truthy(Building.isValid(entity))
+		entity.dead = true
+		assert.truthy(not (Building.isValid(entity)))
+	end,
+
+	["add sets added, remove clears it"] = function()
+		local entity = Building.new()
+		Building.add(entity)
+		assert.truthy(entity.added)
+		Building.remove(entity)
+		assert.truthy(not entity.added)
+		entity.power = {}
+		local ok, err = pcall(Building.add, entity)
+		assert.truthy(not ok)
+		assert.truthy(string.find(err, "PowerGraph", 1, true) ~= nil, `add with power errors: {err}`)
+	end,
+
+	["version is 0 and the module-less bitmask is the old consume bit"] = function()
+		local entity = Building.new()
+		assert.equal(Building.version(entity), 0)
+		assert.equal(Building.moduleBitmask(entity), 8)
+		entity.timeScale = 2.5
+		assert.equal(Building.moduleBitmask(entity), 24)
+		entity.lastDisabler = {
+			isValid = function()
+				return true
+			end,
+		}
+		assert.equal(Building.moduleBitmask(entity), 56)
+	end,
+
+	["writeBase writes the hand-computed bytes"] = function()
+		local b = block()
+		local entity = Building.create(Building.new(), b, Team.sharded)
+		entity.rotation = 2
+		assert.equal(hex(writeBytes(entity)), "42 C8 00 00 82 01 03 01 08 00 00")
+	end,
+
+	["readBase reads what writeBase writes"] = function()
+		local b = block()
+		local wrote = Building.create(Building.new(), b, Team.sharded)
+		wrote.rotation = 2
+		local entity = Building.new()
+		entity.block = b
+		readBytes(entity, writeBytes(wrote))
+		assert.equal(entity.health, 100)
+		assert.equal(entity.rotation, 2)
+		assert.truthy(entity.team == Team.sharded)
+		assert.truthy(entity.enabled)
+		assert.equal(entity.efficiency, 0)
+		assert.equal(entity.optionalEfficiency, 0)
+		assert.equal(entity.timeScale, 1)
+	end,
+
+	["writeAll is writeBase and readAll reads it with the revision"] = function()
+		local b = block()
+		local wrote = Building.create(Building.new(), b, Team.sharded)
+		wrote.rotation = 2
+		local out = ByteArrayOutputStream.new()
+		Building.writeAll(wrote, Writes.new(DataOutputStream.new(out)))
+		assert.equal(hex(out:toByteArray()), "42 C8 00 00 82 01 03 01 08 00 00")
+		local entity = Building.new()
+		entity.block = b
+		readBytes(entity, out:toByteArray(), 0)
+		assert.equal(entity.rotation, 2)
+		assert.truthy(entity.team == Team.sharded)
+	end,
+
+	["the timescale branch round-trips"] = function()
+		local b = block()
+		local wrote = Building.create(Building.new(), b, Team.sharded)
+		wrote.rotation = 2
+		wrote.timeScale = 2.5
+		wrote.timeScaleDuration = 7
+		assert.equal(hex(writeBytes(wrote)), "42 C8 00 00 82 01 03 01 18 40 20 00 00 40 E0 00 00 00 00")
+		local entity = Building.new()
+		entity.block = b
+		readBytes(entity, writeBytes(wrote))
+		assert.equal(entity.timeScale, 2.5)
+		assert.equal(entity.timeScaleDuration, 7)
+	end,
+
+	["the lastDisabler branch writes its pos"] = function()
+		local b = block()
+		local wrote = Building.create(Building.new(), b, Team.sharded)
+		wrote.lastDisabler = {
+			isValid = function()
+				return true
+			end,
+			pos = function()
+				return 42
+			end,
+		}
+		assert.equal(hex(writeBytes(wrote)), "42 C8 00 00 80 01 03 01 28 00 00 00 2A 00 00")
+	end,
+
+	["efficiency writes as one byte and reads back"] = function()
+		local b = block()
+		local wrote = Building.create(Building.new(), b, Team.sharded)
+		wrote.efficiency = 1
+		assert.equal(hex(writeBytes(wrote)), "42 C8 00 00 80 01 03 01 08 FF 00")
+		local entity = Building.new()
+		entity.block = b
+		readBytes(entity, writeBytes(wrote))
+		assert.equal(entity.efficiency, 1)
+	end,
+
+	["a disabled building writes and reads its flag"] = function()
+		local b = block()
+		local wrote = Building.create(Building.new(), b, Team.sharded)
+		wrote.enabled = false
+		assert.equal(hex(writeBytes(wrote)), "42 C8 00 00 80 01 03 00 08 00 00")
+		local entity = Building.new()
+		entity.block = b
+		readBytes(entity, writeBytes(wrote))
+		assert.truthy(not entity.enabled)
+	end,
+
+	["readBase reads the legacy unversioned format"] = function()
+		local entity = Building.new()
+		entity.block = block()
+		-- health 50, rotation 2 without the version bit, team 1, then the version-2-and-below bool.
+		readBytes(entity, byteBuffer(0x42, 0x48, 0x00, 0x00, 0x02, 0x01, 0x00))
+		assert.equal(entity.health, 50)
+		assert.equal(entity.rotation, 2)
+		assert.truthy(entity.team == Team.sharded)
+		assert.truthy(entity.enabled)
+		assert.equal(entity.efficiency, 0)
+	end,
+
+	["module and World branches error, never reading past them"] = function()
+		local b = block()
+		local entity = Building.new()
+		entity.block = b
+		-- version 3 with the items bit: errors before touching the modules.
+		local ok, err = pcall(readBytes, entity, byteBuffer(0x42, 0xC8, 0x00, 0x00, 0x82, 0x01, 0x03, 0x01, 0x09))
+		assert.truthy(not ok)
+		assert.truthy(string.find(err, "ItemModule", 1, true) ~= nil, `items bit errors: {err}`)
+		-- the lastDisabler bit reads World.build: errors.
+		ok, err = pcall(readBytes, entity, byteBuffer(0x42, 0xC8, 0x00, 0x00, 0x82, 0x01, 0x03, 0x01, 0x28))
+		assert.truthy(not ok)
+		assert.truthy(string.find(err, "World", 1, true) ~= nil, `lastDisabler bit errors: {err}`)
+		-- create and writeBase with a module error too.
+		local withItems = block()
+		withItems.hasItems = true
+		ok, err = pcall(Building.create, Building.new(), withItems, Team.sharded)
+		assert.truthy(not ok)
+		assert.truthy(string.find(err, "ItemModule", 1, true) ~= nil, `create with items errors: {err}`)
+	end,
+
+	["writeSync writes all and readSync reads it, write and read are empty"] = function()
+		local b = block()
+		local wrote = Building.create(Building.new(), b, Team.sharded)
+		wrote.rotation = 2
+		local out = ByteArrayOutputStream.new()
+		Building.writeSync(wrote, Writes.new(DataOutputStream.new(out)))
+		assert.equal(hex(out:toByteArray()), "42 C8 00 00 82 01 03 01 08 00 00")
+		local entity = Building.new()
+		entity.block = b
+		local input = DataInputStream.new(ByteArrayInputStream.new(out:toByteArray()))
+		Building.readSync(entity, Reads.new(input), 0)
+		assert.equal(entity.rotation, 2)
+		Building.write(wrote, nil)
+		Building.read(entity, nil, 0)
+	end,
+
+	["allowUpdate needs a live team and a supported env"] = function()
+		local b = block()
+		local live = Building.create(Building.new(), b, Team.sharded)
+		assert.truthy(Building.allowUpdate(live))
+		local dead = Building.create(Building.new(), b, Team.derelict)
+		assert.truthy(not (Building.allowUpdate(dead)))
+		Building.checkAllowUpdate(dead)
+		assert.truthy(not dead.enabled)
+		local picky = block()
+		picky.supportsEnv = function(_self: any, _env: number)
+			return false
+		end
+		assert.truthy(not (Building.allowUpdate(Building.create(Building.new(), picky, Team.sharded))))
+		-- Rules.limitMapArea isn't ported: setting it errors instead of guessing.
+		Vars.state.rules.limitMapArea = true
+		local ok, err = pcall(Building.allowUpdate, live)
+		Vars.state.rules.limitMapArea = nil
+		assert.truthy(not ok)
+		assert.truthy(string.find(err, "limitMapArea", 1, true) ~= nil, `limitMapArea errors: {err}`)
+	end,
+
+	["merge: one winner per merged method, chains where several run"] = function()
+		-- tileX/tileY: BuildingComp wins over PosComp (@Replace).
+		assert.truthy(Building.tileX == BuildingComp.tileX)
+		assert.truthy(Building.tileX ~= PosComp.tileX)
+		assert.truthy(Building.tileY == BuildingComp.tileY)
+		assert.truthy(Building.tileY ~= PosComp.tileY)
+		-- isValid: BuildingComp wins over HealthComp (@Replace).
+		assert.truthy(Building.isValid == BuildingComp.isValid)
+		assert.truthy(Building.isValid ~= HealthComp.isValid)
+		-- add: BuildingComp.add then EntityComp.add (comp-name order, no @Replace).
+		assert.truthy(Building.add ~= EntityComp.add)
+		assert.truthy(Building.add ~= BuildingComp.add)
+		local entity = Building.new()
+		entity.power = {}
+		local ok = pcall(Building.add, entity)
+		assert.truthy(not ok, "Building.add runs BuildingComp.add first")
+		entity.power = nil
+		Building.add(entity)
+		assert.truthy(entity.added, "Building.add then runs EntityComp.add")
+		assert.truthy(Building.remove == EntityComp.remove)
+		assert.truthy(Building.isAdded == EntityComp.isAdded)
+	end,
+}
