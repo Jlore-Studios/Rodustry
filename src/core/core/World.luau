@@ -1,7 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/World.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the grid queries, resize, the darkness
--- computation and the raycasts.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the grid queries, resize, darkness and raycasts.
 
 -- The world grid and the queries over it.
 --

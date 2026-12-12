@@ -1,7 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Teams.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the registry, the plans, and the team data
--- that needs no Building, unit or AI internals.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the registry, plans, and team data.
 
 -- Per-team game state: which teams are active, their cores and buildings, and their block plans.
 --

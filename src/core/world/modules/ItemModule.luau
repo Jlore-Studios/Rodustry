@@ -1,7 +1,6 @@
 --!strict
--- Rodustry: derived from Mindustry core/src/mindustry/world/modules/ItemModule.java at v160.8 (GPL-3.0, Anuke
--- and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the item store, its flow sampling, and its IO.
+-- Rodustry: derived from Mindustry core/src/mindustry/world/modules/ItemModule.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the item store, its flow sampling, and its IO.
 
 -- A class that compartmentalizes compartmentalized tile entity state: the items one Building holds.
 --
