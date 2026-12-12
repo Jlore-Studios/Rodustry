@@ -294,9 +294,10 @@ function Planet.loadRules(_self: Planet)
 	notPorted("settings")
 end
 
-function Planet.stats(self: Planet): any
+-- stats() shares its name with the stats field, so it is getStats (CLAUDE.md, rule 3).
+function Planet.getStats(self: Planet): any
 	if self.statParent ~= nil then
-		return self.statParent:stats()
+		return self.statParent:getStats()
 	end
 	return self.campaignStats
 end

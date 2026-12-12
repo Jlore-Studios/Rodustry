@@ -180,8 +180,8 @@ return {
 		parent.campaignStats = { wins = 3 }
 		local child = Planet.new("child", nil, 1)
 		child.statParent = parent
-		assert.truthy(child:stats() == parent.campaignStats)
-		assert.equal(parent:stats(), parent.campaignStats)
+		assert.truthy(child:getStats() == parent.campaignStats)
+		assert.equal(parent:getStats(), parent.campaignStats)
 	end,
 
 	["settings, campaign, universe and rendering error"] = function()
