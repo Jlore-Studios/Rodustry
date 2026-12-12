@@ -70,6 +70,7 @@ end
 -- (Required here, on first use: the content classes require Vars, which holds this loader.)
 function ContentLoader.createBaseContent(_self: ContentLoader)
 	local Blocks = (require :: any)("../content/Blocks")
+	local Bullets = (require :: any)("../content/Bullets")
 	local ContentData = (require :: any)("../content/ContentData")
 	local Fx = (require :: any)("../content/Fx")
 	local Items = (require :: any)("../content/Items")
@@ -88,9 +89,9 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	Fx.load()
 	StatusEffects.load()
 	Liquids.load()
-	-- Bullets.load(); the bullets that UnitTypes and Blocks make inline come after these, in id order, so loading them
-	-- all here gives each its id.
-	ContentData.load("bullet")
+	-- The bullets that UnitTypes and Blocks make inline come after these, in id order, so loading them all here
+	-- gives each its id; load() also binds Bullets' statics to the holder.
+	Bullets.load()
 	ContentData.load("unit") -- UnitTypes.load()
 	Blocks.load()
 	-- Loadouts.load() makes schematics, not content: it comes with schematics.

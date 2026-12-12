@@ -109,6 +109,72 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.entities.TargetPriority"] = function()
 		return (require :: any)("../entities/TargetPriority")
 	end,
+	["mindustry.entities.bullet.ArtilleryBulletType"] = function()
+		return (require :: any)("../entities/bullet/ArtilleryBulletType")
+	end,
+	["mindustry.entities.bullet.BasicBulletType"] = function()
+		return (require :: any)("../entities/bullet/BasicBulletType")
+	end,
+	["mindustry.entities.bullet.BombBulletType"] = function()
+		return (require :: any)("../entities/bullet/BombBulletType")
+	end,
+	["mindustry.entities.bullet.BulletType"] = function()
+		return (require :: any)("../entities/bullet/BulletType")
+	end,
+	["mindustry.entities.bullet.ContinuousFlameBulletType"] = function()
+		return (require :: any)("../entities/bullet/ContinuousFlameBulletType")
+	end,
+	["mindustry.entities.bullet.ContinuousLaserBulletType"] = function()
+		return (require :: any)("../entities/bullet/ContinuousLaserBulletType")
+	end,
+	["mindustry.entities.bullet.EmpBulletType"] = function()
+		return (require :: any)("../entities/bullet/EmpBulletType")
+	end,
+	["mindustry.entities.bullet.EmptyBulletType"] = function()
+		return (require :: any)("../entities/bullet/EmptyBulletType")
+	end,
+	["mindustry.entities.bullet.ExplosionBulletType"] = function()
+		return (require :: any)("../entities/bullet/ExplosionBulletType")
+	end,
+	["mindustry.entities.bullet.FireBulletType"] = function()
+		return (require :: any)("../entities/bullet/FireBulletType")
+	end,
+	["mindustry.entities.bullet.FlakBulletType"] = function()
+		return (require :: any)("../entities/bullet/FlakBulletType")
+	end,
+	["mindustry.entities.bullet.LaserBoltBulletType"] = function()
+		return (require :: any)("../entities/bullet/LaserBoltBulletType")
+	end,
+	["mindustry.entities.bullet.LaserBulletType"] = function()
+		return (require :: any)("../entities/bullet/LaserBulletType")
+	end,
+	["mindustry.entities.bullet.LightningBulletType"] = function()
+		return (require :: any)("../entities/bullet/LightningBulletType")
+	end,
+	["mindustry.entities.bullet.LiquidBulletType"] = function()
+		return (require :: any)("../entities/bullet/LiquidBulletType")
+	end,
+	["mindustry.entities.bullet.MassDriverBolt"] = function()
+		return (require :: any)("../entities/bullet/MassDriverBolt")
+	end,
+	["mindustry.entities.bullet.MissileBulletType"] = function()
+		return (require :: any)("../entities/bullet/MissileBulletType")
+	end,
+	["mindustry.entities.bullet.PointLaserBulletType"] = function()
+		return (require :: any)("../entities/bullet/PointLaserBulletType")
+	end,
+	["mindustry.entities.bullet.RailBulletType"] = function()
+		return (require :: any)("../entities/bullet/RailBulletType")
+	end,
+	["mindustry.entities.bullet.SapBulletType"] = function()
+		return (require :: any)("../entities/bullet/SapBulletType")
+	end,
+	["mindustry.entities.bullet.ShrapnelBulletType"] = function()
+		return (require :: any)("../entities/bullet/ShrapnelBulletType")
+	end,
+	["mindustry.entities.bullet.SpaceLiquidBulletType"] = function()
+		return (require :: any)("../entities/bullet/SpaceLiquidBulletType")
+	end,
 	["mindustry.game.Team"] = function()
 		return (require :: any)("../game/Team")
 	end,
