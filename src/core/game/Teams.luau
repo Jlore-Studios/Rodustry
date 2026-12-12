@@ -1,199 +1,328 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Teams.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the registry, plans, and team data.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: teams, team data and the data-only queries; no units, world, net or AI.
 
--- Per-team game state: which teams are active, their cores and buildings, and their block plans.
+-- Class for various team-based utilities: each team's cores, units, buildings and enemies.
 --
--- Partial (port/status.json). What the port has: the Teams registry (get, getOrNull, cores, playerCores, isActive,
--- canInteract, getActive, updateActive, updateEnemies, registerCore, unregisterCore, eachEnemyCore and
--- closestCore), the TeamData fields and the methods that only read them and the rules (getBuildings, getCount,
--- unitCache, getUnits, countType, active, hasCore, isAlive, noCores, core and toString), the cluster key, and
--- BlockPlan. Everything through the Building and unit entities (closestEnemyCore, registerCore and
--- unregisterCore's callers pass Buildings; anyEnemyCoresWithinBuildRadius, anyEnemyCoresWithin, updateTeamStats,
--- count, getClustered, destroyToDerelict, timeDestroy and the derelict scheduling, destroyPayload, the unit and
--- rts/build-AI fields), the Groups system (updateTeamStats, loadGenerator's world paths), Vars.world (tree),
--- Time-driven flow fields and the clustered-unit counting with them, net Call, CampaignRules and the sector
--- stays "not yet ported".
+-- The translation:
+--   - TeamData's Team[] coreEnemies is a Luau array. Its int[] typeCounts is one too, from 1: a type's slot is its
+--     id + 1, and length checks use # as Java's do its length. Its Seq<Unit>[] unitsByType is one the same way.
+--   - TeamData's Seq fields keep Java's order: Seq.new(false) is unordered, as upstream's are.
+--   - getBuildings fills the miss itself: the port's map get takes a value, not the supplier Java's does.
+--   - BlockPlan is Teams.BlockPlan: its shorts are Num.int16, as Java's (short) casts are.
+--   - destroyPayload (a Remote static) and destroyToDerelict, timeDestroy and scheduleDerelict read the world, the
+--     clock and net and error.
+--   - updateTeamStats reads the unit and player groups and errors; count, which only it calls, errors with it. The
+--     data it maintains (unitCount, units, players, presence, type counts, unit trees) is otherwise updated through
+--     updateCount and the accessors below.
+--   - The derelict buffer (an IntSeq) lives for scheduleDerelict and waits with it.
 --
--- Where the port differs from Java:
--- - Java's TeamData[] map is a Luau array from 1: map[team.id + 1] is Java's map[team.id].
--- - updateCount and the unit-typed paths wait for UnitType; a UnitType is not a table the port can read yet.
--- - The static Teams.BlockPlan and Teams.TeamData are subtables, as Java's static classes are.
+-- Partial (port/status.json), each missing path erroring "not yet ported":
+--   - Units (M9): updateTeamStats (Groups.unit, Groups.player), count (payloads), and the sample it reads.
+--   - The world: tree (Vars.world), destroyToDerelict, timeDestroy and scheduleDerelict (buildings, tiles, net).
+--   - Net (Call): destroyPayload and finishScheduleDerelict's setTeams.
+--   - AI (BaseBuilderAI, RtsAI): buildAi and rtsAi stay nil; hasAI reads Team.rules, which waits for TeamRules.
+--   - Team data (state.teams): the closest-enemy-core query reads through it. The enemy radius checks name the
+--     Rules piece they read (Rules.buildRadius, Rules.teams), as Block's Rules errors do; remove each stub when its
+--     piece lands. hasAI reads Team.rules, which waits for TeamRules.
+--   - Block plans (BlockPlan's users): the plans queue itself is data.
+local ContentType = require("../ctype/ContentType")
 local Geometry = require("../arc/math/geom/Geometry")
 local IntIntMap = require("../arc/struct/IntIntMap")
-local ObjectMap = require("../arc/struct/ObjectMap")
+local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local ObjectMap = require("../arc/struct/ObjectMap")
 local Queue = require("../arc/struct/Queue")
 local Seq = require("../arc/struct/Seq")
 local Team = require("./Team")
+local Time = require("../arc/util/Time")
+
+-- Lazy: GameState requires Teams, and Vars requires GameState, so a
+-- top-level Vars require would cycle (GameState -> Teams -> Vars -> GameState)
+-- and hang module loading. Every use below goes through this accessor.
+local function vars(): any
+	return (require :: any)("../Vars")
+end
+
+local clusterChunkSize = 70
 
 local Teams = {}
 Teams.__index = Teams
 
-local TeamData = {}
+export type Teams = any
+export type TeamData = any
+
+local function notPorted(what: string): never
+	error(`Teams: not yet ported ({what})`, 3)
+end
+
+-- Forward: Teams.get makes these.
+local TeamData: any
+
+function Teams.new(): Teams
+	local self: any = setmetatable({
+		-- Maps team IDs to team data.
+		map = {},
+		-- Active teams.
+		active = Seq.new(),
+		-- Teams with block or unit presence.
+		present = Seq.new(),
+		-- Current boss units.
+		bosses = Seq.new(),
+	}, Teams)
+	self.active:add(self:get(Team.crux))
+	return self
+end
+
+function Teams.closestEnemyCore(_self: Teams, _x: number, _y: number, _team: any): any?
+	return notPorted("state.teams")
+end
+
+function Teams.closestCore(self: Teams, x: number, y: number, team: any): any?
+	return Geometry.findClosest(x, y, self:get(team).cores)
+end
+
+function Teams.anyEnemyCoresWithinBuildRadius(_self: Teams, _team: any, _x: number, _y: number): boolean
+	return notPorted("Rules.buildRadius")
+end
+
+function Teams.anyEnemyCoresWithin(_self: Teams, _team: any, _x: number, _y: number, _radius: number): boolean
+	return notPorted("Rules.teams")
+end
+
+function Teams.eachEnemyCore(self: Teams, team: any, ret: (any) -> ())
+	for _, data in self.active do
+		if team ~= data.team then
+			for _, tile in data.cores do
+				ret(tile)
+			end
+		end
+	end
+end
+
+-- Returns team data by type.
+function Teams.get(self: Teams, team: any): any
+	local data = self.map[team.id + 1]
+	if data ~= nil then
+		return data
+	end
+	data = TeamData.new(team)
+	self.map[team.id + 1] = data
+	return data
+end
+
+function Teams.getOrNull(self: Teams, team: any): any?
+	return self.map[team.id + 1]
+end
+
+function Teams.playerCores(self: Teams): any
+	return self:get(vars().state.rules.defaultTeam).cores
+end
+
+-- Do not modify!
+function Teams.cores(self: Teams, team: any): any
+	return self:get(team).cores
+end
+
+-- Returns whether a team is active, e.g. whether it has any cores remaining.
+function Teams.isActive(self: Teams, team: any): boolean
+	-- the enemy wave team is always active
+	return self:get(team):active()
+end
+
+function Teams.canInteract(_self: Teams, team: any, other: any): boolean
+	return team == other or other == Team.derelict
+end
+
+-- Do not modify.
+function Teams.getActive(self: Teams): any
+	self.active:removeAll(function(t: any)
+		return not t:active()
+	end)
+	return self.active
+end
+
+function Teams.updateActive(self: Teams, team: any)
+	local data = self:get(team)
+	-- register in active list if needed
+	if data:active() and not self.active:contains(data) then
+		self.active:add(data)
+		self:updateEnemies()
+	end
+end
+
+function Teams.registerCore(self: Teams, core: any)
+	local data = self:get(core.team)
+	-- add core if not present
+	if not data.cores:contains(core) then
+		data.cores:add(core)
+	end
+
+	-- register in active list if needed
+	if data:active() and not self.active:contains(data) then
+		self.active:add(data)
+		self:updateEnemies()
+	end
+end
+
+function Teams.unregisterCore(self: Teams, entity: any)
+	local data = self:get(entity.team)
+	data.cores:remove(entity)
+	-- unregister in active list
+	if not data:active() then
+		self.active:remove(data)
+		self:updateEnemies()
+	end
+end
+
+function Teams.count(_self: Teams, _unit: any)
+	notPorted("Groups")
+end
+
+function Teams.updateTeamStats(_self: Teams)
+	notPorted("Groups")
+end
+
+function Teams.updateEnemies(self: Teams)
+	if vars().state.rules.waves and not self.active:contains(self:get(vars().state.rules.waveTeam)) then
+		self.active:add(self:get(vars().state.rules.waveTeam))
+	end
+
+	for _, data in self.active do
+		local enemies = {}
+
+		for _, other in self.active do
+			if data.team ~= other.team then
+				table.insert(enemies, other.team)
+			end
+		end
+
+		data.coreEnemies = enemies
+	end
+end
+
+TeamData = {}
 TeamData.__index = TeamData
 Teams.TeamData = TeamData
 
-local BlockPlan = {}
-BlockPlan.__index = BlockPlan
-Teams.BlockPlan = BlockPlan
+function TeamData.new(team: any): any
+	return setmetatable({
+		team = team,
 
-export type Teams = typeof(setmetatable({} :: Fields, Teams))
-export type TeamData = typeof(setmetatable({} :: TeamDataFields, TeamData))
-export type BlockPlan = typeof(setmetatable({} :: BlockPlanFields, BlockPlan))
+		-- Handles building ""bases"".
+		buildAi = nil,
+		-- Handles RTS unit control.
+		rtsAi = nil,
 
-type TeamDataFields = {
-	team: any,
-	-- Handles building ""bases"".
-	buildAi: any,
-	-- Handles RTS unit control.
-	rtsAi: any,
-	presentFlag: boolean,
-	clusteredCounts: any,
-	lastClusterUpdateTimer: number,
-	-- Enemies with cores or spawn points.
-	coreEnemies: { any },
-	-- Planned blocks for drones. This is usually only blocks that have been broken.
-	plans: any,
-	-- List of live cores of this team.
-	cores: any,
-	-- Last known live core of this team.
-	lastCore: any,
-	-- Quadtree for all buildings of this team. Null if not active.
-	buildingTree: any,
-	-- Turrets by range. Null if not active.
-	turretTree: any,
-	-- Quadtree for units of this team. Do not access directly.
-	unitTree: any,
-	-- Current unit cap. Do not modify externally.
-	unitCap: number,
-	-- Total unit count.
-	unitCount: number,
-	-- Counts for each type of unit. Do not access directly.
-	typeCounts: { number }?,
-	-- Cached buildings by type.
-	buildingTypes: any,
-	-- Units of this team. Updated each frame.
-	units: any,
-	-- Same as units, but players.
-	players: any,
-	-- All buildings. Updated on team change or building addition or removal. Includes even buildings that do not
-	-- update().
-	buildings: any,
-	-- Units of this team by type. Updated each frame.
-	unitsByType: { any }?,
-}
+		presentFlag = false,
+		clusteredCounts = IntIntMap.new(),
+		lastClusterUpdateTimer = -100,
 
-type BlockPlanFields = {
-	x: number,
-	y: number,
-	rotation: number,
-	block: any,
-	config: any,
-	removed: boolean,
-}
+		-- Enemies with cores or spawn points.
+		coreEnemies = {},
+		-- Planned blocks for drones. This is usually only blocks that have been broken.
+		plans = Queue.new(16),
 
-type Fields = {
-	-- Maps team IDs to team data, by id + 1.
-	map: { any },
-	-- Active teams.
-	active: any,
-	-- Teams with block or unit presence.
-	present: any,
-	-- Current boss units.
-	bosses: any,
-}
-
-local function notPorted(what: string): never
-	error(`Teams: not yet ported ({what})`, 2)
-end
-
--- Vars, on first use: requiring it at load would run before the game state exists.
-local function state(): any
-	return (require :: any)("../Vars").state
-end
-
-function TeamData.new(team: any): TeamData
-	return setmetatable(
-		{
-			team = team,
-			buildAi = nil,
-			rtsAi = nil,
-			presentFlag = false,
-			clusteredCounts = IntIntMap.new(),
-			lastClusterUpdateTimer = -100,
-			coreEnemies = {},
-			plans = Queue.new(16),
-			cores = Seq.new(),
-			lastCore = nil,
-			buildingTree = nil,
-			turretTree = nil,
-			unitTree = nil,
-			unitCap = 0,
-			unitCount = 0,
-			typeCounts = nil,
-			buildingTypes = ObjectMap.new(),
-			units = Seq.new(false),
-			players = Seq.new(false),
-			buildings = Seq.new(false),
-			unitsByType = nil,
-		} :: TeamDataFields,
-		TeamData
-	)
+		-- List of live cores of this team.
+		cores = Seq.new(),
+		-- Last known live core of this team.
+		lastCore = nil,
+		-- Quadtree for all buildings of this team. Null if not active.
+		buildingTree = nil,
+		-- Turrets by range. Null if not active.
+		turretTree = nil,
+		-- Quadtree for units of this team. Do not access directly.
+		unitTree = nil,
+		-- Current unit cap. Do not modify externally.
+		unitCap = 0,
+		-- Total unit count.
+		unitCount = 0,
+		-- Counts for each type of unit. Do not access directly.
+		typeCounts = nil,
+		-- Cached buildings by type.
+		buildingTypes = ObjectMap.new(),
+		-- Units of this team. Updated each frame.
+		units = Seq.new(false),
+		-- Same as units, but players.
+		players = Seq.new(false),
+		-- All buildings. Updated on team change / building addition or removal. Includes even buildings that do not
+		-- update().
+		buildings = Seq.new(false),
+		-- Units of this team by type. Updated each frame.
+		unitsByType = nil,
+	}, TeamData)
 end
 
 function TeamData.getBuildings(self: TeamData, block: any): any
-	return self.buildingTypes:getProv(block, function()
-		return Seq.new(false)
-	end)
+	local found = self.buildingTypes:get(block)
+	if found == nil then
+		found = Seq.new(false)
+		self.buildingTypes:put(block, found)
+	end
+	return found
 end
 
 function TeamData.getCount(self: TeamData, block: any): number
 	local res = self.buildingTypes:get(block)
-	return res == nil and 0 or res.size
+	return if res == nil then 0 else res.size
 end
 
--- Destroys this team's presence on the map, killing part of its buildings and converting everything to
--- 'derelict'.
+-- Destroys this team's presence on the map, killing part of its buildings and converting everything to 'derelict'.
 function TeamData.destroyToDerelict(_self: TeamData)
-	return notPorted("Building")
+	notPorted("the world")
 end
 
 -- Make all buildings within this range derelict/explode.
 function TeamData.timeDestroy(_self: TeamData, _x: number, _y: number, _range: number)
-	return notPorted("Building")
+	notPorted("the world")
 end
 
--- This is just an alias for consistency.
-function TeamData.getUnits(self: TeamData, type: any): any
-	return self:unitCache(type)
+-- this is just an alias for consistency
+function TeamData.getUnits(self: TeamData, unitType: any): any?
+	return self:unitCache(unitType)
 end
 
-function TeamData.unitCache(self: TeamData, type: any): any
-	if self.unitsByType == nil or #self.unitsByType <= type.id then
+function TeamData.unitCache(self: TeamData, unitType: any): any?
+	local byType = self.unitsByType
+	if byType == nil or #byType <= unitType.id or byType[unitType.id + 1] == nil then
 		return nil
 	end
-	return self.unitsByType[type.id + 1]
+	return byType[unitType.id + 1]
 end
 
-function TeamData.updateCount(_self: TeamData, _type: any, _amount: number)
-	return notPorted("UnitType")
+function TeamData.updateCount(self: TeamData, unitType: any, amount: number)
+	if unitType == nil then
+		return
+	end
+	self.unitCount = math.max(amount + self.unitCount, 0)
+	if self.typeCounts == nil or #self.typeCounts <= unitType.id then
+		local size = vars().content:getBy(ContentType.unit).size
+		local grown: { number } = table.create(size, 0)
+		if self.typeCounts ~= nil then
+			for i = 1, math.min(#self.typeCounts, size) do
+				grown[i] = (self.typeCounts :: { number })[i]
+			end
+		end
+		self.typeCounts = grown
+	end
+	local counts = self.typeCounts :: { number }
+	counts[unitType.id + 1] = math.max(amount + counts[unitType.id + 1], 0)
 end
 
 function TeamData.tree(_self: TeamData): any
-	return notPorted("Vars.world")
+	return notPorted("the world")
 end
 
-function TeamData.countType(self: TeamData, type: any): number
-	if self.typeCounts == nil or type.id + 1 > #self.typeCounts then
+function TeamData.countType(self: TeamData, unitType: any): number
+	local counts = self.typeCounts
+	if counts == nil or #counts <= unitType.id then
 		return 0
 	end
-	return self.typeCounts[type.id + 1]
+	return counts[unitType.id + 1]
 end
 
 function TeamData.active(self: TeamData): boolean
-	local rules = state().rules
-	return (self.team == rules.waveTeam and rules.waves)
+	return (self.team == vars().state.rules.waveTeam and vars().state.rules.waves)
 		or self.cores.size > 0
 		or self.buildings.size > 0
 		or (self.team == Team.neoplastic and self.units.size > 0)
@@ -203,7 +332,7 @@ function TeamData.hasCore(self: TeamData): boolean
 	return self.cores.size > 0
 end
 
--- Whether this team has any cores (standard team), or any hearts (neoplasm).
+-- @return whether this team has any cores (standard team), or any hearts (neoplasm).
 function TeamData.isAlive(self: TeamData): boolean
 	return self:hasCore()
 end
@@ -212,28 +341,64 @@ function TeamData.noCores(self: TeamData): boolean
 	return self.cores.size == 0
 end
 
-function TeamData.core(self: TeamData): any
-	if self.cores.size == 0 then
-		return nil
-	end
-	return self.cores:get(0)
+function TeamData.core(self: TeamData): any?
+	return if self.cores.size == 0 then nil else self.cores:get(0)
 end
 
--- Whether this team is controlled by the AI and builds bases.
+-- @return whether this team is controlled by the AI and builds bases.
 function TeamData.hasAI(self: TeamData): boolean
-	return self.team:rules().rtsAi or self.team:rules().buildAi
+	local rules = self.team:rules()
+	return rules.rtsAi or rules.buildAi
 end
 
--- Approximate number of clustered ground units at a specific position.
-function TeamData.getClustered(_self: TeamData, _x: number, _y: number): number
-	return notPorted("Unit")
+-- @return approximate number of clustered ground units at a specific position
+function TeamData.getClustered(self: TeamData, x: number, y: number): number
+	-- update based on ticks passed (no increment)
+	if Time.time > self.lastClusterUpdateTimer + 10 then
+		self.lastClusterUpdateTimer = Time.time
+		self.clusteredCounts:clear()
+		for _, u in self.units do
+			-- clusters are for artillery, which can't hit flying units
+			if not u:isFlying() then
+				self.clusteredCounts:increment(TeamData.clusterKey(u.x, u.y))
+			end
+		end
+	end
+	return self.clusteredCounts:get(TeamData.clusterKey(x, y))
+end
+
+function TeamData.clusterKey(x: number, y: number): number
+	return bit32.bor(
+		bit32.lshift(bit32.band(Num.toInt(Mathf.floor(x / clusterChunkSize)), 0xFFF), 12),
+		bit32.band(Num.toInt(Mathf.floor(y / clusterChunkSize)), 0xFFF)
+	)
 end
 
 function TeamData.toString(self: TeamData): string
 	return "TeamData{cores=" .. tostring(self.cores) .. ", team=" .. tostring(self.team) .. "}"
 end
 
-TeamData.__tostring = TeamData.toString
+function Teams.destroyPayload(_build: any)
+	notPorted("net")
+end
+
+-- Represents a block made by this team that was destroyed somewhere on the map. This does not include deconstructed
+-- blocks.
+local BlockPlan = {}
+BlockPlan.__index = BlockPlan
+Teams.BlockPlan = BlockPlan
+
+export type BlockPlan = typeof(setmetatable(
+	{} :: {
+		x: number,
+		y: number,
+		rotation: number,
+		block: any,
+		config: any,
+		removed: boolean,
+	},
+	BlockPlan
+))
 
 function BlockPlan.new(x: number, y: number, rotation: number, block: any, config: any): BlockPlan
 	return setmetatable(
@@ -244,7 +409,7 @@ function BlockPlan.new(x: number, y: number, rotation: number, block: any, confi
 			block = block,
 			config = config,
 			removed = false,
-		} :: BlockPlanFields,
+		} :: any,
 		BlockPlan
 	)
 end
@@ -264,147 +429,15 @@ function BlockPlan.toString(self: BlockPlan): string
 		.. "}"
 end
 
-BlockPlan.__tostring = BlockPlan.toString
-
-function Teams.new(): Teams
-	local self = setmetatable(
-		{
-			map = table.create(256),
-			active = Seq.new(),
-			present = Seq.new(),
-			bosses = Seq.new(),
-		} :: Fields,
-		Teams
-	)
-	self.active:add(self:get(Team.crux))
-	return self
-end
-
-function Teams.closestEnemyCore(_self: any, _x: number, _y: number, _team: any): any
-	return notPorted("Building")
-end
-
-function Teams.closestCore(self: Teams, x: number, y: number, team: any): any
-	return Geometry.findClosest(x, y, self:get(team).cores)
-end
-
-function Teams.anyEnemyCoresWithinBuildRadius(_self: any, _team: any, _x: number, _y: number): boolean
-	return notPorted("Building")
-end
-
-function Teams.anyEnemyCoresWithin(_self: any, _team: any, _x: number, _y: number, _radius: number): boolean
-	return notPorted("Building")
-end
-
-function Teams.eachEnemyCore(self: Teams, team: any, ret: (any) -> ())
-	for _, data in self.active do
-		if team ~= data.team then
-			for _, tile in data.cores do
-				ret(tile)
-			end
+function Teams.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == Teams then
+			return true
 		end
+		mt = getmetatable(mt)
 	end
-end
-
--- Returns team data by type.
-function Teams.get(self: Teams, team: any): TeamData
-	local data = self.map[team.id + 1]
-	if data ~= nil then
-		return data
-	end
-	data = TeamData.new(team)
-	self.map[team.id + 1] = data
-	return data
-end
-
-function Teams.getOrNull(self: Teams, team: any): TeamData?
-	return self.map[team.id + 1]
-end
-
-function Teams.playerCores(self: Teams): any
-	return self:get(state().rules.defaultTeam).cores
-end
-
--- Do not modify!
-function Teams.cores(self: Teams, team: any): any
-	return self:get(team).cores
-end
-
--- Returns whether a team is active, e.g. whether it has any cores remaining.
-function Teams.isActive(self: Teams, team: any): boolean
-	-- The enemy wave team is always active.
-	return self:get(team):active()
-end
-
-function Teams.canInteract(_self: any, team: any, other: any): boolean
-	return team == other or other == Team.derelict
-end
-
--- Do not modify.
-function Teams.getActive(self: Teams): any
-	self.active:removeAll(function(t: any): boolean
-		return not t:active()
-	end)
-	return self.active
-end
-
-function Teams.updateActive(self: Teams, team: any)
-	local data = self:get(team)
-	-- Register in active list if needed.
-	if data:active() and not self.active:contains(data) then
-		self.active:add(data)
-		self:updateEnemies()
-	end
-end
-
-function Teams.registerCore(self: Teams, core: any)
-	local data = self:get(core.team)
-	-- Add core if not present.
-	if not data.cores:contains(core) then
-		data.cores:add(core)
-	end
-
-	-- Register in active list if needed.
-	if data:active() and not self.active:contains(data) then
-		self.active:add(data)
-		self:updateEnemies()
-	end
-end
-
-function Teams.unregisterCore(self: Teams, entity: any)
-	local data = self:get(entity.team)
-	data.cores:remove(entity)
-	-- Unregister in active list.
-	if not data:active() then
-		self.active:remove(data)
-		self:updateEnemies()
-	end
-end
-
-function Teams.updateTeamStats(_self: any)
-	return notPorted("Groups")
-end
-
-function Teams.updateEnemies(self: Teams)
-	if state().rules.waves and not self.active:contains(self:get(state().rules.waveTeam)) then
-		self.active:add(self:get(state().rules.waveTeam))
-	end
-
-	for _, data in self.active do
-		local enemies = Seq.new()
-
-		for _, other in self.active do
-			if data.team ~= other.team then
-				enemies:add(other.team)
-			end
-		end
-
-		data.coreEnemies = enemies:toArray()
-	end
-end
-
-function Teams.destroyPayload(_build: any)
-	return notPorted("Building")
+	return false
 end
 
 return Teams

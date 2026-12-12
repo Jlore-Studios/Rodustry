@@ -26,6 +26,9 @@ Vars.darkRadius = 4
 -- The default world bounds. Java's constant 250.
 Vars.finalWorldBounds = 250
 
+-- Whether the game runs on a headless server. Java's static; always false here until servers come.
+Vars.headless = false
+
 -- Current game state.
 Vars.state = GameState.new()
 

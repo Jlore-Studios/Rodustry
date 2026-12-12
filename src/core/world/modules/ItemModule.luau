@@ -1,39 +1,38 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/modules/ItemModule.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the item store, its flow sampling, and its IO.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data and storage.
 
--- A class that compartmentalizes compartmentalized tile entity state: the items one Building holds.
+-- A building's item storage: the counts, the flow rates, and the read/write pair saves use.
 --
--- Where the port differs from Java:
--- - total is both a field and a method in Java; here the field is totalField, and total() reads it (CLAUDE.md,
---   rule 3).
--- - has, add, remove and set each cover their overloads in one method: the one-stack forms (by id or by item) take
---   their amount as an optional second argument, an ItemModule reads by its metatable, and any other table reads
---   as a collection (an array or Seq as it is, a single stack wrapped in one). The ItemSeq forms wait for
---   ItemSeq, and get(int) and get(Item) are one method, told apart by the argument.
--- - ItemConsumer and ItemCalculator are functions.
--- - read(read) and read(read, legacy) are one method, read(read, legacy?), as BlockModule's contract says: a nil
---   legacy reads as false.
+-- The translation:
+--   - Java's int[] items is a Luau array of the same length, from 1: an item's slot is its id + 1, and length() is
+--     its length. The module's statics (flowWindowSize, the flow caches, the flow timer) are module locals, as
+--     Java's are.
+--   - The has/add/remove overloads are one method each, told apart as they run: with an amount, an item and an
+--     amount (has and remove) or the repeat for add's item form; an ItemModule adds or removes module-wide; an
+--     ItemSeq answers by get (it isn't ported); anything else iterates stacks, one argument a stack per step (a
+--     Seq) or an item and an amount (an ItemSeq).
+--   - has(ItemStack[], float) and the (Item, int) forms share the two-argument shape: an item with a number is a
+--     count, an array with one a multiplier.
+--   - ItemConsumer and ItemCalculator are Luau functions, taking an item and an amount.
+--   - BlockModule's two read forms route through this one read(read, legacy?), nil reading as false, as the header
+--     there says.
+--   - The total field is totalField, beside total() (PQueue's sizeField), and the empty predicate isEmpty, beside
+--     the empty module (CLAUDE.md, rule 3).
+--   - getFlowRate multiplies the per-tick mean by 60, as Java's does.
 local Bits = require("../../arc/struct/Bits")
 local BlockModule = require("./BlockModule")
 local Interval = require("../../arc/util/Interval")
+local Item = require("../../type/Item")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Vars = require("../../Vars")
 local WindowedMean = require("../../arc/math/WindowedMean")
-
-local f32 = Num.f32
 
 local ItemModule = setmetatable({}, BlockModule)
 ItemModule.__index = ItemModule
 
-export type ItemModule = typeof(setmetatable({} :: Fields, ItemModule))
-
-type Fields = {
-	-- The items held, by id + 1. Every slot is set, so #items is Java's items.length.
-	items: { number },
-	totalField: number,
-	takeRotation: number,
-	flow: { any }?,
-}
+export type ItemModule = any
 
 -- Total number of samples of flow rate that are taken.
 ItemModule.flowWindowSize = 12
@@ -42,32 +41,31 @@ ItemModule.flowPollInterval = 10
 -- Visual refresh rate of the value, in ticks. Doesn't affect values, just reduces high-frequency flickering.
 ItemModule.flowVisualRefreshInterval = 15
 
-local cacheFlow: { any }?
-local cacheSums: { number }?
-local displayFlow: { number }?
+local cacheFlow: { any }? = nil
+local cacheSums: { number }? = nil
+local displayFlow: { number }? = nil
 local cacheBits = Bits.new()
 local flowTimer = Interval.new(2)
 
--- Vars' content, on first use: the loader the items come from.
-local function content(): any
-	local found = (require :: any)("../../Vars").content
-	if found == nil then
-		error("ItemModule: not yet ported (content)", 2)
+-- Whether x is an ItemModule.
+local function isModule(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == ItemModule then
+			return true
+		end
+		mt = getmetatable(mt)
 	end
-	return found
+	return false
 end
 
 function ItemModule.new(): ItemModule
-	local size = content():items().size
-	return setmetatable(
-		{
-			items = table.create(size, 0),
-			totalField = 0,
-			takeRotation = 0,
-			flow = nil,
-		} :: Fields,
-		ItemModule
-	)
+	local self = setmetatable({}, ItemModule)
+	self.items = table.create(Vars.content:items().size, 0)
+	self.totalField = 0
+	self.takeRotation = 0
+	self.flow = nil
+	return self
 end
 
 function ItemModule.copy(self: ItemModule): ItemModule
@@ -76,71 +74,75 @@ function ItemModule.copy(self: ItemModule): ItemModule
 	return out
 end
 
--- set(other) copies the module; set(item, amount) replaces the stack.
-function ItemModule.set(self: ItemModule, a: any, b: number?)
-	if b ~= nil then
-		self.totalField += b - self.items[a.id + 1]
-		self.items[a.id + 1] = b
+-- set(item, amount) and set(ItemModule): one method told apart by arity.
+function ItemModule.set(self: ItemModule, item: any, amount: number?)
+	if amount ~= nil then
+		self.totalField += amount - self.items[item.id + 1]
+		self.items[item.id + 1] = amount
 		return
 	end
-	local other = a :: ItemModule
+	local other: ItemModule = item
 	self.totalField = other.totalField
 	self.takeRotation = other.takeRotation
-	table.move(other.items, 1, #self.items, 1, self.items)
+	for i = 1, #self.items do
+		self.items[i] = other.items[i]
+	end
 end
 
 function ItemModule.updateFlow(self: ItemModule)
-	-- Update the flow at N fps at most.
+	-- update the flow at N fps at most
 	if flowTimer:get(1, ItemModule.flowPollInterval) then
-		local len = content():items().size
+		local len = Vars.content:items().size
 		if #self.items ~= len then
-			local resized = table.create(len, 0)
-			table.move(self.items, 1, math.min(#self.items, len), 1, resized)
-			self.items = resized
+			local grown: { number } = table.create(len, 0)
+			for i = 1, math.min(#self.items, len) do
+				grown[i] = self.items[i]
+			end
+			self.items = grown
 		end
 
-		if self.flow == nil or #self.flow ~= len or cacheSums == nil or cacheFlow == nil then
-			if cacheFlow == nil or #cacheFlow ~= #self.items then
-				local fresh: { any } = {}
+		if self.flow == nil or #(self.flow :: { any }) ~= len or cacheSums == nil or cacheFlow == nil then
+			local flows: { any } = cacheFlow or {}
+			if #flows ~= #self.items then
+				flows = {}
 				for _ = 1, #self.items do
-					table.insert(fresh, WindowedMean.new(ItemModule.flowWindowSize))
+					table.insert(flows, WindowedMean.new(ItemModule.flowWindowSize))
 				end
-				cacheFlow = fresh
+				cacheFlow = flows
 				cacheSums = table.create(#self.items, 0)
 				displayFlow = table.create(#self.items, -1)
 			else
-				for _, mean in cacheFlow do
+				for _, mean in flows do
 					mean:reset()
 				end
-				for i = 1, #(cacheSums :: { number }) do
-					(cacheSums :: { number })[i] = 0
+				local sums = cacheSums :: { number }
+				for i = 1, #sums do
+					sums[i] = 0
 				end
 				cacheBits:clear()
+			end
 
-				for i = 1, #(displayFlow :: { number }) do
-					(displayFlow :: { number })[i] = -1
-				end
+			local shown = displayFlow :: { number }
+			for i = 1, #shown do
+				shown[i] = -1
 			end
 
 			self.flow = cacheFlow
 		end
 
-		local updateFlow = flowTimer:get(ItemModule.flowVisualRefreshInterval)
-
-		-- Established above: the poll branch leaves every cache set.
-		local flow = self.flow :: { any }
 		local sums = cacheSums :: { number }
-		local display = displayFlow :: { number }
-		for i = 0, len - 1 do
-			flow[i + 1]:add(sums[i + 1])
-			if sums[i + 1] > 0 then
-				cacheBits:set(i)
-			end
-			sums[i + 1] = 0
+		local shown = displayFlow :: { number }
+		local updateShown = flowTimer:get(ItemModule.flowVisualRefreshInterval)
 
-			if updateFlow then
-				display[i + 1] = flow[i + 1]:hasEnoughData() and f32(flow[i + 1]:mean() / ItemModule.flowPollInterval)
-					or -1
+		for i = 1, #self.items do
+			local mean = (self.flow :: { any })[i]
+			mean:add(sums[i])
+			if sums[i] > 0 then
+				cacheBits:set(i - 1)
+			end
+			sums[i] = 0
+			if updateShown then
+				shown[i] = if mean:hasEnoughData() then Num.f32(mean:mean() / ItemModule.flowPollInterval) else -1
 			end
 		end
 	end
@@ -154,9 +156,13 @@ function ItemModule.length(self: ItemModule): number
 	return #self.items
 end
 
--- A specific item's flow rate in items/s; any value < 0 means not ready.
+-- @return a specific item's flow rate in items/s; any value < 0 means not ready.
 function ItemModule.getFlowRate(self: ItemModule, item: any): number
-	return self.flow == nil and -1 or displayFlow ~= nil and displayFlow[item.id + 1] * 60 or -1
+	local shown = displayFlow
+	if self.flow == nil or shown == nil then
+		return -1
+	end
+	return shown[item.id + 1] * 60
 end
 
 function ItemModule.hasFlowItem(self: ItemModule, item: any): boolean
@@ -164,68 +170,64 @@ function ItemModule.hasFlowItem(self: ItemModule, item: any): boolean
 end
 
 function ItemModule.each(self: ItemModule, cons: (any, number) -> ())
-	local items = content():items()
-	for i = 0, #self.items - 1 do
-		if self.items[i + 1] ~= 0 then
-			cons(items:get(i), self.items[i + 1])
+	for i = 1, #self.items do
+		if self.items[i] ~= 0 then
+			cons(Vars.content:item(i - 1), self.items[i])
 		end
 	end
 end
 
 function ItemModule.sum(self: ItemModule, calc: (any, number) -> number): number
 	local sum = 0
-	local items = content():items()
-	for i = 0, #self.items - 1 do
-		if self.items[i + 1] > 0 then
-			sum += calc(items:get(i), self.items[i + 1])
+	for i = 1, #self.items do
+		if self.items[i] > 0 then
+			sum += calc(Vars.content:item(i - 1), self.items[i])
 		end
 	end
 	return sum
 end
 
--- Java's Math.round(float): the closest int, ties rounding up. Used for the multiplier form.
-local function roundFloat(value: number): number
-	return Num.toInt(math.floor(f32(value) + 0.5))
-end
-
--- A collection of stacks to iterate: an array or Seq as it is, a single stack wrapped in one.
-local function asStacks(stacks: any): any
-	if type(stacks) == "table" and stacks.item ~= nil then
-		return { stacks }
-	end
-	return stacks
-end
-
--- has(id) and has(id, amount) read by id; has(item) and has(item, amount) read the item's id; has(stacks) and
--- has(stacks, multiplier) read every stack, scaled when a multiplier is given; has(module) reads the module's
--- totals. The ItemSeq forms wait for ItemSeq.
-function ItemModule.has(self: ItemModule, a: any, b: number?): boolean
-	if type(a) == "number" then
-		return if b == nil then self.items[a + 1] > 0 else self.items[a + 1] >= b
-	end
-	if getmetatable(a) == ItemModule then
-		local other = a :: ItemModule
-		for i = 0, #self.items - 1 do
-			if not self:has(i, other.items[i + 1]) then
+-- has(id), has(item), has(item, amount), has(ItemStack[]), has(ItemSeq), has(Iterable) and has(ItemStack[],
+-- multiplier): one method told apart by its arguments. An ItemSeq answers by get; anything else with each iterates
+-- stacks; an array iterates them directly.
+function ItemModule.has(self: ItemModule, stacks: any, amount: number?): boolean
+	if amount ~= nil then
+		if Item.instanceOf(stacks) then
+			return self:get(stacks) >= amount
+		end
+		for _, stack in stacks :: { any } do
+			if stack.item.id >= #self.items or not self:has(stack.item, Mathf.round(stack.amount * amount)) then
 				return false
 			end
 		end
 		return true
 	end
-	if a.id ~= nil and a.item == nil then
-		return if b == nil then self.items[a.id + 1] > 0 else self.items[a.id + 1] >= b
+	if type(stacks) == "number" then
+		return self.items[stacks + 1] > 0
 	end
-	for _, stack in asStacks(a) do
-		local amount = if b == nil then stack.amount else roundFloat(stack.amount * b)
-		if not self:has(stack.item, amount) then
+	if Item.instanceOf(stacks) then
+		return self:get(stacks) > 0
+	end
+	if type((stacks :: any).get) == "function" and getmetatable(stacks) == nil then
+		-- An ItemSeq stand-in (ItemSeq isn't ported): answers by get. A Seq answers below, by iteration.
+		for _, item in Vars.content:items() do
+			if not self:has(item, (stacks :: any):get(item)) then
+				return false
+			end
+		end
+		return true
+	end
+	for _, stack in stacks :: { any } do
+		if not self:has(stack.item, stack.amount) then
 			return false
 		end
 	end
 	return true
 end
 
+-- Returns true if this entity has at least one of each item in each stack.
 function ItemModule.hasOne(self: ItemModule, stacks: { any }): boolean
-	for _, stack in asStacks(stacks) do
+	for _, stack in stacks do
 		if not self:has(stack.item, 1) then
 			return false
 		end
@@ -233,7 +235,8 @@ function ItemModule.hasOne(self: ItemModule, stacks: { any }): boolean
 	return true
 end
 
-function ItemModule.empty(self: ItemModule): boolean
+-- isEmpty, as the empty predicate: the static empty module keeps its name (CLAUDE.md, rule 3).
+function ItemModule.isEmpty(self: ItemModule): boolean
 	return self.totalField == 0
 end
 
@@ -245,92 +248,113 @@ function ItemModule.any(self: ItemModule): boolean
 	return self.totalField > 0
 end
 
-function ItemModule.first(self: ItemModule): any
-	for i = 0, #self.items - 1 do
-		if self.items[i + 1] > 0 then
-			return content():item(i)
+function ItemModule.first(self: ItemModule): any?
+	for i = 1, #self.items do
+		if self.items[i] > 0 then
+			return Vars.content:item(i - 1)
 		end
 	end
 	return nil
 end
 
-function ItemModule.take(self: ItemModule): any
-	for i = 0, #self.items - 1 do
+function ItemModule.take(self: ItemModule): any?
+	for i = 1, #self.items do
 		local index = i + self.takeRotation
-		if index >= #self.items then
+		if index > #self.items then
 			index -= #self.items
 		end
-		if self.items[index + 1] > 0 then
-			self.items[index + 1] -= 1
+		if self.items[index] > 0 then
+			self.items[index] -= 1
 			self.totalField -= 1
-			self.takeRotation = index + 1
-			return content():item(index)
+			self.takeRotation = index
+			return Vars.content:item(index - 1)
 		end
 	end
 	return nil
 end
 
--- get(id) reads by id; get(item) reads the item's id.
-function ItemModule.get(self: ItemModule, a: any): number
-	if type(a) == "number" then
-		return self.items[a + 1]
-	end
-	return self.items[a.id + 1]
+function ItemModule.get(self: ItemModule, item: any): number
+	local id = if type(item) == "number" then item else item.id
+	return self.items[id + 1]
 end
 
--- add(item, amount) and add(id, amount) add one stack; add(stacks) adds every stack; add(module) adds the
--- module's totals. The ItemSeq form waits for ItemSeq.
-function ItemModule.add(self: ItemModule, a: any, b: number?)
-	if b ~= nil then
-		local id = if type(a) == "number" then a else a.id
-		self.items[id + 1] += b
-		self.totalField += b
-		if self.flow ~= nil then
-			-- Set with the caches: flow is never set without them.
-			(cacheSums :: { number })[id + 1] += b
+-- add(Iterable), add(ItemSeq), add(ItemModule) and add(item, amount): one method told apart by its arguments. An
+-- ItemSeq answers pairs of item and amount; anything else with each iterates stacks.
+function ItemModule.add(self: ItemModule, stacks: any, amount: number?)
+	if amount ~= nil then
+		self:addAt(stacks.id, amount)
+		return
+	end
+	if isModule(stacks) then
+		for i = 0, stacks:length() - 1 do
+			self:addAt(i, stacks.items[i + 1])
 		end
 		return
 	end
-	if getmetatable(a) == ItemModule then
-		local other = a :: ItemModule
-		for i = 0, #other.items - 1 do
-			self:add(i, other.items[i + 1])
+	local adding: any = stacks
+	if type(adding.each) == "function" then
+		adding:each(function(item: any, count: number?)
+			if count ~= nil then
+				self:add(item, count)
+			else
+				self:add(item.item, item.amount)
+			end
+		end)
+	else
+		for _, stack in adding do
+			self:add(stack.item, stack.amount)
 		end
-		return
-	end
-	for _, stack in asStacks(a) do
-		self:add(stack.item, stack.amount)
 	end
 end
 
--- Adds one item's flow without adding it, for networks that only pass items through.
+function ItemModule.addAt(self: ItemModule, index: number, amount: number)
+	self.items[index + 1] += amount
+	self.totalField += amount
+	local sums = cacheSums
+	if self.flow ~= nil and sums ~= nil then
+		sums[index + 1] += amount
+	end
+end
+
 function ItemModule.handleFlow(self: ItemModule, item: any, amount: number)
-	if self.flow ~= nil then
-		-- Set with the caches: flow is never set without them.
-		(cacheSums :: { number })[item.id + 1] += amount
+	local sums = cacheSums
+	if self.flow ~= nil and sums ~= nil then
+		sums[item.id + 1] += amount
 	end
 end
 
 function ItemModule.undoFlow(self: ItemModule, item: any)
-	if self.flow ~= nil then
-		-- Set with the caches: flow is never set without them.
-		(cacheSums :: { number })[item.id + 1] -= 1
+	local sums = cacheSums
+	if self.flow ~= nil and sums ~= nil then
+		sums[item.id + 1] -= 1
 	end
 end
 
--- remove(item, amount) removes one stack; remove(stacks) removes every stack, a single stack reading as one.
--- The ItemSeq form waits for ItemSeq.
-function ItemModule.remove(self: ItemModule, a: any, b: number?)
-	if b ~= nil then
-		local id = if type(a) == "number" then a else a.id
-		local amount = math.min(b, self.items[id + 1])
-
-		self.items[id + 1] -= amount
-		self.totalField -= amount
+-- remove(item, amount), remove(ItemStack[]), remove(ItemSeq), remove(Iterable) and remove(ItemStack): one method
+-- told apart as add's are, with a bare stack last.
+function ItemModule.remove(self: ItemModule, stacks: any, amount: number?)
+	if amount ~= nil then
+		local item: any = stacks
+		local have = math.min(amount, self.items[item.id + 1])
+		self.items[item.id + 1] -= have
+		self.totalField -= have
 		return
 	end
-	for _, stack in asStacks(a) do
-		self:remove(stack.item, stack.amount)
+	local s: any = stacks
+	if type(s.each) == "function" then
+		s:each(function(item: any, count: number?)
+			if count ~= nil then
+				self:remove(item, count)
+			else
+				self:remove(item.item, item.amount)
+			end
+		end)
+	elseif s.item ~= nil then
+		self:remove(s.item, s.amount)
+	else
+		for _, stack in s do
+			self:remove(stack.item, stack.amount)
+		end
 	end
 end
 
@@ -343,7 +367,11 @@ end
 
 function ItemModule.checkArrayCapacity(self: ItemModule, size: number)
 	if #self.items ~= size then
-		self.items = table.create(size, 0)
+		local grown: { number } = table.create(size, 0)
+		for i = 1, math.min(#self.items, size) do
+			grown[i] = self.items[i]
+		end
+		self.items = grown
 	end
 	cacheFlow = nil
 	cacheSums = nil
@@ -370,17 +398,16 @@ function ItemModule.write(self: ItemModule, write: any)
 end
 
 function ItemModule.read(self: ItemModule, read: any, legacy: boolean?)
-	-- Just in case, reset items.
+	local useLegacy = if legacy == nil then false else legacy
 	for i = 1, #self.items do
 		self.items[i] = 0
 	end
-	local count = if legacy then read:ub() else read:s()
+	local count = if useLegacy then read:ub() else read:s()
 	self.totalField = 0
-
 	for _ = 1, count do
-		local itemid = if legacy then read:ub() else read:s()
+		local itemid = if useLegacy then read:ub() else read:s()
 		local itemamount = read:i()
-		local item = content():item(itemid)
+		local item = Vars.content:item(itemid)
 		if item ~= nil then
 			self.items[item.id + 1] = itemamount
 			self.totalField += itemamount
@@ -389,22 +416,33 @@ function ItemModule.read(self: ItemModule, read: any, legacy: boolean?)
 end
 
 function ItemModule.toString(self: ItemModule): string
-	local res = { "ItemModule{" }
-	local items = content():items()
+	local parts = { "ItemModule{" }
 	local any = false
-	for i = 0, #self.items - 1 do
-		if self.items[i + 1] ~= 0 then
-			table.insert(res, items:get(i).name .. ":" .. self.items[i + 1] .. ",")
+	for i = 1, #self.items do
+		if self.items[i] ~= 0 then
+			table.insert(parts, Vars.content:items():get(i - 1).name .. ":" .. self.items[i] .. ",")
 			any = true
 		end
 	end
 	if any then
-		res[#res] = string.sub(res[#res], 1, -2)
+		parts[#parts] = string.sub(parts[#parts], 1, -2)
 	end
-	table.insert(res, "}")
-	return table.concat(res)
+	table.insert(parts, "}")
+	return table.concat(parts)
 end
 
-ItemModule.__tostring = ItemModule.toString
+-- The empty item module: no items, as new makes with no content. Set here, not by new, which reads the content.
+ItemModule.empty = setmetatable({ items = {}, totalField = 0, takeRotation = 0, flow = nil }, ItemModule)
+
+function ItemModule.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == ItemModule then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
 
 return ItemModule

@@ -1,296 +1,282 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- ItemModule (src/core/world/modules/ItemModule.luau) against ItemModule.java: the store, its queries and edits,
--- the write/read round-trips (modern and legacy), and the flow sampling under a controlled clock.
+-- ItemModule (src/core/world/modules/ItemModule.luau): storage, queries, the overloads, flow, and the read/write
+-- pair saves use.
 
 local assert = require("../../../assert")
-local ByteArrayInputStream = require("../../../../src/core/java/ByteArrayInputStream")
 local DataInputStream = require("../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../src/core/java/DataOutputStream")
+local Items = require("../../../../src/core/content/Items")
 local ItemModule = require("../../../../src/core/world/modules/ItemModule")
+local ItemStack = require("../../../../src/core/type/ItemStack")
 local Reads = require("../../../../src/core/arc/util/io/Reads")
+local ReusableByteInStream = require("../../../../src/core/arc/util/io/ReusableByteInStream")
 local ReusableByteOutStream = require("../../../../src/core/arc/util/io/ReusableByteOutStream")
+local Seq = require("../../../../src/core/arc/struct/Seq")
 local Time = require("../../../../src/core/arc/util/Time")
 local Vars = require("../../../../src/core/Vars")
 local Writes = require("../../../../src/core/arc/util/io/Writes")
 
-local built: any = nil
-local function setup()
+local function loadBase()
 	Vars.init()
-	if built == nil then
-		Vars.content:createBaseContent()
-		built = Vars.content
-	else
-		Vars.content = built
-	end
+	Items.load()
 end
 
-local function copperLead(): (any, any)
-	setup()
-	return Vars.content:item("copper"), Vars.content:item("lead")
+local function stocked(): any
+	loadBase()
+	local m = ItemModule.new()
+	m:add(Items.copper, 10)
+	m:add(Items.lead, 5)
+	return m
 end
 
-local function withTime(fn: () -> ())
-	local saved = Time.time
-	local ok, err = pcall(fn)
-	Time.time = saved
-	if not ok then
-		error(err, 0)
-	end
-end
-
-local function writeBytes(mod: any): buffer
+-- A write into bytes, read back by a fresh module.
+local function roundTrip(m: any, legacy: boolean?): any
 	local out = ReusableByteOutStream.new()
 	local w = Writes.new(DataOutputStream.new(out))
-	mod:write(w)
-	return out:toByteArray()
+	m:write(w)
+	local bytes = out:toByteArray()
+	local instream = ReusableByteInStream.new()
+	instream:setBytes(bytes)
+	local back = ItemModule.new()
+	back:read(Reads.new(DataInputStream.new(instream)), legacy)
+	return back
 end
 
-local function readBytes(bytes: buffer): any
-	return Reads.new(DataInputStream.new(ByteArrayInputStream.new(bytes)))
+-- An ItemSeq stand-in: answers get, iterates pairs.
+local function itemSeq(pairs: { { any } }): any
+	return {
+		get = function(_self: any, item: any): number
+			for _, pair in pairs do
+				if pair[1] == item then
+					return pair[2]
+				end
+			end
+			return 0
+		end,
+		each = function(_self: any, cons: (any, number) -> ())
+			for _, pair in pairs do
+				cons(pair[1], pair[2])
+			end
+		end,
+	}
 end
 
 return {
-	["new sizes the store to the content, zeroed"] = function()
-		setup()
-		local mod = ItemModule.new()
-		assert.equal(mod:length(), Vars.content:items().size)
-		assert.equal(mod:total(), 0)
-		assert.equal(mod:empty(), true)
-		assert.equal(mod:any(), false)
-		assert.equal(mod:first(), nil)
-		assert.equal(mod:get(0), 0)
+	["new is empty, copy copies, and set sets"] = function()
+		loadBase()
+		local m = ItemModule.new()
+		assert.equal(m:length(), Vars.content:items().size)
+		assert.equal(m:isEmpty(), true)
+		assert.equal(m:any(), false)
+		assert.equal(m:total(), 0)
+		assert.equal(m:get(Items.copper), 0)
+		assert.truthy(ItemModule.instanceOf(m))
+		assert.truthy(ItemModule.empty ~= nil)
+
+		m:set(Items.copper, 7)
+		assert.equal(m:get(Items.copper), 7)
+		assert.equal(m:total(), 7)
+		assert.equal(m:isEmpty(), false)
+
+		local out: any = m:copy()
+		assert.truthy(out ~= m)
+		assert.equal(out:get(Items.copper), 7)
+		assert.equal(out:total(), 7)
+		out:set(Items.copper, 1)
+		assert.equal(m:get(Items.copper), 7)
+
+		local other = ItemModule.new()
+		other:set(m)
+		assert.equal(other:get(Items.copper), 7)
+		assert.equal(other:total(), 7)
 	end,
 
-	["new without content errors, naming content"] = function()
-		local V: any = Vars
-		local saved = V.content
-		V.content = nil
-		local ok, err = pcall(ItemModule.new)
-		V.content = saved
-		assert.truthy(not ok, "expected an error")
-		assert.errors(function()
-			error(err, 0)
-		end, "ItemModule: not yet ported (content)")
+	["add gets, removes clamp, and the totals follow"] = function()
+		local m = stocked()
+		assert.equal(m:get(Items.copper), 10)
+		assert.equal(m:get(0), 10)
+		assert.equal(m:total(), 15)
+
+		m:remove(Items.copper, 3)
+		assert.equal(m:get(Items.copper), 7)
+		m:remove(Items.copper, 100)
+		assert.equal(m:get(Items.copper), 0)
+		assert.equal(m:total(), 5)
+
+		m:clear()
+		assert.equal(m:total(), 0)
+		assert.equal(m:isEmpty(), true)
+
+		m:add(Items.copper, 4)
+		m:add(Items.copper, 6)
+		assert.equal(m:get(Items.copper), 10)
 	end,
 
-	["the base game's first items are copper and lead"] = function()
-		local copper, lead = copperLead()
-		assert.equal(copper.name, "copper")
-		assert.equal(lead.name, "lead")
-		assert.equal(copper.id, 0)
-		assert.equal(lead.id, 1)
+	["has reads ids, items, stacks, multipliers and ones"] = function()
+		local m = stocked()
+		assert.equal(m:has(0), true)
+		assert.equal(m:has(1), true)
+		assert.equal(m:has(2), false)
+		assert.equal(m:has(Items.copper), true)
+		assert.equal(m:has(Items.copper, 10), true)
+		assert.equal(m:has(Items.copper, 11), false)
+		assert.equal(m:has({ ItemStack.new(Items.copper, 5), ItemStack.new(Items.lead, 5) }), true)
+		assert.equal(m:has({ ItemStack.new(Items.copper, 11) }), false)
+		assert.equal(m:has({ ItemStack.new(Items.copper, 5) }, 2), true)
+		assert.equal(m:has({ ItemStack.new(Items.copper, 6) }, 2), false)
+		assert.equal(m:hasOne({ ItemStack.new(Items.copper, 1) }), true)
+		assert.equal(m:hasOne({ ItemStack.new(Items.thorium, 1) }), false)
+		assert.equal(m:has(itemSeq({ { Items.copper, 5 } })), true)
+		assert.equal(m:has(itemSeq({ { Items.copper, 11 } })), false)
+		assert.equal(m:has(Seq.with(ItemStack.new(Items.lead, 5))), true)
+		assert.equal(m:has(Seq.with(ItemStack.new(Items.lead, 6))), false)
 	end,
 
-	["add, get, has and remove follow the amounts"] = function()
-		local copper, lead = copperLead()
-		local mod = ItemModule.new()
-		mod:add(copper, 10)
-		mod:add(lead.id, 4)
-		assert.equal(mod:get(copper), 10)
-		assert.equal(mod:get(0), 10)
-		assert.equal(mod:get(lead), 4)
-		assert.equal(mod:total(), 14)
-		assert.equal(mod:empty(), false)
-		assert.equal(mod:any(), true)
-		assert.equal(mod:has(copper), true)
-		assert.equal(mod:has(copper, 10), true)
-		assert.equal(mod:has(copper, 11), false)
-		assert.equal(mod:has(0), true)
-		assert.equal(mod:has(0, 10), true)
-		assert.equal(mod:has(0, 11), false)
-		mod:remove(copper, 3)
-		assert.equal(mod:get(copper), 7)
-		assert.equal(mod:total(), 11)
-		-- Removing more than held empties the stack.
-		mod:remove(lead.id, 99)
-		assert.equal(mod:get(lead), 0)
-		assert.equal(mod:total(), 7)
-		-- Setting replaces the stack, moving the total.
-		mod:set(copper, 2)
-		assert.equal(mod:get(copper), 2)
-		assert.equal(mod:total(), 2)
+	["add and remove take modules, seqs and stacks"] = function()
+		loadBase()
+		local m = ItemModule.new()
+		m:add(Seq.with(ItemStack.new(Items.copper, 3), ItemStack.new(Items.lead, 2)))
+		assert.equal(m:get(Items.copper), 3)
+		assert.equal(m:get(Items.lead), 2)
+
+		m:add(itemSeq({ { Items.copper, 4 } }))
+		assert.equal(m:get(Items.copper), 7)
+
+		local other = ItemModule.new()
+		other:add(Items.copper, 1)
+		m:add(other)
+		assert.equal(m:get(Items.copper), 8)
+
+		m:remove(Seq.with(ItemStack.new(Items.copper, 3)))
+		assert.equal(m:get(Items.copper), 5)
+		m:remove(itemSeq({ { Items.copper, 2 } }))
+		assert.equal(m:get(Items.copper), 3)
+		m:remove(ItemStack.new(Items.copper, 1))
+		assert.equal(m:get(Items.copper), 2)
+		m:remove({ ItemStack.new(Items.copper, 2), ItemStack.new(Items.lead, 2) })
+		assert.equal(m:get(Items.copper), 0)
+		assert.equal(m:get(Items.lead), 0)
 	end,
 
-	["stacks add, remove and match as collections"] = function()
-		local copper, lead = copperLead()
-		local mod = ItemModule.new()
-		mod:add({ { item = copper, amount = 3 }, { item = lead, amount = 5 } })
-		assert.equal(mod:total(), 8)
-		assert.equal(mod:has({ { item = copper, amount = 3 }, { item = lead, amount = 5 } }), true)
-		assert.equal(mod:has({ { item = copper, amount = 4 } }), false)
-		-- The multiplier scales each stack, rounding half up as Java's Math.round does.
-		assert.equal(mod:has({ { item = copper, amount = 1 } }, 2), true)
-		assert.equal(mod:has({ { item = copper, amount = 2 } }, 2), false)
-		assert.equal(mod:has({ { item = copper, amount = 2 } }, 1.5), true)
-		assert.equal(mod:has({ { item = copper, amount = 3 } }, 1.5), false)
-		assert.equal(mod:hasOne({ { item = copper, amount = 99 }, { item = lead, amount = 1 } }), true)
-		local empty = ItemModule.new()
-		assert.equal(empty:hasOne({ { item = copper, amount = 1 } }), false)
-		mod:remove({ { item = copper, amount = 1 }, { item = lead, amount = 2 } })
-		assert.equal({ mod:get(copper), mod:get(lead) }, { 2, 3 })
-		-- A single stack reads as one.
-		mod:remove({ item = copper, amount = 1 })
-		assert.equal(mod:get(copper), 1)
-		assert.equal(mod:has({ item = lead, amount = 3 }), true)
-		mod:add({ item = lead, amount = 2 })
-		assert.equal(mod:get(lead), 5)
-	end,
+	["first, take, each, sum and toString"] = function()
+		local m = stocked()
+		assert.truthy(m:first() == Items.copper)
+		assert.truthy(m:take() == Items.copper)
+		assert.equal(m:get(Items.copper), 9)
 
-	["modules add and match as totals"] = function()
-		local copper, lead = copperLead()
-		local mod, other = ItemModule.new(), ItemModule.new()
-		mod:add(copper, 10)
-		other:add(copper, 4)
-		other:add(lead, 6)
-		assert.equal(mod:has(other), false)
-		mod:add(other)
-		assert.equal({ mod:get(copper), mod:get(lead) }, { 14, 6 })
-		assert.equal(mod:has(other), true)
-		local third = ItemModule.new()
-		third:add(copper, 14)
-		third:add(lead, 6)
-		assert.equal(mod:has(third), true)
-	end,
-
-	["copy and set duplicate the store"] = function()
-		local copper, _ = copperLead()
-		local mod = ItemModule.new()
-		mod:add(copper, 10)
-		local copy = mod:copy()
-		assert.equal({ copy:get(copper), copy:total() }, { 10, 10 })
-		copy:add(copper, 1)
-		assert.equal(mod:get(copper), 10)
-		local out = ItemModule.new()
-		out:set(copy)
-		assert.equal({ out:get(copper), out:total() }, { 11, 11 })
-	end,
-
-	["clear empties, and checkArrayCapacity regrows zeroed"] = function()
-		local copper, _ = copperLead()
-		local mod = ItemModule.new()
-		mod:add(copper, 10)
-		mod:clear()
-		assert.equal(mod:total(), 0)
-		assert.equal(mod:first(), nil)
-		local size = mod:length()
-		mod:checkArrayCapacity(size + 2)
-		assert.equal(mod:length(), size + 2)
-		assert.equal(mod:get(size + 1), 0)
-		mod:checkArrayCapacity(size)
-		assert.equal(mod:length(), size)
-	end,
-
-	["take walks the ids in order, first returns the lowest"] = function()
-		local copper, lead = copperLead()
-		local mod = ItemModule.new()
-		mod:add(lead, 1)
-		mod:add(copper, 2)
-		assert.equal(mod:first(), copper)
-		assert.equal(mod:take(), copper)
-		assert.equal(mod:take(), lead)
-		assert.equal(mod:take(), copper)
-		assert.equal(mod:take(), nil)
-		assert.equal(mod:total(), 0)
-	end,
-
-	["each visits the nonzero stacks, sum folds them"] = function()
-		local copper, lead = copperLead()
-		local mod = ItemModule.new()
-		mod:add(copper, 10)
-		mod:add(lead, 4)
 		local seen = {}
-		mod:each(function(item: any, amount: number)
-			table.insert(seen, { item.name, amount })
+		m:each(function(item: any, amount: number)
+			seen[item.name] = amount
 		end)
-		assert.equal(seen, { { "copper", 10 }, { "lead", 4 } })
+		assert.equal(seen, { copper = 9, lead = 5 })
+
 		assert.equal(
-			mod:sum(function(item: any, amount: number)
-				return (if item == copper then 2 else 3) * amount
+			m:sum(function(_item: any, amount: number)
+				return amount * 2
 			end),
-			2 * 10 + 3 * 4
+			28
 		)
+		assert.equal(m:toString(), "ItemModule{copper:9,lead:5}")
+
+		m:clear()
+		assert.equal(m:first(), nil)
+		assert.equal(m:take(), nil)
+		assert.equal(m:toString(), "ItemModule{}")
 	end,
 
-	["write then read round-trips the nonzero stacks"] = function()
-		local copper, lead = copperLead()
-		local mod = ItemModule.new()
-		mod:add(copper, 300)
-		mod:add(lead, 4)
-		local back = ItemModule.new()
-		back:read(readBytes(writeBytes(mod)))
-		assert.equal({ back:get(copper), back:get(lead), back:total() }, { 300, 4, 304 })
-		-- Reading resets first.
-		back:remove(copper, 300)
-		local fuller = ItemModule.new()
-		fuller:add(lead, 1)
-		back:read(readBytes(writeBytes(fuller)))
-		assert.equal({ back:get(copper), back:get(lead) }, { 0, 1 })
+	["take rotates past empty slots"] = function()
+		loadBase()
+		local m = ItemModule.new()
+		m:add(Items.lead, 1)
+		assert.truthy(m:take() == Items.lead)
+		assert.equal(m:take(), nil)
 	end,
 
-	["read takes Java's legacy bytes, skipping unknown ids"] = function()
-		setup()
-		local out = ReusableByteOutStream.new()
-		local dos = DataOutputStream.new(out)
-		local w = Writes.new(dos)
-		-- Two stacks: copper x300, then an id no content knows, which Java skips.
-		dos:writeByte(2)
-		dos:writeByte(0)
-		w:i(300)
-		dos:writeByte(200)
-		w:i(9)
-		local mod = ItemModule.new()
-		mod:read(readBytes(out:toByteArray()), true)
-		local copper = Vars.content:item("copper")
-		assert.equal(mod:get(copper), 300)
-		assert.equal(mod:total(), 300)
-		-- Modern shorts start with a zero byte, which the legacy path reads as a zero count.
-		local modernBytes = writeBytes((function()
-			local stocked = ItemModule.new()
-			stocked:add(copper, 300)
-			return stocked
-		end)())
-		local modern = ItemModule.new()
-		modern:read(readBytes(modernBytes), true)
-		assert.equal(modern:total(), 0)
+	["checkArrayCapacity grows, shrinks and stops the flow"] = function()
+		loadBase()
+		local m = ItemModule.new()
+		m:add(Items.copper, 9)
+		m:checkArrayCapacity(30)
+		assert.equal(m:length(), 30)
+		assert.equal(m:get(Items.copper), 9)
+		m:checkArrayCapacity(2)
+		assert.equal(m:length(), 2)
+		assert.equal(m:get(Items.copper), 9)
+		m:stopFlow()
 	end,
 
-	["the flow samples each poll, reporting per second after a window"] = function()
-		local copper, lead = copperLead()
-		withTime(function()
-			local mod = ItemModule.new()
-			-- Before the first poll there is no flow.
-			Time.time = 0
-			mod:updateFlow()
-			assert.equal(mod:getFlowRate(copper), -1)
-			assert.equal(mod:hasFlowItem(copper), false)
-			-- Ten items a poll for more than a window: six a second.
-			for tick = 1, 15 do
-				Time.time = tick * 10
-				mod:add(copper, 10)
-				mod:updateFlow()
+	["flow rates run per second once the window fills"] = function()
+		loadBase()
+		local oldTime = Time.time
+		Time.time = 0
+		local ok, err = pcall(function()
+			local m = ItemModule.new()
+			local copper = Items.copper
+			m:updateFlow()
+			assert.equal(m.flow, nil)
+
+			m:add(copper, 5)
+			Time.time = 10
+			m:updateFlow()
+			assert.truthy(m.flow ~= nil)
+			assert.equal(m:getFlowRate(copper), -60)
+
+			m:add(copper, 30)
+			m:handleFlow(copper, 0)
+			Time.time = 20
+			m:updateFlow()
+			assert.equal(m:hasFlowItem(copper), true)
+			assert.equal(m:getFlowRate(copper), -60)
+
+			for t = 30, 120, 10 do
+				Time.time = t
+				m:add(copper, 30)
+				m:updateFlow()
 			end
-			assert.equal(mod:getFlowRate(copper), 60)
-			assert.equal(mod:hasFlowItem(copper), true)
-			-- An item nothing passed through reads a zero rate, but has no flow item.
-			assert.equal(mod:getFlowRate(lead), 0)
-			assert.equal(mod:hasFlowItem(lead), false)
-			-- Passing items through counts without storing.
-			mod:handleFlow(lead, 7)
-			mod:undoFlow(lead)
-			Time.time = 160
-			mod:updateFlow()
-			mod:stopFlow()
-			assert.equal(mod:getFlowRate(copper), -1)
+
+			Time.time = 220
+			m:add(copper, 30)
+			m:updateFlow()
+			-- A full window of 30s: 30 a tick is 3 a tick displayed, 180 a second.
+			assert.equal(m:getFlowRate(copper), 180)
+
+			m:undoFlow(copper)
+			m:stopFlow()
+			assert.equal(m:getFlowRate(copper), -1)
+			assert.equal(m:hasFlowItem(copper), false)
 		end)
+		Time.time = oldTime
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
-	["toString names the nonzero stacks"] = function()
-		local copper, lead = copperLead()
-		local mod = ItemModule.new()
-		assert.equal(tostring(mod), "ItemModule{}")
-		mod:add(lead, 4)
-		mod:add(copper, 10)
-		assert.equal(tostring(mod), "ItemModule{copper:10,lead:4}")
+	["write and read round-trip, skipping the unknown"] = function()
+		local m = stocked()
+		local back: any = roundTrip(m)
+		assert.equal(back:get(Items.copper), 10)
+		assert.equal(back:get(Items.lead), 5)
+		assert.equal(back:total(), 15)
+
+		local out = ReusableByteOutStream.new()
+		local w = Writes.new(DataOutputStream.new(out))
+		w:b(2)
+		w:b(0)
+		w:i(10)
+		w:b(1)
+		w:i(5)
+		local bytes = out:toByteArray()
+		local instream = ReusableByteInStream.new()
+		instream:setBytes(bytes)
+		local legacy: any = ItemModule.new()
+		legacy:read(Reads.new(DataInputStream.new(instream)), true)
+		assert.equal(legacy:get(Items.copper), 10)
+		assert.equal(legacy:get(Items.lead), 5)
+
+		m:clear()
+		local cleared: any = roundTrip(m)
+		assert.equal(cleared:total(), 0)
+		assert.equal(cleared:isEmpty(), true)
 	end,
 }

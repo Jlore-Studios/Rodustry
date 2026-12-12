@@ -245,6 +245,14 @@ function ContentLoader.liquid(self: ContentLoader, a: number | string): any?
 	return if type(a) == "number" then self:getByID(ContentType.liquid, a) else self:getByName(ContentType.liquid, a)
 end
 
+function ContentLoader.units(self: ContentLoader): any
+	return self:getBy(ContentType.unit)
+end
+
+function ContentLoader.unit(self: ContentLoader, a: number | string): any?
+	return if type(a) == "number" then self:getByID(ContentType.unit, a) else self:getByName(ContentType.unit, a)
+end
+
 function ContentLoader.blocks(self: ContentLoader): any
 	return self:getBy(ContentType.block)
 end
