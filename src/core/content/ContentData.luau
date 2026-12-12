@@ -100,6 +100,12 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.ai.UnitStance"] = function()
 		return (require :: any)("../ai/UnitStance")
 	end,
+	["mindustry.content.TechTree$TechNode"] = function()
+		return (require :: any)("../content/TechTree").TechNode
+	end,
+	["mindustry.entities.Effect"] = function()
+		return (require :: any)("../entities/Effect")
+	end,
 	["mindustry.entities.TargetPriority"] = function()
 		return (require :: any)("../entities/TargetPriority")
 	end,
@@ -347,16 +353,18 @@ local function setField(entry: Entry, object: any, holderName: string?, holder: 
 end
 
 local function construct(typeName: string, entry: Entry): any
+	local contentType = ContentType[typeName]
 	local class = MODULES[entry["$class"]]
 	if class == nil and entry["$anon"] and #entry["$overrides"] == 0 then
 		-- An anonymous class that only sets fields (Java's double-brace initializer) is its superclass.
 		class = MODULES[entry["$extends"]]
 	end
 	if class ~= nil then
-		return if entry.name ~= nil then class().new(entry.name) else class().new()
+		-- Content takes its name, or nothing when unnamed (a bullet). Anything else takes nothing: a tech node's
+		-- name is its root's, not content's.
+		return if contentType ~= nil and entry.name ~= nil then class().new(entry.name) else class().new()
 	end
 	local object = setmetatable({ ["$class"] = entry["$class"] }, standInClass(typeName)) :: any
-	local contentType = ContentType[typeName]
 	if contentType ~= nil then
 		-- Content's constructor, and MappableContent's for named content.
 		object.id = Vars.content:getBy(contentType).size
@@ -573,18 +581,33 @@ end
 -- only to each other, so this needs no content loaded.
 function ContentData.loadEffects(holder: { [string]: any })
 	local data = dataOf("effect")
+	-- The ported Effect, which an entry whose own class isn't ported falls back to: a MultiEffect, a WrapEffect,
+	-- a RadialEffect and the anonymous effect classes inside UnitTypes and Blocks are each an Effect holding the
+	-- dump's values, as an anonymous class that only sets fields is its superclass. The fill below sets every value
+	-- the dump has, so Effect.new takes nothing.
+	local Effect = MODULES["mindustry.entities.Effect"]()
+	local first = #Effect.all
 	local made = {}
 	for i, entry in data.entries do
 		if entry.id ~= i - 1 then
 			error(`ContentData: effect {i - 1} is upstream's {entry.id}`, 2)
 		end
-		local object = setmetatable({ ["$class"] = entry["$class"] }, standInClass("effect")) :: any
+		local class = MODULES[entry["$class"]]
+		if class == nil and entry["$anon"] and #entry["$overrides"] == 0 then
+			class = MODULES[entry["$extends"]]
+		end
+		local object = if class ~= nil then class().new() else Effect.new()
 		effects[i] = object
 		made[i] = object
 		setField(entry, object, "Fx", holder)
 	end
 	for i, entry in data.entries do
 		fill(made[i], entry, "", {})
+	end
+	-- Effect.new registers each in Effect.all, Java's static all, which the entity pool owns: the base effects are
+	-- data (Fx's fields, the $effect references), so leave the registry as it was.
+	for i = #Effect.all, first + 1, -1 do
+		Effect.all[i] = nil
 	end
 end
 
