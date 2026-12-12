@@ -72,7 +72,7 @@ TechNode.__index = TechNode
 TechTree.TechNode = TechNode
 
 function TechNode.new(parent: any?, content: any?, requirements: { any }?): any
-	local self = setmetatable({}, TechNode)
+	local self: any = setmetatable({}, TechNode)
 	-- Depth in tech tree.
 	self.depth = 0
 	-- Icon displayed in tech tree selector.
@@ -222,7 +222,7 @@ end
 function TechTree.node(content: any, a: any?, b: any?, c: any?): any
 	local requirements: { any }? = nil
 	local objectives: any? = nil
-	local children: () -> () = function() end
+	local children: (...any) -> ...any = function() end
 	if type(a) == "function" then
 		children = a
 	elseif type(a) == "table" and getmetatable(a) ~= nil then
@@ -280,7 +280,7 @@ end
 -- nodeProduce(content, children) and nodeProduce(content, objectives, children).
 function TechTree.nodeProduce(content: any, objectives: any?, children: any?): any
 	local want: any
-	local run: () -> () = function() end
+	local run: (...any) -> ...any = function() end
 	if type(objectives) == "function" or objectives == nil then
 		want = Seq.new()
 		if objectives ~= nil then
