@@ -71,6 +71,7 @@ end
 function ContentLoader.createBaseContent(_self: ContentLoader)
 	local Blocks = (require :: any)("../content/Blocks")
 	local ContentData = (require :: any)("../content/ContentData")
+	local Fx = (require :: any)("../content/Fx")
 	local Items = (require :: any)("../content/Items")
 	local Liquids = (require :: any)("../content/Liquids")
 	local StatusEffects = (require :: any)("../content/StatusEffects")
@@ -82,6 +83,9 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	-- TeamEntries.load() makes nothing at v160.8.
 	Items.load()
 	UnitStance.loadAll() -- needs to access items
+	-- Fx's statics initialize on first use upstream, in StatusEffects.load (StatusEffect's field initializers read
+	-- Fx.none): this load is that first use.
+	Fx.load()
 	StatusEffects.load()
 	Liquids.load()
 	-- Bullets.load(); the bullets that UnitTypes and Blocks make inline come after these, in id order, so loading them
