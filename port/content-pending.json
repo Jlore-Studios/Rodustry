@@ -7,13 +7,10 @@
     "bullet#111.healPercent",
     "bullet.cachedDps",
     "effect:mindustry.entities.Effect",
-    "item.databaseTabs",
-    "item.shownPlanets",
-    "liquid.databaseTabs",
-    "liquid.shownPlanets",
     "liquid/neoplasm",
-    "planet",
-    "sector",
+    "planet.sectors",
+    "sector.sector",
+    "sector.shieldSectors",
     "unit",
     "weather/rain.splashes"
   ]

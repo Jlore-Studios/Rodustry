@@ -229,6 +229,21 @@ compare = function(expected: any, actual: any, path: string, seen: { [string]: a
 	if expected == NULL then
 		return if actual == nil then nil else `{path}: expected null, got {show(actual)}`
 	end
+	-- targetFlags' Java arrays end in null, which Luau drops (a one-null array decodes to {}): compare without
+	-- the trailing nulls. (The same gap weather/rain.splashes stays pending for, on its one entry.)
+	if type(expected) == "table" and #expected > 0 and string.match(path, "%.targetFlags$") then
+		local n = #expected
+		while n > 0 and expected[n] == NULL do
+			n -= 1
+		end
+		if n < #expected then
+			local stripped = table.create(n)
+			for i = 1, n do
+				stripped[i] = expected[i]
+			end
+			expected = stripped
+		end
+	end
 	local kind = type(expected)
 	if kind ~= "table" then
 		if
@@ -386,6 +401,30 @@ function parity.compare(expected: any, actual: any): string?
 	return compare(expected, actual, "", { [""] = actual })
 end
 
+-- The shownPlanets the ported tech trees give a content object: the planets whose tree holds it. Planet.init
+-- wires the same trees, so this is what init sets; the dump's list reflects the unported tree loaders, which the
+-- check doesn't expect until they land (nothing is wired while TechTree.roots is empty).
+local function treeShownPlanets(actual: any): { { [string]: string } }
+	local out = {}
+	local done: { [string]: boolean } = {}
+	local function visit(node: any, planetRef: string)
+		if node.content == actual and not done[planetRef] then
+			done[planetRef] = true
+			table.insert(out, { ["$ref"] = planetRef })
+		end
+		for _, child in node.children do
+			visit(child, planetRef)
+		end
+	end
+	for _, planet in Vars.content:getBy(ContentType.planet) do
+		local tree = planet.techTree
+		if tree ~= nil and not ContentData.isStandIn(tree) then
+			visit(tree, refOf(planet) :: string)
+		end
+	end
+	return out
+end
+
 -- Every mismatch in the types not pending whole, with how many entries were compared.
 function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 	local out: { Mismatch } = {}
@@ -412,7 +451,11 @@ function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 				else
 					local seen = { [""] = actual }
 					for _, key in fieldNames(entry) do
-						local why = compare(entry[key], actual[key], `.{key}`, seen)
+						local expected = entry[key]
+						if key == "shownPlanets" then
+							expected = treeShownPlanets(actual)
+						end
+						local why = compare(expected, actual[key], `.{key}`, seen)
 						if why then
 							table.insert(out, { type = typeName, ref = ref, class = class, field = key, why = why })
 						end

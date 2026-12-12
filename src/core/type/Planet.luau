@@ -13,7 +13,8 @@
 --   - init's settings reads are what they are with fresh settings, which is what the dump holds: loadRules and
 --     loadStats change nothing, and are skipped; applyDefaultRules copies the defaults over the rules, as JsonIO
 --     would (the dump shows erekir's fog and rtsAI coming from its defaults). The tech-tree lookup falls back to
---     nil, as TechTree.roots is empty until the tree loaders land; the dump names each tech tree outright.
+--     nil, as TechTree.roots is empty until the tree loaders land; the dump names each tech tree outright, which
+--     init skips as a stand-in until they do.
 --   - init's sector loop and updateBaseCoverage wait for the grid and Sector: the dump keeps neither the tiles they
 --     read nor what they compute (threat, shieldTarget), and port/content-pending.json covers the sectors field.
 --   - getData reads no files: with loadPlanetData and no data it errors, and otherwise returns the data.
@@ -438,8 +439,12 @@ function Planet.init(self: Planet)
 	end
 
 	if self.techTree ~= nil and self.autoAssignPlanet then
-		self.techTree:addDatabaseTab(self)
-		self.techTree:addPlanet(self)
+		-- The dump names the tree outright, so the fill is a stand-in until the loaders land; it wires nothing.
+		local ContentData = (require :: any)("../content/ContentData")
+		if not ContentData.isStandIn(self.techTree) then
+			self.techTree:addDatabaseTab(self)
+			self.techTree:addPlanet(self)
+		end
 	end
 
 	-- The sectors, their saves and their tiles need Sector and the grid, so init skips that loop: the dump shows

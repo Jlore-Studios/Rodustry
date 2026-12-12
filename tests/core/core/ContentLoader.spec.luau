@@ -102,6 +102,33 @@ return {
 		assert.equal(Vars.content:getLastAdded(), probe)
 	end,
 
+	["init passes over content whose init isn't ported yet, and still fails on anything else"] = function()
+		Vars.init()
+		local calls = {}
+		local good = Item.new("good") :: any
+		good.init = function()
+			table.insert(calls, "good")
+		end
+		local bad = Item.new("bad") :: any
+		bad.init = function()
+			error("Bad: not yet ported (test)", 0)
+		end
+		Vars.content:initialize("init")
+		assert.equal(table.concat(calls, ","), "good")
+		Vars.content:initialize("postInit")
+		assert.equal(good.databaseCategory, "item")
+		assert.equal(bad.databaseCategory, "item")
+
+		Vars.init()
+		local worse = Item.new("worse") :: any
+		worse.init = function()
+			error("Bad: something else", 0)
+		end
+		assert.errors(function()
+			Vars.content:initialize("init")
+		end, "Bad: something else")
+	end,
+
 	["copy keeps the content and what has been initialized"] = function()
 		Vars.init()
 		local probe = Item.new("probe")
