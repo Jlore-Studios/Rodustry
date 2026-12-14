@@ -355,9 +355,8 @@ pending, 0 failures. 161 of 1,232 upstream files were settled.
 
 ## For the person
 
-- The repository was created private. Switch it to public (Settings, General, Danger Zone, Change visibility) so
-  GitHub's standard runners are free. Until then CI uses the organization's private-repo minutes.
-- Once it's public, protect `main` with the required checks above, and allow auto-merge.
+- The repository is public, so GitHub's standard runners are free.
+- `main` isn't protected yet. Protect it with the required checks above, and allow auto-merge.
 
 ## Open problems
 

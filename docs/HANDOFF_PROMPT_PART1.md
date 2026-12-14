@@ -14,7 +14,7 @@ the full rule set. This file only adds the loops and the queue.
 ````text
 You are continuing Part 1 of Rodustry: a line-by-line port of Mindustry v160.8 (GPL-3.0) and its library Arc
 (7445105cd2, Apache-2.0) from Java to Luau, for a Roblox game. This repository, Jlore-Studios/Rodustry, is GPL-3.0
-and will be public. Part 1 ends when every in-scope upstream file is ported, tested, replaced or skipped and every
+and public. Part 1 ends when every in-scope upstream file is ported, tested, replaced or skipped and every
 check passes (docs/PLAN.md, "PART 1 IS DONE WHEN"). Parts 2 and 3, the private game and the Roblox launch, happen
 in another repository. Never put private or monetization code here.
 
@@ -233,8 +233,8 @@ Work it in this order. HANDOFF.md's "Next" is the live copy: keep it current.
 - Tell the person, in a few lines, what changed and what, if anything, needs them.
 
 7. ASK THE PERSON ONLY FOR
-- making the repository public, and protecting main with the 8 checks above plus auto-merge (it is still private:
-  Settings, General, Change visibility);
+- protecting main with the 8 checks above and turning on auto-merge (repository settings: the repository is
+  public, but main isn't protected yet);
 - the terms for the sounds and the music (LICENSES.md). They stay out of every manifest until a person settles
   them;
 - a blocked network host, a license question LICENSES.md can't settle, or a Hex PvP or Tower Defense design choice
