@@ -328,8 +328,10 @@ Where the port stands. Every session reads this first and updates it before it s
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
-subagents, and this queue. `main` holds all the work: on 2026-12-12 it was fast-forwarded to the first session's
-branch, `claude/intelligent-lovelace-1ije1u`. Start new work from `main`.
+subagents, and this queue. **`main` does not hold all the work.** After `main` was fast-forwarded on 2026-12-12,
+the next sessions committed to `claude/steady-alnilam-wip` (51 commits past `main`). `fix/test-job-upstream` adds
+the CI fix below on top of that. Until a pull request brings them into `main`, start new work from
+`fix/test-job-upstream`.
 
 1. Reconcile `port/wip/`. Done on 2026-12-12: three worktree subagents reconciled the patches slice by slice
    (ItemStack and BlockModule; Block and the meta classes; the environment blocks), each reviewed, merged with
@@ -358,9 +360,13 @@ branch, `claude/intelligent-lovelace-1ije1u`. Start new work from `main`.
    - The open problems below.
 6. M5 to M17 in `docs/PLAN.md` order.
 
-Last check on 2026-12-12: `lune run tests/run` passed 861 tests in 163 specs, with 1 failure (the Simplex ARM
-open problem below). The content check compared 102 entries: 60 differences still pending, 0 failures, 0 stale.
-182 of 1,232 upstream files are settled.
+Last check on 2026-12-14, at `fix/test-job-upstream` (3d2d13d): all 8 CI checks green, and the CI test job
+passed 1,038 tests in 181 specs. 195 of 1,232 upstream files are settled (tested 113, ported 28, replaced 27,
+skipped 27, partial 93, to do 944).
+
+The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
+fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
+the tracker job's upstream cache and runs `tools/fetch-upstream.sh`.
 
 ## Required checks
 
@@ -369,9 +375,11 @@ open problem below). The content check compared 102 entries: 60 differences stil
 
 ## For the person
 
-- The repository was created private. Switch it to public (Settings, General, Danger Zone, Change visibility) so
-  GitHub's standard runners are free. Until then CI uses the organization's private-repo minutes.
-- Once it's public, protect `main` with the required checks above, and allow auto-merge.
+- The repository is public. Protect `main` with the required checks above, and allow auto-merge.
+- Bring the work branch into `main` with a pull request from `fix/test-job-upstream` (52 commits ahead, 0 behind).
+- The `v0.1.0` tag was made on 50a1b53, on the work branch, while 944 files were still to do. Part 1's done rule
+  (nothing todo or partial, every check green) wasn't met, and the tagged commit's `test` check was red. Decide
+  whether it stays as a pre-release or moves once Part 1 is done.
 
 ## Open problems
 
