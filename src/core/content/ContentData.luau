@@ -100,20 +100,131 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.ai.UnitStance"] = function()
 		return (require :: any)("../ai/UnitStance")
 	end,
+	["mindustry.content.TechTree$TechNode"] = function()
+		return (require :: any)("../content/TechTree").TechNode
+	end,
+	["mindustry.entities.Effect"] = function()
+		return (require :: any)("../entities/Effect")
+	end,
+	["mindustry.entities.TargetPriority"] = function()
+		return (require :: any)("../entities/TargetPriority")
+	end,
+	["mindustry.entities.bullet.ArtilleryBulletType"] = function()
+		return (require :: any)("../entities/bullet/ArtilleryBulletType")
+	end,
+	["mindustry.entities.bullet.BasicBulletType"] = function()
+		return (require :: any)("../entities/bullet/BasicBulletType")
+	end,
+	["mindustry.entities.bullet.BombBulletType"] = function()
+		return (require :: any)("../entities/bullet/BombBulletType")
+	end,
+	["mindustry.entities.bullet.BulletType"] = function()
+		return (require :: any)("../entities/bullet/BulletType")
+	end,
+	["mindustry.entities.bullet.ContinuousFlameBulletType"] = function()
+		return (require :: any)("../entities/bullet/ContinuousFlameBulletType")
+	end,
+	["mindustry.entities.bullet.ContinuousLaserBulletType"] = function()
+		return (require :: any)("../entities/bullet/ContinuousLaserBulletType")
+	end,
+	["mindustry.entities.bullet.EmpBulletType"] = function()
+		return (require :: any)("../entities/bullet/EmpBulletType")
+	end,
+	["mindustry.entities.bullet.EmptyBulletType"] = function()
+		return (require :: any)("../entities/bullet/EmptyBulletType")
+	end,
+	["mindustry.entities.bullet.ExplosionBulletType"] = function()
+		return (require :: any)("../entities/bullet/ExplosionBulletType")
+	end,
+	["mindustry.entities.bullet.FireBulletType"] = function()
+		return (require :: any)("../entities/bullet/FireBulletType")
+	end,
+	["mindustry.entities.bullet.FlakBulletType"] = function()
+		return (require :: any)("../entities/bullet/FlakBulletType")
+	end,
+	["mindustry.entities.bullet.LaserBoltBulletType"] = function()
+		return (require :: any)("../entities/bullet/LaserBoltBulletType")
+	end,
+	["mindustry.entities.bullet.LaserBulletType"] = function()
+		return (require :: any)("../entities/bullet/LaserBulletType")
+	end,
+	["mindustry.entities.bullet.LightningBulletType"] = function()
+		return (require :: any)("../entities/bullet/LightningBulletType")
+	end,
+	["mindustry.entities.bullet.LiquidBulletType"] = function()
+		return (require :: any)("../entities/bullet/LiquidBulletType")
+	end,
+	["mindustry.entities.bullet.MassDriverBolt"] = function()
+		return (require :: any)("../entities/bullet/MassDriverBolt")
+	end,
+	["mindustry.entities.bullet.MissileBulletType"] = function()
+		return (require :: any)("../entities/bullet/MissileBulletType")
+	end,
+	["mindustry.entities.bullet.PointLaserBulletType"] = function()
+		return (require :: any)("../entities/bullet/PointLaserBulletType")
+	end,
+	["mindustry.entities.bullet.RailBulletType"] = function()
+		return (require :: any)("../entities/bullet/RailBulletType")
+	end,
+	["mindustry.entities.bullet.SapBulletType"] = function()
+		return (require :: any)("../entities/bullet/SapBulletType")
+	end,
+	["mindustry.entities.bullet.ShrapnelBulletType"] = function()
+		return (require :: any)("../entities/bullet/ShrapnelBulletType")
+	end,
+	["mindustry.entities.bullet.SpaceLiquidBulletType"] = function()
+		return (require :: any)("../entities/bullet/SpaceLiquidBulletType")
+	end,
 	["mindustry.game.Team"] = function()
 		return (require :: any)("../game/Team")
+	end,
+	["mindustry.graphics.BuildingCacheLayer"] = function()
+		return (require :: any)("../graphics/BuildingCacheLayer")
+	end,
+	["mindustry.graphics.CacheLayer"] = function()
+		return (require :: any)("../graphics/CacheLayer")
+	end,
+	["mindustry.graphics.Layer"] = function()
+		return (require :: any)("../graphics/Layer")
+	end,
+	["mindustry.type.Category"] = function()
+		return (require :: any)("../type/Category")
 	end,
 	["mindustry.type.Item"] = function()
 		return (require :: any)("../type/Item")
 	end,
+	["mindustry.type.ItemStack"] = function()
+		return (require :: any)("../type/ItemStack")
+	end,
 	["mindustry.type.Liquid"] = function()
 		return (require :: any)("../type/Liquid")
+	end,
+	["mindustry.type.Planet"] = function()
+		return (require :: any)("../type/Planet")
+	end,
+	["mindustry.type.SectorPreset"] = function()
+		return (require :: any)("../type/SectorPreset")
 	end,
 	["mindustry.type.StatusEffect"] = function()
 		return (require :: any)("../type/StatusEffect")
 	end,
+	["mindustry.type.UnitType"] = function()
+		return (require :: any)("../type/UnitType")
+	end,
 	["mindustry.type.Weather"] = function()
 		return (require :: any)("../type/Weather")
+	end,
+	["mindustry.type.unit.ErekirUnitType"] = function()
+		return (require :: any)("../type/unit/ErekirUnitType")
+	end,
+	["mindustry.type.unit.MissileUnitType"] = function()
+		return (require :: any)("../type/unit/MissileUnitType")
+	end,
+	["mindustry.type.unit.NeoplasmUnitType"] = function()
+		return (require :: any)("../type/unit/NeoplasmUnitType")
+	end,
+	["mindustry.type.unit.TankUnitType"] = function()
+		return (require :: any)("../type/unit/TankUnitType")
 	end,
 	["mindustry.type.weather.MagneticStorm"] = function()
 		return (require :: any)("../type/weather/MagneticStorm")
@@ -126,6 +237,105 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.type.weather.SolarFlare"] = function()
 		return (require :: any)("../type/weather/SolarFlare")
+	end,
+	["mindustry.world.Block"] = function()
+		return (require :: any)("../world/Block")
+	end,
+	["mindustry.world.blocks.Attributes"] = function()
+		return (require :: any)("../world/blocks/Attributes")
+	end,
+	["mindustry.world.blocks.environment.AirBlock"] = function()
+		return (require :: any)("../world/blocks/environment/AirBlock")
+	end,
+	["mindustry.world.blocks.environment.CharacterOverlay"] = function()
+		return (require :: any)("../world/blocks/environment/CharacterOverlay")
+	end,
+	["mindustry.world.blocks.environment.Cliff"] = function()
+		return (require :: any)("../world/blocks/environment/Cliff")
+	end,
+	["mindustry.world.blocks.environment.ColoredFloor"] = function()
+		return (require :: any)("../world/blocks/environment/ColoredFloor")
+	end,
+	["mindustry.world.blocks.environment.ColoredWall"] = function()
+		return (require :: any)("../world/blocks/environment/ColoredWall")
+	end,
+	["mindustry.world.blocks.environment.EmptyFloor"] = function()
+		return (require :: any)("../world/blocks/environment/EmptyFloor")
+	end,
+	["mindustry.world.blocks.environment.Floor"] = function()
+		return (require :: any)("../world/blocks/environment/Floor")
+	end,
+	["mindustry.world.blocks.environment.OreBlock"] = function()
+		return (require :: any)("../world/blocks/environment/OreBlock")
+	end,
+	["mindustry.world.blocks.environment.OverlayFloor"] = function()
+		return (require :: any)("../world/blocks/environment/OverlayFloor")
+	end,
+	["mindustry.world.blocks.environment.Prop"] = function()
+		return (require :: any)("../world/blocks/environment/Prop")
+	end,
+	["mindustry.world.blocks.environment.RemoveOre"] = function()
+		return (require :: any)("../world/blocks/environment/RemoveOre")
+	end,
+	["mindustry.world.blocks.environment.RemoveWall"] = function()
+		return (require :: any)("../world/blocks/environment/RemoveWall")
+	end,
+	["mindustry.world.blocks.environment.RuneOverlay"] = function()
+		return (require :: any)("../world/blocks/environment/RuneOverlay")
+	end,
+	["mindustry.world.blocks.environment.SeaBush"] = function()
+		return (require :: any)("../world/blocks/environment/SeaBush")
+	end,
+	["mindustry.world.blocks.environment.Seaweed"] = function()
+		return (require :: any)("../world/blocks/environment/Seaweed")
+	end,
+	["mindustry.world.blocks.environment.ShallowLiquid"] = function()
+		return (require :: any)("../world/blocks/environment/ShallowLiquid")
+	end,
+	["mindustry.world.blocks.environment.SpawnBlock"] = function()
+		return (require :: any)("../world/blocks/environment/SpawnBlock")
+	end,
+	["mindustry.world.blocks.environment.StaticProp"] = function()
+		return (require :: any)("../world/blocks/environment/StaticProp")
+	end,
+	["mindustry.world.blocks.environment.StaticTree"] = function()
+		return (require :: any)("../world/blocks/environment/StaticTree")
+	end,
+	["mindustry.world.blocks.environment.StaticWall"] = function()
+		return (require :: any)("../world/blocks/environment/StaticWall")
+	end,
+	["mindustry.world.blocks.environment.SteamVent"] = function()
+		return (require :: any)("../world/blocks/environment/SteamVent")
+	end,
+	["mindustry.world.blocks.environment.TallBlock"] = function()
+		return (require :: any)("../world/blocks/environment/TallBlock")
+	end,
+	["mindustry.world.blocks.environment.TiledFloor"] = function()
+		return (require :: any)("../world/blocks/environment/TiledFloor")
+	end,
+	["mindustry.world.blocks.environment.TiledWall"] = function()
+		return (require :: any)("../world/blocks/environment/TiledWall")
+	end,
+	["mindustry.world.blocks.environment.TreeBlock"] = function()
+		return (require :: any)("../world/blocks/environment/TreeBlock")
+	end,
+	["mindustry.world.blocks.environment.WobbleProp"] = function()
+		return (require :: any)("../world/blocks/environment/WobbleProp")
+	end,
+	["mindustry.world.meta.Attribute"] = function()
+		return (require :: any)("../world/meta/Attribute")
+	end,
+	["mindustry.world.meta.BlockFlag"] = function()
+		return (require :: any)("../world/meta/BlockFlag")
+	end,
+	["mindustry.world.meta.BlockGroup"] = function()
+		return (require :: any)("../world/meta/BlockGroup")
+	end,
+	["mindustry.world.meta.BuildVisibility"] = function()
+		return (require :: any)("../world/meta/BuildVisibility")
+	end,
+	["mindustry.world.meta.Env"] = function()
+		return (require :: any)("../world/meta/Env")
 	end,
 }
 
@@ -230,16 +440,18 @@ local function setField(entry: Entry, object: any, holderName: string?, holder: 
 end
 
 local function construct(typeName: string, entry: Entry): any
+	local contentType = ContentType[typeName]
 	local class = MODULES[entry["$class"]]
 	if class == nil and entry["$anon"] and #entry["$overrides"] == 0 then
 		-- An anonymous class that only sets fields (Java's double-brace initializer) is its superclass.
 		class = MODULES[entry["$extends"]]
 	end
 	if class ~= nil then
-		return if entry.name ~= nil then class().new(entry.name) else class().new()
+		-- Content takes its name, or nothing when unnamed (a bullet). Anything else takes nothing: a tech node's
+		-- name is its root's, not content's.
+		return if contentType ~= nil and entry.name ~= nil then class().new(entry.name) else class().new()
 	end
 	local object = setmetatable({ ["$class"] = entry["$class"] }, standInClass(typeName)) :: any
-	local contentType = ContentType[typeName]
 	if contentType ~= nil then
 		-- Content's constructor, and MappableContent's for named content.
 		object.id = Vars.content:getBy(contentType).size
@@ -456,18 +668,33 @@ end
 -- only to each other, so this needs no content loaded.
 function ContentData.loadEffects(holder: { [string]: any })
 	local data = dataOf("effect")
+	-- The ported Effect, which an entry whose own class isn't ported falls back to: a MultiEffect, a WrapEffect,
+	-- a RadialEffect and the anonymous effect classes inside UnitTypes and Blocks are each an Effect holding the
+	-- dump's values, as an anonymous class that only sets fields is its superclass. The fill below sets every value
+	-- the dump has, so Effect.new takes nothing.
+	local Effect = MODULES["mindustry.entities.Effect"]()
+	local first = #Effect.all
 	local made = {}
 	for i, entry in data.entries do
 		if entry.id ~= i - 1 then
 			error(`ContentData: effect {i - 1} is upstream's {entry.id}`, 2)
 		end
-		local object = setmetatable({ ["$class"] = entry["$class"] }, standInClass("effect")) :: any
+		local class = MODULES[entry["$class"]]
+		if class == nil and entry["$anon"] and #entry["$overrides"] == 0 then
+			class = MODULES[entry["$extends"]]
+		end
+		local object = if class ~= nil then class().new() else Effect.new()
 		effects[i] = object
 		made[i] = object
 		setField(entry, object, "Fx", holder)
 	end
 	for i, entry in data.entries do
 		fill(made[i], entry, "", {})
+	end
+	-- Effect.new registers each in Effect.all, Java's static all, which the entity pool owns: the base effects are
+	-- data (Fx's fields, the $effect references), so leave the registry as it was.
+	for i = #Effect.all, first + 1, -1 do
+		Effect.all[i] = nil
 	end
 end
 

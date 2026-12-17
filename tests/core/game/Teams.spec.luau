@@ -1,0 +1,262 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Teams and TeamData (src/core/game/Teams.luau): teams, team data and the data-only queries; every path that needs
+-- the units, the world, net, AI, TeamRules or the groups errors.
+
+local assert = require("../../assert")
+local IntIntMap = require("../../../src/core/arc/struct/IntIntMap")
+local Num = require("../../../src/core/java/Num")
+local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
+local Team = require("../../../src/core/game/Team")
+local Teams = require("../../../src/core/game/Teams")
+local Time = require("../../../src/core/arc/util/Time")
+local Vars = require("../../../src/core/Vars")
+
+local TeamData = Teams.TeamData
+local BlockPlan = Teams.BlockPlan
+
+local ContentData = require("../../../src/core/content/ContentData")
+local ContentType = require("../../../src/core/ctype/ContentType")
+
+local function loadBase()
+	Vars.init()
+	-- Unit stand-ins, for the type counts' sizing (UnitType isn't ported yet).
+	ContentData.load("unit")
+end
+
+-- A stub core: a team and a position.
+local function core(team: any, x: number, y: number): any
+	return {
+		team = team,
+		x = x,
+		y = y,
+		dst2 = function(self: any, px: number, py: number): number
+			local dx = self.x - px
+			local dy = self.y - py
+			return dx * dx + dy * dy
+		end,
+	}
+end
+
+-- A stub unit: a team and a flight flag.
+local function unit(flying: boolean, x: number, y: number): any
+	return {
+		isFlying = function()
+			return flying
+		end,
+		x = x,
+		y = y,
+	}
+end
+
+return {
+	["new starts with the wave team, and get makes data on demand"] = function()
+		loadBase()
+		local teams: any = Teams.new()
+		assert.truthy(Teams.instanceOf(teams))
+		assert.truthy(not Teams.instanceOf({}))
+		local crux = teams:get(Team.crux)
+		assert.truthy(teams:getOrNull(Team.crux) == crux)
+		assert.truthy(teams.active:contains(crux))
+		assert.equal(teams:getOrNull(Team.sharded), nil)
+		local sharded = teams:get(Team.sharded)
+		assert.truthy(sharded ~= crux)
+		assert.truthy(sharded.team == Team.sharded)
+		assert.truthy(teams:getOrNull(Team.sharded) == sharded)
+		assert.truthy(TeamData ~= nil)
+	end,
+
+	["playerCores, cores, isActive and canInteract"] = function()
+		loadBase()
+		local teams: any = Teams.new()
+		assert.equal(teams:playerCores().size, 0)
+		assert.equal(teams:cores(Team.sharded).size, 0)
+		assert.equal(teams:isActive(Team.sharded), false)
+		assert.equal(teams:canInteract(Team.sharded, Team.sharded), true)
+		assert.equal(teams:canInteract(Team.sharded, Team.derelict), true)
+		assert.equal(teams:canInteract(Team.sharded, Team.crux), false)
+	end,
+
+	["registerCore and unregisterCore track cores and activity"] = function()
+		loadBase()
+		local teams: any = Teams.new()
+		local c = core(Team.sharded, 0, 0)
+		teams:registerCore(c)
+		assert.truthy(teams:cores(Team.sharded):contains(c))
+		assert.equal(teams:isActive(Team.sharded), true)
+		assert.truthy(teams:get(Team.sharded):hasCore())
+		assert.truthy(teams:get(Team.sharded):isAlive())
+		assert.equal(teams:get(Team.sharded):noCores(), false)
+		assert.truthy(teams:get(Team.sharded):core() == c)
+
+		teams:registerCore(c)
+		assert.equal(teams:cores(Team.sharded).size, 1)
+
+		teams:unregisterCore(c)
+		assert.equal(teams:cores(Team.sharded).size, 0)
+		assert.equal(teams:isActive(Team.sharded), false)
+		assert.equal(teams:get(Team.sharded):core(), nil)
+
+		teams:updateActive(Team.sharded)
+		assert.equal(teams.active:contains(teams:get(Team.sharded)), false)
+		teams:registerCore(c)
+		teams:updateActive(Team.sharded)
+		assert.truthy(teams.active:contains(teams:get(Team.sharded)))
+		-- getActive prunes the spent.
+		teams:unregisterCore(c)
+		teams:getActive()
+		assert.equal(teams.active:contains(teams:get(Team.sharded)), false)
+	end,
+
+	["updateEnemies lists the other active teams"] = function()
+		loadBase()
+		local teams: any = Teams.new()
+		teams:updateEnemies()
+		assert.equal(teams:get(Team.crux).coreEnemies, {})
+		teams:registerCore(core(Team.sharded, 0, 0))
+		local foes = teams:get(Team.crux).coreEnemies
+		assert.equal(#foes, 1)
+		assert.truthy(foes[1] == Team.sharded)
+	end,
+
+	["closestCore finds the nearest core, and eachEnemyCore walks them"] = function()
+		loadBase()
+		local teams: any = Teams.new()
+		assert.equal(teams:closestCore(0, 0, Team.sharded), nil)
+		local near = core(Team.crux, 10, 0)
+		local far = core(Team.crux, 100, 0)
+		teams:registerCore(far)
+		teams:registerCore(near)
+		assert.truthy(teams:closestCore(0, 0, Team.crux) == near)
+
+		local seen = {}
+		teams:eachEnemyCore(Team.sharded, function(tile: any)
+			table.insert(seen, tile)
+		end)
+		assert.equal(#seen, 2)
+	end,
+
+	["getBuildings caches by block, and counts are per type"] = function()
+		loadBase()
+		local teams: any = Teams.new()
+		local data = teams:get(Team.sharded)
+		assert.equal(data:getCount("wall"), 0)
+		local seq = data:getBuildings("wall")
+		assert.truthy(data:getBuildings("wall") == seq)
+		seq:add("b1")
+		seq:add("b2")
+		assert.equal(data:getCount("wall"), 2)
+
+		local dtype: any = Vars.content:getByID(ContentType.unit, 3)
+		assert.equal(data:countType(dtype), 0)
+		data:updateCount(dtype, 5)
+		assert.equal(data:countType(dtype), 5)
+		assert.equal(data.unitCount, 5)
+		data:updateCount(dtype, -2)
+		assert.equal(data:countType(dtype), 3)
+		data:updateCount(nil, 10)
+		assert.equal(data.unitCount, 3)
+
+		data.unitsByType = { nil, nil, nil, { "u" } }
+		assert.truthy(data:unitCache(dtype) == data.unitsByType[4])
+		assert.truthy(data:getUnits(dtype) == data.unitsByType[4])
+		assert.equal(data:unitCache({ id = 0 }), nil)
+
+		local data2 = teams:get(Team.crux)
+		assert.equal(data2.unitsByType, nil)
+		assert.equal(data2:unitCache(dtype), nil)
+		assert.equal(data2.typeCounts, nil)
+		assert.equal(data2:countType(dtype), 0)
+	end,
+
+	["active, core and presence read the Seq"] = function()
+		loadBase()
+		local teams: any = Teams.new()
+		local data = teams:get(Team.sharded)
+		assert.equal(data:active(), false)
+		data.buildings:add({})
+		assert.equal(data:active(), true)
+		assert.truthy(data.presentFlag == false)
+	end,
+
+	["getClustered counts the grounded units by cell"] = function()
+		loadBase()
+		local oldTime = Time.time
+		Time.time = 0
+		local ok, err = pcall(function()
+			local teams: any = Teams.new()
+			local data = teams:get(Team.sharded)
+			data.units:add(unit(false, 10, 10))
+			data.units:add(unit(false, 20, 20))
+			data.units:add(unit(true, 10, 10))
+			Time.time = 20
+			assert.equal(data:getClustered(15, 15), 2)
+			assert.equal(data:getClustered(500, 500), 0)
+			-- Within the window, the counts hold.
+			data.units:add(unit(false, 15, 15))
+			assert.equal(data:getClustered(15, 15), 2)
+			Time.time = 40
+			assert.equal(data:getClustered(15, 15), 3)
+		end)
+		Time.time = oldTime
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
+	["toString names the team, and BlockPlan holds its fields"] = function()
+		loadBase()
+		local teams: any = Teams.new()
+		local data = teams:get(Team.sharded)
+		assert.truthy(string.find(data:toString(), "sharded", 1, true) ~= nil)
+
+		local plan: any = BlockPlan.new(300, -5, 1, "wall", nil)
+		assert.equal(plan.x, Num.int16(300))
+		assert.equal(plan.y, -5)
+		assert.equal(plan.rotation, 1)
+		assert.equal(plan.block, "wall")
+		assert.equal(plan.config, nil)
+		assert.equal(plan.removed, false)
+		assert.truthy(string.find(plan:toString(), "wall", 1, true) ~= nil)
+	end,
+
+	["the units, world, net, rules and groups paths error"] = function()
+		loadBase()
+		local teams: any = Teams.new()
+		assert.errors(function()
+			teams:updateTeamStats()
+		end, "Groups")
+		assert.errors(function()
+			teams:count({})
+		end, "Groups")
+		assert.errors(function()
+			teams:get(Team.sharded):destroyToDerelict()
+		end, "the world")
+		assert.errors(function()
+			teams:get(Team.sharded):timeDestroy(0, 0, 10)
+		end, "the world")
+		assert.errors(function()
+			teams:get(Team.sharded):tree()
+		end, "the world")
+		assert.errors(function()
+			Teams.destroyPayload({})
+		end, "net")
+		assert.errors(function()
+			teams:get(Team.sharded):hasAI()
+		end, "Rules.teams")
+		assert.errors(function()
+			teams:closestEnemyCore(0, 0, Team.sharded)
+		end, "state.teams")
+		assert.errors(function()
+			teams:anyEnemyCoresWithinBuildRadius(Team.sharded, 0, 0)
+		end, "Rules.buildRadius")
+		assert.errors(function()
+			teams:anyEnemyCoresWithin(Team.sharded, 0, 0, 10)
+		end, "Rules.teams")
+	end,
+
+	["IntIntMap and ObjectMap back the counts"] = function()
+		assert.truthy(IntIntMap ~= nil)
+		assert.truthy(ObjectMap ~= nil)
+	end,
+}

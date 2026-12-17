@@ -40,18 +40,18 @@ return {
 
 	["a stand-in has its id, name and values, and no behavior"] = function()
 		build()
-		local dagger = ContentData.field("UnitTypes.dagger")
-		assert.truthy(ContentData.isStandIn(dagger))
-		assert.equal(dagger.id, 0)
-		assert.equal(dagger.name, "dagger")
-		assert.equal(dagger:getContentType(), ContentType.unit)
-		assert.equal(Vars.content:getByName(ContentType.unit, "dagger"), dagger)
-		assert.equal(dagger.mineBeamOffset, -math.huge, "a float marker")
+		local sublimate = ContentData.field("Blocks.sublimate")
+		assert.truthy(ContentData.isStandIn(sublimate))
+		assert.equal(sublimate.id, 369)
+		assert.equal(sublimate.name, "sublimate")
+		assert.equal(sublimate:getContentType(), ContentType.block)
+		assert.equal(Vars.content:getByName(ContentType.block, "sublimate"), sublimate)
+		assert.equal(sublimate.aimChangeSpeed, math.huge, "a float marker")
 		assert.errors(function()
-			dagger:update(nil)
+			sublimate:update(nil)
 		end)
 		Vars.content:init()
-		assert.equal(dagger.databaseTag, nil, "init passes over it: postInit would set 'default'")
+		assert.equal(sublimate.databaseTag, nil, "init passes over it: postInit would set 'default'")
 	end,
 
 	["a reference is the content it names, by name or, for a bullet, by id"] = function()
@@ -142,7 +142,11 @@ return {
 
 	["a lambda a stand-in holds keeps its marker"] = function()
 		build()
-		assert.equal(Fx.none.renderer["$lambda"], "mindustry.content.Fx")
+		-- Fx.none used to be the stand-in here; effects are real Effects now, so the
+		-- marker case moves to a block stand-in (blocks are still stand-ins).
+		local sublimate = ContentData.field("Blocks.sublimate")
+		assert.truthy(ContentData.isStandIn(sublimate))
+		assert.equal(sublimate.buildType["$lambda"], "mindustry.world.Block")
 	end,
 
 	["Items' lists are upstream's, and a rebuilt game's hold its own items"] = function()

@@ -114,6 +114,61 @@ return {
 		has("Mindustry:a/Odd.java: listed, but upstream has no such file")
 	end,
 
+	["an entry covers extra luau files through also"] = function()
+		local function hasThese(paths: { string })
+			return function(path: string): boolean
+				for _, p in paths do
+					if p == path then
+						return true
+					end
+				end
+				return false
+			end
+		end
+		local ok = lib.check(
+			status({
+				{
+					upstream = "Mindustry",
+					path = "a/Comp.java",
+					status = "partial",
+					luau = "src/a/Comp.luau",
+					also = { "src/a/Entity.luau" },
+				},
+			}),
+			{
+				exists = hasThese({ "src/a/Comp.luau", "src/a/Entity.luau" }),
+				derived = {
+					{ luau = "src/a/Comp.luau", upstream = "Mindustry", path = "a/Comp.java" },
+					{
+						luau = "src/a/Entity.luau",
+						upstream = "Mindustry",
+						path = "a/Comp.java",
+						changes = "partial: x.",
+					},
+				},
+			}
+		)
+		assert.equal(ok, {})
+		local problems = lib.check(
+			status({
+				{
+					upstream = "Mindustry",
+					path = "a/Comp.java",
+					status = "partial",
+					luau = "src/a/Comp.luau",
+					also = { "src/a/Missing.luau" },
+				},
+			}),
+			{
+				exists = hasThese({ "src/a/Comp.luau" }),
+				derived = {
+					{ luau = "src/a/Comp.luau", upstream = "Mindustry", path = "a/Comp.java" },
+				},
+			}
+		)
+		assert.equal(problems, { "Mindustry:a/Comp.java: its also file src/a/Missing.luau doesn't exist" })
+	end,
+
 	["partial entries, translated paths and upstream's tests"] = function()
 		local APP = "tests/src/test/java/ApplicationTests.java"
 		assert.equal(lib.luauPath("Mindustry", TILE), "src/core/world/Tile.luau")

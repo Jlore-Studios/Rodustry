@@ -173,6 +173,8 @@ elseif command == "set" then
 		local field, value = string.match(process.args[i], "^(%a+)=(.*)$")
 		if field == "tests" and value then
 			e.tests = string.split(value, ",")
+		elseif field == "also" and value then
+			e.also = string.split(value, ",")
 		elseif field == "by" or field == "reason" or field == "note" then
 			(e :: any)[field] = value
 		else

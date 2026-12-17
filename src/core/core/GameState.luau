@@ -3,12 +3,13 @@
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the wave and play state so far.
 
 -- Partial (port/status.json): the fields and methods the ported game loop uses. Left for later: map, stats, markers,
--- mapLocales, envAttrs, teams, data, playtestingMap, boss(), hasSpawns() and getPlanet(), which need the world, teams
--- and the campaign.
+-- mapLocales, envAttrs, data, playtestingMap, boss(), hasSpawns() and getPlanet(), which need the world and the
+-- campaign.
 local Events = require("../arc/Events")
 local JavaEnum = require("../java/JavaEnum")
 local EventType = require("../game/EventType")
 local Rules = require("../game/Rules")
+local Teams = require("../game/Teams")
 
 local GameState = {}
 GameState.__index = GameState
@@ -37,6 +38,8 @@ type Fields = {
 	serverTps: number,
 	-- Current game rules.
 	rules: Rules.Rules,
+	-- The teams playing.
+	teams: Teams.Teams,
 	-- Number of enemies in the game; only used clientside in servers.
 	enemies: number,
 	-- Current game state.
@@ -57,6 +60,7 @@ function GameState.new(): GameState
 			won = false,
 			serverTps = -1,
 			rules = Rules.new(),
+			teams = Teams.new(),
 			enemies = 0,
 			state = GameState.State.menu,
 		} :: Fields,

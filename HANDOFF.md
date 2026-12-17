@@ -314,29 +314,45 @@ Where the port stands. Every session reads this first and updates it before it s
       icons error; attrs and sound aren't made. Weather, unitCommand and unitStance match but for
       `weather/rain.splashes` (Open problems). ContentData reads a Bits' long words into its 32-bit halves
       (`longHalves`), and the content check compares a Bits by its words.
+    - Slice 3, blocks and items: `Block` (partial: data, init and the data-only methods) and `content/Blocks`,
+      the meta classes (`Attribute`, `BlockFlag`, `BlockGroup`, `BuildVisibility`, `Env`), `Attributes`,
+      `CacheLayer`, `BuildingCacheLayer`, `Layer`, `Category`, `TargetPriority`, a `UI` stand-in, the environment
+      blocks (26 classes), `ItemStack` and `BlockModule`; `Vars.tilesize`, the Rules ban and environment fields,
+      `ContentLoader.blocks`/`block`, and the MODULES lines they need. The content check still lists the whole
+      `block` type pending (partial rendering, sounds and consumers).
+    - Arc's JSON layer, queue step 2: `SerializationException`, `Base64Coder`, `BaseJsonReader`, `BaseJsonWriter`,
+      `JsonWriter` (with `OutputType`), `JsonValue`, `JsonReader` (Ragel's machine, replaying the recorded rules
+      text byte-for-byte through `toJson`), `UBJsonReader`, `UBJsonWriter`, and a partial `Json` (settings, tags,
+      serializers, value-level reads and writes; field reflection waits for the component decision).
 
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
-subagents, and this queue. `main` holds all the work: on 2026-12-12 it was fast-forwarded to the first session's
-branch, `claude/intelligent-lovelace-1ije1u`. Start new work from `main`.
+subagents, and this queue. **`main` does not hold all the work.** After `main` was fast-forwarded on 2026-12-12,
+the next sessions committed to `claude/steady-alnilam-wip` (51 commits past `main`). `fix/test-job-upstream` adds
+the CI fix below on top of that. Until a pull request brings them into `main`, start new work from
+`fix/test-job-upstream`.
 
-1. Reconcile `port/wip/`. Three subagents were stopped on 2026-12-12 before they finished. Their unfinished work is
-   saved as patches there: Block, the meta classes and the environment blocks in `block-wip.patch`; ItemStack and
-   BlockModule in `modules-wip.patch`. The third agent (Arc's JSON) had made no changes. **The patches are
-   unreviewed and unchecked.** `port/wip/README.md` says how to apply them and resolve their conflicts with `main`.
+1. Reconcile `port/wip/`. Done on 2026-12-12: three worktree subagents reconciled the patches slice by slice
+   (ItemStack and BlockModule; Block and the meta classes; the environment blocks), each reviewed, merged with
+   Loop 2 green, and the patches deleted. Review caught one agent error: `BlockFlag.extinguisher` is real
+   (upstream line 22) and was restored after the agent dropped it as hallucinated.
 2. Arc's JSON layer: `JsonValue`, `JsonReader`, `JsonWriter`, `Json`, `UBJson`, `Base64Coder` and
-   `SerializationException`. Saves and map metadata read through it.
-3. The Building base and the entity component model. Mindustry generates `Building` and the unit classes from
-   `entities/comp/*Comp.java`. The generated sources appear under upstream's
-   `core/build/generated/source/kapt/main/mindustry/gen/` after any `tools/upstream-test.sh` run. Decide how
-   components become Luau modules, and how the tracker records the comp files, and write the decision up in `docs/`
-   before porting. This is the open design decision for M4 and M9.
+   `SerializationException`. Saves and map metadata read through it. Done on 2026-12-12 (single session, no
+   subagents): everything is ported and tested except `Json`, which is partial (settings, tags, serializers,
+   value-level reads and writes are exact; field reflection waits for the M3/M4 component decision).
+3. The Building base and the entity component model. Done on 2026-12-12: `docs/ENTITY_COMPONENTS.md` records
+   the decision (comp files become mixin modules 1:1, entity classes become assembly modules with flattened merged
+   methods, I/O field lists come from the committed upstream revision files via a Lune extraction tool, per-type
+   unit classes with identical comp sets share one module). No porting yet; step 4 builds on it.
 4. M4, the rest: port the content classes, shrinking `port/content-pending.json`. That means `Planet` (its init gives
    items and liquids their `shownPlanets`), `BulletType` and its kin, `UnitType`, `SectorPreset`, `TechTree`,
    `Effect`, `Teams` and `ItemModule`. Then the world (`World`, `Tile`, buffer-backed `Tiles`) and the map and save
    formats (`MapIO`, `SaveIO`, every `SaveVersion`). M4 is done when the content check passes with nothing pending,
-   every built-in map loads, and a save then load round-trips.
+   every built-in map loads, and a save then load round-trips. In progress 2026-12-12: three worktree subagents for
+   content classes, world/tiles, and the entity-I/O tool plus the `Building` base; entity and world slices reviewed
+   and merged (tracker grew an `also` field for entity assemblies, `docs/ENTITY_COMPONENTS.md` records the rule);
+   the content-classes slice is still running.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -344,9 +360,13 @@ branch, `claude/intelligent-lovelace-1ije1u`. Start new work from `main`.
    - The open problems below.
 6. M5 to M17 in `docs/PLAN.md` order.
 
-Last check on 2026-12-12: all eight CI checks green at `8b03f24`, the commit `main` was fast-forwarded to.
-`lune run tests/run` passed 688 tests in 134 specs. The content check compared 102 entries: 60 differences still
-pending, 0 failures. 161 of 1,232 upstream files were settled.
+Last check on 2026-12-14, at `fix/test-job-upstream` (3d2d13d): all 8 CI checks green, and the CI test job
+passed 1,038 tests in 181 specs. 195 of 1,232 upstream files are settled (tested 113, ported 28, replaced 27,
+skipped 27, partial 93, to do 944).
+
+The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
+fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
+the tracker job's upstream cache and runs `tools/fetch-upstream.sh`.
 
 ## Required checks
 
@@ -355,12 +375,17 @@ pending, 0 failures. 161 of 1,232 upstream files were settled.
 
 ## For the person
 
-- The repository was created private. Switch it to public (Settings, General, Danger Zone, Change visibility) so
-  GitHub's standard runners are free. Until then CI uses the organization's private-repo minutes.
-- Once it's public, protect `main` with the required checks above, and allow auto-merge.
+- The repository is public. Protect `main` with the required checks above, and allow auto-merge.
+- Bring the work branch into `main` with a pull request from `fix/test-job-upstream` (52 commits ahead, 0 behind).
+- The `v0.1.0` tag was made on 50a1b53, on the work branch, while 944 files were still to do. Part 1's done rule
+  (nothing todo or partial, every check green) wasn't met, and the tagged commit's `test` check was red. Decide
+  whether it stays as a pre-release or moves once Part 1 is done.
 
 ## Open problems
 
+- `Simplex.spec` fails by 1 ulp in `rawTiled` on ARM Macs (macOS libm vs Linux libm): 8 calls differ in the last
+  place. It passes on Linux CI and failed the same way on a clean `main` checkout, so it is environmental and
+  pre-existing, not a regression. Sessions on Apple silicon ignore this one failure.
 - `Num.parseFloat` rounds twice and doesn't read hex floats. Jval's private `parseFloating` is exact: move it to
   `src/core/java` and make `Num.parseFloat` use it.
 - `PropertiesUtils` (bundles, Version, Mods, CrashHandler) needs a Reader stand-in, and its `store` with a date reads

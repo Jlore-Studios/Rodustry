@@ -73,6 +73,13 @@ jobs:
           path: .tools
           key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
       - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      # EntityIO.spec replays upstream's revision files and classids.properties against data/upstream/entity-io.json,
+      # so this job needs upstream/ too (the tracker job's cache).
+      - uses: actions/cache/restore@v4
+        with:
+          path: upstream
+          key: upstream-${{ hashFiles('tools/upstream.env') }}
+      - run: sh tools/fetch-upstream.sh
       - run: lune run tests/run
 
   build:

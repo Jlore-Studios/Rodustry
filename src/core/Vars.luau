@@ -5,13 +5,29 @@
 -- The game's globals. Upstream keeps them as static fields that Vars.init() and the launcher fill in; here they are
 -- this module's fields, which a host (and each test) sets up the same way.
 --
--- Partial (port/status.json): the rest of upstream's globals (world, the modules, the constants) come with
+-- Partial (port/status.json): the rest of upstream's globals (the modules, the constants) come with
 -- the systems that use them. The modules a launcher adds (logic, netServer, ...) are not globals here yet: the caller
 -- holds them.
 local ContentLoader = require("./core/ContentLoader")
 local GameState = require("./core/GameState")
+local World = require("./core/World")
 
 local Vars = {}
+
+-- The tile size in pixels. Java's constant 8.
+Vars.tilesize = 8
+
+-- The world the game runs in. Null in upstream until the game loads a map, and the same here.
+Vars.world = (nil :: any) :: World.World
+
+-- The default fog radius. Java's constant 4.
+Vars.darkRadius = 4
+
+-- The default world bounds. Java's constant 250.
+Vars.finalWorldBounds = 250
+
+-- Whether the game runs on a headless server. Java's static; always false here until servers come.
+Vars.headless = false
 
 -- Current game state.
 Vars.state = GameState.new()
@@ -23,6 +39,9 @@ Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 function Vars.init()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
+	-- The default cache layers, which content loading reads off the module.
+	local CacheLayer = (require :: any)("./graphics/CacheLayer")
+	CacheLayer.init()
 end
 
 return Vars

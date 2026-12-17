@@ -60,17 +60,23 @@ return {
 	end,
 
 	["a mismatch nothing pending covers fails"] = function()
-		local result = check(without(parity.readPending(), "item.shownPlanets"))
+		local result = check(without(parity.readPending(), "bullet.cachedDps"))
 		assert.truthy(#result.failures > 0)
-		assert.equal(result.failures[1].field, "shownPlanets")
+		assert.equal(result.failures[1].field, "cachedDps")
 		assert.equal(#result.stale, 0)
 	end,
 
 	["a stand-in is a mismatch in itself"] = function()
-		local result = check(without(parity.readPending(), "unit"))
+		local result = check(without(parity.readPending(), "block"))
 		assert.truthy(#result.failures > 0)
-		assert.equal(result.failures[1].ref, "unit/dagger")
-		assert.equal(result.failures[1].why, "mindustry.type.UnitType isn't ported (a stand-in)")
+		local found = nil
+		for _, m in result.failures do
+			if m.ref == "block/build1" then
+				found = m
+			end
+		end
+		assert.truthy(found ~= nil, "build1 mismatches")
+		assert.equal(found.why, "mindustry.world.blocks.ConstructBlock isn't ported (a stand-in)")
 	end,
 
 	["a pending string that covers no mismatch is stale"] = function()
@@ -82,13 +88,21 @@ return {
 	end,
 
 	["a pending entry covers its fields, and a field of a type covers it in every entry"] = function()
-		local pending = without(without(parity.readPending(), "item.shownPlanets"), "item.databaseTabs")
+		local pending = without(parity.readPending(), "sector.sector")
 		local result = check(pending)
 		local failing = #result.failures
-		result = check(with(pending, "item/copper"))
-		assert.equal(#result.failures, failing - 2, "copper's two fields")
-		result = check(with(pending, "item/copper.shownPlanets"))
+		result = check(with(pending, "sector/groundZero"))
+		assert.equal(#result.failures, failing - 1, "groundZero's sector field")
+		result = check(with(pending, "sector/groundZero.sector"))
 		assert.equal(#result.failures, failing - 1)
+	end,
+
+	["unit targetFlags match, Java's trailing nulls dropped"] = function()
+		local result = check(without(parity.readPending(), "unit"))
+		assert.truthy(#result.failures > 0, "units still mismatch elsewhere until their init lands")
+		for _, m in result.failures do
+			assert.truthy(m.field ~= "targetFlags", `{m.ref}: {m.why}`)
+		end
 	end,
 
 	["a class pending covers its entries, an anonymous class that only sets fields counting as its superclass"] = function()

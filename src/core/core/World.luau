@@ -1,0 +1,545 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/core/World.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the grid queries, resize, darkness and raycasts.
+
+-- The world grid and the queries over it.
+--
+-- Partial (port/status.json). What the port has: the constructor, the tile and building lookups that only read
+-- the grid, the coordinate conversions, resizing, the darkness computation, and the raycasts. Everything through
+-- the content (floors for floor()), Vars.world-adjacent state (Events for begin/endMapLoad, Groups and LegacyBlock
+-- for endMapLoad, the sector, planet, map and filter systems for loadSector, loadMap and filterContext, SaveIO,
+-- the fog, pathfinder and indexer systems, CampaignRules, the UI, and net Call) and the Building and unit entities
+-- errors "not yet ported". The constructor does not subscribe to the tile-change events yet: EventType has no tile
+-- events, so tileChanges and floorChanges only move where the ported paths move them.
+--
+-- Where the port differs from Java:
+-- - A Java byte[] is a buffer: addDarkness works over two Luau buffers, read and written a byte at a time.
+-- - Java's Math.round(float) in toTile rounds half up; a local rounds as Java's does.
+-- - The inner Context is the context field's table of closures over the world; FilterContext waits for Map.
+local Num = require("../java/Num")
+local Geometry = require("../arc/math/geom/Geometry")
+local Mathf = require("../arc/math/Mathf")
+local ObjectMap = require("../arc/struct/ObjectMap")
+local Point2 = require("../arc/math/geom/Point2")
+local Rect = require("../arc/math/geom/Rect")
+local Tile = require("../world/Tile")
+local Tiles = require("../world/Tiles")
+
+local f32 = Num.f32
+
+local World = {}
+World.__index = World
+
+type Fields = {
+	context: any,
+	tiles: any,
+	-- The number of times tiles have changed in this session. Used for blocks that need to poll world state, but
+	-- not frequently.
+	tileChanges: number,
+	floorChanges: number,
+	generating: boolean,
+	invalidMap: boolean,
+	customMapLoaders: any,
+}
+
+export type World = typeof(setmetatable({} :: Fields, World))
+
+local function notPorted(what: string): never
+	error(`World: not yet ported ({what})`, 2)
+end
+
+-- Vars, on first use: requiring it at load would run before the game state exists.
+local function vars(): any
+	return (require :: any)("../Vars")
+end
+
+local function tilesize(): number
+	local found = vars().tilesize
+	if found == nil then
+		return notPorted("Vars.tilesize")
+	end
+	return found
+end
+
+local function darkRadius(): number
+	local found = vars().darkRadius
+	if found == nil then
+		return notPorted("Vars.darkRadius")
+	end
+	return found
+end
+
+-- Java's Math.round(float): the closest int, ties rounding up. Used for world-to-tile coordinates.
+local function roundFloat(value: number): number
+	return Num.toInt(math.floor(f32(value) + 0.5))
+end
+
+-- Blocks.air, or the content loader's air where the holder isn't wired (createBaseContent doesn't wire holders).
+local function air(): any
+	local Blocks = (require :: any)("../content/Blocks")
+	if Blocks.air ~= nil then
+		return Blocks.air
+	end
+	local content = vars().content
+	if content == nil then
+		return nil
+	end
+	return content:block("air")
+end
+
+-- The inner Context (and FilterContext's base), as a table of closures over the world. begin/end fire the
+-- world-load events, which EventType doesn't have yet.
+local function makeContext(world: World, sector: any): any
+	return {
+		tile = function(index: number): any
+			return world.tiles:geti(index)
+		end,
+		resize = function(width: number, height: number)
+			world:resize(width, height)
+		end,
+		create = function(x: number, y: number, floorID: number, overlayID: number, wallID: number): any
+			local tile = Tile.new(x, y, floorID, overlayID, wallID)
+			world.tiles:set(x, y, tile)
+			return tile
+		end,
+		isGenerating = function(): boolean
+			return world:isGenerating()
+		end,
+		begin = function()
+			return notPorted("EventType.WorldLoadBeginEvent")
+		end,
+		finish = function()
+			return notPorted("EventType.WorldLoadEndEvent")
+		end,
+		getSector = function(): any
+			return sector
+		end,
+		isMap = function(): boolean
+			return false
+		end,
+	}
+end
+
+function World.new(): World
+	local self = setmetatable(
+		{
+			context = nil,
+			tiles = Tiles.new(0, 0),
+			tileChanges = 1,
+			floorChanges = 1,
+			generating = false,
+			invalidMap = false,
+			customMapLoaders = ObjectMap.new(),
+		} :: Fields,
+		World
+	)
+
+	self.context = makeContext(self, nil)
+	return self
+end
+
+-- Adds a custom handler function for loading a custom map - usually a generated one.
+function World.addMapLoader(self: World, map: any, loader: () -> ())
+	self.customMapLoaders:put(map, loader)
+end
+
+function World.isInvalidMap(self: World): boolean
+	return self.invalidMap
+end
+
+function World.solid(self: World, x: number, y: number): boolean
+	local tile = self:tile(x, y)
+	return tile == nil or tile:solid()
+end
+
+function World.passable(self: World, x: number, y: number): boolean
+	local tile = self:tile(x, y)
+	return tile ~= nil and tile:passable()
+end
+
+function World.wallSolid(self: World, x: number, y: number): boolean
+	local tile = self:tile(x, y)
+	return tile == nil or tile:block().solid
+end
+
+function World.wallSolidFull(self: World, x: number, y: number): boolean
+	local tile = self:tile(x, y)
+	return tile == nil or (tile:block().solid and tile:block().fillsTile)
+end
+
+function World.isAccessible(self: World, x: number, y: number): boolean
+	return not self:wallSolid(x, y - 1)
+		or not self:wallSolid(x, y + 1)
+		or not self:wallSolid(x - 1, y)
+		or not self:wallSolid(x + 1, y)
+end
+
+function World.width(self: World): number
+	return self.tiles.width
+end
+
+function World.height(self: World): number
+	return self.tiles.height
+end
+
+function World.unitWidth(self: World): number
+	return self:width() * tilesize()
+end
+
+function World.unitHeight(self: World): number
+	return self:height() * tilesize()
+end
+
+function World.floor(self: World, x: number, y: number): any
+	local tile = self:tile(x, y)
+	if tile ~= nil then
+		return tile:floor()
+	end
+	local a = air()
+	if a == nil then
+		return notPorted("content")
+	end
+	return a:asFloor()
+end
+
+function World.floorWorld(self: World, x: number, y: number): any
+	local tile = self:tileWorld(x, y)
+	if tile ~= nil then
+		return tile:floor()
+	end
+	local a = air()
+	if a == nil then
+		return notPorted("content")
+	end
+	return a:asFloor()
+end
+
+-- tile(x, y) reads the grid; tile(pos) unpacks a packed position first.
+function World.tile(self: World, a: any, b: number?): any
+	if b ~= nil then
+		return self.tiles:get(a, b)
+	end
+	return self:tile(Point2.x(a), Point2.y(a))
+end
+
+function World.tileBuilding(self: World, x: number, y: number): any
+	local tile = self.tiles:get(x, y)
+	if tile == nil then
+		return nil
+	end
+	if tile.build ~= nil then
+		return tile.build.tile
+	end
+	return tile
+end
+
+-- build(x, y) reads the grid; build(pos) unpacks a packed position first.
+function World.build(self: World, a: any, b: number?): any
+	local tile = self:tile(a, b)
+	if tile == nil then
+		return nil
+	end
+	return tile.build
+end
+
+function World.rawTile(self: World, x: number, y: number): any
+	return self.tiles:getn(x, y)
+end
+
+function World.tileWorld(self: World, x: number, y: number): any
+	return self:tile(roundFloat(x / tilesize()), roundFloat(y / tilesize()))
+end
+
+-- buildWorld(x, y) reads the grid; buildWorld(position) reads the position's world coordinates first.
+function World.buildWorld(self: World, a: any, b: number?): any
+	if type(a) == "table" then
+		return self:buildWorld(a:getX(), a:getY())
+	end
+	return self:build(roundFloat(a / tilesize()), roundFloat(b :: number / tilesize()))
+end
+
+-- Convert from world to logic tile coordinates. Whole numbers are at centers of tiles.
+function World.conv(coord: number): number
+	return coord / tilesize()
+end
+
+-- Convert from tile to world coordinates.
+function World.unconv(coord: number): number
+	return coord * tilesize()
+end
+
+function World.toTile(coord: number): number
+	return roundFloat(coord / tilesize())
+end
+
+function World.packArray(self: World, x: number, y: number): number
+	return x + y * self.tiles.width
+end
+
+function World.clearBuildings(self: World): ()
+	for _, tile in self.tiles do
+		if tile.build ~= nil then
+			return notPorted("Building")
+		end
+	end
+end
+
+-- Resizes the tile array to the specified size and returns the resulting tile array. Only use for loading saves!
+function World.resize(self: World, width: number, height: number): any
+	self:clearBuildings()
+
+	if self.tiles.width ~= width or self.tiles.height ~= height then
+		self.tiles = Tiles.new(width, height)
+	end
+
+	return self.tiles
+end
+
+-- Call to signify the beginning of map loading. TileEvents will not be fired until endMapLoad().
+function World.beginMapLoad(_self: World)
+	return notPorted("EventType.WorldLoadBeginEvent")
+end
+
+-- Call to signify the end of map loading. Updates tile proximities and sets up physics for the world. A
+-- WorldLoadEvent will be fired.
+function World.endMapLoad(_self: World)
+	return notPorted("Groups")
+end
+
+function World.getQuadBounds(_self: World, _input: any): any
+	return notPorted("Vars.finalWorldBounds")
+end
+
+function World.setGenerating(self: World, gen: boolean)
+	self.generating = gen
+end
+
+function World.isGenerating(self: World): boolean
+	return self.generating
+end
+
+function World.loadGenerator(_self: World, _width: number, _height: number, _generator: (any) -> ())
+	return notPorted("Groups")
+end
+
+function World.loadSector(_self: World, _sector: any, _params: any?)
+	return notPorted("Sector")
+end
+
+function World.filterContext(_self: World, _map: any): any
+	return notPorted("Map")
+end
+
+function World.loadMap(_self: World, _map: any, _checkRules: any?)
+	return notPorted("SaveIO")
+end
+
+function World.addDarkness(_self: World, tiles: any)
+	local radius = darkRadius()
+	local n = tiles.width * tiles.height
+	local dark = buffer.create(n)
+	local writeBuffer = buffer.create(n)
+
+	local darkIterations: number = radius
+
+	for i = 0, n - 1 do
+		if tiles:geti(i):isDarkened() then
+			buffer.writeu8(dark, i, darkIterations)
+		end
+	end
+
+	for _ = 1, darkIterations do
+		for _, tile in tiles do
+			local idx = tile.y * tiles.width + tile.x
+			local min = false
+			for _, point in Geometry.d4Field do
+				local neighborX, neighborY = tile.x + point.x, tile.y + point.y
+				local neighbor = neighborY * tiles.width + neighborX
+				if tiles:inInt(neighborX, neighborY) and buffer.readu8(dark, neighbor) < buffer.readu8(dark, idx) then
+					min = true
+					break
+				end
+			end
+			buffer.writeu8(writeBuffer, idx, math.max(0, buffer.readu8(dark, idx) - Mathf.num(min)))
+		end
+
+		buffer.copy(dark, 0, writeBuffer, 0, n)
+	end
+
+	for _, tile in tiles do
+		local idx = tile.y * tiles.width + tile.x
+
+		if tile:isDarkened() then
+			tile.data = buffer.readu8(dark, idx)
+		end
+
+		if buffer.readu8(dark, idx) == radius then
+			local full = true
+			for _, p in Geometry.d4Field do
+				local px, py = p.x + tile.x, p.y + tile.y
+				local neighbor = py * tiles.width + px
+				if tiles:inInt(px, py) and not (tile:isDarkened() and buffer.readu8(dark, neighbor) == 4) then
+					full = false
+					break
+				end
+			end
+
+			if full then
+				tile.data = radius + 1
+			end
+		end
+	end
+end
+
+function World.getWallDarkness(self: World, tile: any): number
+	if tile:isDarkened() then
+		local radius = darkRadius()
+		local minDst = radius + 1
+		for cx = tile.x - radius, tile.x + radius do
+			for cy = tile.y - radius, tile.y + radius do
+				if self.tiles:inInt(cx, cy) and not self:rawTile(cx, cy):isDarkened() then
+					minDst = math.min(minDst, math.abs(cx - tile.x) + math.abs(cy - tile.y))
+				end
+			end
+		end
+
+		return math.max(minDst - 1, 0)
+	end
+	return 0
+end
+
+function World.checkMapArea(_self: World, _x: number, _y: number, _w: number, _h: number)
+	return notPorted("Teams")
+end
+
+-- TODO optimize; this is very slow and called too often!
+function World.getDarkness(_self: World, _x: number, _y: number): number
+	return notPorted("Sector")
+end
+
+-- Whether the coordinates are inside the map's defined limit rect.
+function World.isInMapArea(self: World, x: number, y: number): boolean
+	local rules = vars().state.rules
+	if rules.limitMapArea == nil then
+		return notPorted("Rules.limitMapArea")
+	end
+	return self.tiles:inInt(x, y)
+		and (
+			not rules.limitMapArea
+			or Rect.contains(rules.limitX, rules.limitY, rules.limitWidth, rules.limitHeight, x, y)
+		)
+end
+
+function World.raycastEachWorld(x0: number, y0: number, x1: number, y1: number, cons: (number, number) -> boolean)
+	World.raycastEach(World.toTile(x0), World.toTile(y0), World.toTile(x1), World.toTile(y1), cons)
+end
+
+function World.raycastEach(x1: number, y1: number, x2: number, y2: number, cons: (number, number) -> boolean)
+	local x = x1
+	local dx = math.abs(x2 - x)
+	local sx = if x < x2 then 1 else -1
+	local y = y1
+	local dy = math.abs(y2 - y)
+	local sy = if y < y2 then 1 else -1
+	local err = dx - dy
+
+	while true do
+		if cons(x, y) then
+			break
+		end
+		if x == x2 and y == y2 then
+			break
+		end
+
+		local e2 = 2 * err
+		if e2 > -dy then
+			err -= dy
+			x += sx
+		end
+
+		if e2 < dx then
+			err += dx
+			y += sy
+		end
+	end
+end
+
+function World.raycastEachNoDiagonalWorld(
+	startX: number,
+	startY: number,
+	endX: number,
+	endY: number,
+	cons: (number, number) -> boolean
+)
+	World.raycastEachNoDiagonal(
+		World.toTile(startX),
+		World.toTile(startY),
+		World.toTile(endX),
+		World.toTile(endY),
+		cons
+	)
+end
+
+function World.raycastEachNoDiagonal(
+	startX: number,
+	startY: number,
+	endX: number,
+	endY: number,
+	cons: (number, number) -> boolean
+)
+	local xDist = math.abs(endX - startX)
+	local yDist = -math.abs(endY - startY)
+	local xStep = if startX < endX then 1 else -1
+	local yStep = if startY < endY then 1 else -1
+	local error = xDist + yDist
+
+	while true do
+		if cons(startX, startY) or (startX == endX and startY == endY) then
+			break
+		end
+
+		if 2 * error - yDist > xDist - 2 * error then
+			error += yDist
+			startX += xStep
+		else
+			error += xDist
+			startY += yStep
+		end
+	end
+end
+
+function World.raycast(x1: number, y1: number, x2: number, y2: number, cons: (number, number) -> boolean): boolean
+	local x = x1
+	local dx = math.abs(x2 - x)
+	local sx = if x < x2 then 1 else -1
+	local y = y1
+	local dy = math.abs(y2 - y)
+	local sy = if y < y2 then 1 else -1
+	local err = dx - dy
+
+	while true do
+		if cons(x, y) then
+			return true
+		end
+		if x == x2 and y == y2 then
+			return false
+		end
+
+		local e2 = 2 * err
+		if e2 > -dy then
+			err = err - dy
+			x = x + sx
+		end
+
+		if e2 < dx then
+			err = err + dx
+			y = y + sy
+		end
+	end
+end
+
+function World.makeSectorContext(self: World, sector: any): any
+	return makeContext(self, sector)
+end
+
+return World

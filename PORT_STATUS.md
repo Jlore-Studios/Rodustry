@@ -4,7 +4,7 @@ Generated from `port/status.json` by `lune run tools/tracker report`. Don't edit
 
 Upstream: Mindustry v160.8, Arc 7445105cd2.
 
-**161 of 1232 upstream files settled (13%).** tested 93, ported 15, replaced 27, skipped 26, partial 27, to do 1044.
+**195 of 1232 upstream files settled (15.8%).** tested 113, ported 28, replaced 27, skipped 27, partial 93, to do 944.
 
 | Package | Files | Tested | Ported | Replaced | Skipped | Partial | To do |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -20,18 +20,18 @@ Upstream: Mindustry v160.8, Arc 7445105cd2.
 | Arc scene | 91 | 0 | 0 | 0 | 0 | 0 | 91 |
 | Arc struct | 34 | 34 | 0 | 0 | 0 | 0 | 0 |
 | Arc tests | 15 | 0 | 13 | 0 | 1 | 0 | 1 |
-| Arc util | 75 | 24 | 1 | 0 | 8 | 3 | 39 |
+| Arc util | 75 | 31 | 3 | 0 | 9 | 4 | 28 |
 | Mindustry (root) | 2 | 0 | 0 | 0 | 0 | 1 | 1 |
 | Mindustry ai | 30 | 0 | 0 | 0 | 0 | 3 | 27 |
 | Mindustry async | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
 | Mindustry audio | 5 | 0 | 0 | 0 | 0 | 0 | 5 |
-| Mindustry content | 15 | 3 | 0 | 0 | 0 | 2 | 10 |
-| Mindustry core | 13 | 0 | 0 | 0 | 0 | 3 | 10 |
+| Mindustry content | 15 | 4 | 1 | 0 | 0 | 3 | 7 |
+| Mindustry core | 13 | 0 | 0 | 0 | 0 | 5 | 8 |
 | Mindustry ctype | 4 | 1 | 0 | 0 | 0 | 3 | 0 |
 | Mindustry editor | 28 | 0 | 0 | 0 | 0 | 0 | 28 |
-| Mindustry entities | 139 | 1 | 0 | 0 | 0 | 0 | 138 |
-| Mindustry game | 21 | 0 | 0 | 0 | 0 | 3 | 18 |
-| Mindustry graphics | 40 | 1 | 0 | 0 | 0 | 0 | 39 |
+| Mindustry entities | 139 | 4 | 4 | 0 | 0 | 27 | 104 |
+| Mindustry game | 21 | 0 | 0 | 0 | 0 | 4 | 17 |
+| Mindustry graphics | 40 | 3 | 0 | 0 | 0 | 1 | 36 |
 | Mindustry input | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
 | Mindustry io | 28 | 0 | 0 | 0 | 0 | 1 | 27 |
 | Mindustry logic | 36 | 1 | 1 | 0 | 0 | 0 | 34 |
@@ -40,6 +40,6 @@ Upstream: Mindustry v160.8, Arc 7445105cd2.
 | Mindustry net | 15 | 0 | 0 | 0 | 1 | 0 | 14 |
 | Mindustry service | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | Mindustry tests | 10 | 0 | 0 | 0 | 0 | 1 | 9 |
-| Mindustry type | 34 | 2 | 0 | 0 | 0 | 6 | 26 |
+| Mindustry type | 34 | 4 | 4 | 0 | 0 | 9 | 17 |
 | Mindustry ui | 84 | 0 | 0 | 0 | 0 | 0 | 84 |
-| Mindustry world | 258 | 0 | 0 | 0 | 0 | 0 | 258 |
+| Mindustry world | 258 | 5 | 2 | 0 | 0 | 30 | 221 |
