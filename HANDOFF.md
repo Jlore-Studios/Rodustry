@@ -384,6 +384,15 @@ Where the port stands. Every session reads this first and updates it before it s
       writes `healPercent`. Five mutants (Weapon.dps' shots for its reload, ShootAlternate's sign, the mirrored
       copy's reload doubling, ShootSpread's centering, init's `aimDst` branches swapped) all fail their spec; the
       `aimDst` one survives the content check, which skips a whole-type pending, and the hand spec kills it.
+    - Slice 7, `CellLiquid` (partial) on 2026-12-18: its data (the two cell colors, `cells`, the spread numbers
+      rounded with `Num.f32`), `react` (the whole amount back, only for `spreadTarget`) and `update`'s two
+      early-outs (`rules.fire` off, no `spreadTarget`); the spread itself errors until `Puddles` and the
+      Puddle entity land, and `drawPuddle` errors as Liquid's does. Rules gained `fire` (upstream's default
+      true, in upstream's place) because `update` reads it. Registered in ContentData's MODULES, so neoplasm
+      is built as a CellLiquid and `liquid/neoplasm` left `port/content-pending.json` (106 mismatches pending
+      became 105): every liquid now matches. Seven mutants (an unrounded `spreadDamage`, `cells` at 5,
+      `spreadConversion` at 1.3, an uncopied `colorFrom`, react's identity flipped, update's fire check
+      flipped, `Rules.fire` defaulting false) all fail their spec.
 
 ## Next
 
@@ -414,10 +423,11 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    (M4 slice 4 above), with BuildingComp's item and liquid branches live, then `PowerModule` with `PowerGraph`,
    the power consumers and BuildingComp's power branches (M4 slice 5 above), then upstream's `PowerTests` and
    `PowerTestFixture` at their upstream test paths (above), then the weapons and `UnitType.init` (M4 slice 6
-   above), which cleared the bullet pending fields and most of the tread effects. Next in this item: the
-   remaining content-pending fields (`liquid/neoplasm` is `CellLiquid`; `planet.sectors` and `sector.*` need
-   `PlanetGrid` and `Sector`; `block` and the rest of `unit` are the block classes and M9's entities), then the
-   world and save formats.
+   above), which cleared the bullet pending fields and most of the tread effects, then `CellLiquid` (M4 slice 7
+   above), which cleared `liquid/neoplasm`. Next in this item: the remaining content-pending fields
+   (`planet.sectors` and `sector.*` need `PlanetGrid` and `Sector`; `block` and the rest of `unit` are the block
+   classes and M9's entities; `effect:mindustry.entities.Effect` is slice 6's `dummy` stand-in; `weather/rain.splashes`
+   is in Open problems), then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -426,9 +436,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,111 tests passing in
-190 specs. 212 of 1,232 upstream files are settled (tested 128, ported 30, replaced 27, skipped 27, partial 103,
-to do 917).
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,117 tests passing in
+191 specs. 212 of 1,232 upstream files are settled (tested 128, ported 30, replaced 27, skipped 27, partial 104,
+to do 916).
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

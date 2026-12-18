@@ -214,6 +214,9 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.type.Category"] = function()
 		return (require :: any)("../type/Category")
 	end,
+	["mindustry.type.CellLiquid"] = function()
+		return (require :: any)("../type/CellLiquid")
+	end,
 	["mindustry.type.Item"] = function()
 		return (require :: any)("../type/Item")
 	end,

@@ -450,7 +450,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/service/GameService.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/service/SStat.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/type/Category.java", "status": "tested", "luau": "src/core/type/Category.luau", "tests": ["tests/core/type/Category.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/type/CellLiquid.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/type/CellLiquid.java", "status": "partial", "luau": "src/core/type/CellLiquid.luau", "tests": ["tests/core/type/CellLiquid.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/type/ErrorContent.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/type/Item.java", "status": "partial", "luau": "src/core/type/Item.luau", "tests": ["tests/core/type/Item.spec.luau", "tests/ContentParity.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/type/ItemSeq.java", "status": "partial", "luau": "src/core/type/ItemSeq.luau", "tests": ["tests/core/type/ItemSeq.spec.luau"]},
