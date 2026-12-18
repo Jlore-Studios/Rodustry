@@ -18,8 +18,8 @@
 --   builder?), changePlacementPath(points, rotation, diagonalOn?), consumeItem(item, amount?), consumeCoolant(amount,
 --   allowLiquid?, allowGas?). addLiquidBar(Func) is addLiquidBarFunc. sense(LAccess) and sense(Content) are one sense.
 -- - Java's ItemStack[], boolean[] and Consume[] fields are Luau arrays; a Class key (configurations) is the class's
---   module, void.class, the key a null config is handled under, is Block.VOID, Boolean.class is Block.BOOLEAN, and
---   int[].class is Block.INT_ARRAY.
+--   module, void.class, the key a null config is handled under, is Block.VOID, Boolean.class is Block.BOOLEAN,
+--   int[].class is Block.INT_ARRAY, Integer.class is Block.INTEGER, and Point2[].class is Block.POINT2_ARRAY.
 -- - Sounds aren't ported (LICENSES.md): every Sound field is nil, and init's choice of the destroy, place and break
 --   sounds by size does nothing. The content check skips them (the dump writes sounds as assets).
 -- - ContentData decodes a map from the dump as a plain table of its pairs ({ ["$map"] = ... }), not into the map the
@@ -156,10 +156,15 @@ local function asConsumer(object: any): any
 	object["$extends"] = nil
 	object["$overrides"] = nil
 	setmetatable(object, class)
-	-- A dumped ConsumeCoolant's filter is the dump's marker for its constructor's lambda: reinstall that
-	-- lambda over this instance, as UnitType's ability conversion hands a marked lambda a fresh value.
-	if ConsumeCoolant.instanceOf(object) and type(object.filter) == "table" and object.filter["$lambda"] ~= nil then
-		ConsumeCoolant.installFilter(object)
+	-- A dumped filter consumer's filter is the dump's marker for its constructor's lambda, where the
+	-- class's filter is always that lambda (ConsumeCoolant's header): reinstall it over this instance,
+	-- as UnitType's ability conversion hands a marked lambda a fresh value.
+	if
+		type(object.filter) == "table"
+		and object.filter["$lambda"] ~= nil
+		and type(class.installFilter) == "function"
+	then
+		class.installFilter(object)
 	end
 	return object
 end
@@ -170,6 +175,10 @@ Block.VOID = table.freeze({})
 Block.BOOLEAN = table.freeze({})
 -- Java's int[].class: the key an int-array config's handler is stored under (TargetDummy's dummy settings).
 Block.INT_ARRAY = table.freeze({})
+-- Java's Integer.class: the key an int config's handler is stored under (a power node's link, a light's color).
+Block.INTEGER = table.freeze({})
+-- Java's Point2[].class: the key a point-array config's handler is stored under (a power node's links).
+Block.POINT2_ARRAY = table.freeze({})
 
 Block.tempTiles = Seq.new()
 Block.tempBuilds = Seq.new()

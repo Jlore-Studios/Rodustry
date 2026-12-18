@@ -23,6 +23,14 @@ ConsumeItemExplode.__index = ConsumeItemExplode
 
 export type ConsumeItemExplode = any
 
+-- The constructor's filter lambda, over this instance: port-only installFilter, as ConsumeCoolant's
+-- header says, since this class's filter is always that lambda.
+function ConsumeItemExplode.installFilter(self: ConsumeItemExplode)
+	self.filter = function(item: any): boolean
+		return item.explosiveness >= self.threshold
+	end
+end
+
 -- new(threshold) and new(), whose threshold is 0.5.
 function ConsumeItemExplode.construct(self: ConsumeItemExplode, threshold: number?)
 	ConsumeItemFilter.construct(self)
@@ -30,9 +38,7 @@ function ConsumeItemExplode.construct(self: ConsumeItemExplode, threshold: numbe
 	self.threshold = 0
 	self.baseChance = f32(0.06)
 	self.explodeEffect = Fx.generatespark
-	self.filter = function(item: any): boolean
-		return item.explosiveness >= self.threshold
-	end
+	ConsumeItemExplode.installFilter(self)
 	self.threshold = f32(if threshold ~= nil then threshold else 0.5)
 end
 

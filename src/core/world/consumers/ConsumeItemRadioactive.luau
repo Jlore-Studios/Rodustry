@@ -14,13 +14,19 @@ ConsumeItemRadioactive.__index = ConsumeItemRadioactive
 
 export type ConsumeItemRadioactive = any
 
+-- The constructor's filter lambda, over this instance: port-only installFilter, as ConsumeCoolant's
+-- header says, since this class's filter is always that lambda.
+function ConsumeItemRadioactive.installFilter(self: ConsumeItemRadioactive)
+	self.filter = function(item: any): boolean
+		return item.radioactivity >= self.minRadioactivity
+	end
+end
+
 -- new(minRadioactivity) and new(), whose minimum is 0.2.
 function ConsumeItemRadioactive.construct(self: ConsumeItemRadioactive, minRadioactivity: number?)
 	ConsumeItemEfficiency.construct(self)
 	self.minRadioactivity = f32(if minRadioactivity ~= nil then minRadioactivity else 0.2)
-	self.filter = function(item: any): boolean
-		return item.radioactivity >= self.minRadioactivity
-	end
+	ConsumeItemRadioactive.installFilter(self)
 end
 
 function ConsumeItemRadioactive.new(minRadioactivity: number?): ConsumeItemRadioactive

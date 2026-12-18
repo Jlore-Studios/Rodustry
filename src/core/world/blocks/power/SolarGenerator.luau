@@ -1,0 +1,53 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/SolarGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data; no building or stats.
+
+-- A generator fed by light alone: no generator flag, so enemies rank it below the other
+-- generators, and it works in any environment.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported":
+--   - The building: SolarGeneratorBuild, upstream's inner class, comes with the buildings.
+--   - Stats: setStats.
+local EnumSet = require("../../../arc/struct/EnumSet")
+local Env = require("../../meta/Env")
+local PowerGenerator = require("./PowerGenerator")
+
+local SolarGenerator = setmetatable({}, PowerGenerator)
+SolarGenerator.__index = SolarGenerator
+
+export type SolarGenerator = any
+
+local function notPorted(what: string): never
+	error(`SolarGenerator: not yet ported ({what})`, 3)
+end
+
+function SolarGenerator.construct(self: SolarGenerator, name: string)
+	PowerGenerator.construct(self, name)
+	--remove the BlockFlag.generator flag to make this a lower priority target than other generators.
+	self.flags = EnumSet.of()
+	self.envEnabled = Env.any
+end
+
+function SolarGenerator.new(name: string): SolarGenerator
+	local self = setmetatable({}, SolarGenerator)
+	SolarGenerator.construct(self, name)
+	return self
+end
+
+function SolarGenerator.setStats(_self: SolarGenerator)
+	notPorted("Stats")
+end
+
+-- Whether x is a SolarGenerator: its class, or a superclass of its class, is SolarGenerator.
+function SolarGenerator.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == SolarGenerator then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+return SolarGenerator
