@@ -289,6 +289,12 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.type.LiquidStack"] = function()
 		return (require :: any)("../type/LiquidStack")
 	end,
+	["mindustry.type.PayloadSeq"] = function()
+		return (require :: any)("../type/PayloadSeq")
+	end,
+	["mindustry.type.PayloadStack"] = function()
+		return (require :: any)("../type/PayloadStack")
+	end,
 	["mindustry.type.Planet"] = function()
 		return (require :: any)("../type/Planet")
 	end,
@@ -507,6 +513,15 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.world.consumers.ConsumeLiquidsDynamic"] = function()
 		return (require :: any)("../world/consumers/ConsumeLiquidsDynamic")
+	end,
+	["mindustry.world.consumers.ConsumePayloadDynamic"] = function()
+		return (require :: any)("../world/consumers/ConsumePayloadDynamic")
+	end,
+	["mindustry.world.consumers.ConsumePayloadFilter"] = function()
+		return (require :: any)("../world/consumers/ConsumePayloadFilter")
+	end,
+	["mindustry.world.consumers.ConsumePayloads"] = function()
+		return (require :: any)("../world/consumers/ConsumePayloads")
 	end,
 	["mindustry.world.consumers.ConsumePower"] = function()
 		return (require :: any)("../world/consumers/ConsumePower")

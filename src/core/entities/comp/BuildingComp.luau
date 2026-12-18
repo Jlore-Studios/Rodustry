@@ -24,7 +24,7 @@
 -- - Team.get in readBase is the content filter saves use: a saved team id resolves through the ported Team.
 --
 -- Everything else in the comp (update and the whole sim, damage/kill/heal, dumping, configuration, drawing,
--- sense/control, payloads, heat, consumption) waits for M4's world and saves (step 4, rest) and M9's sim and
+-- sense/control, the payloads but for getPayloads' nil, heat, consumption) waits for M4's world and saves (step 4, rest) and M9's sim and
 -- sync, and is not here at all.
 local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
@@ -403,6 +403,12 @@ end
 -- Efficiency * delta.
 function BuildingComp.edelta(entity: any): number
 	return Num.f32(entity.efficiency * BuildingComp.delta(entity))
+end
+
+-- The payload counts this building holds, which the payload consumers read: none here, the blocks that hold
+-- payloads (UnitAssembler, PayloadAmmoTurret) override it.
+function BuildingComp.getPayloads(_entity: any): any?
+	return nil
 end
 
 -- Called shortly before this building is removed.
