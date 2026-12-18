@@ -472,6 +472,22 @@ Where the port stands. Every session reads this first and updates it before it s
       Eight mutants (Wall's build cost and flash condition, ShieldWall's cooldown and draw flag, Door's
       plan region, AutoDoor's drawDisabled, postInit's landable test, isOnPlanet's empty clause - the
       last needed a new no-planets case) all fail their spec.
+    - Slice 12, the item and liquid-list consumers (`world/consumers`, 13 files), on 2026-12-18:
+      `ConsumeItems`, `ConsumeItemFilter`, `ConsumeItemList`, `ConsumeItemDynamic`, `ConsumeItemEfficiency`
+      and its four property subclasses (partial: `build` and `display` wait for the UI tables and Stats),
+      `ConsumeItemExplode` tested whole (its spark goes through `Effect.at`, which errors until M9), and
+      `ConsumeLiquids`, `ConsumeLiquidsDynamic` and `ConsumeLiquidFlammable` (partial the same way). Rules
+      gained `reactorExplosions` (upstream's default true, in upstream's place) because the explode
+      consumer reads it. On top of them Block's `consumeItem`, `consumeItems` and `consumeLiquids` are live,
+      init sizes `liquidCapacity` from a `ConsumeLiquids`' stacks and `setBars` gives it a bar per stack,
+      `getDependencies` names a non-optional `ConsumeItems`' items, and the thirteen are in ContentData's
+      MODULES (graphite-press's dumped `ConsumeItems` is adopted through a Block init in the spec). Only
+      the payload consumers remain in that package. The content check is unchanged (329 mismatches
+      pending): no ported block class carries these consumers yet, so the proof is hand specs over real
+      `ItemModule`s and `LiquidModule`s (themselves vector-proved), as slice 10's was. Ten mutants (the
+      trigger round's tie, the filter dropped, the least-met efficiency as a max, the capacity rate, the
+      rule check, its default, the list's default multiplier, the optional skip, the flammable `new()`
+      amount, and the dynamic efficiency reading the scale upstream's doesn't) all fail their spec.
 
 ## Next
 
@@ -509,8 +525,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    then the liquid consumers with `BaseTurret`/`BuildTurret` and `dummy` as a UnitType (M4 slice 10 above),
    which cleared `weather/rain.splashes`, narrowed the effect pending to `effect#427` and made `unit`
    compared instead of skipped, then the walls and doors with `Block.postInit`'s planet auto-assign and
-   the `Planets` holder (M4 slice 11 above), which made all 29 wall blocks compare clean under `block`.
-   Next in this item: the
+   the `Planets` holder (M4 slice 11 above), which made all 29 wall blocks compare clean under `block`,
+   then the item and liquid-list consumers with Block's `consumeItem(s)`/`consumeLiquids` builders (M4
+   slice 12 above), which leaves only the payload consumers in `world/consumers`. Next in this item: the
    remaining content-pending entries (`block` and the rest of `unit` are the block classes and M9's entities;
    `effect#427` is BuildTurret's unmade turret unit and its tread effect), then the world and save formats.
 5. M3's loose ends:
@@ -521,9 +538,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,166 tests passing in
-199 specs. 219 of 1,245 upstream files are settled (tested 134, ported 31, replaced 27, skipped 27, partial 131,
-to do 895). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,178 tests passing in
+201 specs. 220 of 1,245 upstream files are settled (tested 135, ported 31, replaced 27, skipped 27, partial 143,
+to do 882). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

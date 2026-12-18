@@ -91,6 +91,8 @@ export type Rules = {
 	editor: boolean,
 	-- Whether a gameover can happen at all. Set this to false to implement custom gameover conditions.
 	canGameOver: boolean,
+	-- Whether reactors melt down and explosive items in blocks explode.
+	reactorExplosions: boolean,
 	-- Whether fire (and neoplasm spread) is enabled.
 	fire: boolean,
 	-- How fast unit factories build units.
@@ -212,6 +214,7 @@ function Rules.new(): Rules
 		attackMode = false,
 		editor = false,
 		canGameOver = true,
+		reactorExplosions = true,
 		fire = true,
 		unitBuildSpeedMultiplier = 1,
 		unitCostMultiplier = 1,
