@@ -334,6 +334,25 @@ Where the port stands. Every session reads this first and updates it before it s
       exact, as ItemModule's does. Mutation survivor judged equivalent: ItemModule.has without its ItemSeq branch
       iterates the seq's stacks, which answers the same for any ItemSeq made in the same content state (upstream's
       get loop would only differ on a seq shorter than the content, which has to be shrunk by hand).
+    - Slice 5, power storage and networks: `PowerModule` (status, links and its birth graph; a NaN or infinite
+      saved status reads back 0, and upstream's read(Reads) override ignores BlockModule's legacy flag),
+      `PowerGraph` in full (the producers/consumers/batteries split, battery charge and use, coverage
+      distribution, the diode energyDelta, merge/reflow/remove; every float step rounds with `Num.f32`), and
+      `PowerGraphUpdaterComp` with the `PowerGraphUpdater` assembly (`create()` is `new()`: pooling and groups
+      are M9). Its proof is upstream's own `PowerTests` scenarios — both tables and
+      `directConsumptionStopsWithNoPower`, at the fixture's delta of 0.5 — over fake buildings holding real
+      modules, since the fixture's fake tiles and blocks (PowerGenerator, Battery) aren't ported; the upstream
+      power test files stay `todo` for them. With it came the consumer base the graph reads: `Consume` (the
+      builders named for their fields are `optionalBool`, `updateBool` and `updateBuilding`), a partial
+      `ConsumePower` and `ConsumePowerDynamic` (their `display` waits for Stats), `ConsumePowerCondition`, and
+      Block's `consumePower*`/`consume`, `isConsumePower` and full `reinitializeConsumers`. MODULES gained the
+      three power consumers (a dumped one's lambda is marker-held, so its `requestedPower` errors rather than
+      guessing). BuildingComp's create/init/add and writeBase/readBase power branches are live, with `pos`,
+      `delta`, `edelta`, `getPowerProduction`, `conductsTo`, `getPowerConnections` and `updatePowerGraph`/
+      `powerGraphRemoved`/`onProximityAdded`/`onProximityRemoved` assembled into Building beside TeamComp's
+      `cheating`; the links walk in the last two errors until World. Five mutants (the coverage and
+      satisfaction ratios swapped, the battery-use ratio swapped, usage stored unrounded, and chargeBatteries'
+      zero-capacity guard dropped — the last needed a new charge-at-full case) all fail their spec.
 
 ## Next
 
@@ -361,8 +380,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    content classes, world/tiles, and the entity-I/O tool plus the `Building` base; entity and world slices reviewed
    and merged (tracker grew an `also` field for entity assemblies, `docs/ENTITY_COMPONENTS.md` records the rule);
    the content-classes slice is still running. Done since: `LiquidModule`, `LiquidStack` and a partial `ItemSeq`
-   (M4 slice 4 above), with BuildingComp's item and liquid branches live. Next in this item: `PowerModule` with
-   `PowerGraph`, then the remaining content-pending fields and the world and save formats.
+   (M4 slice 4 above), with BuildingComp's item and liquid branches live, then `PowerModule` with `PowerGraph`,
+   the power consumers and BuildingComp's power branches (M4 slice 5 above). Next in this item: the remaining
+   content-pending fields, then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -371,9 +391,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,067 tests passing in
-184 specs. 197 of 1,232 upstream files are settled (tested 115, ported 28, replaced 27, skipped 27, partial 94,
-to do 941).
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,092 tests passing in
+186 specs. 202 of 1,232 upstream files are settled (tested 120, ported 28, replaced 27, skipped 27, partial 96,
+to do 934).
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Block.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods; no world, drawing, sounds, UI or consumers.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power consumers; no world, drawing, sounds, UI or other consumers.
 
 -- The base of every block: a floor, a wall, a conveyor, a turret. A block is content; what is placed in the world is
 -- a Tile holding it, and a Building for a block that has one.
@@ -33,8 +33,8 @@
 --     every draw method that draws. The TextureRegion fields stay nil. Empty hooks stay empty, as upstream's are.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them), stats (setStats, and
 --     setBars' unit cap stat), getColor's packed colors (Tmp).
---   - Consumers (world/consumers): consume*, and init, reinitializeConsumers, afterPatch and getDependencies for a
---     block that has any.
+--   - Consumers (world/consumers): the power consumers are ported (consumePower* and consume); the item, liquid
+--     and payload consume* builders wait, as do afterPatch and getDependencies for a block that has any.
 --   - Planets: postInit's planets for a block with requirements and none set, and environmentBuildable.
 --   - Logic: sense and senseObject.
 local BlockFlag = require("./meta/BlockFlag")
@@ -44,6 +44,9 @@ local BuildVisibility = require("./meta/BuildVisibility")
 local CacheLayer = require("../graphics/CacheLayer")
 local Category = require("../type/Category")
 local Color = require("../arc/graphics/Color")
+local ConsumePower = require("./consumers/ConsumePower")
+local ConsumePowerCondition = require("./consumers/ConsumePowerCondition")
+local ConsumePowerDynamic = require("./consumers/ConsumePowerDynamic")
 local ContentType = require("../ctype/ContentType")
 local EnumSet = require("../arc/struct/EnumSet")
 local Env = require("./meta/Env")
@@ -1101,8 +1104,8 @@ function Block.removeConsumer(self: Block, cons: any)
 	self.consumeBuilder:remove(cons)
 end
 
-local function isConsumePower(_c: any): boolean
-	return notPorted("consumers")
+local function isConsumePower(c: any): boolean
+	return ConsumePower.instanceOf(c)
 end
 
 function Block.removeConsumers(self: Block, b: (any) -> boolean)
@@ -1123,24 +1126,24 @@ end
 
 -- Creates a consumer which directly uses power without buffering it. powerPerTick is the amount of power which is
 -- required each tick for 100% efficiency.
-function Block.consumePower(_self: Block, _powerPerTick: number): any
-	return notPorted("consumers")
+function Block.consumePower(self: Block, powerPerTick: number): any
+	return self:consume(ConsumePower.new(powerPerTick, 0, false))
 end
 
 -- Creates a consumer which only consumes power when the condition is met.
-function Block.consumePowerCond(_self: Block, _usage: number, _cons: (any) -> boolean): any
-	return notPorted("consumers")
+function Block.consumePowerCond(self: Block, usage: number, cons: (any) -> boolean): any
+	return self:consume(ConsumePowerCondition.new(usage, cons))
 end
 
 -- Creates a consumer that consumes a dynamic amount of power: consumePowerDynamic(usage) and
 -- consumePowerDynamic(displayed, usage).
-function Block.consumePowerDynamic(_self: Block, _a: any, _b: any?): any
-	return notPorted("consumers")
+function Block.consumePowerDynamic(self: Block, a: any, b: any?): any
+	return self:consume(ConsumePowerDynamic.new(a, b))
 end
 
 -- Creates a consumer which stores power. powerCapacity is the maximum capacity in power units.
-function Block.consumePowerBuffered(_self: Block, _powerCapacity: number): any
-	return notPorted("consumers")
+function Block.consumePowerBuffered(self: Block, powerCapacity: number): any
+	return self:consume(ConsumePower.new(0, powerCapacity, true))
 end
 
 function Block.consumeItem(_self: Block, _item: any, _amount: number?): any
@@ -1155,8 +1158,14 @@ function Block.consumeCoolant(_self: Block, _amount: number, _allowLiquid: boole
 	return notPorted("consumers")
 end
 
-function Block.consume(_self: Block, _consume: any): any
-	return notPorted("consumers")
+function Block.consume(self: Block, consume: any): any
+	if ConsumePower.instanceOf(consume) then
+		--there can only be one power consumer
+		self.consumeBuilder:removeAll(isConsumePower)
+		self.consPower = consume
+	end
+	self.consumeBuilder:add(consume)
+	return consume
 end
 
 -- setupRequirements(cat, stacks) and setupRequirements(cat, visible, stacks).
@@ -1396,20 +1405,32 @@ function Block.init(self: Block)
 end
 
 function Block.reinitializeConsumers(self: Block)
-	-- ConsumePower's instances and each consumer's apply come with the consumers.
-	if self.consumeBuilder.size > 0 then
-		return notPorted("consumers")
-	end
 	self.consumers = self.consumeBuilder:toArray()
-	self.consPower = nil
-	self.optionalConsumers = {}
-	self.nonOptionalConsumers = {}
-	self.updateConsumers = {}
+	self.consPower = Structs.find(self.consumers, isConsumePower)
+	self.optionalConsumers = self.consumeBuilder
+		:select(function(consume: any): boolean
+			return consume.optional and not consume:ignore()
+		end)
+		:toArray()
+	self.nonOptionalConsumers = self.consumeBuilder
+		:select(function(consume: any): boolean
+			return not consume.optional and not consume:ignore()
+		end)
+		:toArray()
+	self.updateConsumers = self.consumeBuilder
+		:select(function(consume: any): boolean
+			return consume.update and not consume:ignore()
+		end)
+		:toArray()
 	self.hasConsumers = #self.consumers > 0
 	self.itemFilter = table.create(Vars.content:items().size, false)
 	self.liquidFilter = table.create(Vars.content:liquids().size, false)
 	if self.outputsPower then
 		self.hasPower = true
+	end
+
+	for _, cons in self.consumers do
+		cons:apply(self)
 	end
 end
 

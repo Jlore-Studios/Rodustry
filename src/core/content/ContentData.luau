@@ -325,6 +325,15 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.environment.WobbleProp"] = function()
 		return (require :: any)("../world/blocks/environment/WobbleProp")
 	end,
+	["mindustry.world.consumers.ConsumePower"] = function()
+		return (require :: any)("../world/consumers/ConsumePower")
+	end,
+	["mindustry.world.consumers.ConsumePowerCondition"] = function()
+		return (require :: any)("../world/consumers/ConsumePowerCondition")
+	end,
+	["mindustry.world.consumers.ConsumePowerDynamic"] = function()
+		return (require :: any)("../world/consumers/ConsumePowerDynamic")
+	end,
 	["mindustry.world.meta.Attribute"] = function()
 		return (require :: any)("../world/meta/Attribute")
 	end,
