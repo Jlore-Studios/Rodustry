@@ -90,6 +90,8 @@ export type Rules = {
 	editor: boolean,
 	-- Whether a gameover can happen at all. Set this to false to implement custom gameover conditions.
 	canGameOver: boolean,
+	-- Whether fire (and neoplasm spread) is enabled.
+	fire: boolean,
 	-- If true, ghost blocks will appear upon destruction, letting builder blocks/units rebuild them.
 	ghostBlocks: boolean,
 	-- Whether world processors can be edited.
@@ -197,6 +199,7 @@ function Rules.new(): Rules
 		attackMode = false,
 		editor = false,
 		canGameOver = true,
+		fire = true,
 		ghostBlocks = true,
 		allowEditWorldProcessors = false,
 		hideBannedBlocks = false,

@@ -3,7 +3,6 @@
   "pending": [
     "block",
     "effect:mindustry.entities.Effect",
-    "liquid/neoplasm",
     "planet.sectors",
     "sector.sector",
     "sector.shieldSectors",
