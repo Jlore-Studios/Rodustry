@@ -456,6 +456,22 @@ Where the port stands. Every session reads this first and updates it before it s
       `effect#427` (the missing turret tread effect), and the pending list is `block`, `effect#427`,
       `unit` (1,279 entries compared, 329 mismatches pending, most of them the newly compared units).
       ContentParity.spec's mechanism tests now use corvus's `allowLegStep` as their example mismatch.
+    - Slice 11, the walls and doors (`blocks/defense`, 5 files), on 2026-12-18: `Wall` (partial: the data
+      and init's draw flags; its building, autotile load, icons and stats error), `ShieldWall` (its init
+      draws dynamically again), `Door` (the boolean config registered under `Block.BOOLEAN`, Java's
+      Boolean.class, new beside `Block.VOID`; the handler errors until the buildings, `getPlanRegion`
+      picks the open region), `AutoDoor` (the static ground check; its server remote errors on a tile)
+      and `Thruster`. A wall with requirements needs `Block.postInit`'s planet auto-assign, so
+      `UnlockableContent.isOnPlanet` is ported on a new `Planets` holder (the planets' values are data,
+      as Blocks' are; `ContentLoader.planets`/`planet` came with it), and `Block.spec`'s and
+      `Item.spec`'s not-yet-ported assertions for those paths became the behavior. The proof is the
+      content check's own compare over just these classes (which `block` pending whole would skip): all
+      29 wall, door and thruster blocks match Java's initialized dump field by field, shownPlanets
+      included (thruster's comes from postInit, so the spec compares it with the dump directly, the
+      check's tree-based list being empty for it). `block` stays pending for the unported classes.
+      Eight mutants (Wall's build cost and flash condition, ShieldWall's cooldown and draw flag, Door's
+      plan region, AutoDoor's drawDisabled, postInit's landable test, isOnPlanet's empty clause - the
+      last needed a new no-planets case) all fail their spec.
 
 ## Next
 
@@ -492,7 +508,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    (M4 slice 9 above), which cleared the ability fields under `unit` and gave `UnitType.init` real abilities,
    then the liquid consumers with `BaseTurret`/`BuildTurret` and `dummy` as a UnitType (M4 slice 10 above),
    which cleared `weather/rain.splashes`, narrowed the effect pending to `effect#427` and made `unit`
-   compared instead of skipped. Next in this item: the
+   compared instead of skipped, then the walls and doors with `Block.postInit`'s planet auto-assign and
+   the `Planets` holder (M4 slice 11 above), which made all 29 wall blocks compare clean under `block`.
+   Next in this item: the
    remaining content-pending entries (`block` and the rest of `unit` are the block classes and M9's entities;
    `effect#427` is BuildTurret's unmade turret unit and its tread effect), then the world and save formats.
 5. M3's loose ends:
@@ -503,9 +521,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,158 tests passing in
-198 specs. 218 of 1,245 upstream files are settled (tested 134, ported 30, replaced 27, skipped 27, partial 126,
-to do 901). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,166 tests passing in
+199 specs. 219 of 1,245 upstream files are settled (tested 134, ported 31, replaced 27, skipped 27, partial 131,
+to do 895). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

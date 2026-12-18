@@ -10,7 +10,6 @@
 --   - Settings: unlocked starts false, and unlock, quietUnlock and clearUnlock, which save to settings, wait for the
 --     campaign. unlocked() reads as a server's does (Rodustry's simulation never runs as a network client).
 --   - Stats, logic ids, emoji and icons (loadIcon, createIcons, makeOutline): the database, logic and rendering.
---   - isOnPlanet waits for Planets.
 local MappableContent = require("./MappableContent")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -85,8 +84,10 @@ function UnlockableContent.isBanned(_self: UnlockableContent): boolean
 	return false
 end
 
-function UnlockableContent.isOnPlanet(_self: UnlockableContent, _planet: any): boolean
-	return notPorted("Planets")
+function UnlockableContent.isOnPlanet(self: UnlockableContent, planet: any): boolean
+	-- Planets is required here, on use: its holder loads through ContentData, which loads this class's kin.
+	local Planets = (require :: any)("../content/Planets")
+	return planet == nil or planet == Planets.sun or self.shownPlanets:isEmpty() or self.shownPlanets:contains(planet)
 end
 
 function UnlockableContent.getLogicId(_self: UnlockableContent): number

@@ -18,7 +18,7 @@
 --   builder?), changePlacementPath(points, rotation, diagonalOn?), consumeItem(item, amount?), consumeCoolant(amount,
 --   allowLiquid?, allowGas?). addLiquidBar(Func) is addLiquidBarFunc. sense(LAccess) and sense(Content) are one sense.
 -- - Java's ItemStack[], boolean[] and Consume[] fields are Luau arrays; a Class key (configurations) is the class's
---   module, and void.class, the key a null config is handled under, is Block.VOID.
+--   module, void.class, the key a null config is handled under, is Block.VOID, and Boolean.class is Block.BOOLEAN.
 -- - Sounds aren't ported (LICENSES.md): every Sound field is nil, and init's choice of the destroy, place and break
 --   sounds by size does nothing. The content check skips them (the dump writes sounds as assets).
 -- - ContentData decodes a map from the dump as a plain table of its pairs ({ ["$map"] = ... }), not into the map the
@@ -38,7 +38,7 @@
 --     getDependencies for a block that has any. init first puts each dumped consumer back in its class
 --     (convertConsumers, as UnitType's init does its weapons), and a block whose consumers aren't all ported
 --     errors rather than guessing at them.
---   - Planets: postInit's planets for a block with requirements and none set, and environmentBuildable.
+--   - Planets: environmentBuildable.
 --   - Logic: sense and senseObject.
 local BlockFlag = require("./meta/BlockFlag")
 local BlockGroup = require("./meta/BlockGroup")
@@ -156,6 +156,8 @@ end
 
 -- Java's void.class: the key configClear's handler is stored under.
 Block.VOID = table.freeze({})
+-- Java's Boolean.class: the key a boolean config's handler is stored under (Door's open, a switch's enabled).
+Block.BOOLEAN = table.freeze({})
 
 Block.tempTiles = Seq.new()
 Block.tempBuilds = Seq.new()
@@ -1310,7 +1312,17 @@ end
 function Block.postInit(self: Block)
 	-- usually, an empty set of planets is a configuration error. auto-assign based on requirements
 	if #self.requirements > 0 and self.shownPlanets:isEmpty() then
-		notPorted("Planets")
+		for _, planet in Vars.content:planets() do
+			if planet:isLandable() then
+				if
+					not Structs.containsBoolf(self.requirements, function(s: any): boolean
+						return not s.item:isOnPlanet(planet)
+					end)
+				then
+					self.shownPlanets:add(planet)
+				end
+			end
+		end
 	end
 
 	if self.databaseTag == nil or self.databaseTag == "" then
