@@ -205,17 +205,25 @@ local function compareMap(expected: { any }, actual: any, path: string, seen: { 
 		if actual.size ~= #expected then
 			return `{path}: expected {#expected} entries, got {actual.size}`
 		end
-		local byKey = {}
-		for _, pair in expected do
-			byKey[expectedKey(pair[1])] = pair[2]
-		end
+		-- Keys match by comparing them, as a stand-in's pairs do above: a class key the
+		-- port has (a sorter's Item) is its module after the decode, which no key text
+		-- of the dump's $javaclass marker can spell.
+		local used: { [number]: boolean } = {}
 		for _, entry in actual do
 			local key = actualKey(entry.key)
-			local want = byKey[key]
+			local at = `{path}\{{key}}`
+			local want: any = nil
+			for i, pair in expected do
+				if not used[i] and compare(pair[1], entry.key, at, seen) == nil then
+					used[i] = true
+					want = pair[2]
+					break
+				end
+			end
 			if want == nil then
 				return `{path}: has the key {key}, which upstream's doesn't`
 			end
-			local why = compare(want, entry.value, `{path}\{{key}}`, seen)
+			local why = compare(want, entry.value, at, seen)
 			if why then
 				return why
 			end
