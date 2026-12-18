@@ -60,9 +60,15 @@ return {
 	end,
 
 	["a mismatch nothing pending covers fails"] = function()
-		local result = check(without(parity.readPending(), "weather/rain.splashes"))
+		local result = check(without(parity.readPending(), "unit"))
 		assert.truthy(#result.failures > 0)
-		assert.equal(result.failures[1].field, "splashes")
+		local found = nil
+		for _, m in result.failures do
+			if m.ref == "unit/corvus" and m.field == "allowLegStep" then
+				found = m
+			end
+		end
+		assert.truthy(found ~= nil, "corvus's allowLegStep mismatches")
 		assert.equal(#result.stale, 0)
 	end,
 
@@ -88,17 +94,27 @@ return {
 	end,
 
 	["a pending entry covers its fields, and a field of a type covers it in every entry"] = function()
-		-- rain's splashes (a Java array of nulls) is the entry-field mismatch these forms have to cover.
-		local pending = without(parity.readPending(), "weather/rain.splashes")
+		-- corvus's allowLegStep (UnitType.init's example unit, which waits for the units) is the
+		-- entry-field mismatch these forms have to cover.
+		local pending = without(parity.readPending(), "unit")
 		local result = check(pending)
 		local failing = #result.failures
-		assert.truthy(failing > 0, "rain's splashes mismatch on their own")
-		result = check(with(pending, "weather/rain"))
-		assert.equal(#result.failures, failing - 1, "rain's splashes field")
-		result = check(with(pending, "weather/rain.splashes"))
+		local corvus, legStep = 0, 0
+		for _, m in result.failures do
+			if m.ref == "unit/corvus" then
+				corvus += 1
+			end
+			if m.field == "allowLegStep" then
+				legStep += 1
+			end
+		end
+		assert.truthy(corvus > 0 and legStep > 0, "corvus's allowLegStep mismatches on its own")
+		result = check(with(pending, "unit/corvus"))
+		assert.equal(#result.failures, failing - corvus, "corvus's fields")
+		result = check(with(pending, "unit/corvus.allowLegStep"))
 		assert.equal(#result.failures, failing - 1)
-		result = check(with(pending, "weather.splashes"))
-		assert.equal(#result.failures, failing - 1)
+		result = check(with(pending, "unit.allowLegStep"))
+		assert.equal(#result.failures, failing - legStep)
 	end,
 
 	["unit targetFlags match, Java's trailing nulls dropped"] = function()
@@ -131,8 +147,12 @@ return {
 		result = check(without(pending, "unit:mindustry.type.UnitType"))
 		assert.truthy(#result.failures > 0)
 		assert.equal(result.failures[1].class, "mindustry.type.UnitType")
+		-- A type pending whole that is compared (unit has no stand-in left) can take narrower strings; one
+		-- skipped whole (block) still refuses them.
 		result = check(with(parity.readPending(), "unit:mindustry.type.UnitType"))
-		assert.equal(table.concat(result.stale, ","), "unit:mindustry.type.UnitType (its type is pending whole)")
+		assert.equal(table.concat(result.stale, ","), "")
+		result = check(with(parity.readPending(), "block:mindustry.world.Block"))
+		assert.equal(table.concat(result.stale, ","), "block:mindustry.world.Block (its type is pending whole)")
 	end,
 
 	["nothing narrower may be pending under a type pending whole"] = function()
@@ -148,6 +168,15 @@ return {
 		assert.truthy(parity.compare(lib.NULL, 0) ~= nil)
 		assert.equal(parity.compare({ ["$float"] = "NaN" }, 0 / 0), nil)
 		assert.equal(parity.compare({ ["$double"] = "0.8" }, 0.8), nil)
+	end,
+
+	["a Java array's trailing nulls compare dropped, its values at their own indices"] = function()
+		check()
+		assert.equal(parity.compare({ 1, lib.NULL, lib.NULL }, { 1 }), nil)
+		assert.equal(parity.compare({ lib.NULL, lib.NULL }, {}), nil)
+		assert.truthy(parity.compare({ 1, lib.NULL, lib.NULL }, {}) ~= nil)
+		assert.truthy(parity.compare({ 1, lib.NULL, 2 }, { 1 }) ~= nil)
+		assert.truthy(parity.compare({ lib.NULL, 2 }, { 2 }) ~= nil, "a null before a value still has to be null")
 	end,
 
 	["it compares content by reference and colors by their text"] = function()

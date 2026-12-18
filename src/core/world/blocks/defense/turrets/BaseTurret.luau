@@ -1,0 +1,135 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/BaseTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and the coolant wiring; no building, drawing, stats or bars.
+
+-- The base of every turret: a range, a rotation speed and an optional coolant consumer.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported":
+--   - The building: BaseTurretBuild, upstream's inner class, comes with the buildings; Block's buildType
+--     errors until then, as it does for every block.
+--   - Rendering: drawPlace. Stats: setStats. UI: setBars' activation bar, for a turret with an
+--     activationTime (Block's bars are stored, their contents error, as Block's header says).
+-- init gives the dumped consumers their classes first (Block.convertConsumers), since the coolant lookup
+-- reads them before Block's init runs; upstream's are born instances.
+local Block = require("../../../Block")
+local BlockFlag = require("../../../meta/BlockFlag")
+local BlockGroup = require("../../../meta/BlockGroup")
+local ConsumeCoolant = require("../../../consumers/ConsumeCoolant")
+local EnumSet = require("../../../../arc/struct/EnumSet")
+local Fx = require("../../../../content/Fx")
+local Mathf = require("../../../../arc/math/Mathf")
+local Num = require("../../../../java/Num")
+local TargetPriority = require("../../../../entities/TargetPriority")
+local Vars = require("../../../../Vars")
+
+local f32 = Num.f32
+
+local BaseTurret = setmetatable({}, Block)
+BaseTurret.__index = BaseTurret
+
+export type BaseTurret = any
+
+local function notPorted(what: string): never
+	error(`BaseTurret: not yet ported ({what})`, 3)
+end
+
+function BaseTurret.construct(self: BaseTurret, name: string)
+	Block.construct(self, name)
+	self.range = 80
+	self.placeOverlapMargin = 8 * 7
+	self.rotateSpeed = 5
+	self.fogRadiusMultiplier = 1
+	self.disableOverlapCheck = false
+	-- How much time to start shooting after placement.
+	self.activationTime = 0
+
+	-- Effect displayed when coolant is used.
+	self.coolEffect = Fx.fuelburn
+	-- How much reload is lowered by for each unit of liquid of heat capacity.
+	self.coolantMultiplier = 5
+	-- If not null, this consumer will be used for coolant.
+	self.coolant = nil
+
+	self.update = true
+	self.solid = true
+	self.outlineIcon = true
+	self.attacks = true
+	self.priority = TargetPriority.turret
+	self.group = BlockGroup.turrets
+	self.flags = EnumSet.of(BlockFlag.turret)
+end
+
+function BaseTurret.new(name: string): BaseTurret
+	local self = setmetatable({}, BaseTurret)
+	BaseTurret.construct(self, name)
+	return self
+end
+
+function BaseTurret.init(self: BaseTurret)
+	self:convertConsumers()
+
+	if self.coolant == nil then
+		self.coolant = self:findConsumer(function(c: any): boolean
+			return ConsumeCoolant.instanceOf(c)
+		end)
+	end
+
+	self:checkInitCoolant()
+
+	if not self.disableOverlapCheck then
+		self.placeOverlapRange = Num.max(self.placeOverlapRange, f32(self.range + self.placeOverlapMargin))
+	end
+	self.fogRadius =
+		math.max(Mathf.round(f32(f32(self.range / Vars.tilesize) * self.fogRadiusMultiplier)), self.fogRadius)
+	Block.init(self)
+end
+
+function BaseTurret.reinitializeConsumers(self: BaseTurret)
+	self:checkInitCoolant()
+
+	Block.reinitializeConsumers(self)
+end
+
+-- Package-private upstream.
+function BaseTurret.checkInitCoolant(self: BaseTurret)
+	if self.coolant ~= nil then
+		self.coolant.update = false
+		self.coolant.booster = true
+		self.coolant.optional = true
+
+		-- json parsing does not add to consumes
+		if not self:hasConsumer(self.coolant) then
+			self:consume(self.coolant)
+		end
+	end
+end
+
+function BaseTurret.drawPlace(_self: BaseTurret, _x: number, _y: number, _rotation: number, _valid: boolean)
+	notPorted("rendering")
+end
+
+function BaseTurret.setStats(_self: BaseTurret)
+	notPorted("Stats")
+end
+
+function BaseTurret.setBars(self: BaseTurret)
+	Block.setBars(self)
+
+	if self.activationTime > 0 then
+		notPorted("UI")
+	end
+end
+
+-- Whether x is a BaseTurret: its class, or a superclass of its class, is BaseTurret.
+function BaseTurret.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == BaseTurret then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+return BaseTurret

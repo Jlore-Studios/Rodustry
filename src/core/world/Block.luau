@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Block.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power consumers; no world, drawing, sounds, UI or other consumers.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power and liquid consumers; no world, drawing, sounds, UI or item/payload consumers.
 
 -- The base of every block: a floor, a wall, a conveyor, a turret. A block is content; what is placed in the world is
 -- a Tile holding it, and a Building for a block that has one.
@@ -33,8 +33,11 @@
 --     every draw method that draws. The TextureRegion fields stay nil. Empty hooks stay empty, as upstream's are.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them), stats (setStats, and
 --     setBars' unit cap stat), getColor's packed colors (Tmp).
---   - Consumers (world/consumers): the power consumers are ported (consumePower* and consume); the item, liquid
---     and payload consume* builders wait, as do afterPatch and getDependencies for a block that has any.
+--   - Consumers (world/consumers): the power and liquid consumers are ported (consumePower*, consumeLiquid,
+--     consumeCoolant and consume); the item, liquids-list and payload consume* builders wait, as does
+--     getDependencies for a block that has any. init first puts each dumped consumer back in its class
+--     (convertConsumers, as UnitType's init does its weapons), and a block whose consumers aren't all ported
+--     errors rather than guessing at them.
 --   - Planets: postInit's planets for a block with requirements and none set, and environmentBuildable.
 --   - Logic: sense and senseObject.
 local BlockFlag = require("./meta/BlockFlag")
@@ -44,6 +47,10 @@ local BuildVisibility = require("./meta/BuildVisibility")
 local CacheLayer = require("../graphics/CacheLayer")
 local Category = require("../type/Category")
 local Color = require("../arc/graphics/Color")
+local Consume = require("./consumers/Consume")
+local ConsumeCoolant = require("./consumers/ConsumeCoolant")
+local ConsumeLiquid = require("./consumers/ConsumeLiquid")
+local ConsumeLiquidBase = require("./consumers/ConsumeLiquidBase")
 local ConsumePower = require("./consumers/ConsumePower")
 local ConsumePowerCondition = require("./consumers/ConsumePowerCondition")
 local ConsumePowerDynamic = require("./consumers/ConsumePowerDynamic")
@@ -123,6 +130,28 @@ local function adoptMap(value: any, class: any): any
 		return map
 	end
 	return value
+end
+
+-- One dumped consumer back in its class, in place: ContentData holds it as a plain table with its Java class
+-- in "$class" (an anonymous one's superclass in "$extends"). In place keeps the one object ($same) the dump
+-- shares between consPower and the builder. A consumer whose class isn't ported stays the plain table.
+local function asConsumer(object: any): any
+	if type(object) ~= "table" or type(object["$class"]) ~= "string" or Consume.instanceOf(object) then
+		return object
+	end
+	local ContentData = (require :: any)("../content/ContentData")
+	local class = ContentData.module(object["$class"])
+	if class == nil and object["$anon"] and object["$overrides"] ~= nil and #object["$overrides"] == 0 then
+		class = ContentData.module(object["$extends"])
+	end
+	if class == nil or type(class.new) ~= "function" then
+		return object
+	end
+	object["$class"] = nil
+	object["$anon"] = nil
+	object["$extends"] = nil
+	object["$overrides"] = nil
+	return setmetatable(object, class)
 end
 
 -- Java's void.class: the key configClear's handler is stored under.
@@ -721,9 +750,16 @@ function Block.setBars(self: Block)
 
 		-- TODO handle in consumer
 		-- add bars for *specific* consumed liquids
-		if #self.consumers > 0 then
-			-- ConsumeLiquid and ConsumeLiquids add a bar for each liquid.
-			notPorted("consumers")
+		for _, consl in self.consumers do
+			if ConsumeLiquid.instanceOf(consl) then
+				added = true
+				self:addLiquidBar(consl.liquid)
+			elseif not Consume.instanceOf(consl) then
+				-- A dumped consumer init hasn't put in its class, ConsumeLiquids among them: its bars wait.
+				notPorted("consumers")
+			end
+			-- A ConsumeLiquids adds a bar for each of its stacks upstream; it isn't ported, and init's guard
+			-- keeps a block that has one out of this setBars.
 		end
 
 		-- nothing was added, so it's safe to add a dynamic liquid bar (probably?)
@@ -736,8 +772,8 @@ function Block.setBars(self: Block)
 end
 
 function Block.afterPatch(self: Block)
-	-- A block with consumers needs the consumers: fail before mutating.
-	if self.consumeBuilder.size > 0 then
+	-- A block with consumers needs the consumers applied below: one whose class isn't ported fails first.
+	if self.consumeBuilder.size > 0 and not self:convertConsumers() then
 		return notPorted("consumers")
 	end
 	UnlockableContent.afterPatch(self)
@@ -748,6 +784,12 @@ function Block.afterPatch(self: Block)
 
 	self.itemFilter = table.create(Vars.content:items().size, false)
 	self.liquidFilter = table.create(Vars.content:liquids().size, false)
+
+	if self.consumeBuilder.size ~= 0 then
+		for _, consume in self.consumeBuilder do
+			consume:apply(self)
+		end
+	end
 end
 
 local function filtered(filter: { boolean }, id: number): boolean
@@ -1116,8 +1158,8 @@ function Block.removeConsumers(self: Block, b: (any) -> boolean)
 	end
 end
 
-function Block.consumeLiquid(_self: Block, _liquid: any, _amount: number): any
-	return notPorted("consumers")
+function Block.consumeLiquid(self: Block, liquid: any, amount: number): any
+	return self:consume(ConsumeLiquid.new(liquid, amount))
 end
 
 function Block.consumeLiquids(_self: Block, _stacks: { any }): any
@@ -1154,8 +1196,13 @@ function Block.consumeItems(_self: Block, _items: { any }): any
 	return notPorted("consumers")
 end
 
-function Block.consumeCoolant(_self: Block, _amount: number, _allowLiquid: boolean?, _allowGas: boolean?): any
-	return notPorted("consumers")
+-- consumeCoolant(amount) and consumeCoolant(amount, allowLiquid, allowGas).
+function Block.consumeCoolant(self: Block, amount: number, allowLiquid: boolean?, allowGas: boolean?): any
+	return self:consume(
+		if allowLiquid == nil and allowGas == nil
+			then ConsumeCoolant.new(amount)
+			else ConsumeCoolant.new(amount, allowLiquid, allowGas)
+	)
 end
 
 function Block.consume(self: Block, consume: any): any
@@ -1273,14 +1320,32 @@ function Block.postInit(self: Block)
 end
 
 -- Called after all blocks are created.
+-- Gives each dumped consumer its ported class, in place, and says whether they all have one: port-only, as
+-- UnitType's weapon conversion is. A hand-made consumer is already its class and passes through. init runs
+-- it, and so does an init override that reads consumers before Block's init (BaseTurret's coolant lookup).
+function Block.convertConsumers(self: Block): boolean
+	local all = true
+	for i = 1, self.consumeBuilder.size do
+		local consumer = asConsumer(self.consumeBuilder.items[i])
+		self.consumeBuilder.items[i] = consumer
+		if not Consume.instanceOf(consumer) then
+			all = false
+		end
+	end
+	if self.consPower ~= nil then
+		self.consPower = asConsumer(self.consPower)
+	end
+	return all
+end
+
 function Block.init(self: Block)
 	self.barMap = adoptMap(self.barMap, OrderedMap)
 	self.configurations = adoptMap(self.configurations, ObjectMap)
 	self.researchCostMultipliers = adoptMap(self.researchCostMultipliers, ObjectFloatMap)
 
 	-- A block with consumers needs the consumers (the liquid capacity they need and each one's apply below):
-	-- fail before mutating.
-	if self.consumeBuilder.size > 0 then
+	-- one whose class isn't ported fails rather than diverging.
+	if self.consumeBuilder.size > 0 and not self:convertConsumers() then
 		return notPorted("consumers")
 	end
 
@@ -1335,7 +1400,15 @@ function Block.init(self: Block)
 
 	-- some blocks don't have hasLiquids, but have liquid consumers/liquid capacity
 	if self.liquidCapacity < 0 then
-		self.liquidCapacity = Mathf.round(f32(10))
+		local consumeAmount = 1
+		for _, cons in self.consumeBuilder do
+			if ConsumeLiquidBase.instanceOf(cons) then
+				consumeAmount = Num.max(consumeAmount, f32(cons.amount * 60))
+			end
+			-- A ConsumeLiquids' stacks count too upstream; that consumer isn't ported, and the guard above
+			-- keeps a block that has one out of this init until it is.
+		end
+		self.liquidCapacity = Mathf.round(f32(10 * consumeAmount))
 	end
 
 	if self.emitLight then
@@ -1381,6 +1454,10 @@ function Block.init(self: Block)
 	self.hasConsumers = #self.consumers > 0
 	self.itemFilter = table.create(Vars.content:items().size, false)
 	self.liquidFilter = table.create(Vars.content:liquids().size, false)
+
+	for _, cons in self.consumers do
+		cons:apply(self)
+	end
 
 	self:setBars()
 

@@ -429,6 +429,33 @@ Where the port stands. Every session reads this first and updates it before it s
       stays pending for M9's entities. Eight mutants (Regen's percent divisor, ArmorPlate's warmup rate,
       the `unitHealth` floor, Suppression's init condition, EnergyField's layer sign, ShieldArc's
       `reflectTime`, ForceField's scaledMax product, and `convertAbilities` dropped) all fail their spec.
+    - Slice 10, the liquid consumers, `BaseTurret`/`BuildTurret` and `dummy`, on 2026-12-18:
+      `ConsumeLiquidBase` and `ConsumeCoolant` (tested whole) and `ConsumeLiquid` and `ConsumeLiquidFilter`
+      (partial: `build` and `display` wait for the UI tables and Stats; `update` is `updateBuilding`, as
+      Consume's is). On top of them Block's `consumeLiquid` and `consumeCoolant` are live, and Block's init
+      first puts each dumped consumer back in its class in place (`convertConsumers`, as UnitType's init
+      does its weapons; in place keeps the dump's one object shared between `consPower` and the builder),
+      errors on a block whose consumers aren't all ported, sizes `liquidCapacity` from the liquid
+      consumers' rates, applies every consumer, and gives a `ConsumeLiquid` its liquid bar in `setBars`;
+      `afterPatch` converts and applies the same way. `BaseTurret` (partial: the data, init's coolant
+      lookup, fog and overlap radii; its building, `drawPlace`, stats and activation bar error) converts
+      consumers before Block's init, since the coolant lookup reads them first, and marks its coolant a
+      booster. `BuildTurret` (partial: the data and init up to the unit type) runs that init for
+      build-tower in a content build, so its dumped power and nitrogen consumers are theirs again, applied,
+      with Java's liquid capacity and bar. The unit type its init then makes upstream
+      (`turret-unit-build-tower`, the 70th unit, whose constructor is BlockUnitUnit's create) still errors
+      not yet ported with the units (M9), and `afterPatch` errors while there is no unit type to sync:
+      `ContentLoader.spec` holds the post-init counts to the constructed dump's 69 units, so registering
+      the 70th waits until that spec checks the constructed counts before init (see Open problems).
+      ContentData now builds an anonymous class that only overrides drawing as its superclass
+      (`DRAW_ONLY`: `drawBody`), so UnitTypes' `dummy` is a real `UnitType`, its tread effect took Java's
+      slot, and no unit is a stand-in any more: `unit` is compared by the content check instead of skipped
+      whole, its remaining mismatches pending under `unit` for M9's entities. The content check also
+      compares every Java array without its trailing nulls now (not just `targetFlags`), each value still
+      at its own index, so `weather/rain.splashes` left `port/content-pending.json`, `effect:` narrowed to
+      `effect#427` (the missing turret tread effect), and the pending list is `block`, `effect#427`,
+      `unit` (1,279 entries compared, 329 mismatches pending, most of them the newly compared units).
+      ContentParity.spec's mechanism tests now use corvus's `allowLegStep` as their example mismatch.
 
 ## Next
 
@@ -462,11 +489,12 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    above), which cleared the bullet pending fields and most of the tread effects, then `CellLiquid` (M4 slice 7
    above), which cleared `liquid/neoplasm`, then `PlanetGrid`, `Sector`, `SectorInfo` and `Plane` (M4 slice 8
    above), which cleared `planet.sectors`, `sector.sector` and `sector.shieldSectors`, then the abilities
-   (M4 slice 9 above), which cleared the ability fields under `unit` and gave `UnitType.init` real abilities.
-   Next in this item: the
+   (M4 slice 9 above), which cleared the ability fields under `unit` and gave `UnitType.init` real abilities,
+   then the liquid consumers with `BaseTurret`/`BuildTurret` and `dummy` as a UnitType (M4 slice 10 above),
+   which cleared `weather/rain.splashes`, narrowed the effect pending to `effect#427` and made `unit`
+   compared instead of skipped. Next in this item: the
    remaining content-pending entries (`block` and the rest of `unit` are the block classes and M9's entities;
-   `effect:mindustry.entities.Effect` is slice 6's `dummy` stand-in; `weather/rain.splashes` is in Open
-   problems), then the world and save formats.
+   `effect#427` is BuildTurret's unmade turret unit and its tread effect), then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -475,9 +503,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,148 tests passing in
-196 specs. 216 of 1,245 upstream files are settled (tested 132, ported 30, replaced 27, skipped 27, partial 122,
-to do 907). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,158 tests passing in
+198 specs. 218 of 1,245 upstream files are settled (tested 134, ported 30, replaced 27, skipped 27, partial 126,
+to do 901). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
@@ -510,7 +538,12 @@ the tracker job's upstream cache and runs `tools/fetch-upstream.sh`.
 - Sounds and music terms (LICENSES.md, What follows): a person asks Anuke, or decides to replace them. This blocks
   nothing until Part 3 ships assets.
 - A Java array of nulls (`new TextureRegion[12]`, rain's `splashes`) decodes to an empty Luau table. Rendering state;
-  fix it when the pipeline needs arrays of nulls.
+  fix it when the pipeline needs arrays of nulls. (The content check no longer needs the length: slice 10
+  compares arrays without their trailing nulls.)
+- `BuildTurret.init` making its turret unit (upstream's 70th unit, `effect#427`'s tread effect) waits for a
+  decision together with the units (M9): `ContentLoader.spec` still holds the post-init unit count to the
+  constructed dump's 69, so that spec has to check the constructed counts before init (and the turret unit
+  after it) in the same change that creates the unit. Until then init errors not yet ported there.
 - A color upstream shares between fields (`noiseColor = color`) comes back from the dump as two Color objects.
 - `StatusEffect.update` draws its random visual effect, and so uses `Mathf.rand`, only when the game isn't headless.
   When Unit is ported, decide how Rodustry treats `Vars.headless` so the simulation stays deterministic.
