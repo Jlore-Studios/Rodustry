@@ -525,6 +525,30 @@ Where the port stands. Every session reads this first and updates it before it s
       initialized dump field by field, shownPlanets included. Eight mutants (Force init's +3, BaseShield's radius,
       the dummy's armor cap, Regen's unrounded per-frame heal, the coolant's update flag, Mend's shared phase
       color copied instead, the filter reinstall dropped, Radar's icons swapped) all fail their spec.
+    - Slice 15, the turrets (`blocks/defense/turrets`, 11 files, and `entities/UnitSorts`, 1 file), on
+      2026-12-18: `ReloadTurret` and `Turret` (partial: the data, init's fix-ups (shootY, elevation, the
+      reload fallbacks, trackingRange raised past Block's init) and `limitRange(bullet, margin)`; the
+      building with its AmmoEntry, the DrawTurret drawer (nil in a hand-made turret, as RegenProjector's
+      is), drawing and stats error, and the heat bar is a stored slot), then `PowerTurret`, `ItemTurret`,
+      `LiquidTurret`, `ContinuousTurret` (shootType starts as Bullets.placeholder), `ContinuousLiquidTurret`,
+      `LaserTurret` (init falls back to any liquid consumer as coolant), `PayloadAmmoTurret` (no base block
+      uses it), `PointDefenseTurret` and `TractorBeamTurret` (their icons are live over nil regions, as
+      Radar's are). Each fed turret's `ammo` takes its pairs as one array; the filter consumer its init
+      adds is upstream's anonymous subclass as one instance carrying its overrides (ItemTurret's
+      efficiency over the held ammo, LiquidTurret's empty `updateBuilding`, ContinuousLiquidTurret's
+      multiplier off the current bullet, PayloadAmmoTurret's efficiency over the held payloads, and every
+      one's empty display), and init first puts a dumped ammoTypes back in its map (`adoptAmmoTypes`,
+      port-only, as Block.init does its maps). `UnitSorts` is tested whole (the Sortf scorers as
+      functions; the static field is `groupedField` beside `grouped(dstWeight)`, and Turret's unitSort is
+      its closest). `blocks/defense` has nothing todo now. The content check is unchanged (329 mismatches
+      pending, `block` whole), so the proof is the check's own compare over just these classes: all 28
+      turret blocks, duo to parallax, match Java's initialized dump field by field, shownPlanets included;
+      duo's init-added item filter is its last consumer and knows copper from coal. ContentData.spec's
+      stand-in examples moved to the conveyor and the combustion generator, as sublimate and duo are real
+      classes now (its float-marker case is a turret's shootY, held in the compare). Nine mutants
+      (limitRange's +10, trackingRange's max as a min, ItemTurret's default margin, the continuous
+      multiplier unflipped, strongest's sign, the tractor clip's extra tile, the laser coolant fallback
+      dropped, PayloadAmmoTurret's default margin, the item filter's `>=` as a `>`) all fail their spec.
 
 ## Next
 
@@ -567,7 +591,8 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    slice 12 above), then the payload consumers with `PayloadStack`/`PayloadSeq` and BuildingComp's
    `getPayloads` (M4 slice 13 above), which finishes `world/consumers`, then the rest of the defense blocks
    with a `UnitTypes` holder and the dumped-coolant filter reinstall (M4 slice 14 above), which finishes
-   `blocks/defense` outside the turrets. Next in this item: the
+   `blocks/defense` outside the turrets, then the turrets with `UnitSorts` (M4 slice 15 above), which
+   finishes `blocks/defense`. Next in this item: the
    remaining content-pending entries (`block` and the rest of `unit` are the block classes and M9's entities;
    `effect#427` is BuildTurret's unmade turret unit and its tread effect), then the world and save formats.
 5. M3's loose ends:
@@ -578,9 +603,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,195 tests passing in
-204 specs. 223 of 1,245 upstream files are settled (tested 137, ported 32, replaced 27, skipped 27, partial 155,
-to do 867). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,212 tests passing in
+206 specs. 224 of 1,245 upstream files are settled (tested 138, ported 32, replaced 27, skipped 27, partial 166,
+to do 855). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
