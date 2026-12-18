@@ -16,13 +16,19 @@ ConsumeItemCharged.__index = ConsumeItemCharged
 
 export type ConsumeItemCharged = any
 
+-- The constructor's filter lambda, over this instance: port-only installFilter, as ConsumeCoolant's
+-- header says, since this class's filter is always that lambda.
+function ConsumeItemCharged.installFilter(self: ConsumeItemCharged)
+	self.filter = function(item: any): boolean
+		return item.charge >= self.minCharge
+	end
+end
+
 -- new(minCharge) and new(), whose minimum is 0.2.
 function ConsumeItemCharged.construct(self: ConsumeItemCharged, minCharge: number?)
 	ConsumeItemEfficiency.construct(self)
 	self.minCharge = f32(if minCharge ~= nil then minCharge else 0.2)
-	self.filter = function(item: any): boolean
-		return item.charge >= self.minCharge
-	end
+	ConsumeItemCharged.installFilter(self)
 end
 
 function ConsumeItemCharged.new(minCharge: number?): ConsumeItemCharged

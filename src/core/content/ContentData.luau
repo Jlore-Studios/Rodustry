@@ -523,6 +523,54 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.environment.WobbleProp"] = function()
 		return (require :: any)("../world/blocks/environment/WobbleProp")
 	end,
+	["mindustry.world.blocks.power.Battery"] = function()
+		return (require :: any)("../world/blocks/power/Battery")
+	end,
+	["mindustry.world.blocks.power.BeamNode"] = function()
+		return (require :: any)("../world/blocks/power/BeamNode")
+	end,
+	["mindustry.world.blocks.power.ConsumeGenerator"] = function()
+		return (require :: any)("../world/blocks/power/ConsumeGenerator")
+	end,
+	["mindustry.world.blocks.power.HeaterGenerator"] = function()
+		return (require :: any)("../world/blocks/power/HeaterGenerator")
+	end,
+	["mindustry.world.blocks.power.ImpactReactor"] = function()
+		return (require :: any)("../world/blocks/power/ImpactReactor")
+	end,
+	["mindustry.world.blocks.power.LightBlock"] = function()
+		return (require :: any)("../world/blocks/power/LightBlock")
+	end,
+	["mindustry.world.blocks.power.LongPowerNode"] = function()
+		return (require :: any)("../world/blocks/power/LongPowerNode")
+	end,
+	["mindustry.world.blocks.power.NuclearReactor"] = function()
+		return (require :: any)("../world/blocks/power/NuclearReactor")
+	end,
+	["mindustry.world.blocks.power.PowerBlock"] = function()
+		return (require :: any)("../world/blocks/power/PowerBlock")
+	end,
+	["mindustry.world.blocks.power.PowerDiode"] = function()
+		return (require :: any)("../world/blocks/power/PowerDiode")
+	end,
+	["mindustry.world.blocks.power.PowerDistributor"] = function()
+		return (require :: any)("../world/blocks/power/PowerDistributor")
+	end,
+	["mindustry.world.blocks.power.PowerGenerator"] = function()
+		return (require :: any)("../world/blocks/power/PowerGenerator")
+	end,
+	["mindustry.world.blocks.power.PowerNode"] = function()
+		return (require :: any)("../world/blocks/power/PowerNode")
+	end,
+	["mindustry.world.blocks.power.SolarGenerator"] = function()
+		return (require :: any)("../world/blocks/power/SolarGenerator")
+	end,
+	["mindustry.world.blocks.power.ThermalGenerator"] = function()
+		return (require :: any)("../world/blocks/power/ThermalGenerator")
+	end,
+	["mindustry.world.blocks.power.VariableReactor"] = function()
+		return (require :: any)("../world/blocks/power/VariableReactor")
+	end,
 	["mindustry.world.consumers.ConsumeCoolant"] = function()
 		return (require :: any)("../world/consumers/ConsumeCoolant")
 	end,

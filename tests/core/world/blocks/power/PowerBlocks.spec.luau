@@ -1,0 +1,680 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The power blocks (src/core/world/blocks/power: PowerBlock, PowerDistributor,
+-- PowerGenerator, ConsumeGenerator, HeaterGenerator, SolarGenerator, ThermalGenerator,
+-- ImpactReactor, NuclearReactor, VariableReactor, Battery, PowerNode, LongPowerNode,
+-- BeamNode, PowerDiode, LightBlock): their defaults and constructors, the inits that wire
+-- consumers, lights and clip sizes, the live arithmetic (the displayed productions,
+-- ImpactReactor's statWarmup against JDK 21's float bits, PowerDiode's bar fraction,
+-- LightBlock's minimap color and color config, PowerNode's plan clip), the stored bar
+-- slots, and every power block in a content build held to Java's initialized content dump
+-- through the content check's compare (tools/content/parity.luau), which "block" pending
+-- whole would otherwise skip. A battery's drawer is set aside there: upstream's init makes
+-- its DrawMulti past the constructed dump, and world/draw isn't ported (Battery's header).
+-- The content build also proves Block's dumped-filter reinstall: the combustion, steam and
+-- rtg generators carry ConsumeItemFlammable, ConsumeItemExplode and ConsumeItemRadioactive
+-- whose dumped filters are $lambda markers their apply would call as tables.
+
+local assert = require("../../../../assert")
+local Attribute = require("../../../../../src/core/world/meta/Attribute")
+local Battery = require("../../../../../src/core/world/blocks/power/Battery")
+local BeamNode = require("../../../../../src/core/world/blocks/power/BeamNode")
+local Block = require("../../../../../src/core/world/Block")
+local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
+local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
+local Color = require("../../../../../src/core/arc/graphics/Color")
+local ConsumeGenerator = require("../../../../../src/core/world/blocks/power/ConsumeGenerator")
+local ConsumeItemFlammable = require("../../../../../src/core/world/consumers/ConsumeItemFlammable")
+local ConsumeLiquidFilter = require("../../../../../src/core/world/consumers/ConsumeLiquidFilter")
+local ContentData = require("../../../../../src/core/content/ContentData")
+local Env = require("../../../../../src/core/world/meta/Env")
+local Fx = require("../../../../../src/core/content/Fx")
+local HeaterGenerator = require("../../../../../src/core/world/blocks/power/HeaterGenerator")
+local ImpactReactor = require("../../../../../src/core/world/blocks/power/ImpactReactor")
+local Layer = require("../../../../../src/core/graphics/Layer")
+local LightBlock = require("../../../../../src/core/world/blocks/power/LightBlock")
+local LiquidStack = require("../../../../../src/core/type/LiquidStack")
+local LongPowerNode = require("../../../../../src/core/world/blocks/power/LongPowerNode")
+local NuclearReactor = require("../../../../../src/core/world/blocks/power/NuclearReactor")
+local Num = require("../../../../../src/core/java/Num")
+local Pal = require("../../../../../src/core/graphics/Pal")
+local PowerBlock = require("../../../../../src/core/world/blocks/power/PowerBlock")
+local PowerDiode = require("../../../../../src/core/world/blocks/power/PowerDiode")
+local PowerDistributor = require("../../../../../src/core/world/blocks/power/PowerDistributor")
+local PowerGenerator = require("../../../../../src/core/world/blocks/power/PowerGenerator")
+local PowerNode = require("../../../../../src/core/world/blocks/power/PowerNode")
+local SolarGenerator = require("../../../../../src/core/world/blocks/power/SolarGenerator")
+local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
+local ThermalGenerator = require("../../../../../src/core/world/blocks/power/ThermalGenerator")
+local VariableReactor = require("../../../../../src/core/world/blocks/power/VariableReactor")
+local Vars = require("../../../../../src/core/Vars")
+local fs = require("@lune/fs")
+local lib = require("../../../../../tools/content/lib")
+local parity = require("../../../../../tools/content/parity")
+
+local f32 = Num.f32
+
+local function build()
+	Vars.init()
+	Vars.content:createBaseContent()
+	Vars.content:init()
+end
+
+local function initializedBlock(name: string): { [string]: any }
+	for _, entry in lib.decode(fs.readFile("data/upstream/content/initialized/block.json")).entries do
+		if entry.name == name then
+			return entry
+		end
+	end
+	error(`no block {name} in the initialized dump`, 2)
+end
+
+return {
+	["PowerBlock and PowerDistributor set the base power flags"] = function()
+		build()
+		local block = PowerBlock.new("plainish")
+		assert.truthy(PowerBlock.instanceOf(block))
+		assert.equal(block.update, true)
+		assert.equal(block.solid, true)
+		assert.equal(block.hasPower, true)
+		assert.truthy(rawequal(block.group, BlockGroup.power))
+		assert.equal(block.consumesPower, true, "Block's default, kept")
+		assert.equal(block.outputsPower, false)
+
+		local dist = PowerDistributor.new("distish")
+		assert.truthy(PowerDistributor.instanceOf(dist))
+		assert.truthy(PowerBlock.instanceOf(dist))
+		assert.equal(dist.consumesPower, false)
+		assert.equal(dist.outputsPower, true)
+	end,
+
+	["PowerGenerator has upstream's defaults, and setBars stores its power bar"] = function()
+		build()
+		local gen = PowerGenerator.new("gennish")
+		assert.truthy(PowerGenerator.instanceOf(gen))
+		assert.truthy(PowerDistributor.instanceOf(gen))
+		assert.equal(gen.powerProduction, 0)
+		assert.equal(gen.generationType, nil, "Stats aren't ported")
+		assert.equal(gen.drawer, nil, "DrawDefault isn't ported")
+		assert.equal(gen.explosionRadius, 12)
+		assert.equal(gen.explosionDamage, 0)
+		assert.truthy(rawequal(gen.explodeEffect, Fx.none))
+		assert.equal(gen.explodeSound, nil)
+		assert.equal(gen.explosionPuddles, 10)
+		assert.equal(gen.explosionPuddleRange, 16, "two tiles")
+		assert.equal(gen.explosionPuddleAmount, 100)
+		assert.equal(gen.explosionPuddleLiquid, nil)
+		assert.equal(gen.explosionMinWarmup, 0)
+		assert.equal(gen.explosionShake, 0)
+		assert.equal(gen.explosionShakeDuration, 6)
+		assert.equal(gen.explosionBreaksProps, true)
+		assert.equal(gen.explosionScorchSize, 0)
+		assert.equal(gen.explosionIgnitionChance, 0)
+		assert.equal(gen.explosionScaleIgnitionChance, true)
+		assert.equal(gen.explosionSpeed, f32(0.4))
+		assert.equal(gen.explosionFireballs, 0)
+		assert.equal(gen.sync, true)
+		assert.equal(gen.baseExplosiveness, 5)
+		assert.equal(gen.flags:contains(BlockFlag.generator), true)
+		assert.equal(gen.flags:contains(BlockFlag.reactor), false)
+		assert.equal(gen:getDisplayedPowerProduction(), 0)
+		gen.powerProduction = f32(2.5)
+		assert.equal(gen:getDisplayedPowerProduction(), f32(2.5))
+		assert.equal(gen:outputsItems(), false)
+		assert.errors(function()
+			gen:setStats()
+		end, "not yet ported")
+		assert.errors(function()
+			gen:icons()
+		end, "not yet ported (drawer)")
+
+		gen:init()
+		assert.truthy(gen.barMap:containsKey("power"))
+		assert.errors(function()
+			gen.barMap:get("power")({})
+		end, "not yet ported (UI)")
+	end,
+
+	["ConsumeGenerator's init finds its filters, shares its multipliers and lights up"] = function()
+		build()
+		local content = Vars.content
+		local gen = ConsumeGenerator.new("burnish")
+		assert.truthy(ConsumeGenerator.instanceOf(gen))
+		assert.equal(gen.itemDuration, 120)
+		assert.equal(gen.warmupSpeed, f32(0.05))
+		assert.equal(gen.effectChance, f32(0.01))
+		assert.truthy(rawequal(gen.generateEffect, Fx.none))
+		assert.truthy(rawequal(gen.consumeEffect, Fx.none))
+		assert.equal(gen.generateEffectRange, 3)
+		assert.equal(gen.baseLightRadius, 65)
+		assert.equal(gen.outputLiquid, nil)
+		assert.equal(gen.explodeOnFull, false)
+		assert.equal(gen.filterItem, nil)
+		assert.equal(gen.filterLiquid, nil)
+		assert.equal(gen.itemDurationMultipliers.size, 0)
+
+		local flammable = gen:consume(ConsumeItemFlammable.new())
+		local liquids = gen:consume(ConsumeLiquidFilter.new(function(_liquid: any): boolean
+			return true
+		end, f32(0.1)))
+		local water = content:liquid("water")
+		gen.outputLiquid = LiquidStack.new(water, f32(0.1))
+		gen.explodeOnFull = true
+		gen.size = 2
+		gen:init()
+		assert.truthy(rawequal(gen.filterItem, flammable))
+		assert.truthy(rawequal(gen.filterLiquid, liquids))
+		assert.truthy(
+			rawequal(flammable.itemDurationMultipliers, gen.itemDurationMultipliers),
+			"init hands the consumer the block's own map"
+		)
+		assert.equal(gen.outputsLiquid, true)
+		assert.equal(gen.hasLiquids, true)
+		assert.truthy(rawequal(gen.explosionPuddleLiquid, water), "explodeOnFull takes the output liquid")
+		assert.equal(gen.emitLight, true)
+		assert.equal(gen.lightRadius, 130, "the base radius times the size")
+		assert.truthy(gen.barMap:containsKey("liquid-water"), "the output liquid's bar")
+		assert.errors(function()
+			gen:setStats()
+		end, "not yet ported")
+	end,
+
+	["HeaterGenerator turns to face its heat and stores its heat bar"] = function()
+		build()
+		local gen = HeaterGenerator.new("warmish")
+		assert.truthy(HeaterGenerator.instanceOf(gen))
+		assert.truthy(ConsumeGenerator.instanceOf(gen))
+		assert.equal(gen.heatOutput, 10)
+		assert.equal(gen.warmupRate, f32(0.15))
+		assert.equal(gen.drawer, nil)
+		assert.equal(gen.rotateDraw, false)
+		assert.equal(gen.rotate, true)
+		assert.equal(gen.canOverdrive, false)
+		assert.equal(gen.drawArrow, true)
+		assert.equal(gen:rotatedOutput(0, 0), false)
+		gen:init()
+		assert.truthy(gen.barMap:containsKey("heat"))
+		assert.errors(function()
+			gen.barMap:get("heat")({})
+		end, "not yet ported (UI)")
+		assert.errors(function()
+			gen:setStats()
+		end, "not yet ported")
+	end,
+
+	["SolarGenerator drops the generator flag and works anywhere"] = function()
+		build()
+		local gen = SolarGenerator.new("sunnish")
+		assert.truthy(SolarGenerator.instanceOf(gen))
+		assert.truthy(PowerGenerator.instanceOf(gen))
+		assert.equal(gen.flags.size, 0)
+		assert.equal(gen.envEnabled, Env.any)
+		assert.errors(function()
+			gen:setStats()
+		end, "not yet ported")
+	end,
+
+	["ThermalGenerator scales its displayed production and clips its light past init"] = function()
+		build()
+		local content = Vars.content
+		local gen = ThermalGenerator.new("thermish")
+		assert.truthy(ThermalGenerator.instanceOf(gen))
+		assert.truthy(rawequal(gen.generateEffect, Fx.none))
+		assert.equal(gen.effectChance, f32(0.05))
+		assert.equal(gen.minEfficiency, 0)
+		assert.equal(gen.displayEfficiencyScale, 1)
+		assert.equal(gen.displayEfficiency, true)
+		assert.equal(gen.outputLiquid, nil)
+		assert.truthy(rawequal(gen.attribute, Attribute.heat))
+		assert.equal(gen.noUpdateDisabled, true)
+		gen.powerProduction = 9
+		gen.displayEfficiencyScale = 4
+		assert.equal(gen:getDisplayedPowerProduction(), f32(2.25))
+		assert.errors(function()
+			gen:canPlaceOn({}, nil, 0)
+		end, "not yet ported (World)")
+
+		gen.outputLiquid = LiquidStack.new(content:liquid("water"), f32(0.1))
+		gen.size = 2
+		gen:init()
+		assert.equal(gen.outputsLiquid, true)
+		assert.equal(gen.hasLiquids, true)
+		assert.equal(gen.emitLight, true)
+		-- 45 * size 2 * 2 * 2, past Block's own light clip
+		assert.equal(gen.lightClipSize, 360)
+		assert.errors(function()
+			gen:setStats()
+		end, "not yet ported")
+	end,
+
+	["ImpactReactor takes power to make power, and statWarmup is Java's to the bit"] = function()
+		build()
+		local gen = ImpactReactor.new("impactish")
+		assert.truthy(ImpactReactor.instanceOf(gen))
+		assert.equal(gen.timerUse, 1, "Block's dump timer took 0")
+		assert.equal(gen.timers, 2)
+		assert.equal(gen.warmupSpeed, f32(0.001))
+		assert.equal(gen.itemDuration, 60)
+		assert.equal(gen.hasPower, true)
+		assert.equal(gen.hasLiquids, true)
+		assert.equal(gen.liquidCapacity, 30)
+		assert.equal(gen.hasItems, true)
+		assert.equal(gen.outputsPower, true)
+		assert.equal(gen.consumesPower, true)
+		assert.equal(gen.flags:contains(BlockFlag.reactor), true)
+		assert.equal(gen.flags:contains(BlockFlag.generator), true)
+		assert.equal(gen.lightRadius, 115)
+		assert.equal(gen.emitLight, true)
+		assert.equal(gen.envEnabled, Env.any)
+		assert.equal(gen.drawer, nil)
+		assert.equal(gen.explosionShake, 6)
+		assert.equal(gen.explosionShakeDuration, 16)
+		assert.equal(gen.explosionDamage, 7600)
+		assert.equal(gen.explosionMinWarmup, f32(0.3))
+		assert.truthy(rawequal(gen.explodeEffect, Fx.impactReactorExplosion))
+		assert.equal(gen.explodeSound, nil)
+
+		-- JDK 21: -(float)Math.log(progress) / 0.001f / 60f, by float bits.
+		assert.equal(Num.floatToIntBits(gen:statWarmup(1)), -2147483648, "log(1) negated is -0")
+		assert.equal(Num.floatToIntBits(gen:statWarmup(f32(0.5))), 1094244057)
+		assert.equal(Num.floatToIntBits(gen:statWarmup(f32(0.1))), 1108967795)
+		assert.equal(Num.floatToIntBits(gen:statWarmup(f32(0.01))), 1117356403)
+		assert.equal(Num.floatToIntBits(gen:statWarmup(f32(0.001))), 1122386477)
+		assert.equal(Num.floatToIntBits(gen:statWarmup(2)), -1053239591)
+		gen.warmupSpeed = f32(0.05)
+		assert.equal(gen:statWarmup(f32(0.1)), f32(0.76752836))
+
+		gen.stats = {}
+		gen:init()
+		assert.equal(gen.stats.timePeriod, 60, "setBars copies the item duration")
+		assert.truthy(gen.barMap:containsKey("power"))
+		assert.errors(function()
+			gen:setStats()
+		end, "not yet ported")
+	end,
+
+	["NuclearReactor burns thorium, heats, and stores its heat bar"] = function()
+		build()
+		local content = Vars.content
+		local gen = NuclearReactor.new("thorish")
+		assert.truthy(NuclearReactor.instanceOf(gen))
+		assert.equal(gen.timerFuel, 1)
+		assert.equal(gen.timers, 2)
+		assert.equal(gen.lightColor:toString(), "7f19eaff")
+		assert.equal(gen.coolColor.a, 0)
+		assert.equal(gen.coolColor.r, 1)
+		assert.equal(gen.hotColor:toString(), "ff9575a3")
+		assert.equal(gen.itemDuration, 120)
+		assert.equal(gen.heating, f32(0.01))
+		assert.equal(gen.heatOutput, 8)
+		assert.equal(gen.heatWarmupRate, 1)
+		assert.equal(gen.heatConsumeRate, 10)
+		assert.equal(gen.ambientCooldownTime, 1200)
+		assert.equal(gen.smokeThreshold, f32(0.3))
+		assert.equal(gen.flashThreshold, f32(0.46))
+		assert.equal(gen.coolantPower, f32(0.5))
+		assert.truthy(rawequal(gen.fuelItem, content:item("thorium")))
+		assert.equal(gen.topRegion, nil)
+		assert.equal(gen.lightsRegion, nil)
+		assert.equal(gen.itemCapacity, 30)
+		assert.equal(gen.liquidCapacity, 30)
+		assert.equal(gen.hasItems, true)
+		assert.equal(gen.hasLiquids, true)
+		assert.equal(gen.rebuildable, false)
+		assert.equal(gen.flags:contains(BlockFlag.reactor), true)
+		assert.equal(gen.schematicPriority, -5)
+		assert.equal(gen.envEnabled, Env.any)
+		assert.equal(gen.explosionRadius, 19)
+		assert.equal(gen.explosionDamage, 5000)
+		assert.truthy(rawequal(gen.explodeEffect, Fx.reactorExplosion))
+		gen:init()
+		assert.truthy(gen.barMap:containsKey("heat"))
+		assert.errors(function()
+			gen:setStats()
+		end, "not yet ported")
+	end,
+
+	["VariableReactor starts at full production and stores both of its bars"] = function()
+		build()
+		local content = Vars.content
+		local gen = VariableReactor.new("fluxish")
+		assert.truthy(VariableReactor.instanceOf(gen))
+		assert.equal(gen.maxHeat, 100)
+		assert.equal(gen.unstableSpeed, f32(f32(1 / 60) / 3))
+		assert.equal(gen.warmupSpeed, f32(0.1))
+		assert.truthy(rawequal(gen.effect, Fx.fluxVapor))
+		assert.equal(gen.effectChance, f32(0.05))
+		assert.equal(gen.effectColor:toString(), "ffdf9dff")
+		assert.equal(gen.flashThreshold, f32(0.01))
+		assert.equal(gen.flashAlpha, f32(0.4))
+		assert.equal(gen.flashSpeed, 7)
+		assert.truthy(rawequal(gen.flashColor1, Color.red))
+		assert.equal(gen.flashColor2:toString(), "89e8b6ff")
+		assert.equal(gen.lightsRegion, nil)
+		assert.equal(gen.powerProduction, 20)
+		assert.equal(gen.rebuildable, false)
+		assert.equal(gen.explosionRadius, 16)
+		assert.equal(gen.explosionDamage, 1500)
+		assert.equal(gen.explodeEffect, nil, "its MultiEffect isn't ported")
+		assert.equal(gen.explosionPuddles, 70)
+		assert.equal(gen.explosionPuddleRange, 48, "six tiles")
+		assert.truthy(rawequal(gen.explosionPuddleLiquid, content:liquid("slag")))
+		assert.equal(gen.explosionPuddleAmount, 100)
+		gen:init()
+		assert.truthy(gen.barMap:containsKey("instability"))
+		assert.truthy(gen.barMap:containsKey("heat"))
+		assert.errors(function()
+			gen:setStats()
+		end, "not yet ported")
+	end,
+
+	["Battery stores without updating, and its drawer paths error"] = function()
+		build()
+		local bat = Battery.new("battish")
+		assert.truthy(Battery.instanceOf(bat))
+		assert.truthy(PowerDistributor.instanceOf(bat))
+		assert.equal(bat.drawer, nil)
+		assert.equal(bat.emptyLightColor:toString(), "f8c266ff")
+		assert.equal(bat.fullLightColor:toString(), "fb9567ff")
+		assert.equal(bat.outputsPower, true)
+		assert.equal(bat.consumesPower, true, "past PowerDistributor's false")
+		assert.equal(bat.canOverdrive, false)
+		assert.equal(bat.flags:contains(BlockFlag.battery), true)
+		assert.truthy(bit32.band(bat.envEnabled, Env.space) ~= 0)
+		assert.equal(bat.destructible, true)
+		assert.equal(bat.update, false)
+		bat:init()
+		assert.equal(bat.drawer, nil, "checkDrawDefault's DrawMulti isn't ported")
+		assert.errors(function()
+			bat:icons()
+		end, "not yet ported (drawer)")
+		assert.errors(function()
+			bat:load()
+		end, "not yet ported (drawer)")
+	end,
+
+	["PowerNode links by config, clips to its laser range, and stores its bars"] = function()
+		build()
+		local node = PowerNode.new("nodish")
+		assert.truthy(PowerNode.instanceOf(node))
+		assert.truthy(PowerBlock.instanceOf(node))
+		assert.equal(node.laser, nil)
+		assert.equal(node.laserEnd, nil)
+		assert.equal(node.laserRange, 6)
+		assert.equal(node.maxNodes, 3)
+		assert.equal(node.autolink, true)
+		assert.equal(node.drawRange, true)
+		assert.equal(node.sameBlockConnection, false)
+		assert.equal(node.laserScale, f32(0.25))
+		assert.equal(node.useLod, true)
+		assert.equal(node.powerLayer, Layer.power)
+		assert.truthy(rawequal(node.laserColor1, Color.white))
+		assert.truthy(rawequal(node.laserColor2, Pal.powerLight))
+		assert.equal(node.configurable, true)
+		assert.equal(node.ignoreResizeConfig, true)
+		assert.equal(node.consumesPower, false)
+		assert.equal(node.outputsPower, false)
+		assert.equal(node.canOverdrive, false)
+		assert.equal(node.swapDiagonalPlacement, true)
+		assert.equal(node.schematicPriority, -10)
+		assert.equal(node.drawDisabled, false)
+		assert.truthy(bit32.band(node.envEnabled, Env.space) ~= 0)
+		assert.equal(node.destructible, true)
+		assert.equal(node.delayLandingConfig, true)
+		assert.equal(node.drawCached, true)
+		assert.equal(node.update, false)
+		assert.equal(node.configurations.size, 2)
+		assert.truthy(node.configurations:containsKey(Block.INTEGER))
+		assert.truthy(node.configurations:containsKey(Block.POINT2_ARRAY))
+		assert.errors(function()
+			node.configurations:get(Block.INTEGER)({}, 0)
+		end, "not yet ported (buildings)")
+		assert.equal(PowerNode.returnInt, 0)
+		assert.equal(PowerNode.maxRange, 0)
+		assert.truthy(PowerNode.graphs ~= nil)
+		-- size 1: twice the laser range in world units, plus the block
+		assert.equal(node:planConfigClipSize(), 104)
+		assert.errors(function()
+			node:linkValid({}, {})
+		end, "not yet ported (World)")
+		assert.errors(function()
+			node:setStats()
+		end, "not yet ported")
+
+		node:init()
+		assert.equal(node.clipSize, 48, "the laser range in world units")
+		assert.truthy(node.barMap:containsKey("power"))
+		assert.truthy(node.barMap:containsKey("batteries"))
+		assert.truthy(node.barMap:containsKey("connections"))
+		assert.errors(function()
+			node.barMap:get("power")({})
+		end, "not yet ported (UI)")
+	end,
+
+	["LongPowerNode glows and draws no range"] = function()
+		build()
+		local node = LongPowerNode.new("beamish")
+		assert.truthy(LongPowerNode.instanceOf(node))
+		assert.truthy(PowerNode.instanceOf(node))
+		assert.equal(node.glow, nil)
+		assert.equal(node.glowColor:toString(), "cbfd8172")
+		assert.equal(node.glowScl, 16)
+		assert.equal(node.glowMag, f32(0.6))
+		assert.equal(node.drawRange, false)
+		assert.errors(function()
+			node:load()
+		end, "not yet ported (rendering)")
+	end,
+
+	["BeamNode passes under bullets and clips a tile past its range"] = function()
+		build()
+		local node = BeamNode.new("beamnish")
+		assert.truthy(BeamNode.instanceOf(node))
+		assert.truthy(PowerBlock.instanceOf(node))
+		assert.equal(node.range, 5)
+		assert.equal(node.laser, nil)
+		assert.truthy(rawequal(node.laserColor1, Color.white))
+		assert.equal(node.laserColor2:toString(), "ffd9c2ff")
+		assert.equal(node.pulseScl, 7)
+		assert.equal(node.pulseMag, f32(0.05))
+		assert.equal(node.laserWidth, f32(0.4))
+		assert.equal(node.consumesPower, false)
+		assert.equal(node.outputsPower, false)
+		assert.equal(node.drawDisabled, false)
+		assert.truthy(bit32.band(node.envEnabled, Env.space) ~= 0)
+		assert.equal(node.allowDiagonal, false)
+		assert.equal(node.underBullets, true)
+		assert.equal(node.priority, TargetPriority.transport)
+		assert.equal(BeamNode.maxRange, 30)
+		node:init()
+		-- the block, plus twice (range + 1) tiles
+		assert.equal(node.clipSize, 104)
+		assert.truthy(node.barMap:containsKey("power"))
+		assert.truthy(node.barMap:containsKey("batteries"))
+		assert.errors(function()
+			node:setStats()
+		end, "not yet ported")
+	end,
+
+	["PowerDiode is insulated, and bar reads a side's stored fraction"] = function()
+		build()
+		local diode = PowerDiode.new("diodish")
+		assert.truthy(PowerDiode.instanceOf(diode))
+		assert.truthy(Block.instanceOf(diode))
+		assert.equal(PowerBlock.instanceOf(diode), false, "a Block directly, not a PowerBlock")
+		assert.equal(diode.arrow, nil)
+		assert.equal(diode.rotate, true)
+		assert.equal(diode.update, true)
+		assert.equal(diode.solid, true)
+		assert.equal(diode.insulated, true)
+		assert.truthy(rawequal(diode.group, BlockGroup.power))
+		assert.equal(diode.noUpdateDisabled, true)
+		assert.equal(diode.schematicPriority, 10)
+		assert.truthy(bit32.band(diode.envEnabled, Env.space) ~= 0)
+
+		assert.equal(diode:bar(nil), 0, "no building on that side")
+		assert.equal(diode:bar({ block = { hasPower = false } }), 0, "no power on that side")
+		local fakeBuild: any = {
+			block = { hasPower = true },
+			power = {
+				graph = {
+					getLastPowerStored = function(_self: any): number
+						return 30
+					end,
+					getTotalBatteryCapacity = function(_self: any): number
+						return 40
+					end,
+				},
+			},
+		}
+		assert.equal(diode:bar(fakeBuild), f32(0.75))
+		diode:init()
+		assert.truthy(diode.barMap:containsKey("back"))
+		assert.truthy(diode.barMap:containsKey("front"))
+		assert.errors(function()
+			diode:drawPlanRegion({}, nil)
+		end, "not yet ported (rendering)")
+	end,
+
+	["LightBlock lights by its radius, and its color config and minimap color are live"] = function()
+		build()
+		local light = LightBlock.new("lampish")
+		assert.truthy(LightBlock.instanceOf(light))
+		assert.equal(light.brightness, f32(0.9))
+		assert.equal(light.radius, 200)
+		assert.equal(light.topRegion, nil)
+		assert.equal(light.hasPower, true)
+		assert.equal(light.update, true)
+		assert.equal(light.configurable, true)
+		assert.equal(light.saveConfig, true)
+		assert.truthy(bit32.band(light.envEnabled, Env.space) ~= 0)
+		assert.equal(light.swapDiagonalPlacement, true)
+		local fakeBuild: any = {}
+		light.configurations:get(Block.INTEGER)(fakeBuild, 0x123456)
+		assert.equal(fakeBuild.color, 0x123456, "the int config is the building's color")
+		assert.equal(light:minimapColor({ build = nil }), 0)
+		assert.equal(light:minimapColor({ build = { color = 0x12345600 } }), Num.int32(0x123456ff), "alpha forced on")
+		light:init()
+		assert.equal(light.lightRadius, 500, "the radius times 2.5")
+		assert.equal(light.lightClipSize, 1500)
+		assert.equal(light.emitLight, true)
+		assert.errors(function()
+			light:drawPlace(0, 0, 0, true)
+		end, "not yet ported (rendering)")
+	end,
+
+	["every power block is upstream's after a content build"] = function()
+		parity.build()
+		-- Every type but block, whose power blocks this test holds to the dump.
+		local skip = {
+			bullet = true,
+			effect = true,
+			item = true,
+			liquid = true,
+			planet = true,
+			sector = true,
+			status = true,
+			techtree = true,
+			unit = true,
+			unitCommand = true,
+			unitStance = true,
+			weather = true,
+		}
+		local ours = {
+			["mindustry.world.blocks.power.Battery"] = true,
+			["mindustry.world.blocks.power.BeamNode"] = true,
+			["mindustry.world.blocks.power.ConsumeGenerator"] = true,
+			["mindustry.world.blocks.power.HeaterGenerator"] = true,
+			["mindustry.world.blocks.power.ImpactReactor"] = true,
+			["mindustry.world.blocks.power.LightBlock"] = true,
+			["mindustry.world.blocks.power.LongPowerNode"] = true,
+			["mindustry.world.blocks.power.NuclearReactor"] = true,
+			["mindustry.world.blocks.power.PowerDiode"] = true,
+			["mindustry.world.blocks.power.PowerNode"] = true,
+			["mindustry.world.blocks.power.SolarGenerator"] = true,
+			["mindustry.world.blocks.power.ThermalGenerator"] = true,
+			["mindustry.world.blocks.power.VariableReactor"] = true,
+		}
+		local mismatches, compared = parity.mismatches(skip)
+		assert.truthy(compared > 0, "it compares the blocks")
+		local wrong = {}
+		for _, mismatch in mismatches do
+			if ours[mismatch.class] then
+				-- The check expects the tech trees' planets; a block in no tree gets its planet from
+				-- Block.postInit instead, and is held to the dump below (Turrets.spec). A battery's
+				-- drawer is upstream's DrawMulti, made in init past the constructed dump, and
+				-- world/draw isn't ported (Battery's header).
+				if mismatch.field ~= "shownPlanets" and mismatch.field ~= "drawer" then
+					table.insert(wrong, `{mismatch.ref}: {mismatch.why}`)
+				end
+			end
+		end
+		assert.equal(#wrong, 0, table.concat(wrong, "\n"))
+
+		-- By hand: the classes are the ported ones, each block's shownPlanets is Java's, and
+		-- init's wiring is real: the combustion generator's filter is its flammable consumer
+		-- (whose dumped $lambda filter was reinstalled, so it knows coal from copper), the
+		-- impact reactor's stats carry its item duration, and a battery's drawer is nil.
+		local content = Vars.content
+		assert.truthy(PowerNode.instanceOf(content:block("power-node")))
+		assert.truthy(LongPowerNode.instanceOf(content:block("beam-link")))
+		assert.truthy(BeamNode.instanceOf(content:block("beam-node")))
+		assert.truthy(PowerDiode.instanceOf(content:block("diode")))
+		assert.truthy(Battery.instanceOf(content:block("battery")))
+		assert.truthy(ConsumeGenerator.instanceOf(content:block("combustion-generator")))
+		assert.truthy(HeaterGenerator.instanceOf(content:block("neoplasia-reactor")))
+		assert.truthy(SolarGenerator.instanceOf(content:block("solar-panel")))
+		assert.truthy(ThermalGenerator.instanceOf(content:block("thermal-generator")))
+		assert.truthy(NuclearReactor.instanceOf(content:block("thorium-reactor")))
+		assert.truthy(ImpactReactor.instanceOf(content:block("impact-reactor")))
+		assert.truthy(VariableReactor.instanceOf(content:block("flux-reactor")))
+		assert.truthy(LightBlock.instanceOf(content:block("illuminator")))
+		local combustion = content:block("combustion-generator") :: any
+		assert.truthy(ConsumeItemFlammable.instanceOf(combustion.filterItem), "init found its filter consumer")
+		assert.equal(combustion.filterItem.filter(content:item("coal")), true)
+		assert.equal(combustion.filterItem.filter(content:item("copper")), false)
+		assert.truthy(
+			rawequal(combustion.filterItem.itemDurationMultipliers, combustion.itemDurationMultipliers),
+			"and shares the block's multipliers"
+		)
+		local impact = content:block("impact-reactor") :: any
+		assert.equal(impact.stats.timePeriod, impact.itemDuration, "setBars ran in its init")
+		assert.equal((content:block("battery") :: any).drawer, nil)
+		local names = {
+			"power-node",
+			"power-node-large",
+			"surge-tower",
+			"diode",
+			"battery",
+			"battery-large",
+			"combustion-generator",
+			"thermal-generator",
+			"steam-generator",
+			"differential-generator",
+			"rtg-generator",
+			"solar-panel",
+			"solar-panel-large",
+			"thorium-reactor",
+			"impact-reactor",
+			"beam-node",
+			"beam-tower",
+			"beam-link",
+			"turbine-condenser",
+			"chemical-combustion-chamber",
+			"pyrolysis-generator",
+			"flux-reactor",
+			"neoplasia-reactor",
+			"illuminator",
+		}
+		for _, name in names do
+			local block = content:block(name)
+			assert.truthy(block ~= nil, name)
+			assert.equal(ContentData.isStandIn(block), false, name)
+			assert.equal(
+				parity.compare(initializedBlock(name).shownPlanets, block.shownPlanets),
+				nil,
+				`{name}'s shownPlanets`
+			)
+		end
+	end,
+}

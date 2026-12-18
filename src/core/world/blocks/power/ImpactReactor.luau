@@ -1,0 +1,100 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ImpactReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, statWarmup and the power bar slot; no building, drawer or stats.
+
+-- A reactor that takes power to start and then makes far more: warmup climbs toward 1 only
+-- at full efficiency and power, and production goes as its fifth power.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported":
+--   - The building: ImpactReactorBuild, upstream's inner class, comes with the buildings.
+--   - The drawer its constructor installs (a DrawMulti with a DrawPlasma) isn't ported, so
+--     drawer stays nil in a hand-made one, as PowerGenerator's does. Stats: setStats, whose
+--     warmup figures statWarmup already gives. setBars writes stats.timePeriod as upstream's
+--     does when a stats table is there (a content build's dumped one); a hand-made reactor
+--     has none until Stats land. UI: the power bar is stored, its contents error.
+--     The sounds are nil, as every block's are.
+local BlockFlag = require("../../meta/BlockFlag")
+local EnumSet = require("../../../arc/struct/EnumSet")
+local Env = require("../../meta/Env")
+local Fx = require("../../../content/Fx")
+local Num = require("../../../java/Num")
+local PowerGenerator = require("./PowerGenerator")
+
+local f32 = Num.f32
+
+local ImpactReactor = setmetatable({}, PowerGenerator)
+ImpactReactor.__index = ImpactReactor
+
+export type ImpactReactor = any
+
+local function notPorted(what: string): never
+	error(`ImpactReactor: not yet ported ({what})`, 3)
+end
+
+function ImpactReactor.construct(self: ImpactReactor, name: string)
+	PowerGenerator.construct(self, name)
+	self.timerUse = self.timers
+	self.timers += 1
+	self.warmupSpeed = f32(0.001)
+	self.itemDuration = 60
+
+	self.hasPower = true
+	self.hasLiquids = true
+	self.liquidCapacity = 30
+	self.hasItems = true
+	self.outputsPower = true
+	self.consumesPower = true
+	self.flags = EnumSet.of(BlockFlag.reactor, BlockFlag.generator)
+	self.lightRadius = 115
+	self.emitLight = true
+	self.envEnabled = Env.any
+
+	self.drawer = nil -- new DrawMulti(new DrawRegion("-bottom"), new DrawPlasma(), new DrawDefault()) (world/draw isn't ported)
+
+	self.explosionShake = 6
+	self.explosionShakeDuration = 16
+	self.explosionDamage = 1900 * 4
+	self.explosionMinWarmup = f32(0.3)
+	self.explodeEffect = Fx.impactReactorExplosion
+	self.explodeSound = nil -- Sounds.explosionReactor2 (sounds aren't ported)
+end
+
+function ImpactReactor.new(name: string): ImpactReactor
+	local self = setmetatable({}, ImpactReactor)
+	ImpactReactor.construct(self, name)
+	return self
+end
+
+function ImpactReactor.setBars(self: ImpactReactor)
+	if self.stats ~= nil then
+		self.stats.timePeriod = self.itemDuration
+	end
+	PowerGenerator.setBars(self)
+
+	self:addBar("power", function(_entity: any): any
+		return notPorted("UI")
+	end)
+end
+
+function ImpactReactor.setStats(_self: ImpactReactor)
+	notPorted("Stats")
+end
+
+--progress remaining
+function ImpactReactor.statWarmup(self: ImpactReactor, progress: number): number
+	return f32(f32(f32(-f32(math.log(progress))) / self.warmupSpeed) / 60)
+end
+
+-- Whether x is an ImpactReactor: its class, or a superclass of its class, is ImpactReactor.
+function ImpactReactor.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == ImpactReactor then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+return ImpactReactor

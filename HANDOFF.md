@@ -549,7 +549,32 @@ Where the port stands. Every session reads this first and updates it before it s
       (limitRange's +10, trackingRange's max as a min, ItemTurret's default margin, the continuous
       multiplier unflipped, strongest's sign, the tractor clip's extra tile, the laser coolant fallback
       dropped, PayloadAmmoTurret's default margin, the item filter's `>=` as a `>`) all fail their spec.
-
+    - Slice 16, the power blocks (`blocks/power`, 16 files), on 2026-12-18: `PowerBlock` and
+      `PowerDistributor` tested whole (flags only), then `PowerGenerator` (partial: the data, the
+      displayed production and the stored power bar; `generationType` nil until Stats, the drawer nil
+      as every block's is), `ConsumeGenerator` (init converts consumers first, finds its item and
+      liquid filters, hands an efficiency filter the block's own `itemDurationMultipliers`, and lights
+      at `baseLightRadius * size`), `HeaterGenerator`, `SolarGenerator`, `ThermalGenerator` (init's
+      light clip past Block's), `ImpactReactor` (`statWarmup` live, held to JDK 21's float bits;
+      setBars' `stats.timePeriod` written when a dumped stats table is there), `NuclearReactor`,
+      `VariableReactor` (its MultiEffect `explodeEffect` nil until Effect's subclasses), `Battery`,
+      `PowerNode` (init's clip, `planConfigClipSize`, the balance bar makers BeamNode shares; its link
+      handlers under new `Block.INTEGER` and `Block.POINT2_ARRAY` error until the buildings),
+      `LongPowerNode`, `BeamNode`, `PowerDiode` (its `bar` fraction live) and `LightBlock` (the int
+      color config and `minimapColor` live). Buildings, drawing and stats error throughout. The first
+      ported blocks to carry the property filter consumers exposed a gap slice 14 fixed only for
+      coolant: a dumped `ConsumeItemFlammable`'s (and kin's) filter is the dump's $lambda marker, which
+      `apply` then called as a table, so all seven fixed-lambda consumers gained ConsumeCoolant's
+      `installFilter` (ConsumeItemList's also re-maps its dumped multipliers) and Block's
+      `convertConsumers` reinstalls by that name. `blocks/power` has nothing todo now. The content check
+      is unchanged (329 mismatches pending, `block` whole), so the proof is the check's own compare over
+      just these classes: all 24 power blocks, power-node to illuminator, match Java's initialized dump
+      field by field, shownPlanets included, a battery's `drawer` set aside (upstream makes its DrawMulti
+      in init, past the constructed dump; world/draw isn't ported); the combustion generator's filter is
+      its reinstalled flammable consumer and knows coal from copper. Ten mutants (statWarmup's divisor,
+      the thermal display division, the plan clip factor, both light radii, the diode ratio swapped, the
+      beam clip range, the unstable speed, the filter reinstall dropped, the cooldown time) all fail
+      their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -592,9 +617,11 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    `getPayloads` (M4 slice 13 above), which finishes `world/consumers`, then the rest of the defense blocks
    with a `UnitTypes` holder and the dumped-coolant filter reinstall (M4 slice 14 above), which finishes
    `blocks/defense` outside the turrets, then the turrets with `UnitSorts` (M4 slice 15 above), which
-   finishes `blocks/defense`. Next in this item: the
-   remaining content-pending entries (`block` and the rest of `unit` are the block classes and M9's entities;
-   `effect#427` is BuildTurret's unmade turret unit and its tread effect), then the world and save formats.
+   finishes `blocks/defense`, then the power blocks with the dumped-filter reinstall generalized to every
+   fixed-lambda consumer (M4 slice 16 above), which finishes `blocks/power`. Next in this item: the
+   remaining block classes under `block` pending (distribution, production, liquid, storage and the rest, in
+   slice-sized families; `unit` is M9's entities and `effect#427` BuildTurret's unmade turret unit and its
+   tread effect), then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -603,9 +630,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,212 tests passing in
-206 specs. 224 of 1,245 upstream files are settled (tested 138, ported 32, replaced 27, skipped 27, partial 166,
-to do 855). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,228 tests passing in
+207 specs. 226 of 1,245 upstream files are settled (tested 140, ported 32, replaced 27, skipped 27, partial 180,
+to do 839). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

@@ -20,6 +20,14 @@ local function notPorted(what: string): never
 	error(`ConsumeLiquidFlammable: not yet ported ({what})`, 3)
 end
 
+-- The constructor's filter lambda, over this instance: port-only installFilter, as ConsumeCoolant's
+-- header says, since this class's filter is always that lambda.
+function ConsumeLiquidFlammable.installFilter(self: ConsumeLiquidFlammable)
+	self.filter = function(liquid: any): boolean
+		return liquid.flammability >= self.minFlammability
+	end
+end
+
 -- new(minFlammability, amount), new(amount) and new(): one new(a?, b?) told apart by its arguments, the
 -- minimum defaulting to 0.2 (and through it the amount to 0.2, upstream's new() being this(0.2f)).
 function ConsumeLiquidFlammable.construct(self: ConsumeLiquidFlammable, a: number?, b: number?)
@@ -29,9 +37,7 @@ function ConsumeLiquidFlammable.construct(self: ConsumeLiquidFlammable, a: numbe
 	end
 	ConsumeLiquidFilter.construct(self, nil, amount)
 	self.minFlammability = f32(minFlammability :: number)
-	self.filter = function(liquid: any): boolean
-		return liquid.flammability >= self.minFlammability
-	end
+	ConsumeLiquidFlammable.installFilter(self)
 end
 
 function ConsumeLiquidFlammable.new(a: number?, b: number?): ConsumeLiquidFlammable

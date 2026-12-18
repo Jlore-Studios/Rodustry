@@ -15,13 +15,29 @@ ConsumeItemList.__index = ConsumeItemList
 
 export type ConsumeItemList = any
 
+-- The constructor's filter lambda, over this instance: port-only installFilter, as ConsumeCoolant's
+-- header says, since this class's filter is always that lambda. It also puts a dumped
+-- itemMultipliers (ContentData's plain $map table, Block's header) back in its map, which the
+-- filter and efficiencyMultiplier read as one.
+function ConsumeItemList.installFilter(self: ConsumeItemList)
+	local multipliers = self.itemMultipliers
+	if type(multipliers) == "table" and getmetatable(multipliers) == nil and multipliers["$map"] ~= nil then
+		local map = ObjectFloatMap.new()
+		for _, pair in multipliers["$map"] do
+			map:put(pair[1], pair[2])
+		end
+		self.itemMultipliers = map
+	end
+	self.filter = function(item: any): boolean
+		return self.itemMultipliers:containsKey(item)
+	end
+end
+
 -- new(items) and new(): every listed item starts at a multiplier of 1.
 function ConsumeItemList.construct(self: ConsumeItemList, items: { any }?)
 	ConsumeItemFilter.construct(self)
 	self.itemMultipliers = ObjectFloatMap.new()
-	self.filter = function(item: any): boolean
-		return self.itemMultipliers:containsKey(item)
-	end
+	ConsumeItemList.installFilter(self)
 	if items ~= nil then
 		for _, item in items do
 			self.itemMultipliers:put(item, 1)

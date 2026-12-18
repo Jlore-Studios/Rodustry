@@ -14,13 +14,19 @@ ConsumeItemExplosive.__index = ConsumeItemExplosive
 
 export type ConsumeItemExplosive = any
 
+-- The constructor's filter lambda, over this instance: port-only installFilter, as ConsumeCoolant's
+-- header says, since this class's filter is always that lambda.
+function ConsumeItemExplosive.installFilter(self: ConsumeItemExplosive)
+	self.filter = function(item: any): boolean
+		return item.explosiveness >= self.minExplosiveness
+	end
+end
+
 -- new(minExplosiveness) and new(), whose minimum is 0.2. Upstream's parameter is named minCharge.
 function ConsumeItemExplosive.construct(self: ConsumeItemExplosive, minExplosiveness: number?)
 	ConsumeItemEfficiency.construct(self)
 	self.minExplosiveness = f32(if minExplosiveness ~= nil then minExplosiveness else 0.2)
-	self.filter = function(item: any): boolean
-		return item.explosiveness >= self.minExplosiveness
-	end
+	ConsumeItemExplosive.installFilter(self)
 end
 
 function ConsumeItemExplosive.new(minExplosiveness: number?): ConsumeItemExplosive

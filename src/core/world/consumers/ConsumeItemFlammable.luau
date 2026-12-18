@@ -14,13 +14,19 @@ ConsumeItemFlammable.__index = ConsumeItemFlammable
 
 export type ConsumeItemFlammable = any
 
+-- The constructor's filter lambda, over this instance: port-only installFilter, as ConsumeCoolant's
+-- header says, since this class's filter is always that lambda.
+function ConsumeItemFlammable.installFilter(self: ConsumeItemFlammable)
+	self.filter = function(item: any): boolean
+		return item.flammability >= self.minFlammability
+	end
+end
+
 -- new(minFlammability) and new(), whose minimum is 0.2.
 function ConsumeItemFlammable.construct(self: ConsumeItemFlammable, minFlammability: number?)
 	ConsumeItemEfficiency.construct(self)
 	self.minFlammability = f32(if minFlammability ~= nil then minFlammability else 0.2)
-	self.filter = function(item: any): boolean
-		return item.flammability >= self.minFlammability
-	end
+	ConsumeItemFlammable.installFilter(self)
 end
 
 function ConsumeItemFlammable.new(minFlammability: number?): ConsumeItemFlammable
