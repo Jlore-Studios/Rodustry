@@ -1,94 +1,32 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- PowerGraph (src/core/world/blocks/power/PowerGraph.luau) and the power consumers it reads
--- (src/core/world/consumers/), against upstream's PowerTests: the same scenario tables
--- (directConsumerSatisfactionIsAsExpected, batteryCapacityIsAsExpected, directConsumptionStopsWithNoPower) at the
--- fixture's fixed delta of 0.5, plus the merge, reflow and removal of graphs. Upstream's fixture stands its
--- buildings on fake tiles; here a building is the Building surface PowerGraph reads (block, power, enabled,
--- shouldConsumePower, getPowerProduction, delta, cheating, shouldConsume, getPowerConnections, pos), with real
--- PowerModules and real ConsumePowers. Statuses are held within Mathf.FLOAT_ROUNDING_ERROR, as upstream's are.
+-- (src/core/world/consumers/): the merge, reflow and removal of graphs, the per-tick bookkeeping and the
+-- consumers, over upstream PowerTestFixture's fake buildings (tests/upstream/mindustry/power/). Upstream's own
+-- scenarios live in tests/upstream/mindustry/power/PowerTests.spec.luau, where they moved when that test was
+-- ported; nothing here repeats them. Statuses are held within Mathf.FLOAT_ROUNDING_ERROR, as upstream's are.
 
 local assert = require("../../../../assert")
 local Consume = require("../../../../../src/core/world/consumers/Consume")
 local ConsumePower = require("../../../../../src/core/world/consumers/ConsumePower")
 local ConsumePowerCondition = require("../../../../../src/core/world/consumers/ConsumePowerCondition")
 local ConsumePowerDynamic = require("../../../../../src/core/world/consumers/ConsumePowerDynamic")
+local Fixture = require("../../../../upstream/mindustry/power/PowerTestFixture")
 local Mathf = require("../../../../../src/core/arc/math/Mathf")
 local PowerGraph = require("../../../../../src/core/world/blocks/power/PowerGraph")
-local PowerModule = require("../../../../../src/core/world/modules/PowerModule")
-local Time = require("../../../../../src/core/arc/util/Time")
 
 local TOL = Mathf.FLOAT_ROUNDING_ERROR
+local atDelta = Fixture.atDelta
+local fakeBuild = Fixture.fakeBuild
 
--- Runs fn at the fixture's delta of 0.5, then puts the old delta back.
-local function atDelta(fn: () -> ())
-	local old = Time.delta
-	Time.delta = 0.5
-	local ok, err = pcall(fn)
-	Time.delta = old
-	if not ok then
-		error(err, 0)
-	end
-end
-
-local nextPos = 0
-
--- A fake building: the surface PowerGraph reads. opts: production (getPowerProduction), shouldConsumePower
--- (what upstream's updateConsumption leaves), shouldConsume, cheat, enabled, status.
-local function fakeBuild(block: any, opts: { [string]: any }?): any
-	local o: { [string]: any } = opts or {}
-	nextPos += 1
-	local build = {
-		block = block,
-		power = PowerModule.new(),
-		enabled = if o.enabled == nil then true else o.enabled,
-		shouldConsumePower = if o.shouldConsumePower == nil then true else o.shouldConsumePower,
-		production = o.production or 0,
-		consumeWanted = if o.shouldConsume == nil then true else o.shouldConsume,
-		cheat = o.cheat or false,
-		posValue = nextPos,
-		connections = {} :: { any },
-		getPowerProduction = function(self: any): number
-			return self.production
-		end,
-		delta = function(_self: any): number
-			return Time.delta
-		end,
-		cheating = function(self: any): boolean
-			return self.cheat
-		end,
-		shouldConsume = function(self: any): boolean
-			return self.consumeWanted
-		end,
-		pos = function(self: any): number
-			return self.posValue
-		end,
-		getPowerConnections = function(self: any, out: any): any
-			out:clear()
-			for _, other in self.connections do
-				out:add(other)
-			end
-			return out
-		end,
-	}
-	if o.status ~= nil then
-		build.power.status = o.status
-	end
-	return build
-end
-
--- PowerTestFixture's blocks: a generator, a direct consumer and a battery.
+-- The fixture's blocks, under this spec's short names. A producer build's output comes from fakeBuild's
+-- production, so its block is the fixture's generator at 0.
 local function producerBlock(): any
-	return { outputsPower = true, consumesPower = false, consPower = nil }
+	return Fixture.createFakeProducerBlock(0)
 end
 
-local function consumerBlock(usage: number): any
-	return { outputsPower = false, consumesPower = true, consPower = ConsumePower.new(usage, 0, false) }
-end
-
-local function batteryBlock(capacity: number): any
-	return { outputsPower = true, consumesPower = true, consPower = ConsumePower.new(0, capacity, true) }
-end
+local consumerBlock = Fixture.createFakeDirectConsumer
+local batteryBlock = Fixture.createFakeBattery
 
 local function connect(a: any, b: any)
 	table.insert(a.connections, b)
@@ -183,110 +121,6 @@ return {
 			graph:add(build)
 			assert.truthy(build.power.graph == graph)
 			assert.truthy(not old.entity.added, "the invalid graph's updater is removed")
-		end)
-	end,
-
-	["directConsumerSatisfactionIsAsExpected: upstream's table"] = function()
-		atDelta(function()
-			local cases = {
-				{ 0, 1, 0, "01: 0.0 produced, 1.0 consumed (no power available)" },
-				{ 0, 0, 0, "02: 0.0 produced, 0.0 consumed (no power anywhere)" },
-				{ 1, 0, 1, "03: 1.0 produced, 0.0 consumed (no power requested)" },
-				{ 1, 1, 1, "04: 1.0 produced, 1.0 consumed (stable consumption)" },
-				{ 0.5, 1, 0.5, "05: 0.5 produced, 1.0 consumed (power shortage)" },
-				{ 1, 0.5, 1, "06: 1.0 produced, 0.5 consumed (power excess)" },
-				{
-					0.09,
-					0.09 - Mathf.FLOAT_ROUNDING_ERROR / 10,
-					1,
-					"07: floating point inaccuracy (stable consumption)",
-				},
-			}
-			for _, c in cases do
-				local producedPower, requiredPower, expected = c[1], c[2], c[3]
-				local graph = PowerGraph.new(true)
-				graph:add(fakeBuild(producerBlock(), { production = producedPower }))
-				local consumer = fakeBuild(consumerBlock(requiredPower))
-				graph:add(consumer)
-
-				assert.near(graph:getPowerProduced(), producedPower * Time.delta, TOL, c[4])
-				assert.near(graph:getPowerNeeded(), requiredPower * Time.delta, TOL, c[4])
-
-				graph:update()
-				assert.near(
-					consumer.power.status,
-					expected,
-					TOL,
-					c[4] .. ": Satisfaction of direct consumer did not match"
-				)
-			end
-		end)
-	end,
-
-	["batteryCapacityIsAsExpected: upstream's table"] = function()
-		atDelta(function()
-			local cases = {
-				{ 10, 0, 0, 5, 0, "01: Empty battery, no consumer" },
-				{ 10, 0, 94.999, 99.999, 0, "02: Battery almost full after update, no consumer" },
-				{ 10, 0, 100, 100, 0, "03: Full battery, no consumer" },
-				{ 0, 0, 0, 0, 0, "04: No producer, no consumer, empty battery" },
-				{ 0, 0, 100, 100, 0, "05: No producer, no consumer, full battery" },
-				{ 0, 10, 0, 0, 0, "06: No producer, empty battery" },
-				{ 0, 10, 100, 95, 1, "07: No producer, full battery" },
-				{ 0, 10, 2.5, 0, 0.5, "08: No producer, low battery" },
-				{ 5, 10, 5, 2.5, 1, "09: Producer + Battery = Consumed" },
-			}
-			local maxCapacity = 100
-			for _, c in cases do
-				local producedPower, requestedPower, initial, expectedCapacity, expectedSatisfaction =
-					c[1], c[2], c[3], c[4], c[5]
-				local graph = PowerGraph.new(true)
-				if producedPower > 0 then
-					graph:add(fakeBuild(producerBlock(), { production = producedPower }))
-				end
-				local consumer = nil
-				if requestedPower > 0 then
-					consumer = fakeBuild(consumerBlock(requestedPower))
-					graph:add(consumer)
-				end
-				local battery = fakeBuild(batteryBlock(maxCapacity), { status = initial / maxCapacity })
-				graph:add(battery)
-
-				graph:update()
-
-				assert.near(
-					battery.power.status,
-					expectedCapacity / maxCapacity,
-					TOL,
-					c[6] .. ": Expected battery status did not match"
-				)
-				if consumer ~= nil then
-					assert.near(
-						consumer.power.status,
-						expectedSatisfaction,
-						TOL,
-						c[6] .. ": Satisfaction of direct consumer did not match"
-					)
-				end
-			end
-		end)
-	end,
-
-	["directConsumptionStopsWithNoPower"] = function()
-		atDelta(function()
-			local producer = fakeBuild(producerBlock(), { production = 10 })
-			local consumer = fakeBuild(consumerBlock(5))
-			local graph = PowerGraph.new(true)
-			graph:add(producer)
-			graph:add(consumer)
-			graph:update()
-			assert.near(consumer.power.status, 1, TOL)
-
-			graph:removeList(producer)
-			graph:add(consumer)
-			graph:update()
-			assert.near(consumer.power.status, 0, TOL)
-			assert.equal(consumer.block.consPower:efficiency(consumer), 0)
 		end)
 	end,
 
