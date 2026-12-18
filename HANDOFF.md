@@ -598,6 +598,22 @@ Where the port stands. Every session reads this first and updates it before it s
       case, the direction clip's half tile, DuctJunction's capacity, conveyor init's DuctBridge
       clause, minDistribute, the plan-line bound, the buffered bridge powered, the armored conveyor
       clause, the sorter's minimap check - the last needed a new no-sortItem case) all fail their spec.
+    - Slice 18, the liquid blocks (`blocks/liquid`, 6 files), on 2026-12-18: `LiquidBlock` (partial: the
+      data and icons; `drawTiledFrames` errors on the fluid frames), `Conduit` (partial: the data with
+      `timerFlow` after Block's timers, init's junction and bridge replacements, and blends; `load`, the
+      plan drawing and icons error, and it copies Autotiler's defaults as Conveyor does), `ArmoredConduit`
+      (never leaks, blends head-on), `LiquidRouter` (the router, container and tank at their capacities),
+      `LiquidJunction` (its `setBars` drops the liquid bar Block's adds; `setStats` errors as Block's does)
+      and `LiquidBridge` (ItemBridge for liquids, `Env.any`). Buildings error throughout. `blocks/liquid`
+      has nothing todo now. The content check is unchanged (329 mismatches pending, `block` whole), so the
+      proof is the check's own compare over just these classes: all 14 liquid blocks, conduit to
+      reinforced-liquid-tank, match Java's initialized dump field by field, shownPlanets included;
+      conduit's replacements after init are the liquid junction and the bridge conduit, and the reinforced
+      conduit keeps the reinforced ones its values set. Nine mutants (LiquidBlock's underwater env,
+      timerFlow's slot, hpad's divisor, the junction guard flipped, blends without `hasLiquids`, the
+      armored leaks flag, the junction removing the health bar instead, the bridge's env, the router's
+      overdrive) all fail their spec. One survivor: ArmoredConduit's `instanceof LiquidJunction` clause
+      is unreachable until Edges lands, because `lookingAt` errors before it in every case that reaches it.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -643,8 +659,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    finishes `blocks/defense`, then the power blocks with the dumped-filter reinstall generalized to every
    fixed-lambda consumer (M4 slice 16 above), which finishes `blocks/power`, then the distribution
    blocks with Autotiler and the building interfaces (M4 slice 17 above), which finishes
-   `blocks/distribution`. Next in this item: the remaining block classes under `block` pending
-   (production, liquid, storage and the rest, in slice-sized families; `unit` is M9's entities and
+   `blocks/distribution`, then the liquid blocks (M4 slice 18 above), which finishes `blocks/liquid`.
+   Next in this item: the remaining block classes under `block` pending
+   (production, storage and the rest, in slice-sized families; `unit` is M9's entities and
    `effect#427` BuildTurret's unmade turret unit and its tread effect), then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
@@ -654,9 +671,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,243 tests passing in
-208 specs. 229 of 1,245 upstream files are settled (tested 141, ported 34, replaced 27, skipped 27, partial 200,
-to do 816). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,249 tests passing in
+209 specs. 229 of 1,245 upstream files are settled (tested 141, ported 34, replaced 27, skipped 27, partial 206,
+to do 810). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

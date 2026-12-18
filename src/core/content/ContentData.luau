@@ -580,6 +580,24 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.environment.WobbleProp"] = function()
 		return (require :: any)("../world/blocks/environment/WobbleProp")
 	end,
+	["mindustry.world.blocks.liquid.ArmoredConduit"] = function()
+		return (require :: any)("../world/blocks/liquid/ArmoredConduit")
+	end,
+	["mindustry.world.blocks.liquid.Conduit"] = function()
+		return (require :: any)("../world/blocks/liquid/Conduit")
+	end,
+	["mindustry.world.blocks.liquid.LiquidBlock"] = function()
+		return (require :: any)("../world/blocks/liquid/LiquidBlock")
+	end,
+	["mindustry.world.blocks.liquid.LiquidBridge"] = function()
+		return (require :: any)("../world/blocks/liquid/LiquidBridge")
+	end,
+	["mindustry.world.blocks.liquid.LiquidJunction"] = function()
+		return (require :: any)("../world/blocks/liquid/LiquidJunction")
+	end,
+	["mindustry.world.blocks.liquid.LiquidRouter"] = function()
+		return (require :: any)("../world/blocks/liquid/LiquidRouter")
+	end,
 	["mindustry.world.blocks.power.Battery"] = function()
 		return (require :: any)("../world/blocks/power/Battery")
 	end,
