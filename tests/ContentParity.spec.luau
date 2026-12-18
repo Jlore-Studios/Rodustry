@@ -60,9 +60,9 @@ return {
 	end,
 
 	["a mismatch nothing pending covers fails"] = function()
-		local result = check(without(parity.readPending(), "planet.sectors"))
+		local result = check(without(parity.readPending(), "weather/rain.splashes"))
 		assert.truthy(#result.failures > 0)
-		assert.equal(result.failures[1].field, "sectors")
+		assert.equal(result.failures[1].field, "splashes")
 		assert.equal(#result.stale, 0)
 	end,
 
@@ -88,12 +88,16 @@ return {
 	end,
 
 	["a pending entry covers its fields, and a field of a type covers it in every entry"] = function()
-		local pending = without(parity.readPending(), "sector.sector")
+		-- rain's splashes (a Java array of nulls) is the entry-field mismatch these forms have to cover.
+		local pending = without(parity.readPending(), "weather/rain.splashes")
 		local result = check(pending)
 		local failing = #result.failures
-		result = check(with(pending, "sector/groundZero"))
-		assert.equal(#result.failures, failing - 1, "groundZero's sector field")
-		result = check(with(pending, "sector/groundZero.sector"))
+		assert.truthy(failing > 0, "rain's splashes mismatch on their own")
+		result = check(with(pending, "weather/rain"))
+		assert.equal(#result.failures, failing - 1, "rain's splashes field")
+		result = check(with(pending, "weather/rain.splashes"))
+		assert.equal(#result.failures, failing - 1)
+		result = check(with(pending, "weather.splashes"))
 		assert.equal(#result.failures, failing - 1)
 	end,
 

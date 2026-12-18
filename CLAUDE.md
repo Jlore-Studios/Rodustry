@@ -109,7 +109,8 @@ and a container's proxy certificate isn't among them. CI's runners have no such 
 ## The tracker
 
 `port/status.json` lists every in-scope upstream file with a status. In scope are Mindustry's `core/src/mindustry` and
-its tests, `tests/src/test/java`, and Arc's `arc-core/src/arc` and its tests, `arc-core/test`. The statuses:
+its tests, `tests/src/test/java`, and Arc's `arc-core/src/arc`, its tests, `arc-core/test`, and its g3d extension,
+`extensions/g3d/src/arc` (a core dependency: `Sector`'s `Plane` lives there). The statuses:
 
 - `todo`
 - `partial`: started. It has a `luau`, whose header's `Changes:` says "partial: <what it has>", and the module marks

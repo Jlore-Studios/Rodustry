@@ -3,9 +3,6 @@
   "pending": [
     "block",
     "effect:mindustry.entities.Effect",
-    "planet.sectors",
-    "sector.sector",
-    "sector.shieldSectors",
     "unit",
     "weather/rain.splashes"
   ]

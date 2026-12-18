@@ -1,0 +1,323 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/game/SectorInfo.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: data, the stat handlers and the import/export rate walks; no live game (write, prepare, update).
+
+-- A sector's stored state: its items, its production, import and export statistics, and how its last game went.
+--
+-- The translation:
+--   - The nested ExportStat is SectorInfo.ExportStat. Java's ObjectMap.get(item, ExportStat::new) is getProv.
+--   - float[] importRateCache and the int[] deltas are Luau arrays from 1: Java's cache[item.id] is cache[id + 1].
+--   - The private Interval field `time` is timeField: the purity scan bans the name `time` (CLAUDE.md, rule 2),
+--     and nothing outside this module reads it. The private statics (valueWindow, refreshPeriod, returnf) are
+--     module locals.
+--   - Java's Math.min and Math.max of floats are Num.min and Num.max.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported":
+--   - The live game: write and prepare (Vars.state's teams and cores, the world, the indexer, the spawner, the
+--     planet generator's save hook) and update (Vars.net and the state it refreshes from).
+local Blocks = require("../content/Blocks")
+local Interval = require("../arc/util/Interval")
+local ItemSeq = require("../type/ItemSeq")
+local Num = require("../java/Num")
+local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
+local ObjectMap = require("../arc/struct/ObjectMap")
+local Seq = require("../arc/struct/Seq")
+local Structs = require("../arc/util/Structs")
+local Time = require("../arc/util/Time")
+local Vars = require("../Vars")
+local WindowedMean = require("../arc/math/WindowedMean")
+
+local SectorInfo = {}
+SectorInfo.__index = SectorInfo
+
+export type SectorInfo = any
+
+local function notPorted(what: string): never
+	error(`SectorInfo: not yet ported ({what})`, 3)
+end
+
+-- average window size in samples
+local valueWindow = 60
+local returnf = 0
+
+local ExportStat = {}
+ExportStat.__index = ExportStat
+SectorInfo.ExportStat = ExportStat
+
+function ExportStat.new(): any
+	local self = setmetatable({}, ExportStat) :: any
+	self.counter = 0
+	self.means = WindowedMean.new(valueWindow)
+	self.loaded = false
+	-- mean in terms of items produced per refresh rate (currently, per second)
+	self.mean = 0
+	return self
+end
+
+function ExportStat.toString(self: any): string
+	return Num.floatToString(self.mean)
+end
+
+ExportStat.__tostring = ExportStat.toString
+
+function SectorInfo.construct(self: SectorInfo)
+	-- Core input statistics.
+	self.production = ObjectMap.new()
+	-- Raw item production statistics.
+	self.rawProduction = ObjectMap.new()
+	-- Export statistics.
+	self.export = ObjectMap.new()
+	-- Import statistics, based on what launch pads are actually receiving.
+	self.imports = ObjectMap.new()
+	-- Items stored in all cores.
+	self.items = ItemSeq.new()
+	-- The best available core type.
+	self.bestCoreType = Blocks.coreShard
+	-- Max storage capacity.
+	self.storageCapacity = 0
+	-- Whether a core is available here.
+	self.hasCore = true
+	-- Last sector preset name set to this sector.
+	self.lastPresetName = nil
+	-- Last size of the map.
+	self.lastWidth = 0
+	self.lastHeight = 0
+	-- Whether this sector was ever fully captured.
+	self.wasCaptured = false
+	-- Sector that was launched from.
+	self.origin = nil
+	-- Launch destination.
+	self.destination = nil
+	-- Resources known to occur at this sector.
+	self.resources = Seq.new()
+	-- Whether waves are enabled here.
+	self.waves = true
+	-- Whether attack mode is enabled here.
+	self.attack = false
+	-- Whether this sector has any enemy spawns.
+	self.hasSpawns = true
+	-- How many times the player has tried to land at this sector with a fresh core.
+	self.attempts = 0
+	-- Wave # from state
+	self.wave = 1
+	self.winWave = -1
+	-- Time between waves.
+	self.waveSpacing = 2 * Time.toMinutes
+	-- Packed core spawn position.
+	self.spawnPosition = 0
+	-- How many minutes this sector has been captured.
+	self.minutesCaptured = 0
+	-- Light coverage in terms of radius.
+	self.lightCoverage = 0
+	-- Display name.
+	self.name = nil
+	-- Displayed icon.
+	self.icon = nil
+	-- Displayed icon, as content.
+	self.contentIcon = nil
+	-- Version of generated waves. When it doesn't match, new waves are generated.
+	self.waveVersion = -1
+	-- Whether this sector was indicated to the player or not.
+	self.shown = false
+
+	self.importCooldownTimers = ObjectFloatMap.new()
+	self.importRateCache = nil
+
+	-- Temporary seq for last imported items. Do not use.
+	self.lastImported = ItemSeq.new()
+
+	-- Counter refresh state.
+	self.timeField = Interval.new()
+	-- Core item storage input/output deltas.
+	self.coreDeltas = nil
+	self.productionDeltas = nil
+end
+
+function SectorInfo.new(): SectorInfo
+	local self = setmetatable({}, SectorInfo)
+	SectorInfo.construct(self)
+	return self
+end
+
+-- whether the sector was last saved with the same preset. if false, this means the preset changed, and thus the
+-- spawn/plan data should be discarded.
+function SectorInfo.sectorDataMatches(self: SectorInfo, sector: any): boolean
+	if
+		sector.preset ~= nil
+		and (
+			sector.preset.generator.map.width ~= self.lastWidth
+			or sector.preset.generator.map.height ~= self.lastHeight
+		)
+	then
+		return false
+	end
+	return Structs.eq(if sector.preset == nil then nil else sector.preset.name, self.lastPresetName)
+end
+
+-- Handles core item changes.
+function SectorInfo.handleCoreItem(self: SectorInfo, item: any, amount: number)
+	if self.coreDeltas == nil then
+		self.coreDeltas = table.create(Vars.content:items().size, 0)
+	end
+	self.coreDeltas[item.id + 1] += amount
+end
+
+-- Handles raw production stats.
+function SectorInfo.handleProduction(self: SectorInfo, item: any, amount: number)
+	if self.productionDeltas == nil then
+		self.productionDeltas = table.create(Vars.content:items().size, 0)
+	end
+	self.productionDeltas[item.id + 1] += amount
+end
+
+-- Updates export statistics: handleItemExport(stack) and handleItemExport(item, amount).
+function SectorInfo.handleItemExport(self: SectorInfo, stack: any, amount: number?)
+	if amount == nil then
+		self:handleItemExport(stack.item, stack.amount)
+		return
+	end
+	self.export:getProv(stack, ExportStat.new).counter += amount
+end
+
+-- Updates import statistics.
+function SectorInfo.handleItemImport(self: SectorInfo, item: any, amount: number)
+	self.imports:getProv(item, ExportStat.new).counter += amount
+end
+
+function SectorInfo.getExport(self: SectorInfo, item: any): number
+	return self.export:getProv(item, ExportStat.new).mean
+end
+
+function SectorInfo.hasExport(self: SectorInfo, item: any): boolean
+	local exp = self.export:get(item)
+	return exp ~= nil and exp.mean > 0
+end
+
+function SectorInfo.refreshImportRates(self: SectorInfo, planet: any)
+	if self.importRateCache == nil or #self.importRateCache ~= Vars.content:items().size then
+		self.importRateCache = table.create(Vars.content:items().size, 0)
+	else
+		table.clear(self.importRateCache)
+		for i = 1, Vars.content:items().size do
+			self.importRateCache[i] = 0
+		end
+	end
+	self:eachImport(planet, function(sector: any)
+		sector.info.export:each(function(item: any, stat: any)
+			self.importRateCache[item.id + 1] += stat.mean
+		end)
+	end)
+end
+
+function SectorInfo.getImportRates(self: SectorInfo, planet: any): { number }
+	if self.importRateCache == nil then
+		self:refreshImportRates(planet)
+	end
+	return self.importRateCache
+end
+
+-- the import rate of an item as item/second. This is the *raw* max import rate, not what landing pads are
+-- actually using.
+function SectorInfo.getImportRate(self: SectorInfo, planet: any, item: any): number
+	return self:getImportRates(planet)[item.id + 1]
+end
+
+-- Write contents of meta into main storage: the live game's state, teams and cores.
+function SectorInfo.write(_self: SectorInfo)
+	notPorted("the live game")
+end
+
+-- Prepare data for writing to a save: the live game again.
+function SectorInfo.prepare(_self: SectorInfo, _sector: any)
+	notPorted("the live game")
+end
+
+-- Update averages of various stats, updates some special sector logic. Called every frame, on the net's say-so.
+function SectorInfo.update(_self: SectorInfo)
+	notPorted("the live game")
+end
+
+function SectorInfo.updateStats(_self: SectorInfo, map: any)
+	map:each(function(_item: any, stat: any)
+		-- initialize stat after loading
+		if not stat.loaded then
+			stat.means:fill(stat.mean)
+			stat.loaded = true
+		end
+
+		stat.means:add(Num.max(stat.counter, 0))
+		stat.counter = 0
+		stat.mean = stat.means:rawMean()
+	end)
+end
+
+function SectorInfo.updateDelta(_self: SectorInfo, item: any, map: any, deltas: { number })
+	local stat = map:getProv(item, ExportStat.new)
+	if not stat.loaded then
+		stat.means:fill(stat.mean)
+		stat.loaded = true
+	end
+
+	-- store means
+	stat.means:add(deltas[item.id + 1])
+	stat.mean = stat.means:rawMean()
+end
+
+function SectorInfo.exportRates(self: SectorInfo): any
+	local map = ObjectFloatMap.new()
+	self.export:each(function(item: any, value: any)
+		map:put(item, value.mean)
+	end)
+	return map
+end
+
+function SectorInfo.anyExports(self: SectorInfo): boolean
+	if self.export.size == 0 then
+		return false
+	end
+	returnf = 0
+	self.export:each(function(_i: any, e: any)
+		returnf += e.mean
+	end)
+	return returnf >= Num.f32(0.01)
+end
+
+-- a newly allocated map with import statistics. Use sparingly.
+function SectorInfo.importStats(self: SectorInfo, planet: any): any
+	local imports = ObjectMap.new()
+	self:eachImport(planet, function(sector: any)
+		sector.info.export:each(function(item: any, stat: any)
+			imports:getProv(item, ExportStat.new).mean += stat.mean
+		end)
+	end)
+	return imports
+end
+
+-- Iterates through every sector this one imports from.
+function SectorInfo.eachImport(self: SectorInfo, planet: any, cons: (any) -> ())
+	for _, sector in planet.sectors do
+		local dest = sector.info.destination
+		if
+			sector:hasBase()
+			and sector.info ~= self
+			and dest ~= nil
+			and dest.info == self
+			and sector.info:anyExports()
+		then
+			cons(sector)
+		end
+	end
+end
+
+function SectorInfo.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == SectorInfo then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+return SectorInfo

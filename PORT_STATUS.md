@@ -4,7 +4,7 @@ Generated from `port/status.json` by `lune run tools/tracker report`. Don't edit
 
 Upstream: Mindustry v160.8, Arc 7445105cd2.
 
-**212 of 1232 upstream files settled (17.2%).** tested 128, ported 30, replaced 27, skipped 27, partial 104, to do 916.
+**215 of 1245 upstream files settled (17.2%).** tested 131, ported 30, replaced 27, skipped 27, partial 106, to do 924.
 
 | Package | Files | Tested | Ported | Replaced | Skipped | Partial | To do |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -13,9 +13,9 @@ Upstream: Mindustry v160.8, Arc 7445105cd2.
 | Arc audio | 9 | 0 | 0 | 0 | 0 | 0 | 9 |
 | Arc files | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
 | Arc func | 27 | 0 | 0 | 27 | 0 | 0 | 0 |
-| Arc graphics | 64 | 2 | 0 | 0 | 1 | 0 | 61 |
+| Arc graphics | 67 | 2 | 0 | 0 | 1 | 0 | 64 |
 | Arc input | 7 | 0 | 0 | 0 | 0 | 0 | 7 |
-| Arc math | 39 | 23 | 0 | 0 | 15 | 1 | 0 |
+| Arc math | 49 | 24 | 0 | 0 | 15 | 1 | 9 |
 | Arc mock | 7 | 0 | 0 | 0 | 0 | 0 | 7 |
 | Arc scene | 91 | 0 | 0 | 0 | 0 | 0 | 91 |
 | Arc struct | 34 | 34 | 0 | 0 | 0 | 0 | 0 |
@@ -30,8 +30,8 @@ Upstream: Mindustry v160.8, Arc 7445105cd2.
 | Mindustry ctype | 4 | 1 | 0 | 0 | 0 | 3 | 0 |
 | Mindustry editor | 28 | 0 | 0 | 0 | 0 | 0 | 28 |
 | Mindustry entities | 139 | 13 | 5 | 0 | 0 | 27 | 94 |
-| Mindustry game | 21 | 0 | 0 | 0 | 0 | 4 | 17 |
-| Mindustry graphics | 40 | 3 | 0 | 0 | 0 | 1 | 36 |
+| Mindustry game | 21 | 0 | 0 | 0 | 0 | 5 | 16 |
+| Mindustry graphics | 40 | 4 | 0 | 0 | 0 | 1 | 35 |
 | Mindustry input | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
 | Mindustry io | 28 | 0 | 0 | 0 | 0 | 1 | 27 |
 | Mindustry logic | 36 | 1 | 1 | 0 | 0 | 0 | 34 |
@@ -40,6 +40,6 @@ Upstream: Mindustry v160.8, Arc 7445105cd2.
 | Mindustry net | 15 | 0 | 0 | 0 | 1 | 0 | 14 |
 | Mindustry service | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | Mindustry tests | 10 | 0 | 1 | 0 | 0 | 2 | 7 |
-| Mindustry type | 34 | 5 | 4 | 0 | 0 | 17 | 8 |
+| Mindustry type | 34 | 6 | 4 | 0 | 0 | 18 | 6 |
 | Mindustry ui | 84 | 0 | 0 | 0 | 0 | 0 | 84 |
 | Mindustry world | 258 | 10 | 2 | 0 | 0 | 32 | 214 |
