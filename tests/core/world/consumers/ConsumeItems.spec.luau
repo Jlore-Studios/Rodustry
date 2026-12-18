@@ -266,21 +266,24 @@ return {
 		assert.equal(Rules.new().reactorExplosions, true, "upstream's default, before this case flipped it")
 	end,
 
-	["graphite-press's dumped ConsumeItems is its class again through a Block's init"] = function()
+	["a stand-in's dumped ConsumeItems is its class again through a Block's init"] = function()
 		build()
-		local press: any = Vars.content:block("graphite-press")
-		local dumped = press.consumeBuilder[1]
+		-- graphite-press used to be the stand-in here; GenericCrafter is ported now, so its
+		-- own init adopts its consumer, and the case moves to the additive reconstructor,
+		-- whose class (Reconstructor) is still to do.
+		local standin: any = Vars.content:block("additive-reconstructor")
+		local dumped = standin.consumeBuilder[2]
 		assert.equal(dumped["$class"], "mindustry.world.consumers.ConsumeItems", "the dump's plain table")
 		local block = Block.new("adoption-spec-block")
 		block.consumeBuilder:add(dumped)
 		block:init()
 		assert.truthy(ConsumeItems.instanceOf(dumped), "init put it back in its class, in place")
 		assert.truthy(rawequal(block.consumers[1], dumped))
-		assert.equal(#dumped.items, 1)
-		assert.truthy(rawequal(dumped.items[1].item, Items.coal), "Java's 2 coal")
-		assert.equal(dumped.items[1].amount, 2)
+		assert.equal(#dumped.items, 2)
+		assert.truthy(rawequal(dumped.items[1].item, Items.silicon), "Java's 40 silicon")
+		assert.equal(dumped.items[1].amount, 40)
 		assert.equal(block.hasItems, true, "apply ran")
-		assert.equal(block.itemFilter[Items.coal.id + 1], true)
+		assert.equal(block.itemFilter[Items.silicon.id + 1], true)
 		assert.equal(block.itemFilter[Items.copper.id + 1], false)
 	end,
 

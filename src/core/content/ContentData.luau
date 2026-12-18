@@ -580,6 +580,18 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.environment.WobbleProp"] = function()
 		return (require :: any)("../world/blocks/environment/WobbleProp")
 	end,
+	["mindustry.world.blocks.heat.HeatBlock"] = function()
+		return (require :: any)("../world/blocks/heat/HeatBlock")
+	end,
+	["mindustry.world.blocks.heat.HeatConductor"] = function()
+		return (require :: any)("../world/blocks/heat/HeatConductor")
+	end,
+	["mindustry.world.blocks.heat.HeatConsumer"] = function()
+		return (require :: any)("../world/blocks/heat/HeatConsumer")
+	end,
+	["mindustry.world.blocks.heat.HeatProducer"] = function()
+		return (require :: any)("../world/blocks/heat/HeatProducer")
+	end,
 	["mindustry.world.blocks.liquid.ArmoredConduit"] = function()
 		return (require :: any)("../world/blocks/liquid/ArmoredConduit")
 	end,
@@ -645,6 +657,45 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.world.blocks.power.VariableReactor"] = function()
 		return (require :: any)("../world/blocks/power/VariableReactor")
+	end,
+	["mindustry.world.blocks.production.AttributeCrafter"] = function()
+		return (require :: any)("../world/blocks/production/AttributeCrafter")
+	end,
+	["mindustry.world.blocks.production.BeamDrill"] = function()
+		return (require :: any)("../world/blocks/production/BeamDrill")
+	end,
+	["mindustry.world.blocks.production.BurstDrill"] = function()
+		return (require :: any)("../world/blocks/production/BurstDrill")
+	end,
+	["mindustry.world.blocks.production.Drill"] = function()
+		return (require :: any)("../world/blocks/production/Drill")
+	end,
+	["mindustry.world.blocks.production.Fracker"] = function()
+		return (require :: any)("../world/blocks/production/Fracker")
+	end,
+	["mindustry.world.blocks.production.GenericCrafter"] = function()
+		return (require :: any)("../world/blocks/production/GenericCrafter")
+	end,
+	["mindustry.world.blocks.production.HeatCrafter"] = function()
+		return (require :: any)("../world/blocks/production/HeatCrafter")
+	end,
+	["mindustry.world.blocks.production.Incinerator"] = function()
+		return (require :: any)("../world/blocks/production/Incinerator")
+	end,
+	["mindustry.world.blocks.production.ItemIncinerator"] = function()
+		return (require :: any)("../world/blocks/production/ItemIncinerator")
+	end,
+	["mindustry.world.blocks.production.Pump"] = function()
+		return (require :: any)("../world/blocks/production/Pump")
+	end,
+	["mindustry.world.blocks.production.Separator"] = function()
+		return (require :: any)("../world/blocks/production/Separator")
+	end,
+	["mindustry.world.blocks.production.SolidPump"] = function()
+		return (require :: any)("../world/blocks/production/SolidPump")
+	end,
+	["mindustry.world.blocks.production.WallCrafter"] = function()
+		return (require :: any)("../world/blocks/production/WallCrafter")
 	end,
 	["mindustry.world.consumers.ConsumeCoolant"] = function()
 		return (require :: any)("../world/consumers/ConsumeCoolant")

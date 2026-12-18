@@ -1,0 +1,110 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/AttributeCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPlaceOn and the bar slots; no building, drawing or stats.
+
+-- A crafter that gains efficiency from the attribute of the floors under it: its building
+-- crafts (and, with outputScale, yields) at baseEfficiency plus the floors' summed
+-- attribute, capped by maxBoost.
+--
+-- The translation: a Tile is read through its ported methods, as Pump's are, and a floor's
+-- attributes are its Attributes.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported":
+--   - The building: AttributeCrafterBuild, upstream's inner class, comes with the
+--     buildings, and with it the multipliers, which also read Attribute.env (its header).
+--   - Rendering: drawPlace draws its efficiency text. Stats: setStats.
+--   - UI: setBars' efficiency and yield bars are stored under their names, their contents
+--     error, as every bar's do.
+local Attribute = require("../../meta/Attribute")
+local Block = require("../../Block")
+local GenericCrafter = require("./GenericCrafter")
+local Num = require("../../../java/Num")
+
+local f32 = Num.f32
+
+local AttributeCrafter = setmetatable({}, GenericCrafter)
+AttributeCrafter.__index = AttributeCrafter
+
+export type AttributeCrafter = any
+
+local function notPorted(what: string): never
+	error(`AttributeCrafter: not yet ported ({what})`, 3)
+end
+
+function AttributeCrafter.construct(self: AttributeCrafter, name: string)
+	GenericCrafter.construct(self, name)
+	self.attribute = Attribute.heat
+	-- Base efficiency of the crafter.
+	self.baseEfficiency = f32(1)
+	-- Maximum efficiency/output boost from attributes.
+	self.maxBoost = f32(1)
+	-- Minimum efficiency required to place this block.
+	self.minEfficiency = f32(-1)
+	-- Whether to show this bar in the UI.
+	self.displayEfficiency = true
+	self.displayScaledOutput = true
+	-- Whether liquid consumption scales with efficiency.
+	self.scaleLiquidConsumption = false
+	-- Scaled output (yield) multiplier, scales with attribute. <=0 to disable.
+	self.outputScale = f32(0)
+	-- Scaled efficiency (speed) multiplier, scales with attribute. <=0 to disable.
+	self.boostScale = f32(1)
+end
+
+function AttributeCrafter.new(name: string): AttributeCrafter
+	local self = setmetatable({}, AttributeCrafter)
+	AttributeCrafter.construct(self, name)
+	return self
+end
+
+function AttributeCrafter.drawPlace(_self: AttributeCrafter, _x: number, _y: number, _rotation: number, _valid: boolean)
+	notPorted("rendering")
+end
+
+function AttributeCrafter.setBars(self: AttributeCrafter)
+	GenericCrafter.setBars(self)
+
+	if
+		(not self.displayEfficiency or self.boostScale <= 0) and (not self.displayScaledOutput or self.outputScale <= 0)
+	then
+		return
+	end
+
+	if self.displayEfficiency and self.boostScale > 0 then
+		self:addBar("efficiency", function(_entity: any): any
+			return notPorted("UI")
+		end)
+	end
+	if self.displayScaledOutput and self.outputScale > 0 then
+		self:addBar("yield", function(_entity: any): any
+			return notPorted("UI")
+		end)
+	end
+end
+
+function AttributeCrafter.canPlaceOn(self: AttributeCrafter, tile: any, _team: any, _rotation: number): boolean
+	--make sure there's enough efficiency at this location
+	local sum = f32(0)
+	for _, other in tile:getLinkedTilesAs(self, Block.tempTiles) do
+		sum = f32(sum + other:floor().attributes:get(self.attribute))
+	end
+	return f32(self.baseEfficiency + sum) >= self.minEfficiency
+end
+
+function AttributeCrafter.setStats(_self: AttributeCrafter)
+	notPorted("Stats")
+end
+
+-- Whether x is an AttributeCrafter: its class, or a superclass of its class, is AttributeCrafter.
+function AttributeCrafter.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == AttributeCrafter then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+return AttributeCrafter

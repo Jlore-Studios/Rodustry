@@ -614,6 +614,30 @@ Where the port stands. Every session reads this first and updates it before it s
       armored leaks flag, the junction removing the health bar instead, the bridge's env, the router's
       overdrive) all fail their spec. One survivor: ArmoredConduit's `instanceof LiquidJunction` clause
       is unreachable until Edges lands, because `lookingAt` errors before it in every case that reaches it.
+    - Slice 19, the production and heat blocks (`blocks/production`, 13 files, and `blocks/heat`, 4 files), on
+      2026-12-18: `GenericCrafter` (partial: the data, init's output wiring both ways, afterPatch and the
+      liquid-output bar slots; the building, drawer and stats error, and `rotatedOutput` errors on the world),
+      `AttributeCrafter` (canPlaceOn over a tile's floors and the efficiency/yield bar slots live) and
+      `HeatCrafter`, then the drills: `Drill` (getDrillTime with hardness and multipliers, canMine and countOre
+      whole over a tile's ported methods, init adopting a dumped oreCount, drillMultipliers and blockedItems),
+      `BeamDrill` (its clip past its range in init; canPlaceOn errors on the world) and `BurstDrill` (its
+      speedCurve is Interp's pow2In function), the pumps (`Pump` over LiquidBlock with canPump and canPlaceOn's
+      one-liquid rule, `SolidPump` with its attribute sum past `0.00001`, `Fracker` requiring groundOil),
+      `Separator` (init finds its ConsumeItems), `Incinerator` and `ItemIncinerator` (data only), `WallCrafter`
+      (timerUse after Block's timer, init's hasLiquidBooster; getEfficiency errors on the world), and heat:
+      `HeatBlock` and `HeatConsumer` as ported type-only interfaces, `HeatConductor` and `HeatProducer` (the
+      heat bar slots; their HeatBlock buildings error). Buildings error throughout. `SingleBlockProducer`
+      stays todo: its superclass is the payloads' BlockProducer, so it waits for that family. ContentData's
+      and ConsumeItems' spec stand-in examples moved to the vault and the additive reconstructor, as the
+      mechanical drill and graphite-press are real classes now. `blocks/heat` has nothing todo now, and
+      `blocks/production` only SingleBlockProducer. The content check is unchanged (329 mismatches pending,
+      `block` whole), so the proof is the check's own compare over just these classes: all 54 production and
+      heat blocks, graphite-press to heat-source, match Java's initialized dump field by field, shownPlanets
+      included; a press's outputItems is its outputItem and impact-drill's blocked list is thorium with
+      beryllium at 2. Ten mutants (the hardness multiplier, the beam clip's +2, countOre's priority compare,
+      SolidPump's threshold as `>=` (which needed a new exact-threshold case), AttributeCrafter's `>=`, the
+      crafter's outputLiquid write-back, the burst curve, the heat requirement, timerUse's slot, the pump's
+      mixed-liquid guard) all fail their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -659,10 +683,13 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    finishes `blocks/defense`, then the power blocks with the dumped-filter reinstall generalized to every
    fixed-lambda consumer (M4 slice 16 above), which finishes `blocks/power`, then the distribution
    blocks with Autotiler and the building interfaces (M4 slice 17 above), which finishes
-   `blocks/distribution`, then the liquid blocks (M4 slice 18 above), which finishes `blocks/liquid`.
+   `blocks/distribution`, then the liquid blocks (M4 slice 18 above), which finishes `blocks/liquid`,
+   then the production and heat blocks (M4 slice 19 above), which finishes `blocks/heat` and
+   `blocks/production` but for `SingleBlockProducer`, whose BlockProducer superclass waits for the payloads.
    Next in this item: the remaining block classes under `block` pending
-   (production, storage and the rest, in slice-sized families; `unit` is M9's entities and
-   `effect#427` BuildTurret's unmade turret unit and its tread effect), then the world and save formats.
+   (storage, payloads with SingleBlockProducer, units, campaign, logic, sandbox, legacy and the rest, in
+   slice-sized families; `unit` is M9's entities and `effect#427` BuildTurret's unmade turret unit and its
+   tread effect), then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -671,9 +698,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,249 tests passing in
-209 specs. 229 of 1,245 upstream files are settled (tested 141, ported 34, replaced 27, skipped 27, partial 206,
-to do 810). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,257 tests passing in
+210 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 221,
+to do 793). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

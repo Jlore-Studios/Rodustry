@@ -40,21 +40,22 @@ return {
 
 	["a stand-in has its id, name and values, and no behavior"] = function()
 		build()
-		-- the conveyor used to be the stand-in here; the distribution blocks are ported now, so
-		-- the case moves to the mechanical drill, whose class is still to do. A float marker is
-		-- a turret's shootY now, held to the dump in Turrets.spec.
-		local drill = ContentData.field("Blocks.mechanicalDrill")
-		assert.truthy(ContentData.isStandIn(drill))
-		assert.equal(drill.id, 325)
-		assert.equal(drill.name, "mechanical-drill")
-		assert.equal(drill:getContentType(), ContentType.block)
-		assert.equal(Vars.content:getByName(ContentType.block, "mechanical-drill"), drill)
-		assert.equal(drill.warmupSpeed, 0.014999999664723873, "0.015f, the float")
+		-- the conveyor, then the mechanical drill, used to be the stand-in here; the
+		-- distribution and production blocks are ported now, so the case moves to the vault,
+		-- whose class (StorageBlock) is still to do. A float marker is a turret's shootY now,
+		-- held to the dump in Turrets.spec.
+		local vault = ContentData.field("Blocks.vault")
+		assert.truthy(ContentData.isStandIn(vault))
+		assert.equal(vault.id, 346)
+		assert.equal(vault.name, "vault")
+		assert.equal(vault:getContentType(), ContentType.block)
+		assert.equal(Vars.content:getByName(ContentType.block, "vault"), vault)
+		assert.equal(vault.itemCapacity, 1000)
 		assert.errors(function()
-			drill:update(nil)
+			vault:update(nil)
 		end)
 		Vars.content:init()
-		assert.equal(drill.databaseTag, nil, "init passes over it: postInit would set 'default'")
+		assert.equal(vault.databaseTag, nil, "init passes over it: postInit would set 'default'")
 	end,
 
 	["a reference is the content it names, by name or, for a bullet, by id"] = function()
@@ -144,18 +145,18 @@ return {
 	["an object met again in an entry is the same object"] = function()
 		build()
 		local press = block("multi-press")
-		assert.equal(press.consumeBuilder[1], press.consPower)
-		assert.truthy(press.consumeBuilder[2] ~= press.consPower)
-		assert.equal(press.consumeBuilder[2]["$class"], "mindustry.world.consumers.ConsumeItems")
+		assert.equal(press.consumeBuilder:get(0), press.consPower)
+		assert.truthy(press.consumeBuilder:get(1) ~= press.consPower)
+		assert.equal(press.consumeBuilder:get(1)["$class"], "mindustry.world.consumers.ConsumeItems")
 	end,
 
 	["a lambda a stand-in holds keeps its marker"] = function()
 		build()
 		-- Fx.none used to be the stand-in here; effects are real Effects now, so the
-		-- marker case moves to a block stand-in (the drill's class is still to do).
-		local drill = ContentData.field("Blocks.mechanicalDrill")
-		assert.truthy(ContentData.isStandIn(drill))
-		assert.equal(drill.buildType["$lambda"], "mindustry.world.Block")
+		-- marker case moves to a block stand-in (the vault's class is still to do).
+		local vault = ContentData.field("Blocks.vault")
+		assert.truthy(ContentData.isStandIn(vault))
+		assert.equal(vault.buildType["$lambda"], "mindustry.world.Block")
 	end,
 
 	["Items' lists are upstream's, and a rebuilt game's hold its own items"] = function()
