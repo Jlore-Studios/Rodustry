@@ -1,0 +1,62 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeLiquidFlammable.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: display waits for Stats.
+
+-- A consumer of liquids at least minFlammability flammable, each worth its flammability as a multiplier.
+-- The filter reads minFlammability live, as upstream's lambda does.
+--
+-- Not yet ported, erroring "not yet ported": display(stats), which needs Stats, as ConsumeLiquidFilter's does.
+local ConsumeLiquidFilter = require("./ConsumeLiquidFilter")
+local Num = require("../../java/Num")
+
+local f32 = Num.f32
+
+local ConsumeLiquidFlammable = setmetatable({}, ConsumeLiquidFilter)
+ConsumeLiquidFlammable.__index = ConsumeLiquidFlammable
+
+export type ConsumeLiquidFlammable = any
+
+local function notPorted(what: string): never
+	error(`ConsumeLiquidFlammable: not yet ported ({what})`, 3)
+end
+
+-- new(minFlammability, amount), new(amount) and new(): one new(a?, b?) told apart by its arguments, the
+-- minimum defaulting to 0.2 (and through it the amount to 0.2, upstream's new() being this(0.2f)).
+function ConsumeLiquidFlammable.construct(self: ConsumeLiquidFlammable, a: number?, b: number?)
+	local minFlammability, amount = a, b
+	if b == nil then
+		minFlammability, amount = 0.2, if a ~= nil then a else 0.2
+	end
+	ConsumeLiquidFilter.construct(self, nil, amount)
+	self.minFlammability = f32(minFlammability :: number)
+	self.filter = function(liquid: any): boolean
+		return liquid.flammability >= self.minFlammability
+	end
+end
+
+function ConsumeLiquidFlammable.new(a: number?, b: number?): ConsumeLiquidFlammable
+	local self = setmetatable({}, ConsumeLiquidFlammable)
+	ConsumeLiquidFlammable.construct(self, a, b)
+	return self
+end
+
+function ConsumeLiquidFlammable.display(_self: ConsumeLiquidFlammable, _stats: any)
+	notPorted("Stats")
+end
+
+function ConsumeLiquidFlammable.liquidEfficiencyMultiplier(_self: ConsumeLiquidFlammable, liquid: any): number
+	return liquid.flammability
+end
+
+function ConsumeLiquidFlammable.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == ConsumeLiquidFlammable then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+return ConsumeLiquidFlammable

@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Block (src/core/world/Block.luau) against Block.java: the data-only surface and the power and liquid consumers.
--- The world, rendering, UI, item and payload consumers and logic paths error not yet ported (see the
+-- Block (src/core/world/Block.luau) against Block.java: the data-only surface and the power, liquid and item
+-- consumers. The world, rendering, UI, payload consumers and logic paths error not yet ported (see the
 -- module's header).
 
 local assert = require("../../assert")
@@ -15,7 +15,9 @@ local Category = require("../../../src/core/type/Category")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Consume = require("../../../src/core/world/consumers/Consume")
 local ConsumeCoolant = require("../../../src/core/world/consumers/ConsumeCoolant")
+local ConsumeItems = require("../../../src/core/world/consumers/ConsumeItems")
 local ConsumeLiquid = require("../../../src/core/world/consumers/ConsumeLiquid")
+local ConsumeLiquids = require("../../../src/core/world/consumers/ConsumeLiquids")
 local ConsumePower = require("../../../src/core/world/consumers/ConsumePower")
 local ConsumePowerCondition = require("../../../src/core/world/consumers/ConsumePowerCondition")
 local ConsumePowerDynamic = require("../../../src/core/world/consumers/ConsumePowerDynamic")
@@ -445,21 +447,19 @@ return {
 			assert.errors(function()
 				block:removeConsumer({})
 			end, "IllegalStateException")
-			for _, call in
-				{
-					function()
-						block:consumeLiquids({})
-					end,
-					function()
-						block:consumeItem(nil)
-					end,
-					function()
-						block:consumeItems({})
-					end,
-				}
-			do
-				assert.errors(call, "not yet ported (consumers)")
-			end
+			local liquids = block:consumeLiquids({})
+			assert.truthy(ConsumeLiquids.instanceOf(liquids))
+			assert.equal(#liquids.liquids, 0)
+			local items = block:consumeItems({})
+			assert.truthy(ConsumeItems.instanceOf(items))
+			assert.equal(#items.items, 0)
+			local one = block:consumeItem(nil)
+			assert.truthy(ConsumeItems.instanceOf(one))
+			assert.equal(#one.items, 1, "consumeItem(item) is one stack")
+			assert.equal(one.items[1].amount, 1, "of one by default")
+			local three = block:consumeItem(nil, 3)
+			assert.equal(three.items[1].amount, 3)
+			assert.equal(block.consumeBuilder.size, 4, "every builder joined the builder")
 		end)
 	end,
 

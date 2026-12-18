@@ -460,6 +460,36 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.consumers.ConsumeCoolant"] = function()
 		return (require :: any)("../world/consumers/ConsumeCoolant")
 	end,
+	["mindustry.world.consumers.ConsumeItemCharged"] = function()
+		return (require :: any)("../world/consumers/ConsumeItemCharged")
+	end,
+	["mindustry.world.consumers.ConsumeItemDynamic"] = function()
+		return (require :: any)("../world/consumers/ConsumeItemDynamic")
+	end,
+	["mindustry.world.consumers.ConsumeItemEfficiency"] = function()
+		return (require :: any)("../world/consumers/ConsumeItemEfficiency")
+	end,
+	["mindustry.world.consumers.ConsumeItemExplode"] = function()
+		return (require :: any)("../world/consumers/ConsumeItemExplode")
+	end,
+	["mindustry.world.consumers.ConsumeItemExplosive"] = function()
+		return (require :: any)("../world/consumers/ConsumeItemExplosive")
+	end,
+	["mindustry.world.consumers.ConsumeItemFilter"] = function()
+		return (require :: any)("../world/consumers/ConsumeItemFilter")
+	end,
+	["mindustry.world.consumers.ConsumeItemFlammable"] = function()
+		return (require :: any)("../world/consumers/ConsumeItemFlammable")
+	end,
+	["mindustry.world.consumers.ConsumeItemList"] = function()
+		return (require :: any)("../world/consumers/ConsumeItemList")
+	end,
+	["mindustry.world.consumers.ConsumeItemRadioactive"] = function()
+		return (require :: any)("../world/consumers/ConsumeItemRadioactive")
+	end,
+	["mindustry.world.consumers.ConsumeItems"] = function()
+		return (require :: any)("../world/consumers/ConsumeItems")
+	end,
 	["mindustry.world.consumers.ConsumeLiquid"] = function()
 		return (require :: any)("../world/consumers/ConsumeLiquid")
 	end,
@@ -468,6 +498,15 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.world.consumers.ConsumeLiquidFilter"] = function()
 		return (require :: any)("../world/consumers/ConsumeLiquidFilter")
+	end,
+	["mindustry.world.consumers.ConsumeLiquidFlammable"] = function()
+		return (require :: any)("../world/consumers/ConsumeLiquidFlammable")
+	end,
+	["mindustry.world.consumers.ConsumeLiquids"] = function()
+		return (require :: any)("../world/consumers/ConsumeLiquids")
+	end,
+	["mindustry.world.consumers.ConsumeLiquidsDynamic"] = function()
+		return (require :: any)("../world/consumers/ConsumeLiquidsDynamic")
 	end,
 	["mindustry.world.consumers.ConsumePower"] = function()
 		return (require :: any)("../world/consumers/ConsumePower")
