@@ -6,7 +6,8 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": load, drawOver and drawUnder, and the
 -- splash textures load finds, are rendering. splashes is Java's array of 12 nulls until load fills it, which a Luau
--- array of nils can't keep the length of: SPLASHES is that length.
+-- array of nils can't keep the length of: SPLASHES is that length, and the content check compares arrays without
+-- their trailing nulls.
 local Color = require("../../arc/graphics/Color")
 local Liquids = require("../../content/Liquids")
 local Weather = require("../Weather")

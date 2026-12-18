@@ -7,8 +7,8 @@
 -- implement components).
 --
 -- The translation:
---   - targetFlags' Java arrays end in null: {null} (length 1) is {}, and parity compares them without the
---     trailing nulls (the open problem tests/core notes for rain.splashes, which stays pending for its one entry).
+--   - targetFlags' Java arrays end in null: {null} (length 1) is {}, and the content check compares arrays
+--     without their trailing nulls, the part no Luau array can hold (rain's splashes is the same).
 --   - The constructor's entity lookup (EntityMapping, UnitEntity) is an erroring Prov: units come with M9.
 --     Likewise aiController and controller, which make the AI controllers.
 --   - init() runs upstream's data wiring over real weapons (its own note says what it skips: the example unit
@@ -24,7 +24,8 @@
 --     (LICENSES.md): the fields stay nil, which the content check skips. buildRange reads Vars, which doesn't have
 --     it yet: it stays nil, which the dump fills.
 --   - update, updatePayload, killed and landed are empty, as upstream's are. drawBody is here, as written: it
---     errors with the rest of drawing, and the one unit that overrides it stays a stand-in.
+--     errors with the rest of drawing, so dummy, the one unit that overrides it, is built as a UnitType
+--     (ContentData's note); its own spinning drawBody comes with drawing.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Units (M9): init's example unit and what it drives (its note lists them), createController, create and

@@ -358,6 +358,12 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.Attributes"] = function()
 		return (require :: any)("../world/blocks/Attributes")
 	end,
+	["mindustry.world.blocks.defense.BuildTurret"] = function()
+		return (require :: any)("../world/blocks/defense/BuildTurret")
+	end,
+	["mindustry.world.blocks.defense.turrets.BaseTurret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/BaseTurret")
+	end,
 	["mindustry.world.blocks.environment.AirBlock"] = function()
 		return (require :: any)("../world/blocks/environment/AirBlock")
 	end,
@@ -435,6 +441,18 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.world.blocks.environment.WobbleProp"] = function()
 		return (require :: any)("../world/blocks/environment/WobbleProp")
+	end,
+	["mindustry.world.consumers.ConsumeCoolant"] = function()
+		return (require :: any)("../world/consumers/ConsumeCoolant")
+	end,
+	["mindustry.world.consumers.ConsumeLiquid"] = function()
+		return (require :: any)("../world/consumers/ConsumeLiquid")
+	end,
+	["mindustry.world.consumers.ConsumeLiquidBase"] = function()
+		return (require :: any)("../world/consumers/ConsumeLiquidBase")
+	end,
+	["mindustry.world.consumers.ConsumeLiquidFilter"] = function()
+		return (require :: any)("../world/consumers/ConsumeLiquidFilter")
 	end,
 	["mindustry.world.consumers.ConsumePower"] = function()
 		return (require :: any)("../world/consumers/ConsumePower")
@@ -567,12 +585,26 @@ local function setField(entry: Entry, object: any, holderName: string?, holder: 
 	end
 end
 
+-- Overrides that only draw: the superclass's drawing errors "not yet ported" across the port, so an anonymous
+-- class overriding nothing else (UnitTypes' dummy, the one case in the dump) behaves the same in the pure core
+-- as its superclass. When drawing lands, dummy needs its drawBody for real and this fallback must go.
+local DRAW_ONLY: { [string]: boolean } = { drawBody = true }
+
 local function construct(typeName: string, entry: Entry): any
 	local contentType = ContentType[typeName]
 	local class = MODULES[entry["$class"]]
-	if class == nil and entry["$anon"] and #entry["$overrides"] == 0 then
-		-- An anonymous class that only sets fields (Java's double-brace initializer) is its superclass.
-		class = MODULES[entry["$extends"]]
+	if class == nil and entry["$anon"] then
+		local drawsOnly = true
+		for _, override in entry["$overrides"] do
+			if not DRAW_ONLY[override] then
+				drawsOnly = false
+			end
+		end
+		if drawsOnly then
+			-- An anonymous class that only sets fields (Java's double-brace initializer) is its superclass,
+			-- and so is one that only overrides drawing.
+			class = MODULES[entry["$extends"]]
+		end
 	end
 	if class ~= nil then
 		-- Content takes its name, or nothing when unnamed (a bullet). Anything else takes nothing: a tech node's

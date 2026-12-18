@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Block (src/core/world/Block.luau) against Block.java: the data-only surface and the power consumers. The world,
--- rendering, UI, other consumers, planets and logic paths error not yet ported (see the module's header).
+-- Block (src/core/world/Block.luau) against Block.java: the data-only surface and the power and liquid consumers.
+-- The world, rendering, UI, item and payload consumers, planets and logic paths error not yet ported (see the
+-- module's header).
 
 local assert = require("../../assert")
 local Attribute = require("../../../src/core/world/meta/Attribute")
@@ -13,6 +14,8 @@ local CacheLayer = require("../../../src/core/graphics/CacheLayer")
 local Category = require("../../../src/core/type/Category")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Consume = require("../../../src/core/world/consumers/Consume")
+local ConsumeCoolant = require("../../../src/core/world/consumers/ConsumeCoolant")
+local ConsumeLiquid = require("../../../src/core/world/consumers/ConsumeLiquid")
 local ConsumePower = require("../../../src/core/world/consumers/ConsumePower")
 local ConsumePowerCondition = require("../../../src/core/world/consumers/ConsumePowerCondition")
 local ConsumePowerDynamic = require("../../../src/core/world/consumers/ConsumePowerDynamic")
@@ -444,9 +447,6 @@ return {
 			for _, call in
 				{
 					function()
-						block:consumeLiquid(nil, 1)
-					end,
-					function()
 						block:consumeLiquids({})
 					end,
 					function()
@@ -454,9 +454,6 @@ return {
 					end,
 					function()
 						block:consumeItems({})
-					end,
-					function()
-						block:consumeCoolant(1)
 					end,
 				}
 			do
@@ -627,6 +624,32 @@ return {
 			end)
 			assert.equal(block.consPower, nil)
 			assert.equal(block.consumeBuilder.size, 0)
+		end)
+	end,
+
+	["the liquid consumer builders join the builder, and init applies them"] = function()
+		withTilesize(function()
+			local liquid: any = { id = 0, name = "waterish" }
+			local block = newBlock()
+			local one = block:consumeLiquid(liquid, 0.5)
+			assert.truthy(ConsumeLiquid.instanceOf(one))
+			assert.truthy(one.liquid == liquid)
+			assert.equal(one.amount, 0.5)
+			local coolant = block:consumeCoolant(2)
+			assert.truthy(ConsumeCoolant.instanceOf(coolant))
+			assert.equal(coolant.amount, 2)
+			assert.equal(coolant.allowLiquid, true, "consumeCoolant(amount)'s chain")
+			local gas = block:consumeCoolant(2, false, true)
+			assert.equal(gas.allowLiquid, false)
+			assert.equal(gas.allowGas, true)
+			assert.equal(block.consumeBuilder.size, 3)
+			assert.equal(block.consPower, nil)
+
+			block:init()
+			assert.equal(#block.consumers, 3)
+			assert.equal(block.hasLiquids, true, "ConsumeLiquid.apply ran")
+			assert.equal(block.liquidCapacity, 1200, "10 * max(1, 2 * 60), the coolant's rate")
+			assert.truthy(block.barMap:get("liquid-waterish") ~= nil, "the consumed liquid's bar")
 		end)
 	end,
 

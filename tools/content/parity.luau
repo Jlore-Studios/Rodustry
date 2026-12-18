@@ -229,9 +229,17 @@ compare = function(expected: any, actual: any, path: string, seen: { [string]: a
 	if expected == NULL then
 		return if actual == nil then nil else `{path}: expected null, got {show(actual)}`
 	end
-	-- targetFlags' Java arrays end in null, which Luau drops (a one-null array decodes to {}): compare without
-	-- the trailing nulls. (The same gap weather/rain.splashes stays pending for, on its one entry.)
-	if type(expected) == "table" and #expected > 0 and string.match(path, "%.targetFlags$") then
+	-- A Java array can end in nulls, which a Luau array drops (an all-null array, rain's splashes, decodes to
+	-- {}): compare without the trailing nulls. Every non-null entry still has to match, at its own index, so
+	-- this only gives up the length past the last value -- the part no Luau array can hold. A collection keeps
+	-- its own size, trailing nulls included, so it compares whole.
+	if
+		type(expected) == "table"
+		and #expected > 0
+		and expected["$class"] == nil
+		and expected["$map"] == nil
+		and not isCollection(actual)
+	then
 		local n = #expected
 		while n > 0 and expected[n] == NULL do
 			n -= 1
