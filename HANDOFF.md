@@ -411,6 +411,24 @@ Where the port stands. Every session reads this first and updates it before it s
       became 3). ContentParity.spec's mechanism tests now use rain's splashes as their example mismatch. Eight
       mutants (Plane.set's cross sign, project's dropped `f32`, the subdivision slot order, tileCount, both of
       updateBaseCoverage's weights, makeRect's 0.98, updateStats' negative fold) all fail their spec.
+    - Slice 9, the abilities (`entities/abilities`, 17 files), on 2026-12-18: `Ability` (partial: the data,
+      `copy` and the empty hooks; the stats and bundle methods error, and `display(Table)` is `displayTable`
+      beside the `display` field) and its 16 subclasses as data classes in the weapons slice's pattern
+      (constructors and defaults exact, sounds nil; unit behavior, drawing and stats error until M9).
+      `EmptyDataAbility` is tested whole, as upstream's empty subclass. What needs no unported system is
+      live: `RegenAbility.update` and `ArmorPlateAbility.update`'s warmup, the shields' `scaledMax` and
+      `created`, ForceField's `checkRadius`, and `SuppressionFieldAbility.init` with update's timer up to
+      `Damage`. Those needed Rules' unit multipliers (`unitHealth` and its five siblings, over the TeamRule
+      fields already there; the methods are module functions taking the rules, as `isBanned` is). The
+      abilities are in ContentData's MODULES, and `UnitType.init` gives each dumped ability its class beside
+      the weapons (`convertAbilities`; a `$lambda` the dump can only mark, Suppression's `particleInterp`,
+      takes a fresh instance's function) and now calls every ability's `init`. The proof is the content
+      check's own compare over just the units' `abilities` (which `unit` pending whole would skip): every
+      built unit's abilities match Java's initialized dump field by field, disrupt's inactive fields hidden
+      by their init included, so `unit`'s remaining mismatches are no longer ability ones, though the type
+      stays pending for M9's entities. Eight mutants (Regen's percent divisor, ArmorPlate's warmup rate,
+      the `unitHealth` floor, Suppression's init condition, EnergyField's layer sign, ShieldArc's
+      `reflectTime`, ForceField's scaledMax product, and `convertAbilities` dropped) all fail their spec.
 
 ## Next
 
@@ -443,7 +461,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    `PowerTestFixture` at their upstream test paths (above), then the weapons and `UnitType.init` (M4 slice 6
    above), which cleared the bullet pending fields and most of the tread effects, then `CellLiquid` (M4 slice 7
    above), which cleared `liquid/neoplasm`, then `PlanetGrid`, `Sector`, `SectorInfo` and `Plane` (M4 slice 8
-   above), which cleared `planet.sectors`, `sector.sector` and `sector.shieldSectors`. Next in this item: the
+   above), which cleared `planet.sectors`, `sector.sector` and `sector.shieldSectors`, then the abilities
+   (M4 slice 9 above), which cleared the ability fields under `unit` and gave `UnitType.init` real abilities.
+   Next in this item: the
    remaining content-pending entries (`block` and the rest of `unit` are the block classes and M9's entities;
    `effect:mindustry.entities.Effect` is slice 6's `dummy` stand-in; `weather/rain.splashes` is in Open
    problems), then the world and save formats.
@@ -455,9 +475,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,137 tests passing in
-195 specs. 215 of 1,245 upstream files are settled (tested 131, ported 30, replaced 27, skipped 27, partial 106,
-to do 924). The tracker grew Arc's g3d extension this slice, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,148 tests passing in
+196 specs. 216 of 1,245 upstream files are settled (tested 132, ported 30, replaced 27, skipped 27, partial 122,
+to do 907). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

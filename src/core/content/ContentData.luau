@@ -112,6 +112,57 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.entities.TargetPriority"] = function()
 		return (require :: any)("../entities/TargetPriority")
 	end,
+	["mindustry.entities.abilities.Ability"] = function()
+		return (require :: any)("../entities/abilities/Ability")
+	end,
+	["mindustry.entities.abilities.ArmorPlateAbility"] = function()
+		return (require :: any)("../entities/abilities/ArmorPlateAbility")
+	end,
+	["mindustry.entities.abilities.EmptyDataAbility"] = function()
+		return (require :: any)("../entities/abilities/EmptyDataAbility")
+	end,
+	["mindustry.entities.abilities.EnergyFieldAbility"] = function()
+		return (require :: any)("../entities/abilities/EnergyFieldAbility")
+	end,
+	["mindustry.entities.abilities.ForceFieldAbility"] = function()
+		return (require :: any)("../entities/abilities/ForceFieldAbility")
+	end,
+	["mindustry.entities.abilities.LiquidExplodeAbility"] = function()
+		return (require :: any)("../entities/abilities/LiquidExplodeAbility")
+	end,
+	["mindustry.entities.abilities.LiquidRegenAbility"] = function()
+		return (require :: any)("../entities/abilities/LiquidRegenAbility")
+	end,
+	["mindustry.entities.abilities.MoveEffectAbility"] = function()
+		return (require :: any)("../entities/abilities/MoveEffectAbility")
+	end,
+	["mindustry.entities.abilities.MoveLightningAbility"] = function()
+		return (require :: any)("../entities/abilities/MoveLightningAbility")
+	end,
+	["mindustry.entities.abilities.RegenAbility"] = function()
+		return (require :: any)("../entities/abilities/RegenAbility")
+	end,
+	["mindustry.entities.abilities.RepairFieldAbility"] = function()
+		return (require :: any)("../entities/abilities/RepairFieldAbility")
+	end,
+	["mindustry.entities.abilities.ShieldArcAbility"] = function()
+		return (require :: any)("../entities/abilities/ShieldArcAbility")
+	end,
+	["mindustry.entities.abilities.ShieldRegenFieldAbility"] = function()
+		return (require :: any)("../entities/abilities/ShieldRegenFieldAbility")
+	end,
+	["mindustry.entities.abilities.SpawnDeathAbility"] = function()
+		return (require :: any)("../entities/abilities/SpawnDeathAbility")
+	end,
+	["mindustry.entities.abilities.StatusFieldAbility"] = function()
+		return (require :: any)("../entities/abilities/StatusFieldAbility")
+	end,
+	["mindustry.entities.abilities.SuppressionFieldAbility"] = function()
+		return (require :: any)("../entities/abilities/SuppressionFieldAbility")
+	end,
+	["mindustry.entities.abilities.UnitSpawnAbility"] = function()
+		return (require :: any)("../entities/abilities/UnitSpawnAbility")
+	end,
 	["mindustry.entities.bullet.ArtilleryBulletType"] = function()
 		return (require :: any)("../entities/bullet/ArtilleryBulletType")
 	end,

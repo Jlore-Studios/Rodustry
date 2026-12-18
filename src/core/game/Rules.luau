@@ -1,11 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Rules.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the timer, game over, team, ban, env and map-limit fields, plus the TeamRule/TeamRules data the team methods read.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the timer, game over, team, ban, env, unit-multiplier and map-limit fields, plus the TeamRule/TeamRules data the team methods read.
 
 -- Defines current rules on how the game should function. Does not store game state, just configuration.
 --
 -- Partial (port/status.json): the fields the ported game loop reads, in upstream's order, with upstream's defaults.
 -- The rest come with the systems that read them.
+local Num = require("../java/Num")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Team = require("./Team")
@@ -92,6 +93,18 @@ export type Rules = {
 	canGameOver: boolean,
 	-- Whether fire (and neoplasm spread) is enabled.
 	fire: boolean,
+	-- How fast unit factories build units.
+	unitBuildSpeedMultiplier: number,
+	-- Multiplier of resources that units take to build.
+	unitCostMultiplier: number,
+	-- How much damage units deal.
+	unitDamageMultiplier: number,
+	-- How much health units start with.
+	unitHealthMultiplier: number,
+	-- How much damage unit crash damage deals. (Compounds with unitDamageMultiplier)
+	unitCrashDamageMultiplier: number,
+	-- How fast units can mine.
+	unitMineSpeedMultiplier: number,
 	-- If true, ghost blocks will appear upon destruction, letting builder blocks/units rebuild them.
 	ghostBlocks: boolean,
 	-- Whether world processors can be edited.
@@ -200,6 +213,12 @@ function Rules.new(): Rules
 		editor = false,
 		canGameOver = true,
 		fire = true,
+		unitBuildSpeedMultiplier = 1,
+		unitCostMultiplier = 1,
+		unitDamageMultiplier = 1,
+		unitHealthMultiplier = 1,
+		unitCrashDamageMultiplier = 1,
+		unitMineSpeedMultiplier = 1,
 		ghostBlocks = true,
 		allowEditWorldProcessors = false,
 		hideBannedBlocks = false,
@@ -226,6 +245,34 @@ function Rules.new(): Rules
 		waveTeam = Team.crux,
 		teams = TeamRules.new(),
 	}
+end
+
+function Rules.unitBuildSpeed(self: Rules, team: Team.Team): number
+	return Num.f32(self.unitBuildSpeedMultiplier * self.teams:get(team).unitBuildSpeedMultiplier)
+end
+
+function Rules.unitCost(self: Rules, team: Team.Team): number
+	return Num.f32(self.unitCostMultiplier * self.teams:get(team).unitCostMultiplier)
+end
+
+function Rules.unitDamage(self: Rules, team: Team.Team): number
+	return Num.f32(self.unitDamageMultiplier * self.teams:get(team).unitDamageMultiplier)
+end
+
+function Rules.unitHealth(self: Rules, team: Team.Team): number
+	-- a 0 here would be a very bad idea.
+	return Num.max(Num.f32(self.unitHealthMultiplier * self.teams:get(team).unitHealthMultiplier), Num.f32(0.000001))
+end
+
+function Rules.unitCrashDamage(self: Rules, team: Team.Team): number
+	return Num.f32(
+		Num.f32(Rules.unitDamage(self, team) * self.unitCrashDamageMultiplier)
+			* self.teams:get(team).unitCrashDamageMultiplier
+	)
+end
+
+function Rules.unitMineSpeed(self: Rules, team: Team.Team): number
+	return Num.f32(self.unitMineSpeedMultiplier * self.teams:get(team).unitMineSpeedMultiplier)
 end
 
 -- Whether the block may be placed: banned unless the whitelist says otherwise.

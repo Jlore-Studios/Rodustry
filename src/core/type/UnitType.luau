@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the type data, requirements, init's data wiring and the data-only methods; no units, AI, abilities, drawing, sounds or pathfinding.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the type data, requirements, init's data wiring and the data-only methods; no units, AI, drawing, sounds or pathfinding.
 --
 -- A unit type: dagger, flare, scepter. This is the TYPE data only: stats, weapons refs, AI defaults. The units
 -- themselves (M9) and their entities are not here (docs/ENTITY_COMPONENTS.md: a type holds data, it doesn't
@@ -13,7 +13,7 @@
 --     Likewise aiController and controller, which make the AI controllers.
 --   - init() runs upstream's data wiring over real weapons (its own note says what it skips: the example unit
 --     and everything it drives, which wait for M9, covered by port/content-pending.json's "unit"). A dumped
---     weapon arrives as a plain table, so init first gives each its ported class (asClass, by init).
+--     weapon or ability arrives as a plain table, so init first gives each its ported class (asClass, by init).
 --   - researchRequirements and getRequirements read the reconstructor, factory and assembler blocks through
 --     ContentData, as Block's researchRequirements does: none are ported, so nothing matches and the requirements
 --     are none, until they land.
@@ -30,7 +30,8 @@
 --   - Units (M9): init's example unit and what it drives (its note lists them), createController, create and
 --     spawn, the constructor, aiController and controller provs, faceTarget-style queries that read the entity.
 --   - AI: getUnitStances and allowStance (controllers, the indexer).
---   - Abilities (Ability): init's ability loop calls only a real ability's init, as its note says.
+--   - Abilities: init gives each dumped ability its class and calls its init; the abilities' own unit
+--     behavior waits for M9, as each ability's header says.
 --   - Rendering and the atlas: load, getRegionsToOutline, createIcons and every draw method (regions stay nil).
 --   - Stats: setStats. UI: display. Logic: sense and senseObject (LAccess, logic ids).
 --   - Pathfinding (Pathfinder, ControlPathfinder): initPathType and afterPatch's half of it.
@@ -772,6 +773,29 @@ end
 -- Gives each of a type's dumped weapons (and its shoot pattern) its ported class, in place. Idempotent: a real
 -- weapon passes through asClass untouched. estimateDps runs it too, since a bullet's spawnUnit estimate can
 -- reach a type whose own init hasn't run yet.
+-- Gives each of a type's dumped abilities its ported class, in place, as convertWeapons does for weapons. A
+-- lambda the dump can only mark ("$lambda": SuppressionFieldAbility's particleInterp) takes a fresh
+-- instance's, since an ability's constructor only sets fields.
+local function convertAbilities(self: UnitType)
+	local Ability = ContentData.module("mindustry.entities.abilities.Ability")
+	for i = 1, self.abilities.size do
+		local ability = asClass(self.abilities.items[i], Ability)
+		local class = getmetatable(ability)
+		if class ~= nil then
+			local fresh: any = nil
+			for key, value in ability do
+				if type(value) == "table" and value["$lambda"] ~= nil then
+					if fresh == nil then
+						fresh = class.new()
+					end
+					ability[key] = fresh[key]
+				end
+			end
+		end
+		self.abilities.items[i] = ability
+	end
+end
+
 local function convertWeapons(self: UnitType)
 	local Weapon = ContentData.module("mindustry.type.Weapon")
 	local ShootPattern = ContentData.module("mindustry.entities.pattern.ShootPattern")
@@ -791,9 +815,10 @@ function UnitType.init(self: UnitType)
 	-- immunity, shadowElevation), initPathType (the pathfinders) and, at the end, sample and the payload
 	-- commands. They are skipped, not errored - ContentLoader passes over an init that errors whole, which
 	-- would lose every value below - and port/content-pending.json's "unit" covers what they would set, as
-	-- Planet's init does for its sectors. Everything else is upstream's, line by line, over weapons given
-	-- their classes by asClass first (upstream's weapons are born Weapon instances).
+	-- Planet's init does for its sectors. Everything else is upstream's, line by line, over weapons and
+	-- abilities given their classes by asClass first (upstream's are born instances).
 	convertWeapons(self)
+	convertAbilities(self)
 
 	if self.flying then
 		self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
@@ -897,12 +922,7 @@ function UnitType.init(self: UnitType)
 	end
 
 	for _, ab in self.abilities do
-		-- Ability itself isn't ported: a dumped ability is a plain table with no init to call, where Java's
-		-- default Ability.init does nothing. Only SuppressionFieldAbility overrides it (its display flag),
-		-- which stays under "unit" in port/content-pending.json until the abilities land.
-		if type(ab.init) == "function" then
-			ab:init(self)
-		end
+		ab:init(self)
 	end
 
 	-- add mirrored weapon variants
