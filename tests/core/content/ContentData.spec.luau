@@ -40,27 +40,36 @@ return {
 
 	["a stand-in has its id, name and values, and no behavior"] = function()
 		build()
-		local sublimate = ContentData.field("Blocks.sublimate")
-		assert.truthy(ContentData.isStandIn(sublimate))
-		assert.equal(sublimate.id, 369)
-		assert.equal(sublimate.name, "sublimate")
-		assert.equal(sublimate:getContentType(), ContentType.block)
-		assert.equal(Vars.content:getByName(ContentType.block, "sublimate"), sublimate)
-		assert.equal(sublimate.aimChangeSpeed, math.huge, "a float marker")
+		-- sublimate used to be the stand-in here; the turrets are ported now, so the case moves to
+		-- the conveyor, whose class is still to do. A float marker is a turret's shootY now, held
+		-- to the dump in Turrets.spec.
+		local conveyor = ContentData.field("Blocks.conveyor")
+		assert.truthy(ContentData.isStandIn(conveyor))
+		assert.equal(conveyor.id, 257)
+		assert.equal(conveyor.name, "conveyor")
+		assert.equal(conveyor:getContentType(), ContentType.block)
+		assert.equal(Vars.content:getByName(ContentType.block, "conveyor"), conveyor)
+		assert.equal(conveyor.speed, 0.03500000014901161, "0.035f, the float")
 		assert.errors(function()
-			sublimate:update(nil)
+			conveyor:update(nil)
 		end)
 		Vars.content:init()
-		assert.equal(sublimate.databaseTag, nil, "init passes over it: postInit would set 'default'")
+		assert.equal(conveyor.databaseTag, nil, "init passes over it: postInit would set 'default'")
 	end,
 
 	["a reference is the content it names, by name or, for a bullet, by id"] = function()
 		build()
 		assert.equal(Liquids.water.effect, StatusEffects.wet)
-		local ammo = block("duo").ammoTypes["$map"]
-		assert.equal(ammo[1][1], Items.copper)
-		assert.equal(ammo[1][2], Vars.content:getByID(ContentType.bullet, 113))
-		assert.equal(ammo[2][1], Items.graphite)
+		-- duo's ammoTypes decoded as a stand-in's $map of pairs once; ItemTurret is ported, so its
+		-- constructor's OrderedMap is refilled with the same references instead.
+		local ammo = block("duo").ammoTypes
+		assert.equal(ammo:get(Items.copper), Vars.content:getByID(ContentType.bullet, 113))
+		assert.equal(ammo:get(Items.graphite), Vars.content:getByID(ContentType.bullet, 114))
+		assert.equal(ammo.size, 3)
+		-- A stand-in still holds its map as the dump's pairs, references resolved.
+		local multipliers = block("combustion-generator").itemDurationMultipliers["$map"]
+		assert.equal(multipliers[1][1], Items.pyratite)
+		assert.equal(multipliers[1][2], 3)
 	end,
 
 	["a holder's fields name its content, and effects and tech nodes resolve"] = function()
@@ -143,10 +152,10 @@ return {
 	["a lambda a stand-in holds keeps its marker"] = function()
 		build()
 		-- Fx.none used to be the stand-in here; effects are real Effects now, so the
-		-- marker case moves to a block stand-in (blocks are still stand-ins).
-		local sublimate = ContentData.field("Blocks.sublimate")
-		assert.truthy(ContentData.isStandIn(sublimate))
-		assert.equal(sublimate.buildType["$lambda"], "mindustry.world.Block")
+		-- marker case moves to a block stand-in (the conveyor's class is still to do).
+		local conveyor = ContentData.field("Blocks.conveyor")
+		assert.truthy(ContentData.isStandIn(conveyor))
+		assert.equal(conveyor.buildType["$lambda"], "mindustry.world.Block")
 	end,
 
 	["Items' lists are upstream's, and a rebuilt game's hold its own items"] = function()

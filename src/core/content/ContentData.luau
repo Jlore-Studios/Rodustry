@@ -412,6 +412,39 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.defense.turrets.BaseTurret"] = function()
 		return (require :: any)("../world/blocks/defense/turrets/BaseTurret")
 	end,
+	["mindustry.world.blocks.defense.turrets.ContinuousLiquidTurret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/ContinuousLiquidTurret")
+	end,
+	["mindustry.world.blocks.defense.turrets.ContinuousTurret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/ContinuousTurret")
+	end,
+	["mindustry.world.blocks.defense.turrets.ItemTurret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/ItemTurret")
+	end,
+	["mindustry.world.blocks.defense.turrets.LaserTurret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/LaserTurret")
+	end,
+	["mindustry.world.blocks.defense.turrets.LiquidTurret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/LiquidTurret")
+	end,
+	["mindustry.world.blocks.defense.turrets.PayloadAmmoTurret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/PayloadAmmoTurret")
+	end,
+	["mindustry.world.blocks.defense.turrets.PointDefenseTurret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/PointDefenseTurret")
+	end,
+	["mindustry.world.blocks.defense.turrets.PowerTurret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/PowerTurret")
+	end,
+	["mindustry.world.blocks.defense.turrets.ReloadTurret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/ReloadTurret")
+	end,
+	["mindustry.world.blocks.defense.turrets.TractorBeamTurret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/TractorBeamTurret")
+	end,
+	["mindustry.world.blocks.defense.turrets.Turret"] = function()
+		return (require :: any)("../world/blocks/defense/turrets/Turret")
+	end,
 	["mindustry.world.blocks.environment.AirBlock"] = function()
 		return (require :: any)("../world/blocks/environment/AirBlock")
 	end,
