@@ -12,7 +12,7 @@
 -- loop, sync interpolation and net are M9; per-block subclasses with their own write/read/version are step 4, rest.
 -- What this slice assembles: tile attach (create/init), add/remove, the save IO (writeBase/readBase/writeAll/readAll
 -- with writeSync/readSync delegating, write/read empty as upstream's @CallSuper pair), moduleBitmask/version,
--- allowUpdate/checkAllowUpdate, pos/delta/edelta/getPowerProduction, the power-graph wiring (conductsTo,
+-- allowUpdate/checkAllowUpdate, pos/delta/edelta/getPowerProduction/getPayloads, the power-graph wiring (conductsTo,
 -- getPowerConnections, updatePowerGraph, powerGraphRemoved, onProximityAdded/Removed), cheating, and Team.get
 -- resolving saved team ids (the content filter saves use).
 local EntityComp = require("./comp/EntityComp")
@@ -113,6 +113,7 @@ Building.pos = BuildingComp.pos
 Building.getPowerProduction = BuildingComp.getPowerProduction
 Building.delta = BuildingComp.delta
 Building.edelta = BuildingComp.edelta
+Building.getPayloads = BuildingComp.getPayloads
 Building.conductsTo = BuildingComp.conductsTo
 Building.getPowerConnections = BuildingComp.getPowerConnections
 Building.updatePowerGraph = BuildingComp.updatePowerGraph

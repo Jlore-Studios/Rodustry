@@ -488,6 +488,22 @@ Where the port stands. Every session reads this first and updates it before it s
       trigger round's tie, the filter dropped, the least-met efficiency as a max, the capacity rate, the
       rule check, its default, the list's default multiplier, the optional skip, the flammable `new()`
       amount, and the dynamic efficiency reading the scale upstream's doesn't) all fail their spec.
+    - Slice 13, the payload consumers and their storage (`world/consumers`, 3 files, and `type`, 2 files), on
+      2026-12-18: `PayloadStack` (tested whole; a bare one is one router, as Java's field initializers leave
+      it) and `PayloadSeq` (tested whole; an ObjectIntMap of counts, its `total` field `totalField` beside
+      `total()`, the save pair in both formats - the negated size is the new one, an unknown id reads back
+      held by nobody), then `ConsumePayloads`, `ConsumePayloadFilter` (its fitting cache is the blocks then
+      the units; Java's `Seq.add(Seq)` is `addAll` here) and `ConsumePayloadDynamic` (partial: `build` waits
+      for the UI tables; `display` is upstream's empty override, the other two's wait for Stats). The three
+      read `build:getPayloads()`, so `BuildingComp` gained its nil default, assembled into `Building` beside
+      `edelta`; a building that holds payloads overrides it (UnitAssembler, PayloadAmmoTurret, both still
+      todo). All five are in ContentData's MODULES. `world/consumers` has nothing todo now. The content check
+      is unchanged (329 mismatches pending): no ported block class carries these consumers yet, and the
+      constructed dump carries none to adopt (the assemblers gain theirs past construction), so the proof is
+      hand specs over a real `PayloadSeq` (its ObjectIntMap vector-proved), the save bytes built byte by byte
+      in the spec rather than through Writes. Eight mutants (the size's negation, the type ordinal's `+ 1`,
+      contains' `>=`, removeAll's total sign, the stack's default amount, the trigger round's tie, the
+      fitting order swapped, the dynamic loop's bound) all fail their spec.
 
 ## Next
 
@@ -527,7 +543,8 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    compared instead of skipped, then the walls and doors with `Block.postInit`'s planet auto-assign and
    the `Planets` holder (M4 slice 11 above), which made all 29 wall blocks compare clean under `block`,
    then the item and liquid-list consumers with Block's `consumeItem(s)`/`consumeLiquids` builders (M4
-   slice 12 above), which leaves only the payload consumers in `world/consumers`. Next in this item: the
+   slice 12 above), then the payload consumers with `PayloadStack`/`PayloadSeq` and BuildingComp's
+   `getPayloads` (M4 slice 13 above), which finishes `world/consumers`. Next in this item: the
    remaining content-pending entries (`block` and the rest of `unit` are the block classes and M9's entities;
    `effect#427` is BuildTurret's unmade turret unit and its tread effect), then the world and save formats.
 5. M3's loose ends:
@@ -538,9 +555,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,178 tests passing in
-201 specs. 220 of 1,245 upstream files are settled (tested 135, ported 31, replaced 27, skipped 27, partial 143,
-to do 882). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,185 tests passing in
+203 specs. 222 of 1,245 upstream files are settled (tested 137, ported 31, replaced 27, skipped 27, partial 146,
+to do 877). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
