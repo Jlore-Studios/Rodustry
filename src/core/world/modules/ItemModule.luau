@@ -10,8 +10,8 @@
 --     Java's are.
 --   - The has/add/remove overloads are one method each, told apart as they run: with an amount, an item and an
 --     amount (has and remove) or the repeat for add's item form; an ItemModule adds or removes module-wide; an
---     ItemSeq answers by get (it isn't ported); anything else iterates stacks, one argument a stack per step (a
---     Seq) or an item and an amount (an ItemSeq).
+--     ItemSeq answers by get (has) or by its each of item and amount (add and remove); anything else iterates
+--     stacks, one argument a stack per step (a Seq).
 --   - has(ItemStack[], float) and the (Item, int) forms share the two-argument shape: an item with a number is a
 --     count, an array with one a multiplier.
 --   - ItemConsumer and ItemCalculator are Luau functions, taking an item and an amount.
@@ -187,6 +187,15 @@ function ItemModule.sum(self: ItemModule, calc: (any, number) -> number): number
 	return sum
 end
 
+-- ItemSeq, on first use: the two classes use each other.
+local itemSeqClass: any = nil
+local function isItemSeq(x: any): boolean
+	if itemSeqClass == nil then
+		itemSeqClass = (require :: any)("../../type/ItemSeq")
+	end
+	return itemSeqClass.instanceOf(x)
+end
+
 -- has(id), has(item), has(item, amount), has(ItemStack[]), has(ItemSeq), has(Iterable) and has(ItemStack[],
 -- multiplier): one method told apart by its arguments. An ItemSeq answers by get; anything else with each iterates
 -- stacks; an array iterates them directly.
@@ -208,8 +217,8 @@ function ItemModule.has(self: ItemModule, stacks: any, amount: number?): boolean
 	if Item.instanceOf(stacks) then
 		return self:get(stacks) > 0
 	end
-	if type((stacks :: any).get) == "function" and getmetatable(stacks) == nil then
-		-- An ItemSeq stand-in (ItemSeq isn't ported): answers by get. A Seq answers below, by iteration.
+	if isItemSeq(stacks) or (type((stacks :: any).get) == "function" and getmetatable(stacks) == nil) then
+		-- An ItemSeq: answers by get, upstream's has(ItemSeq). A Seq answers below, by iteration.
 		for _, item in Vars.content:items() do
 			if not self:has(item, (stacks :: any):get(item)) then
 				return false

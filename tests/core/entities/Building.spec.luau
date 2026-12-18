@@ -9,6 +9,8 @@ local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStrea
 local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")
 local DataInputStream = require("../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../src/core/java/DataOutputStream")
+local Items = require("../../../src/core/content/Items")
+local Liquids = require("../../../src/core/content/Liquids")
 local Pal = require("../../../src/core/graphics/Pal")
 local Reads = require("../../../src/core/arc/util/io/Reads")
 local Team = require("../../../src/core/game/Team")
@@ -122,6 +124,37 @@ return {
 		assert.equal(#entity.timer:getTimes(), 0)
 		assert.truthy(entity.initialized)
 		assert.truthy(not entity.added)
+	end,
+
+	["create makes the item and liquid modules, which write and read with the base"] = function()
+		Vars.init()
+		Vars.content:createBaseContent()
+		local b = block()
+		b.hasItems = true
+		b.hasLiquids = true
+		local wrote = Building.create(Building.new(), b, Team.sharded)
+		assert.truthy(wrote.items ~= nil)
+		assert.truthy(wrote.liquids ~= nil)
+		assert.equal(Building.moduleBitmask(wrote), 13, "items, liquids and the old consume bit")
+
+		wrote.items:add(Items.copper, 10)
+		wrote.liquids:add(Liquids.water, 2.5)
+		local bytes = writeBytes(wrote)
+		assert.equal(hex(bytes), "42 C8 00 00 80 01 03 01 0D 00 01 00 00 00 00 00 0A 00 01 00 00 40 20 00 00 00 00")
+
+		local entity = Building.create(Building.new(), b, Team.sharded)
+		readBytes(entity, bytes)
+		assert.equal(entity.items:get(Items.copper), 10)
+		assert.equal(entity.liquids:get(Liquids.water), 2.5)
+		assert.equal(entity.liquids:current(), Liquids.water)
+
+		-- A building without the modules reads the same bytes into throwaway ones, as upstream's does.
+		local bare = Building.new()
+		bare.block = b
+		readBytes(bare, bytes)
+		assert.equal(bare.items, nil)
+		assert.equal(bare.liquids, nil)
+		assert.equal(bare.health, 100)
 	end,
 
 	["init attaches the tile and adds"] = function()
@@ -275,24 +308,24 @@ return {
 		assert.equal(entity.efficiency, 0)
 	end,
 
-	["module and World branches error, never reading past them"] = function()
+	["power and World branches error, never reading past them"] = function()
 		local b = block()
 		local entity = Building.new()
 		entity.block = b
-		-- version 3 with the items bit: errors before touching the modules.
-		local ok, err = pcall(readBytes, entity, byteBuffer(0x42, 0xC8, 0x00, 0x00, 0x82, 0x01, 0x03, 0x01, 0x09))
+		-- version 3 with the power bit: errors before touching the module.
+		local ok, err = pcall(readBytes, entity, byteBuffer(0x42, 0xC8, 0x00, 0x00, 0x82, 0x01, 0x03, 0x01, 0x0A))
 		assert.truthy(not ok)
-		assert.truthy(string.find(err, "ItemModule", 1, true) ~= nil, `items bit errors: {err}`)
+		assert.truthy(string.find(err, "PowerModule", 1, true) ~= nil, `power bit errors: {err}`)
 		-- the lastDisabler bit reads World.build: errors.
 		ok, err = pcall(readBytes, entity, byteBuffer(0x42, 0xC8, 0x00, 0x00, 0x82, 0x01, 0x03, 0x01, 0x28))
 		assert.truthy(not ok)
 		assert.truthy(string.find(err, "World", 1, true) ~= nil, `lastDisabler bit errors: {err}`)
-		-- create and writeBase with a module error too.
-		local withItems = block()
-		withItems.hasItems = true
-		ok, err = pcall(Building.create, Building.new(), withItems, Team.sharded)
+		-- create with power errors too.
+		local withPower = block()
+		withPower.hasPower = true
+		ok, err = pcall(Building.create, Building.new(), withPower, Team.sharded)
 		assert.truthy(not ok)
-		assert.truthy(string.find(err, "ItemModule", 1, true) ~= nil, `create with items errors: {err}`)
+		assert.truthy(string.find(err, "PowerModule", 1, true) ~= nil, `create with power errors: {err}`)
 	end,
 
 	["writeSync writes all and readSync reads it, write and read are empty"] = function()
