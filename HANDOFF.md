@@ -328,10 +328,8 @@ Where the port stands. Every session reads this first and updates it before it s
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
-subagents, and this queue. **`main` does not hold all the work.** After `main` was fast-forwarded on 2026-12-12,
-the next sessions committed to `claude/steady-alnilam-wip` (51 commits past `main`). `fix/test-job-upstream` adds
-the CI fix below on top of that. Until a pull request brings them into `main`, start new work from
-`fix/test-job-upstream`.
+subagents, and this queue. `main` holds all the work: pull request #1 merged
+`claude/steady-alnilam-wip` and `fix/test-job-upstream` into it on 2026-12-17 (21c2fae). Start new work from `main`.
 
 1. Reconcile `port/wip/`. Done on 2026-12-12: three worktree subagents reconciled the patches slice by slice
    (ItemStack and BlockModule; Block and the meta classes; the environment blocks), each reviewed, merged with
