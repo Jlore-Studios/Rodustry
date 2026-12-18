@@ -13,13 +13,14 @@
 -- mutates it in place). visibleFlags is a long: two unsigned 32-bit halves, visibleFlagsHi and visibleFlagsLo.
 --
 -- What still errors, and why:
--- - create() with a block that has items, liquids or power: ItemModule, LiquidModule and PowerModule aren't ported.
+-- - create() with a block that has power: PowerModule and PowerGraph aren't ported. Items and liquids make their
+--   modules, which read and write with the base.
 -- - init()'s power-graph re-init and its ambient-sound registration: PowerGraph, Sounds and control.sound aren't
 --   ported (the headless gate waits for the Vars.headless decision).
 -- - allowUpdate()'s EditorTile branch and the map-limit rect: Tile and Rules' limit fields aren't ported. With
 --   default rules (no map limit, the only rules saves can build yet) the answer never reaches them.
--- - readBase()'s module and lastDisabler branches: the modules and World aren't ported. The legacy flag died
---   with the module reads, which are its only readers.
+-- - readBase()'s power and lastDisabler branches: PowerModule and World aren't ported. The items and liquids
+--   branches read into the entity's module, or a throwaway one when it has none, as upstream's do.
 -- - Team.get in readBase is the content filter saves use: a saved team id resolves through the ported Team.
 --
 -- Everything else in the comp (update and the whole sim, damage/kill/heal, proximity and power graphs, dumping,
@@ -27,6 +28,8 @@
 -- and M9's sim and sync, and is not here at all.
 local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
+local ItemModule = require("../../world/modules/ItemModule")
+local LiquidModule = require("../../world/modules/LiquidModule")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
@@ -49,7 +52,7 @@ export type Fields = {
 	enabled: boolean,
 	-- transient @Nullable Building lastDisabler: a Building, untyped while entities assemble.
 	lastDisabler: any?,
-	-- @Nullable modules: the module classes aren't ported yet.
+	-- @Nullable modules, made by create (power still errors there).
 	power: any?,
 	items: any?,
 	liquids: any?,
@@ -125,10 +128,10 @@ function BuildingComp.create(entity: any, block: any, team: Team.Team): any
 	entity.timer = Interval.new(block.timers)
 
 	if block.hasItems then
-		notPorted("ItemModule")
+		entity.items = ItemModule.new()
 	end
 	if block.hasLiquids then
-		notPorted("LiquidModule")
+		entity.liquids = LiquidModule.new()
 	end
 	if block.hasPower then
 		notPorted("PowerModule")
@@ -226,13 +229,13 @@ function BuildingComp.writeBase(entity: any, write: any)
 	write:b(if entity.enabled then 1 else 0)
 	write:b(BuildingComp.moduleBitmask(entity))
 	if entity.items ~= nil then
-		notPorted("ItemModule")
+		entity.items:write(write)
 	end
 	if entity.power ~= nil then
 		notPorted("PowerModule")
 	end
 	if entity.liquids ~= nil then
-		notPorted("LiquidModule")
+		entity.liquids:write(write)
 	end
 
 	-- write timescale if relevant
@@ -264,6 +267,7 @@ function BuildingComp.readBase(entity: any, read: any)
 	entity.rotation = Integer.band(rot, 0x7F)
 
 	local moduleBits = BuildingComp.moduleBitmask(entity)
+	local legacy = true
 	local version = 0
 
 	-- new version
@@ -277,16 +281,19 @@ function BuildingComp.readBase(entity: any, read: any)
 		if version >= 2 then
 			moduleBits = read:ub()
 		end
+		legacy = false
 	end
 
 	if Integer.band(moduleBits, 1) ~= 0 then
-		notPorted("ItemModule")
+		local items = if entity.items == nil then ItemModule.new() else entity.items
+		items:read(read, legacy)
 	end
 	if Integer.band(moduleBits, Integer.shl(1, 1)) ~= 0 then
 		notPorted("PowerModule")
 	end
 	if Integer.band(moduleBits, Integer.shl(1, 2)) ~= 0 then
-		notPorted("LiquidModule")
+		local liquids = if entity.liquids == nil then LiquidModule.new() else entity.liquids
+		liquids:read(read, legacy)
 	end
 	-- 1 << 3 is skipped (old consume module)
 	if Integer.band(moduleBits, Integer.shl(1, 4)) ~= 0 then

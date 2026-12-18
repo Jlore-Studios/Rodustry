@@ -324,14 +324,22 @@ Where the port stands. Every session reads this first and updates it before it s
       `JsonWriter` (with `OutputType`), `JsonValue`, `JsonReader` (Ragel's machine, replaying the recorded rules
       text byte-for-byte through `toJson`), `UBJsonReader`, `UBJsonWriter`, and a partial `Json` (settings, tags,
       serializers, value-level reads and writes; field reflection waits for the component decision).
+    - Slice 4, the liquid and item-count storage: `LiquidModule` (ItemModule's translation over floats, amounts
+      rounded on store, `currentField` beside `current()`), `LiquidStack` (ItemStack's translation with float
+      amounts; the dump's 20 block liquid outputs held to Java's initialized ones through the content check, and a
+      MODULES line) and a partial `ItemSeq` (every count path and the Json pair, marked
+      `ItemSeq[Json.JsonSerializable]`; `toString` errors until JsonIO). ItemModule's `has` now answers a real
+      ItemSeq by `get`, and BuildingComp's create, writeBase and readBase make, write and read the item and liquid
+      modules (readBase's legacy flag is back; power still errors). Hand specs hold the floats and the save bytes
+      exact, as ItemModule's does. Mutation survivor judged equivalent: ItemModule.has without its ItemSeq branch
+      iterates the seq's stacks, which answers the same for any ItemSeq made in the same content state (upstream's
+      get loop would only differ on a seq shorter than the content, which has to be shrunk by hand).
 
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
-subagents, and this queue. **`main` does not hold all the work.** After `main` was fast-forwarded on 2026-12-12,
-the next sessions committed to `claude/steady-alnilam-wip` (51 commits past `main`). `fix/test-job-upstream` adds
-the CI fix below on top of that. Until a pull request brings them into `main`, start new work from
-`fix/test-job-upstream`.
+subagents, and this queue. `main` holds all the work: pull request #1 merged
+`claude/steady-alnilam-wip` and `fix/test-job-upstream` into it on 2026-12-17 (21c2fae). Start new work from `main`.
 
 1. Reconcile `port/wip/`. Done on 2026-12-12: three worktree subagents reconciled the patches slice by slice
    (ItemStack and BlockModule; Block and the meta classes; the environment blocks), each reviewed, merged with
@@ -352,7 +360,9 @@ the CI fix below on top of that. Until a pull request brings them into `main`, s
    every built-in map loads, and a save then load round-trips. In progress 2026-12-12: three worktree subagents for
    content classes, world/tiles, and the entity-I/O tool plus the `Building` base; entity and world slices reviewed
    and merged (tracker grew an `also` field for entity assemblies, `docs/ENTITY_COMPONENTS.md` records the rule);
-   the content-classes slice is still running.
+   the content-classes slice is still running. Done since: `LiquidModule`, `LiquidStack` and a partial `ItemSeq`
+   (M4 slice 4 above), with BuildingComp's item and liquid branches live. Next in this item: `PowerModule` with
+   `PowerGraph`, then the remaining content-pending fields and the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -360,9 +370,10 @@ the CI fix below on top of that. Until a pull request brings them into `main`, s
    - The open problems below.
 6. M5 to M17 in `docs/PLAN.md` order.
 
-Last check on 2026-12-14, at `fix/test-job-upstream` (3d2d13d): all 8 CI checks green, and the CI test job
-passed 1,038 tests in 181 specs. 195 of 1,232 upstream files are settled (tested 113, ported 28, replaced 27,
-skipped 27, partial 93, to do 944).
+Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,067 tests passing in
+184 specs. 197 of 1,232 upstream files are settled (tested 115, ported 28, replaced 27, skipped 27, partial 94,
+to do 941).
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
