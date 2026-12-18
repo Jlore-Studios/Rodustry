@@ -358,8 +358,23 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.Attributes"] = function()
 		return (require :: any)("../world/blocks/Attributes")
 	end,
+	["mindustry.world.blocks.defense.AutoDoor"] = function()
+		return (require :: any)("../world/blocks/defense/AutoDoor")
+	end,
 	["mindustry.world.blocks.defense.BuildTurret"] = function()
 		return (require :: any)("../world/blocks/defense/BuildTurret")
+	end,
+	["mindustry.world.blocks.defense.Door"] = function()
+		return (require :: any)("../world/blocks/defense/Door")
+	end,
+	["mindustry.world.blocks.defense.ShieldWall"] = function()
+		return (require :: any)("../world/blocks/defense/ShieldWall")
+	end,
+	["mindustry.world.blocks.defense.Thruster"] = function()
+		return (require :: any)("../world/blocks/defense/Thruster")
+	end,
+	["mindustry.world.blocks.defense.Wall"] = function()
+		return (require :: any)("../world/blocks/defense/Wall")
 	end,
 	["mindustry.world.blocks.defense.turrets.BaseTurret"] = function()
 		return (require :: any)("../world/blocks/defense/turrets/BaseTurret")

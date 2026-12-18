@@ -75,6 +75,7 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	local Fx = (require :: any)("../content/Fx")
 	local Items = (require :: any)("../content/Items")
 	local Liquids = (require :: any)("../content/Liquids")
+	local Planets = (require :: any)("../content/Planets")
 	local StatusEffects = (require :: any)("../content/StatusEffects")
 	local UnitCommand = (require :: any)("../ai/UnitCommand")
 	local UnitStance = (require :: any)("../ai/UnitStance")
@@ -96,7 +97,7 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	Blocks.load()
 	-- Loadouts.load() makes schematics, not content: it comes with schematics.
 	Weathers.load()
-	ContentData.load("planet") -- Planets.load()
+	Planets.load()
 	ContentData.load("sector") -- SectorPresets.load()
 	ContentData.load("techtree") -- SerpuloTechTree.load() and ErekirTechTree.load()
 	ContentData.finish()
@@ -275,6 +276,14 @@ end
 
 function ContentLoader.block(self: ContentLoader, a: number | string): any?
 	return if type(a) == "number" then self:getByID(ContentType.block, a) else self:getByName(ContentType.block, a)
+end
+
+function ContentLoader.planets(self: ContentLoader): any
+	return self:getBy(ContentType.planet)
+end
+
+function ContentLoader.planet(self: ContentLoader, a: number | string): any?
+	return if type(a) == "number" then self:getByID(ContentType.planet, a) else self:getByName(ContentType.planet, a)
 end
 
 return ContentLoader

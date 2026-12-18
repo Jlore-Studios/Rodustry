@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Block (src/core/world/Block.luau) against Block.java: the data-only surface and the power and liquid consumers.
--- The world, rendering, UI, item and payload consumers, planets and logic paths error not yet ported (see the
+-- The world, rendering, UI, item and payload consumers and logic paths error not yet ported (see the
 -- module's header).
 
 local assert = require("../../assert")
@@ -22,6 +22,7 @@ local ConsumePowerDynamic = require("../../../src/core/world/consumers/ConsumePo
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Env = require("../../../src/core/world/meta/Env")
 local Item = require("../../../src/core/type/Item")
+local Planet = require("../../../src/core/type/Planet")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
@@ -693,17 +694,26 @@ return {
 		end)
 	end,
 
-	["postInit tags the database, and asks Planets for listed requirements"] = function()
+	["postInit tags the database, and assigns planets from listed requirements"] = function()
 		withWorld(function()
 			local block = newBlock()
 			block:postInit()
 			assert.equal(block.databaseTag, "distribution")
 			assert.equal(block.databaseCategory, "block")
+			local home = Planet.new("listed-home", nil, 1, 1)
+			local away = Planet.new("listed-away", nil, 1, 1)
+			local item = Item.new("listed-item")
+			item.shownPlanets:add(away)
 			local listed = newBlock()
-			listed.requirements = { { item = { id = 0 }, amount = 1 } }
-			assert.errors(function()
-				listed:postInit()
-			end, "not yet ported (Planets)")
+			listed.requirements = { { item = item, amount = 1 } }
+			listed:postInit()
+			assert.equal(listed.shownPlanets:contains(away), true, "every requirement item is on it")
+			assert.equal(listed.shownPlanets:contains(home), false, "the item is not shown there")
+			local unlisted = Item.new("unlisted-item")
+			local everywhere = newBlock()
+			everywhere.requirements = { { item = unlisted, amount = 1 } }
+			everywhere:postInit()
+			assert.equal(everywhere.shownPlanets:contains(home), true, "an item with no planets is on all")
 		end)
 	end,
 
