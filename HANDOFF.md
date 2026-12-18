@@ -353,6 +353,18 @@ Where the port stands. Every session reads this first and updates it before it s
       `cheating`; the links walk in the last two errors until World. Five mutants (the coverage and
       satisfaction ratios swapped, the battery-use ratio swapped, usage stored unrounded, and chargeBatteries'
       zero-capacity guard dropped — the last needed a new charge-at-full case) all fail their spec.
+    - Upstream's power test class itself, ported on 2026-12-18: `PowerTests` (`ported`) and `PowerTestFixture`
+      (`partial`) at `tests/upstream/mindustry/power/`, each test under its Java name. The scenario tables moved
+      there from `PowerGraph.spec.luau`, which keeps its own graph and consumer tests and now builds its fakes
+      through the fixture. The fixture's factories live in `PowerTestFixture.luau` (the tracker entry's `also`),
+      because a spec's returned table is its tests; `PowerTestFixture.spec.luau` proves them (delta 0.5,
+      `productionEfficiency` gating a generator build's output). The fixture stays partial: fake buildings over
+      real `PowerModule`s and `ConsumePower`s stand in for real tiles until `PowerGenerator`, `Battery` and
+      `PowerBlock` are ported, and its `initializeDependencies` sets only the delta provider (scoped by
+      `atDelta`, since Lune specs share one process). Three mutants (the fixture's delta at 1, its production
+      without `productionEfficiency`, `PowerGraph`'s coverage ratio swapped) all fail their spec.
+      `DirectConsumerTests` and `ConsumeGeneratorTests` stay `todo`: the first needs `GenericCrafter` building
+      updates, the second `ConsumeGenerator` (M7).
 
 ## Next
 
@@ -381,8 +393,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    and merged (tracker grew an `also` field for entity assemblies, `docs/ENTITY_COMPONENTS.md` records the rule);
    the content-classes slice is still running. Done since: `LiquidModule`, `LiquidStack` and a partial `ItemSeq`
    (M4 slice 4 above), with BuildingComp's item and liquid branches live, then `PowerModule` with `PowerGraph`,
-   the power consumers and BuildingComp's power branches (M4 slice 5 above). Next in this item: the remaining
-   content-pending fields, then the world and save formats.
+   the power consumers and BuildingComp's power branches (M4 slice 5 above), then upstream's `PowerTests` and
+   `PowerTestFixture` at their upstream test paths (above). Next in this item: the remaining content-pending
+   fields, then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -391,9 +404,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,092 tests passing in
-186 specs. 202 of 1,232 upstream files are settled (tested 120, ported 28, replaced 27, skipped 27, partial 96,
-to do 934).
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,094 tests passing in
+188 specs. 203 of 1,232 upstream files are settled (tested 120, ported 29, replaced 27, skipped 27, partial 97,
+to do 932).
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
