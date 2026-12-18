@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the type data, requirements and the data-only methods; no units, AI, weapons, abilities, drawing, sounds or pathfinding.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the type data, requirements, init's data wiring and the data-only methods; no units, AI, abilities, drawing, sounds or pathfinding.
 --
 -- A unit type: dagger, flare, scepter. This is the TYPE data only: stats, weapons refs, AI defaults. The units
 -- themselves (M9) and their entities are not here (docs/ENTITY_COMPONENTS.md: a type holds data, it doesn't
@@ -11,8 +11,9 @@
 --     trailing nulls (the open problem tests/core notes for rain.splashes, which stays pending for its one entry).
 --   - The constructor's entity lookup (EntityMapping, UnitEntity) is an erroring Prov: units come with M9.
 --     Likewise aiController and controller, which make the AI controllers.
---   - init() waits for units (M9): it makes the example unit first, so it errors. The requirements, the
---     dependencies and estimateDPS below it stay runnable.
+--   - init() runs upstream's data wiring over real weapons (its own note says what it skips: the example unit
+--     and everything it drives, which wait for M9, covered by port/content-pending.json's "unit"). A dumped
+--     weapon arrives as a plain table, so init first gives each its ported class (asClass, by init).
 --   - researchRequirements and getRequirements read the reconstructor, factory and assembler blocks through
 --     ContentData, as Block's researchRequirements does: none are ported, so nothing matches and the requirements
 --     are none, until they land.
@@ -26,11 +27,10 @@
 --     errors with the rest of drawing, and the one unit that overrides it stays a stand-in.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): init (the example unit, EntityMapping), createController, create and spawn, the constructor,
---     aiController and controller provs, faceTarget-style queries that read the entity.
+--   - Units (M9): init's example unit and what it drives (its note lists them), createController, create and
+--     spawn, the constructor, aiController and controller provs, faceTarget-style queries that read the entity.
 --   - AI: getUnitStances and allowStance (controllers, the indexer).
---   - Weapons (Weapon, Weapon.init, Weapon.dps): init's mirror and reload wiring, estimateDPS off real weapons.
---   - Abilities (Ability): init's ability loop.
+--   - Abilities (Ability): init's ability loop calls only a real ability's init, as its note says.
 --   - Rendering and the atlas: load, getRegionsToOutline, createIcons and every draw method (regions stay nil).
 --   - Stats: setStats. UI: display. Logic: sense and senseObject (LAccess, logic ids).
 --   - Pathfinding (Pathfinder, ControlPathfinder): initPathType and afterPatch's half of it.
@@ -735,11 +735,282 @@ function UnitType.initPathType(_self: UnitType)
 	notPorted("pathfinders")
 end
 
-function UnitType.init(_self: UnitType)
-	notPorted("units (M9)")
+-- ContentData holds a dumped weapon as a plain table with its Java class in "$class" (an anonymous one's
+-- superclass in "$extends"): init gives it its ported class, fields and all, and does the
+-- same for its shoot pattern, so the rest of init reads real weapons as upstream's does. A weapon (or a pattern)
+-- whose class isn't ported stays the plain table, and a method call on it fails rather than diverging. A weapon a
+-- caller made by hand is already its class and passes through.
+local function asClass(object: any, base: any): any
+	if type(object) ~= "table" or type(object["$class"]) ~= "string" then
+		return object
+	end
+	local mt = getmetatable(object)
+	while mt ~= nil do
+		if mt == base then
+			return object
+		end
+		mt = getmetatable(mt)
+	end
+	local class = ContentData.module(object["$class"])
+	if class == nil and object["$anon"] and object["$overrides"] ~= nil and #object["$overrides"] == 0 then
+		class = ContentData.module(object["$extends"])
+	end
+	if class == nil or type(class.new) ~= "function" then
+		return object
+	end
+	-- No construct: the dump holds every field, and a constructor can register content of its own
+	-- (BuildWeapon's makes a BulletType), which upstream's dump already carries as an entry.
+	local out = setmetatable({}, class)
+	for key, value in object do
+		if string.sub(key, 1, 1) ~= "$" then
+			out[key] = value
+		end
+	end
+	return out
+end
+
+-- Gives each of a type's dumped weapons (and its shoot pattern) its ported class, in place. Idempotent: a real
+-- weapon passes through asClass untouched. estimateDps runs it too, since a bullet's spawnUnit estimate can
+-- reach a type whose own init hasn't run yet.
+local function convertWeapons(self: UnitType)
+	local Weapon = ContentData.module("mindustry.type.Weapon")
+	local ShootPattern = ContentData.module("mindustry.entities.pattern.ShootPattern")
+	-- Replace each dumped weapon in place, in order (Seq's iterator hands out values, not slots).
+	for i = 1, self.weapons.size do
+		local weapon = asClass(self.weapons.items[i], Weapon)
+		weapon.shoot = asClass(weapon.shoot, ShootPattern)
+		self.weapons.items[i] = weapon
+	end
+end
+
+function UnitType.init(self: UnitType)
+	UnlockableContent.init(self)
+
+	-- The example unit (constructor.get()), checkEntityMapping and everything they drive wait for the unit
+	-- entities (M9): allowLegStep, the water preset (naval, canDrown, emitWalkSound, omniMovement, the wet
+	-- immunity, shadowElevation), initPathType (the pathfinders) and, at the end, sample and the payload
+	-- commands. They are skipped, not errored - ContentLoader passes over an init that errors whole, which
+	-- would lose every value below - and port/content-pending.json's "unit" covers what they would set, as
+	-- Planet's init does for its sectors. Everything else is upstream's, line by line, over weapons given
+	-- their classes by asClass first (upstream's weapons are born Weapon instances).
+	convertWeapons(self)
+
+	if self.flying then
+		self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
+	end
+
+	-- deathSound and wreckSound stay nil: sounds aren't ported (the header's note).
+
+	if self.lightRadius == -1 then
+		self.lightRadius = Num.max(60, f32(self.hitSize * f32(2.3)))
+	end
+
+	if self.flyingLayer < 0 then
+		self.flyingLayer = if self.lowAltitude then Layer.flyingUnitLow else Layer.flyingUnit
+	end
+	self.clipSize = Num.max(self.clipSize, f32(self.lightRadius * f32(1.1)))
+	self.singleTarget = self.singleTarget or (self.weapons.size <= 1 and not self.forceMultiTarget)
+
+	if self.itemCapacity < 0 then
+		local Mathf = (require :: any)("../arc/math/Mathf")
+		self.itemCapacity = math.max(Mathf.roundInt(Num.toInt(f32(self.hitSize * 4)), 10), 10)
+	end
+
+	-- assume slight range margin
+	local margin = 4
+
+	-- set up default range (Float.MAX_VALUE below, as upstream seeds it)
+	if self.range < 0 then
+		self.range = 3.4028234663852886e38
+		for _, weapon in self.weapons do
+			if weapon.useAttackRange then
+				self.range = Num.min(self.range, f32(weapon:range() - margin))
+				self.maxRange = Num.max(self.maxRange, f32(weapon:range() - margin))
+			end
+		end
+	end
+
+	if self.maxRange < 0 then
+		self.maxRange = Num.max(0, self.range)
+
+		for _, weapon in self.weapons do
+			if weapon.useAttackRange then
+				self.maxRange = Num.max(self.maxRange, f32(weapon:range() - margin))
+			end
+		end
+	end
+
+	if self.fogRadius < 0 then
+		self.fogRadius = f32(Num.max(f32(58 * 3), f32(self.hitSize * 2)) / 8)
+	end
+
+	if not self.weapons:containsBoolf(function(w: any): boolean
+		return w.useAttackRange
+	end) then
+		if self.range < 0 or self.range == 3.4028234663852886e38 then
+			self.range = self.mineRange
+		end
+		if self.maxRange < 0 or self.maxRange == 3.4028234663852886e38 then
+			self.maxRange = self.mineRange
+		end
+	end
+
+	if self.mechStride < 0 then
+		self.mechStride = f32(4 + f32(f32(self.hitSize - 8) / f32(2.1)))
+	end
+
+	if self.segmentSpacing < 0 then
+		self.segmentSpacing = self.hitSize
+	end
+
+	if self.aimDst < 0 then
+		self.aimDst = if self.weapons:containsBoolf(function(w: any): boolean
+				return not w.rotate
+			end)
+			then f32(self.hitSize * 2)
+			else f32(self.hitSize / 2)
+	end
+
+	if self.stepShake < 0 then
+		local Mathf = (require :: any)("../arc/math/Mathf")
+		self.stepShake = Mathf.round(f32(f32(self.hitSize - 11) / 9))
+		self.mechStepParticles = self.hitSize > 15
+	end
+
+	if self.engineSize > 0 then
+		self.engines:add(UnitType.UnitEngine.new(0, -self.engineOffset, self.engineSize, -90))
+	end
+
+	if self.treadEffect == nil then
+		local Effect = ContentData.module("mindustry.entities.Effect")
+		-- The renderer's circles are drawing, which isn't ported: rendering one errors as drawing does. The
+		-- new effect joins the content effects after Fx's, as Java's Effect.all holds it (ContentData's note).
+		local tread = Effect.new(50, function(_e: any)
+			notPorted("rendering")
+		end):setLayer(Layer.debris)
+		ContentData.registerCreatedEffect(tread)
+		self.treadEffect = tread
+	end
+
+	if self.mineBeamOffset == -math.huge then
+		self.mineBeamOffset = f32(self.hitSize / 2)
+	end
+
+	for _, ab in self.abilities do
+		-- Ability itself isn't ported: a dumped ability is a plain table with no init to call, where Java's
+		-- default Ability.init does nothing. Only SuppressionFieldAbility overrides it (its display flag),
+		-- which stays under "unit" in port/content-pending.json until the abilities land.
+		if type(ab.init) == "function" then
+			ab:init(self)
+		end
+	end
+
+	-- add mirrored weapon variants
+	local mapped = Seq.new()
+	for _, w in self.weapons do
+		if w.recoilTime < 0 then
+			w.recoilTime = w.reload
+		end
+		mapped:add(w)
+
+		-- mirrors are copies with X values negated
+		if w.mirror then
+			local copy = w:copy()
+			copy:flip()
+			mapped:add(copy)
+
+			-- since there are now two weapons, the reload and recoil time must be doubled
+			w.recoilTime = f32(w.recoilTime * 2)
+			copy.recoilTime = f32(copy.recoilTime * 2)
+			w.reload = f32(w.reload * 2)
+			copy.reload = f32(copy.reload * 2)
+
+			w.otherSide = mapped.size - 1
+			copy.otherSide = mapped.size - 2
+		end
+	end
+	self.weapons = mapped
+
+	for _, w in self.weapons do
+		w:init()
+	end
+
+	self.canHeal = self.weapons:containsBoolf(function(w: any): boolean
+		return w.bullet:heals()
+	end)
+
+	self.canAttack = self.weapons:containsBoolf(function(w: any): boolean
+		return not w.noAttack
+	end)
+
+	-- assign default commands.
+	if self.commands.size == 0 then
+		local UnitCommand = ContentData.module("mindustry.ai.UnitCommand")
+
+		self.commands:add(UnitCommand.moveCommand)
+
+		if self.allowedInPayloads then
+			self.commands:add(UnitCommand.enterPayloadCommand)
+		end
+
+		if self.canBoost then
+			if self.buildSpeed > 0 then
+				self.commands:addAll({ UnitCommand.rebuildCommand, UnitCommand.assistCommand })
+			end
+			if self.mineTier > 0 then
+				self.commands:add(UnitCommand.mineCommand)
+			end
+		end
+
+		-- healing, mining and building is only supported for flying units; pathfinding to ambiguously
+		-- reachable locations is hard.
+		if self.flying then
+			if self.canHeal then
+				self.commands:add(UnitCommand.repairCommand)
+			end
+
+			if self.buildSpeed > 0 then
+				self.commands:addAll({ UnitCommand.rebuildCommand, UnitCommand.assistCommand })
+			end
+
+			if self.mineTier > 0 then
+				self.commands:add(UnitCommand.mineCommand)
+			end
+			-- The payload commands need the example unit (Payloadc, M9): skipped with it, above.
+		end
+	end
+
+	if self.defaultCommand == nil and self.commands.size > 0 then
+		self.defaultCommand = self.commands:first()
+	end
+
+	if self.stances.size == 0 then
+		local UnitStance = ContentData.module("mindustry.ai.UnitStance")
+		if self.canAttack then
+			self.stances:addAll({
+				UnitStance.stop,
+				UnitStance.holdFire,
+				UnitStance.pursueTarget,
+				UnitStance.patrol,
+			})
+			if not self.flying then
+				self.stances:add(UnitStance.ram)
+			end
+			if self.canBoost then
+				self.stances:add(UnitStance.boost)
+			end
+		else
+			self.stances:addAll({ UnitStance.stop, UnitStance.patrol })
+		end
+	end
+
+	self:estimateDps()
+
+	-- only do this after everything else was initialized: sample = constructor.get() (M9, skipped above).
 end
 
 function UnitType.estimateDps(self: UnitType): number
+	convertWeapons(self)
 	-- calculate estimated DPS for one target based on weapons
 	if self.dpsEstimate < 0 then
 		self.dpsEstimate = self.weapons:sumf(function(w: any)

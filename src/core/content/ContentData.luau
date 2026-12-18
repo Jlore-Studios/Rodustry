@@ -175,6 +175,30 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.entities.bullet.SpaceLiquidBulletType"] = function()
 		return (require :: any)("../entities/bullet/SpaceLiquidBulletType")
 	end,
+	["mindustry.entities.pattern.ShootAlternate"] = function()
+		return (require :: any)("../entities/pattern/ShootAlternate")
+	end,
+	["mindustry.entities.pattern.ShootBarrel"] = function()
+		return (require :: any)("../entities/pattern/ShootBarrel")
+	end,
+	["mindustry.entities.pattern.ShootHelix"] = function()
+		return (require :: any)("../entities/pattern/ShootHelix")
+	end,
+	["mindustry.entities.pattern.ShootMulti"] = function()
+		return (require :: any)("../entities/pattern/ShootMulti")
+	end,
+	["mindustry.entities.pattern.ShootPattern"] = function()
+		return (require :: any)("../entities/pattern/ShootPattern")
+	end,
+	["mindustry.entities.pattern.ShootSine"] = function()
+		return (require :: any)("../entities/pattern/ShootSine")
+	end,
+	["mindustry.entities.pattern.ShootSpread"] = function()
+		return (require :: any)("../entities/pattern/ShootSpread")
+	end,
+	["mindustry.entities.pattern.ShootSummon"] = function()
+		return (require :: any)("../entities/pattern/ShootSummon")
+	end,
 	["mindustry.game.Team"] = function()
 		return (require :: any)("../game/Team")
 	end,
@@ -214,6 +238,9 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.type.UnitType"] = function()
 		return (require :: any)("../type/UnitType")
 	end,
+	["mindustry.type.Weapon"] = function()
+		return (require :: any)("../type/Weapon")
+	end,
 	["mindustry.type.Weather"] = function()
 		return (require :: any)("../type/Weather")
 	end,
@@ -228,6 +255,21 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.type.unit.TankUnitType"] = function()
 		return (require :: any)("../type/unit/TankUnitType")
+	end,
+	["mindustry.type.weapons.BuildWeapon"] = function()
+		return (require :: any)("../type/weapons/BuildWeapon")
+	end,
+	["mindustry.type.weapons.MineWeapon"] = function()
+		return (require :: any)("../type/weapons/MineWeapon")
+	end,
+	["mindustry.type.weapons.PointDefenseBulletWeapon"] = function()
+		return (require :: any)("../type/weapons/PointDefenseBulletWeapon")
+	end,
+	["mindustry.type.weapons.PointDefenseWeapon"] = function()
+		return (require :: any)("../type/weapons/PointDefenseWeapon")
+	end,
+	["mindustry.type.weapons.RepairBeamWeapon"] = function()
+		return (require :: any)("../type/weapons/RepairBeamWeapon")
 	end,
 	["mindustry.type.weather.MagneticStorm"] = function()
 		return (require :: any)("../type/weather/MagneticStorm")
@@ -432,6 +474,11 @@ local building: { { entry: Entry, object: any } } = {}
 -- The effects (Fx), by id from 1, and the tech nodes (TechTree.all), by index from 1.
 local effects: { any } = {}
 local techNodes: { any } = {}
+
+-- How many of `effects` are Fx's own, and how many an init has since made (a unit's tread effect): finish ends
+-- a load, so the made ones start over with each build.
+local baseEffectCount = 0
+local createdEffects = 0
 
 -- Every object a holder's static field names, by "Holder.field".
 local fields: { [string]: any } = {}
@@ -674,6 +721,25 @@ function ContentData.finish()
 	for _, built in done do
 		fill(built.object, built.entry, "", {})
 	end
+	-- A new build's inits make their effects again, after Fx's: drop the last build's (registerCreatedEffect).
+	for i = #effects, baseEffectCount + 1, -1 do
+		effects[i] = nil
+	end
+	createdEffects = 0
+end
+
+-- An effect an init makes (UnitType's tread effect) joins the content effects after Fx's, as Java's single
+-- Effect.all holds it there: registerCreatedEffect gives it the next id of this build and that slot. finish,
+-- which runs before the inits of each build, clears the last build's again. As with Fx's own (loadEffects), a
+-- content effect is data here, so it leaves Effect.all - the entity pool's registry - as it was.
+function ContentData.registerCreatedEffect(effect: any)
+	createdEffects += 1
+	effect.id = baseEffectCount + createdEffects - 1
+	effects[effect.id + 1] = effect
+	local Effect = MODULES["mindustry.entities.Effect"]()
+	if Effect.all[#Effect.all] == effect then
+		Effect.all[#Effect.all] = nil
+	end
 end
 
 -- Builds the effects, Fx's static fields, into the holder: Fx's static initializer. Effects aren't content and refer
@@ -700,6 +766,7 @@ function ContentData.loadEffects(holder: { [string]: any })
 		made[i] = object
 		setField(entry, object, "Fx", holder)
 	end
+	baseEffectCount = #data.entries
 	for i, entry in data.entries do
 		fill(made[i], entry, "", {})
 	end

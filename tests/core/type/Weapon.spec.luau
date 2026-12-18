@@ -1,0 +1,164 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Weapon and its subclasses (src/core/type/Weapon.luau, src/core/type/weapons/): the defaults, dps off a real
+-- bullet, flip, copy and init, and the subclasses' instance initializers. Every path that needs a unit, a mount,
+-- the atlas or the stats errors. The base game's weapons are held to Java's by tests/ContentParity.spec, through
+-- UnitType.init's mirrors and UnitType.estimateDps.
+
+local assert = require("../../assert")
+local BulletType = require("../../../src/core/entities/bullet/BulletType")
+local Bullets = require("../../../src/core/content/Bullets")
+local BuildWeapon = require("../../../src/core/type/weapons/BuildWeapon")
+local Fx = require("../../../src/core/content/Fx")
+local MineWeapon = require("../../../src/core/type/weapons/MineWeapon")
+local Num = require("../../../src/core/java/Num")
+local PointDefenseBulletWeapon = require("../../../src/core/type/weapons/PointDefenseBulletWeapon")
+local PointDefenseWeapon = require("../../../src/core/type/weapons/PointDefenseWeapon")
+local RepairBeamWeapon = require("../../../src/core/type/weapons/RepairBeamWeapon")
+local ShootAlternate = require("../../../src/core/entities/pattern/ShootAlternate")
+local StatusEffects = require("../../../src/core/content/StatusEffects")
+local Vars = require("../../../src/core/Vars")
+local Weapon = require("../../../src/core/type/Weapon")
+
+local f32 = Num.f32
+
+local function loadBase()
+	Vars.init()
+	StatusEffects.load()
+	Bullets.load()
+end
+
+return {
+	["a weapon starts with upstream's defaults"] = function()
+		loadBase()
+		local w = Weapon.new()
+		assert.equal(w.name, "")
+		assert.equal(w.bullet, Bullets.placeholder)
+		assert.equal(w.ejectEffect, Fx.none)
+		assert.equal(w.display, true)
+		assert.equal(w.mirror, true)
+		assert.equal(w.alternate, true)
+		assert.equal(w.rotate, false)
+		assert.equal(w.aimChangeSpeed, math.huge)
+		assert.equal(w.reload, 1)
+		assert.equal(w.recoil, f32(1.5))
+		assert.equal(w.recoils, -1)
+		assert.equal(w.recoilTime, -1)
+		assert.equal(w.shootX, 0)
+		assert.equal(w.shootY, 3)
+		assert.equal(w.x, 5)
+		assert.equal(w.shoot.shots, 1)
+		assert.equal(w.otherSide, -1)
+		assert.equal(w.shootStatus, StatusEffects.none)
+		assert.equal(w.shootStatusDuration, 300)
+		assert.equal(w.parts.size, 0)
+		assert.equal(tostring(w), "Weapon")
+		assert.equal(tostring(Weapon.new("dagger-weapon")), "Weapon: dagger-weapon")
+	end,
+
+	["dps and shotsPerSec come off the bullet, the reload and the pattern"] = function()
+		local w = Weapon.new()
+		local b = BulletType.new(1, 10)
+		w.bullet = b
+		w.reload = 30
+		w.shoot.shots = 2
+		-- (10 / 30) * 2 * 60, float step by float step.
+		assert.equal(w:dps(), f32(f32(f32(10 / 30) * 2) * 60))
+		assert.equal(w:shotsPerSec(), 4)
+		assert.equal(w:range(), b.range)
+		assert.equal(RepairBeamWeapon.new():dps(), 0)
+	end,
+
+	["flip negates the side and flips a copy of the pattern"] = function()
+		local w = Weapon.new()
+		local shoot = ShootAlternate.new(4)
+		w.shoot = shoot
+		w.x = 6
+		w.shootX = 1
+		w.baseRotation = 15
+		w:flip()
+		assert.equal(w.x, -6)
+		assert.equal(w.shootX, -1)
+		assert.equal(w.baseRotation, -15)
+		assert.equal(w.flipSprite, true)
+		assert.truthy(w.shoot ~= shoot, "flip copies the pattern")
+		assert.equal(w.shoot.mirror, true)
+		assert.equal(shoot.mirror, false)
+	end,
+
+	["copy is a shallow clone under the same class"] = function()
+		local w = RepairBeamWeapon.new("beam")
+		w.reload = 9
+		local c = w:copy()
+		assert.truthy(c ~= w)
+		assert.truthy(RepairBeamWeapon.instanceOf(c))
+		assert.equal(c.name, "beam")
+		assert.equal(c.reload, 9)
+		assert.equal(c.bullet, w.bullet)
+	end,
+
+	["init makes an always-continuous weapon continuous, and a repair beam heals"] = function()
+		local w = Weapon.new()
+		w.alwaysContinuous = true
+		w:init()
+		assert.equal(w.continuous, true)
+
+		local beam = RepairBeamWeapon.new()
+		local b = BulletType.new(1, 0)
+		beam.bullet = b
+		beam.fractionRepairSpeed = f32(0.06)
+		beam:init()
+		assert.equal(b.healPercent, f32(0.06))
+		assert.truthy(b:heals())
+	end,
+
+	["the subclasses run their instance initializers"] = function()
+		local build = BuildWeapon.new()
+		assert.equal(build.rotate, true)
+		assert.equal(build.noAttack, true)
+		assert.equal(build.display, false)
+		assert.equal(build.useAttackRange, false)
+		assert.truthy(BulletType.instanceOf(build.bullet))
+
+		local mine = MineWeapon.new("mine")
+		assert.equal(mine.name, "mine")
+		assert.equal(mine.noAttack, true)
+
+		local zap = PointDefenseWeapon.new()
+		assert.equal(zap.autoTarget, true)
+		assert.equal(zap.controllable, false)
+		assert.equal(zap.targetInterval, 10)
+		assert.equal(zap.beamEffect, Fx.pointBeam)
+
+		local interceptor = PointDefenseBulletWeapon.new()
+		assert.equal(interceptor.damageTargetWeight, 10)
+		assert.equal(interceptor.targetInterval, 5)
+		assert.equal(interceptor.targetSwitchInterval, 5)
+
+		local beam = RepairBeamWeapon.new()
+		assert.equal(beam.repairSpeed, f32(0.3))
+		assert.equal(beam.targetUnits, true)
+		assert.equal(beam.targetBuildings, false)
+		assert.equal(beam.noAttack, true)
+		assert.equal(beam.healEffect, Fx.healBlockFull)
+	end,
+
+	["units, mounts, drawing and stats aren't ported"] = function()
+		local w = Weapon.new()
+		assert.errors(function()
+			w:update(nil, nil)
+		end, "not yet ported")
+		assert.errors(function()
+			w:draw(nil, nil)
+		end, "not yet ported")
+		assert.errors(function()
+			w:load()
+		end, "not yet ported")
+		assert.errors(function()
+			w:addStats(nil, nil)
+		end, "not yet ported")
+		assert.errors(function()
+			w.mountType(w)
+		end, "not yet ported")
+	end,
+}
