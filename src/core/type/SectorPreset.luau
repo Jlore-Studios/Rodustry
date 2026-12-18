@@ -125,8 +125,28 @@ function SectorPreset.removeContent(self: SectorPreset)
 	end
 end
 
+-- The planet's own sector for a dumped one: ContentData fills a preset's sector and shieldSectors as plain
+-- tables of their own, while upstream's are the planet's Sector objects themselves, so init first points each
+-- at its planet's (Planet.init then gives those their class, in place). A sector whose planet's table it
+-- already is passes through.
+local function resolve(sector: any): any
+	if type(sector) ~= "table" or type(sector.planet) ~= "table" or type(sector.id) ~= "number" then
+		return sector
+	end
+	local planet = sector.planet
+	if planet.sectors == nil or sector.id >= planet.sectors.size then
+		return sector
+	end
+	return planet.sectors:get(sector.id)
+end
+
 function SectorPreset.init(self: SectorPreset)
 	UnlockableContent.init(self)
+
+	self.sector = resolve(self.sector)
+	for i = 1, self.shieldSectors.size do
+		self.shieldSectors:set(i - 1, resolve(self.shieldSectors:get(i - 1)))
+	end
 
 	-- note that sectors can only have one visual shield target
 	for _, other in self.shieldSectors do

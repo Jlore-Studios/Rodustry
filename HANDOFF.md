@@ -393,6 +393,24 @@ Where the port stands. Every session reads this first and updates it before it s
       became 105): every liquid now matches. Seven mutants (an unrounded `spreadDamage`, `cells` at 5,
       `spreadConversion` at 1.3, an uncopied `colorFrom`, react's identity flipped, update's fire check
       flipped, `Rules.fire` defaulting false) all fail their spec.
+    - Slice 8, `PlanetGrid`, `Sector` and the planet sectors, on 2026-12-18: `PlanetGrid` in full (the cache,
+      the icosahedron subdivision; the three `pos` overloads one dispatching method), `Plane` from Arc's g3d
+      extension (the tracker grew that scope: 1,232 files became 1,245, the other twelve todo), a partial
+      `Sector` (the rect, neighbours, the base/threat queries, item counts; settings, saves, icons, the bundle
+      and the played game's storage error) with its `SectorRect`, `SectorDifficulty`, and a partial `SectorInfo`
+      (the stat handlers and import walks; `write`, `prepare` and `update` error as the live game). Planet's
+      sectorSize constructor builds grid and sectors, and `Planet.init` now gives a dumped planet its grid
+      (sized from the sector count; a lone sector takes `Ptile.empty`) and its sectors their class in place,
+      recomputes every plane and rect, and runs `updateBaseCoverage` (`loadInfo` skipped with fresh settings,
+      `generateSector` being PlanetGenerator's empty, un-overridden default). `SectorPreset.init` first
+      resolves its sector and shieldSectors to the planet's own, so `shieldTarget` lands on the shared sector.
+      Proof: `plane.json` (every Plane call through `Calls`, a new type `Y`) and `planetgrid.json` (sizes 0 to
+      3, every tile, corner and edge by vector and by id) replay bit for bit, and the content check holds all
+      459 base sectors' planes, rects, infos, presets, shield targets and threats to Java's - `planet.sectors`,
+      `sector.sector` and `sector.shieldSectors` left `port/content-pending.json` (105 mismatches pending
+      became 3). ContentParity.spec's mechanism tests now use rain's splashes as their example mismatch. Eight
+      mutants (Plane.set's cross sign, project's dropped `f32`, the subdivision slot order, tileCount, both of
+      updateBaseCoverage's weights, makeRect's 0.98, updateStats' negative fold) all fail their spec.
 
 ## Next
 
@@ -424,10 +442,11 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    the power consumers and BuildingComp's power branches (M4 slice 5 above), then upstream's `PowerTests` and
    `PowerTestFixture` at their upstream test paths (above), then the weapons and `UnitType.init` (M4 slice 6
    above), which cleared the bullet pending fields and most of the tread effects, then `CellLiquid` (M4 slice 7
-   above), which cleared `liquid/neoplasm`. Next in this item: the remaining content-pending fields
-   (`planet.sectors` and `sector.*` need `PlanetGrid` and `Sector`; `block` and the rest of `unit` are the block
-   classes and M9's entities; `effect:mindustry.entities.Effect` is slice 6's `dummy` stand-in; `weather/rain.splashes`
-   is in Open problems), then the world and save formats.
+   above), which cleared `liquid/neoplasm`, then `PlanetGrid`, `Sector`, `SectorInfo` and `Plane` (M4 slice 8
+   above), which cleared `planet.sectors`, `sector.sector` and `sector.shieldSectors`. Next in this item: the
+   remaining content-pending entries (`block` and the rest of `unit` are the block classes and M9's entities;
+   `effect:mindustry.entities.Effect` is slice 6's `dummy` stand-in; `weather/rain.splashes` is in Open
+   problems), then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -436,9 +455,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,117 tests passing in
-191 specs. 212 of 1,232 upstream files are settled (tested 128, ported 30, replaced 27, skipped 27, partial 104,
-to do 916).
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,137 tests passing in
+195 specs. 215 of 1,245 upstream files are settled (tested 131, ported 30, replaced 27, skipped 27, partial 106,
+to do 924). The tracker grew Arc's g3d extension this slice, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

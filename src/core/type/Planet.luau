@@ -1,29 +1,30 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Planet.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius and tech-tree wiring, and the data-only methods; no grid, map generation, sectors, settings, rendering, sound or campaign.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius, sector loop and tech-tree wiring, and the data-only methods; no map generation, settings, rendering, sound or campaign.
 --
 -- A planet: serpulo, erekir. ContentData builds the base game's from the dump
--- (src/core/content/data/planet.luau); the dump's nested sectors are Sector state, which no class holds yet.
+-- (src/core/content/data/planet.luau); init gives the dump's nested sectors their Sector class and the planet
+-- its PlanetGrid (ensureSectors, below), as UnitType.init gives its weapons theirs.
 --
 -- The translation:
 --   - Planet(name, parent, radius) and Planet(name, parent, radius, sectorSize) are new(name, parent?, radius?,
---     sectorSize?): ContentData makes each with its name and fills the rest. A sector size needs the planet grid,
---     which errors. Java's (int) casts of floats are Num.toInt, and its Math.max of floats Num.max.
+--     sectorSize?): ContentData makes each with its name and fills the rest. Java's (int) casts of floats are
+--     Num.toInt, and its Math.max of floats Num.max.
 --   - visible() shares its name with the visible field, so it is isVisible (CLAUDE.md, rule 3).
 --   - init's settings reads are what they are with fresh settings, which is what the dump holds: loadRules and
 --     loadStats change nothing, and are skipped; applyDefaultRules copies the defaults over the rules, as JsonIO
 --     would (the dump shows erekir's fog and rtsAI coming from its defaults). The tech-tree lookup falls back to
 --     nil, as TechTree.roots is empty until the tree loaders land; the dump names each tech tree outright, which
 --     init skips as a stand-in until they do.
---   - init's sector loop and updateBaseCoverage wait for the grid and Sector: the dump keeps neither the tiles they
---     read nor what they compute (threat, shieldTarget), and port/content-pending.json covers the sectors field.
+--   - init's sector loop runs on the grid ensureSectors builds (its size is the one whose tile count is the
+--     dump's sector count; a lone sector takes Ptile.empty, as Planets' asteroids do): loadInfo is skipped with
+--     fresh settings (it changes nothing the dump holds, its resources starting empty), generateSector is
+--     PlanetGenerator's empty default (no planet generator overrides it, and the generators themselves are
+--     marker tables until the maps land), and updateBaseCoverage computes each sector's threat.
 --   - getData reads no files: with loadPlanetData and no data it errors, and otherwise returns the data.
 --   - applyRules waits for the campaign rules: it errors without applying anything.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The grid: the sectorSize branch of new, hasGrid's grid half and getSector(tile) (PlanetGrid). init's sector
---     loop is skipped, not errored: the dump shows it changing nothing but threat (see init), which planet.sectors
---     stays pending for.
 --   - Settings (Core.settings): saveRules, loadRules, loadStats, saveStats, clearStats, getLastSector and
 --     setLastSector.
 --   - Rendering and the launch UI: load, reloadMesh, reloadMeshAsync, draw, drawAtmosphere, drawClouds,
@@ -45,6 +46,7 @@ local Num = require("../java/Num")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
+local PlanetGrid = require("../graphics/g3d/PlanetGrid")
 local Seq = require("../arc/struct/Seq")
 local UnlockableContent = require("../ctype/UnlockableContent")
 local Vec3 = require("../arc/math/geom/Vec3")
@@ -58,6 +60,75 @@ export type Planet = any
 
 local function notPorted(what: string): never
 	error(`Planet: not yet ported ({what})`, 3)
+end
+
+-- Sector reads Vars, whose loader reaches this module through ContentData: require it on first use, not at load.
+local sectorClass: any = nil
+local function Sector(): any
+	if sectorClass == nil then
+		sectorClass = (require :: any)("./Sector")
+	end
+	return sectorClass
+end
+
+-- Gives a dumped planet its grid and its sectors their Sector class, in place, as UnitType's asClass gives its
+-- weapons theirs: ContentData fills sectors as plain tables (its tile and grid are $asset markers), and
+-- SectorPreset.init, which runs first in content init order, has already resolved its sector and shieldSectors
+-- to these very tables, so identity must survive. A sector born from the sectorSize constructor is already a
+-- Sector and passes through untouched.
+local function ensureSectors(self: Planet)
+	if self.sectors.size == 0 then
+		return
+	end
+	local SectorClass = Sector()
+	local first: any = self.sectors:get(0)
+	if type(first) ~= "table" or SectorClass.instanceOf(first) or first["$class"] ~= "mindustry.type.Sector" then
+		return
+	end
+
+	-- The dump drops the grid itself (an $asset), so its size is the one whose tile count is the sector count; a
+	-- lone sector is an asteroid's, made on Ptile.empty with no grid.
+	local grid: any = nil
+	if self.sectors.size > 1 then
+		local size = 0
+		while PlanetGrid.tileCount(size) < self.sectors.size do
+			size += 1
+		end
+		if PlanetGrid.tileCount(size) ~= self.sectors.size then
+			error(`Planet: no planet grid has {self.sectors.size} tiles`, 2)
+		end
+		grid = PlanetGrid.create(size)
+		self.grid = grid
+	end
+
+	local SectorInfo = (require :: any)("../game/SectorInfo")
+	local ItemSeq = (require :: any)("./ItemSeq")
+	local Plane = (require :: any)("../arc/math/geom/Plane")
+	for i = 0, self.sectors.size - 1 do
+		local sector: any = self.sectors:get(i)
+		setmetatable(sector, SectorClass)
+		sector["$class"] = nil
+		sector["$anon"] = nil
+		sector["$extends"] = nil
+		sector["$overrides"] = nil
+		sector.planet = self
+		sector.tile = if grid ~= nil then grid.tiles[i + 1] else PlanetGrid.Ptile.empty
+		if type(sector.info) == "table" and not SectorInfo.instanceOf(sector.info) then
+			setmetatable(sector.info, SectorInfo)
+			sector.info["$class"] = nil
+			if type(sector.info.items) == "table" and not ItemSeq.instanceOf(sector.info.items) then
+				setmetatable(sector.info.items, ItemSeq)
+				sector.info.items["$class"] = nil
+			end
+		end
+		-- Sector's constructor, minus the fields the dump holds: a fresh plane, and the rect from the tile.
+		sector.plane = Plane.new()
+		if #sector.tile.corners == 0 then
+			sector.rect = SectorClass.SectorRect.new(1, Vec3.Zero:cpy(), Vec3.Y:cpy(), Vec3.X:cpy(), 0)
+		else
+			sector.rect = sector:makeRect()
+		end
+	end
 end
 
 -- Planet(name, parent, radius) and Planet(name, parent, radius, sectorSize). With only a name, for ContentData,
@@ -262,8 +333,14 @@ function Planet.construct(self: Planet, name: string, parent: Planet?, radius: n
 	self.allowCampaignRules = self:isVanilla()
 
 	if sectorSize ~= nil and sectorSize > 0 then
-		-- The grid and its sectors need PlanetGrid and Sector.
-		notPorted("PlanetGrid")
+		self.grid = PlanetGrid.create(sectorSize)
+
+		self.sectors:ensureCapacity(#self.grid.tiles)
+		for i = 1, #self.grid.tiles do
+			self.sectors:add(Sector().new(self, self.grid.tiles[i]))
+		end
+
+		self.sectorApproxRadius = self.sectors:first().tile.v:dst(self.sectors:first().tile.corners[1].v)
 	end
 end
 
@@ -404,8 +481,24 @@ function Planet.getWorldPosition(self: Planet, input: any): any
 end
 
 -- Updates wave coverage of bases.
-function Planet.updateBaseCoverage(_self: Planet)
-	notPorted("Sector")
+function Planet.updateBaseCoverage(self: Planet)
+	for _, sector in self.sectors do
+		local sum = 1
+		for _, other in sector:near() do
+			if other.generateEnemyBase then
+				sum = f32(sum + f32(0.9))
+			end
+		end
+
+		if sector:hasEnemyBase() then
+			sum = f32(sum + f32(0.88))
+		end
+
+		sector.threat = if sector.preset == nil
+				or (not sector.preset.requireUnlock and sector.preset.difficulty == 0)
+			then Num.max(Num.min(f32(sum / 5), f32(1.2)), f32(0.3)) -- low threat sectors are pointless
+			else Mathf.clamp(f32(sector.preset.difficulty / 10))
+	end
 end
 
 -- @return the supplied matrix with transformation applied.
@@ -447,10 +540,21 @@ function Planet.init(self: Planet)
 		end
 	end
 
-	-- The sectors, their saves and their tiles need Sector and the grid, so init skips that loop: the dump shows
-	-- loadInfo changing nothing and generateSector changing nothing the dump keeps, and updateBaseCoverage changing
-	-- only threat, which planet.sectors stays pending for. Skipped on that evidence until Sector lands; the end
-	-- state is the dump's. (loadInfo, generateSector and updateBaseCoverage would run here.)
+	ensureSectors(self)
+
+	-- Upstream's loadInfo loop runs here: skipped with the settings reads (see the header).
+
+	if self.generator ~= nil then
+		-- generateSector is PlanetGenerator's empty default, and no planet generator overrides it: a generator
+		-- with the method runs it, a dumped marker table has none to run.
+		if type((self.generator :: any).generateSector) == "function" then
+			for _, sector in self.sectors do
+				self.generator:generateSector(sector)
+			end
+		end
+
+		self:updateBaseCoverage()
+	end
 
 	self.clipRadius = Num.max(self.clipRadius, f32(f32(self.radius + self.atmosphereRadOut) + 0.5))
 end

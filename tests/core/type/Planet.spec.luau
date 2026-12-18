@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Planet (src/core/type/Planet.luau): the data, the constructor's orbit math, init's clip radius and tech-tree
--- wiring, and the data-only methods; the grid, sectors, settings, rendering, sound and campaign error.
+-- Planet (src/core/type/Planet.luau): the data, the constructor's orbit math and grid, init's clip radius,
+-- tech-tree wiring and base coverage, and the data-only methods; settings, rendering, sound and campaign error.
 
 local assert = require("../../assert")
 local ContentType = require("../../../src/core/ctype/ContentType")
@@ -65,11 +65,20 @@ return {
 		assert.truthy(sun.solarSystem == sun)
 	end,
 
-	["a sector size needs the grid"] = function()
+	["a sector size makes the grid and a sector a tile"] = function()
 		Vars.init()
-		assert.errors(function()
-			Planet.new("erekir", nil, 1, 2)
-		end, "PlanetGrid")
+		local p = Planet.new("erekir", nil, 1, 2)
+		assert.truthy(p.grid ~= nil)
+		assert.equal(#p.grid.tiles, 92)
+		assert.equal(p.sectors.size, 92)
+		assert.truthy(p.sectors:get(0).tile == p.grid.tiles[1])
+		assert.equal(p.sectors:get(91).id, 91)
+		-- the sector radius the dump holds for a radius-1, size-2 planet (erekir and tantros alike)
+		local Num = require("../../../src/core/java/Num")
+		assert.equal(Num.floatToString(p.sectorApproxRadius), "0.19704081")
+		assert.truthy(p:hasGrid() == false) -- no generator yet
+		p.generator = "gen"
+		assert.truthy(p:hasGrid())
 	end,
 
 	["isHidden, the content type, and isVisible"] = function()
@@ -145,7 +154,7 @@ return {
 		assert.truthy(copper.databaseTabs:contains(p))
 	end,
 
-	["init with no tech tree finds none, and skips the sector loop"] = function()
+	["init with no tech tree finds none, and covers no sectors"] = function()
 		Vars.init()
 		local p = Planet.new("sun", nil, 4)
 		p.campaignRuleDefaults = {}
@@ -155,7 +164,7 @@ return {
 		local Num = require("../../../src/core/java/Num")
 		assert.equal(p.clipRadius, Num.max(-1, Num.f32(Num.f32(4 + Num.f32(0.3)) + 0.5)))
 
-		-- With a generator, init still runs: the sector loop waits for Sector (the header).
+		-- With a generator, init still runs: updateBaseCoverage over no sectors changes nothing.
 		p.generator = "gen"
 		p:init()
 		assert.equal(p.clipRadius, Num.max(-1, Num.f32(Num.f32(4 + Num.f32(0.3)) + 0.5)))
@@ -211,9 +220,6 @@ return {
 		assert.errors(function()
 			p.meshLoader()
 		end, "rendering")
-		assert.errors(function()
-			p:updateBaseCoverage()
-		end, "Sector")
 	end,
 
 	["PlanetData defaults to empty presets and sectors"] = function()

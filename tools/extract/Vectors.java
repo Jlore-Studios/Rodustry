@@ -90,6 +90,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("character.json"), character().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("strings.json"), strings().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("color.json"), color().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("plane.json"), plane().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("planetgrid.json"), planetGrid().getBytes(StandardCharsets.UTF_8));
         // Last: loading Team reseeds Mathf.rand from an unseeded Rand.
         java.nio.file.Files.write(dir.resolve("team.json"), team().getBytes(StandardCharsets.UTF_8));
     }
@@ -102,8 +104,8 @@ public class Vectors{
      * [x, y] in bits), M a Mat (its val in bits), R a new Rand(seed) (the seed, a decimal integer), Q a Point2
      * ([x, y], ints), B a Rect ([x, y, width, height] in bits), C a Circle ([x, y, radius] in bits), W a Vec2[] (an
      * array of V), K an int[], E a double from Math.pow (as D; noise() says why), T a Vec3 ([x, y, z] in bits), X
-     * an Affine2 ([m00, m01, m02, m10, m11, m12] in bits), G a Polygon (its private fields, polygonJson()) and U a
-     * Vec3[] (an array of T). A V may be null. fn is the
+     * an Affine2 ([m00, m01, m02, m10, m11, m12] in bits), G a Polygon (its private fields, polygonJson()), U a
+     * Vec3[] (an array of T) and Y a Plane ([normal.x, normal.y, normal.z, d] in bits). A V may be null. fn is the
      * port's name for the method, which differs from Java's for overloads by type (the port's header lists them). A call with no arguments to a field reads it. An instance method's receiver is its first
      * argument, as it was before the call, and a method that returns its receiver returns it as the call left it.
      */
@@ -219,6 +221,10 @@ public class Vectors{
                 case 'V': return v == null ? "null" : "[" + bits(((Vec2)v).x) + ", " + bits(((Vec2)v).y) + "]";
                 case 'Q': return "[" + ((Point2)v).x + ", " + ((Point2)v).y + "]";
                 case 'T': return "[" + bits(((Vec3)v).x) + ", " + bits(((Vec3)v).y) + ", " + bits(((Vec3)v).z) + "]";
+                case 'Y':{
+                    Plane p = (Plane)v;
+                    return "[" + bits(p.normal.x) + ", " + bits(p.normal.y) + ", " + bits(p.normal.z) + ", " + bits(p.d) + "]";
+                }
                 case 'G': return polygonJson((Polygon)v);
                 case 'X':{
                     Affine2 a = (Affine2)v;
@@ -6687,6 +6693,124 @@ public class Vectors{
      * Pal's colors, by field, and every Team's id, name, color, palette, palettei, hasPalette and ignoreUnitCap. Team's
      * static block draws the 249 placeholder teams' colors from Mathf.rand, seeded 8.
      */
+    static Plane copyPlane(Plane p){
+        Plane q = new Plane();
+        q.normal.set(p.normal);
+        q.d = p.d;
+        return q;
+    }
+
+    static String plane(){
+        Calls c = new Calls();
+        List<Vec3> points = Arrays.asList(new Vec3(), new Vec3(1f, 0f, 0f), new Vec3(0f, 1f, 0f), new Vec3(0f, 0f, 1f),
+            new Vec3(3f, 4f, 12f), new Vec3(-2.5f, 7.25f, 0.125f), new Vec3(0.6f, 0.8f, 0f), new Vec3(1e-3f, -1e-3f, 1e-3f),
+            new Vec3(Float.NaN, 1f, 2f), new Vec3(-0f, 5f, -0f), new Vec3(1000.75f, -12345.678f, 0.1f));
+        List<Plane> planes = new ArrayList<>();
+        planes.add(new Plane());
+        planes.add(new Plane(new Vec3(0f, 1f, 0f), 0f));
+        planes.add(new Plane(new Vec3(1f, 2f, 3f), -1.5f));
+        planes.add(new Plane(new Vec3(0f, 0f, 0f), 2f));
+        planes.add(new Plane(new Vec3(0.6f, 0.8f, 0f), new Vec3(3f, 4f, 12f)));
+        planes.add(new Plane(new Vec3(1f, 0f, 0f), new Vec3(0f, 1f, 0f), new Vec3(0f, 0f, 1f)));
+        planes.add(new Plane(new Vec3(1f, 1f, 1f), new Vec3(2f, 1f, 1f), new Vec3(1f, 2f, 1f)));
+        Plane raw = new Plane();
+        raw.set(2f, 0f, 0f, -4f); // not normalized: set(nx, ny, nz, d) keeps it as given
+        planes.add(raw);
+        float[] fs = {0f, 1f, -1f, 0.5f, -0f, 90f, 1e-6f, Float.NaN};
+
+        c.call("new", ">Y", new Plane());
+        for(Vec3 n : points){
+            for(float f : fs){
+                c.call("new", "TF>Y", new Plane(n, f), n.cpy(), f);
+            }
+            for(Vec3 p : points){
+                c.call("new", "TT>Y", new Plane(n, p), n.cpy(), p.cpy());
+            }
+        }
+        for(int i = 0; i < points.size(); i++){
+            Vec3 a = points.get(i), b = points.get((i + 3) % points.size()), d = points.get((i + 7) % points.size());
+            c.call("new", "TTT>Y", new Plane(a, b, d), a.cpy(), b.cpy(), d.cpy());
+        }
+        for(Plane a : planes){
+            c.on("toString", "Y>S", copyPlane(a), copyPlane(a), Plane::toString);
+            c.on("getNormal", "Y>T", copyPlane(a), copyPlane(a), Plane::getNormal);
+            c.on("getD", "Y>F", copyPlane(a), copyPlane(a), Plane::getD);
+            for(Plane o : planes){
+                c.on("set", "YY>Y", copyPlane(a), copyPlane(a), q -> {
+                    q.set(o);
+                    return q;
+                }, copyPlane(o));
+            }
+            for(Vec3 p : points){
+                c.on("distance", "YT>F", copyPlane(a), copyPlane(a), q -> q.distance(p), p.cpy());
+                c.on("testPoint", "YT>S", copyPlane(a), copyPlane(a), q -> q.testPoint(p).name(), p.cpy());
+                c.on("testPoint", "YFFF>S", copyPlane(a), copyPlane(a), q -> q.testPoint(p.x, p.y, p.z).name(), p.x, p.y, p.z);
+                c.on("isFrontFacing", "YT>Z", copyPlane(a), copyPlane(a), q -> q.isFrontFacing(p), p.cpy());
+                c.on("project", "YT>T", copyPlane(a), copyPlane(a), q -> q.project(p.cpy()), p.cpy());
+                c.on("set", "YTT>Y", copyPlane(a), copyPlane(a), q -> {
+                    q.set(p, a.normal);
+                    return q;
+                }, p.cpy(), a.normal.cpy());
+            }
+            for(int i = 0; i < points.size(); i++){
+                Vec3 p1 = points.get(i), p2 = points.get((i + 3) % points.size()), p3 = points.get((i + 7) % points.size());
+                c.on("set", "YTTT>Y", copyPlane(a), copyPlane(a), q -> {
+                    q.set(p1, p2, p3);
+                    return q;
+                }, p1.cpy(), p2.cpy(), p3.cpy());
+            }
+            for(float f : fs){
+                c.on("set", "YFFFF>Y", copyPlane(a), copyPlane(a), q -> {
+                    q.set(f, a.normal.y, a.normal.z, f);
+                    return q;
+                }, f, a.normal.y, a.normal.z, f);
+                c.on("set", "YFFFFFF>Y", copyPlane(a), copyPlane(a), q -> {
+                    q.set(f, a.d, f, a.normal.x, f, a.normal.z);
+                    return q;
+                }, f, a.d, f, a.normal.x, f, a.normal.z);
+            }
+        }
+        return "{\"calls\": " + c.out + "}\n";
+    }
+
+    static String planetGridIds(Object[] items){
+        StringJoiner j = new StringJoiner(", ", "[", "]");
+        for(Object item : items){
+            if(item == null) j.add("-1");
+            else if(item instanceof mindustry.graphics.g3d.PlanetGrid.Ptile t) j.add(Integer.toString(t.id));
+            else if(item instanceof mindustry.graphics.g3d.PlanetGrid.Corner cn) j.add(Integer.toString(cn.id));
+            else if(item instanceof mindustry.graphics.g3d.PlanetGrid.Edge e) j.add(Integer.toString(e.id));
+            else throw new IllegalArgumentException("item " + item);
+        }
+        return j.toString();
+    }
+
+    static String planetGrid(){
+        StringJoiner grids = new StringJoiner(",\n", "[\n", "\n]");
+        for(int size = 0; size <= 3; size++){
+            mindustry.graphics.g3d.PlanetGrid g = mindustry.graphics.g3d.PlanetGrid.create(size);
+            StringJoiner tiles = new StringJoiner(",\n", "[\n", "\n]");
+            for(var t : g.tiles){
+                tiles.add("{\"v\": " + Calls.encode('T', t.v) + ", \"tiles\": " + planetGridIds(t.tiles)
+                    + ", \"corners\": " + planetGridIds(t.corners) + ", \"edges\": " + planetGridIds(t.edges)
+                    + ", \"text\": " + Calls.encode('S', t.toString()) + "}");
+            }
+            StringJoiner corners = new StringJoiner(",\n", "[\n", "\n]");
+            for(var cn : g.corners){
+                corners.add("{\"v\": " + Calls.encode('T', cn.v) + ", \"tiles\": " + planetGridIds(cn.tiles)
+                    + ", \"corners\": " + planetGridIds(cn.corners) + ", \"edges\": " + planetGridIds(cn.edges) + "}");
+            }
+            StringJoiner edges = new StringJoiner(",\n", "[\n", "\n]");
+            for(var e : g.edges){
+                edges.add("{\"tiles\": " + planetGridIds(e.tiles) + ", \"corners\": " + planetGridIds(e.corners) + "}");
+            }
+            grids.add("{\"size\": " + size + ", \"tiles\": " + tiles + ", \"corners\": " + corners + ", \"edges\": " + edges + "}");
+        }
+        var empty = mindustry.graphics.g3d.PlanetGrid.Ptile.empty;
+        return "{\"grids\": " + grids + ",\n\"empty\": {\"id\": " + empty.id + ", \"edgeCount\": " + empty.edgeCount
+            + ", \"v\": " + Calls.encode('T', empty.v) + ", \"text\": " + Calls.encode('S', empty.toString()) + "}}\n";
+    }
+
     static String team() throws Exception{
         StringJoiner pal = new StringJoiner(",\n", "[\n", "\n]");
         for(java.lang.reflect.Field f : mindustry.graphics.Pal.class.getFields()){

@@ -89,6 +89,9 @@ local DATA: { [string]: () -> Data } = {
 -- constructor's other arguments, which only set values, aren't needed. An enum's module gives its constants ($enum), a
 -- class's its static instances ($static), and any module stands for its class ($javaclass).
 local MODULES: { [string]: () -> any } = {
+	["arc.math.geom.Plane"] = function()
+		return (require :: any)("../arc/math/geom/Plane")
+	end,
 	-- Made from its item: the dump names it ("item-copper"), and ByName.new finds the item. The dump only names this
 	-- class as a $class, so no $static or $javaclass reaches the adapter.
 	["mindustry.ai.ItemUnitStance"] = function()
@@ -199,6 +202,9 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.entities.pattern.ShootSummon"] = function()
 		return (require :: any)("../entities/pattern/ShootSummon")
 	end,
+	["mindustry.game.SectorInfo"] = function()
+		return (require :: any)("../game/SectorInfo")
+	end,
 	["mindustry.game.Team"] = function()
 		return (require :: any)("../game/Team")
 	end,
@@ -210,6 +216,9 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.graphics.Layer"] = function()
 		return (require :: any)("../graphics/Layer")
+	end,
+	["mindustry.graphics.g3d.PlanetGrid"] = function()
+		return (require :: any)("../graphics/g3d/PlanetGrid")
 	end,
 	["mindustry.type.Category"] = function()
 		return (require :: any)("../type/Category")
@@ -231,6 +240,12 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.type.Planet"] = function()
 		return (require :: any)("../type/Planet")
+	end,
+	["mindustry.type.Sector"] = function()
+		return (require :: any)("../type/Sector")
+	end,
+	["mindustry.type.Sector$SectorRect"] = function()
+		return (require :: any)("../type/Sector").SectorRect
 	end,
 	["mindustry.type.SectorPreset"] = function()
 		return (require :: any)("../type/SectorPreset")

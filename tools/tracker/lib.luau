@@ -59,7 +59,9 @@ lib.SKIP_REASONS = {
 -- is upstream's own tests, which the port translates into specs (docs/PLAN.md, M2).
 lib.SCOPE = {
 	Mindustry = { "core/src/mindustry", "tests/src/test/java" },
-	Arc = { "arc-core/src/arc", "arc-core/test" },
+	-- Arc's g3d extension is a core dependency of Mindustry (its build.gradle's `api arcModule("extensions:g3d")`):
+	-- Sector's Plane lives there, so its files are in scope beside arc-core's.
+	Arc = { "arc-core/src/arc", "arc-core/test", "extensions/g3d/src/arc" },
 }
 
 -- Folders under the scope that aren't upstream's: Rodustry's own Java classes, which tools/upstream-test.sh copies
@@ -75,6 +77,7 @@ local TARGETS: { [string]: { dir: string, suffix: string, name: string } } = {
 	["Mindustry:tests/src/test/java"] = { dir = "tests/upstream/mindustry", suffix = ".spec.luau", name = "tests" },
 	["Arc:arc-core/src/arc"] = { dir = "src/core/arc", suffix = ".luau", name = "" },
 	["Arc:arc-core/test"] = { dir = "tests/upstream/arc", suffix = ".spec.luau", name = "tests" },
+	["Arc:extensions/g3d/src/arc"] = { dir = "src/core/arc", suffix = ".luau", name = "" },
 }
 
 -- The scope folder `path` is under, and the rest of the path after it; nil when it is under none.
