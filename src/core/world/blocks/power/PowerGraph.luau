@@ -1,0 +1,461 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGraph.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32.
+
+-- One connected power network: its producers, consumers and batteries, the per-tick balance, and the split and
+-- merge of graphs as buildings come and go. A PowerGraphUpdater entity ticks each graph; new(true) makes one
+-- without it, as upstream's PowerGraph(true) does.
+--
+-- The translation:
+--   - Every float step rounds with Num.f32, as Java's float arithmetic does, and Math.min of floats is Num.min.
+--     status writes land in each building's PowerModule, which holds them as floats already.
+--   - The statics (queue, outArray1, outArray2, closedSet, lastGraphID) are module locals, shared by every graph
+--     as Java's are. graphID counts up and wraps as a Java int does.
+--   - A building is read through the Building surface upstream's reads: block (outputsPower, consumesPower,
+--     consPower), power, enabled, shouldConsumePower, and the methods getPowerProduction(), delta(), cheating(),
+--     getPowerConnections(out) and pos().
+local IntSet = require("../../../arc/struct/IntSet")
+local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
+local Queue = require("../../../arc/struct/Queue")
+local Seq = require("../../../arc/struct/Seq")
+local Time = require("../../../arc/util/Time")
+local WindowedMean = require("../../../arc/math/WindowedMean")
+
+local f32 = Num.f32
+
+local PowerGraph = {}
+PowerGraph.__index = PowerGraph
+
+export type PowerGraph = any
+
+local queue = Queue.new()
+local outArray1 = Seq.new()
+local outArray2 = Seq.new()
+local closedSet = IntSet.new()
+local lastGraphID = 0
+
+-- new() is PowerGraph(), new(true) is PowerGraph(noEntity).
+function PowerGraph.new(noEntity: boolean?): PowerGraph
+	local self = setmetatable({}, PowerGraph)
+	--do not modify any of these unless you know what you're doing!
+	self.producers = Seq.new(false, 16)
+	self.consumers = Seq.new(false, 16)
+	self.batteries = Seq.new(false, 16)
+	self.all = Seq.new(false, 16)
+	self.powerBalance = WindowedMean.new(60)
+	self.lastPowerProduced = 0
+	self.lastPowerNeeded = 0
+	self.lastPowerStored = 0
+	self.lastScaledPowerIn = 0
+	self.lastScaledPowerOut = 0
+	self.lastCapacity = 0
+	--diodes workaround for correct energy production info
+	self.energyDelta = 0
+	local entity: any = nil
+	if not noEntity then
+		-- PowerGraphUpdater, on first use: its update ticks this graph (a lazy require, as Vec2's Angles is).
+		local PowerGraphUpdater = (require :: any)("../../../entities/PowerGraphUpdater")
+		entity = PowerGraphUpdater.create()
+		entity.graph = self
+	end
+	self.entity = entity
+	self.graphID = lastGraphID
+	lastGraphID = Num.int32(lastGraphID + 1)
+	return self
+end
+
+function PowerGraph.getID(self: PowerGraph): number
+	return self.graphID
+end
+
+function PowerGraph.getLastScaledPowerIn(self: PowerGraph): number
+	return self.lastScaledPowerIn
+end
+
+function PowerGraph.getLastScaledPowerOut(self: PowerGraph): number
+	return self.lastScaledPowerOut
+end
+
+function PowerGraph.getLastCapacity(self: PowerGraph): number
+	return self.lastCapacity
+end
+
+function PowerGraph.getPowerBalance(self: PowerGraph): number
+	return self.powerBalance:rawMean()
+end
+
+function PowerGraph.hasPowerBalanceSamples(self: PowerGraph): boolean
+	return self.powerBalance:hasEnoughData()
+end
+
+function PowerGraph.getLastPowerNeeded(self: PowerGraph): number
+	return self.lastPowerNeeded
+end
+
+function PowerGraph.getLastPowerProduced(self: PowerGraph): number
+	return self.lastPowerProduced
+end
+
+function PowerGraph.getLastPowerStored(self: PowerGraph): number
+	return self.lastPowerStored
+end
+
+function PowerGraph.transferPower(self: PowerGraph, amount: number)
+	amount = f32(amount)
+	if amount > 0 then
+		self:chargeBatteries(amount)
+	else
+		self:useBatteries(f32(-amount))
+	end
+	self.energyDelta = f32(self.energyDelta + amount)
+end
+
+function PowerGraph.getSatisfaction(self: PowerGraph): number
+	if Mathf.zero(self.lastPowerProduced) then
+		return 0
+	elseif Mathf.zero(self.lastPowerNeeded) then
+		return 1
+	end
+	return Mathf.clamp(f32(self.lastPowerProduced / self.lastPowerNeeded))
+end
+
+function PowerGraph.getPowerProduced(self: PowerGraph): number
+	local powerProduced = 0
+	local items = self.producers.items
+	for i = 1, self.producers.size do
+		local producer = items[i]
+		powerProduced = f32(powerProduced + f32(producer:getPowerProduction() * producer:delta()))
+	end
+	return powerProduced
+end
+
+function PowerGraph.getPowerNeeded(self: PowerGraph): number
+	local powerNeeded = 0
+	local items = self.consumers.items
+	for i = 1, self.consumers.size do
+		local consumer = items[i]
+		local consumePower = consumer.block.consPower
+		if consumer.shouldConsumePower then
+			powerNeeded = f32(powerNeeded + f32(consumePower:requestedPower(consumer) * consumer:delta()))
+		end
+	end
+	return powerNeeded
+end
+
+function PowerGraph.getBatteryStored(self: PowerGraph): number
+	local totalAccumulator = 0
+	local items = self.batteries.items
+	for i = 1, self.batteries.size do
+		local battery = items[i]
+		if battery.enabled then
+			totalAccumulator = f32(totalAccumulator + f32(battery.power.status * battery.block.consPower.capacity))
+		end
+	end
+	return totalAccumulator
+end
+
+function PowerGraph.getBatteryCapacity(self: PowerGraph): number
+	local totalCapacity = 0
+	local items = self.batteries.items
+	for i = 1, self.batteries.size do
+		local battery = items[i]
+		if battery.enabled then
+			totalCapacity = f32(totalCapacity + f32(f32(1 - battery.power.status) * battery.block.consPower.capacity))
+		end
+	end
+	return totalCapacity
+end
+
+function PowerGraph.getTotalBatteryCapacity(self: PowerGraph): number
+	local totalCapacity = 0
+	local items = self.batteries.items
+	for i = 1, self.batteries.size do
+		local battery = items[i]
+		if battery.enabled then
+			totalCapacity = f32(totalCapacity + battery.block.consPower.capacity)
+		end
+	end
+	return totalCapacity
+end
+
+function PowerGraph.useBatteries(self: PowerGraph, needed: number): number
+	needed = f32(needed)
+	local stored = self:getBatteryStored()
+	if Mathf.equal(stored, 0) then
+		return 0
+	end
+
+	local used = Num.min(stored, needed)
+	local consumedPowerPercentage = Num.min(1, f32(needed / stored))
+	local items = self.batteries.items
+	for i = 1, self.batteries.size do
+		local battery = items[i]
+		if battery.enabled then
+			battery.power.status = f32(battery.power.status * f32(1 - consumedPowerPercentage))
+		end
+	end
+	return used
+end
+
+function PowerGraph.chargeBatteries(self: PowerGraph, excess: number): number
+	excess = f32(excess)
+	local capacity = self:getBatteryCapacity()
+	--how much of the missing in each battery % is charged
+	local chargedPercent = Num.min(f32(excess / capacity), 1)
+	if Mathf.equal(capacity, 0) then
+		return 0
+	end
+
+	local items = self.batteries.items
+	for i = 1, self.batteries.size do
+		local battery = items[i]
+		--TODO why would it be 0
+		if battery.enabled and battery.block.consPower.capacity > 0 then
+			battery.power.status = f32(battery.power.status + f32(f32(1 - battery.power.status) * chargedPercent))
+		end
+	end
+	return Num.min(excess, capacity)
+end
+
+function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: number, charged: boolean)
+	needed = f32(needed)
+	produced = f32(produced)
+	--distribute even if not needed. this is because some might be requiring power but not using it; it updates consumers
+	local coverage = if Mathf.zero(needed)
+			and Mathf.zero(produced)
+			and not charged
+			and Mathf.zero(self.lastPowerStored)
+		then 0
+		elseif Mathf.zero(needed) then 1
+		else Num.min(1, f32(produced / needed))
+	local items = self.consumers.items
+	for i = 1, self.consumers.size do
+		local consumer = items[i]
+		--TODO how would it even be null
+		local cons = consumer.block.consPower
+		if cons.buffered then
+			if not Mathf.zero(cons.capacity) then
+				-- Add an equal percentage of power to all buffers, based on the global power coverage in this graph
+				local maximumRate = f32(f32(cons:requestedPower(consumer) * coverage) * consumer:delta())
+				consumer.power.status = Mathf.clamp(f32(consumer.power.status + f32(maximumRate / cons.capacity)))
+			end
+		else
+			--valid consumers get power as usual
+			if consumer.shouldConsumePower then
+				consumer.power.status = coverage
+			else --invalid consumers get an estimate, if they were to activate
+				consumer.power.status = Num.min(1, f32(produced / f32(needed + f32(cons.usage * consumer:delta()))))
+				--just in case
+				if consumer.power.status ~= consumer.power.status then
+					consumer.power.status = 0
+				end
+			end
+		end
+	end
+end
+
+function PowerGraph.update(self: PowerGraph)
+	if not self.consumers:isEmpty() and self.consumers:first():cheating() then
+		--when cheating, just set status to 1
+		for _, tile in self.consumers do
+			tile.power.status = 1
+		end
+
+		self.lastPowerNeeded = 1
+		self.lastPowerProduced = 1
+		return
+	end
+
+	local powerNeeded = self:getPowerNeeded()
+	local powerProduced = self:getPowerProduced()
+
+	self.lastPowerNeeded = powerNeeded
+	self.lastPowerProduced = powerProduced
+
+	self.lastScaledPowerIn = f32(f32(powerProduced + self.energyDelta) / Time.delta)
+	self.lastScaledPowerOut = f32(powerNeeded / Time.delta)
+	self.lastCapacity = self:getTotalBatteryCapacity()
+	self.lastPowerStored = self:getBatteryStored()
+
+	self.powerBalance:add(f32(f32(f32(self.lastPowerProduced - self.lastPowerNeeded) + self.energyDelta) / Time.delta))
+	self.energyDelta = 0
+
+	if not (self.consumers.size == 0 and self.producers.size == 0 and self.batteries.size == 0) then
+		local charged = false
+
+		if not Mathf.equal(powerNeeded, powerProduced) then
+			if powerNeeded > powerProduced then
+				local powerBatteryUsed = self:useBatteries(f32(powerNeeded - powerProduced))
+				powerProduced = f32(powerProduced + powerBatteryUsed)
+				self.lastPowerProduced = f32(self.lastPowerProduced + powerBatteryUsed)
+			elseif powerProduced > powerNeeded then
+				charged = true
+				powerProduced = f32(powerProduced - self:chargeBatteries(f32(powerProduced - powerNeeded)))
+			end
+		end
+
+		self:distributePower(powerNeeded, powerProduced, charged)
+	end
+end
+
+function PowerGraph.addGraph(self: PowerGraph, graph: PowerGraph)
+	if graph == self then
+		return
+	end
+
+	--merge into other graph instead.
+	if graph.all.size > self.all.size then
+		graph:addGraph(self)
+		return
+	end
+
+	--other entity should be removed as the graph was merged
+	if graph.entity ~= nil then
+		graph.entity:remove()
+	end
+
+	for _, tile in graph.all do
+		self:add(tile)
+	end
+	self:checkAdd()
+end
+
+function PowerGraph.add(self: PowerGraph, build: any)
+	if build == nil or build.power == nil then
+		return
+	end
+
+	if build.power.graph ~= self or not build.power.init then
+		--any old graph that is added here MUST be invalid, remove it
+		if build.power.graph ~= nil and build.power.graph ~= self then
+			if build.power.graph.entity ~= nil then
+				build.power.graph.entity:remove()
+			end
+		end
+
+		build.power.graph = self
+		build.power.init = true
+		self.all:add(build)
+
+		if build.block.outputsPower and build.block.consumesPower and not build.block.consPower.buffered then
+			self.producers:add(build)
+			self.consumers:add(build)
+		elseif build.block.outputsPower and build.block.consumesPower then
+			self.batteries:add(build)
+		elseif build.block.outputsPower then
+			self.producers:add(build)
+		elseif build.block.consumesPower and build.block.consPower ~= nil then
+			self.consumers:add(build)
+		end
+	end
+end
+
+function PowerGraph.checkAdd(self: PowerGraph)
+	if self.entity ~= nil then
+		self.entity:add()
+	end
+end
+
+function PowerGraph.clear(self: PowerGraph)
+	self.all:clear()
+	self.producers:clear()
+	self.consumers:clear()
+	self.batteries:clear()
+	--nothing left
+	if self.entity ~= nil then
+		self.entity:remove()
+	end
+end
+
+function PowerGraph.reflow(self: PowerGraph, tile: any)
+	queue:clear()
+	queue:addLast(tile)
+	closedSet:clear()
+	while queue.size > 0 do
+		local child = queue:removeFirst()
+		self:add(child)
+		self:checkAdd()
+		for _, next in child:getPowerConnections(outArray2) do
+			if closedSet:add(next:pos()) then
+				queue:addLast(next)
+			end
+		end
+	end
+end
+
+-- Used for unit tests only.
+function PowerGraph.removeList(self: PowerGraph, build: any)
+	self.all:remove(build)
+	self.producers:remove(build)
+	self.consumers:remove(build)
+	self.batteries:remove(build)
+end
+
+-- Note that this does not actually remove the building from the graph;
+-- it creates *new* graphs that contain the correct buildings. Doing this invalidates the graph.
+function PowerGraph.remove(self: PowerGraph, tile: any)
+	--go through all the connections of this tile
+	for _, other in tile:getPowerConnections(outArray1) do
+		--a graph has already been assigned to this tile from a previous call, skip it
+		if other.power.graph == self then
+			--create graph for this branch
+			local graph = PowerGraph.new()
+			graph:checkAdd()
+			graph:add(other)
+			--add to queue for BFS
+			queue:clear()
+			queue:addLast(other)
+			while queue.size > 0 do
+				--get child from queue
+				local child = queue:removeFirst()
+				--add it to the new branch graph
+				graph:add(child)
+				--go through connections
+				for _, next in child:getPowerConnections(outArray2) do
+					--make sure it hasn't looped back, and that the new graph being assigned hasn't already been assigned
+					--also skip closed tiles
+					if next ~= tile and next.power.graph ~= graph then
+						graph:add(next)
+						queue:addLast(next)
+					end
+				end
+			end
+			--update the graph once so direct consumers without any connected producer lose their power
+			graph:update()
+		end
+	end
+
+	--implied empty graph here
+	if self.entity ~= nil then
+		self.entity:remove()
+	end
+end
+
+function PowerGraph.toString(self: PowerGraph): string
+	return "PowerGraph{"
+		.. "producers="
+		.. tostring(self.producers)
+		.. ", consumers="
+		.. tostring(self.consumers)
+		.. ", batteries="
+		.. tostring(self.batteries)
+		.. ", all="
+		.. tostring(self.all)
+		.. ", graphID="
+		.. self.graphID
+		.. "}"
+end
+
+function PowerGraph.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == PowerGraph then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
+return PowerGraph

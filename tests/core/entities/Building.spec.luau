@@ -12,6 +12,7 @@ local DataOutputStream = require("../../../src/core/java/DataOutputStream")
 local Items = require("../../../src/core/content/Items")
 local Liquids = require("../../../src/core/content/Liquids")
 local Pal = require("../../../src/core/graphics/Pal")
+local PowerModule = require("../../../src/core/world/modules/PowerModule")
 local Reads = require("../../../src/core/arc/util/io/Reads")
 local Team = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
@@ -21,6 +22,7 @@ local BuildingComp = require("../../../src/core/entities/comp/BuildingComp")
 local EntityComp = require("../../../src/core/entities/comp/EntityComp")
 local HealthComp = require("../../../src/core/entities/comp/HealthComp")
 local PosComp = require("../../../src/core/entities/comp/PosComp")
+local TeamComp = require("../../../src/core/entities/comp/TeamComp")
 
 -- A block with no modules, sounds or map limits: create and init run without the unported systems.
 local function block(): any
@@ -189,10 +191,12 @@ return {
 		assert.truthy(entity.added)
 		Building.remove(entity)
 		assert.truthy(not entity.added)
-		entity.power = {}
-		local ok, err = pcall(Building.add, entity)
-		assert.truthy(not ok)
-		assert.truthy(string.find(err, "PowerGraph", 1, true) ~= nil, `add with power errors: {err}`)
+		-- With power, add first adds the graph's updater (BuildingComp.add: power.graph.checkAdd()).
+		entity.power = PowerModule.new()
+		Building.add(entity)
+		assert.truthy(entity.added)
+		assert.truthy(entity.power.graph.entity.added, "the graph updater is added with the building")
+		assert.truthy(not entity.power.init, "checkAdd does not add the building to the graph's lists")
 	end,
 
 	["version is 0 and the module-less bitmask is the old consume bit"] = function()
@@ -308,24 +312,39 @@ return {
 		assert.equal(entity.efficiency, 0)
 	end,
 
-	["power and World branches error, never reading past them"] = function()
+	["create makes the power module, which writes and reads with the base"] = function()
 		local b = block()
+		b.hasPower = true
+		local wrote = Building.create(Building.new(), b, Team.sharded)
+		assert.truthy(wrote.power ~= nil)
+		assert.truthy(PowerModule.instanceOf(wrote.power))
+		assert.truthy(wrote.power.graph ~= nil, "the module is born in its own graph")
+		assert.equal(Building.moduleBitmask(wrote), 10, "power and the old consume bit")
+
+		wrote.power.status = 0.5
+		local bytes = writeBytes(wrote)
+		assert.equal(hex(bytes), "42 C8 00 00 80 01 03 01 0A 00 00 3F 00 00 00 00 00")
+
+		local entity = Building.create(Building.new(), b, Team.sharded)
+		readBytes(entity, bytes)
+		assert.equal(entity.power.status, 0.5)
+		assert.equal(entity.power.links.size, 0)
+
+		-- A building without the module reads the same bytes into a throwaway one, as upstream's does.
+		local bare = Building.new()
+		bare.block = b
+		readBytes(bare, bytes)
+		assert.equal(bare.power, nil)
+		assert.equal(bare.health, 100)
+	end,
+
+	["the World branch errors, never reading past it"] = function()
 		local entity = Building.new()
-		entity.block = b
-		-- version 3 with the power bit: errors before touching the module.
-		local ok, err = pcall(readBytes, entity, byteBuffer(0x42, 0xC8, 0x00, 0x00, 0x82, 0x01, 0x03, 0x01, 0x0A))
-		assert.truthy(not ok)
-		assert.truthy(string.find(err, "PowerModule", 1, true) ~= nil, `power bit errors: {err}`)
+		entity.block = block()
 		-- the lastDisabler bit reads World.build: errors.
-		ok, err = pcall(readBytes, entity, byteBuffer(0x42, 0xC8, 0x00, 0x00, 0x82, 0x01, 0x03, 0x01, 0x28))
+		local ok, err = pcall(readBytes, entity, byteBuffer(0x42, 0xC8, 0x00, 0x00, 0x82, 0x01, 0x03, 0x01, 0x28))
 		assert.truthy(not ok)
 		assert.truthy(string.find(err, "World", 1, true) ~= nil, `lastDisabler bit errors: {err}`)
-		-- create with power errors too.
-		local withPower = block()
-		withPower.hasPower = true
-		ok, err = pcall(Building.create, Building.new(), withPower, Team.sharded)
-		assert.truthy(not ok)
-		assert.truthy(string.find(err, "PowerModule", 1, true) ~= nil, `create with power errors: {err}`)
 	end,
 
 	["writeSync writes all and readSync reads it, write and read are empty"] = function()
@@ -378,12 +397,15 @@ return {
 		assert.truthy(Building.add ~= EntityComp.add)
 		assert.truthy(Building.add ~= BuildingComp.add)
 		local entity = Building.new()
-		entity.power = {}
-		local ok = pcall(Building.add, entity)
-		assert.truthy(not ok, "Building.add runs BuildingComp.add first")
-		entity.power = nil
+		entity.power = PowerModule.new()
 		Building.add(entity)
+		assert.truthy(entity.power.graph.entity.added, "Building.add runs BuildingComp.add (checkAdd) first")
 		assert.truthy(entity.added, "Building.add then runs EntityComp.add")
+		-- pos, delta and cheating: single-source assignments from their comps.
+		assert.truthy(Building.pos == BuildingComp.pos)
+		assert.truthy(Building.delta == BuildingComp.delta)
+		assert.truthy(Building.getPowerConnections == BuildingComp.getPowerConnections)
+		assert.truthy(Building.cheating == TeamComp.cheating)
 		assert.truthy(Building.remove == EntityComp.remove)
 		assert.truthy(Building.isAdded == EntityComp.isAdded)
 	end,

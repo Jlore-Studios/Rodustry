@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Block (src/core/world/Block.luau) against Block.java: the data-only surface. The world, rendering, UI, consumers,
--- planets and logic paths error not yet ported (see the partial list in the module's header).
+-- Block (src/core/world/Block.luau) against Block.java: the data-only surface and the power consumers. The world,
+-- rendering, UI, other consumers, planets and logic paths error not yet ported (see the module's header).
 
 local assert = require("../../assert")
 local Attribute = require("../../../src/core/world/meta/Attribute")
@@ -12,6 +12,10 @@ local BuildVisibility = require("../../../src/core/world/meta/BuildVisibility")
 local CacheLayer = require("../../../src/core/graphics/CacheLayer")
 local Category = require("../../../src/core/type/Category")
 local Color = require("../../../src/core/arc/graphics/Color")
+local Consume = require("../../../src/core/world/consumers/Consume")
+local ConsumePower = require("../../../src/core/world/consumers/ConsumePower")
+local ConsumePowerCondition = require("../../../src/core/world/consumers/ConsumePowerCondition")
+local ConsumePowerDynamic = require("../../../src/core/world/consumers/ConsumePowerDynamic")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Env = require("../../../src/core/world/meta/Env")
 local Item = require("../../../src/core/type/Item")
@@ -446,20 +450,6 @@ return {
 						block:consumeLiquids({})
 					end,
 					function()
-						block:consumePower(1)
-					end,
-					function()
-						block:consumePowerCond(1, function()
-							return true
-						end)
-					end,
-					function()
-						block:consumePowerDynamic(1)
-					end,
-					function()
-						block:consumePowerBuffered(1)
-					end,
-					function()
 						block:consumeItem(nil)
 					end,
 					function()
@@ -467,9 +457,6 @@ return {
 					end,
 					function()
 						block:consumeCoolant(1)
-					end,
-					function()
-						block:consume({})
 					end,
 				}
 			do
@@ -596,6 +583,53 @@ return {
 		end)
 	end,
 
+	["the power consumer builders make one consPower, the last one added"] = function()
+		withWorld(function()
+			local block = newBlock()
+			local direct = block:consumePower(2)
+			assert.truthy(ConsumePower.instanceOf(direct))
+			assert.equal(direct.usage, 2)
+			assert.equal(direct.capacity, 0)
+			assert.equal(direct.buffered, false)
+			assert.truthy(block.consPower == direct)
+			assert.equal(block.consumeBuilder.size, 1)
+
+			local buffered = block:consumePowerBuffered(50)
+			assert.equal(buffered.usage, 0)
+			assert.equal(buffered.capacity, 50)
+			assert.equal(buffered.buffered, true)
+			assert.truthy(block.consPower == buffered, "there can only be one power consumer")
+			assert.equal(block.consumeBuilder.size, 1, "the direct one was removed")
+
+			local cond = block:consumePowerCond(3, function(_b: any)
+				return true
+			end)
+			assert.truthy(ConsumePowerCondition.instanceOf(cond))
+			assert.truthy(block.consPower == cond)
+
+			local dyn = block:consumePowerDynamic(function(_b: any)
+				return 4
+			end)
+			assert.truthy(ConsumePowerDynamic.instanceOf(dyn))
+			assert.truthy(block.consPower == dyn)
+			assert.equal(block.consumeBuilder.size, 1)
+
+			-- A non-power consumer joins the builder and leaves consPower alone.
+			local plain = Consume.new()
+			assert.truthy(block:consume(plain) == plain)
+			assert.truthy(block.consPower == dyn)
+			assert.equal(block.consumeBuilder.size, 2)
+			assert.truthy(block:hasConsumer(plain))
+
+			-- Removing every consumer unassigns the power consumer (removeConsumers' ConsumePower check).
+			block:removeConsumers(function()
+				return true
+			end)
+			assert.equal(block.consPower, nil)
+			assert.equal(block.consumeBuilder.size, 0)
+		end)
+	end,
+
 	["reinitializeConsumers resets the consumer state"] = function()
 		withTilesize(function()
 			local block = newBlock()
@@ -607,10 +641,16 @@ return {
 			assert.equal(block.consPower, nil)
 			assert.equal(block.hasConsumers, false)
 			local busy = newBlock()
-			busy.consumeBuilder:add({})
-			assert.errors(function()
-				busy:reinitializeConsumers()
-			end, "not yet ported (consumers)")
+			local cons = busy:consumePower(3)
+			busy:consume(Consume.new():boost())
+			busy:reinitializeConsumers()
+			assert.equal(#busy.consumers, 2)
+			assert.truthy(busy.consPower == cons, "Structs.find picks the power consumer")
+			assert.equal(busy.hasConsumers, true)
+			assert.equal(busy.hasPower, true, "ConsumePower.apply ran")
+			assert.equal(#busy.optionalConsumers, 1, "the boosted one is optional")
+			assert.equal(#busy.nonOptionalConsumers, 1)
+			assert.equal(#busy.updateConsumers, 2)
 			block.outputsPower = true
 			block:reinitializeConsumers()
 			assert.equal(block.hasPower, true)

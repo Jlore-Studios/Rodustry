@@ -12,7 +12,9 @@
 -- loop, sync interpolation and net are M9; per-block subclasses with their own write/read/version are step 4, rest.
 -- What this slice assembles: tile attach (create/init), add/remove, the save IO (writeBase/readBase/writeAll/readAll
 -- with writeSync/readSync delegating, write/read empty as upstream's @CallSuper pair), moduleBitmask/version,
--- allowUpdate/checkAllowUpdate, and Team.get resolving saved team ids (the content filter saves use).
+-- allowUpdate/checkAllowUpdate, pos/delta/edelta/getPowerProduction, the power-graph wiring (conductsTo,
+-- getPowerConnections, updatePowerGraph, powerGraphRemoved, onProximityAdded/Removed), cheating, and Team.get
+-- resolving saved team ids (the content filter saves use).
 local EntityComp = require("./comp/EntityComp")
 local PosComp = require("./comp/PosComp")
 local TeamComp = require("./comp/TeamComp")
@@ -106,6 +108,17 @@ Building.writeAll = BuildingComp.writeAll
 Building.readAll = BuildingComp.readAll
 Building.writeSync = BuildingComp.writeSync
 Building.readSync = BuildingComp.readSync
+Building.cheating = TeamComp.cheating
+Building.pos = BuildingComp.pos
+Building.getPowerProduction = BuildingComp.getPowerProduction
+Building.delta = BuildingComp.delta
+Building.edelta = BuildingComp.edelta
+Building.conductsTo = BuildingComp.conductsTo
+Building.getPowerConnections = BuildingComp.getPowerConnections
+Building.updatePowerGraph = BuildingComp.updatePowerGraph
+Building.powerGraphRemoved = BuildingComp.powerGraphRemoved
+Building.onProximityAdded = BuildingComp.onProximityAdded
+Building.onProximityRemoved = BuildingComp.onProximityRemoved
 
 -- Merged add: several void implementations, no @Replace, so all run, in @MethodPriority order then comp-name order:
 -- BuildingComp.add (the power-graph bit) runs, then EntityComp.add (added = true). No groups: excludeGroups "all".

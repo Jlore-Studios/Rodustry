@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: fields, create/init, tileX/tileY/isValid, writeBase/readBase and the save IO around them; the sim, UI, rendering, sync and net wait for M4 and M9.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: fields, create/init, tileX/tileY/isValid, writeBase/readBase and the save IO around them, pos/delta/edelta and the power-graph wiring; the sim, UI, rendering, sync and net wait for M4 and M9.
 
 -- A building's data (docs/ENTITY_COMPONENTS.md): the mixin every Building assembles. It holds the comp's fields as a
 -- fields table of defaults and its data-path methods as functions taking the entity first:
@@ -13,19 +13,19 @@
 -- mutates it in place). visibleFlags is a long: two unsigned 32-bit halves, visibleFlagsHi and visibleFlagsLo.
 --
 -- What still errors, and why:
--- - create() with a block that has power: PowerModule and PowerGraph aren't ported. Items and liquids make their
---   modules, which read and write with the base.
--- - init()'s power-graph re-init and its ambient-sound registration: PowerGraph, Sounds and control.sound aren't
---   ported (the headless gate waits for the Vars.headless decision).
+-- - init()'s ambient-sound registration: Sounds and control.sound aren't ported (the headless gate waits for the
+--   Vars.headless decision).
 -- - allowUpdate()'s EditorTile branch and the map-limit rect: Tile and Rules' limit fields aren't ported. With
 --   default rules (no map limit, the only rules saves can build yet) the answer never reaches them.
--- - readBase()'s power and lastDisabler branches: PowerModule and World aren't ported. The items and liquids
---   branches read into the entity's module, or a throwaway one when it has none, as upstream's do.
+-- - readBase()'s lastDisabler branch: World isn't ported. The items, liquids and power branches read into the
+--   entity's module, or a throwaway one when it has none, as upstream's do.
+-- - getPowerConnections()'s and powerGraphRemoved()'s link walks read Vars.world, which isn't ported: with links
+--   to walk they error, and without any they never reach it, as upstream's don't.
 -- - Team.get in readBase is the content filter saves use: a saved team id resolves through the ported Team.
 --
--- Everything else in the comp (update and the whole sim, damage/kill/heal, proximity and power graphs, dumping,
--- configuration, drawing, sense/control, payloads, heat, consumption) waits for M4's world and saves (step 4, rest)
--- and M9's sim and sync, and is not here at all.
+-- Everything else in the comp (update and the whole sim, damage/kill/heal, dumping, configuration, drawing,
+-- sense/control, payloads, heat, consumption) waits for M4's world and saves (step 4, rest) and M9's sim and
+-- sync, and is not here at all.
 local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
 local ItemModule = require("../../world/modules/ItemModule")
@@ -33,7 +33,14 @@ local LiquidModule = require("../../world/modules/LiquidModule")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local PowerGraph = require("../../world/blocks/power/PowerGraph")
+local PowerModule = require("../../world/modules/PowerModule")
+local Seq = require("../../arc/struct/Seq")
 local Team = require("../../game/Team")
+local Time = require("../../arc/util/Time")
+
+-- Java's static final Seq<Building> tempBuilds: updatePowerGraph's scratch list.
+local tempBuilds = Seq.new()
 
 local BuildingComp = {}
 
@@ -52,7 +59,7 @@ export type Fields = {
 	enabled: boolean,
 	-- transient @Nullable Building lastDisabler: a Building, untyped while entities assemble.
 	lastDisabler: any?,
-	-- @Nullable modules, made by create (power still errors there).
+	-- @Nullable modules, made by create.
 	power: any?,
 	items: any?,
 	liquids: any?,
@@ -134,7 +141,8 @@ function BuildingComp.create(entity: any, block: any, team: Team.Team): any
 		entity.liquids = LiquidModule.new()
 	end
 	if block.hasPower then
-		notPorted("PowerModule")
+		entity.power = PowerModule.new()
+		entity.power.graph:add(entity)
 	end
 
 	entity.initialized = true
@@ -148,7 +156,9 @@ function BuildingComp.init(entity: any, tile: any, team: Team.Team, shouldAdd: b
 		BuildingComp.create(entity, tile:block(), team)
 	else
 		if entity.block.hasPower then
-			notPorted("PowerGraph")
+			entity.power.init = false
+			--reinit power graph
+			PowerGraph.new():add(entity)
 		end
 	end
 	entity.proximity:clear()
@@ -176,7 +186,7 @@ end
 
 function BuildingComp.add(entity: any)
 	if entity.power ~= nil then
-		notPorted("PowerGraph")
+		entity.power.graph:checkAdd()
 	end
 end
 
@@ -232,7 +242,7 @@ function BuildingComp.writeBase(entity: any, write: any)
 		entity.items:write(write)
 	end
 	if entity.power ~= nil then
-		notPorted("PowerModule")
+		entity.power:write(write)
 	end
 	if entity.liquids ~= nil then
 		entity.liquids:write(write)
@@ -289,7 +299,8 @@ function BuildingComp.readBase(entity: any, read: any)
 		items:read(read, legacy)
 	end
 	if Integer.band(moduleBits, Integer.shl(1, 1)) ~= 0 then
-		notPorted("PowerModule")
+		local power = if entity.power == nil then PowerModule.new() else entity.power
+		power:read(read, legacy)
 	end
 	if Integer.band(moduleBits, Integer.shl(1, 2)) ~= 0 then
 		local liquids = if entity.liquids == nil then LiquidModule.new() else entity.liquids
@@ -374,6 +385,88 @@ function BuildingComp.checkAllowUpdate(entity: any)
 	if not entity:allowUpdate() then
 		entity.enabled = false
 	end
+end
+
+function BuildingComp.pos(entity: any): number
+	return entity.tile:pos()
+end
+
+function BuildingComp.getPowerProduction(_entity: any): number
+	return 0
+end
+
+-- Scaled delta.
+function BuildingComp.delta(entity: any): number
+	return Num.f32(Time.delta * entity.timeScale)
+end
+
+-- Efficiency * delta.
+function BuildingComp.edelta(entity: any): number
+	return Num.f32(entity.efficiency * BuildingComp.delta(entity))
+end
+
+-- Called shortly before this building is removed.
+function BuildingComp.onProximityRemoved(entity: any)
+	if entity.power ~= nil then
+		BuildingComp.powerGraphRemoved(entity)
+	end
+end
+
+-- Called after this building is created in the world. May be called multiple times, or when adjacent buildings change.
+function BuildingComp.onProximityAdded(entity: any)
+	if entity.power ~= nil then
+		BuildingComp.updatePowerGraph(entity)
+	end
+end
+
+function BuildingComp.updatePowerGraph(entity: any)
+	for _, other in BuildingComp.getPowerConnections(entity, tempBuilds) do
+		if other.power ~= nil then
+			other.power.graph:addGraph(entity.power.graph)
+		end
+	end
+end
+
+function BuildingComp.powerGraphRemoved(entity: any)
+	if entity.power == nil then
+		return
+	end
+
+	entity.power.graph:remove(entity)
+	if entity.power.links.size > 0 then
+		notPorted("World")
+	end
+	entity.power.links:clear()
+end
+
+function BuildingComp.conductsTo(entity: any, _other: any): boolean
+	return not entity.block.insulated
+end
+
+function BuildingComp.getPowerConnections(entity: any, out: any): any
+	out:clear()
+	if entity.power == nil then
+		return out
+	end
+
+	for _, other in entity.proximity do
+		if
+			other ~= nil
+			and other.power ~= nil
+			and other.team == entity.team
+			and not (entity.block.consumesPower and other.block.consumesPower and not entity.block.outputsPower and not other.block.outputsPower and not entity.block.conductivePower and not other.block.conductivePower)
+			and entity:conductsTo(other)
+			and other:conductsTo(entity)
+			and not entity.power.links:contains(other:pos())
+		then
+			out:add(other)
+		end
+	end
+
+	if entity.power.links.size > 0 then
+		notPorted("World")
+	end
+	return out
 end
 
 return BuildingComp
