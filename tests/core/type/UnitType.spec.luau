@@ -331,12 +331,54 @@ return {
 		assert.equal(suicide:estimateDps(), f32(30 / 15))
 	end,
 
+	["init wires the defaults, mirrors weapons and estimates dps"] = function()
+		loadBase()
+		local Weapon = require("../../../src/core/type/Weapon")
+		local BulletType = require("../../../src/core/entities/bullet/BulletType")
+		local u = UnitType.new("dagger")
+		local w = Weapon.new()
+		local b = BulletType.new(5, 9)
+		b.lifetime = 30
+		b:init()
+		w.bullet = b
+		w.reload = 65
+		u.weapons:add(w)
+		u:init()
+
+		-- The mirror: a flipped copy beside the original, each side naming the other, reloads doubled.
+		assert.equal(u.weapons.size, 2)
+		assert.equal(u.weapons:get(0), w)
+		assert.equal(w.reload, 130)
+		assert.equal(w.recoilTime, 130)
+		local copy = u.weapons:get(1)
+		assert.equal(copy.reload, 130)
+		assert.equal(copy.x, -w.x)
+		assert.equal(w.otherSide, 1)
+		assert.equal(copy.otherSide, 0)
+
+		-- The data defaults upstream's init derives from hitSize 6 and a 150-range bullet.
+		assert.equal(u.lightRadius, 60)
+		assert.equal(u.clipSize, 66)
+		assert.equal(u.range, 146)
+		assert.equal(u.maxRange, 146)
+		assert.equal(u.aimDst, 12)
+		assert.equal(u.itemCapacity, 20)
+		assert.equal(u.canAttack, true)
+		assert.equal(u.canHeal, false)
+		assert.equal(u.dpsEstimate, u.weapons:get(0):dps() + u.weapons:get(1):dps())
+		assert.equal(b.cachedDps, 9)
+		assert.equal(u.commands.size > 0, true)
+		assert.equal(u.defaultCommand, u.commands:first())
+		assert.equal(u.stances.size > 0, true)
+		assert.truthy(u.treadEffect ~= nil, "init makes a tread effect")
+		-- The example unit and its kind wait for M9.
+		assert.equal(u.sample, nil)
+		assert.equal(u.allowLegStep, false)
+	end,
+
 	["the entity, AI, drawing, sound, logic, UI and Stats paths error"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
-		assert.errors(function()
-			u:init()
-		end, "units (M9)")
 		assert.errors(function()
 			u:create({})
 		end, "units (M9)")

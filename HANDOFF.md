@@ -365,6 +365,25 @@ Where the port stands. Every session reads this first and updates it before it s
       without `productionEfficiency`, `PowerGraph`'s coverage ratio swapped) all fail their spec.
       `DirectConsumerTests` and `ConsumeGeneratorTests` stay `todo`: the first needs `GenericCrafter` building
       updates, the second `ConsumeGenerator` (M7).
+    - Slice 6, the weapons and `UnitType.init`, on 2026-12-18: the `ShootPattern` family (8 classes; a handler is a
+      function `(x, y, rotation, delayTicks, mover?)`, and `Mover` a function type), a partial `Weapon` (data, `dps`,
+      `flip`, `copy`, `init`; its protected `shoot`/`bullet` are `shootUnit`/`bulletUnit` beside the fields) and the
+      five `type/weapons` classes (partial: data, the instance initializers, `RepairBeamWeapon.dps`/`init`). On top
+      of them `UnitType.init` now runs upstream's data wiring: a dumped weapon is a plain table, so init (and
+      `estimateDps`, which a spawned unit's estimate can reach first) gives each weapon and pattern its ported
+      class without running its constructor (`asClass`; `BuildWeapon`'s makes a `BulletType` the dump already
+      carries). What needs the example unit stays skipped under `unit` in `port/content-pending.json`, as
+      `Planet.init` skips its sectors: `allowLegStep`, the water preset, `initPathType`, `sample`, the payload
+      commands and `Ability.init` (only `SuppressionFieldAbility` overrides it). An effect an init makes joins
+      ContentData's effects after Fx's (`registerCreatedEffect`; `finish` clears the last build's), so the 70 tread
+      effects take upstream's ids - but `dummy` is a stand-in (its anonymous class overrides `drawBody`), so the
+      scathe missiles' tread effects land one early, the last two effects are missing, and
+      `effect:mindustry.entities.Effect` stays pending. The proof is the content check:
+      `bullet.cachedDps` and the three `bullet#…healPercent` strings left the pending list (271 mismatches pending
+      became 106), since `UnitType.estimateDps` now caches each weapon bullet's DPS and `RepairBeamWeapon.init`
+      writes `healPercent`. Five mutants (Weapon.dps' shots for its reload, ShootAlternate's sign, the mirrored
+      copy's reload doubling, ShootSpread's centering, init's `aimDst` branches swapped) all fail their spec; the
+      `aimDst` one survives the content check, which skips a whole-type pending, and the hand spec kills it.
 
 ## Next
 
@@ -394,8 +413,11 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    the content-classes slice is still running. Done since: `LiquidModule`, `LiquidStack` and a partial `ItemSeq`
    (M4 slice 4 above), with BuildingComp's item and liquid branches live, then `PowerModule` with `PowerGraph`,
    the power consumers and BuildingComp's power branches (M4 slice 5 above), then upstream's `PowerTests` and
-   `PowerTestFixture` at their upstream test paths (above). Next in this item: the remaining content-pending
-   fields, then the world and save formats.
+   `PowerTestFixture` at their upstream test paths (above), then the weapons and `UnitType.init` (M4 slice 6
+   above), which cleared the bullet pending fields and most of the tread effects. Next in this item: the
+   remaining content-pending fields (`liquid/neoplasm` is `CellLiquid`; `planet.sectors` and `sector.*` need
+   `PlanetGrid` and `Sector`; `block` and the rest of `unit` are the block classes and M9's entities), then the
+   world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -404,9 +426,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,094 tests passing in
-188 specs. 203 of 1,232 upstream files are settled (tested 120, ported 29, replaced 27, skipped 27, partial 97,
-to do 932).
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,111 tests passing in
+190 specs. 212 of 1,232 upstream files are settled (tested 128, ported 30, replaced 27, skipped 27, partial 103,
+to do 917).
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

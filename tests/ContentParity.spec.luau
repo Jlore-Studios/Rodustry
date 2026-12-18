@@ -60,9 +60,9 @@ return {
 	end,
 
 	["a mismatch nothing pending covers fails"] = function()
-		local result = check(without(parity.readPending(), "bullet.cachedDps"))
+		local result = check(without(parity.readPending(), "planet.sectors"))
 		assert.truthy(#result.failures > 0)
-		assert.equal(result.failures[1].field, "cachedDps")
+		assert.equal(result.failures[1].field, "sectors")
 		assert.equal(#result.stale, 0)
 	end,
 
