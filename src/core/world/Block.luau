@@ -18,7 +18,8 @@
 --   builder?), changePlacementPath(points, rotation, diagonalOn?), consumeItem(item, amount?), consumeCoolant(amount,
 --   allowLiquid?, allowGas?). addLiquidBar(Func) is addLiquidBarFunc. sense(LAccess) and sense(Content) are one sense.
 -- - Java's ItemStack[], boolean[] and Consume[] fields are Luau arrays; a Class key (configurations) is the class's
---   module, void.class, the key a null config is handled under, is Block.VOID, and Boolean.class is Block.BOOLEAN.
+--   module, void.class, the key a null config is handled under, is Block.VOID, Boolean.class is Block.BOOLEAN, and
+--   int[].class is Block.INT_ARRAY.
 -- - Sounds aren't ported (LICENSES.md): every Sound field is nil, and init's choice of the destroy, place and break
 --   sounds by size does nothing. The content check skips them (the dump writes sounds as assets).
 -- - ContentData decodes a map from the dump as a plain table of its pairs ({ ["$map"] = ... }), not into the map the
@@ -154,13 +155,21 @@ local function asConsumer(object: any): any
 	object["$anon"] = nil
 	object["$extends"] = nil
 	object["$overrides"] = nil
-	return setmetatable(object, class)
+	setmetatable(object, class)
+	-- A dumped ConsumeCoolant's filter is the dump's marker for its constructor's lambda: reinstall that
+	-- lambda over this instance, as UnitType's ability conversion hands a marked lambda a fresh value.
+	if ConsumeCoolant.instanceOf(object) and type(object.filter) == "table" and object.filter["$lambda"] ~= nil then
+		ConsumeCoolant.installFilter(object)
+	end
+	return object
 end
 
 -- Java's void.class: the key configClear's handler is stored under.
 Block.VOID = table.freeze({})
 -- Java's Boolean.class: the key a boolean config's handler is stored under (Door's open, a switch's enabled).
 Block.BOOLEAN = table.freeze({})
+-- Java's int[].class: the key an int-array config's handler is stored under (TargetDummy's dummy settings).
+Block.INT_ARRAY = table.freeze({})
 
 Block.tempTiles = Seq.new()
 Block.tempBuilds = Seq.new()

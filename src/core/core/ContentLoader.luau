@@ -79,6 +79,7 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	local StatusEffects = (require :: any)("../content/StatusEffects")
 	local UnitCommand = (require :: any)("../ai/UnitCommand")
 	local UnitStance = (require :: any)("../ai/UnitStance")
+	local UnitTypes = (require :: any)("../content/UnitTypes")
 	local Weathers = (require :: any)("../content/Weathers")
 
 	UnitCommand.loadAll()
@@ -93,7 +94,7 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	-- The bullets that UnitTypes and Blocks make inline come after these, in id order, so loading them all here
 	-- gives each its id; load() also binds Bullets' statics to the holder.
 	Bullets.load()
-	ContentData.load("unit") -- UnitTypes.load()
+	UnitTypes.load()
 	Blocks.load()
 	-- Loadouts.load() makes schematics, not content: it comes with schematics.
 	Weathers.load()
