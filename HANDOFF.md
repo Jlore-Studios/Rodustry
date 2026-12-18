@@ -575,6 +575,29 @@ Where the port stands. Every session reads this first and updates it before it s
       the thermal display division, the plan clip factor, both light radii, the diode ratio swapped, the
       beam clip range, the unstable speed, the filter reinstall dropped, the cooldown time) all fail
       their spec.
+    - Slice 17, the distribution blocks (`blocks/distribution`, 20 files, and `blocks`, 3 files), on
+      2026-12-18: `Conveyor` and `ArmoredConveyor`, `StackConveyor`, the ducts (`Duct`, `DuctJunction`,
+      `DuctRouter`, `OverflowDuct`, `StackRouter`), `Junction`, `Router`, `OverflowGate`, `Sorter`,
+      `DirectionalUnloader`, the bridges (`ItemBridge`, `BufferedItemBridge`, `DirectionBridge`,
+      `DuctBridge`, `DirectionLiquidBridge`) and `MassDriver` (partial throughout: the data, the inits
+      that wire the bridge and junction replacements and the clip radii, the live config handlers (an
+      item config keyed by the Item module, a point2 one packed relative to the building), the
+      positionsValid and minimapColor reads, and `MassDriver.DriverState`/`DriverBulletData`;
+      buildings, drawing, stats, Placement and Edges error), with `Autotiler` (partial: SliceMode, the
+      holder and the pure defaults live, the blends overloads `blendsBuildPlan`/`blendsInt` and the
+      Edges and region paths error), `ControlBlock` tested whole, and `RotBlock` and `ChainedBuilding`
+      as ported type-only interfaces. `MassDriver.bullet` stays nil in a hand-made driver, as a
+      turret's drawer does (Open problems). `blocks/distribution` has nothing todo now. ContentData's
+      stand-in examples moved to the mechanical drill, as the conveyor is a real class now. The
+      content check's map compare now matches keys by comparing them, since a sorter's dumped Item
+      class key decodes to the Item module, which no key text spells. The content check is unchanged
+      (329 mismatches pending, `block` whole), so the proof is the check's own compare over just
+      these classes: all 24 distribution blocks, conveyor to reinforced-bridge-conduit, match Java's
+      initialized dump field by field, shownPlanets included; conveyor's replacements after init are
+      the junction and the bridge conveyor. Ten mutants (positionsValid's `<=`, transformCase's first
+      case, the direction clip's half tile, DuctJunction's capacity, conveyor init's DuctBridge
+      clause, minDistribute, the plan-line bound, the buffered bridge powered, the armored conveyor
+      clause, the sorter's minimap check - the last needed a new no-sortItem case) all fail their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -618,10 +641,11 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    with a `UnitTypes` holder and the dumped-coolant filter reinstall (M4 slice 14 above), which finishes
    `blocks/defense` outside the turrets, then the turrets with `UnitSorts` (M4 slice 15 above), which
    finishes `blocks/defense`, then the power blocks with the dumped-filter reinstall generalized to every
-   fixed-lambda consumer (M4 slice 16 above), which finishes `blocks/power`. Next in this item: the
-   remaining block classes under `block` pending (distribution, production, liquid, storage and the rest, in
-   slice-sized families; `unit` is M9's entities and `effect#427` BuildTurret's unmade turret unit and its
-   tread effect), then the world and save formats.
+   fixed-lambda consumer (M4 slice 16 above), which finishes `blocks/power`, then the distribution
+   blocks with Autotiler and the building interfaces (M4 slice 17 above), which finishes
+   `blocks/distribution`. Next in this item: the remaining block classes under `block` pending
+   (production, liquid, storage and the rest, in slice-sized families; `unit` is M9's entities and
+   `effect#427` BuildTurret's unmade turret unit and its tread effect), then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -630,9 +654,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,228 tests passing in
-207 specs. 226 of 1,245 upstream files are settled (tested 140, ported 32, replaced 27, skipped 27, partial 180,
-to do 839). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,243 tests passing in
+208 specs. 229 of 1,245 upstream files are settled (tested 141, ported 34, replaced 27, skipped 27, partial 200,
+to do 816). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
@@ -674,3 +698,8 @@ the tracker job's upstream cache and runs `tools/fetch-upstream.sh`.
 - A color upstream shares between fields (`noiseColor = color`) comes back from the dump as two Color objects.
 - `StatusEffect.update` draws its random visual effect, and so uses `Mathf.rand`, only when the game isn't headless.
   When Unit is ported, decide how Rodustry treats `Vars.headless` so the simulation stays deterministic.
+- A content constructor that makes other content in a field initializer (MassDriver's `new MassDriverBolt()`,
+  which registers as a bullet) duplicates it in a ContentData build: the dump carries the bolt as its own
+  bullet entry, so constructing it again registers an orphan 203rd bullet. `MassDriver.bullet` therefore
+  stays nil in a hand-made driver until ContentData gains a registerCreated-style path for bullets (the
+  effects one is `registerCreatedEffect`); a content build's reference resolves to the dump's bolt.

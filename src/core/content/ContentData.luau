@@ -445,6 +445,63 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.defense.turrets.Turret"] = function()
 		return (require :: any)("../world/blocks/defense/turrets/Turret")
 	end,
+	["mindustry.world.blocks.distribution.ArmoredConveyor"] = function()
+		return (require :: any)("../world/blocks/distribution/ArmoredConveyor")
+	end,
+	["mindustry.world.blocks.distribution.BufferedItemBridge"] = function()
+		return (require :: any)("../world/blocks/distribution/BufferedItemBridge")
+	end,
+	["mindustry.world.blocks.distribution.Conveyor"] = function()
+		return (require :: any)("../world/blocks/distribution/Conveyor")
+	end,
+	["mindustry.world.blocks.distribution.DirectionBridge"] = function()
+		return (require :: any)("../world/blocks/distribution/DirectionBridge")
+	end,
+	["mindustry.world.blocks.distribution.DirectionLiquidBridge"] = function()
+		return (require :: any)("../world/blocks/distribution/DirectionLiquidBridge")
+	end,
+	["mindustry.world.blocks.distribution.DirectionalUnloader"] = function()
+		return (require :: any)("../world/blocks/distribution/DirectionalUnloader")
+	end,
+	["mindustry.world.blocks.distribution.Duct"] = function()
+		return (require :: any)("../world/blocks/distribution/Duct")
+	end,
+	["mindustry.world.blocks.distribution.DuctBridge"] = function()
+		return (require :: any)("../world/blocks/distribution/DuctBridge")
+	end,
+	["mindustry.world.blocks.distribution.DuctJunction"] = function()
+		return (require :: any)("../world/blocks/distribution/DuctJunction")
+	end,
+	["mindustry.world.blocks.distribution.DuctRouter"] = function()
+		return (require :: any)("../world/blocks/distribution/DuctRouter")
+	end,
+	["mindustry.world.blocks.distribution.ItemBridge"] = function()
+		return (require :: any)("../world/blocks/distribution/ItemBridge")
+	end,
+	["mindustry.world.blocks.distribution.Junction"] = function()
+		return (require :: any)("../world/blocks/distribution/Junction")
+	end,
+	["mindustry.world.blocks.distribution.MassDriver"] = function()
+		return (require :: any)("../world/blocks/distribution/MassDriver")
+	end,
+	["mindustry.world.blocks.distribution.OverflowDuct"] = function()
+		return (require :: any)("../world/blocks/distribution/OverflowDuct")
+	end,
+	["mindustry.world.blocks.distribution.OverflowGate"] = function()
+		return (require :: any)("../world/blocks/distribution/OverflowGate")
+	end,
+	["mindustry.world.blocks.distribution.Router"] = function()
+		return (require :: any)("../world/blocks/distribution/Router")
+	end,
+	["mindustry.world.blocks.distribution.Sorter"] = function()
+		return (require :: any)("../world/blocks/distribution/Sorter")
+	end,
+	["mindustry.world.blocks.distribution.StackConveyor"] = function()
+		return (require :: any)("../world/blocks/distribution/StackConveyor")
+	end,
+	["mindustry.world.blocks.distribution.StackRouter"] = function()
+		return (require :: any)("../world/blocks/distribution/StackRouter")
+	end,
 	["mindustry.world.blocks.environment.AirBlock"] = function()
 		return (require :: any)("../world/blocks/environment/AirBlock")
 	end,

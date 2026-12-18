@@ -40,21 +40,21 @@ return {
 
 	["a stand-in has its id, name and values, and no behavior"] = function()
 		build()
-		-- sublimate used to be the stand-in here; the turrets are ported now, so the case moves to
-		-- the conveyor, whose class is still to do. A float marker is a turret's shootY now, held
-		-- to the dump in Turrets.spec.
-		local conveyor = ContentData.field("Blocks.conveyor")
-		assert.truthy(ContentData.isStandIn(conveyor))
-		assert.equal(conveyor.id, 257)
-		assert.equal(conveyor.name, "conveyor")
-		assert.equal(conveyor:getContentType(), ContentType.block)
-		assert.equal(Vars.content:getByName(ContentType.block, "conveyor"), conveyor)
-		assert.equal(conveyor.speed, 0.03500000014901161, "0.035f, the float")
+		-- the conveyor used to be the stand-in here; the distribution blocks are ported now, so
+		-- the case moves to the mechanical drill, whose class is still to do. A float marker is
+		-- a turret's shootY now, held to the dump in Turrets.spec.
+		local drill = ContentData.field("Blocks.mechanicalDrill")
+		assert.truthy(ContentData.isStandIn(drill))
+		assert.equal(drill.id, 325)
+		assert.equal(drill.name, "mechanical-drill")
+		assert.equal(drill:getContentType(), ContentType.block)
+		assert.equal(Vars.content:getByName(ContentType.block, "mechanical-drill"), drill)
+		assert.equal(drill.warmupSpeed, 0.014999999664723873, "0.015f, the float")
 		assert.errors(function()
-			conveyor:update(nil)
+			drill:update(nil)
 		end)
 		Vars.content:init()
-		assert.equal(conveyor.databaseTag, nil, "init passes over it: postInit would set 'default'")
+		assert.equal(drill.databaseTag, nil, "init passes over it: postInit would set 'default'")
 	end,
 
 	["a reference is the content it names, by name or, for a bullet, by id"] = function()
@@ -152,10 +152,10 @@ return {
 	["a lambda a stand-in holds keeps its marker"] = function()
 		build()
 		-- Fx.none used to be the stand-in here; effects are real Effects now, so the
-		-- marker case moves to a block stand-in (the conveyor's class is still to do).
-		local conveyor = ContentData.field("Blocks.conveyor")
-		assert.truthy(ContentData.isStandIn(conveyor))
-		assert.equal(conveyor.buildType["$lambda"], "mindustry.world.Block")
+		-- marker case moves to a block stand-in (the drill's class is still to do).
+		local drill = ContentData.field("Blocks.mechanicalDrill")
+		assert.truthy(ContentData.isStandIn(drill))
+		assert.equal(drill.buildType["$lambda"], "mindustry.world.Block")
 	end,
 
 	["Items' lists are upstream's, and a rebuilt game's hold its own items"] = function()
