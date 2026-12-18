@@ -504,6 +504,27 @@ Where the port stands. Every session reads this first and updates it before it s
       in the spec rather than through Writes. Eight mutants (the size's negation, the type ordinal's `+ 1`,
       contains' `>=`, removeAll's total sign, the stack's default amount, the trigger round's tie, the
       fitting order swapped, the dynamic loop's bound) all fail their spec.
+    - Slice 14, the rest of the defense blocks (`blocks/defense`, 9 files, and `content/UnitTypes`, 1 file), on
+      2026-12-18: `MendProjector`, `OverdriveProjector` and `RegenProjector` (partial: the data; the buildings,
+      drawPlace, the bars' contents and stats error, Regen's drawer waits for world/draw, and its statics
+      `taken`/`mendMap`/`lastUpdateFrame` are module fields, the long two halves), `ForceProjector` and `BaseShield`
+      (partial: the data, both inits' clip radii and Force's shield bar slot; its boolean `consumeCoolant` field
+      keeps its name beside Block's builder, its constructor makes the coolant consumer with
+      `consume(...):boost():updateBool(false)`, and the static bullet, unit and shield consumers error until the
+      buildings), `Radar` (its icons pair is live), `ShockMine` and `ShockwaveTower`, and `TargetDummy` (partial:
+      the data, the dps bar slot with the health bar removed, and the live int-array config handler under
+      `Block.INT_ARRAY`, int[].class, new beside `Block.BOOLEAN`; its `unitType` reads a new `UnitTypes` holder,
+      the unit types' values as data, as `Blocks`' and `Planets`' are, so `UnitTypes.dummy` is the content's
+      dummy). A dumped `ConsumeCoolant`'s filter is the dump's marker for its constructor's lambda, which its
+      `apply` calls in Block's init, so `Block.convertConsumers` now reinstalls that lambda over the adopted
+      instance (`ConsumeCoolant.installFilter`, port-only, the consumer form of how `UnitType.init` hands
+      Suppression's marked `particleInterp` a fresh value): force-projector is the first ported block to run one,
+      and the turrets' dumped coolants will take the same path. `blocks/defense` outside the turrets has nothing
+      todo now. The content check is unchanged (329 mismatches pending, `block` whole), so the proof is the
+      check's own compare over just these classes: all 12 blocks from mender to target-dummy match Java's
+      initialized dump field by field, shownPlanets included. Eight mutants (Force init's +3, BaseShield's radius,
+      the dummy's armor cap, Regen's unrounded per-frame heal, the coolant's update flag, Mend's shared phase
+      color copied instead, the filter reinstall dropped, Radar's icons swapped) all fail their spec.
 
 ## Next
 
@@ -544,7 +565,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    the `Planets` holder (M4 slice 11 above), which made all 29 wall blocks compare clean under `block`,
    then the item and liquid-list consumers with Block's `consumeItem(s)`/`consumeLiquids` builders (M4
    slice 12 above), then the payload consumers with `PayloadStack`/`PayloadSeq` and BuildingComp's
-   `getPayloads` (M4 slice 13 above), which finishes `world/consumers`. Next in this item: the
+   `getPayloads` (M4 slice 13 above), which finishes `world/consumers`, then the rest of the defense blocks
+   with a `UnitTypes` holder and the dumped-coolant filter reinstall (M4 slice 14 above), which finishes
+   `blocks/defense` outside the turrets. Next in this item: the
    remaining content-pending entries (`block` and the rest of `unit` are the block classes and M9's entities;
    `effect#427` is BuildTurret's unmade turret unit and its tread effect), then the world and save formats.
 5. M3's loose ends:
@@ -555,9 +578,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,185 tests passing in
-203 specs. 222 of 1,245 upstream files are settled (tested 137, ported 31, replaced 27, skipped 27, partial 146,
-to do 877). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,195 tests passing in
+204 specs. 223 of 1,245 upstream files are settled (tested 137, ported 32, replaced 27, skipped 27, partial 155,
+to do 867). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

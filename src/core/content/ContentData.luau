@@ -367,14 +367,41 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.defense.AutoDoor"] = function()
 		return (require :: any)("../world/blocks/defense/AutoDoor")
 	end,
+	["mindustry.world.blocks.defense.BaseShield"] = function()
+		return (require :: any)("../world/blocks/defense/BaseShield")
+	end,
 	["mindustry.world.blocks.defense.BuildTurret"] = function()
 		return (require :: any)("../world/blocks/defense/BuildTurret")
 	end,
 	["mindustry.world.blocks.defense.Door"] = function()
 		return (require :: any)("../world/blocks/defense/Door")
 	end,
+	["mindustry.world.blocks.defense.ForceProjector"] = function()
+		return (require :: any)("../world/blocks/defense/ForceProjector")
+	end,
+	["mindustry.world.blocks.defense.MendProjector"] = function()
+		return (require :: any)("../world/blocks/defense/MendProjector")
+	end,
+	["mindustry.world.blocks.defense.OverdriveProjector"] = function()
+		return (require :: any)("../world/blocks/defense/OverdriveProjector")
+	end,
+	["mindustry.world.blocks.defense.Radar"] = function()
+		return (require :: any)("../world/blocks/defense/Radar")
+	end,
+	["mindustry.world.blocks.defense.RegenProjector"] = function()
+		return (require :: any)("../world/blocks/defense/RegenProjector")
+	end,
 	["mindustry.world.blocks.defense.ShieldWall"] = function()
 		return (require :: any)("../world/blocks/defense/ShieldWall")
+	end,
+	["mindustry.world.blocks.defense.ShockMine"] = function()
+		return (require :: any)("../world/blocks/defense/ShockMine")
+	end,
+	["mindustry.world.blocks.defense.ShockwaveTower"] = function()
+		return (require :: any)("../world/blocks/defense/ShockwaveTower")
+	end,
+	["mindustry.world.blocks.defense.TargetDummy"] = function()
+		return (require :: any)("../world/blocks/defense/TargetDummy")
 	end,
 	["mindustry.world.blocks.defense.Thruster"] = function()
 		return (require :: any)("../world/blocks/defense/Thruster")
