@@ -266,13 +266,14 @@ return {
 		assert.equal(Rules.new().reactorExplosions, true, "upstream's default, before this case flipped it")
 	end,
 
-	["a stand-in's dumped ConsumeItems is its class again through a Block's init"] = function()
-		build()
-		-- graphite-press used to be the stand-in here; GenericCrafter is ported now, so its
-		-- own init adopts its consumer, and the case moves to the additive reconstructor,
-		-- whose class (Reconstructor) is still to do.
-		local standin: any = Vars.content:block("additive-reconstructor")
-		local dumped = standin.consumeBuilder[2]
+	["a dumped ConsumeItems is its class again through a Block's init"] = function()
+		-- The additive reconstructor before init: Reconstructor is ported now, so its own
+		-- initCapacities adopts its consumer (as the graphite-press's did before it), and
+		-- the case takes the dumped table between createBaseContent and init instead.
+		Vars.init()
+		Vars.content:createBaseContent()
+		local reconstructor: any = Vars.content:block("additive-reconstructor")
+		local dumped = reconstructor.consumeBuilder:get(1)
 		assert.equal(dumped["$class"], "mindustry.world.consumers.ConsumeItems", "the dump's plain table")
 		local block = Block.new("adoption-spec-block")
 		block.consumeBuilder:add(dumped)
