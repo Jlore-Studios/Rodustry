@@ -3,8 +3,9 @@
 -- The liquid blocks (src/core/world/blocks/liquid: LiquidBlock, Conduit, ArmoredConduit,
 -- LiquidRouter, LiquidJunction and LiquidBridge): their defaults and constructors, the
 -- init that wires a conduit's junction and bridge replacements, the blends the Autotiler
--- reads decide without Edges, the liquid junction's bar removal, and the paths that error
--- until the buildings, Edges, Placement and Stats land, and every liquid block in a
+-- reads decide without Edges, the liquid junction's bar removal and its setStats held to
+-- Java's stats vectors by shape, and the paths that error until the buildings, Edges
+-- and Placement land, and every liquid block in a
 -- content build held to Java's initialized content dump through the content check's
 -- compare (tools/content/parity.luau), which "block" pending whole would otherwise skip.
 -- That compare also proves the replacements after init: conduit's are Blocks.liquidJunction
@@ -26,6 +27,8 @@ local Num = require("../../../../../src/core/java/Num")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
 local Vars = require("../../../../../src/core/Vars")
 local assert = require("../../../../assert")
+local json = require("../../../../../tools/json")
+local statshape = require("../../../../statshape")
 local fs = require("@lune/fs")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
@@ -223,9 +226,8 @@ return {
 		assert.equal(junction.update, false)
 		assert.equal(junction.drawCached, true)
 		assert.equal(junction.drawDynamic, false)
-		assert.errors(function()
-			junction:setStats()
-		end, "not yet ported (Stats)")
+		junction:setStats()
+		assert.equal(junction.stats.useCategories, true, "setStats runs")
 
 		junction.liquidCapacity = f32(10)
 		junction:setBars()
@@ -340,5 +342,26 @@ return {
 				`{name}'s shownPlanets`
 			)
 		end
+	end,
+
+	["LiquidJunction's setStats drops the liquid capacity Block's adds"] = function()
+		build()
+		-- Vectors.java's blockstats setup, as DistributionBlocks.spec's case mirrors it.
+		local junction = LiquidJunction.new("statshape-liquid-junction")
+		junction.size = 2
+		junction.update = false
+		junction.destructible = false
+		junction.requirements = {}
+		junction.consumers = {}
+		junction.hasItems = true
+		junction.itemCapacity = 10
+		junction.hasLiquids = true
+		junction.liquidCapacity = 20
+		junction.instantTransfer = false
+		junction:setStats()
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local want = vectors.blockstats[#vectors.blockstats]
+		assert.equal(want.name, "liquidJunction")
+		assert.equal(statshape.shape(junction.stats), want.shape, "liquidJunction")
 	end,
 }

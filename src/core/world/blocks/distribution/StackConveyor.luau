@@ -16,14 +16,17 @@
 --     build: blends is live only where the tile holds no build (upstream's
 --     fall-through), and rotatedOutput reads the world, so both error past that.
 --   - Rendering: drawPlanRegion reads the regions, which stay nil, and the glow
---     with them. Stats: setStats. The sounds are nil, as every block's are.
+--     with them. The sounds are nil, as every block's are.
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local BuildingCacheLayer = require("../../../graphics/BuildingCacheLayer")
 local Fx = require("../../../content/Fx")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 
 local f32 = Num.f32
@@ -82,8 +85,10 @@ function StackConveyor.new(name: string): StackConveyor
 	return self
 end
 
-function StackConveyor.setStats(_self: StackConveyor)
-	notPorted("Stats")
+function StackConveyor.setStats(self: StackConveyor)
+	Block.setStats(self)
+
+	self.stats:add(Stat.itemsMoved, Mathf.round(f32(f32(self.itemCapacity * self.speed) * 60)), StatUnit.itemsSecond)
 end
 
 function StackConveyor.blends(

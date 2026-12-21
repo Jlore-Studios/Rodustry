@@ -6961,9 +6961,87 @@ public class Vectors{
         for(var e : combined.toMap().entries())
             for(var v : e.value.entries()) combinedShape.add(e.key.name + ">" + v.key.name + ":" + v.value.size);
         displays.add("{\"name\":\"combined\",\"shape\":" + Calls.encode('S', combinedShape.toString()) + "}");
+        // Each distribution block's setStats (and LiquidJunction's), held by the map's shape. A block's
+        // constructor registers content, so allocate one and set what Block.setStats and the override read:
+        // size 2, no requirements or consumers, items held (capacity 10) and liquids held (capacity 20), so
+        // Block's own capacity stats land first and a removal shows. Not synthetic, no instant transfer.
+        StringJoiner blockstats = new StringJoiner(",", "[", "]");
+        var conveyor = (mindustry.world.blocks.distribution.Conveyor)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.Conveyor.class);
+        conveyor.displayedSpeed = 11f;
+        blockstats.add(blockStatCase("conveyor", conveyor));
+        var duct = (mindustry.world.blocks.distribution.Duct)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.Duct.class);
+        duct.speed = 5f;
+        blockstats.add(blockStatCase("duct", duct));
+        var ductJunction = (mindustry.world.blocks.distribution.DuctJunction)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.DuctJunction.class);
+        blockstats.add(blockStatCase("ductJunction", ductJunction));
+        var ductRouter = (mindustry.world.blocks.distribution.DuctRouter)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.DuctRouter.class);
+        ductRouter.speed = 5f;
+        blockstats.add(blockStatCase("ductRouter", ductRouter));
+        var overflowDuct = (mindustry.world.blocks.distribution.OverflowDuct)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.OverflowDuct.class);
+        overflowDuct.speed = 5f;
+        blockstats.add(blockStatCase("overflowDuct", overflowDuct));
+        var junction = (mindustry.world.blocks.distribution.Junction)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.Junction.class);
+        junction.displayedSpeed = 13f;
+        junction.capacity = 6;
+        blockstats.add(blockStatCase("junction", junction));
+        var itemBridge = (mindustry.world.blocks.distribution.ItemBridge)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.ItemBridge.class);
+        itemBridge.transportTime = 2f;
+        blockstats.add(blockStatCase("itemBridge", itemBridge));
+        var itemBridgeStill = (mindustry.world.blocks.distribution.ItemBridge)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.ItemBridge.class);
+        itemBridgeStill.transportTime = 0f;
+        blockstats.add(blockStatCase("itemBridgeStill", itemBridgeStill));
+        var bufferedItemBridge = (mindustry.world.blocks.distribution.BufferedItemBridge)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.BufferedItemBridge.class);
+        bufferedItemBridge.transportTime = 2f;
+        bufferedItemBridge.displayedSpeed = 11f;
+        blockstats.add(blockStatCase("bufferedItemBridge", bufferedItemBridge));
+        var ductBridge = (mindustry.world.blocks.distribution.DuctBridge)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.DuctBridge.class);
+        ductBridge.speed = 5f;
+        blockstats.add(blockStatCase("ductBridge", ductBridge));
+        var directionalUnloader = (mindustry.world.blocks.distribution.DirectionalUnloader)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.DirectionalUnloader.class);
+        directionalUnloader.speed = 1f;
+        blockstats.add(blockStatCase("directionalUnloader", directionalUnloader));
+        var stackConveyor = (mindustry.world.blocks.distribution.StackConveyor)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.StackConveyor.class);
+        stackConveyor.speed = 0.5f;
+        blockstats.add(blockStatCase("stackConveyor", stackConveyor));
+        var massDriver = (mindustry.world.blocks.distribution.MassDriver)unsafe.allocateInstance(
+            mindustry.world.blocks.distribution.MassDriver.class);
+        massDriver.range = 440f;
+        massDriver.reload = 100f;
+        blockstats.add(blockStatCase("massDriver", massDriver));
+        var liquidJunction = (mindustry.world.blocks.liquid.LiquidJunction)unsafe.allocateInstance(
+            mindustry.world.blocks.liquid.LiquidJunction.class);
+        blockstats.add(blockStatCase("liquidJunction", liquidJunction));
         return "{\"cats\":" + cats + ",\"stats\":" + stats + ",\"units\":" + unitList
             + ",\"statuses\":" + statuses + ",\"fixes\":" + fixes + ",\"script\":" + script
-            + ",\"displays\":" + displays + "}\n";
+            + ",\"displays\":" + displays + ",\"blockstats\":" + blockstats + "}\n";
+    }
+
+    static String blockStatCase(String name, mindustry.world.Block block){
+        block.stats = new mindustry.world.meta.Stats();
+        block.requirements = new mindustry.type.ItemStack[]{};
+        block.consumers = new mindustry.world.consumers.Consume[]{};
+        block.size = 2;
+        block.hasItems = true;
+        block.itemCapacity = 10;
+        block.hasLiquids = true;
+        block.liquidCapacity = 20f;
+        block.setStats();
+        StringJoiner out = new StringJoiner(";");
+        for(var e : block.stats.toMap().entries())
+            for(var v : e.value.entries()) out.add(e.key.name + ">" + v.key.name + ":" + v.value.size);
+        return "{\"name\":" + Calls.encode('S', name) + ",\"shape\":" + Calls.encode('S', out.toString()) + "}";
     }
 
     static String displayCase(String name, mindustry.world.consumers.Consume cons, float timePeriod){

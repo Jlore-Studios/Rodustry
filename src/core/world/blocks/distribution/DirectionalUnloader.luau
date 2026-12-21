@@ -15,7 +15,7 @@
 --     the buildings, and with it the unloading (its core check reads CoreBlock's
 --     and StorageBlock's buildings) and its configuration table (ItemSelection).
 --   - Rendering: drawPlanRegion and drawPlanConfig. The regions stay nil, and
---     icons hands them back unset, as DirectionBridge's does. Stats: setStats.
+--     icons hands them back unset, as DirectionBridge's does.
 --     UI: setBars stores Block's bars without the items one; each bar's contents
 --     error, as every bar's do.
 local Block = require("../../Block")
@@ -23,6 +23,8 @@ local BlockGroup = require("../../meta/BlockGroup")
 local Env = require("../../meta/Env")
 local Item = require("../../../type/Item")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 
 local f32 = Num.f32
@@ -78,8 +80,9 @@ function DirectionalUnloader.new(name: string): DirectionalUnloader
 	return self
 end
 
-function DirectionalUnloader.setStats(_self: DirectionalUnloader)
-	notPorted("Stats")
+function DirectionalUnloader.setStats(self: DirectionalUnloader)
+	Block.setStats(self)
+	self.stats:add(Stat.speed, f32(60 / self.speed), StatUnit.itemsSecond)
 end
 
 function DirectionalUnloader.drawPlanRegion(_self: DirectionalUnloader, _plan: any, _list: any)

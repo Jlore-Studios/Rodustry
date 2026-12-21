@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DuctJunction.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and init; no building, load or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and setStats; no building or load.
 
 -- The ducts' crossing: an item keeps the direction it came in on, one per side,
 -- crossing in speed ticks. No base block is one; Duct's junctionReplacement is
@@ -10,12 +10,13 @@
 --   - The building: DuctJunctionBuild, upstream's inner class, comes with the
 --     buildings, and with it the crossing flow.
 --   - Rendering: load, which would also mark the sprite square, as every block's
---     load does its own work. The regions stay nil. Stats: setStats.
+--     load does its own work. The regions stay nil.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Color = require("../../../arc/graphics/Color")
 local Env = require("../../meta/Env")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
 local TargetPriority = require("../../../entities/TargetPriority")
 
 local f32 = Num.f32
@@ -55,8 +56,10 @@ function DuctJunction.new(name: string): DuctJunction
 	return self
 end
 
-function DuctJunction.setStats(_self: DuctJunction)
-	notPorted("Stats")
+function DuctJunction.setStats(self: DuctJunction)
+	Block.setStats(self)
+	--4 tems is misleading
+	self.stats:remove(Stat.itemCapacity)
 end
 
 function DuctJunction.load(_self: DuctJunction)

@@ -17,7 +17,7 @@
 --     with the buildings, and with it the aiming, firing and receiving.
 --   - Rendering: load (the bolt's too) and drawPlace. The base region stays nil,
 --     and icons hands the regions back unset, as DirectionBridge's does.
---     Stats: setStats. The sounds are nil, as every block's are.
+--     The sounds are nil, as every block's are.
 --   - The bolt: upstream's field initializer makes a MassDriverBolt, which registers
 --     as bullet content. Here bullet stays nil in a hand-made driver, as a turret's
 --     drawer does: a content build's dump carries the bolt as its own bullet entry
@@ -30,6 +30,8 @@ local JavaEnum = require("../../../java/JavaEnum")
 local Num = require("../../../java/Num")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Pool = require("../../../arc/util/pooling/Pool")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -120,8 +122,15 @@ function MassDriver.load(_self: MassDriver)
 	notPorted("rendering")
 end
 
-function MassDriver.setStats(_self: MassDriver)
-	notPorted("Stats")
+function MassDriver.setStats(self: MassDriver)
+	Block.setStats(self)
+
+	self.stats:add(Stat.shootRange, f32(self.range / Vars.tilesize), StatUnit.blocks)
+	-- The value is a StatValue (a function); displaying it needs the UI tables, as every StatValue's does.
+	self.stats:add(Stat.reload, function(_table: any)
+		notPorted("UI")
+	end)
+	self.stats:add(Stat.receiveRate, 60, StatUnit.itemsSecond)
 end
 
 function MassDriver.icons(self: MassDriver): { any }

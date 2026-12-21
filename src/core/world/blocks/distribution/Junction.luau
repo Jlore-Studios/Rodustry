@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Junction.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and setStats; no building.
 
 -- The conveyors' crossing: an item keeps its direction, buffered capacity deep
 -- per side and crossing in speed ticks.
@@ -11,10 +11,11 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: JunctionBuild, upstream's inner class, comes with the
 --     buildings, and with it the DirectionalItemBuffer it holds.
---   - Stats: setStats.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 
 local f32 = Num.f32
 
@@ -49,8 +50,15 @@ function Junction.new(name: string): Junction
 	return self
 end
 
-function Junction.setStats(_self: Junction)
-	notPorted("Stats")
+function Junction.setStats(self: Junction)
+	Block.setStats(self)
+
+	--(60f / speed * capacity) returns 13.84 which is not the actual value (non linear, depends on fps)
+	self.stats:add(Stat.itemsMoved, self.displayedSpeed, StatUnit.itemsSecond)
+	-- The value is a StatValue (a function); displaying it needs the UI tables, as every StatValue's does.
+	self.stats:add(Stat.itemCapacity, function(_table: any)
+		notPorted("UI")
+	end)
 end
 
 function Junction.outputsItems(_self: Junction): boolean

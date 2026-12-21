@@ -13,7 +13,7 @@
 --   - The building: ConveyorBuild, upstream's inner class (a ChainedBuilding), comes
 --     with the buildings, and with it the item flow.
 --   - Rendering: drawPlanRegion and icons read the regions, which stay nil.
---     Stats: setStats. The sounds are nil, as every block's are.
+--     The sounds are nil, as every block's are.
 --   - Placement: handlePlacementLine is Placement's, and getReplacement past an unset
 --     junctionReplacement reads BuildPlans and their tiles.
 local Autotiler = require("../Autotiler")
@@ -23,6 +23,8 @@ local Blocks = require("../../../content/Blocks")
 local DuctBridge = require("./DuctBridge")
 local ItemBridge = require("./ItemBridge")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 
 local f32 = Num.f32
@@ -71,8 +73,11 @@ function Conveyor.new(name: string): Conveyor
 	return self
 end
 
-function Conveyor.setStats(_self: Conveyor)
-	notPorted("Stats")
+function Conveyor.setStats(self: Conveyor)
+	Block.setStats(self)
+
+	--have to add a custom calculated speed, since the actual movement speed is apparently not linear
+	self.stats:add(Stat.itemsMoved, self.displayedSpeed, StatUnit.itemsSecond)
 end
 
 function Conveyor.init(self: Conveyor)

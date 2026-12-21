@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/liquid/LiquidJunction.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, the liquid bar's removal and icons; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the liquid bar's removal and icons; no building.
 
 -- The conduits' crossing: liquid passes straight through to the conduit on the
 -- other side without the junction holding any, so it carries no liquid bar.
@@ -8,20 +8,16 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: LiquidJunctionBuild, upstream's inner class, comes with the
 --     buildings, and with it the pass-through.
---   - Stats: setStats (upstream's drops the liquid capacity stat past Block's,
---     which errors first). UI: setBars stores Block's bars without the liquid
+--   - UI: setBars stores Block's bars without the liquid
 --     one; each bar's contents error, as every bar's do.
 local Block = require("../../Block")
 local LiquidBlock = require("./LiquidBlock")
+local Stat = require("../../meta/Stat")
 
 local LiquidJunction = setmetatable({}, LiquidBlock)
 LiquidJunction.__index = LiquidJunction
 
 export type LiquidJunction = any
-
-local function notPorted(what: string): never
-	error(`LiquidJunction: not yet ported ({what})`, 3)
-end
 
 function LiquidJunction.construct(self: LiquidJunction, name: string)
 	LiquidBlock.construct(self, name)
@@ -38,8 +34,9 @@ function LiquidJunction.new(name: string): LiquidJunction
 	return self
 end
 
-function LiquidJunction.setStats(_self: LiquidJunction)
-	notPorted("Stats")
+function LiquidJunction.setStats(self: LiquidJunction)
+	Block.setStats(self)
+	self.stats:remove(Stat.liquidCapacity)
 end
 
 function LiquidJunction.setBars(self: LiquidJunction)
