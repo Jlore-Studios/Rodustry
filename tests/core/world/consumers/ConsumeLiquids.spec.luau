@@ -6,6 +6,7 @@
 -- consumer is a ConsumeLiquids through Block's init (its capacity and its bars).
 
 local assert = require("../../../assert")
+local statshape = require("../../../statshape")
 local Block = require("../../../../src/core/world/Block")
 local Consume = require("../../../../src/core/world/consumers/Consume")
 local ConsumeLiquidFilter = require("../../../../src/core/world/consumers/ConsumeLiquidFilter")
@@ -16,6 +17,7 @@ local LiquidModule = require("../../../../src/core/world/modules/LiquidModule")
 local LiquidStack = require("../../../../src/core/type/LiquidStack")
 local Liquids = require("../../../../src/core/content/Liquids")
 local Num = require("../../../../src/core/java/Num")
+local Stats = require("../../../../src/core/world/meta/Stats")
 local Vars = require("../../../../src/core/Vars")
 
 local f32 = Num.f32
@@ -75,9 +77,9 @@ return {
 		scaled.liquids:set(Liquids.oil, 0.25)
 		assert.equal(consumer:efficiency(scaled), 1, "efficiencyScale halves every need")
 
-		assert.errors(function()
-			consumer:display(nil)
-		end, "not yet ported")
+		local stats = Stats.new()
+		consumer:display(stats)
+		assert.equal(statshape.shape(stats), "crafting>input:1")
 		assert.errors(function()
 			consumer:build(fake, nil)
 		end, "not yet ported")
@@ -128,9 +130,9 @@ return {
 		local fake = fakeBuild(1)
 		fake.liquids:set(Liquids.oil, 1)
 		assert.equal(plain:efficiencyMultiplier(fake), Liquids.oil.flammability)
-		assert.errors(function()
-			plain:display(nil)
-		end, "not yet ported")
+		local stats = Stats.new()
+		plain:display(stats)
+		assert.equal(statshape.shape(stats), "crafting>input:1")
 	end,
 
 	["a ConsumeLiquids sizes its block's liquid capacity and gives it a bar per stack in init"] = function()

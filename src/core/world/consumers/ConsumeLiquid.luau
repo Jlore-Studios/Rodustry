@@ -1,14 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeLiquid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build and display wait for the UI tables and Stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
 
 -- A consumer of one liquid at a fixed rate.
 --
 -- The translation: update(build) is updateBuilding, as Consume's is (the update field keeps its name).
--- Not yet ported, each erroring "not yet ported": build(build, table), which draws the liquid's icon into a UI
--- table, and display(stats), which needs Stats, as ConsumePower's does.
+-- Not yet ported, erroring "not yet ported": build(build, table), which draws the liquid's icon into a UI
+-- table.
 local ConsumeLiquidBase = require("./ConsumeLiquidBase")
 local Num = require("../../java/Num")
+local Stat = require("../meta/Stat")
 
 local f32 = Num.f32
 
@@ -58,8 +59,8 @@ function ConsumeLiquid.efficiency(self: ConsumeLiquid, build: any): number
 	return Num.min(f32(build.liquids:get(self.liquid) / f32(f32(self.amount * ed) * self.multiplier(build))), 1)
 end
 
-function ConsumeLiquid.display(_self: ConsumeLiquid, _stats: any)
-	notPorted("Stats")
+function ConsumeLiquid.display(self: ConsumeLiquid, stats: any)
+	stats:add(if self.booster then Stat.booster else Stat.input, self.liquid, f32(self.amount * 60), true)
 end
 
 function ConsumeLiquid.consumes(self: ConsumeLiquid, liquid: any): boolean

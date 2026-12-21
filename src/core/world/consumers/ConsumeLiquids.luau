@@ -1,15 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeLiquids.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build and display wait for the UI tables and Stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
 
 -- A consumer of a fixed set of liquid stacks, each at its own rate.
 --
 -- The translation: liquids (a LiquidStack[]) is a Luau array, and update(build) is updateBuilding, as
--- Consume's is. Not yet ported, each erroring "not yet ported": build(build, table) (the UI tables) and
--- display(stats).
+-- Consume's is. Not yet ported, erroring "not yet ported": build(build, table) (the UI tables).
 local Consume = require("./Consume")
 local LiquidStack = require("../../type/LiquidStack")
 local Num = require("../../java/Num")
+local Stat = require("../meta/Stat")
+local StatValues = require("../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -68,8 +69,8 @@ function ConsumeLiquids.efficiency(self: ConsumeLiquids, build: any): number
 	return min
 end
 
-function ConsumeLiquids.display(_self: ConsumeLiquids, _stats: any)
-	notPorted("Stats")
+function ConsumeLiquids.display(self: ConsumeLiquids, stats: any)
+	stats:add(if self.booster then Stat.booster else Stat.input, StatValues.liquids(1, true, self.liquids))
 end
 
 function ConsumeLiquids.instanceOf(x: any): boolean

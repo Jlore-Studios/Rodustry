@@ -840,6 +840,23 @@ Where the port stands. Every session reads this first and updates it before it s
       the pure layer (addPercent's scale and the maxUnits sign live inside display closures whose only reader
       is the unported UI). The per-block `setStats` overrides and the consumers' `display` still error
       "(Stats)" by name: they are the next wiring on top of this.
+    - Slice 29, the consumers' display (`world/consumers`, 11 files, and LandingPad's anonymous consumer),
+      on 2026-12-20: every `display(stats)` that errored "(Stats)" is translated on top of slice 28's Stats -
+      the input-or-booster entries (ConsumeItems, both item filters and the efficiency one, ConsumeLiquid,
+      ConsumeLiquids, both liquid filters and the flammable one, ConsumePayloadFilter), ConsumePayloads' one
+      entry a stack (its display value errors on the UI when called, as a StatValue does), and the power pair
+      (a buffer's capacity, a positive usage, a dynamic consumer's displayed usage when it isn't 0, -0's
+      nothing included). LandingPad's anonymous ConsumeLiquid shows its whole amount, not a rate. Four files
+      whose only gap was this display (ConsumePower, ConsumePowerDynamic, ConsumeItemEfficiency,
+      ConsumeLiquidFlammable) and the four item property filters behind ConsumeItemEfficiency are tested
+      whole now; the rest stay partial on build (the UI tables). Block.setStats' consumer loop runs now.
+      Proof: `stats.json`'s displays (25 cases from Vectors.java's stats(), each consumer on a fresh Stats
+      held by the map's shape, the stacks' contents null as display only captures them), replayed by
+      ConsumeDisplay.spec over a shared shape helper (tests/statshape.luau). Seven mutants (usage's `>`, the
+      buffered branch, the dynamic `~=`, two booster swaps, the capacity stat, the payload stat) all fail
+      their spec; two survive as unobservable on both sides (ConsumeItems' timePeriod boundary and every
+      `amount * 60` live inside StatValues closures Java can't read back either). The per-block `setStats`
+      overrides are the next wiring on top of Stats.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -896,13 +913,13 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    with LaunchAnimator (M4 slice 25 above), which finishes `blocks/campaign`, then the logic blocks
    (M4 slice 26 above), which finishes `blocks/logic`, then the root blocks (M4 slice 27 above),
    which finishes `world/blocks` and leaves no content entry of any type a stand-in, then the stats
-   meta with Block's and CoreBlock's setStats and cliff's RENAMED size (M4 slice 28 above).
+   meta with Block's and CoreBlock's setStats and cliff's RENAMED size (M4 slice 28 above), then the
+   consumers' display on those Stats (M4 slice 29 above).
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
    its 7 mismatches are the batteries' drawer (world/draw), build-tower's unitType (BuildTurret's
    unmade turret unit, M9, with `effect#427`'s tread effect), and four shownPlanets the check's tree
    substitute doesn't give (their family specs hold them to the dump directly); `unit` is M9's
-   entities. The consumers' `display` and the per-block `setStats` overrides on top of Stats, then
-   the world and save formats.
+   entities. The per-block `setStats` overrides on top of Stats, then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -911,8 +928,8 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-20, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,330 tests passing in
-219 specs. 236 of 1,245 upstream files are settled (tested 143, ported 39, replaced 27, skipped 27, partial 276,
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,333 tests passing in
+220 specs. 244 of 1,245 upstream files are settled (tested 151, ported 39, replaced 27, skipped 27, partial 268,
 to do 733). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never

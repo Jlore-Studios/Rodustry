@@ -1,14 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeItemFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build and display wait for the UI tables and Stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
 
 -- A consumer of one of whichever items its filter passes, taken when triggered.
 --
 -- The translation: filter (a Boolf<Item>) is a Luau function, and update(build) is updateBuilding, as
 -- Consume's is. A dumped one's filter is the dump's marker rather than a function, so it errors where it is
 -- called instead of filtering by a guess (ConsumeLiquidFilter's does the same).
--- Not yet ported, each erroring "not yet ported": build(build, table) (the UI tables) and display(stats).
+-- Not yet ported, erroring "not yet ported": build(build, table) (the UI tables).
 local Consume = require("./Consume")
+local Stat = require("../meta/Stat")
+local StatValues = require("../meta/StatValues")
 local Vars = require("../../Vars")
 
 local ConsumeItemFilter = setmetatable({}, Consume)
@@ -74,8 +76,8 @@ function ConsumeItemFilter.getConsumed(self: ConsumeItemFilter, build: any): any
 	return nil
 end
 
-function ConsumeItemFilter.display(_self: ConsumeItemFilter, _stats: any)
-	notPorted("Stats")
+function ConsumeItemFilter.display(self: ConsumeItemFilter, stats: any)
+	stats:add(if self.booster then Stat.booster else Stat.input, StatValues.items(stats.timePeriod, self.filter))
 end
 
 function ConsumeItemFilter.efficiencyMultiplier(self: ConsumeItemFilter, build: any): number

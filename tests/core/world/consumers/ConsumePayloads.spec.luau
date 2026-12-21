@@ -7,6 +7,7 @@
 -- a Block's init here, as the item consumers' spec notes of its own slice.
 
 local assert = require("../../../assert")
+local statshape = require("../../../statshape")
 local Blocks = require("../../../../src/core/content/Blocks")
 local Building = require("../../../../src/core/entities/Building")
 local Consume = require("../../../../src/core/world/consumers/Consume")
@@ -15,6 +16,7 @@ local ConsumePayloadFilter = require("../../../../src/core/world/consumers/Consu
 local ConsumePayloads = require("../../../../src/core/world/consumers/ConsumePayloads")
 local PayloadSeq = require("../../../../src/core/type/PayloadSeq")
 local PayloadStack = require("../../../../src/core/type/PayloadStack")
+local Stats = require("../../../../src/core/world/meta/Stats")
 local Vars = require("../../../../src/core/Vars")
 
 local function build()
@@ -61,9 +63,9 @@ return {
 		assert.equal(fake.payloads:get(wall), 0, "the trigger took the rounded amounts")
 
 		assert.equal(ConsumePayloads.new():efficiency(fake), 1, "no stacks, nothing missing")
-		assert.errors(function()
-			consumer:display(nil)
-		end, "not yet ported")
+		local stats = Stats.new()
+		consumer:display(stats)
+		assert.equal(statshape.shape(stats), "crafting>input:2", "one entry a stack")
 		assert.errors(function()
 			consumer:build(fake, nil)
 		end, "not yet ported")
@@ -92,9 +94,9 @@ return {
 		assert.equal(fake.payloads:get(stell), 2, "a trigger takes one")
 		consumer:trigger(fake)
 		assert.equal(fake.payloads:get(stell), 1)
-		assert.errors(function()
-			consumer:display(nil)
-		end, "not yet ported")
+		local stats = Stats.new()
+		consumer:display(stats)
+		assert.equal(statshape.shape(stats), "crafting>input:1")
 		assert.errors(function()
 			consumer:build(fake, nil)
 		end, "not yet ported")

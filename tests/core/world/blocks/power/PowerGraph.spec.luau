@@ -7,6 +7,7 @@
 -- ported; nothing here repeats them. Statuses are held within Mathf.FLOAT_ROUNDING_ERROR, as upstream's are.
 
 local assert = require("../../../../assert")
+local statshape = require("../../../../statshape")
 local Consume = require("../../../../../src/core/world/consumers/Consume")
 local ConsumePower = require("../../../../../src/core/world/consumers/ConsumePower")
 local ConsumePowerCondition = require("../../../../../src/core/world/consumers/ConsumePowerCondition")
@@ -14,6 +15,7 @@ local ConsumePowerDynamic = require("../../../../../src/core/world/consumers/Con
 local Fixture = require("../../../../upstream/mindustry/power/PowerTestFixture")
 local Mathf = require("../../../../../src/core/arc/math/Mathf")
 local PowerGraph = require("../../../../../src/core/world/blocks/power/PowerGraph")
+local Stats = require("../../../../../src/core/world/meta/Stats")
 
 local TOL = Mathf.FLOAT_ROUNDING_ERROR
 local atDelta = Fixture.atDelta
@@ -409,9 +411,12 @@ return {
 
 		assert.truthy(ConsumePower.instanceOf(direct))
 		assert.truthy(Consume.instanceOf(direct), "a ConsumePower is a Consume")
-		assert.errors(function()
-			direct:display(nil)
-		end, "not yet ported (Stats)")
+		local stats = Stats.new()
+		direct:display(stats)
+		assert.equal(statshape.shape(stats), "power>powerUse:1")
+		local bufferedStats = Stats.new()
+		buffered:display(bufferedStats)
+		assert.equal(statshape.shape(bufferedStats), "power>powerCapacity:1", "a buffer shows its capacity")
 	end,
 
 	["the condition and dynamic consumers ask their functions"] = function()
@@ -439,9 +444,11 @@ return {
 		assert.equal(shown.displayedPowerUsage, 2)
 		assert.equal(shown:requestedPower(build), 1, "the function, not the displayed value")
 		assert.truthy(ConsumePowerDynamic.instanceOf(dyn))
-		assert.errors(function()
-			dyn:display(nil)
-		end, "not yet ported (Stats)")
+		local stats = Stats.new()
+		dyn:display(stats)
+		assert.equal(statshape.shape(stats), "", "nothing displayed, nothing shown")
+		shown:display(stats)
+		assert.equal(statshape.shape(stats), "power>powerUse:1")
 	end,
 
 	["a dynamic consumer drives a graph through its function"] = function()

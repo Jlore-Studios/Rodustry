@@ -1,15 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeItems.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build and display wait for the UI tables and Stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
 
 -- A consumer of a fixed set of item stacks, taken when triggered.
 --
 -- The translation: items (an ItemStack[]) is a Luau array, and Java's Math.round(float) is the local round
--- below (ties up), as World's is. Not yet ported, each erroring "not yet ported": build(build, table) (the UI
--- tables) and display(stats).
+-- below (ties up), as World's is. Not yet ported, erroring "not yet ported": build(build, table) (the UI
+-- tables).
 local Consume = require("./Consume")
 local ItemStack = require("../../type/ItemStack")
 local Num = require("../../java/Num")
+local Stat = require("../meta/Stat")
+local StatValues = require("../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -64,8 +66,11 @@ function ConsumeItems.efficiency(self: ConsumeItems, build: any): number
 	return if build:consumeTriggerValid() or build.items:has(self.items, self.multiplier(build)) then 1 else 0
 end
 
-function ConsumeItems.display(_self: ConsumeItems, _stats: any)
-	notPorted("Stats")
+function ConsumeItems.display(self: ConsumeItems, stats: any)
+	stats:add(
+		if self.booster then Stat.booster else Stat.input,
+		if stats.timePeriod < 0 then StatValues.items(self.items) else StatValues.items(stats.timePeriod, self.items)
+	)
 end
 
 function ConsumeItems.instanceOf(x: any): boolean
