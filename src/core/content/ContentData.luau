@@ -733,6 +733,24 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.production.WallCrafter"] = function()
 		return (require :: any)("../world/blocks/production/WallCrafter")
 	end,
+	["mindustry.world.blocks.sandbox.ItemSource"] = function()
+		return (require :: any)("../world/blocks/sandbox/ItemSource")
+	end,
+	["mindustry.world.blocks.sandbox.ItemVoid"] = function()
+		return (require :: any)("../world/blocks/sandbox/ItemVoid")
+	end,
+	["mindustry.world.blocks.sandbox.LiquidSource"] = function()
+		return (require :: any)("../world/blocks/sandbox/LiquidSource")
+	end,
+	["mindustry.world.blocks.sandbox.LiquidVoid"] = function()
+		return (require :: any)("../world/blocks/sandbox/LiquidVoid")
+	end,
+	["mindustry.world.blocks.sandbox.PowerSource"] = function()
+		return (require :: any)("../world/blocks/sandbox/PowerSource")
+	end,
+	["mindustry.world.blocks.sandbox.PowerVoid"] = function()
+		return (require :: any)("../world/blocks/sandbox/PowerVoid")
+	end,
 	["mindustry.world.blocks.storage.CoreBlock"] = function()
 		return (require :: any)("../world/blocks/storage/CoreBlock")
 	end,
