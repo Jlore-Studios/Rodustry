@@ -1,13 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/BaseTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and the coolant wiring; no building, drawing, stats or bars.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the coolant wiring; no building, drawing or bars.
 
 -- The base of every turret: a range, a rotation speed and an optional coolant consumer.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: BaseTurretBuild, upstream's inner class, comes with the buildings; Block's buildType
 --     errors until then, as it does for every block.
---   - Rendering: drawPlace. Stats: setStats. UI: setBars' activation bar, for a turret with an
+--   - Rendering: drawPlace. UI: setBars' activation bar, for a turret with an
 --     activationTime (Block's bars are stored, their contents error, as Block's header says).
 -- init gives the dumped consumers their classes first (Block.convertConsumers), since the coolant lookup
 -- reads them before Block's init runs; upstream's are born instances.
@@ -19,6 +19,8 @@ local EnumSet = require("../../../../arc/struct/EnumSet")
 local Fx = require("../../../../content/Fx")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
+local Stat = require("../../../meta/Stat")
+local StatUnit = require("../../../meta/StatUnit")
 local TargetPriority = require("../../../../entities/TargetPriority")
 local Vars = require("../../../../Vars")
 
@@ -108,8 +110,13 @@ function BaseTurret.drawPlace(_self: BaseTurret, _x: number, _y: number, _rotati
 	notPorted("rendering")
 end
 
-function BaseTurret.setStats(_self: BaseTurret)
-	notPorted("Stats")
+function BaseTurret.setStats(self: BaseTurret)
+	Block.setStats(self)
+
+	self.stats:add(Stat.shootRange, f32(self.range / Vars.tilesize), StatUnit.blocks)
+	if self.activationTime > 0 then
+		self.stats:add(Stat.activationTime, f32(self.activationTime / 60), StatUnit.seconds)
+	end
 end
 
 function BaseTurret.setBars(self: BaseTurret)

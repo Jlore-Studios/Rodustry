@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/BuildTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and init up to the unit type; no unit type, building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and init up to the unit type; no unit type, building or drawing.
 
 -- A turret that builds: its building holds a fake unit doing the building, and its init makes that unit's type.
 --
@@ -10,11 +10,12 @@
 --     BlockUnitUnit's create): it comes with the units (M9), so init errors there, after BaseTurret's
 --     init has run, and afterPatch errors while there is no unit type to sync.
 --   - The building: BuildTurretBuild, upstream's inner class, comes with the buildings.
---   - Rendering: icons, and the two regions (they stay nil, as every block's do). Stats: setStats.
+--   - Rendering: icons, and the two regions (they stay nil, as every block's do).
 local BaseTurret = require("./turrets/BaseTurret")
 local BlockGroup = require("../../meta/BlockGroup")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Stat = require("../../meta/Stat")
 
 local f32 = Num.f32
 
@@ -80,8 +81,10 @@ function BuildTurret.afterPatch(self: BuildTurret)
 	self.unitType.buildSpeed = self.buildSpeed
 end
 
-function BuildTurret.setStats(_self: BuildTurret)
-	notPorted("Stats")
+function BuildTurret.setStats(self: BuildTurret)
+	BaseTurret.setStats(self)
+
+	self.stats:addPercent(Stat.buildSpeed, self.buildSpeed)
 end
 
 function BuildTurret.icons(_self: BuildTurret): { any }

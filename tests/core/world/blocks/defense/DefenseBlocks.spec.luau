@@ -2,7 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- The rest of the defense blocks (src/core/world/blocks/defense: BaseShield, ForceProjector, MendProjector,
 -- OverdriveProjector, Radar, RegenProjector, ShockMine, ShockwaveTower, TargetDummy): their defaults and
--- constructors, the two shield inits' clip radii, the bars setBars stores, ForceProjector's constructor-made
+-- constructors, the two shield inits' clip radii, each block's setStats held to Java's stats vectors by
+-- shape (with the booster lines' bundle errors held by hand), the bars setBars stores, ForceProjector's constructor-made
 -- coolant consumer and a dumped one's reinstalled filter, TargetDummy's int-array config handler, and every
 -- block of these classes in a content build held to Java's initialized content dump through the content
 -- check's compare (tools/content/parity.luau), which "block" pending whole would otherwise skip. The
@@ -16,6 +17,7 @@ local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
 local Blocks = require("../../../../../src/core/content/Blocks")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local ConsumeCoolant = require("../../../../../src/core/world/consumers/ConsumeCoolant")
+local ConsumeItems = require("../../../../../src/core/world/consumers/ConsumeItems")
 local ContentData = require("../../../../../src/core/content/ContentData")
 local Env = require("../../../../../src/core/world/meta/Env")
 local ForceProjector = require("../../../../../src/core/world/blocks/defense/ForceProjector")
@@ -33,8 +35,10 @@ local Team = require("../../../../../src/core/game/Team")
 local UnitTypes = require("../../../../../src/core/content/UnitTypes")
 local Vars = require("../../../../../src/core/Vars")
 local fs = require("@lune/fs")
+local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
 
@@ -82,9 +86,8 @@ return {
 		assert.truthy(mend.flags:contains(BlockFlag.blockRepair))
 		assert.equal(mend.drawCached, true)
 		assert.equal(mend:outputsItems(), false)
-		assert.errors(function()
-			mend:setStats()
-		end, "not yet ported")
+		mend:setStats()
+		assert.equal(mend.stats.useCategories, true, "setStats runs")
 		assert.errors(function()
 			mend:drawPlace(0, 0, 0, true)
 		end, "not yet ported")
@@ -186,9 +189,8 @@ return {
 		assert.equal(mine.destructible, true)
 		assert.equal(mine.solid, false)
 		assert.equal(mine.targetable, false)
-		assert.errors(function()
-			mine:setStats()
-		end, "not yet ported")
+		mine:setStats()
+		assert.equal(mine.stats.useCategories, true, "setStats runs")
 	end,
 
 	["ShockwaveTower watches for bullets with its effects ready"] = function()
@@ -213,9 +215,8 @@ return {
 		assert.equal(tower.shapeSides, 4)
 		assert.equal(tower.update, true)
 		assert.equal(tower.solid, true)
-		assert.errors(function()
-			tower:setStats()
-		end, "not yet ported")
+		tower:setStats()
+		assert.equal(tower.stats.useCategories, true, "setStats runs")
 	end,
 
 	["BaseShield's init clips to its radius after Block's"] = function()
@@ -407,5 +408,94 @@ return {
 				`{name}'s shownPlanets`
 			)
 		end
+	end,
+
+	["each block's setStats adds Java's entries, and its booster line follows its consumer"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local byName: { [string]: any } = {}
+		byName.mendProjector = statBlock(MendProjector.new("statshape-mend"))
+		byName.overdriveProjector = statBlock(OverdriveProjector.new("statshape-overdrive"))
+		byName.regenProjector = statBlock(RegenProjector.new("statshape-regen"))
+		byName.forceProjector = statBlock(ForceProjector.new("statshape-force"))
+		byName.shockMine = statBlock(ShockMine.new("statshape-mine"))
+		byName.shockwaveTower = statBlock(ShockwaveTower.new("statshape-shockwave"))
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- the other families' cases are their own specs'
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 6, "every Java defense case replayed")
+		assert.equal(byName.mendProjector.stats.timePeriod, 400, "a mend projector's period is its use time")
+		assert.equal(byName.overdriveProjector.stats.timePeriod, 400, "an overdrive projector's period is its use time")
+		assert.equal(byName.regenProjector.stats.timePeriod, 480, "a regen projector's period is its optional use time")
+		assert.equal(byName.forceProjector.stats.timePeriod, -1, "no item consumer, no period")
+
+		-- ShockMine's damage is a StatValue: calling it waits for the UI tables.
+		for _, entry in byName.shockMine.stats:toMap():entries() do
+			for _, inner in entry.value:entries() do
+				if inner.key.name == "damage" then
+					assert.errors(function()
+						inner.value:get(0)({})
+					end, "not yet ported (UI)", "the mine's damage value")
+				end
+			end
+		end
+
+		-- The booster lines, which the vectors' consumerless blocks never reach: Mend's, Regen's
+		-- and Force's read their unit's bundle text there, and Overdrive's adds its booster
+		-- (only with a boost of its own: hasBoost off leaves it out).
+		local mend = statBlock(MendProjector.new("statshape-mend-boost"))
+		mend.consumeBuilder:add(ConsumeItems.new())
+		assert.errors(function()
+			mend:setStats()
+		end, "not yet ported (Core.bundle)", "a mend booster reads the bundle")
+		local regen = statBlock(RegenProjector.new("statshape-regen-boost"))
+		regen.consumeBuilder:add(ConsumeItems.new())
+		assert.errors(function()
+			regen:setStats()
+		end, "not yet ported (Core.bundle)", "a regen booster reads the bundle")
+		local force = statBlock(ForceProjector.new("statshape-force-boost"))
+		force.itemConsumer = ConsumeItems.new()
+		assert.errors(function()
+			force:setStats()
+		end, "not yet ported (Core.bundle)", "a force booster reads the bundle")
+		assert.equal(force.stats.timePeriod, 350, "an item consumer sets the phase period first")
+		local over = statBlock(OverdriveProjector.new("statshape-overdrive-boost"))
+		over.consumeBuilder:add(ConsumeItems.new())
+		over:setStats()
+		assert.truthy(
+			string.find(statshape.shape(over.stats), "booster:1", 1, true) ~= nil,
+			"an overdrive booster beside its item consumer"
+		)
+		local unboosted = statBlock(OverdriveProjector.new("statshape-overdrive-unboosted"))
+		unboosted.hasBoost = false
+		unboosted.consumeBuilder:add(ConsumeItems.new())
+		unboosted:setStats()
+		assert.truthy(
+			string.find(statshape.shape(unboosted.stats), "booster", 1, true) == nil,
+			"no booster without a boost of its own"
+		)
 	end,
 }

@@ -2,7 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- The walls and doors (src/core/world/blocks/defense: Wall, ShieldWall, Door, AutoDoor, Thruster): their
 -- defaults and constructors, Wall's and ShieldWall's init draw flags, Door's config registration and plan
--- region, and every wall block in a content build held to Java's initialized content dump through the
+-- region, each wall's setStats held to Java's stats vectors by shape, and every wall block in a content
+-- build held to Java's initialized content dump through the
 -- content check's compare (tools/content/parity.luau), which "block" pending whole would otherwise skip.
 -- Block.postInit's planet auto-assign and UnlockableContent.isOnPlanet are exercised by thruster, which
 -- is in no tech tree, so its shownPlanets is compared with the dump directly (the check's tree-based
@@ -27,8 +28,10 @@ local Thruster = require("../../../../../src/core/world/blocks/defense/Thruster"
 local Vars = require("../../../../../src/core/Vars")
 local Wall = require("../../../../../src/core/world/blocks/defense/Wall")
 local fs = require("@lune/fs")
+local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
 
@@ -70,9 +73,8 @@ return {
 		assert.equal(wall.envEnabled, Env.any)
 		assert.truthy(Wall.instanceOf(wall))
 		assert.equal(ShieldWall.instanceOf(wall), false)
-		assert.errors(function()
-			wall:setStats()
-		end, "not yet ported")
+		wall:setStats()
+		assert.equal(wall.stats.useCategories, true, "setStats runs")
 		assert.errors(function()
 			wall:load()
 		end, "not yet ported")
@@ -110,9 +112,8 @@ return {
 		wall:init()
 		assert.equal(wall.drawDynamic, true, "its init turns Wall's cached-only drawing back on")
 		assert.equal(wall.drawCached, true)
-		assert.errors(function()
-			wall:setStats()
-		end, "not yet ported")
+		wall:setStats()
+		assert.equal(wall.stats.useCategories, true, "setStats runs")
 	end,
 
 	["Door takes a timer, registers its boolean config, and plans with the open region"] = function()
@@ -297,5 +298,54 @@ return {
 			)
 		end
 		assert.truthy(Blocks.thruster.shownPlanets:contains(Planets.serpulo), "postInit assigned it")
+	end,
+
+	["each wall's setStats adds Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local byName: { [string]: any } = {}
+		local wall = statBlock(Wall.new("statshape-wall"))
+		wall.chanceDeflect = f32(0.1)
+		wall.lightningChance = f32(0.05)
+		byName.wall = wall
+		byName.wallBare = statBlock(Wall.new("statshape-wall-bare"))
+		byName.shieldWall = statBlock(ShieldWall.new("statshape-shield-wall"))
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- the other families' cases are their own specs'
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 3, "every Java wall case replayed")
+
+		-- Door and its kin inherit Wall's setStats, as Java's do.
+		local door = statBlock(Door.new("statshape-door"))
+		door.chanceDeflect = f32(0.1)
+		door.lightningChance = f32(0.05)
+		door:setStats()
+		assert.truthy(
+			string.find(statshape.shape(door.stats), "baseDeflectChance:1", 1, true) ~= nil,
+			"a door's stats are a wall's"
+		)
 	end,
 }

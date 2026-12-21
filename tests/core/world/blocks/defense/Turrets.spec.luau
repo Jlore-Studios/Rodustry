@@ -6,7 +6,9 @@
 -- limitRange arithmetic, each fed turret's ammo map and the filter consumer its init adds (with the
 -- anonymous overrides: efficiency, the empty display, the liquid one's empty update and the
 -- continuous liquid one's multiplier), LaserTurret's coolant fallback, the stored heat and ammo
--- bars, and every turret block in a content build held to Java's initialized content dump through the
+-- bars, each turret's setStats held to Java's stats vectors by shape (with the continuous liquid
+-- one's bullet mirroring and the tractor beam's status bundle error held by hand), and every
+-- turret block in a content build held to Java's initialized content dump through the
 -- content check's compare (tools/content/parity.luau), which "block" pending whole would otherwise
 -- skip.
 
@@ -14,6 +16,7 @@ local assert = require("../../../../assert")
 local Blocks = require("../../../../../src/core/content/Blocks")
 local Bullets = require("../../../../../src/core/content/Bullets")
 local Color = require("../../../../../src/core/arc/graphics/Color")
+local ConsumeCoolant = require("../../../../../src/core/world/consumers/ConsumeCoolant")
 local ConsumeItemFilter = require("../../../../../src/core/world/consumers/ConsumeItemFilter")
 local ConsumeLiquidFilter = require("../../../../../src/core/world/consumers/ConsumeLiquidFilter")
 local ConsumePayloadFilter = require("../../../../../src/core/world/consumers/ConsumePayloadFilter")
@@ -40,8 +43,10 @@ local Turret = require("../../../../../src/core/world/blocks/defense/turrets/Tur
 local UnitSorts = require("../../../../../src/core/entities/UnitSorts")
 local Vars = require("../../../../../src/core/Vars")
 local fs = require("@lune/fs")
+local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
 
@@ -138,9 +143,8 @@ return {
 		assert.equal(turret.cooldownTime, 20, "already set, kept")
 		assert.equal(turret.newTargetInterval, 20, "the target interval")
 		assert.equal(turret.trackingRange, 80, "raised to the range after Block's init")
-		assert.errors(function()
-			turret:setStats()
-		end, "not yet ported")
+		turret:setStats()
+		assert.equal(turret.stats.useCategories, true, "setStats runs")
 		assert.errors(function()
 			turret:icons()
 		end, "not yet ported (drawer)")
@@ -269,9 +273,8 @@ return {
 		assert.equal(turret.coolantMultiplier, 1)
 		assert.equal(turret.displayAmmoMultiplier, false)
 		assert.truthy(bit32.band(turret.envEnabled, Env.space) ~= 0)
-		assert.errors(function()
-			turret:setStats()
-		end, "not yet ported")
+		turret:setStats()
+		assert.equal(turret.stats.useCategories, true, "setStats runs")
 	end,
 
 	["ContinuousLiquidTurret spends a sixtieth a tick, scaled by the current bullet"] = function()
@@ -376,9 +379,8 @@ return {
 		local icons = turret:icons()
 		assert.equal(icons[1], "base")
 		assert.equal(icons[2], "turret")
-		assert.errors(function()
-			turret:setStats()
-		end, "not yet ported")
+		turret:setStats()
+		assert.equal(turret.stats.useCategories, true, "setStats runs")
 	end,
 
 	["TractorBeamTurret pulls air targets and clips past its beam"] = function()
@@ -516,5 +518,90 @@ return {
 				`{name}'s shownPlanets`
 			)
 		end
+	end,
+
+	["each turret's setStats adds and removes Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local byName: { [string]: any } = {}
+		local reloaded = statBlock(ReloadTurret.new("statshape-reload-turret"))
+		reloaded.coolant = ConsumeCoolant.new(f32(0.5))
+		byName.reloadTurret = reloaded
+		byName.reloadTurretBare = statBlock(ReloadTurret.new("statshape-reload-turret-bare"))
+		local turret = statBlock(Turret.new("statshape-turret"))
+		turret.ammoPerShot = 2
+		turret.heatRequirement = 10
+		byName.turret = turret
+		byName.turretBare = statBlock(Turret.new("statshape-turret-bare"))
+		local heated = statBlock(Turret.new("statshape-turret-heat"))
+		heated.heatRequirement = 10
+		heated.maxHeatEfficiency = 0
+		byName.turretHeat = heated
+		byName.itemTurret = statBlock(ItemTurret.new("statshape-item-turret"))
+		byName.liquidTurret = statBlock(LiquidTurret.new("statshape-liquid-turret"))
+		byName.powerTurret = statBlock(PowerTurret.new("statshape-power-turret"))
+		byName.continuousTurret = statBlock(ContinuousTurret.new("statshape-continuous-turret"))
+		byName.continuousLiquidTurret = statBlock(ContinuousLiquidTurret.new("statshape-continuous-liquid-turret"))
+		local laser = statBlock(LaserTurret.new("statshape-laser-turret"))
+		laser.coolant = ConsumeCoolant.new(f32(0.5))
+		byName.laserTurret = laser
+		byName.laserTurretBare = statBlock(LaserTurret.new("statshape-laser-turret-bare"))
+		byName.payloadAmmoTurret = statBlock(PayloadAmmoTurret.new("statshape-payload-turret"))
+		byName.pointDefenseTurret = statBlock(PointDefenseTurret.new("statshape-point-turret"))
+		local tractor = statBlock(TractorBeamTurret.new("statshape-tractor-turret"))
+		tractor.damage = f32(0.5)
+		byName.tractorBeamTurret = tractor
+		byName.tractorBeamBare = statBlock(TractorBeamTurret.new("statshape-tractor-turret-bare"))
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- the other families' cases are their own specs'
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 16, "every Java turret case replayed")
+
+		-- A continuous liquid turret mirrors its liquid use onto each bullet, which the
+		-- vectors' empty ammo maps never show.
+		local sprayer = statBlock(ContinuousLiquidTurret.new("statshape-sprayer"))
+		local bullet = fakeBullet(0)
+		sprayer:ammo({ Vars.content:liquid("water"), bullet })
+		sprayer:setStats()
+		assert.equal(bullet.statLiquidConsumed, f32(1 / 60), "the bullet carries the turret's liquid use")
+
+		-- A tractor beam's status line formats its text through the bundle, but only beside
+		-- a real status with a chance: no chance leaves the line out entirely.
+		local beamer = statBlock(TractorBeamTurret.new("statshape-beamer"))
+		beamer.status = StatusEffects.burning
+		assert.errors(function()
+			beamer:setStats()
+		end, "not yet ported (Core.bundle)", "a status line reads the bundle")
+		local harmless = statBlock(TractorBeamTurret.new("statshape-harmless"))
+		harmless.status = StatusEffects.burning
+		harmless.statusChance = 0
+		harmless:setStats()
+		assert.truthy(
+			string.find(statshape.shape(harmless.stats), "status", 1, true) == nil,
+			"no status line at no chance"
+		)
 	end,
 }

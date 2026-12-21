@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/Turret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and limitRange; no building, drawer, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and limitRange; no building, drawer or drawing.
 
 -- The turret most turrets extend: it tracks a target in range, turns toward it, warms up,
 -- reloads and fires its shoot pattern with whatever ammo its subclass keeps.
@@ -19,7 +19,7 @@
 --   - The drawer: DrawTurret (world/draw) isn't ported, so drawer stays nil in a hand-made
 --     turret and load, icons, drawPlanRegion and getRegionsToOutline error. A content
 --     build's dumped drawer replaces it, as RegenProjector's does.
---   - Stats: setStats. UI: setBars' heat bar is stored under its name, its contents error,
+--   - UI: setBars' heat bar is stored under its name, its contents error,
 --     as every bar's do. Rendering: drawPlace's minimum-range ring, past BaseTurret's.
 --   - The sounds are nil, as every block's are.
 local BaseTurret = require("./BaseTurret")
@@ -28,6 +28,8 @@ local Num = require("../../../../java/Num")
 local Pal = require("../../../../graphics/Pal")
 local ReloadTurret = require("./ReloadTurret")
 local ShootPattern = require("../../../../entities/pattern/ShootPattern")
+local Stat = require("../../../meta/Stat")
+local StatUnit = require("../../../meta/StatUnit")
 local UnitSorts = require("../../../../entities/UnitSorts")
 local Vars = require("../../../../Vars")
 
@@ -163,8 +165,29 @@ function Turret.outputsItems(_self: Turret): boolean
 	return false
 end
 
-function Turret.setStats(_self: Turret)
-	notPorted("Stats")
+function Turret.setStats(self: Turret)
+	ReloadTurret.setStats(self)
+
+	self.stats:add(Stat.inaccuracy, Num.toInt(self.inaccuracy), StatUnit.degrees)
+	self.stats:add(
+		Stat.reload,
+		f32(
+			f32(60 / f32(self.reload + (if not self.reloadWhileCharging then self.shoot.firstShotDelay else 0)))
+				* self.shoot.shots
+		),
+		StatUnit.perSecond
+	)
+	self.stats:add(Stat.targetsAir, self.targetAir)
+	self.stats:add(Stat.targetsGround, self.targetGround)
+	if self.ammoPerShot ~= 1 then
+		self.stats:add(Stat.ammoUse, self.ammoPerShot, StatUnit.perShot)
+	end
+	if self.heatRequirement > 0 then
+		self.stats:add(Stat.input, self.heatRequirement, StatUnit.heatUnits)
+	end
+	if self.heatRequirement > 0 and self.maxHeatEfficiency > 0 then
+		self.stats:add(Stat.maxEfficiency, Num.toInt(f32(self.maxHeatEfficiency * 100)), StatUnit.percent)
+	end
 end
 
 function Turret.setBars(self: Turret)

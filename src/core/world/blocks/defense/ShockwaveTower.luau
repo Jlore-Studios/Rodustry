@@ -1,18 +1,24 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ShockwaveTower.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and setStats; no building or drawing.
 
 -- Emits a damaging shockwave at enemy bullets in range: each bullet loses wave damage, split past
 -- falloffCount bullets, and dies if that covers its own.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: ShockwaveTowerBuild comes with the buildings, and with it the wave.
---   - Rendering: drawPlace and the heat region, which stays nil. Stats: setStats. The shoot sound
---     is nil, as every sound is.
+--   - Rendering: drawPlace and the heat region, which stays nil. The shoot sound is nil,
+--     as every sound is.
 local Block = require("../../Block")
 local Color = require("../../../arc/graphics/Color")
 local Fx = require("../../../content/Fx")
+local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local Vars = require("../../../Vars")
+
+local f32 = Num.f32
 
 local ShockwaveTower = setmetatable({}, Block)
 ShockwaveTower.__index = ShockwaveTower
@@ -60,8 +66,12 @@ function ShockwaveTower.new(name: string): ShockwaveTower
 	return self
 end
 
-function ShockwaveTower.setStats(_self: ShockwaveTower)
-	notPorted("Stats")
+function ShockwaveTower.setStats(self: ShockwaveTower)
+	Block.setStats(self)
+
+	self.stats:add(Stat.damage, self.bulletDamage, StatUnit.none)
+	self.stats:add(Stat.range, f32(self.range / Vars.tilesize), StatUnit.blocks)
+	self.stats:add(Stat.reload, f32(60 / self.reload), StatUnit.perSecond)
 end
 
 function ShockwaveTower.drawPlace(_self: ShockwaveTower, _x: number, _y: number, _rotation: number, _valid: boolean)
