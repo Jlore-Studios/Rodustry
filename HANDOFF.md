@@ -751,6 +751,29 @@ Where the port stands. Every session reads this first and updates it before it s
       factory's config bound, whose `>=` needed a new plan-count case, the dynamic clamp, the
       assembler rect's halving, the turret's clip without its tile and its timers swapped, the
       tower's glow alpha, and the unload point's stale time) all fail their spec.
+    - Slice 25, the campaign blocks (`blocks/campaign`, 3 files, and `blocks/LaunchAnimator`), on
+      2026-12-21: `LaunchPad` (partial: the data, outputsItems outright, icons over the nil
+      preview region, and the items and progress bar slots; its building and the LaunchPayload
+      component error until the buildings and M9's entities), `LandingPad` (partial: the data,
+      the reset statics `waiting` and `lastUpdateId` as long halves wired to ResetEvent in the
+      static block's place, the item config live past its accessible check up to
+      GameState.getPlanet, and init whole: upstream's anonymous ConsumeLiquid as one instance
+      carrying its whole-amount efficiency, unupdated; landingPadLanded errors on a tile), and
+      `Accelerator` (partial: the data with launchBlock as Blocks.coreNucleus and one pow4In
+      function in both zoom interp fields, init sizing capacities and itemCapacity from the
+      launch block's requirements and consuming them, the capacity check copying capacities
+      out, and the power-buffer bar slot only over a positive requirement). `LaunchAnimator`
+      is tested whole but for its music: drawLaunchGlobalZ is upstream's empty default and
+      landMusic is nil, as CoreBlock's is. The buildings, drawing and stats error throughout.
+      ContentData.spec's stand-in examples moved to the message block, as the launch pad is a
+      real class now. `blocks/campaign` has nothing todo now. The content check is unchanged
+      (329 mismatches pending, `block` whole), so the proof is the check's own compare over
+      just these classes: all 4 campaign blocks, launch-pad to interplanetary-accelerator,
+      match Java's initialized dump field by field, shownPlanets included; the accelerator's
+      itemCapacity after init is 25000, core-nucleus' bill, and the landing pad's consumer
+      takes 1500 water, unupdated. Eight mutants (the capacities index and sum, ringRadPow,
+      the efficiency's `>=`, the unupdated flag, the reset's low half, lightSteps, and the
+      launch pad's outputsItems) all fail their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -803,9 +826,10 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    then the payload blocks with Rules' payload rule and Vars' empty tile (M4 slice 21 above), which
    finishes `blocks/payloads` and, with SingleBlockProducer, `blocks/production`, then the sandbox
    blocks (M4 slice 22 above), which finishes `blocks/sandbox`, then the legacy blocks (M4 slice 23 above), which finishes `blocks/legacy`,
-   then the unit blocks (M4 slice 24 above), which finishes `blocks/units`.
+   then the unit blocks (M4 slice 24 above), which finishes `blocks/units`, then the campaign blocks
+   with LaunchAnimator (M4 slice 25 above), which finishes `blocks/campaign`.
    Next in this item: the remaining block classes under `block` pending
-   (campaign, logic and the rest, in
+   (logic and the rest, in
    slice-sized families; `unit` is M9's entities and `effect#427` BuildTurret's unmade turret unit and its
    tread effect), then the world and save formats.
 5. M3's loose ends:
@@ -816,9 +840,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,298 tests passing in
-215 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 258,
-to do 756). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,306 tests passing in
+216 specs. 232 of 1,245 upstream files are settled (tested 142, ported 36, replaced 27, skipped 27, partial 261,
+to do 752). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
