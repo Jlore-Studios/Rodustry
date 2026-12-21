@@ -1086,6 +1086,13 @@ Where the port stands. Every session reads this first and updates it before it s
       constructor's outline, the shadow layer's half step, a glow constructor's dispatch, the block
       parts' inverted reload, the ammo pairs' step, both warmup guards' bounds, delay's divisor,
       adoption dropped, sustain's min, the spawner's effect) all fail their spec.
+    - Slice 40, two small content accessors, on 2026-12-21: `ContentLoader.statusEffects()` (upstream's
+      `getBy(ContentType.status)`, beside `items()` and `liquids()`) and `UnlockableContent`'s emoji trio
+      (`emoji()` is "", `emojiChar()` 0 and `hasEmoji()` false, as Fonts' never-loaded icon maps answer
+      headless). A started wiring of the content types' own `setStats` (Item, Liquid, StatusEffect and
+      UnitType) was taken back out whole: their specs still hold each to error "(Stats)", UnitType's was
+      only its header and requires, and slices 28 to 35 landed each block family's setStats with its
+      stats vectors and spec updates in the same change, which that wiring still needs.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -1156,7 +1163,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    owners wired (M4 slice 37 above), which clears both batteries' drawers, then Build with the
    rules fields, team queries, darkness and placement checks it reads (M4 slice 38 above), which
    finishes `world` outside its packages, then the turret and particle drawers with the DrawParts
-   (M4 slice 39 above), which finishes `world/draw` and `entities/part`.
+   (M4 slice 39 above), which finishes `world/draw` and `entities/part`, then two small content
+   accessors, `ContentLoader.statusEffects()` and UnlockableContent's empty-map emoji (M4 slice 40
+   above); the content types' own setStats still error "(Stats)", as slice 40 notes.
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
    its 5 mismatches are build-tower's unitType (BuildTurret's unmade turret unit, M9, with
    `effect#427`'s tread effect) and four shownPlanets the check's tree substitute doesn't give

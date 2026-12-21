@@ -9,8 +9,10 @@
 --     bundle loaded (the dump shows it). Text comes with the UI.
 --   - Settings: unlocked starts false, and unlock, quietUnlock and clearUnlock, which save to settings, wait for the
 --     campaign. unlocked() reads as a server's does (Rodustry's simulation never runs as a network client).
---   - Logic ids, emoji and icons (loadIcon, createIcons, makeOutline): the database, logic and rendering. Stats
+--   - Logic ids and icons (loadIcon, createIcons, makeOutline): the database, logic and rendering. Stats
 --     (the Stats instance, checkStats/computeStats and afterPatch's reset) are live.
+--   - Emoji: Fonts' icon maps are never loaded in the pure core, as Java's are headless, so emoji() is "",
+--     hasEmoji() false and emojiChar() 0, as Java's empty maps answer.
 local MappableContent = require("./MappableContent")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -95,6 +97,19 @@ end
 
 function UnlockableContent.getLogicId(_self: UnlockableContent): number
 	return notPorted("logic ids")
+end
+
+-- Fonts' icon maps hold nothing in the pure core (the header's note), as Java's do headless.
+function UnlockableContent.emoji(_self: UnlockableContent): string
+	return ""
+end
+
+function UnlockableContent.emojiChar(_self: UnlockableContent): number
+	return 0
+end
+
+function UnlockableContent.hasEmoji(_self: UnlockableContent): boolean
+	return false
 end
 
 function UnlockableContent.displayDescription(_self: UnlockableContent): string
