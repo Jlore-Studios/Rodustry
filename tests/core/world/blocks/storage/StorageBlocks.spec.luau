@@ -4,7 +4,7 @@
 -- Unloader): their defaults and constructors, the core's init radii, placement,
 -- break and replace reads and shown-planet sync, the unloader's item config, item
 -- cache, setStats (held to Java's blockstats vectors, stats.json) and bar removal,
--- and the paths that error until the buildings, Edges and the world land, and every
+-- and the paths that error until the buildings and the world land, and every
 -- storage block in a content build held to Java's
 -- initialized content dump through the content check's compare
 -- (tools/content/parity.luau), which "block" pending whole would otherwise skip.
@@ -32,6 +32,7 @@ local Seq = require("../../../../../src/core/arc/struct/Seq")
 local StorageBlock = require("../../../../../src/core/world/blocks/storage/StorageBlock")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
 local Team = require("../../../../../src/core/game/Team")
+local Tile = require("../../../../../src/core/world/Tile")
 local UnitTypes = require("../../../../../src/core/content/UnitTypes")
 local Unloader = require("../../../../../src/core/world/blocks/storage/Unloader")
 local Vars = require("../../../../../src/core/Vars")
@@ -100,28 +101,63 @@ return {
 		assert.equal(box.drawDynamic, false)
 		assert.equal(box:outputsItems(), false, "storage never outputs, whatever hasItems says")
 
-		-- The incineration roll decides whether the (unported) effect is reached:
-		-- over fifty seeds both sides of its 0.3 must show.
+		-- The incineration roll decides whether the burn effect is reached: over fifty
+		-- seeds both sides of its 0.3 must show. The burn itself errors with Effect's
+		-- at until M9, over fake buildings on real tiles facing each other.
+		local function fakeBuild(block: any, tile: any, visible: boolean): any
+			return {
+				block = block,
+				tile = tile,
+				wasVisible = visible,
+				tileX = function(self: any): number
+					return self.tile.x
+				end,
+				tileY = function(self: any): number
+					return self.tile.y
+				end,
+			}
+		end
+		local place = Block.new("burnishplace")
+		local tileA, tileB = Tile.new(3, 3), Tile.new(4, 3)
+		local varsAny = Vars :: any
+		local savedWorld = varsAny.world
+		varsAny.world = {
+			tile = function(_self: any, x: number, y: number): any
+				if x == 3 and y == 3 then
+					return tileA
+				end
+				if x == 4 and y == 3 then
+					return tileB
+				end
+				return nil
+			end,
+		}
+		local burner = fakeBuild(place, tileA, true)
+		local source = fakeBuild(place, tileB, true)
 		local saved = Mathf.rand
-		local burned, quiet = 0, 0
+		local burned, quiet, burnSeed = 0, 0, -1
+		local burnErr: any = nil
 		for seed = 0, 49 do
 			Mathf.rand = Rand.new(seed)
-			local ok = pcall(StorageBlock.incinerateEffect, {}, {})
+			local ok, err = pcall(StorageBlock.incinerateEffect, burner, source)
 			if ok then
 				quiet += 1
 			else
 				burned += 1
+				burnSeed, burnErr = seed, err
 			end
 		end
-		Mathf.rand = saved
 		assert.truthy(burned > 0, "some rolls reach the effect")
 		assert.truthy(quiet > burned, "most rolls do nothing, at 0.3")
-		Mathf.rand = Rand.new(0)
-		local ok0, err0 = pcall(StorageBlock.incinerateEffect, {}, {})
+		assert.truthy(
+			string.find(tostring(burnErr), "not yet ported (EffectState (M9))", 1, true) ~= nil,
+			"a burning roll reaches Fx over the facing edges"
+		)
+		-- Not visible, no effect, on a seed that burns.
+		Mathf.rand = Rand.new(burnSeed)
+		StorageBlock.incinerateEffect(fakeBuild(place, tileA, false), source)
 		Mathf.rand = saved
-		if not ok0 then
-			assert.truthy(string.find(tostring(err0), "not yet ported (Edges)", 1, true) ~= nil)
-		end
+		varsAny.world = savedWorld
 	end,
 
 	["CoreBlock has upstream's defaults and statics, and init sets its light and bars"] = function()

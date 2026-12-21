@@ -3,8 +3,8 @@
 -- The liquid blocks (src/core/world/blocks/liquid: LiquidBlock, Conduit, ArmoredConduit,
 -- LiquidRouter, LiquidJunction and LiquidBridge): their defaults and constructors, the
 -- init that wires a conduit's junction and bridge replacements, the blends the Autotiler
--- reads decide without Edges, the liquid junction's bar removal and its setStats held to
--- Java's stats vectors by shape, and the paths that error until the buildings, Edges
+-- reads decide, the liquid junction's bar removal and its setStats held to
+-- Java's stats vectors by shape, and the paths that error until the buildings
 -- and Placement land, and every liquid block in a
 -- content build held to Java's initialized content dump through the content check's
 -- compare (tools/content/parity.luau), which "block" pending whole would otherwise skip.
@@ -25,6 +25,7 @@ local LiquidJunction = require("../../../../../src/core/world/blocks/liquid/Liqu
 local LiquidRouter = require("../../../../../src/core/world/blocks/liquid/LiquidRouter")
 local Num = require("../../../../../src/core/java/Num")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
+local Tile = require("../../../../../src/core/world/Tile")
 local Vars = require("../../../../../src/core/Vars")
 local assert = require("../../../../assert")
 local json = require("../../../../../tools/json")
@@ -60,6 +61,25 @@ local function fakeOther(outputs: boolean): any
 	other.outputsLiquid = outputs
 	other.rotate = true
 	return other
+end
+
+-- A world answering tile(x, y) with real tiles at the given spots (Edges reads it for a
+-- facing edge), and the call that puts the old world back.
+local function grantWorld(coords: { { number } }): () -> ()
+	local byKey: { [string]: any } = {}
+	for _, c in coords do
+		byKey[`{c[1]},{c[2]}`] = Tile.new(c[1], c[2])
+	end
+	local varsAny = Vars :: any
+	local saved = varsAny.world
+	varsAny.world = {
+		tile = function(_self: any, x: number, y: number): any
+			return byKey[`{x},{y}`]
+		end,
+	}
+	return function()
+		varsAny.world = saved
+	end
 end
 
 return {
@@ -161,9 +181,13 @@ return {
 		local dry = fakeOther(true)
 		dry.hasLiquids = false
 		assert.equal(pipe:blends(tile, 0, 1, 0, 0, dry), false, "no liquids, no blend")
-		assert.errors(function()
-			pipe:blends(tile, 0, 1, 0, 0, fakeOther(false))
-		end, "not yet ported (Edges)", "a non-outputting block reaches lookingAt")
+		local restoreWorld = grantWorld({ { 1, 0 } })
+		assert.equal(
+			pipe:blends(tile, 0, 1, 0, 0, fakeOther(false)),
+			true,
+			"a non-outputting block this one is looking at"
+		)
+		restoreWorld()
 	end,
 
 	["ArmoredConduit never leaks and blends only head-on"] = function()
@@ -186,15 +210,17 @@ return {
 			false,
 			"the other outputs away from this one"
 		)
-		assert.errors(function()
-			local shut = fakeOther(true)
-			shut.rotate = false
-			pipe:blendsArmored(tile, 0, -1, 0, 0, shut)
-		end, "not yet ported (Edges)")
-		assert.errors(function()
-			local junction = LiquidJunction.new("crossish")
-			pipe:blends(tile, 0, -1, 0, 0, junction)
-		end, "not yet ported (Edges)", "a junction beside it reaches lookingAt until Edges lands")
+		local shut = fakeOther(true)
+		shut.rotate = false
+		local restoreWorld = grantWorld({ { -1, 0 } })
+		assert.equal(
+			pipe:blendsArmored(tile, 0, -1, 0, 0, shut),
+			true,
+			"a non-rotating block behind: its facing edge is beside this one, at its rotation"
+		)
+		local junction = LiquidJunction.new("crossish")
+		assert.equal(pipe:blends(tile, 0, -1, 0, 0, junction), true, "a junction beside it always blends")
+		restoreWorld()
 	end,
 
 	["LiquidRouter is a floating tank; LiquidJunction holds nothing and drops the liquid bar"] = function()

@@ -1,15 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/StorageBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the data and outputsItems; no building or incineration effect.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the data, outputsItems and incinerateEffect; no building.
 
 -- A block that only holds items, each up to its own capacity: beside a core it joins
 -- the core's network (coreMerge), sharing the core's items and capacity.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: StorageBuild, upstream's inner class, comes with the buildings,
---     and with it the core linking. incinerateEffect rolls its chance, then errors:
---     the facing edges are Edges', the burn Fx's.
+--     and with it the core linking. incinerateEffect is live over Edges; the burn it
+--     plays errors with Effect's at (M9) once the chance and the edges pass.
 local Block = require("../../Block")
+local Edges = require("../../Edges")
+local Fx = require("../../../content/Fx")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
 local EnumSet = require("../../../arc/struct/EnumSet")
@@ -20,10 +22,6 @@ local StorageBlock = setmetatable({}, Block)
 StorageBlock.__index = StorageBlock
 
 export type StorageBlock = any
-
-local function notPorted(what: string): never
-	error(`StorageBlock: not yet ported ({what})`, 3)
-end
 
 function StorageBlock.construct(self: StorageBlock, name: string)
 	Block.construct(self, name)
@@ -53,9 +51,13 @@ function StorageBlock.outputsItems(_self: StorageBlock): boolean
 	return false
 end
 
-function StorageBlock.incinerateEffect(_build: any, _source: any)
+function StorageBlock.incinerateEffect(build: any, source: any)
 	if Mathf.chance(0.3) then
-		notPorted("Edges")
+		local edge = Edges.getFacingEdge(source, build)
+		local edge2 = Edges.getFacingEdge(build, source)
+		if edge ~= nil and edge2 ~= nil and build.wasVisible then
+			Fx.coreBurn:at((edge:worldx() + edge2:worldx()) / 2, (edge:worldy() + edge2:worldy()) / 2)
+		end
 	end
 end
 

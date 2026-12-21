@@ -93,6 +93,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("plane.json"), plane().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("planetgrid.json"), planetGrid().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("tilebitmask.json"), tileBitmask().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("edges.json"), edges().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("buffers.json"), buffers().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("stats.json"), stats().getBytes(StandardCharsets.UTF_8));
         // Last: loading Team reseeds Mathf.rand from an unseeded Rand.
         java.nio.file.Files.write(dir.resolve("team.json"), team().getBytes(StandardCharsets.UTF_8));
@@ -6817,6 +6819,361 @@ public class Vectors{
         StringJoiner values = new StringJoiner(", ", "[", "]");
         for(int v : mindustry.world.blocks.TileBitmask.values) values.add(Integer.toString(v));
         return "{\"values\": " + values + "}\n";
+    }
+
+    static String point2s(Point2[] pts){
+        StringJoiner j = new StringJoiner(", ", "[", "]");
+        for(Point2 p : pts) j.add("[" + p.x + ", " + p.y + "]");
+        return j.toString();
+    }
+
+    static String vec2Bits(Vec2[] vs){
+        StringJoiner j = new StringJoiner(", ", "[", "]");
+        for(Vec2 v : vs) j.add("[" + ioFloat(v.x) + ", " + ioFloat(v.y) + "]");
+        return j.toString();
+    }
+
+    static String edges(){
+        StringJoiner sizes = new StringJoiner(",\n", "[", "]");
+        for(int size = 1; size <= 16; size++){
+            sizes.add("{\"size\": " + size + ", \"edges\": " + point2s(mindustry.world.Edges.getEdges(size))
+                + ", \"inside\": " + point2s(mindustry.world.Edges.getInsideEdges(size)) + "}");
+        }
+        StringJoiner sizeErrors = new StringJoiner(", ", "[", "]");
+        for(int size : new int[]{-2, -1, 0, 17, 100}){
+            for(int inside = 0; inside <= 1; inside++){
+                String error;
+                try{
+                    if(inside == 0) mindustry.world.Edges.getEdges(size);
+                    else mindustry.world.Edges.getInsideEdges(size);
+                    error = "none";
+                }catch(RuntimeException e){
+                    error = e.getClass().getSimpleName() + ": " + e.getMessage();
+                }
+                sizeErrors.add("{\"size\": " + size + ", \"inside\": " + (inside == 1) + ", \"error\": "
+                    + Calls.encode('S', error) + "}");
+            }
+        }
+        StringJoiner polygons = new StringJoiner(",\n", "[", "]");
+        for(float radius : new float[]{1f, 1.25f, 1.5f, 1.9f, 2f, 2.5f, 3f, 4.75f, 6f, 9.5f, 11.9f, 12f}){
+            polygons.add("{\"radius\": " + ioFloat(radius) + ", \"points\": "
+                + vec2Bits(mindustry.world.Edges.getPixelPolygon(radius)) + "}");
+        }
+        StringJoiner polygonErrors = new StringJoiner(", ", "[", "]");
+        for(float radius : new float[]{-1f, 0f, 0.5f, 0.9999f, 12.0001f, 13f}){
+            String error;
+            try{
+                mindustry.world.Edges.getPixelPolygon(radius);
+                error = "none";
+            }catch(RuntimeException e){
+                error = e.getClass().getSimpleName() + ": " + e.getMessage();
+            }
+            polygonErrors.add("{\"radius\": " + ioFloat(radius) + ", \"error\": " + Calls.encode('S', error) + "}");
+        }
+        return "{\"sizes\": " + sizes + ",\n\"sizeErrors\": " + sizeErrors + ",\n\"polygons\": " + polygons
+            + ",\n\"polygonErrors\": " + polygonErrors + "}\n";
+    }
+
+    static void setFieldAny(Object owner, String name, Object value) throws Exception{
+        for(Class<?> c = owner.getClass(); c != null; c = c.getSuperclass()){
+            try{
+                var f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                f.set(owner, value);
+                return;
+            }catch(NoSuchFieldException ignored){
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    static Object getFieldAny(Object owner, String name) throws Exception{
+        for(Class<?> c = owner.getClass(); c != null; c = c.getSuperclass()){
+            try{
+                var f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f.get(owner);
+            }catch(NoSuchFieldException ignored){
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    static String longArrayHex(long[] vs){
+        StringJoiner j = new StringJoiner(", ", "[", "]");
+        for(long v : vs) j.add(hex(v));
+        return j.toString();
+    }
+
+    static String byteHex(byte[] vs){
+        StringBuilder b = new StringBuilder("\"");
+        for(byte v : vs) b.append(String.format("%02x", v));
+        return b.append('"').toString();
+    }
+
+    static byte[] writeWrites(java.util.function.Consumer<arc.util.io.Writes> body) throws Exception{
+        var bytes = new java.io.ByteArrayOutputStream();
+        var w = arc.util.io.Writes.get(new java.io.DataOutputStream(bytes));
+        body.accept(w);
+        w.close();
+        return bytes.toByteArray();
+    }
+
+    static String buffers() throws Exception{
+        short[] shortVals = {0, 1, -1, 32767, -32768, 12345, -23456};
+        float[] timeVals = {0f, -0f, 1f, -1.5f, 123456.75f, -98765.25f, Float.MAX_VALUE, 1.4e-45f,
+            Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN, Float.intBitsToFloat(0x7fc00001)};
+        StringJoiner tiGet = new StringJoiner(", ", "[", "]"), biGet = new StringJoiner(", ", "[", "]"),
+            blGet = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < shortVals.length; i++){
+            for(int j = 0; j < timeVals.length; j++){
+                short data = shortVals[i], item = shortVals[(i + j) % shortVals.length];
+                float t = timeVals[j];
+                tiGet.add("{\"data\": " + data + ", \"item\": " + item + ", \"time\": " + ioFloat(t) + ", \"value\": "
+                    + hex(mindustry.gen.TimeItem.get(data, item, t)) + "}");
+                if(i == j % shortVals.length){
+                    biGet.add("{\"item\": " + item + ", \"time\": " + ioFloat(t) + ", \"value\": "
+                        + hex(mindustry.gen.BufferItem.get(item, t)) + "}");
+                    blGet.add("{\"item\": " + (byte)item + ", \"time\": " + ioFloat(t) + ", \"value\": "
+                        + hex(mindustry.gen.BufferItemLegacy.get((byte)item, t)) + "}");
+                }
+            }
+        }
+        Rand pick = new Rand(7);
+        StringJoiner tiDec = new StringJoiner(", ", "[", "]"), biDec = new StringJoiner(", ", "[", "]"),
+            blDec = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < 24; i++){
+            long v = pick.nextLong();
+            tiDec.add("{\"value\": " + hex(v) + ", \"data\": " + mindustry.gen.TimeItem.data(v) + ", \"item\": "
+                + mindustry.gen.TimeItem.item(v) + ", \"time\": " + ioFloat(mindustry.gen.TimeItem.time(v)) + "}");
+            biDec.add("{\"value\": " + hex(v) + ", \"item\": " + mindustry.gen.BufferItem.item(v) + ", \"time\": "
+                + ioFloat(mindustry.gen.BufferItem.time(v)) + "}");
+            blDec.add("{\"value\": " + hex(v) + ", \"item\": " + mindustry.gen.BufferItemLegacy.item(v) + ", \"time\": "
+                + ioFloat(mindustry.gen.BufferItemLegacy.time(v)) + "}");
+        }
+        String structs = "\"timeItem\": {\"get\": " + tiGet + ", \"decode\": " + tiDec + "}, \"bufferItem\": {\"get\": "
+            + biGet + ", \"decode\": " + biDec + "}, \"bufferItemLegacy\": {\"get\": " + blGet + ", \"decode\": " + blDec + "}";
+
+        var oldContent = mindustry.Vars.content;
+        float oldTime = arc.util.Time.time;
+        String itemBufferJson, directionalJson, colorMapperJson;
+        try{
+            mindustry.Vars.content = new mindustry.core.ContentLoader();
+            mindustry.type.Item[] items = {new mindustry.type.Item("vec-alpha"), new mindustry.type.Item("vec-beta"),
+                new mindustry.type.Item("vec-gamma")};
+            itemBufferJson = itemBufferScripts(items);
+            directionalJson = directionalScripts(items);
+            colorMapperJson = colorMapperCases();
+        }finally{
+            mindustry.Vars.content = oldContent;
+            arc.util.Time.time = oldTime;
+        }
+        return "{" + structs + ",\n\"itemBuffer\": " + itemBufferJson + ",\n\"directionalItemBuffer\": "
+            + directionalJson + ",\n\"colorMapper\": " + colorMapperJson + "}\n";
+    }
+
+    static String itemSnap(mindustry.world.ItemBuffer b) throws Exception{
+        return "\"index\": " + intField(b, mindustry.world.ItemBuffer.class, "index") + ", \"buffer\": "
+            + longArrayHex((long[])getFieldAny(b, "buffer"));
+    }
+
+    static String itemBufferScripts(mindustry.type.Item[] items) throws Exception{
+        StringJoiner scripts = new StringJoiner(",\n", "[", "]");
+        // {capacity, then steps encoded by hand below}
+        for(int script = 0; script < 3; script++){
+            int capacity = script == 0 ? 3 : script == 1 ? 1 : 0;
+            var b = new mindustry.world.ItemBuffer(capacity);
+            StringJoiner steps = new StringJoiner(",\n");
+            if(script == 0){
+                recordItemSteps(steps, b, items);
+            }else if(script == 1){
+                arc.util.Time.time = 2f;
+                steps.add("{\"op\": \"time\", \"time\": " + ioFloat(2f) + ", " + itemSnap(b) + "}");
+                String err = "null";
+                try{ b.accept(items[0]); }catch(RuntimeException e){ err = "\"" + e.getClass().getSimpleName() + "\""; }
+                steps.add("{\"op\": \"acceptDefault\", \"item\": 0, \"error\": " + err + ", " + itemSnap(b) + "}");
+                err = "null";
+                try{ b.accept(items[1], (short)7); }catch(RuntimeException e){ err = "\"" + e.getClass().getSimpleName() + "\""; }
+                steps.add("{\"op\": \"accept\", \"item\": 1, \"data\": 7, \"error\": " + err + ", " + itemSnap(b) + "}");
+                byte[] written = writeWrites(w -> b.write(w));
+                steps.add("{\"op\": \"write\", \"bytes\": " + byteHex(written) + ", " + itemSnap(b) + "}");
+                for(int into : new int[]{1, 3, 0}){
+                    var back = new mindustry.world.ItemBuffer(into);
+                    back.read(arc.util.io.Reads.get(new java.io.DataInputStream(new java.io.ByteArrayInputStream(written))));
+                    steps.add("{\"op\": \"readInto\", \"capacity\": " + into + ", " + itemSnap(back) + "}");
+                }
+            }else{
+                String err = "null";
+                try{ b.accept(items[2], (short)-3); }catch(RuntimeException e){ err = "\"" + e.getClass().getSimpleName() + "\""; }
+                steps.add("{\"op\": \"accept\", \"item\": 2, \"data\": -3, \"error\": " + err + ", " + itemSnap(b) + "}");
+                err = "null";
+                try{ b.remove(); }catch(RuntimeException e){ err = "\"" + e.getClass().getSimpleName() + "\""; }
+                steps.add("{\"op\": \"remove\", \"error\": " + err + ", " + itemSnap(b) + "}");
+                byte[] written = writeWrites(w -> b.write(w));
+                steps.add("{\"op\": \"write\", \"bytes\": " + byteHex(written) + ", " + itemSnap(b) + "}");
+                var back = new mindustry.world.ItemBuffer(0);
+                back.read(arc.util.io.Reads.get(new java.io.DataInputStream(new java.io.ByteArrayInputStream(written))));
+                steps.add("{\"op\": \"readInto\", \"capacity\": 0, " + itemSnap(back) + "}");
+            }
+            scripts.add("{\"capacity\": " + capacity + ", \"steps\": [\n" + steps + "\n]}");
+        }
+        return scripts.toString();
+    }
+
+    static void recordItemSteps(StringJoiner steps, mindustry.world.ItemBuffer b, mindustry.type.Item[] items) throws Exception{
+        steps.add("{\"op\": \"accepts\", \"result\": " + b.accepts() + ", " + itemSnap(b) + "}");
+        arc.util.Time.time = 0f;
+        var polled = b.poll(1f);
+        steps.add("{\"op\": \"poll\", \"time\": " + ioFloat(0f) + ", \"speed\": " + ioFloat(1f) + ", \"result\": "
+            + (polled == null ? "null" : Integer.toString(polled.id)) + ", " + itemSnap(b) + "}");
+        String err = "null";
+        try{ b.remove(); }catch(RuntimeException e){ err = "\"" + e.getClass().getSimpleName() + "\""; }
+        steps.add("{\"op\": \"remove\", \"error\": " + err + ", " + itemSnap(b) + "}");
+        arc.util.Time.time = 10f;
+        steps.add("{\"op\": \"time\", \"time\": " + ioFloat(10f) + ", " + itemSnap(b) + "}");
+        b.accept(items[0], (short)5);
+        steps.add("{\"op\": \"accept\", \"item\": 0, \"data\": 5, \"error\": null, " + itemSnap(b) + "}");
+        b.accept(items[1]);
+        steps.add("{\"op\": \"acceptDefault\", \"item\": 1, \"error\": null, " + itemSnap(b) + "}");
+        arc.util.Time.time = 20.5f;
+        steps.add("{\"op\": \"time\", \"time\": " + ioFloat(20.5f) + ", " + itemSnap(b) + "}");
+        b.accept(items[2], (short)-32768);
+        steps.add("{\"op\": \"accept\", \"item\": 2, \"data\": -32768, \"error\": null, " + itemSnap(b) + "}");
+        steps.add("{\"op\": \"accepts\", \"result\": " + b.accepts() + ", " + itemSnap(b) + "}");
+        float[][] polls = {{10f, 1f}, {11f, 1f}, {5f, 1f}, {11f, 0f}, {10f, -1f}};
+        for(float[] p : polls){
+            arc.util.Time.time = p[0];
+            var got = b.poll(p[1]);
+            steps.add("{\"op\": \"poll\", \"time\": " + ioFloat(p[0]) + ", \"speed\": " + ioFloat(p[1]) + ", \"result\": "
+                + (got == null ? "null" : Integer.toString(got.id)) + ", " + itemSnap(b) + "}");
+        }
+        b.remove();
+        steps.add("{\"op\": \"remove\", \"error\": null, " + itemSnap(b) + "}");
+        arc.util.Time.time = 21.5f;
+        var got2 = b.poll(1f);
+        steps.add("{\"op\": \"poll\", \"time\": " + ioFloat(21.5f) + ", \"speed\": " + ioFloat(1f) + ", \"result\": "
+            + (got2 == null ? "null" : Integer.toString(got2.id)) + ", " + itemSnap(b) + "}");
+        byte[] written = writeWrites(w -> b.write(w));
+        steps.add("{\"op\": \"write\", \"bytes\": " + byteHex(written) + ", " + itemSnap(b) + "}");
+        for(int into : new int[]{3, 2, 5}){
+            var back = new mindustry.world.ItemBuffer(into);
+            back.read(arc.util.io.Reads.get(new java.io.DataInputStream(new java.io.ByteArrayInputStream(written))));
+            steps.add("{\"op\": \"readInto\", \"capacity\": " + into + ", " + itemSnap(back) + "}");
+        }
+    }
+
+    static String dirSnap(mindustry.world.DirectionalItemBuffer b){
+        StringJoiner idx = new StringJoiner(", ", "[", "]");
+        for(int v : b.indexes) idx.add(Integer.toString(v));
+        StringJoiner bufs = new StringJoiner(", ", "[", "]");
+        for(long[] arr : b.buffers) bufs.add(longArrayHex(arr));
+        return "\"indexes\": " + idx + ", \"buffers\": " + bufs;
+    }
+
+    static String directionalScripts(mindustry.type.Item[] items) throws Exception{
+        var b = new mindustry.world.DirectionalItemBuffer(2);
+        StringJoiner steps = new StringJoiner(",\n");
+        arc.util.Time.time = 3f;
+        steps.add("{\"op\": \"time\", \"time\": " + ioFloat(3f) + ", " + dirSnap(b) + "}");
+        b.accept(0, items[0]);
+        steps.add("{\"op\": \"accept\", \"buffer\": 0, \"item\": 0, \"error\": null, " + dirSnap(b) + "}");
+        arc.util.Time.time = 4f;
+        steps.add("{\"op\": \"time\", \"time\": " + ioFloat(4f) + ", " + dirSnap(b) + "}");
+        b.accept(0, items[1]);
+        steps.add("{\"op\": \"accept\", \"buffer\": 0, \"item\": 1, \"error\": null, " + dirSnap(b) + "}");
+        b.accept(0, items[2]);
+        steps.add("{\"op\": \"accept\", \"buffer\": 0, \"item\": 2, \"error\": null, " + dirSnap(b) + "}");
+        steps.add("{\"op\": \"accepts\", \"buffer\": 0, \"result\": " + b.accepts(0) + ", " + dirSnap(b) + "}");
+        steps.add("{\"op\": \"accepts\", \"buffer\": 1, \"result\": " + b.accepts(1) + ", " + dirSnap(b) + "}");
+        String err = "null";
+        boolean acc4 = false;
+        try{ acc4 = b.accepts(4); }catch(RuntimeException e){ err = "\"" + e.getClass().getSimpleName() + "\""; }
+        steps.add("{\"op\": \"accepts\", \"buffer\": 4, \"result\": " + acc4 + ", \"error\": " + err + ", " + dirSnap(b) + "}");
+        arc.util.Time.time = -2f;
+        steps.add("{\"op\": \"time\", \"time\": " + ioFloat(-2f) + ", " + dirSnap(b) + "}");
+        b.accept(3, items[2]);
+        steps.add("{\"op\": \"accept\", \"buffer\": 3, \"item\": 2, \"error\": null, " + dirSnap(b) + "}");
+        float[][] polls = {{3f, 0.5f}, {3.5f, 0.5f}, {3f, 0f}};
+        for(float[] p : polls){
+            arc.util.Time.time = p[0];
+            var got = b.poll(0, p[1]);
+            steps.add("{\"op\": \"poll\", \"buffer\": 0, \"time\": " + ioFloat(p[0]) + ", \"speed\": " + ioFloat(p[1])
+                + ", \"result\": " + (got == null ? "null" : Integer.toString(got.id)) + ", " + dirSnap(b) + "}");
+        }
+        b.remove(0);
+        steps.add("{\"op\": \"remove\", \"buffer\": 0, \"error\": null, " + dirSnap(b) + "}");
+        arc.util.Time.time = 0f;
+        var got3 = b.poll(0, 1f);
+        steps.add("{\"op\": \"poll\", \"buffer\": 0, \"time\": " + ioFloat(0f) + ", \"speed\": " + ioFloat(1f)
+            + ", \"result\": " + (got3 == null ? "null" : Integer.toString(got3.id)) + ", " + dirSnap(b) + "}");
+        var gotEmpty = b.poll(1, 1f);
+        steps.add("{\"op\": \"poll\", \"buffer\": 1, \"time\": " + ioFloat(0f) + ", \"speed\": " + ioFloat(1f)
+            + ", \"result\": " + (gotEmpty == null ? "null" : Integer.toString(gotEmpty.id)) + ", " + dirSnap(b) + "}");
+        err = "null";
+        try{ b.remove(1); }catch(RuntimeException e){ err = "\"" + e.getClass().getSimpleName() + "\""; }
+        steps.add("{\"op\": \"remove\", \"buffer\": 1, \"error\": " + err + ", " + dirSnap(b) + "}");
+        byte[] written = writeWrites(w -> b.write(w));
+        steps.add("{\"op\": \"write\", \"bytes\": " + byteHex(written) + ", " + dirSnap(b) + "}");
+        for(int into : new int[]{2, 3, 1}){
+            var back = new mindustry.world.DirectionalItemBuffer(into);
+            back.read(arc.util.io.Reads.get(new java.io.DataInputStream(new java.io.ByteArrayInputStream(written))));
+            steps.add("{\"op\": \"readInto\", \"capacity\": " + into + ", " + dirSnap(back) + "}");
+        }
+        // Legacy bytes: indexes/lengths as bytes, values in the old 1-byte-item format.
+        byte[] legacy = writeWrites(w -> {
+            int[][] idxLen = {{2, 2}, {0, 0}, {1, 1}, {5, 1}};
+            long[][] vals = {{mindustry.gen.BufferItemLegacy.get((byte)1, 7.5f),
+                mindustry.gen.BufferItemLegacy.get((byte)-2, -3f)}, {},
+                {mindustry.gen.BufferItemLegacy.get((byte)127, 0f)},
+                {mindustry.gen.BufferItemLegacy.get((byte)-128, Float.MAX_VALUE)}};
+            for(int i = 0; i < 4; i++){
+                w.b(idxLen[i][0]);
+                w.b(idxLen[i][1]);
+                for(long v : vals[i]) w.l(v);
+            }
+        });
+        steps.add("{\"op\": \"legacyBytes\", \"bytes\": " + byteHex(legacy) + ", " + dirSnap(b) + "}");
+        for(boolean leg : new boolean[]{true, false}){
+            var back = new mindustry.world.DirectionalItemBuffer(2);
+            back.read(arc.util.io.Reads.get(new java.io.DataInputStream(new java.io.ByteArrayInputStream(legacy))), leg);
+            steps.add("{\"op\": \"readLegacy\", \"legacy\": " + leg + ", " + dirSnap(back) + "}");
+        }
+        return "{\"capacity\": 2, \"steps\": [\n" + steps + "\n]}";
+    }
+
+    static String colorMapperCases() throws Exception{
+        var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        var unsafe = (sun.misc.Unsafe)unsafeField.get(null);
+        String[] names = {"vec-air", "vec-red", "vec-black", "vec-red2"};
+        float[][] colors = {{0f, 0f, 0f, 0f}, {1f, 0f, 0f, 1f}, {0f, 0f, 0f, 1f}, {1f, 0f, 0f, 1f}};
+        mindustry.world.Block[] blocks = new mindustry.world.Block[4];
+        for(int i = 0; i < 4; i++){
+            blocks[i] = (mindustry.world.Block)unsafe.allocateInstance(mindustry.world.Block.class);
+            setFieldAny(blocks[i], "name", names[i]);
+            setFieldAny(blocks[i], "mapColor", new arc.graphics.Color(colors[i][0], colors[i][1], colors[i][2], colors[i][3]));
+            setFieldAny(blocks[i], "id", (short)i);
+        }
+        var contentMap = (arc.struct.Seq[])getFieldAny(mindustry.Vars.content, "contentMap");
+        for(var block : blocks) contentMap[mindustry.ctype.ContentType.block.ordinal()].add(block);
+        var airField = mindustry.content.Blocks.class.getDeclaredField("air");
+        airField.setAccessible(true);
+        Object oldAir = airField.get(null);
+        StringJoiner cases = new StringJoiner(", ", "[", "]");
+        try{
+            airField.set(null, blocks[0]);
+            mindustry.world.ColorMapper.load();
+            int[] queries = {blocks[0].mapColor.rgba(), blocks[1].mapColor.rgba(), blocks[2].mapColor.rgba(),
+                blocks[3].mapColor.rgba(), arc.graphics.Color.rgba8888(0f, 0f, 0f, 1f),
+                arc.graphics.Color.rgba8888(0.25f, 0.5f, 0.75f, 1f), 0, -1};
+            for(int q : queries){
+                var got = mindustry.world.ColorMapper.get(q);
+                cases.add("{\"color\": " + q + ", \"block\": " + (got == null ? "null" : Calls.encode('S', got.name)) + "}");
+            }
+        }finally{
+            airField.set(null, oldAir);
+        }
+        return "{\"names\": [\"vec-air\", \"vec-red\", \"vec-black\", \"vec-red2\"], \"cases\": " + cases + "}";
     }
 
     static String stats() throws Exception{
