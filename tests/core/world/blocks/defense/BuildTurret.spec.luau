@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- BuildTurret and its base BaseTurret (src/core/world/blocks/defense/): the defaults, init's fog and overlap
--- radii, the coolant lookup, and build-tower in a content build (its unit type still errors not yet ported
+-- radii, the coolant lookup, each one's setStats held to Java's stats vectors by shape, and build-tower in
+-- a content build (its unit type still errors not yet ported
 -- with the units, so Java's last unit and tread effect are still missing; dummy, built as a UnitType, took
 -- its own tread slot). Java's own numbers come from data/upstream/content/initialized.
 
@@ -21,8 +22,10 @@ local TargetPriority = require("../../../../../src/core/entities/TargetPriority"
 local UnitType = require("../../../../../src/core/type/UnitType")
 local Vars = require("../../../../../src/core/Vars")
 local fs = require("@lune/fs")
+local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
 
@@ -74,9 +77,8 @@ return {
 		assert.equal(tower.rotateSpeed, 10)
 		assert.equal(tower.suppressable, true)
 		assert.truthy(BaseTurret.instanceOf(tower))
-		assert.errors(function()
-			tower:setStats()
-		end, "not yet ported")
+		tower:setStats()
+		assert.equal(tower.stats.useCategories, true, "setStats runs")
 		assert.errors(function()
 			turret:drawPlace(0, 0, 0, true)
 		end, "not yet ported")
@@ -139,5 +141,42 @@ return {
 		for _, unit in Vars.content:units() do
 			assert.equal(ContentData.isStandIn(unit), false, unit.name)
 		end
+	end,
+
+	["each turret base's setStats adds Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local byName: { [string]: any } = {}
+		local base = statBlock(BaseTurret.new("statshape-base-turret"))
+		base.activationTime = 90
+		byName.baseTurret = base
+		byName.buildTurret = statBlock(BuildTurret.new("statshape-build-turret"))
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- the other families' cases are their own specs'
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 2, "every Java turret-base case replayed")
 	end,
 }

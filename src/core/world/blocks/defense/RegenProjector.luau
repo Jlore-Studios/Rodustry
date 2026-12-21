@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/RegenProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data; no building, drawer, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and setStats; no building, drawer or drawing.
 
 -- Heals every damaged allied block in a square range continuously, a percent of its health each
 -- tick, stacking with no other projector.
@@ -12,10 +12,13 @@
 --   - The drawer: DrawBlock and DrawDefault (world/draw) aren't ported, so drawer stays nil in a
 --     hand-made block and load, icons and drawPlanRegion error. A content build's dumped drawer
 --     replaces it, as every dumped value does.
---   - Rendering: drawPlace. Stats: setStats. The ambient sound is nil, as every sound is.
+--   - Rendering: drawPlace. Stats: setStats' booster line reads StatUnit.timesSpeed's
+--     bundle text beside an item consumer, so it errors there. The ambient sound is nil,
+--     as every sound is.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
+local ConsumeItems = require("../../consumers/ConsumeItems")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
@@ -23,6 +26,9 @@ local IntFloatMap = require("../../../arc/struct/IntFloatMap")
 local IntSet = require("../../../arc/struct/IntSet")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -95,8 +101,29 @@ function RegenProjector.load(_self: RegenProjector)
 	notPorted("drawer")
 end
 
-function RegenProjector.setStats(_self: RegenProjector)
-	notPorted("Stats")
+function RegenProjector.setStats(self: RegenProjector)
+	self.stats.timePeriod = self.optionalUseTime
+	Block.setStats(self)
+
+	self.stats:add(Stat.repairTime, Num.toInt(f32(f32(1 / f32(self.healPercent / 100)) / 60)), StatUnit.seconds)
+	self.stats:add(Stat.range, self.range, StatUnit.blocks)
+
+	local cons = self:findConsumer(function(c: any): boolean
+		return ConsumeItems.instanceOf(c)
+	end)
+	if cons ~= nil then
+		self.stats:remove(Stat.booster)
+		self.stats:add(
+			Stat.booster,
+			StatValues.itemBoosters(
+				"{0}" .. StatUnit.timesSpeed:localized(),
+				self.stats.timePeriod,
+				self.optionalMultiplier,
+				0,
+				cons.items
+			)
+		)
+	end
 end
 
 -- Whether x is a RegenProjector: its class, or a superclass of its class, is RegenProjector.

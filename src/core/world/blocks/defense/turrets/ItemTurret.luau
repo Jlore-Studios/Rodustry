@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/ItemTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and limitRange; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and limitRange; no building.
 
 -- A turret fed items, each accepted item firing its own bullet type. init adds the item
 -- filter consumer that takes them: upstream's anonymous ConsumeItemFilter subclass, here
@@ -19,11 +19,14 @@
 --   - The building: ItemTurretBuild and its ItemEntry, upstream's inner classes, come with
 --     the buildings. The consumer's efficiency reads a building's ammo and cheating()
 --     as upstream's reads an ItemTurretBuild's.
---   - Stats: setStats. UI: setBars' ammo bar is stored under its name, its contents
+--   - UI: setBars' ammo bar is stored under its name, its contents
 --     error, as every bar's do.
 local ConsumeItemFilter = require("../../../consumers/ConsumeItemFilter")
 local Num = require("../../../../java/Num")
 local OrderedMap = require("../../../../arc/struct/OrderedMap")
+local Stat = require("../../../meta/Stat")
+local StatUnit = require("../../../meta/StatUnit")
+local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
 
 local ItemTurret = setmetatable({}, Turret)
@@ -72,8 +75,12 @@ function ItemTurret.limitRange(self: ItemTurret, margin: number?)
 	end
 end
 
-function ItemTurret.setStats(_self: ItemTurret)
-	notPorted("Stats")
+function ItemTurret.setStats(self: ItemTurret)
+	Turret.setStats(self)
+
+	self.stats:remove(Stat.itemCapacity)
+	self.stats:add(Stat.ammo, StatValues.ammo(self.ammoTypes, self.name))
+	self.stats:add(Stat.ammoCapacity, Num.idiv(self.maxAmmo, math.max(self.ammoPerShot, 1)), StatUnit.shots)
 end
 
 function ItemTurret.setBars(self: ItemTurret)

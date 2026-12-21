@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/ContinuousLiquidTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and init; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and setStats; no building.
 
 -- A continuous turret fed liquids, each accepted liquid firing its own beam, the held
 -- liquid draining steadily while it fires. init adds the liquid filter consumer that
@@ -14,13 +14,14 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: ContinuousLiquidTurretBuild, upstream's inner class, comes with the
 --     buildings.
---   - Stats: setStats, and with it the mirroring of liquidConsumed onto each bullet's
---     statLiquidConsumed. The loop and shoot sounds are nil, as every block's are.
+--   - The loop and shoot sounds are nil, as every block's are.
 local ConsumeLiquidFilter = require("../../../consumers/ConsumeLiquidFilter")
 local ContinuousTurret = require("./ContinuousTurret")
 local Fx = require("../../../../content/Fx")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
+local Stat = require("../../../meta/Stat")
+local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
 
 local f32 = Num.f32
@@ -29,10 +30,6 @@ local ContinuousLiquidTurret = setmetatable({}, ContinuousTurret)
 ContinuousLiquidTurret.__index = ContinuousLiquidTurret
 
 export type ContinuousLiquidTurret = any
-
-local function notPorted(what: string): never
-	error(`ContinuousLiquidTurret: not yet ported ({what})`, 3)
-end
 
 -- A dumped ammoTypes (a plain table of pairs) back in its ObjectMap.
 local function adoptAmmoTypes(self: ContinuousLiquidTurret)
@@ -68,8 +65,14 @@ function ContinuousLiquidTurret.ammo(self: ContinuousLiquidTurret, objects: { an
 	self.ammoTypes = ObjectMap.of(table.unpack(objects))
 end
 
-function ContinuousLiquidTurret.setStats(_self: ContinuousLiquidTurret)
-	notPorted("Stats")
+function ContinuousLiquidTurret.setStats(self: ContinuousLiquidTurret)
+	ContinuousTurret.setStats(self)
+	--mirror stats onto each bullet (purely visual)
+	self.ammoTypes:each(function(_liquid: any, bullet: any)
+		bullet.statLiquidConsumed = self.liquidConsumed
+	end)
+
+	self.stats:replace(Stat.ammo, StatValues.ammo(self.ammoTypes))
 end
 
 function ContinuousLiquidTurret.init(self: ContinuousLiquidTurret)

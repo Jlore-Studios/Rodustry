@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Wall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and init; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and setStats; no building or drawing.
 
 -- A wall: a solid, destructible block that stops units and bullets. It can throw lightning back at what
 -- shoots it, deflect bullets, and flash when hit.
@@ -8,14 +8,16 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: WallBuild, upstream's inner class, comes with the buildings; Block's buildType
 --     errors until then, as it does for every block.
---   - Rendering: load (the autotile regions), icons. Stats: setStats. The sounds are nil, as every
---     block's are, so init's choice of the size-2 destroy sound does nothing.
+--   - Rendering: load (the autotile regions), icons. The sounds are nil, as every block's
+--     are, so init's choice of the size-2 destroy sound does nothing.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Color = require("../../../arc/graphics/Color")
 local Env = require("../../meta/Env")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 
 local f32 = Num.f32
@@ -67,8 +69,16 @@ function Wall.new(name: string): Wall
 	return self
 end
 
-function Wall.setStats(_self: Wall)
-	notPorted("Stats")
+function Wall.setStats(self: Wall)
+	Block.setStats(self)
+
+	if self.chanceDeflect > 0 then
+		self.stats:add(Stat.baseDeflectChance, self.chanceDeflect, StatUnit.none)
+	end
+	if self.lightningChance > 0 then
+		self.stats:add(Stat.lightningChance, f32(self.lightningChance * 100), StatUnit.percent)
+		self.stats:add(Stat.lightningDamage, self.lightningDamage, StatUnit.none)
+	end
 end
 
 function Wall.load(_self: Wall)

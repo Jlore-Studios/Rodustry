@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ForceProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and the shield bar's slot; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the shield bar's slot; no building or drawing.
 
 -- Projects a hexagonal shield that absorbs enemy bullets and explosions until its health runs
 -- out; coolant speeds its regrowth, and an item booster widens it and deepens its health.
@@ -15,15 +15,23 @@
 --   - The building: ForceBuild comes with the buildings. shieldConsumer runs over its bullets,
 --     so it errors until then, and the shield bar, which reads the building, errors until the UI
 --     lands, as every bar does. setBars still stores it under its name.
---   - Rendering: drawPlace and the top region. Stats: setStats. The sounds are nil.
+--   - Rendering: drawPlace and the top region. Stats: setStats' item-booster line reads
+--     StatUnit.shieldHealth's bundle text, so it errors there beside an item consumer, and
+--     its second booster value builds the coolant table, so displaying it errors until the
+--     UI lands. The sounds are nil.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
 local ConsumeCoolant = require("../../consumers/ConsumeCoolant")
+local ConsumeItems = require("../../consumers/ConsumeItems")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -112,8 +120,42 @@ function ForceProjector.outputsItems(_self: ForceProjector): boolean
 	return false
 end
 
-function ForceProjector.setStats(_self: ForceProjector)
-	notPorted("Stats")
+function ForceProjector.setStats(self: ForceProjector)
+	local consItems = self.itemConsumer ~= nil
+
+	if consItems then
+		self.stats.timePeriod = self.phaseUseTime
+	end
+	Block.setStats(self)
+	self.stats:add(Stat.shieldHealth, self.shieldHealth, StatUnit.none)
+	self.stats:add(Stat.range, f32(self.radius / Vars.tilesize), StatUnit.blocks)
+	self.stats:add(Stat.regenerationRate, f32(self.cooldownNormal * 60), StatUnit.perSecond)
+	self.stats:add(
+		Stat.cooldownTime,
+		Num.toInt(f32(f32(self.shieldHealth / self.cooldownBrokenBase) / 60)),
+		StatUnit.seconds
+	)
+
+	if consItems and ConsumeItems.instanceOf(self.itemConsumer) then
+		local coni = self.itemConsumer
+		self.stats:remove(Stat.booster)
+		self.stats:add(
+			Stat.booster,
+			StatValues.itemBoosters(
+				"+{0} " .. StatUnit.shieldHealth:localized(),
+				self.stats.timePeriod,
+				self.phaseShieldBoost,
+				self.phaseRadiusBoost,
+				coni.items
+			)
+		)
+
+		-- The second value is a StatValue (a function) over the coolant liquids; displaying
+		-- it needs the UI tables, as every StatValue's does.
+		self.stats:add(Stat.booster, function(_table: any)
+			notPorted("UI")
+		end)
+	end
 end
 
 function ForceProjector.drawPlace(_self: ForceProjector, _x: number, _y: number, _rotation: number, _valid: boolean)

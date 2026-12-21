@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/LiquidTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and init; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and setStats; no building.
 
 -- A turret fed liquids, each accepted liquid firing its own bullet type, one unit of
 -- liquid per ammo multiplier spent a shot. With an extinguishing liquid aboard it puts
@@ -15,21 +15,19 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: LiquidTurretBuild, upstream's inner class, comes with the buildings,
 --     and with it the fire hunting.
---   - Stats: setStats. The loop and shoot sounds are nil, as every block's are.
+--   - The loop and shoot sounds are nil, as every block's are.
 local ConsumeLiquidFilter = require("../../../consumers/ConsumeLiquidFilter")
 local Fx = require("../../../../content/Fx")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
+local Stat = require("../../../meta/Stat")
+local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
 
 local LiquidTurret = setmetatable({}, Turret)
 LiquidTurret.__index = LiquidTurret
 
 export type LiquidTurret = any
-
-local function notPorted(what: string): never
-	error(`LiquidTurret: not yet ported ({what})`, 3)
-end
 
 -- A dumped ammoTypes (a plain table of pairs) back in its ObjectMap.
 local function adoptAmmoTypes(self: LiquidTurret)
@@ -65,8 +63,10 @@ function LiquidTurret.ammo(self: LiquidTurret, objects: { any })
 	self.ammoTypes = ObjectMap.of(table.unpack(objects))
 end
 
-function LiquidTurret.setStats(_self: LiquidTurret)
-	notPorted("Stats")
+function LiquidTurret.setStats(self: LiquidTurret)
+	Turret.setStats(self)
+
+	self.stats:add(Stat.ammo, StatValues.ammo(self.ammoTypes, self.name))
 end
 
 function LiquidTurret.init(self: LiquidTurret)

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/OverdriveProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and the boost bar's slot; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the boost bar's slot; no building or drawing.
 
 -- Speeds up every overdriveable allied block in range, on a reload cycle, with an optional item
 -- booster that widens the range and strengthens the boost.
@@ -9,13 +9,17 @@
 --   - The building: OverdriveBuild comes with the buildings, and with it realBoost, which the boost
 --     bar reads: setBars stores the bar under its name, and the bar itself errors until the UI lands,
 --     as every bar does (Block's header).
---   - Rendering: drawPlace and the top region. Stats: setStats. The ambient sound is nil, as every
---     sound is.
+--   - Rendering: drawPlace and the top region. The ambient sound is nil, as every sound is.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Color = require("../../../arc/graphics/Color")
+local ConsumeItems = require("../../consumers/ConsumeItems")
 local Env = require("../../meta/Env")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -74,8 +78,32 @@ function OverdriveProjector.drawPlace(
 	notPorted("rendering")
 end
 
-function OverdriveProjector.setStats(_self: OverdriveProjector)
-	notPorted("Stats")
+function OverdriveProjector.setStats(self: OverdriveProjector)
+	self.stats.timePeriod = self.useTime
+	Block.setStats(self)
+
+	self.stats:add(Stat.speedIncrease, "+" .. Num.toInt(f32(f32(self.speedBoost * 100) - 100)) .. "%")
+	self.stats:add(Stat.range, f32(self.range / Vars.tilesize), StatUnit.blocks)
+	self.stats:add(Stat.productionTime, f32(self.useTime / 60), StatUnit.seconds)
+
+	local items = if self.hasBoost
+		then self:findConsumer(function(f: any): boolean
+			return ConsumeItems.instanceOf(f)
+		end)
+		else nil
+	if items ~= nil then
+		self.stats:remove(Stat.booster)
+		self.stats:add(
+			Stat.booster,
+			StatValues.itemBoosters(
+				"+{0}%",
+				self.stats.timePeriod,
+				f32(self.speedBoostPhase * 100),
+				self.phaseRangeBoost,
+				items.items
+			)
+		)
+	end
 end
 
 function OverdriveProjector.setBars(self: OverdriveProjector)

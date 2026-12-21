@@ -7198,6 +7198,168 @@ public class Vectors{
             mindustry.world.blocks.power.BeamNode.class);
         beamNode.range = 5;
         blockstats.add(blockStatCase("beamNode", beamNode));
+        // The defense blocks' and turrets' setStats, the same way. No consumers, so no projector booster
+        // line (its bundle text is read only beside an item consumer); ForceProjector's itemConsumer stays
+        // null, and TractorBeam's status stays null beside StatusEffects.none, itself null unloaded. A
+        // Turret reads its shoot pattern, so every Turret case gets one; the fed turrets' ammo maps stay
+        // empty, so ContinuousLiquidTurret mirrors its liquid use onto no bullets.
+        var wall = (mindustry.world.blocks.defense.Wall)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.Wall.class);
+        wall.chanceDeflect = 0.1f;
+        wall.lightningChance = 0.05f;
+        wall.lightningDamage = 20f;
+        blockstats.add(blockStatCase("wall", wall));
+        var wallBare = (mindustry.world.blocks.defense.Wall)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.Wall.class);
+        blockstats.add(blockStatCase("wallBare", wallBare));
+        var shieldWall = (mindustry.world.blocks.defense.ShieldWall)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.ShieldWall.class);
+        shieldWall.shieldHealth = 900f;
+        blockstats.add(blockStatCase("shieldWall", shieldWall));
+        var shockMine = (mindustry.world.blocks.defense.ShockMine)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.ShockMine.class);
+        shockMine.damage = 13f;
+        shockMine.tendrils = 6;
+        blockstats.add(blockStatCase("shockMine", shockMine));
+        var shockwaveTower = (mindustry.world.blocks.defense.ShockwaveTower)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.ShockwaveTower.class);
+        shockwaveTower.bulletDamage = 160f;
+        shockwaveTower.range = 110f;
+        shockwaveTower.reload = 90f;
+        blockstats.add(blockStatCase("shockwaveTower", shockwaveTower));
+        var mendProjector = (mindustry.world.blocks.defense.MendProjector)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.MendProjector.class);
+        mendProjector.useTime = 400f;
+        mendProjector.healPercent = 12f;
+        mendProjector.reload = 250f;
+        mendProjector.range = 60f;
+        blockstats.add(blockStatCase("mendProjector", mendProjector));
+        var overdriveProjector = (mindustry.world.blocks.defense.OverdriveProjector)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.OverdriveProjector.class);
+        overdriveProjector.useTime = 400f;
+        overdriveProjector.speedBoost = 1.5f;
+        overdriveProjector.range = 80f;
+        blockstats.add(blockStatCase("overdriveProjector", overdriveProjector));
+        var regenProjector = (mindustry.world.blocks.defense.RegenProjector)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.RegenProjector.class);
+        regenProjector.optionalUseTime = 480f;
+        regenProjector.healPercent = 0.2f;
+        regenProjector.range = 14;
+        blockstats.add(blockStatCase("regenProjector", regenProjector));
+        var forceProjector = (mindustry.world.blocks.defense.ForceProjector)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.ForceProjector.class);
+        forceProjector.shieldHealth = 700f;
+        forceProjector.radius = 101.7f;
+        forceProjector.cooldownNormal = 1.75f;
+        forceProjector.cooldownBrokenBase = 0.35f;
+        blockstats.add(blockStatCase("forceProjector", forceProjector));
+        var buildTurret = (mindustry.world.blocks.defense.BuildTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.BuildTurret.class);
+        buildTurret.range = 80f;
+        buildTurret.buildSpeed = 1f;
+        blockstats.add(blockStatCase("buildTurret", buildTurret));
+        var baseTurret = (mindustry.world.blocks.defense.turrets.BaseTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.BaseTurret.class);
+        baseTurret.range = 80f;
+        baseTurret.activationTime = 90f;
+        blockstats.add(blockStatCase("baseTurret", baseTurret));
+        var reloadTurret = (mindustry.world.blocks.defense.turrets.ReloadTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.ReloadTurret.class);
+        reloadTurret.coolant = new mindustry.world.consumers.ConsumeCoolant(0.5f);
+        reloadTurret.reload = 10f;
+        reloadTurret.coolantMultiplier = 5f;
+        blockstats.add(blockStatCase("reloadTurret", reloadTurret));
+        var reloadTurretBare = (mindustry.world.blocks.defense.turrets.ReloadTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.ReloadTurret.class);
+        blockstats.add(blockStatCase("reloadTurretBare", reloadTurretBare));
+        var pattern = new mindustry.entities.pattern.ShootPattern();
+        pattern.shots = 3;
+        pattern.firstShotDelay = 5f;
+        var turret = (mindustry.world.blocks.defense.turrets.Turret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.Turret.class);
+        turret.shoot = pattern;
+        turret.reload = 30f;
+        turret.inaccuracy = 2f;
+        turret.targetAir = true;
+        turret.targetGround = true;
+        turret.ammoPerShot = 2;
+        turret.heatRequirement = 10f;
+        turret.maxHeatEfficiency = 3f;
+        blockstats.add(blockStatCase("turret", turret));
+        var turretBare = (mindustry.world.blocks.defense.turrets.Turret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.Turret.class);
+        turretBare.shoot = pattern;
+        turretBare.reload = 30f;
+        turretBare.ammoPerShot = 1;
+        blockstats.add(blockStatCase("turretBare", turretBare));
+        var turretHeat = (mindustry.world.blocks.defense.turrets.Turret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.Turret.class);
+        turretHeat.shoot = pattern;
+        turretHeat.reload = 30f;
+        turretHeat.ammoPerShot = 1;
+        turretHeat.heatRequirement = 10f;
+        blockstats.add(blockStatCase("turretHeat", turretHeat));
+        var itemTurret = (mindustry.world.blocks.defense.turrets.ItemTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.ItemTurret.class);
+        itemTurret.shoot = pattern;
+        itemTurret.ammoPerShot = 1;
+        itemTurret.maxAmmo = 30;
+        itemTurret.ammoTypes = new arc.struct.OrderedMap<>();
+        blockstats.add(blockStatCase("itemTurret", itemTurret));
+        var liquidTurret = (mindustry.world.blocks.defense.turrets.LiquidTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.LiquidTurret.class);
+        liquidTurret.shoot = pattern;
+        liquidTurret.ammoPerShot = 1;
+        liquidTurret.ammoTypes = new arc.struct.ObjectMap<>();
+        blockstats.add(blockStatCase("liquidTurret", liquidTurret));
+        var powerTurret = (mindustry.world.blocks.defense.turrets.PowerTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.PowerTurret.class);
+        powerTurret.shoot = pattern;
+        powerTurret.ammoPerShot = 1;
+        blockstats.add(blockStatCase("powerTurret", powerTurret));
+        var continuousTurret = (mindustry.world.blocks.defense.turrets.ContinuousTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.ContinuousTurret.class);
+        continuousTurret.shoot = pattern;
+        continuousTurret.ammoPerShot = 1;
+        blockstats.add(blockStatCase("continuousTurret", continuousTurret));
+        var continuousLiquidTurret = (mindustry.world.blocks.defense.turrets.ContinuousLiquidTurret)
+            unsafe.allocateInstance(mindustry.world.blocks.defense.turrets.ContinuousLiquidTurret.class);
+        continuousLiquidTurret.shoot = pattern;
+        continuousLiquidTurret.ammoPerShot = 1;
+        continuousLiquidTurret.liquidConsumed = 1f / 60f;
+        continuousLiquidTurret.ammoTypes = new arc.struct.ObjectMap<>();
+        blockstats.add(blockStatCase("continuousLiquidTurret", continuousLiquidTurret));
+        var laserTurret = (mindustry.world.blocks.defense.turrets.LaserTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.LaserTurret.class);
+        laserTurret.shoot = pattern;
+        laserTurret.ammoPerShot = 1;
+        laserTurret.coolant = new mindustry.world.consumers.ConsumeCoolant(0.5f);
+        laserTurret.coolantMultiplier = 1f;
+        blockstats.add(blockStatCase("laserTurret", laserTurret));
+        var laserTurretBare = (mindustry.world.blocks.defense.turrets.LaserTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.LaserTurret.class);
+        laserTurretBare.shoot = pattern;
+        laserTurretBare.ammoPerShot = 1;
+        blockstats.add(blockStatCase("laserTurretBare", laserTurretBare));
+        var payloadAmmoTurret = (mindustry.world.blocks.defense.turrets.PayloadAmmoTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.PayloadAmmoTurret.class);
+        payloadAmmoTurret.shoot = pattern;
+        payloadAmmoTurret.ammoPerShot = 1;
+        payloadAmmoTurret.ammoTypes = new arc.struct.ObjectMap<>();
+        blockstats.add(blockStatCase("payloadAmmoTurret", payloadAmmoTurret));
+        var pointDefenseTurret = (mindustry.world.blocks.defense.turrets.PointDefenseTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.PointDefenseTurret.class);
+        pointDefenseTurret.reload = 30f;
+        pointDefenseTurret.bulletDamage = 10f;
+        blockstats.add(blockStatCase("pointDefenseTurret", pointDefenseTurret));
+        var tractorBeamTurret = (mindustry.world.blocks.defense.turrets.TractorBeamTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.TractorBeamTurret.class);
+        tractorBeamTurret.targetAir = true;
+        tractorBeamTurret.damage = 0.5f;
+        blockstats.add(blockStatCase("tractorBeamTurret", tractorBeamTurret));
+        var tractorBeamBare = (mindustry.world.blocks.defense.turrets.TractorBeamTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.defense.turrets.TractorBeamTurret.class);
+        blockstats.add(blockStatCase("tractorBeamBare", tractorBeamBare));
         return "{\"cats\":" + cats + ",\"stats\":" + stats + ",\"units\":" + unitList
             + ",\"statuses\":" + statuses + ",\"fixes\":" + fixes + ",\"script\":" + script
             + ",\"displays\":" + displays + ",\"blockstats\":" + blockstats + "}\n";

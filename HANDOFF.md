@@ -922,6 +922,33 @@ Where the port stands. Every session reads this first and updates it before it s
       all fail their spec; the numeric one (a thermal generation's `60f` halved) survives as
       unobservable on both sides, inside a StatValues closure as in slices 28 to 31. The defense
       family's and the turrets' `setStats` overrides are the next wiring on top of Stats.
+    - Slice 33, the defense blocks' and turrets' `setStats` (`blocks/defense`, 9 files, and
+      `blocks/defense/turrets`, 12 files), on 2026-12-21: every override that errored "(Stats)" in
+      those families is translated on top of slice 28's Stats - Wall's deflect and lightning lines
+      and ShieldWall's shield health past Wall's, ShockMine's damage value and ShockwaveTower's
+      damage, range and reload lines, the projectors' periods, repair, range and shield lines with
+      their item-booster replacements (Mend's, Regen's and Force's read their unit's bundle text
+      there, so they error beside a consumer until Core.bundle lands, and Force's second booster
+      value errors on the UI when called, as Junction's does; Overdrive's needs `hasBoost`),
+      BuildTurret's build speed past BaseTurret's range and activation lines, and the turret chain
+      (ReloadTurret's coolant booster replacement, Turret's inaccuracy, reload, targeting, ammo-use
+      and heat lines, the fed turrets' ammo entries with ItemTurret's and PayloadAmmoTurret's
+      itemCapacity removed, ContinuousTurret's reload and inaccuracy removed,
+      ContinuousLiquidTurret's liquid use mirrored onto each bullet, LaserTurret's booster swapped
+      for its coolant input (its chain runs ReloadTurret's booster first, as Java's does),
+      PointDefenseTurret's reload and damage, and TractorBeamTurret's targeting and damage lines,
+      its status line formatting through the bundle so it errors there). Ten files' now-unused
+      `notPorted` helpers went with their stubs. All 21 stay partial on their buildings. Proof:
+      `stats.json`'s blockstats (27 cases past slice 32's, from Vectors.java's stats()), replayed by
+      Wall.spec, DefenseBlocks.spec, BuildTurret.spec and Turrets.spec over the shape helper, with
+      the four projector periods, ShockMine's damage value, the booster bundle errors, the liquid
+      mirroring and the status line's chance gate held by hand; the content check is unchanged (336
+      mismatches pending). Eighteen mutants (the deflect, activation, coolant, ammo-use and
+      max-heat conditions, Force's period gate, Overdrive's boost gate, Regen's period field, the
+      tractor's chance gate, four stat swaps, three removal targets, the mirroring, and the build
+      speed's stat) all fail their spec; the numeric one (a shockwave reload's `60f` halved)
+      survives as unobservable on both sides, inside a StatValues closure as in slices 28 to 32.
+      The unit blocks' `setStats` overrides are the next wiring on top of Stats.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -982,14 +1009,15 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    consumers' display on those Stats (M4 slice 29 above), then the distribution blocks' and
    LiquidJunction's setStats on those Stats (M4 slice 30 above), then the production and heat
    blocks' setStats on those Stats (M4 slice 31 above), then the power blocks' setStats on those Stats
-   (M4 slice 32 above).
+   (M4 slice 32 above), then the defense blocks' and turrets' setStats on those Stats
+   (M4 slice 33 above).
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
    its 7 mismatches are the batteries' drawer (world/draw), build-tower's unitType (BuildTurret's
    unmade turret unit, M9, with `effect#427`'s tread effect), and four shownPlanets the check's tree
    substitute doesn't give (their family specs hold them to the dump directly); `unit` is M9's
-   entities. The other families' per-block `setStats` overrides on top of Stats (defense
-   and the turrets, units, payloads, campaign, logic, sandbox and storage's Unloader, in that
-   order), then the world and save formats.
+   entities. The other families' per-block `setStats` overrides on top of Stats (units,
+   payloads, campaign, logic, sandbox and storage's Unloader, in that order), then the world and
+   save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -998,7 +1026,7 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,337 tests passing in
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,341 tests passing in
 220 specs. 244 of 1,245 upstream files are settled (tested 151, ported 39, replaced 27, skipped 27, partial 268,
 to do 733). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/PowerTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and limitRange; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and limitRange; no building.
 
 -- A turret whose only ammo is one fixed bullet type, paid for with power: it can always
 -- turn, but without power it never fires.
@@ -9,17 +9,15 @@
 -- limitRange(bullet, margin) on shootType, as Turret's header says.
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: PowerTurretBuild, upstream's inner class, comes with the buildings.
---   - Stats: setStats.
+local ObjectMap = require("../../../../arc/struct/ObjectMap")
+local Stat = require("../../../meta/Stat")
+local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
 
 local PowerTurret = setmetatable({}, Turret)
 PowerTurret.__index = PowerTurret
 
 export type PowerTurret = any
-
-local function notPorted(what: string): never
-	error(`PowerTurret: not yet ported ({what})`, 3)
-end
 
 function PowerTurret.construct(self: PowerTurret, name: string)
 	Turret.construct(self, name)
@@ -33,8 +31,9 @@ function PowerTurret.new(name: string): PowerTurret
 	return self
 end
 
-function PowerTurret.setStats(_self: PowerTurret)
-	notPorted("Stats")
+function PowerTurret.setStats(self: PowerTurret)
+	Turret.setStats(self)
+	self.stats:add(Stat.ammo, StatValues.ammo(ObjectMap.of(self, self.shootType)))
 end
 
 function PowerTurret.limitRange(self: PowerTurret, margin: number)

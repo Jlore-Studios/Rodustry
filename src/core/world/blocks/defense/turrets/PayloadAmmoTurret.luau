@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/PayloadAmmoTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and limitRange; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and limitRange; no building.
 
 -- A turret fed payloads -- whole blocks or units -- each accepted one firing its own
 -- bullet type; upstream marks the class do-not-use, and no base block uses it. init adds
@@ -21,10 +21,11 @@
 --   - The building: PayloadTurretBuild, upstream's inner class, comes with the
 --     buildings. The consumer's efficiency reads a building's payloads as upstream's
 --     reads a PayloadTurretBuild's.
---   - Stats: setStats.
 local ConsumePayloadFilter = require("../../../consumers/ConsumePayloadFilter")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
+local Stat = require("../../../meta/Stat")
+local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
 
 local f32 = Num.f32
@@ -33,10 +34,6 @@ local PayloadAmmoTurret = setmetatable({}, Turret)
 PayloadAmmoTurret.__index = PayloadAmmoTurret
 
 export type PayloadAmmoTurret = any
-
-local function notPorted(what: string): never
-	error(`PayloadAmmoTurret: not yet ported ({what})`, 3)
-end
 
 -- A dumped ammoTypes (a plain table of pairs) back in its ObjectMap.
 local function adoptAmmoTypes(self: PayloadAmmoTurret)
@@ -78,8 +75,11 @@ function PayloadAmmoTurret.limitRange(self: PayloadAmmoTurret, margin: number?)
 	end
 end
 
-function PayloadAmmoTurret.setStats(_self: PayloadAmmoTurret)
-	notPorted("Stats")
+function PayloadAmmoTurret.setStats(self: PayloadAmmoTurret)
+	Turret.setStats(self)
+
+	self.stats:remove(Stat.itemCapacity)
+	self.stats:add(Stat.ammo, StatValues.ammo(self.ammoTypes, true))
 end
 
 function PayloadAmmoTurret.init(self: PayloadAmmoTurret)
