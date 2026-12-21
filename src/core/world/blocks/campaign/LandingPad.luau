@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LandingPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, init's liquid consumer, the item config and the bar slots; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, init's liquid consumer, the item config, setStats and the bar slots; no building.
 
 -- A pad that receives items other sectors launch to this one: configured
 -- with an item, it calls a pod down whenever the sector's imports of that
@@ -24,8 +24,8 @@
 --     building's landing, so it errors on a tile until then. The config
 --     handler's planet read is GameState.getPlanet, which errors past
 --     its accessible check until the planet lands there.
---   - Stats: setStats. The land sound is nil,
---     as every block's sounds are, and the pod region stays nil.
+--   - The land sound is nil, as every block's sounds are, and the pod
+--     region stays nil.
 local Block = require("../../Block")
 local ConsumeLiquid = require("../../consumers/ConsumeLiquid")
 local EventType = require("../../../game/EventType")
@@ -37,6 +37,7 @@ local Num = require("../../../java/Num")
 local ObjectMap = require("../../../arc/struct/ObjectMap")
 local Pal = require("../../../graphics/Pal")
 local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 
 local f32 = Num.f32
 
@@ -142,8 +143,10 @@ function LandingPad.setBars(self: LandingPad)
 	end)
 end
 
-function LandingPad.setStats(_self: LandingPad)
-	notPorted("Stats")
+function LandingPad.setStats(self: LandingPad)
+	Block.setStats(self)
+
+	self.stats:add(Stat.cooldownTime, f32(f32(self.cooldownTime + self.arrivalDuration) / 60), StatUnit.seconds)
 end
 
 function LandingPad.outputsItems(_self: LandingPad): boolean

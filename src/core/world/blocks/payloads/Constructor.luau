@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/Constructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the live config and the producible read; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the live config, the producible read and setStats; no building.
 
 -- Configurable BlockProducer variant: the player picks a block between
 -- minBlockSize and maxBlockSize (and in filter, when it has one), and it
@@ -14,21 +14,18 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: ConstructorBuild, upstream's inner class, comes with
---     the buildings. Stats: setStats.
+--     the buildings.
 local Block = require("../../Block")
 local BlockProducer = require("./BlockProducer")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
+local Stat = require("../../meta/Stat")
 local Vars = require("../../../Vars")
 
 local Constructor = setmetatable({}, BlockProducer)
 Constructor.__index = Constructor
 
 export type Constructor = any
-
-local function notPorted(what: string): never
-	error(`Constructor: not yet ported ({what})`, 3)
-end
 
 function Constructor.construct(self: Constructor, name: string)
 	BlockProducer.construct(self, name)
@@ -63,8 +60,15 @@ function Constructor.new(name: string): Constructor
 	return self
 end
 
-function Constructor.setStats(_self: Constructor)
-	notPorted("Stats")
+function Constructor.setStats(self: Constructor)
+	BlockProducer.setStats(self)
+
+	self.stats:add(
+		Stat.output,
+		"@x@ ~ @x@",
+		{ self.minBlockSize, self.minBlockSize, self.maxBlockSize, self.maxBlockSize }
+	)
+	self.stats:addPercent(Stat.buildSpeed, self.buildSpeed)
 end
 
 function Constructor.getPlanConfigs(self: Constructor, options: any)

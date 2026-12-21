@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/MemoryBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, accessible, canBreak and the capacity sense; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, accessible, canBreak, the capacity sense and setStats; no building.
 
 -- A numbered memory for logic: each building holds memoryCapacity slots,
 -- each a number or an object, that processors read and write by address.
@@ -11,22 +11,19 @@
 --   - The building: MemoryBuild, upstream's inner class, comes with the
 --     buildings, and with it the two slot arrays and their saved form
 --     (TypeIO), which the logic milestone (M11) makes run.
---   - Stats: setStats. sense past the capacity is Block's, which errors
---     until logic lands.
+--   - sense past the capacity is Block's, which errors until logic lands.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Env = require("../../meta/Env")
 local LAccess = require("../../../logic/LAccess")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local Vars = require("../../../Vars")
 
 local MemoryBlock = setmetatable({}, Block)
 MemoryBlock.__index = MemoryBlock
 
 export type MemoryBlock = any
-
-local function notPorted(what: string): never
-	error(`MemoryBlock: not yet ported ({what})`, 3)
-end
 
 function MemoryBlock.construct(self: MemoryBlock, name: string)
 	Block.construct(self, name)
@@ -46,8 +43,10 @@ function MemoryBlock.new(name: string): MemoryBlock
 	return self
 end
 
-function MemoryBlock.setStats(_self: MemoryBlock)
-	notPorted("Stats")
+function MemoryBlock.setStats(self: MemoryBlock)
+	Block.setStats(self)
+
+	self.stats:add(Stat.memoryCapacity, self.memoryCapacity, StatUnit.none)
 end
 
 function MemoryBlock.accessible(self: MemoryBlock): boolean

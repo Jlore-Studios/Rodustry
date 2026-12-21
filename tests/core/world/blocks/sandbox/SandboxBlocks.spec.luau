@@ -4,8 +4,9 @@
 -- LiquidSource, LiquidVoid, PowerSource and PowerVoid): their defaults and
 -- constructors, the sources' live configs (a removed item or liquid
 -- configures as none), the bar removals, the power void's Float.MAX_VALUE
--- consumer, and the paths that error until the buildings, rendering and
--- Stats land, and every sandbox block in a content build held to Java's
+-- consumer, each setStats override held to Java's blockstats vectors
+-- (stats.json), the paths that error until the buildings and rendering
+-- land, and every sandbox block in a content build held to Java's
 -- initialized content dump through the content check's compare
 -- (tools/content/parity.luau), which "block" pending whole would otherwise
 -- skip.
@@ -31,8 +32,10 @@ local PowerVoid = require("../../../../../src/core/world/blocks/sandbox/PowerVoi
 local Vars = require("../../../../../src/core/Vars")
 local assert = require("../../../../assert")
 local fs = require("@lune/fs")
+local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
 
@@ -88,9 +91,6 @@ return {
 		assert.equal(source.barMap:containsKey("health"), true)
 		assert.equal(source.barMap:containsKey("items"), false, "setBars removes it: it shows nothing held")
 
-		assert.errors(function()
-			source:setStats()
-		end, "not yet ported (Stats)")
 		assert.errors(function()
 			source:icons()
 		end, "not yet ported (rendering)")
@@ -205,10 +205,52 @@ return {
 		assert.equal(void.consPower.capacity, 0)
 		assert.equal(void.consPower.buffered, false, "unbuffered: consumePower, not the buffered form")
 		assert.equal(void.hasPower, true, "PowerBlock's")
+	end,
 
-		assert.errors(function()
-			void:setStats()
-		end, "not yet ported (Stats)")
+	["each block's setStats adds and removes Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		-- The powered void keeps a power consumer, so Block's powerUse entry lands first and the
+		-- void's removal of it shows, as Java's case holds it.
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local byName: { [string]: any } = {}
+		local source = statBlock(ItemSource.new("statshape-item-source"))
+		source.itemsPerSecond = 100
+		byName.itemSource = source
+		byName.powerVoid = statBlock(PowerVoid.new("statshape-power-void"))
+		local powered = statBlock(PowerVoid.new("statshape-power-void-powered"))
+		powered.consumers = { ConsumePower.new(2, 0, false) }
+		byName.powerVoidPowered = powered
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- the other families' cases are their own specs'
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 3, "every Java sandbox case replayed")
+		assert.truthy(
+			string.find(statshape.shape(powered.stats), "powerUse", 1, true) == nil,
+			"the powered void's powerUse was removed"
+		)
 	end,
 
 	["every sandbox block is upstream's after a content build"] = function()

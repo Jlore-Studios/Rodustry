@@ -4,8 +4,9 @@
 -- LandingPad and Accelerator) and the LaunchAnimator defaults: their
 -- defaults and constructors, the landing pad's reset statics, item config
 -- and init-made liquid consumer, the accelerator's init capacities over
--- its launch block's requirements, the bar slots, and the paths that
--- error until the buildings and Stats land, and every campaign block in a
+-- its launch block's requirements, the bar slots, each pad's setStats held
+-- to Java's blockstats vectors (stats.json), the paths that error until
+-- the buildings land, and every campaign block in a
 -- content build held to Java's initialized content dump through the
 -- content check's compare (tools/content/parity.luau), which "block"
 -- pending whole would otherwise skip.
@@ -37,6 +38,7 @@ local Vars = require("../../../../../src/core/Vars")
 local assert = require("../../../../assert")
 local statshape = require("../../../../statshape")
 local fs = require("@lune/fs")
+local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
 
@@ -101,10 +103,6 @@ return {
 		assert.equal(pad.barMap:containsKey("health"), true)
 		assert.equal(pad.barMap:containsKey("items"), true)
 		assert.equal(pad.barMap:containsKey("progress"), true)
-
-		assert.errors(function()
-			pad:setStats()
-		end, "not yet ported (Stats)")
 	end,
 
 	["LandingPad has upstream's defaults, reset statics and remote guard"] = function()
@@ -152,9 +150,6 @@ return {
 		assert.errors(function()
 			LandingPad.landingPadLanded({})
 		end, "not yet ported (buildings)")
-		assert.errors(function()
-			pad:setStats()
-		end, "not yet ported (Stats)")
 	end,
 
 	["LandingPad's config checks its building before its item"] = function()
@@ -310,6 +305,46 @@ return {
 		local unbuffered = Accelerator.new("acceleratorish-two")
 		unbuffered:setBars()
 		assert.equal(unbuffered.barMap:containsKey("powerBufferRequirement"), false, "no bar without a requirement")
+	end,
+
+	["each pad's setStats adds Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local byName: { [string]: any } = {}
+		local launch = statBlock(LaunchPad.new("statshape-launch-pad"))
+		launch.launchTime = 60
+		byName.launchPad = launch
+		local landing = statBlock(LandingPad.new("statshape-landing-pad"))
+		landing.cooldownTime = 150
+		landing.arrivalDuration = 150
+		byName.landingPad = landing
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- the other families' cases are their own specs'
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 2, "every Java campaign case replayed")
 	end,
 
 	["every campaign block is upstream's after a content build"] = function()

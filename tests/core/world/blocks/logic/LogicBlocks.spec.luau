@@ -4,8 +4,9 @@
 -- MessageBlock, SwitchBlock, LogicDisplay, TileableLogicDisplay and
 -- CanvasBlock): their defaults, the accessibility rules and what can
 -- break them, the live configs, the canvas palette and its packed
--- pixels, the display commands, and the processor's link names and code
--- compression, and every logic block in a content build held to Java's
+-- pixels, the display commands, the processor's link names and code
+-- compression, each setStats override held to Java's blockstats vectors
+-- (stats.json), and every logic block in a content build held to Java's
 -- initialized content dump through the content check's compare
 -- (tools/content/parity.luau), which "block" pending whole would
 -- otherwise skip.
@@ -30,8 +31,10 @@ local TileableLogicDisplay = require("../../../../../src/core/world/blocks/logic
 local Vars = require("../../../../../src/core/Vars")
 local assert = require("../../../../assert")
 local fs = require("@lune/fs")
+local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
 local int32 = Num.int32
@@ -111,9 +114,6 @@ return {
 		assert.errors(function()
 			memory:sense(LAccess.health)
 		end, "not yet ported (logic)", "every other sense is Block's, until logic lands")
-		assert.errors(function()
-			memory:setStats()
-		end, "not yet ported (Stats)")
 
 		accessibleCases(memory)
 	end,
@@ -203,9 +203,6 @@ return {
 		LogicDisplay.displays:add(display)
 		Events.fire(EventType.ResetEvent.new())
 		assert.equal(LogicDisplay.displays.size, 0, "the static block's reset clears the list")
-		assert.errors(function()
-			display:setStats()
-		end, "not yet ported (Stats)")
 	end,
 
 	["TileableLogicDisplay is a small display that links"] = function()
@@ -320,9 +317,6 @@ return {
 		assert.equal(processor:checkForceDark(nil), true, "an inaccessible processor is darkened")
 		processor.privileged = false
 		assert.equal(processor:checkForceDark(nil), false)
-		assert.errors(function()
-			processor:setStats()
-		end, "not yet ported (Stats)")
 		processor.privileged = true
 		processor:drawPlace(0, 0, 0, true) -- upstream draws nothing for a privileged processor
 		processor.privileged = false
@@ -457,6 +451,64 @@ return {
 		)
 		assert.equal(processor:pointConfig("a string config", function(_point: any) end), "a string config")
 		assert.equal(processor:pointConfig(42, function(_point: any) end), 42)
+	end,
+
+	["each block's setStats adds Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local byName: { [string]: any } = {}
+		local processor = statBlock(LogicBlock.new("statshape-logic-block"))
+		processor.range = 80
+		processor.instructionsPerTick = 8
+		byName.logicBlock = processor
+		local privileged = statBlock(LogicBlock.new("statshape-logic-block-privileged"))
+		privileged.range = 80
+		privileged.instructionsPerTick = 8
+		privileged.privileged = true
+		byName.logicBlockPrivileged = privileged
+		local memory = statBlock(MemoryBlock.new("statshape-memory-block"))
+		memory.memoryCapacity = 32
+		byName.memoryBlock = memory
+		local display = statBlock(LogicDisplay.new("statshape-logic-display"))
+		display.displaySize = 64
+		byName.logicDisplay = display
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- the other families' cases are their own specs'
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 4, "every Java logic case replayed")
+
+		-- A tileable display inherits LogicDisplay's line, as Java's does.
+		local tileable = statBlock(TileableLogicDisplay.new("statshape-tileable-display"))
+		tileable.displaySize = 64
+		tileable:setStats()
+		assert.equal(
+			statshape.shape(tileable.stats),
+			statshape.shape(display.stats),
+			"a tileable display's stats are a display's"
+		)
 	end,
 
 	["every logic block is upstream's after a content build"] = function()

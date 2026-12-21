@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadMassDriver.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, PayloadDriverState, PayloadMassDriverData and icons; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, PayloadDriverState, PayloadMassDriverData, icons and setStats; no building or drawing.
 
 -- Throws its payload to a linked driver up to range away: it charges
 -- (chargeTime), fires, and the payload flies (transferEffect draws it on
@@ -17,8 +17,8 @@
 --   - The building: PayloadDriverBuild, upstream's inner class (a
 --     RotBlock), comes with the buildings, and with it the aiming,
 --     charging and catching.
---   - Rendering: drawPlanRegion and drawPlace. Stats: setStats. The sounds
---     are nil, as every block's are, and the regions stay nil.
+--   - Rendering: drawPlanRegion and drawPlace. The sounds are nil, as
+--     every block's are, and the regions stay nil.
 --   - The transfer effect: upstream's field initializer makes an Effect,
 --     which registers as effect content. Here transferEffect stays nil in
 --     a hand-made driver, as MassDriver's bullet does: a content build's
@@ -33,6 +33,10 @@ local JavaEnum = require("../../../java/JavaEnum")
 local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
 local Point2 = require("../../../arc/math/geom/Point2")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -130,8 +134,12 @@ function PayloadMassDriver.init(self: PayloadMassDriver)
 	self:updateClipRadius(self.range + 4)
 end
 
-function PayloadMassDriver.setStats(_self: PayloadMassDriver)
-	notPorted("Stats")
+function PayloadMassDriver.setStats(self: PayloadMassDriver)
+	PayloadBlock.setStats(self)
+
+	self.stats:add(Stat.payloadCapacity, StatValues.squared(self.maxPayloadSize, StatUnit.blocksSquared))
+	self.stats:add(Stat.reload, f32(60 / f32(self.chargeTime + self.reload)), StatUnit.perSecond)
+	self.stats:add(Stat.shootRange, f32(self.range / Vars.tilesize), StatUnit.blocks)
 end
 
 function PayloadMassDriver.icons(self: PayloadMassDriver): { any }

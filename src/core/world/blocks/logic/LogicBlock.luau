@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, configs, accessibility, link names and the code compression; no building, executor or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, configs, accessibility, link names, the code compression and setStats; no building or executor.
 
 -- A logic processor: its building holds program text and named links to
 -- nearby buildings and runs instructionsPerTick of them a tick within
@@ -30,7 +30,7 @@
 --     holder, live on anything providing it) and its saved form. The
 --     link config (Integer) reads the world, so it errors past its
 --     accessibility check until the buildings land.
---   - Stats: setStats. Rendering: drawPlace past its privileged return.
+--   - Rendering: drawPlace past its privileged return.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local ByteArrayInputStream = require("../../../java/ByteArrayInputStream")
@@ -40,10 +40,15 @@ local DataOutputStream = require("../../../java/DataOutputStream")
 local DeflaterOutputStream = require("../../../java/DeflaterOutputStream")
 local Env = require("../../meta/Env")
 local InflaterInputStream = require("../../../java/InflaterInputStream")
+local Num = require("../../../java/Num")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Seq = require("../../../arc/struct/Seq")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
 local Vars = require("../../../Vars")
+
+local f32 = Num.f32
 
 local LogicBlock = setmetatable({}, Block)
 LogicBlock.__index = LogicBlock
@@ -224,8 +229,13 @@ function LogicBlock.compress(codeOrBytes: string | buffer, links: any): buffer
 	return baos:toByteArray()
 end
 
-function LogicBlock.setStats(_self: LogicBlock)
-	notPorted("Stats")
+function LogicBlock.setStats(self: LogicBlock)
+	Block.setStats(self)
+
+	if not self.privileged then
+		self.stats:add(Stat.linkRange, f32(self.range / 8), StatUnit.blocks)
+		self.stats:add(Stat.instructions, self.instructionsPerTick * 60, StatUnit.perSecond)
+	end
 end
 
 function LogicBlock.drawPlace(self: LogicBlock, _x: number, _y: number, _rotation: number, _valid: boolean)

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LaunchPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, outputsItems, icons and the bar slots; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, outputsItems, icons, setStats and the bar slots; no building or drawing.
 
 -- A pad that launches a full hold of items to the sector's chosen
 -- destination: it takes items until its hold is full, waits out its
@@ -12,15 +12,17 @@
 --     buildings, and with it the taking, the launching and its saved
 --     counter; LaunchPayloadComp, the pod the items fly off in, is an
 --     entity component and comes with the entities (M9).
---   - Stats: setStats. The launch sound is nil, as every block's sounds
---     are, and the light, pod and preview regions stay nil. setBars still
---     stores the items and progress bar slots, which error when opened.
+--   - The launch sound is nil, as every block's sounds are, and the
+--     light, pod and preview regions stay nil. setBars still stores the
+--     items and progress bar slots, which error when opened.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Color = require("../../../arc/graphics/Color")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 
 local f32 = Num.f32
 
@@ -66,8 +68,10 @@ function LaunchPad.new(name: string): LaunchPad
 	return self
 end
 
-function LaunchPad.setStats(_self: LaunchPad)
-	notPorted("Stats")
+function LaunchPad.setStats(self: LaunchPad)
+	Block.setStats(self)
+
+	self.stats:add(Stat.launchTime, f32(self.launchTime / 60), StatUnit.seconds)
 end
 
 function LaunchPad.setBars(self: LaunchPad)

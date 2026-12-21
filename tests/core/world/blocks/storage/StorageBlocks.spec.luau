@@ -3,8 +3,9 @@
 -- The storage blocks (src/core/world/blocks/storage: StorageBlock, CoreBlock and
 -- Unloader): their defaults and constructors, the core's init radii, placement,
 -- break and replace reads and shown-planet sync, the unloader's item config, item
--- cache and bar removal, and the paths that error until the buildings, Edges, Stats
--- and the world land, and every storage block in a content build held to Java's
+-- cache, setStats (held to Java's blockstats vectors, stats.json) and bar removal,
+-- and the paths that error until the buildings, Edges and the world land, and every
+-- storage block in a content build held to Java's
 -- initialized content dump through the content check's compare
 -- (tools/content/parity.luau), which "block" pending whole would otherwise skip.
 -- That compare also proves a core's radii after init (its lightRadius and fogRadius
@@ -36,8 +37,10 @@ local Unloader = require("../../../../../src/core/world/blocks/storage/Unloader"
 local Vars = require("../../../../../src/core/Vars")
 local assert = require("../../../../assert")
 local fs = require("@lune/fs")
+local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
 
@@ -346,11 +349,41 @@ return {
 		assert.equal(unloader.barMap:containsKey("items"), false, "setBars removes it: it holds nothing")
 
 		assert.errors(function()
-			unloader:setStats()
-		end, "not yet ported (Stats)")
-		assert.errors(function()
 			unloader:drawPlanConfig({}, nil)
 		end, "not yet ported (rendering)")
+	end,
+
+	["the unloader's setStats adds Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: the block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local unloader = statBlock(Unloader.new("statshape-unloader"))
+		unloader.speed = f32(1)
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			if want.name ~= "unloader" then
+				continue -- the other families' cases are their own specs'
+			end
+			unloader:setStats()
+			assert.equal(statshape.shape(unloader.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 1, "the Java unloader case replayed")
 	end,
 
 	["every storage block is upstream's after a content build"] = function()
