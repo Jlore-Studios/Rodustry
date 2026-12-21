@@ -8,8 +8,9 @@
 -- init adds the consumer that takes the coolant: upstream's anonymous
 -- ConsumeLiquid subclass, here one instance carrying its overrides (an
 -- efficiency that is 1 only with the whole amount aboard, since the
--- landing spends it all; its build and display error as ConsumeLiquid's
--- do), and not updated, since the building spends the liquid itself.
+-- landing spends it all; its build errors as ConsumeLiquid's does, and
+-- its display shows the whole amount, not a rate), and not updated,
+-- since the building spends the liquid itself.
 --
 -- The translation: the statics waiting and lastUpdateId are module fields,
 -- as statics are; lastUpdateId is a long, so it is two halves
@@ -23,7 +24,7 @@
 --     building's landing, so it errors on a tile until then. The config
 --     handler's planet read is GameState.getPlanet, which errors past
 --     its accessible check until the planet lands there.
---   - Stats: setStats and the consumer's display. The land sound is nil,
+--   - Stats: setStats. The land sound is nil,
 --     as every block's sounds are, and the pod region stays nil.
 local Block = require("../../Block")
 local ConsumeLiquid = require("../../consumers/ConsumeLiquid")
@@ -35,6 +36,7 @@ local Liquids = require("../../../content/Liquids")
 local Num = require("../../../java/Num")
 local ObjectMap = require("../../../arc/struct/ObjectMap")
 local Pal = require("../../../graphics/Pal")
+local Stat = require("../../meta/Stat")
 
 local f32 = Num.f32
 
@@ -122,8 +124,8 @@ function LandingPad.init(self: LandingPad)
 	consumer.efficiency = function(_consumer: any, build: any): number
 		return if build.liquids:get(self.consumeLiquid) >= consumer.amount then 1 else 0
 	end
-	consumer.display = function(_consumer: any, _stats: any)
-		error("ConsumeLiquid: not yet ported (Stats)", 2)
+	consumer.display = function(_consumer: any, stats: any)
+		stats:add(Stat.input, consumer.liquid, consumer.amount, false)
 	end
 	self:consume(consumer):updateBool(false)
 

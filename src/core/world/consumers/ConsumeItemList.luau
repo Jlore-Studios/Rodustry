@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeItemList.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build and display wait for the UI tables and Stats, as ConsumeItemFilter's do.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables, as ConsumeItemFilter's does.
 
 -- A ConsumeItemFilter over a fixed list of items, each with its own efficiency multiplier.
 --

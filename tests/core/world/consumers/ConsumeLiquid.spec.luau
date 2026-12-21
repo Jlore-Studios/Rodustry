@@ -6,6 +6,7 @@
 -- into their classes by Block's init, consPower's identity kept.
 
 local assert = require("../../../assert")
+local statshape = require("../../../statshape")
 local Blocks = require("../../../../src/core/content/Blocks")
 local Consume = require("../../../../src/core/world/consumers/Consume")
 local ConsumeCoolant = require("../../../../src/core/world/consumers/ConsumeCoolant")
@@ -16,6 +17,7 @@ local ConsumePower = require("../../../../src/core/world/consumers/ConsumePower"
 local LiquidModule = require("../../../../src/core/world/modules/LiquidModule")
 local Liquids = require("../../../../src/core/content/Liquids")
 local Num = require("../../../../src/core/java/Num")
+local Stats = require("../../../../src/core/world/meta/Stats")
 local Vars = require("../../../../src/core/Vars")
 
 local f32 = Num.f32
@@ -88,9 +90,9 @@ return {
 		end
 		assert.equal(consumer:efficiency(scaled), 0.5, "the multiplier doubles it back")
 
-		assert.errors(function()
-			consumer:display(nil)
-		end, "not yet ported")
+		local stats = Stats.new()
+		consumer:display(stats)
+		assert.equal(statshape.shape(stats), "crafting>input:1")
 		assert.errors(function()
 			consumer:build(fake, nil)
 		end, "not yet ported")

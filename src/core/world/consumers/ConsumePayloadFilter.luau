@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumePayloadFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build and display wait for the UI tables and Stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
 
 -- A consumer of one of whichever payload contents (blocks, then unit types) its filter passes, taken when
 -- triggered.
@@ -11,8 +11,11 @@
 -- filter is the dump's marker rather than a function, so it errors where it is called instead of filtering by
 -- a guess (ConsumeItemFilter's does the same); its fitting comes from the dump. The building's payloads come
 -- through build:getPayloads(), as ConsumePayloads' do.
--- Not yet ported, each erroring "not yet ported": build(build, table) (the UI tables) and display(stats).
+-- Not yet ported, erroring "not yet ported": build(build, table) (the UI tables).
 local Consume = require("./Consume")
+local Seq = require("../../arc/struct/Seq")
+local Stat = require("../meta/Stat")
+local StatValues = require("../meta/StatValues")
 local Vars = require("../../Vars")
 
 local ConsumePayloadFilter = setmetatable({}, Consume)
@@ -65,8 +68,8 @@ function ConsumePayloadFilter.trigger(self: ConsumePayloadFilter, build: any)
 	end
 end
 
-function ConsumePayloadFilter.display(_self: ConsumePayloadFilter, _stats: any)
-	notPorted("Stats")
+function ConsumePayloadFilter.display(self: ConsumePayloadFilter, stats: any)
+	stats:add(if self.booster then Stat.booster else Stat.input, StatValues.content(Seq.new(self.fitting)))
 end
 
 function ConsumePayloadFilter.build(_self: ConsumePayloadFilter, _build: any, _table: any)

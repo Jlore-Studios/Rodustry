@@ -1,13 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeLiquidFlammable.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: display waits for Stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- A consumer of liquids at least minFlammability flammable, each worth its flammability as a multiplier.
 -- The filter reads minFlammability live, as upstream's lambda does.
---
--- Not yet ported, erroring "not yet ported": display(stats), which needs Stats, as ConsumeLiquidFilter's does.
 local ConsumeLiquidFilter = require("./ConsumeLiquidFilter")
 local Num = require("../../java/Num")
+local Stat = require("../meta/Stat")
+local StatValues = require("../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -15,10 +15,6 @@ local ConsumeLiquidFlammable = setmetatable({}, ConsumeLiquidFilter)
 ConsumeLiquidFlammable.__index = ConsumeLiquidFlammable
 
 export type ConsumeLiquidFlammable = any
-
-local function notPorted(what: string): never
-	error(`ConsumeLiquidFlammable: not yet ported ({what})`, 3)
-end
 
 -- The constructor's filter lambda, over this instance: port-only installFilter, as ConsumeCoolant's
 -- header says, since this class's filter is always that lambda.
@@ -46,8 +42,13 @@ function ConsumeLiquidFlammable.new(a: number?, b: number?): ConsumeLiquidFlamma
 	return self
 end
 
-function ConsumeLiquidFlammable.display(_self: ConsumeLiquidFlammable, _stats: any)
-	notPorted("Stats")
+function ConsumeLiquidFlammable.display(self: ConsumeLiquidFlammable, stats: any)
+	stats:add(
+		if self.booster then Stat.booster else Stat.input,
+		StatValues.liquidEffMultiplier(function(liquid: any): number
+			return liquid.flammability
+		end, f32(self.amount * 60), self.filter)
+	)
 end
 
 function ConsumeLiquidFlammable.liquidEfficiencyMultiplier(_self: ConsumeLiquidFlammable, liquid: any): number

@@ -1,17 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumePayloads.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build and display wait for the UI tables and Stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
 
 -- A consumer of a fixed set of payload stacks, taken from a building's payloads when triggered.
 --
 -- The translation: payloads (a Seq<PayloadStack>) stays a Seq, as the dump and PayloadStack.list make it, and
 -- Java's Math.round(float) is the local round below (ties up), as ConsumeItems' is. The building's payloads
 -- come through build:getPayloads(), BuildingComp's nil by default, so a building that holds none errors where
--- Java's throws, as upstream's does. Not yet ported, each erroring "not yet ported": build(build, table) (the
--- UI tables) and display(stats).
+-- Java's throws, as upstream's does. Not yet ported, erroring "not yet ported": build(build, table) (the
+-- UI tables), and calling a display value display adds (it draws its stack into a UI table).
 local Consume = require("./Consume")
 local Num = require("../../java/Num")
 local Seq = require("../../arc/struct/Seq")
+local Stat = require("../meta/Stat")
 
 local f32 = Num.f32
 
@@ -59,8 +60,14 @@ function ConsumePayloads.trigger(self: ConsumePayloads, build: any)
 	end
 end
 
-function ConsumePayloads.display(_self: ConsumePayloads, _stats: any)
-	notPorted("Stats")
+function ConsumePayloads.display(self: ConsumePayloads, stats: any)
+	for _, stack in self.payloads do
+		stats:add(Stat.input, function(_table: any)
+			-- Upstream adds the stack's image and its item's localized name to the table.
+			local _held = stack
+			notPorted("UI")
+		end)
+	end
 end
 
 function ConsumePayloads.build(_self: ConsumePayloads, _build: any, _table: any)

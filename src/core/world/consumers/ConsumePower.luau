@@ -1,14 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumePower.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: display waits for Stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Consumer class for blocks which consume power while being connected to a power graph.
 --
--- Not yet ported: display(stats) adds Stat.powerCapacity or Stat.powerUse to a block's Stats, which aren't ported;
--- it errors instead of dropping the entry. requestedPower's direct form calls the building's shouldConsume(),
--- which BuildingComp gains with updateConsumption; until then a real Building errors there, as it should.
+-- requestedPower's direct form calls the building's shouldConsume(), which BuildingComp gains with
+-- updateConsumption; until then a real Building errors there, as it should.
 local Consume = require("./Consume")
 local Num = require("../../java/Num")
+local Stat = require("../meta/Stat")
+local StatUnit = require("../meta/StatUnit")
 
 local f32 = Num.f32
 
@@ -48,8 +49,12 @@ function ConsumePower.efficiency(_self: ConsumePower, build: any): number
 	return build.power.status
 end
 
-function ConsumePower.display(_self: ConsumePower, _stats: any)
-	error("ConsumePower.display: not yet ported (Stats)", 2)
+function ConsumePower.display(self: ConsumePower, stats: any)
+	if self.buffered then
+		stats:add(Stat.powerCapacity, self.capacity, StatUnit.none)
+	elseif self.usage > 0 then
+		stats:add(Stat.powerUse, f32(self.usage * 60), StatUnit.powerSecond)
+	end
 end
 
 --[[

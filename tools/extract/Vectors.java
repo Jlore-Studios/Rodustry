@@ -6898,8 +6898,82 @@ public class Vectors{
         script.add("{\"op\":\"custom\",\"catId\":" + zeta.id + ",\"catCount\":" + catCount
             + ",\"statId\":" + custom.id + ",\"statCount\":" + statCount
             + ",\"cmp\":" + mindustry.world.meta.Stat.armor.compareTo(mindustry.world.meta.Stat.health) + "}");
+        // Each consumer's display() on a fresh Stats, held by the map's shape. The stacks' items and liquids stay
+        // null (no content is loaded here): display only captures them into StatValues closures.
+        StringJoiner displays = new StringJoiner(",", "[", "]");
+        var itemStacks = new mindustry.type.ItemStack[]{new mindustry.type.ItemStack(null, 2),
+            new mindustry.type.ItemStack(null, 1)};
+        displays.add(displayCase("items", new mindustry.world.consumers.ConsumeItems(itemStacks), -1f));
+        displays.add(displayCase("itemsPeriod", new mindustry.world.consumers.ConsumeItems(itemStacks), 120f));
+        displays.add(displayCase("itemsBoost",
+            (mindustry.world.consumers.ConsumeItems)new mindustry.world.consumers.ConsumeItems(itemStacks).boost(), -1f));
+        displays.add(displayCase("liquid", new mindustry.world.consumers.ConsumeLiquid(null, 0.25f), -1f));
+        displays.add(displayCase("liquidBoost",
+            (mindustry.world.consumers.ConsumeLiquid)new mindustry.world.consumers.ConsumeLiquid(null, 0.25f).boost(), -1f));
+        var liquidStacks = new mindustry.type.LiquidStack[]{new mindustry.type.LiquidStack(null, 0.5f),
+            new mindustry.type.LiquidStack(null, 0.25f)};
+        displays.add(displayCase("liquids", new mindustry.world.consumers.ConsumeLiquids(liquidStacks), -1f));
+        displays.add(displayCase("liquidsBoost",
+            (mindustry.world.consumers.ConsumeLiquids)new mindustry.world.consumers.ConsumeLiquids(liquidStacks).boost(), -1f));
+        displays.add(displayCase("powerBuffered", new mindustry.world.consumers.ConsumePower(0f, 100f, true), -1f));
+        displays.add(displayCase("powerUsage", new mindustry.world.consumers.ConsumePower(2f, 0f, false), -1f));
+        displays.add(displayCase("powerZero", new mindustry.world.consumers.ConsumePower(0f, 0f, false), -1f));
+        displays.add(displayCase("powerNegative", new mindustry.world.consumers.ConsumePower(-1f, 0f, false), -1f));
+        displays.add(displayCase("powerDynamicHidden",
+            new mindustry.world.consumers.ConsumePowerDynamic(b -> 1f), -1f));
+        displays.add(displayCase("powerDynamicShown",
+            new mindustry.world.consumers.ConsumePowerDynamic(2f, b -> 1f), -1f));
+        displays.add(displayCase("powerDynamicNegZero",
+            new mindustry.world.consumers.ConsumePowerDynamic(-0f, b -> 1f), -1f));
+        displays.add(displayCase("powerDynamicNegative",
+            new mindustry.world.consumers.ConsumePowerDynamic(-3f, b -> 1f), -1f));
+        displays.add(displayCase("itemFilter", new mindustry.world.consumers.ConsumeItemFilter(i -> true), -1f));
+        displays.add(displayCase("itemFilterBoost",
+            (mindustry.world.consumers.ConsumeItemFilter)new mindustry.world.consumers.ConsumeItemFilter(i -> true).boost(), -1f));
+        displays.add(displayCase("itemEfficiency",
+            new mindustry.world.consumers.ConsumeItemEfficiency(i -> true), -1f));
+        displays.add(displayCase("liquidFilter",
+            new mindustry.world.consumers.ConsumeLiquidFilter(l -> true, 0.5f), -1f));
+        displays.add(displayCase("liquidFlammable",
+            new mindustry.world.consumers.ConsumeLiquidFlammable(0.5f, 0.25f), -1f));
+        displays.add(displayCase("payloads0", new mindustry.world.consumers.ConsumePayloads(new Seq<>()), -1f));
+        var payloadStacks = Seq.with(new mindustry.type.PayloadStack(null, 1), new mindustry.type.PayloadStack(null, 2),
+            new mindustry.type.PayloadStack(null, 1));
+        displays.add(displayCase("payloads3", new mindustry.world.consumers.ConsumePayloads(payloadStacks), -1f));
+        // ConsumePayloadFilter's constructor reads Vars.content; allocate one and set what display reads.
+        var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        var unsafe = (sun.misc.Unsafe)unsafeField.get(null);
+        var payloadFilter = (mindustry.world.consumers.ConsumePayloadFilter)unsafe.allocateInstance(
+            mindustry.world.consumers.ConsumePayloadFilter.class);
+        var fittingField = mindustry.world.consumers.ConsumePayloadFilter.class.getDeclaredField("fitting");
+        fittingField.setAccessible(true);
+        fittingField.set(payloadFilter, new mindustry.ctype.UnlockableContent[2]);
+        displays.add(displayCase("payloadFilter", payloadFilter, -1f));
+        payloadFilter.booster = true;
+        displays.add(displayCase("payloadFilterBoost", payloadFilter, -1f));
+        // Three displays onto one Stats: the entries accumulate in add order.
+        var combined = new mindustry.world.meta.Stats();
+        new mindustry.world.consumers.ConsumeItems(itemStacks).display(combined);
+        new mindustry.world.consumers.ConsumePower(2f, 0f, false).display(combined);
+        new mindustry.world.consumers.ConsumeItems(itemStacks).display(combined);
+        StringJoiner combinedShape = new StringJoiner(";");
+        for(var e : combined.toMap().entries())
+            for(var v : e.value.entries()) combinedShape.add(e.key.name + ">" + v.key.name + ":" + v.value.size);
+        displays.add("{\"name\":\"combined\",\"shape\":" + Calls.encode('S', combinedShape.toString()) + "}");
         return "{\"cats\":" + cats + ",\"stats\":" + stats + ",\"units\":" + unitList
-            + ",\"statuses\":" + statuses + ",\"fixes\":" + fixes + ",\"script\":" + script + "}\n";
+            + ",\"statuses\":" + statuses + ",\"fixes\":" + fixes + ",\"script\":" + script
+            + ",\"displays\":" + displays + "}\n";
+    }
+
+    static String displayCase(String name, mindustry.world.consumers.Consume cons, float timePeriod){
+        var st = new mindustry.world.meta.Stats();
+        st.timePeriod = timePeriod;
+        cons.display(st);
+        StringJoiner out = new StringJoiner(";");
+        for(var e : st.toMap().entries())
+            for(var v : e.value.entries()) out.add(e.key.name + ">" + v.key.name + ":" + v.value.size);
+        return "{\"name\":" + Calls.encode('S', name) + ",\"shape\":" + Calls.encode('S', out.toString()) + "}";
     }
 
     static String team() throws Exception{

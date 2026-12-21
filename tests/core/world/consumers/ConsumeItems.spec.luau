@@ -6,6 +6,7 @@
 -- getDependencies over a ConsumeItems.
 
 local assert = require("../../../assert")
+local statshape = require("../../../statshape")
 local Block = require("../../../../src/core/world/Block")
 local Consume = require("../../../../src/core/world/consumers/Consume")
 local ConsumeItemCharged = require("../../../../src/core/world/consumers/ConsumeItemCharged")
@@ -25,6 +26,7 @@ local ItemModule = require("../../../../src/core/world/modules/ItemModule")
 local ItemStack = require("../../../../src/core/type/ItemStack")
 local Num = require("../../../../src/core/java/Num")
 local Rules = require("../../../../src/core/game/Rules")
+local Stats = require("../../../../src/core/world/meta/Stats")
 local Vars = require("../../../../src/core/Vars")
 
 local f32 = Num.f32
@@ -92,9 +94,9 @@ return {
 		assert.equal(fake.items:get(Items.copper), 0)
 		assert.equal(fake.items:get(Items.lead), 0, "the trigger took the rounded amounts")
 
-		assert.errors(function()
-			consumer:display(nil)
-		end, "not yet ported")
+		local stats = Stats.new()
+		consumer:display(stats)
+		assert.equal(statshape.shape(stats), "crafting>input:1")
 		assert.errors(function()
 			consumer:build(fake, nil)
 		end, "not yet ported")
@@ -184,9 +186,9 @@ return {
 		fake.items:set(Items.surgeAlloy, 1)
 		assert.truthy(charged:getConsumed(fake) == Items.surgeAlloy)
 		assert.equal(charged.itemDurationMultipliers, nil, "the stat-only map starts unset")
-		assert.errors(function()
-			charged:display(nil)
-		end, "not yet ported")
+		local chargedStats = Stats.new()
+		charged:display(chargedStats)
+		assert.equal(statshape.shape(chargedStats), "crafting>input:1", "an efficiency filter shows as an input")
 	end,
 
 	["ConsumeItemDynamic reads its stacks from the building each time"] = function()

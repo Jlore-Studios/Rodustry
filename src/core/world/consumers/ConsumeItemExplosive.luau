@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeItemExplosive.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: display waits for Stats, as ConsumeItemEfficiency's does.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- A consumer of items at least minExplosiveness explosive, each worth its explosiveness as a multiplier.
 -- The filter reads minExplosiveness live, as upstream's lambda does.

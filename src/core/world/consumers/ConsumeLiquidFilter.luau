@@ -1,15 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeLiquidFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build and display wait for the UI tables and Stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
 
 -- A consumer of whichever liquids its filter passes, at a fixed rate: the building's current liquid first.
 --
 -- The translation: filter (a Boolf<Liquid>) is a Luau function, and update(build) is updateBuilding, as
 -- Consume's is. A dumped one's filter is the dump's marker rather than a function, so it errors where it is
 -- called instead of filtering by a guess (ConsumePowerDynamic's lambda does the same).
--- Not yet ported, each erroring "not yet ported": build(build, table) (the UI tables) and display(stats).
+-- Not yet ported, erroring "not yet ported": build(build, table) (the UI tables).
 local ConsumeLiquidBase = require("./ConsumeLiquidBase")
 local Num = require("../../java/Num")
+local Stat = require("../meta/Stat")
+local StatValues = require("../meta/StatValues")
 local Vars = require("../../Vars")
 
 local f32 = Num.f32
@@ -91,8 +93,11 @@ function ConsumeLiquidFilter.getConsumed(self: ConsumeLiquidFilter, build: any):
 	return nil
 end
 
-function ConsumeLiquidFilter.display(_self: ConsumeLiquidFilter, _stats: any)
-	notPorted("Stats")
+function ConsumeLiquidFilter.display(self: ConsumeLiquidFilter, stats: any)
+	stats:add(
+		if self.booster then Stat.booster else Stat.input,
+		StatValues.liquids(self.filter, f32(self.amount * 60), true)
+	)
 end
 
 function ConsumeLiquidFilter.consumes(self: ConsumeLiquidFilter, liquid: any): boolean
