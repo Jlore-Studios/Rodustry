@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitAssemblerModule.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and icons; no building, link or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, setStats and icons; no building or link.
 
 -- One dock of a unit assembler: it takes a payload in and passes it to
 -- the assembler whose area it borders, and its tier, with the other
@@ -11,8 +11,9 @@
 --     comes with the buildings.
 --   - The link: getLink asks Vars.indexer for the team's assemblers, so
 --     canPlaceOn and drawPlace wait with it.
---   - Rendering: drawPlanRegion and the side regions. Stats: setStats.
+--   - Rendering: drawPlanRegion and the side regions.
 local PayloadBlock = require("../payloads/PayloadBlock")
+local Stat = require("../../meta/Stat")
 
 local UnitAssemblerModule = setmetatable({}, PayloadBlock)
 UnitAssemblerModule.__index = UnitAssemblerModule
@@ -41,8 +42,10 @@ function UnitAssemblerModule.new(name: string): UnitAssemblerModule
 	return self
 end
 
-function UnitAssemblerModule.setStats(_self: UnitAssemblerModule)
-	notPorted("Stats")
+function UnitAssemblerModule.setStats(self: UnitAssemblerModule)
+	PayloadBlock.setStats(self)
+
+	self.stats:add(Stat.moduleTier, self.tier)
 end
 
 function UnitAssemblerModule.drawPlace(

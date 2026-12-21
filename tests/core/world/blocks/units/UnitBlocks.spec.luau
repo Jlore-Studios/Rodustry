@@ -6,8 +6,9 @@
 -- defaults and constructors, the factories' live configs and dynamic
 -- consumer, the capacity maths of initCapacities (twice the largest
 -- stack, per item), the assembler's area rect, the repair turret's init
--- consumers, and the paths that error until the buildings, the world and
--- Stats land, and every unit block in a content build held to Java's
+-- consumers, each block's setStats held to Java's blockstats vectors
+-- (stats.json), the paths that error until the buildings and the world
+-- land, and every unit block in a content build held to Java's
 -- initialized content dump through the content check's compare
 -- (tools/content/parity.luau), which "block" pending whole would
 -- otherwise skip.
@@ -17,6 +18,7 @@ local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
 local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
 local ConsumeCoolant = require("../../../../../src/core/world/consumers/ConsumeCoolant")
 local ConsumeItemDynamic = require("../../../../../src/core/world/consumers/ConsumeItemDynamic")
+local ConsumeLiquid = require("../../../../../src/core/world/consumers/ConsumeLiquid")
 local ConsumePowerCondition = require("../../../../../src/core/world/consumers/ConsumePowerCondition")
 local ContentData = require("../../../../../src/core/content/ContentData")
 local Env = require("../../../../../src/core/world/meta/Env")
@@ -47,8 +49,10 @@ local UnitTypes = require("../../../../../src/core/content/UnitTypes")
 local Vars = require("../../../../../src/core/Vars")
 local assert = require("../../../../assert")
 local fs = require("@lune/fs")
+local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
 
@@ -166,9 +170,6 @@ return {
 		assert.equal(icons[3], "topish")
 
 		assert.errors(function()
-			factory:setStats()
-		end, "not yet ported (Stats)")
-		assert.errors(function()
 			factory:drawPlanRegion({}, nil)
 		end, "not yet ported (rendering)")
 	end,
@@ -255,9 +256,6 @@ return {
 		assert.equal(icons[4], "topish")
 
 		assert.errors(function()
-			reconstructor:setStats()
-		end, "not yet ported (Stats)")
-		assert.errors(function()
 			reconstructor:drawPlanRegion({}, nil)
 		end, "not yet ported (rendering)")
 	end,
@@ -303,9 +301,6 @@ return {
 		assert.equal(tower.suppressable, true)
 		assert.truthy(tower.flags:contains(BlockFlag.repair))
 
-		assert.errors(function()
-			tower:setStats()
-		end, "not yet ported (Stats)")
 		assert.errors(function()
 			tower:drawPlace(0, 0, 0, true)
 		end, "not yet ported (rendering)")
@@ -361,9 +356,6 @@ return {
 		assert.equal(icons[1], "baseish")
 		assert.equal(icons[2], "regionish")
 
-		assert.errors(function()
-			turret:setStats()
-		end, "not yet ported (Stats)")
 		assert.errors(function()
 			RepairTurret.drawBeam(0, 0, 0, 0, 0, nil, nil, 0, 0, 0, 0, nil, nil, nil, nil, nil, nil, nil, nil)
 		end, "not yet ported (rendering)")
@@ -479,9 +471,6 @@ return {
 			assembler:canPlaceOn({}, Team.sharded, 0)
 		end, "not yet ported (the world)")
 		assert.errors(function()
-			assembler:setStats()
-		end, "not yet ported (Stats)")
-		assert.errors(function()
 			UnitAssembler.assemblerUnitSpawned({})
 		end, "not yet ported (buildings)")
 		assert.errors(function()
@@ -533,9 +522,94 @@ return {
 		assert.errors(function()
 			moduleBlock:canPlaceOn({ x = 0, y = 0 }, Team.sharded, 0)
 		end, "not yet ported (the world)")
+	end,
+
+	["each block's setStats adds and removes Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local byName: { [string]: any } = {}
+		byName.unitFactory = statBlock(UnitFactory.new("statshape-unit-factory"))
+		local reconstructor = statBlock(Reconstructor.new("statshape-reconstructor"))
+		reconstructor.constructTime = 600
+		byName.reconstructor = reconstructor
+		local tower = statBlock(RepairTower.new("statshape-repair-tower"))
+		tower.range = 80
+		tower.healAmount = 1
+		byName.repairTower = tower
+		local turret = statBlock(RepairTurret.new("statshape-repair-turret"))
+		turret.repairRadius = 112
+		turret.repairSpeed = f32(0.3)
+		byName.repairTurret = turret
+		byName.unitAssembler = statBlock(UnitAssembler.new("statshape-unit-assembler"))
+		local moduleBlock = statBlock(UnitAssemblerModule.new("statshape-assembler-module"))
+		moduleBlock.tier = 2
+		byName.unitAssemblerModule = moduleBlock
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- the other families' cases are their own specs'
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 6, "every Java unit case replayed")
+		assert.equal(reconstructor.stats.timePeriod, 600, "a reconstructor's period is its construct time")
+
+		-- The factories' and the assembler's output values are StatValues: calling one waits
+		-- for the UI tables.
+		local function statValues(block: any, statName: string): any
+			for _, entry in block.stats:toMap():entries() do
+				for _, inner in entry.value:entries() do
+					if inner.key.name == statName then
+						return inner.value
+					end
+				end
+			end
+			return nil
+		end
+		for _, name in { "unitFactory", "reconstructor", "unitAssembler" } do
+			local outputValues = statValues(byName[name], "output")
+			assert.equal(outputValues.size, 1, name)
+			assert.errors(function()
+				outputValues:get(0)({})
+			end, "not yet ported (UI)", `{name}'s output value`)
+		end
+
+		-- A repair turret that accepts coolant drops a boosting consumer's booster entry,
+		-- then takes its own booster line to the bundle text (its range and repair speed
+		-- are already in).
+		local cooled = statBlock(RepairTurret.new("statshape-repair-turret-cooled"))
+		cooled.acceptCoolant = true
+		local coolant = ConsumeLiquid.new(Liquids.water, f32(0.25))
+		coolant:boost()
+		cooled.consumers = { coolant }
 		assert.errors(function()
-			moduleBlock:setStats()
-		end, "not yet ported (Stats)")
+			cooled:setStats()
+		end, "not yet ported (Core.bundle)", "a cooled repair turret's booster line")
+		local cooledShape = statshape.shape(cooled.stats)
+		assert.truthy(string.find(cooledShape, "booster", 1, true) == nil, "the consumer's booster was removed")
+		assert.truthy(
+			string.find(cooledShape, "repairSpeed:1", 1, true) ~= nil,
+			"the repair speed landed before the booster line"
+		)
 	end,
 
 	["every unit block is upstream's after a content build"] = function()

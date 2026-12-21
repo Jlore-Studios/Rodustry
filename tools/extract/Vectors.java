@@ -7360,6 +7360,34 @@ public class Vectors{
         var tractorBeamBare = (mindustry.world.blocks.defense.turrets.TractorBeamTurret)unsafe.allocateInstance(
             mindustry.world.blocks.defense.turrets.TractorBeamTurret.class);
         blockstats.add(blockStatCase("tractorBeamBare", tractorBeamBare));
+        // The unit blocks' setStats, the same way. The plans and upgrades the output values iterate are
+        // read only inside those values' displays, so they stay null in an allocated block; a repair
+        // turret that accepts coolant reads Core.bundle's "bar.strength" text in setStats itself, so
+        // only the uncooled case is here (the cooled one is held by hand in the spec).
+        var unitFactory = (mindustry.world.blocks.units.UnitFactory)unsafe.allocateInstance(
+            mindustry.world.blocks.units.UnitFactory.class);
+        blockstats.add(blockStatCase("unitFactory", unitFactory));
+        var reconstructor = (mindustry.world.blocks.units.Reconstructor)unsafe.allocateInstance(
+            mindustry.world.blocks.units.Reconstructor.class);
+        reconstructor.constructTime = 600f;
+        blockstats.add(blockStatCase("reconstructor", reconstructor));
+        var repairTower = (mindustry.world.blocks.units.RepairTower)unsafe.allocateInstance(
+            mindustry.world.blocks.units.RepairTower.class);
+        repairTower.range = 80f;
+        repairTower.healAmount = 1f;
+        blockstats.add(blockStatCase("repairTower", repairTower));
+        var repairTurret = (mindustry.world.blocks.units.RepairTurret)unsafe.allocateInstance(
+            mindustry.world.blocks.units.RepairTurret.class);
+        repairTurret.repairRadius = 112f;
+        repairTurret.repairSpeed = 0.3f;
+        blockstats.add(blockStatCase("repairTurret", repairTurret));
+        var unitAssembler = (mindustry.world.blocks.units.UnitAssembler)unsafe.allocateInstance(
+            mindustry.world.blocks.units.UnitAssembler.class);
+        blockstats.add(blockStatCase("unitAssembler", unitAssembler));
+        var unitAssemblerModule = (mindustry.world.blocks.units.UnitAssemblerModule)unsafe.allocateInstance(
+            mindustry.world.blocks.units.UnitAssemblerModule.class);
+        unitAssemblerModule.tier = 2;
+        blockstats.add(blockStatCase("unitAssemblerModule", unitAssemblerModule));
         return "{\"cats\":" + cats + ",\"stats\":" + stats + ",\"units\":" + unitList
             + ",\"statuses\":" + statuses + ",\"fixes\":" + fixes + ",\"script\":" + script
             + ",\"displays\":" + displays + ",\"blockstats\":" + blockstats + "}\n";
