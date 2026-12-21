@@ -8,7 +8,7 @@
 -- code. A Luau table has one size, Block's, which every block method reads; Cliff's is cliffSize. The content dump
 -- writes the two as size (Cliff's) and size@mindustry.world.Block (Block's), and ContentData sets them under those
 -- keys, so init puts Block's where the port keeps it (size) and keeps Cliff's as cliffSize. The @ key keeps its
--- value: the content check compares it. Only block/cliff.size is expected to differ (port/status.json).
+-- value: the content check compares it (its RENAMED maps the dump's size to cliffSize).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase (rendering) and
 -- minimapColor (the Tile's floor). The cliffs regions stay nil.

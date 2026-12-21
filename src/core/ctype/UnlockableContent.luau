@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ctype/UnlockableContent.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no bundle, settings, stats, icons or campaign unlocks.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no bundle, settings, icons or campaign unlocks.
 
 -- Content that the tech tree can unlock and the core database shows.
 --
@@ -9,10 +9,12 @@
 --     bundle loaded (the dump shows it). Text comes with the UI.
 --   - Settings: unlocked starts false, and unlock, quietUnlock and clearUnlock, which save to settings, wait for the
 --     campaign. unlocked() reads as a server's does (Rodustry's simulation never runs as a network client).
---   - Stats, logic ids, emoji and icons (loadIcon, createIcons, makeOutline): the database, logic and rendering.
+--   - Logic ids, emoji and icons (loadIcon, createIcons, makeOutline): the database, logic and rendering. Stats
+--     (the Stats instance, checkStats/computeStats and afterPatch's reset) are live.
 local MappableContent = require("./MappableContent")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
+local Stats = require("../world/meta/Stats")
 local Vars = require("../Vars")
 
 local UnlockableContent = setmetatable({}, MappableContent)
@@ -26,6 +28,7 @@ end
 
 function UnlockableContent.construct(self: UnlockableContent, name: string)
 	MappableContent.construct(self, name)
+	self.stats = Stats.new()
 	-- Localized, formal name. Never nil. Set to internal name if not found in bundle.
 	self.localizedName = self.name
 	-- Localized description & details. May be nil.
@@ -98,11 +101,23 @@ function UnlockableContent.displayDescription(_self: UnlockableContent): string
 	return notPorted("the bundle")
 end
 
+function UnlockableContent.afterPatch(self: UnlockableContent)
+	MappableContent.afterPatch(self)
+	-- reset stats
+	self.stats = Stats.new()
+end
+
+function UnlockableContent.checkStats(self: UnlockableContent)
+	self:computeStats()
+end
+
 -- Initializes stats on demand. Called every time the block stats are shown.
 function UnlockableContent.setStats(_self: UnlockableContent) end
 
-function UnlockableContent.computeStats(_self: UnlockableContent): any
-	return notPorted("Stats")
+function UnlockableContent.computeStats(self: UnlockableContent): any
+	self.stats = Stats.new()
+	self:setStats()
+	return self.stats
 end
 
 -- Items needed to research this content.

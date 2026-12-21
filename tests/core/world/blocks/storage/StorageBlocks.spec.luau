@@ -121,7 +121,7 @@ return {
 		end
 	end,
 
-	["CoreBlock has upstream's defaults and statics, and init sets its light before Stats"] = function()
+	["CoreBlock has upstream's defaults and statics, and init sets its light and bars"] = function()
 		build()
 		local core = CoreBlock.new("corish")
 		assert.truthy(CoreBlock.instanceOf(core))
@@ -173,16 +173,15 @@ return {
 		assert.equal(CoreBlock.thrusterSizes[5], f32(0.3))
 		assert.equal(CoreBlock.thrusterSizes[14], 0)
 
-		-- init's radii land before Block's setBars reaches the unit cap stat.
+		-- init sets the radii, then Block's init states the unit cap and stores the bars.
 		core.size = 3
-		assert.errors(function()
-			core:init()
-		end, "not yet ported (Stats)")
+		core:init()
 		assert.equal(core.lightRadius, 90, "30 + 20 * size")
 		assert.equal(core.fogRadius, 46, "its light, scaled and padded")
 		assert.equal(core.emitLight, true)
+		assert.equal(core.stats.dirty, true, "setBars states the unit cap")
 
-		-- With no cap to state, the bars store: health from Block, capacity its own.
+		-- The bars store: health from Block, capacity its own.
 		core.unitCapModifier = 0
 		core:setBars()
 		assert.equal(core.barMap:containsKey("health"), true)
@@ -191,9 +190,8 @@ return {
 			core.barMap:get("capacity")(nil)
 		end, "not yet ported (UI)")
 
-		assert.errors(function()
-			core:setStats()
-		end, "not yet ported (Stats)")
+		core:setStats()
+		assert.equal(core.stats.useCategories, true, "setStats runs")
 		assert.errors(function()
 			core:drawPlace(0, 0, 0, true)
 		end, "not yet ported (rendering)")
@@ -415,8 +413,8 @@ return {
 		assert.equal(shard.lightRadius, 90, "init ran")
 		assert.equal(shard.fogRadius, 46)
 		assert.truthy(rawequal(shard.unitType, UnitTypes.alpha))
-		assert.equal(shard.barMap:containsKey("health"), true, "setBars ran to its stat")
-		assert.equal(shard.barMap:containsKey("capacity"), false, "past the stat: not yet ported (Stats)")
+		assert.equal(shard.barMap:containsKey("health"), true, "setBars ran")
+		assert.equal(shard.barMap:containsKey("capacity"), true, "setBars ran past its stat")
 		assert.equal((content:block("unloader") :: any).barMap:containsKey("items"), false, "setBars ran")
 		assert.equal((content:block("container") :: any):outputsItems(), false)
 		local names = {

@@ -400,9 +400,8 @@ return {
 				block.barMap:get("liquid")(nil)
 			end, "not yet ported (UI)")
 			block.unitCapModifier = 1
-			assert.errors(function()
-				block:setBars()
-			end, "not yet ported (Stats)")
+			block:setBars()
+			assert.equal(block.stats.dirty, true, "setBars states the unit cap")
 		end)
 	end,
 
@@ -827,7 +826,7 @@ return {
 		end)
 	end,
 
-	["rendering, stats, Tmp and Json paths error by name"] = function()
+	["rendering, Tmp and Json paths error by name"] = function()
 		withWorld(function()
 			local block = newBlock()
 			for _, name in
@@ -869,9 +868,8 @@ return {
 			assert.errors(function()
 				block:drawPlanConfigCenter(nil, nil, "x")
 			end, "not yet ported (rendering)")
-			assert.errors(function()
-				block:setStats()
-			end, "not yet ported (Stats)")
+			block:setStats()
+			assert.equal(block.stats.useCategories, true, "setStats runs")
 			block.minimapColor = function()
 				return 5
 			end
