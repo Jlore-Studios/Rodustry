@@ -220,23 +220,50 @@ local function compareMap(expected: { any }, actual: any, path: string, seen: { 
 		end
 		-- Keys match by comparing them, as a stand-in's pairs do above: a class key the
 		-- port has (a sorter's Item) is its module after the decode, which no key text
-		-- of the dump's $javaclass marker can spell.
-		local used: { [number]: boolean } = {}
+		-- of the dump's $javaclass marker can spell. A $javaclass key the port hasn't
+		-- (Integer, void) compares as any table, so exact keys match first (the same
+		-- module, or the decode's marker of the same class) and only then loose ones:
+		-- a UnitFactory's four config keys would otherwise pair up by table-ness and
+		-- compare the wrong handlers.
+		-- Snapshot the pairs: a map's iterator hands out one entry, mutated per step.
+		local entries = {}
 		for _, entry in actual do
-			local key = actualKey(entry.key)
-			local at = `{path}\{{key}}`
-			local want: any = nil
-			for i, pair in expected do
-				if not used[i] and compare(pair[1], entry.key, at, seen) == nil then
-					used[i] = true
-					want = pair[2]
-					break
+			table.insert(entries, { key = entry.key, value = entry.value })
+		end
+		local function strong(wantKey: any, actualKeyValue: any): boolean
+			if type(wantKey) == "table" and wantKey["$javaclass"] ~= nil then
+				local module = ContentData.module(wantKey["$javaclass"])
+				return (module ~= nil and actualKeyValue == module)
+					or (type(actualKeyValue) == "table" and actualKeyValue["$javaclass"] == wantKey["$javaclass"])
+			end
+			return compare(wantKey, actualKeyValue, path, seen) == nil
+		end
+		local used: { [number]: boolean } = {}
+		local wantOf: { [number]: any } = {}
+		for pass = 1, 2 do
+			for entryIndex, entry in entries do
+				if wantOf[entryIndex] == nil then
+					local at = `{path}\{{actualKey(entry.key)}}`
+					for i, pair in expected do
+						local matches = if pass == 1
+							then strong(pair[1], entry.key)
+							else compare(pair[1], entry.key, at, seen) == nil
+						if not used[i] and matches then
+							used[i] = true
+							wantOf[entryIndex] = pair[2]
+							break
+						end
+					end
 				end
 			end
-			if want == nil then
+		end
+		for entryIndex, entry in entries do
+			local key = actualKey(entry.key)
+			local at = `{path}\{{key}}`
+			if wantOf[entryIndex] == nil then
 				return `{path}: has the key {key}, which upstream's doesn't`
 			end
-			local why = compare(want, entry.value, at, seen)
+			local why = compare(wantOf[entryIndex], entry.value, at, seen)
 			if why then
 				return why
 			end

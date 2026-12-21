@@ -721,6 +721,36 @@ Where the port stands. Every session reads this first and updates it before it s
       air and ground factories as their replacements). Eight mutants (inEditor and generateIcons
       staying true, the base removeSelf dropped, the center's update, the pad's hasPower, the
       factory's solid, its replacement default, and its rotation's sign) all fail their spec.
+    - Slice 24, the unit blocks (`blocks/units`, 9 files), on 2026-12-21: `UnitBlock` (partial: the
+      data), `UnitFactory` (partial: `UnitPlan` and the plans Seq, the Integer, UnitType and
+      UnitCommand configs live over a fake build, the ConsumeItemDynamic clamped to the last plan,
+      and initCapacities: twice the largest stack per item, the consumers scaled by the rules'
+      unit cost, called the `Rules.unitCost(rules, team)` way, as `Rules.isBanned` is),
+      `Reconstructor` (partial: the upgrades pairs, the command config, and capacities read off its
+      ConsumeItems, its dumped consumers converted first as PayloadLoader's are), `RepairTower`
+      (partial: the heal and ring data, Pal.heal and its half-alpha copy) and `RepairTurret`
+      (partial: the data and timers, and init whole: the optional coolant consumer, the power drawn
+      only with a target, and the clip past its radius), then `UnitAssembler` (partial:
+      `AssemblerUnitPlan` and `YeetData`, getRect whole over Geometry, init's three dynamic
+      consumers, and capacities with the plans' liquids through liquidFilter; canPlaceOn errors on
+      the world), `UnitAssemblerModule` (partial: the data and tier; getLink errors on the world),
+      `UnitCargoLoader` (partial: the manifold and build time, outputsItems outright, the units bar
+      slot; canPlaceOn past Block's errors on Units) and `UnitCargoUnloadPoint` (partial: the data
+      and the item config, assigned as given with no removed check, unlike ItemSource's). The
+      buildings, drawing and stats error throughout. The content check's map compare now matches
+      exact keys first (a ported module, or the decode's marker of the same class) before loose
+      ones: an unported $javaclass key (Integer, void) compares as any table, so a factory's four
+      config keys paired by table-ness and compared the wrong handlers. ConsumeItems.spec's
+      adoption case takes the additive reconstructor's dumped consumer between createBaseContent
+      and init now, as Reconstructor's own initCapacities adopts it. `blocks/units` has nothing
+      todo now. The content check is unchanged (329 mismatches pending, `block` whole), so the
+      proof is the check's own compare over just these classes: all 23 unit blocks, unit-cargo-loader
+      to unit-repair-tower, match Java's initialized dump field by field, shownPlanets included;
+      ground-factory's itemCapacity is 60 after init, the additive reconstructor's 80, and the tank
+      assembler's clipSize 264 over its area. Ten mutants (each family's capacity factor, the
+      factory's config bound, whose `>=` needed a new plan-count case, the dynamic clamp, the
+      assembler rect's halving, the turret's clip without its tile and its timers swapped, the
+      tower's glow alpha, and the unload point's stale time) all fail their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -772,9 +802,10 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    then the storage blocks with Rules' core fields (M4 slice 20 above), which finishes `blocks/storage`,
    then the payload blocks with Rules' payload rule and Vars' empty tile (M4 slice 21 above), which
    finishes `blocks/payloads` and, with SingleBlockProducer, `blocks/production`, then the sandbox
-   blocks (M4 slice 22 above), which finishes `blocks/sandbox`, then the legacy blocks (M4 slice 23 above), which finishes `blocks/legacy`.
+   blocks (M4 slice 22 above), which finishes `blocks/sandbox`, then the legacy blocks (M4 slice 23 above), which finishes `blocks/legacy`,
+   then the unit blocks (M4 slice 24 above), which finishes `blocks/units`.
    Next in this item: the remaining block classes under `block` pending
-   (units, campaign, logic and the rest, in
+   (campaign, logic and the rest, in
    slice-sized families; `unit` is M9's entities and `effect#427` BuildTurret's unmade turret unit and its
    tread effect), then the world and save formats.
 5. M3's loose ends:
@@ -785,9 +816,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,285 tests passing in
-214 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 249,
-to do 765). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,298 tests passing in
+215 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 258,
+to do 756). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

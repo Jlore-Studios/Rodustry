@@ -772,6 +772,33 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.storage.Unloader"] = function()
 		return (require :: any)("../world/blocks/storage/Unloader")
 	end,
+	["mindustry.world.blocks.units.Reconstructor"] = function()
+		return (require :: any)("../world/blocks/units/Reconstructor")
+	end,
+	["mindustry.world.blocks.units.RepairTower"] = function()
+		return (require :: any)("../world/blocks/units/RepairTower")
+	end,
+	["mindustry.world.blocks.units.RepairTurret"] = function()
+		return (require :: any)("../world/blocks/units/RepairTurret")
+	end,
+	["mindustry.world.blocks.units.UnitAssembler"] = function()
+		return (require :: any)("../world/blocks/units/UnitAssembler")
+	end,
+	["mindustry.world.blocks.units.UnitAssemblerModule"] = function()
+		return (require :: any)("../world/blocks/units/UnitAssemblerModule")
+	end,
+	["mindustry.world.blocks.units.UnitBlock"] = function()
+		return (require :: any)("../world/blocks/units/UnitBlock")
+	end,
+	["mindustry.world.blocks.units.UnitCargoLoader"] = function()
+		return (require :: any)("../world/blocks/units/UnitCargoLoader")
+	end,
+	["mindustry.world.blocks.units.UnitCargoUnloadPoint"] = function()
+		return (require :: any)("../world/blocks/units/UnitCargoUnloadPoint")
+	end,
+	["mindustry.world.blocks.units.UnitFactory"] = function()
+		return (require :: any)("../world/blocks/units/UnitFactory")
+	end,
 	["mindustry.world.consumers.ConsumeCoolant"] = function()
 		return (require :: any)("../world/consumers/ConsumeCoolant")
 	end,
