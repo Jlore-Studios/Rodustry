@@ -96,6 +96,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("edges.json"), edges().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("buffers.json"), buffers().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("stats.json"), stats().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("drawers.json"), drawers().getBytes(StandardCharsets.UTF_8));
         // Last: loading Team reseeds Mathf.rand from an unseeded Rand.
         java.nio.file.Files.write(dir.resolve("team.json"), team().getBytes(StandardCharsets.UTF_8));
     }
@@ -7843,6 +7844,104 @@ public class Vectors{
         for(var e : st.toMap().entries())
             for(var v : e.value.entries()) out.add(e.key.name + ">" + v.key.name + ":" + v.value.size);
         return "{\"name\":" + Calls.encode('S', name) + ",\"shape\":" + Calls.encode('S', out.toString()) + "}";
+    }
+
+    // The draw classes' data: each case's instance fields after its constructor, floats by their bits, a
+    // Color by its text, a Blending by its four ints, an Interp by its class and its power's bits. Drawing
+    // itself needs a renderer and is not recorded; this holds the port's constructors to Java's.
+    static String drawerField(Object value) throws Exception{
+        if(value == null) return "null";
+        if(value instanceof Float f) return "{\"f\":" + Float.floatToIntBits(f) + "}";
+        if(value instanceof Integer i) return "{\"i\":" + i + "}";
+        if(value instanceof Boolean b) return "{\"z\":" + b + "}";
+        if(value instanceof String s) return "{\"s\":" + Calls.encode('S', s) + "}";
+        if(value instanceof arc.graphics.Color c) return "{\"c\":" + Calls.encode('S', c.toString()) + "}";
+        if(value instanceof arc.graphics.Blending bl)
+            return "{\"b\":[" + bl.src + "," + bl.dst + "," + bl.srcAlpha + "," + bl.dstAlpha + "]}";
+        if(value instanceof Interp){
+            Object power = null;
+            for(var type = value.getClass(); type != null && power == null; type = type.getSuperclass()){
+                try{
+                    var powerField = type.getDeclaredField("power");
+                    powerField.setAccessible(true);
+                    power = Float.floatToIntBits(powerField.getFloat(value));
+                }catch(NoSuchFieldException notHere){
+                    // keep looking up the chain
+                }
+            }
+            return "{\"p\":[" + Calls.encode('S', value.getClass().getSimpleName()) + "," + power + "]}";
+        }
+        if(value instanceof Object[] array){
+            StringJoiner items = new StringJoiner(",", "[", "]");
+            for(Object item : array)
+                items.add(item == null ? "null" : Calls.encode('S', item.getClass().getSimpleName()));
+            return "{\"a\":" + items + "}";
+        }
+        return "{\"o\":" + Calls.encode('S', value.getClass().getSimpleName()) + "}";
+    }
+
+    static String drawerCase(String name, Object drawer) throws Exception{
+        java.util.TreeMap<String, String> fields = new java.util.TreeMap<>();
+        for(var type = drawer.getClass(); type != null; type = type.getSuperclass()){
+            for(var field : type.getDeclaredFields()){
+                if(java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+                field.setAccessible(true);
+                fields.putIfAbsent(field.getName(), drawerField(field.get(drawer)));
+            }
+        }
+        StringJoiner out = new StringJoiner(",", "{", "}");
+        for(var entry : fields.entrySet())
+            out.add("\"" + entry.getKey() + "\":" + entry.getValue());
+        String className = drawer.getClass().getSimpleName();
+        if(className.isEmpty()) className = drawer.getClass().getSuperclass().getSimpleName();
+        return "{\"name\":" + Calls.encode('S', name) + ",\"class\":"
+            + Calls.encode('S', className) + ",\"fields\":" + out + "}";
+    }
+
+    static String drawers() throws Exception{
+        StringJoiner cases = new StringJoiner(",\n", "[\n", "\n]");
+        cases.add(drawerCase("block", new mindustry.world.draw.DrawBlock()));
+        cases.add(drawerCase("default", new mindustry.world.draw.DrawDefault()));
+        cases.add(drawerCase("multi0", new mindustry.world.draw.DrawMulti()));
+        cases.add(drawerCase("multi2", new mindustry.world.draw.DrawMulti(
+            new mindustry.world.draw.DrawDefault(), new mindustry.world.draw.DrawRegion("-top"))));
+        cases.add(drawerCase("region0", new mindustry.world.draw.DrawRegion()));
+        cases.add(drawerCase("region1", new mindustry.world.draw.DrawRegion("-x")));
+        cases.add(drawerCase("region2", new mindustry.world.draw.DrawRegion("-x", 2.5f)));
+        cases.add(drawerCase("region3", new mindustry.world.draw.DrawRegion("-x", 2.5f, true)));
+        cases.add(drawerCase("power0", new mindustry.world.draw.DrawPower()));
+        cases.add(drawerCase("power1", new mindustry.world.draw.DrawPower("-p")));
+        cases.add(drawerCase("flame0", new mindustry.world.draw.DrawFlame()));
+        cases.add(drawerCase("flame1", new mindustry.world.draw.DrawFlame(arc.graphics.Color.valueOf("112233"))));
+        cases.add(drawerCase("plasma", new mindustry.world.draw.DrawPlasma()));
+        cases.add(drawerCase("fade", new mindustry.world.draw.DrawFade()));
+        cases.add(drawerCase("weave", new mindustry.world.draw.DrawWeave()));
+        cases.add(drawerCase("warmup", new mindustry.world.draw.DrawWarmupRegion()));
+        cases.add(drawerCase("blur0", new mindustry.world.draw.DrawBlurSpin()));
+        cases.add(drawerCase("blur1", new mindustry.world.draw.DrawBlurSpin("-s", 3f)));
+        cases.add(drawerCase("liquidRegion0", new mindustry.world.draw.DrawLiquidRegion()));
+        cases.add(drawerCase("liquidRegion1", new mindustry.world.draw.DrawLiquidRegion(null)));
+        cases.add(drawerCase("liquidTile0", new mindustry.world.draw.DrawLiquidTile()));
+        cases.add(drawerCase("liquidTile1", new mindustry.world.draw.DrawLiquidTile(null)));
+        cases.add(drawerCase("liquidTile2", new mindustry.world.draw.DrawLiquidTile(null, 2f)));
+        cases.add(drawerCase("liquidOutputs", new mindustry.world.draw.DrawLiquidOutputs()));
+        cases.add(drawerCase("pumpLiquid", new mindustry.world.draw.DrawPumpLiquid()));
+        cases.add(drawerCase("heatInput0", new mindustry.world.draw.DrawHeatInput()));
+        cases.add(drawerCase("heatInput1", new mindustry.world.draw.DrawHeatInput("-h")));
+        cases.add(drawerCase("heatOutput0", new mindustry.world.draw.DrawHeatOutput()));
+        cases.add(drawerCase("heatOutput1", new mindustry.world.draw.DrawHeatOutput(2, false)));
+        cases.add(drawerCase("heatRegion0", new mindustry.world.draw.DrawHeatRegion()));
+        cases.add(drawerCase("heatRegion1", new mindustry.world.draw.DrawHeatRegion(5f)));
+        cases.add(drawerCase("heatRegion2", new mindustry.world.draw.DrawHeatRegion("-g2")));
+        cases.add(drawerCase("arcSmelt", new mindustry.world.draw.DrawArcSmelt()));
+        cases.add(drawerCase("crucible", new mindustry.world.draw.DrawCrucibleFlame()));
+        cases.add(drawerCase("cultivator", new mindustry.world.draw.DrawCultivator()));
+        cases.add(drawerCase("blendingNormal", arc.graphics.Blending.normal));
+        cases.add(drawerCase("blendingAdditive", arc.graphics.Blending.additive));
+        cases.add(drawerCase("blendingDisabled", arc.graphics.Blending.disabled));
+        cases.add(drawerCase("blending2", new arc.graphics.Blending(3, 4)));
+        cases.add(drawerCase("blending4", new arc.graphics.Blending(3, 4, 5, 6)));
+        return cases.toString();
     }
 
     static String team() throws Exception{

@@ -1,20 +1,23 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/Battery.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and init; no building or drawer.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and drawer; no building.
 
 -- Stores power in its buffered consumer and gives it back: it never needs to update, and
 -- its light shifts from the empty color to the full one as it charges.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: BatteryBuild, upstream's inner class, comes with the buildings.
---   - The drawer: checkDrawDefault installs a DrawMulti (a DrawDefault, a DrawPower holding
---     these light colors, a DrawRegion) when none is set, and none of world/draw is ported,
---     so drawer stays nil, hand-made or built (upstream makes its DrawMulti in init, past
---     the constructed dump a content build reads), and load, icons, drawPlanRegion and
---     getRegionsToOutline error. The spec's content compare sets this one field aside.
+--   - checkDrawDefault installs its DrawMulti in init as upstream's does (its DrawPower is
+--     upstream's field-setting anonymous subclass as one instance, holding these same two
+--     colors), so a content battery's drawer matches the initialized dump. load, icons and
+--     drawPlanRegion delegate to it and error where Block's load and the atlas do.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Color = require("../../../arc/graphics/Color")
+local DrawDefault = require("../../draw/DrawDefault")
+local DrawMulti = require("../../draw/DrawMulti")
+local DrawPower = require("../../draw/DrawPower")
+local DrawRegion = require("../../draw/DrawRegion")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Num = require("../../../java/Num")
@@ -24,10 +27,6 @@ local Battery = setmetatable({}, PowerDistributor)
 Battery.__index = Battery
 
 export type Battery = any
-
-local function notPorted(what: string): never
-	error(`Battery: not yet ported ({what})`, 3)
-end
 
 function Battery.construct(self: Battery, name: string)
 	PowerDistributor.construct(self, name)
@@ -59,24 +58,32 @@ function Battery.init(self: Battery)
 	self:checkDrawDefault()
 end
 
--- Upstream installs the DrawMulti here when drawer is nil; world/draw isn't ported, so the
--- drawer stays nil, as PowerGenerator's does.
-function Battery.checkDrawDefault(_self: Battery) end
-
-function Battery.load(_self: Battery)
-	notPorted("drawer")
+function Battery.checkDrawDefault(self: Battery)
+	if self.drawer == nil then
+		local power = DrawPower.new()
+		power.emptyLightColor = self.emptyLightColor
+		power.fullLightColor = self.fullLightColor
+		self.drawer = DrawMulti.new({ DrawDefault.new(), power, DrawRegion.new("-top") })
+	end
 end
 
-function Battery.drawPlanRegion(_self: Battery, _plan: any, _list: any)
-	notPorted("drawer")
+function Battery.load(self: Battery)
+	self:checkDrawDefault()
+
+	Block.load(self)
+	self.drawer:load(self)
 end
 
-function Battery.icons(_self: Battery): { any }
-	return notPorted("drawer")
+function Battery.drawPlanRegion(self: Battery, plan: any, list: any)
+	self.drawer:drawPlanBlock(self, plan, list)
 end
 
-function Battery.getRegionsToOutline(_self: Battery, _out: any)
-	notPorted("drawer")
+function Battery.icons(self: Battery): { any }
+	return self.drawer:finalIcons(self)
+end
+
+function Battery.getRegionsToOutline(self: Battery, out: any)
+	self.drawer:getRegionsToOutline(self, out)
 end
 
 -- Whether x is a Battery: its class, or a superclass of its class, is Battery.

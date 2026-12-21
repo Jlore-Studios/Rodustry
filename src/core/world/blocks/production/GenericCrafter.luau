@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/GenericCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, afterPatch, setStats and the bar slots; no building or drawer.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, afterPatch, setStats, the bar slots and the drawer; no building.
 
 -- A block that crafts items and liquids over craftTime ticks: the consumers feed it, and
 -- outputItem(s) and outputLiquid(s) are what a finished craft (and, for liquids, the
@@ -8,15 +8,15 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: GenericCrafterBuild, upstream's inner class, comes with the buildings.
---   - The drawer: DrawDefault (world/draw) isn't ported, so drawer stays nil in a hand-made
---     crafter and load, icons, drawPlanRegion and getRegionsToOutline error. A content
---     build's dumped drawer replaces it, as PowerGenerator's does.
+--   - The drawer: load, icons, drawPlanRegion and getRegionsToOutline delegate to it and
+--     error where Block's load and the atlas do (DrawBlock's header).
 --   - UI: setBars' liquid bars are stored by Block's addLiquidBar, their
 --     contents error, as every bar's do. Rendering: drawOverlay past a directed output.
 --     The world: rotatedOutput reads the destination's building and Vars.world.
 --   - The sounds are nil, as every block's are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
+local DrawDefault = require("../../draw/DrawDefault")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Fx = require("../../../content/Fx")
 local Num = require("../../../java/Num")
@@ -64,7 +64,7 @@ function GenericCrafter.construct(self: GenericCrafter, name: string)
 	-- Only used for legacy cultivator blocks.
 	self.legacyReadWarmup = false
 
-	self.drawer = nil -- new DrawDefault() (world/draw isn't ported)
+	self.drawer = DrawDefault.new()
 
 	self.update = true
 	self.solid = true
@@ -122,8 +122,10 @@ function GenericCrafter.rotatedOutput(
 	return notPorted("World")
 end
 
-function GenericCrafter.load(_self: GenericCrafter)
-	notPorted("drawer")
+function GenericCrafter.load(self: GenericCrafter)
+	Block.load(self)
+
+	self.drawer:load(self)
 end
 
 function GenericCrafter.init(self: GenericCrafter)
@@ -162,20 +164,20 @@ function GenericCrafter.afterPatch(self: GenericCrafter)
 	end
 end
 
-function GenericCrafter.drawPlanRegion(_self: GenericCrafter, _plan: any, _list: any)
-	notPorted("drawer")
+function GenericCrafter.drawPlanRegion(self: GenericCrafter, plan: any, list: any)
+	self.drawer:drawPlanBlock(self, plan, list)
 end
 
-function GenericCrafter.icons(_self: GenericCrafter): { any }
-	return notPorted("drawer")
+function GenericCrafter.icons(self: GenericCrafter): { any }
+	return self.drawer:finalIcons(self)
 end
 
 function GenericCrafter.outputsItems(self: GenericCrafter): boolean
 	return self.outputItems ~= nil
 end
 
-function GenericCrafter.getRegionsToOutline(_self: GenericCrafter, _out: any)
-	notPorted("drawer")
+function GenericCrafter.getRegionsToOutline(self: GenericCrafter, out: any)
+	self.drawer:getRegionsToOutline(self, out)
 end
 
 function GenericCrafter.drawOverlay(self: GenericCrafter, _x: number, _y: number, _rotation: number)

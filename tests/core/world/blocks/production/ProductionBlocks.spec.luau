@@ -4,7 +4,7 @@
 -- their defaults and constructors, GenericCrafter's output wiring in init and
 -- afterPatch, the drills' times, combs and ore counts, the pumps' placement reads, the
 -- bar slots, each block's setStats held to Java's stats vectors by shape, and the paths
--- that error until the buildings, the world and the drawers land, and every production
+-- that error until the buildings and the world land, and every production
 -- and heat block in a content build held to Java's
 -- initialized content dump through the content check's compare (tools/content/parity.luau),
 -- which "block" pending whole would otherwise skip.
@@ -18,6 +18,9 @@ local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
 local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
 local BurstDrill = require("../../../../../src/core/world/blocks/production/BurstDrill")
 local ContentData = require("../../../../../src/core/content/ContentData")
+local DrawDefault = require("../../../../../src/core/world/draw/DrawDefault")
+local DrawMulti = require("../../../../../src/core/world/draw/DrawMulti")
+local DrawPumpLiquid = require("../../../../../src/core/world/draw/DrawPumpLiquid")
 local Drill = require("../../../../../src/core/world/blocks/production/Drill")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fracker = require("../../../../../src/core/world/blocks/production/Fracker")
@@ -127,7 +130,7 @@ return {
 		assert.equal(crafter.updateEffectSpread, f32(4))
 		assert.equal(crafter.warmupSpeed, f32(0.019))
 		assert.equal(crafter.legacyReadWarmup, false)
-		assert.equal(crafter.drawer, nil)
+		assert.truthy(DrawDefault.instanceOf(crafter.drawer))
 		assert.equal(crafter.update, true)
 		assert.equal(crafter.solid, true)
 		assert.equal(crafter.hasItems, true)
@@ -141,10 +144,10 @@ return {
 		assert.equal(crafter.stats.timePeriod, 80, "the craft time is the stats' period")
 		assert.errors(function()
 			crafter:load()
-		end, "not yet ported (drawer)")
+		end, "not yet ported (rendering)")
 		assert.errors(function()
 			crafter:icons()
-		end, "not yet ported (drawer)")
+		end, "not yet ported (Core.atlas)")
 		assert.errors(function()
 			crafter:rotatedOutput(0, 0, {})
 		end, "not yet ported (World)")
@@ -297,9 +300,11 @@ return {
 		assert.equal(pump.warmupSpeed, f32(0.019))
 		assert.equal(pump.floating, true)
 		assert.equal(pump.envEnabled, Env.terrestrial)
+		assert.truthy(DrawMulti.instanceOf(pump.drawer))
+		assert.truthy(DrawPumpLiquid.instanceOf(pump.drawer.drawers[2]))
 		assert.errors(function()
 			pump:load()
-		end, "not yet ported (drawer)")
+		end, "not yet ported (rendering)")
 		local wet = floorTile({ liquidDrop = Liquids.water, isLiquid = true })
 		local dry = floorTile({ liquidDrop = nil, isLiquid = false })
 		assert.equal(pump:canPump(wet), true)
@@ -404,7 +409,7 @@ return {
 		assert.equal(conductor.noUpdateDisabled, true)
 		assert.errors(function()
 			conductor:icons()
-		end, "not yet ported (drawer)")
+		end, "not yet ported (Core.atlas)")
 		conductor:setBars()
 		assert.equal(conductor.barMap:containsKey("heat"), true)
 	end,
@@ -419,7 +424,7 @@ return {
 		assert.equal(separator.sync, true)
 		assert.errors(function()
 			separator:icons()
-		end, "not yet ported (drawer)")
+		end, "not yet ported (Core.atlas)")
 		separator:consumeItems(ItemStack.with(Items.scrap, 1))
 		separator:init()
 		assert.truthy(separator.consItems ~= nil, "init finds the item consumer")

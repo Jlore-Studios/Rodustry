@@ -58,6 +58,7 @@ local ConsumePower = require("./consumers/ConsumePower")
 local ConsumePowerCondition = require("./consumers/ConsumePowerCondition")
 local ConsumePowerDynamic = require("./consumers/ConsumePowerDynamic")
 local ContentType = require("../ctype/ContentType")
+local DrawBlock = require("./draw/DrawBlock")
 local EnumSet = require("../arc/struct/EnumSet")
 local Env = require("./meta/Env")
 local Fx = require("../content/Fx")
@@ -849,6 +850,7 @@ function Block.afterPatch(self: Block)
 	if self.consumeBuilder.size > 0 and not self:convertConsumers() then
 		return notPorted("consumers")
 	end
+	self.drawer = DrawBlock.adopt(self.drawer)
 	UnlockableContent.afterPatch(self)
 	self.barMap:clear()
 	self:setBars()
@@ -1425,6 +1427,8 @@ function Block.init(self: Block)
 	self.barMap = adoptMap(self.barMap, OrderedMap)
 	self.configurations = adoptMap(self.configurations, ObjectMap)
 	self.researchCostMultipliers = adoptMap(self.researchCostMultipliers, ObjectFloatMap)
+	-- A subclass's dumped drawer back in its class (DrawBlock's header); Block itself has none.
+	self.drawer = DrawBlock.adopt(self.drawer)
 
 	-- A block with consumers needs the consumers (the liquid capacity they need and each one's apply below):
 	-- one whose class isn't ported fails rather than diverging.

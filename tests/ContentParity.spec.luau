@@ -76,17 +76,18 @@ return {
 		-- build1, a ConstructBlock, used to be the stand-in here: its mismatch was itself
 		-- ("... isn't ported (a stand-in)"). ConstructBlock was the last unported content
 		-- class, so no entry of any type is a stand-in, block is compared instead of skipped
-		-- whole, and what surfaces without "block" pending is field mismatches.
+		-- whole, and what surfaces without "block" pending is field mismatches. A battery's
+		-- drawer was the example until world/draw landed; build-tower's unitType is it now.
 		local result = check(without(parity.readPending(), "block"))
 		assert.truthy(#result.failures > 0)
 		local found = nil
 		for _, m in result.failures do
 			assert.truthy(string.find(m.why, "(a stand-in)", 1, true) == nil, `{m.ref}: {m.why}`)
-			if m.ref == "block/battery" and m.field == "drawer" then
+			if m.ref == "block/build-tower" and m.field == "unitType" then
 				found = m
 			end
 		end
-		assert.truthy(found ~= nil, "a battery's drawer mismatches until world/draw lands")
+		assert.truthy(found ~= nil, "build-tower's unitType mismatches until its turret unit lands")
 	end,
 
 	["a pending string that covers no mismatch is stale"] = function()
@@ -156,8 +157,8 @@ return {
 		-- and no type is skipped whole now.
 		result = check(with(parity.readPending(), "unit:mindustry.type.UnitType"))
 		assert.equal(table.concat(result.stale, ","), "")
-		result = check(with(parity.readPending(), "block:mindustry.world.blocks.power.Battery"))
-		assert.equal(table.concat(result.stale, ","), "", "a battery's drawer gives the class string work")
+		result = check(with(parity.readPending(), "block:mindustry.world.blocks.defense.BuildTurret"))
+		assert.equal(table.concat(result.stale, ","), "", "build-tower's unitType gives the class string work")
 		result = check(with(parity.readPending(), "block:mindustry.world.Block"))
 		assert.equal(
 			table.concat(result.stale, ","),
@@ -167,8 +168,8 @@ return {
 	end,
 
 	["a narrower string under a compared type is stale only if it covers nothing"] = function()
-		local result = check(with(parity.readPending(), "block/battery"))
-		assert.equal(table.concat(result.stale, ","), "", "a battery's drawer gives the entry string work")
+		local result = check(with(parity.readPending(), "block/build-tower"))
+		assert.equal(table.concat(result.stale, ","), "", "build-tower's unitType gives the entry string work")
 		result = check(with(parity.readPending(), "block/duo"))
 		assert.equal(table.concat(result.stale, ","), "block/duo", "duo matches whole, so its string covers nothing")
 	end,

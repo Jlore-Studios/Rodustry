@@ -10,8 +10,7 @@
 -- slots, each block's setStats held to Java's stats vectors by shape, and every power
 -- block in a content build held to Java's initialized content dump
 -- through the content check's compare (tools/content/parity.luau), which "block" pending
--- whole would otherwise skip. A battery's drawer is set aside there: upstream's init makes
--- its DrawMulti past the constructed dump, and world/draw isn't ported (Battery's header).
+-- whole would otherwise skip, a battery's init-made drawer included.
 -- The content build also proves Block's dumped-filter reinstall: the combustion, steam and
 -- rtg generators carry ConsumeItemFlammable, ConsumeItemExplode and ConsumeItemRadioactive
 -- whose dumped filters are $lambda markers their apply would call as tables.
@@ -29,6 +28,12 @@ local ConsumePower = require("../../../../../src/core/world/consumers/ConsumePow
 local ConsumeItemFlammable = require("../../../../../src/core/world/consumers/ConsumeItemFlammable")
 local ConsumeLiquidFilter = require("../../../../../src/core/world/consumers/ConsumeLiquidFilter")
 local ContentData = require("../../../../../src/core/content/ContentData")
+local DrawDefault = require("../../../../../src/core/world/draw/DrawDefault")
+local DrawHeatOutput = require("../../../../../src/core/world/draw/DrawHeatOutput")
+local DrawMulti = require("../../../../../src/core/world/draw/DrawMulti")
+local DrawPlasma = require("../../../../../src/core/world/draw/DrawPlasma")
+local DrawPower = require("../../../../../src/core/world/draw/DrawPower")
+local DrawRegion = require("../../../../../src/core/world/draw/DrawRegion")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fx = require("../../../../../src/core/content/Fx")
 local HeaterGenerator = require("../../../../../src/core/world/blocks/power/HeaterGenerator")
@@ -101,7 +106,7 @@ return {
 		assert.truthy(PowerDistributor.instanceOf(gen))
 		assert.equal(gen.powerProduction, 0)
 		assert.truthy(rawequal(gen.generationType, Stat.basePowerGeneration))
-		assert.equal(gen.drawer, nil, "DrawDefault isn't ported")
+		assert.truthy(DrawDefault.instanceOf(gen.drawer))
 		assert.equal(gen.explosionRadius, 12)
 		assert.equal(gen.explosionDamage, 0)
 		assert.truthy(rawequal(gen.explodeEffect, Fx.none))
@@ -131,7 +136,7 @@ return {
 		assert.equal(gen.stats.useCategories, true, "setStats runs")
 		assert.errors(function()
 			gen:icons()
-		end, "not yet ported (drawer)")
+		end, "not yet ported (Core.atlas)")
 
 		gen:init()
 		assert.truthy(gen.barMap:containsKey("power"))
@@ -190,7 +195,9 @@ return {
 		assert.truthy(ConsumeGenerator.instanceOf(gen))
 		assert.equal(gen.heatOutput, 10)
 		assert.equal(gen.warmupRate, f32(0.15))
-		assert.equal(gen.drawer, nil)
+		assert.truthy(DrawMulti.instanceOf(gen.drawer))
+		assert.truthy(DrawDefault.instanceOf(gen.drawer.drawers[1]))
+		assert.truthy(DrawHeatOutput.instanceOf(gen.drawer.drawers[2]))
 		assert.equal(gen.rotateDraw, false)
 		assert.equal(gen.rotate, true)
 		assert.equal(gen.canOverdrive, false)
@@ -267,7 +274,11 @@ return {
 		assert.equal(gen.lightRadius, 115)
 		assert.equal(gen.emitLight, true)
 		assert.equal(gen.envEnabled, Env.any)
-		assert.equal(gen.drawer, nil)
+		assert.truthy(DrawMulti.instanceOf(gen.drawer))
+		assert.truthy(DrawRegion.instanceOf(gen.drawer.drawers[1]))
+		assert.equal(gen.drawer.drawers[1].suffix, "-bottom")
+		assert.truthy(DrawPlasma.instanceOf(gen.drawer.drawers[2]))
+		assert.truthy(DrawDefault.instanceOf(gen.drawer.drawers[3]))
 		assert.equal(gen.explosionShake, 6)
 		assert.equal(gen.explosionShakeDuration, 16)
 		assert.equal(gen.explosionDamage, 7600)
@@ -368,7 +379,7 @@ return {
 		assert.equal(gen.stats.useCategories, true, "setStats runs")
 	end,
 
-	["Battery stores without updating, and its drawer paths error"] = function()
+	["Battery stores without updating, and init installs its drawer"] = function()
 		build()
 		local bat = Battery.new("battish")
 		assert.truthy(Battery.instanceOf(bat))
@@ -384,13 +395,22 @@ return {
 		assert.equal(bat.destructible, true)
 		assert.equal(bat.update, false)
 		bat:init()
-		assert.equal(bat.drawer, nil, "checkDrawDefault's DrawMulti isn't ported")
+		assert.truthy(DrawMulti.instanceOf(bat.drawer), "checkDrawDefault ran in init")
+		assert.truthy(DrawDefault.instanceOf(bat.drawer.drawers[1]))
+		assert.truthy(DrawPower.instanceOf(bat.drawer.drawers[2]))
+		assert.truthy(
+			rawequal(bat.drawer.drawers[2].emptyLightColor, bat.emptyLightColor),
+			"the light colors are the battery's own"
+		)
+		assert.truthy(rawequal(bat.drawer.drawers[2].fullLightColor, bat.fullLightColor))
+		assert.truthy(DrawRegion.instanceOf(bat.drawer.drawers[3]))
+		assert.equal(bat.drawer.drawers[3].suffix, "-top")
 		assert.errors(function()
 			bat:icons()
-		end, "not yet ported (drawer)")
+		end, "not yet ported (Core.atlas)")
 		assert.errors(function()
 			bat:load()
-		end, "not yet ported (drawer)")
+		end, "not yet ported (rendering)")
 	end,
 
 	["PowerNode links by config, clips to its laser range, and stores its bars"] = function()
@@ -599,10 +619,8 @@ return {
 		for _, mismatch in mismatches do
 			if ours[mismatch.class] then
 				-- The check expects the tech trees' planets; a block in no tree gets its planet from
-				-- Block.postInit instead, and is held to the dump below (Turrets.spec). A battery's
-				-- drawer is upstream's DrawMulti, made in init past the constructed dump, and
-				-- world/draw isn't ported (Battery's header).
-				if mismatch.field ~= "shownPlanets" and mismatch.field ~= "drawer" then
+				-- Block.postInit instead, and is held to the dump below (Turrets.spec).
+				if mismatch.field ~= "shownPlanets" then
 					table.insert(wrong, `{mismatch.ref}: {mismatch.why}`)
 				end
 			end
@@ -612,7 +630,8 @@ return {
 		-- By hand: the classes are the ported ones, each block's shownPlanets is Java's, and
 		-- init's wiring is real: the combustion generator's filter is its flammable consumer
 		-- (whose dumped $lambda filter was reinstalled, so it knows coal from copper), the
-		-- impact reactor's stats carry its item duration, and a battery's drawer is nil.
+		-- impact reactor's stats carry its item duration, and a battery's drawer is the
+		-- DrawMulti its init made, its power drawer holding the battery's light colors.
 		local content = Vars.content
 		assert.truthy(PowerNode.instanceOf(content:block("power-node")))
 		assert.truthy(LongPowerNode.instanceOf(content:block("beam-link")))
@@ -637,7 +656,10 @@ return {
 		)
 		local impact = content:block("impact-reactor") :: any
 		assert.equal(impact.stats.timePeriod, impact.itemDuration, "setBars ran in its init")
-		assert.equal((content:block("battery") :: any).drawer, nil)
+		local battery = content:block("battery") :: any
+		assert.truthy(DrawMulti.instanceOf(battery.drawer))
+		assert.truthy(DrawPower.instanceOf(battery.drawer.drawers[2]))
+		assert.truthy(rawequal(battery.drawer.drawers[2].emptyLightColor, battery.emptyLightColor))
 		local names = {
 			"power-node",
 			"power-node-large",
