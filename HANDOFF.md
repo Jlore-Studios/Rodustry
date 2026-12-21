@@ -774,6 +774,34 @@ Where the port stands. Every session reads this first and updates it before it s
       takes 1500 water, unupdated. Eight mutants (the capacities index and sum, ringRadPow,
       the efficiency's `>=`, the unupdated flag, the reset's low half, lightSteps, and the
       launch pad's outputsItems) all fail their spec.
+    - Slice 26, the logic blocks (`blocks/logic`, 7 files), on 2026-12-21: `LogicBlock` (partial: the data,
+      accessible with its playtesting term read off GameState as the field it will be, checkForceDark,
+      getLinkName whole, LogicLink with its copy and trySet over a fake executor, and compress/pointConfig
+      whole over the Java byte streams, Zlib's bytes differing from Java's Deflater as Strings' do; the code
+      config calls readCompressed on its holder and the link config errors past accessibility),
+      `MemoryBlock` (partial: the data, accessible, and sense answering the capacity, the rest Block's
+      logic error), `MessageBlock` (partial: the data and the text config live - trimmed, newlines kept
+      while the counter is at or under maxNewlines, so 25 of them, the building's StringBuilder a plain
+      string until the buildings land), `SwitchBlock` (partial: the data and the Boolean config writing
+      enabled), `LogicDisplay` (partial: the data, the command constants, GraphicsType, unpackSign, the
+      displays list its reset clears, and init's clip with Draw.scl written as its headless 1, which the
+      dump's clips confirm; DisplayCmd, the generated struct, waits for M11's executor),
+      `TileableLogicDisplay` (partial: the data and MergeBuffer, its displays hiding its parent's as
+      Java's does; linkDisplays errors on the buildings) and `CanvasBlock` (partial: the data, the signed
+      palette and setPaletteFromString, getByte whole over a buffer, the byte config copying only at the
+      building's length, and init adopting the dumped colorToIndex the way Drill adopts its maps before
+      it refills it and counts the bits per pixel with log2Int). Block gained the STRING, BYTE_ARRAY and
+      CHARACTER config keys beside BOOLEAN and INTEGER. The buildings, stats and drawing error throughout,
+      and makePixmap waits for Pixmap. ContentData.spec's stand-in examples moved to a construct block
+      (build1), as the message block is a real class now. `blocks/logic` has nothing todo now; of
+      `world/blocks` only ConstructBlock, UnitTetherBlock, ExplosionShield, ItemSelection and TileBitmask
+      are still todo. The content check is unchanged (329 mismatches pending, `block` whole), so the proof
+      is the check's own compare over just these classes: all 17 logic blocks, message to world-switch,
+      match Java's initialized dump field by field, shownPlanets included; canvas' bitsPerPixel after init
+      is 3 and large-canvas' 4, and logic-display's clipSize 80. Nine mutants (the newline cap's `<=`,
+      unpackSign's mask, the display clip without its max, the palette shift, getByte's word shift, the
+      capacity sense, the tag length's `<`, the link name's numeric suffix, and compress' short order) all
+      fail their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -827,11 +855,12 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    finishes `blocks/payloads` and, with SingleBlockProducer, `blocks/production`, then the sandbox
    blocks (M4 slice 22 above), which finishes `blocks/sandbox`, then the legacy blocks (M4 slice 23 above), which finishes `blocks/legacy`,
    then the unit blocks (M4 slice 24 above), which finishes `blocks/units`, then the campaign blocks
-   with LaunchAnimator (M4 slice 25 above), which finishes `blocks/campaign`.
-   Next in this item: the remaining block classes under `block` pending
-   (logic and the rest, in
-   slice-sized families; `unit` is M9's entities and `effect#427` BuildTurret's unmade turret unit and its
-   tread effect), then the world and save formats.
+   with LaunchAnimator (M4 slice 25 above), which finishes `blocks/campaign`, then the logic blocks
+   (M4 slice 26 above), which finishes `blocks/logic`.
+   Next in this item: the last five todo files of `world/blocks` (ConstructBlock, UnitTetherBlock,
+   ExplosionShield, ItemSelection and TileBitmask, in one slice; `unit` is M9's entities and
+   `effect#427` BuildTurret's unmade turret unit and its tread effect), then what keeps `block` in
+   port/content-pending.json, then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -840,9 +869,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,306 tests passing in
-216 specs. 232 of 1,245 upstream files are settled (tested 142, ported 36, replaced 27, skipped 27, partial 261,
-to do 752). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,317 tests passing in
+217 specs. 232 of 1,245 upstream files are settled (tested 142, ported 36, replaced 27, skipped 27, partial 268,
+to do 745). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

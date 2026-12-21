@@ -40,17 +40,17 @@ return {
 
 	["a stand-in has its id, name and values, and no behavior"] = function()
 		build()
-		-- the conveyor, then the mechanical drill, then the vault, then the launch pad used
-		-- to be the stand-in here; the distribution, production, storage and campaign blocks
-		-- are ported now, so the case moves to the message block, whose class (MessageBlock)
-		-- is still to do. A float marker is a turret's shootY now, held to the dump in
-		-- Turrets.spec.
-		local pad = ContentData.field("Blocks.message")
+		-- the conveyor, then the mechanical drill, then the vault, then the launch pad, then
+		-- the message block used to be the stand-in here; the distribution, production,
+		-- storage, campaign and logic blocks are ported now, so the case moves to a construct
+		-- block, whose class (ConstructBlock) is still to do. A float marker is a turret's
+		-- shootY now, held to the dump in Turrets.spec.
+		local pad = block("build1")
 		assert.truthy(ContentData.isStandIn(pad))
-		assert.equal(pad.id, 430)
-		assert.equal(pad.name, "message")
+		assert.equal(pad.id, 5)
+		assert.equal(pad.name, "build1")
 		assert.equal(pad:getContentType(), ContentType.block)
-		assert.equal(Vars.content:getByName(ContentType.block, "message"), pad)
+		assert.equal(Vars.content:getByName(ContentType.block, "build1"), pad)
 		assert.equal(pad.size, 1)
 		assert.errors(function()
 			pad:update(nil)
@@ -153,10 +153,10 @@ return {
 
 	["a lambda a stand-in holds keeps its marker"] = function()
 		build()
-		-- Fx.none, then the launch pad used to be the stand-in here; effects and the
-		-- campaign blocks are real now, so the marker case moves to a block stand-in
-		-- (the message block's class is still to do).
-		local pad = ContentData.field("Blocks.message")
+		-- Fx.none, then the launch pad, then the message block used to be the stand-in here;
+		-- effects, the campaign blocks and the logic blocks are real now, so the marker case
+		-- moves to a block stand-in (the construct blocks' class is still to do).
+		local pad = block("build1")
 		assert.truthy(ContentData.isStandIn(pad))
 		assert.equal(pad.buildType["$lambda"], "mindustry.world.Block")
 	end,

@@ -179,6 +179,12 @@ Block.INT_ARRAY = table.freeze({})
 Block.INTEGER = table.freeze({})
 -- Java's Point2[].class: the key a point-array config's handler is stored under (a power node's links).
 Block.POINT2_ARRAY = table.freeze({})
+-- Java's String.class: the key a text config's handler is stored under (a message, a processor's tag).
+Block.STRING = table.freeze({})
+-- Java's byte[].class: the key a byte-array config's handler is stored under (a canvas's pixels, a processor's code).
+Block.BYTE_ARRAY = table.freeze({})
+-- Java's Character.class: the key a character config's handler is stored under (a processor's icon tag).
+Block.CHARACTER = table.freeze({})
 
 Block.tempTiles = Seq.new()
 Block.tempBuilds = Seq.new()

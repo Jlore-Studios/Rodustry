@@ -631,6 +631,27 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.liquid.LiquidRouter"] = function()
 		return (require :: any)("../world/blocks/liquid/LiquidRouter")
 	end,
+	["mindustry.world.blocks.logic.CanvasBlock"] = function()
+		return (require :: any)("../world/blocks/logic/CanvasBlock")
+	end,
+	["mindustry.world.blocks.logic.LogicBlock"] = function()
+		return (require :: any)("../world/blocks/logic/LogicBlock")
+	end,
+	["mindustry.world.blocks.logic.LogicDisplay"] = function()
+		return (require :: any)("../world/blocks/logic/LogicDisplay")
+	end,
+	["mindustry.world.blocks.logic.MemoryBlock"] = function()
+		return (require :: any)("../world/blocks/logic/MemoryBlock")
+	end,
+	["mindustry.world.blocks.logic.MessageBlock"] = function()
+		return (require :: any)("../world/blocks/logic/MessageBlock")
+	end,
+	["mindustry.world.blocks.logic.SwitchBlock"] = function()
+		return (require :: any)("../world/blocks/logic/SwitchBlock")
+	end,
+	["mindustry.world.blocks.logic.TileableLogicDisplay"] = function()
+		return (require :: any)("../world/blocks/logic/TileableLogicDisplay")
+	end,
 	["mindustry.world.blocks.payloads.BlockProducer"] = function()
 		return (require :: any)("../world/blocks/payloads/BlockProducer")
 	end,
