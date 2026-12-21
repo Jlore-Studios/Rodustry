@@ -4,8 +4,9 @@
 -- the Payload defaults and their save flag, BuildPayload's and UnitPayload's
 -- reads and header bytes, PayloadBlock's blends alignment read, each block's
 -- defaults and constructors, BlockProducer's recipe consumer, the live config
--- handlers, PayloadLoader's init power swap, and the paths that error until the
--- buildings, Groups, Units and Stats land, and every payload block in a content
+-- handlers, PayloadLoader's init power swap, each setStats override held to
+-- Java's blockstats vectors (stats.json), the paths that error until the
+-- buildings, Groups and Units land, and every payload block in a content
 -- build held to Java's initialized content dump through the content check's
 -- compare (tools/content/parity.luau), which "block" pending whole would
 -- otherwise skip. That compare also proves the inits ran: the conveyor's clip,
@@ -53,8 +54,10 @@ local Vars = require("../../../../../src/core/Vars")
 local Writes = require("../../../../../src/core/arc/util/io/Writes")
 local assert = require("../../../../assert")
 local fs = require("@lune/fs")
+local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
 
@@ -477,9 +480,6 @@ return {
 		assert.equal(maker.maxBlockSize, 2)
 		assert.equal(maker.configurable, true)
 		assert.equal(maker.clearOnDoubleTap, true)
-		assert.errors(function()
-			maker:setStats()
-		end, "not yet ported (Stats)")
 
 		local router = Vars.content:block("router")
 		assert.errors(function()
@@ -536,9 +536,6 @@ return {
 		assert.errors(function()
 			belt:icons()
 		end, "not yet ported (rendering)")
-		assert.errors(function()
-			belt:setStats()
-		end, "not yet ported (Stats)")
 
 		local sorter = PayloadRouter.new("sortish")
 		assert.truthy(PayloadRouter.instanceOf(sorter))
@@ -776,9 +773,6 @@ return {
 		driver:init()
 		assert.equal(driver.clipSize, 216, "init's clip runs past its range")
 		assert.errors(function()
-			driver:setStats()
-		end, "not yet ported (Stats)")
-		assert.errors(function()
 			driver:drawPlanRegion({}, nil)
 		end, "not yet ported (rendering)")
 
@@ -786,6 +780,72 @@ return {
 		assert.truthy(SingleBlockProducer.instanceOf(single))
 		assert.truthy(BlockProducer.instanceOf(single))
 		assert.truthy(rawequal(single.result, Blocks.router), "the router until a result is named")
+	end,
+
+	["each block's setStats adds Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local byName: { [string]: any } = {}
+		local maker = statBlock(Constructor.new("statshape-constructor"))
+		maker.minBlockSize = 1
+		maker.maxBlockSize = 2
+		maker.buildSpeed = f32(0.4)
+		byName.blockConstructor = maker
+		local belt = statBlock(PayloadConveyor.new("statshape-payload-conveyor"))
+		belt.payloadLimit = 3
+		byName.payloadConveyor = belt
+		local driver = statBlock(PayloadMassDriver.new("statshape-payload-mass-driver"))
+		driver.maxPayloadSize = 3
+		driver.chargeTime = 100
+		driver.reload = 30
+		driver.range = 100
+		byName.payloadMassDriver = driver
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- the other families' cases are their own specs'
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 3, "every Java payload case replayed")
+
+		-- The payload capacities are StatValues: calling one waits for the UI tables.
+		local function statValues(block: any, statName: string): any
+			for _, entry in block.stats:toMap():entries() do
+				for _, inner in entry.value:entries() do
+					if inner.key.name == statName then
+						return inner.value
+					end
+				end
+			end
+			return nil
+		end
+		for _, name in { "payloadConveyor", "payloadMassDriver" } do
+			local capacityValues = statValues(byName[name], "payloadCapacity")
+			assert.equal(capacityValues.size, 1, name)
+			assert.errors(function()
+				capacityValues:get(0)({})
+			end, "not yet ported (UI)", `{name}'s capacity value`)
+		end
 	end,
 
 	["every payload block is upstream's after a content build"] = function()

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicDisplay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the command constants, GraphicsType, unpackSign and init's clip; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the command constants, GraphicsType, unpackSign, setStats and init's clip; no building.
 
 -- A screen logic draws on: processors append packed draw commands (the
 -- command constants, one per GraphicsType but for the two virtual ones)
@@ -20,7 +20,6 @@
 --   - The building: LogicDisplayBuild, upstream's inner class, comes
 --     with the buildings, and with it the command queue, the transform
 --     it saves and the frame buffer (gl-rendering, src/view's).
---   - Stats: setStats.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Env = require("../../meta/Env")
@@ -31,6 +30,7 @@ local JavaEnum = require("../../../java/JavaEnum")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local Stat = require("../../meta/Stat")
 
 local f32 = Num.f32
 
@@ -94,10 +94,6 @@ LogicDisplay.GraphicsType = table.freeze(GraphicsType)
 
 export type GraphicsType = any
 
-local function notPorted(what: string): never
-	error(`LogicDisplay: not yet ported ({what})`, 3)
-end
-
 function LogicDisplay.construct(self: LogicDisplay, name: string)
 	Block.construct(self, name)
 	self.maxSides = 25
@@ -120,8 +116,10 @@ function LogicDisplay.new(name: string): LogicDisplay
 	return self
 end
 
-function LogicDisplay.setStats(_self: LogicDisplay)
-	notPorted("Stats")
+function LogicDisplay.setStats(self: LogicDisplay)
+	Block.setStats(self)
+
+	self.stats:add(Stat.displaySize, "@x@", { self.displaySize, self.displaySize })
 end
 
 function LogicDisplay.init(self: LogicDisplay)

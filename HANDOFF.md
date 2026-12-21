@@ -967,6 +967,33 @@ Where the port stands. Every session reads this first and updates it before it s
       tier stat) all fail their spec; the numeric one (a heal amount's `60f` halved) survives as
       unobservable on both sides, inside a StatValues closure as in slices 28 to 33. The payload
       blocks' `setStats` overrides are the next wiring on top of Stats.
+    - Slice 35, the payload, campaign, logic and sandbox blocks' and the Unloader's `setStats`
+      (`blocks/payloads`, 3 files; `blocks/campaign`, 2 files; `blocks/logic`, 3 files;
+      `blocks/sandbox`, 2 files; and `blocks/storage/Unloader`), on 2026-12-21: every remaining
+      block override that errored "(Stats)" is translated on top of slice 28's Stats -
+      Constructor's output range and build-speed percent past BlockProducer's, the payload
+      capacities as squared StatValues (PayloadConveyor's limit, and PayloadMassDriver's size
+      with its reload and shoot-range lines), the pads' launch and cooldown seconds,
+      LogicBlock's link range and instructions behind its privileged gate, MemoryBlock's
+      capacity, LogicDisplay's size text (a tileable display inherits it, as Java's does),
+      ItemSource's output rate, PowerVoid's power-use removal past PowerBlock's, and the
+      Unloader's speed. Four files' now-unused `notPorted` helpers went with their stubs
+      (Constructor, MemoryBlock, LogicDisplay and PowerVoid). PowerVoid's only gap was this
+      override (upstream's class is its constructor and this method, on PowerBlock's building),
+      so it is tested whole now; the other ten stay partial on their buildings. No block
+      override errors "(Stats)" now: the remaining ones are the content types' (Item, Liquid,
+      StatusEffect, UnitType and the weapons'). Proof: `stats.json`'s blockstats (13 cases past
+      slice 34's, from Vectors.java's stats(); blockStatCase takes the block's consumers now, so
+      a powered PowerVoid's case lands Block's powerUse entry first and the removal shows, and a
+      privileged LogicBlock case holds the gate's closed side), replayed by PayloadBlocks.spec,
+      CampaignBlocks.spec, LogicBlocks.spec, SandboxBlocks.spec and StorageBlocks.spec over the
+      shape helper, with the two squared capacity values and the tileable display's inherited
+      shape held by hand; the content check is unchanged (336 mismatches pending). Fourteen
+      mutants (ten stat swaps, the privileged gate flipped, a super call dropped, and the
+      void's removal dropped and retargeted) all fail their spec; the numeric one (a payload
+      driver's reload `60f` halved) survives as unobservable on both sides, inside a StatValues
+      closure as in slices 28 to 34. That finishes the per-block `setStats` wiring on top of
+      Stats; the world and the save formats are next in this item.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -1028,14 +1055,16 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    LiquidJunction's setStats on those Stats (M4 slice 30 above), then the production and heat
    blocks' setStats on those Stats (M4 slice 31 above), then the power blocks' setStats on those Stats
    (M4 slice 32 above), then the defense blocks' and turrets' setStats on those Stats
-   (M4 slice 33 above), then the unit blocks' setStats on those Stats (M4 slice 34 above).
+   (M4 slice 33 above), then the unit blocks' setStats on those Stats (M4 slice 34 above), then
+   the payload, campaign, logic and sandbox blocks' and the Unloader's setStats on those Stats
+   (M4 slice 35 above), which finishes the per-block setStats wiring (the content types' own
+   setStats - Item, Liquid, StatusEffect, UnitType and the weapons' - still error "(Stats)").
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
    its 7 mismatches are the batteries' drawer (world/draw), build-tower's unitType (BuildTurret's
    unmade turret unit, M9, with `effect#427`'s tread effect), and four shownPlanets the check's tree
    substitute doesn't give (their family specs hold them to the dump directly); `unit` is M9's
-   entities. The other families' per-block `setStats` overrides on top of Stats (payloads,
-   campaign, logic, sandbox and storage's Unloader, in that order), then the world and
-   save formats.
+   entities. Then the world and the save formats. (The families named here before slice 35 -
+   payloads, campaign, logic, sandbox and storage's Unloader - are done, slice 35 above.)
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -1044,8 +1073,8 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,342 tests passing in
-220 specs. 244 of 1,245 upstream files are settled (tested 151, ported 39, replaced 27, skipped 27, partial 268,
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,347 tests passing in
+220 specs. 245 of 1,245 upstream files are settled (tested 152, ported 39, replaced 27, skipped 27, partial 267,
 to do 733). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never

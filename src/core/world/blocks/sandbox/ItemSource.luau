@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/sandbox/ItemSource.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the item config, outputsItems and the bar removal; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the item config, outputsItems, setStats and the bar removal; no building or drawing.
 
 -- The sandbox item source: it makes its configured item from nothing,
 -- itemsPerSecond of them, and pushes them out. A removed item configures
@@ -15,11 +15,13 @@
 --     buildings, and with it the making and its configuration table
 --     (ItemSelection).
 --   - Rendering: drawPlanConfig and icons (the atlas's source-bottom).
---     Stats: setStats. UI: setBars still takes the items bar away.
+--     UI: setBars still takes the items bar away.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Env = require("../../meta/Env")
 local Item = require("../../../type/Item")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 
 local ItemSource = setmetatable({}, Block)
 ItemSource.__index = ItemSource
@@ -65,8 +67,10 @@ function ItemSource.setBars(self: ItemSource)
 	self:removeBar("items")
 end
 
-function ItemSource.setStats(_self: ItemSource)
-	notPorted("Stats")
+function ItemSource.setStats(self: ItemSource)
+	Block.setStats(self)
+
+	self.stats:add(Stat.output, self.itemsPerSecond, StatUnit.itemsSecond)
 end
 
 function ItemSource.icons(_self: ItemSource): { any }

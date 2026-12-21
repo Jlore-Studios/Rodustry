@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/Unloader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the data, the item config, init's item cache and the bar removal; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the data, the item config, init's item cache, setStats and the bar removal; no building or drawing.
 
 -- Balances one item (the configured one, or each in turn) between the blocks around
 -- it, cores and core-linked storage included unless allowCoreUnload is off, one item
@@ -17,10 +17,12 @@
 --     comes with the buildings, and with it the balancing and its configuration
 --     table (ItemSelection).
 --   - Rendering: drawPlanConfig. The center region stays nil, as every block's
---     regions do. Stats: setStats. UI: setBars still takes the items bar away.
+--     regions do. UI: setBars still takes the items bar away.
 local Block = require("../../Block")
 local Item = require("../../../type/Item")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -77,8 +79,9 @@ function Unloader.init(self: Unloader)
 	Unloader.allItems = Vars.content:items():toArray()
 end
 
-function Unloader.setStats(_self: Unloader)
-	notPorted("Stats")
+function Unloader.setStats(self: Unloader)
+	Block.setStats(self)
+	self.stats:add(Stat.speed, f32(60 / self.speed), StatUnit.itemsSecond)
 end
 
 function Unloader.drawPlanConfig(_self: Unloader, _plan: any, _list: any)

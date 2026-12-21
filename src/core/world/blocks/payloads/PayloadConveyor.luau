@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadConveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and init's clip; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, setStats and init's clip; no building or drawing.
 
 -- A 3x3 belt that carries one payload a step at a time (moveTime ticks a
 -- step, eased by interp), up to payloadLimit across, shoving the units that
@@ -13,13 +13,16 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: PayloadConveyorBuild, upstream's inner class, comes
 --     with the buildings, and with it the stepping.
---   - Rendering: icons (the atlas) and drawPlace. Stats: setStats. The
---     regions stay nil, as every block's do.
+--   - Rendering: icons (the atlas) and drawPlace. The regions stay nil,
+--     as every block's do.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Env = require("../../meta/Env")
 local Interp = require("../../../arc/math/Interp")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
 local TargetPriority = require("../../../entities/TargetPriority")
 local Vars = require("../../../Vars")
 
@@ -70,8 +73,10 @@ function PayloadConveyor.drawPlace(_self: PayloadConveyor, _x: number, _y: numbe
 	notPorted("rendering")
 end
 
-function PayloadConveyor.setStats(_self: PayloadConveyor)
-	notPorted("Stats")
+function PayloadConveyor.setStats(self: PayloadConveyor)
+	Block.setStats(self)
+
+	self.stats:add(Stat.payloadCapacity, StatValues.squared(self.payloadLimit, StatUnit.blocksSquared))
 end
 
 function PayloadConveyor.init(self: PayloadConveyor)

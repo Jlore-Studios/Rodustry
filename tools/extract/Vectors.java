@@ -7388,15 +7388,80 @@ public class Vectors{
             mindustry.world.blocks.units.UnitAssemblerModule.class);
         unitAssemblerModule.tier = 2;
         blockstats.add(blockStatCase("unitAssemblerModule", unitAssemblerModule));
+        // The payload, campaign, logic and sandbox blocks' setStats and the Unloader's, the same way.
+        // A powered PowerVoid keeps its power consumer (blockStatCase's varargs), so Block's powerUse
+        // entry lands first and the void's removal of it shows; a privileged LogicBlock adds neither
+        // of its lines.
+        var blockConstructor = (mindustry.world.blocks.payloads.Constructor)unsafe.allocateInstance(
+            mindustry.world.blocks.payloads.Constructor.class);
+        blockConstructor.minBlockSize = 1;
+        blockConstructor.maxBlockSize = 2;
+        blockConstructor.buildSpeed = 0.4f;
+        blockstats.add(blockStatCase("blockConstructor", blockConstructor));
+        var payloadConveyor = (mindustry.world.blocks.payloads.PayloadConveyor)unsafe.allocateInstance(
+            mindustry.world.blocks.payloads.PayloadConveyor.class);
+        payloadConveyor.payloadLimit = 3f;
+        blockstats.add(blockStatCase("payloadConveyor", payloadConveyor));
+        var payloadMassDriver = (mindustry.world.blocks.payloads.PayloadMassDriver)unsafe.allocateInstance(
+            mindustry.world.blocks.payloads.PayloadMassDriver.class);
+        payloadMassDriver.maxPayloadSize = 3f;
+        payloadMassDriver.chargeTime = 100f;
+        payloadMassDriver.reload = 30f;
+        payloadMassDriver.range = 100f;
+        blockstats.add(blockStatCase("payloadMassDriver", payloadMassDriver));
+        var launchPad = (mindustry.world.blocks.campaign.LaunchPad)unsafe.allocateInstance(
+            mindustry.world.blocks.campaign.LaunchPad.class);
+        launchPad.launchTime = 60f;
+        blockstats.add(blockStatCase("launchPad", launchPad));
+        var landingPad = (mindustry.world.blocks.campaign.LandingPad)unsafe.allocateInstance(
+            mindustry.world.blocks.campaign.LandingPad.class);
+        landingPad.cooldownTime = 150f;
+        landingPad.arrivalDuration = 150f;
+        blockstats.add(blockStatCase("landingPad", landingPad));
+        var logicBlock = (mindustry.world.blocks.logic.LogicBlock)unsafe.allocateInstance(
+            mindustry.world.blocks.logic.LogicBlock.class);
+        logicBlock.range = 80f;
+        logicBlock.instructionsPerTick = 8;
+        blockstats.add(blockStatCase("logicBlock", logicBlock));
+        var logicBlockPrivileged = (mindustry.world.blocks.logic.LogicBlock)unsafe.allocateInstance(
+            mindustry.world.blocks.logic.LogicBlock.class);
+        logicBlockPrivileged.range = 80f;
+        logicBlockPrivileged.instructionsPerTick = 8;
+        logicBlockPrivileged.privileged = true;
+        blockstats.add(blockStatCase("logicBlockPrivileged", logicBlockPrivileged));
+        var memoryBlock = (mindustry.world.blocks.logic.MemoryBlock)unsafe.allocateInstance(
+            mindustry.world.blocks.logic.MemoryBlock.class);
+        memoryBlock.memoryCapacity = 32;
+        blockstats.add(blockStatCase("memoryBlock", memoryBlock));
+        var logicDisplay = (mindustry.world.blocks.logic.LogicDisplay)unsafe.allocateInstance(
+            mindustry.world.blocks.logic.LogicDisplay.class);
+        logicDisplay.displaySize = 64;
+        blockstats.add(blockStatCase("logicDisplay", logicDisplay));
+        var itemSource = (mindustry.world.blocks.sandbox.ItemSource)unsafe.allocateInstance(
+            mindustry.world.blocks.sandbox.ItemSource.class);
+        itemSource.itemsPerSecond = 100;
+        blockstats.add(blockStatCase("itemSource", itemSource));
+        var powerVoid = (mindustry.world.blocks.sandbox.PowerVoid)unsafe.allocateInstance(
+            mindustry.world.blocks.sandbox.PowerVoid.class);
+        blockstats.add(blockStatCase("powerVoid", powerVoid));
+        var powerVoidPowered = (mindustry.world.blocks.sandbox.PowerVoid)unsafe.allocateInstance(
+            mindustry.world.blocks.sandbox.PowerVoid.class);
+        blockstats.add(blockStatCase("powerVoidPowered", powerVoidPowered,
+            new mindustry.world.consumers.ConsumePower(2f, 0f, false)));
+        var unloader = (mindustry.world.blocks.storage.Unloader)unsafe.allocateInstance(
+            mindustry.world.blocks.storage.Unloader.class);
+        unloader.speed = 1f;
+        blockstats.add(blockStatCase("unloader", unloader));
         return "{\"cats\":" + cats + ",\"stats\":" + stats + ",\"units\":" + unitList
             + ",\"statuses\":" + statuses + ",\"fixes\":" + fixes + ",\"script\":" + script
             + ",\"displays\":" + displays + ",\"blockstats\":" + blockstats + "}\n";
     }
 
-    static String blockStatCase(String name, mindustry.world.Block block) throws Exception{
+    static String blockStatCase(String name, mindustry.world.Block block,
+            mindustry.world.consumers.Consume... consumers) throws Exception{
         block.stats = new mindustry.world.meta.Stats();
         block.requirements = new mindustry.type.ItemStack[]{};
-        block.consumers = new mindustry.world.consumers.Consume[]{};
+        block.consumers = consumers;
         // findConsumer reads the protected builder while consumers is empty.
         var builderField = mindustry.world.Block.class.getDeclaredField("consumeBuilder");
         builderField.setAccessible(true);
