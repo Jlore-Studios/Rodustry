@@ -88,6 +88,17 @@ local function isCollection(x: any): boolean
 	return type(x) == "table" and getmetatable(x) ~= nil and type(x.size) == "number"
 end
 
+-- Fields the port holds under another name than the dump's, by Java class: Java keeps a subclass's field
+-- and the hidden superclass field it shadows side by side (the dump writes the shadowed one "field@class"),
+-- where one Luau table holds one of them under the plain name and the other under the port's own
+-- (ConsumePowerDynamic's header: usage the number, usageFunc the function).
+local RENAMED: { [string]: { [string]: string } } = {
+	["mindustry.world.consumers.ConsumePowerDynamic"] = {
+		usage = "usageFunc",
+		["usage@mindustry.world.consumers.ConsumePower"] = "usage",
+	},
+}
+
 local compare: (expected: any, actual: any, path: string, seen: { [string]: any }) -> string?
 
 -- An object's fields, sorted, without the markers.
@@ -123,8 +134,10 @@ local function compareObject(expected: { [string]: any }, actual: any, path: str
 		end
 		return nil
 	end
+	local renamed = RENAMED[expected["$class"]]
 	for _, key in fieldNames(expected) do
-		local why = compare(expected[key], (actual :: any)[key], `{path}.{key}`, seen)
+		local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
+		local why = compare(expected[key], (actual :: any)[held], `{path}.{key}`, seen)
 		if why then
 			return why
 		end

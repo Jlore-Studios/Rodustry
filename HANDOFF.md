@@ -659,6 +659,35 @@ Where the port stands. Every session reads this first and updates it before it s
       needed a new equal-size case), canPlaceOn's `>` (the same), postInit's sync dropped, the burn chance
       at 0.9, the unloader removing the health bar instead, the rule's default (which needed a new defaults
       case)) all fail their spec.
+    - Slice 21, the payload blocks (`blocks/payloads`, 14 files, and production's `SingleBlockProducer`), on
+      2026-12-21: `Payload` (partial: the interface defaults and the write/read statics; a unit payload out of a
+      stream errors on EntityMapping), `BuildPayload` and `UnitPayload` (partial: the reads and header bytes over
+      the carried building or unit; place, update, dump and drawing error), `PayloadBlock` (partial: the data and
+      the blends alignment read whole; pushOutput past its threshold on Groups), then the blocks as partial data
+      classes: `PayloadConveyor` and `PayloadRouter` (the sort config live), `BlockProducer` (its
+      ConsumeItemDynamic live over a fake building's recipe: cached per recipe, amounts ceiled by the build cost
+      multiplier; in a content build the dumped consumer only regains its class, so its items stay the dump's
+      marker, as ConsumeItemDynamic's header says), `Constructor` (the config live; canProduce and canSort end at
+      environmentBuildable, which errors for the planets), `PayloadDeconstructor`, `PayloadLoader` (init live:
+      convertConsumers first, then the plain power consumer's usage becomes the dynamic one's base, base plus 40
+      while battery charging), `PayloadUnloader`, `PayloadMassDriver` (its DriverState-shaped
+      PayloadDriverState, PayloadMassDriverData, the Point2 and int link configs, init's clip; the
+      transferEffect stays nil in a hand-made driver, as MassDriver's bullet does, and the dump's effect #355
+      fills a content build's), `PayloadSource` (the block and unit configs live) and `PayloadVoid`.
+      `SingleBlockProducer` (partial: its result, the router by default) finishes `blocks/production`. Rules
+      gained `unitPayloadUpdate` (upstream's default, in upstream's place) for BuildPayload's update guard, and
+      `Vars.emptyTile` arrived as BuildPayload's first-use off-map tile (upstream's content-init event creates it
+      at Short.MAX_VALUE - 20; here Tile needs the content's air first). The content check learned a renamed
+      field (parity's RENAMED): ConsumePowerDynamic's usage lambda, which the port keeps as usageFunc beside the
+      hidden superclass `usage@mindustry.world.consumers.ConsumePower`. Buildings, drawing and stats error
+      throughout, and getPlanConfigs can only run once every block class lands (it asks stand-ins for
+      isVisible). `blocks/payloads` has nothing todo now. The content check is unchanged (329 mismatches
+      pending, `block` whole), so the proof is the check's own compare over just these classes: all 14 payload
+      blocks, payload-conveyor to payload-void, match Java's initialized dump field by field, shownPlanets
+      included; payload-loader's consPower after init is its dynamic consumer with basePowerUse 2. Nine mutants
+      (fits' `<=`, blends' slack `<=`, the consumer's ceil as a floor, the conveyor clip factor, the loader's
+      charging draw without its base, BuildPayload's type byte, canProduce's maximum `<=` (which needed a new
+      size-2 case), pushOutput's threshold, the mass driver's relative pack sign) all fail their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -707,9 +736,11 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    `blocks/distribution`, then the liquid blocks (M4 slice 18 above), which finishes `blocks/liquid`,
    then the production and heat blocks (M4 slice 19 above), which finishes `blocks/heat` and
    `blocks/production` but for `SingleBlockProducer`, whose BlockProducer superclass waits for the payloads,
-   then the storage blocks with Rules' core fields (M4 slice 20 above), which finishes `blocks/storage`.
+   then the storage blocks with Rules' core fields (M4 slice 20 above), which finishes `blocks/storage`,
+   then the payload blocks with Rules' payload rule and Vars' empty tile (M4 slice 21 above), which
+   finishes `blocks/payloads` and, with SingleBlockProducer, `blocks/production`.
    Next in this item: the remaining block classes under `block` pending
-   (payloads with SingleBlockProducer, units, campaign, logic, sandbox, legacy and the rest, in
+   (units, campaign, logic, sandbox, legacy and the rest, in
    slice-sized families; `unit` is M9's entities and `effect#427` BuildTurret's unmade turret unit and its
    tread effect), then the world and save formats.
 5. M3's loose ends:
@@ -719,10 +750,10 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    - The open problems below.
 6. M5 to M17 in `docs/PLAN.md` order.
 
-Last check on 2026-12-20, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,264 tests passing in
-211 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 224,
-to do 790). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,274 tests passing in
+212 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 239,
+to do 775). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
