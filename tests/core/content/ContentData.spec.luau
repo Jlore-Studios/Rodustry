@@ -4,6 +4,7 @@
 -- the rest as stand-ins, every value decoded by its marker.
 
 local assert = require("../../assert")
+local ConstructBlock = require("../../../src/core/world/blocks/ConstructBlock")
 local ContentData = require("../../../src/core/content/ContentData")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Fx = require("../../../src/core/content/Fx")
@@ -38,15 +39,19 @@ return {
 		assert.equal(Items.copper.color:toString(), "d99d73ff")
 	end,
 
-	["a stand-in has its id, name and values, and no behavior"] = function()
+	["no block is a stand-in now: the construct blocks, the last of them, are their class"] = function()
 		build()
 		-- the conveyor, then the mechanical drill, then the vault, then the launch pad, then
-		-- the message block used to be the stand-in here; the distribution, production,
-		-- storage, campaign and logic blocks are ported now, so the case moves to a construct
-		-- block, whose class (ConstructBlock) is still to do. A float marker is a turret's
-		-- shootY now, held to the dump in Turrets.spec.
+		-- the message block, then a construct block used to be the stand-in here; ConstructBlock
+		-- is ported now, and with it every block class in the dump, so no block is a stand-in.
+		-- A float marker is a turret's shootY now, held to the dump in Turrets.spec.
+		local blocks = Vars.content:getBy(ContentType.block)
+		assert.truthy(blocks.size > 0)
+		for i = 0, blocks.size - 1 do
+			assert.equal(ContentData.isStandIn(blocks:get(i)), false, blocks:get(i).name)
+		end
 		local pad = block("build1")
-		assert.truthy(ContentData.isStandIn(pad))
+		assert.truthy(ConstructBlock.instanceOf(pad))
 		assert.equal(pad.id, 5)
 		assert.equal(pad.name, "build1")
 		assert.equal(pad:getContentType(), ContentType.block)
@@ -56,7 +61,7 @@ return {
 			pad:update(nil)
 		end)
 		Vars.content:init()
-		assert.equal(pad.databaseTag, nil, "init passes over it: postInit would set 'default'")
+		assert.equal(pad.databaseTag, "distribution", "init runs over it: postInit sets its category's name")
 	end,
 
 	["a reference is the content it names, by name or, for a bullet, by id"] = function()
@@ -151,14 +156,17 @@ return {
 		assert.equal(press.consumeBuilder:get(1)["$class"], "mindustry.world.consumers.ConsumeItems")
 	end,
 
-	["a lambda a stand-in holds keeps its marker"] = function()
+	["a lambda a dumped object holds keeps its marker"] = function()
 		build()
-		-- Fx.none, then the launch pad, then the message block used to be the stand-in here;
-		-- effects, the campaign blocks and the logic blocks are real now, so the marker case
-		-- moves to a block stand-in (the construct blocks' class is still to do).
-		local pad = block("build1")
-		assert.truthy(ContentData.isStandIn(pad))
-		assert.equal(pad.buildType["$lambda"], "mindustry.world.Block")
+		-- Fx.none, then the launch pad, then the message block, then a construct block used to
+		-- be the stand-in here; every block class is real now, so the marker case moves to a
+		-- dumped consumer a real block holds: before init converts it, the payload loader's
+		-- power consumer is the dump's table, its multiplier lambda a marker finish does not
+		-- invent a function for.
+		local pad = block("payload-loader")
+		assert.equal(ContentData.isStandIn(pad), false)
+		assert.equal(pad.consPower["$class"], "mindustry.world.consumers.ConsumePower")
+		assert.equal(pad.consPower.multiplier["$lambda"], "mindustry.world.consumers.Consume")
 	end,
 
 	["Items' lists are upstream's, and a rebuilt game's hold its own items"] = function()

@@ -364,6 +364,9 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.Attributes"] = function()
 		return (require :: any)("../world/blocks/Attributes")
 	end,
+	["mindustry.world.blocks.ConstructBlock"] = function()
+		return (require :: any)("../world/blocks/ConstructBlock")
+	end,
 	["mindustry.world.blocks.campaign.Accelerator"] = function()
 		return (require :: any)("../world/blocks/campaign/Accelerator")
 	end,
