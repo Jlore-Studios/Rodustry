@@ -592,6 +592,18 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.heat.HeatProducer"] = function()
 		return (require :: any)("../world/blocks/heat/HeatProducer")
 	end,
+	["mindustry.world.blocks.legacy.LegacyBlock"] = function()
+		return (require :: any)("../world/blocks/legacy/LegacyBlock")
+	end,
+	["mindustry.world.blocks.legacy.LegacyCommandCenter"] = function()
+		return (require :: any)("../world/blocks/legacy/LegacyCommandCenter")
+	end,
+	["mindustry.world.blocks.legacy.LegacyMechPad"] = function()
+		return (require :: any)("../world/blocks/legacy/LegacyMechPad")
+	end,
+	["mindustry.world.blocks.legacy.LegacyUnitFactory"] = function()
+		return (require :: any)("../world/blocks/legacy/LegacyUnitFactory")
+	end,
 	["mindustry.world.blocks.liquid.ArmoredConduit"] = function()
 		return (require :: any)("../world/blocks/liquid/ArmoredConduit")
 	end,

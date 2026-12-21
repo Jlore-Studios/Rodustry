@@ -705,6 +705,22 @@ Where the port stands. Every session reads this first and updates it before it s
       million a second. Nine mutants (itemsPerSecond, both removed bar names, the removed-config check
       dropped, the liquid capacity, the icons order, maxNodes, the void's usage, acceptsItems) all fail
       their spec.
+    - Slice 23, the legacy blocks (`blocks/legacy`, 4 files), on 2026-12-21: `LegacyBlock` (partial: the
+      data - out of the editor and the icons - and `removeSelf`, live over the tile, whose remove and
+      setBlock error until Vars.world lands), `LegacyCommandCenter` and `LegacyMechPad` (partial: the
+      data), and `LegacyUnitFactory` (partial: the data, `replacement` reading Blocks.air at
+      construction as upstream's field initializer does, and a `removeSelf` that puts the replacement
+      in its place with the old building's rotation, or 0 with no building). The buildings error
+      throughout: each subclass's inner Build comes with the buildings, and with it the saved bytes
+      those builds only discard (the command center's zero byte, the pad's three floats, the
+      factory's build time). `blocks/legacy` has nothing todo now. The content check is unchanged
+      (329 mismatches pending, `block` whole), so the proof is the check's own compare over just these
+      classes: all 5 legacy blocks, legacy-mech-pad to command-center, match Java's initialized dump
+      field by field, shownPlanets included (the two factory variants and the command center are
+      anonymous subclasses that only set fields upstream, so they are their superclass here, with the
+      air and ground factories as their replacements). Eight mutants (inEditor and generateIcons
+      staying true, the base removeSelf dropped, the center's update, the pad's hasPower, the
+      factory's solid, its replacement default, and its rotation's sign) all fail their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -756,9 +772,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    then the storage blocks with Rules' core fields (M4 slice 20 above), which finishes `blocks/storage`,
    then the payload blocks with Rules' payload rule and Vars' empty tile (M4 slice 21 above), which
    finishes `blocks/payloads` and, with SingleBlockProducer, `blocks/production`, then the sandbox
-   blocks (M4 slice 22 above), which finishes `blocks/sandbox`.
+   blocks (M4 slice 22 above), which finishes `blocks/sandbox`, then the legacy blocks (M4 slice 23 above), which finishes `blocks/legacy`.
    Next in this item: the remaining block classes under `block` pending
-   (units, campaign, logic, legacy and the rest, in
+   (units, campaign, logic and the rest, in
    slice-sized families; `unit` is M9's entities and `effect#427` BuildTurret's unmade turret unit and its
    tread effect), then the world and save formats.
 5. M3's loose ends:
@@ -769,9 +785,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,281 tests passing in
-213 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 245,
-to do 769). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,285 tests passing in
+214 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 249,
+to do 765). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
