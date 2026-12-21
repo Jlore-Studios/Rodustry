@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitFactory.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, plans, configs, dynamic consumer and capacities; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, plans, configs, dynamic consumer, capacities and setStats; no building.
 
 -- Builds the unit of the configured plan from the plan's items and slides
 -- it out as a payload. Neither the player nor the content sets its item
@@ -21,7 +21,8 @@
 --   - The building: UnitFactoryBuild, upstream's inner class, comes with
 --     the buildings, and with it the progress, command position and
 --     command it writes.
---   - Rendering: drawPlanRegion. Stats: setStats.
+--   - Rendering: drawPlanRegion. Stats: the output value's display needs
+--     the UI tables, as every StatValue's does.
 --   - UI: the progress and units bars are stored by Block's addBar, their
 --     contents error, as every bar's do.
 local Block = require("../../Block")
@@ -30,6 +31,7 @@ local ItemStack = require("../../../type/ItemStack")
 local Num = require("../../../java/Num")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
+local Stat = require("../../meta/Stat")
 local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
 local UnitType = require("../../../type/UnitType")
@@ -185,8 +187,16 @@ function UnitFactory.outputsItems(_self: UnitFactory): boolean
 	return false
 end
 
-function UnitFactory.setStats(_self: UnitFactory)
-	notPorted("Stats")
+function UnitFactory.setStats(self: UnitFactory)
+	UnitBlock.setStats(self)
+
+	self.stats:remove(Stat.itemCapacity)
+
+	-- The value is a StatValue (a function) over the plans; displaying it
+	-- needs the UI tables, as every StatValue's does.
+	self.stats:add(Stat.output, function(_table: any)
+		notPorted("UI")
+	end)
 end
 
 function UnitFactory.icons(self: UnitFactory): { any }

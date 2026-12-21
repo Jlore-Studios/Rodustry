@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/RepairTower.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and setStats; no building or drawing.
 
 -- Heals every damaged allied unit in its range, all at once, unless
 -- suppressed. Its circle and glow values are the heal ring its building
@@ -9,12 +9,15 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: RepairTowerBuild, upstream's inner class, comes with
 --     the buildings (refreshInterval is how often it re-scans its range).
---   - Rendering: drawPlace and the glow region. Stats: setStats.
+--   - Rendering: drawPlace and the glow region.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -55,8 +58,11 @@ function RepairTower.new(name: string): RepairTower
 	return self
 end
 
-function RepairTower.setStats(_self: RepairTower)
-	notPorted("Stats")
+function RepairTower.setStats(self: RepairTower)
+	Block.setStats(self)
+
+	self.stats:add(Stat.range, f32(self.range / Vars.tilesize), StatUnit.blocks)
+	self.stats:add(Stat.repairSpeed, f32(self.healAmount * 60), StatUnit.perSecond)
 end
 
 function RepairTower.drawPlace(_self: RepairTower, _x: number, _y: number, _rotation: number, _valid: boolean)

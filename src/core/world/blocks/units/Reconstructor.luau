@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/Reconstructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, upgrades, command config and capacities; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, upgrades, command config, capacities and setStats; no building.
 
 -- Takes a unit in as a payload and rebuilds it as its upgrade, each pair
 -- held in upgrades as {from, to}. Its item capacity comes from its
@@ -18,13 +18,16 @@
 --   - The building: ReconstructorBuild, upstream's inner class, comes
 --     with the buildings, and with it the progress, command position and
 --     command it writes and the upgrade lookup over its payload.
---   - Rendering: drawPlanRegion. Stats: setStats.
+--   - Rendering: drawPlanRegion. Stats: the output value's display needs
+--     the UI tables, as every StatValue's does.
 --   - UI: the progress and units bars are stored by Block's addBar, their
 --     contents error, as every bar's do.
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local Num = require("../../../java/Num")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
 local Vars = require("../../../Vars")
@@ -89,8 +92,16 @@ function Reconstructor.setBars(self: Reconstructor)
 	end)
 end
 
-function Reconstructor.setStats(_self: Reconstructor)
-	notPorted("Stats")
+function Reconstructor.setStats(self: Reconstructor)
+	self.stats.timePeriod = self.constructTime
+	UnitBlock.setStats(self)
+
+	self.stats:add(Stat.productionTime, f32(self.constructTime / 60), StatUnit.seconds)
+	-- The value is a StatValue (a function) over the upgrades; displaying it
+	-- needs the UI tables, as every StatValue's does.
+	self.stats:add(Stat.output, function(_table: any)
+		notPorted("UI")
+	end)
 end
 
 function Reconstructor.init(self: Reconstructor)

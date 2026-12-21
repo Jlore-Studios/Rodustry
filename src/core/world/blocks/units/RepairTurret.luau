@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/RepairTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, init and icons; no building, beam or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, init, setStats and icons; no building or beam.
 
 -- A turret that heals one damaged allied unit at a time with a beam,
 -- drawing power only while it has a target. With acceptCoolant it also
@@ -10,7 +10,9 @@
 --   - The building: RepairPointBuild, upstream's inner class, comes with
 --     the buildings, and with it the rotation it writes.
 --   - Rendering: drawPlace, drawBeam and the regions (the beam's shared
---     scratch rect and rand are its own). Stats: setStats.
+--     scratch rect and rand are its own). Stats: setStats' coolant booster
+--     line reads Core.bundle's "bar.strength" text, so it errors there
+--     while coolant is accepted.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -20,6 +22,9 @@ local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -83,8 +88,28 @@ function RepairTurret.new(name: string): RepairTurret
 	return self
 end
 
-function RepairTurret.setStats(_self: RepairTurret)
-	notPorted("Stats")
+function RepairTurret.setStats(self: RepairTurret)
+	Block.setStats(self)
+	self.stats:add(Stat.range, f32(self.repairRadius / Vars.tilesize), StatUnit.blocks)
+	self.stats:add(Stat.repairSpeed, f32(self.repairSpeed * 60), StatUnit.perSecond)
+
+	if self.acceptCoolant then
+		self.stats:remove(Stat.booster)
+		-- Core.bundle.get("bar.strength") needs the bundle, which errors there.
+		local strength: string = notPorted("Core.bundle")
+		self.stats:add(
+			Stat.booster,
+			StatValues.speedBoosters(
+				strength,
+				self.coolantUse,
+				self.coolantMultiplier,
+				true,
+				function(liquid: any): boolean
+					return self:consumesLiquid(liquid)
+				end
+			)
+		)
+	end
 end
 
 function RepairTurret.init(self: RepairTurret)

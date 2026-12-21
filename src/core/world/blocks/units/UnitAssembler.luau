@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitAssembler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, plans, area rect, init and capacities; no building, modules or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, plans, area rect, init, capacities and setStats; no building or modules.
 
 -- Assembles a big unit in the open area in front of it from payload,
 -- item and liquid inputs, its drones carrying the parts. Which plan it
@@ -18,7 +18,8 @@
 --     assemblerDroneSpawned. The dynamic consumers call its plan().
 --   - Placement past its rect: canPlaceOn and drawPlace read the other
 --     assemblers (Vars.indexer and the team data), and ConstructBlock.
---   - Rendering: drawPlanRegion and the side regions. Stats: setStats.
+--   - Rendering: drawPlanRegion and the side regions. Stats: the output
+--     value's display needs the UI tables, as every StatValue's does.
 --   - UI: the progress and units bars are stored by Block's addBar, their
 --     contents error, as every bar's do; the per-liquid bars are Block's.
 local BlockFlag = require("../../meta/BlockFlag")
@@ -34,6 +35,7 @@ local Num = require("../../../java/Num")
 local Rules = require("../../../game/Rules")
 local PayloadBlock = require("../payloads/PayloadBlock")
 local Seq = require("../../../arc/struct/Seq")
+local Stat = require("../../meta/Stat")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
 
@@ -236,8 +238,14 @@ function UnitAssembler.checkContentArrayCapacity(self: UnitAssembler, items: num
 	end
 end
 
-function UnitAssembler.setStats(_self: UnitAssembler)
-	notPorted("Stats")
+function UnitAssembler.setStats(self: UnitAssembler)
+	PayloadBlock.setStats(self)
+
+	-- The value is a StatValue (a function) over the plans; displaying it
+	-- needs the UI tables, as every StatValue's does.
+	self.stats:add(Stat.output, function(_table: any)
+		notPorted("UI")
+	end)
 end
 
 function UnitAssembler.assemblerUnitSpawned(_tile: any)
