@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/heat/HeatProducer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and the heat bar slot; no building, drawer or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the heat bar slot; no building or drawer.
 
 -- A crafter that puts out heat on its facing side instead of (or beside) items: its
 -- building warms toward heatOutput while it runs.
@@ -9,11 +9,13 @@
 --   - The building: HeatProducerBuild, upstream's inner class (a HeatBlock), comes with
 --     the buildings, and with it the warming and its save pair.
 --   - The drawer its constructor installs (a DrawMulti with a DrawHeatOutput) isn't
---     ported, so drawer stays nil in a hand-made one, as GenericCrafter's does. Stats:
---     setStats. UI: setBars' heat bar is stored under its name, its contents error.
+--     ported, so drawer stays nil in a hand-made one, as GenericCrafter's does.
+--     UI: setBars' heat bar is stored under its name, its contents error.
 local EnumSet = require("../../../arc/struct/EnumSet")
 local GenericCrafter = require("../production/GenericCrafter")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 
 local f32 = Num.f32
 
@@ -46,8 +48,10 @@ function HeatProducer.new(name: string): HeatProducer
 	return self
 end
 
-function HeatProducer.setStats(_self: HeatProducer)
-	notPorted("Stats")
+function HeatProducer.setStats(self: HeatProducer)
+	GenericCrafter.setStats(self)
+
+	self.stats:add(Stat.output, self.heatOutput, StatUnit.heatUnits)
 end
 
 function HeatProducer.setBars(self: HeatProducer)

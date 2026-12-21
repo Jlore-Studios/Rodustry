@@ -3,8 +3,9 @@
 -- The production and heat blocks (src/core/world/blocks/production and .../heat):
 -- their defaults and constructors, GenericCrafter's output wiring in init and
 -- afterPatch, the drills' times, combs and ore counts, the pumps' placement reads, the
--- bar slots, and the paths that error until the buildings, the world, Stats and the
--- drawers land, and every production and heat block in a content build held to Java's
+-- bar slots, each block's setStats held to Java's stats vectors by shape, and the paths
+-- that error until the buildings, the world and the drawers land, and every production
+-- and heat block in a content build held to Java's
 -- initialized content dump through the content check's compare (tools/content/parity.luau),
 -- which "block" pending whole would otherwise skip.
 
@@ -42,7 +43,11 @@ local Separator = require("../../../../../src/core/world/blocks/production/Separ
 local SolidPump = require("../../../../../src/core/world/blocks/production/SolidPump")
 local Vars = require("../../../../../src/core/Vars")
 local WallCrafter = require("../../../../../src/core/world/blocks/production/WallCrafter")
+local ConsumeItems = require("../../../../../src/core/world/consumers/ConsumeItems")
+local ConsumeLiquid = require("../../../../../src/core/world/consumers/ConsumeLiquid")
 local assert = require("../../../../assert")
+local json = require("../../../../../tools/json")
+local statshape = require("../../../../statshape")
 local fs = require("@lune/fs")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
@@ -131,9 +136,9 @@ return {
 		assert.truthy(crafter.flags:contains(BlockFlag.factory))
 		assert.equal(crafter.drawArrow, false)
 		assert.equal(crafter:outputsItems(), false, "no output items yet")
-		assert.errors(function()
-			crafter:setStats()
-		end, "not yet ported (Stats)")
+		crafter:setStats()
+		assert.equal(crafter.stats.useCategories, true, "setStats runs")
+		assert.equal(crafter.stats.timePeriod, 80, "the craft time is the stats' period")
 		assert.errors(function()
 			crafter:load()
 		end, "not yet ported (drawer)")
@@ -195,9 +200,8 @@ return {
 		assert.equal(drill.ambientSoundVolume, f32(0.019))
 		assert.equal(bit32.band(drill.envEnabled, Env.space), Env.space)
 		assert.truthy(drill.flags:contains(BlockFlag.drill))
-		assert.errors(function()
-			drill:setStats()
-		end, "not yet ported (Stats)")
+		drill:setStats()
+		assert.equal(drill.stats.useCategories, true, "setStats runs")
 		assert.errors(function()
 			drill:drawPlace(0, 0, 0, true)
 		end, "not yet ported (rendering)")
@@ -279,9 +283,8 @@ return {
 		assert.equal(burst.ambientSoundVolume, f32(0.18))
 		burst.drillTime = 300
 		assert.equal(burst:getDrillTime(fakeItem(9, false)), f32(300), "no hardness term")
-		assert.errors(function()
-			burst:setStats()
-		end, "not yet ported (Stats)")
+		burst:setStats()
+		assert.equal(burst.stats.useCategories, true, "setStats runs")
 	end,
 
 	["Pump and SolidPump read their tiles, and Fracker needs ground oil"] = function()
@@ -337,9 +340,9 @@ return {
 		assert.equal(fracker.itemUseTime, f32(100))
 		assert.equal(fracker.hasItems, true)
 		assert.equal(bit32.band(fracker.envRequired, Env.groundOil), Env.groundOil)
-		assert.errors(function()
-			fracker:setStats()
-		end, "not yet ported (Stats)")
+		fracker:setStats()
+		assert.equal(fracker.stats.useCategories, true, "setStats runs")
+		assert.equal(fracker.stats.timePeriod, f32(100), "the item use time is the stats' period")
 	end,
 
 	["AttributeCrafter places by its floors and slots its bars; the heat blocks keep theirs"] = function()
@@ -614,5 +617,124 @@ return {
 				`{name}'s shownPlanets`
 			)
 		end
+	end,
+
+	["each block's setStats adds and removes Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local itemStacks = { ItemStack.new(Items.copper, 2), ItemStack.new(Items.lead, 1) }
+		local liquidStacks = { LiquidStack.new(Liquids.water, f32(0.5)), LiquidStack.new(Liquids.oil, f32(0.25)) }
+		local byName: { [string]: any } = {}
+		local generic = statBlock(GenericCrafter.new("statshape-generic"))
+		generic.outputItems = itemStacks
+		generic.outputLiquids = liquidStacks
+		byName.genericCrafter = generic
+		byName.genericCrafterBare = statBlock(GenericCrafter.new("statshape-generic-bare"))
+		local attributed = statBlock(AttributeCrafter.new("statshape-attribute"))
+		attributed.outputItems = itemStacks
+		attributed.outputScale = f32(0.5)
+		byName.attributeCrafter = attributed
+		local flat = statBlock(AttributeCrafter.new("statshape-attribute-flat"))
+		flat.baseEfficiency = 0
+		byName.attributeCrafterFlat = flat
+		byName.heatCrafter = statBlock(HeatCrafter.new("statshape-heat-crafter"))
+		byName.heatProducer = statBlock(HeatProducer.new("statshape-heat-producer"))
+		local separator = statBlock(Separator.new("statshape-separator"))
+		separator.craftTime = f32(15)
+		separator.results = itemStacks
+		byName.separator = separator
+		byName.pump = statBlock(Pump.new("statshape-pump"))
+		local solid = statBlock(SolidPump.new("statshape-solid-pump"))
+		solid.attribute = Attribute.heat
+		byName.solidPump = solid
+		byName.solidPumpNoAttr = statBlock(SolidPump.new("statshape-solid-pump-none"))
+		byName.fracker = statBlock(Fracker.new("statshape-fracker"))
+		byName.drill = statBlock(Drill.new("statshape-drill"))
+		local burst = statBlock(BurstDrill.new("statshape-burst"))
+		burst.drillTime = 300
+		byName.burstDrill = burst
+		byName.beamDrill = statBlock(BeamDrill.new("statshape-beam"))
+		byName.wallCrafter = statBlock(WallCrafter.new("statshape-wall"))
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- the distribution cases are DistributionBlocks.spec's, liquidJunction LiquidBlocks.spec's
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 15, "every Java production case replayed")
+		assert.equal(separator.stats.timePeriod, f32(15), "a separator's period is its craft time")
+
+		-- GenericCrafter's productionTime clause, which the vectors' held items always satisfy:
+		-- no items held and no outputs, no line; an output alone brings it back.
+		local empty = statBlock(GenericCrafter.new("statshape-generic-empty"))
+		empty.hasItems = false
+		empty.itemCapacity = 0
+		empty:setStats()
+		assert.truthy(
+			string.find(statshape.shape(empty.stats), "productionTime", 1, true) == nil,
+			"no productionTime without items or outputs"
+		)
+		local producing = statBlock(GenericCrafter.new("statshape-generic-producing"))
+		producing.hasItems = false
+		producing.itemCapacity = 0
+		producing.outputItems = itemStacks
+		producing:setStats()
+		assert.truthy(
+			string.find(statshape.shape(producing.stats), "productionTime:1", 1, true) ~= nil,
+			"an output alone adds productionTime"
+		)
+
+		-- Separator's output value is a StatValue: calling it waits for the UI tables.
+		local function statValues(block: any, statName: string): any
+			for _, entry in block.stats:toMap():entries() do
+				for _, inner in entry.value:entries() do
+					if inner.key.name == statName then
+						return inner.value
+					end
+				end
+			end
+			return nil
+		end
+		local outputValues = statValues(separator, "output")
+		assert.equal(outputValues.size, 1)
+		assert.errors(function()
+			outputValues:get(0)({})
+		end, "not yet ported (UI)", "the separator's output value")
+
+		-- A boosting liquid consumer takes a drill's booster line to the bundle text, and an
+		-- item consumer takes a wall crafter's there (its period is set on the way).
+		local boosted = statBlock(Drill.new("statshape-drill-boosted"))
+		local coolant = ConsumeLiquid.new(Liquids.water, f32(0.25))
+		coolant:boost()
+		boosted.consumers = { coolant }
+		assert.errors(function()
+			boosted:setStats()
+		end, "not yet ported (Core.bundle)", "a boosted drill's booster line")
+		local walled = statBlock(WallCrafter.new("statshape-wall-boosted"))
+		walled.itemConsumer = ConsumeItems.new(itemStacks)
+		assert.errors(function()
+			walled:setStats()
+		end, "not yet ported (Core.bundle)", "a boosted wall crafter's booster line")
+		assert.equal(walled.stats.timePeriod, f32(120), "the item boost time is the stats' period")
 	end,
 }

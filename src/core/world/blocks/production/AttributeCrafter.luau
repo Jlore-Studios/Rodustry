@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/AttributeCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPlaceOn and the bar slots; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPlaceOn, setStats and the bar slots; no building or drawing.
 
 -- A crafter that gains efficiency from the attribute of the floors under it: its building
 -- crafts (and, with outputScale, yields) at baseEfficiency plus the floors' summed
@@ -12,13 +12,15 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: AttributeCrafterBuild, upstream's inner class, comes with the
 --     buildings, and with it the multipliers, which also read Attribute.env (its header).
---   - Rendering: drawPlace draws its efficiency text. Stats: setStats.
+--   - Rendering: drawPlace draws its efficiency text.
 --   - UI: setBars' efficiency and yield bars are stored under their names, their contents
 --     error, as every bar's do.
 local Attribute = require("../../meta/Attribute")
 local Block = require("../../Block")
 local GenericCrafter = require("./GenericCrafter")
 local Num = require("../../../java/Num")
+local Seq = require("../../../arc/struct/Seq")
+local Stat = require("../../meta/Stat")
 
 local f32 = Num.f32
 
@@ -91,8 +93,28 @@ function AttributeCrafter.canPlaceOn(self: AttributeCrafter, tile: any, _team: a
 	return f32(self.baseEfficiency + sum) >= self.minEfficiency
 end
 
-function AttributeCrafter.setStats(_self: AttributeCrafter)
-	notPorted("Stats")
+function AttributeCrafter.setStats(self: AttributeCrafter)
+	GenericCrafter.setStats(self)
+	if self.outputScale > 0 then
+		self.stats:add(
+			if self.baseEfficiency <= f32(0.0001) then Stat.tiles else Stat.affinities,
+			self.attribute,
+			self.floating,
+			f32(self.boostScale * self.size * self.size),
+			f32(self.outputScale * self.size * self.size),
+			Seq.with(table.unpack(self.outputItems)),
+			self.craftTime,
+			not self.displayEfficiency
+		)
+	else
+		self.stats:add(
+			if self.baseEfficiency <= f32(0.0001) then Stat.tiles else Stat.affinities,
+			self.attribute,
+			self.floating,
+			f32(self.boostScale * self.size * self.size),
+			not self.displayEfficiency
+		)
+	end
 end
 
 -- Whether x is an AttributeCrafter: its class, or a superclass of its class, is AttributeCrafter.

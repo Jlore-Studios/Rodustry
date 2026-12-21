@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/BurstDrill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and getDrillTime; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, getDrillTime and setStats; no building or drawing.
 
 -- A drill that charges along speedCurve and bursts its whole dominant count at once, with
 -- a shake and a flash: no hardness scaling, so getDrillTime is drillTime over the item's
@@ -14,12 +14,17 @@
 --   - The building: BurstDrillBuild, upstream's inner class, comes with the buildings,
 --     and with it the burst, its sound and its shake.
 --   - Rendering: the regions stay nil; icons hands them back unset, as Drill's does.
---   - Stats: setStats. The sounds are nil, as every block's are.
+--   - Stats: setStats' booster line reads the bundle text, as Drill's does. The sounds
+--     are nil, as every block's are.
 local Color = require("../../../arc/graphics/Color")
 local Drill = require("./Drill")
 local Fx = require("../../../content/Fx")
 local Interp = require("../../../arc/math/Interp")
 local Num = require("../../../java/Num")
+local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -27,10 +32,6 @@ local BurstDrill = setmetatable({}, Drill)
 BurstDrill.__index = BurstDrill
 
 export type BurstDrill = any
-
-local function notPorted(what: string): never
-	error(`BurstDrill: not yet ported ({what})`, 3)
-end
 
 function BurstDrill.construct(self: BurstDrill, name: string)
 	Drill.construct(self, name)
@@ -77,8 +78,29 @@ function BurstDrill.getDrillTime(self: BurstDrill, item: any): number
 	return f32(self.drillTime / self.drillMultipliers:get(item, 1))
 end
 
-function BurstDrill.setStats(_self: BurstDrill)
-	notPorted("Stats")
+function BurstDrill.setStats(self: BurstDrill)
+	Drill.setStats(self)
+
+	if self.liquidBoostIntensity ~= 1 then
+		local consBase = self:findConsumer(function(f: any): boolean
+			return ConsumeLiquidBase.instanceOf(f) and f.booster
+		end)
+		if consBase ~= nil then
+			self.stats:remove(Stat.booster)
+			self.stats:add(
+				Stat.booster,
+				StatValues.speedBoosters(
+					"{0}" .. StatUnit.timesSpeed:localized(),
+					consBase.amount,
+					self.liquidBoostIntensity,
+					false,
+					function(liquid: any): boolean
+						return consBase:consumes(liquid)
+					end
+				)
+			)
+		end
+	end
 end
 
 -- Whether x is a BurstDrill: its class, or a superclass of its class, is BurstDrill.

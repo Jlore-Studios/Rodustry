@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/GenericCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, afterPatch and the bar slots; no building, drawer or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, afterPatch, setStats and the bar slots; no building or drawer.
 
 -- A block that crafts items and liquids over craftTime ticks: the consumers feed it, and
 -- outputItem(s) and outputLiquid(s) are what a finished craft (and, for liquids, the
@@ -11,7 +11,7 @@
 --   - The drawer: DrawDefault (world/draw) isn't ported, so drawer stays nil in a hand-made
 --     crafter and load, icons, drawPlanRegion and getRegionsToOutline error. A content
 --     build's dumped drawer replaces it, as PowerGenerator's does.
---   - Stats: setStats. UI: setBars' liquid bars are stored by Block's addLiquidBar, their
+--   - UI: setBars' liquid bars are stored by Block's addLiquidBar, their
 --     contents error, as every bar's do. Rendering: drawOverlay past a directed output.
 --     The world: rotatedOutput reads the destination's building and Vars.world.
 --   - The sounds are nil, as every block's are.
@@ -20,6 +20,9 @@ local BlockFlag = require("../../meta/BlockFlag")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Fx = require("../../../content/Fx")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -79,8 +82,20 @@ function GenericCrafter.new(name: string): GenericCrafter
 	return self
 end
 
-function GenericCrafter.setStats(_self: GenericCrafter)
-	notPorted("Stats")
+function GenericCrafter.setStats(self: GenericCrafter)
+	self.stats.timePeriod = self.craftTime
+	Block.setStats(self)
+	if (self.hasItems and self.itemCapacity > 0) or self.outputItems ~= nil then
+		self.stats:add(Stat.productionTime, f32(self.craftTime / 60), StatUnit.seconds)
+	end
+
+	if self.outputItems ~= nil then
+		self.stats:add(Stat.output, StatValues.items(self.craftTime, self.outputItems))
+	end
+
+	if self.outputLiquids ~= nil then
+		self.stats:add(Stat.output, StatValues.liquids(1, self.outputLiquids))
+	end
 end
 
 function GenericCrafter.setBars(self: GenericCrafter)

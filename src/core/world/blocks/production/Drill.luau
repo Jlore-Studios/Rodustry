@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Drill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, getDrillTime, canMine, countOre and the bar slot; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, getDrillTime, canMine, countOre, setStats and the bar slot; no building or drawing.
 
 -- A block that mines the ore under it: countOre picks the dominant mineable item under a
 -- tile, and its building produces it every getDrillTime ticks, faster with a liquid boost.
@@ -17,7 +17,9 @@
 --   - The building: DrillBuild, upstream's inner class, comes with the buildings.
 --   - Rendering: the regions stay nil, and drawPlanConfig and drawPlace draw. icons hands
 --     the regions back unset, as LiquidBlock's does.
---   - Stats: setStats. UI: setBars' drill-speed bar is stored under its name, its contents
+--   - Stats: setStats' booster line reads StatUnit.timesSpeed's bundle text, and its
+--     drillables filter runs only inside that value's display, so both error there (the
+--     bundle and the UI tables). UI: setBars' drill-speed bar is stored under its name, its contents
 --     error, as every bar's do. The sounds are nil, as every block's are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
@@ -30,6 +32,10 @@ local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
 local ObjectIntMap = require("../../../arc/struct/ObjectIntMap")
 local Seq = require("../../../arc/struct/Seq")
+local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -184,8 +190,45 @@ function Drill.getDrillTime(self: Drill, item: any): number
 	)
 end
 
-function Drill.setStats(_self: Drill)
-	notPorted("Stats")
+function Drill.setStats(self: Drill)
+	Block.setStats(self)
+
+	-- The filter runs only inside the drillables display, as Junction's value does.
+	self.stats:add(
+		Stat.drillTier,
+		StatValues.drillables(
+			self.drillTime,
+			self.hardnessDrillMultiplier,
+			self.size * self.size,
+			self.drillMultipliers,
+			function(_b: any): boolean
+				return notPorted("UI")
+			end
+		)
+	)
+
+	self.stats:add(Stat.drillSpeed, f32(60 / self.drillTime * self.size * self.size), StatUnit.itemsSecond)
+
+	if self.liquidBoostIntensity ~= 1 then
+		local consBase = self:findConsumer(function(f: any): boolean
+			return ConsumeLiquidBase.instanceOf(f) and f.booster
+		end)
+		if consBase ~= nil then
+			self.stats:remove(Stat.booster)
+			self.stats:add(
+				Stat.booster,
+				StatValues.speedBoosters(
+					"{0}" .. StatUnit.timesSpeed:localized(),
+					consBase.amount,
+					f32(self.liquidBoostIntensity * self.liquidBoostIntensity),
+					false,
+					function(liquid: any): boolean
+						return consBase:consumes(liquid)
+					end
+				)
+			)
+		end
+	end
 end
 
 function Drill.icons(self: Drill): { any }

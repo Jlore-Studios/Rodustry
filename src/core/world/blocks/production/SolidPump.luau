@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/SolidPump.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn and the bar slots; no building, drawer or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn, setStats and the bar slots; no building or drawer.
 
 -- A pump that makes its result liquid from solid ground, faster where the ground carries
 -- its attribute: its building adds result at a rate over the valid tiles under it.
@@ -14,7 +14,7 @@
 --   - The building: SolidPumpBuild, upstream's inner class, comes with the buildings.
 --   - Rendering: the rotator region stays nil, drawPlace draws (and reads the world
 --     through sumAttribute and percentSolid), and icons hands the regions back unset.
---   - Stats: setStats. UI: setBars' efficiency bar is stored under its name, its contents
+--   - UI: setBars' efficiency bar is stored under its name, its contents
 --     error, as every bar's do.
 local Block = require("../../Block")
 local Env = require("../../meta/Env")
@@ -22,6 +22,7 @@ local Fx = require("../../../content/Fx")
 local Liquids = require("../../../content/Liquids")
 local Num = require("../../../java/Num")
 local Pump = require("./Pump")
+local Stat = require("../../meta/Stat")
 
 local f32 = Num.f32
 
@@ -68,8 +69,20 @@ function SolidPump.setBars(self: SolidPump)
 	end)
 end
 
-function SolidPump.setStats(_self: SolidPump)
-	notPorted("Stats")
+function SolidPump.setStats(self: SolidPump)
+	Pump.setStats(self)
+
+	self.stats:remove(Stat.output)
+	self.stats:add(Stat.output, self.result, f32(60 * self.pumpAmount), true)
+	if self.attribute ~= nil then
+		self.stats:add(
+			if self.baseEfficiency > f32(0.0001) then Stat.affinities else Stat.tiles,
+			self.attribute,
+			self.floating,
+			1,
+			self.baseEfficiency <= f32(0.001)
+		)
+	end
 end
 
 function SolidPump.canPlaceOn(self: SolidPump, tile: any, _team: any, _rotation: number): boolean

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/WallCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and the bar slot; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the bar slot; no building or drawing.
 
 -- A block that grinds its output out of the walls ahead of it: its building produces one
 -- output every drillTime ticks at the facing walls' summed attribute, faster with a
@@ -16,7 +16,7 @@
 --   - The world: getEfficiency walks Vars.world's tiles ahead of the block, and
 --     canPlaceOn and drawPlace read it. Rendering: drawPlanRegion, and the regions stay
 --     nil; icons hands them back unset.
---   - Stats: setStats. UI: setBars' drill-speed bar is stored under its name, its
+--   - Stats: setStats' booster lines read the bundle text, as Drill's do. UI: setBars' drill-speed bar is stored under its name, its
 --     contents error, as every bar's do.
 local Attribute = require("../../meta/Attribute")
 local Block = require("../../Block")
@@ -27,6 +27,10 @@ local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local Items = require("../../../content/Items")
 local Num = require("../../../java/Num")
+local ConsumeItems = require("../../consumers/ConsumeItems")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -95,8 +99,54 @@ function WallCrafter.setBars(self: WallCrafter)
 	end)
 end
 
-function WallCrafter.setStats(_self: WallCrafter)
-	notPorted("Stats")
+function WallCrafter.setStats(self: WallCrafter)
+	Block.setStats(self)
+
+	self.stats:add(Stat.output, self.output)
+	self.stats:add(Stat.tiles, StatValues.blocks(self.attribute, self.floating, 1, true, false))
+	self.stats:add(Stat.drillSpeed, f32(60 / self.drillTime * self.size), StatUnit.itemsSecond)
+
+	local consItems = self.itemConsumer ~= nil
+
+	if consItems then
+		self.stats.timePeriod = self.boostItemUseTime
+	end
+
+	if consItems and ConsumeItems.instanceOf(self.itemConsumer) then
+		local coni = self.itemConsumer
+		self.stats:remove(Stat.booster)
+		self.stats:add(
+			Stat.booster,
+			StatValues.itemBoosters(
+				"{0}" .. StatUnit.timesSpeed:localized(),
+				self.stats.timePeriod,
+				self.itemBoostIntensity,
+				0,
+				coni.items
+			)
+		)
+	end
+
+	if self.liquidBoostIntensity ~= 1 then
+		local consBase = self:findConsumer(function(f: any): boolean
+			return ConsumeLiquidBase.instanceOf(f) and f.booster
+		end)
+		if consBase ~= nil then
+			self.stats:remove(Stat.booster)
+			self.stats:add(
+				Stat.booster,
+				StatValues.speedBoosters(
+					"{0}" .. StatUnit.timesSpeed:localized(),
+					consBase.amount,
+					self.liquidBoostIntensity,
+					false,
+					function(liquid: any): boolean
+						return consBase:consumes(liquid)
+					end
+				)
+			)
+		end
+	end
 end
 
 function WallCrafter.init(self: WallCrafter)
