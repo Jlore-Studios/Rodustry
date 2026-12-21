@@ -688,6 +688,23 @@ Where the port stands. Every session reads this first and updates it before it s
       (fits' `<=`, blends' slack `<=`, the consumer's ceil as a floor, the conveyor clip factor, the loader's
       charging draw without its base, BuildPayload's type byte, canProduce's maximum `<=` (which needed a new
       size-2 case), pushOutput's threshold, the mass driver's relative pack sign) all fail their spec.
+    - Slice 22, the sandbox blocks (`blocks/sandbox`, 6 files), on 2026-12-21: `ItemSource` (partial: the
+      data, the live Item config (a removed item configures as none), outputsItems outright and setBars'
+      items-bar removal; setStats, icons and drawPlanConfig error), `ItemVoid` (partial: the data;
+      acceptsItems with no items of its own, its building's flow counts being a fake module),
+      `LiquidSource` (partial: the data, the live Liquid config the same way, icons and setBars'
+      liquid-bar removal; drawPlanConfig errors), `LiquidVoid` (partial: the data and the bar removal),
+      `PowerSource` (partial: PowerNode's data with a hundred links and its own powerProduction, the
+      class's 10000 against the content source's million a second) and `PowerVoid` (partial:
+      PowerBlock's data with an unbuffered Float.MAX_VALUE power consumer and no status light; setStats
+      errors). Both liquid sandbox blocks extend Block, not LiquidBlock, as upstream's do, and the
+      buildings error throughout. `blocks/sandbox` has nothing todo now. The content check is unchanged
+      (329 mismatches pending, `block` whole), so the proof is the check's own compare over just these
+      classes: all 6 sandbox blocks, item-source to power-void, match Java's initialized dump field by
+      field, shownPlanets included; power-source's powerProduction after init is its Blocks value, a
+      million a second. Nine mutants (itemsPerSecond, both removed bar names, the removed-config check
+      dropped, the liquid capacity, the icons order, maxNodes, the void's usage, acceptsItems) all fail
+      their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -738,9 +755,10 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    `blocks/production` but for `SingleBlockProducer`, whose BlockProducer superclass waits for the payloads,
    then the storage blocks with Rules' core fields (M4 slice 20 above), which finishes `blocks/storage`,
    then the payload blocks with Rules' payload rule and Vars' empty tile (M4 slice 21 above), which
-   finishes `blocks/payloads` and, with SingleBlockProducer, `blocks/production`.
+   finishes `blocks/payloads` and, with SingleBlockProducer, `blocks/production`, then the sandbox
+   blocks (M4 slice 22 above), which finishes `blocks/sandbox`.
    Next in this item: the remaining block classes under `block` pending
-   (units, campaign, logic, sandbox, legacy and the rest, in
+   (units, campaign, logic, legacy and the rest, in
    slice-sized families; `unit` is M9's entities and `effect#427` BuildTurret's unmade turret unit and its
    tread effect), then the world and save formats.
 5. M3's loose ends:
@@ -751,9 +769,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,274 tests passing in
-212 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 239,
-to do 775). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,281 tests passing in
+213 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 245,
+to do 769). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
