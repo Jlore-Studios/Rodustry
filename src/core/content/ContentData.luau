@@ -364,6 +364,15 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.Attributes"] = function()
 		return (require :: any)("../world/blocks/Attributes")
 	end,
+	["mindustry.world.blocks.campaign.Accelerator"] = function()
+		return (require :: any)("../world/blocks/campaign/Accelerator")
+	end,
+	["mindustry.world.blocks.campaign.LandingPad"] = function()
+		return (require :: any)("../world/blocks/campaign/LandingPad")
+	end,
+	["mindustry.world.blocks.campaign.LaunchPad"] = function()
+		return (require :: any)("../world/blocks/campaign/LaunchPad")
+	end,
 	["mindustry.world.blocks.defense.AutoDoor"] = function()
 		return (require :: any)("../world/blocks/defense/AutoDoor")
 	end,
