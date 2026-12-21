@@ -16,11 +16,13 @@
 --     and with it the transport. lastBuild, the autolink's, stays nil until then.
 --   - The world: linkValid and findLink read tiles, their blocks, teams and builds.
 --   - Rendering: drawPlanConfigTop, drawBridge and drawPlace. The regions stay nil.
---     Stats: setStats. Placement: changePlacementPath, which is Placement's.
+--     Placement: changePlacementPath, which is Placement's.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Num = require("../../../java/Num")
 local Point2 = require("../../../arc/math/geom/Point2")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 local Vars = require("../../../Vars")
 
@@ -106,8 +108,11 @@ function ItemBridge.new(name: string): ItemBridge
 	return self
 end
 
-function ItemBridge.setStats(_self: ItemBridge)
-	notPorted("Stats")
+function ItemBridge.setStats(self: ItemBridge)
+	Block.setStats(self)
+	if self.transportTime ~= 0 then
+		self.stats:add(Stat.itemsMoved, f32(60 / self.transportTime), StatUnit.itemsSecond)
+	end
 end
 
 function ItemBridge.drawPlanConfigTop(_self: ItemBridge, _plan: any, _list: any)

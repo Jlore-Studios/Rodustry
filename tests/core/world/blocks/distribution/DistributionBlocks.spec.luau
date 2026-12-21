@@ -7,14 +7,17 @@
 -- they implement (Autotiler, ControlBlock, RotBlock and ChainedBuilding): their defaults
 -- and constructors, the inits that wire the bridge and junction replacements and the clip
 -- radii, the live config handlers (an item config keyed by the Item module, a point2 one
--- packed relative to the building), the pure Autotiler reads and the paths that error
--- until the buildings, Edges, Placement and Stats land, and every distribution block in a
+-- packed relative to the building), the pure Autotiler reads, each block's setStats held
+-- to Java's stats vectors by shape, and the paths that error until the buildings, Edges
+-- and Placement land, and every distribution block in a
 -- content build held to Java's initialized content dump through the content check's
 -- compare (tools/content/parity.luau), which "block" pending whole would otherwise skip.
 -- That compare also proves the replacements after init: conveyor's are Blocks.junction
 -- and Blocks.itemBridge (the bridge conveyor), duct's is Blocks.ductBridge.
 
 local assert = require("../../../../assert")
+local json = require("../../../../../tools/json")
+local statshape = require("../../../../statshape")
 local ArmoredConveyor = require("../../../../../src/core/world/blocks/distribution/ArmoredConveyor")
 local Autotiler = require("../../../../../src/core/world/blocks/Autotiler")
 local Block = require("../../../../../src/core/world/Block")
@@ -208,9 +211,8 @@ return {
 		assert.equal(belt:isAccessible(), true)
 		assert.truthy(rawequal(belt:getReplacement({}, nil), belt), "no junction replacement yet")
 		assert.equal(belt:canReplace(StackConveyor.new("stackish")), false, "stack conveyors are bridged over")
-		assert.errors(function()
-			belt:setStats()
-		end, "not yet ported (Stats)")
+		belt:setStats()
+		assert.equal(belt.stats.useCategories, true, "setStats runs")
 		assert.errors(function()
 			belt:icons()
 		end, "not yet ported (rendering)")
@@ -283,9 +285,8 @@ return {
 		assert.truthy(rawequal(belt.group, BlockGroup.transportation))
 		assert.truthy(rawequal(belt.buildingCacheLayer, BuildingCacheLayer.under))
 		assert.equal(belt.ambientSoundVolume, f32(0.004))
-		assert.errors(function()
-			belt:setStats()
-		end, "not yet ported (Stats)")
+		belt:setStats()
+		assert.equal(belt.stats.useCategories, true, "setStats runs")
 		assert.errors(function()
 			belt:rotatedOutput(0, 0)
 		end, "not yet ported (World)")
@@ -317,9 +318,8 @@ return {
 		assert.truthy(rawequal(duct.buildingCacheLayer, BuildingCacheLayer.under))
 		assert.truthy(rawequal(duct:getReplacement({}, nil), duct))
 		duct:handlePlacementLine(nil) -- no bridge replacement yet: upstream returns
-		assert.errors(function()
-			duct:setStats()
-		end, "not yet ported (Stats)")
+		duct:setStats()
+		assert.equal(duct.stats.useCategories, true, "setStats runs")
 		assert.errors(function()
 			duct:icons()
 		end, "not yet ported (rendering)")
@@ -354,9 +354,8 @@ return {
 		assert.errors(function()
 			junction:load()
 		end, "not yet ported (rendering)")
-		assert.errors(function()
-			junction:setStats()
-		end, "not yet ported (Stats)")
+		junction:setStats()
+		assert.equal(junction.stats.useCategories, true, "setStats runs")
 		junction:init()
 		assert.equal(junction.itemCapacity, 4, "init sets it past the constructor")
 	end,
@@ -373,9 +372,8 @@ return {
 		assert.equal(router.itemCapacity, 1)
 		assert.equal(router:rotatedOutput(0, 0), false)
 		assert.equal(router:rotatedOutput(0, 0, {}), false)
-		assert.errors(function()
-			router:setStats()
-		end, "not yet ported (Stats)")
+		router:setStats()
+		assert.equal(router.stats.useCategories, true, "setStats runs")
 
 		local copper = content:item("copper")
 		local fakeBuild: any = {}
@@ -414,9 +412,8 @@ return {
 		assert.equal(duct.conveyorPlacement, true)
 		assert.equal(duct.regionRotated1, 1)
 		assert.equal(duct:rotatedOutput(0, 0), false)
-		assert.errors(function()
-			duct:setStats()
-		end, "not yet ported (Stats)")
+		duct:setStats()
+		assert.equal(duct.stats.useCategories, true, "setStats runs")
 
 		local junction = Junction.new("junctionish")
 		assert.truthy(Junction.instanceOf(junction))
@@ -425,9 +422,8 @@ return {
 		assert.equal(junction.displayedSpeed, f32(13))
 		assert.equal(junction.solid, false)
 		assert.equal(junction:outputsItems(), true, "past Block's hasItems (false here)")
-		assert.errors(function()
-			junction:setStats()
-		end, "not yet ported (Stats)")
+		junction:setStats()
+		assert.equal(junction.stats.useCategories, true, "setStats runs")
 
 		local router = Router.new("routerish")
 		assert.truthy(Router.instanceOf(router))
@@ -490,9 +486,10 @@ return {
 		assert.equal(unloader.isDuct, true)
 		assert.equal(unloader.envDisabled, Env.none)
 		assert.equal(unloader.centerRegion, nil)
+		-- A hand-made unloader holds items with no capacity: Block.setStats' "none" line reads the bundle.
 		assert.errors(function()
 			unloader:setStats()
-		end, "not yet ported (Stats)")
+		end, "not yet ported (Core.bundle)")
 
 		local recached = 0
 		local fakeBuild: any = {
@@ -589,9 +586,8 @@ return {
 		assert.equal(buffered.displayedSpeed, f32(11))
 		assert.equal(buffered.hasPower, false, "past ItemBridge's true")
 		assert.equal(buffered.canOverdrive, true)
-		assert.errors(function()
-			buffered:setStats()
-		end, "not yet ported (Stats)")
+		buffered:setStats()
+		assert.equal(buffered.stats.useCategories, true, "setStats runs")
 	end,
 
 	["DirectionBridge faces one way within range; its item and liquid forms carry their payloads"] = function()
@@ -636,9 +632,8 @@ return {
 		assert.equal(duct.speed, f32(5))
 		assert.equal(duct.itemCapacity, 4)
 		assert.equal(duct.isDuct, true)
-		assert.errors(function()
-			duct:setStats()
-		end, "not yet ported (Stats)")
+		duct:setStats()
+		assert.equal(duct.stats.useCategories, true, "setStats runs")
 
 		local liquid = DirectionLiquidBridge.new("liquidway")
 		assert.truthy(DirectionLiquidBridge.instanceOf(liquid))
@@ -681,9 +676,8 @@ return {
 		assert.errors(function()
 			driver:load()
 		end, "not yet ported (rendering)")
-		assert.errors(function()
-			driver:setStats()
-		end, "not yet ported (Stats)")
+		driver:setStats()
+		assert.equal(driver.stats.useCategories, true, "setStats runs")
 
 		local fakeBuild: any = {
 			tileX = function(_self: any): number
@@ -838,5 +832,101 @@ return {
 				`{name}'s shownPlanets`
 			)
 		end
+	end,
+
+	["each block's setStats adds and removes Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local byName: { [string]: any } = {}
+		local conveyor = statBlock(Conveyor.new("statshape-conveyor"))
+		conveyor.displayedSpeed = 11
+		byName.conveyor = conveyor
+		local duct = statBlock(Duct.new("statshape-duct"))
+		duct.speed = f32(5)
+		byName.duct = duct
+		byName.ductJunction = statBlock(DuctJunction.new("statshape-duct-junction"))
+		local ductRouter = statBlock(DuctRouter.new("statshape-duct-router"))
+		ductRouter.speed = f32(5)
+		byName.ductRouter = ductRouter
+		local overflowDuct = statBlock(OverflowDuct.new("statshape-overflow-duct"))
+		overflowDuct.speed = f32(5)
+		byName.overflowDuct = overflowDuct
+		local junction = statBlock(Junction.new("statshape-junction"))
+		junction.displayedSpeed = f32(13)
+		junction.capacity = 6
+		byName.junction = junction
+		local itemBridge = statBlock(ItemBridge.new("statshape-item-bridge"))
+		itemBridge.transportTime = f32(2)
+		byName.itemBridge = itemBridge
+		local itemBridgeStill = statBlock(ItemBridge.new("statshape-item-bridge-still"))
+		itemBridgeStill.transportTime = 0
+		byName.itemBridgeStill = itemBridgeStill
+		local buffered = statBlock(BufferedItemBridge.new("statshape-buffered-bridge"))
+		buffered.transportTime = f32(2)
+		buffered.displayedSpeed = f32(11)
+		byName.bufferedItemBridge = buffered
+		local ductBridge = statBlock(DuctBridge.new("statshape-duct-bridge"))
+		ductBridge.speed = f32(5)
+		byName.ductBridge = ductBridge
+		local unloader = statBlock(DirectionalUnloader.new("statshape-unloader"))
+		unloader.speed = f32(1)
+		byName.directionalUnloader = unloader
+		local stack = statBlock(StackConveyor.new("statshape-stack-conveyor"))
+		stack.speed = f32(0.5)
+		byName.stackConveyor = stack
+		local driver = statBlock(MassDriver.new("statshape-mass-driver"))
+		driver.range = f32(440)
+		driver.reload = f32(100)
+		byName.massDriver = driver
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- liquidJunction is LiquidBlocks.spec's case
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 13, "every Java distribution case replayed")
+
+		-- Junction's second itemCapacity value and the driver's reload value are StatValues:
+		-- calling one waits for the UI tables, as every StatValue's display does.
+		local function statValues(block: any, statName: string): any
+			for _, entry in block.stats:toMap():entries() do
+				for _, inner in entry.value:entries() do
+					if inner.key.name == statName then
+						return inner.value
+					end
+				end
+			end
+			return nil
+		end
+		local junctionValues = statValues(junction, "itemCapacity")
+		assert.equal(junctionValues.size, 2, "Block's number, then Junction's per-side value")
+		assert.errors(function()
+			junctionValues:get(1)({})
+		end, "not yet ported (UI)", "Junction's itemCapacity value")
+		local reloadValues = statValues(driver, "reload")
+		assert.equal(reloadValues.size, 1)
+		assert.errors(function()
+			reloadValues:get(0)({})
+		end, "not yet ported (UI)", "the driver's reload value")
 	end,
 }

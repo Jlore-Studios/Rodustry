@@ -9,11 +9,13 @@
 --   - The building: OverflowDuctBuild, upstream's inner class, comes with the
 --     buildings, and with it the overflow choice.
 --   - Rendering: drawPlanRegion. The regions stay nil, and icons hands them back
---     unset, as DirectionBridge's does. Stats: setStats.
+--     unset, as DirectionBridge's does.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Env = require("../../meta/Env")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 
 local f32 = Num.f32
@@ -57,8 +59,10 @@ function OverflowDuct.new(name: string): OverflowDuct
 	return self
 end
 
-function OverflowDuct.setStats(_self: OverflowDuct)
-	notPorted("Stats")
+function OverflowDuct.setStats(self: OverflowDuct)
+	Block.setStats(self)
+
+	self.stats:add(Stat.itemsMoved, f32(60 / self.speed), StatUnit.itemsSecond)
 end
 
 function OverflowDuct.icons(self: OverflowDuct): { any }

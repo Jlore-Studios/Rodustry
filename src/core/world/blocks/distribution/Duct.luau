@@ -12,7 +12,6 @@
 --   - The building: DuctBuild, upstream's inner class, comes with the buildings,
 --     and with it the item flow.
 --   - Rendering: drawPlanRegion and icons read the regions, which stay nil.
---     Stats: setStats.
 --   - Placement: handlePlacementLine is Placement's, and getReplacement past an
 --     unset, locked or hidden junctionReplacement reads BuildPlans and their tiles.
 --   - Edges: blendsArmored past the spots facing each other, as Autotiler's does.
@@ -27,6 +26,8 @@ local Geometry = require("../../../arc/math/geom/Geometry")
 local ItemBridge = require("./ItemBridge")
 local Num = require("../../../java/Num")
 local Point2 = require("../../../arc/math/geom/Point2")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 
 local f32 = Num.f32
@@ -77,8 +78,10 @@ function Duct.new(name: string): Duct
 	return self
 end
 
-function Duct.setStats(_self: Duct)
-	notPorted("Stats")
+function Duct.setStats(self: Duct)
+	Block.setStats(self)
+
+	self.stats:add(Stat.itemsMoved, f32(60 / self.speed), StatUnit.itemsSecond)
 end
 
 function Duct.init(self: Duct)

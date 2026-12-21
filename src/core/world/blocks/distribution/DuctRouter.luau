@@ -14,12 +14,14 @@
 --     buildings, and with it the routing and its configuration table
 --     (ItemSelection). minimapColor reads only the build's sortItem, so it is live.
 --   - Rendering: drawPlanRegion. The regions stay nil, and icons hands them back
---     unset, as DirectionBridge's does. Stats: setStats.
+--     unset, as DirectionBridge's does.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Env = require("../../meta/Env")
 local Item = require("../../../type/Item")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 
 local f32 = Num.f32
@@ -70,8 +72,10 @@ function DuctRouter.new(name: string): DuctRouter
 	return self
 end
 
-function DuctRouter.setStats(_self: DuctRouter)
-	notPorted("Stats")
+function DuctRouter.setStats(self: DuctRouter)
+	Block.setStats(self)
+
+	self.stats:add(Stat.itemsMoved, f32(f32(60 / self.speed) * self.itemCapacity), StatUnit.itemsSecond)
 end
 
 function DuctRouter.icons(self: DuctRouter): { any }
