@@ -822,6 +822,24 @@ Where the port stands. Every session reads this first and updates it before it s
       and `tilebitmask.json`, Java's table replayed entry by entry. Eight mutants (the health, the
       construct and get bounds, isHidden, sync, the name pattern's `+`, TileBitmask's first entry and
       maxBlockSize) all fail their spec.
+    - Slice 28, the stats meta (`world/meta`, 7 files), on 2026-12-20: `StatCat` and `Stat` (partial:
+      `localized` needs Core.bundle; each registers in its `all` Seq for its id, and StatCat's `function`
+      category is read with brackets, a Luau keyword), `StatUnit` (partial the same way; its icon units carry
+      Iconc's glyphs by code point), `BlockStatus` tested whole, `StatValue` ported as a type (a value is a
+      function), `Stats` (partial: `statInfo`; the one dispatching `add`, `toMap` sorting both levels by id
+      when dirty) and `StatValues` (partial: every factory returns a display function that errors on the UI,
+      `fixValue` live). On top of them `UnlockableContent` holds a real `stats` (computeStats/checkStats and
+      afterPatch's reset live), `Block.setStats` and setBars' maxUnits stat and `CoreBlock.setStats` run, so a
+      content core's init now completes: the six cores' `stats` and `barMap` and cliff's `size` (the check's
+      RENAMED maps it to cliffSize, at the top level and through an anonymous subclass's `$extends`) left the
+      block mismatches (349 pending became 336, blocks' 20 became 7: two battery drawers, build-tower's
+      unitType, four shownPlanets). Proof: `stats.json` (every category, stat, unit and status by name, id and
+      color, fixValue over float bits, and a Stats add/remove/replace script held by dirty flag and sorted
+      shape) and the content check. Six mutants (compareTo reversed, toMap's sort dropped, a category name,
+      the active color, add's dirty, fixValue's places) all fail their spec; two survive as unobservable in
+      the pure layer (addPercent's scale and the maxUnits sign live inside display closures whose only reader
+      is the unported UI). The per-block `setStats` overrides and the consumers' `display` still error
+      "(Stats)" by name: they are the next wiring on top of this.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -877,13 +895,14 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    then the unit blocks (M4 slice 24 above), which finishes `blocks/units`, then the campaign blocks
    with LaunchAnimator (M4 slice 25 above), which finishes `blocks/campaign`, then the logic blocks
    (M4 slice 26 above), which finishes `blocks/logic`, then the root blocks (M4 slice 27 above),
-   which finishes `world/blocks` and leaves no content entry of any type a stand-in.
+   which finishes `world/blocks` and leaves no content entry of any type a stand-in, then the stats
+   meta with Block's and CoreBlock's setStats and cliff's RENAMED size (M4 slice 28 above).
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
-   its 20 mismatches are the cores' barMap and stats (Stats), the batteries' drawer (world/draw),
-   build-tower's unitType (BuildTurret's unmade turret unit, M9, with `effect#427`'s tread effect),
-   cliff's size (the field Cliff hides Block's with, kept as cliffSize: a candidate for the check's
-   RENAMED), and four shownPlanets the check's tree substitute doesn't give (their family specs hold
-   them to the dump directly); `unit` is M9's entities. Then the world and save formats.
+   its 7 mismatches are the batteries' drawer (world/draw), build-tower's unitType (BuildTurret's
+   unmade turret unit, M9, with `effect#427`'s tread effect), and four shownPlanets the check's tree
+   substitute doesn't give (their family specs hold them to the dump directly); `unit` is M9's
+   entities. The consumers' `display` and the per-block `setStats` overrides on top of Stats, then
+   the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -892,9 +911,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-20, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,323 tests passing in
-218 specs. 234 of 1,245 upstream files are settled (tested 142, ported 38, replaced 27, skipped 27, partial 271,
-to do 740). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,330 tests passing in
+219 specs. 236 of 1,245 upstream files are settled (tested 143, ported 39, replaced 27, skipped 27, partial 276,
+to do 733). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

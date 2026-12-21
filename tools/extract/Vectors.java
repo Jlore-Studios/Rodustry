@@ -93,6 +93,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("plane.json"), plane().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("planetgrid.json"), planetGrid().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("tilebitmask.json"), tileBitmask().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("stats.json"), stats().getBytes(StandardCharsets.UTF_8));
         // Last: loading Team reseeds Mathf.rand from an unseeded Rand.
         java.nio.file.Files.write(dir.resolve("team.json"), team().getBytes(StandardCharsets.UTF_8));
     }
@@ -6816,6 +6817,89 @@ public class Vectors{
         StringJoiner values = new StringJoiner(", ", "[", "]");
         for(int v : mindustry.world.blocks.TileBitmask.values) values.add(Integer.toString(v));
         return "{\"values\": " + values + "}\n";
+    }
+
+    static String stats() throws Exception{
+        StringJoiner cats = new StringJoiner(",", "[", "]");
+        for(mindustry.world.meta.StatCat c : mindustry.world.meta.StatCat.all)
+            cats.add("{\"name\":" + Calls.encode('S', c.name) + ",\"id\":" + c.id + "}");
+        StringJoiner stats = new StringJoiner(",", "[", "]");
+        for(mindustry.world.meta.Stat s : mindustry.world.meta.Stat.all)
+            stats.add("{\"name\":" + Calls.encode('S', s.name) + ",\"id\":" + s.id
+                + ",\"cat\":" + Calls.encode('S', s.category.name) + "}");
+        mindustry.world.meta.StatUnit[] units = {
+            mindustry.world.meta.StatUnit.blocks, mindustry.world.meta.StatUnit.blocksSquared,
+            mindustry.world.meta.StatUnit.worldUnits, mindustry.world.meta.StatUnit.tilesSecond,
+            mindustry.world.meta.StatUnit.powerSecond, mindustry.world.meta.StatUnit.liquidSecond,
+            mindustry.world.meta.StatUnit.itemsSecond, mindustry.world.meta.StatUnit.liquidUnits,
+            mindustry.world.meta.StatUnit.powerUnits, mindustry.world.meta.StatUnit.powerEquilibrium,
+            mindustry.world.meta.StatUnit.heatUnits, mindustry.world.meta.StatUnit.degrees,
+            mindustry.world.meta.StatUnit.seconds, mindustry.world.meta.StatUnit.minutes,
+            mindustry.world.meta.StatUnit.shots, mindustry.world.meta.StatUnit.perSecond,
+            mindustry.world.meta.StatUnit.perMinute, mindustry.world.meta.StatUnit.perShot,
+            mindustry.world.meta.StatUnit.perLeg, mindustry.world.meta.StatUnit.perSide,
+            mindustry.world.meta.StatUnit.timesSpeed, mindustry.world.meta.StatUnit.multiplier,
+            mindustry.world.meta.StatUnit.percent, mindustry.world.meta.StatUnit.shieldHealth,
+            mindustry.world.meta.StatUnit.none, mindustry.world.meta.StatUnit.items,
+            mindustry.world.meta.StatUnit.instant};
+        String[] unitFields = {"blocks", "blocksSquared", "worldUnits", "tilesSecond", "powerSecond",
+            "liquidSecond", "itemsSecond", "liquidUnits", "powerUnits", "powerEquilibrium", "heatUnits",
+            "degrees", "seconds", "minutes", "shots", "perSecond", "perMinute", "perShot", "perLeg",
+            "perSide", "timesSpeed", "multiplier", "percent", "shieldHealth", "none", "items", "instant"};
+        StringJoiner unitList = new StringJoiner(",", "[", "]");
+        for(int i = 0; i < units.length; i++){
+            String icon = "null";
+            if(units[i].icon != null){
+                StringJoiner cps = new StringJoiner(",", "[", "]");
+                for(int j = 0; j < units[i].icon.length(); j++) cps.add(Integer.toString(units[i].icon.charAt(j)));
+                icon = cps.toString();
+            }
+            unitList.add("{\"field\":" + Calls.encode('S', unitFields[i]) + ",\"name\":"
+                + Calls.encode('S', units[i].name) + ",\"space\":" + units[i].space + ",\"icon\":" + icon + "}");
+        }
+        StringJoiner statuses = new StringJoiner(",", "[", "]");
+        for(mindustry.world.meta.BlockStatus b : mindustry.world.meta.BlockStatus.values())
+            statuses.add("{\"name\":" + Calls.encode('S', b.name()) + ",\"ordinal\":" + b.ordinal()
+                + ",\"color\":" + Calls.encode('S', b.color.toString()) + "}");
+        float[] fixIns = {0f, -0f, 1f, -1f, 0.5f, 1.2345f, 12.3456f, 100f, 999.999f, 1000f, 0.001f, 1e-5f,
+            123456f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -2.5f, 3.14159f};
+        StringJoiner fixes = new StringJoiner(",", "[", "]");
+        for(float f : fixIns)
+            fixes.add("{\"bits\":" + Float.floatToIntBits(f) + ",\"text\":"
+                + Calls.encode('S', mindustry.world.meta.StatValues.fixValue(f)) + "}");
+        // A Stats script: after each op, dirty (by reflection) and, after toMap, the map's shape in order.
+        var dirtyField = mindustry.world.meta.Stats.class.getDeclaredField("dirty");
+        dirtyField.setAccessible(true);
+        mindustry.world.meta.Stats st = new mindustry.world.meta.Stats();
+        StringJoiner script = new StringJoiner(",", "[", "]");
+        java.util.function.Supplier<String> shape = () -> {
+            StringJoiner out = new StringJoiner(";");
+            for(var e : st.toMap().entries())
+                for(var v : e.value.entries()) out.add(e.key.name + ">" + v.key.name + ":" + v.value.size);
+            return out.toString();
+        };
+        script.add("{\"op\":\"fresh\",\"dirty\":" + dirtyField.getBoolean(st) + ",\"shape\":" + Calls.encode('S', shape.get()) + "}");
+        st.add(mindustry.world.meta.Stat.health, 100f);
+        st.add(mindustry.world.meta.Stat.powerUse, 2.5f, mindustry.world.meta.StatUnit.powerSecond);
+        st.add(mindustry.world.meta.Stat.armor, 3f, mindustry.world.meta.StatUnit.none);
+        st.add(mindustry.world.meta.Stat.health, true);
+        script.add("{\"op\":\"adds\",\"dirty\":" + dirtyField.getBoolean(st) + "}");
+        script.add("{\"op\":\"toMap\",\"dirty\":" + dirtyField.getBoolean(st) + ",\"shape\":" + Calls.encode('S', shape.get()) + "}");
+        st.addPercent(mindustry.world.meta.Stat.speed, 0.456f);
+        st.remove(mindustry.world.meta.Stat.range);
+        script.add("{\"op\":\"percentRemoveMissing\",\"dirty\":" + dirtyField.getBoolean(st) + ",\"shape\":" + Calls.encode('S', shape.get()) + "}");
+        st.remove(mindustry.world.meta.Stat.health);
+        st.replace(mindustry.world.meta.Stat.armor, mindustry.world.meta.StatValues.bool(false));
+        st.add(mindustry.world.meta.Stat.size, "@x@", 3, 3);
+        script.add("{\"op\":\"removeReplace\",\"shape\":" + Calls.encode('S', shape.get()) + "}");
+        int catCount = mindustry.world.meta.StatCat.all.size, statCount = mindustry.world.meta.Stat.all.size;
+        mindustry.world.meta.StatCat zeta = new mindustry.world.meta.StatCat("zeta");
+        mindustry.world.meta.Stat custom = new mindustry.world.meta.Stat("custom", zeta);
+        script.add("{\"op\":\"custom\",\"catId\":" + zeta.id + ",\"catCount\":" + catCount
+            + ",\"statId\":" + custom.id + ",\"statCount\":" + statCount
+            + ",\"cmp\":" + mindustry.world.meta.Stat.armor.compareTo(mindustry.world.meta.Stat.health) + "}");
+        return "{\"cats\":" + cats + ",\"stats\":" + stats + ",\"units\":" + unitList
+            + ",\"statuses\":" + statuses + ",\"fixes\":" + fixes + ",\"script\":" + script + "}\n";
     }
 
     static String team() throws Exception{

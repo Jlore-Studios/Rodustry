@@ -93,6 +93,10 @@ end
 -- where one Luau table holds one of them under the plain name and the other under the port's own
 -- (ConsumePowerDynamic's header: usage the number, usageFunc the function).
 local RENAMED: { [string]: { [string]: string } } = {
+	["mindustry.world.blocks.environment.Cliff"] = {
+		size = "cliffSize",
+		["size@mindustry.world.Block"] = "size",
+	},
 	["mindustry.world.consumers.ConsumePowerDynamic"] = {
 		usage = "usageFunc",
 		["usage@mindustry.world.consumers.ConsumePower"] = "usage",
@@ -134,7 +138,7 @@ local function compareObject(expected: { [string]: any }, actual: any, path: str
 		end
 		return nil
 	end
-	local renamed = RENAMED[expected["$class"]]
+	local renamed = RENAMED[expected["$class"]] or RENAMED[expected["$extends"]]
 	for _, key in fieldNames(expected) do
 		local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
 		local why = compare(expected[key], (actual :: any)[held], `{path}.{key}`, seen)
@@ -506,12 +510,14 @@ function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 					})
 				else
 					local seen = { [""] = actual }
+					local renamed = RENAMED[entry["$class"]] or RENAMED[entry["$extends"]]
 					for _, key in fieldNames(entry) do
 						local expected = entry[key]
 						if key == "shownPlanets" then
 							expected = treeShownPlanets(actual)
 						end
-						local why = compare(expected, actual[key], `.{key}`, seen)
+						local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
+						local why = compare(expected, actual[held], `.{key}`, seen)
 						if why then
 							table.insert(out, { type = typeName, ref = ref, class = class, field = key, why = why })
 						end

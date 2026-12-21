@@ -910,11 +910,26 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.meta.BlockGroup"] = function()
 		return (require :: any)("../world/meta/BlockGroup")
 	end,
+	["mindustry.world.meta.BlockStatus"] = function()
+		return (require :: any)("../world/meta/BlockStatus")
+	end,
 	["mindustry.world.meta.BuildVisibility"] = function()
 		return (require :: any)("../world/meta/BuildVisibility")
 	end,
 	["mindustry.world.meta.Env"] = function()
 		return (require :: any)("../world/meta/Env")
+	end,
+	["mindustry.world.meta.Stat"] = function()
+		return (require :: any)("../world/meta/Stat")
+	end,
+	["mindustry.world.meta.StatCat"] = function()
+		return (require :: any)("../world/meta/StatCat")
+	end,
+	["mindustry.world.meta.StatUnit"] = function()
+		return (require :: any)("../world/meta/StatUnit")
+	end,
+	["mindustry.world.meta.Stats"] = function()
+		return (require :: any)("../world/meta/Stats")
 	end,
 }
 

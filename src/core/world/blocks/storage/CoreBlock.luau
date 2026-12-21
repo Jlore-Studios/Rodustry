@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/CoreBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the data, init, postInit, canBreak, canReplace, canPlaceOn and the capacity bar slot; no building, spawn, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the data, init, postInit, setStats, canBreak, canReplace, canPlaceOn and the capacity bar slot; no building, spawn or drawing.
 
 -- A team's core: storage the whole base shares (linked StorageBlocks add their
 -- capacity to its), the spawn point for its unitType, and the block a smaller core
@@ -21,12 +21,8 @@
 --     guard (the player, the unit, the net) errors, and so do placeBegan and
 --     beforePlaceBegan on a core being upgraded.
 --   - Rendering: drawPlace, and the thruster regions, which stay nil. The sounds
---     and land music are nil, as every block's are. Stats: setStats, and Block's
---     setBars still errors there for a core's unitCapModifier: init is passed over
---     at that step in a content build, as any unported init is, with the light and
---     fog radii already set above it, so a content core's stats and the capacity
---     bar past that step aren't made until Stats land. UI: past that step the
---     capacity bar is stored under its name, its contents error, as every bar's do.
+--     and land music are nil, as every block's are. UI: the capacity bar is
+--     stored under its name, its contents error, as every bar's do.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local EnumSet = require("../../../arc/struct/EnumSet")
@@ -34,6 +30,7 @@ local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local Interp = require("../../../arc/math/Interp")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
 local StorageBlock = require("./StorageBlock")
 local TargetPriority = require("../../../entities/TargetPriority")
 local UnitTypes = require("../../../content/UnitTypes")
@@ -121,8 +118,13 @@ function CoreBlock.playerSpawn(tile: any, player: any)
 	notPorted("units")
 end
 
-function CoreBlock.setStats(_self: CoreBlock)
-	notPorted("Stats")
+function CoreBlock.setStats(self: CoreBlock)
+	Block.setStats(self)
+
+	-- The value is a StatValue (a function); displaying it needs the UI tables, as every StatValue's does.
+	self.stats:add(Stat.unitType, function(_table: any)
+		notPorted("UI")
+	end)
 end
 
 function CoreBlock.setBars(self: CoreBlock)

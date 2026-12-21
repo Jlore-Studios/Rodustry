@@ -32,8 +32,8 @@
 --     only asks Teams for a non-editor game with a non-AI team (Rules.blockLimits).
 --   - Rendering: regions, icons (icons, getGeneratedIcons, getVariantRegions, makeIconRegions, createIcons), load and
 --     every draw method that draws. The TextureRegion fields stay nil. Empty hooks stay empty, as upstream's are.
---   - UI: the bars' contents (each bar function errors when called; setBars stores them), stats (setStats, and
---     setBars' unit cap stat), getColor's packed colors (Tmp).
+--   - UI: the bars' contents (each bar function errors when called; setBars stores them), getColor's packed
+--     colors (Tmp). setStats and setBars' unit cap stat are live; their bundle text errors where it is read.
 --   - Consumers (world/consumers): the power, liquid and item consumers are ported (consumePower*,
 --     consumeLiquid(s), consumeCoolant, consumeItem(s) and consume); the payload consume* builders wait.
 --     init first puts each dumped consumer back in its class
@@ -70,6 +70,9 @@ local OrderedMap = require("../arc/struct/OrderedMap")
 local Rules = require("../game/Rules")
 local Seq = require("../arc/struct/Seq")
 local Sort = require("../arc/struct/Sort")
+local Stat = require("./meta/Stat")
+local StatUnit = require("./meta/StatUnit")
+local StatValues = require("./meta/StatValues")
 local Structs = require("../arc/util/Structs")
 local TargetPriority = require("../entities/TargetPriority")
 local UI = require("../core/UI")
@@ -713,8 +716,47 @@ function Block.isDarkened(self: Block, tile: any): boolean
 	return self.solid and ((not self:synthetic() and self.fillsTile) or self:checkForceDark(tile))
 end
 
-function Block.setStats(_self: Block)
-	notPorted("Stats")
+function Block.setStats(self: Block)
+	UnlockableContent.setStats(self)
+
+	self.stats.useCategories = true
+
+	self.stats:add(Stat.size, "@x@", { self.size, self.size })
+
+	if self:synthetic() then
+		self.stats:add(Stat.health, self.health, StatUnit.none)
+		if self.armor > 0 then
+			self.stats:add(Stat.armor, self.armor, StatUnit.none)
+		end
+	end
+
+	if self:canBeBuilt() and #self.requirements > 0 then
+		self.stats:add(Stat.buildTime, f32(self.buildTime / 60), StatUnit.seconds)
+		self.stats:add(Stat.buildCost, StatValues.items(false, self.requirements))
+	end
+
+	if self.instantTransfer then
+		-- StatUnit.instant.localized() needs Core.bundle, which errors there.
+		self.stats:add(Stat.itemsMoved, StatUnit.instant:localized())
+		self.stats:add(Stat.maxConsecutive, self.maxConsecutive, StatUnit.none)
+	end
+
+	for _, c in self.consumers do
+		c:display(self.stats)
+	end
+
+	-- Note: Power stats are added by the consumers.
+	if self.hasLiquids then
+		self.stats:add(Stat.liquidCapacity, self.liquidCapacity, StatUnit.liquidUnits)
+	end
+	if self.hasItems then
+		if self.itemCapacity > 0 then
+			self.stats:add(Stat.itemCapacity, self.itemCapacity, StatUnit.items)
+		elseif self.instantTransfer or self.itemCapacity == 0 then
+			-- Core.bundle.format("none") .. ". " .. Core.bundle.format("unabletoclog")
+			notPorted("Core.bundle")
+		end
+	end
 end
 
 function Block.addBar(self: Block, name: string, sup: (any) -> any)
@@ -761,8 +803,7 @@ function Block.setBars(self: Block)
 	end
 
 	if self.unitCapModifier ~= 0 then
-		-- stats.add(Stat.maxUnits, ...)
-		notPorted("Stats")
+		self.stats:add(Stat.maxUnits, (if self.unitCapModifier < 0 then "-" else "+") .. math.abs(self.unitCapModifier))
 	end
 
 	-- liquids added last
