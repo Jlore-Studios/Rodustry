@@ -610,6 +610,39 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.liquid.LiquidRouter"] = function()
 		return (require :: any)("../world/blocks/liquid/LiquidRouter")
 	end,
+	["mindustry.world.blocks.payloads.BlockProducer"] = function()
+		return (require :: any)("../world/blocks/payloads/BlockProducer")
+	end,
+	["mindustry.world.blocks.payloads.Constructor"] = function()
+		return (require :: any)("../world/blocks/payloads/Constructor")
+	end,
+	["mindustry.world.blocks.payloads.PayloadBlock"] = function()
+		return (require :: any)("../world/blocks/payloads/PayloadBlock")
+	end,
+	["mindustry.world.blocks.payloads.PayloadConveyor"] = function()
+		return (require :: any)("../world/blocks/payloads/PayloadConveyor")
+	end,
+	["mindustry.world.blocks.payloads.PayloadDeconstructor"] = function()
+		return (require :: any)("../world/blocks/payloads/PayloadDeconstructor")
+	end,
+	["mindustry.world.blocks.payloads.PayloadLoader"] = function()
+		return (require :: any)("../world/blocks/payloads/PayloadLoader")
+	end,
+	["mindustry.world.blocks.payloads.PayloadMassDriver"] = function()
+		return (require :: any)("../world/blocks/payloads/PayloadMassDriver")
+	end,
+	["mindustry.world.blocks.payloads.PayloadRouter"] = function()
+		return (require :: any)("../world/blocks/payloads/PayloadRouter")
+	end,
+	["mindustry.world.blocks.payloads.PayloadSource"] = function()
+		return (require :: any)("../world/blocks/payloads/PayloadSource")
+	end,
+	["mindustry.world.blocks.payloads.PayloadUnloader"] = function()
+		return (require :: any)("../world/blocks/payloads/PayloadUnloader")
+	end,
+	["mindustry.world.blocks.payloads.PayloadVoid"] = function()
+		return (require :: any)("../world/blocks/payloads/PayloadVoid")
+	end,
 	["mindustry.world.blocks.power.Battery"] = function()
 		return (require :: any)("../world/blocks/power/Battery")
 	end,
@@ -690,6 +723,9 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.world.blocks.production.Separator"] = function()
 		return (require :: any)("../world/blocks/production/Separator")
+	end,
+	["mindustry.world.blocks.production.SingleBlockProducer"] = function()
+		return (require :: any)("../world/blocks/production/SingleBlockProducer")
 	end,
 	["mindustry.world.blocks.production.SolidPump"] = function()
 		return (require :: any)("../world/blocks/production/SolidPump")

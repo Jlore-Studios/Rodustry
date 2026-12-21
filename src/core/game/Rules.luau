@@ -97,6 +97,8 @@ export type Rules = {
 	reactorExplosions: boolean,
 	-- Whether fire (and neoplasm spread) is enabled.
 	fire: boolean,
+	-- EXPERIMENTAL! If true, blocks will update in units and share power.
+	unitPayloadUpdate: boolean,
 	-- How fast unit factories build units.
 	unitBuildSpeedMultiplier: number,
 	-- Multiplier of resources that units take to build.
@@ -221,6 +223,7 @@ function Rules.new(): Rules
 		canGameOver = true,
 		reactorExplosions = true,
 		fire = true,
+		unitPayloadUpdate = false,
 		unitBuildSpeedMultiplier = 1,
 		unitCostMultiplier = 1,
 		unitDamageMultiplier = 1,
