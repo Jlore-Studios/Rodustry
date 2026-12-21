@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerNode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, the bar slots and planConfigClipSize; no building, links, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats, the bar slots and planConfigClipSize; no building, links or drawing.
 
 -- Joins power graphs with laser links, up to maxNodes of them inside laserRange: placed
 -- nodes link themselves, and a tap links or unlinks by hand.
@@ -18,7 +18,7 @@
 --     trees and raycast tiles; changePlacementPath, which is Placement's. The private
 --     statics drawPlanConfigTop searches plans with come with it.
 --   - Rendering: drawPlace, drawLaser (both forms, one function), setupColor and
---     drawPlanConfigTop. Stats: setStats. UI: the bars' contents error, as every bar's do.
+--     drawPlanConfigTop. UI: the bars' contents error, as every bar's do.
 --     The laser regions stay nil, as every block's do.
 local Block = require("../../Block")
 local Color = require("../../../arc/graphics/Color")
@@ -28,6 +28,8 @@ local Num = require("../../../java/Num")
 local ObjectSet = require("../../../arc/struct/ObjectSet")
 local Pal = require("../../../graphics/Pal")
 local PowerBlock = require("./PowerBlock")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -116,8 +118,11 @@ function PowerNode.makeBatteryBalance(): (any) -> any
 	end
 end
 
-function PowerNode.setStats(_self: PowerNode)
-	notPorted("Stats")
+function PowerNode.setStats(self: PowerNode)
+	Block.setStats(self)
+
+	self.stats:add(Stat.powerRange, self.laserRange, StatUnit.blocks)
+	self.stats:add(Stat.powerConnections, self.maxNodes, StatUnit.none)
 end
 
 function PowerNode.init(self: PowerNode)

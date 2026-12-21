@@ -7,7 +7,8 @@
 -- consumers, lights and clip sizes, the live arithmetic (the displayed productions,
 -- ImpactReactor's statWarmup against JDK 21's float bits, PowerDiode's bar fraction,
 -- LightBlock's minimap color and color config, PowerNode's plan clip), the stored bar
--- slots, and every power block in a content build held to Java's initialized content dump
+-- slots, each block's setStats held to Java's stats vectors by shape, and every power
+-- block in a content build held to Java's initialized content dump
 -- through the content check's compare (tools/content/parity.luau), which "block" pending
 -- whole would otherwise skip. A battery's drawer is set aside there: upstream's init makes
 -- its DrawMulti past the constructed dump, and world/draw isn't ported (Battery's header).
@@ -24,6 +25,7 @@ local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
 local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local ConsumeGenerator = require("../../../../../src/core/world/blocks/power/ConsumeGenerator")
+local ConsumePower = require("../../../../../src/core/world/consumers/ConsumePower")
 local ConsumeItemFlammable = require("../../../../../src/core/world/consumers/ConsumeItemFlammable")
 local ConsumeLiquidFilter = require("../../../../../src/core/world/consumers/ConsumeLiquidFilter")
 local ContentData = require("../../../../../src/core/content/ContentData")
@@ -44,12 +46,16 @@ local PowerDistributor = require("../../../../../src/core/world/blocks/power/Pow
 local PowerGenerator = require("../../../../../src/core/world/blocks/power/PowerGenerator")
 local PowerNode = require("../../../../../src/core/world/blocks/power/PowerNode")
 local SolarGenerator = require("../../../../../src/core/world/blocks/power/SolarGenerator")
+local Stat = require("../../../../../src/core/world/meta/Stat")
+local Stats = require("../../../../../src/core/world/meta/Stats")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
 local ThermalGenerator = require("../../../../../src/core/world/blocks/power/ThermalGenerator")
 local VariableReactor = require("../../../../../src/core/world/blocks/power/VariableReactor")
 local Vars = require("../../../../../src/core/Vars")
 local fs = require("@lune/fs")
+local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
+local statshape = require("../../../../statshape")
 local parity = require("../../../../../tools/content/parity")
 
 local f32 = Num.f32
@@ -94,7 +100,7 @@ return {
 		assert.truthy(PowerGenerator.instanceOf(gen))
 		assert.truthy(PowerDistributor.instanceOf(gen))
 		assert.equal(gen.powerProduction, 0)
-		assert.equal(gen.generationType, nil, "Stats aren't ported")
+		assert.truthy(rawequal(gen.generationType, Stat.basePowerGeneration))
 		assert.equal(gen.drawer, nil, "DrawDefault isn't ported")
 		assert.equal(gen.explosionRadius, 12)
 		assert.equal(gen.explosionDamage, 0)
@@ -121,9 +127,8 @@ return {
 		gen.powerProduction = f32(2.5)
 		assert.equal(gen:getDisplayedPowerProduction(), f32(2.5))
 		assert.equal(gen:outputsItems(), false)
-		assert.errors(function()
-			gen:setStats()
-		end, "not yet ported")
+		gen:setStats()
+		assert.equal(gen.stats.useCategories, true, "setStats runs")
 		assert.errors(function()
 			gen:icons()
 		end, "not yet ported (drawer)")
@@ -174,9 +179,8 @@ return {
 		assert.equal(gen.emitLight, true)
 		assert.equal(gen.lightRadius, 130, "the base radius times the size")
 		assert.truthy(gen.barMap:containsKey("liquid-water"), "the output liquid's bar")
-		assert.errors(function()
-			gen:setStats()
-		end, "not yet ported")
+		gen:setStats()
+		assert.equal(gen.stats.useCategories, true, "setStats runs")
 	end,
 
 	["HeaterGenerator turns to face its heat and stores its heat bar"] = function()
@@ -197,9 +201,8 @@ return {
 		assert.errors(function()
 			gen.barMap:get("heat")({})
 		end, "not yet ported (UI)")
-		assert.errors(function()
-			gen:setStats()
-		end, "not yet ported")
+		gen:setStats()
+		assert.equal(gen.stats.useCategories, true, "setStats runs")
 	end,
 
 	["SolarGenerator drops the generator flag and works anywhere"] = function()
@@ -209,9 +212,8 @@ return {
 		assert.truthy(PowerGenerator.instanceOf(gen))
 		assert.equal(gen.flags.size, 0)
 		assert.equal(gen.envEnabled, Env.any)
-		assert.errors(function()
-			gen:setStats()
-		end, "not yet ported")
+		gen:setStats()
+		assert.equal(gen.stats.useCategories, true, "setStats runs")
 	end,
 
 	["ThermalGenerator scales its displayed production and clips its light past init"] = function()
@@ -242,9 +244,8 @@ return {
 		assert.equal(gen.emitLight, true)
 		-- 45 * size 2 * 2 * 2, past Block's own light clip
 		assert.equal(gen.lightClipSize, 360)
-		assert.errors(function()
-			gen:setStats()
-		end, "not yet ported")
+		gen:setStats()
+		assert.equal(gen.stats.useCategories, true, "setStats runs")
 	end,
 
 	["ImpactReactor takes power to make power, and statWarmup is Java's to the bit"] = function()
@@ -288,9 +289,10 @@ return {
 		gen:init()
 		assert.equal(gen.stats.timePeriod, 60, "setBars copies the item duration")
 		assert.truthy(gen.barMap:containsKey("power"))
-		assert.errors(function()
-			gen:setStats()
-		end, "not yet ported")
+		gen.stats = Stats.new()
+		gen:setStats()
+		assert.equal(gen.stats.useCategories, true, "setStats runs")
+		assert.equal(gen.stats.timePeriod, 60, "the item duration is the stats' period")
 	end,
 
 	["NuclearReactor burns thorium, heats, and stores its heat bar"] = function()
@@ -329,9 +331,8 @@ return {
 		assert.truthy(rawequal(gen.explodeEffect, Fx.reactorExplosion))
 		gen:init()
 		assert.truthy(gen.barMap:containsKey("heat"))
-		assert.errors(function()
-			gen:setStats()
-		end, "not yet ported")
+		gen:setStats()
+		assert.equal(gen.stats.useCategories, true, "setStats runs")
 	end,
 
 	["VariableReactor starts at full production and stores both of its bars"] = function()
@@ -363,9 +364,8 @@ return {
 		gen:init()
 		assert.truthy(gen.barMap:containsKey("instability"))
 		assert.truthy(gen.barMap:containsKey("heat"))
-		assert.errors(function()
-			gen:setStats()
-		end, "not yet ported")
+		gen:setStats()
+		assert.equal(gen.stats.useCategories, true, "setStats runs")
 	end,
 
 	["Battery stores without updating, and its drawer paths error"] = function()
@@ -437,9 +437,8 @@ return {
 		assert.errors(function()
 			node:linkValid({}, {})
 		end, "not yet ported (World)")
-		assert.errors(function()
-			node:setStats()
-		end, "not yet ported")
+		node:setStats()
+		assert.equal(node.stats.useCategories, true, "setStats runs")
 
 		node:init()
 		assert.equal(node.clipSize, 48, "the laser range in world units")
@@ -491,9 +490,8 @@ return {
 		assert.equal(node.clipSize, 104)
 		assert.truthy(node.barMap:containsKey("power"))
 		assert.truthy(node.barMap:containsKey("batteries"))
-		assert.errors(function()
-			node:setStats()
-		end, "not yet ported")
+		node:setStats()
+		assert.equal(node.stats.useCategories, true, "setStats runs")
 	end,
 
 	["PowerDiode is insulated, and bar reads a side's stored fraction"] = function()
@@ -676,5 +674,115 @@ return {
 				`{name}'s shownPlanets`
 			)
 		end
+	end,
+
+	["each block's setStats adds and removes Java's entries"] = function()
+		build()
+		-- Vectors.java's blockstats: each block allocated with what Block.setStats reads set the
+		-- same way (size 2, no requirements or consumers, items and liquids held, not synthetic).
+		local function statBlock(block: any): any
+			block.size = 2
+			block.update = false
+			block.destructible = false
+			block.requirements = {}
+			block.consumers = {}
+			block.hasItems = true
+			block.itemCapacity = 10
+			block.hasLiquids = true
+			block.liquidCapacity = 20
+			block.instantTransfer = false
+			return block
+		end
+		local water = Vars.content:liquid("water")
+		local byName: { [string]: any } = {}
+		byName.powerGenerator = statBlock(PowerGenerator.new("statshape-power-generator"))
+		local consume = statBlock(ConsumeGenerator.new("statshape-consume-generator"))
+		consume.outputLiquid = LiquidStack.new(water, f32(0.1))
+		byName.consumeGenerator = consume
+		byName.consumeGeneratorBare = statBlock(ConsumeGenerator.new("statshape-consume-generator-bare"))
+		byName.heaterGenerator = statBlock(HeaterGenerator.new("statshape-heater-generator"))
+		byName.solarGenerator = statBlock(SolarGenerator.new("statshape-solar-generator"))
+		local thermal = statBlock(ThermalGenerator.new("statshape-thermal-generator"))
+		thermal.outputLiquid = LiquidStack.new(water, f32(0.1))
+		byName.thermalGenerator = thermal
+		byName.thermalGeneratorBare = statBlock(ThermalGenerator.new("statshape-thermal-generator-bare"))
+		byName.nuclearReactor = statBlock(NuclearReactor.new("statshape-nuclear-reactor"))
+		local impact = statBlock(ImpactReactor.new("statshape-impact-reactor"))
+		impact.powerProduction = 65
+		impact.consPower = ConsumePower.new(f32(2), 0, false)
+		byName.impactReactor = impact
+		byName.impactReactorBare = statBlock(ImpactReactor.new("statshape-impact-reactor-bare"))
+		byName.variableReactor = statBlock(VariableReactor.new("statshape-variable-reactor"))
+		byName.powerNode = statBlock(PowerNode.new("statshape-power-node"))
+		byName.beamNode = statBlock(BeamNode.new("statshape-beam-node"))
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.blockstats do
+			local block = byName[want.name]
+			if block == nil then
+				continue -- the other families' cases are their own specs'
+			end
+			block:setStats()
+			assert.equal(statshape.shape(block.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 13, "every Java power case replayed")
+		assert.equal(consume.stats.timePeriod, 120, "a consume generator's period is its item duration")
+		assert.equal(byName.nuclearReactor.stats.timePeriod, 120, "a nuclear reactor's period is its item duration")
+		assert.equal(impact.stats.timePeriod, 60, "an impact reactor's period is its item duration")
+
+		-- LongPowerNode inherits PowerNode's setStats, as Java's does.
+		local longNode = statBlock(LongPowerNode.new("statshape-long-node"))
+		longNode:setStats()
+		assert.truthy(
+			string.find(statshape.shape(longNode.stats), "powerConnections:1", 1, true) ~= nil,
+			"a long node's stats are a power node's"
+		)
+
+		-- ConsumeGenerator's productionTime gate, which the vectors' held items always satisfy.
+		local empty = statBlock(ConsumeGenerator.new("statshape-consume-empty"))
+		empty.hasItems = false
+		empty.itemCapacity = 0
+		empty:setStats()
+		assert.truthy(
+			string.find(statshape.shape(empty.stats), "productionTime", 1, true) == nil,
+			"no productionTime without items"
+		)
+
+		-- The reactors' figure values are StatValues: calling one waits for the UI tables.
+		local function statValues(block: any, statName: string): any
+			for _, entry in block.stats:toMap():entries() do
+				for _, inner in entry.value:entries() do
+					if inner.key.name == statName then
+						return inner.value
+					end
+				end
+			end
+			return nil
+		end
+		local meltdown = statValues(byName.nuclearReactor, "meltdownTime")
+		assert.equal(meltdown.size, 1)
+		assert.errors(function()
+			meltdown:get(0)({})
+		end, "not yet ported (UI)", "the nuclear reactor's meltdown value")
+		local warmup = statValues(impact, "warmupTime")
+		assert.equal(warmup.size, 1)
+		assert.errors(function()
+			warmup:get(0)({})
+		end, "not yet ported (UI)", "the impact reactor's warmup value")
+
+		-- NuclearReactor's heat line sits behind its UI guard: with a UI present it errors
+		-- there (the planet read isn't ported), and no heat output never reaches it.
+		Vars.ui = {}
+		local guarded = statBlock(NuclearReactor.new("statshape-nuclear-guarded"))
+		assert.errors(function()
+			guarded:setStats()
+		end, "not yet ported (UI)", "past the UI guard, the heat line errors")
+		local cold = statBlock(NuclearReactor.new("statshape-nuclear-cold"))
+		cold.heatOutput = 0
+		cold:setStats()
+		assert.equal(cold.stats.useCategories, true, "no heat output skips the heat line")
+		Vars.ui = nil
 	end,
 }

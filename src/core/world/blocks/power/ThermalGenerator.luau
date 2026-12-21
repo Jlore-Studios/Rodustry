@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ThermalGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and the displayed production; no building, placement checks or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the displayed production; no building or placement checks.
 
 -- A generator fed by the ground's heat attribute under it, optionally turning some of it
 -- into an output liquid.
@@ -8,12 +8,15 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: ThermalGeneratorBuild, upstream's inner class, comes with the buildings.
 --   - The world: canPlaceOn sums the attribute over the tile's linked tiles. Rendering:
---     drawPlace's efficiency text. Stats: setStats.
+--     drawPlace's efficiency text.
 local Attribute = require("../../meta/Attribute")
 local Block = require("../../Block")
 local Fx = require("../../../content/Fx")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -68,8 +71,33 @@ function ThermalGenerator.afterPatch(self: ThermalGenerator)
 	end
 end
 
-function ThermalGenerator.setStats(_self: ThermalGenerator)
-	notPorted("Stats")
+function ThermalGenerator.setStats(self: ThermalGenerator)
+	PowerGenerator.setStats(self)
+
+	self.stats:add(
+		Stat.tiles,
+		self.attribute,
+		self.floating,
+		f32(self.size * self.size * self.displayEfficiencyScale),
+		not self.displayEfficiency
+	)
+	self.stats:remove(self.generationType)
+	self.stats:add(
+		self.generationType,
+		f32(self.powerProduction * 60 / self.displayEfficiencyScale),
+		StatUnit.powerSecond
+	)
+
+	if self.outputLiquid ~= nil then
+		self.stats:add(
+			Stat.output,
+			StatValues.liquid(
+				self.outputLiquid.liquid,
+				f32(self.outputLiquid.amount * self.size * self.size * 60),
+				true
+			)
+		)
+	end
 end
 
 function ThermalGenerator.drawPlace(_self: ThermalGenerator, _x: number, _y: number, _rotation: number, _valid: boolean)

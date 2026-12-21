@@ -1,14 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ConsumeGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and the output liquid's bar slot; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the output liquid's bar slot; no building.
 
 -- A generator that just takes in certain items or liquids: each item burns for itemDuration
 -- ticks, and an output liquid, if any, is produced as it runs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: ConsumeGeneratorBuild, upstream's inner class, comes with the buildings.
---   - Stats: setStats. UI: the output liquid's bar is stored by Block's addLiquidBar, its
---     contents error, as every bar's do.
+--   - UI: the output liquid's bar is stored by Block's addLiquidBar, its contents error,
+--     as every bar's do.
 -- init reads its consumers (the item and liquid filters) before Block's init runs, so it first
 -- puts each dumped consumer back in its class (Block.convertConsumers), as BaseTurret's init
 -- does for its coolant lookup.
@@ -20,6 +20,9 @@ local Fx = require("../../../content/Fx")
 local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
 local PowerGenerator = require("./PowerGenerator")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -27,10 +30,6 @@ local ConsumeGenerator = setmetatable({}, PowerGenerator)
 ConsumeGenerator.__index = ConsumeGenerator
 
 export type ConsumeGenerator = any
-
-local function notPorted(what: string): never
-	error(`ConsumeGenerator: not yet ported ({what})`, 3)
-end
 
 function ConsumeGenerator.construct(self: ConsumeGenerator, name: string)
 	PowerGenerator.construct(self, name)
@@ -110,8 +109,20 @@ function ConsumeGenerator.afterPatch(self: ConsumeGenerator)
 	end
 end
 
-function ConsumeGenerator.setStats(_self: ConsumeGenerator)
-	notPorted("Stats")
+function ConsumeGenerator.setStats(self: ConsumeGenerator)
+	self.stats.timePeriod = self.itemDuration
+	PowerGenerator.setStats(self)
+
+	if self.hasItems then
+		self.stats:add(Stat.productionTime, f32(self.itemDuration / 60), StatUnit.seconds)
+	end
+
+	if self.outputLiquid ~= nil then
+		self.stats:add(
+			Stat.output,
+			StatValues.liquid(self.outputLiquid.liquid, f32(self.outputLiquid.amount * 60), true)
+		)
+	end
 end
 
 -- Whether x is a ConsumeGenerator: its class, or a superclass of its class, is ConsumeGenerator.

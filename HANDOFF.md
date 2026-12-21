@@ -901,6 +901,27 @@ Where the port stands. Every session reads this first and updates it before it s
       Pump's stat, WallCrafter's tiles stat) all fail their spec; the numeric one (a drillSpeed's
       `60f` halved) survives as unobservable on both sides, inside a StatValues closure as in slices
       28 to 30. The power family's `setStats` overrides are the next wiring on top of Stats.
+    - Slice 32, the power blocks' `setStats` (`blocks/power`, 10 files), on 2026-12-21: every override
+      that errored "(Stats)" in that family is translated on top of slice 28's Stats - PowerGenerator's
+      generation line (generationType is Stat.basePowerGeneration now, no longer nil), SolarGenerator's
+      remove-and-re-add of it, ConsumeGenerator's period, productionTime and output-liquid lines with
+      HeaterGenerator's heat output on top, ThermalGenerator's tiles line with the generation entry
+      removed and re-added scaled, the reactors' figure values (NuclearReactor's meltdownTime and
+      ImpactReactor's warmupTime as StatValue functions that error on the UI when called, Impact's
+      warmup figures computed off consPower first as upstream's are), VariableReactor's heat input, and
+      the nodes' range and connections lines (LongPowerNode inherits PowerNode's, as Java's does).
+      NuclearReactor's Erekir heat line sits behind its heat and UI guard and errors "(UI)" past it:
+      Vars gained `ui`, nil in the pure core as upstream's is headless, so the guard keeps the line out
+      here as it does in Java's vectors. All ten stay partial on their buildings. Proof: `stats.json`'s
+      blockstats (13 cases past slice 31's, from Vectors.java's stats(); each generator case sets
+      generationType back, an allocated one's being null), replayed by PowerBlocks.spec over the shape
+      helper, with the three periods, both figure values, the productionTime gate's empty side and the
+      heat line's guard (past it, and cold beside it) held by hand. The content check is unchanged (336
+      mismatches pending). Twelve mutants (the super call, both removals and re-adds' stats, the tiles
+      stat, a period, both gates, the meltdown and heat stats, the UI guard flipped, both nodes' stats)
+      all fail their spec; the numeric one (a thermal generation's `60f` halved) survives as
+      unobservable on both sides, inside a StatValues closure as in slices 28 to 31. The defense
+      family's and the turrets' `setStats` overrides are the next wiring on top of Stats.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -960,12 +981,13 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    meta with Block's and CoreBlock's setStats and cliff's RENAMED size (M4 slice 28 above), then the
    consumers' display on those Stats (M4 slice 29 above), then the distribution blocks' and
    LiquidJunction's setStats on those Stats (M4 slice 30 above), then the production and heat
-   blocks' setStats on those Stats (M4 slice 31 above).
+   blocks' setStats on those Stats (M4 slice 31 above), then the power blocks' setStats on those Stats
+   (M4 slice 32 above).
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
    its 7 mismatches are the batteries' drawer (world/draw), build-tower's unitType (BuildTurret's
    unmade turret unit, M9, with `effect#427`'s tread effect), and four shownPlanets the check's tree
    substitute doesn't give (their family specs hold them to the dump directly); `unit` is M9's
-   entities. The other families' per-block `setStats` overrides on top of Stats (power, defense
+   entities. The other families' per-block `setStats` overrides on top of Stats (defense
    and the turrets, units, payloads, campaign, logic, sandbox and storage's Unloader, in that
    order), then the world and save formats.
 5. M3's loose ends:
@@ -976,7 +998,7 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,336 tests passing in
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,337 tests passing in
 220 specs. 244 of 1,245 upstream files are settled (tested 151, ported 39, replaced 27, skipped 27, partial 268,
 to do 733). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 

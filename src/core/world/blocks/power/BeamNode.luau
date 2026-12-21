@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/BeamNode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and the bar slots; no building, links, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the bar slots; no building, links or drawing.
 
 -- Erekir's node: it shoots a beam down each row and column to the first powered block in
 -- range, and relinks whenever the world changes. PowerNodes are invisible to it.
@@ -11,7 +11,7 @@
 --   - The building: BeamNodeBuild, upstream's inner class, comes with the buildings, and
 --     with it getNodeLinks, which searches the team's building tree.
 --   - Rendering: drawPlace and drawLaser; changePlacementPath, which is Placement's.
---     Stats: setStats. UI: setBars stores PowerNode's balance bars, their contents error.
+--     UI: setBars stores PowerNode's balance bars, their contents error.
 --     The beam regions stay nil, as every block's do.
 local Block = require("../../Block")
 local Color = require("../../../arc/graphics/Color")
@@ -19,6 +19,8 @@ local Env = require("../../meta/Env")
 local Num = require("../../../java/Num")
 local PowerBlock = require("./PowerBlock")
 local PowerNode = require("./PowerNode")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 local Vars = require("../../../Vars")
 
@@ -71,8 +73,10 @@ function BeamNode.setBars(self: BeamNode)
 	self:addBar("batteries", PowerNode.makeBatteryBalance())
 end
 
-function BeamNode.setStats(_self: BeamNode)
-	notPorted("Stats")
+function BeamNode.setStats(self: BeamNode)
+	Block.setStats(self)
+
+	self.stats:add(Stat.powerRange, self.range, StatUnit.blocks)
 end
 
 function BeamNode.init(self: BeamNode)

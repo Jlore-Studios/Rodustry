@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/VariableReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and the instability and heat bar slots; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the instability and heat bar slots; no building or drawing.
 
 -- A reactor fed by heat from its neighbours, cooled in proportion: starved of coolant it
 -- grows unstable, and at full instability it goes off.
@@ -10,8 +10,8 @@
 --     with the buildings and the heat blocks, and with it the drawing.
 --   - Its constructor's explodeEffect, a MultiEffect over a WrapEffect, isn't ported with
 --     Effect's subclasses, so it stays nil in a hand-made one; a content build's dumped
---     effect replaces it. Stats: setStats. UI: setBars' bars are stored, their contents
---     error. The regions stay nil, and the sounds are nil.
+--     effect replaces it. UI: setBars' bars are stored, their contents error. The regions
+--     stay nil, and the sounds are nil.
 -- explosionPuddleLiquid reads Liquids.slag as upstream's constructor does: the holder's
 -- field is nil until the liquids load, and a content build's dumped reference replaces it.
 local Color = require("../../../arc/graphics/Color")
@@ -19,6 +19,8 @@ local Fx = require("../../../content/Fx")
 local Liquids = require("../../../content/Liquids")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -82,8 +84,10 @@ function VariableReactor.setBars(self: VariableReactor)
 	end)
 end
 
-function VariableReactor.setStats(_self: VariableReactor)
-	notPorted("Stats")
+function VariableReactor.setStats(self: VariableReactor)
+	PowerGenerator.setStats(self)
+
+	self.stats:add(Stat.input, self.maxHeat, StatUnit.heatUnits)
 end
 
 -- Whether x is a VariableReactor: its class, or a superclass of its class, is VariableReactor.

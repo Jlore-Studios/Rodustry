@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, the displayed production and the power bar slot; no building, drawer or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, the displayed production, setStats and the power bar slot; no building or drawer.
 
 -- A block that makes power: powerProduction a tick at full efficiency, and an explosion on
 -- destruction shaped by the explosion fields.
@@ -11,16 +11,16 @@
 --   - The drawer: DrawDefault (world/draw) isn't ported, so drawer stays nil in a hand-made
 --     generator and load, icons and drawPlanRegion error. A content build's dumped drawer
 --     replaces it, as RegenProjector's does.
---   - Stats: setStats, and generationType (Stat.basePowerGeneration) stays nil until Stats
---     land; a content build's dumped marker replaces it. UI: setBars' power bar is stored
---     under its name, its contents error, as every bar's do. The sounds are nil, as every
---     block's are.
+--   - UI: setBars' power bar is stored under its name, its contents error, as every bar's
+--     do. The sounds are nil, as every block's are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Fx = require("../../../content/Fx")
 local Num = require("../../../java/Num")
 local PowerDistributor = require("./PowerDistributor")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -38,7 +38,7 @@ function PowerGenerator.construct(self: PowerGenerator, name: string)
 	PowerDistributor.construct(self, name)
 	-- The amount of power produced per tick in case of an efficiency of 1.0, which represents 100%.
 	self.powerProduction = 0
-	self.generationType = nil -- Stat.basePowerGeneration (Stats aren't ported)
+	self.generationType = Stat.basePowerGeneration
 	self.drawer = nil -- new DrawDefault() (world/draw isn't ported)
 
 	self.explosionRadius = 12
@@ -89,8 +89,9 @@ function PowerGenerator.load(_self: PowerGenerator)
 	notPorted("drawer")
 end
 
-function PowerGenerator.setStats(_self: PowerGenerator)
-	notPorted("Stats")
+function PowerGenerator.setStats(self: PowerGenerator)
+	Block.setStats(self)
+	self.stats:add(self.generationType, f32(self.powerProduction * 60), StatUnit.powerSecond)
 end
 
 function PowerGenerator.setBars(self: PowerGenerator)
