@@ -1,18 +1,21 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ImpactReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, statWarmup, setStats and the power bar slot; no building or drawer.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, statWarmup, setStats, the power bar slot and the drawer; no building.
 
 -- A reactor that takes power to start and then makes far more: warmup climbs toward 1 only
 -- at full efficiency and power, and production goes as its fifth power.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: ImpactReactorBuild, upstream's inner class, comes with the buildings.
---   - The drawer its constructor installs (a DrawMulti with a DrawPlasma) isn't ported, so
---     drawer stays nil in a hand-made one, as PowerGenerator's does. setBars writes
+--   - The drawer its constructor installs (a DrawMulti with a DrawPlasma). setBars writes
 --     stats.timePeriod as upstream's does when a stats table is there (a content build's
 --     dumped one); a hand-made reactor has none until Stats land. UI: the power bar is
 --     stored, its contents error. The sounds are nil, as every block's are.
 local BlockFlag = require("../../meta/BlockFlag")
+local DrawDefault = require("../../draw/DrawDefault")
+local DrawMulti = require("../../draw/DrawMulti")
+local DrawPlasma = require("../../draw/DrawPlasma")
+local DrawRegion = require("../../draw/DrawRegion")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
@@ -51,7 +54,7 @@ function ImpactReactor.construct(self: ImpactReactor, name: string)
 	self.emitLight = true
 	self.envEnabled = Env.any
 
-	self.drawer = nil -- new DrawMulti(new DrawRegion("-bottom"), new DrawPlasma(), new DrawDefault()) (world/draw isn't ported)
+	self.drawer = DrawMulti.new({ DrawRegion.new("-bottom"), DrawPlasma.new(), DrawDefault.new() })
 
 	self.explosionShake = 6
 	self.explosionShakeDuration = 16

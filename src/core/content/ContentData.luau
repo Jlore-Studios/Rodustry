@@ -22,7 +22,8 @@
 --
 -- Values decode by their markers (tools/extract/ContentDump.java lists them). Where a ported object's field already
 -- holds a value, it decides: a Seq, an ObjectSet or an ObjectMap is refilled, a Bits takes the dump's long words as its
--- halves (longHalves), an object of a ported class is filled field by field, and a lambda or a random generator the port's own constructor made is kept. An enum constant, a shared
+-- halves (longHalves), an object of a ported class is filled field by field (a drawer only from a dump of its own
+-- class; Block's init adopts the rest), and a lambda or a random generator the port's own constructor made is kept. An enum constant, a shared
 -- static instance and a class are the ported module's (MODULES). Elsewhere, an array is a Luau array, an object is a
 -- table that keeps its "$class", a map is { ["$map"] = { { key, value }, ... } }, and an enum, a static, a class, a
 -- lambda or a random generator of a class not ported keeps its marker. A color is a new Color, its exact floats where
@@ -30,6 +31,7 @@
 local Bits = require("../arc/struct/Bits")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
+local DrawBlock = require("../world/draw/DrawBlock")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -89,6 +91,9 @@ local DATA: { [string]: () -> Data } = {
 -- constructor's other arguments, which only set values, aren't needed. An enum's module gives its constants ($enum), a
 -- class's its static instances ($static), and any module stands for its class ($javaclass).
 local MODULES: { [string]: () -> any } = {
+	["arc.graphics.Blending"] = function()
+		return (require :: any)("../arc/graphics/Blending")
+	end,
 	["arc.math.geom.Plane"] = function()
 		return (require :: any)("../arc/math/geom/Plane")
 	end,
@@ -901,6 +906,69 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.consumers.ConsumePowerDynamic"] = function()
 		return (require :: any)("../world/consumers/ConsumePowerDynamic")
 	end,
+	["mindustry.world.draw.DrawArcSmelt"] = function()
+		return (require :: any)("../world/draw/DrawArcSmelt")
+	end,
+	["mindustry.world.draw.DrawBlock"] = function()
+		return (require :: any)("../world/draw/DrawBlock")
+	end,
+	["mindustry.world.draw.DrawBlurSpin"] = function()
+		return (require :: any)("../world/draw/DrawBlurSpin")
+	end,
+	["mindustry.world.draw.DrawCrucibleFlame"] = function()
+		return (require :: any)("../world/draw/DrawCrucibleFlame")
+	end,
+	["mindustry.world.draw.DrawCultivator"] = function()
+		return (require :: any)("../world/draw/DrawCultivator")
+	end,
+	["mindustry.world.draw.DrawDefault"] = function()
+		return (require :: any)("../world/draw/DrawDefault")
+	end,
+	["mindustry.world.draw.DrawFade"] = function()
+		return (require :: any)("../world/draw/DrawFade")
+	end,
+	["mindustry.world.draw.DrawFlame"] = function()
+		return (require :: any)("../world/draw/DrawFlame")
+	end,
+	["mindustry.world.draw.DrawHeatInput"] = function()
+		return (require :: any)("../world/draw/DrawHeatInput")
+	end,
+	["mindustry.world.draw.DrawHeatOutput"] = function()
+		return (require :: any)("../world/draw/DrawHeatOutput")
+	end,
+	["mindustry.world.draw.DrawHeatRegion"] = function()
+		return (require :: any)("../world/draw/DrawHeatRegion")
+	end,
+	["mindustry.world.draw.DrawLiquidOutputs"] = function()
+		return (require :: any)("../world/draw/DrawLiquidOutputs")
+	end,
+	["mindustry.world.draw.DrawLiquidRegion"] = function()
+		return (require :: any)("../world/draw/DrawLiquidRegion")
+	end,
+	["mindustry.world.draw.DrawLiquidTile"] = function()
+		return (require :: any)("../world/draw/DrawLiquidTile")
+	end,
+	["mindustry.world.draw.DrawMulti"] = function()
+		return (require :: any)("../world/draw/DrawMulti")
+	end,
+	["mindustry.world.draw.DrawPlasma"] = function()
+		return (require :: any)("../world/draw/DrawPlasma")
+	end,
+	["mindustry.world.draw.DrawPower"] = function()
+		return (require :: any)("../world/draw/DrawPower")
+	end,
+	["mindustry.world.draw.DrawPumpLiquid"] = function()
+		return (require :: any)("../world/draw/DrawPumpLiquid")
+	end,
+	["mindustry.world.draw.DrawRegion"] = function()
+		return (require :: any)("../world/draw/DrawRegion")
+	end,
+	["mindustry.world.draw.DrawWarmupRegion"] = function()
+		return (require :: any)("../world/draw/DrawWarmupRegion")
+	end,
+	["mindustry.world.draw.DrawWeave"] = function()
+		return (require :: any)("../world/draw/DrawWeave")
+	end,
 	["mindustry.world.meta.Attribute"] = function()
 		return (require :: any)("../world/meta/Attribute")
 	end,
@@ -1238,7 +1306,20 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 			current.bits = ContentData.longHalves(value.bits)
 			return current
 		end
-		if type(current) == "table" and getmetatable(current) ~= nil and not ContentData.isStandIn(current) then
+		if isA(current, DrawBlock) then
+			-- A block's constructor-made drawer: fill it only when the dump's drawer is of its
+			-- class (an anonymous one's superclass counts, as adoption counts it). Otherwise
+			-- decode as the plain table below, which Block's init adopts into its own class;
+			-- filling a DrawMulti's fields into a DrawDefault would keep the wrong class.
+			local class = ContentData.module(value["$class"])
+			if class == nil and value["$anon"] and value["$overrides"] ~= nil and #value["$overrides"] == 0 then
+				class = ContentData.module(value["$extends"])
+			end
+			if class ~= nil and isA(current, class) then
+				fill(current, value, path, seen)
+				return current
+			end
+		elseif type(current) == "table" and getmetatable(current) ~= nil and not ContentData.isStandIn(current) then
 			fill(current, value, path, seen)
 			return current
 		end

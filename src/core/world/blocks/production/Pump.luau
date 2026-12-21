@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Pump.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn, setStats and the bar slot; no building or drawer.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn, setStats, the bar slot and the drawer; no building.
 
 -- A block that pumps the liquid floor under it: its building adds pumpAmount a tile a tick
 -- of the one liquid its tiles all drop, and dumps it on.
@@ -11,13 +11,14 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: PumpBuild, upstream's inner class, comes with the buildings.
---   - The drawer: its DrawMulti (world/draw) isn't ported, so drawer stays nil in a
---     hand-made pump and load and icons error. A content build's dumped drawer replaces
---     it, as PowerGenerator's does. Rendering: drawPlace.
+--   - The drawer: load and icons delegate to it (DrawBlock's header). Rendering: drawPlace.
 --   - UI: setBars' liquid bar is stored by Block's addLiquidBarFunc, its
 --     contents error, as every bar's do.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local DrawDefault = require("../../draw/DrawDefault")
+local DrawMulti = require("../../draw/DrawMulti")
+local DrawPumpLiquid = require("../../draw/DrawPumpLiquid")
 local Env = require("../../meta/Env")
 local LiquidBlock = require("../liquid/LiquidBlock")
 local Num = require("../../../java/Num")
@@ -42,7 +43,7 @@ function Pump.construct(self: Pump, name: string)
 	-- Interval in-between item consumptions, if applicable.
 	self.consumeTime = f32(60 * 5)
 	self.warmupSpeed = f32(0.019)
-	self.drawer = nil -- new DrawMulti(new DrawDefault(), new DrawPumpLiquid()) (world/draw isn't ported)
+	self.drawer = DrawMulti.new({ DrawDefault.new(), DrawPumpLiquid.new() })
 
 	self.group = BlockGroup.liquids
 	self.floating = true
@@ -64,12 +65,13 @@ function Pump.drawPlace(_self: Pump, _x: number, _y: number, _rotation: number, 
 	notPorted("rendering")
 end
 
-function Pump.load(_self: Pump)
-	notPorted("drawer")
+function Pump.load(self: Pump)
+	Block.load(self)
+	self.drawer:load(self)
 end
 
-function Pump.icons(_self: Pump): { any }
-	return notPorted("drawer")
+function Pump.icons(self: Pump): { any }
+	return self.drawer:finalIcons(self)
 end
 
 function Pump.canPlaceOn(self: Pump, tile: any, _team: any, _rotation: number): boolean

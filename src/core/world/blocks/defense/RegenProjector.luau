@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/RegenProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and setStats; no building, drawer or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the drawer; no building or drawing.
 
 -- Heals every damaged allied block in a square range continuously, a percent of its health each
 -- tick, stacking with no other projector.
@@ -9,9 +9,7 @@
 -- statics are; lastUpdateFrame is a long, so it is two halves (lastUpdateFrameHi, lastUpdateFrameLo).
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: RegenProjectorBuild comes with the buildings, and with it the statics' use.
---   - The drawer: DrawBlock and DrawDefault (world/draw) aren't ported, so drawer stays nil in a
---     hand-made block and load, icons and drawPlanRegion error. A content build's dumped drawer
---     replaces it, as every dumped value does.
+--   - The drawer: load, icons and drawPlanRegion delegate to it (DrawBlock's header).
 --   - Rendering: drawPlace. Stats: setStats' booster line reads StatUnit.timesSpeed's
 --     bundle text beside an item consumer, so it errors there. The ambient sound is nil,
 --     as every sound is.
@@ -19,6 +17,7 @@ local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
 local ConsumeItems = require("../../consumers/ConsumeItems")
+local DrawDefault = require("../../draw/DrawDefault")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
@@ -55,7 +54,7 @@ function RegenProjector.construct(self: RegenProjector, name: string)
 	self.optionalMultiplier = 2
 	self.optionalUseTime = 60 * 8
 
-	self.drawer = nil -- new DrawDefault() (world/draw isn't ported)
+	self.drawer = DrawDefault.new()
 
 	self.effectChance = f32(0.003)
 	self.baseColor = Pal.accent
@@ -85,20 +84,21 @@ function RegenProjector.drawPlace(_self: RegenProjector, _x: number, _y: number,
 	notPorted("rendering")
 end
 
-function RegenProjector.drawPlanRegion(_self: RegenProjector, _plan: any, _list: any)
-	notPorted("drawer")
+function RegenProjector.drawPlanRegion(self: RegenProjector, plan: any, list: any)
+	self.drawer:drawPlanBlock(self, plan, list)
 end
 
 function RegenProjector.outputsItems(_self: RegenProjector): boolean
 	return false
 end
 
-function RegenProjector.icons(_self: RegenProjector): { any }
-	return notPorted("drawer")
+function RegenProjector.icons(self: RegenProjector): { any }
+	return self.drawer:finalIcons(self)
 end
 
-function RegenProjector.load(_self: RegenProjector)
-	notPorted("drawer")
+function RegenProjector.load(self: RegenProjector)
+	Block.load(self)
+	self.drawer:load(self)
 end
 
 function RegenProjector.setStats(self: RegenProjector)

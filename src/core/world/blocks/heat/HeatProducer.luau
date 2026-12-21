@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/heat/HeatProducer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the heat bar slot; no building or drawer.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the heat bar slot and the drawer; no building.
 
 -- A crafter that puts out heat on its facing side instead of (or beside) items: its
 -- building warms toward heatOutput while it runs.
@@ -8,9 +8,11 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: HeatProducerBuild, upstream's inner class (a HeatBlock), comes with
 --     the buildings, and with it the warming and its save pair.
---   - The drawer its constructor installs (a DrawMulti with a DrawHeatOutput) isn't
---     ported, so drawer stays nil in a hand-made one, as GenericCrafter's does.
+--   - The drawer its constructor installs (a DrawMulti with a DrawHeatOutput).
 --     UI: setBars' heat bar is stored under its name, its contents error.
+local DrawDefault = require("../../draw/DrawDefault")
+local DrawHeatOutput = require("../../draw/DrawHeatOutput")
+local DrawMulti = require("../../draw/DrawMulti")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local GenericCrafter = require("../production/GenericCrafter")
 local Num = require("../../../java/Num")
@@ -33,7 +35,7 @@ function HeatProducer.construct(self: HeatProducer, name: string)
 	self.heatOutput = f32(10)
 	self.warmupRate = f32(0.15)
 
-	self.drawer = nil -- new DrawMulti(new DrawDefault(), new DrawHeatOutput()) (world/draw isn't ported)
+	self.drawer = DrawMulti.new({ DrawDefault.new(), DrawHeatOutput.new() })
 	self.rotateDraw = false
 	self.rotate = true
 	self.canOverdrive = false

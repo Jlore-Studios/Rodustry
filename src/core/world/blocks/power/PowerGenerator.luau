@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, the displayed production, setStats and the power bar slot; no building or drawer.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, the displayed production, setStats, the power bar slot and the drawer; no building.
 
 -- A block that makes power: powerProduction a tick at full efficiency, and an explosion on
 -- destruction shaped by the explosion fields.
@@ -8,13 +8,12 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: GeneratorBuild, upstream's inner class, comes with the buildings, and
 --     with it the explosion itself.
---   - The drawer: DrawDefault (world/draw) isn't ported, so drawer stays nil in a hand-made
---     generator and load, icons and drawPlanRegion error. A content build's dumped drawer
---     replaces it, as RegenProjector's does.
+--   - The drawer: load, icons and drawPlanRegion delegate to it (DrawBlock's header).
 --   - UI: setBars' power bar is stored under its name, its contents error, as every bar's
 --     do. The sounds are nil, as every block's are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
+local DrawDefault = require("../../draw/DrawDefault")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Fx = require("../../../content/Fx")
 local Num = require("../../../java/Num")
@@ -39,7 +38,7 @@ function PowerGenerator.construct(self: PowerGenerator, name: string)
 	-- The amount of power produced per tick in case of an efficiency of 1.0, which represents 100%.
 	self.powerProduction = 0
 	self.generationType = Stat.basePowerGeneration
-	self.drawer = nil -- new DrawDefault() (world/draw isn't ported)
+	self.drawer = DrawDefault.new()
 
 	self.explosionRadius = 12
 	self.explosionDamage = 0
@@ -81,12 +80,13 @@ function PowerGenerator.getDisplayedPowerProduction(self: PowerGenerator): numbe
 	return self.powerProduction
 end
 
-function PowerGenerator.icons(_self: PowerGenerator): { any }
-	return notPorted("drawer")
+function PowerGenerator.icons(self: PowerGenerator): { any }
+	return self.drawer:finalIcons(self)
 end
 
-function PowerGenerator.load(_self: PowerGenerator)
-	notPorted("drawer")
+function PowerGenerator.load(self: PowerGenerator)
+	Block.load(self)
+	self.drawer:load(self)
 end
 
 function PowerGenerator.setStats(self: PowerGenerator)
@@ -104,8 +104,8 @@ function PowerGenerator.setBars(self: PowerGenerator)
 	end
 end
 
-function PowerGenerator.drawPlanRegion(_self: PowerGenerator, _plan: any, _list: any)
-	notPorted("drawer")
+function PowerGenerator.drawPlanRegion(self: PowerGenerator, plan: any, list: any)
+	self.drawer:drawPlanBlock(self, plan, list)
 end
 
 function PowerGenerator.outputsItems(_self: PowerGenerator): boolean

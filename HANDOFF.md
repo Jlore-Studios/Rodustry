@@ -1017,6 +1017,30 @@ Where the port stands. Every session reads this first and updates it before it s
       override, TileGen's floor, saveInfo's default): twelve fail their spec; one survives as equivalent (a
       wider mask in the legacy time's high part, which intBitsToFloat's 32-bit mask drops as Java's `(int)`
       cast does). Of `world` outside its packages only Build is still todo.
+    - Slice 37, the crafter and generator drawers (`world/draw`, 21 files, and Arc's `Blending`), on
+      2026-12-21: `DrawBlock` (partial: the empty hooks, icons with finalIcons up to the atlas, and
+      expectCrafter; drawPlan is `drawPlanBlock` beside the drawPlan field, and port-only `adopt` gives a
+      dumped drawer its class) and the 20 subclasses a content block's drawer uses - DrawMulti and
+      DrawLiquidTile tested (the one's delegation order, the other's pad filling), the rest partial data
+      classes whose draw errors on rendering and whose load errors at the atlas past
+      its live guards (DrawFlame's and DrawPlasma's emitLight, DrawLiquidRegion's hasLiquids fault,
+      DrawLiquidOutputs' no-output returns). `Blending` is partial the same way (its factors as Gl's values,
+      apply on Gl). Block's init and afterPatch adopt a dumped drawer, and ContentData fills a
+      constructor-made drawer only from a dump of its own class, so a DrawMulti is never filled into a
+      DrawDefault; an adopted Interp object (a PowIn by its power) stays the dump's table for the content
+      check, where a hand-made one holds the function. Battery's checkDrawDefault installs its DrawMulti
+      (upstream's anonymous DrawPower as one instance holding the battery's own colors), and GenericCrafter,
+      PowerGenerator, Pump, Separator, HeatConductor and RegenProjector delegate load, icons and
+      drawPlanRegion to theirs, with HeatProducer's, HeaterGenerator's and ImpactReactor's constructor
+      combos real. Both batteries' drawers match the initialized dump now (334 mismatches pending, blocks' 7
+      became 5), ContentParity.spec's mechanism tests take build-tower's unitType as their block mismatch,
+      and PowerBlocks' compare no longer sets a drawer aside. The remaining 15 draw files (DrawTurret and
+      the part-based and particle drawers) wait with DrawPart. Proof: `drawers.json` from Vectors.java's
+      drawers() (40 constructor cases by field, floats by their bits, a PowIn by its samples) and the content
+      check. Nine mutants (DrawRegion's layer, DrawPower's suffix, the liquid tile's pad bound, the heat
+      region's constructor dispatch, Blending.additive's dst, DrawMulti's first drawer skipped, ContentData's
+      drawer class guard dropped, Block's adoption dropped, a battery's light colors swapped) all fail
+      their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -1083,14 +1107,16 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    (M4 slice 35 above), which finishes the per-block setStats wiring (the content types' own
    setStats - Item, Liquid, StatusEffect, UnitType and the weapons' - still error "(Stats)"), then
    the small world files with Edges wired into its callers (M4 slice 36 above), which finishes
-   `world` outside its packages but for Build.
+   `world` outside its packages but for Build, then the crafter and generator drawers with their
+   owners wired (M4 slice 37 above), which clears both batteries' drawers.
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
-   its 7 mismatches are the batteries' drawer (world/draw), build-tower's unitType (BuildTurret's
-   unmade turret unit, M9, with `effect#427`'s tread effect), and four shownPlanets the check's tree
-   substitute doesn't give (their family specs hold them to the dump directly); `unit` is M9's
-   entities. Then the rest of the world (Build, and Tile's and World's paths through a loaded
-   Vars.world) and the save formats. (The families named here before slice 35 -
-   payloads, campaign, logic, sandbox and storage's Unloader - are done, slice 35 above.)
+   its 5 mismatches are build-tower's unitType (BuildTurret's unmade turret unit, M9, with
+   `effect#427`'s tread effect) and four shownPlanets the check's tree substitute doesn't give
+   (their family specs hold them to the dump directly); `unit` is M9's entities. Then the rest of
+   the world (Build, and Tile's and World's paths through a loaded Vars.world), the remaining draw
+   files with DrawPart (DrawTurret and the part-based and particle drawers), and the save formats.
+   (The families named here before slice 35 - payloads, campaign, logic, sandbox and storage's
+   Unloader - are done, slice 35 above.)
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -1099,9 +1125,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,365 tests passing in
-225 specs. 253 of 1,245 upstream files are settled (tested 160, ported 39, replaced 27, skipped 27, partial 267,
-to do 725). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,370 tests passing in
+226 specs. 255 of 1,245 upstream files are settled (tested 162, ported 39, replaced 27, skipped 27, partial 287,
+to do 703). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

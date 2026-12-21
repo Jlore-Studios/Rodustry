@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Separator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and setStats; no building or drawer.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the drawer; no building.
 
 -- Extracts a random item from its results (weighted by their amounts) from an input item
 -- and an input liquid, one every craftTime ticks.
@@ -8,12 +8,11 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: SeparatorBuild, upstream's inner class, comes with the buildings, and
 --     with it the seeded pick and its save pair.
---   - The drawer: DrawDefault (world/draw) isn't ported, so drawer stays nil in a
---     hand-made separator and load, icons and drawPlanRegion error. A content build's
---     dumped drawer replaces it, as PowerGenerator's does.
+--   - The drawer: load, icons and drawPlanRegion delegate to it (DrawBlock's header).
 --   - Stats: the output value's display needs the UI tables, as every StatValue's does.
 local Block = require("../../Block")
 local ConsumeItems = require("../../consumers/ConsumeItems")
+local DrawDefault = require("../../draw/DrawDefault")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -34,7 +33,7 @@ function Separator.construct(self: Separator, name: string)
 	self.results = nil
 	self.craftTime = 0
 
-	self.drawer = nil -- new DrawDefault() (world/draw isn't ported)
+	self.drawer = DrawDefault.new()
 
 	self.update = true
 	self.solid = true
@@ -74,16 +73,18 @@ function Separator.init(self: Separator)
 	end)
 end
 
-function Separator.load(_self: Separator)
-	notPorted("drawer")
+function Separator.load(self: Separator)
+	Block.load(self)
+
+	self.drawer:load(self)
 end
 
-function Separator.drawPlanRegion(_self: Separator, _plan: any, _list: any)
-	notPorted("drawer")
+function Separator.drawPlanRegion(self: Separator, plan: any, list: any)
+	self.drawer:drawPlanBlock(self, plan, list)
 end
 
-function Separator.icons(_self: Separator): { any }
-	return notPorted("drawer")
+function Separator.icons(self: Separator): { any }
+	return self.drawer:finalIcons(self)
 end
 
 -- Whether x is a Separator: its class, or a superclass of its class, is Separator.
