@@ -8,9 +8,8 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: ArmoredConveyorBuild, upstream's inner class, comes with the
 --     buildings; its side rule for acceptItem comes with it.
---   - Edges: blendsArmored past the spots facing each other, as Autotiler's does,
---     and blends through lookingAt (Autotiler's header).
 local Conveyor = require("./Conveyor")
+local Edges = require("../../Edges")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Point2 = require("../../../arc/math/geom/Point2")
 
@@ -18,10 +17,6 @@ local ArmoredConveyor = setmetatable({}, Conveyor)
 ArmoredConveyor.__index = ArmoredConveyor
 
 export type ArmoredConveyor = any
-
-local function notPorted(what: string): never
-	error(`ArmoredConveyor: not yet ported ({what})`, 3)
-end
 
 function ArmoredConveyor.construct(self: ArmoredConveyor, name: string)
 	Conveyor.construct(self, name)
@@ -59,10 +54,12 @@ function ArmoredConveyor.blendsArmored(
 	if Point2.equals(tile.x + Geometry.d4(rotation).x, tile.y + Geometry.d4(rotation).y, otherx, othery) then
 		return true
 	end
-	-- Past here upstream reads the other block's facing edge (Edges), unless the
-	-- other block outputs to its rotation, which closes that clause first.
+	-- Past here upstream reads the other block's facing edge, unless the other
+	-- block outputs to its rotation, which closes that clause first. Java calls
+	-- getFacingEdge twice there; it only reads the grid, so once answers for both.
 	if not otherblock:rotatedOutput(otherx, othery, tile) then
-		return notPorted("Edges")
+		local facing = Edges.getFacingEdge(otherblock, otherx, othery, tile)
+		return facing ~= nil and facing:relativeTo(tile) == rotation
 	end
 	return Conveyor.instanceOf(otherblock)
 		and Point2.equals(otherx + Geometry.d4(otherrot).x, othery + Geometry.d4(otherrot).y, tile.x, tile.y)

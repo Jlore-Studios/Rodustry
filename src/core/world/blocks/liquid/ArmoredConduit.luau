@@ -8,8 +8,6 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: ArmoredConduitBuild, upstream's inner class, comes with the
 --     buildings; its acceptLiquid side rule comes with it.
---   - Edges: blends through lookingAt, and blendsArmored past the spots facing
---     each other, as Autotiler's does.
 local Conduit = require("./Conduit")
 local LiquidJunction = require("./LiquidJunction")
 

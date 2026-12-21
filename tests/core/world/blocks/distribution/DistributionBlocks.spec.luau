@@ -8,7 +8,7 @@
 -- and constructors, the inits that wire the bridge and junction replacements and the clip
 -- radii, the live config handlers (an item config keyed by the Item module, a point2 one
 -- packed relative to the building), the pure Autotiler reads, each block's setStats held
--- to Java's stats vectors by shape, and the paths that error until the buildings, Edges
+-- to Java's stats vectors by shape, and the paths that error until the buildings
 -- and Placement land, and every distribution block in a
 -- content build held to Java's initialized content dump through the content check's
 -- compare (tools/content/parity.luau), which "block" pending whole would otherwise skip.
@@ -53,6 +53,7 @@ local Sorter = require("../../../../../src/core/world/blocks/distribution/Sorter
 local StackConveyor = require("../../../../../src/core/world/blocks/distribution/StackConveyor")
 local StackRouter = require("../../../../../src/core/world/blocks/distribution/StackRouter")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
+local Tile = require("../../../../../src/core/world/Tile")
 local Vars = require("../../../../../src/core/Vars")
 local fs = require("@lune/fs")
 local lib = require("../../../../../tools/content/lib")
@@ -84,6 +85,25 @@ local function fakeOther(rotate: boolean): any
 	other.hasItems = true
 	other.rotate = rotate
 	return other
+end
+
+-- A world answering tile(x, y) with real tiles at the given spots (Edges reads it for a
+-- facing edge), and the call that puts the old world back.
+local function grantWorld(coords: { { number } }): () -> ()
+	local byKey: { [string]: any } = {}
+	for _, c in coords do
+		byKey[`{c[1]},{c[2]}`] = Tile.new(c[1], c[2])
+	end
+	local varsAny = Vars :: any
+	local saved = varsAny.world
+	varsAny.world = {
+		tile = function(_self: any, x: number, y: number): any
+			return byKey[`{x},{y}`]
+		end,
+	}
+	return function()
+		varsAny.world = saved
+	end
 end
 
 return {
@@ -132,12 +152,18 @@ return {
 		assert.equal(Autotiler.lookingAtEither(nil, tile, 1, 1, 0, 0, fakeOther(true)), false)
 		assert.equal(Autotiler.blendsArmored(nil, tile, 0, 1, 0, 0, fakeOther(true)), true, "facing it head-on")
 		assert.equal(Autotiler.blendsArmored(nil, tile, 0, 5, 5, 2, fakeOther(true)), false)
-		assert.errors(function()
-			Autotiler.blendsArmored(nil, tile, 0, 5, 5, 0, fakeOther(false))
-		end, "not yet ported (Edges)")
-		assert.errors(function()
-			Autotiler.lookingAt(nil, tile, 0, 1, 0, fakeOther(true))
-		end, "not yet ported (Edges)")
+		local restoreWorld = grantWorld({ { 5, 5 }, { 1, 0 } })
+		assert.equal(
+			Autotiler.blendsArmored(nil, tile, 0, 5, 5, 0, fakeOther(false)),
+			false,
+			"its facing edge is nowhere near this tile"
+		)
+		assert.equal(
+			Autotiler.lookingAt(nil, tile, 0, 1, 0, fakeOther(true)),
+			true,
+			"looking at the other's facing edge"
+		)
+		restoreWorld()
 		assert.errors(function()
 			Autotiler.sliced(nil, nil, Autotiler.SliceMode.top)
 		end, "not yet ported (rendering)")
@@ -236,11 +262,15 @@ return {
 
 		local tile: any = { x = 0, y = 0 }
 		assert.equal(belt:blends(tile, 0, 1, 0, 0, fakeOther(true)), true)
-		assert.errors(function()
-			local shut = fakeOther(true)
-			shut.hasItems = false
-			belt:blends(tile, 0, 1, 0, 0, shut)
-		end, "not yet ported (Edges)", "outputsItems false reaches lookingAt")
+		local shut = fakeOther(true)
+		shut.hasItems = false
+		local restoreWorld = grantWorld({ { 1, 0 } })
+		assert.equal(
+			belt:blends(tile, 0, 1, 0, 0, shut),
+			false,
+			"outputsItems false: looking at it, but it holds no items"
+		)
+		restoreWorld()
 	end,
 
 	["ArmoredConveyor blends only head-on, and only from conveyors behind it"] = function()
@@ -260,9 +290,13 @@ return {
 			false,
 			"a plain block behind does not blend"
 		)
-		assert.errors(function()
-			belt:blendsArmored(tile, 0, -1, 0, 0, fakeOther(false))
-		end, "not yet ported (Edges)")
+		local restoreWorld = grantWorld({ { -1, 0 } })
+		assert.equal(
+			belt:blendsArmored(tile, 0, -1, 0, 0, fakeOther(false)),
+			true,
+			"a non-rotating block behind: its facing edge is beside this one, at its rotation"
+		)
+		restoreWorld()
 	end,
 
 	["StackConveyor has upstream's defaults and states; its state reads wait for buildings"] = function()

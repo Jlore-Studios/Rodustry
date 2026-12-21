@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/Autotiler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: SliceMode, the holder and the pure defaults; no Tile, Edges or regions.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: SliceMode, the holder and the pure defaults; no Tile or regions.
 
 -- How a block's sprite joins its neighbours: the blends() a block defines, and the default
 -- blending, slicing and facing reads around it.
@@ -12,12 +12,11 @@
 -- direction one). SliceMode is the nested enum, and AutotilerHolder the nested holder.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Edges (upstream's, unported): lookingAt always, and blendsArmored past the spots
---     facing each other, which need no edges and are live.
 --   - The world and plans: getTiling, buildBlending, blendsBuildPlan and blendsInt read a
 --     Tile's neighbours and the input handler's plans.
 --   - Rendering: sliced, topHalf and botHalf cut TextureRegions through Tmp.tr1, and no
 --     regions are ported.
+local Edges = require("../Edges")
 local Geometry = require("../../arc/math/geom/Geometry")
 local JavaEnum = require("../../java/JavaEnum")
 local Point2 = require("../../arc/math/geom/Point2")
@@ -139,10 +138,12 @@ function Autotiler.blendsArmored(
 	if Point2.equals(tile.x + Geometry.d4(rotation).x, tile.y + Geometry.d4(rotation).y, otherx, othery) then
 		return true
 	end
-	-- Past here upstream reads the other block's facing edge (Edges), unless the other
-	-- block outputs to its rotation, which closes that clause first.
+	-- Past here upstream reads the other block's facing edge, unless the other block
+	-- outputs to its rotation, which closes that clause first. Java calls
+	-- getFacingEdge twice there; it only reads the grid, so once answers for both.
 	if not otherblock:rotatedOutput(otherx, othery, tile) then
-		return notPorted("Edges")
+		local facing = Edges.getFacingEdge(otherblock, otherx, othery, tile)
+		return facing ~= nil and facing:relativeTo(tile) == rotation
 	end
 	return Point2.equals(otherx + Geometry.d4(otherrot).x, othery + Geometry.d4(otherrot).y, tile.x, tile.y)
 end
@@ -184,13 +185,15 @@ end
 
 function Autotiler.lookingAt(
 	_self: any,
-	_tile: any,
-	_rotation: number,
-	_otherx: number,
-	_othery: number,
-	_otherblock: any
+	tile: any,
+	rotation: number,
+	otherx: number,
+	othery: number,
+	otherblock: any
 ): boolean
-	return notPorted("Edges")
+	local facing = Edges.getFacingEdge(otherblock, otherx, othery, tile)
+	return facing ~= nil
+		and Point2.equals(tile.x + Geometry.d4(rotation).x, tile.y + Geometry.d4(rotation).y, facing.x, facing.y)
 end
 
 return table.freeze(Autotiler)

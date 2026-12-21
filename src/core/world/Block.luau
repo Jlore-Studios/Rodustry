@@ -27,8 +27,8 @@
 --   its class with those pairs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - The world: anything that takes a Tile or reads Vars.world (percentSolid, sumAttribute, getDisplayName,
---     getEdges), the Building (newBuilding, buildType), plans from the input handler (findPlan). isOverPlacementLimit
+--   - The world: anything that takes a Tile or reads Vars.world (percentSolid, sumAttribute, getDisplayName),
+--     the Building (newBuilding, buildType), plans from the input handler (findPlan). isOverPlacementLimit
 --     only asks Teams for a non-editor game with a non-AI team (Rules.blockLimits).
 --   - Rendering: regions, icons (icons, getGeneratedIcons, getVariantRegions, makeIconRegions, createIcons), load and
 --     every draw method that draws. The TextureRegion fields stay nil. Empty hooks stay empty, as upstream's are.
@@ -1009,12 +1009,12 @@ function Block.nearbySide(self: Block, x: number, y: number, rotation: number, i
 	end
 end
 
-function Block.getEdges(_self: Block): any
-	return notPorted("Edges")
+function Block.getEdges(self: Block): any
+	return (require :: any)("./Edges").getEdges(self.size)
 end
 
-function Block.getInsideEdges(_self: Block): any
-	return notPorted("Edges")
+function Block.getInsideEdges(self: Block): any
+	return (require :: any)("./Edges").getInsideEdges(self.size)
 end
 
 -- Iterate through ever grid position taken up by this block.

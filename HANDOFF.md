@@ -994,6 +994,29 @@ Where the port stands. Every session reads this first and updates it before it s
       driver's reload `60f` halved) survives as unobservable on both sides, inside a StatValues
       closure as in slices 28 to 34. That finishes the per-block `setStats` wiring on top of
       Stats; the world and the save formats are next in this item.
+    - Slice 36, the small world files (`world`, 8 files), on 2026-12-21: `Edges` (tested whole: the angle-sorted
+      edge and inside-edge rings for every size and the pixel polygons, built at load as upstream's static block
+      builds them; the three getFacingEdge forms one dispatching function over Vars.world), `ItemBuffer` and
+      `DirectionalItemBuffer` (tested whole: the TimeItem, BufferItem and BufferItemLegacy packings as flat
+      32-bit halves as in LongSeq, the generated structs' unmasked sign-extended time shift included; Java's
+      wedged states kept - an overflowing accept leaves index moved, ItemBuffer's read clamps it to length - 1
+      and the directional read doesn't), `CachedTile` (tested whole: Tile's subclass with a silent preChanged
+      and a changeBuild that wires the item, liquid and power modules), `TileGen`, `WorldParams` and
+      `WorldContext`'s defaults (its end() is World's context's finish), and `ColorMapper` (the last block wins
+      a shared map color, opaque black is air). Edges landed in its callers in the same change: Block's
+      getEdges and getInsideEdges, Autotiler's lookingAt and the facing-edge clause of blendsArmored in
+      Autotiler, ArmoredConveyor and Duct (Java calls getFacingEdge twice there; it only reads the grid, so
+      once answers for both), and StorageBlock.incinerateEffect whole over the facing edges (the burn errors
+      with Effect's at until M9); Block's, DistributionBlocks', LiquidBlocks' and StorageBlocks' specs assert
+      the real answers over a fake world of real tiles where they asserted the stub's error. Proof:
+      `edges.json` and `buffers.json` from Vectors.java's edges() and buffers() (the rings and polygons by
+      float bits, the packings over the short and float edges, scripts snapshot by snapshot, ColorMapper over
+      four blocks in a bare loader, two sharing a color and one black); the content check is unchanged (336
+      mismatches pending). Thirteen mutants (the ring's bot, the size bound, the polygon index, the facing
+      clamp, poll's `>=`, the read clamp, the item shift, the sign extension, the power module, the black
+      override, TileGen's floor, saveInfo's default): twelve fail their spec; one survives as equivalent (a
+      wider mask in the legacy time's high part, which intBitsToFloat's 32-bit mask drops as Java's `(int)`
+      cast does). Of `world` outside its packages only Build is still todo.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -1058,12 +1081,15 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    (M4 slice 33 above), then the unit blocks' setStats on those Stats (M4 slice 34 above), then
    the payload, campaign, logic and sandbox blocks' and the Unloader's setStats on those Stats
    (M4 slice 35 above), which finishes the per-block setStats wiring (the content types' own
-   setStats - Item, Liquid, StatusEffect, UnitType and the weapons' - still error "(Stats)").
+   setStats - Item, Liquid, StatusEffect, UnitType and the weapons' - still error "(Stats)"), then
+   the small world files with Edges wired into its callers (M4 slice 36 above), which finishes
+   `world` outside its packages but for Build.
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
    its 7 mismatches are the batteries' drawer (world/draw), build-tower's unitType (BuildTurret's
    unmade turret unit, M9, with `effect#427`'s tread effect), and four shownPlanets the check's tree
    substitute doesn't give (their family specs hold them to the dump directly); `unit` is M9's
-   entities. Then the world and the save formats. (The families named here before slice 35 -
+   entities. Then the rest of the world (Build, and Tile's and World's paths through a loaded
+   Vars.world) and the save formats. (The families named here before slice 35 -
    payloads, campaign, logic, sandbox and storage's Unloader - are done, slice 35 above.)
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
@@ -1073,9 +1099,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,347 tests passing in
-220 specs. 245 of 1,245 upstream files are settled (tested 152, ported 39, replaced 27, skipped 27, partial 267,
-to do 733). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,365 tests passing in
+225 specs. 253 of 1,245 upstream files are settled (tested 160, ported 39, replaced 27, skipped 27, partial 267,
+to do 725). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

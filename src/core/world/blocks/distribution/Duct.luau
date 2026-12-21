@@ -14,8 +14,8 @@
 --   - Rendering: drawPlanRegion and icons read the regions, which stay nil.
 --   - Placement: handlePlacementLine is Placement's, and getReplacement past an
 --     unset, locked or hidden junctionReplacement reads BuildPlans and their tiles.
---   - Edges: blendsArmored past the spots facing each other, as Autotiler's does.
 local Autotiler = require("../Autotiler")
+local Edges = require("../../Edges")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Blocks = require("../../../content/Blocks")
@@ -112,10 +112,12 @@ function Duct.blendsArmored(
 	if Point2.equals(tile.x + Geometry.d4(rotation).x, tile.y + Geometry.d4(rotation).y, otherx, othery) then
 		return true
 	end
-	-- Past here upstream reads the other block's facing edge (Edges), unless the
-	-- other block outputs to its rotation, which closes that clause first.
+	-- Past here upstream reads the other block's facing edge, unless the other
+	-- block outputs to its rotation, which closes that clause first. Java calls
+	-- getFacingEdge twice there; it only reads the grid, so once answers for both.
 	if not otherblock:rotatedOutput(otherx, othery, tile) then
-		return notPorted("Edges")
+		local facing = Edges.getFacingEdge(otherblock, otherx, othery, tile)
+		return facing ~= nil and facing:relativeTo(tile) == rotation
 	end
 	return otherblock.isDuct
 		and Point2.equals(otherx + Geometry.d4(otherrot).x, othery + Geometry.d4(otherrot).y, tile.x, tile.y)
