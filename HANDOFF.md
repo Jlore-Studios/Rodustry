@@ -802,6 +802,26 @@ Where the port stands. Every session reads this first and updates it before it s
       unpackSign's mask, the display clip without its max, the palette shift, getByte's word shift, the
       capacity sense, the tag length's `<`, the link name's numeric suffix, and compress' short order) all
       fail their spec.
+    - Slice 27, the root blocks (`world/blocks`, 5 files), on 2026-12-20: `ConstructBlock` (partial: the
+      data under the name its size gives it, `get` over the registry its constructor fills (Vars gained
+      `maxBlockSize`, Java's 16), and `isHidden` outright; `new` tells upstream's size from ContentData's
+      name as it runs, since the dump names the class itself as every construct block's `subclass`. The
+      @Remote finishes guard a nil tile, then error on the world, `constructed` on Call, the sound pitch
+      (`shouldPlay`, `calcPitch`, `playRepairSound` past its headless check) on Time.millis, the wall
+      clock Time leaves out, and ConstructBuild comes with the buildings), `TileBitmask` (partial: the
+      256-entry autotile table; `load` and `loadVariants` error on Core.atlas), `ItemSelection` (partial:
+      the eight buildTable forms are one function erroring until the scene tables), and `UnitTetherBlock`
+      and `ExplosionShield` as ported type-only interfaces, as RotBlock is. `world/blocks` has nothing
+      todo now, and ConstructBlock was the last unported content class, so no entry of any type is a
+      stand-in any more: the content check compares `block` instead of skipping it whole (1,726 entries
+      compared, 349 mismatches pending, 20 of them blocks'), ContentData.spec's stand-in cases moved to
+      that and to a dumped consumer's held $lambda, and ContentParity.spec's mechanism tests take a
+      battery's drawer as their block mismatch. The proof is the check's own compare over just
+      ConstructBlock (all 16 construct blocks, build1 to build16, match Java's initialized dump field by
+      field, shownPlanets included, each one's subclass the ConstructBlock module and `get(size)` itself)
+      and `tilebitmask.json`, Java's table replayed entry by entry. Eight mutants (the health, the
+      construct and get bounds, isHidden, sync, the name pattern's `+`, TileBitmask's first entry and
+      maxBlockSize) all fail their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -856,11 +876,14 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    blocks (M4 slice 22 above), which finishes `blocks/sandbox`, then the legacy blocks (M4 slice 23 above), which finishes `blocks/legacy`,
    then the unit blocks (M4 slice 24 above), which finishes `blocks/units`, then the campaign blocks
    with LaunchAnimator (M4 slice 25 above), which finishes `blocks/campaign`, then the logic blocks
-   (M4 slice 26 above), which finishes `blocks/logic`.
-   Next in this item: the last five todo files of `world/blocks` (ConstructBlock, UnitTetherBlock,
-   ExplosionShield, ItemSelection and TileBitmask, in one slice; `unit` is M9's entities and
-   `effect#427` BuildTurret's unmade turret unit and its tread effect), then what keeps `block` in
-   port/content-pending.json, then the world and save formats.
+   (M4 slice 26 above), which finishes `blocks/logic`, then the root blocks (M4 slice 27 above),
+   which finishes `world/blocks` and leaves no content entry of any type a stand-in.
+   Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
+   its 20 mismatches are the cores' barMap and stats (Stats), the batteries' drawer (world/draw),
+   build-tower's unitType (BuildTurret's unmade turret unit, M9, with `effect#427`'s tread effect),
+   cliff's size (the field Cliff hides Block's with, kept as cliffSize: a candidate for the check's
+   RENAMED), and four shownPlanets the check's tree substitute doesn't give (their family specs hold
+   them to the dump directly); `unit` is M9's entities. Then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -868,10 +891,10 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    - The open problems below.
 6. M5 to M17 in `docs/PLAN.md` order.
 
-Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,317 tests passing in
-217 specs. 232 of 1,245 upstream files are settled (tested 142, ported 36, replaced 27, skipped 27, partial 268,
-to do 745). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+Last check on 2026-12-20, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,323 tests passing in
+218 specs. 234 of 1,245 upstream files are settled (tested 142, ported 38, replaced 27, skipped 27, partial 271,
+to do 740). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

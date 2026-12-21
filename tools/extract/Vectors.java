@@ -92,6 +92,7 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("color.json"), color().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("plane.json"), plane().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("planetgrid.json"), planetGrid().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("tilebitmask.json"), tileBitmask().getBytes(StandardCharsets.UTF_8));
         // Last: loading Team reseeds Mathf.rand from an unseeded Rand.
         java.nio.file.Files.write(dir.resolve("team.json"), team().getBytes(StandardCharsets.UTF_8));
     }
@@ -6809,6 +6810,12 @@ public class Vectors{
         var empty = mindustry.graphics.g3d.PlanetGrid.Ptile.empty;
         return "{\"grids\": " + grids + ",\n\"empty\": {\"id\": " + empty.id + ", \"edgeCount\": " + empty.edgeCount
             + ", \"v\": " + Calls.encode('T', empty.v) + ", \"text\": " + Calls.encode('S', empty.toString()) + "}}\n";
+    }
+
+    static String tileBitmask(){
+        StringJoiner values = new StringJoiner(", ", "[", "]");
+        for(int v : mindustry.world.blocks.TileBitmask.values) values.add(Integer.toString(v));
+        return "{\"values\": " + values + "}\n";
     }
 
     static String team() throws Exception{

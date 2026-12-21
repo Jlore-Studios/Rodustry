@@ -72,17 +72,21 @@ return {
 		assert.equal(#result.stale, 0)
 	end,
 
-	["a stand-in is a mismatch in itself"] = function()
+	["no entry is a stand-in now, so block is compared and its mismatches are fields"] = function()
+		-- build1, a ConstructBlock, used to be the stand-in here: its mismatch was itself
+		-- ("... isn't ported (a stand-in)"). ConstructBlock was the last unported content
+		-- class, so no entry of any type is a stand-in, block is compared instead of skipped
+		-- whole, and what surfaces without "block" pending is field mismatches.
 		local result = check(without(parity.readPending(), "block"))
 		assert.truthy(#result.failures > 0)
 		local found = nil
 		for _, m in result.failures do
-			if m.ref == "block/build1" then
+			assert.truthy(string.find(m.why, "(a stand-in)", 1, true) == nil, `{m.ref}: {m.why}`)
+			if m.ref == "block/battery" and m.field == "drawer" then
 				found = m
 			end
 		end
-		assert.truthy(found ~= nil, "build1 mismatches")
-		assert.equal(found.why, "mindustry.world.blocks.ConstructBlock isn't ported (a stand-in)")
+		assert.truthy(found ~= nil, "a battery's drawer mismatches until world/draw lands")
 	end,
 
 	["a pending string that covers no mismatch is stale"] = function()
@@ -147,17 +151,26 @@ return {
 		result = check(without(pending, "unit:mindustry.type.UnitType"))
 		assert.truthy(#result.failures > 0)
 		assert.equal(result.failures[1].class, "mindustry.type.UnitType")
-		-- A type pending whole that is compared (unit has no stand-in left) can take narrower strings; one
-		-- skipped whole (block) still refuses them.
+		-- A type pending whole that is compared (unit, and block since ConstructBlock: neither
+		-- has a stand-in left) can take narrower strings; only one skipped whole refuses them,
+		-- and no type is skipped whole now.
 		result = check(with(parity.readPending(), "unit:mindustry.type.UnitType"))
 		assert.equal(table.concat(result.stale, ","), "")
+		result = check(with(parity.readPending(), "block:mindustry.world.blocks.power.Battery"))
+		assert.equal(table.concat(result.stale, ","), "", "a battery's drawer gives the class string work")
 		result = check(with(parity.readPending(), "block:mindustry.world.Block"))
-		assert.equal(table.concat(result.stale, ","), "block:mindustry.world.Block (its type is pending whole)")
+		assert.equal(
+			table.concat(result.stale, ","),
+			"block:mindustry.world.Block",
+			"stale in the plain way: plain Blocks match, so it covers nothing"
+		)
 	end,
 
-	["nothing narrower may be pending under a type pending whole"] = function()
-		local result = check(with(parity.readPending(), "block/duo"))
-		assert.equal(table.concat(result.stale, ","), "block/duo (its type is pending whole)")
+	["a narrower string under a compared type is stale only if it covers nothing"] = function()
+		local result = check(with(parity.readPending(), "block/battery"))
+		assert.equal(table.concat(result.stale, ","), "", "a battery's drawer gives the entry string work")
+		result = check(with(parity.readPending(), "block/duo"))
+		assert.equal(table.concat(result.stale, ","), "block/duo", "duo matches whole, so its string covers nothing")
 	end,
 
 	["it compares numbers to the bit, and null to nil"] = function()
