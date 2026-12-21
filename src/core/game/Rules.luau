@@ -77,6 +77,8 @@ export type TeamRules = typeof(setmetatable({} :: { values: { TeamRule? } }, Tea
 export type Rules = {
 	-- If true, blocks don't require power or resources.
 	infiniteResources: boolean,
+	-- Allow building and deconstructing cores anywhere, as well as showing ui to change teams
+	coreBuildAndConfig: boolean,
 	-- Whether the waves come automatically on a timer. If not, waves come when the play button is pressed.
 	waveTimer: boolean,
 	-- Whether waves are spawnable at all.
@@ -111,6 +113,8 @@ export type Rules = {
 	ghostBlocks: boolean,
 	-- Whether world processors can be edited.
 	allowEditWorldProcessors: boolean,
+	-- Multiplier for buildings resource cost. A float.
+	buildCostMultiplier: number,
 	-- If true, banned blocks are hidden from the build menu.
 	hideBannedBlocks: boolean,
 	-- If a block whitelist is used, the tech tree is disabled.
@@ -207,6 +211,7 @@ end
 function Rules.new(): Rules
 	return {
 		infiniteResources = false,
+		coreBuildAndConfig = false,
 		waveTimer = true,
 		waves = false,
 		pvp = false,
@@ -224,6 +229,7 @@ function Rules.new(): Rules
 		unitMineSpeedMultiplier = 1,
 		ghostBlocks = true,
 		allowEditWorldProcessors = false,
+		buildCostMultiplier = 1,
 		hideBannedBlocks = false,
 		blockWhitelist = false,
 		unitWhitelist = false,

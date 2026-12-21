@@ -638,6 +638,27 @@ Where the port stands. Every session reads this first and updates it before it s
       SolidPump's threshold as `>=` (which needed a new exact-threshold case), AttributeCrafter's `>=`, the
       crafter's outputLiquid write-back, the burst curve, the heat requirement, timerUse's slot, the pump's
       mixed-liquid guard) all fail their spec.
+    - Slice 20, the storage blocks (`blocks/storage`, 3 files), on 2026-12-20: `StorageBlock` (partial: the
+      data and `outputsItems`; `incinerateEffect` rolls its 0.3 chance, then errors on Edges), `CoreBlock`
+      (partial: the data with `unitType` as UnitTypes.alpha and `landZoomInterp` as Interp's pow3 function,
+      init's light and fog radii, postInit's shown-planet sync to the spawn unit, `canBreak`, `canReplace`
+      and `canPlaceOn` whole over a tile's ported methods, and the capacity bar slot; CoreBuild, playerSpawn
+      past its guard, the core-upgrade place hooks, drawPlace and stats error) and `Unloader` (partial: the
+      data, the live Item config over sortItem, init's static `allItems` cache as a module field, and
+      setBars' items-bar removal). Rules gained `coreBuildAndConfig` and `buildCostMultiplier` (upstream's
+      defaults, in upstream's places) because the core's reads need them. A core is the first ported block
+      with a unitCapModifier, so Block's setBars still stops at its maxUnits stat (Stats unported): a content
+      core's init is passed over there with its radii already set, and its `barMap` and `stats` are set aside
+      in the spec's compare until Stats land, as a battery's drawer was; the capacity bar past that step is
+      held on a hand-made core instead. `blocks/storage` has nothing todo now. ContentData.spec's stand-in
+      examples moved to the launch pad, as the vault is a real class now. The content check is unchanged
+      (329 mismatches pending, `block` whole), so the proof is the check's own compare over just these
+      classes: all 11 storage blocks, core-shard to unloader, match Java's initialized dump field by field
+      but for a core's barMap and stats above, shownPlanets included; core-shard's lightRadius is 90 and its
+      fogRadius 46 after init. Eight mutants (the light factor, the fog padding, canReplace's `>=` (which
+      needed a new equal-size case), canPlaceOn's `>` (the same), postInit's sync dropped, the burn chance
+      at 0.9, the unloader removing the health bar instead, the rule's default (which needed a new defaults
+      case)) all fail their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -685,9 +706,10 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    blocks with Autotiler and the building interfaces (M4 slice 17 above), which finishes
    `blocks/distribution`, then the liquid blocks (M4 slice 18 above), which finishes `blocks/liquid`,
    then the production and heat blocks (M4 slice 19 above), which finishes `blocks/heat` and
-   `blocks/production` but for `SingleBlockProducer`, whose BlockProducer superclass waits for the payloads.
+   `blocks/production` but for `SingleBlockProducer`, whose BlockProducer superclass waits for the payloads,
+   then the storage blocks with Rules' core fields (M4 slice 20 above), which finishes `blocks/storage`.
    Next in this item: the remaining block classes under `block` pending
-   (storage, payloads with SingleBlockProducer, units, campaign, logic, sandbox, legacy and the rest, in
+   (payloads with SingleBlockProducer, units, campaign, logic, sandbox, legacy and the rest, in
    slice-sized families; `unit` is M9's entities and `effect#427` BuildTurret's unmade turret unit and its
    tread effect), then the world and save formats.
 5. M3's loose ends:
@@ -697,10 +719,10 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    - The open problems below.
 6. M5 to M17 in `docs/PLAN.md` order.
 
-Last check on 2026-12-18, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,257 tests passing in
-210 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 221,
-to do 793). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+Last check on 2026-12-20, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,264 tests passing in
+211 specs. 231 of 1,245 upstream files are settled (tested 141, ported 36, replaced 27, skipped 27, partial 224,
+to do 790). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores
