@@ -40,22 +40,22 @@ return {
 
 	["a stand-in has its id, name and values, and no behavior"] = function()
 		build()
-		-- the conveyor, then the mechanical drill, used to be the stand-in here; the
-		-- distribution and production blocks are ported now, so the case moves to the vault,
-		-- whose class (StorageBlock) is still to do. A float marker is a turret's shootY now,
-		-- held to the dump in Turrets.spec.
-		local vault = ContentData.field("Blocks.vault")
-		assert.truthy(ContentData.isStandIn(vault))
-		assert.equal(vault.id, 346)
-		assert.equal(vault.name, "vault")
-		assert.equal(vault:getContentType(), ContentType.block)
-		assert.equal(Vars.content:getByName(ContentType.block, "vault"), vault)
-		assert.equal(vault.itemCapacity, 1000)
+		-- the conveyor, then the mechanical drill, then the vault used to be the stand-in
+		-- here; the distribution, production and storage blocks are ported now, so the case
+		-- moves to the launch pad, whose class (LaunchPad) is still to do. A float marker is
+		-- a turret's shootY now, held to the dump in Turrets.spec.
+		local pad = ContentData.field("Blocks.launchPad")
+		assert.truthy(ContentData.isStandIn(pad))
+		assert.equal(pad.id, 426)
+		assert.equal(pad.name, "launch-pad")
+		assert.equal(pad:getContentType(), ContentType.block)
+		assert.equal(Vars.content:getByName(ContentType.block, "launch-pad"), pad)
+		assert.equal(pad.itemCapacity, 100)
 		assert.errors(function()
-			vault:update(nil)
+			pad:update(nil)
 		end)
 		Vars.content:init()
-		assert.equal(vault.databaseTag, nil, "init passes over it: postInit would set 'default'")
+		assert.equal(pad.databaseTag, nil, "init passes over it: postInit would set 'default'")
 	end,
 
 	["a reference is the content it names, by name or, for a bullet, by id"] = function()
@@ -153,10 +153,10 @@ return {
 	["a lambda a stand-in holds keeps its marker"] = function()
 		build()
 		-- Fx.none used to be the stand-in here; effects are real Effects now, so the
-		-- marker case moves to a block stand-in (the vault's class is still to do).
-		local vault = ContentData.field("Blocks.vault")
-		assert.truthy(ContentData.isStandIn(vault))
-		assert.equal(vault.buildType["$lambda"], "mindustry.world.Block")
+		-- marker case moves to a block stand-in (the launch pad's class is still to do).
+		local pad = ContentData.field("Blocks.launchPad")
+		assert.truthy(ContentData.isStandIn(pad))
+		assert.equal(pad.buildType["$lambda"], "mindustry.world.Block")
 	end,
 
 	["Items' lists are upstream's, and a rebuilt game's hold its own items"] = function()

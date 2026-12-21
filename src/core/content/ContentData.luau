@@ -697,6 +697,15 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.blocks.production.WallCrafter"] = function()
 		return (require :: any)("../world/blocks/production/WallCrafter")
 	end,
+	["mindustry.world.blocks.storage.CoreBlock"] = function()
+		return (require :: any)("../world/blocks/storage/CoreBlock")
+	end,
+	["mindustry.world.blocks.storage.StorageBlock"] = function()
+		return (require :: any)("../world/blocks/storage/StorageBlock")
+	end,
+	["mindustry.world.blocks.storage.Unloader"] = function()
+		return (require :: any)("../world/blocks/storage/Unloader")
+	end,
 	["mindustry.world.consumers.ConsumeCoolant"] = function()
 		return (require :: any)("../world/consumers/ConsumeCoolant")
 	end,
