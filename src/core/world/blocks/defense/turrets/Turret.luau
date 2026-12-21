@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/Turret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and limitRange; no building, drawer or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats, limitRange and the drawer; no building or drawing.
 
 -- The turret most turrets extend: it tracks a target in range, turns toward it, warms up,
 -- reloads and fires its shoot pattern with whatever ammo its subclass keeps.
@@ -16,13 +16,14 @@
 --   - The building: TurretBuild, upstream's inner class, and its abstract AmmoEntry come
 --     with the buildings, and placeEnded turns a placed turret to its tile's rotation
 --     through it.
---   - The drawer: DrawTurret (world/draw) isn't ported, so drawer stays nil in a hand-made
---     turret and load, icons, drawPlanRegion and getRegionsToOutline error. A content
---     build's dumped drawer replaces it, as RegenProjector's does.
+--   - The drawer: load, icons, drawPlanRegion and getRegionsToOutline delegate to it and
+--     error where it errors (the atlas, rendering), as GenericCrafter's do.
 --   - UI: setBars' heat bar is stored under its name, its contents error,
 --     as every bar's do. Rendering: drawPlace's minimum-range ring, past BaseTurret's.
 --   - The sounds are nil, as every block's are.
 local BaseTurret = require("./BaseTurret")
+local Block = require("../../../Block")
+local DrawTurret = require("../../../draw/DrawTurret")
 local Fx = require("../../../../content/Fx")
 local Num = require("../../../../java/Num")
 local Pal = require("../../../../graphics/Pal")
@@ -139,7 +140,7 @@ function Turret.construct(self: Turret, name: string)
 	self.elevation = f32(-1)
 	self.shake = 0
 
-	self.drawer = nil -- new DrawTurret() (world/draw isn't ported)
+	self.drawer = DrawTurret.new()
 
 	self.liquidCapacity = 20
 	self.outlinedIcon = 1
@@ -225,20 +226,22 @@ function Turret.init(self: Turret)
 	self.trackingRange = Num.max(self.range, self.trackingRange)
 end
 
-function Turret.load(_self: Turret)
-	notPorted("drawer")
+function Turret.load(self: Turret)
+	Block.load(self)
+
+	self.drawer:load(self)
 end
 
-function Turret.drawPlanRegion(_self: Turret, _plan: any, _list: any)
-	notPorted("drawer")
+function Turret.drawPlanRegion(self: Turret, plan: any, list: any)
+	self.drawer:drawPlanBlock(self, plan, list)
 end
 
-function Turret.icons(_self: Turret): { any }
-	return notPorted("drawer")
+function Turret.icons(self: Turret): { any }
+	return self.drawer:finalIcons(self)
 end
 
-function Turret.getRegionsToOutline(_self: Turret, _out: any)
-	notPorted("drawer")
+function Turret.getRegionsToOutline(self: Turret, out: any)
+	self.drawer:getRegionsToOutline(self, out)
 end
 
 -- Trims a bullet's life so it dies at this turret's range (the bullet's own range change

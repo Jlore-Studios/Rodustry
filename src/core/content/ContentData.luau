@@ -234,6 +234,33 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.entities.bullet.SpaceLiquidBulletType"] = function()
 		return (require :: any)("../entities/bullet/SpaceLiquidBulletType")
 	end,
+	["mindustry.entities.part.DrawPart"] = function()
+		return (require :: any)("../entities/part/DrawPart")
+	end,
+	["mindustry.entities.part.DrawPart$PartMove"] = function()
+		return (require :: any)("../entities/part/DrawPart").PartMove
+	end,
+	["mindustry.entities.part.DrawPart$PartParams"] = function()
+		return (require :: any)("../entities/part/DrawPart").PartParams
+	end,
+	["mindustry.entities.part.EffectSpawnerPart"] = function()
+		return (require :: any)("../entities/part/EffectSpawnerPart")
+	end,
+	["mindustry.entities.part.FlarePart"] = function()
+		return (require :: any)("../entities/part/FlarePart")
+	end,
+	["mindustry.entities.part.HaloPart"] = function()
+		return (require :: any)("../entities/part/HaloPart")
+	end,
+	["mindustry.entities.part.HoverPart"] = function()
+		return (require :: any)("../entities/part/HoverPart")
+	end,
+	["mindustry.entities.part.RegionPart"] = function()
+		return (require :: any)("../entities/part/RegionPart")
+	end,
+	["mindustry.entities.part.ShapePart"] = function()
+		return (require :: any)("../entities/part/ShapePart")
+	end,
 	["mindustry.entities.pattern.ShootAlternate"] = function()
 		return (require :: any)("../entities/pattern/ShootAlternate")
 	end,
@@ -912,8 +939,20 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.draw.DrawBlock"] = function()
 		return (require :: any)("../world/draw/DrawBlock")
 	end,
+	["mindustry.world.draw.DrawBlockParts"] = function()
+		return (require :: any)("../world/draw/DrawBlockParts")
+	end,
 	["mindustry.world.draw.DrawBlurSpin"] = function()
 		return (require :: any)("../world/draw/DrawBlurSpin")
+	end,
+	["mindustry.world.draw.DrawBubbles"] = function()
+		return (require :: any)("../world/draw/DrawBubbles")
+	end,
+	["mindustry.world.draw.DrawCells"] = function()
+		return (require :: any)("../world/draw/DrawCells")
+	end,
+	["mindustry.world.draw.DrawCircles"] = function()
+		return (require :: any)("../world/draw/DrawCircles")
 	end,
 	["mindustry.world.draw.DrawCrucibleFlame"] = function()
 		return (require :: any)("../world/draw/DrawCrucibleFlame")
@@ -929,6 +968,12 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.world.draw.DrawFlame"] = function()
 		return (require :: any)("../world/draw/DrawFlame")
+	end,
+	["mindustry.world.draw.DrawFrames"] = function()
+		return (require :: any)("../world/draw/DrawFrames")
+	end,
+	["mindustry.world.draw.DrawGlowRegion"] = function()
+		return (require :: any)("../world/draw/DrawGlowRegion")
 	end,
 	["mindustry.world.draw.DrawHeatInput"] = function()
 		return (require :: any)("../world/draw/DrawHeatInput")
@@ -951,17 +996,44 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.world.draw.DrawMulti"] = function()
 		return (require :: any)("../world/draw/DrawMulti")
 	end,
+	["mindustry.world.draw.DrawMultiWeave"] = function()
+		return (require :: any)("../world/draw/DrawMultiWeave")
+	end,
+	["mindustry.world.draw.DrawParticles"] = function()
+		return (require :: any)("../world/draw/DrawParticles")
+	end,
+	["mindustry.world.draw.DrawPistons"] = function()
+		return (require :: any)("../world/draw/DrawPistons")
+	end,
 	["mindustry.world.draw.DrawPlasma"] = function()
 		return (require :: any)("../world/draw/DrawPlasma")
 	end,
 	["mindustry.world.draw.DrawPower"] = function()
 		return (require :: any)("../world/draw/DrawPower")
 	end,
+	["mindustry.world.draw.DrawPulseShape"] = function()
+		return (require :: any)("../world/draw/DrawPulseShape")
+	end,
 	["mindustry.world.draw.DrawPumpLiquid"] = function()
 		return (require :: any)("../world/draw/DrawPumpLiquid")
 	end,
 	["mindustry.world.draw.DrawRegion"] = function()
 		return (require :: any)("../world/draw/DrawRegion")
+	end,
+	["mindustry.world.draw.DrawShape"] = function()
+		return (require :: any)("../world/draw/DrawShape")
+	end,
+	["mindustry.world.draw.DrawSideRegion"] = function()
+		return (require :: any)("../world/draw/DrawSideRegion")
+	end,
+	["mindustry.world.draw.DrawSoftParticles"] = function()
+		return (require :: any)("../world/draw/DrawSoftParticles")
+	end,
+	["mindustry.world.draw.DrawSpikes"] = function()
+		return (require :: any)("../world/draw/DrawSpikes")
+	end,
+	["mindustry.world.draw.DrawTurret"] = function()
+		return (require :: any)("../world/draw/DrawTurret")
 	end,
 	["mindustry.world.draw.DrawWarmupRegion"] = function()
 		return (require :: any)("../world/draw/DrawWarmupRegion")
