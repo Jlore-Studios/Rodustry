@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/RepairBeamWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the weapon data, dps and init; no units, mounts, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the weapon data, dps, init and addStats' row; no units, mounts or drawing.
 
 -- Repairs allies with a beam. Requires a bullet with a positive maxRange; rotation must be set to true. Fixed
 -- repair points are not supported.
@@ -14,7 +14,7 @@
 --     shootUnit, upstream's shoot, does nothing, as upstream's does. Weapon's findTarget and checkTarget error,
 --     so those overrides aren't restated.
 --   - Rendering: draw and load (RepairTurret's beam, the atlas). Weapon's draw errors the same way.
---   - Stats: addStats (the bundle, Stats).
+--   - Stats: addStats starts a row of the UI table, then its repair-speed line in bundle text.
 local Color = require("../../arc/graphics/Color")
 local Fx = require("../../content/Fx")
 local Num = require("../../java/Num")
@@ -80,7 +80,8 @@ function RepairBeamWeapon.new(name: string?): RepairBeamWeapon
 end
 
 function RepairBeamWeapon.addStats(_self: RepairBeamWeapon, _u: any, _w: any)
-	notPorted("Stats")
+	-- A row of the table, then the repair-speed line in bundle text.
+	notPorted("UI")
 end
 
 function RepairBeamWeapon.dps(_self: RepairBeamWeapon): number

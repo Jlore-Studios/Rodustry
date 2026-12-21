@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Weapon and its subclasses (src/core/type/Weapon.luau, src/core/type/weapons/): the defaults, dps off a real
--- bullet, flip, copy and init, and the subclasses' instance initializers. Every path that needs a unit, a mount,
--- the atlas or the stats errors. The base game's weapons are held to Java's by tests/ContentParity.spec, through
+-- bullet, flip, copy and init, addStats' rows in upstream's order, and the subclasses' instance initializers. Every path that needs a unit, a mount,
+-- the atlas or the stats table errors. The base game's weapons are held to Java's by tests/ContentParity.spec, through
 -- UnitType.init's mirrors and UnitType.estimateDps.
 
 local assert = require("../../assert")
@@ -143,7 +143,49 @@ return {
 		assert.equal(beam.healEffect, Fx.healBlockFull)
 	end,
 
-	["units, mounts, drawing and stats aren't ported"] = function()
+	["addStats errors at its rows in order, and past them at the ammo display"] = function()
+		loadBase()
+		local w = Weapon.new()
+		assert.equal(w:hasStats(nil), true)
+		w.display = false
+		assert.equal(w:hasStats(nil), false, "display is the whole of hasStats")
+
+		-- No inaccuracy, a plain bullet and a reload: the reload row.
+		assert.errors(function()
+			w:addStats({}, nil)
+		end, "Weapon: not yet ported (UI)")
+		-- A shooter-killing bullet closes that row, and the ammo display is reached.
+		w.bullet = { killShooter = true }
+		assert.errors(function()
+			w:addStats({}, nil)
+		end, "StatValues: not yet ported (UI)")
+		-- Inaccuracy's row comes first, whatever the bullet does.
+		w.inaccuracy = 3
+		assert.errors(function()
+			w:addStats({}, nil)
+		end, "Weapon: not yet ported (UI)")
+		-- Continuous fire and no reload each close the reload row the same way.
+		w.inaccuracy = 0
+		w.bullet = { killShooter = false }
+		w.alwaysContinuous = true
+		assert.errors(function()
+			w:addStats({}, nil)
+		end, "StatValues: not yet ported (UI)")
+		w.alwaysContinuous = false
+		w.reload = 0
+		assert.errors(function()
+			w:addStats({}, nil)
+		end, "StatValues: not yet ported (UI)")
+
+		assert.errors(function()
+			PointDefenseWeapon.new():addStats({}, nil)
+		end, "PointDefenseWeapon: not yet ported (Core.bundle)")
+		assert.errors(function()
+			RepairBeamWeapon.new():addStats({}, nil)
+		end, "RepairBeamWeapon: not yet ported (UI)")
+	end,
+
+	["units, mounts and drawing aren't ported"] = function()
 		local w = Weapon.new()
 		assert.errors(function()
 			w:update(nil, nil)
@@ -153,9 +195,6 @@ return {
 		end, "not yet ported")
 		assert.errors(function()
 			w:load()
-		end, "not yet ported")
-		assert.errors(function()
-			w:addStats(nil, nil)
 		end, "not yet ported")
 		assert.errors(function()
 			w.mountType(w)

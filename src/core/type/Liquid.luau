@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Liquid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no puddles, stats or logic sensing; barColor() renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data and setStats; no puddles or logic sensing; barColor() renamed.
 
 -- A better name for this class would be "fluid", but it's too late for that.
 --
@@ -8,12 +8,13 @@
 -- which the content dump uses, and the method is getBarColor.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": willBoil (the environment's Attribute),
--- drawPuddle and its random generator (rendering), setStats (Stats), and sense and senseObject (logic's LAccess).
+-- drawPuddle and its random generator (rendering), and sense and senseObject (logic's LAccess).
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Fx = require("../content/Fx")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
+local Stat = require("../world/meta/Stat")
 local StatusEffects = require("../content/StatusEffects")
 local Time = require("../arc/util/Time")
 local UnlockableContent = require("../ctype/UnlockableContent")
@@ -151,8 +152,12 @@ function Liquid.react(_self: Liquid, _other: Liquid, _amount: number, _tile: any
 	return 0
 end
 
-function Liquid.setStats(_self: Liquid)
-	notPorted("Stats")
+function Liquid.setStats(self: Liquid)
+	self.stats:addPercent(Stat.explosiveness, self.explosiveness)
+	self.stats:addPercent(Stat.flammability, self.flammability)
+	self.stats:addPercent(Stat.temperature, self.temperature)
+	self.stats:addPercent(Stat.heatCapacity, self.heatCapacity)
+	self.stats:addPercent(Stat.viscosity, self.viscosity)
 end
 
 function Liquid.sense(_self: Liquid, _sensor: any): number

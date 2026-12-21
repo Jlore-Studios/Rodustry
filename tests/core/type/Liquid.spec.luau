@@ -1,6 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Liquid (src/core/type/Liquid.luau): its constructors and defaults, a gas's init, and what it says of itself. Its
+-- Liquid (src/core/type/Liquid.luau): its constructors and defaults, a gas's init, setStats (held to
+-- Java's contentstats vectors, stats.json), and what it says of itself. Its
 -- base content's values after init are the content check's (tests/ContentParity.spec.luau).
 
 local assert = require("../../assert")
@@ -13,6 +14,9 @@ local Num = require("../../../src/core/java/Num")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
+local fs = require("@lune/fs")
+local json = require("../../../tools/json")
+local statshape = require("../../statshape")
 
 local function build()
 	Vars.init()
@@ -110,6 +114,29 @@ return {
 		Time.time = saved
 	end,
 
+	["setStats adds Java's entries"] = function()
+		Vars.init()
+		-- Vectors.java's contentstats: the liquid allocated with the five percents set.
+		local liquid = Liquid.new("statshape-liquid")
+		liquid.explosiveness = Num.f32(0.5)
+		liquid.flammability = Num.f32(0.25)
+		liquid.temperature = Num.f32(0.75)
+		liquid.heatCapacity = Num.f32(0.4)
+		liquid.viscosity = Num.f32(0.6)
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.contentstats do
+			if want.name ~= "liquid" then
+				continue -- the other types' cases are their own specs'
+			end
+			liquid:setStats()
+			assert.equal(statshape.shape(liquid.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 1, "the Java liquid case replayed")
+	end,
+
 	["what isn't ported errors, and what upstream leaves empty is empty"] = function()
 		Vars.init()
 		local liquid = Liquid.new("thing")
@@ -119,9 +146,6 @@ return {
 		assert.errors(function()
 			liquid:drawPuddle(nil)
 		end, "not yet ported (rendering)")
-		assert.errors(function()
-			liquid:setStats()
-		end, "not yet ported (Stats)")
 		assert.errors(function()
 			liquid:sense(nil)
 		end, "not yet ported (logic)")

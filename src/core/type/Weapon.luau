@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the weapon data, dps, flip, copy and init; no units, mounts, drawing, sounds or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the weapon data, dps, flip, copy, init and addStats' gates; no units, mounts, drawing or sounds.
 
 -- A unit's weapon: what it shoots, how fast, and from where on the body. The units that carry one come with M9.
 --
@@ -18,13 +18,16 @@
 --   - Units (M9): update, shoot, bullet, handleBullet, bulletRotation, findTarget and checkTarget, which read a
 --     unit, its mount and the entity groups; mountType's mounts.
 --   - Rendering: draw, drawOutline and load (Draw, the atlas, DrawPart).
---   - Stats: addStats (StatValues, the bundle).
+--   - Stats: addStats writes its inaccuracy and reload rows to a UI table with bundle text, so each
+--     errors at its row, in upstream's order; past both, the ammo display errors the same way.
 local Bullets = require("../content/Bullets")
 local Fx = require("../content/Fx")
 local Num = require("../java/Num")
+local ObjectMap = require("../arc/struct/ObjectMap")
 local Pal = require("../graphics/Pal")
 local Seq = require("../arc/struct/Seq")
 local ShootPattern = require("../entities/pattern/ShootPattern")
+local StatValues = require("../world/meta/StatValues")
 local StatusEffects = require("../content/StatusEffects")
 
 local f32 = Num.f32
@@ -204,8 +207,17 @@ function Weapon.hasStats(self: Weapon, _u: any): boolean
 	return self.display
 end
 
-function Weapon.addStats(_self: Weapon, _u: any, _t: any)
-	notPorted("Stats")
+function Weapon.addStats(self: Weapon, u: any, t: any)
+	if self.inaccuracy > 0 then
+		-- A row of the table, then the inaccuracy line in bundle text.
+		notPorted("UI")
+	end
+	if not self.alwaysContinuous and self.reload > 0 and not self.bullet.killShooter then
+		-- A row of the table, then the reload line in bundle text.
+		notPorted("UI")
+	end
+
+	StatValues.ammo(ObjectMap.of(u, self.bullet))(t)
 end
 
 function Weapon.dps(self: Weapon): number

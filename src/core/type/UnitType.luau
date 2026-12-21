@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the type data, requirements, init's data wiring and the data-only methods; no units, AI, drawing, sounds or pathfinding.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the type data, requirements, setStats, init's data wiring and the data-only methods; no units, AI, drawing, sounds or pathfinding.
 --
 -- A unit type: dagger, flare, scepter. This is the TYPE data only: stats, weapons refs, AI defaults. The units
 -- themselves (M9) and their entities are not here (docs/ENTITY_COMPONENTS.md: a type holds data, it doesn't
@@ -34,7 +34,10 @@
 --   - Abilities: init gives each dumped ability its class and calls its init; the abilities' own unit
 --     behavior waits for M9, as each ability's header says.
 --   - Rendering and the atlas: load, getRegionsToOutline, createIcons and every draw method (regions stay nil).
---   - Stats: setStats. UI: display. Logic: sense and senseObject (LAccess, logic ids).
+--   - Stats: setStats' leg-splash value formats its text through the bundle inside its display, and its
+--     drillables filter runs only inside that display, so both error there, as a drill's do; its
+--     Payloadc line reads the example unit (sample), which waits for M9, as the payload queries do.
+--   - UI: display. Logic: sense and senseObject (LAccess, logic ids).
 --   - Pathfinding (Pathfinder, ControlPathfinder): initPathType and afterPatch's half of it.
 --   - Settings (Core.settings): beforeParse's data-patch half is here; the settings-backed halves wait.
 local Color = require("../arc/graphics/Color")
@@ -45,11 +48,16 @@ local Fx = require("../content/Fx")
 local Items = require("../content/Items")
 local ItemStack = require("./ItemStack")
 local Layer = require("../graphics/Layer")
+local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Pal = require("../graphics/Pal")
 local Rules = require("../game/Rules")
 local Seq = require("../arc/struct/Seq")
+local Stat = require("../world/meta/Stat")
+local StatUnit = require("../world/meta/StatUnit")
+local StatValues = require("../world/meta/StatValues")
+local Strings = require("../arc/util/Strings")
 local Structs = require("../arc/util/Structs")
 local UI = require("../core/UI")
 local UnlockableContent = require("../ctype/UnlockableContent")
@@ -725,8 +733,81 @@ function UnitType.isHidden(self: UnitType): boolean
 	return self.hidden
 end
 
-function UnitType.setStats(_self: UnitType)
-	notPorted("Stats")
+function UnitType.setStats(self: UnitType)
+	self.stats:add(Stat.health, self.health)
+	self.stats:add(Stat.armor, self.armor)
+	self.stats:add(Stat.speed, f32(f32(self.speed * 60) / Vars.tilesize), StatUnit.tilesSecond)
+	self.stats:add(Stat.size, StatValues.squared(f32(self.hitSize / Vars.tilesize), StatUnit.blocks))
+	self.stats:add(Stat.itemCapacity, self.itemCapacity)
+	-- Java picks add(Stat, String, Object...) here, so the unit is a format argument the text never uses.
+	self.stats:add(Stat.range, Strings.autoFixed(f32(self.maxRange / Vars.tilesize), 1), { StatUnit.blocks })
+
+	if self.crushDamage > 0 then
+		self.stats:add(Stat.crushDamage, f32(f32(self.crushDamage * 60) * 5), StatUnit.perSecond)
+	end
+
+	if self.legSplashDamage > 0 and self.legSplashRange > 0 then
+		-- The splash text is formatted through the bundle inside this value's display, as Junction's is.
+		self.stats:add(Stat.legSplashDamage, function(_table: any)
+			notPorted("UI")
+		end)
+	end
+
+	self.stats:add(Stat.targetsAir, self.targetAir)
+	self.stats:add(Stat.targetsGround, self.targetGround)
+
+	if self.abilities:containsBoolf(function(a: any): boolean
+		return a.display
+	end) then
+		self.stats:add(Stat.abilities, StatValues.abilities(self.abilities))
+	end
+
+	self.stats:add(Stat.flying, self.flying)
+
+	if not self.flying then
+		self.stats:add(Stat.canBoost, self.canBoost)
+		if self.canBoost then
+			self.stats:add(
+				Stat.boostingSpeed,
+				f32(f32(f32(self.boostMultiplier * self.speed) * 60) / Vars.tilesize),
+				StatUnit.tilesSecond
+			)
+		end
+	end
+
+	if self.mineTier >= 1 then
+		self.stats:addPercent(Stat.mineSpeed, self.mineSpeed)
+		-- The filter runs only inside the drillables display, as Drill's does.
+		self.stats:add(
+			Stat.mineTier,
+			StatValues.drillables(self.mineSpeed, 1, 1, nil, function(_b: any): boolean
+				return notPorted("UI")
+			end)
+		)
+	end
+	if self.buildSpeed > 0 then
+		self.stats:addPercent(Stat.buildSpeed, self.buildSpeed)
+	end
+	if isA(self.sample, "mindustry.gen.Payloadc") then
+		self.stats:add(
+			Stat.payloadCapacity,
+			StatValues.squared(Mathf.sqrt(f32(self.payloadCapacity / (Vars.tilesize * Vars.tilesize))), StatUnit.blocks)
+		)
+	end
+
+	local reqs = self:getFirstRequirements()
+
+	if reqs ~= nil then
+		self.stats:add(Stat.buildCost, StatValues.items(reqs))
+	end
+
+	if self.weapons:any() then
+		self.stats:add(Stat.weapons, StatValues.weapons(self, self.weapons))
+	end
+
+	if self.immunities.size > 0 then
+		self.stats:add(Stat.immunities, StatValues.statusEffects(self.immunities:toSeq():sort()))
+	end
 end
 
 function UnitType.checkEntityMapping(_self: UnitType, _example: any)
@@ -838,7 +919,6 @@ function UnitType.init(self: UnitType)
 	self.singleTarget = self.singleTarget or (self.weapons.size <= 1 and not self.forceMultiTarget)
 
 	if self.itemCapacity < 0 then
-		local Mathf = (require :: any)("../arc/math/Mathf")
 		self.itemCapacity = math.max(Mathf.roundInt(Num.toInt(f32(self.hitSize * 4)), 10), 10)
 	end
 
@@ -898,7 +978,6 @@ function UnitType.init(self: UnitType)
 	end
 
 	if self.stepShake < 0 then
-		local Mathf = (require :: any)("../arc/math/Mathf")
 		self.stepShake = Mathf.round(f32(f32(self.hitSize - 11) / 9))
 		self.mechStepParticles = self.hitSize > 15
 	end
