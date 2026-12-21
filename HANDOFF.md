@@ -878,6 +878,29 @@ Where the port stands. Every session reads this first and updates it before it s
       the conveyor's stat, a doubled receiveRate) all fail their spec; the numeric one (a duct's
       `60f` halved) survives as unobservable on both sides, inside a StatValues closure as in
       slices 28 and 29. The other families' `setStats` overrides are the next wiring on top of Stats.
+    - Slice 31, the production and heat blocks' `setStats` (`blocks/production`, 11 files, and
+      `blocks/heat/HeatProducer`), on 2026-12-21: every override that errored "(Stats)" in those
+      families is translated on top of slice 28's Stats - GenericCrafter's period and productionTime
+      clause with its item and liquid outputs, AttributeCrafter's tiles-or-affinities line (the long
+      form past a positive outputScale), HeatCrafter's heat input and max efficiency, HeatProducer's
+      heat output past GenericCrafter's, Separator's weighted output value (a StatValue function that
+      errors on the UI when called, its sum taken first), the pumps' output lines (SolidPump removes
+      Pump's and puts its result liquid back, with its attribute line; Fracker sets its period to the
+      item use time first), and the drills' and WallCrafter's tier, speed and booster lines (BurstDrill
+      past Drill's, BeamDrill replacing the booster; each drillables filter runs only inside that
+      value's display, so it errors on the UI when called, as Junction's value does). A booster line
+      beside a boosting consumer reads StatUnit.timesSpeed's bundle text, so it errors there until
+      Core.bundle lands, as Block.setStats' instant line does. All twelve stay partial on their
+      buildings. Proof: `stats.json`'s blockstats (15 cases past slice 30's, from Vectors.java's
+      stats(); blockStatCase now sets the protected consumeBuilder findConsumer reads), replayed by
+      ProductionBlocks.spec over the shape helper, with the productionTime clause's two sides, the
+      periods and both booster bundle errors held by hand; LiquidBlocks.spec finds its case by name
+      now that the list grew. The content check is unchanged (336 mismatches pending). Nine mutants
+      (SolidPump's removal target, the tiles/affinities swap, the productionTime clause as an `and`,
+      HeatProducer's stat, Drill's booster condition, Fracker's period, BurstDrill's super call,
+      Pump's stat, WallCrafter's tiles stat) all fail their spec; the numeric one (a drillSpeed's
+      `60f` halved) survives as unobservable on both sides, inside a StatValues closure as in slices
+      28 to 30. The power family's `setStats` overrides are the next wiring on top of Stats.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -936,14 +959,15 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    which finishes `world/blocks` and leaves no content entry of any type a stand-in, then the stats
    meta with Block's and CoreBlock's setStats and cliff's RENAMED size (M4 slice 28 above), then the
    consumers' display on those Stats (M4 slice 29 above), then the distribution blocks' and
-   LiquidJunction's setStats on those Stats (M4 slice 30 above).
+   LiquidJunction's setStats on those Stats (M4 slice 30 above), then the production and heat
+   blocks' setStats on those Stats (M4 slice 31 above).
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
    its 7 mismatches are the batteries' drawer (world/draw), build-tower's unitType (BuildTurret's
    unmade turret unit, M9, with `effect#427`'s tread effect), and four shownPlanets the check's tree
    substitute doesn't give (their family specs hold them to the dump directly); `unit` is M9's
-   entities. The other families' per-block `setStats` overrides on top of Stats (production and
-   heat, power, defense and the turrets, units, payloads, campaign, logic, sandbox and storage's
-   Unloader, in that order), then the world and save formats.
+   entities. The other families' per-block `setStats` overrides on top of Stats (power, defense
+   and the turrets, units, payloads, campaign, logic, sandbox and storage's Unloader, in that
+   order), then the world and save formats.
 5. M3's loose ends:
    - `SerializationException` stays todo until something throws it.
    - Zlib.deflate needs dynamic Huffman codes. Java's output is about 20% smaller on map-like data, which matters
@@ -952,7 +976,7 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,335 tests passing in
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,336 tests passing in
 220 specs. 244 of 1,245 upstream files are settled (tested 151, ported 39, replaced 27, skipped 27, partial 268,
 to do 733). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 

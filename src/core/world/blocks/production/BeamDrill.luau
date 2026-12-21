@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/BeamDrill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, getDrillTime and the bar slot; no building, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, getDrillTime, setStats and the bar slot; no building or drawing.
 
 -- A drill that mines walls ahead of it with beams, one per tile of its facing side, up to
 -- range tiles away: its building gathers each facing wall's drop every getDrillTime ticks.
@@ -13,7 +13,8 @@
 --   - The building: BeamDrillBuild, upstream's inner class, comes with the buildings.
 --   - Rendering: the regions stay nil, and drawPlanRegion and drawPlace draw. icons hands
 --     the regions back unset. The world: canPlaceOn and drawPlace read Vars.world's tiles.
---   - Stats: setStats. UI: setBars' drill-speed bar is stored under its name, its contents
+--   - Stats: setStats' booster line reads the bundle text, and its drillables filter
+--     runs only inside that value's display, as Drill's do. UI: setBars' drill-speed bar is stored under its name, its contents
 --     error, as every bar's do. The sounds are nil, as every block's are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
@@ -25,6 +26,10 @@ local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
 local Rand = require("../../../arc/math/Rand")
 local Seq = require("../../../arc/struct/Seq")
 local Vars = require("../../../Vars")
+local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -153,8 +158,38 @@ function BeamDrill.drawPlanRegion(_self: BeamDrill, _plan: any, _list: any)
 	notPorted("rendering")
 end
 
-function BeamDrill.setStats(_self: BeamDrill)
-	notPorted("Stats")
+function BeamDrill.setStats(self: BeamDrill)
+	Block.setStats(self)
+
+	-- The filter runs only inside the drillables display, as Drill's does.
+	self.stats:add(
+		Stat.drillTier,
+		StatValues.drillables(self.drillTime, 0, self.size, self.drillMultipliers, function(_b: any): boolean
+			return notPorted("UI")
+		end)
+	)
+
+	self.stats:add(Stat.drillSpeed, f32(60 / self.drillTime * self.size), StatUnit.itemsSecond)
+
+	if self.optionalBoostIntensity ~= 1 then
+		local consBase = self:findConsumer(function(f: any): boolean
+			return ConsumeLiquidBase.instanceOf(f) and f.booster
+		end)
+		if consBase ~= nil then
+			self.stats:replace(
+				Stat.booster,
+				StatValues.speedBoosters(
+					"{0}" .. StatUnit.timesSpeed:localized(),
+					consBase.amount,
+					self.optionalBoostIntensity,
+					false,
+					function(liquid: any): boolean
+						return consBase:consumes(liquid)
+					end
+				)
+			)
+		end
+	end
 end
 
 function BeamDrill.drawPlace(_self: BeamDrill, _x: number, _y: number, _rotation: number, _valid: boolean)

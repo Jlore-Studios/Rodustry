@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Pump.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn and the bar slot; no building, drawer or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn, setStats and the bar slot; no building or drawer.
 
 -- A block that pumps the liquid floor under it: its building adds pumpAmount a tile a tick
 -- of the one liquid its tiles all drop, and dumps it on.
@@ -14,13 +14,15 @@
 --   - The drawer: its DrawMulti (world/draw) isn't ported, so drawer stays nil in a
 --     hand-made pump and load and icons error. A content build's dumped drawer replaces
 --     it, as PowerGenerator's does. Rendering: drawPlace.
---   - Stats: setStats. UI: setBars' liquid bar is stored by Block's addLiquidBarFunc, its
+--   - UI: setBars' liquid bar is stored by Block's addLiquidBarFunc, its
 --     contents error, as every bar's do.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Env = require("../../meta/Env")
 local LiquidBlock = require("../liquid/LiquidBlock")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 
 local f32 = Num.f32
 
@@ -53,8 +55,9 @@ function Pump.new(name: string): Pump
 	return self
 end
 
-function Pump.setStats(_self: Pump)
-	notPorted("Stats")
+function Pump.setStats(self: Pump)
+	Block.setStats(self)
+	self.stats:add(Stat.output, f32(60 * self.pumpAmount * self.size * self.size), StatUnit.liquidSecond)
 end
 
 function Pump.drawPlace(_self: Pump, _x: number, _y: number, _rotation: number, _valid: boolean)

@@ -360,8 +360,13 @@ return {
 		junction.instantTransfer = false
 		junction:setStats()
 		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
-		local want = vectors.blockstats[#vectors.blockstats]
-		assert.equal(want.name, "liquidJunction")
+		local want = nil
+		for _, case in vectors.blockstats do
+			if case.name == "liquidJunction" then
+				want = case
+			end
+		end
+		assert.truthy(want ~= nil, "the liquidJunction case")
 		assert.equal(statshape.shape(junction.stats), want.shape, "liquidJunction")
 	end,
 }

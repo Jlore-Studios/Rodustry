@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/HeatCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and the heat bar slot; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the heat bar slot; no building.
 
 -- A crafter that requires contact from heater blocks to craft: its building's efficiency
 -- follows the heat it takes in, up to maxEfficiency past the requirement.
@@ -9,10 +9,12 @@
 --   - The building: HeatCrafterBuild, upstream's inner class (a HeatConsumer), comes with
 --     the buildings, and with it the heat efficiency. Its heatRequirement() method is the
 --     building's; this block's field of the name is only the data.
---   - Stats: setStats. UI: setBars' heat bar is stored under its name, its contents
+--   - UI: setBars' heat bar is stored under its name, its contents
 --     error, as every bar's do.
 local GenericCrafter = require("./GenericCrafter")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 
 local f32 = Num.f32
 
@@ -49,8 +51,11 @@ function HeatCrafter.setBars(self: HeatCrafter)
 	end)
 end
 
-function HeatCrafter.setStats(_self: HeatCrafter)
-	notPorted("Stats")
+function HeatCrafter.setStats(self: HeatCrafter)
+	GenericCrafter.setStats(self)
+
+	self.stats:add(Stat.input, self.heatRequirement, StatUnit.heatUnits)
+	self.stats:add(Stat.maxEfficiency, Num.toInt(f32(self.maxEfficiency * 100)), StatUnit.percent)
 end
 
 -- Whether x is a HeatCrafter: its class, or a superclass of its class, is HeatCrafter.

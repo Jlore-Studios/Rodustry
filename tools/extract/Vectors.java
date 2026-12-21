@@ -7023,15 +7023,111 @@ public class Vectors{
         var liquidJunction = (mindustry.world.blocks.liquid.LiquidJunction)unsafe.allocateInstance(
             mindustry.world.blocks.liquid.LiquidJunction.class);
         blockstats.add(blockStatCase("liquidJunction", liquidJunction));
+        // The production and heat blocks' setStats, the same way. No consumers, so no booster line (its
+        // bundle text is read only beside a boosting liquid consumer). Stacks' items and liquids stay null.
+        var genericCrafter = (mindustry.world.blocks.production.GenericCrafter)unsafe.allocateInstance(
+            mindustry.world.blocks.production.GenericCrafter.class);
+        genericCrafter.craftTime = 80f;
+        genericCrafter.outputItems = itemStacks;
+        genericCrafter.outputLiquids = liquidStacks;
+        blockstats.add(blockStatCase("genericCrafter", genericCrafter));
+        var genericCrafterBare = (mindustry.world.blocks.production.GenericCrafter)unsafe.allocateInstance(
+            mindustry.world.blocks.production.GenericCrafter.class);
+        genericCrafterBare.craftTime = 80f;
+        blockstats.add(blockStatCase("genericCrafterBare", genericCrafterBare));
+        var attributeCrafter = (mindustry.world.blocks.production.AttributeCrafter)unsafe.allocateInstance(
+            mindustry.world.blocks.production.AttributeCrafter.class);
+        attributeCrafter.craftTime = 80f;
+        attributeCrafter.outputItems = itemStacks;
+        attributeCrafter.attribute = mindustry.world.meta.Attribute.heat;
+        attributeCrafter.baseEfficiency = 1f;
+        attributeCrafter.boostScale = 1f;
+        attributeCrafter.outputScale = 0.5f;
+        attributeCrafter.displayEfficiency = true;
+        blockstats.add(blockStatCase("attributeCrafter", attributeCrafter));
+        var attributeCrafterFlat = (mindustry.world.blocks.production.AttributeCrafter)unsafe.allocateInstance(
+            mindustry.world.blocks.production.AttributeCrafter.class);
+        attributeCrafterFlat.craftTime = 80f;
+        attributeCrafterFlat.attribute = mindustry.world.meta.Attribute.heat;
+        attributeCrafterFlat.boostScale = 1f;
+        attributeCrafterFlat.displayEfficiency = true;
+        blockstats.add(blockStatCase("attributeCrafterFlat", attributeCrafterFlat));
+        var heatCrafter = (mindustry.world.blocks.production.HeatCrafter)unsafe.allocateInstance(
+            mindustry.world.blocks.production.HeatCrafter.class);
+        heatCrafter.craftTime = 80f;
+        heatCrafter.heatRequirement = 10f;
+        heatCrafter.maxEfficiency = 4f;
+        blockstats.add(blockStatCase("heatCrafter", heatCrafter));
+        var heatProducer = (mindustry.world.blocks.heat.HeatProducer)unsafe.allocateInstance(
+            mindustry.world.blocks.heat.HeatProducer.class);
+        heatProducer.craftTime = 80f;
+        heatProducer.heatOutput = 10f;
+        blockstats.add(blockStatCase("heatProducer", heatProducer));
+        var separator = (mindustry.world.blocks.production.Separator)unsafe.allocateInstance(
+            mindustry.world.blocks.production.Separator.class);
+        separator.craftTime = 15f;
+        separator.results = itemStacks;
+        blockstats.add(blockStatCase("separator", separator));
+        var pump = (mindustry.world.blocks.production.Pump)unsafe.allocateInstance(
+            mindustry.world.blocks.production.Pump.class);
+        pump.pumpAmount = 0.2f;
+        blockstats.add(blockStatCase("pump", pump));
+        var solidPump = (mindustry.world.blocks.production.SolidPump)unsafe.allocateInstance(
+            mindustry.world.blocks.production.SolidPump.class);
+        solidPump.pumpAmount = 0.2f;
+        solidPump.attribute = mindustry.world.meta.Attribute.heat;
+        solidPump.baseEfficiency = 1f;
+        blockstats.add(blockStatCase("solidPump", solidPump));
+        var solidPumpNoAttr = (mindustry.world.blocks.production.SolidPump)unsafe.allocateInstance(
+            mindustry.world.blocks.production.SolidPump.class);
+        solidPumpNoAttr.pumpAmount = 0.2f;
+        solidPumpNoAttr.baseEfficiency = 1f;
+        blockstats.add(blockStatCase("solidPumpNoAttr", solidPumpNoAttr));
+        var fracker = (mindustry.world.blocks.production.Fracker)unsafe.allocateInstance(
+            mindustry.world.blocks.production.Fracker.class);
+        fracker.pumpAmount = 0.2f;
+        fracker.baseEfficiency = 1f;
+        fracker.itemUseTime = 100f;
+        blockstats.add(blockStatCase("fracker", fracker));
+        var drill = (mindustry.world.blocks.production.Drill)unsafe.allocateInstance(
+            mindustry.world.blocks.production.Drill.class);
+        drill.drillTime = 300f;
+        drill.hardnessDrillMultiplier = 50f;
+        drill.drillMultipliers = new arc.struct.ObjectFloatMap<>();
+        drill.liquidBoostIntensity = 1.6f;
+        blockstats.add(blockStatCase("drill", drill));
+        var burstDrill = (mindustry.world.blocks.production.BurstDrill)unsafe.allocateInstance(
+            mindustry.world.blocks.production.BurstDrill.class);
+        burstDrill.drillTime = 300f;
+        burstDrill.drillMultipliers = new arc.struct.ObjectFloatMap<>();
+        burstDrill.liquidBoostIntensity = 1.6f;
+        blockstats.add(blockStatCase("burstDrill", burstDrill));
+        var beamDrill = (mindustry.world.blocks.production.BeamDrill)unsafe.allocateInstance(
+            mindustry.world.blocks.production.BeamDrill.class);
+        beamDrill.drillTime = 200f;
+        beamDrill.drillMultipliers = new arc.struct.ObjectFloatMap<>();
+        beamDrill.optionalBoostIntensity = 2.5f;
+        blockstats.add(blockStatCase("beamDrill", beamDrill));
+        var wallCrafter = (mindustry.world.blocks.production.WallCrafter)unsafe.allocateInstance(
+            mindustry.world.blocks.production.WallCrafter.class);
+        wallCrafter.drillTime = 150f;
+        wallCrafter.attribute = mindustry.world.meta.Attribute.sand;
+        wallCrafter.output = (mindustry.type.Item)unsafe.allocateInstance(mindustry.type.Item.class);
+        wallCrafter.liquidBoostIntensity = 1.6f;
+        blockstats.add(blockStatCase("wallCrafter", wallCrafter));
         return "{\"cats\":" + cats + ",\"stats\":" + stats + ",\"units\":" + unitList
             + ",\"statuses\":" + statuses + ",\"fixes\":" + fixes + ",\"script\":" + script
             + ",\"displays\":" + displays + ",\"blockstats\":" + blockstats + "}\n";
     }
 
-    static String blockStatCase(String name, mindustry.world.Block block){
+    static String blockStatCase(String name, mindustry.world.Block block) throws Exception{
         block.stats = new mindustry.world.meta.Stats();
         block.requirements = new mindustry.type.ItemStack[]{};
         block.consumers = new mindustry.world.consumers.Consume[]{};
+        // findConsumer reads the protected builder while consumers is empty.
+        var builderField = mindustry.world.Block.class.getDeclaredField("consumeBuilder");
+        builderField.setAccessible(true);
+        builderField.set(block, new Seq<>());
         block.size = 2;
         block.hasItems = true;
         block.itemCapacity = 10;
