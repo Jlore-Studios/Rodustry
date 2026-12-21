@@ -7115,6 +7115,89 @@ public class Vectors{
         wallCrafter.output = (mindustry.type.Item)unsafe.allocateInstance(mindustry.type.Item.class);
         wallCrafter.liquidBoostIntensity = 1.6f;
         blockstats.add(blockStatCase("wallCrafter", wallCrafter));
+        // The power blocks' setStats, the same way. generationType is null in an allocated generator, so
+        // every generator case sets it back to the constructor's Stat.basePowerGeneration. Vars.ui stays
+        // null (headless), so NuclearReactor's Erekir heat line stays out.
+        var powerGenerator = (mindustry.world.blocks.power.PowerGenerator)unsafe.allocateInstance(
+            mindustry.world.blocks.power.PowerGenerator.class);
+        powerGenerator.generationType = mindustry.world.meta.Stat.basePowerGeneration;
+        powerGenerator.powerProduction = 5f;
+        blockstats.add(blockStatCase("powerGenerator", powerGenerator));
+        var consumeGenerator = (mindustry.world.blocks.power.ConsumeGenerator)unsafe.allocateInstance(
+            mindustry.world.blocks.power.ConsumeGenerator.class);
+        consumeGenerator.generationType = mindustry.world.meta.Stat.basePowerGeneration;
+        consumeGenerator.powerProduction = 5f;
+        consumeGenerator.itemDuration = 120f;
+        consumeGenerator.outputLiquid = new mindustry.type.LiquidStack(null, 0.1f);
+        blockstats.add(blockStatCase("consumeGenerator", consumeGenerator));
+        var consumeGeneratorBare = (mindustry.world.blocks.power.ConsumeGenerator)unsafe.allocateInstance(
+            mindustry.world.blocks.power.ConsumeGenerator.class);
+        consumeGeneratorBare.generationType = mindustry.world.meta.Stat.basePowerGeneration;
+        consumeGeneratorBare.itemDuration = 120f;
+        blockstats.add(blockStatCase("consumeGeneratorBare", consumeGeneratorBare));
+        var heaterGenerator = (mindustry.world.blocks.power.HeaterGenerator)unsafe.allocateInstance(
+            mindustry.world.blocks.power.HeaterGenerator.class);
+        heaterGenerator.generationType = mindustry.world.meta.Stat.basePowerGeneration;
+        heaterGenerator.itemDuration = 120f;
+        heaterGenerator.heatOutput = 10f;
+        blockstats.add(blockStatCase("heaterGenerator", heaterGenerator));
+        var solarGenerator = (mindustry.world.blocks.power.SolarGenerator)unsafe.allocateInstance(
+            mindustry.world.blocks.power.SolarGenerator.class);
+        solarGenerator.generationType = mindustry.world.meta.Stat.basePowerGeneration;
+        solarGenerator.powerProduction = 1f;
+        blockstats.add(blockStatCase("solarGenerator", solarGenerator));
+        var thermalGenerator = (mindustry.world.blocks.power.ThermalGenerator)unsafe.allocateInstance(
+            mindustry.world.blocks.power.ThermalGenerator.class);
+        thermalGenerator.generationType = mindustry.world.meta.Stat.basePowerGeneration;
+        thermalGenerator.powerProduction = 9f;
+        thermalGenerator.attribute = mindustry.world.meta.Attribute.heat;
+        thermalGenerator.displayEfficiencyScale = 2f;
+        thermalGenerator.displayEfficiency = true;
+        thermalGenerator.outputLiquid = new mindustry.type.LiquidStack(null, 0.1f);
+        blockstats.add(blockStatCase("thermalGenerator", thermalGenerator));
+        var thermalGeneratorBare = (mindustry.world.blocks.power.ThermalGenerator)unsafe.allocateInstance(
+            mindustry.world.blocks.power.ThermalGenerator.class);
+        thermalGeneratorBare.generationType = mindustry.world.meta.Stat.basePowerGeneration;
+        thermalGeneratorBare.attribute = mindustry.world.meta.Attribute.heat;
+        thermalGeneratorBare.displayEfficiencyScale = 1f;
+        thermalGeneratorBare.displayEfficiency = true;
+        blockstats.add(blockStatCase("thermalGeneratorBare", thermalGeneratorBare));
+        var nuclearReactor = (mindustry.world.blocks.power.NuclearReactor)unsafe.allocateInstance(
+            mindustry.world.blocks.power.NuclearReactor.class);
+        nuclearReactor.generationType = mindustry.world.meta.Stat.basePowerGeneration;
+        nuclearReactor.itemDuration = 120f;
+        nuclearReactor.heating = 0.01f;
+        nuclearReactor.heatConsumeRate = 10f;
+        nuclearReactor.heatOutput = 8f;
+        blockstats.add(blockStatCase("nuclearReactor", nuclearReactor));
+        var impactReactor = (mindustry.world.blocks.power.ImpactReactor)unsafe.allocateInstance(
+            mindustry.world.blocks.power.ImpactReactor.class);
+        impactReactor.generationType = mindustry.world.meta.Stat.basePowerGeneration;
+        impactReactor.itemDuration = 60f;
+        impactReactor.warmupSpeed = 0.001f;
+        impactReactor.powerProduction = 65f;
+        impactReactor.consPower = new mindustry.world.consumers.ConsumePower(2f, 0f, false);
+        blockstats.add(blockStatCase("impactReactor", impactReactor));
+        var impactReactorBare = (mindustry.world.blocks.power.ImpactReactor)unsafe.allocateInstance(
+            mindustry.world.blocks.power.ImpactReactor.class);
+        impactReactorBare.generationType = mindustry.world.meta.Stat.basePowerGeneration;
+        impactReactorBare.itemDuration = 60f;
+        impactReactorBare.warmupSpeed = 0.001f;
+        blockstats.add(blockStatCase("impactReactorBare", impactReactorBare));
+        var variableReactor = (mindustry.world.blocks.power.VariableReactor)unsafe.allocateInstance(
+            mindustry.world.blocks.power.VariableReactor.class);
+        variableReactor.generationType = mindustry.world.meta.Stat.basePowerGeneration;
+        variableReactor.maxHeat = 100f;
+        blockstats.add(blockStatCase("variableReactor", variableReactor));
+        var powerNode = (mindustry.world.blocks.power.PowerNode)unsafe.allocateInstance(
+            mindustry.world.blocks.power.PowerNode.class);
+        powerNode.laserRange = 6f;
+        powerNode.maxNodes = 3;
+        blockstats.add(blockStatCase("powerNode", powerNode));
+        var beamNode = (mindustry.world.blocks.power.BeamNode)unsafe.allocateInstance(
+            mindustry.world.blocks.power.BeamNode.class);
+        beamNode.range = 5;
+        blockstats.add(blockStatCase("beamNode", beamNode));
         return "{\"cats\":" + cats + ",\"stats\":" + stats + ",\"units\":" + unitList
             + ",\"statuses\":" + statuses + ",\"fixes\":" + fixes + ",\"script\":" + script
             + ",\"displays\":" + displays + ",\"blockstats\":" + blockstats + "}\n";

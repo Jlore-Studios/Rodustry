@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/HeaterGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and the heat bar slot; no building, drawer or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the heat bar slot; no building or drawer.
 
 -- A consume generator that also puts out heat on its facing side, warming toward heatOutput
 -- while it runs.
@@ -9,10 +9,12 @@
 --   - The building: HeaterGeneratorBuild, upstream's inner class (a HeatBlock), comes with
 --     the buildings and the heat blocks.
 --   - The drawer its constructor installs (a DrawMulti with a DrawHeatOutput) isn't ported,
---     so drawer stays nil in a hand-made one, as PowerGenerator's does. Stats: setStats.
+--     so drawer stays nil in a hand-made one, as PowerGenerator's does.
 --     UI: setBars' heat bar is stored under its name, its contents error.
 local ConsumeGenerator = require("./ConsumeGenerator")
 local Num = require("../../../java/Num")
+local Stat = require("../../meta/Stat")
+local StatUnit = require("../../meta/StatUnit")
 
 local f32 = Num.f32
 
@@ -43,8 +45,10 @@ function HeaterGenerator.new(name: string): HeaterGenerator
 	return self
 end
 
-function HeaterGenerator.setStats(_self: HeaterGenerator)
-	notPorted("Stats")
+function HeaterGenerator.setStats(self: HeaterGenerator)
+	ConsumeGenerator.setStats(self)
+
+	self.stats:add(Stat.output, self.heatOutput, StatUnit.heatUnits)
 end
 
 function HeaterGenerator.rotatedOutput(_self: HeaterGenerator, _x: number, _y: number): boolean

@@ -39,6 +39,10 @@ Vars.emptyTile = nil :: any
 -- Current game state.
 Vars.state = GameState.new()
 
+-- The client's user interface. Upstream's launcher fills it in on a client; it stays nil here (the pure core
+-- has no UI, and a headless game has none), as upstream's does until then.
+Vars.ui = nil :: any
+
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 
