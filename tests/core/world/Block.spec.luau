@@ -779,14 +779,16 @@ return {
 			assert.equal(block:isHidden(), false)
 			assert.equal(block:isVisible(), true)
 			assert.equal(block:isPlaceable(), true)
-			assert.errors(function()
-				block:isOverPlacementLimit(Team.crux)
-			end, "Rules.blockLimits")
+			assert.equal(block:isOverPlacementLimit(Team.crux), false, "no limit set")
+			Vars.state.rules.blockLimits:put(block, 1)
+			assert.equal(block:isOverPlacementLimit(Team.crux), false, "none placed yet")
+			Vars.state.teams:get(Team.crux):getBuildings(block):add({})
+			assert.equal(block:isOverPlacementLimit(Team.crux), true, "at the limit")
 			Vars.state.rules.editor = true
-			assert.equal(block:isOverPlacementLimit(Team.crux), false)
+			assert.equal(block:isOverPlacementLimit(Team.crux), false, "the editor ignores limits")
 			Vars.state.rules.editor = false
 			Vars.state.rules.waves = true
-			assert.equal(block:isOverPlacementLimit(Team.crux), false)
+			assert.equal(block:isOverPlacementLimit(Team.crux), false, "an AI team ignores limits")
 		end)
 	end,
 
@@ -810,9 +812,15 @@ return {
 			end, "not yet ported (InputHandler)")
 			assert.equal(block:isFloor(), false)
 			assert.equal(block:isOverlay(), false)
-			assert.errors(function()
-				block:environmentBuildable()
-			end, "not yet ported (Planets)")
+			assert.equal(block:environmentBuildable(), true, "shown on every planet while the set is empty")
+			local home, away = { name = "home" }, { name = "away" }
+			block.shownPlanets:add(home)
+			Vars.state.rules.planet = away
+			assert.equal(block:environmentBuildable(), false, "not shown on the rules' planet")
+			Vars.state.rules.planet = home
+			assert.equal(block:environmentBuildable(), true)
+			Vars.state.rules.planet = nil
+			assert.equal(block:environmentBuildable(), true, "no planet set: buildable")
 			assert.errors(function()
 				block:sense(nil)
 			end, "not yet ported (logic)")

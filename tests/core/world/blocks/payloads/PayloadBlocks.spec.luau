@@ -42,6 +42,7 @@ local PayloadRouter = require("../../../../../src/core/world/blocks/payloads/Pay
 local PayloadSource = require("../../../../../src/core/world/blocks/payloads/PayloadSource")
 local PayloadUnloader = require("../../../../../src/core/world/blocks/payloads/PayloadUnloader")
 local PayloadVoid = require("../../../../../src/core/world/blocks/payloads/PayloadVoid")
+local Planets = require("../../../../../src/core/content/Planets")
 local Point2 = require("../../../../../src/core/arc/math/geom/Point2")
 local Reads = require("../../../../../src/core/arc/util/io/Reads")
 local ReusableByteInStream = require("../../../../../src/core/arc/util/io/ReusableByteInStream")
@@ -482,12 +483,13 @@ return {
 		assert.equal(maker.clearOnDoubleTap, true)
 
 		local router = Vars.content:block("router")
-		assert.errors(function()
-			maker:canProduce(router)
-		end, "not yet ported (Planets)", "a producible-looking block reaches the planet read")
-		assert.errors(function()
-			maker:canProduce(Vars.content:block("salvo"))
-		end, "not yet ported (Planets)", "size 2 is at the maximum, not past it")
+		assert.equal(maker:canProduce(router), true, "a producible block with no planet set")
+		assert.equal(maker:canProduce(Vars.content:block("salvo")), true, "size 2 is at the maximum, not past it")
+		-- On a planet the block isn't shown on, the planet read refuses it.
+		local planetRules = Vars.state.rules
+		planetRules.planet = Planets.erekir
+		assert.equal(maker:canProduce(router), false, "the router is not an Erekir block")
+		planetRules.planet = nil
 		local vault = Vars.content:block("vault")
 		assert.equal(maker:canProduce(vault), false, "size 3 past the maximum of 2")
 		-- A content core's coreZoneOnly visibility errors at the indexer
@@ -562,9 +564,7 @@ return {
 		assert.equal(sorter:canSort(dagger), false, "never a banned unit")
 		rules.bannedUnits:remove(dagger)
 		assert.equal(sorter:canSort(Vars.content:block("core-nucleus")), false, "too big, and a core besides")
-		assert.errors(function()
-			sorter:canSort(Vars.content:block("router"))
-		end, "not yet ported (Planets)")
+		assert.equal(sorter:canSort(Vars.content:block("router")), true, "a sortable block")
 		assert.errors(function()
 			sorter:drawPlanRegion({}, nil)
 		end, "not yet ported (rendering)")
@@ -676,9 +676,7 @@ return {
 		assert.equal(source:canProduce(dagger), false)
 		rules.bannedUnits:remove(dagger)
 		assert.equal(source:canProduce(Vars.content:block("vault")), false, "size 3 is not under its own 3")
-		assert.errors(function()
-			source:canProduce(Vars.content:block("router"))
-		end, "not yet ported (Planets)")
+		assert.equal(source:canProduce(Vars.content:block("router")), true, "a producible block")
 
 		local UnitType = (require :: any)("../../../../../src/core/type/UnitType")
 		local make: any = { scl = 0.6, payload = "heldish" }

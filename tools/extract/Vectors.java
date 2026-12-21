@@ -99,6 +99,8 @@ public class Vectors{
         java.nio.file.Files.write(dir.resolve("drawers.json"), drawers().getBytes(StandardCharsets.UTF_8));
         // Last: loading Team reseeds Mathf.rand from an unseeded Rand.
         java.nio.file.Files.write(dir.resolve("team.json"), team().getBytes(StandardCharsets.UTF_8));
+        // After team(): boots the whole game headless, which nothing after Build's vectors may see.
+        java.nio.file.Files.write(dir.resolve("build.json"), build().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -10289,5 +10291,402 @@ public class Vectors{
             entries.add(b.toString());
         }
         return entries.toString();
+    }
+
+    // Build's placement and breaking checks and World's getDarkness, over real content in a headless game
+    // (ContentDump's boot). Each case's setup is written out with its queries and Java's answers, and the port
+    // rebuilds the same world from it: w/h tiles of one floor, with tile overrides (floor, overlay, wall, the
+    // data byte, a building's team and rotation, noBuild to drop the building a wall tile would get), Rules
+    // fields by name (planet a Planets holder name or null), banned blocks, per-team block counts, cores at
+    // tile positions, an allocated sector for getDarkness' circle term (its planet has no generator, so
+    // getSize() is 1 on both sides), and block limits. Fog, the place-range check and unit overlap stay out:
+    // they read fogControl, the indexer and Units, which the port errors on by name; its hand spec holds those.
+    static final class BTile{
+        int x, y, data, buildTeam = -1, buildRot;
+        String floor, overlay, wall;
+        boolean noBuild;
+        BTile(int x, int y){ this.x = x; this.y = y; }
+        BTile floor(String f){ floor = f; return this; }
+        BTile overlay(String o){ overlay = o; return this; }
+        BTile wall(String w){ wall = w; return this; }
+        BTile data(int d){ data = d; return this; }
+        BTile build(int team, int rot){ buildTeam = team; buildRot = rot; return this; }
+        BTile noBuild(){ noBuild = true; return this; }
+    }
+
+    static final class BQuery{
+        String fn, block;
+        int team = 1, x, y, rot;
+        boolean vis = true, core = true;
+        BQuery(String fn, int x, int y){ this.fn = fn; this.x = x; this.y = y; }
+        BQuery block(String b){ block = b; return this; }
+        BQuery team(int t){ team = t; return this; }
+        BQuery rot(int r){ rot = r; return this; }
+        BQuery vis(boolean v){ vis = v; return this; }
+        BQuery core(boolean c){ core = c; return this; }
+    }
+
+    static final class BCase{
+        String name, floor = "stone", planet = "serpulo";
+        int w = 9, h = 9;
+        java.util.List<BTile> tiles = new java.util.ArrayList<>();
+        java.util.Map<String, Object> rules = new java.util.LinkedHashMap<>();
+        java.util.List<String> ban = new java.util.ArrayList<>();
+        java.util.List<int[]> cores = new java.util.ArrayList<>(); // team, tile x, tile y
+        java.util.List<Object[]> counts = new java.util.ArrayList<>(); // team, block name, count
+        java.util.Map<String, Integer> limits = new java.util.LinkedHashMap<>();
+        Float sectorRot;
+        int sectorCorners;
+        boolean sectorPreset;
+        java.util.List<BQuery> queries = new java.util.ArrayList<>();
+        BCase(String name){ this.name = name; }
+        BCase size(int w, int h){ this.w = w; this.h = h; return this; }
+        BCase floor(String f){ floor = f; return this; }
+        BCase tile(BTile t){ tiles.add(t); return this; }
+        BCase rule(String k, Object v){ rules.put(k, v); return this; }
+        BCase query(BQuery q){ queries.add(q); return this; }
+        BQuery place(String block, int x, int y){
+            BQuery q = new BQuery("validPlaceIgnoreUnits", x, y).block(block);
+            queries.add(q);
+            return q;
+        }
+        BCase dark(int x, int y){ queries.add(new BQuery("getDarkness", x, y)); return this; }
+    }
+
+    static String build() throws Exception{
+        String[] result = {null};
+        Throwable[] error = {null};
+        boolean[] done = {false};
+        arc.ApplicationCore core = new arc.ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    arc.Core.settings.setDataDirectory(new arc.files.Fi(
+                        java.nio.file.Files.createTempDirectory("rodustry-vectors").toFile()));
+                    mindustry.Vars.headless = true;
+                    mindustry.Vars.net = new mindustry.net.Net(null);
+                    mindustry.Vars.tree = new mindustry.core.FileTree();
+                    mindustry.Vars.init();
+                    mindustry.Vars.world = new mindustry.core.World();
+                    mindustry.Vars.content.createBaseContent();
+                    add(mindustry.Vars.logic = new mindustry.core.Logic());
+                    add(mindustry.Vars.netServer = new mindustry.core.NetServer());
+                    mindustry.Vars.content.init();
+                    result[0] = buildCases();
+                }catch(Throwable t){
+                    error[0] = t;
+                }
+                done[0] = true;
+            }
+        };
+        new arc.backend.headless.HeadlessApplication(core, t -> error[0] = t);
+        while(!done[0] && error[0] == null) Thread.sleep(10);
+        if(error[0] != null) throw new Exception(error[0]);
+        return result[0];
+    }
+
+    static mindustry.world.Block blockNamed(String name){
+        return (mindustry.world.Block)mindustry.Vars.content.getByName(mindustry.ctype.ContentType.block, name);
+    }
+
+    static String buildCases() throws Exception{
+        var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        var unsafe = (sun.misc.Unsafe)unsafeField.get(null);
+        java.util.List<BCase> cases = new java.util.ArrayList<>();
+
+        BCase open = new BCase("open");
+        open.tile(new BTile(5, 4).floor("salt"))
+            .tile(new BTile(6, 4).overlay("ore-copper"))
+            .tile(new BTile(3, 4).floor("space"))
+            .tile(new BTile(6, 6).wall("stone-wall").data(3));
+        open.place("copper-wall", 4, 4);
+        open.place("conveyor", 4, 4);
+        open.query(new BQuery("validPlace", 4, 4).block("conveyor"));
+        open.query(new BQuery("checkNoUnitOverlap", 4, 4).block("conveyor"));
+        open.place("copper-wall", 0, 4);
+        open.place("copper-wall", 1, 4);
+        open.place("copper-wall-large", 1, 1);
+        open.place("copper-wall-large", 2, 2);
+        open.place("copper-wall", 20, 20);
+        open.place("copper-wall", -1, 4);
+        open.place("router", 4, 4).vis(false);
+        open.place("stone", 4, 4).vis(false);
+        open.place("stone", 5, 4).vis(false);
+        open.place("ore-copper", 4, 4).vis(false);
+        open.place("ore-copper", 6, 4).vis(false);
+        open.place("copper-wall", 3, 4);
+        open.query(new BQuery("validBreak", 4, 4));
+        open.query(new BQuery("contactsGround", 4, 4).block("copper-wall"));
+        open.query(new BQuery("contactsShallows", 4, 4).block("copper-wall"));
+        open.dark(0, 0).dark(1, 1).dark(2, 2).dark(4, 4).dark(8, 8).dark(-1, 0).dark(0, -2).dark(6, 6);
+        cases.add(open);
+
+        BCase deep = new BCase("deep").floor("deep-water");
+        deep.tile(new BTile(5, 4).floor("shallow-water")).tile(new BTile(4, 5).floor("stone"));
+        deep.place("copper-wall", 4, 4);
+        deep.place("mechanical-pump", 4, 4);
+        deep.place("mechanical-pump", 3, 3);
+        deep.query(new BQuery("contactsShallows", 4, 4).block("copper-wall"));
+        deep.query(new BQuery("contactsShallows", 3, 3).block("copper-wall"));
+        deep.query(new BQuery("contactsGround", 4, 4).block("copper-wall"));
+        deep.query(new BQuery("contactsGround", 3, 3).block("copper-wall"));
+        deep.query(new BQuery("contactsGround", 3, 3).block("copper-wall-large"));
+        deep.query(new BQuery("contactsShallows", 3, 3).block("copper-wall-large"));
+        cases.add(deep);
+
+        BCase walls = new BCase("walls");
+        walls.tile(new BTile(4, 4).wall("copper-wall").build(1, 0))
+            .tile(new BTile(5, 4).wall("conveyor").build(1, 0))
+            .tile(new BTile(6, 4).wall("conveyor").build(0, 0))
+            .tile(new BTile(4, 5).wall("copper-wall").noBuild());
+        walls.query(new BQuery("validBreak", 4, 4));
+        walls.query(new BQuery("validBreak", 4, 4).team(2));
+        walls.query(new BQuery("validBreak", 5, 4));
+        walls.query(new BQuery("validBreak", 4, 5));
+        walls.query(new BQuery("validBreak", 4, 5).team(2));
+        walls.place("conveyor", 5, 4);
+        walls.place("conveyor", 5, 4).rot(1);
+        walls.place("router", 4, 4);
+        walls.place("copper-wall-large", 4, 4);
+        walls.place("conveyor", 6, 4);
+        walls.place("copper-wall", 4, 5);
+        cases.add(walls);
+
+        BCase erekir = new BCase("erekir planet");
+        erekir.planet = "erekir";
+        erekir.place("router", 4, 4);
+        erekir.place("duct", 4, 4);
+        cases.add(erekir);
+
+        BCase noPlanet = new BCase("no planet");
+        noPlanet.planet = null;
+        noPlanet.place("router", 4, 4);
+        cases.add(noPlanet);
+
+        BCase editor = new BCase("editor").rule("editor", true);
+        editor.tile(new BTile(5, 4).floor("salt"));
+        editor.place("stone", 4, 4);
+        editor.place("stone", 5, 4);
+        editor.place("copper-wall", 0, 4);
+        cases.add(editor);
+
+        BCase banned = new BCase("banned");
+        banned.ban.add("router");
+        banned.place("router", 4, 4);
+        banned.place("router", 4, 4).team(2);
+        cases.add(banned);
+
+        BCase waveBan = new BCase("wave team ban").rule("waves", true);
+        waveBan.ban.add("router");
+        waveBan.place("router", 4, 4);
+        waveBan.place("router", 4, 4).team(2);
+        cases.add(waveBan);
+
+        BCase limits = new BCase("limits");
+        limits.limits.put("router", 1);
+        limits.counts.add(new Object[]{1, "router", 1});
+        limits.place("router", 4, 4);
+        limits.place("router", 4, 4).team(2);
+        cases.add(limits);
+
+        BCase cores = new BCase("core radius").size(30, 30);
+        cores.cores.add(new int[]{2, 15, 15});
+        cores.place("copper-wall", 20, 15);
+        cores.place("copper-wall", 20, 15).team(2);
+        cores.place("copper-wall", 20, 15).core(false);
+        cores.place("copper-wall", 20, 15).team(0).vis(false);
+        cases.add(cores);
+
+        BCase polygon = new BCase("polygon cores").size(30, 30).rule("polygonCoreProtection", true);
+        polygon.cores.add(new int[]{1, 3, 3});
+        polygon.cores.add(new int[]{2, 26, 26});
+        polygon.place("copper-wall", 5, 5);
+        polygon.place("copper-wall", 24, 24);
+        cases.add(polygon);
+
+        BCase sector = new BCase("sector darkness").size(30, 30);
+        sector.sectorRot = 25.5f;
+        sector.sectorCorners = 5;
+        sector.dark(15, 15).dark(0, 0).dark(29, 29).dark(40, 15).dark(100, 100).dark(-20, 15).dark(15, -30);
+        // Placements on the darkness boundary: the circle term is exactly 3 at (15, 10) (the center check)
+        // and inside the 2x2 at (20, 16) whose center is 2 (the size-2 loop check), and 1 at (15, 15).
+        // checkVisible is off, since the allocated sector's planet is no content planet: environmentBuildable
+        // would refuse every block before darkness is read. Air alwaysReplace lets the payload clause pass.
+        sector.place("copper-wall", 15, 10).vis(false);
+        sector.place("copper-wall-large", 20, 16).vis(false);
+        sector.place("copper-wall", 15, 15).vis(false);
+        cases.add(sector);
+
+        BCase preset = new BCase("preset darkness").size(30, 30);
+        preset.sectorRot = 25.5f;
+        preset.sectorCorners = 5;
+        preset.sectorPreset = true;
+        preset.dark(15, 15).dark(100, 100).dark(-20, 15);
+        cases.add(preset);
+
+        BCase limitArea = new BCase("limit area darkness").size(20, 20)
+            .rule("limitMapArea", true).rule("limitX", 5).rule("limitY", 5).rule("limitWidth", 10)
+            .rule("limitHeight", 10);
+        limitArea.dark(5, 10).dark(6, 10).dark(7, 10).dark(0, 0).dark(14, 14).dark(19, 19);
+        cases.add(limitArea);
+
+        StringJoiner out = new StringJoiner(",\n", "{\"cases\": [\n", "\n]}\n");
+        for(BCase c : cases) out.add(buildCase(unsafe, c));
+        return out.toString();
+    }
+
+    static String buildCase(sun.misc.Unsafe unsafe, BCase c) throws Exception{
+        mindustry.Vars.state = new mindustry.core.GameState();
+        var state = mindustry.Vars.state;
+        for(var e : c.rules.entrySet()) setFieldAny(state.rules, e.getKey(), e.getValue());
+        if(c.planet == null){
+            setFieldAny(state.rules, "planet", null);
+        }else{
+            var pf = mindustry.content.Planets.class.getDeclaredField(c.planet);
+            pf.setAccessible(true);
+            setFieldAny(state.rules, "planet", pf.get(null));
+        }
+        for(String banned : c.ban) state.rules.bannedBlocks.add(blockNamed(banned));
+        for(var e : c.limits.entrySet()) state.rules.blockLimits.put(blockNamed(e.getKey()), e.getValue());
+
+        var world = new mindustry.core.World();
+        mindustry.Vars.world = world;
+        world.resize(c.w, c.h);
+        world.setGenerating(true);
+        var air = blockNamed("air");
+        for(int x = 0; x < c.w; x++){
+            for(int y = 0; y < c.h; y++){
+                BTile found = null;
+                for(BTile t : c.tiles) if(t.x == x && t.y == y) found = t;
+                var floor = found != null && found.floor != null ? blockNamed(found.floor) : blockNamed(c.floor);
+                var overlay = found != null && found.overlay != null ? blockNamed(found.overlay) : air;
+                var wall = found != null && found.wall != null ? blockNamed(found.wall) : air;
+                var tile = new mindustry.world.Tile(x, y, floor.id, overlay.id, wall.id);
+                if(found != null){
+                    tile.data = (byte)found.data;
+                    if(found.noBuild) setFieldAny(tile, "build", null);
+                    else if(found.buildTeam >= 0 && tile.build != null){
+                        setFieldAny(tile.build, "team", mindustry.game.Team.get(found.buildTeam));
+                        setFieldAny(tile.build, "rotation", (byte)found.buildRot);
+                    }
+                }
+                world.tiles.set(x, y, tile);
+            }
+        }
+        world.setGenerating(false);
+
+        for(int[] coreAt : c.cores){
+            var core = (mindustry.world.blocks.storage.CoreBlock.CoreBuild)unsafe.allocateInstance(
+                mindustry.world.blocks.storage.CoreBlock.CoreBuild.class);
+            setFieldAny(core, "team", mindustry.game.Team.get(coreAt[0]));
+            setFieldAny(core, "x", (float)(coreAt[1] * mindustry.Vars.tilesize));
+            setFieldAny(core, "y", (float)(coreAt[2] * mindustry.Vars.tilesize));
+            state.teams.registerCore(core);
+        }
+        for(Object[] count : c.counts){
+            var data = state.teams.get(mindustry.game.Team.get((Integer)count[0]));
+            var seq = data.getBuildings(blockNamed((String)count[1]));
+            var dummy = (mindustry.gen.Building)unsafe.allocateInstance(mindustry.gen.Building.class);
+            for(int i = 0; i < (Integer)count[2]; i++) seq.add(dummy);
+        }
+        if(c.sectorRot != null){
+            var sector = (mindustry.type.Sector)unsafe.allocateInstance(mindustry.type.Sector.class);
+            var rect = (mindustry.type.Sector.SectorRect)unsafe.allocateInstance(
+                mindustry.type.Sector.SectorRect.class);
+            setFieldAny(rect, "rotation", c.sectorRot);
+            var ptile = (mindustry.graphics.g3d.PlanetGrid.Ptile)unsafe.allocateInstance(
+                mindustry.graphics.g3d.PlanetGrid.Ptile.class);
+            setFieldAny(ptile, "corners", new mindustry.graphics.g3d.PlanetGrid.Corner[c.sectorCorners]);
+            var planet = (mindustry.type.Planet)unsafe.allocateInstance(mindustry.type.Planet.class);
+            setFieldAny(sector, "rect", rect);
+            setFieldAny(sector, "tile", ptile);
+            setFieldAny(sector, "planet", planet);
+            if(c.sectorPreset){
+                setFieldAny(sector, "preset", unsafe.allocateInstance(mindustry.type.SectorPreset.class));
+            }
+            setFieldAny(state.rules, "sector", sector);
+        }
+
+        StringJoiner queries = new StringJoiner(", ", "[", "]");
+        for(BQuery q : c.queries){
+            StringBuilder b = new StringBuilder("{\"fn\": " + Calls.encode('S', q.fn)
+                + ", \"x\": " + q.x + ", \"y\": " + q.y);
+            var team = mindustry.game.Team.get(q.team);
+            var block = q.block == null ? null : blockNamed(q.block);
+            switch(q.fn){
+                case "validPlaceIgnoreUnits" -> {
+                    b.append(", \"block\": ").append(Calls.encode('S', q.block)).append(", \"team\": ").append(q.team)
+                        .append(", \"rot\": ").append(q.rot).append(", \"vis\": ").append(q.vis)
+                        .append(", \"core\": ").append(q.core)
+                        .append(", \"z\": ").append(mindustry.world.Build.validPlaceIgnoreUnits(block, team, q.x, q.y, q.rot, q.vis, q.core));
+                }
+                case "validPlace" -> {
+                    b.append(", \"block\": ").append(Calls.encode('S', q.block)).append(", \"team\": ").append(q.team)
+                        .append(", \"rot\": ").append(q.rot).append(", \"vis\": ").append(q.vis)
+                        .append(", \"core\": ").append(q.core)
+                        .append(", \"z\": ").append(mindustry.world.Build.validPlace(block, team, q.x, q.y, q.rot, q.vis, q.core));
+                }
+                case "checkNoUnitOverlap" -> {
+                    b.append(", \"block\": ").append(Calls.encode('S', q.block))
+                        .append(", \"z\": ").append(mindustry.world.Build.checkNoUnitOverlap(block, q.x, q.y));
+                }
+                case "validBreak" -> {
+                    b.append(", \"team\": ").append(q.team)
+                        .append(", \"z\": ").append(mindustry.world.Build.validBreak(team, q.x, q.y));
+                }
+                case "contactsGround" -> {
+                    b.append(", \"block\": ").append(Calls.encode('S', q.block))
+                        .append(", \"z\": ").append(mindustry.world.Build.contactsGround(q.x, q.y, block));
+                }
+                case "contactsShallows" -> {
+                    b.append(", \"block\": ").append(Calls.encode('S', q.block))
+                        .append(", \"z\": ").append(mindustry.world.Build.contactsShallows(q.x, q.y, block));
+                }
+                case "getDarkness" -> {
+                    b.append(", \"f\": ").append(ioFloat(world.getDarkness(q.x, q.y)));
+                }
+                default -> throw new IllegalStateException(q.fn);
+            }
+            queries.add(b.append("}").toString());
+        }
+
+        StringJoiner tiles = new StringJoiner(", ", "[", "]");
+        for(BTile t : c.tiles){
+            StringBuilder b = new StringBuilder("{\"x\": " + t.x + ", \"y\": " + t.y);
+            if(t.floor != null) b.append(", \"floor\": ").append(Calls.encode('S', t.floor));
+            if(t.overlay != null) b.append(", \"overlay\": ").append(Calls.encode('S', t.overlay));
+            if(t.wall != null) b.append(", \"wall\": ").append(Calls.encode('S', t.wall));
+            if(t.data != 0) b.append(", \"data\": ").append(t.data);
+            if(t.noBuild) b.append(", \"noBuild\": true");
+            if(t.buildTeam >= 0) b.append(", \"buildTeam\": ").append(t.buildTeam).append(", \"buildRot\": ").append(t.buildRot);
+            tiles.add(b.append("}").toString());
+        }
+        StringJoiner rules = new StringJoiner(", ", "{", "}");
+        for(var e : c.rules.entrySet()){
+            rules.add(Calls.encode('S', e.getKey()) + ": " + e.getValue());
+        }
+        StringJoiner ban = new StringJoiner(", ", "[", "]");
+        for(String s : c.ban) ban.add(Calls.encode('S', s));
+        StringJoiner cores = new StringJoiner(", ", "[", "]");
+        for(int[] coreAt : c.cores) cores.add("[" + coreAt[0] + ", " + coreAt[1] + ", " + coreAt[2] + "]");
+        StringJoiner counts = new StringJoiner(", ", "[", "]");
+        for(Object[] count : c.counts){
+            counts.add("[" + count[0] + ", " + Calls.encode('S', (String)count[1]) + ", " + count[2] + "]");
+        }
+        StringJoiner limits = new StringJoiner(", ", "{", "}");
+        for(var e : c.limits.entrySet()) limits.add(Calls.encode('S', e.getKey()) + ": " + e.getValue());
+
+        StringBuilder b = new StringBuilder("{\"name\": " + Calls.encode('S', c.name)
+            + ", \"w\": " + c.w + ", \"h\": " + c.h + ", \"floor\": " + Calls.encode('S', c.floor)
+            + ", \"planet\": " + (c.planet == null ? "null" : Calls.encode('S', c.planet))
+            + ", \"tiles\": " + tiles + ", \"rules\": " + rules + ", \"ban\": " + ban
+            + ", \"cores\": " + cores + ", \"counts\": " + counts + ", \"limits\": " + limits);
+        if(c.sectorRot != null){
+            b.append(", \"sector\": {\"rot\": ").append(ioFloat(c.sectorRot))
+                .append(", \"corners\": ").append(c.sectorCorners)
+                .append(", \"preset\": ").append(c.sectorPreset).append("}");
+        }
+        return b.append(", \"queries\": ").append(queries).append("}").toString();
     }
 }

@@ -8,9 +8,7 @@
 --
 -- The translation: Block.class, the config key, is the Block module, and the
 -- handler writes the building's recipe and progress as upstream's does (the
--- clear handler is installed twice upstream, and twice here). canProduce
--- ends at environmentBuildable, which errors until the planets' read lands
--- (Block's header), so a block that passes every other clause errors there.
+-- clear handler is installed twice upstream, and twice here).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: ConstructorBuild, upstream's inner class, comes with

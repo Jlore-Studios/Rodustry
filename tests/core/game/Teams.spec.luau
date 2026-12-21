@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Teams and TeamData (src/core/game/Teams.luau): teams, team data and the data-only queries; every path that needs
--- the units, the world, net, AI, TeamRules or the groups errors.
+-- Teams and TeamData (src/core/game/Teams.luau): teams, team data and the data-only queries, the enemy-core
+-- queries over stub cores included; every path that needs the units, the world, net, AI or the groups errors.
 
 local assert = require("../../assert")
 local IntIntMap = require("../../../src/core/arc/struct/IntIntMap")
@@ -30,10 +30,19 @@ local function core(team: any, x: number, y: number): any
 		team = team,
 		x = x,
 		y = y,
+		getX = function(self: any): number
+			return self.x
+		end,
+		getY = function(self: any): number
+			return self.y
+		end,
 		dst2 = function(self: any, px: number, py: number): number
 			local dx = self.x - px
 			local dy = self.y - py
 			return dx * dx + dy * dy
+		end,
+		within = function(self: any, px: number, py: number, radius: number): boolean
+			return self:dst2(px, py) < radius * radius
 		end,
 	}
 end
@@ -220,7 +229,43 @@ return {
 		assert.truthy(string.find(plan:toString(), "wall", 1, true) ~= nil)
 	end,
 
-	["the units, world, net, rules and groups paths error"] = function()
+	["the enemy-core queries read the active cores and their build radii"] = function()
+		loadBase()
+		local teams: any = Teams.new()
+		-- Team.rules() and Team.data() read the game state's teams and rules.
+		Vars.state.teams = teams
+		local mine = core(Team.sharded, 0, 0)
+		local near = core(Team.crux, 30, 40)
+		local far = core(Team.malis, 900, 0)
+		teams:registerCore(mine)
+		teams:registerCore(near)
+		teams:registerCore(far)
+		teams:updateEnemies()
+
+		assert.truthy(rawequal(teams:closestEnemyCore(0, 0, Team.sharded), near), "the nearer enemy core")
+		assert.truthy(rawequal(teams:closestEnemyCore(880, 0, Team.sharded), far), "distance decides")
+		assert.equal(teams:get(Team.sharded):hasAI(), false, "no AI rules by default")
+		Vars.state.rules.teams:get(Team.sharded).buildAi = true
+		assert.equal(teams:get(Team.sharded):hasAI(), true, "the team rule decides")
+
+		-- The build radius is the rule's 400 plus the tile margin; the raw radius query is exact.
+		assert.equal(teams:anyEnemyCoresWithinBuildRadius(Team.sharded, 30, 400), true, "inside crux's radius")
+		assert.equal(
+			teams:anyEnemyCoresWithinBuildRadius(Team.sharded, 30, 445),
+			true,
+			"405 from the core: past 400, inside it plus the tile margin"
+		)
+		assert.equal(teams:anyEnemyCoresWithinBuildRadius(Team.sharded, 30, 460), false, "past it")
+		assert.equal(teams:anyEnemyCoresWithin(Team.sharded, 30, 49, 10), true, "within 10 of crux's core")
+		assert.equal(teams:anyEnemyCoresWithin(Team.sharded, 30, 51, 10), false, "not within 10")
+		assert.equal(teams:anyEnemyCoresWithin(Team.crux, 0, 5, 10), true, "sharded's core is crux's enemy")
+		-- A team whose cores are unprotected imposes no radius.
+		Vars.state.rules.teams:get(Team.crux).protectCores = false
+		assert.equal(teams:anyEnemyCoresWithin(Team.sharded, 30, 49, 10), false, "unprotected cores don't count")
+		assert.equal(teams:anyEnemyCoresWithinBuildRadius(Team.sharded, 30, 400), false, "nor in the build radius")
+	end,
+
+	["the units, world, net and groups paths error"] = function()
 		loadBase()
 		local teams: any = Teams.new()
 		assert.errors(function()
@@ -241,18 +286,6 @@ return {
 		assert.errors(function()
 			Teams.destroyPayload({})
 		end, "net")
-		assert.errors(function()
-			teams:get(Team.sharded):hasAI()
-		end, "Rules.teams")
-		assert.errors(function()
-			teams:closestEnemyCore(0, 0, Team.sharded)
-		end, "state.teams")
-		assert.errors(function()
-			teams:anyEnemyCoresWithinBuildRadius(Team.sharded, 0, 0)
-		end, "Rules.buildRadius")
-		assert.errors(function()
-			teams:anyEnemyCoresWithin(Team.sharded, 0, 0, 10)
-		end, "Rules.teams")
 	end,
 
 	["IntIntMap and ObjectMap back the counts"] = function()

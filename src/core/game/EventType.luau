@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/EventType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: Trigger and the events the game loop fires so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: Trigger and the events the game loop and Build fire so far.
 
 -- The game's events (arc/Events). Each event class is a table that is also its instances' metatable, which is how
 -- Events keys listeners by class; triggers are JavaEnum constants. Events are frozen once built, as their final
@@ -87,5 +87,43 @@ function StateChangeEvent.new(from: JavaEnum.Value, to: JavaEnum.Value): StateCh
 	return table.freeze(setmetatable({ from = from, to = to }, StateChangeEvent))
 end
 EventType.StateChangeEvent = StateChangeEvent
+
+local BlockBuildBeginEvent = {}
+BlockBuildBeginEvent.__index = BlockBuildBeginEvent
+export type BlockBuildBeginEvent = typeof(setmetatable(
+	{} :: { tile: any, team: any, unit: any, breaking: boolean },
+	BlockBuildBeginEvent
+))
+function BlockBuildBeginEvent.new(tile: any, team: any, unit: any, breaking: boolean): BlockBuildBeginEvent
+	return table.freeze(
+		setmetatable({ tile = tile, team = team, unit = unit, breaking = breaking }, BlockBuildBeginEvent)
+	)
+end
+EventType.BlockBuildBeginEvent = BlockBuildBeginEvent
+
+local BlockBuildEndEvent = {}
+BlockBuildEndEvent.__index = BlockBuildEndEvent
+export type BlockBuildEndEvent = typeof(setmetatable(
+	{} :: { tile: any, team: any, unit: any, breaking: boolean, config: any },
+	BlockBuildEndEvent
+))
+-- Upstream's argument order is (tile, unit, team, breaking, config), not the begin event's.
+function BlockBuildEndEvent.new(tile: any, unit: any, team: any, breaking: boolean, config: any): BlockBuildEndEvent
+	return table.freeze(
+		setmetatable(
+			{ tile = tile, team = team, unit = unit, breaking = breaking, config = config },
+			BlockBuildEndEvent
+		)
+	)
+end
+EventType.BlockBuildEndEvent = BlockBuildEndEvent
+
+local BuildRotateEvent = {}
+BuildRotateEvent.__index = BuildRotateEvent
+export type BuildRotateEvent = typeof(setmetatable({} :: { build: any, unit: any, previous: number }, BuildRotateEvent))
+function BuildRotateEvent.new(build: any, unit: any, previous: number): BuildRotateEvent
+	return table.freeze(setmetatable({ build = build, unit = unit, previous = previous }, BuildRotateEvent))
+end
+EventType.BuildRotateEvent = BuildRotateEvent
 
 return table.freeze(EventType)

@@ -21,10 +21,7 @@
 --   - Units (M9): updateTeamStats (Groups.unit, Groups.player), count (payloads), and the sample it reads.
 --   - The world: tree (Vars.world), destroyToDerelict, timeDestroy and scheduleDerelict (buildings, tiles, net).
 --   - Net (Call): destroyPayload and finishScheduleDerelict's setTeams.
---   - AI (BaseBuilderAI, RtsAI): buildAi and rtsAi stay nil; hasAI reads Team.rules, which waits for TeamRules.
---   - Team data (state.teams): the closest-enemy-core query reads through it. The enemy radius checks name the
---     Rules piece they read (Rules.buildRadius, Rules.teams), as Block's Rules errors do; remove each stub when its
---     piece lands. hasAI reads Team.rules, which waits for TeamRules.
+--   - AI (BaseBuilderAI, RtsAI): buildAi and rtsAi stay nil.
 --   - Block plans (BlockPlan's users): the plans queue itself is data.
 local ContentType = require("../ctype/ContentType")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -74,20 +71,52 @@ function Teams.new(): Teams
 	return self
 end
 
-function Teams.closestEnemyCore(_self: Teams, _x: number, _y: number, _team: any): any?
-	return notPorted("state.teams")
+function Teams.closestEnemyCore(_self: Teams, x: number, y: number, team: any): any?
+	local closest: any = nil
+	local closestDst = Num.f32(3.4028235e38) -- Float.MAX_VALUE
+
+	for _, enemy in team:data().coreEnemies do
+		for _, core in enemy:cores() do
+			local dst = Mathf.dst2(x, y, core:getX(), core:getY())
+			if closestDst > dst then
+				closest = core
+				closestDst = dst
+			end
+		end
+	end
+	return closest
 end
 
 function Teams.closestCore(self: Teams, x: number, y: number, team: any): any?
 	return Geometry.findClosest(x, y, self:get(team).cores)
 end
 
-function Teams.anyEnemyCoresWithinBuildRadius(_self: Teams, _team: any, _x: number, _y: number): boolean
-	return notPorted("Rules.buildRadius")
+function Teams.anyEnemyCoresWithinBuildRadius(self: Teams, team: any, x: number, y: number): boolean
+	local Rules = (require :: any)("./Rules")
+	local rules = vars().state.rules
+	for _, data in self.active do
+		if team ~= data.team and data.team:rules().protectCores then
+			for _, tile in data.cores do
+				if tile:within(x, y, Rules.buildRadius(rules, tile.team) + vars().tilesize) then
+					return true
+				end
+			end
+		end
+	end
+	return false
 end
 
-function Teams.anyEnemyCoresWithin(_self: Teams, _team: any, _x: number, _y: number, _radius: number): boolean
-	return notPorted("Rules.teams")
+function Teams.anyEnemyCoresWithin(self: Teams, team: any, x: number, y: number, radius: number): boolean
+	for _, data in self.active do
+		if team ~= data.team and data.team:rules().protectCores then
+			for _, tile in data.cores do
+				if tile:within(x, y, radius) then
+					return true
+				end
+			end
+		end
+	end
+	return false
 end
 
 function Teams.eachEnemyCore(self: Teams, team: any, ret: (any) -> ())

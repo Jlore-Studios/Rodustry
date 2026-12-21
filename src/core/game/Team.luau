@@ -1,12 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Team.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but items(), rules(), data() and what reads them; Mathf.rand is restored.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but localized(); Mathf.rand is restored.
 
 -- One of the 256 teams.
 --
--- Partial (port/status.json). items(), rules() and data() need ItemModule, Rules' TeamRules and Teams, which aren't
--- ported yet, and error "not yet ported"; core(), active(), isAlive(), isOnlyAI(), needsFlowField(),
--- activateUnitFactories() and cores() reach them through those. localized() needs Core.bundle and errors too.
+-- Partial (port/status.json). localized() needs Core.bundle and errors "not yet ported".
 --
 -- Where the port differs from Java:
 -- - Team(id, name, color) and Team(id, name, color, pal1, pal2, pal3) are new(id, name, color, pal1?, pal2?, pal3?),
@@ -106,13 +104,17 @@ function Team.new(
 end
 
 -- the core items for this team, or an empty item module. Never add to the resulting item module, as it is mutable.
-function Team.items(_self: Team): any
-	return notPorted("ItemModule")
+function Team.items(self: Team): any
+	local core = self:core()
+	if core == nil then
+		return (require :: any)("../world/modules/ItemModule").empty
+	end
+	return core.items
 end
 
 -- the team-specific rules.
-function Team.rules(_self: Team): any
-	return notPorted("Rules.teams")
+function Team.rules(self: Team): any
+	return state().rules.teams:get(self)
 end
 
 function Team.data(self: Team): any
@@ -150,9 +152,10 @@ function Team.needsFlowField(self: Team): boolean
 end
 
 -- whether unit factories should be active, according to the game rule.
-function Team.activateUnitFactories(_self: Team): boolean
-	-- state.tick >= state.rules.unitActivationDelay(this), which reads Rules' TeamRules.
-	return notPorted("Rules.unitActivationDelay")
+function Team.activateUnitFactories(self: Team): boolean
+	local s = state()
+	local Rules = (require :: any)("../game/Rules")
+	return s.tick >= Rules.unitActivationDelay(s.rules, self)
 end
 
 function Team.cores(self: Team): any

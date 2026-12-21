@@ -1041,6 +1041,27 @@ Where the port stands. Every session reads this first and updates it before it s
       region's constructor dispatch, Blending.additive's dst, DrawMulti's first drawer skipped, ContentData's
       drawer class guard dropped, Block's adoption dropped, a battery's light colors swapped) all fail
       their spec.
+    - Slice 38, `Build` (`world`, 1 file), on 2026-12-21: `Build` (partial: validPlace and its
+      IgnoreUnits form, checkNoUnitOverlap up to Units, validBreak, contactsGround/Shallows and
+      getEnemyOverlap up to the indexer whole; beginBreak and beginPlace translated in upstream's order,
+      erroring at the world writes they reach - Tile.setBlock, the ConstructBlock finishes, Tile.remove,
+      Effect.at, the rotate sound, fogControl in the derelict-repair branch). What it reads went live in
+      the same change: Rules' placement fields (derelictRepair, enemyCoreBuildRadius with buildRadius,
+      polygonCoreProtection, placeRangeCheck, allowEnvironmentDeconstruct, staticFog, the factory delay
+      pair and planet, nil for the first Rules as upstream's is), GameState.getPlanet, Team.rules()/items()
+      and factory activation, Teams' closest-enemy-core and build-radius queries, Block's
+      environmentBuildable and isOverPlacementLimit (the payload blocks' canProduce/canSort now answer),
+      World's getDarkness whole (border, limited area and a sector's circle term) and checkMapArea,
+      EventType's three build events, TeamComp's closest-core readers, and Vars' nil fogControl/indexer.
+      `world` outside its packages has nothing todo now. Proof: `build.json` from Vectors.java's build()
+      (the whole game booted headless like ContentDump, 14 cases and 84 queries written out with their
+      setups and replayed in rebuilt worlds, getDarkness by float bits with placements on its exact-3
+      boundary) and hand specs for the named errors, the events and beginPlace/beginBreak's order. The
+      content check is unchanged (334 mismatches pending). Fourteen mutants (both darkness `>= 3` checks,
+      the multiblock offset, the env-deconstruct clause, the polygon team compare, the shallows center
+      tile, edgeBlend, the sector step, the build-radius tile margin, the placement limit's `>=`, the
+      400 radius and quickRotate's mod): thirteen fail their spec; one is equivalent (getDarkness'
+      `circleDst >= 0` for `> 0`: `max(0, dark)` never moves a non-negative dark).
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -1108,12 +1129,14 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    setStats - Item, Liquid, StatusEffect, UnitType and the weapons' - still error "(Stats)"), then
    the small world files with Edges wired into its callers (M4 slice 36 above), which finishes
    `world` outside its packages but for Build, then the crafter and generator drawers with their
-   owners wired (M4 slice 37 above), which clears both batteries' drawers.
+   owners wired (M4 slice 37 above), which clears both batteries' drawers, then Build with the
+   rules fields, team queries, darkness and placement checks it reads (M4 slice 38 above), which
+   finishes `world` outside its packages.
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
    its 5 mismatches are build-tower's unitType (BuildTurret's unmade turret unit, M9, with
    `effect#427`'s tread effect) and four shownPlanets the check's tree substitute doesn't give
    (their family specs hold them to the dump directly); `unit` is M9's entities. Then the rest of
-   the world (Build, and Tile's and World's paths through a loaded Vars.world), the remaining draw
+   the world (Tile's and World's paths through a loaded Vars.world), the remaining draw
    files with DrawPart (DrawTurret and the part-based and particle drawers), and the save formats.
    (The families named here before slice 35 - payloads, campaign, logic, sandbox and storage's
    Unloader - are done, slice 35 above.)

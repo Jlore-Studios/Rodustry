@@ -1,9 +1,9 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- World (src/core/core/World.luau) against World.java: construction, the grid lookups, the coordinate
--- conversions, resizing, the darkness computation against a hand-traced gradient, and the raycasts. The sector,
--- map, save, team and entity paths error, naming their cause. Fake walls stand in for content; one group uses
--- the real air.
+-- conversions, resizing, the darkness computation against a hand-traced gradient, getDarkness' border blend,
+-- checkMapArea over stub buildings, and the raycasts. The sector, map, save and entity paths error, naming
+-- their cause. Fake walls stand in for content; one group uses the real air.
 
 local assert = require("../../assert")
 local Block = require("../../../src/core/world/Block")
@@ -315,7 +315,59 @@ return {
 		assert.equal(seen, { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 2, 1 } })
 	end,
 
-	["the sector, map, team and entity paths error, naming their cause"] = function()
+	["getDarkness blends the border in and takes a darkened tile's data"] = function()
+		local world = darkWorld(9, nil, nil)
+		-- The border blend runs over 2 tiles at (2 - edgeDst) * 2.
+		assert.equal(world:getDarkness(0, 4), 4, "on the edge")
+		assert.equal(world:getDarkness(1, 4), 2, "one in")
+		assert.equal(world:getDarkness(2, 4), 0, "two in: no blend left")
+		assert.equal(world:getDarkness(8, 8), 4, "the far corner")
+		assert.equal(world:getDarkness(-1, 4), 6, "off the map keeps rising")
+		-- A darkened tile's saved darkness wins over the border's.
+		world:tile(4, 4).data = 3
+		assert.equal(world:getDarkness(4, 4), 3, "the tile's own darkness")
+		-- With a limited map area, the rect's edges blend instead of the grid's.
+		local rules = Vars.state.rules
+		rules.limitMapArea = true
+		rules.limitX, rules.limitY, rules.limitWidth, rules.limitHeight = 2, 2, 5, 5
+		assert.equal(world:getDarkness(2, 4), 4, "on the rect's edge")
+		assert.equal(world:getDarkness(4, 4), 3, "inside, the tile's darkness again")
+		rules.limitMapArea = false
+		rules.borderDarkness = false
+		assert.equal(world:getDarkness(0, 4), 0, "no border darkness, no blend")
+		rules.borderDarkness = true
+	end,
+
+	["checkMapArea re-enables what fell outside and rechecks every building"] = function()
+		withContent()
+		local world = World.new()
+		local calls = 0
+		local function build(x: number, enabled: boolean, autoReset: boolean): any
+			return {
+				enabled = enabled,
+				block = { autoResetEnabled = autoReset },
+				tile = { x = x, y = x },
+				checkAllowUpdate = function(_self: any)
+					calls += 1
+				end,
+			}
+		end
+		local outside, inside, manual = build(9, false, true), build(1, false, true), build(9, false, false)
+		local data = Vars.state.teams:get((require :: any)("../../../src/core/game/Team").sharded)
+		data.buildings:add(outside)
+		data.buildings:add(inside)
+		data.buildings:add(manual)
+		Vars.state.teams.present:add(data)
+		world:checkMapArea(0, 0, 3, 3)
+		assert.equal(outside.enabled, true, "outside the new area: reset")
+		assert.equal(inside.enabled, false, "inside: left disabled")
+		assert.equal(manual.enabled, false, "no auto-reset: left disabled")
+		assert.equal(calls, 3, "every building rechecked")
+		Vars.state.teams.present:clear()
+		data.buildings:clear()
+	end,
+
+	["the sector, map and entity paths error, naming their cause"] = function()
 		local world = darkWorld(3, nil, nil)
 		assert.errors(function()
 			world:beginMapLoad()
@@ -329,12 +381,6 @@ return {
 		assert.errors(function()
 			world:loadMap({})
 		end, "World: not yet ported (SaveIO)")
-		assert.errors(function()
-			world:getDarkness(1, 1)
-		end, "World: not yet ported (Sector)")
-		assert.errors(function()
-			world:checkMapArea(0, 0, 1, 1)
-		end, "World: not yet ported (Teams)")
 		assert.equal(world:isInMapArea(1, 1), true, "no limit rect means the whole map")
 		assert.errors(function()
 			world:getQuadBounds({})
