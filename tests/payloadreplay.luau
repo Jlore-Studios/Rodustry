@@ -28,6 +28,7 @@ local Pools = require("../src/core/arc/util/pooling/Pools")
 local Pending = require("../src/core/ai/Pending")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local QuadTree = require("../src/core/arc/math/geom/QuadTree")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Rect = require("../src/core/arc/math/geom/Rect")
@@ -139,6 +140,8 @@ local function launchedFor<T...>(test: () -> T...): T...
 	local mapping, pathfinder, controlPath = Needs.EntityMapping, Vars.pathfinder, Vars.controlPath
 	unitclasses.install()
 	Pending.provide("Call", inputHandler)
+	-- Java's static, which a placed node raises.
+	local maxRange = PowerNode.maxRange
 	launch()
 	Core.settings = Settings.new()
 	-- These listen for good, as nothing in Java makes a second one: what they add here is taken away after.
@@ -154,6 +157,7 @@ local function launchedFor<T...>(test: () -> T...): T...
 	Vars.headless, Vars.world, Core.settings, Vars.indexer = headless, world, settings, indexer
 	Needs.EntityMapping, Vars.pathfinder, Vars.controlPath = mapping, pathfinder, controlPath
 	Pending.provide("Call", nil)
+	PowerNode.maxRange = maxRange
 	Groups.clear()
 	if not results[1] then
 		error(results[2], 0)

@@ -55,7 +55,7 @@ function DrawPulseShape.draw(self: DrawPulseShape, build: any)
 	if self.square then
 		Lines.square(build.x + self.x, build.y + self.y, Num.min(1 + (1 - f) * rad, rad))
 	else
-		local r = Num.max(0, Mathf.clamp(2 - f * 2) * rad - f - 0.2)
+		local r = Num.max(0, Mathf.clamp(2 - f * 2) * rad - f - f32(0.2))
 		local w = Mathf.clamp(0.5 - f) * rad * 2
 		Lines.beginLine()
 		for i = 0, 3 do

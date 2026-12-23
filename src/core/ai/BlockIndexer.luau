@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/BlockIndexer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but sorting a prebuild AI's plans when a world loads (PrebuildAI).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by class or arity are one method; arrays start at 1.
 
 -- Class used for indexing special target blocks for AI: each team's buildings by flag, block and place, the ores of the
 -- map by quadrant, and the damaged buildings.
@@ -14,9 +14,6 @@
 -- - Teamc's team() is a read of the team field, as in every entity (docs/ENTITY_COMPONENTS.md).
 -- - Java's arrays by item, team, block or flag are Luau arrays, from 1. ores and wallOres hold an item's quadrants in one
 --   table, at qx * quadHeight + qy, in place of an array by qx of arrays by qy.
---
--- Partial (port/status.json), erroring "not yet ported": PrebuildAI.sortPlans, for a team with a core whose rules have
--- prebuildAi, when a world loads.
 local BlockFlag = require("../world/meta/BlockFlag")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
@@ -212,7 +209,7 @@ function BlockIndexer.new(): BlockIndexer
 			local data = state.teams:get(team)
 
 			if team:rules().prebuildAi and data:hasCore() then
-				error("BlockIndexer: not yet ported (PrebuildAI)")
+				(require :: any)("./types/PrebuildAI").sortPlans(data.plans)
 			end
 		end
 	end)

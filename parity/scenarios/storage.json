@@ -1,6 +1,5 @@
 {
   "about": "Containers and a vault, filled by belts to their capacity, that no core is near.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

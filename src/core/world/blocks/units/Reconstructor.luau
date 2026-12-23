@@ -265,7 +265,7 @@ end
 
 function ReconstructorBuild.overwrote(self: ReconstructorBuild, builds: any)
 	if builds:first().block == self.block then
-		self.items:addModule(builds:first().items)
+		self.items:add(builds:first().items)
 	end
 end
 

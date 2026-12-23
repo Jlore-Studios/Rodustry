@@ -16,7 +16,6 @@ local json = require("../../../../tools/json")
 local Liquid = require("../../../../src/core/type/Liquid")
 local Mathf = require("../../../../src/core/arc/math/Mathf")
 local Num = require("../../../../src/core/java/Num")
-local Pump: any = require("../../../../src/core/world/blocks/production/Pump")
 local Sprites = require("../../../../src/view/Sprites")
 local Time = require("../../../../src/core/arc/util/Time")
 local Vars = require("../../../../src/core/Vars")
@@ -164,17 +163,12 @@ return {
 				return `fluid-{if i == 1 then "liquid" else "gas"}-{j}`
 			end)
 			local vectors = read("blockdraws")
-			local failures, skipped = {}, {}
+			local failures = {}
 			for _, entry in vectors do
 				local block: any = Vars.content:block(entry.name)
 				block:loadIcon()
 				block:load()
 				for i, case in entry.cases do
-					if case.liquidDrop and Pump.PumpBuild == nil then
-						-- DrawPumpLiquid draws a PumpBuild's, which isn't ported yet.
-						table.insert(skipped, entry.name)
-						continue
-					end
 					local why = drawers.difference(list, block.drawer, block, case)
 					if why ~= nil then
 						table.insert(failures, `{entry.name} {i}: {why}`)
@@ -182,7 +176,6 @@ return {
 				end
 			end
 			report(failures, #vectors * 3)
-			assert.equal(#skipped, if Pump.PumpBuild == nil then 18 else 0, "only the pumps wait for their building")
 		end)
 	end,
 }
