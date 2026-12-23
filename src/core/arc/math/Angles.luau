@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/Angles.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: all but mouseAngle(), which reads the camera.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: floats rounded; overloads by type get their own names.
 --
 -- The translation:
 -- - Each float operation rounds to a 32-bit float (Num.f32), as Java's does, and the spec holds Angles to Java's
@@ -10,7 +10,7 @@
 --   randLenVectors overloads that take a ParticleConsumer, which Java tells from the others by type, are
 --   randLenVectorsParticle. The other overloads by arity are optional arguments.
 -- - The seeds are numbers, integers within 2^53 of zero (Rand.setSeed).
--- - mouseAngle() reads Core.camera and Core.input, which the pure core doesn't have yet: Not yet ported.
+-- - Core is required on first use, in mouseAngle(): it requires what uses this module.
 local Mathf = require("./Mathf")
 local Num = require("../../java/Num")
 local Rand = require("./Rand")
@@ -104,9 +104,11 @@ function Angles.trnsy(angle: number, a: number, b: number?): number
 	return f32(a * Mathf.sinDeg(angle))
 end
 
--- The angle from (cx, cy) on screen to the mouse. Not yet ported: the pure core has no camera or input yet.
-function Angles.mouseAngle(_cx: number, _cy: number): number
-	error("Angles.mouseAngle: Not yet ported (it reads Core.camera and Core.input)", 2)
+-- The angle from (cx, cy) in the world to the mouse, on screen.
+function Angles.mouseAngle(cx: number, cy: number): number
+	local core = (require :: any)("../Core")
+	local avector = core.camera:project(cx, cy)
+	return Angles.angle(avector.x, avector.y, core.input:mouseX(), core.input:mouseY())
 end
 
 -- circleVectors(points, length, pos): pos(x, y) for points evenly spaced on a circle. circleVectors(points, length,

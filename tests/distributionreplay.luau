@@ -383,12 +383,14 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 	elseif kind == "command" then
 		buildAt(op.x, op.y):onCommand(Vec2.new(toFloat(op.tx), toFloat(op.ty)))
 	elseif kind == "receive" then
-		-- The bolt itself is only told it is gone.
+		-- The bolt is only asked where it is, and told it is gone.
 		local data = MassDriver.DriverBulletData.new()
 		for i, amount in op.items do
 			data.items[i] = amount
 		end
-		buildAt(op.x, op.y):handlePayload({ x = 0, y = 0, remove = function() end }, data)
+		local bolt: any = Vec2.new(0, 0)
+		bolt.remove = function() end
+		buildAt(op.x, op.y):handlePayload(bolt, data)
 		same("leaves", table.move(data.items, 1, #op.items, 1, {}), op.out)
 	elseif kind == "set" then
 		buildAt(op.x, op.y):setPropContent(named(ContentType.item, op.item), op.amount)

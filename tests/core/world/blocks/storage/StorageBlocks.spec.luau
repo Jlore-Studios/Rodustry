@@ -139,26 +139,34 @@ return {
 		local source = fakeBuild(place, tileB, true)
 		local saved = Mathf.rand
 		local burned, quiet, burnSeed = 0, 0, -1
-		local burnErr: any = nil
+		-- What a game without a view says of the effects it creates (Effect.listener).
+		local made: { any } = {}
+		Effect.listener = {
+			create = function(effect: any, x: number, y: number)
+				table.insert(made, { effect, x, y })
+			end,
+		}
 		for seed = 0, 49 do
 			Mathf.rand = Rand.new(seed)
-			local ok, err = pcall(StorageBlock.incinerateEffect, burner, source)
-			if ok then
+			StorageBlock.incinerateEffect(burner, source)
+			if #made == burned then
 				quiet += 1
 			else
 				burned += 1
-				burnSeed, burnErr = seed, err
+				burnSeed = seed
 			end
 		end
 		assert.truthy(burned > 0, "some rolls reach the effect")
 		assert.truthy(quiet > burned, "most rolls do nothing, at 0.3")
-		assert.truthy(
-			string.find(tostring(burnErr), "not yet ported (EffectState (M9))", 1, true) ~= nil,
-			"a burning roll reaches Fx over the facing edges"
-		)
+		for _, burn in made do
+			assert.equal(burn[1], Fx.coreBurn)
+			assert.equal({ burn[2], burn[3] }, { 28, 24 }, "between the facing edges")
+		end
 		-- Not visible, no effect, on a seed that burns.
 		Mathf.rand = Rand.new(burnSeed)
 		StorageBlock.incinerateEffect(fakeBuild(place, tileA, false), source)
+		assert.equal(#made, burned)
+		Effect.listener = nil
 		Mathf.rand = saved
 		varsAny.world = savedWorld
 	end,
