@@ -231,6 +231,8 @@ public class VectorsEditorObjectives{
         s.addAll("x", 270, "y", 180, "down", 0, "down", 1, "x", 390, "down", 1, "drag", 1, "up", 1, "drag", 0, "up", 1, "up", 0, "tell", 0, "x", 390, "y", 180, "down", 0, "x", 270, "y", 370, "drag", 0, "up", 0, "tell", 0);
         // a line that's all but flat, and one from where it was pressed
         s.addAll("show", 1, "act", 0.1, "x", 260, "y", 192, "down", 0, "draw", 0, "x", 420, "y", 181, "drag", 0, "draw", 0, "y", 180, "drag", 0, "draw", 0, "up", 0);
+        // to a parent that has another child
+        s.addAll("show", 1, "act", 0.1, "x", 558, "y", 180, "down", 0, "x", 30, "drag", 0, "draw", 0, "up", 0, "tell", 0);
         // a tile: onto another, in one cell of another, where there's room, and with a second pointer on it
         s.addAll("x", 150, "y", 225, "down", 0, "draw", 0, "x", 170, "y", 400, "drag", 0, "draw", 0, "up", 0, "act", 0.1, "tell", 0, "draw", 0);
         s.addAll("x", 150, "y", 225, "down", 0, "x", 212, "y", 226, "drag", 0, "draw", 0, "x", 273, "drag", 0, "draw", 0, "up", 0, "tell", 0, "x", 150, "y", 225, "down", 0, "y", 290, "drag", 0, "draw", 0, "up", 0, "tell", 0);
@@ -243,9 +245,9 @@ public class VectorsEditorObjectives{
         // one that can't go there: how it's shown while it's pressed, for a while after, and then
         s.addAll("show", 1, "act", 0.1, "choice", 1, "act", 0.5, "choice", 3, "act", 1, "act", 0, "act", 0, "x", 200, "y", 200, "down", 0, "wait", 0, "draw", 0, "up", 0, "wait", 0, "draw", 0, "down", 0, "up", 0, "held", 0, "draw", 0, "wait", 0, "draw", 0, "tell", 0);
         // at each corner of the board, a cell too far and as far as it goes
-        for(int[] corner : new int[][]{{9000, 9000, 1, 1}, {-9000, -9000, -1, -1}}){
+        for(int[] corner : new int[][]{{9000, 9000, 1, 1}, {-19000, -19000, -1, -1}}){
             s.addAll("x", 400, "y", 300, "down", 0, "x", corner[0], "y", corner[1], "drag", 0, "up", 0, "wait", 0);
-            for(int[] at : new int[][]{{100, 40}, {130, 20}, {130, 40}}) s.addAll("x", corner[2] > 0 ? at[0] : 800 - at[0], "y", corner[3] > 0 ? at[1] : 600 - at[1], "draw", 0);
+            for(int[] at : new int[][]{{100, 40}, {108, 150}, {156, 150}, {300, -10}, {300, 30}, {300, 78}}) s.addAll("x", corner[2] > 0 ? at[0] : 800 - at[0], "y", corner[3] > 0 ? at[1] : 600 - at[1], "draw", 0);
         }
         // opened again, it's forgotten
         s.addAll("show", 1, "act", 0.1, "x", 500, "y", 450, "draw", 0, "down", 0, "up", 0, "tell", 0);
