@@ -2515,6 +2515,10 @@ function BuildingComp.drawSelect(entity: any)
 	end
 end
 
+function BuildingComp.drawDisabled(_entity: any)
+	notPorted("Icon.cancel")
+end
+
 function BuildingComp.drawItemSelection(entity: any, selection: any)
 	if selection ~= nil then
 		local half = entity.block.size * vars().tilesize / 2

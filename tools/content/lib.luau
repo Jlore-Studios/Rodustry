@@ -57,8 +57,27 @@ function lib.number(text: string): number
 	error(`content: no float reads as {text}`, 0)
 end
 
+local function freeze(value: any): any
+	if type(value) == "table" and not table.isfrozen(value) then
+		for _, held in value do
+			freeze(held)
+		end
+		table.freeze(value)
+	end
+	return value
+end
+
+-- The dumps decoded so far, by their text: a spec asks for the blocks' 4 MB once a test.
+local decoded: { [string]: any } = {}
+
+-- A dump, decoded once and frozen, since everything that asks gets the same one.
 function lib.decode(text: string): any
-	return json.decode(text, { null = NULL, number = lib.number })
+	local dump = decoded[text]
+	if dump == nil then
+		dump = freeze(json.decode(text, { null = NULL, number = lib.number }))
+		decoded[text] = dump
+	end
+	return dump
 end
 
 local KEYWORDS = {}

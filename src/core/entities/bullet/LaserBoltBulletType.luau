@@ -1,13 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/LaserBoltBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data and the constructors; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the constructors are one.
 
 -- A laser bolt: fast, small, and absorbed by plastanium.
 --
 -- The translation: LaserBoltBulletType(speed, damage) and LaserBoltBulletType() (1, 1) are new(speed?, damage?).
 --
--- Partial (port/status.json): draw, which strokes the bolt, errors "not yet ported (rendering)".
+local Draw = require("../../arc/graphics/g2d/Draw")
 local Fx = require("../../content/Fx")
+local Lines = require("../../arc/graphics/g2d/Lines")
 local Pal = require("../../graphics/Pal")
 local Num = require("../../java/Num")
 local BasicBulletType = require("./BasicBulletType")
@@ -19,9 +20,9 @@ LaserBoltBulletType.__index = LaserBoltBulletType
 
 export type LaserBoltBulletType = any
 
-local function notPorted(what: string): never
-	error(`LaserBoltBulletType: not yet ported ({what})`, 3)
-end
+-- BasicBulletType's width and height. Upstream's bolt declares two of its own, which hide them, so its sprite keeps their
+-- values whatever the bolt's are.
+local SPRITE_WIDTH, SPRITE_HEIGHT = 5, 7
 
 -- LaserBoltBulletType(speed, damage), and LaserBoltBulletType().
 function LaserBoltBulletType.construct(self: LaserBoltBulletType, speed: number?, damage: number?)
@@ -49,8 +50,14 @@ function LaserBoltBulletType.new(speed: number?, damage: number?): LaserBoltBull
 	return self
 end
 
-function LaserBoltBulletType.draw(_self: LaserBoltBulletType, _b: any)
-	notPorted("rendering")
+function LaserBoltBulletType.draw(self: LaserBoltBulletType, b: any)
+	self:drawSized(b, SPRITE_WIDTH, SPRITE_HEIGHT)
+	Draw.color(self.backColor)
+	Lines.stroke(self.width)
+	Lines.lineAngleCenter(b.x, b.y, b:rotation(), self.height)
+	Draw.color(self.frontColor)
+	Lines.lineAngleCenter(b.x, b.y, b:rotation(), self.height / 2)
+	Draw.reset()
 end
 
 function LaserBoltBulletType.instanceOf(x: any): boolean

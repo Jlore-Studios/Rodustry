@@ -2,7 +2,6 @@
 -- Rodustry: original file (GPL-3.0).
 -- For tests/payloadreplay.luau: the operations of tools/extract/VectorsPayloads.java's blockBars, which show the bars of
 -- a building's block and the cursor over it. prepare makes the texts they use.
-local ContentType = require("../src/core/ctype/ContentType")
 local Core = require("../src/core/arc/Core")
 local Fonts = require("../src/core/ui/Fonts")
 local I18NBundle = require("../src/core/arc/util/I18NBundle")
@@ -20,9 +19,6 @@ local Vars = require("../src/core/Vars")
 local vars: any = Vars
 
 local blockbars = {}
-
--- The unit types whose useUnitCap an operation changed, and what it was.
-local counted: { [any]: boolean } = {}
 
 -- The content is there, and a spec that calls it keeps Core, Fonts and UI.
 function blockbars.prepare()
@@ -54,10 +50,6 @@ end
 
 -- Takes what the operations left away again.
 function blockbars.clear()
-	for unit, value in counted do
-		unit.useUnitCap = value
-	end
-	table.clear(counted)
 	blockmenus.clear()
 end
 
@@ -118,13 +110,6 @@ blockbars.ops = {
 		for _, battery in buildAt(op.x, op.y).power.graph.batteries do
 			battery.power.status = Num.intBitsToFloat(op.status)
 		end
-	end,
-	counted = function(op: any)
-		local unit: any = Vars.content:getByName(ContentType.unit, op.type)
-		if counted[unit] == nil then
-			counted[unit] = unit.useUnitCap
-		end
-		unit.useUnitCap = op.value
 	end,
 	pointer = function(op: any, same: Same, buildAt: At)
 		local player = vars.player

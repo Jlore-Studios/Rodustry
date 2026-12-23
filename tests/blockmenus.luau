@@ -19,6 +19,7 @@ local Icon = require("../src/core/gen/Icon")
 local Image = require("../src/core/arc/scene/ui/Image")
 local ImageButton = require("../src/core/arc/scene/ui/ImageButton")
 local InputEvent = require("../src/core/arc/scene/event/InputEvent")
+local ItemSelection = require("../src/core/world/blocks/ItemSelection")
 local Label = require("../src/core/arc/scene/ui/Label")
 local Locale = require("../src/core/java/Locale")
 local MockApplication = require("../src/core/arc/mock/MockApplication")
@@ -305,6 +306,9 @@ local ACTS: { [string]: (b: any, into: any, pane: any, given: string) -> () } = 
 	choose = function(_b, _into, _pane, given)
 		chosen(Planets.serpulo.sectors:get(tonumber(given)))
 	end,
+	abroad = function(_b, _into, _pane, given)
+		chosen(Planets.erekir.sectors:get(tonumber(given)))
+	end,
 	wait = function() end,
 }
 local function leave(pane: any, focus: any)
@@ -370,6 +374,31 @@ local function menu(op: any, same: Same)
 	Events.remove(EventType.ConfigEvent, configured)
 end
 
+-- Every overload of buildTable.
+local function overloads(op: any, same: Same)
+	local block, items = Vars.content:block("sorter"), Vars.content:items()
+	local function holder(): any
+		return Vars.content:item("lead")
+	end
+	local function consumer() end
+	local tables: { any } = {}
+	for i = 1, 8 do
+		tables[i] = Table.new()
+	end
+	ItemSelection.buildTable(tables[1], items, holder, consumer)
+	ItemSelection.buildTable(tables[2], items, holder, consumer, false)
+	ItemSelection.buildTable(tables[3], items, holder, consumer, 7)
+	ItemSelection.buildTable(block, tables[4], items, holder, consumer)
+	ItemSelection.buildTable(block, tables[5], items, holder, consumer, false)
+	ItemSelection.buildTable(block, tables[6], items, holder, consumer, 2, 6)
+	ItemSelection.buildTable(tables[7], items, holder, consumer, 3, 5)
+	ItemSelection.buildTable(block, tables[8], items, holder, consumer, false, 4, 3)
+	for i, into in tables do
+		into:pack()
+		same(`overload {i}`, tree(into), op.out[i])
+	end
+end
+
 -- The panel every building has is the entities lane's: here it is one cell, and what the kind adds comes after it.
 local function display(op: any, same: Same)
 	local b = Vars.world:build(op.x, op.y)
@@ -426,16 +455,33 @@ end
 
 blockmenus.tree = tree
 
+-- What the operations changed of the content, for clear: each content's fields as they were.
+local changed: { [any]: { [string]: any } } = {}
+local function change(content: any, name: string, value: any)
+	local was = changed[content] or {}
+	changed[content] = was
+	if was[name] == nil then
+		was[name] = content[name]
+	end
+	content[name] = value
+end
+
 blockmenus.ops = {
 	menu = client(menu),
 	display = client(display),
+	overloads = client(overloads),
+	unitFlag = function(op: any)
+		local unit: any = Vars.content:getByName(ContentType.unit, op.type)
+		assert(type(unit[op.name]) == "boolean", op.name)
+		change(unit, op.name, op.value)
+	end,
 	planet = function(op: any)
 		Vars.state.rules.planet = Vars.content:planet(op.name)
 	end,
 	unlock = function(op: any)
 		local kind = (ContentType :: any)[op.type]
 		local content: any = Vars.content:getByName(kind, op.name)
-		content.unlocked = op.unlocked
+		change(content, "unlocked", op.unlocked)
 	end,
 	base = function(op: any)
 		local sector = Planets.serpulo.sectors:get(op.sector)
@@ -457,6 +503,12 @@ blockmenus.ops = {
 
 -- Takes what prepare and the operations left away again.
 function blockmenus.clear()
+	for content, was in changed do
+		for name, value in was do
+			content[name] = value
+		end
+	end
+	table.clear(changed)
 	for name, size in sizes do
 		Vars.content:item(name).selectionSize = size
 	end
