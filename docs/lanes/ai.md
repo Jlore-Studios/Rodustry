@@ -55,7 +55,7 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 The coordinator gave this lane all of `mindustry/input` but `Placement` and `PlaceMode`, which ui ported.
 
 5. `InputHandler`'s placement, plans and config code, held to Java, with `QueryEachable`. `Binding` is ported (ui).
-   Before it: real units under `ControllerVectors`' probes, now that every unit class is in.
+   `ControllerVectors`' units are real ones now, with only what `VectorsAi`'s probes override on top.
 6. `DesktopInput` and `MobileInput`, as far as they can be tested without a screen.
 7. The generated `Icon`, built like `Iconc`, once arc's `TextureRegionDrawable` lands. It settles `UnitCommand.getIcon`
    and `UnitStance.getIcon`.
@@ -73,3 +73,7 @@ The coordinator gave this lane all of `mindustry/input` but `Placement` and `Pla
 
 - `FlyingAI` reads the end of `targetFlags` as Java's trailing null. A content pack whose list has no null can't say so
   (for the mod lane).
+- `player:team()` is called in 14 files of other lanes (`Teams`, `FogControl`, `Block`, `Placement`, `BuildingComp`,
+  `ConstructBlock`, the projectors, the power nodes, `UnitCargoLoader`, `UnitAssemblerModule`), and `player.team` read in 8.
+  `TeamComp` makes it a field, and docs/ENTITY_COMPONENTS.md says `team()` is a read of it, so the calls will fail on a
+  real `PlayerComp`.

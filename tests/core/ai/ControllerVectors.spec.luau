@@ -13,7 +13,6 @@
 local assert = require("../../assert")
 local fs = require("@lune/fs")
 local json = require("../../../tools/json")
-local AIController = require("../../../src/core/entities/units/AIController")
 local Angles = require("../../../src/core/arc/math/Angles")
 local AssemblerAI = require("../../../src/core/ai/types/AssemblerAI")
 local BaseTurret = require("../../../src/core/world/blocks/defense/turrets/BaseTurret")
@@ -23,7 +22,6 @@ local BlockStatus = require("../../../src/core/world/meta/BlockStatus")
 local Blocks = require("../../../src/core/content/Blocks")
 local BoostAI = require("../../../src/core/ai/types/BoostAI")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
-local Build = require("../../../src/core/world/Build")
 local BuilderAI = require("../../../src/core/ai/types/BuilderAI")
 local Building = require("../../../src/core/entities/Building")
 local CargoAI = require("../../../src/core/ai/types/CargoAI")
@@ -70,7 +68,6 @@ local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local BuildPayload = require("../../../src/core/world/blocks/payloads/BuildPayload")
 local UnitPayload = require("../../../src/core/world/blocks/payloads/UnitPayload")
 local UnitStance = require("../../../src/core/ai/UnitStance")
-local Units = require("../../../src/core/entities/Units")
 local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 local World = require("../../../src/core/core/World")
@@ -496,6 +493,14 @@ end
 
 local CoreProbe, TurretProbe, ConstructProbe = buildClass(), buildClass(), buildClass()
 
+-- Teams asks a player for player:team(), where TeamComp has a field, so it is shown no players.
+local function updateTeams()
+	local playing = Groups.player;
+	(Groups :: any).player = Seq.new()
+	Vars.state.teams:updateTeamStats();
+	(Groups :: any).player = playing
+end
+
 -- What decides whether a raycast hits something: on a map of no size it does at once, and elsewhere the only obstacle is
 -- the water the map lacks, for a naval unit.
 local function obstacles(near: boolean)
@@ -633,24 +638,6 @@ function spawner.getSpawns(_self: any): any
 end
 
 -- Teams.updateTeamStats, for what the AI reads.
-local function updateTeams()
-	local present = Vars.state.teams.present
-	present:clear()
-	for _, team in { Team.derelict, Team.sharded, Team.crux } :: { any } do
-		local data = team:data()
-		data.units:clear()
-		data:tree():clear()
-		for _, u in units do
-			if u.team == team then
-				data:tree():insert(u)
-				data.units:add(u)
-			end
-		end
-		if data.units.size > 0 then
-			present:add(data)
-		end
-	end
-end
 
 -- The case's units as Groups.unit, a group of their own.
 local function groupUnits()
@@ -2229,32 +2216,6 @@ local function withGame(body: () -> ())
 	local before = {}
 	local wide, high = Pathfinder.wwidth, Pathfinder.wheight
 	local realPlayers, realUnits = Groups.player, Groups.unit
-	-- the tiles a block bigger than one would cover, which wait for the world lane
-	local realLinked = Tile.getLinkedTilesAs;
-	(Tile :: any).getLinkedTilesAs = function(tile: any, block: any, out: any): any
-		out:clear()
-		for dx = 0, block.size - 1 do
-			for dy = 0, block.size - 1 do
-				local other = Vars.world:tile(tile.x + dx + block.sizeOffset, tile.y + dy + block.sizeOffset)
-				if other ~= nil then
-					out:add(other)
-				end
-			end
-		end
-		return out
-	end
-	-- which waits for the world lane to call Units
-	local realOverlap = Build.checkNoUnitOverlap;
-	(Build :: any).checkNoUnitOverlap = function(block: any, x: number, y: number): boolean
-		local side = block.size * 8
-		return (not block.solid and not block.solidifes)
-			or not Units.anyEntities(
-				f32(f32(x * 8 + block.offset) - side / 2),
-				f32(f32(y * 8 + block.offset) - side / 2),
-				side,
-				side
-			)
-	end
 	for i, class in classes do
 		before[i] = rawget(class[1], class[2])
 		rawset(class[1], class[2], class[3])
@@ -2267,9 +2228,7 @@ local function withGame(body: () -> ())
 		body()
 	end)
 	Groups.player, Groups.unit = realPlayers, realUnits
-	Pathfinder.wwidth, Pathfinder.wheight = wide, high;
-	(Build :: any).checkNoUnitOverlap = realOverlap;
-	(Tile :: any).getLinkedTilesAs = realLinked
+	Pathfinder.wwidth, Pathfinder.wheight = wide, high
 	for i, class in classes do
 		rawset(class[1], class[2], before[i])
 	end
