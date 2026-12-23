@@ -209,7 +209,7 @@ function AcceleratorBuild.getCursor(_self: AcceleratorBuild): any
 end
 
 function AcceleratorBuild.drawSelect(self: AcceleratorBuild)
-	Building.drawSelect(self)
+	(Building :: any).drawSelect(self)
 
 	if self.power.graph:getBatteryStored() < self.block.powerBufferRequirement and not self.launching then
 		notPorted("UI")

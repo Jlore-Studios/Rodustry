@@ -79,7 +79,7 @@ function UnitCargoUnloadPointBuild.draw(_self: UnitCargoUnloadPointBuild)
 end
 
 function UnitCargoUnloadPointBuild.drawSelect(self: UnitCargoUnloadPointBuild)
-	Building.drawSelect(self)
+	(Building :: any).drawSelect(self)
 	self:drawItemSelection(self.item)
 end
 

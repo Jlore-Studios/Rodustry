@@ -264,7 +264,7 @@ function UnitFactoryBuild.created(self: UnitFactoryBuild)
 end
 
 function UnitFactoryBuild.drawSelect(self: UnitFactoryBuild)
-	UnitBuild.drawSelect(self)
+	(UnitBuild :: any).drawSelect(self)
 	local plans = self.block.plans
 	if plans.size > 1 and self.currentPlan ~= -1 and self.currentPlan < plans.size then
 		self:drawItemSelection(plans:get(self.currentPlan).unit)
