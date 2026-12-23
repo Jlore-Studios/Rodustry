@@ -1,6 +1,7 @@
 # Lane: saves
 
-See [LANES.md](../LANES.md).
+See [LANES.md](../LANES.md). The production lane's session took this lane over on 2026-12-23, from
+`lane/production-06-saves` on.
 
 ## Done
 
@@ -20,13 +21,32 @@ See [LANES.md](../LANES.md).
   - `src/core/java/JavaArray.luau`: an array's element type, and its length if it holds nulls. A byte[] is a `buffer`.
 
 - `JsonIO`, and what reads and writes through it: `Rules.copy`, `TeamRules`, `SpawnGroup.read`, `Attributes`,
-  `MapMarkers.read` and `write`, `TypeIO`'s rules, objectives and markers, and `Maps`' filters and waves (`Maps` is
-  partial: no list of maps). `save-json.json` holds Java's answers. For other lanes:
+  `MapMarkers.read` and `write`, `TypeIO`'s rules, objectives and markers, and `Maps`' filters and waves. `save-json.json` holds Java's answers. For other lanes:
   - `JsonIO.write(object, class?)` takes the class of an array, which Luau can't tell.
   - Tags and serializers take a `Class.forName(...)` while a module loads. A class table makes `Class` load every ported
     module, which hangs if one of them is still loading.
   - A number read with no type to say what it is (a tag `c:3`) is a boxed Float, as Java's is.
 - `ContentLoader.setTemporaryMapper` takes, by type, `{ n = length, [id + 1] = content }`.
+- The save format: `SaveVersion`, `Save1` to `Save13` and the legacy readers, `SaveIO`, `SaveMeta`, `MapIO`, `Map`, `Maps`
+  and the preview loaders. `tests/savefiles.luau` has what their specs share, a headless game with the content loaded
+  and files of its own first of all. What proves them, each made by a method of `VectorsSaves.java`:
+
+  | Vectors | Spec | What |
+  | --- | --- | --- |
+  | `save-files.json` | `BundledMaps1` to `8` (`tests/bundledmaps.luau`) | all 120 of upstream's maps and old saves: every region written after a load, after a second one, and once played |
+  | `save-scenes.json`, `save-broken.json` | `SaveVersion` | 24 built worlds, and 160 damaged saves |
+  | `save-versions.json` | `SaveVersions` | versions 3, 6 and 12, which no file is left of, and each reader on the others' files |
+  | `save-steps.json` | `SaveIO` | saving and loading by file: backups, broken and missing files, playing a map |
+  | `save-maps.json` | `Map` | what a map says of itself, and the order maps sort in |
+  | `save-list.json` | `Maps` | the list of maps, the next one to play, imports and previews |
+  | `save-previews.json` | `MapIO` | maps' pictures |
+
+  Some checks take seconds a file, so the specs take a sample: a second load and a play of every eighth file
+  (`AGAIN`, `PLAYED`), and the pictures of every seventh (`EVERY`). Set those to 1 to check every file, as was done when
+  they were written.
+- In saves, the port differs from Java in this only: a patch from before patches had names is named by its text and not
+  at random, and `Reads` raises an `IOException` without a `RuntimeException` around it (`savefiles.plainCauses`).
+  Content-keyed sets have another order in every run of Java, so the comparison sorts them.
 
 - The editor's data assets (`mindustry/editor/data`), whole, and `ui/FileChooser`. `VectorsSavesEditor.java` plays eight
   cases through `MapAssetsDialog` on the arc lane's harness (`VectorsArcDialogs.play`, `tests/dialogs.luau`), and
@@ -58,6 +78,8 @@ lane's now, on `lane/production-06-saves`. `Schematic` and `Schematics` went to 
 
 ## Needs
 
+- A host: `Vars.init()` makes `Vars.maps` but doesn't load it, as it can't know whether there are files. Upstream's
+  calls `maps.load()` last. A host calls `Vars.maps:load()` once `Core.files` finds `maps/default/`.
 - `ui`: `UI`'s `showConfirm`, `showInfo`, `showInfoFade`, `showErrorMessage`, `showException`, `showTextInput` and
   `loadAnd`, which `editor/data` calls. Its spec has stand-ins for them.
 - `ui`: `JoinDialog.Server`, for `LegacyIO.readServers`.

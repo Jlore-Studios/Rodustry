@@ -442,7 +442,7 @@ local ClassData: { [string]: any } = {
 	["mindustry.graphics.g3d.PlanetGrid"] = { kind = "class", opaque = true },
 	["mindustry.graphics.g3d.PlanetGrid$Ptile"] = { kind = "class", opaque = true },
 	["mindustry.graphics.g3d.PlanetMesh"] = { kind = "abstract", interfaces = { "mindustry.graphics.g3d.GenericMesh" }, make = "0", opaque = true },
-	["mindustry.graphics.g3d.PlanetParams"] = { kind = "class", make = "0", opaque = true },
+	["mindustry.graphics.g3d.PlanetParams"] = { kind = "class", make = "0", fields = { "camPos:arc.math.geom.Vec3", "otherCamPos:arc.math.geom.Vec3!n", "otherCamAlpha:float", "camUp:arc.math.geom.Vec3", "camDir:arc.math.geom.Vec3", "planet:mindustry.type.Planet", "zoom:float", "uiAlpha:float", "drawUi:boolean", "drawSkybox:boolean" } },
 	["mindustry.graphics.g3d.ShaderSphereMesh"] = { kind = "class", super = "mindustry.graphics.g3d.PlanetMesh", opaque = true },
 	["mindustry.graphics.g3d.SunMesh"] = { kind = "class", super = "mindustry.graphics.g3d.HexMesh", opaque = true },
 	["mindustry.io.JsonIO"] = { kind = "class", make = "0" },

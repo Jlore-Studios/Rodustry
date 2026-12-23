@@ -40,6 +40,7 @@ import mindustry.logic.*;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.world.*;
+import mindustry.world.blocks.*;
 import mindustry.world.blocks.environment.*;
 import mindustry.world.blocks.payloads.*;
 import mindustry.world.blocks.units.*;
@@ -71,6 +72,8 @@ public class VectorsPayloads{
         java.nio.file.Files.write(dir.resolve("unitorders.json"), unitOrders().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("acceleratorlaunch.json"), acceleratorLaunch().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("unitoutputs.json"), unitOutputs().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("blockmenus.json"), blockMenus().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("blockbars.json"), blockBars().getBytes(StandardCharsets.UTF_8));
     }
 
     /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
@@ -117,7 +120,7 @@ public class VectorsPayloads{
     }
 
     static String quote(String s){
-        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
     }
 
     static String bits(float f){
@@ -153,6 +156,14 @@ public class VectorsPayloads{
             Time.time = 0f;
             Time.delta = 1f;
             Mathf.rand.setSeed(20261223L);
+            // The next lightning's seed, which counts up all game.
+            try{
+                Field seed = mindustry.entities.Lightning.class.getDeclaredField("lastSeed");
+                seed.setAccessible(true);
+                seed.setInt(null, 0);
+            }catch(ReflectiveOperationException e){
+                throw new RuntimeException(e);
+            }
             int id = ++count * 1000000;
             EntityGroup.checkNextId(id - 1);
             Tiles tiles = world.resize(w, h);
@@ -354,6 +365,12 @@ public class VectorsPayloads{
         void flag(String block, String name, boolean value) throws Exception{
             block(block).getClass().getField(name).setBoolean(block(block), value);
             op("flag", "\"block\": " + quote(block) + ", \"name\": " + quote(name) + ", \"value\": " + value);
+        }
+
+        /** A flag of a unit type, which the scenario puts back. */
+        void unitFlag(String type, String name, boolean value) throws Exception{
+            UnitType.class.getField(name).setBoolean(named(ContentType.unit, type), value);
+            op("unitFlag", "\"type\": " + quote(type) + ", \"name\": " + quote(name) + ", \"value\": " + value);
         }
 
         /** What each unit was told: its command and where to. */
@@ -1595,6 +1612,147 @@ public class VectorsPayloads{
         return Seq.with(first, second, third);
     }
 
+    /** blockbars.json: the bars and the cursors of the lane's blocks, in the states that change them. */
+    static String blockBars() throws Exception{
+        Core.bundle = I18NBundle.createEmptyBundle();
+        for(String[] text : new String[][]{{"bar.progress", "{0}% built"}, {"bar.items", "{0} items"}, {"bar.loadprogress", "loading {0}"}, {"bar.unitcap", "{0} {1} of {2}"},
+            {"bar.powerbuffer", "{0} of {1}"}, {"bar.launchcooldown", "launch"}, {"bar.cooldown", "cooldown"}}){
+            Core.bundle.getProperties().put(text[0], text[1]);
+        }
+        UI.thousands = "k";
+        UI.millions = "m";
+        UI.billions = "b";
+        @SuppressWarnings("unchecked")
+        var icons = (ObjectMap<String, String>)Draws.field(mindustry.ui.Fonts.class, "stringIcons").get(null);
+        // The nova has none.
+        for(UnitType unit : content.units()) if(unit != UnitTypes.nova) icons.put(unit.name, "<" + unit.name + ">");
+
+        StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+        MenuScenario s = new MenuScenario("payload bars", 50, 40);
+        s.planet("erekir");
+        s.place("constructor", 8, 8, 0);
+        s.place("small-deconstructor", 18, 8, 0);
+        s.place("payload-loader", 28, 8, 0);
+        s.place("payload-unloader", 38, 8, 0);
+        s.place("payload-loader", 8, 20, 0);
+        s.place("payload-loader", 18, 20, 0);
+        s.bars(8, 8);
+        s.config(8, 8, block("tungsten-wall-large"));
+        s.bars(8, 8);
+        for(float progress : new float[]{0f, 17.3f, 1000f}){
+            s.put(8, 8, "progress", progress);
+            s.bars(8, 8);
+        }
+        for(float progress : new float[]{0f, 0.337f, 0.996f, 1f}){
+            s.put(18, 8, "progress", progress);
+            s.bars(18, 8);
+        }
+        s.bars(28, 8);
+        s.payload(28, 8, 28, 8, "container", "copper", 120, "lead", 13);
+        s.payload(38, 8, 38, 8, "container", "copper", 299);
+        s.payload(8, 20, 8, 20, "battery", "power", 0.4f);
+        s.payload(18, 20, 18, 20, "liquid-tank", "water", 321.5f);
+        s.bars(28, 8);
+        s.bars(38, 8);
+        s.bars(8, 20);
+        s.bars(18, 20);
+        out.add(s.end());
+
+        s = new MenuScenario("unit bars", 60, 60);
+        s.place("ground-factory", 8, 8, 0);
+        s.place("additive-reconstructor", 18, 8, 0);
+        s.place("tank-assembler", 12, 24, 0);
+        s.place("unit-cargo-loader", 30, 8, 0);
+        int[][] all = {{8, 8}, {18, 8}, {12, 24}, {30, 8}};
+        s.rule("unitCap", 5);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        s.config(8, 8, -1);
+        s.bars(8, 8);
+        s.config(8, 8, UnitTypes.dagger);
+        s.unitPayload(18, 8, 18, 8, "dagger");
+        s.put(8, 8, "progress", 300f);
+        s.put(18, 8, "progress", 123.4f);
+        s.put(12, 24, "progress", 0.678f);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        String[] made = {"dagger", "dagger", "mace", "vanquish", "vanquish", "vanquish", "manifold"};
+        for(int i = 0; i < made.length; i++) s.unit(made[i], 300f + i * 20f, 400f, 0f, 100f, Team.sharded);
+        s.unit("dagger", 100f, 400f, 0f, 100f, Team.crux);
+        s.step(1, 1, 1f);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        // Kinds that aren't counted.
+        for(String type : new String[]{"dagger", "mace", "vanquish"}) s.unitFlag(type, "useUnitCap", false);
+        s.unitFlag("manifold", "useUnitCap", false);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        for(String type : new String[]{"dagger", "mace", "vanquish", "manifold"}) s.unitFlag(type, "useUnitCap", true);
+        // One percent short of done.
+        s.put(8, 8, "progress", 899f);
+        s.put(18, 8, "progress", 598f);
+        s.put(12, 24, "progress", 0.997f);
+        s.rule("disableUnitCap", true);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        s.rule("disableUnitCap", false);
+        s.rule("unitCap", 0);
+        s.rule("unitCapVariable", false);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        s.config(8, 8, UnitTypes.nova);
+        s.bars(8, 8);
+        for(Team team : new Team[]{Team.sharded, Team.crux}) for(int[] at : all) s.pointer(at[0], at[1], team);
+        s.place("additive-reconstructor", 40, 8, 0);
+        s.unitPayload(40, 8, 40, 8, "poly");
+        s.unlock("unit", "mace", true);
+        s.pointer(18, 8, Team.sharded);
+        s.pointer(18, 8, Team.crux);
+        s.pointer(40, 8, Team.sharded);
+        out.add(s.end());
+
+        // Draws left it without one.
+        ((mindustry.world.blocks.campaign.LandingPad)block("landing-pad")).consumeLiquid = Liquids.water;
+        s = new MenuScenario("campaign bars", 60, 40);
+        s.campaign(15, 20, "copper", 90f);
+        s.place("interplanetary-accelerator", 12, 12, 0);
+        s.place("battery-large", 17, 12, 0);
+        s.place("battery-large", 17, 15, 0);
+        s.place("landing-pad", 30, 10, 0);
+        s.place("launch-pad", 40, 10, 0);
+        s.place("advanced-launch-pad", 50, 10, 0);
+        s.step(2, 2, 1f);
+        for(float status : new float[]{0f, 0.013f, 0.42f, 1f}){
+            s.charge(12, 12, status);
+            s.bars(12, 12);
+        }
+        for(float cooldown : new float[]{0f, 0.29f, 1f}){
+            s.put(30, 10, "cooldown", cooldown);
+            s.bars(30, 10);
+        }
+        // The water it needs, short of it and with all of it.
+        s.need(30, 10);
+        s.liquid(30, 10, "water", 1499f);
+        s.need(30, 10);
+        s.liquid(30, 10, "water", 1f);
+        s.need(30, 10);
+        s.bars(30, 10);
+        int[][] pads = {{40, 10}, {50, 10}};
+        for(int[] at : pads){
+            s.bars(at[0], at[1]);
+            s.items(at[0], at[1], "copper", 37);
+            s.items(at[0], at[1], "sand", 4);
+            for(float counter : new float[]{12.5f, 333.3f, 1e6f}){
+                s.put(at[0], at[1], "launchCounter", counter);
+                s.bars(at[0], at[1]);
+            }
+        }
+        int[][] four = {{12, 12}, {30, 10}, {40, 10}, {50, 10}};
+        for(Team team : new Team[]{Team.sharded, Team.crux}) for(int[] at : four) s.pointer(at[0], at[1], team);
+        out.add(s.end());
+
+        s = new MenuScenario("pads' cursors out of a campaign", 50, 30);
+        s.place("landing-pad", 30, 10, 0);
+        s.place("launch-pad", 40, 10, 0);
+        for(Team team : new Team[]{Team.sharded, Team.crux}) for(int x : new int[]{30, 40}) s.pointer(x, 10, team);
+        out.add(s.end());
+        return out.toString();
+    }
+
     static String unitOutputs() throws Exception{
         VectorsPower.Trees.setup();
         String[] icons = {"cancel", "lock", "right"};
@@ -1636,12 +1794,594 @@ public class VectorsPayloads{
                 block.stats = stats;
                 if(own) ((UnitAssembler)block).plans = plans;
                 for(UnitType unit : unlocked) field(UnlockableContent.class, unit, "unlocked", false);
-                out.add("[" + quote(block.name) + ", " + campaign + ", " + banned + ", " + known + ", " + own + ", " + quote(tree).replace("\n", "\\n") + "]");
+                out.add("[" + quote(block.name) + ", " + campaign + ", " + banned + ", " + known + ", " + own + ", " + quote(tree) + "]");
             }
         }
         state.rules.sector = null;
         state.rules.bannedUnits.clear();
         for(String name : icons) Icon.class.getField(name).set(null, null);
+        return out.toString();
+    }
+
+    // blockmenus.json: what a building's configuration opens and what its information panel adds, on real elements with
+    // made-up icons and a made-up font. Menus.tree says how an element is written.
+
+    /** The menus of buildings in a client that has nothing but what they ask for. */
+    static class Menus{
+        static final Seq<String> log = new Seq<>();
+        static Cons<Sector> chosen;
+        static final Map<Object, String> styles = new IdentityHashMap<>();
+        static final StringJoiner regions = new StringJoiner(", ", "[", "]");
+
+        static class Config extends mindustry.ui.fragments.BlockConfigFragment{
+            Building of;
+
+            @Override
+            public Building getSelected(){
+                return of;
+            }
+
+            @Override
+            public void hideConfig(){
+                log.add("hide");
+            }
+        }
+
+        static class Choose extends mindustry.ui.dialogs.PlanetDialog{
+            @Override
+            public void showSelect(Sector sector, Cons<Sector> listener){
+                log.add("select from " + sector.id);
+                chosen = listener;
+            }
+        }
+
+        static arc.scene.ui.ImageButton.ImageButtonStyle button(String name){
+            var style = new arc.scene.ui.ImageButton.ImageButtonStyle();
+            style.up = VectorsPower.Trees.drawable(name + "-up");
+            style.checked = VectorsPower.Trees.drawable(name + "-checked");
+            styles.put(style.up, name);
+            return style;
+        }
+
+        /** A made-up font: a letter's width comes from its code. */
+        static Font font(){
+            var data = new Font.FontData();
+            data.capHeight = 13f;
+            for(char ch = ' '; ch < 127; ch++){
+                var glyph = new Font.Glyph();
+                glyph.id = ch;
+                glyph.width = ch % 7 + 3;
+                glyph.height = 8;
+                glyph.xadvance = ch % 5 + 4;
+                data.setGlyph(ch, glyph);
+            }
+            return new Font(data, new TextureRegion(new Tex("font", 32, 32)), false);
+        }
+
+        static void setup() throws Exception{
+            VectorsPower.Trees.setup();
+            // The unit Draws made up.
+            for(UnitType unit : content.units()) if(unit.name.startsWith("rodustry-")) unit.hidden = true;
+            // Icons past what a button has room for, either way.
+            Items.sand.selectionSize = 45f;
+            Items.lead.selectionSize = -2f;
+            // As a client does as it starts: a sector's destination is saved as its name.
+            Core.settings.setJson(mindustry.io.JsonIO.json);
+            Core.gl = Core.gl20 = new arc.mock.MockGL20();
+            var font = font();
+            Core.scene = new arc.scene.Scene();
+            Core.scene.addStyle(arc.scene.ui.Label.LabelStyle.class, new arc.scene.ui.Label.LabelStyle(font, Color.white));
+            Core.scene.addStyle(arc.scene.ui.Button.ButtonStyle.class, new arc.scene.ui.Button.ButtonStyle());
+            var field = new arc.scene.ui.TextField.TextFieldStyle();
+            field.font = font;
+            field.fontColor = Color.white;
+            Core.scene.addStyle(arc.scene.ui.TextField.TextFieldStyle.class, field);
+            mindustry.gen.Tex.whiteui = (arc.scene.style.TextureRegionDrawable)VectorsPower.Trees.drawable("whiteui");
+            for(String name : new String[]{"black3", "black6"}) mindustry.ui.Styles.class.getField(name).set(null, VectorsPower.Trees.drawable(name));
+            for(String name : new String[]{"clearNoneTogglei", "clearNonei", "cleari"}) mindustry.ui.Styles.class.getField(name).set(null, button(name));
+            mindustry.ui.Styles.smallPane = new arc.scene.ui.ScrollPane.ScrollPaneStyle();
+            for(String name : new String[]{"cancel", "downOpen", "upOpen", "zoom"}) Icon.class.getField(name).set(null, VectorsPower.Trees.drawable("icon-" + name));
+            for(UnitCommand command : content.unitCommands()){
+                // One has an icon there is none of.
+                if(!command.icon.equals("production")) Icon.icons.put(command.icon, (arc.scene.style.TextureRegionDrawable)VectorsPower.Trees.drawable("icon-" + command.icon));
+            }
+            for(String[] format : new String[][]{{"launch.destination", "to {0}"}, {"landing.sources", "from {0}"}, {"landing.import", "{0} at {1}"}}){
+                Core.bundle.getProperties().put(format[0], format[1]);
+            }
+        }
+
+        /**
+         * An element: what it is, what is in it, its color where it isn't white, "off" where it's disabled, its tooltip, and
+         * where it is and how big. T is a table with its background and cells, B an image button with its style and whether
+         * it's checked, I an image, L a label, F a field with its text and message, and P a scroll pane with whether it's
+         * kept from scrolling each way. A cell is its element and how it differs from a plain one.
+         */
+        static String tree(arc.scene.Element e) throws Exception{
+            if(e == null) return "-";
+            StringBuilder out = new StringBuilder();
+            if(e instanceof arc.scene.ui.ScrollPane pane){
+                out.append("P ").append(get(pane, "disableX")).append(" ").append(get(pane, "disableY")).append(" ").append(get(pane, "overscrollX")).append(" ").append(get(pane, "overscrollY"))
+                    .append(" ").append(pane.getStyle() == mindustry.ui.Styles.smallPane).append(" [").append(tree(pane.getWidget())).append("]");
+            }else if(e instanceof arc.scene.ui.TextField field){
+                out.append("F '").append(field.getText()).append("' '").append(field.getMessageText()).append("'");
+            }else if(e instanceof arc.scene.ui.Image image){
+                out.append("I ").append(VectorsPower.Trees.icon(image.getDrawable())).append(" ").append(get(image, "scaling"));
+            }else if(e instanceof arc.scene.ui.Label label){
+                out.append("L '").append(label.getText()).append("' ").append(get(label, "wrap"));
+            }else if(e instanceof arc.scene.ui.layout.Table table){
+                if(e instanceof arc.scene.ui.ImageButton button) out.append("B ").append(styles.get(button.getStyle().up)).append(" ").append(VectorsPower.Trees.icon(button.getStyle().imageUp)).append(" ").append(button.isChecked());
+                else out.append("T ").append(VectorsPower.Trees.icon(table.getBackground()));
+                out.append(" ").append(table.getAlign()).append(" ").append(cells(table, 0));
+            }else if(e instanceof mindustry.ui.ReqImage req){
+                out.append("R ").append(req.valid()).append(" ").append(tree(req.getChildren().first()));
+            }else throw new IllegalArgumentException(e.getClass().getName());
+            if(!e.color.equals(Color.white)) out.append(" *").append(e.color);
+            if(e instanceof arc.scene.utils.Disableable d && d.isDisabled()) out.append(" off");
+            for(var listener : e.getListeners()){
+                if(listener instanceof arc.scene.ui.Tooltip tip) out.append(" t").append(cells(tip.getContainer(), 0));
+            }
+            for(float at : new float[]{e.x, e.y, e.getWidth(), e.getHeight()}) out.append(" ").append(VectorsPower.Trees.number(at));
+            return out.toString();
+        }
+
+        /** A table's cells from one on. */
+        static String cells(arc.scene.ui.layout.Table table, int from) throws Exception{
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(int i = from; i < table.getCells().size; i++){
+                var cell = table.getCells().get(i);
+                StringBuilder one = new StringBuilder(tree(cell.get()));
+                for(String name : VectorsPower.Trees.CELL){
+                    String value = VectorsPower.Trees.number(VectorsPower.Trees.get(cell, name));
+                    if(!value.equals(VectorsPower.Trees.number(VectorsPower.Trees.get(VectorsPower.Trees.plain, name)))) one.append(" ").append(name).append("=").append(value);
+                }
+                out.add(one);
+            }
+            return out.toString();
+        }
+
+        static Object get(Object of, String name) throws Exception{
+            return Draws.field(of.getClass(), name).get(of);
+        }
+
+        static <T> void find(arc.scene.Element in, Class<T> type, Seq<T> out){
+            if(type.isInstance(in)) out.add(type.cast(in));
+            if(in instanceof arc.scene.Group group) for(var child : group.getChildren()) find(child, type, out);
+        }
+
+        static <T> Seq<T> all(arc.scene.Element in, Class<T> type){
+            Seq<T> out = new Seq<>();
+            find(in, type, out);
+            return out;
+        }
+
+        static String config(Object value){
+            return value instanceof MappableContent c ? c.name : String.valueOf(value);
+        }
+    }
+
+    static class MenuScenario extends Scenario{
+        final Seq<Sector> bases = new Seq<>();
+
+        MenuScenario(String name, int w, int h){
+            super(name, w, h);
+        }
+
+        /**
+         * The bars of a building's block, in order. One that every block of its sort has is only its name. One of its own
+         * is [its key, its value as it is made, and once it has acted: its text, its color, its blink's color, its fraction].
+         */
+        @SuppressWarnings("unchecked")
+        void bars(int x, int y) throws Exception{
+            Building b = build(x, y);
+            var map = (OrderedMap<String, Func<Building, mindustry.ui.Bar>>)Draws.field(b.block.getClass(), "barMap").get(b.block);
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(String key : map.orderedKeys()){
+                boolean pad = b.block instanceof mindustry.world.blocks.campaign.LaunchPad;
+                if(key.equals("health") || key.equals("power") || key.startsWith("liquid") || (key.equals("items") && !pad)){
+                    out.add(quote(key));
+                    continue;
+                }
+                var bar = map.get(key).get(b);
+                Class<?> type = mindustry.ui.Bar.class;
+                float first = (Float)Draws.field(type, "value").get(bar);
+                bar.act(0f);
+                out.add("[" + quote(key) + ", " + bits(first) + ", " + quote((String)Draws.field(type, "name").get(bar)) + ", " + (bar.color.rgba() & 0xffffffffL) + ", "
+                    + (((Color)Draws.field(type, "blinkColor").get(bar)).rgba() & 0xffffffffL) + ", " + bits(((arc.func.Floatp)Draws.field(type, "fraction").get(bar)).get()) + "]");
+            }
+            op("bars", at(x, y) + ", \"out\": " + out);
+        }
+
+        /** What a building's own consumer shows of itself, in a table. */
+        void need(int x, int y) throws Exception{
+            Building b = build(x, y);
+            var table = new arc.scene.ui.layout.Table();
+            for(var consumer : b.block.consumers) if(consumer.getClass().isAnonymousClass()) consumer.build(b, table);
+            table.pack();
+            op("need", at(x, y) + ", \"out\": " + quote(Menus.tree(table)));
+        }
+
+        /** A float field of a building. */
+        void put(int x, int y, String name, float value) throws Exception{
+            Building b = build(x, y);
+            Draws.field(b.getClass(), name).set(b, value);
+            op("put", at(x, y) + ", \"name\": " + quote(name) + ", \"value\": " + bits(value));
+        }
+
+        /** How full each battery of a building's graph is. */
+        void charge(int x, int y, float status){
+            for(Building battery : build(x, y).power.graph.batteries) battery.power.status = status;
+            op("charge", at(x, y) + ", \"status\": " + bits(status));
+        }
+
+        /** The cursor over a building for a player of a team. */
+        void pointer(int x, int y, Team team){
+            player = Player.create();
+            player.team(team);
+            op("pointer", at(x, y) + ", \"team\": " + team.id + ", \"out\": " + quote(((Enum<?>)build(x, y).getCursor()).name()));
+        }
+
+        /** The planet whose content is shown. */
+        void planet(String name){
+            state.rules.planet = content.planet(name);
+            op("planet", "\"name\": " + quote(name));
+        }
+
+        void unlock(String type, String name, boolean unlocked) throws Exception{
+            VectorsPayloads.field(UnlockableContent.class, named(ContentType.valueOf(type), name), "unlocked", unlocked);
+            op("unlock", "\"type\": " + quote(type) + ", \"name\": " + quote(name) + ", \"unlocked\": " + unlocked);
+        }
+
+        /** Gives a sector of Serpulo a core, exports of an item at a rate a tick, and a destination. */
+        void base(int id, String item, float rate, int destination) throws Exception{
+            Sector sector = Planets.serpulo.sectors.get(id);
+            if(sector != state.rules.sector) sector.info = new SectorInfo();
+            sector.info.hasCore = true;
+            sector.save = (Saves.SaveSlot)unmade(Saves.SaveSlot.class);
+            sector.info.destination = Planets.serpulo.sectors.get(destination);
+            var stat = new SectorInfo.ExportStat();
+            stat.mean = rate;
+            sector.info.export.put((Item)named(ContentType.item, item), stat);
+            bases.add(sector);
+            op("base", "\"sector\": " + id + ", \"item\": " + quote(item) + ", \"rate\": " + bits(rate) + ", \"destination\": " + destination);
+        }
+
+        void legacy(boolean legacy){
+            Planets.serpulo.campaignRules.legacyLaunchPads = legacy;
+            op("legacy", "\"value\": " + legacy);
+        }
+
+        /** Every overload of buildTable: what it makes of the items. */
+        void overloads() throws Exception{
+            Block block = block("sorter");
+            var items = content.items();
+            Prov<Item> holder = () -> Items.lead;
+            Cons<Item> consumer = item -> {};
+            var tables = new arc.scene.ui.layout.Table[8];
+            for(int i = 0; i < tables.length; i++) tables[i] = new arc.scene.ui.layout.Table();
+            ItemSelection.buildTable(tables[0], items, holder, consumer);
+            ItemSelection.buildTable(tables[1], items, holder, consumer, false);
+            ItemSelection.buildTable(tables[2], items, holder, consumer, 7);
+            ItemSelection.buildTable(block, tables[3], items, holder, consumer);
+            ItemSelection.buildTable(block, tables[4], items, holder, consumer, false);
+            ItemSelection.buildTable(block, tables[5], items, holder, consumer, 2, 6);
+            ItemSelection.buildTable(tables[6], items, holder, consumer, 3, 5);
+            ItemSelection.buildTable(block, tables[7], items, holder, consumer, false, 4, 3);
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            for(var table : tables){
+                table.pack();
+                out.add(quote(Menus.tree(table)));
+            }
+            op("overloads", "\"out\": " + out);
+        }
+
+        /** What each base exports to, and what is imported of an item. */
+        String sectors() throws Exception{
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(Sector sector : bases){
+                String key = sector.planet.name + "-s-" + sector.id + "-info";
+                if(Core.settings.has(key)) Menus.log.add("saved " + sector.id);
+                Core.settings.remove(key);
+                float[] rates = sector.info.importRateCache;
+                out.add("[" + (sector.info.destination == null ? -1 : sector.info.destination.id) + ", " + (rates == null ? "null" : bits(rates[Items.copper.id])) + "]");
+            }
+            return out.toString();
+        }
+
+        /**
+         * Opens a building's configuration and does things to it: "click N" its Nth button, "type" into its search, "scroll"
+         * to a place, "leave" its pane with the scroll focus on it or "pass" over it with it elsewhere, "choose" a sector, or one "abroad", or nothing. Each act is [what, what was
+         * called, all of its elements, the block's selectScroll, the bases' sectors].
+         */
+        void menu(int x, int y, String... acts) throws Exception{
+            Building b = build(x, y);
+            var config = (Menus.Config)unmade(Menus.Config.class);
+            config.of = b;
+            Draws.select(b);
+            set(control.input, "config", config);
+            ui = (UI)unmade(UI.class);
+            ui.planet = (Menus.Choose)unmade(Menus.Choose.class);
+            Cons<EventType.ConfigEvent> listener = e -> Menus.log.add("configure " + Menus.config(e.value));
+            Events.on(EventType.ConfigEvent.class, listener);
+            headless = false;
+
+            var table = new arc.scene.ui.layout.Table();
+            Core.scene.add(table);
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            for(String act : new Seq<String>().add("open").addAll(acts)){
+                Menus.log.clear();
+                String[] words = act.split(" ", 2);
+                var pane = Menus.all(table, arc.scene.ui.ScrollPane.class).firstOpt();
+                switch(words[0]){
+                    case "open" -> b.buildConfiguration(table);
+                    case "click" -> {
+                        var buttons = Menus.all(table, arc.scene.ui.ImageButton.class);
+                        int which = Integer.parseInt(words[1]);
+                        if(which >= buttons.size)throw new IllegalArgumentException(buttons.size + " buttons for " + act + " of " + Arrays.toString(acts));
+                        buttons.get(which).fireClick();
+                    }
+                    case "type" -> {
+                        var field = Menus.all(table, arc.scene.ui.TextField.class).first();
+                        field.setText(words.length == 1 ? "" : words[1]);
+                        field.change();
+                    }
+                    case "scroll" -> pane.setScrollYForce(Float.parseFloat(words[1]));
+                    case "leave", "pass" -> {
+                        var focus = act.equals("leave") ? pane : table;
+                        Core.scene.setScrollFocus(focus);
+                        var event = new arc.scene.event.InputEvent();
+                        event.type = arc.scene.event.InputEvent.InputEventType.exit;
+                        pane.fire(event);
+                        Menus.log.add("focus " + (Core.scene.getScrollFocus() == focus));
+                    }
+                    case "choose" -> Menus.chosen.get(Planets.serpulo.sectors.get(Integer.parseInt(words[1])));
+                    case "abroad" -> Menus.chosen.get(Planets.erekir.sectors.get(Integer.parseInt(words[1])));
+                }
+                table.pack();
+                Core.scene.act(1f / 60f);
+                table.pack();
+                String sectors = sectors();
+                StringJoiner called = new StringJoiner(", ", "[", "]");
+                for(String one : Menus.log) called.add(quote(one));
+                out.add("[" + quote(act) + ", " + called + ", " + quote(Menus.tree(table)) + ", " + bits(b.block.selectScroll) + ", " + sectors + "]");
+            }
+            table.remove();
+            headless = true;
+            Events.remove(EventType.ConfigEvent.class, listener);
+            op("menu", at(x, y) + ", \"acts\": " + out);
+        }
+
+        /** What a building's kind adds to the panel every building has, for a player of a team. */
+        void display(int x, int y, Team team) throws Exception{
+            Building b = build(x, y);
+            player = Player.create();
+            player.team(team);
+            headless = false;
+            var common = new arc.scene.ui.layout.Table();
+            var type = java.lang.invoke.MethodType.methodType(void.class, arc.scene.ui.layout.Table.class);
+            try{
+                java.lang.invoke.MethodHandles.privateLookupIn(b.getClass(), java.lang.invoke.MethodHandles.lookup()).findSpecial(Building.class, "display", type, b.getClass()).invoke(b, common);
+            }catch(Throwable e){
+                throw new RuntimeException(e);
+            }
+            var table = new arc.scene.ui.layout.Table();
+            Core.scene.add(table);
+            b.display(table);
+            table.pack();
+            Core.scene.act(1f / 60f);
+            // Where things are depends on what's above them, so only what these are is written, after a pack on their own.
+            var alone = new arc.scene.ui.layout.Table();
+            int from = common.getCells().size;
+            boolean row = table.getCells().size > from && table.getCells().get(from - 1).isEndRow();
+            for(int i = from; i < table.getCells().size; i++){
+                var cell = table.getCells().get(i);
+                var element = cell.get();
+                alone.add(element).set(cell);
+            }
+            Core.scene.add(alone);
+            alone.pack();
+            String tree = Menus.tree(alone);
+            alone.remove();
+            table.remove();
+            headless = true;
+            player = null;
+            op("display", at(x, y) + ", \"team\": " + team.id + ", \"row\": " + row + ", \"tree\": " + quote(tree));
+        }
+
+        @Override
+        String end(){
+            for(Sector sector : bases) sector.save = null;
+            return super.end();
+        }
+    }
+
+    static String blockMenus() throws Exception{
+        Menus.setup();
+        StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+        MenuScenario s;
+
+        // Rows enough to search and to scroll, and a source's, which has units too and is wider.
+        s = new MenuScenario("constructor menu", 40, 40);
+        s.planet("serpulo");
+        s.place("constructor", 8, 8, 0);
+        s.place("large-constructor", 20, 8, 0);
+        s.menu(8, 8, "scroll 90", "wait", "leave");
+        s.planet("erekir");
+        s.menu(8, 8, "click 0", "wait", "click 3", "wait", "click 3", "pass", "leave");
+        s.planet("serpulo");
+        s.menu(20, 8, "wait", "click 2", "scroll 12.5", "wait", "type W", "click 1", "type scrap", "type nothing", "type", "click 34", "pass", "leave");
+        // The place it was scrolled to is the block's, and what was searched for is gone.
+        s.menu(8, 8, "wait");
+        s.config(20, 8, null);
+        s.menu(20, 8);
+        out.add(s.end());
+
+        s = new MenuScenario("source and router menus", 40, 40);
+        s.planet("serpulo");
+        s.place("payload-source", 8, 8, 0);
+        s.place("payload-router", 20, 8, 0);
+        s.place("reinforced-payload-router", 28, 8, 0);
+        s.menu(8, 8, "type da", "click 0", "wait", "type flare", "click 0", "wait");
+        s.menu(20, 8, "type dagger", "click 0", "wait", "click 0", "wait");
+        s.planet("erekir");
+        // 103 fill twelve rows of eight: one more and there would be a search.
+        s.menu(8, 8, "click 102", "wait");
+        s.menu(28, 8, "type stell", "click 0", "wait");
+        // A planet's sun shows everything.
+        s.planet("sun");
+        s.menu(20, 8, "type wall", "scroll 40", "leave");
+        out.add(s.end());
+
+        s = new MenuScenario("the overloads", 10, 10);
+        s.planet("erekir");
+        s.overloads();
+        out.add(s.end());
+
+        s = new MenuScenario("unload point menu", 30, 30);
+        s.planet("erekir");
+        s.place("unit-cargo-unload-point", 8, 8, 0);
+        s.menu(8, 8, "click 2", "wait", "click 2", "wait", "click 1", "wait");
+        out.add(s.end());
+
+        // A factory's units and then its unit's commands.
+        s = new MenuScenario("factory menus", 50, 30);
+        s.planet("serpulo");
+        s.place("ground-factory", 8, 8, 0);
+        s.place("air-factory", 18, 8, 0);
+        s.place("naval-factory", 28, 8, 0);
+        s.config(8, 8, -1);
+        s.menu(8, 8, "wait");
+        s.display(8, 8, Team.sharded);
+        s.menu(8, 8, "click 0", "wait");
+        s.display(8, 8, Team.crux);
+        s.menu(8, 8, "wait", "click 2", "wait", "click 2");
+        s.menu(8, 8, "wait");
+        s.config(18, 8, named(ContentType.unit, "mono"));
+        s.menu(18, 8, "wait", "click 2", "wait", "click 3", "wait");
+        s.config(18, 8, named(ContentType.unit, "flare"));
+        s.config(18, 8, named(ContentType.unit, "mono"));
+        // The command it has by default, while it has none.
+        for(int i = 2; i < 5; i++){
+            s.config(18, 8, null);
+            s.menu(18, 8, "wait", "click " + i, "wait");
+        }
+        s.unitFlag("mono", "allowChangeCommands", false);
+        s.menu(18, 8, "wait");
+        s.unitFlag("mono", "allowChangeCommands", true);
+        s.menu(28, 8, "click 1");
+        s.menu(28, 8, "wait", "click 3", "wait");
+        s.ban("dagger");
+        s.ban("nova");
+        s.menu(8, 8, "wait");
+        s.ban("crawler");
+        s.menu(8, 8, "wait");
+        out.add(s.end());
+
+        s = new MenuScenario("campaign factory menu", 30, 30);
+        s.campaign(15, 20, "copper", 90f);
+        s.place("ground-factory", 8, 8, 0);
+        s.place("payload-source", 18, 8, 0);
+        s.menu(8, 8);
+        s.unlock("unit", "nova", true);
+        s.unlock("block", "router", true);
+        s.unlock("block", "titanium-wall", true);
+        s.menu(8, 8, "click 0", "wait");
+        s.menu(8, 8, "wait", "click 4", "wait");
+        s.menu(18, 8, "click 1", "wait", "click 2");
+        s.unlock("unit", "nova", false);
+        s.unlock("block", "router", false);
+        s.unlock("block", "titanium-wall", false);
+        out.add(s.end());
+
+        // What it upgrades decides a reconstructor's commands, and one that shows all has them before.
+        s = new MenuScenario("reconstructor menus", 50, 30);
+        s.planet("serpulo");
+        s.cheat(Team.sharded);
+        s.place("additive-reconstructor", 10, 8, 0);
+        s.place("tank-refabricator", 20, 8, 0);
+        s.menu(10, 8, "click 0", "wait", "click 5", "wait");
+        s.menu(20, 8);
+        s.config(10, 8, null);
+        s.rule("unitCap", 100);
+        s.place("payload-source", 6, 8, 0);
+        s.config(6, 8, named(ContentType.unit, "nova"));
+        s.step(200, 200, 1f);
+        s.menu(10, 8, "wait", "click 1", "wait");
+        s.flag("additive-reconstructor", "showAllCommands", false);
+        s.menu(10, 8, "wait", "click 0", "wait");
+        s.flag("additive-reconstructor", "showAllCommands", true);
+        out.add(s.end());
+
+        s = new MenuScenario("pad menus", 50, 30);
+        s.campaign(15, 20, "copper", 90f);
+        s.place("landing-pad", 8, 8, 0);
+        s.place("launch-pad", 18, 8, 0);
+        s.place("landing-pad", 28, 8, 0, Team.crux);
+        s.display(8, 8, Team.sharded);
+        s.display(18, 8, Team.sharded);
+        s.unlock("item", "copper", true);
+        s.unlock("item", "lead", true);
+        s.menu(8, 8, "click 2", "click 0", "wait");
+        s.display(8, 8, Team.sharded);
+        // Two that export it elsewhere, one that has it come here already, one that exports none and one of another item.
+        s.base(15, "sand", 3f, 20);
+        s.base(20, "copper", 0.25f, 30);
+        s.base(30, "copper", 1.3f, 15);
+        s.base(40, "copper", 0f, 30);
+        s.base(50, "lead", 0.7f, 20);
+        s.base(60, "copper", 0.1f, 30);
+        s.display(8, 8, Team.sharded);
+        s.display(8, 8, Team.crux);
+        s.display(28, 8, Team.crux);
+        s.display(18, 8, Team.sharded);
+        s.display(18, 8, Team.crux);
+        s.menu(8, 8, "wait", "click 3", "wait", "click 1", "wait", "click 3", "click 1", "click 3", "wait");
+        s.config(8, 8, Items.copper);
+        s.display(8, 8, Team.sharded);
+        // Less than one a tick.
+        s.base(30, "copper", 0.4f, 15);
+        s.display(8, 8, Team.sharded);
+        s.legacy(true);
+        s.display(8, 8, Team.sharded);
+        s.legacy(false);
+        s.menu(28, 8);
+        s.menu(18, 8, "click 0", "choose 60", "wait", "abroad 7", "choose 50");
+        s.display(18, 8, Team.sharded);
+        s.unlock("item", "copper", false);
+        s.unlock("item", "lead", false);
+        out.add(s.end());
+
+        // It closes itself, and out of a campaign that is all.
+        s = new MenuScenario("accelerator menu", 40, 40);
+        s.place("interplanetary-accelerator", 20, 20, 0);
+        s.menu(20, 20, "wait");
+        out.add(s.end());
+
+        s = new MenuScenario("pads out of a campaign", 50, 30);
+        s.planet("serpulo");
+        s.place("landing-pad", 8, 8, 0);
+        s.place("launch-pad", 18, 8, 0);
+        s.menu(8, 8, "click 4", "wait");
+        s.display(8, 8, Team.sharded);
+        s.menu(18, 8);
+        s.display(18, 8, Team.sharded);
+        out.add(s.end());
+
+        // An assembler with its modules: one of a kind is shown once.
+        s = new MenuScenario("assembler display", 60, 60);
+        s.planet("erekir");
+        s.cheat(Team.sharded);
+        s.place("tank-assembler", 12, 20, 0);
+        s.step(2, 2, 1f);
+        s.display(12, 20, Team.sharded);
+        s.place("basic-assembler-module", 21, 11, 1);
+        s.step(2, 2, 1f);
+        s.display(12, 20, Team.sharded);
+        s.place("basic-assembler-module", 21, 29, 3);
+        s.step(2, 2, 1f);
+        s.display(12, 20, Team.sharded);
+        s.display(12, 20, Team.crux);
+        out.add(s.end());
+
         return out.toString();
     }
 
@@ -1847,7 +2587,7 @@ public class VectorsPayloads{
         Building selected;
 
         /** After each call: a sprite and a line, which show the color, layer, scale and stroke that the call left. */
-        void probe(){
+        static void probe(){
             Draw.rect("probe", 1f, 2f);
             Lines.line(3f, 4f, 5f, 6f);
         }
@@ -2213,7 +2953,77 @@ public class VectorsPayloads{
                     d.add(made(maker.newBuilding(), maker), 21, 22, rot, 0f, sides(0), new Object[]{"tile", true, "payload", d.blank(), "payVector", new Vec2(rot, 4f), "payRotation", 45f}, "draw");
                 }
             }
+            d.full();
             return d.end();
+        }
+
+        interface Drawing{
+            void draw() throws Exception;
+        }
+
+        /** What drawing gives with a font and the bundle's own texts, on an empty map of 60 by 60. */
+        static String written(Drawing drawing) throws Exception{
+            I18NBundle bundle = Core.bundle;
+            Font outline = mindustry.ui.Fonts.outline;
+            mindustry.core.Renderer before = renderer;
+            mindustry.world.Tiles map = world.tiles;
+            Core.bundle = I18NBundle.createEmptyBundle();
+            Core.bundle.getProperties().put("bar.cargounitcap", "Too many Units");
+            Core.bundle.getProperties().put("bar.nobatterypower", "no Power, 0");
+            mindustry.ui.Fonts.outline = Menus.font();
+            renderer = (mindustry.core.Renderer)unmade(mindustry.core.Renderer.class);
+            world.tiles = new mindustry.world.Tiles(60, 60);
+            world.tiles.fill();
+            select(null);
+            Draw.reset();
+            Draw.scl();
+            Draw.z(Layer.block);
+            take();
+            drawing.draw();
+            probe();
+            control = null;
+            world.tiles = map;
+            renderer = before;
+            mindustry.ui.Fonts.outline = outline;
+            Core.bundle = bundle;
+            return take();
+        }
+
+        /** A cargo loader being placed: [the units there may be, valid, what it draws]. */
+        void full() throws Exception{
+            Block loader = block("unit-cargo-loader");
+            StringJoiner out = new StringJoiner(",\n ", "[", "]");
+            boolean variable = state.rules.unitCapVariable;
+            int cap = state.rules.unitCap;
+            state.rules.unitCapVariable = false;
+            player = Player.create();
+            player.team(Team.sharded);
+            for(int most : new int[]{0, 1}){
+                for(boolean valid : new boolean[]{true, false}){
+                    state.rules.unitCap = most;
+                    out.add("[" + most + ", " + valid + ", " + written(() -> loader.drawPlace(1004, 7, 0, valid)) + "]");
+                }
+            }
+            player = null;
+            state.rules.unitCapVariable = variable;
+            state.rules.unitCap = cap;
+            extra += ", \"full\": " + out;
+        }
+
+        /** An accelerator that is looked at: [the power it needs, launching, what it draws]. Its batteries hold nothing. */
+        void lacking(mindustry.world.blocks.campaign.Accelerator accelerator) throws Exception{
+            StringJoiner out = new StringJoiner(",\n ", "[", "]");
+            float need = accelerator.powerBufferRequirement;
+            for(float power : new float[]{0f, 0.5f}){
+                for(boolean launching : new boolean[]{false, true}){
+                    accelerator.powerBufferRequirement = power;
+                    var b = (mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild)building(accelerator.name, 14, 15, 903);
+                    b.launching = launching;
+                    out.add("[" + bits(power) + ", " + launching + ", " + written(b::drawSelect) + "]");
+                }
+            }
+            accelerator.powerBufferRequirement = need;
+            extra += ", \"lacking\": " + out;
         }
 
         /** Launch pads' pods: [x, y, id, time, lifetime, what each drew]. */
@@ -2284,6 +3094,7 @@ public class VectorsPayloads{
             }
             d.pods();
             d.launches((mindustry.world.blocks.campaign.Accelerator)accelerator);
+            d.lacking((mindustry.world.blocks.campaign.Accelerator)accelerator);
             return d.end();
         }
 
