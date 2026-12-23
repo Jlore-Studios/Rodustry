@@ -692,8 +692,9 @@ error is a warning in the server's log:
 
 - While `rounds` has no answer, the round that is over stays on. If it fails, or what it returns can't be a world, the next
   round is what the last one was.
-- The next round's world is made the same way, a tenth of a second at a time, and the game stands still until it is there:
-  nothing ticks, and who comes or goes waits. The functions below yield until then.
+- The next round's world, or a campaign's next sector, is made the same way, a tenth of a second at a time, and the game stands
+  still until it is there: nothing ticks, who comes or goes waits, and the players see that a world loads. The functions below
+  yield until then.
 - While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
   and may try again. If `isAdmin` fails, they are no admin.
 

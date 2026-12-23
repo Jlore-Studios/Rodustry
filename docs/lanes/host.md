@@ -43,21 +43,27 @@ here after 15 seconds, the loading screen's button brings them back.
 ### A world takes seconds to make
 
 Roblox stops a script for good that runs some ten seconds without a pause, and no `pcall` catches that. A busy computer in Studio
-took 12.6 seconds from `start` to the first world.
+took 12.6 seconds from `start` to the first world, and ten for a campaign's sector of 512 by 512 tiles.
 
 - **Whoever has long work calls `Threads.rest`** (`src/core/arc/util/Threads`), and the host says what that does. `init`'s
-  `resting` waits a frame once a tenth of a second has passed. It is set only while a world is made: a tick never rests.
-- **`Game`'s `load` makes a round's world in a thread of its own**, so that a place which cancels the thread that asked for a round
-  doesn't leave the server without one. While `loading`, `tick` does nothing. `take` keeps who enters, leaves or quits for later,
-  as `remove` does, and drops the rest, which was for the old world. What the place asked about a player waits (`withWorld`),
-  and so do the functions of the handle (`settle`).
-- **The clients are told first** (`worldDataBegin`), so they show the loading screen and not a world that stands still.
+  `resting` waits a frame once a tenth of a second has passed, but only in the thread that began the work: the core has threads
+  of its own, which it goes on with itself.
+- **`Game` has one gate for whatever can make a world**: a round's (`load`), a step, and an intent, for the last two can take a
+  campaign to another sector. `shut` closes it and `reopen` opens it. While it is closed (`loading`), `tick` does nothing, and
+  what comes from the players, an answer of the place's (`withWorld`), one of the text filter's (`Texts.settle`) and the
+  functions of the handle (`settle`) all wait. An ordinary step or intent takes no tenth of a second, so it never rests.
+- **A round's world is made in a thread of its own**, so that a place which cancels the thread that asked for it doesn't leave
+  the server without one.
+- **The clients are told first** (`worldDataBegin`), so they show the loading screen and not a world that stands still. For a
+  sector `WorldReloader` says it, and `Game` sends what is there as the work rests for the first time after that.
+- **If Roblox stops the thread all the same**, the next tick finds it dead, opens the gate and begins another round. A player's
+  texts look at their thread in the same way, so that what they do next doesn't wait for ever.
 - **If no world can be made any more**, the next tick errors, which stops the `Runner` and tells the place (`failed`).
 - `tests/api/Rests.spec` holds every stretch between two rests to 300,000 runs of a loop's body, counted by `tests/steps.luau`.
-  Before, Hex PvP's map was one of 7.7 million, 2.9 seconds in Studio.
+  Before, Hex PvP's map was one of 7.7 million, 2.9 seconds in Studio. A campaign isn't in it yet: its longest are 740,000, as
+  onset is saved, and 340,000, as a map's floors are read, some 0.3 and 0.1 seconds. What rests in `src` there is the campaign
+  lane's.
 - **`client/Waiting`** is what a player sees until the server's last remote is there.
-- A campaign's step to another sector is still made in one go, in the tick or the intent that takes it there. A sector is up to
-  6 million steps, some 2 seconds on that computer. It would take the same gate.
 
 ### Many players
 
