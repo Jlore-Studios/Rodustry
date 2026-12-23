@@ -44,9 +44,10 @@ type Ops = { [string]: (number) -> () }
 
 local dialogs = {} :: any
 
--- The recorders' files read so far, by name, and the one read last.
+-- The recorders' files read so far, by path.
 local files: { [string]: any } = {}
-local vectors: any = nil
+-- The texts of the vectors that the steps of LABELLED play.
+local texts: { string } = {}
 local told: { string } = {}
 local posted: { () -> () } = {}
 local typing, online, opens = false, false, false
@@ -217,12 +218,11 @@ local function play(steps: { any }, build: () -> (), ops: Ops)
 	end
 end
 
--- The recorder's vectors: VectorsArcDialogs', or those of the other file with this name.
-function dialogs.vectors(name: string?): any
-	local file = name or "dialogs"
-	files[file] = files[file] or json.decode(fs.readFile(`data/upstream/vectors/{file}.json`))
-	vectors = files[file]
-	return vectors
+-- The recorder's vectors, or another's.
+function dialogs.vectors(file: string?): any
+	local path = `data/upstream/vectors/{file or "dialogs"}.json`
+	files[path] = files[path] or json.decode(fs.readFile(path))
+	return files[path]
 end
 
 -- What a player picks icons from: liquids, some of which are locked, and status effects, some of which are hidden.
@@ -265,6 +265,11 @@ local FIELDS = {
 	"mapPreviewDirectory",
 	"maps",
 	"editor",
+	"logic",
+	"netClient",
+	"mods",
+	"confirmExit",
+	"disableSave",
 }
 
 -- A step of mapdialogs.json's cases, of VectorsArcMapDialogs.newPlay: their texts are the file's, by number.
@@ -275,7 +280,7 @@ local clipboard: string? = nil
 
 local LABELLED: Ops = {
 	press = function(v)
-		local text = vectors.texts[v + 1]
+		local text = texts[v + 1]
 		local i = 0
 		while screens.element(i) ~= nil do
 			i += 1
@@ -296,13 +301,13 @@ local LABELLED: Ops = {
 		nthField = v
 	end,
 	write = function(v)
-		dialogs.type(nthField, vectors.texts[v + 1])
+		dialogs.type(nthField, texts[v + 1])
 	end,
 	yes = function()
 		(confirmed :: () -> ())()
 	end,
 	input = function(v)
-		(input :: (string) -> ())(vectors.texts[v + 1])
+		(input :: (string) -> ())(texts[v + 1])
 	end,
 	mobile = function(v)
 		(Vars :: any).mobile = v > 0
@@ -311,7 +316,7 @@ local LABELLED: Ops = {
 		scenes.app.type = if v > 0 then Application.ApplicationType.desktop else Application.ApplicationType.headless
 	end,
 	clipboard = function(v)
-		clipboard = if v < 0 then nil else vectors.texts[v + 1]
+		clipboard = if v < 0 then nil else texts[v + 1]
 	end,
 	facts = function()
 		for i = 0, screens.count() - 1 do
@@ -345,6 +350,11 @@ function dialogs.hex(bytes: buffer): string
 	end))
 end
 
+-- The text of a step, by its number.
+function dialogs.text(n: number): string
+	return texts[n + 1]
+end
+
 -- The interface's own, but for what it asks and tells (VectorsArcMapDialogs' Asking).
 function dialogs.asking(): any
 	local ui: any = (Vars :: any).ui
@@ -368,7 +378,9 @@ function dialogs.asking(): any
 		for i = 1, words.n - 1 do
 			words[i] = tostring(words[i])
 		end
-		dialogs.tell("input " .. table.concat(words, " ", 1, words.n - 1))
+		-- With a length and no word on numbers, Java's calls the one that takes both, with false.
+		local numbers = if words.n == 5 then " false" else ""
+		dialogs.tell("input " .. table.concat(words, " ", 1, words.n - 1) .. numbers)
 	end
 	return setmetatable(ui, UI)
 end
@@ -381,14 +393,16 @@ function dialogs.items()
 	end
 end
 
--- Plays a case of mapdialogs.json, whose steps are told apart by their texts.
-function dialogs.playMaps(case: string, build: () -> (), ops: Ops)
+-- Plays a case of mapdialogs.json, or of another recorder's with VectorsArcMapDialogs' steps.
+function dialogs.playMaps(case: string, build: () -> (), ops: Ops, others: string?)
 	local all = table.clone(LABELLED)
 	for name, op in ops do
 		all[name] = op
 	end
 	nthField, confirmed, input, clipboard = 0, nil, nil, nil
-	dialogs.play(case, build, all, dialogs.vectors("mapdialogs"))
+	local file = others or "mapdialogs"
+	texts = dialogs.vectors(file).texts
+	dialogs.play(case, build, all, file)
 end
 
 -- Plays a case of dialogs.json, as its recorder does, or of another recorder's: its file's name, or its vectors, decoded.
