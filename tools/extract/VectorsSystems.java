@@ -721,7 +721,7 @@ public class VectorsSystems{
 
         out.add(new Site("a canvas holds pixels")
             .place("canvas", 10, 10).place("large-canvas", 14, 10).place("micro-processor", 10, 14)
-            .code(10, 14, "write 3 canvas1 0\nwrite 7 canvas1 1\nwrite 5 canvas1 63\nwrite 8 canvas1 2\nwrite 1 canvas1 64\nwrite 1 canvas1 -1\nwrite 2 canvas1 9\nread a canvas1 1\nread b canvas1 63\nread c canvas1 999\nsensor w canvas1 @displayWidth\nwrite 0 canvas1 1", "canvas1", 0, -4)
+            .code(10, 14, "write 3 canvas1 0\nwrite 7 canvas1 1\nwrite 5 canvas1 63\nwrite 8 canvas1 2\nwrite 1 canvas1 64\nwrite 1 canvas1 144\nwrite 1 canvas1 143\nwrite 1 canvas1 -1\nwrite 2 canvas1 9\nread a canvas1 1\nread b canvas1 63\nread c canvas1 999\nsensor w canvas1 @displayWidth\nwrite 0 canvas1 1", "canvas1", 0, -4)
             .tick(30).reload(10, 10).config(10, 10, new byte[]{1, 2, 3}).json());
 
         out.add(new Site("messages take text")
@@ -773,8 +773,8 @@ public class VectorsSystems{
         out.add(new Site("a disabled building comes back when its processor goes")
             .place("micro-processor", 10, 10).place("micro-processor", 10, 14).place("switch", 14, 10).place("router", 14, 12).place("message", 14, 14)
             .code(10, 10, "set n @links", "switch1", 4, 0, "router1", 4, 2, "message1", 4, 4).tick(1)
-            .disable(14, 10, 10, 10).disable(14, 12, 10, 10).disable(14, 14, 10, 14).link(10, 10, 14, 10).link(10, 10, 14, 14).tick(1)
-            .disable(14, 10, 10, 10).link(10, 10, 14, 14).tick(1).remove(10, 10).json());
+            .disable(14, 10, 10, 10).disable(14, 12, 10, 10).disable(14, 14, 10, 14).link(10, 10, 14, 10).link(10, 10, 14, 12).link(10, 10, 14, 14).tick(1).link(10, 10, 14, 12).disable(14, 12, 10, 14).link(10, 10, 14, 12)
+            .disable(14, 10, 10, 10).link(10, 10, 14, 14).link(10, 10, 14, 10).link(10, 10, 14, 12).tick(1).disable(14, 12, 10, 10).remove(10, 10).json());
 
         out.add(new Site("what a cell remembers can change hands")
             .place("micro-processor", 10, 10).place("memory-cell", 12, 10).place("memory-cell", 14, 10).place("micro-processor", 10, 12).place("world-processor", 20, 20).place("world-cell", 18, 20)

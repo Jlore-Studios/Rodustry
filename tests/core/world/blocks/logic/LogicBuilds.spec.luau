@@ -482,4 +482,57 @@ cases["what hits, shows and lifts a logic building"] = function()
 	assert.equal(hurt, { "memory-cell 3", "message 3", "micro-processor 3", "switch 3" }, "the world's own take none")
 end
 
+cases["a tap closes, links or toggles"] = function()
+	Vars.init()
+	Vars.content:createBaseContent()
+	Vars.content:init()
+	built = Vars.content
+	local done: { string } = {}
+	local function make(name: string): any
+		local b: any = newBuilding(built:block(name)):create(built:block(name), Team.sharded)
+		function b.deselect(_self: any)
+			table.insert(done, "deselect")
+		end
+		function b.configure(_self: any, config: any)
+			table.insert(done, `configure {config}`)
+		end
+		return b
+	end
+	local function did(want: { string }, message: string)
+		assert.equal(done, want, message)
+		table.clear(done)
+	end
+
+	local switch = make("switch")
+	assert.equal(switch:configTapped(), false)
+	switch.enabled = false
+	assert.equal(switch:configTapped(), false)
+	did({ "configure false", "configure true" }, "a switch turns to what it isn't")
+
+	for _, name in { "message", "canvas" } do
+		local b = make(name)
+		assert.equal(b:onConfigureBuildTapped(b), false, name)
+		did({ "deselect" }, `{name}: a tap on itself`)
+		assert.equal(b:onConfigureBuildTapped(switch), true, name)
+		did({}, `{name}: a tap elsewhere`)
+	end
+	local worlds = make("world-message")
+	assert.equal(worlds:shouldShowConfigure(nil), false)
+	assert.equal(worlds:onConfigureBuildTapped(switch), false)
+	did({ "deselect" }, "one the rules lock")
+
+	local processor = make("micro-processor")
+	assert.equal(processor:shouldShowConfigure(nil), true)
+	assert.equal(processor:onConfigureBuildTapped(processor), false)
+	did({ "deselect" }, "a processor, on itself")
+	function processor.validLink(_self: any, other: any): boolean
+		return other == switch
+	end
+	function switch.pos(_self: any): number
+		return 77
+	end
+	assert.equal(processor:onConfigureBuildTapped(switch), false)
+	did({ "configure 77" }, "a processor, on what it can link")
+end
+
 return cases
