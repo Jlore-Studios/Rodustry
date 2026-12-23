@@ -33,6 +33,12 @@ Decisions, each also in its module's header:
 - The instructions under Needs, as their pieces land. `WAITS` in Logic.spec.luau lists the programs that stop at
   one: Java's answer is already recorded, and the spec fails once the piece lands, to say the entry can go.
 
+- Slice 4, the logic editor's view-models, by the ui lane's convention (a dialog's own logic is a pure module at
+  upstream's path, and `roblox/` shows it). `LCanvas`: the statements' order, insert and drag, jump targets as they move,
+  the jump arrows' heights (`setJumpHeights`), save and load. `LogicDialog`: `typeName`, `typeColor`, a variable's text,
+  the add dialog's filter and first match, and what closing it saves. `GlobalVarsDialog`: its entries. Statement names
+  and the search over them need `Core.bundle` (the `arc` lane).
+
 ## Needs
 
 - `world`: Tile's setters (`setNet`, `setFloorNet`, `setOverlayNet`) for `setblock`. Building's `within`, `sense`,
