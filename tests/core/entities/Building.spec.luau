@@ -15,7 +15,9 @@ local Pal = require("../../../src/core/graphics/Pal")
 local PowerModule = require("../../../src/core/world/modules/PowerModule")
 local Reads = require("../../../src/core/arc/util/io/Reads")
 local Team = require("../../../src/core/game/Team")
+local Tiles = require("../../../src/core/world/Tiles")
 local Vars = require("../../../src/core/Vars")
+local World = require("../../../src/core/core/World")
 local Writes = require("../../../src/core/arc/util/io/Writes")
 local Building = require("../../../src/core/entities/Building")
 local BuildingComp = require("../../../src/core/entities/comp/BuildingComp")
@@ -54,6 +56,9 @@ local function tile(b: any): any
 		end,
 		drawy = function()
 			return 44
+		end,
+		isEditorTile = function()
+			return false
 		end,
 	}
 end
@@ -339,13 +344,23 @@ return {
 		assert.equal(bare.health, 100)
 	end,
 
-	["the World branch errors, never reading past it"] = function()
+	["the lastDisabler bit reads the building that disabled it"] = function()
+		local world = World.new()
+		local saved = Vars.world
+		Vars.world = world
+		world.tiles = Tiles.new(8, 8)
+		world.tiles:fill()
+		local disabler = Building.new()
+		world:tile(2, 3).build = disabler
 		local entity = Building.new()
 		entity.block = block()
-		-- the lastDisabler bit reads World.build: errors.
-		local ok, err = pcall(readBytes, entity, byteBuffer(0x42, 0xC8, 0x00, 0x00, 0x82, 0x01, 0x03, 0x01, 0x28))
-		assert.truthy(not ok)
-		assert.truthy(string.find(err, "World", 1, true) ~= nil, `lastDisabler bit errors: {err}`)
+		-- bit 5 of the module bitmask: the packed position of (2, 3) follows.
+		readBytes(
+			entity,
+			byteBuffer(0x42, 0xC8, 0, 0, 0x82, 0x01, 0x03, 0x01, 0x20, 0x00, 0x02, 0x00, 0x03, 0x00, 0x00)
+		)
+		Vars.world = saved
+		assert.truthy(entity.lastDisabler == disabler)
 	end,
 
 	["writeSync writes all and readSync reads it, write and read are empty"] = function()
@@ -367,6 +382,7 @@ return {
 	["allowUpdate needs a live team and a supported env"] = function()
 		local b = block()
 		local live = Building.create(Building.new(), b, Team.sharded)
+		live.tile = tile(b)
 		assert.truthy(Building.allowUpdate(live))
 		local dead = Building.create(Building.new(), b, Team.derelict)
 		assert.truthy(not (Building.allowUpdate(dead)))
@@ -377,12 +393,21 @@ return {
 			return false
 		end
 		assert.truthy(not (Building.allowUpdate(Building.create(Building.new(), picky, Team.sharded))))
-		-- Rules.limitMapArea isn't ported: setting it errors instead of guessing.
-		Vars.state.rules.limitMapArea = true
-		local ok, err = pcall(Building.allowUpdate, live)
-		Vars.state.rules.limitMapArea = nil
-		assert.truthy(not ok)
-		assert.truthy(string.find(err, "limitMapArea", 1, true) ~= nil, `limitMapArea errors: {err}`)
+		-- Outside the map limit only a privileged block or an editor tile updates. The tile is at (3, 5).
+		local rules = Vars.state.rules :: any
+		rules.limitMapArea = true
+		rules.disableOutsideArea = true
+		rules.limitX, rules.limitY, rules.limitWidth, rules.limitHeight = 0, 0, 3, 3
+		assert.equal(live:allowUpdate(), false, "outside the limit")
+		b.privileged = true
+		assert.equal(live:allowUpdate(), true, "privileged")
+		b.privileged = false
+		rules.limitWidth, rules.limitHeight = 10, 10
+		assert.equal(live:allowUpdate(), true, "inside the limit")
+		rules.limitWidth = 3
+		rules.disableOutsideArea = false
+		assert.equal(live:allowUpdate(), true, "disableOutsideArea off")
+		Vars.init()
 	end,
 
 	["merge: one winner per merged method, chains where several run"] = function()
