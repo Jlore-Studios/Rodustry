@@ -976,6 +976,8 @@ public class VectorsDistribution{
             Block block = block(name);
             Seq<Point2> points = new Seq<>();
             for(int i = 0; i < at.length; i += 2) points.add(new Point2(at[i], at[i + 1]));
+            // On the block's own planet, or it can't be placed and only the path's ends are kept.
+            state.rules.planet = (name.startsWith("duct") || name.startsWith("reinforced")) ? mindustry.content.Planets.erekir : mindustry.content.Planets.serpulo;
             // As the player's, of team sharded.
             View.show(true, null);
             block.changePlacementPath(points, rotation, false);
@@ -1052,6 +1054,26 @@ public class VectorsDistribution{
                 values.add(quote(String.format("%016x", Double.doubleToLongBits(build(x, y).sense(sensor)))));
             }
             op("sense", at(x, y) + ", \"sensors\": " + names + ", \"out\": " + values);
+        }
+
+        /** The bolts in flight. */
+        void bolts(){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(Bullet b : Groups.bullet){
+                out.add("[" + bits(b.x) + ", " + bits(b.y) + ", " + bits(b.vel.x) + ", " + bits(b.vel.y) + ", " + bits(b.rotation()) + ", " + bits(b.lifetime) + ", " + bits(b.time) + ", " + bits(b.damage) + ", " + b.team.id + "]");
+            }
+            op("bolts", "\"out\": " + out);
+        }
+
+        /** What logic reads of a building that isn't a number: content, or nothing. */
+        void senseObject(int x, int y, LAccess... sensors){
+            StringJoiner names = new StringJoiner(", ", "[", "]"), values = new StringJoiner(", ", "[", "]");
+            for(LAccess sensor : sensors){
+                names.add(quote(sensor.name()));
+                Object read = build(x, y).senseObject(sensor);
+                values.add(quote(read instanceof MappableContent c ? c.name : read == Senseable.noSensed ? "none" : read + ""));
+            }
+            op("senseObject", at(x, y) + ", \"sensors\": " + names + ", \"out\": " + values);
         }
 
         /** Logic.updateEntities: the order the game updates its groups in, which isn't Groups.update()'s. */
@@ -1289,6 +1311,27 @@ public class VectorsDistribution{
         }
 
         /** Each building's bytes read into a new building of its block and written again. */
+        /** What a building becomes from an older save: its bytes, and then made-up ones, read as each earlier revision. */
+        void readOld(){
+            StringJoiner builds = new StringJoiner(",\n", "[", "]");
+            for(Building b : all()) for(int revision = 0; revision < b.version(); revision++){
+                ByteArrayOutputStream stream = new ByteArrayOutputStream();
+                b.writeAll(new Writes(new DataOutputStream(stream)));
+                for(int i = 0; i < 9000; i++) stream.write(i * i * 7 + i * 3 & 0x3f);
+                Building other = b.block.newBuilding().create(b.block, b.team);
+                other.tile = b.tile;
+                String read;
+                try{
+                    other.readAll(new Reads(new DataInputStream(new ByteArrayInputStream(stream.toByteArray()))), (byte)revision);
+                    read = bytes(other);
+                }catch(RuntimeException e){
+                    read = "fails";
+                }
+                builds.add("[" + b.tile.x + ", " + b.tile.y + ", " + revision + ", " + quote(read) + "]");
+            }
+            op("readOld", "\"out\": " + builds);
+        }
+
         void reread(){
             StringJoiner builds = new StringJoiner(", ", "[", "]");
             for(Building b : all()){
@@ -2283,6 +2326,7 @@ public class VectorsDistribution{
         out.add(helpers());
         out.add(cored());
         out.add(left());
+        out.add(oldSaves());
         String[] liquids = {"bridge-conduit", "bridge-conduit", "phase-conduit", "phase-conduit", "reinforced-bridge-conduit", "liquid-source", "liquid-source", "liquid-router", "liquid-void", "conduit"};
         for(int i = 0; i < 3; i++) out.add(jumble("belts " + i, 100 + i, 13, 64, belts));
         for(int i = 0; i < 3; i++) out.add(jumble("ducts " + i, 200 + i, 13, 64, ducts));
@@ -2328,11 +2372,36 @@ public class VectorsDistribution{
         return s.end();
     }
 
+    /** Every block that has written itself another way before, empty and with things in it. */
+    static String oldSaves() throws Exception{
+        Scenario s = start("old saves", 60, 24);
+        s.cheat(Team.sharded);
+        s.plain = true;
+        String[] names = {"conveyor", "titanium-conveyor", "duct", "junction", "duct-router", "bridge-conveyor", "phase-conveyor", "bridge-conduit", "overflow-gate", "underflow-gate", "sorter", "inverted-sorter", "unloader", "liquid-source", "core-shard"};
+        for(int i = 0; i < names.length; i++) for(int j = 0; j < 3; j++){
+            int x = 3 + i * 3 + (i == names.length - 1 ? 2 : 0), y = 3 + j * 6;
+            s.place(names[i], x, y, block(names[i]).rotate ? j + 1 : 0);
+            if(j == 0) continue;
+            if(names[i].contains("sorter") || names[i].equals("unloader") || names[i].equals("duct-router")) s.config(x, y, content.item(j * 3));
+            if(names[i].equals("liquid-source")) s.config(x, y, content.liquid(j));
+            if(names[i].contains("bridge") || names[i].equals("phase-conveyor")) s.config(x, y, new Point2(0, j));
+            if(names[i].contains("conveyor") && !names[i].contains("bridge") && !names[i].startsWith("phase")) s.stack(x, y, "coal", 1 + j);
+            else if(block(names[i]).hasItems) s.items(x, y, "sand", j);
+        }
+        s.readOld();
+        s.step(3, 3, 1f);
+        s.readOld();
+        s.reread();
+        return s.end();
+    }
+
     /** What the other worlds left out, one row of the map for each. */
     static String left() throws Exception{
         Scenario s = start("what was left", 100, 60);
         s.cheat(Team.sharded);
-        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters");
+        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters", "efficiency");
+        s.watch("unloader", "unloadTimer", "rotations");
+        s.watch("conveyor", "clogHeat");
         // Drivers whose target is too full from the start, by one, and one whose target has just the room.
         for(int i = 0; i < 3; i++){
             s.place("mass-driver", 5, 5 + i * 8, 0);
@@ -2344,14 +2413,112 @@ public class VectorsDistribution{
             s.ask(30 + i * 3, 7 + i * 8);
         }
         s.step(12, 3, 1f);
+        // A driver's progress as it reloads, and what logic reads of the others that hold an item.
+        s.receive(30, 7, 40);
+        s.step(20, 20, 1f);
+        s.sense(30, 7, LAccess.progress);
+        String[] holders = {"duct", "junction", "router", "sorter", "plastanium-conveyor", "unloader", "duct-router", "duct-unloader", "item-source", "bridge-conveyor", "container"};
+        for(int i = 0; i < holders.length; i++){
+            s.place(holders[i], 5 + i * 3, 28, 0);
+            if(i > 7 || i == 3 || i == 5 || i == 6) s.config(5 + i * 3, 28, i == 9 ? Point2.pack(90, 28) : i == 10 ? null : content.item("lead"));
+            if(i != 1 && i != 3 && i != 8) s.items(5 + i * 3, 28, "titanium", 1);
+            s.sense(5 + i * 3, 28, LAccess.progress, LAccess.totalItems, LAccess.itemCapacity);
+            s.senseObject(5 + i * 3, 28, LAccess.firstItem, LAccess.config, LAccess.type);
+        }
+        // A bolt's start, which isn't in line with either axis, from a driver that is sped up.
+        s.place("mass-driver", 5, 36, 0);
+        s.place("mass-driver", 20, 46, 0);
+        s.items(5, 36, "sand", 60);
+        s.boost(5, 36, 2f, 400f);
+        s.config(5, 36, Point2.pack(20, 46));
+        s.step(20, 20, 1f);
+        for(int i = 0; i < 12; i++){
+            s.step(5, 5, 1f);
+            s.bolts();
+        }
+        // Junctions that are sped up, sorters in a row, and a store that is a core's.
+        for(int i = 0; i < 3; i++){
+            s.place("conveyor", 50, 40 + i * 2, 0);
+            s.place("junction", 51, 40 + i * 2, 0);
+            s.place("item-void", 52, 40 + i * 2, 0);
+            if(i > 0) s.boost(51, 40 + i * 2, 1f + i, 300f);
+            s.offer(50, 40 + i * 2, 51, 40 + i * 2, "copper", 3);
+        }
+        for(int i = 0; i < 12; i++) s.step(2, 2, 1f);
+        String[] row = {"conveyor", "sorter", "inverted-sorter", "sorter", "overflow-gate", "sorter", "container"};
+        for(int i = 0; i < row.length; i++) s.place(row[i], 60 + i, 40, 0);
+        for(int i = 0; i < row.length - 1; i++) for(String item : new String[]{"copper", "lead"}) s.offer(60 + i, 40, 61 + i, 40, item, 1);
+        for(int i = 1; i < 4; i++) s.config(60 + i, 40, content.item("lead"));
+        for(int i = 0; i < row.length - 1; i++) for(String item : new String[]{"copper", "lead"}) s.offer(60 + i, 40, 61 + i, 40, item, 1);
+        String[] two = {"conveyor", "sorter", "sorter", "container"};
+        for(int i = 0; i < two.length; i++) s.place(two[i], 60 + i, 44, 0);
+        for(int i = 0; i < 4; i++){
+            if(i > 0) s.config(60 + (i + 1) / 2, 44, i == 2 ? null : content.item("lead"));
+            for(int j = 0; j < 3; j++) for(String item : new String[]{"copper", "lead"}) s.offer(60 + j, 44, 61 + j, 44, item, 1);
+        }
+        // A driver with a trickle of power, which turns slowly.
+        s.place("mass-driver", 70, 52, 0, Team.crux);
+        s.place("mass-driver", 85, 42, 0, Team.crux);
+        s.place("power-node", 73, 52, 0, Team.crux);
+        s.place("solar-panel-large", 76, 54, 0, Team.crux);
+        s.config(73, 52, Point2.pack(70, 52));
+        s.config(73, 52, Point2.pack(76, 54));
+        s.items(70, 52, "sand", 60);
+        s.config(70, 52, Point2.pack(85, 42));
+        s.step(30, 10, 1f);
+        // What a router takes from another team, and with an item it was given.
+        s.place("router", 90, 30, 0);
+        s.place("conveyor", 89, 30, 0, Team.crux);
+        s.place("conveyor", 91, 30, 2);
+        s.offer(89, 30, 90, 30, "copper", 1);
+        s.items(90, 30, "lead", 1);
+        s.offer(91, 30, 90, 30, "copper", 1);
+        // An unloader between two that can only take from each other, as full as each other.
+        s.place("graphite-press", 80, 27, 0);
+        s.place("unloader", 82, 27, 0);
+        s.place("graphite-press", 83, 27, 0);
+        s.config(82, 27, content.item("coal"));
+        s.items(80, 27, "coal", 5);
+        s.items(83, 27, "coal", 5);
+        s.step(3, 1, 13f);
+        // A stack conveyor over a belt with something on it and over one without.
+        for(int i = 0; i < 2; i++){
+            s.place("plastanium-conveyor", 90, 34 + i * 2, 0);
+            s.place("conveyor", 93, 34 + i * 2, 0);
+            if(i == 0) s.stack(93, 34, "coal", 2);
+            s.overwrote(90, 34 + i * 2, 93, 34 + i * 2);
+        }
+        s.step(4, 2, 1f);
+        // Three sorters in a row that would all let it straight on, which no item may do, and two, which it may.
+        for(int n = 2; n < 4; n++){
+            s.place("conveyor", 70, 40 + n * 2, 0);
+            for(int i = 0; i < n; i++){
+                s.place("sorter", 71 + i, 40 + n * 2, 0);
+                s.config(71 + i, 40 + n * 2, content.item("lead"));
+            }
+            s.place("container", 71 + n, 40 + n * 2, 0);
+            for(int i = 0; i <= n; i++) s.offer(70 + i, 40 + n * 2, 71 + i, 40 + n * 2, "lead", 1);
+        }
+        s.place("core-shard", 60, 50, 0);
+        s.place("container", 62, 50, 0);
+        s.items(60, 50, "copper", 500);
+        s.unstack(62, 50, "copper", 40);
+        s.stack(62, 50, "lead", 70);
         // Units on belts that are clogged, moving, empty and off.
         String[] belts = {"conveyor", "titanium-conveyor", "armored-conveyor"};
         for(int i = 0; i < 3; i++) for(int j = 0; j < 4; j++) s.place(belts[i], 50 + j * 3, 5 + i * 3, j);
         for(int i = 0; i < 3; i++) for(int j = 0; j < 3; j++) s.stack(50 + j * 3, 5 + i * 3, "copper", 4 - j);
+        for(int i = 0; i < 3; i++) s.set(56, 5 + i * 3, "copper", 3 - i);
+        for(int i = 0; i < 3; i++){
+            s.stack(59, 5 + i * 3, "lead", 1);
+            s.set(59, 5 + i * 3, "lead", 2);
+        }
         for(int round = 0; round < 4; round++){
             for(int i = 0; i < 3; i++) for(int j = 0; j < 4; j++){
+                if(j < 2) s.stack(50 + j * 3, 5 + i * 3, "copper", 4);
                 s.ride(50 + j * 3, 5 + i * 3, "dagger", 0f, 0f, 1f, 2f, -2f, -1f);
                 s.sense(50 + j * 3, 5 + i * 3, LAccess.progress);
+                s.senseObject(50 + j * 3, 5 + i * 3, LAccess.firstItem, LAccess.config, LAccess.type);
                 if(round == 2 && j != 1) s.enabled(50 + j * 3, 5 + i * 3, false);
             }
             s.step(round == 0 ? 3 : 100, 50, 1f);
@@ -2360,6 +2527,7 @@ public class VectorsDistribution{
         for(int i = 0; i < 2; i++) for(int rot = 0; rot < 4; rot++) for(int side = 0; side < 4; side++){
             int x = 50 + side * 5 + i * 22, y = 20 + rot * 5;
             s.place(new String[]{"armored-conveyor", "armored-duct"}[i], x, y, rot);
+            if(side == 1) s.boost(x, y, 1.5f + rot, 600f);
             s.place(new String[]{"router", "duct-router"}[i], x + Geometry.d4x(side), y + Geometry.d4y(side), rot);
         }
         // Stack conveyors set down again, with a load and without one.
@@ -2372,6 +2540,27 @@ public class VectorsDistribution{
         View.every = true;
         s.step(2, 1, 1f);
         View.every = false;
+        // An unloader that a long frame owes more trades than there are items, from one store or two.
+        for(int i = 0; i < 3; i++){
+            s.place("container", 80, 5 + i * 5, 0);
+            s.place("unloader", 82, 5 + i * 5, 0);
+            s.place("item-void", 83, 5 + i * 5, 0);
+            if(i == 2) s.place("container", 82, 13, 0);
+            s.config(82, 5 + i * 5, i == 1 ? null : content.item("copper"));
+            s.items(80, 5 + i * 5, "copper", 2 + i);
+            if(i == 2) s.items(82, 13, "copper", 4);
+        }
+        s.step(3, 1, 40f);
+        for(int i = 0; i < 3; i++) s.items(80, 5 + i * 5, "copper", 1);
+        s.step(3, 1, 25f);
+        // One whose store is as full as what it fills, over a frame exactly as long as a trade takes.
+        s.place("container", 80, 22, 0);
+        s.place("unloader", 82, 22, 0);
+        s.place("graphite-press", 83, 22, 0);
+        s.config(82, 22, content.item("coal"));
+        s.items(80, 22, "coal", 150);
+        s.items(83, 22, "coal", 5);
+        s.step(2, 1, 60f / 11f);
         // Duct bridges as far apart as they reach, one less and one more, in each direction.
         for(int trees = 0; trees < 2; trees++) for(String name : new String[]{"duct-bridge", "reinforced-bridge-conduit"}) for(int far = 3; far <= 5; far++) for(int rot = 0; rot < 4; rot++){
             int dx = Geometry.d4x(rot) * far, dy = Geometry.d4y(rot) * far;
@@ -2406,7 +2595,7 @@ public class VectorsDistribution{
         s.reach("phase-conveyor", 14, 5);
         s.reachAhead("duct-bridge", 6);
         s.reachAhead("reinforced-bridge-conduit", 6);
-        for(String name : new String[]{"bridge-conveyor", "phase-conveyor", "duct-bridge", "conveyor", "duct", "router"}){
+        for(String name : new String[]{"bridge-conveyor", "phase-conveyor", "duct-bridge", "conveyor", "duct", "router", "reinforced-bridge-conduit"}){
             for(int rot = 0; rot < 4; rot++){
                 int n = 9 + rot * 4, dx = Geometry.d4x(rot), dy = Geometry.d4y(rot);
                 int[] line = new int[n * 2], slant = new int[n * 2];

@@ -1,0 +1,19 @@
+{
+  "about": "Intersect, the Erekir preset that attacks after its waves: at the win wave the waves end and attack mode begins, and only the enemy's core captures the sector.",
+  "sector": {"planet": "erekir", "id": 36},
+  "map": {"width": 50, "height": 30, "floor": "arkyic-stone", "tiles": [{"x": 30, "y": 24, "overlay": "spawn"}]},
+  "rules": {"waves": true, "waveTimer": true, "waveSpacing": 60, "initialWaveSpacing": 30, "winWave": 3, "dropZoneRadius": 8, "spawns": [{"type": "elude", "end": 0}]},
+  "blocks": [
+    {"block": "core-bastion", "x": 7, "y": 15},
+    {"block": "core-bastion", "x": 42, "y": 10, "team": "malis"},
+    {"block": "beryllium-wall", "x": 44, "y": 20, "team": "malis"}
+  ],
+  "actions": [
+    {"tick": 70, "do": "areaDamage", "team": "sharded", "x": 28, "y": 24, "radius": 12, "amount": 9000},
+    {"tick": 200, "do": "areaDamage", "team": "sharded", "x": 21, "y": 17, "radius": 20, "amount": 9000},
+    {"tick": 300, "do": "kill", "x": 42, "y": 10}
+  ],
+  "ticks": 420,
+  "sample": 20,
+  "metrics": ["wave", "wavetime", "enemies", "gameOver", "game", "campaign", "cores", "builds", "rand"]
+}

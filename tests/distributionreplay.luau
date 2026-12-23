@@ -39,6 +39,7 @@ local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Puddle: any = require("../src/core/entities/Puddle")
 local Reads = require("../src/core/arc/util/io/Reads")
 local SectorDamage = require("../src/core/maps/SectorDamage")
+local Senseable = require("../src/core/logic/Senseable")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
 local StackConveyor: any = require("../src/core/world/blocks/distribution/StackConveyor")
@@ -77,6 +78,13 @@ do
 end
 
 local scratch = buffer.create(4)
+
+-- What an older save has after a building's own bytes: VectorsDistribution.java's readOld makes the same.
+local padding = table.create(9000)
+for i = 0, 8999 do
+	padding[i + 1] = string.format("%02x", bit32.band(i * i * 7 + i * 3, 0x3f))
+end
+local OLD_PADDING = table.concat(padding)
 
 local function toFloat(bits: number): number
 	buffer.writeu32(scratch, 0, bits)
@@ -367,9 +375,7 @@ local function look(clock: any, out: { any }, body: () -> ())
 	Vars.control = {} :: any
 	if clock.own then
 		Vars.player = {
-			team = function(_self: any): any
-				return Team.sharded
-			end,
+			team = Team.sharded,
 		} :: any
 	end
 	local alarm = function()
@@ -635,11 +641,9 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		for i = 1, #op.points, 2 do
 			points:add(Point2.new(op.points[i], op.points[i + 1]))
 		end
-		Vars.player = {
-			team = function(_self: any): any
-				return Team.sharded
-			end,
-		} :: any
+		Vars.player = { team = Team.sharded } :: any
+		local erekir = string.find(op.block, "^duct") ~= nil or string.find(op.block, "^reinforced") ~= nil
+		Vars.state.rules.planet = if erekir then Planets.erekir else Planets.serpulo
 		own:changePlacementPath(points, op.rot, false)
 		for _, p in points do
 			plans:add(BuildPlan.new(p.x, p.y, op.rot, own))
@@ -776,10 +780,47 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		local out = {}
 		for _, sensor in op.sensors do
 			local bits = buffer.create(8)
-			buffer.writef64(bits, 0, buildAt(op.x, op.y):sense((LAccess :: any)[sensor]))
+			local value = buildAt(op.x, op.y):sense((LAccess :: any)[sensor])
+			buffer.writef64(bits, 0, value)
+			if value ~= value then
+				-- Java writes every NaN as this one.
+				table.insert(out, "7ff8000000000000")
+				continue
+			end
 			table.insert(out, string.format("%08x%08x", buffer.readu32(bits, 4), buffer.readu32(bits, 0)))
 		end
 		same(`senses {table.concat(op.sensors, ", ")}`, out, op.out)
+	elseif kind == "bolts" then
+		local out = {}
+		for _, b: any in Groups.bullet :: any do
+			table.insert(out, {
+				toBits(b.x),
+				toBits(b.y),
+				toBits(b.vel.x),
+				toBits(b.vel.y),
+				toBits(b:rotation()),
+				toBits(b.lifetime),
+				toBits(b.time),
+				toBits(b.damage),
+				b.team.id,
+			})
+		end
+		same("bolts", out, op.out)
+	elseif kind == "senseObject" then
+		local out = {}
+		for _, sensor in op.sensors do
+			local read: any = buildAt(op.x, op.y):senseObject((LAccess :: any)[sensor])
+			local isNamed = type(read) == "table" and type(read.name) == "string"
+			table.insert(
+				out,
+				if read == Senseable.noSensed
+					then "none"
+					elseif read == nil then "null"
+					elseif isNamed then read.name
+					else tostring(read)
+			)
+		end
+		same(`reads {table.concat(op.sensors, ", ")}`, out, op.out)
 	elseif kind == "step" then
 		local delta = toFloat(op.delta)
 		Time.setDeltaProvider(function()
@@ -819,6 +860,23 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		distributiondraws.run(op)
 	elseif kind == "plans" then
 		distributiondraws.plans(op, configValue)
+	elseif kind == "readOld" then
+		local index = 0
+		for _, b in everyBuilding() do
+			for revision = 0, b:version() - 1 do
+				index += 1
+				local other = b.block:newBuilding():create(b.block, b.team)
+				other.tile = b.tile
+				local input = DataInputStream.new(ByteArrayInputStream.new(longhex.hexToBytes(hexOf(b) .. OLD_PADDING)))
+				local ok = pcall(other.readAll, other, Reads.new(input), revision)
+				same(
+					`{b.block.name} read as revision {revision}`,
+					{ b.tile.x, b.tile.y, revision, if ok then hexOf(other) else "fails" } :: { any },
+					op.out[index]
+				)
+			end
+		end
+		same("older buildings", index, #op.out)
 	elseif kind == "reread" then
 		local index = 0
 		for _, b in everyBuilding() do

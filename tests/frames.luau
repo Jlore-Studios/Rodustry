@@ -122,4 +122,35 @@ function frames.difference(where: string, got: { any }, want: { any }): string?
 	return nil
 end
 
+-- What a kept list holds, against Java's mesh of it (an entry of a frame's "lists", whose names are numbers of allNames):
+-- every sprite's name, and the corners of some. Returns the first that isn't Java's, or nil.
+function frames.contents(allNames: { string }, list: any, want: any): string?
+	local names = want.names
+	if list.count ~= #names then
+		return `{list.count} sprites, Java {#names}`
+	end
+	for i = 0, list.count - 1 do
+		local name = allNames[names[i + 1] + 1]
+		if list:source(i).name ~= name then
+			return `sprite {i} is {list:source(i).name}, Java {name}`
+		end
+	end
+	local some, at = want.some, 0
+	for i = 0, list.count - 1, want.every do
+		for n = 0, 3 do
+			local x, y, color, u, v = list:corner(i, n)
+			local a, b, c, d, e = table.unpack(some, at + 1, at + 5)
+			at += 5
+			local near = math.abs(x - a) < 0.012 and math.abs(y - b) < 0.012
+			-- The page is 8192 pixels, and a texture coordinate on it 16 bits.
+			if not near or color ~= c or math.abs(u - d) > 0.01 or math.abs(v - e) > 0.01 then
+				local name = list:source(i).name
+				return `sprite {i} ({name}), corner {n}: {x} {y} {color} {u} {v}, Java {a} {b} {c} {d} {e}`
+			end
+		end
+	end
+	assert.equal(at, #some)
+	return nil
+end
+
 return frames

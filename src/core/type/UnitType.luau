@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but icons, the item count's font and the UI's display.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: overloads and methods named for fields are renamed, as its notes say.
 --
 -- A unit type: dagger, flare, scepter: what its units are made from, and what they ask of it (docs/ENTITY_COMPONENTS.md:
 -- a type holds data and doesn't implement components).
@@ -23,12 +23,9 @@
 --     it yet: it stays nil, which the dump fills.
 --   - update, updatePayload, killed and landed are empty, as upstream's are. dummy, the one unit that overrides
 --     drawBody, is built as a UnitType (ContentData's note), and content/UnitTypes gives it its own.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The count drawItems writes for the local player (Fonts).
---   - Stats: setStats' drillables filter runs only inside its display, so it errors there, as a drill's does.
---   - UI: display.
+local Align = require("../arc/util/Align")
 local Angles = require("../arc/math/Angles")
+local Bar = require("../ui/Bar")
 local Color = require("../arc/graphics/Color")
 local ContentData = require("../content/ContentData")
 local ContentType = require("../ctype/ContentType")
@@ -39,17 +36,23 @@ local DrawPart = require("../entities/part/DrawPart")
 local EntityProcess = require("../entities/EntityProcess")
 local Env = require("../world/meta/Env")
 local Fill = require("../arc/graphics/g2d/Fill")
+local Fonts = require("../ui/Fonts")
 local Fx = require("../content/Fx")
+local Iconc = require("../gen/Iconc")
+local Image = require("../arc/scene/ui/Image")
 local Items = require("../content/Items")
 local ItemSeq = require("./ItemSeq")
 local ItemStack = require("./ItemStack")
 local LAccess = require("../logic/LAccess")
 local Layer = require("../graphics/Layer")
 local Lines = require("../arc/graphics/g2d/Lines")
+local Long = require("../java/Long")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Pal = require("../graphics/Pal")
+local Scaling = require("../arc/util/Scaling")
+local Scl = require("../arc/scene/ui/layout/Scl")
 local Senseable = require("../logic/Senseable")
 local Seq = require("../arc/struct/Seq")
 local Sounds = require("../gen/Sounds")
@@ -89,10 +92,6 @@ export type UnitType = any
 UnitType.shadowTX = -12
 UnitType.shadowTY = -13
 
-local function notPorted(what: string): never
-	error(`UnitType: not yet ported ({what})`, 3)
-end
-
 -- Whether x's class is cls or extends it (Java's instanceof).
 local function isOf(x: any, cls: any): boolean
 	local mt = getmetatable(x)
@@ -130,6 +129,20 @@ local function ai(name: string): any
 		aiModules[name] = module
 	end
 	return module
+end
+
+-- mindustry.world.blocks.environment.Floor, required on first use.
+local function Floor(): any
+	return (require :: any)("../world/blocks/environment/Floor")
+end
+
+-- mindustry.content.Blocks and mindustry.ai.types.LogicAI, required on first use.
+local function Blocks(): any
+	return (require :: any)("../content/Blocks")
+end
+
+local function LogicAI(): any
+	return (require :: any)("../ai/types/LogicAI")
 end
 
 local entityMappingModule: any = nil
@@ -865,8 +878,93 @@ end
 
 function UnitType.landed(_self: UnitType, _unit: any) end
 
-function UnitType.display(_self: UnitType, _unit: any, _table: any)
-	notPorted("UI")
+function UnitType.display(self: UnitType, unit: any, table_: any)
+	table_
+		:tableCons(function(t: any)
+			t:left()
+			t:add(Image.new(self.uiIcon)):size(Vars.iconMed):scaling(Scaling.fit)
+			t:labelWrapString(
+				if unit:isPlayer()
+					then unit:getPlayer():coloredName() .. "\n[lightgray]" .. self.localizedName
+					else self.localizedName
+			)
+				:left()
+				:width(190)
+				:padLeft(5)
+		end)
+		:growX()
+		:left()
+	table_:row()
+
+	table_
+		:tableCons(function(bars: any)
+			bars:defaults():growX():height(20):pad(4)
+
+			-- TODO overlay shields
+			bars:add(Bar.new("stat.health", Pal.health, function(): number
+				return unit:healthf()
+			end):blink(Color.white))
+			bars:row()
+
+			for _, ability in unit.abilities do
+				ability:displayBars(unit, bars)
+			end
+
+			if self.payloadCapacity > 0 and is(unit, "PayloadComp") then
+				bars:add(Bar.new("stat.payloadcapacity", Pal.items, function(): number
+					return f32(unit:payloadUsed() / self.payloadCapacity)
+				end))
+				bars:row()
+
+				local count = -1
+				bars:table()
+					:update(function(t: any)
+						if count ~= unit:payloadUsed() then
+							unit:contentInfo(t, 8 * 2, 270)
+							count = unit:payloadUsed()
+						end
+					end)
+					:growX()
+					:left()
+					:height(0)
+					:pad(0)
+			end
+		end)
+		:growX()
+
+	local logic = unit.controller
+	if LogicAI().instanceOf(logic) then
+		table_:row()
+		table_
+			:add(Blocks().microProcessor:emoji() .. " " .. Core.bundle:get("units.processorcontrol"))
+			:growX()
+			:wrap()
+			:left()
+		if
+			logic.controller ~= nil and (Core.settings:getBool("mouseposition") or Core.settings:getBool("position"))
+		then
+			table_:row()
+			table_:add(`[lightgray]({logic.controller:tileX()}, {logic.controller:tileY()})`):growX():wrap():left()
+		end
+		table_:row()
+		table_
+			:label(function(): string
+				return `{utf8.char(Iconc.settings)} {Long.toDecimal(Long.fromDouble(unit.flag))}`
+			end)
+			:color(Color.lightGray)
+			:growX()
+			:wrap()
+			:left()
+		if Vars.net:active() and logic.controller ~= nil and logic.controller.lastAccessed ~= nil then
+			table_:row()
+			table_:add(Core.bundle:format("lastaccessed", { logic.controller.lastAccessed })):width(260):wrap():left()
+		end
+	elseif Vars.net:active() and unit.lastCommanded ~= nil then
+		table_:row()
+		table_:add(Core.bundle:format("lastcommanded", { unit.lastCommanded })):width(260):wrap():left()
+	end
+
+	table_:row()
 end
 
 -- @return whether this block supports a specific environment.
@@ -951,11 +1049,14 @@ function UnitType.setStats(self: UnitType)
 
 	if self.mineTier >= 1 then
 		self.stats:addPercent(Stat.mineSpeed, self.mineSpeed)
-		-- The filter runs only inside the drillables display, as Drill's does.
 		self.stats:add(
 			Stat.mineTier,
-			StatValues.drillables(self.mineSpeed, 1, 1, nil, function(_b: any): boolean
-				return notPorted("UI")
+			StatValues.drillables(self.mineSpeed, 1, 1, nil, function(b: any): boolean
+				local isFloor = Floor().instanceOf(b)
+				return b.itemDrop ~= nil
+					and ((isFloor and ((b.wallOre and self.mineWalls) or (not b.wallOre and self.mineFloor))) or (not isFloor and self.mineWalls))
+					and b.itemDrop.hardness <= self.mineTier
+					and (not b.playerUnmineable or Core.settings:getBool("doubletapmine"))
 			end)
 		)
 	end
@@ -1836,7 +1937,7 @@ end
 
 function UnitType.draw(self: UnitType, unit: any)
 	local scl = Draw.xscl
-	if unit:inFogTo(Vars.player:team()) then
+	if unit:inFogTo(Vars.player.team) then
 		return
 	end
 
@@ -2117,7 +2218,15 @@ function UnitType.drawUnitItems(self: UnitType, unit: any)
 		Draw.rect(self.itemCircleRegion, x, y, size, size)
 
 		if unit:isLocal() and not Vars.renderer.pixelate then
-			notPorted("Fonts.outline")
+			Fonts.outline:draw(
+				tostring(unit.stack.amount),
+				f32(unit.x + Angles.trnsx(f32(unit.rotation + 180), self.itemOffsetY)),
+				f32(f32(unit.y + Angles.trnsy(f32(unit.rotation + 180), self.itemOffsetY)) - 3),
+				Pal.accent,
+				f32(f32(f32(0.25) * unit.itemTime) / Scl.scl(1)),
+				false,
+				Align.center
+			)
 		end
 
 		Draw.reset()

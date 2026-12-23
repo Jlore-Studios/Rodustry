@@ -221,24 +221,21 @@ end
 function PlayerProbe.set(self: any, x: number, y: number)
 	self.x, self.y = x, y
 end
-function PlayerProbe.unit(self: any): any
-	return self.of
-end
 function PlayerProbe.dead(self: any): boolean
 	return self.gone
 end
 function PlayerProbe.isBuilder(self: any): boolean
-	return not self.gone and self.of:canBuild()
+	return not self.gone and self.unit:canBuild()
 end
 function PlayerProbe.isLocal(_self: any): boolean
 	return true
 end
 function PlayerProbe.setUnit(self: any, unit: any)
-	if self.of == unit then
+	if self.unit == unit then
 		return
 	end
 	row(CALLED, 1, code(unit))
-	self.of = unit
+	self.unit = unit
 end
 -- UnitController's, which does nothing
 function PlayerProbe.removed(_self: any, _unit: any) end
@@ -436,7 +433,7 @@ local function makeCase(rand: any)
 		units[i + 1] = unit
 	end
 	player.team = Team.sharded
-	player.of = units[1]
+	player.unit = units[1]
 	player.gone = false
 	player:set(units[1].x, units[1].y)
 	units[1]:setController(player)
@@ -528,7 +525,7 @@ local function state()
 	)
 	plans(1, handler.linePlans)
 	plans(2, handler.selectPlans)
-	plans(3, player.of.plans)
+	plans(3, player.unit.plans)
 	plans(4, handler.lastPlans)
 	for _, u in handler.selectedUnits do
 		row(FOUND, 1, code(u))
@@ -539,10 +536,10 @@ local function state()
 	row(
 		PLAYER,
 		bits(player.gone),
-		code(player.of),
-		code(player.of.mineTile),
-		player.of.stack.amount,
-		bits(player.of.updateBuilding),
+		code(player.unit),
+		code(player.unit.mineTile),
+		player.unit.stack.amount,
+		bits(player.unit.updateBuilding),
 		bits(player.typing),
 		id(player.selectedBlock),
 		player.selectedRotation,
@@ -701,7 +698,7 @@ operations[9] = function(rand: any)
 		local x, y = spot(rand)
 		local rotation = rand:randomInt(3)
 		local block = blockOf(rand, PLACED)
-		local queue = player.of.plans
+		local queue = player.unit.plans
 		local ignore = if queue.size > 0 and one(rand, 1) then queue:get(rand:randomInt(queue.size - 1)) else nil
 		if queue.size > 0 and one(rand, 1) then
 			local near = if ignore ~= nil and one(rand, 1) then ignore else queue:get(rand:randomInt(queue.size - 1))
@@ -753,7 +750,7 @@ local function updates(rand: any)
 	chatting = one(rand, 3)
 	player.shooting = one(rand, 1)
 	handler.isBuilding = not one(rand, 3)
-	player.justSwitchFrom = if one(rand, 5) then player.of else nil
+	player.justSwitchFrom = if one(rand, 5) then player.unit else nil
 	row(RESULT, bits(handler:locked()))
 	handler:update()
 end
@@ -763,14 +760,14 @@ operations[17] = function(rand: any)
 	over = one(rand, 5)
 	for _ = 1, 8 do
 		-- near the player's unit, so that it reaches some
-		local x = f32(player.of.x + rand:range(60))
-		local tile = Vars.world:tileWorld(x, f32(player.of.y + rand:range(60)))
+		local x = f32(player.unit.x + rand:range(60))
+		local tile = Vars.world:tileWorld(x, f32(player.unit.y + rand:range(60)))
 		if tile == nil then
 			continue
 		end
 		local can = handler:canMine(tile)
 		local began = handler:tryBeginMine(tile)
-		row(RESULT, bits(can), bits(began), code(player.of.mineTile))
+		row(RESULT, bits(can), bits(began), code(player.unit.mineTile))
 		if one(rand, 1) then
 			row(RESULT, bits(handler:tryStopMineTile(if one(rand, 1) then tile else nil)))
 		elseif one(rand, 1) then
@@ -796,7 +793,7 @@ end
 
 local function drops(rand: any)
 	local what = item(rand)
-	player.of.stack:set(what, rand:randomInt(12))
+	player.unit.stack:set(what, rand:randomInt(12))
 	local x = f32(player.x + rand:range(30))
 	local y = f32(player.y + rand:range(30))
 	local can = handler:canTapPlayer(x, y)
@@ -916,25 +913,25 @@ end
 
 local function payloads(rand: any, op: number)
 	if not one(rand, 3) then
-		player.of = units[2] -- which carries payloads
+		player.unit = units[2] -- which carries payloads
 	end
-	if player.of.components.PayloadComp then
+	if player.unit.components.PayloadComp then
 		local near = chosen(rand)
 		if near:isValid() and one(rand, 1) then
-			player.of:set(near.x, near.y)
+			player.unit:set(near.x, near.y)
 		end
 		if one(rand, 2) then
-			player.of:set(f32(units[rand:randomInt(1, 5) + 1].x + 2), units[2].y)
+			player.unit:set(f32(units[rand:randomInt(1, 5) + 1].x + 2), units[2].y)
 		end
 		updateTeams()
 		if op == 27 then
 			handler:tryPickupPayload()
 		end
-		row(RESULT, player.of.payloads.size)
+		row(RESULT, player.unit.payloads.size)
 		if op == 28 then
 			handler:tryDropPayload()
 		end
-		row(RESULT, player.of.payloads.size)
+		row(RESULT, player.unit.payloads.size)
 	else
 		handler:tryPickupPayload()
 		handler:tryDropPayload()
@@ -999,7 +996,7 @@ local function changes(rand: any)
 	end
 	if one(rand, 2) then
 		local x = rand:randomInt(W - 1)
-		player.of:addBuild(BuildPlan.new(x, rand:randomInt(H - 1)))
+		player.unit:addBuild(BuildPlan.new(x, rand:randomInt(H - 1)))
 	end
 	-- some that take no commands, which the next update lets go
 	if one(rand, 1) then
@@ -1009,10 +1006,10 @@ local function changes(rand: any)
 	end
 	player.gone = one(rand, 3)
 	if one(rand, 1) then
-		player:set(player.of.x, player.of.y)
+		player:set(player.unit.x, player.unit.y)
 	end
 	if one(rand, 5) then
-		player.of = units[rand:randomInt(5) + 1]
+		player.unit = units[rand:randomInt(5) + 1]
 	end
 end
 operations[31], operations[32] = changes, changes

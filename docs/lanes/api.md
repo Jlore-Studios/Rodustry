@@ -8,8 +8,9 @@ See [LANES.md](../LANES.md).
 agree with Java, run `lune run tools/parity settle` and commit what it changes.
 
 CI splits the specs over four processes, and the split moves as specs are added, so a spec may run after any other.
-- `tests/run.luau` fails a spec that leaves a field of `Vars` or `Core`, a listener of `Events` or the length of a frame
-  (`Time.delta`, `Time.setDeltaProvider`) changed. It names the field, or the line that added the listener, and the test, and undoes the change for the specs after it.
+- `tests/run.luau` fails a spec that leaves a field of `Vars` or `Core`, a listener of `Events`, the length of a frame
+  (`Time.delta`, `Time.setDeltaProvider`) or the date (`Time.setMillis`) changed. It names the field, or the line that
+  added the listener, and the test, and undoes the change for the specs after it.
 - `tests/keep.luau` is the cure: `return keep({ Vars, Core }, { ... })` puts the modules' fields back after each test and
   drops its listeners. `keep({}, ...)` does the listeners and the frame alone, which is what a spec that calls `World.new()` needs.
 - What may stay (`tests/globals.luau`): the fields `Vars.init()` makes and the listeners it adds, and the listeners a
@@ -58,7 +59,8 @@ CI splits the specs over four processes, and the split moves as specs are added,
 6. `lane/api-07-runner-memory`: `tests/run --jobs 4` splits the specs into 16 parts and runs four at a time. A process
    keeps the content its specs make until it ends, so four long ones reached 14.5 GB; these stay near 4 GB. Raise
    `PARTS_PER_JOB` in `tests/run.luau` when the suite outgrows that.
-7. `lane/api-09-faster-ci`: the `test` and `content` jobs do the same checks in about half the time or less.
+7. `lane/api-09-faster-ci`: the `test` and `content` jobs do the same checks in less time. On CI: `test` 153 s, from
+   181 to 335 s, and `content` 150 s, from 193 to 278 s. In a container both take under half of what they did.
    - Tests: making the content went from 0.32 s to 0.13 s (the suite does it about 500 times), a content dump is parsed
      once per process, and the content check no longer writes out classes for messages nobody reads. The largest single
      cost was `require` on first use: 8.4 million calls, 30% of the suite's time. `ContentData.module` and some 35 more
@@ -67,7 +69,25 @@ CI splits the specs over four processes, and the split moves as specs are added,
      file and line showed this in one run, where reading the code pointed at the wrong lines twice.
    - Java: `tools/upstream-test.gradle` runs the vector classes in as many JVMs at once as there are cores, and the
      second run, for comparing, in the same build. `lib.decode` freezes what it returns, since specs share it.
-   - A vector must not depend on how long a call takes: the classes now share the machine. `net-admin.json` did.
+   - A vector must not depend on how long a call takes, since the classes now share the machine (`net-admin.json` did), nor
+     on identity hashes, which go by how many threads the JVM starts (`sounds.json` did). To check for the second, run
+     `JAVA_TOOL_OPTIONS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=0" sh tools/extract/run.sh`, then with 3:
+     `git status data` must stay clean.
+8. `lane/api-06-host`: the host is upstream's dedicated server, held to Java's order of calls.
+   - `src/api/HeadlessApplication.luau` (Arc's, tested) and `ServerLauncher.luau` (partial) make `Core`'s application, its
+     posted tasks and its listeners. `Host.launch()` starts one, and `host:frame()` runs a frame.
+   - `host:leave()` steps out of `Core`, `Vars` and `Events` and `host:enter()` steps back in, so a host can live in a
+     process that does other things. A VM still runs one game at a time.
+   - The parity harness runs on it, and a run leaves nothing behind. 130 of 132 scenarios agree with Java. `ai-follow` and
+     `turret-scathe` wait for a bullet that is a unit (the bullets lane's BulletType).
+   - A few modules listen from the moment they load, for good. `Host` requires them first, and its spec fails when there
+     is another.
+   - `server/src` and Arc's headless backend are in the tracker's scope. `ServerControl`, the console, is skipped.
+9. `lane/api-10-worlds`: `src/api/World.luau`, worlds from plain options (docs/API.md): create, step, status, events, the
+   planets' content filter and a hash of the whole state.
+   - `Host.reset(seed)` is the known state every game starts from: ids, pools, clocks, random state. The parity harness uses
+     it too, so what makes a scenario repeatable makes a world repeatable.
+   - The handle is frozen and empty. `games` in the module maps it to its game, so no table of the core gets out.
 
 ## For CI: changes to `.github` I'd make
 
@@ -87,29 +107,24 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
    key. A lane that changes only Luau would skip about 80 s or more. `parity` can do the same for its Java half
    (`tools/parity/ParityRun.java`, `tools/parity/run.sh`, `tools/upstream*`, `parity/**`), but must still run
    `lune run tools/parity check`. A branch sees the caches of its own ref and of main, so main's runs fill them for all.
-3. **Look at the `upstream-test:` lines in the logs of `content` and `parity`.** They say whether Mindustry was compiled
-   or came from Gradle's build cache, which saves about 20 s here. If it says it compiled, the saved Gradle cache lacks
-   it, and a new key for that cache (a `-v2` in it) makes the next run on main save one that has it.
+3. **Gradle's cache lacked Mindustry compiled.** The `upstream-test:` lines that `content` and `parity` now log said so on
+   #180: both compiled it, every run. A cache is saved once for its key and never again, and the saved one lacks it.
+   `tools/upstream.env` is what the key hashes, so #183 raises a number in it: the first run on main after that saves a
+   new cache. If the jobs still log `:core:compileJava` without `FROM-CACHE` after that, the cause is something else.
 
 ## Next
 
-1. The API: worlds, intents, snapshots, events, content filter, presets, appearance, schematics (docs/API.md). First
-   the host's application, which keeps the listeners and runs `Core.app`'s posted tasks at the start of a frame.
+1. Players (`lane/entities-06-player`, in train 1030): each is an upstream `Player` with a `NetConnection` that queues what it is sent. An
+   intent is one of upstream's own client-to-server calls (`CallData`, `allows` "server" or "both"): `Remote.handleServer`
+   runs it, and a `ValidateException` is the rejection's reason. Its arguments come from outside, so check them against the
+   overload's `kinds` first. Snapshots are then what `NetServer.sync` sends, which already respects fog.
+   Then saves and maps, appearance, the modes' presets, schematics (docs/API.md, "To come").
 2. `bench/`: the runner and its scenarios, once worlds run.
 
 ## Needs
 
-- `world`: `Vars.world` made by `Vars.init()`, `World.beginMapLoad` and `endMapLoad`, `Tile.setFloor`, `setOverlay`,
-  `setBlock` and `remove`. Then `needsWorld` in `tools/parity/lib.luau` goes. `BuildingComp`'s `tmpTiles` and `Tile`'s
-  `tileSet` as an `OrderedSet`: Java's order there is by identity hash, so arbitrary, and the harness gives Java
-  insertion order (parity/README.md, "What a run holds still"). An `ObjectSet` would put `proximity` in another order.
-- `entities`: a way to set `EntityGroup`'s last id back to 0, as ParityRun does. The harness then clears the groups and
-  their pools between scenarios (`lib.run` marks the place). `Vars.asyncCore` with `begin()` and `end_()`.
-- `pathfinding`: `Vars.pathfinder` and `Vars.controlPath` made by `Vars.init()`. Java's control pathfinder takes a turn
-  every second frame, the other one every frame.
-- `game`: `Vars.fogControl`, whose `run()` is `updateStatic()` and `updateDynamic()` where they have events, no threads.
-- `bullets`: `Lightning.lastSeed` as a field of the module, for a run to reset.
-- `logic`: `LogicBlock.compress(code, links)` as it is, and a processor that takes its buffer as a config.
+- `bullets`: a bullet that is a unit (`BulletType`), for the last two pending scenarios.
+- `saves` (`lane/production-06-saves`): `SaveIO`, `SaveVersion` and `Map`, for the API to load and save a world.
 
 ## Open problems
 

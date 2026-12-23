@@ -74,13 +74,25 @@ See [LANES.md](../LANES.md).
     sectors. An achievement that only comes of several things in a row has a scene in `aScene`.
   - `PerfCounter.nanos` is for a host to put a clock in. The core has none, so a counter reads 0 until then.
 
+- **Slice 8, the client** (`lane/mod-08-client`): all of `NetClient`, `NetServer.clientSnapshot` and `Net.showError`.
+  - `tools/extract/VectorsClient.java` runs 12 random scripts of 300 steps on Java's own `NetClient`, whose interface,
+    connection and input only write down what they are asked (`net-client.json`), and 8 of 250 on what a server makes of
+    a client's snapshots, with real units on a real world (`net-client-snapshots.json`). To add an operation, add it to
+    `next()` and `act()`, and to `ops` in the spec.
+  - `NetClient.randomBytes` is the host's to give. A client's usid proves to a server that it is the admin it says it is,
+    so one made of the simulation's own randomness, which others could work out, won't do: without it, joining a server
+    for the first time errors.
+  - `NetClient`'s header lists what a host's `Vars.ui`, `Vars.platform` and `Vars.control.input` need.
+  - A spec that ends with units in the world clears `Groups` before `keep` takes `Vars.content` away.
+
 ## Next
 
 1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
    from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
    bolt.
-2. `NetServer.clientSnapshot`, with vectors, once units and `InputHandler` are on main.
-3. The rest of `NetClient`, then `Control`, whose rules start and leave a sector.
+2. `Control`, whose rules start and leave a sector.
+3. `DataManager.reloadAudio` and `SoundControl.findMusic`'s modded files, now that sounds and `FileTree` are both there.
+4. `NetworkIO.writeWorld` and `loadWorld`, once `SaveIO` is.
 
 ## Needs
 
@@ -89,26 +101,21 @@ See [LANES.md](../LANES.md).
   `MechUnit` and `TankUnit`, for the two checks `PatcherTests.unitType` and `DataAssetTests.basicUnit` still leave out:
   each asserts the error it gets now, so it fails when they land.
 
-- For `DataManager`, from the view lane: what `DataImagePacker` draws with (`PixmapIO`, `MultiPacker`). Sounds wait for
-  their license.
+- For `DataManager`, from the view lane: what `DataImagePacker` draws with (`PixmapIO`, `MultiPacker`).
 
 - For the parser: `Objectives` (game), `ParticleEffect` and its kin (view), `FileMapGenerator` and `AsteroidGenerator`
   (maps), `SpawnGroup.read` with legacy unit names (game, saves), `Loadouts` and `Schematics`, the AI types (ai), the
   entity classes that a unit's `type` names (entities). Each is found by its module's path, so nothing here changes.
 
-- For the server, from the entities lane: `Player`. Until it lands, the specs use `tests/players.luau`'s, and a client who
-  joins a game errors. From the saves lane: `SaveIO`, for `NetworkIO.writeWorld` and `loadWorld`. From the game lane:
-  `Vars.universe`, for the state snapshot's time.
+- For a server and its clients, from the saves lane: `SaveIO`, for `NetworkIO.writeWorld` and `loadWorld`. Until it lands,
+  a client can join but not be sent the world.
 
 - For `GameService`, from the maps lane: a preset's `Sector.info` is the content dump's table and not a whole `SectorInfo` (its `production` is
   no `ObjectMap`), which `Planet.init` could make it.
 
-- From the entities lane, `Player`: some modules read the player's team as `player.team` (`NetServer`, `GameService`) and
-  others as `player:team()` (`Placement`, `ConstructBlock`, `UnitCargoLoader`). A Luau table can't have both, so whoever
-  ports it picks one and changes the other's users.
-
 - For a host (api lane): it makes `Vars.net` with a provider, `Vars.netServer` and `Vars.logic`, sets `Version`, and gives
-  the settings upstream's defaults (`Vars.loadSettings`: `blocksync` is true), or no block snapshots go out.
+  the settings upstream's defaults (`Vars.loadSettings`: `blocksync` is true), or no block snapshots go out. On a
+  client it makes `Vars.netClient` too, and gives `NetClient.randomBytes`.
 
 ## Open problems
 
