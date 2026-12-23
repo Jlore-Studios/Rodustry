@@ -13,6 +13,8 @@ local EntityCollisions = require("./entities/EntityCollisions")
 local GameState = require("./core/GameState")
 local Net = require("./net/Net")
 local PhysicsProcess = require("./async/PhysicsProcess")
+local Rules = require("./game/Rules")
+local Waves = require("./game/Waves")
 local World = require("./core/World")
 
 local Vars = {}
@@ -60,6 +62,9 @@ Vars.controlPath = nil :: any
 -- Current game state.
 Vars.state = GameState.new()
 
+-- Default waves, made once the unit types are.
+Vars.waves = Waves.new()
+
 -- Moves entities against tiles and finds what they hit. Java's static, made with the class.
 Vars.collisions = EntityCollisions.new()
 
@@ -84,10 +89,12 @@ Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000
 
--- Vars.init()'s setup of what is ported so far: a fresh game state and an empty content loader.
+-- Vars.init()'s setup of what is ported so far: a fresh game state, an empty content loader and the default waves.
 function Vars.init()
+	Rules.clearHolders()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
+	Vars.waves = Waves.new()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
