@@ -34,6 +34,7 @@ world:close()
 | `createWorld(options)` | Makes a world and starts its game. An option that can't be is an error that says which and why, and leaves nothing behind. |
 | `loadWorld(data, options?)` | Makes a world that goes on where a save left off ("Maps and saves", below). `options` is `{ seed? }`. |
 | `readMap(data)` | What a map's file or a save says of itself, or `nil` and what is wrong with it. |
+| `mapSuits(data, mode)` | Whether a map's file is one for `"survival"`, `"attack"`, `"sandbox"` or `"pvp"`, as upstream decides which maps it offers for a mode: `attack` and `pvp` want cores of two teams, and `survival` a place where waves begin. It reads the whole map, which takes about half a second. |
 | `useFiles(read)` | Before the first world: how to read the game's own files. `read(path)` returns the bytes of a file of Mindustry's `core/assets` (`"baseparts/x.msch"`), or `nil`. Worlds play without, but for what needs one, which says so. |
 | `settleClasses()` | Once, after a server's first `createWorld`: a tick takes up to a tenth less from then on, in this and every later world. The game plays the same. Not for a test that replaces a method of a class: the classes below it no longer see that. |
 | `readSchematic(text)`, `writeSchematic(schematic)` | Mindustry's schematics, as plain data and back ("Schematics", below), or `nil` and what is wrong. |

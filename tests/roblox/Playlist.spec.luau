@@ -22,8 +22,9 @@ local function new(options: { [string]: any }): (number) -> (any, string?)
 end
 
 -- What a world of a round is: its mode, its size and its map's name of its own.
-local function world(options: any): any
+local function world(options: any, ticks: number?): any
 	local made = Api.createWorld(options)
+	made:step(ticks or 0)
 	local tiles, rules = Vars.world.tiles, Vars.state.rules
 	local out = {
 		mode = if made:status().round ~= nil then made:status().round.mode else rules:mode().name,
@@ -35,6 +36,8 @@ local function world(options: any): any
 		sides = Vars.state.teams:getActive():count(function(team: any): boolean
 			return team:hasCore()
 		end),
+		crux = Vars.state.rules.waveTeam:cores().size,
+		over = Vars.state.gameOver,
 	}
 	made:close()
 	return out
@@ -88,14 +91,27 @@ return {
 
 	["attack and pvp have maps with an enemy's core"] = withFiles(function()
 		for mode, map in { attack = "glacier", pvp = "veins" } do
-			local made = world(new({ mode = mode, maps = map })(1))
-			assert.equal({ made.mode, made.planet }, { mode, "serpulo" })
-			assert.truthy(made.sides > 1)
+			-- For five seconds: without an enemy a round is over at once.
+			local made = world(new({ mode = mode, maps = map })(1), 300)
+			assert.equal({ made.mode, made.planet, made.over }, { mode, "serpulo", false } :: any)
+			assert.equal({ made.sides, made.crux }, { 2, 1 })
 			refuses({ mode = mode, maps = `{map}, fortress` }, 'and "fortress" has none')
 			refuses({ mode = mode }, `"{mode}" needs maps with an enemy's core`)
 			refuses({ mode = mode, maps = `{map}, ridges` }, `"{mode}" needs maps with an enemy's core`)
 		end
 	end),
+
+	["a map is for attack if its file has two teams' cores, whatever its name"] = function()
+		local function named(file: string): (string) -> buffer?
+			return function(path: string): buffer?
+				return if path == "maps/default/mine.msav" then read(`maps/default/{file}.msav`) else nil
+			end
+		end
+		assert.equal((new({ mode = "attack", maps = "mine", read = named("glacier") })(1)).mode, "attack")
+		refuses({ mode = "attack", maps = "mine", read = named("fortress") }, 'and "mine" has none')
+		-- The other modes take it.
+		assert.equal((new({ mode = "sandbox", maps = "mine", read = named("fortress") })(1)).mode, "sandbox")
+	end,
 
 	["Hex PvP makes its maps, another one each round"] = function()
 		local rounds = new({ mode = "hexPvp", seed = 9 })

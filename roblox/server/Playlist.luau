@@ -10,7 +10,9 @@
 -- "ridges", the demo's (Rounds), which is also what they play if no map is named. Hex PvP makes its maps itself.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local modes = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("modes")
+local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
+local Rodustry = require(rodustry:WaitForChild("api")) :: any
+local modes = rodustry:WaitForChild("core"):WaitForChild("modes")
 local TowerMaps = require(modes:WaitForChild("TowerMaps")) :: any
 local ridges = require("./Rounds")
 
@@ -28,8 +30,9 @@ export type Options = {
 	seed: number?,
 }
 
--- Those with a second team's core, which upstream's Maps lists too. A round of attack or pvp on another is over as it begins.
-local SIDES = { "veins", "glacier", "passage" }
+-- Upstream's maps with a second team's core, for the text of an error. A round of attack or pvp on one without is over as
+-- it begins.
+local SIDES = "veins, glacier and passage"
 local UPSTREAM = { survival = true, attack = true, sandbox = true, pvp = true }
 local OWN = "ridges"
 -- World's largest seed.
@@ -97,13 +100,11 @@ function Playlist.new(options: Options): (round: number) -> (any, string?)
 		local turn: { string } = if #maps > 0 then maps else { OWN }
 		for _, name in turn do
 			-- Now, and not in an hour, when it is that map's turn.
-			if name ~= OWN then
-				fromFile(options, mode, name)
-			end
-			if (mode == "attack" or mode == "pvp") and table.find(SIDES, name) == nil then
+			local data = if name ~= OWN then fromFile(options, mode, name).map else nil
+			if (mode == "attack" or mode == "pvp") and (data == nil or not Rodustry.mapSuits(data, mode)) then
 				fail(
-					`"{mode}" needs maps with an enemy's core ({Playlist.MAPS}), and "{name}" has none: `
-						.. `they are {table.concat(SIDES, ", ")}`
+					`"{mode}" needs maps with an enemy's core ({Playlist.MAPS}), and "{name}" has none. `
+						.. `Of upstream's, {SIDES} have one`
 				)
 			end
 		end
