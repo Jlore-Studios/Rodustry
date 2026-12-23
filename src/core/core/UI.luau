@@ -35,6 +35,7 @@ local Num = require("../java/Num")
 local Obj = require("../java/Obj")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local Pal = require("../graphics/Pal")
+local PerfCounter = require("./PerfCounter") :: any
 local Scene = require("../arc/scene/Scene")
 local Scl = require("../arc/scene/ui/layout/Scl")
 local Seq = require("../arc/struct/Seq")
@@ -157,6 +158,8 @@ function UI.update(_self: UI)
 		return
 	end
 
+	PerfCounter.ui:begin()
+
 	Events.fire(EventType.Trigger.uiDrawBegin)
 
 	scene:act()
@@ -170,6 +173,8 @@ function UI.update(_self: UI)
 	end
 
 	Events.fire(EventType.Trigger.uiDrawEnd)
+
+	PerfCounter.ui:end_()
 end
 
 function UI.init(_self: UI)

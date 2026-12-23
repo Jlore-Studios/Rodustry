@@ -312,7 +312,7 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 
 		button
 			:image(Icon.admin)
-			:visible(function(): boolean
+			:visibleBoolp(function(): boolean
 				return user.admin and not (not user:isLocal() and net:server())
 			end)
 			:padRight(5)
