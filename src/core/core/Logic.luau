@@ -81,13 +81,13 @@ end
 local function checkOverlappingPlans(team: any, tile: any)
 	local data = team:data()
 	local bounds = tile:block():bounds(tile.x, tile.y, Tmp.r1)
-	-- Java removes through the queue's iterator.
-	local plans, i = data.plans, 0
-	while i < plans.size do
-		local b = plans:get(i)
+	-- Java removes through the queue's iterator, which goes on with the plan after the removed one.
+	local i = 0
+	while i < data.plans.size do
+		local b = data.plans:get(i)
 		if bounds:overlaps(b.block:bounds(b.x, b.y, Tmp.r2)) then
 			b.removed = true
-			plans:removeIndex(i)
+			data.plans:removeIndex(i)
 		else
 			i += 1
 		end

@@ -154,7 +154,7 @@ local function ai(unit: any): string
 end
 
 -- One part of a probe's path on `value`: "name" a field, "name()" a method. The port's own names for the two where a
--- Luau table can't hold both (CLAUDE.md, rule 3) are tried after upstream's.
+-- Luau table can't hold both (CLAUDE.md, rule 3) are tried too.
 local function step(value: any, part: string): any
 	local name = string.match(part, "^(.+)%(%)$")
 	if name == "controller" then
@@ -173,13 +173,13 @@ local function step(value: any, part: string): any
 		end
 		error(`no method {name}() in the port`, 0)
 	end
-	-- Its own Field name first: a part of the class under it can have the plain one (a turret's rotation is
-	-- rotationField, and every building has a rotation).
-	local field = value[part .. "Field"]
-	if field == nil then
-		field = value[part]
+	-- A turret's rotationField is there beside Building's rotation, which it hides in Java.
+	local hiding = value[part .. "Field"]
+	if hiding ~= nil then
+		return hiding
 	end
-	-- A method alone means the field that shares its name is nil.
+	local field = value[part]
+	-- a method's name: the field that goes by it is nil
 	return if type(field) == "function" then nil else field
 end
 

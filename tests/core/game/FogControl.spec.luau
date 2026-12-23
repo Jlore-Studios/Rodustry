@@ -17,7 +17,6 @@ local EventType = require("../../../src/core/game/EventType") :: any
 local Events = require("../../../src/core/arc/Events")
 local FogControl = require("../../../src/core/game/FogControl") :: any
 local Groups = require("../../../src/core/gen/Groups") :: any
-local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars") :: any
@@ -74,26 +73,6 @@ local function check(fog: any, want: any, where: string)
 	assert.equal(fog.staticEvents.size, want.events, `{where}: events waiting`)
 end
 
-local function groupBuildings()
-	-- In the tiles' order, whatever a building does to its group as it comes and goes.
-	local group: any = Seq.new()
-	group.addIndex = function(): number
-		return -1
-	end
-	group.removeIndex = function() end
-	Groups.build = group
-	for _, tile in Vars.world.tiles do
-		if tile.build ~= nil and tile:isCenter() then
-			local class = getmetatable(tile.build)
-			class.checkAllowUpdate = function() end
-			class.fogRadius = function(self: any): number
-				return self.block.fogRadius
-			end
-			Groups.build:add(tile.build)
-		end
-	end
-end
-
 local Unit = {}
 Unit.__index = Unit
 function Unit.tileX(self: any): number
@@ -103,14 +82,13 @@ function Unit.tileY(self: any): number
 	return World.toTile(self.y)
 end
 
--- Makes the world and its fog, and loads it. Groups.build is put back by the caller.
+-- Makes the world and its fog, and loads it. A caller that replaces Groups.build runs in withGroups.
 local function load(w: any, before: (() -> ())?): any
 	pathworlds.load(w)
 	local rules = Vars.state.rules
 	rules.fog, rules.staticFog, rules.pvp = w.rules[1], w.rules[2], w.rules[3]
 	Vars.headless = true
 	Vars.fogControl = FogControl.new()
-	groupBuildings()
 	if before ~= nil then
 		before()
 	end
@@ -167,7 +145,6 @@ return pathworlds.tests({
 				elseif op[1] ~= "nothing" then
 					pathworlds.apply(op)
 				end
-				groupBuildings()
 
 				Vars.state.teams.present:clear()
 				for _, present in step.present do
@@ -185,6 +162,7 @@ return pathworlds.tests({
 					end
 				end
 				fog:update()
+				fog:run()
 				check(fog, step.after, where)
 			end
 
@@ -210,19 +188,20 @@ return pathworlds.tests({
 				end,
 			}
 			Vars.renderer = {
-				blocks = { recacheBuilding = function() end },
 				fog = {
 					handleEvent = function(_self: any, hi: number, lo: number)
 						table.insert(handled, { FogControl.FogEvent.x(hi, lo), FogControl.FogEvent.y(hi, lo) })
 					end,
 				},
+				blocks = { recacheBuilding = function() end },
 			}
 		end
 		local fog = load(vectors.worlds[5], view)
 		assert.equal(handled, {}, "a world's first fog isn't an event")
-		local size = Groups.build.size
-		local builds: any =
-			{ array = Groups.build, addIndex = Groups.build.addIndex, removeIndex = Groups.build.removeIndex }
+		local size = Groups.build:size()
+		-- The real group, but for what the fog asks of it.
+		local all = Groups.build
+		local builds = setmetatable({}, { __index = all }) :: any
 		function builds.size(_self: any): number
 			return size
 		end
@@ -294,15 +273,13 @@ return pathworlds.tests({
 		assert.equal(handled[4], { 20, 8 })
 
 		-- Static fog that starts later is news to the renderer, and nothing is when fog is off.
-		groupBuildings()
-		local all = Groups.build
 		Groups.build = setmetatable({
 			size = function(): number
 				return 0
 			end,
 		}, {
 			__iter = function(): any
-				return next, all.items
+				return next, all.array.items
 			end,
 		})
 		fog.loadedStatic = false

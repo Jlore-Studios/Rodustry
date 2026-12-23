@@ -11,7 +11,7 @@ local fs = require("@lune/fs")
 local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
 local EntityGroup = require("../../src/core/entities/EntityGroup")
-local Groups: any = require("../../src/core/gen/Groups")
+local Groups = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
 local PathClock = require("../../src/core/ai/PathClock")
@@ -655,10 +655,11 @@ end
 -- ParityRun.runScenario(), step for step, in Vars.world.
 local function play(current: any, name: string, scenario: Scenario): Digest
 	current:reset()
+	-- A pooled entity draws its random fields when it's made and when it's freed, so none carries over, nor waits to be
+	-- freed.
 	Groups.updatePooling()
 	Pools.clear()
-	-- Entity ids from 0, as Java's run sets lastId: past the last int, the next one starts over.
-	EntityGroup.checkNextId(2147483647)
+	EntityGroup.lastId = 0
 	-- Each scenario starts at game time 0, whatever ran before it, and an hour of clock after it.
 	Time.setInternalTime(0)
 	Time.setDeltaProvider(function()
@@ -757,8 +758,7 @@ function lib.run(name: string, scenario: Scenario): Digest
 	listeners.add(ownListeners)
 	local ok, result = pcall(play, current, name, scenario)
 	listeners.remove(ownListeners)
-	Vars.headless = headless
-	PathClock.maxSteps, PowerNode.maxRange = steps, maxRange
+	Vars.headless, PathClock.maxSteps, PowerNode.maxRange = headless, steps, maxRange
 	for _, field in WORLD_FIELDS do
 		(Vars :: any)[field] = before[field]
 	end
