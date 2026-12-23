@@ -85,7 +85,7 @@ function AssemblerUnitPlan.new(unit: any?, planTime: number?, requirements: any?
 	self.requirements = requirements
 	self.itemReq = nil
 	self.liquidReq = nil
-	self.time = planTime
+	self.time = planTime or 0
 	return self
 end
 

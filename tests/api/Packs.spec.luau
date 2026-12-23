@@ -8,6 +8,9 @@ local ByteArrayInputStream = require("../../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream")
 local ContentType = require("../../src/core/ctype/ContentType") :: any
 local Core = require("../../src/core/arc/Core")
+local DataInputStream = require("../../src/core/java/DataInputStream") :: any
+local DataOutputStream = require("../../src/core/java/DataOutputStream") :: any
+local Effect = require("../../src/core/entities/Effect") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local Items = require("../../src/core/content/Items") :: any
@@ -17,8 +20,11 @@ local NetworkIO = require("../../src/core/net/NetworkIO")
 local PackSprites = require("../../src/view/PackSprites")
 local Packs = require("../../src/api/Packs")
 local Player = require("../../src/core/entities/Player") :: any
+local Reads = require("../../src/core/arc/util/io/Reads") :: any
 local Sprites = require("../../src/view/Sprites")
+local TypeIO = require("../../src/core/io/TypeIO") :: any
 local Vars = require("../../src/core/Vars") :: any
+local Writes = require("../../src/core/arc/util/io/Writes") :: any
 local assert = require("../assert")
 local keep = require("../keep")
 
@@ -226,6 +232,47 @@ return keep({ Core, Vars }, {
 		)
 		assert.equal(Blocks.duo.health, health)
 		assert.equal(played(with({}), 100), plain)
+	end),
+
+	["a pack's effects have ids after the game's, the same ones in every world, and go with it"] = closing(function()
+		create(with({})):close()
+		local before = #Effect.all
+		local text = pack([=["content": [
+			{"type": "block", "name": "popper", "data": {"type": "ItemTurret", "category": "turret", "requirements": ["copper/1"],
+				"shootEffect": {"type": "ParticleEffect", "lifetime": 17, "particles": 9}, "ammoTypes": {"copper": {"damage": 1}}}},
+			{"type": "block", "name": "thrower", "data": {"type": "PayloadMassDriver", "category": "units", "requirements": ["copper/1"]}},
+			{"type": "block", "name": "nest", "data": {"type": "UnitFactory", "category": "units", "requirements": ["copper/1"],
+				"plans": [{"unit": "dagger", "requirements": ["copper/2"]}]}},
+			{"type": "unit", "name": "gnat", "data": {"type": "mech"}}
+		]]=])
+		local ids: { { number } } = {}
+		for run = 1, 2 do
+			local world = create(using({ text }))
+			local function block(name: string): any
+				return Vars.content:block("dp-" .. name)
+			end
+			local effects = {
+				block("popper").shootEffect,
+				block("thrower").transferEffect,
+				Vars.content:unit("dp-gnat").treadEffect,
+			}
+			assert.equal(effects[1].lifetime, 17)
+			assert.equal(effects[2].lifetime, 11)
+			assert.equal(block("nest").plans:first().time, 0, "a plan without a time")
+			ids[run] = {}
+			for i, effect in effects do
+				assert.truthy(effect.id >= before, `{effect.id} is one of the game's`)
+				ids[run][i] = effect.id
+				-- As a server sends it.
+				local out = ByteArrayOutputStream.new()
+				TypeIO.writeEffect(Writes.get(DataOutputStream.new(out)), effect)
+				local read = Reads.get(DataInputStream.new(ByteArrayInputStream.new(out:toByteArray())))
+				assert.truthy(rawequal(TypeIO.readEffect(read), effect), "it is read as another effect")
+			end
+			world:close()
+			assert.equal(#Effect.all, before)
+		end
+		assert.equal(ids[1], ids[2])
 	end),
 
 	["a pack for planets that the world doesn't allow isn't in it"] = closing(function()

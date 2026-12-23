@@ -4,6 +4,8 @@
 -- port/content-pending.json lists, and that list only shrinks.
 
 local assert = require("./assert")
+local DrawBlock = require("../src/core/world/draw/DrawBlock") :: any
+local DrawDefault = require("../src/core/world/draw/DrawDefault") :: any
 local parity = require("../tools/content/parity")
 local lib = require("../tools/content/lib")
 local Blocks = require("../src/core/content/Blocks")
@@ -215,6 +217,19 @@ return {
 
 	["a Java array's nulls count in its length, which is the array's n, and its values are at their own indices"] = function()
 		check()
+		-- An object's class counts, even without a field to tell it by.
+		local entry: any = { ["$class"] = "mindustry.world.draw.DrawDefault" }
+		local marked: any = { ["$class"] = "mindustry.world.draw.DrawDefault" }
+		assert.equal(parity.compare(entry, DrawDefault.new()), nil)
+		assert.truthy(parity.compare(entry, DrawBlock.new()) ~= nil, "its superclass isn't it")
+		assert.truthy(parity.compare(entry, marked) ~= nil, "after init no plain table is left")
+		assert.equal(parity.compare(entry, marked, true), nil, "before it one stands for its class")
+		assert.truthy(parity.compare(entry, {}, true) ~= nil)
+		local anonymous = { ["$class"] = "X$1", ["$extends"] = "mindustry.world.draw.DrawBlock", ["$overrides"] = {} }
+		assert.equal(parity.compare(anonymous, DrawBlock.new()), nil)
+		assert.truthy(parity.compare(anonymous, DrawDefault.new()) ~= nil, "it overrides nothing, so it's no subclass")
+		anonymous["$overrides"] = { "draw" }
+		assert.equal(parity.compare(anonymous, DrawDefault.new()), nil)
 		assert.equal(parity.compare({ 1, lib.NULL, lib.NULL }, table.pack(1, nil, nil)), nil)
 		assert.equal(parity.compare({ lib.NULL, lib.NULL }, { n = 2 }), nil)
 		assert.equal(parity.compare({ lib.NULL, 2 }, table.pack(nil, 2)), nil)

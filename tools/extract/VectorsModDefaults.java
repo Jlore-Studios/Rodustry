@@ -34,10 +34,11 @@ import static mindustry.Vars.*;
 public class VectorsModDefaults{
     static final long SEED = 1;
 
-    /** Classes of the game's own, which it has one of each: no content has one. */
+    /** The game's systems, and a graph and what holds one, which have an id: no content has any of them. */
     static final Set<String> SYSTEMS = Set.of("mindustry.game.AttackIndicators", "mindustry.game.EventType",
         "mindustry.game.FogControl", "mindustry.game.FogControl$FogData", "mindustry.game.MapMarkers",
-        "mindustry.game.Schematics", "mindustry.game.Teams", "mindustry.game.Universe", "mindustry.game.Waves");
+        "mindustry.game.Schematics", "mindustry.game.Teams", "mindustry.game.Universe", "mindustry.game.Waves",
+        "mindustry.world.blocks.power.PowerGraph", "mindustry.world.modules.PowerModule");
 
     /** How many effects, and how much content of each type, the base game has. */
     static int effects;

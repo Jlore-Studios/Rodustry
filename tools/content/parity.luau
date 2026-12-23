@@ -66,6 +66,10 @@ local function written(v: any): string
 	return tostring(v)
 end
 
+-- Set while content that init hasn't seen is compared. What init puts in its class (a unit's weapons, a block's
+-- consumers) is until then a plain table that names it.
+local beforeInit = false
+
 -- Set while a comparison only asks whether two values match: the words of its answer are thrown away, and showing a
 -- class writes the whole of it out.
 local quiet = false
@@ -194,7 +198,8 @@ local function compareObject(expected: { [string]: any }, actual: any, path: str
 		while class ~= module and expected["$overrides"] ~= nil and #expected["$overrides"] > 0 and class ~= nil do
 			class = getmetatable(class)
 		end
-		if class ~= module then
+		local waits = beforeInit and getmetatable(actual) == nil and actual["$class"] == expected["$class"]
+		if class ~= module and not waits then
 			return `{path}: expected a {expected["$class"]}, got another class`
 		end
 	end
@@ -582,9 +587,12 @@ local function entriesOf(typeName: string): { { [string]: any } }
 	return entries :: { { [string]: any } }
 end
 
--- Whether a value matches the dump's: nil if it does, or why not.
-function parity.compare(expected: any, actual: any): string?
-	return compare(expected, actual, "", { [""] = actual })
+-- Whether a value matches the dump's: nil if it does, or why not. early says that no init has seen it.
+function parity.compare(expected: any, actual: any, early: boolean?): string?
+	beforeInit = early == true
+	local why = compare(expected, actual, "", { [""] = actual })
+	beforeInit = false
+	return why
 end
 
 -- The fields of an object's entry (with its $class) that the port's object has otherwise, sorted, and why.

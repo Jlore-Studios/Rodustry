@@ -144,11 +144,29 @@ See [LANES.md](../LANES.md).
     the beam drill now have a multiplier that doesn't divide the time evenly, which fails with `//`. After a
     replacement by pattern, read the diff, and check the "N specs" line for the specs meant.
 
+- **Slice 14, what a new instance has** (`lane/mod-14-defaults`): `VectorsModDefaults.java` makes one of each class a pack can
+  name (379 of them, by a constructor of no arguments or of a name), and writes its fields, and what `init()` and
+  `postInit()` change of them. `Defaults.spec` holds the port to all of it; its KNOWN lists what may differ, and why.
+  - `tools/content/parity.luau` compares the class of an object in a field too, here and in the content check, and
+    finds a field that gave its name to a method (`targetField`) by itself.
+  - Found and fixed: a plan of a `UnitFactory` or a `UnitAssembler` without a time had none, not 0; a pack's
+    `PayloadMassDriver` had no transfer effect and would have failed as it fired.
+  - `Effect.all` is one list, as upstream's: the dump's effects, then what inits and packs make. Before, a pack's effect
+    had the id of one of the game's, so `TypeIO.readEffect` gave another effect. `registerCreatedEffect` is gone.
+    `Host` drops a pack's effects with its game, so every machine gives the next pack's the same ids.
+  - HANDOFF.md's open problem about a constructor that makes other content is settled by this: `MassDriver` makes its
+    bolt, and what the base content's constructors make is dropped for the dump's when `ContentData.finish` ends.
+- **Found on train/1223-1700, for other lanes** (each fails there without slice 14):
+  - `Damage.spec`, "an explosion has its limits" and the random worlds: `Damage.dynamicExplosion` now makes fireballs with
+    `Call.createBullet`, and the spec counts them in `Bullets.fireball.createNet` (world, entities).
+  - `WeaponVectors.spec`: `Weapon.update` turns a continuous weapon's bullet with `rotation(angle)`, and the spec's
+    `Probe` has `rotation` as a number (units, entities).
+  - `ApplicationTests`' `allPayloadBlockTest`, when it runs after `DefenseVectors.spec` in one process: that spec puts its
+    own `UnitCargoLoader.unitTetherBlockSpawned` in, and `Call` seems to keep the first one it finds (defense).
+
 ## Next
 
-1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
-   from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
-   bolt.
+Nothing of its own is left on the lane's list. What is under Needs waits for other lanes.
 
 ## For api
 

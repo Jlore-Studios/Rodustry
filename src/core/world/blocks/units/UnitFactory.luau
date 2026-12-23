@@ -73,7 +73,7 @@ export type UnitPlan = any
 function UnitPlan.new(unit: any?, planTime: number?, requirements: { any }?): UnitPlan
 	local self = setmetatable({}, UnitPlan)
 	self.unit = unit
-	self.time = planTime
+	self.time = planTime or 0
 	self.requirements = requirements
 	return self
 end
