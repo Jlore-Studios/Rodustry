@@ -304,7 +304,7 @@ local WAITS: { { string } } = {
 	-- units: what a weapon and an ability say, and the ores a unit mines.
 	{ "unit", "Weapon: not yet ported (UI)" },
 	{ "unit", "PointDefenseWeapon: not yet ported (Core.bundle)" },
-	{ "unit", "Ability: not yet ported (stats)" },
+	{ "unit", "Ability: not yet ported" },
 	{ "unit", "UnitType: not yet ported (UI)" },
 }
 

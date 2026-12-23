@@ -2989,6 +2989,11 @@ public class VectorsPower{
                 call("drillables", StatValues.drillables(n[0], n[1], n[2], multipliers, b -> b instanceof mindustry.world.blocks.environment.OreBlock), n[0], n[1], n[2], true);
             }
             call("drillables", StatValues.drillables(1f, 1f, 1f, null, b -> b instanceof mindustry.world.blocks.environment.OreBlock), 1f, 1f, 1f, false);
+            for(float period : new float[]{0f, 0.5f, 1f}){
+                call("itemEffMultiplier", StatValues.itemEffMultiplier(it -> it.flammability, period, it -> it.flammability > 0.1f), period, false);
+                call("itemBoosters", StatValues.itemBoosters("+{0}", period, 1.5f, 8f, ItemStack.with(Items.silicon, 2)), "+{0}", period, 1.5f, 8f,
+                    ItemStack.with(Items.silicon, 2));
+            }
             Rand rand = new Rand(20261223);
             for(int i = 0; i < 12; i++){
                 float reload = rand.random(1f, 200f), used = rand.random(0.01f, 1f), multiplier = rand.random(0.1f, 5f);
