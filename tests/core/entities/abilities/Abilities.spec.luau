@@ -72,11 +72,8 @@ return keep({ Vars }, {
 		assert.equal(copy.data, 7, "the fields are copied")
 		copy.data = 8
 		assert.equal(ability.data, 7, "shallow, under the same class")
-		-- What it tells a table is UnitStats.spec's.
+		-- What it tells a table is UnitStats.spec's, and its panel UnitScreens.spec's.
 		assert.equal(ability:getBundle(), "ability.")
-		assert.errors(function()
-			ability:displayTable(nil)
-		end, "not yet ported (Styles)")
 	end,
 
 	["EmptyDataAbility is an ability with nothing of its own"] = function()
@@ -303,7 +300,7 @@ return keep({ Vars }, {
 		assert.equal(suppressed, 1)
 	end,
 
-	["what other lanes own isn't ported"] = function()
+	["an ability shoots its bullet, or its lightning's"] = function()
 		build()
 		local world = Vars.world
 		Vars.world = World.new()
@@ -355,9 +352,6 @@ return keep({ Vars }, {
 		Time.delta = delta
 		Groups.clear()
 		Vars.world = world
-		assert.errors(function()
-			ForceFieldAbility.new():displayBars(nil, nil)
-		end, "not yet ported (the UI bars)")
 		Vars.world = world
 	end,
 

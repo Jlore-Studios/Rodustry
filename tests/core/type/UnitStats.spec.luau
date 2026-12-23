@@ -7,7 +7,6 @@ local fs = require("@lune/fs")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
 
-local Ability = require("../../../src/core/entities/abilities/Ability")
 local BulletType = require("../../../src/core/entities/bullet/BulletType")
 local ContentLoader = require("../../../src/core/core/ContentLoader")
 local ContentType = require("../../../src/core/ctype/ContentType") :: any
@@ -299,7 +298,7 @@ return {
 		assert.equal(#vectors.mining, 48)
 	end),
 
-	["a status shows its tooltip, and an ability's panel waits for the styles"] = withStats(function()
+	["a status shows its tooltip"] = withStats(function()
 		Core.bundle = bundles[1]
 		local field = EnergyFieldAbility.new()
 		field.status = StatusEffects.burning
@@ -327,8 +326,5 @@ return {
 		assert.equal(#shown, 1)
 		assert.equal(shown[1][1], "the label")
 		assert.truthy(shown[1][2] == StatusEffects.burning)
-		assert.errors(function()
-			Ability.new():displayTable(nil)
-		end, "Ability: not yet ported (Styles)")
 	end),
 }
