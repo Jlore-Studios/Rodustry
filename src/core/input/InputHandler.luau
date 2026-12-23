@@ -18,7 +18,7 @@
 --   with a boolean flush is removeSelectionBool. tryStopMine(Tile), whose tile can be null, is tryStopMineTile.
 -- - Binding loads with the first handler: in Java, using QueryEachable, a class inside this one, doesn't initialize this
 --   one either.
--- - controlGroups is from 1, and has nil where Java's array has null.
+-- - controlGroups is from 1, and has nil where Java's array has null. Its n is its length.
 --
 -- Not yet ported: the drawing; add and remove, the handler's place in the scene; and showSchematicSave.
 -- inv, config and planConfig are the ui's fragments, which aren't ported: until one is set, using it errors.
@@ -187,7 +187,7 @@ function InputHandler.construct(self: any)
 	self.tappedOne = false
 	self.commandRectX, self.commandRectY = 0, 0
 	-- Groups of units saved to different hotkeys
-	self.controlGroups = {}
+	self.controlGroups = { n = #InputHandler.controlGroupBindings }
 
 	self.plansOut = Seq.new()
 	self.playerPlanTree = QuadTree.new(Rect.new())
@@ -1168,6 +1168,7 @@ function InputHandler.reset(self: any)
 	self.selectedUnits:clear()
 	self.itemDepositCooldown = 0
 	table.clear(self.controlGroups)
+	self.controlGroups.n = #InputHandler.controlGroupBindings
 	self.lastUnit = nil
 	self.lastPlans:clear()
 	Vars.player.shooting = false

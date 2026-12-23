@@ -102,7 +102,6 @@ local function ensureSectors(self: Planet)
 	end
 
 	local SectorInfo = (require :: any)("../game/SectorInfo")
-	local ItemSeq = (require :: any)("./ItemSeq")
 	local Plane = (require :: any)("../arc/math/geom/Plane")
 	for i = 0, self.sectors.size - 1 do
 		local sector: any = self.sectors:get(i)
@@ -113,14 +112,8 @@ local function ensureSectors(self: Planet)
 		sector["$overrides"] = nil
 		sector.planet = self
 		sector.tile = if grid ~= nil then grid.tiles[i + 1] else PlanetGrid.Ptile.empty
-		if type(sector.info) == "table" and not SectorInfo.instanceOf(sector.info) then
-			setmetatable(sector.info, SectorInfo)
-			sector.info["$class"] = nil
-			if type(sector.info.items) == "table" and not ItemSeq.instanceOf(sector.info.items) then
-				setmetatable(sector.info.items, ItemSeq)
-				sector.info.items["$class"] = nil
-			end
-		end
+		-- The dump's is a new one, whose maps and lists aren't the port's.
+		sector.info = SectorInfo.new()
 		-- Sector's constructor, minus the fields the dump holds: a fresh plane, and the rect from the tile.
 		sector.plane = Plane.new()
 		if #sector.tile.corners == 0 then
