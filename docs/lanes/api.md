@@ -88,6 +88,15 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - `Host.reset(seed)` is the known state every game starts from: ids, pools, clocks, random state. The parity harness uses
      it too, so what makes a scenario repeatable makes a world repeatable.
    - The handle is frozen and empty. `games` in the module maps it to its game, so no table of the core gets out.
+10. `lane/api-11-players`: players and intents.
+   - The host is upstream's server with its `NetServer` now. `src/api/Connections.luau` is its `NetProvider`: a player's
+     `NetConnection` drops what it is sent, but for a kick's reason. Snapshots will take it from there.
+   - `src/api/Intents.luau` reads an intent as `TypeIO` would the packet, by `CallData`'s parameters, and runs it with
+     `Remote.handleServer`. Where upstream's method returns without a word, no call of its own was sent: that is how a
+     refusal is told (`otherwise`).
+   - `Host.reset` makes a new `NetServer` and clears the settings, so no kick or player info goes from one world to the next.
+   - Not intents: `adminRequest` and `setPlayerTeamEditor` (the host's to do). Not yet: `menuChoose`, `textInputResult`
+     (`ui/Menus` isn't ported), `clientPlanSnapshot`.
 
 ## For CI: changes to `.github` I'd make
 
@@ -114,11 +123,10 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-1. Players (`lane/entities-06-player`, in train 1030): each is an upstream `Player` with a `NetConnection` that queues what it is sent. An
-   intent is one of upstream's own client-to-server calls (`CallData`, `allows` "server" or "both"): `Remote.handleServer`
-   runs it, and a `ValidateException` is the rejection's reason. Its arguments come from outside, so check them against the
-   overload's `kinds` first. Snapshots are then what `NetServer.sync` sends, which already respects fog.
-   Then saves and maps, appearance, the modes' presets, schematics (docs/API.md, "To come").
+1. Snapshots: `Connection.send` has the packets of `NetServer.sync`, which respects fog. Make of them, or beside them, a
+   buffer codec with deltas per player, and give the world itself at joining and at `/sync` (`sendWorldAndAssets` and
+   `sendWorldData` do nothing in the API's worlds). Then saves and maps, appearance, the modes' presets, schematics
+   (docs/API.md, "To come").
 2. `bench/`: the runner and its scenarios, once worlds run.
 
 ## Needs
