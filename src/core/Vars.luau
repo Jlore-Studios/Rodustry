@@ -250,6 +250,9 @@ Vars.control = nil :: any
 -- has no UI, and a headless game has none), as upstream's does until then.
 Vars.ui = nil :: any
 
+-- The list of maps. Null in upstream until init() runs, and the same here.
+Vars.maps = nil :: any
+
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 
@@ -289,9 +292,6 @@ Vars.disableSave = false
 
 -- Empty map, indicates no current map. Null in upstream until init() runs, and the same here.
 Vars.emptyMap = nil :: any
-
--- The list of maps. Null in upstream until init() runs, and the same here.
-Vars.maps = nil :: any
 
 -- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
 Vars.schematics = nil :: any

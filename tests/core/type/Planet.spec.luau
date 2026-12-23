@@ -225,18 +225,10 @@ return {
 		Vars.universe = nil
 	end,
 
-	["settings, campaign and rendering error"] = function()
+	["rendering errors, and a planet without sectors has no last one"] = function()
 		Vars.init()
 		local p = Planet.new("sun", nil, 4)
-		assert.errors(function()
-			p:saveRules()
-		end, "settings")
-		assert.errors(function()
-			p:loadStats()
-		end, "settings")
-		assert.errors(function()
-			p:getLastSector()
-		end, "settings")
+		assert.equal(p:getLastSector(), nil)
 		assert.errors(function()
 			p:draw(nil, nil, nil)
 		end, "rendering")

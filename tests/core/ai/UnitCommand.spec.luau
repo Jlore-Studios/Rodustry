@@ -1,18 +1,22 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- UnitCommand (src/core/ai/UnitCommand.luau): its constructors and defaults, the commands loadAll builds and the
--- controllers it gives them, and what errors "not yet ported". Their values after init are the content check's
+-- controllers it gives them, its icon and its key binding. Their values after init are the content check's
 -- (tests/ContentParity.spec.luau).
 
-local Icon = require("../../../src/core/gen/Icon")
 local assert = require("../../assert")
+local Binding = require("../../../src/core/input/Binding")
 local BuilderAI = require("../../../src/core/ai/types/BuilderAI")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local Icon = require("../../../src/core/gen/Icon") :: any
 local MinerAI = require("../../../src/core/ai/types/MinerAI")
+local KeyCode = require("../../../src/core/arc/input/KeyCode")
+local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local RepairAI = require("../../../src/core/ai/types/RepairAI")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitStance = require("../../../src/core/ai/UnitStance")
 local Vars = require("../../../src/core/Vars")
+local commands = require("../../../src/core/content/data/unitCommand")
 
 local function build()
 	Vars.init()
@@ -148,5 +152,54 @@ return {
 		Icon.unload()
 		Icon.cancel = nil
 		command:init()
+	end,
+
+	["its icon is Icon's, or its cross"] = function()
+		Vars.init()
+		local icons, cancel = Icon.icons, Icon.cancel
+		Icon.icons, Icon.cancel = ObjectMap.new(), {}
+		local drawable = {}
+		Icon.icons:put("hammer", drawable)
+		local command = UnitCommand.new("probe", "hammer", nil)
+		local known = command:getIcon()
+		command.icon = "nope"
+		local unknown = command:getIcon()
+		local cross = Icon.cancel
+		Icon.icons, Icon.cancel = icons, cancel
+		assert.equal(known, drawable)
+		assert.equal(unknown, cross)
+		command:init()
+	end,
+
+	["its key binding is Binding's, which holds what the dump has"] = function()
+		build()
+		local bound = {
+			{ "moveCommand", "unitCommandMove" },
+			{ "repairCommand", "unitCommandRepair" },
+			{ "rebuildCommand", "unitCommandRebuild" },
+			{ "assistCommand", "unitCommandAssist" },
+			{ "mineCommand", "unitCommandMine" },
+			{ "enterPayloadCommand", "unitCommandEnterPayload" },
+			{ "loadUnitsCommand", "unitCommandLoadUnits" },
+			{ "loadBlocksCommand", "unitCommandLoadBlocks" },
+			{ "unloadPayloadCommand", "unitCommandUnloadPayload" },
+			{ "loopPayloadCommand", "unitCommandLoopPayload" },
+		}
+		for _, pair in bound do
+			local keybind = (UnitCommand :: any)[pair[1]].keybind
+			assert.equal(keybind, (Binding :: any)[pair[2]], pair[1])
+			assert.equal(
+				keybind.defaultValue,
+				KeyCode.unset,
+				`{pair[1]}'s default, which the dump's copy must not replace`
+			)
+			local dumped
+			for _, entry in (commands :: any).entries do
+				if entry.keybind ~= nil and entry.keybind.name == keybind.name then
+					dumped = entry
+				end
+			end
+			assert.equal(dumped.name, (UnitCommand :: any)[pair[1]].name, pair[2])
+		end
 	end,
 }
