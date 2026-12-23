@@ -384,6 +384,14 @@ function EntityProcess.define(def: EntityDef): any
 		end
 	end
 
+	-- Java gives every public field a setter, and a component may have one of its own. Code sets a field as it is, except
+	-- the team, which some entities' own setters pass on (a player's to the unit, a block's unit's to the block).
+	if names.TeamComp and class.setTeam == nil then
+		function class.setTeam(self: any, team: any)
+			self.team = team
+		end
+	end
+
 	class.className = def.name
 	class.components = table.freeze(names)
 	class.groups = table.freeze(groups)

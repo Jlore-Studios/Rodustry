@@ -109,8 +109,8 @@ function DesktopInput.showHint(self: any): boolean
 		and not player:dead()
 		and (
 			not self.isBuilding and not Core.settings:getBool("buildautopause")
-			or player:unit():isBuilding()
-			or not player:dead() and not player:unit():spawnedByCore()
+			or player.unit:isBuilding()
+			or not player:dead() and not player.unit.spawnedByCore
 		)
 end
 
@@ -138,7 +138,7 @@ function DesktopInput.buildUI(self: any, group: any)
 				end
 				str = ""
 				local bundle, player = Core.bundle, Vars.player
-				local unit = player:unit()
+				local unit = player.unit
 				if not self.isBuilding and not Core.settings:getBool("buildautopause") and not unit:isBuilding() then
 					str ..= bundle:format("enablebuilding", Binding.pauseBuilding.value.key:toString())
 				elseif unit:isBuilding() then
@@ -149,7 +149,7 @@ function DesktopInput.buildUI(self: any, group: any)
 					str ..= "\n" .. bundle:format("cancelbuilding", Binding.clearBuilding.value.key:toString())
 					str ..= "\n" .. bundle:format("selectschematic", Binding.schematicSelect.value.key:toString())
 				end
-				if not player:dead() and not unit:spawnedByCore() then
+				if not player:dead() and not unit.spawnedByCore then
 					str ..= (if str ~= "" then "\n" else "") .. bundle:format(
 						"respawn",
 						Binding.respawn.value.key:toString()
@@ -487,7 +487,7 @@ function DesktopInput.update(self: any)
 			if player:dead() then
 				camera.position:set(input:mouseWorld())
 			else
-				player:unit():set(input:mouseWorld())
+				player.unit:set(input:mouseWorld())
 			end
 		end
 
@@ -569,7 +569,7 @@ function DesktopInput.update(self: any)
 		--disable command mode when player unit can boost and command mode binding is the same
 		and not (
 			not player:dead()
-			and player:unit().type.canBoost
+			and player.unit.type.canBoost
 			and Binding.commandMode.value.key == Binding.boost.value.key
 		)
 	then
@@ -607,7 +607,7 @@ function DesktopInput.update(self: any)
 	end
 
 	if not player:dead() and not state:isPaused() and not scene:hasField() and not locked then
-		self:updateMovement(player:unit())
+		self:updateMovement(player.unit)
 
 		if input:keyTap(Binding.respawn) then
 			self.controlledType = nil
@@ -811,7 +811,7 @@ function DesktopInput.pollInputPlayer(self: any)
 	local selectPlans, linePlans = self.selectPlans, self.linePlans
 
 	--automatically pause building if the current build queue is empty
-	if settings:getBool("buildautopause") and self.isBuilding and not player:unit():isBuilding() then
+	if settings:getBool("buildautopause") and self.isBuilding and not player.unit:isBuilding() then
 		self.isBuilding = false
 		self.buildWasAutoPaused = true
 	end
@@ -832,14 +832,14 @@ function DesktopInput.pollInputPlayer(self: any)
 		input:keyTap(Binding.deselect)
 		and not ui.minimapfrag:shown()
 		and not self:isPlacing()
-		and player:unit().plans:isEmpty()
+		and player.unit.plans:isEmpty()
 		and not self.commandMode
 	then
-		player:unit().mineTile = nil
+		player.unit.mineTile = nil
 	end
 
 	if input:keyTap(Binding.clearBuilding) and not player:dead() then
-		player:unit():clearBuilding()
+		player.unit:clearBuilding()
 	end
 
 	if
@@ -936,7 +936,7 @@ function DesktopInput.pollInputPlayer(self: any)
 
 		if plan ~= nil and not self.movedPlan then
 			--move selected to front
-			local plans = player:unit().plans
+			local plans = player.unit.plans
 			local index = plans:indexOf(plan, true)
 			if index ~= -1 then
 				plans:removeIndex(index)
@@ -983,7 +983,7 @@ function DesktopInput.pollInputPlayer(self: any)
 			if
 				not self:tryTapPlayer(input:mouseWorld().x, input:mouseWorld().y)
 				and not self:tileTapped(selected.build)
-				and not player:unit():activelyBuilding()
+				and not player.unit:activelyBuilding()
 				and not self.droppingItem
 				and not (self:tryStopMineTile(selected) or (not settings:getBool("doubletapmine") or selected == self.prevSelected and Time.timeSinceMillis(
 					self.selectMillis
@@ -1021,7 +1021,7 @@ function DesktopInput.pollInputPlayer(self: any)
 	if input:keyDown(Binding.select) and self.mode == none and not self:isPlacing() and self.deleting then
 		local plan = self:getPlan(cursorX, cursorY)
 		if plan ~= nil and plan.breaking then
-			player:unit().plans:remove(plan)
+			player.unit.plans:remove(plan)
 		end
 	else
 		self.deleting = false
@@ -1079,7 +1079,7 @@ function DesktopInput.pollInputPlayer(self: any)
 		local splan = self.splan
 		if splan ~= nil then
 			if self:getPlan(splan.x, splan.y, splan.block.size, splan) ~= nil then
-				player:unit().plans:remove(splan, true)
+				player.unit.plans:remove(splan, true)
 			end
 
 			if input:ctrl() then
@@ -1136,7 +1136,7 @@ function DesktopInput.pollInputPlayer(self: any)
 			self.cursorType = build:getCursor()
 		end
 
-		if self:canRepairDerelict(cursor) and not player:dead() and player:unit():canBuild() then
+		if self:canRepairDerelict(cursor) and not player:dead() and player.unit:canBuild() then
 			self.cursorType = ui.repairCursor
 		end
 

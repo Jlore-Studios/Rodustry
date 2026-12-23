@@ -1,15 +1,18 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- UnlockableContent's unlocks (src/core/ctype/UnlockableContent.luau): what each saves to the settings, when it tells
--- the game, and what a game whose host made no settings does.
+-- the game, and what a game whose host made no settings does. What counts as unlocked, here and for the host, in a campaign
+-- or out of it, is held to Java's by data/upstream/vectors/liquids-control.json (tools/extract/VectorsLiquidsControl.java).
 
 local Core = require("../../../src/core/arc/Core")
 local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
 local Item = require("../../../src/core/type/Item")
 local Settings = require("../../../src/core/arc/Settings")
-local Vars = require("../../../src/core/Vars")
+local Vars: any = require("../../../src/core/Vars")
 local assert = require("../../assert")
+local json = require("../../../tools/json")
+local keep = require("../../keep")
 
 -- Runs a test with settings of its own and an empty content list, and with the unlocked content's names.
 local function withSettings(test: (told: { string }) -> ()): () -> ()
@@ -31,7 +34,32 @@ local function withSettings(test: (told: { string }) -> ()): () -> ()
 	end
 end
 
-return {
+return keep({ Core, Vars }, {
+	["what is unlocked is what Java says, on a client as well"] = withSettings(function()
+		local cases = json.decode(require("@lune/fs").readFile("data/upstream/vectors/liquids-control.json")).unlocks
+		assert.equal(#cases, 48)
+		local item: any = Item.new("thing")
+		for i, case in cases do
+			local role = case[1]
+			Vars.net = if role == 0
+				then nil
+				else {
+					client = function(): boolean
+						return role == 2
+					end,
+				}
+			local rules = Vars.state.rules
+			rules.researched:clear()
+			item.unlocked, item.alwaysUnlocked = case[2], case[4]
+			if case[3] then
+				rules.researched:add(item)
+			end
+			rules.sector = if case[5] then {} else nil
+			local got = { item:isUnlocked(), item:unlockedHost(), item:unlockedNow(), item:unlockedNowHost() }
+			assert.equal(got, { case[6], case[7], case[8], case[9] }, `case {i}`)
+		end
+	end),
+
 	["unlock saves, tells the content and then the game, once"] = withSettings(function(told)
 		local item = Item.new("thing")
 		assert.equal(item:isUnlocked(), false)
@@ -86,4 +114,4 @@ return {
 		assert.truthy(string.find(tostring(err), "not yet ported (settings)", 1, true) ~= nil)
 		assert.equal(item:isUnlocked(), false)
 	end,
-}
+})

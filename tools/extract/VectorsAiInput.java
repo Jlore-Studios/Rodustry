@@ -199,7 +199,7 @@ public class VectorsAiInput{
         boolean host, client;
         Quiet(){ super(null); }
         @Override public boolean server(){ return host; }
-        @Override public boolean active(){ return host; }
+        @Override public boolean active(){ return host || client; }
         @Override public boolean client(){ return client; }
         @Override public void send(Object object, boolean reliable){}
         @Override public void send(Object object, Iterable<NetConnection> connections, boolean reliable){}
@@ -1752,7 +1752,7 @@ public class VectorsAiInput{
         set(ui.listfrag, "content", focuses[2]);
         set(ui.minimapfrag, "elem", focuses[3]);
         cursors = new Graphics.Cursor[4];
-        for(int i = 0; i < 4; i++) cursors[i] = () -> {};
+        for(int i = 0; i < 4; i++) cursors[i] = new Graphics.Cursor(){ @Override public void dispose(){} };
         ui.repairCursor = cursors[0];
         ui.drillCursor = cursors[1];
         ui.targetCursor = cursors[2];
@@ -1780,6 +1780,8 @@ public class VectorsAiInput{
             set(on, "config", config);
             set(on, "planConfig", new PlanConfig());
             keys.clear();
+            player.boosting = false;
+            player.mouseX = player.mouseY = 0f;
             for(String flag : flags) Core.settings.put(flag, one(rand, 1));
             Core.settings.put("detach-camera", false);
             Core.settings.put("drawhitboxes", false);

@@ -12,13 +12,13 @@ local EntityProcess: any = require("../../../src/core/entities/EntityProcess")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local Fonts: any = require("../../../src/core/ui/Fonts")
-local Graphics: any = require("../../../src/core/arc/Graphics")
 local Icon: any = require("../../../src/core/gen/Icon")
 local KeyCode: any = require("../../../src/core/arc/input/KeyCode")
 local Lines: any = require("../../../src/core/arc/graphics/g2d/Lines")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local Num = require("../../../src/core/java/Num")
 local PlaceMode = require("../../../src/core/input/PlaceMode")
+local PlanetGenerator: any = require("../../../src/core/maps/generators/PlanetGenerator")
 local Planets: any = require("../../../src/core/content/Planets")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local GameState = require("../../../src/core/core/GameState")
@@ -202,12 +202,12 @@ preparations[2] = function(rand, x, y)
 	if one(rand, 3) then
 		plan.progress = rand:random(1)
 	end
-	player.of.plans:addLast(plan)
+	player.unit.plans:addLast(plan)
 	if one(rand, 1) then
 		local x2 = rand:randomInt(W - 1)
 		local y2 = rand:randomInt(H - 1)
 		local rotation = rand:randomInt(3)
-		player.of.plans:addLast(BuildPlan.new(x2, y2, rotation, blockOf(rand, PLACED)))
+		player.unit.plans:addLast(BuildPlan.new(x2, y2, rotation, blockOf(rand, PLACED)))
 	end
 	if one(rand, 2) then
 		on.splan = plan
@@ -259,10 +259,10 @@ end
 preparations[8] = function(rand, x, y)
 	on.block = nil
 	local what = item(rand)
-	player.of.stack:set(what, rand:randomInt(12))
+	player.unit.stack:set(what, rand:randomInt(12))
 	on.droppingItem = one(rand, 1)
 	if one(rand, 1) then
-		player.of.mineTile = Vars.world:tile(x, y)
+		player.unit.mineTile = Vars.world:tile(x, y)
 	end
 	on.prevSelected = Vars.world:tile(x, y)
 end
@@ -270,7 +270,7 @@ preparations[9] = function()
 	on.block = nil
 	on.selectPlans:clear()
 	on.mode = PlaceMode.none
-	player.of.plans:clear()
+	player.unit.plans:clear()
 end
 
 local function cursor(which: any): number
@@ -323,7 +323,7 @@ local function state()
 			row(FOUND, 21, group:get(j))
 		end
 	end
-	local unit = player.of
+	local unit = player.unit
 	local shoot = 0
 	for _, mount in unit.mounts do
 		shoot = Num.int32(shoot * 4 + (if mount.shoot then 1 else 0) + (if mount.rotate then 2 else 0))
@@ -341,10 +341,10 @@ local function state()
 		shoot,
 		bits(on.movement.x),
 		bits(on.movement.y),
-		bits(player.boosting == true),
-		bits(player.mouseX or 0),
-		bits(player.mouseY or 0),
-		if EntityProcess.is(unit, "PayloadComp") then unit.payloadsField.size else -1
+		bits(player.boosting),
+		bits(player.mouseX),
+		bits(player.mouseY),
+		if EntityProcess.is(unit, "PayloadComp") then unit.payloads.size else -1
 	)
 end
 
@@ -487,6 +487,7 @@ end
 
 local function runCase(case: any, steps: number, list: any, focuses: { any }): string?
 	local rand = Rand.new(case.seed)
+	table.clear(flags)
 	inputs.startLog({ kept = {} })
 	Time.clear()
 	Time.setInternalTime(1000)
@@ -497,6 +498,7 @@ local function runCase(case: any, steps: number, list: any, focuses: { any }): s
 	Vars.control.input = on
 	inputs.use(on, keys, on.config)
 	keys:clear()
+	player.boosting, player.mouseX, player.mouseY = false, 0, 0
 	for _, flag in FLAGS do
 		Core.settings:put(flag, one(rand, 1))
 	end
@@ -597,9 +599,6 @@ local function interface(): { any }
 	-- What a block's own drawing lights is its own lane's to check.
 	Vars.renderer.lights = { add = function() end, line = function() end }
 	Vars.renderer.pixelate = true
-	Vars.net.client = function(): boolean
-		return flags.client == true
-	end
 	return focuses
 end
 
@@ -618,6 +617,8 @@ return keep({ Core, Fonts, Icon, Time, Vars }, {
 			local list = inputs.drawing(data.font)
 			local focuses = interface()
 			Vars.schematics = Schematics.new()
+			-- The generator's own, which isn't ported, has PlanetGenerator's sectors.
+			Planets.serpulo.generator = setmetatable({}, PlanetGenerator)
 			Events.on(EventType.LineConfirmEvent, function()
 				row(EVENT, 4)
 			end)

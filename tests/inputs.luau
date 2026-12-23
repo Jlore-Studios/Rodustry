@@ -222,17 +222,17 @@ end
 function PlayerProbe.getY(self: any): number
 	return self.y
 end
-function PlayerProbe.set(self: any, x: number, y: number)
+function PlayerProbe.set(self: any, x: any, y: number?)
+	if y == nil then
+		x, y = x:getX(), x:getY()
+	end
 	self.x, self.y = x, y
-end
-function PlayerProbe.unit(self: any): any
-	return self.of
 end
 function PlayerProbe.dead(self: any): boolean
 	return self.gone
 end
 function PlayerProbe.isBuilder(self: any): boolean
-	return not self.gone and self.of:canBuild()
+	return not self.gone and self.unit:canBuild()
 end
 function PlayerProbe.getPreviewPlans(self: any): any
 	return self.previews
@@ -241,11 +241,11 @@ function PlayerProbe.isLocal(_self: any): boolean
 	return true
 end
 function PlayerProbe.setUnit(self: any, unit: any)
-	if self.of == unit then
+	if self.unit == unit then
 		return
 	end
 	row(CALLED, 1, code(unit))
-	self.of = unit
+	self.unit = unit
 end
 -- UnitController's, which does nothing
 function PlayerProbe.removed(_self: any, _unit: any) end
@@ -289,6 +289,9 @@ local inventory: any = {
 local planConfig: any = {
 	hide = function()
 		row(CALLED, 15)
+	end,
+	showConfig = function(_self: any, plan: any)
+		row(CALLED, 19, code(plan))
 	end,
 }
 
@@ -443,7 +446,7 @@ local function makeCase(rand: any)
 		units[i + 1] = unit
 	end
 	player.team = Team.sharded
-	player.of = units[1]
+	player.unit = units[1]
 	player.gone = false
 	player:set(units[1].x, units[1].y)
 	units[1]:setController(player)
@@ -535,7 +538,7 @@ local function state()
 	)
 	plans(1, handler.linePlans)
 	plans(2, handler.selectPlans)
-	plans(3, player.of.plans)
+	plans(3, player.unit.plans)
 	plans(4, handler.lastPlans)
 	for _, u in handler.selectedUnits do
 		row(FOUND, 1, code(u))
@@ -546,10 +549,10 @@ local function state()
 	row(
 		PLAYER,
 		bits(player.gone),
-		code(player.of),
-		code(player.of.mineTile),
-		player.of.stack.amount,
-		bits(player.of.updateBuilding),
+		code(player.unit),
+		code(player.unit.mineTile),
+		player.unit.stack.amount,
+		bits(player.unit.updateBuilding),
 		bits(player.typing),
 		id(player.selectedBlock),
 		player.selectedRotation,
@@ -729,10 +732,10 @@ local function withGame(fn: (handler: any, player: any, pointer: any, config: an
 			return flags.host == true
 		end,
 		active = function(): boolean
-			return flags.host == true
+			return flags.host == true or flags.client == true
 		end,
 		client = function(): boolean
-			return false
+			return flags.client == true
 		end,
 	}, { __index = realNet })
 	local admins: any = Administration.new()
@@ -772,6 +775,7 @@ local function withGame(fn: (handler: any, player: any, pointer: any, config: an
 	end)
 
 	Team.__call = nil
+	table.clear(flags)
 	table.clear(units)
 	builds:clear()
 	Groups.clear() -- while the world the units leave is still there

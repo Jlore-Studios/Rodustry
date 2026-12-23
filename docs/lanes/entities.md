@@ -35,20 +35,42 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
     them.
   - `RODUSTRY_ONLY=io` makes `VectorsEntities.java` write only that run (or `units`, `moments`, ...).
 
+- **Slice 6, `lane/entities-06-player`:** PlayerComp, DecalComp, LaunchCoreComp and WorldLabelComp and their classes, so
+  every id and name in `EntityMapping` makes its class. With them, `CoreBlock.playerSpawn` and `onControlSelect`,
+  `Effect.decal`'s Decal and a wreck's pieces.
+  - `unitruns.players()` holds players to Java: four of them and their connections for 1,500 ticks, taking and leaving
+    units, spawning at cores, sending snapshots, pinging, typing and showing plans. `draws()` and `marks()` hold decals and
+    launching cores (`tests/core/entities/PlayerRuns.spec.luau`). `Administration.spec` runs on a real Player too.
+  - `NetServer.spec` keeps `tests/players.luau`'s stand-in: a real Player is among the entities a server syncs, and that
+    spec counts which it sends.
+
+- **Slice 7, `lane/entities-07-gaps`:** `unitruns.gaps()`, over Java's `gaps()`: what faults put in the unit comps on
+  purpose showed no run reached. With it, `BulletType.create`'s bullet that is a unit (the bullets lane's file; only units
+  were missing), which the parity worlds `ai-follow` and `turret-scathe` needed, and `Units.notifyUnitSpawn` on a server.
+
+- **Slice 8, `lane/entities-08-fights`:** what only a client sees. Steps, dust, treads, their sounds and shakes, legs that
+  break (`LegsComp.destroy`), naval wakes, `BuilderComp.drawBuilding` and its plans, `PlayerComp.drawName`,
+  `UnderwaterMoveComp.draw`, and `EntityGroup.draw` and `fixedUpdate`. Every entity comp but `BuildingComp` is whole.
+  - `unitruns.looks()` holds it to Java's `looks()` (`UnitLooks.spec`). There the renderer, the sounds and the input are
+    stand-ins that log what they are asked, and each effect made in a tick is logged and ended.
+  - Faults put in it on purpose are all caught but one that Java can't show either: a leg's explosion has no
+    explosiveness, so its `damage` flag does nothing.
+
 ## Next
 
-1. PlayerComp, DecalComp, WorldLabelComp, LaunchCoreComp and their classes. `EntityMapping` errors for them.
-   `EntityMapping.spec`'s `MISSING` lists them. Their saves join `io()` (`SKIPPED` there), and so does a snapshot of the
-   player's own unit (`syncLocal`).
-2. What the mutation check of the unit comps showed isn't covered: a miner that offloads at once (it needs a player), a
-   tank crushing fragile blocks, a legged unit's explosion size, a carried unit put down beside a wall, `shootOnDeath`
-   weapons that have fired, a carrier's limit for a payload in `canPickupPayload`.
-3. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
+1. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
    have no run: only `UnitTypeVectors.spec` uses `SegmentComp`. No class upstream has WaterCrawl, UnderwaterMove or
    UnitTether, so nothing drives those comps.
+2. `BuildingComp` is the last partial comp: its `display` and `displayConsumption` are with the payloads and systems
+   lanes (`lane/payloads-08-menus`, `lane/systems-07-displays`).
 
 Things to know:
 
+- **`player.unit` and `player.team` are fields**, with `player:setUnit(unit)` and `player:setTeam(team)`. There is no
+  `player:unit()`: `EntityComps.spec` looks for one in `src` and `roblox`. Give a spec's stand-in player fields too.
+- Upstream's `PhysicsProcess.reset()` keeps `pendingAdds`, so a unit that one Java run adds and never updates pushes the
+  units of the next run. `seedPhysics` in `VectorsEntities.java` empties it. If a run differs alone and with the
+  others, look for state like this.
 - The generated update order for units is velocity first, then comps by name. `data/entities/classes.json` has it for
   every class.
 - A class makes its fields in name order. This shows where two draw random numbers: a crawl unit draws `crawlTime`
@@ -60,7 +82,10 @@ Things to know:
   stand-in units had the method hid this in the ai lane's files.
 - The whole suite takes about 3.5 GB for each quarter of it, so three quarters or more at once can run a container out of
   memory. Run two.
-- Sounds are nil, but the random pitch Java draws for one is drawn, so that `Mathf.rand` stays in step.
+- A sound's random pitch is drawn as Java draws it, so that `Mathf.rand` stays in step. A scorch's and a rubble's look
+  isn't: `Effect.luau` has a source of its own for those. A client's run turns off `createScorch` and `createRubble`.
+- "Not yet ported" from `Units`, `UnitComp`, `TeamComp`, `BulletType` or `EmpBulletType` means a game without
+  `Vars.initWorld()`: it has no indexer, fog, spawner or netClient. Nothing is missing from those files.
 - `require` costs about 14 microseconds a call in Lune, however often a module was required. A module that can only be
   required on first use goes through `java/lazy.luau`, which keeps it. This took `Teams.updateTeamStats` from 4 ms to
   well under one. Other lanes' files still have `local function vars() return require(...) end`.
@@ -78,9 +103,7 @@ Things to know:
 
 ## Needs
 
-- `view`: `EntityGroup.draw` and `fixedUpdate` need a camera and frames. The steps, treads and leg explosions that only
-  a client shows error too.
-- `mod`: `Vars.netClient`, for what a client does when a synced entity is removed.
+Nothing.
 
 ## Open problems
 

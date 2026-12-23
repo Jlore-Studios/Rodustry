@@ -34,13 +34,14 @@ local Bits = require("../arc/struct/Bits")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local DrawBlock = require("../world/draw/DrawBlock")
+local FloatingDecimal = require("../java/FloatingDecimal")
 local Interp: any = require("../arc/math/Interp")
+local KeyBind = require("../arc/input/KeyBind")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
+local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
-local Core = require("../arc/Core")
-local KeyBind: any = require("../arc/input/KeyBind")
 local Vars = require("../Vars")
 
 local ContentData = {}
@@ -1481,15 +1482,6 @@ function ContentData.interp(value: any): any?
 	return if name ~= nil then Interp[name].new(value.power) else nil
 end
 
--- Binding's key of this name, which the commands and stances of units have. Loading Binding reads the settings. Without any,
--- as in a test of the content alone, there are no keys to press, and the dump's description stays.
-local function keyBind(name: string): any
-	local _ = (require :: any)("../input/Binding")
-	return KeyBind.all:get(KeyBind.all:indexOfBoolf(function(key: any): boolean
-		return key.name == name
-	end))
-end
-
 decode = function(value: any, current: any, path: string, seen: { [string]: any }): any
 	if type(value) ~= "table" then
 		return value
@@ -1513,7 +1505,7 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 	elseif value["$float"] ~= nil then
 		return FLOATS[value["$float"]]
 	elseif value["$double"] ~= nil then
-		return tonumber(value["$double"])
+		return FloatingDecimal.parseDouble(value["$double"])
 	elseif value["$effect"] ~= nil then
 		local effect = effects[value["$effect"] + 1]
 		if effect == nil then
@@ -1566,7 +1558,7 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 				current:put(key, decode(pair[2], before[key], at, seen))
 			end
 			return current
-		elseif isA(current, ObjectFloatMap) then
+		elseif isA(current, ObjectFloatMap) or isA(current, ObjectIntMap) then
 			seen[path] = current
 			current:clear()
 			for i, pair in value["$map"] do
@@ -1587,15 +1579,16 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		local stack = setmetatable({}, ContentData.module(value["$class"]))
 		fill(stack, value, path, seen)
 		return stack
-	elseif value["$class"] == "arc.input.KeyBind" and Core.settings ~= nil then
-		local key = keyBind(value.name)
-		seen[path] = key
-		return key
 	elseif value["$class"] ~= nil then
 		local interp = ContentData.interp(value)
 		if interp ~= nil then
 			seen[path] = interp
 			return interp
+		end
+		if isA(current, KeyBind) then
+			-- Binding's own, which the player's settings change, and which every command that names it shares.
+			seen[path] = current
+			return current
 		end
 		if isA(current, Bits) then
 			seen[path] = current
