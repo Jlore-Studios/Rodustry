@@ -503,11 +503,10 @@ local function planFinder(other: any): boolean
 		and block.hasPower
 end
 
--- config instanceof Point2[]: a bare array, of points if it holds anything.
+-- config instanceof Point2[]: an array of points, or a bare empty one. One read from a save or a schematic says its type.
 local function isPoints(config: any): boolean
 	return type(config) == "table"
-		and getmetatable(config) == nil
-		and (config[1] == nil or getmetatable(config[1]) == Point2)
+		and ((getmetatable(config) == nil and next(config) == nil) or JavaArray.kind(config) == "Point2")
 end
 
 function PowerNode.drawPlanConfigTop(self: PowerNode, plan: any, list: any)

@@ -16,7 +16,8 @@ export type Frame = {
 	projection: any,
 	-- The projection that was written last.
 	noted: { number },
-	-- The same of the transform.
+	-- The same of the transform: { "trans", x scale, y scale, x, y }. A frame starts at the one that changes nothing. A
+	-- recorder that writes the first one whatever it is, as VectorsLiquidsPreviews.java, sets moved to zeros.
 	transform: any,
 	moved: { number },
 }
@@ -30,6 +31,15 @@ function frames.new(list: any): Frame
 		transform = nil,
 		moved = { 1, 1, 0, 0 },
 	}
+end
+
+-- The matrix as a step called name, unless it is the one that was noted last. Notes it.
+local function matrixStep(out: { any }, name: string, m: any, noted: { number }): { number }
+	if m == nil or (m[1] == noted[1] and m[5] == noted[2] and m[7] == noted[3] and m[8] == noted[4]) then
+		return noted
+	end
+	table.insert(out, { name, m[1], m[5], m[7], m[8] } :: { any })
+	return { m[1], m[5], m[7], m[8] }
 end
 
 function frames.show(value: any): string
@@ -85,16 +95,8 @@ function frames.events(frame: Frame, drawnList: ((any, number) -> { any }?)?): {
 				table.insert(out, { source.name })
 			end
 		else
-			local m, noted = frame.projection, frame.noted
-			if m ~= nil and not (m[1] == noted[1] and m[5] == noted[2] and m[7] == noted[3] and m[8] == noted[4]) then
-				frame.noted = { m[1], m[5], m[7], m[8] }
-				table.insert(out, { "proj", m[1], m[5], m[7], m[8] } :: { any })
-			end
-			local t, moved = frame.transform, frame.moved
-			if t ~= nil and not (t[1] == moved[1] and t[5] == moved[2] and t[7] == moved[3] and t[8] == moved[4]) then
-				frame.moved = { t[1], t[5], t[7], t[8] }
-				table.insert(out, { "trans", t[1], t[5], t[7], t[8] } :: { any })
-			end
+			frame.noted = matrixStep(out, "proj", frame.projection, frame.noted)
+			frame.moved = matrixStep(out, "trans", frame.transform, frame.moved)
 			local command = drawn.command(list, i)
 			command[2] = frame.buffers[source] or command[2]
 			local shader = list:shader(i)

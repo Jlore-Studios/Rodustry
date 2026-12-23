@@ -35,13 +35,19 @@ type Ops = { [string]: (number) -> () }
 
 local dialogs = {} :: any
 
-local vectors: any = nil
+-- The recorders' files read so far, by path.
+local files: { [string]: any } = {}
 local told: { string } = {}
 local posted: { () -> () } = {}
 local typing, online, opens = false, false, false
 
 function dialogs.tell(what: string)
 	table.insert(told, what .. " ")
+end
+
+-- What was told since the step began, or since the case did.
+function dialogs.heard(): string
+	return table.concat(told)
 end
 
 -- The case's dialogs, from 1. Its build sets them.
@@ -196,10 +202,11 @@ local function play(steps: { any }, build: () -> (), ops: Ops)
 	end
 end
 
--- The recorder's vectors.
-function dialogs.vectors(): any
-	vectors = vectors or json.decode(fs.readFile("data/upstream/vectors/dialogs.json"))
-	return vectors
+-- The recorder's vectors, or another's.
+function dialogs.vectors(file: string?): any
+	local path = `data/upstream/vectors/{file or "dialogs"}.json`
+	files[path] = files[path] or json.decode(fs.readFile(path))
+	return files[path]
 end
 
 -- What a player picks icons from: liquids, some of which are locked, and status effects, some of which are hidden.
@@ -217,12 +224,35 @@ local function contents(set: (any, string, any) -> ())
 	end
 end
 
-local FIELDS = { "ui", "player", "state", "net", "locales", "ios", "steam", "defaultContentIcons" }
+local FIELDS = {
+	"ui",
+	"player",
+	"state",
+	"net",
+	"locales",
+	"ios",
+	"steam",
+	"mobile",
+	"headless",
+	"defaultContentIcons",
+	"control",
+	"renderer",
+	"universe",
+	"platform",
+	"dataDirectory",
+	"customMapDirectory",
+	"saveDirectory",
+	"modDirectory",
+	"schematicDirectory",
+	"assetCacheDirectory",
+	"tmpDirectory",
+	"mapPreviewDirectory",
+}
 
--- Plays a case of dialogs.json, as its recorder does, or of another recorder's vectors, decoded. build makes the case's dialogs and sets dialogs.all, and ops are its
--- own steps. Puts back what it set.
+-- Plays a case of dialogs.json, as its recorder does, or of another recorder's: its file's name, or its vectors, decoded.
+-- build makes the case's dialogs and sets dialogs.all, and ops are its own steps. Puts back what it set.
 function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
-	local from = others or dialogs.vectors()
+	local from = if type(others) == "table" then others else dialogs.vectors(others)
 	entities.content()
 	local core = Core :: any
 	local undo: { () -> () } = {}
@@ -258,6 +288,23 @@ function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
 		end
 		function scenes.app.setClipboardText(_: any, text: string)
 			dialogs.tell("copies " .. text)
+		end
+		function scenes.app.openFolder(_: any, file: string): boolean
+			dialogs.tell("folder " .. file)
+			return true
+		end
+		function scenes.app.exit(_: any)
+			dialogs.tell("exits")
+		end
+		function scenes.screen.setVSync(_: any, on: boolean)
+			dialogs.tell(`vsync {on}`)
+		end
+		function scenes.screen.setFullscreen(_: any, on: boolean): boolean
+			dialogs.tell(`fullscreen {on}`)
+			return true
+		end
+		function scenes.screen.setPreferredFPS(_: any, fps: number)
+			dialogs.tell(`fps {fps}`)
 		end
 		function scenes.pointer.isShowingTextInput(_: any): boolean
 			return typing

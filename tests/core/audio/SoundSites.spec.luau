@@ -207,9 +207,23 @@ return keep({ Core, Vars }, {
 		local packed = Sound.new()
 		Core.assets:addAsset("dp-beep.mp3", Sound, packed)
 		assert.truthy(rawequal(reader:fromJson(sound, '"dp-beep"'), packed))
+		-- Any other name is a file's.
+		local tree = Vars.tree
+		local own, song = Sound.new(), Music.new()
+		Vars.tree = {
+			loadSound = function(_: any, name: string)
+				return if name == "nothing" then own else nil
+			end,
+			loadMusic = function(_: any, name: string)
+				return if name == "nothing" then song else nil
+			end,
+		} :: any
+		assert.truthy(rawequal(reader:fromJson(sound, '"nothing"'), own))
+		assert.truthy(rawequal(reader:fromJson(music, '"nothing"'), song))
+		Vars.tree = tree
 		assert.equal(#lines, 0)
 		-- Not a sound of the game's, nor a file.
-		local tree = Vars.tree
+		tree = Vars.tree
 		Vars.tree = FileTree.new()
 		assert.truthy(getmetatable(reader:fromJson(sound, '"nothing"')) == Sound)
 		assert.truthy(getmetatable(reader:fromJson(music, '"nothing"')) == Music)

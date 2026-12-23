@@ -247,6 +247,8 @@ tests["with a client, a region comes from the atlas"] = function()
 		end,
 	}
 	Vars.headless = false
+	-- An earlier spec may have loaded them.
+	Icon.unload()
 	local ok, thrown = pcall(function()
 		local reader = ContentParser.new():getJson()
 		local region, sound = Class.forName("arc.graphics.g2d.TextureRegion"), Class.forName("arc.audio.Sound")

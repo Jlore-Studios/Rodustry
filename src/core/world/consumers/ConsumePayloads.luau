@@ -1,18 +1,19 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumePayloads.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one.
 
 -- A consumer of a fixed set of payload stacks, taken from a building's payloads when triggered.
 --
 -- The translation: payloads (a Seq<PayloadStack>) stays a Seq, as the dump and PayloadStack.list make it, and
 -- Java's Math.round(float) is the local round below (ties up), as ConsumeItems' is. The building's payloads
 -- come through build:getPayloads(), BuildingComp's nil by default, so a building that holds none errors where
--- Java's throws, as upstream's does. Not yet ported, erroring "not yet ported": build(build, table) (the
--- UI tables), and calling a display value display adds (it draws its stack into a UI table).
+-- Java's throws, as upstream's does.
 local Consume = require("./Consume")
 local Num = require("../../java/Num")
+local ReqImage = require("../../ui/ReqImage") :: any
 local Seq = require("../../arc/struct/Seq")
 local Stat = require("../meta/Stat")
+local StatValues = require("../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -20,10 +21,6 @@ local ConsumePayloads = setmetatable({}, Consume)
 ConsumePayloads.__index = ConsumePayloads
 
 export type ConsumePayloads = any
-
-local function notPorted(what: string): never
-	error(`ConsumePayloads: not yet ported ({what})`, 3)
-end
 
 -- Java's Math.round(float): the closest int, ties rounding up.
 local function round(value: number): number
@@ -62,16 +59,35 @@ end
 
 function ConsumePayloads.display(self: ConsumePayloads, stats: any)
 	for _, stack in self.payloads do
-		stats:add(Stat.input, function(_table: any)
-			-- Upstream adds the stack's image and its item's localized name to the table.
-			local _held = stack
-			notPorted("UI")
+		stats:add(Stat.input, function(t: any)
+			t:add(StatValues.stack(stack))
+			t:add(stack.item.localizedName):padLeft(4):padRight(4)
 		end)
 	end
 end
 
-function ConsumePayloads.build(_self: ConsumePayloads, _build: any, _table: any)
-	notPorted("UI")
+function ConsumePayloads.build(self: ConsumePayloads, build: any, table_: any)
+	local inv = build:getPayloads()
+
+	table_
+		:tableCons(function(c: any)
+			local i = 0
+			for _, stack in self.payloads do
+				c:add(
+					ReqImage.new(
+						StatValues.stack(stack.item, round(f32(stack.amount * self.multiplier(build)))),
+						function(): boolean
+							return inv:contains(stack.item, round(f32(stack.amount * self.multiplier(build))))
+						end
+					)
+				):padRight(8)
+				i += 1
+				if i % 4 == 0 then
+					c:row()
+				end
+			end
+		end)
+		:left()
 end
 
 function ConsumePayloads.instanceOf(x: any): boolean

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumePayloadDynamic.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build and its rebuild wait for the UI tables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a function of the building is a Luau function.
 
 -- A consumer of whichever payload stacks its function names for a building, taken when triggered.
 --
@@ -10,9 +10,10 @@
 -- dumped one's payloads is the dump's marker rather than a function, so it errors where it is called instead
 -- of guessing (ConsumeItemDynamic's does the same). display is upstream's empty override: the block itself
 -- shows the requirement. The building's payloads come through build:getPayloads(), as ConsumePayloads' do.
--- Not yet ported, erroring "not yet ported": build(build, table) and its private rebuild (the UI tables).
 local Consume = require("./Consume")
 local Num = require("../../java/Num")
+local ReqImage = require("../../ui/ReqImage") :: any
+local StatValues = require("../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -20,10 +21,6 @@ local ConsumePayloadDynamic = setmetatable({}, Consume)
 ConsumePayloadDynamic.__index = ConsumePayloadDynamic
 
 export type ConsumePayloadDynamic = any
-
-local function notPorted(what: string): never
-	error(`ConsumePayloadDynamic: not yet ported ({what})`, 3)
-end
 
 -- Java's Math.round(float): the closest int, ties rounding up.
 local function round(value: number): number
@@ -67,8 +64,44 @@ function ConsumePayloadDynamic.display(_self: ConsumePayloadDynamic, _stats: any
 	--needs to be implemented by the block itself, not enough info to display here
 end
 
-function ConsumePayloadDynamic.build(_self: ConsumePayloadDynamic, _build: any, _table: any)
-	notPorted("UI")
+local function rebuild(self: ConsumePayloadDynamic, build: any, table_: any)
+	local inv = build:getPayloads()
+	local pay = self.payloads(build)
+
+	table_:clear()
+	table_
+		:tableCons(function(c: any)
+			for i = 0, pay.size - 1 do
+				local stack = pay:get(i)
+				c:add(
+					ReqImage.new(
+						StatValues.stack(stack.item, round(f32(stack.amount * self.multiplier(build)))),
+						function(): boolean
+							return inv:contains(stack.item, round(f32(stack.amount * self.multiplier(build))))
+						end
+					)
+				):padRight(8)
+				if (i + 1) % 4 == 0 then
+					c:row()
+				end
+			end
+		end)
+		:left()
+end
+
+function ConsumePayloadDynamic.build(self: ConsumePayloadDynamic, build: any, table_: any)
+	local current = self.payloads(build)
+
+	table_:tableCons(function(cont: any)
+		table_:update(function()
+			if not rawequal(current, self.payloads(build)) then
+				rebuild(self, build, cont)
+				current = self.payloads(build)
+			end
+		end)
+
+		rebuild(self, build, cont)
+	end)
 end
 
 function ConsumePayloadDynamic.instanceOf(x: any): boolean

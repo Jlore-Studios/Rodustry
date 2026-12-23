@@ -1,0 +1,494 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The interface on the screen, under Lune's Roblox datatypes (tests/roblox/host.luau): what ScreenBackend makes of
+-- sprites, the fonts Faces measures, and a scene drawn by Screen with both.
+
+local assert = require("../assert")
+local host = require("./host")
+local keep = require("../keep")
+local roblox: any = require("@lune/roblox")
+local Actor = require("../../src/core/arc/scene/Element") :: any
+local Assets = require("../../roblox/client/render/Assets")
+local Color = require("../../src/core/arc/graphics/Color") :: any
+local Core = require("../../src/core/arc/Core") :: any
+local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local HostFonts = require("../../src/view/HostFonts") :: any
+local Label = require("../../src/core/arc/scene/ui/Label") :: any
+local Scene = require("../../src/core/arc/scene/Scene") :: any
+local ScrollPane = require("../../src/core/arc/scene/ui/ScrollPane") :: any
+local Texture = require("../../src/core/arc/graphics/Texture") :: any
+local TextureAtlas = require("../../src/core/arc/graphics/g2d/TextureAtlas") :: any
+local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion") :: any
+local scenes = require("../scenes") :: any
+
+-- TextService's widths: an i is a quarter of a line wide, any other character a half.
+local function textService(asked: { string }?): any
+	return {
+		GetTextSize = function(_self: any, text: string, size: number, font: any, frame: any): any
+			assert.truthy(frame.X >= 1e5)
+			if asked ~= nil then
+				table.insert(asked, `{text} {font.Name}`)
+			end
+			local width = 0
+			for _, code in utf8.codes(text) do
+				width += if code == string.byte("i") then size / 4 else size / 2
+			end
+			return roblox.Vector2.new(width, size)
+		end,
+	}
+end
+
+local function setup(images: boolean?): (any, any, any)
+	local world = host.new()
+	world.services.TextService = textService()
+	local written: any = {}
+	world.services.AssetService = {
+		CreateEditableImage = function(_self: any, options: any): any
+			if images == false then
+				error("not here")
+			end
+			written.size = options.Size
+			written.images = (written.images or 0) + 1
+			return {
+				WritePixelsBuffer = function(_image: any, _at: any, size: any, pixels: buffer)
+					assert.equal(buffer.len(pixels), size.X * size.Y * 4)
+					written.pixels = pixels
+				end,
+			}
+		end,
+	}
+	local assets = Assets.new()
+	assets:add({
+		duo = { image = "rbxassetid://7", width = 32, height = 64 },
+		["icon-font/ok"] = { image = "rbxassetid://8", width = 48, height = 48 },
+	})
+	local parent = roblox.Instance.new("Folder")
+	local backend = world.load("roblox/client/render/ScreenBackend").new(assets, parent)
+	return backend, { world = world, assets = assets, parent = parent, written = written }, backend.gui
+end
+
+local function look(kind: string, image: string?): any
+	return { kind = kind, image = image, u = 0, v = 0, u2 = 1, v2 = 1 }
+end
+
+local function put(backend: any, sprite: any, x: number, y: number, level: number, rotation: number?)
+	backend:move({ sprite }, { x, y, level, rotation or 0 }, 1)
+	backend:finish()
+end
+
+-- A box from the left and the bottom edge of what it is in: its left, bottom, width and height.
+local function box(object: any): string
+	local position, size = object.Position, object.Size
+	assert.equal(position.X.Scale, 0)
+	assert.equal(position.Y.Scale, 1)
+	assert.equal(object.AnchorPoint, roblox.Vector2.new(0, 0))
+	return `{position.X.Offset} {-position.Y.Offset - size.Y.Offset} {size.X.Offset} {size.Y.Offset}`
+end
+
+local function vector(v: any): string
+	return `{v.X} {v.Y}`
+end
+
+local function font(parameter: any?, images: any?): any
+	local all: any = { size = 10, borderWidth = 0, shadowOffsetY = 0 }
+	for name, value in parameter or {} do
+		all[name] = value
+	end
+	local face = {
+		font = roblox.Enum.Font.RobotoMono,
+		line = 1.2,
+		images = images,
+		boxHeight = function(size: number): number
+			return size * 1.5
+		end,
+	}
+	return { file = "a", face = face, parameter = all }
+end
+
+local function glyph(code: number, of: any): any
+	local result = look("glyph")
+	result.code, result.font = code, of
+	return result
+end
+
+-- The interface's fonts as the game loads them, on Faces.
+local function faces(world: any): any
+	return world.load("roblox/client/Faces")
+end
+
+local tests = {
+	["the gui covers the window and sorts by level"] = function()
+		local _, _, gui = setup()
+		assert.equal(gui.ScreenInsets, roblox.Enum.ScreenInsets.None)
+		assert.equal(gui.ZIndexBehavior, roblox.Enum.ZIndexBehavior.Sibling)
+		assert.equal(gui.ResetOnSpawn, false)
+	end,
+
+	["a rectangle is a frame, from the bottom of the screen"] = function()
+		local backend, _, gui = setup()
+		local sprite = backend:create(look("rect"))
+		assert.equal(#gui:GetChildren(), 1)
+		local frame = gui:GetChildren()[1]
+		assert.equal(frame.ClassName, "Frame")
+		assert.equal(frame.Visible, false)
+		assert.equal(frame.BorderSizePixel, 0)
+		backend:setSize(sprite, 30, 10)
+		backend:setColor(sprite, 1, 0.5, 0, 0.25)
+		put(backend, sprite, 100, 50, 7)
+		assert.equal(frame.Visible, true)
+		assert.equal(frame.ZIndex, 7)
+		assert.equal(box(frame), "85 45 30 10")
+		assert.equal(frame.BackgroundTransparency, 0.75)
+		assert.near(frame.BackgroundColor3.G, 0.5, 1e-6)
+		-- Its edges are rounded each by itself, so its neighbor's fall on them.
+		backend:setSize(sprite, 10.5, 10)
+		put(backend, sprite, 5.25, 5, 7)
+		assert.equal(box(frame), "0 0 11 10")
+		put(backend, sprite, 15.75, 5, 7)
+		assert.equal(box(frame), "11 0 10 10")
+		-- A thin line is still there.
+		backend:setSize(sprite, 0.2, 10)
+		backend:finish()
+		assert.equal(string.split(box(frame), " ")[3], "1")
+		backend:hide(sprite)
+		assert.equal(frame.Visible, false)
+		backend:destroy(sprite)
+		assert.equal(#gui:GetChildren(), 0)
+	end,
+
+	["an image shows its part, mirrored and cut"] = function()
+		local backend, _, gui = setup()
+		local whole = backend:create(look("image", "duo"))
+		local label = gui:GetChildren()[1]
+		assert.equal(label.ClassName, "ImageLabel")
+		assert.equal(label.Image, "rbxassetid://7")
+		assert.equal(label.BackgroundTransparency, 1)
+		backend:setSize(whole, 64, 64)
+		put(backend, whole, 100, 100, 1)
+		assert.equal(vector(label.ImageRectSize), "0 0")
+		assert.equal(box(label), "68 68 64 64")
+		backend:setColor(whole, 0, 1, 0, 0.5)
+		assert.equal(label.ImageTransparency, 0.5)
+		assert.equal(label.ImageColor3, roblox.Color3.new(0, 1, 0))
+		assert.equal(label.BackgroundTransparency, 1)
+
+		-- A quarter off its left and an eighth off its top: of the image's left and top, y going down.
+		backend:setCut(whole, 0.25, 0, 0, 0.125)
+		backend:finish()
+		assert.equal(vector(label.ImageRectOffset), "8 8")
+		assert.equal(vector(label.ImageRectSize), "24 56")
+		assert.equal(box(label), "84 68 48 56")
+		-- Mirrored, what is cut on the left was on the image's right.
+		backend:setFlip(whole, true, false)
+		backend:finish()
+		assert.equal(vector(label.ImageRectOffset), "24 8")
+		assert.equal(vector(label.ImageRectSize), "-24 56")
+		backend:setFlip(whole, false, true)
+		backend:finish()
+		assert.equal(vector(label.ImageRectOffset), "8 56")
+		assert.equal(vector(label.ImageRectSize), "24 -56")
+		backend:setCut(whole, 0, 0, 0, 0)
+		backend:setFlip(whole, false, false)
+		backend:finish()
+		assert.equal(vector(label.ImageRectOffset), "0 0")
+		assert.equal(vector(label.ImageRectSize), "0 0")
+
+		local part = look("image", "duo")
+		part.u, part.v2 = 0.5, 0.25
+		local sprite = backend:create(part)
+		backend:setSize(sprite, 16, 16)
+		put(backend, sprite, 8, 8, 1)
+		local second = gui:GetChildren()[2]
+		assert.equal(vector(second.ImageRectOffset), "16 0")
+		assert.equal(vector(second.ImageRectSize), "16 16")
+	end,
+
+	["a turned sprite turns around its middle, counterclockwise"] = function()
+		local backend, _, gui = setup()
+		local sprite = backend:create(look("rect"))
+		backend:setSize(sprite, 30, 10)
+		put(backend, sprite, 100, 50, 1, 30)
+		local frame = gui:GetChildren()[1]
+		assert.equal(frame.Rotation, -30)
+		assert.equal(box(frame), "85 45 30 10")
+		put(backend, sprite, 100, 50, 1, 0)
+		assert.equal(frame.Rotation, 0)
+	end,
+
+	["a missing image is a rectangle of its own color"] = function()
+		local backend, _, gui = setup()
+		local sprite = backend:create(look("image", "nope"))
+		backend:setSize(sprite, 4, 4)
+		backend:setColor(sprite, 0, 1, 0, 0.5)
+		put(backend, sprite, 2, 2, 1)
+		local frame = gui:GetChildren()[1]
+		assert.equal(frame.ClassName, "Frame")
+		assert.equal(frame.BackgroundColor3, roblox.Color3.new(1, 0, 1))
+		assert.equal(frame.BackgroundTransparency, 0.5)
+	end,
+
+	["triangles share one image, made once"] = function()
+		local backend, made, gui = setup()
+		for _ = 1, 2 do
+			local sprite = backend:create(look("triangle"))
+			backend:setSize(sprite, 20, 10)
+			backend:setFlip(sprite, false, true)
+			backend:setColor(sprite, 1, 0, 0, 1)
+			put(backend, sprite, 10, 5, 1)
+		end
+		assert.equal(made.written.images, 1)
+		local label = gui:GetChildren()[2]
+		assert.equal(vector(label.ImageRectOffset), "0 64")
+		assert.equal(vector(label.ImageRectSize), "64 -64")
+		assert.equal(label.ImageColor3, roblox.Color3.new(1, 0, 0))
+		-- The top left is clear, the bottom right and the diagonal white.
+		local pixels, side = made.written.pixels, made.written.size.X
+		local function alpha(x: number, y: number): number
+			return buffer.readu8(pixels, (y * side + x) * 4 + 3)
+		end
+		assert.equal(alpha(0, 0), 0)
+		assert.equal(alpha(side - 1, side - 1), 255)
+		assert.equal(alpha(0, side - 1), 255)
+		assert.equal(alpha(0, side - 2), 0)
+	end,
+
+	["where Roblox makes no images, triangles aren't seen, and it says so once"] = function()
+		local backend, made, gui = setup(false)
+		for _ = 1, 2 do
+			local sprite = backend:create(look("triangle"))
+			backend:setSize(sprite, 20, 10)
+			backend:setColor(sprite, 1, 0, 0, 1)
+			put(backend, sprite, 10, 5, 1)
+		end
+		assert.equal(#made.world.warnings, 1)
+		assert.equal(gui:GetChildren()[1].BackgroundTransparency, 1)
+	end,
+
+	["a character is a label of its font's size"] = function()
+		local backend, _, gui = setup()
+		local sprite = backend:create(glyph(string.byte("A"), font()))
+		backend:setSize(sprite, 8, 30)
+		backend:setColor(sprite, 1, 1, 0, 0.5)
+		put(backend, sprite, 14, 25, 3)
+		local label = gui:GetChildren()[1]
+		assert.equal(label.ClassName, "TextLabel")
+		assert.equal(label.Text, "A")
+		assert.equal(label.Font, roblox.Enum.Font.RobotoMono)
+		-- Its box is twice as tall as the font's (15), and a line is 1.2 of its size (10).
+		assert.equal(label.TextSize, 24)
+		assert.equal(label.TextTransparency, 0.5)
+		assert.equal(label.TextColor3, roblox.Color3.new(1, 1, 0))
+		assert.equal(box(label), "10 10 8 30")
+		assert.equal(#label:GetChildren(), 0)
+		backend:create(glyph(0, font()))
+		assert.equal(gui:GetChildren()[2].Text, "□")
+		backend:create(glyph(0x4E2D, font()))
+		assert.equal(gui:GetChildren()[3].Text, "中")
+	end,
+
+	["a character has its font's border and shadow"] = function()
+		local backend, _, gui = setup()
+		local parameter = { borderWidth = 2, borderColor = Color.new(0, 0, 1, 1) }
+		local bordered = backend:create(glyph(65, font(parameter)))
+		backend:setSize(bordered, 8, 30)
+		backend:setColor(bordered, 1, 1, 1, 0.25)
+		put(backend, bordered, 4, 15, 1)
+		local stroke = gui:GetChildren()[1]:GetChildren()[1]
+		assert.equal(stroke.ClassName, "UIStroke")
+		assert.equal(stroke.Thickness, 4)
+		assert.equal(stroke.Color, roblox.Color3.new(0, 0, 1))
+		assert.equal(stroke.Transparency, 0.75)
+
+		parameter = { shadowOffsetY = 2, shadowColor = Color.new(1, 0, 0, 0.5) } :: any
+		local shaded = backend:create(glyph(65, font(parameter)))
+		backend:setSize(shaded, 8, 30)
+		backend:setColor(shaded, 0, 1, 0, 0.5)
+		put(backend, shaded, 4, 15, 9)
+		-- The shadow holds the character, and lies as far below it as the font asks, at this scale.
+		local shadow = gui:GetChildren()[2]
+		assert.equal(shadow.ZIndex, 9)
+		assert.equal(shadow.TextColor3, roblox.Color3.new(1, 0, 0))
+		assert.equal(shadow.TextTransparency, 0.75)
+		assert.equal(box(shadow), "0 -4 8 30")
+		local text = shadow:GetChildren()[1]
+		assert.equal(text.Visible, true)
+		assert.equal(text.TextColor3, roblox.Color3.new(0, 1, 0))
+		assert.equal(text.TextTransparency, 0.5)
+		assert.equal(text.Position, roblox.UDim2.fromOffset(0, -4))
+		assert.equal(text.Size, roblox.UDim2.fromScale(1, 1))
+		assert.equal(text.TextSize, shadow.TextSize)
+	end,
+
+	["a cut character is seen through a window"] = function()
+		local backend, _, gui = setup()
+		local sprite = backend:create(glyph(65, font()))
+		backend:setSize(sprite, 8, 30)
+		put(backend, sprite, 14, 25, 3)
+		backend:setCut(sprite, 0.5, 0, 0, 0.1)
+		backend:finish()
+		assert.equal(#gui:GetChildren(), 1)
+		local frame = gui:GetChildren()[1]
+		assert.equal(frame.ClassName, "Frame")
+		assert.equal(frame.ClipsDescendants, true)
+		assert.equal(frame.BackgroundTransparency, 1)
+		assert.equal(frame.ZIndex, 3)
+		assert.equal(frame.Visible, true)
+		assert.equal(box(frame), "14 10 4 27")
+		local label = frame:GetChildren()[1]
+		assert.equal(label.Visible, true)
+		assert.equal(label.Position, roblox.UDim2.fromOffset(-4, -3))
+		assert.equal(label.Size, roblox.UDim2.fromOffset(8, 30))
+
+		backend:hide(sprite)
+		assert.equal(frame.Visible, false)
+		put(backend, sprite, 24, 25, 5)
+		assert.equal(frame.Visible, true)
+		assert.equal(frame.ZIndex, 5)
+		assert.equal(box(frame), "24 10 4 27")
+		backend:setCut(sprite, 0, 0, 0, 0)
+		backend:finish()
+		assert.equal(#gui:GetChildren(), 1)
+		assert.equal(gui:GetChildren()[1], label)
+		assert.equal(label.ZIndex, 5)
+		assert.equal(box(label), "20 10 8 30")
+
+		-- One that is cut and then turned is whole again.
+		backend:setCut(sprite, 0.5, 0, 0, 0)
+		backend:finish()
+		backend:setCut(sprite, 0, 0, 0, 0)
+		put(backend, sprite, 24, 25, 5, 90)
+		assert.equal(gui:GetChildren()[1], label)
+		assert.equal(label.Rotation, -90)
+		backend:setCut(sprite, 0.5, 0, 0, 0)
+		put(backend, sprite, 24, 25, 5)
+		backend:destroy(sprite)
+		assert.equal(#gui:GetChildren(), 0)
+	end,
+
+	["a character of an icon font is a sprite"] = function()
+		local backend, _, gui = setup()
+		local of = font(nil, function(code: number): string?
+			return if code == 1 then "icon-font/ok" elseif code == 2 then "icon-font/nope" else nil
+		end)
+		local sprite = backend:create(glyph(1, of))
+		backend:setSize(sprite, 30, 30)
+		backend:setColor(sprite, 1, 0, 0, 0.5)
+		put(backend, sprite, 15, 15, 1)
+		local label = gui:GetChildren()[1]
+		assert.equal(label.Image, "rbxassetid://8")
+		assert.equal(label.ScaleType, roblox.Enum.ScaleType.Fit)
+		assert.equal(label.ImageTransparency, 0.5)
+		assert.equal(box(label), "0 0 30 30")
+		local missing = backend:create(glyph(2, of))
+		backend:setColor(missing, 1, 1, 1, 1)
+		assert.equal(gui:GetChildren()[2].BackgroundColor3, roblox.Color3.new(1, 0, 1))
+		assert.equal(gui:GetChildren()[2].BackgroundTransparency, 0)
+	end,
+
+	["Faces measures a font's characters once, spaces too"] = function()
+		local world = host.new()
+		local asked: { string } = {}
+		world.services.TextService = textService(asked)
+		local face = faces(world).text(roblox.Enum.Font.RobotoMono)
+		-- Half a line, and a line is 1.2 ems.
+		assert.near(face.advance(65, 20), 12, 1e-9)
+		assert.near(face.advance(32, 20), 12, 1e-9)
+		assert.near(face.advance(105, 10), 3, 1e-9)
+		assert.near(face.advance(0, 10), 6, 1e-9)
+		local count = #asked
+		assert.near(face.advance(65, 40), 24, 1e-9)
+		assert.equal(#asked, count)
+		for _, code in { 1, 10, 31, 0x7F, 0x9F, 0xE000, 0xF8FF } do
+			assert.equal(face.advance(code, 10), nil, tostring(code))
+		end
+		local icons = faces(world).icons({ [0xE800] = "ok" })
+		assert.equal(icons.advance(0xE800, 30), 30)
+		assert.equal(icons.advance(0, 30), 30)
+		assert.equal(icons.advance(65, 30), nil)
+		assert.equal(icons.images(0xE800), "icon-font/ok")
+		assert.equal(icons.images(65), nil)
+	end,
+
+	["every font file of upstream's has a face whose box is its font's"] = function()
+		local world = host.new()
+		world.services.TextService = textService()
+		local all = faces(world).all({})
+		for _, file in { "font.woff", "font_jp.woff", "tech.ttf", "monospace.woff", "logic.ttf", "icon.ttf" } do
+			local face = all[`fonts/{file}`]
+			for _, size in { 16, 18, 30, 48 } do
+				local parameter = {
+					size = size,
+					characters = "\0",
+					borderWidth = 0,
+					shadowOffsetY = 0,
+					spaceX = 0,
+					fallback = {},
+				}
+				local data = HostFonts.new(file, face, parameter):getData()
+				assert.equal(data.boxHeight, face.boxHeight(size), `{file} {size}`)
+			end
+		end
+	end,
+
+	["a scene's text shows in its place, cut where its pane is"] = function()
+		scenes.hosted(function()
+			local _, made = setup()
+			local world, screen = made.world, scenes.screen
+			screen.width, screen.height = 200, 100
+			Core.atlas = TextureAtlas.blankAtlas()
+			local face = faces(world).text(roblox.Enum.Font.RobotoMono)
+			local letters = HostFonts.new("fonts/font.woff", face, {
+				size = 10,
+				characters = "\0",
+				borderWidth = 0,
+				shadowOffsetY = 0,
+				spaceX = 0,
+				fallback = {},
+			})
+			Core.scene = Scene.new()
+			local label = Label.new("ab c", Label.LabelStyle.new(letters, Color.white:cpy()))
+			local pane = ScrollPane.new(label, ScrollPane.ScrollPaneStyle.new())
+			pane:setBounds(20, 10, 10, 40)
+			Core.scene:add(pane)
+			local mark = Actor.new()
+			function mark.draw(_self: any)
+				local duo = TextureRegion.new(Texture.new("duo", 32, 64))
+				Draw.color(1, 0, 0)
+				Draw.rect(duo, 150, 50, 32, 64)
+			end
+			Core.scene:add(mark)
+
+			local shown = world.load("roblox/client/Screen").new(made.assets, made.parent)
+			local before = Core.batch
+			shown:frame(function()
+				Core.scene:act(0)
+				Core.scene:draw()
+			end)
+			assert.equal(Core.batch, before)
+
+			local gui = shown.backend.gui
+			local seen = {}
+			for _, object in gui:GetChildren() do
+				local what = if object.ClassName == "Frame"
+					then `cut {object:GetChildren()[1].Text}`
+					elseif object.ClassName == "TextLabel" then object.Text
+					else object.Image
+				table.insert(seen, `{what} {box(object)}`)
+			end
+			table.sort(seen)
+			-- A character is 6 wide and 13 high: a whole, four pixels of b, and c outside of the pane.
+			local want = { "a 20 24 6 13", "cut b 26 24 4 13", "rbxassetid://7 134 18 32 64" }
+			assert.equal(table.concat(seen, "\n"), table.concat(want, "\n"))
+
+			-- What a frame can't draw is an error, and the batch is put back.
+			assert.errors(function()
+				shown:frame(function()
+					error("no")
+				end)
+			end, "no")
+			assert.equal(Core.batch, before)
+		end)
+	end,
+}
+
+return keep({ Core }, tests)
