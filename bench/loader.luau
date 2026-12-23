@@ -39,7 +39,8 @@ local function resolve(path: string): (string, string)
 		-- An init.luau's "./" is its folder's parent.
 		return `{path}/init.luau`, string.match(path, "^(.*)/[^/]+$") or ""
 	end
-	error(`no module {path}`, 0)
+	-- In Lune's words, which the port's Class reads: it looks for modules that may not be there.
+	error(`error requiring module "{path}": could not resolve child component`, 0)
 end
 
 -- Whether the --! directives at the top of a file have --!native among them.

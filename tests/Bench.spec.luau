@@ -79,7 +79,7 @@ return keep({ Core, Vars }, {
 		assert.equal(load("src/api").upstream.MINDUSTRY_TAG, "v160.8")
 		assert.errors(function()
 			load("src/core/Nothing")
-		end, "no module src/core/Nothing")
+		end, "could not resolve child component")
 	end,
 
 	["the profiler counts calls and splits time between caller and callee"] = function()

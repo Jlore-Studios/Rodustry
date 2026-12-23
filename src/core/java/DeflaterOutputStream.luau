@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- java.util.zip.DeflaterOutputStream, as Mindustry uses it (new DeflaterOutputStream(out), a zlib stream at the
 -- default level, and Arc's FastDeflaterOutputStream on top): what is written reaches the wrapped stream deflated, on
@@ -32,13 +33,27 @@ function DeflaterOutputStream.new(out: any): DeflaterOutputStream
 	return self
 end
 
--- write(int) writes the number's low 8 bits, through write(b, 0, 1); write(b) all of the buffer b, and
--- write(b, off, len) b[off, off + len).
+-- Makes room for `size` bytes in all.
+local function ensure(self: DeflaterOutputStream, size: number)
+	local input = self.input
+	if size > buffer.len(input) then
+		local grown = buffer.create(math.max(size, 2 * buffer.len(input)))
+		buffer.copy(grown, 0, input, 0, self.inputSize)
+		self.input = grown
+	end
+end
+
+-- write(int) writes the number's low 8 bits, without the array of one byte that Java makes for it; write(b) all of the
+-- buffer b, and write(b, off, len) b[off, off + len).
 function DeflaterOutputStream.write(self: DeflaterOutputStream, b: number | buffer, off: number?, len: number?)
 	if type(b) == "number" then
-		local one = buffer.create(1)
-		buffer.writeu8(one, 0, b)
-		self:write(one, 0, 1)
+		if self.finished then
+			error("IOException: write beyond end of stream", 0)
+		end
+		local at = self.inputSize
+		ensure(self, at + 1)
+		buffer.writeu8(self.input, at, b)
+		self.inputSize = at + 1
 		return
 	end
 	if off == nil or len == nil then
@@ -54,11 +69,7 @@ function DeflaterOutputStream.write(self: DeflaterOutputStream, b: number | buff
 		return
 	end
 	local size = self.inputSize + len
-	if size > buffer.len(self.input) then
-		local grown = buffer.create(math.max(size, 2 * buffer.len(self.input)))
-		buffer.copy(grown, 0, self.input, 0, self.inputSize)
-		self.input = grown
-	end
+	ensure(self, size)
 	buffer.copy(self.input, self.inputSize, b, off, len)
 	self.inputSize = size
 end
