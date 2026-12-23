@@ -55,16 +55,26 @@ public class VectorsUiStyles{
         @Override protected void flush(){}
     }
 
-    /** Makes each region as it's first looked for. */
+    /**
+     * Makes each region as it's first looked for, of its name alone: upstream's build writes Tex in the order that the disk
+     * lists the sprites, so the order they're looked for isn't the same everywhere.
+     */
     static class Atlas extends TextureAtlas{
-        final StringJoiner made = new StringJoiner(",\n", "[\n", "\n]");
+        private final TreeMap<String, String> byName = new TreeMap<>();
         final ObjectSet<String> seen = new ObjectSet<>();
+        /** The regions as JSON, once they're all made. */
+        final Object made = new Object(){
+            @Override public String toString(){ return "[\n" + String.join(",\n", byName.values()) + "\n]"; }
+        };
+        /** What this atlas doesn't have. It makes a region for any other name. */
+        final ObjectSet<String> absent = new ObjectSet<>();
         Atlas(){
             find("error");
             error = super.find("error");
         }
         void make(String name){
-            if(!seen.add(name)) return;
+            if(absent.contains(name) || !seen.add(name)) return;
+            java.util.Random r = new java.util.Random(name.hashCode() * 31L + 51);
             // some of the content's icons aren't there, and some are on another page
             boolean icon = name.endsWith("-ui") || name.endsWith("-icon-medium");
             if(icon && r.nextInt(9) == 0) return;
@@ -76,7 +86,7 @@ public class VectorsUiStyles{
                 region.splits = new int[]{r.nextInt(4), r.nextInt(4), r.nextInt(4), r.nextInt(4)};
                 splits = Arrays.toString(region.splits);
             }
-            made.add("[" + str(name) + ", " + page + ", " + x + ", " + y + ", " + w + ", " + h + ", " + splits + "]");
+            byName.put(name, "[" + str(name) + ", " + page + ", " + x + ", " + y + ", " + w + ", " + h + ", " + splits + "]");
         }
         @Override public boolean has(String name){
             make(name);

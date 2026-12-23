@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Sector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: data, the rect, neighbours and the base/threat queries; no settings, saves, icons, bundle or live game item storage.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: data, the rect, neighbours and the base/threat queries; no settings, saves, bundle or live game item storage.
 
 -- A small section of a planet.
 --
@@ -14,10 +14,11 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Settings (Core.settings): saveInfo, loadInfo and clearInfo's settings half, and so setName's save and
 --     addItems' save.
---   - Saves: save is a Saves.SaveSlot, held but never made here. Icons and the bundle: icon, iconChar,
---     displayThreat's text. The played game: addItems and items read the default team's core and items, which
+--   - Saves: save is a Saves.SaveSlot, held but never made here. The bundle: displayThreat's text. The played game: addItems and items read the default team's core and items, which
 --     error in Team until Teams' wiring lands. getLight reads Planet.getRotation (the universe).
 
+local Fonts = require("../ui/Fonts")
+local Iconc = require("../gen/Iconc")
 local ItemSeq = require("./ItemSeq")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -206,12 +207,29 @@ function Sector.setName(self: Sector, name: string?)
 	self:saveInfo()
 end
 
-function Sector.icon(_self: Sector): any
-	return notPorted("icons")
+function Sector.icon(self: Sector): any
+	local info, preset = self.info, self.preset
+	if info.contentIcon ~= nil then
+		return info.contentIcon.uiIcon
+	elseif info.icon ~= nil then
+		return Fonts.getLargeIcon(info.icon)
+	end
+	return if preset ~= nil
+			and preset.requireUnlock
+			and preset:isUnlocked()
+			and preset.uiIcon:found()
+		then preset.uiIcon
+		else nil
 end
 
-function Sector.iconChar(_self: Sector): string?
-	return notPorted("icons")
+function Sector.iconChar(self: Sector): string?
+	if self.info.contentIcon ~= nil then
+		return self.info.contentIcon:emoji()
+	end
+	if self.info.icon ~= nil then
+		return utf8.char(Iconc.codes[self.info.icon])
+	end
+	return nil
 end
 
 function Sector.isCaptured(self: Sector): boolean

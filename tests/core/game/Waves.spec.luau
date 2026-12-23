@@ -28,27 +28,7 @@ local vectors = json.decode(fs.readFile("data/upstream/vectors/game-waves.json")
 
 Vars.init()
 Vars.content:createBaseContent()
-
--- UnitType.init marks the naval types from their entities, which aren't ported. Until it does, these cases take the
--- marks from Java's dump of the initialized types.
-local naval = {}
-for _, entry in json.decode(fs.readFile("data/upstream/content/initialized/unit.json")).entries do
-	naval[entry.name] = entry.naval == true
-end
-local function withNaval(fn: () -> ())
-	local was = {}
-	for _, unit in Vars.content:units() do
-		was[unit] = unit.naval
-		unit.naval = naval[unit.name] == true
-	end
-	local ok, err = pcall(fn)
-	for unit, value in was do
-		unit.naval = value
-	end
-	if not ok then
-		error(err, 0)
-	end
-end
+Vars.content:init()
 
 -- What differs between a group and Java's row for it (VectorsGame.group), or nil.
 local function difference(group: any, row: { any }): string?
@@ -279,60 +259,51 @@ return {
 	end,
 
 	["generated waves are Java's, and leave the Rand where Java's does"] = function()
-		withNaval(function()
-			for i, case in vectors.generated do
-				local rand = Rand.new(case.seed)
-				local groups = Waves.generate(calls.float(case.difficulty), rand, case.attack, case.airOnly, case.naval)
-				compare(groups, case.groups, `case {i}`)
-				local hi, lo = rand:nextLong()
-				assert.equal(Long.toHex(hi, lo), case.next, `case {i}'s next long`)
-			end
-		end)
+		for i, case in vectors.generated do
+			local rand = Rand.new(case.seed)
+			local groups = Waves.generate(calls.float(case.difficulty), rand, case.attack, case.airOnly, case.naval)
+			compare(groups, case.groups, `case {i}`)
+			local hi, lo = rand:nextLong()
+			assert.equal(Long.toHex(hi, lo), case.next, `case {i}'s next long`)
+		end
 		assert.equal(#vectors.generated, 72)
 	end,
 
 	["generate(difficulty) raises the difficulty and seeds from Mathf.rand"] = function()
-		withNaval(function()
-			Mathf.rand:setSeed(5)
-			local first = Waves.generate(0.5)
-			Mathf.rand:setSeed(5)
-			local again = Waves.generate(0.5)
-			Mathf.rand:setSeed(5)
-			local seeded = Rand.new()
-			seeded:setSeedLong(Mathf.rand:nextLong())
-			local want = Waves.generate(Mathf.pow(0.5, Num.f32(1.12)), seeded, false)
-			assert.equal(first.size, want.size)
-			for i = 0, want.size - 1 do
-				assert.truthy(first:get(i):equals(want:get(i)))
-				assert.truthy(again:get(i):equals(want:get(i)))
-			end
-		end)
+		Mathf.rand:setSeed(5)
+		local first = Waves.generate(0.5)
+		Mathf.rand:setSeed(5)
+		local again = Waves.generate(0.5)
+		Mathf.rand:setSeed(5)
+		local seeded = Rand.new()
+		seeded:setSeedLong(Mathf.rand:nextLong())
+		local want = Waves.generate(Mathf.pow(0.5, Num.f32(1.12)), seeded, false)
+		assert.equal(first.size, want.size)
+		for i = 0, want.size - 1 do
+			assert.truthy(first:get(i):equals(want:get(i)))
+			assert.truthy(again:get(i):equals(want:get(i)))
+		end
 	end,
 
 	["generate(difficulty) isn't for an attack map, whose hard waves would have megas"] = function()
-		withNaval(function()
-			local difficulty = Mathf.pow(Num.f32(0.9), Num.f32(1.12))
-			for seed = 1, 5 do
-				Mathf.rand:setSeed(seed)
-				local groups = Waves.generate(Num.f32(0.9))
-				Mathf.rand:setSeed(seed)
-				local seeded = Rand.new()
-				seeded:setSeedLong(Mathf.rand:nextLong())
-				assert.equal(groups.size, Waves.generate(difficulty, seeded, false).size)
-				for group in groups:iterator() do
-					assert.truthy(group.type ~= UnitTypes.mega)
-				end
+		local difficulty = Mathf.pow(Num.f32(0.9), Num.f32(1.12))
+		for seed = 1, 5 do
+			Mathf.rand:setSeed(seed)
+			local groups = Waves.generate(Num.f32(0.9))
+			Mathf.rand:setSeed(seed)
+			local seeded = Rand.new()
+			seeded:setSeedLong(Mathf.rand:nextLong())
+			assert.equal(groups.size, Waves.generate(difficulty, seeded, false).size)
+			for group in groups:iterator() do
+				assert.truthy(group.type ~= UnitTypes.mega)
 			end
-		end)
+		end
 	end,
 
-	["generate errors while no type is marked naval"] = function()
-		if UnitTypes.risso.naval then
-			return -- UnitType.init marks them now: Waves' guard and withNaval can go.
+	["the types that swim are the ones Java marks naval"] = function()
+		for _, entry in json.decode(fs.readFile("data/upstream/content/initialized/unit.json")).entries do
+			assert.equal(Vars.content:unit(entry.name).naval, entry.naval == true, entry.name)
 		end
-		assert.errors(function()
-			Waves.generate(0.5, Rand.new(1), false)
-		end, "not yet ported")
 	end,
 
 	["canSpawn, copy, equals and hashCode"] = function()

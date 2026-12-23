@@ -4,6 +4,9 @@
 -- noise, weather by terrain and launch candidates, from data/upstream/vectors/generators.json
 -- (tools/extract/VectorsMaps.java); then generateTilesSector's order, BlankPlanetGenerator, HexMesher and Loadouts.
 
+local Core: any = require("../../../../src/core/arc/Core")
+local Fonts: any = require("../../../../src/core/ui/Fonts")
+local StringBuilder = require("../../../../src/core/java/StringBuilder")
 local fs = require("@lune/fs")
 local assert = require("../../../assert")
 local keep = require("../../../keep")
@@ -270,9 +273,24 @@ spec["the defaults: nothing on capture, loss and save, and landing by the accele
 	assert.equal(generator:allowAcceleratorLanding({ planet = { allowLaunchToNumbered = true } }), true)
 	assert.equal(generator:allowAcceleratorLanding({ planet = { allowLaunchToNumbered = false } }), false)
 	assert.equal(generator:getLockedIcon({ planet = { allowLaunchToNumbered = false } }), nil)
-	assert.errors(function()
-		generator:getLockedIcon({ planet = { allowLaunchToNumbered = true } })
-	end, "not yet ported")
+	local getLargeIcon, bundle = Fonts.getLargeIcon, Core.bundle
+	Fonts.getLargeIcon = function(name: string): any
+		return `large {name}`
+	end
+	Core.bundle = {
+		get = function(_self: any, key: string): string
+			return `<{key}>`
+		end,
+	}
+	local text = StringBuilder.new()
+	generator:getLockedText(sector, text)
+	local icons = {
+		generator:getLockedIcon({ planet = { allowLaunchToNumbered = true } }),
+		generator:getLockedIcon({ preset = {}, planet = { allowLaunchToNumbered = false } }),
+	}
+	Fonts.getLargeIcon, Core.bundle = getLargeIcon, bundle
+	assert.equal(icons, { "large lock", "large lock" })
+	assert.equal(text:toString(), `[gray]{utf8.char(0xE88D)} <locked>`)
 end
 
 spec["BlankPlanetGenerator fills its map with nothing, then generates"] = function()

@@ -261,6 +261,8 @@ public class VectorsMapsFilterOptions{
         cases.add("\"logic\": " + play(logic()));
         Vars.ui = null;
         Sounds.uiBack = back;
-        return "{\n\"cases\": " + cases + ",\n" + fonts + "\"regions\": " + ((Atlas)Core.atlas).made + "\n}\n";
+        StringJoiner bundle = new StringJoiner(", ", "{", "}");
+        for(int i = 0; i < BUNDLE.length; i += 2) bundle.add(str(BUNDLE[i]) + ": " + str(BUNDLE[i + 1]));
+        return "{\n\"cases\": " + cases + ",\n\"bundle\": " + bundle + ",\n" + fonts + "\"regions\": " + ((Atlas)Core.atlas).made + "\n}\n";
     }
 }
