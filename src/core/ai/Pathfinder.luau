@@ -722,7 +722,9 @@ function Pathfinder.new(): Pathfinder
 		self.mainList = Seq.new()
 		clearCache(self)
 
+		Threads.rest()
 		self:packTiles(world.tiles)
+		Threads.rest()
 
 		-- don't bother setting up paths unless necessary
 		if state.rules.waveTeam:needsFlowField() and not isClient() then

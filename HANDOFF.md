@@ -20,10 +20,9 @@ Where the port stands on 2026-12-23. Every session reads this first. The coordin
 1. The logic editor isn't drawn. `LogicDialog`, `LCanvas` and `GlobalVarsDialog` were ported before `arc.scene` was, as
    what an editor holds, and nothing shows that yet (lane `ui`).
 2. `docs/API.md`'s "To come": a team's plans and a server's menus (lane `bullets`).
-3. What playing the demo found: thin seams between a planet's sectors (lane `view`).
-4. Not played yet: attack, sandbox and PvP on the server, several real players at once, and a real phone. Nobody has
+3. Not played yet: attack, sandbox and PvP on the server, several real players at once, and a real phone. Nobody has
    watched the demo place on a screen.
-5. Then Part 1 is done (docs/PLAN.md), and a person decides about its tag.
+4. Then Part 1 is done (docs/PLAN.md), and a person decides about its tag.
 
 ## Required checks
 

@@ -49,6 +49,7 @@ local SoundControl = require("../audio/SoundControl") :: any
 local Sounds = require("../gen/Sounds") :: any
 local Team = require("../game/Team") :: any
 local TechTree = require("../content/TechTree") :: any
+local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 local Time = require("../arc/util/Time")
 local Vars = require("../Vars")
@@ -773,6 +774,7 @@ function Control.playNewSector(
 
 	Events.fire(EventType.RulesLoadEvent.new(Vars.state.rules))
 	Vars.logic:play()
+	Threads.rest()
 	self.saves:saveSector(sector)
 	Events.fire(EventType.SectorLaunchEvent.new(sector))
 	Events.fire(Trigger.newGame)

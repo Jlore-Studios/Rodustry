@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/generators/FileMapGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one new; find is apart from it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one new; find is apart from it; a host may rest between rows (Threads.rest).
 
 -- A sector preset's map, read from its file, with the launch loadout on the core it lands on.
 --

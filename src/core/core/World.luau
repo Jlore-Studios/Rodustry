@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/core/World.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the inner contexts are tables of functions.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the inner contexts are tables of functions; a host may rest at each row of a map.
 
 -- The world grid and the queries over it.
 --
@@ -616,6 +616,9 @@ function World.addDarkness(_self: World, tiles: any)
 	local darkIterations: number = radius
 
 	for i = 0, n - 1 do
+		if i % tiles.width == 0 then
+			Threads.rest()
+		end
 		if tiles:geti(i):isDarkened() then
 			buffer.writeu8(dark, i, darkIterations)
 		end

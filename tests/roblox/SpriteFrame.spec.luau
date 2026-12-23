@@ -19,6 +19,7 @@ local Lines = require("../../src/core/arc/graphics/g2d/Lines")
 local Rand = require("../../src/core/arc/math/Rand")
 local Shapes = require("../../roblox/client/render/Shapes")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
+local Texture = require("../../src/core/arc/graphics/Texture")
 local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion")
 
 local function frame(list: any, sprites: any, draw: () -> (), far: number?)
@@ -83,6 +84,85 @@ return {
 		assert.equal(Shapes.rect(0, 0, 3, 10, 13, 10, 10, 0), nil)
 		assert.equal(Shapes.rect(0, 0, 0, 10, 0, 10, 0, 0), nil)
 		assert.equal(Shapes.rect(0, 0, 0, 0, 10, 0, 10, 0), nil)
+	end,
+
+	["a texture that repeats shows whole copies side by side"] = function()
+		local list, sprites, backend = setup()
+		local noise = Texture.new(128, 128)
+		noise.name = "noise"
+		local region = TextureRegion.new(noise)
+		-- The copies of a texture 100 wide that show in a view of 80, scrolled so far: one sprite has them all, and is told
+		-- which part of the images side by side it shows. Each whole, or cut where the sprite ends.
+		local function drawAt(u: number, v: number, width: number, height: number, cut: boolean?): { any }
+			frame(list, sprites, function()
+				region:set(u, v, u + 0.8, v + 0.8)
+				Draw.rect(region, 0, 0, width, height)
+			end, 40)
+			local seen = backend.visible()
+			assert.equal(#seen, 1)
+			local sprite = seen[1]
+			assert.equal(sprite.look.repeats, true)
+			assert.equal(sprite.flipX or sprite.flipY, false)
+			local wide, tall = sprite.width / (sprite.u2 - sprite.u), sprite.height / (sprite.v2 - sprite.v)
+			local left, top = sprite.x - sprite.width / 2, sprite.y + sprite.height / 2
+			local copies = {}
+			for column = math.floor(sprite.u + 1e-4), math.ceil(sprite.u2 - 1e-4) - 1 do
+				for row = math.ceil(sprite.v2 - 1e-4) - 1, math.floor(sprite.v + 1e-4), -1 do
+					local a, b, a2, b2 = column, row, column + 1, row + 1
+					if cut then
+						a, b = math.max(a, sprite.u), math.max(b, sprite.v)
+						a2, b2 = math.min(a2, sprite.u2), math.min(b2, sprite.v2)
+					end
+					table.insert(copies, {
+						x = left + ((a + a2) / 2 - sprite.u) * wide,
+						y = top - ((b + b2) / 2 - sprite.v) * tall,
+						width = (a2 - a) * wide,
+						height = (b2 - b) * tall,
+						u = a - column,
+						u2 = a2 - column,
+						v = b - row,
+						v2 = b2 - row,
+					})
+				end
+			end
+			return copies
+		end
+		noise:setWrap(Texture.TextureWrap["repeat"])
+		-- Its left is 0.5 into the texture, and its top 0.7.
+		local seen = drawAt(3.5, -0.3, 80, 80)
+		assert.equal(#seen, 4)
+		for i, at in { { -40, -40 }, { -40, 60 }, { 60, -40 }, { 60, 60 } } do
+			assert.near(seen[i].x, at[1], 1e-4)
+			assert.near(seen[i].y, at[2], 1e-4)
+			assert.near(seen[i].width, 100, 1e-4)
+			assert.near(seen[i].height, 100, 1e-4)
+		end
+		-- As it scrolls, the same one shows more of them.
+		local created = backend.calls.create
+		for n = 1, 50 do
+			assert.equal(#drawAt(3.5 + n * 0.001, -0.3 - n * 0.001, 80, 80), 4)
+		end
+		assert.equal(backend.calls.create, created)
+
+		-- Upside down, as the weather draws it: 0.7 is at the bottom. Each copy is upright, in its place.
+		seen = drawAt(3.5, -0.3, 80, -80)
+		assert.near(seen[1].y, -60, 1e-4)
+		assert.near(seen[2].y, 40, 1e-4)
+
+		-- One that ends in the view is cut there.
+		seen = drawAt(3.5, 0.1, 40, 40, true)
+		assert.equal(#seen, 2)
+		assert.near(seen[1].x, -7.5, 1e-4)
+		assert.near(seen[1].width, 25, 1e-4)
+		assert.near(seen[1].u, 0.5, 1e-4)
+		assert.near(seen[1].u2, 1, 1e-4)
+		assert.near(seen[2].x, 12.5, 1e-4)
+		assert.near(seen[2].width, 15, 1e-4)
+		assert.near(seen[2].u, 0, 1e-4)
+		assert.near(seen[2].u2, 0.3, 1e-4)
+		assert.near(seen[2].v, 0.1, 1e-4)
+		assert.near(seen[2].v2, 0.9, 1e-4)
+		cleanup()
 	end,
 
 	["right triangles cover exactly their triangle"] = function()

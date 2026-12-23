@@ -11,17 +11,23 @@
 --   PHONE=tablet       1180 by 820, an iPad Air's
 --   PHONE=640x360      any other
 --
+-- With "-" for the script, it runs one after another, each named by a line of its input, until that has an empty one. To
+-- look around, `node tools/play/picture.js draw <folder>` draws what they took with photo meanwhile.
+--
 -- A script is Luau that plays. It has these at hand, besides Vars, Core, Groups and Vec2:
 --
 --   play(n)                   n ticks of the server, each with a frame of the client
+--   pass(n)                   the same without drawing any but the last, which is faster, to wait for something. What only
+--                             a drawn frame moves on, like a landing, waits
 --   server(code)              what the server's /eval answers
 --   at(x, y)                  where a tile is in the window, as two numbers
 --   move(x, y), click(x, y)   the mouse
 --   down(), up()              its left button, where it is
 --   drag(x, y, x2, y2)        with the button held
 --   right(x, y)               a click with the right button
+--   scroll(n)                 the wheel, n turns away from the player, or toward them if n is below 0
 --   key(name)                 a key pressed and let go: Enum.KeyCode's name of it
---   hold(name, n)             a key held for n ticks
+--   hold(name, n)             a key held for n ticks, or while a function runs
 --   keyDown(name), keyUp(name)   its two halves, for what the mouse does meanwhile
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
@@ -45,12 +51,14 @@
 --   load(path)                a module as the client has it: load("bench/Profiler")
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
 --   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
+--   kept                      a table for what the next script, with "-", is to have
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
 local process = require("@lune/process") :: any
 local roblox = require("@lune/roblox") :: any
 local serde = require("@lune/serde") :: any
+local stdio = require("@lune/stdio") :: any
 local task = require("@lune/task")
 
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder") :: any
@@ -78,7 +86,7 @@ local PICTURE: string? = process.args[4]
 local capture: (name: string) -> ()
 
 local URL = `http://127.0.0.1:{process.args[1]}`
-local script = fs.readFile(process.args[2])
+local script = process.args[2]
 local out: string? = process.args[3]
 local phone = process.env.PHONE ~= nil
 if phone then
@@ -292,12 +300,12 @@ end
 -- While stretches() listens: when a frame could last go by, and where in the code that was.
 local least: number? = nil
 local since, came = 0, ""
-local long: { { seconds: number, from: string, to: string } } = {}
+local waits: { { seconds: number, from: string, to: string } } = {}
 
 local function could(place: string)
 	local now = os.clock()
 	if now - since > (least :: number) then
-		table.insert(long, { seconds = now - since, from = came, to = place })
+		table.insert(waits, { seconds = now - since, from = came, to = place })
 	end
 end
 
@@ -407,10 +415,28 @@ local function play(count: number)
 end
 
 local function stretches(run: () -> (), least_: number?): { any }
-	least, long = least_ or 0.1, {}
+	least, waits = least_ or 0.1, {}
 	run()
 	least = nil
-	return long
+	return waits
+end
+
+-- What draws, which a wait goes without.
+local drawing = { { world.load("roblox/client/Stage"), "game" }, { world.load("roblox/client/Screen"), "frame" } }
+local function pass(count: number)
+	local before = {}
+	for i, one in drawing do
+		before[i] = one[1][one[2]]
+		one[1][one[2]] = function() end
+	end
+	local ok, fault = pcall(play, count)
+	for i, one in drawing do
+		one[1][one[2]] = before[i]
+	end
+	if not ok then
+		error(fault, 0)
+	end
+	play(1)
 end
 
 local function server(code: string): string
@@ -456,6 +482,13 @@ local function right(x: number, y: number)
 	button("MouseButton2", false)
 end
 
+local function scroll(turns: number)
+	for _ = 1, math.abs(turns) do
+		uis.InputChanged:fire(players.event("MouseWheel", nil, 0, 0, math.sign(turns)), false)
+		play(1)
+	end
+end
+
 local function keyDown(name: string)
 	uis.InputBegan:fire(players.event("Keyboard", name), false)
 	play(3)
@@ -464,9 +497,14 @@ local function keyUp(name: string)
 	uis.InputEnded:fire(players.event("Keyboard", name), false)
 	play(3)
 end
-local function hold(name: string, count: number)
-	uis.InputBegan:fire(players.event("Keyboard", name), false)
-	play(count)
+local function hold(name: string, long: number | () -> ())
+	if type(long) == "number" then
+		uis.InputBegan:fire(players.event("Keyboard", name), false)
+		play(long)
+	else
+		keyDown(name)
+		long()
+	end
 	keyUp(name)
 end
 local function key(name: string)
@@ -894,58 +932,78 @@ function capture(name: string)
 	fs.writeFile(`{out}/shots.json`, serde.encode("json", shots))
 end
 
-local ran, fault = xpcall(
-	luau.load(script, {
-		debugName = process.args[2],
-		environment = {
-			Vars = Vars,
-			Core = Core,
-			Groups = Groups,
-			Icon = Icon,
-			Vec2 = Vec2,
-			player = player,
-			print = print,
-			play = play,
-			server = server,
-			at = at,
-			move = move,
-			click = click,
-			down = down,
-			up = up,
-			drag = drag,
-			right = right,
-			key = key,
-			hold = hold,
-			keyDown = keyDown,
-			keyUp = keyUp,
-			tap = tap,
-			swipe = swipe,
-			finger = finger,
-			pinch = pinch,
-			check = check,
-			photo = function(name: string)
-				if out ~= nil then
-					capture(name)
-				end
-			end,
-			answer = answer,
-			longest = longest,
-			stretches = stretches,
-			load = world.load,
-			buttons = buttons,
-			press = press,
-			say = say,
-			pick = pick,
-			built = built,
-			parts = parts,
-			texts = texts,
-			module = module,
-		},
-	}),
-	debug.traceback :: any
-)
+-- kept is what a script leaves for the next one, which has its own globals.
+local environment = {
+	kept = {},
+	Vars = Vars,
+	Core = Core,
+	Groups = Groups,
+	Icon = Icon,
+	Vec2 = Vec2,
+	player = player,
+	print = print,
+	play = play,
+	pass = pass,
+	server = server,
+	at = at,
+	move = move,
+	click = click,
+	down = down,
+	up = up,
+	drag = drag,
+	right = right,
+	scroll = scroll,
+	key = key,
+	hold = hold,
+	keyDown = keyDown,
+	keyUp = keyUp,
+	tap = tap,
+	swipe = swipe,
+	finger = finger,
+	pinch = pinch,
+	check = check,
+	photo = function(name: string)
+		if out ~= nil then
+			capture(name)
+		end
+	end,
+	answer = answer,
+	buttons = buttons,
+	press = press,
+	say = say,
+	pick = pick,
+	built = built,
+	parts = parts,
+	longest = longest,
+	stretches = stretches,
+	load = world.load,
+	texts = texts,
+	module = module,
+}
+local function run(path: string): (boolean, any)
+	return xpcall(function()
+		luau.load(fs.readFile(path), { debugName = path, environment = environment })()
+	end, debug.traceback :: any)
+end
 
-print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
+local ran, fault = true, nil :: any
+if script == "-" then
+	while true do
+		local line = string.gsub(stdio.readLine(), "%s+$", "")
+		if line == "" then
+			break
+		end
+		local ok, problem = run(line)
+		if not ok then
+			print(`the script failed: {problem}`)
+		end
+		print("done")
+	end
+else
+	ran, fault = run(script)
+end
+
+print(`{ticks} ticks, {math.round(bytes / math.max(ticks, 1) * 60 / 1024 * 10) / 10} kB a second from the server`)
 for _, text in world.warnings do
 	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
 	local known = false

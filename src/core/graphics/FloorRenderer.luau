@@ -444,6 +444,7 @@ function FloorRenderer.drawLayer(self: FloorRenderer, layer: any, checkChanges: 
 end
 
 function FloorRenderer.reload(self: FloorRenderer, ignoreWalls: boolean?)
+	Threads.rest()
 	-- dispose all old meshes
 	if self.cache ~= nil then
 		for _, x in self.cache do
