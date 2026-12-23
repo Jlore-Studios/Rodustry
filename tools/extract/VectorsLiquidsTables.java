@@ -88,12 +88,13 @@ public class VectorsLiquidsTables{
             "payload", of(Blocks.router, 2), "act", 0.1, "multiplier", 1.25, "act", 0.1, "payload", of(Blocks.router, 3), "act", 0.1, "stacks", 1, "act", 0.1, "draw", 0, "payload", of(Blocks.copperWall, 5), "act", 0.1, "stacks", 2, "act", 0.1, "stacks", -1, "act", 0.1, "act", 0.1);
     }
 
-    /** The stats that a ConsumePayloads adds, each a row. */
+    /** The stats that a ConsumePayloads and a ConsumeLiquidFilter add, each a row. */
     static Case displayed(){
         Case c = new Case();
         c.build = root -> {
             Stats stats = new Stats();
             new ConsumePayloads(PayloadStack.list(Blocks.router, 2, UnitTypes.dagger, 13)).display(stats);
+            new ConsumeLiquidFilter(l -> l.temperature <= 0.5f && !l.gas, 0.125f).display(stats);
             for(var category : stats.toMap()) for(var stat : category.value) for(StatValue value : stat.value){
                 value.display(root);
                 root.row();
