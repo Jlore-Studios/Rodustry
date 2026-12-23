@@ -36,6 +36,7 @@
 local Class = require("../../../java/Class")
 local Integer = require("../../../java/Integer")
 local JavaEnum = require("../../../java/JavaEnum")
+local Long = require("../../../java/Long")
 local Num = require("../../../java/Num")
 local Obj = require("../../../java/Obj")
 local OrderedMap = require("../../struct/OrderedMap")
@@ -144,6 +145,7 @@ end
 local OBJECT = Class.forName("java.lang.Object")
 local STRING = Class.forName("java.lang.String")
 local FLOAT = Class.forName("float")
+local INT = Class.forName("int")
 local SERIALIZABLE = Class.forName("arc.util.serialization.Json$JsonSerializable")
 local COLLECTION = Class.forName("java.util.Collection")
 
@@ -158,7 +160,7 @@ local function asSerialization(thrown: any): (any, boolean)
 	if SerializationException.instanceOf(thrown) then
 		return thrown, true
 	end
-	return SerializationException.new(Throwable.ofQualified(thrown)), false
+	return SerializationException.new(Throwable.of(thrown)), false
 end
 
 function Json.new(outputType: any?): Json
@@ -310,7 +312,7 @@ function Json.newInstance(self: Json, type: any): any
 	if luaType(result) == "string" and string.find(result, "not yet ported", 1, true) then
 		error(result, 0)
 	end
-	return err(`Error constructing instance of class: {class.name}`, Throwable.ofQualified(result))
+	return err(`Error constructing instance of class: {class.name}`, Throwable.of(result))
 end
 
 -- Java's toJson(object), whose known type is the object's own class, and toJson(object, knownType, elementType?).
@@ -403,7 +405,7 @@ local function getDefaultValues(self: Json, class: any): any
 	local ok, object = pcall(self.newInstance, self, class)
 	if not ok then
 		-- Java's catch: no defaults, so every field is written. A class not ported yet can't say, so that error stays.
-		if string.find(tostring(Throwable.ofQualified(object):printStackTrace()), "[Nn]ot yet ported") then
+		if string.find(tostring(Throwable.of(object):printStackTrace()), "[Nn]ot yet ported") then
 			error(object, 0)
 		end
 		self.classToDefaultValues[class] = false
@@ -491,14 +493,26 @@ function Json.writeField(self: Json, object: any, fieldName: string, jsonName: s
 	end
 end
 
--- A number as Java writes it: a float by its own shortest text (0.1, where the double it is has more digits). With no
--- known type, a number a float holds exactly is taken for one, as Obj.toString takes it.
-local function shown(value: number, known: any): number
+-- Writes a number as Java's writer writes one of the known type. A float is its own shortest text (0.1, where the double
+-- it is has more digits), and in UBJSON each type has its own form. With no known type, a fraction a float holds
+-- exactly is taken for a float, as Obj.toString takes it.
+local function writeNumber(writer: any, value: number, known: any)
 	local primitive = if known ~= nil then known:primitiveName() else nil
-	if primitive == "float" or (primitive == nil and Num.f32(value) == value) then
-		return tonumber(Num.floatToString(value)) or value
+	if primitive == "float" or (primitive == nil and value % 1 ~= 0 and Num.f32(value) == value) then
+		writer:valueFloat(value)
+	elseif getmetatable(writer) ~= UBJsonWriter then
+		writer:value(value)
+	elseif primitive == "double" then
+		writer:valueDouble(value)
+	elseif primitive == "long" then
+		writer:valueLong(Long.fromNumber(value))
+	elseif primitive == "short" then
+		writer:valueShort(value)
+	elseif primitive == "byte" then
+		writer:valueByte(value)
+	else
+		writer:value(value)
 	end
-	return value
 end
 
 -- Java's writeValue(Object, Class, Class): the value, writing its class when it differs from the known type. A nil
@@ -519,7 +533,11 @@ function Json.writeValue(self: Json, value: any, ...: any)
 			or (known ~= nil and (known:primitiveName() ~= nil or known == STRING))
 			or valueType == "number"
 		then
-			writer:value(if valueType == "number" then shown(value, known) else value)
+			if valueType == "number" then
+				writeNumber(writer, value, known)
+			else
+				writer:value(value)
+			end
 			return
 		end
 		-- A boxed value the known type doesn't tell the class of: Java writes both.
@@ -640,7 +658,7 @@ function Json.writeValue(self: Json, value: any, ...: any)
 		self:writeObjectStart(actualType, known or Class.forName(map))
 		for _, entry in value:entries() do
 			writer:name(self:convertToString(entry.key))
-			writer:value(if ints then entry.value else shown(entry.value, FLOAT))
+			writeNumber(writer, entry.value, if ints then INT else FLOAT)
 		end
 		self:writeObjectEnd()
 		return

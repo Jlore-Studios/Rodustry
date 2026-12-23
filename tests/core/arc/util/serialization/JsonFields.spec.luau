@@ -155,7 +155,7 @@ end
 -- VectorsMod's error(Throwable).
 local function describe(thrown: any): string
 	local parts = {}
-	local t: any = Throwable.ofQualified(thrown)
+	local t: any = Throwable.of(thrown)
 	while t ~= nil do
 		table.insert(parts, t:toString())
 		t = t:getCause()

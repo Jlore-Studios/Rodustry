@@ -101,32 +101,7 @@ function Throwable.new(className: string, message: string?, cause: Throwable?): 
 	return setmetatable({ className = className, message = message, cause = cause, stackTrace = {} }, Throwable)
 end
 
--- A Throwable for whatever a pcall caught: the Throwable itself (or a subclass's, as SerializationException's), or one
--- for a string that reads as Java's toString does ("EOFException", "UTFDataFormatException: malformed input ...", how
--- the port raises Java's exceptions), with or without the "path:line: " Luau puts first. The class name is as it was
--- raised; ofQualified gives Java's. Any other value, a Luau error among them, is a RuntimeException with its text as
--- the message.
-function Throwable.of(caught: any): Throwable
-	if type(caught) == "table" and caught.className ~= nil then
-		return caught
-	end
-	local text = tostring(caught)
-	local raised = string.match(text, "^[^\n]-:%d+: (.*)$") or text
-	if string.find(raised, "For input string: ", 1, true) == 1 then
-		-- Integer.parseInt's and JsonValue's, which name no class.
-		return Throwable.new("NumberFormatException", raised)
-	end
-	local className, message = string.match(raised, "^([%a_][%w_.$]*): (.*)$")
-	if className == nil then
-		className = string.match(raised, "^[%a_][%w_.$]*$")
-	end
-	if className ~= nil and (string.find(className, "Exception$") or string.find(className, "Error$")) then
-		return Throwable.new(className, message)
-	end
-	return Throwable.new("java.lang.RuntimeException", text)
-end
-
--- The packages of the exceptions the port raises by their simple names, but for java.lang's.
+-- The exceptions the port raises as strings that aren't java.lang's.
 local PACKAGES: { [string]: string } = {
 	EOFException = "java.io.",
 	FileNotFoundException = "java.io.",
@@ -140,15 +115,29 @@ local PACKAGES: { [string]: string } = {
 	ArcRuntimeException = "arc.util.",
 }
 
--- of(caught) with its class's full name, as Java's messages show it: an exception raised by its simple name is
--- java.lang's unless PACKAGES says otherwise.
-function Throwable.ofQualified(caught: any): Throwable
-	local thrown = Throwable.of(caught)
-	if string.find(thrown.className, ".", 1, true) then
+-- What Java's catch(Throwable) would hold for a value pcall caught: a Throwable is itself, the port's
+-- "SomeException: message" strings are that exception (java.lang's unless its name says otherwise), and any other
+-- error, such as Luau's own, is a RuntimeException with its text.
+function Throwable.of(thrown: any): Throwable
+	if type(thrown) == "table" and thrown.className ~= nil then
 		return thrown
 	end
-	local name = (PACKAGES[thrown.className] or "java.lang.") .. thrown.className
-	return Throwable.new(name, thrown.message, thrown.cause)
+	local text = tostring(thrown)
+	-- Without the "path:line: " Luau puts before a message raised at a level.
+	local raised = string.match(text, "^[^\n]-:%d+: (.*)$") or text
+	local name, message = string.match(raised, "^([%a_][%w_%.%$]*): (.*)$")
+	if name == nil then
+		name, message = string.match(raised, "^([%a_][%w_%.%$]*)$") :: any, nil
+	end
+	if string.find(raised, "For input string: ", 1, true) == 1 then
+		-- Integer.parseInt's and JsonValue's, which name no class.
+		name, message = "NumberFormatException", raised
+	end
+	if name ~= nil and (string.find(name, "Exception$") or string.find(name, "Error$")) then
+		local package = if string.find(name, ".", 1, true) then "" else PACKAGES[name] or "java.lang."
+		return Throwable.new(package .. name, message)
+	end
+	return Throwable.new("java.lang.RuntimeException", text)
 end
 
 -- Class.getSimpleName, from a class's name: what follows the package and any enclosing class, and for a local or an
