@@ -9,7 +9,9 @@ local json = require("../tools/json")
 local Attributes = require("../src/core/world/blocks/Attributes")
 local Building = require("../src/core/entities/Building")
 local ContentLoader = require("../src/core/core/ContentLoader")
+local Effect: any = require("../src/core/entities/Effect")
 local EntityProcess = require("../src/core/entities/EntityProcess")
+local Fx = require("../src/core/content/Fx")
 local Groups = require("../src/core/gen/Groups")
 local HealthComp = require("../src/core/entities/comp/HealthComp")
 local HitboxComp = require("../src/core/entities/comp/HitboxComp")
@@ -19,6 +21,7 @@ local PhysicsComp = require("../src/core/entities/comp/PhysicsComp")
 local Rules = require("../src/core/game/Rules")
 local ShieldComp = require("../src/core/entities/comp/ShieldComp")
 local StatusComp = require("../src/core/entities/comp/StatusComp")
+local StatusEffects = require("../src/core/content/StatusEffects")
 local SyncComp = require("../src/core/entities/comp/SyncComp")
 local Team = require("../src/core/game/Team")
 local TeamComp = require("../src/core/entities/comp/TeamComp")
@@ -283,12 +286,43 @@ function bullets.state(): { any }
 			sum += i + 1
 			i = unit:statusBits():nextSetBit(i + 1)
 		end
-		table.insert(out, { bits(unit.health), bits(unit.vel.x), bits(unit.vel.y), bullets.bit(unit.dead), sum })
+		table.insert(out, {
+			bits(unit.health),
+			bits(unit.vel.x),
+			bits(unit.vel.y),
+			bullets.bit(unit.dead),
+			sum,
+			bits(unit:getDuration(StatusEffects.burning)),
+		})
 	end
 	for _, build in bullets.builds do
 		table.insert(out, { bits(build.health) })
 	end
 	return out
+end
+
+-- What run shows: each effect of the named ones it asks for, as { name, at's arguments }, and each shake. No effect is
+-- made.
+function bullets.shown(names: { string }, run: () -> ()): { any }
+	local shown: { any } = {}
+	for _, name in names do
+		(Fx :: any)[name].at = function(_: any, ...: any)
+			table.insert(shown, { name, ... })
+		end
+	end
+	local shake = Effect.shake
+	Effect.shake = function(...: any)
+		table.insert(shown, { "shake", ... })
+	end
+	local ok, err = pcall(run)
+	Effect.shake = shake
+	for _, name in names do
+		(Fx :: any)[name].at = nil
+	end
+	if not ok then
+		error(err, 0)
+	end
+	return shown
 end
 
 -- Runs a test as Java's vectors ran: a headless server with the content loaded. What it changes is put back.

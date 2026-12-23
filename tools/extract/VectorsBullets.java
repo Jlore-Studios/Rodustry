@@ -389,6 +389,20 @@ public class VectorsBullets{
         }
     }
 
+    /** A tile whose building burns as well as it is told to. */
+    static class BurningTile extends Tile{
+        float burn;
+
+        BurningTile(int x, int y, Block floor, Block overlay, Block wall){
+            super(x, y, floor, overlay, wall);
+        }
+
+        @Override
+        public float getFlammability(){
+            return burn;
+        }
+    }
+
     static final Team[] teams = {Team.sharded, Team.crux, Team.derelict, Team.malis};
     static List<LoggedUnit> units = new ArrayList<>();
     static List<LoggedBuild> placed = new ArrayList<>();
@@ -473,7 +487,7 @@ public class VectorsBullets{
         for(LoggedUnit u : units){
             int bits = 0;
             for(int i = u.statusBits().nextSetBit(0); i >= 0; i = u.statusBits().nextSetBit(i + 1)) bits += i + 1;
-            join.add(row(u.health, u.vel.x, u.vel.y, u.dead, bits));
+            join.add(row(u.health, u.vel.x, u.vel.y, u.dead, bits, u.getDuration(StatusEffects.burning)));
         }
         for(LoggedBuild b : placed) join.add(row(b.health));
         return new Raw(join.toString());
@@ -679,7 +693,7 @@ public class VectorsBullets{
         BulletType type = UnitTypes.dagger.weapons.first().bullet;
         float speed = type.speed;
         boolean keep = type.keepVelocity;
-        for(int i = 0; i < 400; i++){
+        for(int i = 0; i < 700; i++){
             Time.delta = i % 3 == 0 ? rand.random(0.3f, 2.5f) : 1f;
             float sx = rand.random(200f), sy = rand.random(200f), tx = rand.random(200f), ty = rand.random(200f), v = rand.random(0.2f, 9f);
             float vx = rand.range(4f), vy = rand.range(4f);
@@ -693,6 +707,17 @@ public class VectorsBullets{
             }else if(i % 10 == 3){
                 tx = sx;
                 ty = sy;
+            }
+            // just one time to meet: the equation's discriminant is 0
+            if(i % 50 == 4){
+                float scale = rand.random(1, 6);
+                Time.delta = 1f;
+                sx = sy = 0f;
+                tx = -4f * scale;
+                ty = 3f * scale;
+                vx = 5f;
+                vy = 0f;
+                v = 3f;
             }
             float ox = rand.range(9f), oy = rand.range(9f), sdx = rand.range(3f), sdy = rand.range(3f);
             LoggedUnit src = addUnit(UnitTypes.dagger, Team.sharded, sx, sy, 0f, 8f, 100f), dst = addUnit(UnitTypes.dagger, Team.crux, tx, ty, 0f, 8f, 100f);
@@ -775,20 +800,22 @@ public class VectorsBullets{
             if(c % 12 == 11) rules.env |= mindustry.world.meta.Env.space;
             if(c % 12 == 10) rules.fire = false;
             if(c % 12 == 9) rules.env &= ~mindustry.world.meta.Env.oxygen;
-            if(c % 6 == 5) Vars.state.envAttrs.set(mindustry.world.meta.Attribute.water, 0.4f);
-            if(c % 6 == 4) Vars.state.envAttrs.set(mindustry.world.meta.Attribute.water, -0.4f);
+            if(c % 6 == 5) Vars.state.envAttrs.set(mindustry.world.meta.Attribute.water, rand.random(0.5f));
+            if(c % 6 == 4) Vars.state.envAttrs.set(mindustry.world.meta.Attribute.water, rand.random(-0.5f, -0.1f));
             Liquid main = liquids[c % liquids.length];
             StringJoiner tiles = new StringJoiner(",", "[", "]");
             for(int y = 0; y < 5; y++){
                 for(int x = 0; x < 6; x++){
-                    String floor = floors[rand.chance(0.6) ? 0 : rand.random(floors.length - 1)];
+                    String floor = floors[rand.chance(c % 4 == 0 ? 0.2 : 0.6) ? 0 : rand.random(floors.length - 1)];
                     Block wall = rand.chance(0.12) ? Blocks.stoneWall : Blocks.air;
                     Tile tile = new Tile(x, y, Vars.content.block(floor), Blocks.air, wall);
                     Vars.world.tiles.set(x, y, tile);
-                    float water = -1f;
+                    float water = -1f, burn = 0f;
                     if(wall == Blocks.air && rand.chance(0.15)){
-                        // a wall burns with nothing of its own; the water in one is what neoplasm eats
-                        Vars.world.tiles.set(x, y, new Tile(x, y, Vars.content.block(floor), Blocks.air, Blocks.copperWall));
+                        // the water in a building is what neoplasm eats
+                        BurningTile burning = new BurningTile(x, y, Vars.content.block(floor), Blocks.air, Blocks.copperWall);
+                        Vars.world.tiles.set(x, y, burning);
+                        burning.burn = burn = rand.chance(0.7) ? rand.random(14f) : 0f;
                         LoggedBuild build = addBuild(Blocks.copperWall, Team.sharded, x, y, 1000f);
                         water = 0f;
                         if(rand.chance(0.6)){
@@ -797,7 +824,7 @@ public class VectorsBullets{
                             build.liquids.add(Liquids.water, water);
                         }
                     }
-                    tiles.add(row(floor, wall.name, water));
+                    tiles.add(row(floor, wall.name, water, burn));
                 }
             }
             StringJoiner on = new StringJoiner(",", "[", "]");
@@ -818,6 +845,9 @@ public class VectorsBullets{
                 boolean initial = rand.chance(0.5), cap = rand.chance(0.5);
                 int kind = rand.random(11);
                 float result = 0f;
+                // a ripple shows at most every 40 ticks
+                Time.time += i % 3 == 0 ? 40f : rand.random(30f);
+                float now = Time.time;
                 switch(kind){
                     case 0, 1 -> Puddles.deposit(tile, source, liquid, amount, initial, cap);
                     case 2 -> Puddles.deposit(tile, source, liquid, amount);
@@ -829,7 +859,7 @@ public class VectorsBullets{
                     }
                     case 6 -> result = Puddles.hasLiquid(tile, liquid) ? 1f : 0f;
                     default -> {
-                        Time.delta = i % 4 == 0 ? 0.7f : cap ? 1f : 6f;
+                        Time.delta = i % 4 == 0 ? rand.random(0.3f, 1f) : cap ? 1f : rand.random(2f, 8f);
                         for(int u = 0; u < 5; u++){
                             Groups.updatePooling();
                             Time.time += Time.delta;
@@ -837,7 +867,7 @@ public class VectorsBullets{
                         }
                     }
                 }
-                ops.add(row(kind, tile.array(), source.array(), liquid.id, amount, initial, cap, Time.delta, result, takeLog(), spills(), unitsAndBuilds()));
+                ops.add(row(kind, tile.array(), source.array(), liquid.id, amount, initial, cap, Time.delta, now, result, takeLog(), spills(), unitsAndBuilds()));
             }
             cases.add("{\"tiles\":" + tiles + ",\"units\":" + on + ",\"env\":" + rules.env + ",\"fire\":" + rules.fire + ",\"water\":"
                 + Float.floatToRawIntBits(Vars.state.envAttrs.get(mindustry.world.meta.Attribute.water)) + ",\"ops\":[\n"

@@ -5,6 +5,7 @@
 
 local assert = require("../../assert")
 local bullets = require("../../bullets")
+local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
@@ -182,6 +183,31 @@ return {
 		-- a local game sends nothing
 		Units.notifyUnitSpawn(b)
 		assert.equal(Units.UnitSyncContainer.new(b).unit, b)
+	end),
+
+	["a unit that goes shows it"] = bullets.headless(function()
+		bullets.emptyWorld(3, 3)
+		local dagger = Vars.content:unit("dagger")
+		local unit = bullets.addUnit(dagger, Team.sharded, 5, 6, 0, 24, 100)
+		local names = { "unitDespawn", "dynamicExplosion" }
+		assert.equal(dagger.deathExplosionEffect, Fx.dynamicExplosion)
+		assert.equal(
+			bullets.shown(names, function()
+				Units.unitDespawn(unit)
+			end),
+			{ { "unitDespawn", 5, 6, 0, unit } } :: { any }
+		)
+		unit = bullets.addUnit(dagger, Team.sharded, 5, 6, 0, 24, 100)
+		local shake = dagger.deathShake
+		assert.equal(
+			bullets.shown(names, function()
+				Units.unitSafeDeath(unit)
+			end),
+			{
+				{ "dynamicExplosion", 5, 6, 3 },
+				{ "shake", if shake < 0 then 8 else shake, if shake < 0 then 8 else shake, unit },
+			} :: { any }
+		)
 	end),
 
 	["a target is invalid for each of Java's reasons"] = bullets.headless(function()

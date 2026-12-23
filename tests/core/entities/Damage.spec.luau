@@ -262,6 +262,60 @@ return {
 		assert.truthy(ok, err)
 	end),
 
+	["an explosion shows what Java's does"] = bullets.headless(function()
+		bullets.emptyWorld(4, 4)
+		local FX = { "dynamicExplosion", "shockwave", "bigShockwave", "blockExplosionSmoke", "massiveExplosion" }
+		local function explode(explosiveness: number, ...: any): { any }
+			local args = { ... }
+			return bullets.shown(FX, function()
+				Damage.dynamicExplosion(10, 20, 0, explosiveness, 0, 16, table.unpack(args))
+				for _ = 1, 10 do
+					Time.update()
+				end
+			end)
+		end
+		local shockwave, big = { "shockwave", 10, 20 }, { "bigShockwave", 10, 20 }
+		local explosion = { "dynamicExplosion", 10, 20, 2 }
+		assert.equal(explode(15, false), { { "shake", 6.75, 6.75, 10, 20 }, explosion } :: { any })
+		assert.equal(explode(16, false), { shockwave, { "shake", 7, 7, 10, 20 }, explosion } :: { any })
+		-- the shake is 9 at most
+		assert.equal(explode(30, false), { shockwave, { "shake", 9, 9, 10, 20 }, explosion } :: { any })
+		assert.equal(explode(31, false), { shockwave, big, { "shake", 9, 9, 10, 20 }, explosion } :: { any })
+		local massive = { "massiveExplosion", 10, 20, 2 }
+		assert.equal(explode(4, false, Fx.massiveExplosion), { { "shake", 4, 4, 10, 20 }, massive } :: { any })
+		assert.equal(explode(4, false, Fx.massiveExplosion, 1), { { "shake", 2, 2, 10, 20 }, massive } :: { any })
+		assert.equal(
+			explode(4, false, true, nil, Fx.massiveExplosion, 1),
+			{ { "shake", 2, 2, 10, 20 }, massive } :: { any }
+		)
+
+		-- one smoke a wave, and no wave at 2 or less
+		assert.equal(#explode(2, true), 2)
+		local waves = explode(33, true)
+		assert.equal(#waves, 7)
+		for i = 5, 7 do
+			assert.equal(waves[i][1], "blockExplosionSmoke")
+			assert.truthy(math.abs(waves[i][2] - 10) <= 16 and math.abs(waves[i][3] - 20) <= 16)
+		end
+	end),
+
+	["what a bullet does along a line waits for the bullet, and lightning for Lightning"] = bullets.headless(function()
+		bullets.emptyWorld(4, 4)
+		for _, name in
+			{ "findLength", "findLaserLength", "findPierceLength", "collideLaser", "collideLine", "collidePoint" }
+		do
+			assert.errors(function()
+				(Damage :: any)[name]()
+			end, "not yet ported (Bullet)")
+		end
+		Damage.dynamicExplosion(8, 8, 0, 0, 1, 8, true)
+		assert.errors(function()
+			for _ = 1, 10 do
+				Time.update()
+			end
+		end, "not yet ported (Lightning)")
+	end),
+
 	["suppression reaches the other teams' buildings"] = bullets.headless(function()
 		bullets.emptyWorld(8, 8)
 		local wall = bullets.addBuild(Vars.content:block("copper-wall"), Team.sharded, 3, 3, 1000)
