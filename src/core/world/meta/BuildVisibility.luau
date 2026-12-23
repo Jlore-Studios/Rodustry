@@ -7,13 +7,17 @@
 -- The private field visible shares its name with the method visible(), which a Luau table can't: the field is
 -- visibleField.
 --
--- Vars.initWorld() makes Vars.indexer: in a game without a world, coreZoneOnly errors, as Java's does before Vars.init().
+-- Vars.initWorld() makes Vars.indexer: in a game without a world, coreZoneOnly errors.
 local Vars = require("../../Vars")
 
 local BuildVisibility = {}
 BuildVisibility.__index = BuildVisibility
 
 export type BuildVisibility = typeof(setmetatable({} :: { visibleField: () -> boolean }, BuildVisibility))
+
+local function notPorted(what: string): never
+	error(`BuildVisibility: not yet ported ({what})`, 3)
+end
 
 function BuildVisibility.new(visible: () -> boolean): BuildVisibility
 	return setmetatable({ visibleField = visible }, BuildVisibility)
@@ -41,8 +45,12 @@ BuildVisibility.editorOnly = BuildVisibility.new(function()
 	return state().rules.editor
 end)
 BuildVisibility.coreZoneOnly = BuildVisibility.new(function()
+	local indexer = Vars.indexer
+	if indexer == nil then
+		return notPorted("Vars.init making the indexer")
+	end
 	local Blocks = (require :: any)("../../content/Blocks")
-	return Vars.indexer:isBlockPresent(Blocks.coreZone) or not state():isGame()
+	return indexer:isBlockPresent(Blocks.coreZone) or not state():isGame()
 end)
 BuildVisibility.worldProcessorOnly = BuildVisibility.new(function()
 	return state().rules.editor or state().rules.allowEditWorldProcessors

@@ -429,6 +429,7 @@ public class VectorsUnitsFragments{
             @Override public void setup(){
                 try{
                     Core.settings.setDataDirectory(new Fi(java.nio.file.Files.createTempDirectory("rodustry-units-fragments").toFile()));
+                    VectorsUiScreens.app = Core.app;
                     Vars.headless = true;
                     Vars.net = new mindustry.net.Net(null){
                         @Override public boolean active(){ return client; }
