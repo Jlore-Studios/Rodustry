@@ -167,6 +167,7 @@ local function play(name: string, lists: (number) -> any, typed: { string }, mob
 				modified("end")
 			end,
 		}
+		local millis = Time.millis()
 		local ok, e = pcall(dialogs.play, vectors.cases[name], typed, function()
 			vars.mobile = mobile == true
 			dialog = MapObjectivesDialog.new()
@@ -257,6 +258,7 @@ local function play(name: string, lists: (number) -> any, typed: { string }, mob
 		for u, was in had do
 			u.uiIcon, u.localizedName = was[1], was[2]
 		end
+		Time.setMillis(millis)
 		Time.time, vars.mobile, vars.indexer = time, mobileBefore, indexer
 		if not ok then
 			error(e, 0)

@@ -205,7 +205,7 @@ public class VectorsEditorObjectives{
         // a tile: onto another, in one cell of another, where there's room, and with a second pointer on it
         s.addAll("x", 150, "y", 225, "down", 0, "draw", 0, "x", 170, "y", 400, "drag", 0, "draw", 0, "up", 0, "act", 0.1, "tell", 0, "draw", 0);
         s.addAll("x", 150, "y", 225, "down", 0, "x", 212, "y", 226, "drag", 0, "draw", 0, "x", 273, "drag", 0, "draw", 0, "up", 0, "tell", 0, "x", 150, "y", 225, "down", 0, "y", 290, "drag", 0, "draw", 0, "up", 0, "tell", 0);
-        s.addAll("x", 150, "y", 225, "down", 0, "x", 300, "y", 380, "drag", 0, "x", 560, "y", 470, "drag", 0, "down", 1, "draw", 0, "up", 0, "up", 1, "act", 0.1, "tell", 0, "draw", 0, "down", 0, "down", 1, "x", 590, "drag", 0, "drag", 1, "draw", 0, "up", 1, "x", 620, "drag", 0, "up", 0, "tell", 0);
+        s.addAll("x", 150, "y", 250, "down", 0, "x", 300, "y", 380, "drag", 0, "x", 560, "y", 470, "drag", 0, "down", 1, "draw", 0, "up", 0, "up", 1, "act", 0.1, "tell", 0, "draw", 0, "y", 500, "down", 0, "down", 1, "x", 590, "drag", 0, "drag", 1, "draw", 0, "up", 1, "x", 620, "drag", 0, "up", 0, "tell", 0);
         // the board, with nothing there, and as far as it goes
         s.addAll("x", 780, "y", 150, "down", 0, "x", 700, "y", 200, "drag", 0, "x", 650, "y", 220, "drag", 0, "act", 0.1, "draw", 0, "x", 9000, "y", 8000, "drag", 0, "act", 0.1, "draw", 0, "x", -9000, "y", -9000, "drag", 0, "act", 0.1, "draw", 0, "up", 0);
         // one more objective: where there's room and where there's none, then no more
