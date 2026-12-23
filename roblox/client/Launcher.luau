@@ -30,14 +30,17 @@ local game_, graphics = core:WaitForChild("game"), core:WaitForChild("graphics")
 local ApplicationCore = require(arc:WaitForChild("ApplicationCore")) :: any
 local ApplicationListener = require(arc:WaitForChild("ApplicationListener")) :: any
 local Class = require(core:WaitForChild("java"):WaitForChild("Class")) :: any
+local Color = require(arc:WaitForChild("graphics"):WaitForChild("Color")) :: any
 local Content = require(core:WaitForChild("ctype"):WaitForChild("Content")) :: any
 local ContentLoader = require(coreCore:WaitForChild("ContentLoader")) :: any
 local Control = require(coreCore:WaitForChild("Control")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local DesktopInput = require(core:WaitForChild("input"):WaitForChild("DesktopInput")) :: any
+local Draw = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Events = require(arc:WaitForChild("Events")) :: any
 local EventType = require(game_:WaitForChild("EventType")) :: any
 local FileTree = require(coreCore:WaitForChild("FileTree")) :: any
+local Fill = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Fill")) :: any
 local Fonts = require(core:WaitForChild("ui"):WaitForChild("Fonts")) :: any
 local InputHandler = require(core:WaitForChild("input"):WaitForChild("InputHandler")) :: any
 local LoadRenderer = require(graphics:WaitForChild("LoadRenderer")) :: any
@@ -274,6 +277,10 @@ function Launcher.update(self: Launcher)
 
 	if not self.finished then
 		self.screen:frame(function()
+			-- What the glow's clear color does upstream.
+			Draw.color(Color.black)
+			Fill.crect(0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
+			Draw.color()
 			self.loader:draw()
 		end)
 		-- Core.assets:update(1000 / LOADING_FPS), but for the clock: the game's own stands still while a frame runs.

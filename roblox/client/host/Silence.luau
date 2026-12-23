@@ -44,7 +44,7 @@ local LOADS = { "wavLoadBytes", "wavLoadFile", "streamLoadBytes", "streamLoadFil
 
 function Silence.use()
 	local handles = 0
-	for name in table.clone(Soloud) do
+	for name in table.clone(Soloud) :: { [string]: any } do
 		if table.find(LOADS, name) ~= nil then
 			continue
 		elseif table.find(HANDLES, name) ~= nil then
