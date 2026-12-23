@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing, sounds, addStats' rows and findTarget's search.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds, addStats' rows and findTarget's search.
 
 -- A unit's weapon: what it shoots, how fast, and from where on the body. Its state on a unit is a WeaponMount.
 --
@@ -21,11 +21,15 @@
 --   - findTarget and checkTarget search with Units, and predictTarget aims with Predict (the bullets lane).
 --   - A missile's bullets take its shooter from MissileAI (the ai lane); until it is ported no unit has one.
 --   - Sounds: a weapon given an active or a continuous shoot sound errors on a client.
---   - Rendering: draw, drawOutline and load (Draw, the atlas, DrawPart).
 --   - Stats: addStats writes its inaccuracy and reload rows to a UI table with bundle text, so each
 --     errors at its row, in upstream's order; past both, the ammo display errors the same way.
 local Angles = require("../arc/math/Angles")
+local Blending = require("../arc/graphics/Blending")
 local Bullets = require("../content/Bullets")
+local Core = require("../arc/Core")
+local Draw = require("../arc/graphics/g2d/Draw")
+local Drawf = require("../graphics/Drawf")
+local DrawPart = require("../entities/part/DrawPart")
 local Effect = require("../entities/Effect")
 local Fx = require("../content/Fx")
 local Mathf = require("../arc/math/Mathf")
@@ -34,8 +38,8 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local Pal = require("../graphics/Pal")
 local Seq = require("../arc/struct/Seq")
 local ShootPattern = require("../entities/pattern/ShootPattern")
-local StatValues = require("../world/meta/StatValues")
 local StatusEffects = require("../content/StatusEffects")
+local StatValues = require("../world/meta/StatValues")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
@@ -253,12 +257,116 @@ function Weapon.shotsPerSec(self: Weapon): number
 	return f32(f32(self.shoot.shots * 60) / self.reload)
 end
 
-function Weapon.drawOutline(_self: Weapon, _unit: any, _mount: any)
-	notPorted("rendering")
+function Weapon.drawOutline(self: Weapon, unit: any, mount: any)
+	if not self.outlineRegion:found() then
+		return
+	end
+
+	local rotation = f32(unit.rotation - 90)
+	local realRecoil = f32(Mathf.pow(mount.recoil, self.recoilPow) * self.recoil)
+	local weaponRotation = f32(rotation + (if self.rotate then mount.rotation else self.baseRotation))
+	local wx = f32(f32(unit.x + Angles.trnsx(rotation, self.x, self.y)) + Angles.trnsx(weaponRotation, 0, -realRecoil))
+	local wy = f32(f32(unit.y + Angles.trnsy(rotation, self.x, self.y)) + Angles.trnsy(weaponRotation, 0, -realRecoil))
+
+	Draw.xscl = -(if self.flipSprite then 1 else -1)
+	Draw.rect(self.outlineRegion, wx, wy, weaponRotation)
+	Draw.xscl = 1
 end
 
-function Weapon.draw(_self: Weapon, _unit: any, _mount: any)
-	notPorted("rendering")
+function Weapon.draw(self: Weapon, unit: any, mount: any)
+	-- apply layer offset, roll it back at the end
+	local z = Draw.z()
+	Draw.z(f32(z + self.layerOffset))
+
+	local rotation = f32(unit.rotation - 90)
+	local realRecoil = f32(Mathf.pow(mount.recoil, self.recoilPow) * self.recoil)
+	local weaponRotation = f32(rotation + (if self.rotate then mount.rotation else self.baseRotation))
+	local wx = f32(f32(unit.x + Angles.trnsx(rotation, self.x, self.y)) + Angles.trnsx(weaponRotation, 0, -realRecoil))
+	local wy = f32(f32(unit.y + Angles.trnsy(rotation, self.x, self.y)) + Angles.trnsy(weaponRotation, 0, -realRecoil))
+
+	if self.shadow > 0 then
+		Drawf.shadow(wx, wy, self.shadow)
+	end
+
+	if self.top then
+		self:drawOutline(unit, mount)
+	end
+
+	local parts = self.parts
+	local params = DrawPart.params
+	if parts.size > 0 then
+		params:set(
+			mount.warmup,
+			mount.reload / self.reload,
+			mount.smoothReload,
+			mount.heat,
+			mount.recoil,
+			mount.charge,
+			wx,
+			wy,
+			weaponRotation + 90
+		)
+		params.sideMultiplier = if self.flipSprite then -1 else 1
+
+		for i = 0, parts.size - 1 do
+			local part = parts:get(i)
+			params:setRecoil(
+				if part.recoilIndex >= 0 and mount.recoils ~= nil
+					then mount.recoils[part.recoilIndex + 1]
+					else mount.recoil
+			)
+			if part.under then
+				unit.type:applyColor(unit)
+				part:draw(params)
+			end
+		end
+	end
+
+	local prev = Draw.xscl
+
+	Draw.xscl *= -(if self.flipSprite then 1 else -1)
+
+	-- fix color
+	unit.type:applyColor(unit)
+
+	if self.region:found() then
+		Draw.rect(self.region, wx, wy, weaponRotation)
+	end
+
+	if self.cellRegion:found() then
+		Draw.color(unit.type:cellColor(unit))
+		Draw.rect(self.cellRegion, wx, wy, weaponRotation)
+		Draw.color()
+	end
+
+	if self.heatRegion:found() and mount.heat > 0 then
+		Draw.color(self.heatColor, mount.heat)
+		Draw.blend(Blending.additive)
+		Draw.rect(self.heatRegion, wx, wy, weaponRotation)
+		Draw.blend()
+		Draw.color()
+	end
+
+	Draw.xscl = prev
+
+	if parts.size > 0 then
+		for i = 0, parts.size - 1 do
+			local part = parts:get(i)
+			params:setRecoil(
+				if part.recoilIndex >= 0 and mount.recoils ~= nil
+					then mount.recoils[part.recoilIndex + 1]
+					else mount.recoil
+			)
+			if not part.under then
+				unit.type:applyColor(unit)
+				part:draw(params)
+			end
+		end
+	end
+
+	Draw.xscl = 1
+
+	Draw.z(z)
 end
 
 function Weapon.range(self: Weapon): number
@@ -648,8 +756,19 @@ function Weapon.init(self: Weapon)
 	end
 end
 
-function Weapon.load(_self: Weapon)
-	notPorted("rendering")
+function Weapon.load(self: Weapon)
+	self.region = Core.atlas:find(self.name)
+	self.heatRegion = Core.atlas:find(self.name .. "-heat")
+	self.cellRegion = Core.atlas:find(self.name .. "-cell")
+	self.outlineRegion = Core.atlas:find(self.name .. "-outline")
+
+	for i = 0, self.parts.size - 1 do
+		-- The content dump's parts come as plain tables, whose classes are given here.
+		local part = DrawPart.adopt(self.parts:get(i))
+		self.parts:set(i, part)
+		part.turretShading = false
+		part:load(self.name)
+	end
 end
 
 function Weapon.instanceOf(x: any): boolean
