@@ -11,7 +11,8 @@
 -- - ANNOTATIONS has what the fields of MapObjectives' classes are annotated with, which ClassData doesn't.
 -- - TypeInfo.new takes a Field, a Class, or a Class and the TypeInfo of its elements. What a generic type's parameters
 --   are is the Field's to say, so getParam and raw(Type) have no counterpart.
--- - show(Seq, Cons) is showObjectives, as Dialog's show also takes two arguments.
+-- - show(Seq, Cons) is showObjectives, as Dialog's show also takes two arguments. name(...) is addName, as name is an
+--   element's field.
 -- - LStatement's showAlignSelect fills the logic editor's own tables, so the one here fills the scene's.
 local Align = require("../arc/util/Align")
 local Actions = require("../arc/scene/actions/Actions")
@@ -46,6 +47,7 @@ local Table: any = require("../arc/scene/ui/layout/Table")
 local Team = require("../game/Team")
 local Tex = require("../gen/Tex")
 local TextField = require("../arc/scene/ui/TextField")
+local Throwable = require("../java/Throwable")
 local Tmp = require("../arc/util/Tmp")
 local UnitTypes: any = require("../content/UnitTypes")
 local Vars = require("../Vars")
@@ -130,9 +132,23 @@ function MapObjectivesDialog.getAnnotations(field: Field): { string }
 	return if fields ~= nil then fields[field.name] or NONE else NONE
 end
 
+-- Alignment.ver() of a field that has one. hor() is true on each.
+function MapObjectivesDialog.isVertical(field: Field): boolean
+	return not NOT_VERTICAL[field.name]
+end
+
 -- Field.isAnnotationPresent.
 local function isAnnotationPresent(field: any, anno: string): boolean
 	return table.find(MapObjectivesDialog.getAnnotations(field), anno) ~= nil
+end
+
+-- What Java's catch holds, but for "not yet ported", which is raised again.
+local function caught(thrown: any): any
+	local e = Throwable.of(thrown)
+	if string.find(e:printStackTrace(), "[Nn]ot yet ported") then
+		error(thrown, 0)
+	end
+	return e
 end
 
 local INT, FLOAT, BOOLEAN, BYTE =
@@ -277,7 +293,7 @@ local function listButtons(t: any, remover: (() -> ())?, indexer: ((boolean) -> 
 	end
 end
 
-function MapObjectivesDialog.name(cont: any, name: string, remover: (() -> ())?, indexer: ((boolean) -> ())?)
+function MapObjectivesDialog.addName(cont: any, name: string, remover: (() -> ())?, indexer: ((boolean) -> ())?)
 	if indexer ~= nil or remover ~= nil then
 		cont:tableCons(function(t)
 			listButtons(t, remover, indexer)
@@ -286,7 +302,7 @@ function MapObjectivesDialog.name(cont: any, name: string, remover: (() -> ())?,
 		cont:add(name .. ": ")
 	end
 end
-local addName = MapObjectivesDialog.name
+local addName = MapObjectivesDialog.addName
 
 function MapObjectivesDialog.defaultInterpreter(): FieldInterpreter
 	return function(cont, name: string, type, _field, remover, indexer, get, _set)
@@ -951,7 +967,7 @@ setInterpreter("Vertices", Class.forName("[F"), function(cont, name, _type, _fie
 end)
 
 setInterpreter("Alignment", INT, function(cont, name, _type, field, remover, indexer, get, set)
-	local ver = not NOT_VERTICAL[(field :: any).name]
+	local ver = MapObjectivesDialog.isVertical(field)
 	addName(cont, name, remover, indexer)
 	cont:buttonCons(function(b)
 		b:label(function()
@@ -1166,7 +1182,7 @@ local function doInput(self: any)
 		end
 
 		-- in case serialization fails
-		pcall(function()
+		local ok, e = pcall(function()
 			local obj = JsonIO.read(MAP_OBJECTIVE, text)
 			local tx, ty = mouseTile(self)
 			if obj ~= nil and canvas.tilemap:validPlace(tx, ty, nil) then
@@ -1176,6 +1192,9 @@ local function doInput(self: any)
 				canvas.objectives:add(obj)
 			end
 		end)
+		if not ok then
+			caught(e)
+		end
 	end
 end
 
@@ -1209,7 +1228,7 @@ local function showMenu(self: any)
 				self:rebuildObjectives(Seq.new(read.all))
 			end)
 			if not ok then
-				Log.err(e)
+				Log.errThrowable(caught(e))
 				Vars.ui:showErrorMessage("@waves.invalid")
 			end
 			dialog:hide()
