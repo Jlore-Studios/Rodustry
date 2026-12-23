@@ -24,6 +24,7 @@ local Vars = require("../../../src/core/Vars")
 local World = require("../../../src/core/core/World")
 
 local fromBits = Num.intBitsToFloat
+local f32 = Num.f32
 local put, value = unitdraws.put, unitdraws.value
 
 local data: any = nil
@@ -110,8 +111,9 @@ local function withBodies(body: () -> ())
 					return Team.derelict
 				end,
 			}
-			local delta = Time.delta
+			local delta, scl = Time.delta, Draw.sclField
 			Time.delta = 1
+			Draw.sclField = 0.25
 			for _, case in data.types do
 				local type_ = byName(ContentType.unit, case.type)
 				local was = table.clone(type_)
@@ -128,7 +130,7 @@ local function withBodies(body: () -> ())
 			for i = #undo, 1, -1 do
 				undo[i]()
 			end
-			Time.delta = delta
+			Time.delta, Draw.sclField = delta, scl
 			if not ok then
 				error(why, 0)
 			end
@@ -164,6 +166,9 @@ local function unitOf(type_: any, note: any): any
 		for _, p in note.trail do
 			u.trail:update(fromBits(p[1]), fromBits(p[2]), fromBits(p[3]))
 		end
+	end
+	if #note.mounts == 0 then
+		u.mounts = {}
 	end
 	assert.equal(#u.mounts, #note.mounts)
 	for i, mount in note.mounts do
@@ -248,6 +253,9 @@ return keep({ Core, Vars }, {
 				assert.equal(u.x, fromBits(case.after[2]), "x")
 				assert.equal(u.y, fromBits(case.after[3]), "y")
 				unitdraws.check(case.draws, "draws")
+				type_:drawUnitSoftShadow(u, 0.5)
+				type_:drawUnitSoftShadow(f32(u.x + 1), f32(u.y + 2), f32(u.rotation + 3), 0.25)
+				unitdraws.check(case.shadows, "soft shadows")
 			end)
 			for name, v in was do
 				type_[name] = v
@@ -327,9 +335,40 @@ return keep({ Core, Vars }, {
 		assert.truthy(#places > 0)
 		assert.equal(places, same)
 		local _, low = drawn(false, true)
-		local f32 = Num.f32
+		-- One that lost its head crawls by its own time.
+		local lost = type_:create(Team.sharded)
+		lost.components = table.clone(lost.components)
+		lost.components.SegmentComp = true
+		unitdraws.fresh()
+		type_:drawCrawl(lost)
+		assert.truthy(unitdraws.list.count > 0)
 		assert.equal(high, f32(type_.groundLayer + f32(3 / 4000)))
 		assert.equal(low, f32(f32(type_.groundLayer - f32(3 / 4000)) + f32(0.01)))
+	end),
+
+	["without linear filtering a large unit's soft shadow is the finer region"] = withBodies(function()
+		Core.settings = {
+			getBool = function(_self: any, name: string, def: boolean): boolean
+				assert.equal(name, "linear")
+				assert.equal(def, true)
+				return false
+			end,
+		}
+		local want = { dagger = "particle", fortress = "circle-shadow" }
+		for name, region in want do
+			local type_ = byName(ContentType.unit, name)
+			local hitSize = type_.hitSize
+			if name == "dagger" then
+				type_.hitSize = 10
+			end
+			type_:load()
+			type_.hitSize = hitSize
+			assert.equal(type_.softShadowRegion, Core.atlas:find(region), name)
+		end
+		local square = byName(ContentType.unit, "dagger")
+		square.squareShape = true
+		square:load()
+		assert.equal(square.softShadowRegion, Core.atlas:find("square-shadow"))
 	end),
 
 	["the count of items a local player's unit carries waits for a font"] = withBodies(function()

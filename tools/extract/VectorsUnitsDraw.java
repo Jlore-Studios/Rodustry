@@ -115,7 +115,7 @@ public class VectorsUnitsDraw{
 
         void ask(String name){
             if(!asked.add(name)) return;
-            if(refuse && rand.chance(name.contains("-heat") || name.contains("-cell") || name.contains("-outline") ? 0.4 : 0.1)) return;
+            if(refuse && !name.startsWith("anthicus-blade") && rand.chance(name.contains("-heat") || name.contains("-cell") || name.contains("-outline") ? 0.4 : 0.1)) return;
             // Not square, so that a width can't pass for a height.
             int w = rand.random(5, 40), h = w + rand.random(1, 9);
             addRegion(name, new Tex(name, w, h), 0, 0, w, h);
@@ -896,6 +896,8 @@ public class VectorsUnitsDraw{
         }
         Vars.player = Player.create();
         Time.delta = 1f;
+        // As Renderer sets it from the atlas, for sprites of four pixels to a unit.
+        Draw.scl = 0.25f;
 
         List<String> types = new ArrayList<>(), cases = new ArrayList<>();
         for(UnitType type : Vars.content.units()){
@@ -914,8 +916,8 @@ public class VectorsUnitsDraw{
                         "drawBody", rand.random(3) != 0, "drawCell", rand.random(3) != 0, "drawItems", rand.random(3) != 0, "drawShields", rand.random(3) != 0,
                         "drawSoftShadow", rand.random(3) != 0, "useEngineElevation", rand.random(1) == 0, "naval", rand.random(3) == 0, "flying", rand.random(1) == 0,
                         "healFlash", rand.random(1) == 0, "legBaseUnder", rand.random(1) == 0, "segmentLayerOrder", rand.random(1) == 0,
-                        "engineLayer", rand.random(1) == 0 ? -1f : rand.random(1f, 100f), "engineSize", rand.random(1f, 6f), "trailLength", rand.random(1) * 6,
-                        "trailScl", rand.random(0.5f, 2f), "lightRadius", rand.random(1) == 0 ? -1f : rand.random(10f, 90f), "lightOpacity", rand.random(1f),
+                        "engineLayer", rand.random(1) == 0 ? -1f : rand.random(1) == 0 ? 0.5f : rand.random(1f, 100f), "engineSize", rand.random(1f, 6f), "trailLength", rand.random(1) == 0 ? 0 : rand.random(1) * 5 + 1,
+                        "trailScl", rand.random(0.5f, 2f), "lightRadius", rand.random(1) == 0 ? -1f : rand.random(1) == 0 ? 0.75f : rand.random(10f, 90f), "lightOpacity", rand.random(1f),
                         "lightColor", color(rand), "shadowElevation", rand.random(1) == 0 ? -1f : rand.random(1f), "shadowElevationScl", rand.random(0.5f, 2f),
                         "softShadowScl", rand.random(0.5f, 2f), "itemOffsetY", rand.random(9f), "mechSideSway", rand.random(2f), "mechFrontSway", rand.random(2f),
                         "mechStride", rand.random(2f, 20f), "mechLegColor", color(rand), "legExtension", rand.range(9f), "legBaseOffset", rand.random(9f),
@@ -1010,6 +1012,8 @@ public class VectorsUnitsDraw{
             }
             un.text.add("\"trail\": " + all);
         }
+        // A part whose weapon has no mount is drawn as one at rest.
+        if(!type.parts.isEmpty() && rand.random(2) == 0) u.mounts = new WeaponMount[0];
         StringJoiner mounts = new StringJoiner(",", "[", "]");
         for(WeaponMount m : u.mounts){
             Note mn = new Note();
@@ -1031,7 +1035,10 @@ public class VectorsUnitsDraw{
         Draw.xscl = rand.random(3) == 0 ? 1.5f : 1f;
         float xscl = Draw.xscl;
         type.draw(u);
+        String draws = take();
+        type.drawSoftShadow(u, 0.5f);
+        type.drawSoftShadow(u.x + 1f, u.y + 2f, u.rotation + 3f, 0.25f);
         return "\"type\": " + quote(type.name) + ", " + head + ", \"xscl\": " + bits(xscl) + ", \"light\": " + light + ", \"fields\": " + tn + ", \"unit\": " + un
-            + ", \"after\": [" + bits(u.shadowAlpha) + "," + bits(u.x) + "," + bits(u.y) + "], \"draws\": " + take();
+            + ", \"after\": [" + bits(u.shadowAlpha) + "," + bits(u.x) + "," + bits(u.y) + "], \"draws\": " + draws + ", \"shadows\": " + take();
     }
 }
