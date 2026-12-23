@@ -315,7 +315,11 @@ return {
 		accelerator.launchBlock = {
 			requirements = { ItemStack.new(Items.copper, 10), ItemStack.new(Items.lead, 5) },
 		}
+		accelerator:setBars()
+		assert.equal(accelerator.barMap:containsKey("powerBufferRequirement"), false, "no buffer, no bar")
 		accelerator.powerBufferRequirement = 100
+		accelerator:setBars()
+		assert.equal(accelerator.barMap:containsKey("powerBufferRequirement"), true)
 		accelerator:init()
 
 		assert.equal(accelerator.itemCapacity, 15, "the requirements' sum, replacing the constructor's 8000")

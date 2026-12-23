@@ -1671,18 +1671,21 @@ public class VectorsPayloads{
         s.unit("dagger", 100f, 400f, 0f, 100f, Team.crux);
         s.step(1, 1, 1f);
         for(int[] at : all) s.bars(at[0], at[1]);
-        // The kinds that count don't, and the one that doesn't does.
+        // Kinds that aren't counted.
         for(String type : new String[]{"dagger", "mace", "vanquish"}) s.unitFlag(type, "useUnitCap", false);
-        s.unitFlag("manifold", "useUnitCap", true);
+        s.unitFlag("manifold", "useUnitCap", false);
         for(int[] at : all) s.bars(at[0], at[1]);
-        for(String type : new String[]{"dagger", "mace", "vanquish"}) s.unitFlag(type, "useUnitCap", true);
+        for(String type : new String[]{"dagger", "mace", "vanquish", "manifold"}) s.unitFlag(type, "useUnitCap", true);
+        // One percent short of done.
+        s.put(8, 8, "progress", 899f);
+        s.put(18, 8, "progress", 598f);
+        s.put(12, 24, "progress", 0.997f);
         s.rule("disableUnitCap", true);
         for(int[] at : all) s.bars(at[0], at[1]);
         s.rule("disableUnitCap", false);
         s.rule("unitCap", 0);
         s.rule("unitCapVariable", false);
         for(int[] at : all) s.bars(at[0], at[1]);
-        s.unitFlag("manifold", "useUnitCap", false);
         s.config(8, 8, UnitTypes.nova);
         s.bars(8, 8);
         for(Team team : new Team[]{Team.sharded, Team.crux}) for(int[] at : all) s.pointer(at[0], at[1], team);
