@@ -10,6 +10,7 @@ local AttributeCrafter = require("../src/core/world/blocks/production/AttributeC
 local BeamDrill = require("../src/core/world/blocks/production/BeamDrill")
 local Block = require("../src/core/world/Block")
 local Building: any = require("../src/core/entities/Building")
+local Blocks: any = require("../src/core/content/Blocks")
 local BurstDrill = require("../src/core/world/blocks/production/BurstDrill")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
@@ -26,6 +27,7 @@ local Incinerator = require("../src/core/world/blocks/production/Incinerator")
 local ItemIncinerator = require("../src/core/world/blocks/production/ItemIncinerator")
 local ItemStack = require("../src/core/type/ItemStack")
 local Items = require("../src/core/content/Items")
+local LegacyUnitFactory = require("../src/core/world/blocks/legacy/LegacyUnitFactory")
 local LiquidStack = require("../src/core/type/LiquidStack")
 local Liquids = require("../src/core/content/Liquids")
 local Mathf = require("../src/core/arc/math/Mathf")
@@ -309,6 +311,8 @@ local function testBlocks()
 	TiledFloor.new("test-tiles", 2, 4).mapColor:set(f32(0.31), f32(0.52), f32(0.93))
 	TiledFloor.new("test-tiles-small")
 	TiledWall.new("test-tiled-wall", 0, 5)
+	-- content's own factories are replaced by blocks that need units
+	def(LegacyUnitFactory.new("test-legacy-factory"), { size = 2, replacement = Blocks.graphitePress })
 	def(HeatCrafter.new("test-warm"), {
 		craftTime = 9,
 		heatRequirement = 1,
@@ -654,6 +658,41 @@ function ops.rotatedOutput(op: Op)
 	same(`{crafter.name} without a destination`, crafter:rotatedOutput(op.x, op.y), op.plain)
 end
 
+-- Every tile that isn't bare stone.
+local function tiles(): { any }
+	local out: { any } = {}
+	for _, tile in Vars.world.tiles do
+		if tile:block() ~= Blocks.air or tile:overlay() ~= Blocks.air or tile:floor() ~= Blocks.stone then
+			table.insert(
+				out,
+				{
+					tile.x,
+					tile.y,
+					tile:floor().name,
+					tile:overlay().name,
+					tile:block().name,
+					tile:getTeamID(),
+					if tile.build == nil then -1 else tile.build.rotation,
+				} :: { any }
+			)
+		end
+	end
+	return out
+end
+
+function ops.removeSelf(op: Op)
+	local tile = Vars.world:tile(op.x, op.y)
+	tile:block():removeSelf(tile)
+	same("tiles", tiles(), op.out)
+end
+
+function ops.placeEnded(op: Op)
+	local found, tile = block(op.block), Vars.world:tile(op.x, op.y)
+	same(`{op.block} can be placed`, found:canPlaceOn(tile, Team.sharded, 0), op.can)
+	found:placeEnded(tile, nil, 0, nil)
+	same("tiles", tiles(), op.out)
+end
+
 function ops.step(op: Op, clock: { tick: number })
 	local delta = toFloat(op.delta)
 	Time.setDeltaProvider(function(): number
@@ -698,62 +737,8 @@ function ops.reread(op: Op)
 	end
 end
 
--- What the port's tiles can't do until the world lane's writes land, for the operations that ask a block about the
--- world and run no building: the layers and the buildings are set in place, over every tile a block covers.
-local placed: { [string]: (op: Op, clock: { tick: number }) -> () } = {}
-
-function placed.tiles(op: Op)
-	for y = op.y, op.y2 do
-		for x = op.x, op.x2 do
-			Vars.world:tile(x, y)[`{if op.layer == "wall" then "block" else op.layer}Field`] = block(op.block)
-		end
-	end
-end
-
-function placed.put(op: Op)
-	local found, center = block(op.block), Vars.world:tile(op.x, op.y)
-	local b = found:newBuilding():create(found, Team.get(op.team))
-	b.tile = center
-	b.rotation = op.rot
-	b.x, b.y = center:worldx() + found.offset, center:worldy() + found.offset
-	local low = -Num.idiv(found.size - 1, 2)
-	for dy = low, low + found.size - 1 do
-		for dx = low, low + found.size - 1 do
-			local tile = Vars.world:tile(op.x + dx, op.y + dy)
-			tile.blockField = found
-			tile.build = b
-		end
-	end
-end
-
--- Tile.getLinkedTilesAs, for the static operations: every tile a block would cover, column by column.
-local function linkedTilesAs(self: any, of: any, cons: any): any
-	if type(cons) ~= "function" then
-		cons:clear()
-	end
-	local low = if of:isMultiblock() then -Num.idiv(of.size - 1, 2) else 0
-	for dx = low, low + of.size - 1 do
-		for dy = low, low + of.size - 1 do
-			local other = Vars.world:tile(self.x + dx, self.y + dy)
-			if other ~= nil then
-				if type(cons) == "function" then
-					cons(other)
-				else
-					cons:add(other)
-				end
-			end
-		end
-	end
-	return if type(cons) == "function" then nil else cons
-end
-
--- The operations that need no running building.
-replay.STATIC =
-	{ tiles = true, put = true, canPlace = true, wallEfficiency = true, rotatedOutput = true, read = true, save = true }
-
--- Runs a scenario from the log, and errors at the first thing that differs from Java's. With static, only the
--- operations that need no running building run, on tiles set in place.
-function replay.run(scenario: Scenario, static: boolean?)
+-- Runs a scenario from the log, and errors at the first thing that differs from Java's.
+function replay.run(scenario: Scenario)
 	replay.launch()
 	local headless = Vars.headless
 	Vars.headless = true
@@ -774,26 +759,18 @@ function replay.run(scenario: Scenario, static: boolean?)
 	world.tiles:fill()
 	for _, tile in world.tiles do
 		tile.floorField = block("stone")
-		if static then
-			tile.getLinkedTilesAs = linkedTilesAs
-		end
 	end
 
 	local clock = { tick = 0 }
 	local ok, err = pcall(function()
 		for i, op in scenario.ops do
-			if static and not replay.STATIC[op.op] then
-				continue
-			end
-			local handler = (static and placed[op.op]) or ops[op.op] or error(`unknown operation {op.op}`, 0)
+			local handler = ops[op.op] or error(`unknown operation {op.op}`, 0)
 			local good, message = pcall(handler, op, clock)
 			if not good then
 				error(`{scenario.name}, operation {i} ({op.op}): {message}`, 0)
 			end
 		end
-		if not static then
-			same(`{scenario.name}: the random state at the end`, randState(), scenario.rand)
-		end
+		same(`{scenario.name}: the random state at the end`, randState(), scenario.rand)
 	end)
 	Vars.world = nil
 	Vars.headless = headless

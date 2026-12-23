@@ -17,4 +17,9 @@ function Senseable.senseObject(_self: any, _sensor: any): any
 	return Senseable.noSensed
 end
 
+-- Java's `x instanceof Senseable`: a class that implements it has senseObject, its own or this module's.
+function Senseable.instanceOf(x: any): boolean
+	return type(x) == "table" and type(x.senseObject) == "function"
+end
+
 return table.freeze(Senseable)

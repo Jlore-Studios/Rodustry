@@ -68,6 +68,47 @@ local KEYS = {
 }
 local MAP_KEYS = { width = true, height = true, floor = true, tiles = true }
 
+local function allow(text: string): { [string]: boolean }
+	local out = {}
+	for word in string.gmatch(text, "%w+") do
+		out[word] = true
+	end
+	return out
+end
+
+local CONTENTS = "items liquids ammo power health set"
+local ORDERS = "health shield items status payload plans mine ai command stance moveTo attack set"
+-- What each kind of record may hold: a key nothing reads is a mistake in the scenario.
+local RECORD_KEYS = {
+	tiles = allow("x y x2 y2 floor overlay block"),
+	blocks = allow("block x y x2 y2 rotation team config " .. CONTENTS),
+	cores = allow("team items"),
+	units = allow("type team x y rotation " .. ORDERS),
+}
+local ACTION_KEYS: { [string]: { [string]: boolean } } = {
+	place = allow("block x y x2 y2 rotation team config " .. CONTENTS),
+	remove = allow("x y x2 y2"),
+	tile = allow("x y x2 y2 floor overlay block"),
+	config = allow("x y config"),
+	build = allow("x y " .. CONTENTS),
+	damage = allow("x y amount"),
+	kill = allow("x y"),
+	rotate = allow("x y rotation"),
+	spawn = allow("type team x y rotation " .. ORDERS),
+	unit = allow("unit " .. ORDERS),
+	damageUnit = allow("unit amount"),
+	killUnit = allow("unit"),
+	rules = allow("rules"),
+	runWave = {},
+	bullet = allow("bullet team x y rotation"),
+	areaDamage = allow("team x y radius amount complete"),
+	lightning = allow("team x y amount rotation length"),
+	explosion = allow("x y flammability explosiveness power radius"),
+	fire = allow("x y"),
+	puddle = allow("x y liquid amount"),
+	weather = allow("weather intensity duration"),
+}
+
 local logic: Logic.Logic? = nil
 -- The content the last launch made: another user of the port in this process may have replaced it since.
 local launched: any = nil
@@ -110,6 +151,30 @@ function lib.validate(name: string, scenario: Scenario)
 		if not MAP_KEYS[key] then
 			error(`{name}: unknown map key "{key}"`, 0)
 		end
+	end
+	local function check(what: string, record: Object, allowed: { [string]: boolean })
+		for key in record do
+			if not allowed[key] then
+				error(`{name}: unknown key "{key}" in {what}`, 0)
+			end
+		end
+	end
+	for _, tile in scenario.map.tiles or {} do
+		check("a tile", tile, RECORD_KEYS.tiles)
+	end
+	for _, list in { "blocks", "cores", "units" } do
+		for _, record in (scenario :: any)[list] or {} do
+			check(list, record, RECORD_KEYS[list])
+		end
+	end
+	for _, action in scenario.actions or {} do
+		local allowed = ACTION_KEYS[action["do"]]
+		if allowed == nil then
+			error(`{name}: no action "{action["do"]}"`, 0)
+		end
+		local rest = table.clone(action)
+		rest.tick, rest["do"] = nil, nil
+		check(`a "{action["do"]}" action`, rest, allowed)
 	end
 	for _, metric in scenario.metrics do
 		if not digest.METRICS[metric] then
@@ -327,6 +392,22 @@ local function fill(b: Object, x: number, y: number)
 	contents(build, b)
 end
 
+-- A tile's floor, overlay and block, of no team.
+local function setTile(t: Object)
+	eachPlace(t, function(x, y)
+		local tile = tileAt(x, y)
+		if t.floor then
+			tile:setFloor(blockOf(t.floor))
+		end
+		if t.overlay then
+			tile:setOverlay(blockOf(t.overlay))
+		end
+		if t.block then
+			tile:setBlock(blockOf(t.block))
+		end
+	end)
+end
+
 local function loadMap(scenario: Scenario)
 	local map, world = scenario.map, Vars.world
 	local tiles = world:resize(map.width, map.height)
@@ -337,18 +418,7 @@ local function loadMap(scenario: Scenario)
 		tile:setFloor(floor)
 	end
 	for _, t in map.tiles or {} do
-		eachPlace(t, function(x, y)
-			local tile = tileAt(x, y)
-			if t.floor then
-				tile:setFloor(blockOf(t.floor))
-			end
-			if t.overlay then
-				tile:setOverlay(blockOf(t.overlay))
-			end
-			if t.block then
-				tile:setBlock(blockOf(t.block))
-			end
-		end)
+		setTile(t)
 	end
 	for _, b in scenario.blocks or {} do
 		eachPlace(b, function(x, y)
@@ -405,13 +475,12 @@ local function order(unit: any, u: Object)
 		unit.mineTile = tileAt(u.mine[1], u.mine[2])
 	end
 	if u.ai then
-		unit:setController((require :: any)(`../../src/core/ai/types/{u.ai}`).new())
+		unit:controller((require :: any)(`../../src/core/ai/types/{u.ai}`).new())
 	end
 	if u.command or u.stance or u.moveTo or u.attack then
-		local ai = unit.controllerField
+		local ai = unit:controller()
 		if u.command then
-			-- Java's CommandAI.command(UnitCommand), which shares its name with a field.
-			ai:setCommand(named(ContentType.unitCommand, "unit command", u.command))
+			ai:command(named(ContentType.unitCommand, "unit command", u.command))
 		end
 		for _, name in u.stance or {} do
 			ai:setStance(named(ContentType.unitStance, "unit stance", name))
@@ -458,15 +527,7 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 			tileAt(x, y):remove()
 		end)
 	end,
-	tile = function(a)
-		local tile = tileAt(a.x or 0, a.y or 0)
-		if a.floor then
-			tile:setFloor(blockOf(a.floor))
-		end
-		if a.overlay then
-			tile:setOverlay(blockOf(a.overlay))
-		end
-	end,
+	tile = setTile,
 	config = function(a)
 		buildAt(a):configured(nil, value(a.config))
 	end,
@@ -814,6 +875,11 @@ export type Verdict = {
 function lib.judge(name: string, scenario: Scenario, java: Digest?, tolerances: { [string]: Tolerance }): Verdict
 	if java == nil then
 		return { status = "fail", problems = { `no parity/expected/{name}.json: run sh tools/parity/run.sh {name}` } }
+	end
+	-- A misspelled scenario isn't one the port will ever run, so "pending" doesn't cover it.
+	local valid, why = pcall(lib.validate, name, scenario)
+	if not valid then
+		return { status = "fail", problems = { tostring(why) } }
 	end
 	local ok, result = pcall(lib.run, name, scenario)
 	local problems = if ok then lib.compare(scenario, java, result :: any, tolerances) else { short(tostring(result)) }

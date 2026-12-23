@@ -5,14 +5,17 @@
 -- (tests/ContentParity.spec.luau).
 
 local assert = require("../../assert")
+local Attributes = require("../../../src/core/world/blocks/Attributes")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Liquids = require("../../../src/core/content/Liquids")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local Num = require("../../../src/core/java/Num")
 local Rand = require("../../../src/core/arc/math/Rand")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
+local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
 local Weather = require("../../../src/core/type/Weather")
+local WeatherState = require("../../../src/core/entities/WeatherState")
 local Weathers = require("../../../src/core/content/Weathers")
 
 local f32 = Num.f32
@@ -44,21 +47,23 @@ return {
 		assert.equal(weather.statusDuration, 120)
 		assert.equal(weather.statusAir, true)
 		assert.equal(weather.statusGround, true)
-		assert.equal(weather.attrs, nil, "Attributes isn't ported")
+		assert.equal(getmetatable(weather.attrs), Attributes)
+		for _, value in weather.attrs.arr do
+			assert.equal(value, 0)
+		end
+		assert.truthy(weather.attrs ~= Weather.new("other").attrs, "its own")
+		assert.equal(weather.sound, nil, "Sounds.none")
 		assert.equal(weather.id, Weathers.suspendParticles.id + 1, "the next weather id")
 		assert.equal(Vars.content:getByName(ContentType.weather, "probe"), weather)
 	end,
 
-	["Weather(name, type) takes its entity's maker, and Weather(name)'s maker isn't ported"] = function()
+	["Weather(name, type) takes its entity's maker, and Weather(name)'s is WeatherState's"] = function()
 		Vars.init()
 		local maker = function(): any
 			return "a state"
 		end
 		assert.equal(Weather.new("made", maker).type, maker)
-		local plain = Weather.new("plain")
-		assert.errors(function()
-			plain.type()
-		end, "not yet ported (WeatherState)")
+		assert.equal(Weather.new("plain").type, WeatherState.create)
 	end,
 
 	["a weather is always hidden, whatever its hidden field says"] = function()
@@ -134,39 +139,50 @@ return {
 		assert.equal(entry.always, false)
 	end,
 
+	["a state is at full intensity, fades in the last 240 ticks, and ends below 0"] = function()
+		Vars.init()
+		local delta = Time.delta
+		local state = WeatherState.create()
+		assert.equal(state.intensity, 1)
+		assert.equal(WeatherState.fadeTime, 240)
+		state:init(Weather.new("fading"))
+		Time.delta = 1
+		state.opacity = 0.5
+		state.life = 240
+		state:update()
+		assert.equal(state.opacity, f32(0.5 + f32(0.5 * f32(0.004))), "still growing at 240")
+		state.opacity = 0.5
+		state.life = 60
+		state:update()
+		assert.equal(state.opacity, 0.25)
+		state:add()
+		state.life = 1
+		state:update()
+		assert.equal(state.life, 0)
+		assert.truthy(state:isAdded(), "0 isn't below 0")
+		state:update()
+		assert.equal(state:isAdded(), false)
+		Time.delta = delta
+	end,
+
 	["what isn't ported errors, and what upstream leaves empty is empty"] = function()
 		Vars.init()
 		local weather = Weather.new("thing")
-		for _, call in
-			{
-				function()
-					weather:create()
-				end,
-				function()
-					weather:create(0.5)
-				end,
-				function()
-					weather:create(0.5, 60)
-				end,
-				function()
-					weather:instance()
-				end,
-				function()
-					weather:isActive()
-				end,
-				function()
-					weather:remove()
-				end,
-				function()
-					weather:updateEffect({})
-				end,
-				function()
-					Weather.createWeather(weather, 1, 60, 1, 0)
-				end,
-			}
-		do
-			assert.errors(call, "not yet ported (WeatherState)")
-		end
+		assert.errors(function()
+			WeatherState.create():draw()
+		end, "not yet ported (rendering)")
+		-- a client loops the sound, and a server has none to loop
+		local headless = Vars.headless
+		weather.sound = {}
+		Vars.headless = true
+		weather:updateEffect({ effectTimer = 0 })
+		Vars.headless = false
+		assert.errors(function()
+			weather:updateEffect({ effectTimer = 0 })
+		end, "not yet ported (sounds)")
+		weather.sound = nil
+		weather:updateEffect({ effectTimer = 0 })
+		Vars.headless = headless
 		for _, call in
 			{
 				function()

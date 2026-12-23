@@ -168,9 +168,16 @@ return {
 		assert.truthy(rawequal(wall:getInsideEdges(), Edges.getInsideEdges(2)))
 
 		local other = at(9, 4)
-		varsAny.world = savedWorld
 		assert.errors(function()
-			Edges.getFacingEdge(size3, 4, 4, other)
+			-- Another spec in this process may have left a world.
+			varsAny.world = nil
+			local ok, err = pcall(function()
+				Edges.getFacingEdge(size3, 4, 4, other)
+			end)
+			varsAny.world = savedWorld
+			if not ok then
+				error(err, 0)
+			end
 		end, "not yet ported (Vars.world)", "no world loaded")
 	end,
 }

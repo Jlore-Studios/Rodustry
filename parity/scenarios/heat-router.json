@@ -1,0 +1,31 @@
+{
+  "about": "A heat router between crucibles, one of them far too hot, and a loop of routers that must not feed itself.",
+  "pending": "the world's tiles and buildings (world), heat and crafters (production), consumers (liquids), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "heat-source", "x": 5, "y": 8, "rotation": 0},
+    {"block": "heat-router", "x": 7, "y": 8, "rotation": 0},
+    {"block": "carbide-crucible", "x": 10, "y": 8},
+    {"block": "item-source", "x": 10, "y": 10, "config": {"item": "tungsten"}},
+    {"block": "item-source", "x": 11, "y": 10, "config": {"item": "graphite"}},
+    {"block": "power-source", "x": 10, "y": 6},
+    {"block": "small-heat-redirector", "x": 7, "y": 10, "rotation": 1},
+    {"block": "heat-router", "x": 7, "y": 13, "rotation": 0},
+    {"block": "heat-router", "x": 10, "y": 13, "rotation": 0},
+    {"block": "heat-router", "x": 10, "y": 16, "rotation": 0},
+    {"block": "heat-router", "x": 7, "y": 16, "rotation": 0}
+  ],
+  "actions": [
+    {"tick": 120, "do": "remove", "x": 5, "y": 8}
+  ],
+  "ticks": 240,
+  "sample": 20,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "heat-router": ["heat", "sideHeat"],
+    "small-heat-redirector": ["heat"],
+    "carbide-crucible": ["heat", "progress", "warmup", "efficiencyScale()"],
+    "heat-source": ["heat"]
+  }
+}
