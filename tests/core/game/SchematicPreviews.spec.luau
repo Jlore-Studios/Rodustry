@@ -49,6 +49,9 @@ local function game(body: (list: any, made: any) -> ())
 	local made = Schematics.new()
 	Vars.schematics = made
 	Vars.player = { team = Team.derelict }
+	-- A laser's color moves with the time, and Java's was 0.
+	local time = Time.time
+	Time.time = 0
 	local ok, why = pcall(function()
 		made:load()
 		assert.equal(made.shadowBuffer, nil)
@@ -62,6 +65,7 @@ local function game(body: (list: any, made: any) -> ())
 	Draw.scl()
 	Draw.z(0)
 	drawn.teardownRenderer()
+	Time.time = time
 	-- The game goes, and its world with it.
 	Vars.init()
 	if not ok then
@@ -91,7 +95,7 @@ return keep({ Core, Vars, FileSystem, Log }, {
 		game(function(list, made)
 			local all = readAll()
 			local frame: any = frames.new(list)
-			frame.transforms = true
+			frame.moved = { 0, 0, 0, 0 }
 			-- Every buffer's texture there was, and whether it is gone.
 			local textures: { [any]: boolean } = {}
 			local function name(texture: any)
