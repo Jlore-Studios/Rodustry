@@ -14,6 +14,7 @@ import arc.struct.*;
 import arc.util.*;
 import arc.util.pooling.*;
 import mindustry.*;
+import mindustry.async.*;
 import mindustry.core.*;
 import mindustry.entities.*;
 import mindustry.game.*;
@@ -45,6 +46,7 @@ public class VectorsEntities{
         save(dir, "collisions", collisions());
         save(dir, "groups", groups());
         save(dir, "base", base());
+        save(dir, "async", async());
     }
 
     static void save(java.nio.file.Path dir, String name, String text) throws Exception{
@@ -402,5 +404,154 @@ public class VectorsEntities{
         }
         return "{\"children\":" + rows(children) + ",\n\"bodies\":" + rows(bodies) + ",\n\"updates\":" + rows(updates)
             + ",\n\"stacks\":" + rows(stacks) + ",\n\"sync\":" + rows(sync) + "}\n";
+    }
+
+    /** A unit whose place in the world and layer the script sets. */
+    static class Walker extends UnitEntity{
+        boolean alive = true;
+        int layer;
+        @Override public boolean isAdded(){ return alive; }
+        @Override public int collisionLayer(){ return layer; }
+    }
+
+    static Object field(Object of, String name) throws Exception{
+        var field = of.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(of);
+    }
+
+    static String async() throws Exception{
+        Rand rand = new Rand(seed + 3);
+        Vars.world = new World();
+        Vars.world.resize(30, 20);
+        Core.graphics = new arc.mock.MockGraphics(); // the physics' timings ask it for the frame
+        Vars.mainExecutor = java.util.concurrent.Executors.newFixedThreadPool(2);
+
+        // one layer's world: { x, y, radius, mass, local } for each body, then their places after each update
+        List<String> worlds = new ArrayList<>();
+        for(int i = 0; i < 8; i++){
+            PhysicsProcess.PhysicsWorld world = new PhysicsProcess.PhysicsWorld(Vars.world.getQuadBounds(new Rect()));
+            ((Rand)field(world, "rand")).setSeed(i);
+            Seq<PhysicsProcess.PhysicsWorld.PhysicsBody> bodies = new Seq<>();
+            StringJoiner made = new StringJoiner(",", "[", "]");
+            float spread = i % 2 == 0 ? 60f : 25f;
+            for(int j = 0; j < 24; j++){
+                var body = new PhysicsProcess.PhysicsWorld.PhysicsBody();
+                // some stand exactly on the one before
+                boolean stacked = j > 0 && rand.chance(0.2);
+                body.x = stacked ? bodies.peek().x : rand.random(spread);
+                body.y = stacked ? bodies.peek().y : rand.random(spread);
+                body.radius = rand.random(1f, 10f);
+                body.mass = rand.random(1f, 500f);
+                body.local = i < 6 || rand.chance(0.5);
+                bodies.add(body);
+                world.add(body);
+                made.add(row(body.x, body.y, body.radius, body.mass, body.local));
+            }
+            StringJoiner steps = new StringJoiner(",", "[", "]");
+            for(int step = 0; step < 8; step++){
+                if(step == 5){
+                    world.remove(bodies.get(3));
+                }
+                world.update();
+                List<Object> places = new ArrayList<>();
+                for(var body : bodies){
+                    places.add(body.x);
+                    places.add(body.y);
+                }
+                steps.add(row(places.toArray()));
+            }
+            worlds.add("{\"made\":" + made + ",\"steps\":" + steps + "}");
+        }
+
+        // the whole process: units that walk, change layer, leave and join
+        List<String> frames = new ArrayList<>();
+        PhysicsProcess physics = new PhysicsProcess();
+        physics.init();
+        Object[] layers = (Object[])field(physics, "physics");
+        for(int i = 0; i < layers.length; i++) ((Rand)field(layers[i], "rand")).setSeed(i);
+        List<Walker> walkers = new ArrayList<>();
+        for(int frame = 0; frame < 60; frame++){
+            StringJoiner did = new StringJoiner(",", "[", "]");
+            if(frame < 20 || frame % 4 == 0){
+                Walker w = new Walker();
+                w.hitSize = rand.random(4f, 30f);
+                w.x = rand.random(80f);
+                w.y = rand.random(80f);
+                w.layer = rand.random(3);
+                if(!walkers.isEmpty() && rand.chance(0.3)){ // exactly on the last one
+                    Walker last = walkers.get(walkers.size() - 1);
+                    w.x = last.x;
+                    w.y = last.y;
+                    w.layer = last.layer;
+                }
+                walkers.add(w);
+                physics.add(w);
+                physics.add(w); // a second time does nothing
+                did.add("[0," + row(w.hitSize, w.x, w.y, w.layer) + "]");
+            }
+            for(int i = 0; i < walkers.size(); i++){
+                Walker w = walkers.get(i);
+                if(rand.chance(0.2)){
+                    float dx = rand.range(5f), dy = rand.range(5f);
+                    w.x += dx;
+                    w.y += dy;
+                    did.add("[1," + i + "," + row(w.x, w.y) + "]");
+                }
+                if(rand.chance(0.05)){
+                    w.layer = rand.random(3);
+                    did.add("[2," + i + "," + w.layer + "]");
+                }
+                if(frame > 15 && rand.chance(0.02)){
+                    w.alive = false;
+                    did.add("[3," + i + "]");
+                }
+            }
+            physics.begin();
+            List<Object> places = new ArrayList<>();
+            for(Walker w : walkers){
+                places.add(w.x);
+                places.add(w.y);
+                places.add(w.hasPhysicsRef);
+            }
+            frames.add("[" + did + "," + row(places.toArray()) + "]");
+        }
+        Vars.mainExecutor.shutdown();
+
+        // avoidance: the units of an AI team, then the tiles marked in the buffer the pathfinder reads that frame
+        List<String> avoided = new ArrayList<>();
+        Vars.state.rules.waves = true;
+        Teams.TeamData data = Vars.state.teams.get(Vars.state.rules.waveTeam);
+        Vars.state.teams.present.add(data);
+        AvoidanceProcess avoidance = new AvoidanceProcess();
+        avoidance.init();
+        for(int frame = 0; frame < 24; frame++){
+            data.units.clear();
+            StringJoiner units = new StringJoiner(",", "[", "]");
+            int count = frame % 8 >= 6 ? 0 : rand.random(1, 8);
+            for(int i = 0; i < count; i++){
+                Walker w = new Walker();
+                w.id = rand.random(1, 100000);
+                w.hitSize = rand.random(1f, 60f);
+                w.x = rand.random(-20f, 260f);
+                w.y = rand.random(-20f, 180f);
+                w.layer = rand.chance(0.8) ? 0 : rand.random(1, 3);
+                data.units.add(w);
+                units.add(row(w.id, w.hitSize, w.x, w.y, w.layer));
+            }
+            int[] marks;
+            boolean ran = avoidance.shouldProcess();
+            avoidance.begin();
+            if(ran) avoidance.process();
+            marks = avoidance.getAvoidance();
+            StringJoiner marked = new StringJoiner(",", "[", "]");
+            if(marks != null){
+                for(int i = 0; i < marks.length; i++){
+                    if(marks[i] != 0) marked.add(i + "," + marks[i]);
+                }
+            }
+            avoided.add("[" + units + "," + (marks == null ? 0 : 1) + "," + marked + "]");
+        }
+        return "{\"worlds\":" + rows(worlds) + ",\n\"frames\":" + rows(frames) + ",\n\"avoidance\":" + rows(avoided) + "}\n";
     }
 }

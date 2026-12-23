@@ -310,8 +310,10 @@ function World.endMapLoad(_self: World)
 	return notPorted("Groups")
 end
 
-function World.getQuadBounds(_self: World, _input: any): any
-	return notPorted("Vars.finalWorldBounds")
+function World.getQuadBounds(self: World, input: any): any
+	local bounds = vars().finalWorldBounds
+	local size = tilesize()
+	return input:set(-bounds, -bounds, self:width() * size + bounds * 2, self:height() * size + bounds * 2)
 end
 
 function World.setGenerating(self: World, gen: boolean)
