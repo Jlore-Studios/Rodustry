@@ -1,6 +1,5 @@
 {
   "about": "A build tower that puts a destroyed wall back up, and follows a poly that builds.",
-  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), units (units, ai), construction (world)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

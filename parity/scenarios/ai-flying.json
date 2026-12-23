@@ -1,6 +1,5 @@
 {
   "about": "Flares, horizons and a zenith that pick their targets by what each is for: they circle, bomb and hover.",
-  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets), turrets (defense)",
   "map": {"width": 44, "height": 32, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

@@ -1,6 +1,5 @@
 {
   "about": "A spawn, a wall with one gap, and two waves of daggers that walk the flow field to the core.",
-  "pending": "the spawner and the pathfinder (pathfinding), the waves (game), units (units, ai)",
   "map": {"width": 36, "height": 36, "floor": "stone", "tiles": [
     {"x": 30, "y": 6, "overlay": "spawn"},
     {"x": 18, "y": 0, "y2": 27, "block": "stone-wall"}
