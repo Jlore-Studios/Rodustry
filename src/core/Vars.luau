@@ -168,6 +168,29 @@ Vars.mineTransferRange = 220
 Vars.schematicDirectory = nil :: any
 Vars.tmpDirectory = nil :: any
 
+-- Where custom maps, their previews and saves are kept. Null in upstream until init() runs, and the same here: init()
+-- makes them in the settings' data directory, or beside the asset cache where the host has made no settings.
+Vars.customMapDirectory = nil :: any
+Vars.mapPreviewDirectory = nil :: any
+Vars.saveDirectory = nil :: any
+
+-- Map file extension.
+Vars.mapExtension = "msav"
+-- Save file extension.
+Vars.saveExtension = "msav"
+
+-- The size of the buffers files are read and written through.
+Vars.bufferSize = 8192
+
+-- Whether most autosaving is disabled. Internal use only!
+Vars.disableSave = false
+
+-- Empty map, indicates no current map. Null in upstream until init() runs, and the same here.
+Vars.emptyMap = nil :: any
+
+-- The list of maps. Null in upstream until init() runs, and the same here.
+Vars.maps = nil :: any
+
 -- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
 Vars.schematics = nil :: any
 
@@ -197,9 +220,22 @@ function Vars.init()
 		Vars.fogControl, Vars.universe = nil :: any, nil
 	end
 	Rules.clearHolders()
+	local function directory(name: string): any
+		local settings = ((require :: any)("./arc/Core")).settings
+		if settings ~= nil then
+			return settings:getDataDirectory():child(name)
+		end
+		return (require :: any)("./arc/files/Fi").new(name)
+	end
+	Vars.customMapDirectory = directory("maps/")
+	Vars.mapPreviewDirectory = directory("previews/")
+	Vars.saveDirectory = directory("saves/")
+	Vars.emptyMap = (require :: any)("./maps/Map").new((require :: any)("./arc/struct/StringMap").new())
+	GameState.emptyMap = Vars.emptyMap
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
 	Vars.waves = Waves.new()
+	Vars.maps = (require :: any)("./maps/Maps").new()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()

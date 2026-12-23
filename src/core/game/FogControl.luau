@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/FogControl.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no save chunk yet; what Java's threads do is done as they are woken.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: what Java's threads do is done as they are woken.
 
 -- What each team sees through the fog of war: the tiles it has discovered (static fog) and those in its sight now
 -- (dynamic fog).
@@ -14,9 +14,6 @@
 --   - fog is an array by team id + 1, with nil for a team that has none. It is fogField, and nil until it's needed.
 --   - A team's first dynamic update is always due. Java has that from a clock that counts from 1970; here
 --     lastDynamicMs starts at minus infinity, since the simulation's clock may start at 0.
---
--- Partial (port/status.json): SaveVersion.addCustomChunk("static-fog-data", self) waits for SaveVersion. write, read and
--- shouldWrite, which it calls, are here.
 local Bits = require("../arc/struct/Bits")
 local BlockFlag = require("../world/meta/BlockFlag")
 local Events = require("../arc/Events")
@@ -216,6 +213,10 @@ function FogControl.new(): FogControl
 			self.fogField[e.unit.team.id + 1].dynamicUpdated = true
 		end
 	end)
+
+	-- SaveVersion requires what needs Vars whole.
+	local SaveVersion = (require :: any)("../io/SaveVersion")
+	SaveVersion.addCustomChunk("static-fog-data", self)
 
 	return self
 end
