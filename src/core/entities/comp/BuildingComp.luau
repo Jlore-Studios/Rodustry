@@ -48,6 +48,7 @@ local Geometry = require("../../arc/math/geom/Geometry")
 local Graphics = require("../../arc/Graphics")
 local HeatBlock = require("../../world/blocks/heat/HeatBlock")
 local Icon = require("../../gen/Icon")
+local Idle = require("../Idle")
 local Image = require("../../arc/scene/ui/Image")
 local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
@@ -358,12 +359,16 @@ function BuildingComp.writeBase(entity: any, write: any)
 end
 
 function BuildingComp.readBase(entity: any, read: any)
+	Idle.changed(entity)
 	-- cap health by block health in case of nerfs
 	entity.health = Num.min(read:f(), entity.block.health)
 	local rot = read:b()
 	entity.team = Team.get(read:b())
 
 	entity.rotation = Integer.band(rot, 0x7F)
+	if vars().indexer ~= nil then
+		vars().indexer:notifyHurt(entity)
+	end
 
 	local moduleBits = entity:moduleBitmask()
 	local legacy = true
@@ -444,6 +449,7 @@ function BuildingComp.moduleBitmask(entity: any): number
 end
 
 function BuildingComp.writeAll(entity: any, write: any)
+	Idle.settled(entity)
 	entity:writeBase(write)
 	entity:write(write)
 end
@@ -653,6 +659,12 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 	if not entity.block.canOverdrive then
 		return
 	end
+	-- one that rests, rests on at the scale that it has
+	if intensity > entity.timeScale then
+		Idle.wake(entity)
+	else
+		Idle.settled(entity)
+	end
 	-- do not refresh time scale when getting a lower intensity
 	if intensity >= f32(entity.timeScale - f32(0.001)) then
 		entity.timeScaleDuration = Num.max(entity.timeScaleDuration, duration)
@@ -662,6 +674,7 @@ end
 
 -- Sets the time scale of the building to the given intensity, unless it's below that value
 function BuildingComp.applySlowdown(entity: any, intensity: number, duration: number)
+	Idle.wake(entity)
 	-- do not refresh time scale when getting a higher intensity
 	if intensity <= f32(entity.timeScale + f32(0.001)) then
 		entity.timeScaleDuration = Num.max(entity.timeScaleDuration, duration)
@@ -670,6 +683,7 @@ function BuildingComp.applySlowdown(entity: any, intensity: number, duration: nu
 end
 
 function BuildingComp.applyHealSuppression(entity: any, amount: number, suppressColor: any?)
+	Idle.changed(entity)
 	entity.healSuppressionTime = Num.max(entity.healSuppressionTime, f32(Time.time + amount))
 	entity.suppressColor = if suppressColor == nil then Pal.sapBullet else suppressColor
 end
@@ -1376,6 +1390,7 @@ end
 
 -- Called when anything adjacent to this building is placed/removed, including itself.
 function BuildingComp.onProximityUpdate(entity: any)
+	Idle.changed(entity)
 	entity:noSleep()
 end
 
@@ -1572,6 +1587,7 @@ end
 
 -- Called when arbitrary configuration is applied to a tile.
 function BuildingComp.configured(entity: any, builder: any?, value: any)
+	Idle.changed(entity)
 	local block = entity.block
 	local key = configurationKey(block, value)
 
@@ -2000,6 +2016,7 @@ function BuildingComp.changeTeam(entity: any, next: any, updatePower: boolean?)
 		indexer:removeIndex(entity.tile)
 	end
 
+	Idle.changed(entity)
 	entity.team = next
 
 	local power = entity.power
@@ -2053,18 +2070,20 @@ function BuildingComp.pickedUp(_entity: any) end
 
 -- Called right after this building is picked up.
 function BuildingComp.afterPickedUp(entity: any)
+	Idle.changed(entity)
 	local power, consPower = entity.power, entity.block.consPower
 	if power ~= nil then
 		--TODO can lead to ghost graphs?
 		power.graph = PowerGraph.new()
 		power.links:clear()
 		if consPower ~= nil and not consPower.buffered then
-			power.status = 0
+			power:setStatus(0)
 		end
 	end
 end
 
 function BuildingComp.removeFromProximity(entity: any)
+	Idle.changed(entity)
 	entity:onProximityRemoved()
 	tmpTiles:clear()
 
@@ -2085,6 +2104,7 @@ function BuildingComp.removeFromProximity(entity: any)
 end
 
 function BuildingComp.updateProximity(entity: any)
+	Idle.changed(entity)
 	tmpTiles:clear()
 	local proximity = entity.proximity
 	proximity:clear()
@@ -2414,6 +2434,7 @@ for _, sensor in { LAccess.cameraX, LAccess.cameraY, LAccess.cameraWidth, LAcces
 end
 
 function BuildingComp.sense(entity: any, sensor: any): number
+	Idle.settled(entity)
 	local read = senseNumber[sensor]
 	return if read ~= nil then read(entity) else 0 / 0 -- gets converted to null in logic
 end
@@ -2462,6 +2483,7 @@ function BuildingComp.senseContent(entity: any, content: any): number
 end
 
 function BuildingComp.control(entity: any, access: any, p1: number, _p2: number?, _p3: number?, _p4: number?)
+	Idle.changed(entity)
 	if access == LAccess.enabled then
 		entity.enabled = not Mathf.zero(f32(p1))
 	end
@@ -2481,6 +2503,7 @@ function BuildingComp.controlObject(entity: any, access: any, p1: any, _p2: numb
 end
 
 function BuildingComp.setProp(entity: any, prop: any, value: number)
+	Idle.changed(entity)
 	if prop == LAccess.health then
 		entity.health = f32(math.max(math.min(value, entity.maxHealth), 0))
 		if entity.health <= 0 then
@@ -2498,7 +2521,7 @@ function BuildingComp.setProp(entity: any, prop: any, value: number)
 	elseif prop == LAccess.totalPower then
 		local consPower = entity.block.consPower
 		if entity.power ~= nil and consPower ~= nil and consPower.buffered then
-			entity.power.status = Mathf.clamp(f32(value / consPower.capacity))
+			entity.power:setStatus(Mathf.clamp(f32(value / consPower.capacity)))
 		end
 	end
 end
@@ -2576,6 +2599,7 @@ function BuildingComp.killed(entity: any)
 end
 
 function BuildingComp.checkAllowUpdate(entity: any)
+	Idle.changed(entity)
 	if not entity:allowUpdate() then
 		entity.enabled = false
 	end
@@ -2584,8 +2608,13 @@ end
 -- @Final: a block's building overrides updateTile.
 function BuildingComp.update(entity: any)
 	--TODO refactor to separate loop?
-	entity.timeScaleDuration = f32(entity.timeScaleDuration - Time.delta)
-	if entity.timeScaleDuration <= 0 then
+	-- Upstream counts on below zero, which nothing reads. So one that rests (Idle.luau) has nothing to count.
+	local duration = entity.timeScaleDuration
+	if duration > 0 then
+		duration = f32(duration - Time.delta)
+		entity.timeScaleDuration = duration
+	end
+	if duration <= 0 and entity.timeScale ~= 1 then
 		entity.timeScale = 1
 	end
 

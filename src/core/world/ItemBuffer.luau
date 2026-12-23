@@ -104,6 +104,11 @@ function ItemBuffer.poll(self: ItemBuffer, speed: number): any?
 	return nil
 end
 
+-- The item that poll gives in time, or nil if there is none.
+function ItemBuffer.first(self: ItemBuffer): any?
+	return if self.index > 0 then Vars.content:item(timeItemItem(getAt(self.buffer, 0))) else nil
+end
+
 function ItemBuffer.remove(self: ItemBuffer)
 	-- System.arraycopy(buffer, 1, buffer, 0, index - 1), with its bounds checks first.
 	local length = self.index - 1

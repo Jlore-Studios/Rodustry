@@ -111,7 +111,7 @@ function BatteryBuild.overwrote(self: any, previous: any)
 	for _, other in previous do
 		if other.power ~= nil and other.block.consPower ~= nil and other.block.consPower.buffered then
 			local amount = f32(other.block.consPower.capacity * other.power.status)
-			self.power.status = Mathf.clamp(f32(self.power.status + f32(amount / self.block.consPower.capacity)))
+			self.power:setStatus(Mathf.clamp(f32(self.power.status + f32(amount / self.block.consPower.capacity))))
 		end
 	end
 end

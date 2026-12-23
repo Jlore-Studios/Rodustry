@@ -14,6 +14,7 @@ local DrawDefault = require("../../draw/DrawDefault")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Idle = require("../../../entities/Idle")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -415,6 +416,7 @@ end
 function GenericCrafterBuild.getMaximumAccepted(self: any, _item: any): number
 	return self.block.itemCapacity
 end
+Idle.accepting(GenericCrafterBuild, Idle.byItems)
 
 function GenericCrafterBuild.shouldAmbientSound(self: any): boolean
 	return self.efficiency > 0

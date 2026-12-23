@@ -23,6 +23,7 @@
 --   - getFlowRate multiplies the per-tick mean by 60, as Java's does.
 local Bits = require("../../arc/struct/Bits")
 local BlockModule = require("./BlockModule")
+local Idle = require("../../entities/Idle")
 local Interval = require("../../arc/util/Interval")
 local Item = require("../../type/Item")
 local Mathf = require("../../arc/math/Mathf")
@@ -60,6 +61,9 @@ local function isModule(x: any): boolean
 	return false
 end
 
+-- The buildings that rest until this changes (Idle.luau), or false.
+ItemModule.watch = false
+
 function ItemModule.new(): ItemModule
 	local self = setmetatable({}, ItemModule)
 	self.items = table.create(Vars.content:items().size, 0)
@@ -77,6 +81,9 @@ end
 
 -- set(item, amount) and set(ItemModule): one method told apart by arity.
 function ItemModule.set(self: ItemModule, item: any, amount: number?)
+	if self.watch then
+		Idle.stir(self)
+	end
 	if amount ~= nil then
 		self.totalField += amount - self.items[item.id + 1]
 		self.items[item.id + 1] = amount
@@ -274,6 +281,9 @@ function ItemModule.first(self: ItemModule): any?
 end
 
 function ItemModule.take(self: ItemModule): any?
+	if self.watch and self.totalField ~= 0 then
+		Idle.stir(self)
+	end
 	for i = 1, #self.items do
 		local index = i + self.takeRotation
 		if index > #self.items then
@@ -296,6 +306,37 @@ end
 
 -- add(Iterable), add(ItemSeq), add(ItemModule) and add(item, amount): one method told apart by its arguments. An
 -- ItemSeq answers pairs of item and amount; anything else with each iterates stacks.
+-- What take gives after that many takes and as many adds of what they gave, without a look at it: its rotation goes on
+-- as theirs would (Idle.luau).
+function ItemModule.turn(self: ItemModule, times: number)
+	local held = 0
+	for _, count in self.items do
+		held += if count > 0 then 1 else 0
+	end
+	if held == 0 then
+		return
+	end
+	for _ = 1, times % held + (if times >= held then held else 0) do
+		self:next()
+	end
+end
+
+-- The item that take would give next, which stays. A take after it goes on from there.
+function ItemModule.next(self: ItemModule): any?
+	local items = self.items
+	for i = 1, #items do
+		local index = i + self.takeRotation
+		if index > #items then
+			index -= #items
+		end
+		if items[index] > 0 then
+			self.takeRotation = index
+			return Vars.content:item(index - 1)
+		end
+	end
+	return nil
+end
+
 function ItemModule.add(self: ItemModule, stacks: any, amount: number?)
 	if amount ~= nil then
 		self:addAt(stacks.id, amount)
@@ -324,6 +365,9 @@ function ItemModule.add(self: ItemModule, stacks: any, amount: number?)
 end
 
 function ItemModule.addAt(self: ItemModule, index: number, amount: number)
+	if self.watch then
+		Idle.stir(self)
+	end
 	self.items[index + 1] += amount
 	self.totalField += amount
 	local sums = cacheSums
@@ -350,6 +394,9 @@ end
 -- told apart as add's are, with a bare stack last.
 function ItemModule.remove(self: ItemModule, stacks: any, amount: number?)
 	if amount ~= nil then
+		if self.watch then
+			Idle.stir(self)
+		end
 		local item: any = stacks
 		local have = math.min(amount, self.items[item.id + 1])
 		self.items[item.id + 1] -= have
@@ -375,6 +422,9 @@ function ItemModule.remove(self: ItemModule, stacks: any, amount: number?)
 end
 
 function ItemModule.clear(self: ItemModule)
+	if self.watch then
+		Idle.stir(self)
+	end
 	for i = 1, #self.items do
 		self.items[i] = 0
 	end
@@ -382,6 +432,9 @@ function ItemModule.clear(self: ItemModule)
 end
 
 function ItemModule.checkArrayCapacity(self: ItemModule, size: number)
+	if self.watch then
+		Idle.stir(self)
+	end
 	if #self.items ~= size then
 		local grown: { number } = table.create(size, 0)
 		for i = 1, math.min(#self.items, size) do
@@ -414,6 +467,9 @@ function ItemModule.write(self: ItemModule, write: any)
 end
 
 function ItemModule.read(self: ItemModule, read: any, legacy: boolean?)
+	if self.watch then
+		Idle.stir(self)
+	end
 	local useLegacy = if legacy == nil then false else legacy
 	for i = 1, #self.items do
 		self.items[i] = 0

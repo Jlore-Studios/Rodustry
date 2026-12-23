@@ -11,6 +11,7 @@ local Blocks = require("../../../content/Blocks")
 local Building: any = require("../../../entities/Building")
 local ControlBlock = require("../ControlBlock")
 local Mathf = require("../../../arc/math/Mathf")
+local Idle = require("../../../entities/Idle")
 local Num = require("../../../java/Num")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
@@ -107,6 +108,8 @@ end
 function RouterBuild.acceptItem(self: any, source: any, _item: any): boolean
 	return self.team == source.team and self.lastItem == nil and self.items:total() == 0
 end
+-- lastItem goes with the item that it was.
+Idle.accepting(RouterBuild, Idle.byItems)
 
 function RouterBuild.handleItem(self: any, source: any, item: any)
 	self.items:add(item, 1)

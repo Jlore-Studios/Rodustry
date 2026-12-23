@@ -5,6 +5,7 @@
 -- kills some, puts others down, gives and takes items and liquids, turns some off, sets others anew, and has units come.
 return function(load: (path: string) -> any, seed: number): (tick: number) -> ()
 	local Groups, Vars = load("src/core/gen/Groups"), load("src/core/Vars")
+	local LAccess = load("src/core/logic/LAccess")
 	local Rand = load("src/core/arc/math/Rand")
 	local Team = load("src/core/game/Team")
 	local rand = Rand.new(seed)
@@ -70,8 +71,7 @@ return function(load: (path: string) -> any, seed: number): (tick: number) -> ()
 			end
 		end,
 		function(build)
-			build.enabled = not build.enabled
-			build.enabledControlTime = 30
+			build:control(LAccess.enabled, if build.enabled then 0 else 1, 0, 0, 0)
 		end,
 		function(build)
 			-- Another of its kind next to it, or what was there replaced.

@@ -10,6 +10,7 @@
 -- Every module is born in its own new PowerGraph, updater entity included, as upstream's field initializer
 -- makes it.
 local BlockModule = require("./BlockModule")
+local Idle = require("../../entities/Idle")
 local IntSeq = require("../../arc/struct/IntSeq")
 local PowerGraph = require("../blocks/power/PowerGraph")
 
@@ -17,6 +18,9 @@ local PowerModule = setmetatable({}, BlockModule)
 PowerModule.__index = PowerModule
 
 export type PowerModule = any
+
+-- The buildings that rest until the status changes (Idle.luau), or false.
+PowerModule.watch = false
 
 function PowerModule.new(): PowerModule
 	local self = setmetatable({}, PowerModule)
@@ -32,6 +36,14 @@ function PowerModule.new(): PowerModule
 	return self
 end
 
+-- Sets the status, for whoever isn't sure that nobody watches it.
+function PowerModule.setStatus(self: PowerModule, status: number)
+	if self.watch and self.status ~= status then
+		Idle.stir(self)
+	end
+	self.status = status
+end
+
 function PowerModule.write(self: PowerModule, write: any)
 	write:s(self.links.size)
 	for i = 0, self.links.size - 1 do
@@ -41,6 +53,9 @@ function PowerModule.write(self: PowerModule, write: any)
 end
 
 function PowerModule.read(self: PowerModule, read: any, _legacy: boolean?)
+	if self.watch then
+		Idle.stir(self)
+	end
 	self.links:clear()
 	local amount = read:s()
 	for _ = 1, amount do

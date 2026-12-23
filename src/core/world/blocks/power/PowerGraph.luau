@@ -212,7 +212,7 @@ function PowerGraph.useBatteries(self: PowerGraph, needed: number): number
 	for i = 1, self.batteries.size do
 		local battery = items[i]
 		if battery.enabled then
-			battery.power.status = f32(battery.power.status * f32(1 - consumedPowerPercentage))
+			battery.power:setStatus(f32(battery.power.status * f32(1 - consumedPowerPercentage)))
 		end
 	end
 	return used
@@ -235,7 +235,7 @@ function PowerGraph.chargeBatteries(self: PowerGraph, excess: number): number
 		local battery = items[i]
 		--TODO why would it be 0
 		if battery.enabled and battery.block.consPower.capacity > 0 then
-			battery.power.status = f32(battery.power.status + f32(f32(1 - battery.power.status) * chargedPercent))
+			battery.power:setStatus(f32(battery.power.status + f32(f32(1 - battery.power.status) * chargedPercent)))
 		end
 	end
 	return Num.min(excess, capacity)
@@ -261,18 +261,20 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 			if not Mathf.zero(cons.capacity) then
 				-- Add an equal percentage of power to all buffers, based on the global power coverage in this graph
 				local maximumRate = f32(f32(cons:requestedPower(consumer) * coverage) * consumer:delta())
-				consumer.power.status = Mathf.clamp(f32(consumer.power.status + f32(maximumRate / cons.capacity)))
+				consumer.power:setStatus(Mathf.clamp(f32(consumer.power.status + f32(maximumRate / cons.capacity))))
 			end
 		else
-			--valid consumers get power as usual
-			if consumer.shouldConsumePower then
-				consumer.power.status = coverage
-			else --invalid consumers get an estimate, if they were to activate
-				consumer.power.status = Num.min(1, f32(produced / f32(needed + f32(cons.usage * consumer:delta()))))
-				--just in case
-				if consumer.power.status ~= consumer.power.status then
-					consumer.power.status = 0
-				end
+			--valid consumers get power as usual, invalid consumers get an estimate, if they were to activate
+			local status = if consumer.shouldConsumePower
+				then coverage
+				else Num.min(1, f32(produced / f32(needed + f32(cons.usage * consumer:delta()))))
+			--just in case
+			if status ~= status then
+				status = 0
+			end
+			local power = consumer.power
+			if power.status ~= status then
+				power:setStatus(status)
 			end
 		end
 	end
@@ -282,7 +284,7 @@ function PowerGraph.update(self: PowerGraph)
 	if self.consumers.size > 0 and self.consumers.items[1]:cheating() then
 		--when cheating, just set status to 1
 		for _, tile in self.consumers do
-			tile.power.status = 1
+			tile.power:setStatus(1)
 		end
 
 		self.lastPowerNeeded = 1

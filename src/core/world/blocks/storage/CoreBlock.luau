@@ -35,6 +35,7 @@ local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Image: any = require("../../../arc/scene/ui/Image")
+local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
 local Interp = require("../../../arc/math/Interp")
 local ItemModule = require("../../modules/ItemModule")
@@ -766,6 +767,7 @@ function CoreBuild.changeTeam(self: any, nextTeam: any, updatePower: boolean?)
 
 	--if other cores remain, the network stays with them and this core only takes its own share
 	if self:sharesItems() then
+		Idle.changed(self)
 		self.items = ItemModule.new()
 		for _, item in Vars.content:items() do
 			local amount = math.min(
@@ -984,6 +986,7 @@ function CoreBuild.onProximityUpdate(self: any)
 
 	for _, other in teams:cores(self.team) do
 		if other.tile ~= self.tile then
+			Idle.changed(self)
 			self.items = other.items
 		end
 	end
@@ -1000,6 +1003,7 @@ function CoreBuild.onProximityUpdate(self: any)
 		if t.items ~= self.items and t.items ~= nil and not world:isGenerating() then
 			self.items:add(t.items)
 		end
+		Idle.changed(t)
 		t.items = self.items
 		t.linkedCore = self
 	end)
@@ -1135,6 +1139,7 @@ function CoreBuild.detachStorage(self: any, snapshot: any, totalCapacity: number
 	self.proximity:each(function(e: any): boolean
 		return self:owns(e) and e.items == network
 	end, function(ent: any)
+		Idle.changed(ent)
 		ent.linkedCore = nil
 		ent.items = ItemModule.new()
 		local itemCapacity = ent.block.itemCapacity

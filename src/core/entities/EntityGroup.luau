@@ -14,8 +14,10 @@
 --     Boolf one is intersectBoolf, as QuadTree's is.
 --   - Every loop runs on the group's own indexField, as Java's does, so removing an entity mid-loop moves it back and a
 --     loop inside another on the same group moves the outer one.
+--   - Groups.build passes over the buildings that rest (Idle.luau), whose update would change nothing.
 local Core = require("../arc/Core")
 local EntityIndexer = require("./EntityIndexer")
+local Idle = require("./Idle")
 local IntMap = require("../arc/struct/IntMap")
 local IntSet = require("../arc/struct/IntSet")
 local Num = require("../java/Num")
@@ -46,6 +48,8 @@ type Fields = {
 	timeCounter: number,
 	lastTimeAccess: number,
 	timeRuns: any,
+	-- Which of its entities rest, in Groups.build only.
+	idle: Idle.Idle?,
 }
 
 export type EntityGroup = typeof(setmetatable({} :: Fields, EntityGroup))
@@ -104,6 +108,9 @@ function EntityGroup.checkIDCollisions(self: EntityGroup): Seq.Seq
 end
 
 function EntityGroup.sort(self: EntityGroup, comp: (any, any) -> number)
+	if self.idle ~= nil then
+		Idle.wakeAll()
+	end
 	self.array:sort(comp)
 end
 
@@ -120,8 +127,69 @@ function EntityGroup.updatePhysics(self: EntityGroup)
 	collisions():updatePhysics(self)
 end
 
+-- update() of a group in which some rest: the same loop, but for those.
+local function updateAwake(self: EntityGroup, idle: Idle.Idle)
+	local state = vars().state
+	if state ~= nil and Idle.cheating(idle, state.teams:getActive()) then
+		Idle.wakeAll()
+	end
+	Idle.begin(idle)
+	local array, untils, clock, pass = self.array, idle.untils, idle.clock, idle.pass
+	local check, every = Idle.check, Idle.EVERY
+	self.indexField = 0
+	while true do
+		local place, size = self.indexField + 1, array.size
+		if check == nil then
+			while place <= size and untils[place] > clock do
+				place += 1
+			end
+		end
+		if place > size then
+			break
+		end
+		self.indexField = place - 1
+		local item = array.items[place]
+		local till = untils[place]
+		if till > 0 then
+			idle.at = place - 1
+			Idle.settle(idle, item, place)
+			if till > clock then
+				(check :: any)(item, idle)
+				idle.since[place] = pass
+				self.indexField += 1
+				continue
+			end
+			if check == nil and Idle.more(idle, item, place) then
+				self.indexField += 1
+				continue
+			end
+			untils[place] = 0
+		end
+		idle.at = place
+		item:update()
+		if (untils[place] == -1 or (pass + place) % every == 0) and array.items[place] == item then
+			if self.indexField == place - 1 then
+				Idle.ask(idle, item, place)
+			else
+				-- One before it left, and it has another turn.
+				untils[place] = 0
+			end
+		end
+		self.indexField += 1
+	end
+	idle.at = nil
+end
+
 -- update() and update(filter).
 function EntityGroup.update(self: EntityGroup, filter: ((any) -> boolean)?)
+	local idle = self.idle
+	if idle ~= nil then
+		if filter == nil and Idle.on then
+			updateAwake(self, idle)
+			return
+		end
+		Idle.wakeAll()
+	end
 	local array = self.array
 	self.indexField = 0
 	while self.indexField < array.size do
@@ -333,6 +401,10 @@ function EntityGroup.add(self: EntityGroup, type_: any)
 		error("Cannot add a null entity!", 2)
 	end
 	self.array:add(type_)
+	local idle = self.idle
+	if idle ~= nil then
+		idle.untils[self.array.size], idle.since[self.array.size] = 0, 0
+	end
 
 	if self.map ~= nil then
 		self.map:put(type_.id, type_)
@@ -345,6 +417,17 @@ function EntityGroup.addIndex(self: EntityGroup, type_: any): number
 	return index
 end
 
+-- The one at this place leaves, and the last takes its place. Neither rests after that.
+function EntityGroup.wakeMoved(self: EntityGroup, place: number)
+	local idle = self.idle
+	if idle ~= nil then
+		local array = self.array
+		Idle.wakeAt(idle, array.items[place], place)
+		Idle.wakeAt(idle, array.items[array.size], array.size)
+		idle.untils[array.size], idle.since[array.size] = nil, nil
+	end
+end
+
 function EntityGroup.remove(self: EntityGroup, type_: any)
 	if self.clearing then
 		return
@@ -355,6 +438,7 @@ function EntityGroup.remove(self: EntityGroup, type_: any)
 	local array = self.array
 	local idx = array:indexOf(type_, true)
 	if idx ~= -1 then
+		self:wakeMoved(idx + 1)
 		array:removeInt(idx)
 
 		-- fix incorrect HEAD index since it was swapped
@@ -391,6 +475,8 @@ function EntityGroup.removeIndex(self: EntityGroup, type_: any, position: number
 			return
 		end
 
+		self:wakeMoved(position + 1)
+
 		-- swap head with current
 		if array.size > 1 then
 			local head = array.items[array.size]
@@ -421,6 +507,9 @@ function EntityGroup.clear(self: EntityGroup)
 		entity:remove()
 	end)
 	self.array:clear()
+	if self.idle ~= nil then
+		self.idle = Idle.new()
+	end
 	if self.map ~= nil then
 		self.map:clear()
 	end

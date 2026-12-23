@@ -17,6 +17,7 @@ local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
 local Groups = require("../gen/Groups")
+local Idle = require("../entities/Idle")
 local Intersector = require("../arc/math/geom/Intersector")
 local Log = require("../arc/util/Log")
 local MapException = require("../maps/MapException")
@@ -714,6 +715,7 @@ function World.checkMapArea(_self: World, x: number, y: number, w: number, h: nu
 				and build.block.autoResetEnabled
 				and not Rect.contains(x, y, w, h, build.tile.x, build.tile.y)
 			then
+				Idle.changed(build)
 				build.enabled = true
 			end
 

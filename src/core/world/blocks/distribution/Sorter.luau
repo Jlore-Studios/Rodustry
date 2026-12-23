@@ -16,6 +16,7 @@ local Core = require("../../../arc/Core")
 local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fill = require("../../../arc/graphics/g2d/Fill")
+local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
 local Item = require("../../../type/Item")
 local ItemSelection = require("../ItemSelection")
@@ -119,6 +120,19 @@ function SorterBuild.acceptItem(self: any, source: any, item: any): boolean
 
 	return to ~= nil and to:acceptItem(self, item) and to.team == self.team
 end
+-- It takes what one of those around it does.
+Idle.accepting(SorterBuild, function(self: any, source: any, who: any, depth: number): boolean
+	if depth >= 3 then
+		return false
+	end
+	Idle.follow(self, who)
+	for _, other in self.proximity.items do
+		if other ~= source and not Idle.watchAccept(other, self, who, depth + 1) then
+			return false
+		end
+	end
+	return true
+end)
 
 function SorterBuild.handleItem(self: any, source: any, item: any)
 	self:getTileTarget(item, source, true):handleItem(self, item)

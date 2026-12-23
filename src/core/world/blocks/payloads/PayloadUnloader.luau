@@ -134,7 +134,7 @@ function PayloadUnloaderBuild.updateTile(self: PayloadUnloaderBuild)
 			local total = f32(build.power.status * cap)
 			local unloaded = Num.min(f32(block.maxPowerUnload * self:edelta()), total)
 			self.lastOutputPower = unloaded
-			build.power.status = f32(build.power.status - f32(unloaded / cap))
+			build.power:setStatus(f32(build.power.status - f32(unloaded / cap)))
 		end
 	end
 

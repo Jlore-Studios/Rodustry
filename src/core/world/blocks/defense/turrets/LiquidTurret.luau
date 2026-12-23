@@ -15,6 +15,7 @@
 -- in its ObjectMap (adoptAmmoTypes, port-only, as ItemTurret's does).
 local ConsumeLiquidFilter = require("../../../consumers/ConsumeLiquidFilter")
 local Fx = require("../../../../content/Fx")
+local Idle = require("../../../../entities/Idle")
 local LAccess = require("../../../../logic/LAccess")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
@@ -191,6 +192,7 @@ end
 function LiquidTurretBuild.acceptItem(_self: any, _source: any, _item: any): boolean
 	return false
 end
+Idle.accepting(LiquidTurretBuild, Idle.never)
 
 function LiquidTurretBuild.acceptLiquid(self: any, _source: any, liquid: any): boolean
 	local ammoTypes, liquids = self.block.ammoTypes, self.liquids
