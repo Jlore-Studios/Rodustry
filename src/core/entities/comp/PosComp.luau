@@ -1,12 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/PosComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: position storage, set/trns/getX/getY; the World reads wait for M4.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin; floats rounded per step.
 
--- An entity's position (docs/ENTITY_COMPONENTS.md): x and y with set/trns/getX/getY. The overloads by class
--- (set(float, float)/set(Position), trns(float, float)/trns(Position)) are one method each, telling a Position (a
--- table with getX) from two numbers as it runs. tileX/tileY lose Building's merge to BuildingComp (tile.x).
---
--- The World reads (tileX, tileY, tileOn, buildOn, blockOn, floorOn, onSolid) wait for M4's World and error meanwhile.
+-- An entity's position. set(float, float) and set(Position), and trns' two, are one method each, telling a Position
+-- (a table with getX) from two numbers as it runs. Position's default methods are copied, as CLAUDE.md rule 3 says.
+local EntityComp = require("./EntityComp")
+local Num = require("../../java/Num")
+local Position = require("../../arc/math/geom/Position")
+
+local f32 = Num.f32
+
 local PosComp = {}
 
 export type Fields = {
@@ -19,55 +22,78 @@ PosComp.fields = {
 	y = 0,
 } :: Fields
 
-local function notPorted(what: string): never
-	error(`PosComp: not yet ported ({what})`, 3)
+PosComp.component = {
+	name = "PosComp",
+	depends = { EntityComp } :: { any },
+	sync = { x = "lerp", y = "lerp" },
+}
+
+PosComp.angleTo = Position.angleTo
+PosComp.dst2 = Position.dst2
+PosComp.dst = Position.dst
+PosComp.within = Position.within
+
+-- Vars, World and the air block, on first use: they load the game state and the content.
+local function world(): any
+	return (require :: any)("../../Vars").world
 end
 
--- set(x, y) and set(pos) are one method.
+local function toTile(coord: number): number
+	return (require :: any)("../../core/World").toTile(coord)
+end
+
+local function air(): any
+	return (require :: any)("../../content/Blocks").air
+end
+
 function PosComp.set(entity: any, x: any, y: number?)
-	if type(x) == "number" then
+	if y ~= nil then
 		entity.x = x
 		entity.y = y
 	else
-		PosComp.set(entity, x:getX(), x:getY())
+		entity:set(x:getX(), x:getY())
 	end
 end
 
--- trns(x, y) and trns(pos) are one method.
 function PosComp.trns(entity: any, x: any, y: number?)
-	if type(x) == "number" then
-		PosComp.set(entity, entity.x + x, entity.y + (y :: number))
+	if y ~= nil then
+		entity:set(f32(entity.x + x), f32(entity.y + y))
 	else
-		PosComp.trns(entity, x:getX(), x:getY())
+		entity:trns(x:getX(), x:getY())
 	end
 end
 
-function PosComp.tileX(_entity: any): number
-	return notPorted("World.toTile")
+function PosComp.tileX(entity: any): number
+	return toTile(entity.x)
 end
 
-function PosComp.tileY(_entity: any): number
-	return notPorted("World.toTile")
+function PosComp.tileY(entity: any): number
+	return toTile(entity.y)
 end
 
-function PosComp.floorOn(_entity: any): any
-	return notPorted("World.tileOn")
+-- Returns air if this unit is on a non-air top block.
+function PosComp.floorOn(entity: any): any
+	local tile = entity:tileOn()
+	local none = air()
+	return if tile == nil or tile:block() ~= none then none else tile:floor()
 end
 
-function PosComp.blockOn(_entity: any): any
-	return notPorted("World.tileOn")
+function PosComp.blockOn(entity: any): any
+	local tile = entity:tileOn()
+	return if tile == nil then air() else tile:block()
 end
 
-function PosComp.buildOn(_entity: any): any
-	return notPorted("World.buildWorld")
+function PosComp.buildOn(entity: any): any
+	return world():buildWorld(entity.x, entity.y)
 end
 
-function PosComp.tileOn(_entity: any): any
-	return notPorted("World.tileWorld")
+function PosComp.tileOn(entity: any): any
+	return world():tileWorld(entity.x, entity.y)
 end
 
-function PosComp.onSolid(_entity: any): boolean
-	return notPorted("World.tileOn")
+function PosComp.onSolid(entity: any): boolean
+	local tile = entity:tileOn()
+	return tile == nil or tile:solid()
 end
 
 function PosComp.getX(entity: any): number

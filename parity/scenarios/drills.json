@@ -1,0 +1,32 @@
+{
+  "about": "Drills on mixed ores, on sand, on water and without it, one that is full and one that a belt empties.",
+  "pending": "the world's tiles and buildings (world), drills (production), consumers (liquids), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
+    {"x": 4, "x2": 5, "y": 4, "y2": 5, "overlay": "ore-copper"},
+    {"x": 4, "x2": 4, "y": 10, "y2": 11, "overlay": "ore-lead"},
+    {"x": 5, "x2": 5, "y": 10, "y2": 11, "overlay": "ore-copper"},
+    {"x": 10, "x2": 11, "y": 4, "y2": 5, "floor": "sand-floor"},
+    {"x": 14, "x2": 17, "y": 9, "y2": 12, "overlay": "ore-titanium"},
+    {"x": 14, "x2": 14, "y": 9, "y2": 12, "overlay": "ore-thorium"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "mechanical-drill", "x": 4, "y": 4},
+    {"block": "conveyor", "x": 6, "y": 4, "rotation": 0},
+    {"block": "item-void", "x": 7, "y": 4},
+    {"block": "mechanical-drill", "x": 4, "y": 10},
+    {"block": "liquid-source", "x": 3, "y": 10, "config": {"liquid": "water"}},
+    {"block": "pneumatic-drill", "x": 10, "y": 4},
+    {"block": "blast-drill", "x": 15, "y": 10},
+    {"block": "power-source", "x": 13, "y": 10},
+    {"block": "liquid-source", "x": 15, "y": 13, "config": {"liquid": "water"}}
+  ],
+  "ticks": 900,
+  "sample": 60,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "mechanical-drill": ["progress", "warmup", "timeDrilled", "lastDrillSpeed", "dominantItem", "dominantItems"],
+    "pneumatic-drill": ["progress", "warmup", "timeDrilled", "lastDrillSpeed", "dominantItem", "dominantItems"],
+    "blast-drill": ["progress", "warmup", "timeDrilled", "lastDrillSpeed", "dominantItem", "dominantItems"]
+  }
+}

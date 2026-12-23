@@ -1,0 +1,33 @@
+{
+  "about": "Bridge conduits in a chain that is cut and tied again, and phase conduits that lose their power.",
+  "pending": "the world's tiles and buildings (world), bridges (liquids, distribution), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "liquid-source", "x": 3, "y": 5, "config": {"liquid": "water"}},
+    {"block": "bridge-conduit", "x": 4, "y": 5, "config": {"point": [3, 0]}},
+    {"block": "bridge-conduit", "x": 7, "y": 5, "config": {"point": [0, 3]}},
+    {"block": "bridge-conduit", "x": 7, "y": 8},
+    {"block": "conduit", "x": 8, "y": 8, "rotation": 0},
+    {"block": "liquid-tank", "x": 10, "y": 8},
+    {"block": "liquid-source", "x": 3, "y": 14, "config": {"liquid": "oil"}},
+    {"block": "phase-conduit", "x": 4, "y": 14, "config": {"point": [11, 0]}},
+    {"block": "phase-conduit", "x": 15, "y": 14},
+    {"block": "liquid-tank", "x": 17, "y": 14},
+    {"block": "power-source", "x": 4, "y": 15},
+    {"block": "power-source", "x": 15, "y": 15}
+  ],
+  "actions": [
+    {"tick": 120, "do": "config", "x": 4, "y": 5, "config": -1},
+    {"tick": 200, "do": "config", "x": 4, "y": 5, "config": {"pos": [7, 5]}},
+    {"tick": 240, "do": "remove", "x": 4, "y": 15}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "bridge-conduit": ["link", "incoming", "warmup", "moved", "liquids.currentAmount()"],
+    "phase-conduit": ["link", "incoming", "warmup", "moved", "liquids.currentAmount()"],
+    "liquid-tank": ["liquids.currentAmount()"]
+  }
+}

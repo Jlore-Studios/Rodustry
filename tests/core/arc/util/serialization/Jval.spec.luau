@@ -354,7 +354,7 @@ end
 -- What the replays below call, by name, and the test that covers each other name.
 local REPLAYED = {
 	read = true,
-	decodeUtf8 = true,
+	fromBytes = true,
 	new = true,
 	newObject = true,
 	newArray = true,
@@ -438,7 +438,7 @@ return {
 				buffer.writeu8(bytes, k - 1, byte)
 			end
 			local name = `bytes {i} \{{table.concat(entry.bytes, ", ")}\}`
-			local got, want = Jval.decodeUtf8(bytes), unitsOf(entry.chars)
+			local got, want = Jval.fromBytes(bytes), unitsOf(entry.chars)
 			if table.concat(got, ",") ~= table.concat(want, ",") then
 				table.insert(failures, `{name}: units {table.concat(got, ",")}, Java {table.concat(want, ",")}`)
 			end
@@ -730,8 +730,8 @@ return {
 			end
 			return b
 		end
-		assert.equal(Jval.decodeUtf8(bytes({ 0xF0, 0x90, 0x80, 0x80 })), { 0xD800, 0xDC00 })
-		assert.equal(Jval.decodeUtf8(bytes({ 0xF4, 0x8F, 0xBF, 0xBF })), { 0xDBFF, 0xDFFF })
+		assert.equal(Jval.fromBytes(bytes({ 0xF0, 0x90, 0x80, 0x80 })), { 0xD800, 0xDC00 })
+		assert.equal(Jval.fromBytes(bytes({ 0xF4, 0x8F, 0xBF, 0xBF })), { 0xDBFF, 0xDFFF })
 	end,
 
 	["Hjson quotes a string that a reader would take for a comment, or that holds a triple quote"] = function()

@@ -1,0 +1,21 @@
+{
+  "about": "A flux reactor heated past what its coolant can take: instability, then the explosion.",
+  "pending": "the world's tiles and buildings (world), power (power), consumers (liquids), heat (production), damage (bullets)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "flux-reactor", "x": 10, "y": 10},
+    {"block": "heat-source", "x": 7, "y": 10, "rotation": 0},
+    {"block": "liquid-source", "x": 10, "y": 13, "config": {"liquid": "cyanogen"}},
+    {"block": "tungsten-wall", "x": 14, "y": 8, "y2": 12}
+  ],
+  "actions": [
+    {"tick": 150, "do": "remove", "x": 10, "y": 13}
+  ],
+  "ticks": 630,
+  "sample": 35,
+  "metrics": ["builds", "fires", "rand"],
+  "probe": {
+    "flux-reactor": ["productionEfficiency", "generateTime", "heat", "sideHeat", "instability", "warmup", "totalProgress"]
+  }
+}

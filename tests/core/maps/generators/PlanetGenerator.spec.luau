@@ -21,7 +21,6 @@ local Planets = require("../../../../src/core/content/Planets")
 local Rand = require("../../../../src/core/arc/math/Rand")
 local Rules = require("../../../../src/core/game/Rules")
 local SectorInfo = require("../../../../src/core/game/SectorInfo")
-local Seq = require("../../../../src/core/arc/struct/Seq")
 local Tile = require("../../../../src/core/world/Tile")
 local Tiles = require("../../../../src/core/world/Tiles")
 local Vars = require("../../../../src/core/Vars")
@@ -48,6 +47,14 @@ local function bare(): any
 end
 
 local spec: { [string]: () -> () } = {}
+
+spec["a new generator starts from seed 0, with no map"] = function()
+	local generator = bare()
+	assert.equal(generator.seed, 0, "seed")
+	assert.equal(generator.baseSeed, 0, "baseSeed")
+	assert.equal(generator.width, 0, "width")
+	assert.equal(generator.height, 0, "height")
+end
 
 spec["getSectorSize gives Java's size for each of Serpulo's sectors"] = function()
 	maptiles.withContent()
@@ -88,16 +95,16 @@ spec["addWeather gives a terrain Java's weather"] = function()
 		Vars.world.tiles = tiles
 		for i = 0, case.w * case.h - 1 do
 			local tile = maptiles.tile(i % case.w, i // case.w)
-			local second = string.sub(case.tiles, i * 2 + 1, i * 2 + 1) == "1"
+			local second = string.sub(case.tiles, i * 3 + 1, i * 3 + 1) == "1"
 			tile.floorField = Vars.content:block(case.floors[if second then 2 else 1])
 			tile.overlayField = Blocks.air
-			tile.blockField = if string.sub(case.tiles, i * 2 + 2, i * 2 + 2) == "1"
+			tile.blockField = if string.sub(case.tiles, i * 3 + 2, i * 3 + 2) == "1"
 				then Blocks.stoneWall
 				else Blocks.air
+			tile.data = tonumber(string.sub(case.tiles, i * 3 + 3, i * 3 + 3)) :: number
 			tiles:seti(i, tile)
 		end
-		local rules = Rules.new() :: any
-		rules.weather = Seq.new() -- Rules.luau doesn't make it yet
+		local rules = Rules.new()
 		rules.weather:add(Weather.WeatherEntry.new(Weathers.snow))
 		Mathf.rand:setSeed(case.rand)
 		generator:addWeather(nil, rules)
@@ -316,4 +323,4 @@ spec["HexMesher's defaults, BlankPlanetGenerator's loadout, and Loadouts"] = fun
 	end, "not yet ported")
 end
 
-return spec
+return maptiles.spec(spec)

@@ -1,0 +1,484 @@
+// Rodustry: original file (GPL-3.0).
+// The ui lane's test vectors (docs/LANES.md): what upstream's ui, input and editor code gives for fixed inputs, written
+// to RODUSTRY_OUT/vectors/<name>.json as tools/extract/Vectors.java does, and replayed by the specs under tests/core.
+// Run it with: RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUi.java
+//
+// A float is written as its bits, an unsigned int. A byte[] is a string of hex digits.
+package rodustry;
+
+import arc.graphics.*;
+import arc.math.geom.*;
+import arc.struct.*;
+import arc.util.*;
+import arc.util.io.*;
+import mindustry.ui.builder.*;
+import mindustry.ui.builder.UiBuilder.*;
+import mindustry.ui.layout.*;
+import mindustry.ui.layout.BranchTreeLayout.*;
+import mindustry.ui.layout.TreeLayout.*;
+import org.junit.jupiter.api.*;
+
+import java.io.*;
+import java.lang.reflect.*;
+import java.nio.charset.*;
+import java.nio.file.*;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Random;
+import java.util.StringJoiner;
+
+public class VectorsUi{
+    @Test
+    public void write() throws Exception{
+        String out = System.getenv("RODUSTRY_OUT");
+        if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
+        java.nio.file.Path dir = Paths.get(out, "vectors");
+        java.nio.file.Files.createDirectories(dir);
+        java.nio.file.Files.write(dir.resolve("whitespace.json"), whitespace().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("uienums.json"), enums().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("treelayout.json"), treeLayout().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("uibuilder.json"), uiBuilder().getBytes(StandardCharsets.UTF_8));
+    }
+
+    static String bits(float f){
+        return Long.toString(Float.floatToRawIntBits(f) & 0xffffffffL);
+    }
+
+    static String string(String s){
+        if(s == null) return "null";
+        StringBuilder b = new StringBuilder("\"");
+        for(int i = 0; i < s.length(); i++){
+            char ch = s.charAt(i);
+            boolean paired = Character.isHighSurrogate(ch) && i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))
+                || Character.isLowSurrogate(ch) && i > 0 && Character.isHighSurrogate(s.charAt(i - 1));
+            if(ch == '"' || ch == '\\') b.append('\\');
+            if(ch < 0x20 || Character.isSurrogate(ch) && !paired) b.append(String.format("\\u%04x", (int)ch));
+            else b.append(ch);
+        }
+        return b.append('"').toString();
+    }
+
+    static String hex(byte[] bytes){
+        StringBuilder b = new StringBuilder();
+        for(byte x : bytes) b.append(String.format("%02x", x & 0xff));
+        return b.toString();
+    }
+
+    static StringJoiner list(){
+        return new StringJoiner(", ", "[", "]");
+    }
+
+    static StringJoiner lines(){
+        return new StringJoiner(",\n", "[\n", "\n]");
+    }
+
+    // Character.isWhitespace
+
+    static String whitespace(){
+        StringJoiner j = list();
+        for(int c = 0; c <= 0xffff; c++) if(Character.isWhitespace((char)c)) j.add(c + "");
+        return j + "\n";
+    }
+
+    // The lane's enums without behavior: their constants' names in order, by the port's module under src/core.
+
+    static String enums(){
+        StringJoiner j = lines();
+        j.add("\"input/PlaceMode\": " + names(mindustry.input.PlaceMode.values()));
+        return "{" + j.toString().substring(1, j.toString().length() - 1) + "}\n";
+    }
+
+    static String names(Enum<?>[] values){
+        StringJoiner j = list();
+        for(Enum<?> value : values) j.add(string(value.name()));
+        return j.toString();
+    }
+
+    // ui/layout
+
+    static class Node extends TreeNode<Node>{
+    }
+
+    /**
+     * Trees by their nodes' parents (-1 for the root, node 0) and sizes, each laid out by RowTreeLayout,
+     * RadialTreeLayout and BranchTreeLayout with each option. "nulls" says a leaf's children are null, not empty, which
+     * only BranchTreeLayout takes. "twice" lays the first tree out before the second, with one BranchTreeLayout.
+     */
+    static String treeLayout(){
+        Random rand = new Random(4321);
+        StringJoiner cases = lines();
+        for(int t = 0; t < 30; t++){
+            int count = t < 8 ? t + 1 : 2 + rand.nextInt(t < 27 ? 24 : 70);
+            // How far back a node's parent can be: a small reach makes deep trees, a large one wide ones.
+            int reach = 1 + rand.nextInt(t % 3 == 0 ? 3 : count);
+            int[] parents = new int[count];
+            float[] widths = new float[count], heights = new float[count];
+            boolean even = t % 4 == 0;
+            for(int i = 0; i < count; i++){
+                parents[i] = i == 0 ? -1 : Math.max(0, i - 1 - rand.nextInt(reach));
+                widths[i] = even ? 40f : 5f + rand.nextFloat() * 90f;
+                heights[i] = even ? 40f : 5f + rand.nextFloat() * 60f;
+            }
+            boolean nulls = t % 5 == 4;
+            StringJoiner p = list(), w = list(), h = list(), layouts = lines();
+            for(int i = 0; i < count; i++){
+                p.add(parents[i] + "");
+                w.add(bits(widths[i]));
+                h.add(bits(heights[i]));
+            }
+            if(!nulls){
+                layouts.add(laid("row", "", new RowTreeLayout(), nodes(parents, widths, heights, false)));
+                layouts.add(laid("radial", "", new RadialTreeLayout(), nodes(parents, widths, heights, false)));
+            }
+            for(TreeLocation location : TreeLocation.values()){
+                for(TreeAlignment alignment : TreeAlignment.values()){
+                    BranchTreeLayout layout = new BranchTreeLayout();
+                    layout.rootLocation = location;
+                    layout.alignment = alignment;
+                    if(t % 2 == 1){
+                        layout.gapBetweenLevels = rand.nextFloat() * 70f;
+                        layout.gapBetweenNodes = rand.nextFloat() * 30f;
+                    }
+                    String options = ", \"location\": \"" + location.name() + "\", \"alignment\": \"" + alignment.name()
+                        + "\", \"levels\": " + bits(layout.gapBetweenLevels) + ", \"nodes\": " + bits(layout.gapBetweenNodes);
+                    String first = laid("branch", options, layout, nodes(parents, widths, heights, nulls));
+                    layouts.add(first);
+                    if(location == TreeLocation.left && alignment == TreeAlignment.center){
+                        // The same layout again on a tree of half the size: its levels and bounds only grow.
+                        float[] w2 = widths.clone(), h2 = heights.clone();
+                        for(int i = 0; i < count; i++){
+                            w2[i] /= 2f;
+                            h2[i] /= 2f;
+                        }
+                        layouts.add(laid("branchAgain", options, layout, nodes(parents, w2, h2, nulls)));
+                    }
+                }
+            }
+            cases.add("{\"parents\": " + p + ", \"widths\": " + w + ", \"heights\": " + h + ", \"nulls\": " + nulls
+                + ", \"layouts\": " + layouts + "}");
+        }
+        // Forests of uneven subtrees: the root's children in turn, each with a random tree of its own depth under it, so
+        // that contours of different depths meet and shift. Half of the time a child has a forest of chains under it, each
+        // deeper than the last or shallower, so that both contours run on through threads, whose offsets the next child
+        // meets.
+        for(int t = 0; t < 100; t++){
+            IntSeq parents = IntSeq.with(-1);
+            int subtrees = 3 + rand.nextInt(3);
+            for(int s = 0; s < subtrees; s++){
+                int from = parents.size;
+                parents.add(0);
+                if(t % 2 == 0){
+                    int chains = 2 + rand.nextInt(4);
+                    boolean deeper = rand.nextBoolean();
+                    for(int c = 0; c < chains; c++){
+                        int depth = (deeper ? c : chains - 1 - c) * 2 + 1 + rand.nextInt(2);
+                        for(int k = 0; k < depth; k++) parents.add(k == 0 ? from : parents.size - 1);
+                    }
+                }else{
+                    int size = rand.nextInt(14), reach = 1 + rand.nextInt(5);
+                    for(int k = 0; k < size; k++) parents.add(Math.max(from, parents.size - 1 - rand.nextInt(reach)));
+                }
+            }
+            int count = parents.size;
+            float[] widths = new float[count], heights = new float[count];
+            StringJoiner p = list(), w = list(), h = list(), layouts = lines();
+            int[] depths = new int[count];
+            for(int i = 0; i < count; i++){
+                // Under chains, deeper nodes are wider, so they are the ones that meet.
+                if(i > 0) depths[i] = depths[parents.get(i)] + 1;
+                widths[i] = 5f + rand.nextFloat() * (t % 2 == 0 ? depths[i] * 70f : 90f);
+                heights[i] = 5f + rand.nextFloat() * 60f;
+                p.add(parents.get(i) + "");
+                w.add(bits(widths[i]));
+                h.add(bits(heights[i]));
+            }
+            BranchTreeLayout layout = new BranchTreeLayout();
+            layout.rootLocation = TreeLocation.values()[t % 4];
+            layout.alignment = TreeAlignment.values()[t % 3];
+            layout.gapBetweenLevels = rand.nextFloat() * 70f;
+            layout.gapBetweenNodes = rand.nextFloat() * 3f;
+            layouts.add(laid("branch", ", \"location\": \"" + layout.rootLocation.name() + "\", \"alignment\": \"" + layout.alignment.name()
+                + "\", \"levels\": " + bits(layout.gapBetweenLevels) + ", \"nodes\": " + bits(layout.gapBetweenNodes), layout,
+                nodes(parents.toArray(), widths, heights, false)));
+            cases.add("{\"parents\": " + p + ", \"widths\": " + w + ", \"heights\": " + h + ", \"nulls\": false, \"layouts\": " + layouts + "}");
+        }
+
+        for(Object[] found : FOUND){
+            int[] parents = (int[])found[0];
+            float[] widths = (float[])found[1], heights = new float[parents.length];
+            Arrays.fill(heights, 10f);
+            StringJoiner p = list(), w = list(), h = list();
+            for(int i = 0; i < parents.length; i++){
+                p.add(parents[i] + "");
+                w.add(bits(widths[i]));
+                h.add(bits(heights[i]));
+            }
+            BranchTreeLayout layout = new BranchTreeLayout();
+            layout.gapBetweenNodes = 1f;
+            cases.add("{\"parents\": " + p + ", \"widths\": " + w + ", \"heights\": " + h + ", \"nulls\": false, \"layouts\": [" + laid("branch",
+                ", \"location\": \"top\", \"alignment\": \"awayFromRoot\", \"levels\": " + bits(10f) + ", \"nodes\": " + bits(1f), layout, nodes(parents, widths, heights, false)) + "]}");
+        }
+
+        // The defaults: a new layout's options and a new node's public fields.
+        BranchTreeLayout layout = new BranchTreeLayout();
+        Rect r = layout.getBounds();
+        RadialTreeLayout radial = new RadialTreeLayout();
+        Node node = new Node();
+        StringJoiner locations = list(), alignments = list();
+        for(TreeLocation l : TreeLocation.values()) locations.add(string(l.name()));
+        for(TreeAlignment a : TreeAlignment.values()) alignments.add(string(a.name()));
+        String defaults = "{\"locations\": " + locations + ", \"alignments\": " + alignments + ", \"location\": " + string(layout.rootLocation.name())
+            + ", \"alignment\": " + string(layout.alignment.name()) + ", \"levels\": " + bits(layout.gapBetweenLevels) + ", \"nodes\": " + bits(layout.gapBetweenNodes)
+            + ", \"bounds\": [" + bits(r.x) + ", " + bits(r.y) + ", " + bits(r.width) + ", " + bits(r.height) + "], \"radial\": [" + bits(radial.startRadius)
+            + ", " + bits(radial.delta) + "], \"node\": {\"width\": " + node.width + ", \"height\": " + node.height + ", \"x\": " + node.x + ", \"y\": " + node.y
+            + ", \"mode\": " + node.mode + ", \"prelim\": " + node.prelim + ", \"change\": " + node.change + ", \"shift\": " + node.shift + ", \"cachedWidth\": "
+            + node.cachedWidth + ", \"number\": " + node.number + ", \"leaves\": " + node.leaves + "}}";
+        return "{\"defaults\": " + defaults + ",\n\"cases\": " + cases + "}\n";
+    }
+
+    /**
+     * Trees that tell one rounding or sign in BranchTreeLayout from another, found by comparing the port with a changed
+     * copy of it over random trees: random ones rarely do. Each is its nodes' parents and widths, and is laid out with a
+     * gap of 1 between nodes.
+     */
+    static final Object[][] FOUND = {
+        // moveSubtree's share
+        {new int[]{-1, 0, 1, 0, 0, 0, 2, 5, 7, 8, 8, 7, 8, 10, 5}, new float[]{1f, 23f, 59f, 78f, 32f, 88f, 182f, 112f, 71f, 314f, 205f, 173f, 253f, 195f, 4f}},
+        // sOPlus's shift
+        {new int[]{-1, 0, 0, 2, 3, 3, 2, 3, 6, 6, 5, 10, 10, 10, 11, 12, 12, 16, 17, 16, 19, 16, 18, 19, 21, 19, 23, 22, 23, 27, 24, 27, 30, 28, 32, 30, 32, 31, 37, 37, 38, 37, 40, 38, 39, 39, 41, 46, 47, 46, 44, 46, 47, 50, 48, 50, 53, 53, 57, 55, 54, 59, 60, 60, 59, 64, 60}, new float[]{1f, 8.09003639f, 59.6193695f, 165.809311f, 177.420609f, 28.6855507f, 141.65477f, 63.2795105f, 279.416687f, 27.2721767f, 260.464294f, 362.928406f, 97.1780853f, 472.336273f, 405.991821f, 494.575226f, 523.819824f, 552.324158f, 370.258118f, 187.820923f, 775.066406f, 431.398102f, 77.9821472f, 560.311462f, 60.7504501f, 343.739624f, 419.594025f, 289.111664f, 366.564453f, 207.280563f, 447.131042f, 94.3830719f, 37.5695419f, 549.77478f, 782.992126f, 864.462646f, 724.930542f, 710.336304f, 192.761002f, 830.674377f, 551.929138f, 258.639923f, 189.666046f, 372.905609f, 1061.17175f, 130.142944f, 479.090576f, 654.811707f, 847.356567f, 109.117043f, 638.241272f, 1141.776f, 994.008789f, 924.624451f, 837.754822f, 1586.71631f, 180.486404f, 1142.0929f, 1500.4574f, 360.641388f, 1437.8291f, 387.717896f, 1870.05603f, 645.807495f, 643.411804f, 735.591248f, 1181.09338f}},
+        // sIPlus's sum
+        {new int[]{-1, 0, 1, 0, 2, 2, 3, 3, 5, 8, 7, 4, 8, 10, 13, 14}, new float[]{1f, 66.695694f, 13.9714518f, 37.7855072f, 40.6097527f, 184.003113f, 189.683426f, 51.492054f, 78.1770859f, 332.82077f, 134.509857f, 11.9070263f, 498.262909f, 117.269981f, 89.8635788f, 44.7157097f}},
+        // sOMinus's sum
+        {new int[]{-1, 0, 0, 0, 2, 0, 2, 5, 5, 7, 4, 7, 11, 8, 10, 13, 15, 16, 15, 14, 17, 16, 20, 20, 23, 19, 23, 26, 25, 25, 24, 30, 26, 27, 33, 32, 33, 33, 36, 34}, new float[]{1f, 65f, 99f, 97f, 183f, 77f, 4f, 40f, 53f, 276f, 297f, 20f, 386f, 137f, 154f, 310f, 113f, 90f, 205f, 167f, 415f, 482f, 356f, 710f, 643f, 298f, 292f, 295f, 186f, 470f, 592f, 654f, 486f, 339f, 738f, 42f, 1106f, 1083f, 1146f, 35f}},
+        // the left thread's mode
+        {new int[]{-1, 0, 0, 1, 0, 4, 2, 3, 4, 4, 7, 8, 10, 9, 10, 10, 15, 13, 16, 18, 19, 17, 18, 22, 19, 22, 22}, new float[]{1f, 83f, 12f, 53f, 3f, 166f, 81f, 143f, 113f, 130f, 268f, 82f, 76f, 191f, 350f, 394f, 389f, 186f, 593f, 523f, 758f, 138f, 780f, 586f, 806f, 270f, 657f}},
+        // executeShifts' shift
+        {new int[]{-1, 0, 0, 0, 0, 0, 5, 1, 7, 7, 5, 9, 9, 8, 10, 13, 14, 12, 12, 18, 17, 17, 16, 19, 18, 20, 23, 24, 26, 28, 29, 29, 31, 29, 33, 33, 31, 32}, new float[]{1f, 58.1828918f, 66.933876f, 59.4663696f, 43.3482132f, 64.2698135f, 187.152603f, 92.1539612f, 238.228577f, 12.2866716f, 140.82431f, 10.8539715f, 144.512939f, 285.149109f, 46.4472275f, 169.983459f, 89.5150375f, 211.878662f, 255.696777f, 591.425964f, 492.567871f, 433.887939f, 220.171021f, 660.873718f, 354.996063f, 181.747452f, 76.70121f, 227.025238f, 123.416908f, 359.246155f, 453.809998f, 417.621002f, 745.145081f, 1007.77588f, 96.301239f, 523.53949f, 29.227705f, 190.012955f}},
+        // executeShifts' step
+        {new int[]{-1, 0, 1, 0, 0, 0, 5, 3, 4, 5, 7, 10, 6, 12, 9, 11, 13, 13, 12, 16, 19, 19, 16, 17, 19, 21, 25}, new float[]{1f, 16.7059116f, 75.0718002f, 28.701849f, 21.3659325f, 83.4176865f, 152.335464f, 166.113312f, 79.7430344f, 26.1469116f, 239.456268f, 89.9955368f, 22.3917351f, 288.088776f, 68.2658539f, 334.20929f, 214.858658f, 101.764122f, 343.641418f, 237.641953f, 656.207458f, 327.295654f, 327.728821f, 209.106155f, 655.69043f, 182.390167f, 747.760681f}},
+    };
+
+    static Node[] nodes(int[] parents, float[] widths, float[] heights, boolean nulls){
+        Node[] nodes = new Node[parents.length];
+        for(int i = 0; i < nodes.length; i++){
+            nodes[i] = new Node();
+            nodes[i].width = widths[i];
+            nodes[i].height = heights[i];
+        }
+        for(int i = 0; i < nodes.length; i++){
+            Seq<Node> children = new Seq<>();
+            for(int k = 0; k < nodes.length; k++) if(parents[k] == i) children.add(nodes[k]);
+            nodes[i].children = nulls && children.isEmpty() ? null : children.toArray(Node.class);
+            nodes[i].parent = parents[i] == -1 ? null : nodes[parents[i]];
+        }
+        return nodes;
+    }
+
+    static String laid(String name, String options, TreeLayout layout, Node[] nodes){
+        layout.layout(nodes[0]);
+        StringJoiner xs = list(), ys = list();
+        for(Node node : nodes){
+            xs.add(bits(node.x));
+            ys.add(bits(node.y));
+        }
+        String bounds = "";
+        if(layout instanceof BranchTreeLayout branch){
+            Rect r = branch.getBounds();
+            StringJoiner sizes = list();
+            for(int i = 0; i < branch.getLevelCount(); i++) sizes.add(bits(branch.getSizeOfLevel(i)));
+            bounds = ", \"bounds\": [" + bits(r.x) + ", " + bits(r.y) + ", " + bits(r.width) + ", " + bits(r.height)
+                + "], \"sizes\": " + sizes;
+        }
+        if(layout instanceof RadialTreeLayout){
+            StringJoiner numbers = list(), leaves = list();
+            for(Node node : nodes){
+                numbers.add(node.number + "");
+                leaves.add(node.leaves + "");
+            }
+            bounds = ", \"numbers\": " + numbers + ", \"leaves\": " + leaves;
+        }
+        return "{\"layout\": \"" + name + "\"" + options + ", \"x\": " + xs + ", \"y\": " + ys + bounds + "}";
+    }
+
+    // ui/builder
+
+    static byte[] bytes(NodeBuilder<?> node){
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        node.write(new Writes(new DataOutputStream(out)));
+        return out.toByteArray();
+    }
+
+    /** What parsing a source gives: its text, written back, and its bytes, or the error's class and message. */
+    static String parsed(String source){
+        String in = "{\"source\": " + string(source);
+        TableBuilder root;
+        try{
+            root = UiDslParser.parse(source);
+        }catch(RuntimeException e){
+            return in + ", \"error\": " + string(e.getClass().getSimpleName()) + ", \"message\": " + string(e.getMessage()) + "}";
+        }
+        return in + ", \"text\": " + string(root.toString()) + ", \"bytes\": \"" + hex(bytes(root)) + "\"}";
+    }
+
+    static final String[] SOURCES = {
+        "", " \n\t ", "row", "row row\nrow", "space", "label: hello", "label: \"hello world\"",
+        "label: \"two\\nlines \\\"quoted\\\" back\\\\slash \\t\"", "image: \"cat\"", "image: cat { size: 32 }",
+        "table { width: 100 height: 50.5 growX: true row label: \"a\" { wrap: true } }",
+        "table{background:button margin:4 pane{style:noBarPane label:x{color:ff0000aa}}}",
+        "// a comment\nlabel: x // another\nrow // end", "button: \"@ok\" {\n  icon: ok\n  clicked: yes\n  disabled: false\n}",
+        "width: 1e3 height: -0 size: 0.1 pad: 1.5e-3 margin: 16777217 padTop: 3000000000 padLeft: 1e30 padRight: NaN",
+        "width: Infinity height: -Infinity size: 1f pad: 0x10 padTop: .5 padBottom: 5. margin: +3",
+        "text: \"true\" text: true text: \"false\" text: false text: \"12\" text: 12 text: \"\"", "text: //x\n", "text: \"//x\" text: \"//\" text: \"/x\"",
+        "text: a\\b text: a]b text: \"a\\\\b\"",
+        "text: a//b", "text: \"a:b\" hint: \"{\" hint: \"}\" hint: a\"b", "label: \"unterminated", "label: \"ends in \\",
+        "label: \"ends in \\\"", "label:", "label: }", "label: {", "}", "{", "table {", "table { label: a", "table { row } }",
+        "nonsense", "all", "valueOf", "width", "width { }", "width {", "text { label: x }", "\"quoted\"", ": x", "table: x { label: y }",
+        "row: 5", "row { }", "label\u2003:\u3000wide", "label: a\u00a0b", "label: \u00e9\u4e2d\ud83d\ude00", "\ud83d\ude00", "label: x\n\n\n\ud83d\ude00: 3",
+        "label: \"\u2028\"", "label: \u2007x", "label: \u205fx", "label: \u001cx", "table { }}", "label: a { b }", "slider { min: 0 max: 10 step: 0.5 defaultValue: 3 }",
+        "buttonTable { clicked: go margin: 3 label: a image: b }", "stack { image: a label: b }", "defaults { pad: 4 size: 40 } button: a",
+        "check: on { checked: true group: g }", "field: abc { hint: \"type here\" maxLength: 20 enter: done }", "imageButton { icon: x style: clearNonei }",
+        "label: \"\\", "/ /", "/", "pane row row /", "//\nrow", "///\nrow", "width: \"5\" wrap: \"true\"", "label: \"a\" b", "label: \"a\"b: c", "label : \"a\"", "label :\"a\" row", "table{table{table{table{space}}}}",
+        "width: 9223372036854775807 height: -9223372036854775808 size: 9223372036854775806000", "colspan: 2147483648 pad: 123456.789",
+        "label:\"a\rb\tc\"", "label: 'single'", "color: ffffffff color: 00000000 color: 11111111 color: 1e5"
+    };
+
+    static final String[] TOKENS = {
+        "table", "pane", "stack", "label", "image", "button", "imageButton", "field", "check", "slider", "space", "defaults",
+        "buttonTable", "row", "row", "text", "wrap", "region", "width", "pad", "color", "grow", "{", "{", "{", "}", "}", "}", ":", ":", ":", ":",
+        "\"a b\"", "\"x\\ny\"", "\"\"", "true", "false", "12", "0.25", "-7", "1e9", "hello", "@key", "\n", "\n", "// c\n", "\"", "\u2003", "bogus"
+    };
+
+    /** The calls of one method of a builder, by reflection: the arguments, then the node's text and bytes after. */
+    static String called(String factory, NodeBuilder<?> node, Method method, Object[] args) throws Exception{
+        StringJoiner a = list();
+        for(Object arg : args){
+            if(arg instanceof String s) a.add(string(s));
+            else if(arg instanceof Float f) a.add("{\"float\": " + bits(f) + "}");
+            else if(arg instanceof Color c) a.add("{\"color\": [" + bits(c.r) + ", " + bits(c.g) + ", " + bits(c.b) + ", " + bits(c.a) + "]}");
+            else if(arg instanceof Scaling s) a.add("{\"enum\": " + string(s.name()) + ", \"ordinal\": " + s.ordinal() + "}");
+            else if(arg instanceof NodeBuilder<?> n) a.add("{\"node\": \"" + hex(bytes(n)) + "\"}");
+            else a.add(arg.toString());
+        }
+        Object result = method.invoke(node, args);
+        if(result != node) throw new IllegalStateException(method + " doesn't return its node");
+        return "{\"factory\": \"" + factory + "\", \"method\": \"" + method.getName() + "\", \"args\": " + a + ", \"text\": "
+            + string(node.toString()) + ", \"bytes\": \"" + hex(bytes(node)) + "\"}";
+    }
+
+    static Object[][] arguments(Class<?>[] types){
+        if(types.length == 0) return new Object[][]{{}};
+        Class<?> type = types[0];
+        if(type == String.class) return new Object[][]{{"some text"}, {"ok"}, {""}, {"12"}, {"a\nb\u4e2d"}, {"true"}, {"false"}, {"//x"}, {"/x"}, {"a\\b"}, {"a]b"}};
+        if(type == float.class) return new Object[][]{{0f}, {-0f}, {1f}, {0.1f}, {-12.5f}, {1e10f}, {Float.MAX_VALUE}, {Float.NaN}, {(float)Long.MAX_VALUE}, {(float)Long.MIN_VALUE}};
+        if(type == int.class) return new Object[][]{{0}, {3}, {16777217}, {-5}};
+        if(type == boolean.class) return new Object[][]{{true}, {false}};
+        if(type == Color.class) return new Object[][]{{new Color(1f, 0.5f, 0.25f, 0.75f)}, {new Color(0f, 0f, 0f, 0f)}};
+        if(type == Scaling.class) return new Object[][]{{Scaling.fit}, {Scaling.stretch}};
+        if(type == NodeBuilder.class) return new Object[][]{{UiBuilder.label("inner").wrap()}, {UiBuilder.space()}};
+        throw new IllegalStateException("no arguments for " + type);
+    }
+
+    static String uiBuilder() throws Exception{
+        StringJoiner parses = lines();
+        for(String source : SOURCES) parses.add(parsed(source));
+        Random rand = new Random(99);
+        for(int i = 0; i < 900; i++){
+            StringBuilder source = new StringBuilder();
+            int count = 1 + rand.nextInt(i % 3 == 0 ? 4 : 9);
+            for(int k = 0; k < count; k++) source.append(k == 0 ? "" : " ").append(TOKENS[rand.nextInt(TOKENS.length)]);
+            parses.add(parsed(source.toString()));
+        }
+
+        String[] factories = {"table", "stack", "pane", "image", "check", "space", "defaults", "buttonTable", "label", "button", "imageButton", "field", "slider"};
+        StringJoiner calls = lines();
+        for(String factory : factories){
+            Class<?> type = make(factory).getClass();
+            Method[] methods = type.getMethods();
+            Arrays.sort(methods, Comparator.comparing(Method::getName).thenComparing(m -> Arrays.toString(m.getParameterTypes())));
+            for(Method m : methods){
+                if(m.isBridge() || Modifier.isStatic(m.getModifiers()) || !NodeBuilder.class.isAssignableFrom(m.getReturnType())) continue;
+                m.setAccessible(true);
+                for(Object[] args : arguments(m.getParameterTypes())) calls.add(called(factory, make(factory), m, args));
+            }
+        }
+
+        StringJoiner makes = lines();
+        NodeBuilder<?>[] made = {UiBuilder.image("cat"), UiBuilder.check("box"), UiBuilder.slider(0.1f, 7f, 1f / 3f), UiBuilder.parse("label: a row")};
+        for(NodeBuilder<?> node : made) makes.add("\"" + hex(bytes(node)) + "\"");
+
+        StringJoiner keys = list();
+        for(UiKey key : UiKey.values()) keys.add("\"" + key.name() + "\"");
+
+        // Bytes NodeBuilder.read refuses, by the error's class.
+        StringJoiner reads = lines();
+        String[] bad = {"", "00", "0000", "0d0000", "3d0000", "ff0000", "000001000e05", "00000100ff00", "000001000e", "0000010000030d0000", "000001000e0400", "0800010000030a0000"};
+        for(String text : bad){
+            byte[] in = new byte[text.length() / 2];
+            for(int i = 0; i < in.length; i++) in[i] = (byte)Integer.parseInt(text.substring(2 * i, 2 * i + 2), 16);
+            String result;
+            try{
+                result = ", \"text\": " + string(NodeBuilder.read(new Reads(new DataInputStream(new ByteArrayInputStream(in)))).toString());
+            }catch(RuntimeException e){
+                result = ", \"error\": " + string(e.getClass().getSimpleName());
+            }
+            reads.add("{\"bytes\": \"" + text + "\"" + result + "}");
+        }
+
+        StringJoiner results = lines();
+        String[] ids = {"name", "count", "on", "empty", "\u4e2d", "missing"};
+        for(int i = 0; i < 24; i++){
+            MenuResult result = i % 4 == 0 ? new MenuResult() : new MenuResult(i % 4 == 1 ? "ok" : "cancel");
+            result.token = i == 0 ? 0 : rand.nextLong();
+            StringJoiner puts = list();
+            for(int k = 0; k < i % 7; k++){
+                String id = k < 5 ? ids[rand.nextInt(5)] : "id" + rand.nextInt(100);
+                Object value = switch(rand.nextInt(3)){
+                    case 0 -> "text" + rand.nextInt(10);
+                    case 1 -> rand.nextInt(3) == 0 ? (Object)(float)rand.nextInt(20) : (Object)(rand.nextFloat() * 100f);
+                    default -> rand.nextBoolean();
+                };
+                result.values.put(id, value);
+                puts.add("[" + string(id) + ", " + (value instanceof String s ? string(s) : value instanceof Float f ? "{\"float\": " + bits(f) + "}" : value.toString()) + "]");
+            }
+            StringJoiner gets = list();
+            for(String id : ids){
+                gets.add("[" + string(result.getString(id)) + ", " + string(result.getString(id, "def")) + ", " + bits(result.getFloat(id)) + ", "
+                    + bits(result.getFloat(id, 5.5f)) + ", " + result.getBool(id) + ", " + result.getBool(id, true) + "]");
+            }
+            results.add("{\"result\": " + string(result.result) + ", \"token\": \"" + String.format("%016x", result.token) + "\", \"puts\": " + puts
+                + ", \"cancelled\": " + result.wasCancelled() + ", \"ok\": " + result.is("ok") + ", \"null\": " + result.is(null)
+                + ", \"gets\": " + gets + ", \"text\": " + string(result.toString()) + "}");
+        }
+        StringJoiner names = list();
+        for(String id : ids) names.add(string(id));
+
+        // Entry.toString, of each type of value.
+        Field entries = NodeBuilder.class.getDeclaredField("entries");
+        entries.setAccessible(true);
+        StringJoiner texts = list();
+        for(Object entry : (Seq<?>)entries.get(UiBuilder.parse("width: 5 height: 0.5 grow: true id: name row label: x"))) texts.add(string(entry.toString()));
+
+        return "{\"keys\": " + keys + ",\n\"parses\": " + parses + ",\n\"calls\": " + calls + ",\n\"makes\": " + makes + ",\n\"reads\": " + reads
+            + ",\n\"entries\": " + texts + ",\n\"limits\": [" + MenuResult.maxResultLen + ", " + MenuResult.maxValueLen + ", " + MenuResult.maxTotalStringLen + ", "
+            + MenuResult.maxTotalValues + "],\n\"ids\": " + names + ",\n\"results\": " + results + "}\n";
+    }
+
+    static NodeBuilder<?> make(String factory){
+        return switch(factory){
+            case "table" -> UiBuilder.table();
+            case "stack" -> UiBuilder.stack();
+            case "pane" -> UiBuilder.pane();
+            case "image" -> UiBuilder.image();
+            case "check" -> UiBuilder.check();
+            case "space" -> UiBuilder.space();
+            case "defaults" -> UiBuilder.defaults();
+            case "buttonTable" -> UiBuilder.buttonTable();
+            case "label" -> UiBuilder.label("made");
+            case "button" -> UiBuilder.button("made");
+            case "imageButton" -> UiBuilder.imageButton("made");
+            case "field" -> UiBuilder.field("made");
+            case "slider" -> UiBuilder.slider(0f, 1f, 0.1f);
+            default -> throw new IllegalStateException(factory);
+        };
+    }
+}

@@ -28,6 +28,22 @@ function maptiles.withContent()
 	Vars.state = GameState.new()
 end
 
+-- The spec's tests, each putting back the world and the state it found: other specs count on the ones they made, or none.
+function maptiles.spec(tests: { [string]: () -> () }): { [string]: () -> () }
+	local vars = Vars :: any
+	for name, test in table.clone(tests) do
+		tests[name] = function()
+			local world, state = vars.world, vars.state
+			local ok, message = pcall(test)
+			vars.world, vars.state = world, state
+			if not ok then
+				error(message, 0)
+			end
+		end
+	end
+	return tests
+end
+
 local GenTile = setmetatable({}, Tile) :: any
 GenTile.__index = GenTile
 maptiles.GenTile = GenTile

@@ -1,0 +1,1053 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/ai/Pathfinder.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the thread's loop runs in the game update, on PathClock's ticks and steps.
+
+-- The flow fields that wave units follow: for a team, a way of moving (a cost type) and a kind of target, the cost of
+-- getting from each tile to the nearest target.
+--
+-- The translation:
+-- - The thread (run, start, stop, the synchronized blocks) is a pass of its loop at the end of each game update; PathClock
+--   says how time and the time limit work. start() and stop() turn those passes on and off, and run() is one pass.
+--   Upstream's pass can stop at its time limit just as a frontier empties, and then the field's weights are never
+--   copied over as complete until the next change. Its odds depend on the clock there, but here the same map would
+--   always hit it, so a pass checks the limit only while there is something left to do.
+-- - int[] tiles, weights and completeWeights are buffers of i32, 4 bytes a tile from tile 0, and short[] searches a
+--   buffer of i16. tileCount and Flowfield.length are the arrays' lengths.
+-- - PathTile, the class upstream generates from PathTileStruct, is Pathfinder.PathTile: a tile's fields packed in an
+--   int, the first in the lowest bits.
+-- - cache is a table by team id, then cost type, then field type, made as it fills; clearCache empties it.
+-- - The getNextTile overloads are getNextTile(from, diagonals) and getNextTileInt(from, unitAvoidanceId).
+-- - A Prov<Flowfield> in fieldTypes and a PathCost are functions.
+-- - refreshRate stays in milliseconds; lastUpdateTime and lastRefreshTime are PathClock ticks.
+-- - AvoidanceProcess.getAvoidance()'s int[] is a buffer of i32 too, or nil.
+-- - EnemyCoreField.hashCode() is Obj's identity hash, which is the same whenever a game does the same things.
+local Events = require("../arc/Events")
+local EventType = require("../game/EventType")
+local Geometry = require("../arc/math/geom/Geometry")
+local IntQueue = require("../arc/struct/IntQueue")
+local IntSeq = require("../arc/struct/IntSeq")
+local Log = require("../arc/util/Log")
+local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+local Obj = require("../java/Obj")
+local PathClock = require("./PathClock")
+local Rand = require("../arc/math/Rand")
+local Seq = require("../arc/struct/Seq")
+local Team = require("../game/Team")
+
+local readi32, writei32 = buffer.readi32, buffer.writei32
+local readi16, writei16 = buffer.readi16, buffer.writei16
+local band, bor, bnot, lshift, extract = bit32.band, bit32.bor, bit32.bnot, bit32.lshift, bit32.extract
+local idiv, int32 = Num.idiv, Num.int32
+
+local neverRefresh = 2147483647
+local SHORT_MAX = 32767
+-- Minimum interval between flowfield refreshes in milliseconds.
+local refreshIntervalMs = 100
+
+local Pathfinder = {}
+Pathfinder.__index = Pathfinder
+
+-- cached world size
+Pathfinder.wwidth = 0
+Pathfinder.wheight = 0
+
+Pathfinder.impassable = -1
+local impassable = -1
+
+Pathfinder.fieldCore = 0
+Pathfinder.maxFields = 10
+
+Pathfinder.costGround = 0
+Pathfinder.costLegs = 1
+Pathfinder.costNaval = 2
+Pathfinder.costNeoplasm = 3
+Pathfinder.costNone = 4
+Pathfinder.costHover = 5
+
+Pathfinder.maxCosts = 8
+
+-- (team, tile) -> the cost of a tile, packed as PathTile packs it, or impassable.
+export type PathCost = (team: number, tile: number) -> number
+
+-- Vars, on first use: requiring it at load would run before the game state exists.
+local function vars(): any
+	return (require :: any)("../Vars")
+end
+
+-- net.client(): never true on the core's own games, which have no net.
+local function isClient(): boolean
+	local net = vars().net
+	return net ~= nil and net:client()
+end
+
+-- PathTile: a copy of the tile data pathfinding reads, in one int.
+
+local PathTile = {}
+Pathfinder.PathTile = PathTile
+
+PathTile.bitMaskSolid = lshift(1, 16)
+PathTile.bitMaskLiquid = lshift(1, 17)
+PathTile.bitMaskLegSolid = lshift(1, 18)
+PathTile.bitMaskNearLiquid = lshift(1, 19)
+PathTile.bitMaskNearGround = lshift(1, 20)
+PathTile.bitMaskNearSolid = lshift(1, 21)
+PathTile.bitMaskNearLegSolid = lshift(1, 22)
+PathTile.bitMaskDeep = lshift(1, 23)
+PathTile.bitMaskDamages = lshift(1, 24)
+PathTile.bitMaskAllDeep = lshift(1, 25)
+PathTile.bitMaskNearDeep = lshift(1, 26)
+PathTile.bitMaskTeamPassable = lshift(1, 27)
+
+function PathTile.get(
+	health: number,
+	team: number,
+	solid: boolean,
+	liquid: boolean,
+	legSolid: boolean,
+	nearLiquid: boolean,
+	nearGround: boolean,
+	nearSolid: boolean,
+	nearLegSolid: boolean,
+	deep: boolean,
+	damages: boolean,
+	allDeep: boolean,
+	nearDeep: boolean,
+	teamPassable: boolean
+): number
+	return bor(
+		band(health, 0xFF),
+		lshift(band(team, 0xFF), 8),
+		if solid then PathTile.bitMaskSolid else 0,
+		if liquid then PathTile.bitMaskLiquid else 0,
+		if legSolid then PathTile.bitMaskLegSolid else 0,
+		if nearLiquid then PathTile.bitMaskNearLiquid else 0,
+		if nearGround then PathTile.bitMaskNearGround else 0,
+		if nearSolid then PathTile.bitMaskNearSolid else 0,
+		if nearLegSolid then PathTile.bitMaskNearLegSolid else 0,
+		if deep then PathTile.bitMaskDeep else 0,
+		if damages then PathTile.bitMaskDamages else 0,
+		if allDeep then PathTile.bitMaskAllDeep else 0,
+		if nearDeep then PathTile.bitMaskNearDeep else 0,
+		if teamPassable then PathTile.bitMaskTeamPassable else 0
+	)
+end
+
+-- scaled block health
+function PathTile.health(tile: number): number
+	return band(tile, 0xFF)
+end
+
+-- team of block, if applicable (0 by default)
+function PathTile.team(tile: number): number
+	return extract(tile, 8, 8)
+end
+
+-- general solid state
+function PathTile.solid(tile: number): boolean
+	return extract(tile, 16) ~= 0
+end
+
+-- whether this block is a liquid that boats can move on
+function PathTile.liquid(tile: number): boolean
+	return extract(tile, 17) ~= 0
+end
+
+-- whether this block is solid for leg units that can move over some solid blocks
+function PathTile.legSolid(tile: number): boolean
+	return extract(tile, 18) ~= 0
+end
+
+-- whether this block is near liquids
+function PathTile.nearLiquid(tile: number): boolean
+	return extract(tile, 19) ~= 0
+end
+
+-- whether this block is near a solid floor tile
+function PathTile.nearGround(tile: number): boolean
+	return extract(tile, 20) ~= 0
+end
+
+-- whether this block is near a solid object
+function PathTile.nearSolid(tile: number): boolean
+	return extract(tile, 21) ~= 0
+end
+
+-- whether this block is near a block that is solid for legged units
+function PathTile.nearLegSolid(tile: number): boolean
+	return extract(tile, 22) ~= 0
+end
+
+-- whether this block is deep / drownable
+function PathTile.deep(tile: number): boolean
+	return extract(tile, 23) ~= 0
+end
+
+-- whether the floor damages
+function PathTile.damages(tile: number): boolean
+	return extract(tile, 24) ~= 0
+end
+
+-- whether all tiles nearby are deep
+function PathTile.allDeep(tile: number): boolean
+	return extract(tile, 25) ~= 0
+end
+
+-- whether it is near deep water
+function PathTile.nearDeep(tile: number): boolean
+	return extract(tile, 26) ~= 0
+end
+
+-- block teamPassable is true
+function PathTile.teamPassable(tile: number): boolean
+	return extract(tile, 27) ~= 0
+end
+
+local health, teamOf, solid, liquid = PathTile.health, PathTile.team, PathTile.solid, PathTile.liquid
+local nearLiquid, nearGround, nearSolid = PathTile.nearLiquid, PathTile.nearGround, PathTile.nearSolid
+local deep, damages, teamPassable = PathTile.deep, PathTile.damages, PathTile.teamPassable
+
+Pathfinder.costTypes = Seq.with(
+	-- ground
+	function(team: number, tile: number): number
+		if
+			PathTile.allDeep(tile)
+			or ((teamOf(tile) == team and not teamPassable(tile)) or teamOf(tile) == 0) and solid(tile)
+		then
+			return impassable
+		end
+		return 1
+			+ health(tile) * 5
+			+ (if nearSolid(tile) then 2 else 0)
+			+ (if nearLiquid(tile) then 6 else 0)
+			+ (if deep(tile) then 6000 else 0)
+			+ (if damages(tile) then 30 else 0)
+	end,
+
+	-- legs
+	function(_team: number, tile: number): number
+		if PathTile.legSolid(tile) then
+			return impassable
+		end
+		return 1
+			+ (if deep(tile) then 6000 else 0) -- leg units can now drown
+			+ (if solid(tile) then 5 else 0)
+	end,
+
+	-- water
+	function(team: number, tile: number): number
+		local base = if not liquid(tile) or (solid(tile) and (teamOf(tile) == team or teamOf(tile) == 0))
+			then 7000
+			else 1 + health(tile) * 5
+		return base
+			+ (if nearGround(tile) or nearSolid(tile) then 14 else 0)
+			+ (if deep(tile) then 0 else 1)
+			+ (if damages(tile) then 35 else 0)
+	end,
+
+	-- neoplasm veins
+	function(_team: number, tile: number): number
+		if deep(tile) or (teamOf(tile) == 0 and solid(tile)) then
+			return impassable
+		end
+		return 1 + health(tile) * 3 + (if nearSolid(tile) then 2 else 0) + (if nearLiquid(tile) then 2 else 0)
+	end,
+
+	-- none (flat cost)
+	function(_team: number, _tile: number): number
+		return 1
+	end,
+
+	-- hover
+	function(team: number, tile: number): number
+		if ((teamOf(tile) == team and not teamPassable(tile)) or teamOf(tile) == 0) and solid(tile) then
+			return impassable
+		end
+		return 1 + health(tile) * 5 + (if nearSolid(tile) then 2 else 0)
+	end
+)
+
+local costGroundType: PathCost = Pathfinder.costTypes:get(Pathfinder.costGround)
+local costNavalType: PathCost = Pathfinder.costTypes:get(Pathfinder.costNaval)
+
+-- Data for a flow field to some set of destinations. Concrete subclasses must specify a way to fetch costs and
+-- destinations.
+local Flowfield = {}
+Flowfield.__index = Flowfield
+Pathfinder.Flowfield = Flowfield
+
+export type Flowfield = {
+	-- Refresh rate in milliseconds. <= 0 to disable.
+	refreshRate: number,
+	-- Team this path is for. Set before using.
+	team: any,
+	-- Function for calculating path cost. Set before using.
+	cost: PathCost,
+	-- Whether there are valid weights in the complete array.
+	hasComplete: boolean,
+	-- If true, this flow field needs updating. This flag is only set to false once the flow field finishes and the
+	-- weights are copied over.
+	dirty: boolean,
+	-- costs of getting to a specific tile
+	weights: buffer,
+	-- search IDs of each position - the highest, most recent search is prioritized and overwritten
+	searches: buffer,
+	-- the last "complete" weights of this tilemap.
+	completeWeights: buffer,
+	-- How many tiles the arrays hold; 0 until setup.
+	length: number,
+	-- Scaling factor. For example, resolution = 2 means tiles are twice as large.
+	resolution: number,
+	width: number,
+	height: number,
+	-- search frontier, these are Pos objects
+	frontier: IntQueue.IntQueue,
+	-- all target positions; these positions have a cost of 0
+	targets: IntSeq.IntSeq,
+	-- current search ID
+	search: number,
+	-- last updated time
+	lastUpdateTime: number,
+	-- whether this flow field is ready to be used
+	initialized: boolean,
+}
+
+function Flowfield.construct(self: any, resolution: number?)
+	self.refreshRate = 0
+	self.team = Team.derelict
+	self.cost = costGroundType
+	self.hasComplete = false
+	self.dirty = false
+	self.weights = nil
+	self.searches = nil
+	self.completeWeights = nil
+	self.length = 0
+	self.resolution = if resolution == nil then 1 else resolution
+	self.width = Mathf.ceil(Num.f32(Pathfinder.wwidth / self.resolution))
+	self.height = Mathf.ceil(Num.f32(Pathfinder.wheight / self.resolution))
+	self.frontier = IntQueue.new()
+	self.targets = IntSeq.new()
+	self.search = 1
+	self.lastUpdateTime = 0
+	self.initialized = false
+end
+
+function Flowfield.setup(self: any)
+	local length = self.width * self.height
+
+	self.length = length
+	self.weights = buffer.create(length * 4)
+	self.searches = buffer.create(length * 2)
+	self.completeWeights = buffer.create(length * 4)
+	self.frontier:ensureCapacity(length // 4)
+	self.initialized = true
+end
+
+function Flowfield.getCost(self: any, tiles: buffer, pos: number): number
+	return self.cost(self.team.id, readi32(tiles, pos * 4))
+end
+
+function Flowfield.hasTargets(self: any): boolean
+	return self.targets.size > 0
+end
+
+-- The next tile to travel to for this flowfield.
+function Flowfield.getNextTile(self: any, from: any, diagonals: boolean?): any
+	return vars().pathfinder:getTargetTile(from, self, diagonals)
+end
+
+-- The next tile to travel to for this flowfield, given the unit's avoidance id.
+function Flowfield.getNextTileInt(self: any, from: any, unitAvoidanceId: number): any
+	return vars().pathfinder:getTargetTile(from, self, true, unitAvoidanceId)
+end
+
+function Flowfield.hasCompleteWeights(self: any): boolean
+	return self.hasComplete and self.completeWeights ~= nil
+end
+
+function Flowfield.updateTargetPositions(self: any)
+	self.targets:clear()
+	self:getPositions(self.targets)
+end
+
+-- Whether this flow field should be refreshed after the current block update.
+function Flowfield.needsRefresh(self: any): boolean
+	return self.refreshRate == 0
+end
+
+function Flowfield.passable(self: any, pos: number): boolean
+	local amount = self.cost(self.team.id, readi32(vars().pathfinder.tiles, pos * 4))
+	-- edge case: naval reports costs of 6000+ for non-liquids, even though they are not technically passable
+	return amount ~= impassable and not (self.cost == costNavalType and amount >= 6000)
+end
+
+-- Gets targets to pathfind towards: abstract.
+function Flowfield.getPositions(_self: any, _out: IntSeq.IntSeq)
+	error("Flowfield.getPositions is abstract", 2)
+end
+
+local EnemyCoreField = setmetatable({}, Flowfield)
+EnemyCoreField.__index = EnemyCoreField
+Pathfinder.EnemyCoreField = EnemyCoreField
+
+-- BlockFlags, made on first use: BlockFlag is content's side of the require graph.
+local randomTargets: { any }? = nil
+local function getRandomTargets(): { any }
+	local found = randomTargets
+	if found == nil then
+		local BlockFlag = (require :: any)("../world/meta/BlockFlag")
+		found = {
+			BlockFlag.storage,
+			BlockFlag.generator,
+			BlockFlag.launchPad,
+			BlockFlag.factory,
+			BlockFlag.repair,
+			BlockFlag.battery,
+			BlockFlag.reactor,
+			BlockFlag.drill,
+		}
+		randomTargets = found
+	end
+	return found :: { any }
+end
+
+function EnemyCoreField.new(): any
+	local self: any = setmetatable({}, EnemyCoreField)
+	Flowfield.construct(self)
+	self.rand = Rand.new()
+	return self
+end
+
+function EnemyCoreField.getPositions(self: any, out: IntSeq.IntSeq)
+	local Vars = vars()
+	local state = Vars.state
+	local rules = state.rules
+	if rules.randomWaveAI and self.team == rules.waveTeam then
+		local rand = self.rand
+		rand:setSeed(
+			if rules.waves then state.wave else int32(Num.toInt(state.tick / 5400) + Obj.identityHashCode(self))
+		)
+
+		-- maximum amount of different target flag types they will attack
+		local max = 1
+		local flags = getRandomTargets()
+		local BlockStatus = (require :: any)("../world/meta/BlockStatus")
+
+		for _ = 1, 5 do
+			if max <= 0 then
+				break
+			end
+			local targets = Vars.indexer:getEnemy(self.team, flags[rand:randomInt(#flags - 1) + 1])
+			if not targets:isEmpty() then
+				local any = false
+				for _, other in targets do
+					if
+						((other.items ~= nil and other.items:any()) or other:status() ~= BlockStatus.noInput)
+						and other.block.targetable
+					then
+						out:add(other.tile:array())
+						any = true
+					end
+				end
+				if any then
+					max -= 1
+				end
+			end
+		end
+	end
+
+	local BlockFlag = (require :: any)("../world/meta/BlockFlag")
+	for _, other in Vars.indexer:getEnemy(self.team, BlockFlag.core) do
+		out:add(other.tile:array())
+	end
+
+	-- spawn points are also enemies.
+	if rules.waves and self.team == rules.defaultTeam then
+		for _, other in Vars.spawner:getSpawns() do
+			out:add(other:array())
+		end
+	end
+end
+
+local PositionTarget = setmetatable({}, Flowfield)
+PositionTarget.__index = PositionTarget
+Pathfinder.PositionTarget = PositionTarget
+
+function PositionTarget.new(position: any): any
+	local self: any = setmetatable({}, PositionTarget)
+	Flowfield.construct(self)
+	self.position = position
+	self.refreshRate = 900
+	return self
+end
+
+function PositionTarget.getPositions(self: any, out: IntSeq.IntSeq)
+	local world = vars().world
+	local World = (require :: any)("../core/World")
+	out:add(world:packArray(World.toTile(self.position:getX()), World.toTile(self.position:getY())))
+end
+
+Pathfinder.fieldTypes = Seq.with(EnemyCoreField.new)
+
+type Fields = {
+	-- tile data, see PathTile: a separate array, which only updateTile and its kin write
+	tiles: buffer,
+	tileCount: number,
+	-- maps team, cost, type to flow field
+	cache: { [number]: { [number]: { [number]: any } } },
+	-- unordered array of path data for iteration only: the loop's, and the game update's.
+	threadList: Seq.Seq,
+	mainList: Seq.Seq,
+	-- tasks for the loop's next pass, in order
+	queue: { () -> () },
+	-- whether the loop is running
+	running: boolean,
+	tmpArray: IntSeq.IntSeq,
+	needsRefresh: boolean,
+	-- Last time flowfields were refreshed, for timestamp-based refresh interval.
+	lastRefreshTime: number,
+}
+
+export type Pathfinder = typeof(setmetatable({} :: Fields, Pathfinder))
+
+local function stop(self: Pathfinder)
+	self.running = false
+	table.clear(self.queue)
+	self.needsRefresh = false
+end
+
+local function start(self: Pathfinder)
+	stop(self)
+	if isClient() then
+		return
+	end
+	self.running = true
+end
+
+local function clearCache(self: Pathfinder)
+	self.cache = {}
+end
+
+-- Increments the search and sets up flow sources. Does not change the frontier.
+local function updateTargets(path: Flowfield)
+	-- increment search, but do not clear the frontier
+	path.search += 1
+
+	-- search overflow; reset everything.
+	if path.search >= SHORT_MAX then
+		buffer.fill(path.searches, 0, 0)
+		path.search = 1
+	end
+
+	-- add targets
+	for i = 0, path.targets.size - 1 do
+		local pos = path.targets:get(i)
+
+		if pos >= path.length then
+			continue
+		end
+
+		writei32(path.weights, pos * 4, 0)
+		writei16(path.searches, pos * 2, path.search)
+		path.frontier:addFirst(pos)
+	end
+end
+
+-- Update the frontier for a path, taking at most stepsToRun tiles off it (any number if it is negative).
+local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: number)
+	local frontier = path.frontier
+	local hadAny = frontier.size > 0
+
+	local steps = 0
+	local w, h = path.width, path.height
+	local tiles, weights, searches = self.tiles, path.weights, path.searches
+	local cost, team, search = path.cost, path.team.id, path.search
+
+	while frontier.size > 0 do
+		-- Upstream checks its clock every 200 tiles, after them.
+		if stepsToRun >= 0 and steps >= stepsToRun then
+			return
+		end
+		steps += 1
+
+		local tile = frontier:removeLast()
+		local tileCost = readi32(weights, tile * 4)
+
+		-- pathfinding overflowed for some reason, time to bail. the next block update will handle this, hopefully
+		if frontier.size >= w * h then
+			frontier:clear()
+			return
+		end
+
+		if tileCost ~= impassable then
+			local x, y = tile % w, tile // w
+			for i = 0, 3 do
+				-- Geometry.d4's order: right, up, left, down.
+				local newPos: number
+				if i == 0 then
+					if x + 1 >= w then
+						continue
+					end
+					newPos = tile + 1
+				elseif i == 1 then
+					if y + 1 >= h then
+						continue
+					end
+					newPos = tile + w
+				elseif i == 2 then
+					if x == 0 then
+						continue
+					end
+					newPos = tile - 1
+				else
+					if y == 0 then
+						continue
+					end
+					newPos = tile - w
+				end
+
+				local otherCost = cost(team, readi32(tiles, newPos * 4))
+				if otherCost ~= impassable then
+					local newCost = tileCost + otherCost
+					if readi32(weights, newPos * 4) > newCost or readi16(searches, newPos * 2) < search then
+						frontier:addFirst(newPos)
+						writei32(weights, newPos * 4, newCost)
+						writei16(searches, newPos * 2, search)
+					end
+				end
+			end
+		end
+	end
+
+	-- there WERE some things in the frontier, but now they are gone, so the path is done; copy over latest data
+	if hadAny and frontier.size == 0 then
+		buffer.copy(path.completeWeights, 0, weights)
+		path.hasComplete = true
+	end
+end
+
+-- Created a new flowfield that aims to get to a certain target for a certain team.
+local function registerPath(self: Pathfinder, path: Flowfield)
+	path.lastUpdateTime = PathClock.ticks;
+	(path :: any):setup()
+
+	self.threadList:add(path)
+
+	-- add to main thread's list of paths
+	self.mainList:add(path)
+
+	-- fill with impassables by default (-1: every byte 255)
+	buffer.fill(path.weights, 0, 255)
+
+	-- add targets
+	for i = 0, path.targets.size - 1 do
+		local pos = path.targets:get(i)
+		writei32(path.weights, pos * 4, 0)
+		path.frontier:addFirst(pos)
+	end
+end
+
+local function preloadPath(self: Pathfinder, path: Flowfield)
+	(path :: any):updateTargetPositions()
+	registerPath(self, path)
+	updateFrontier(self, path, -1)
+end
+
+function Pathfinder.new(): Pathfinder
+	local self = setmetatable(
+		{
+			tiles = buffer.create(0),
+			tileCount = 0,
+			cache = {},
+			threadList = Seq.new(),
+			mainList = Seq.new(),
+			queue = {},
+			running = false,
+			tmpArray = IntSeq.new(),
+			needsRefresh = false,
+			-- Upstream's 0 is long before any time the clock gives.
+			lastRefreshTime = -math.huge,
+		} :: Fields,
+		Pathfinder
+	)
+
+	Events.on(EventType.WorldLoadEvent, function()
+		stop(self)
+
+		local Vars = vars()
+		local world, state = Vars.world, Vars.state
+
+		-- reset and update internal tile array
+		self.tileCount = world:width() * world:height()
+		self.tiles = buffer.create(self.tileCount * 4)
+		Pathfinder.wwidth = world:width()
+		Pathfinder.wheight = world:height()
+		self.threadList = Seq.new()
+		self.mainList = Seq.new()
+		clearCache(self)
+
+		for i = 0, self.tileCount - 1 do
+			local tile = world.tiles:geti(i)
+			writei32(self.tiles, i * 4, self:packTile(tile))
+		end
+
+		-- don't bother setting up paths unless necessary
+		if state.rules.waveTeam:needsFlowField() and not isClient() then
+			preloadPath(self, self:getField(state.rules.waveTeam, Pathfinder.costGround, Pathfinder.fieldCore))
+			Log.debug("Preloading ground enemy flowfield.")
+
+			-- preload water on naval maps
+			if
+				Vars.spawner:getSpawns():containsBoolf(function(t: any): boolean
+					return t:floor().isLiquid
+				end)
+			then
+				preloadPath(self, self:getField(state.rules.waveTeam, Pathfinder.costNaval, Pathfinder.fieldCore))
+				Log.debug("Preloading naval enemy flowfield.")
+			end
+		end
+
+		start(self)
+	end)
+
+	Events.on(EventType.ResetEvent, function()
+		stop(self)
+	end)
+
+	Events.on(EventType.TileChangeEvent, function(event: any)
+		if vars().state:isEditor() then
+			return
+		end
+
+		self:updateTile(event.tile)
+	end)
+
+	-- remove nearSolid flag for tiles
+	Events.on(EventType.TilePreChangeEvent, function(event: any)
+		if vars().state:isEditor() then
+			return
+		end
+
+		local tile = event.tile
+
+		if tile:solid() then
+			for i = 0, 3 do
+				local other = tile:nearby(i)
+				if other ~= nil then
+					-- other tile needs to update its nearSolid to be false if it's not solid and this tile just got
+					-- un-solidified
+					if not other:solid() then
+						local otherNearSolid = false
+						for j = 0, 3 do
+							local othernear = other:nearby(j)
+							if othernear ~= nil and othernear:solid() then
+								otherNearSolid = true
+								break
+							end
+						end
+						local arr = other:array()
+						-- the other tile is no longer near solid, remove the solid bit
+						if not otherNearSolid and self.tileCount > arr then
+							writei32(
+								self.tiles,
+								arr * 4,
+								band(readi32(self.tiles, arr * 4), bnot(PathTile.bitMaskNearSolid))
+							)
+						end
+					end
+				end
+			end
+		end
+	end)
+
+	Events.run(EventType.Trigger.afterGameUpdate, function()
+		-- Upstream's clock moves by itself.
+		PathClock.advance()
+
+		if not self.needsRefresh then
+			return
+		end
+
+		if PathClock.millisSince(self.lastRefreshTime) < refreshIntervalMs then
+			return
+		end
+
+		self.lastRefreshTime = PathClock.ticks
+		self.needsRefresh = false
+
+		for _, path in self.mainList do
+			-- paths with a refresh rate should not be updated by tiles changing
+			if path ~= nil and path:needsRefresh() then
+				-- TODO: this is super slow and forces a refresh for every tile changed!
+				path:updateTargetPositions()
+			end
+		end
+
+		-- mark every flow field as dirty, so it updates when it's done
+		table.insert(self.queue, function()
+			for _, data in self.threadList do
+				data.dirty = true
+			end
+		end)
+	end)
+
+	-- The thread: a pass each update, which is its updateInterval (1000 / 60 ms).
+	Events.run(EventType.Trigger.afterGameUpdate, function()
+		if self.running then
+			self:run()
+		end
+	end)
+
+	return self
+end
+
+-- Packs a tile into its internal representation.
+function Pathfinder.packTile(self: Pathfinder, tile: any): number
+	local isNearLiquid, isNearSolid, isNearLegSolid, isNearGround = false, false, false, false
+	local isSolid, allDeep = tile:solid(), tile:isDeep()
+	local nearDeep = allDeep
+
+	for i = 0, 3 do
+		local other = tile:nearby(i)
+		if other ~= nil then
+			local floor = other:floor()
+			local osolid = other:solid()
+			local isDeep = other:isDeep()
+			if floor.isLiquid and isDeep then
+				isNearLiquid = true
+			end
+			-- TODO potentially strange behavior when teamPassable is false for other teams?
+			if osolid and not other:block().teamPassable then
+				isNearSolid = true
+			end
+			if not floor.isLiquid then
+				isNearGround = true
+			end
+			if not isDeep then
+				allDeep = false
+			else
+				nearDeep = true
+			end
+			if other:legSolid() then
+				isNearLegSolid = true
+			end
+
+			-- other tile is now near solid
+			if isSolid and not tile:block().teamPassable and other:array() < self.tileCount then
+				local arr = other:array() * 4
+				writei32(self.tiles, arr, bor(readi32(self.tiles, arr), PathTile.bitMaskNearSolid))
+			end
+		end
+	end
+
+	-- check diagonals for allDeep
+	if allDeep then
+		for i = 1, 4 do
+			local other = tile:nearby(Geometry.d8edgeField[i])
+			if other ~= nil and not other:isDeep() then
+				allDeep = false
+				break
+			end
+		end
+	end
+
+	local tid = tile:getTeamID()
+	local CoreBlock = (require :: any)("../world/blocks/storage/CoreBlock")
+
+	return PathTile.get(
+		if tile.build == nil
+				or not isSolid
+				or CoreBlock.instanceOf(tile:block())
+			then 0
+			else math.min(Num.toInt(Num.f32(tile.build.health / 40)), 80),
+		-- use teamid = 255 when core capture is enabled to mark out derelict structures
+		if tid == 0 and tile.build ~= nil and vars().state.rules.coreCapture then 255 else tid,
+		isSolid,
+		tile:floor().isLiquid and not tile:block().solid,
+		tile:legSolid(),
+		isNearLiquid,
+		isNearGround,
+		isNearSolid,
+		isNearLegSolid,
+		tile:isDeep(),
+		tile:floor():damages(),
+		allDeep,
+		nearDeep,
+		tile:block().teamPassable
+	)
+end
+
+function Pathfinder.get(self: Pathfinder, x: number, y: number): number
+	return readi32(self.tiles, (x + y * Pathfinder.wwidth) * 4)
+end
+
+-- Update a tile in the internal pathfinding grid. Causes a complete pathfinding recalculation.
+function Pathfinder.updateTile(self: Pathfinder, tile: any)
+	if isClient() then
+		return
+	end
+
+	tile:getLinkedTiles(function(t: any)
+		local pos = t:array()
+		if pos < self.tileCount then
+			writei32(self.tiles, pos * 4, self:packTile(t))
+		end
+	end)
+
+	vars().controlPath:updateTile(tile)
+
+	-- queue a refresh sometime in the future
+	self.needsRefresh = true
+end
+
+-- One pass of the thread's loop.
+function Pathfinder.run(self: Pathfinder)
+	if isClient() then
+		return
+	end
+	if vars().state:isPlaying() then
+		-- TaskQueue.run: what a task posts waits for the next pass.
+		local tasks = self.queue
+		self.queue = {}
+		for _, task_ in tasks do
+			task_()
+		end
+
+		-- each update time (not total!) no longer than maxSteps
+		for _, data in self.threadList do
+			-- if it's dirty and there is nothing to update, begin updating once more
+			if data.dirty and data.frontier.size == 0 then
+				updateTargets(data)
+				data.dirty = false
+			end
+
+			updateFrontier(self, data, PathClock.maxSteps)
+		end
+	end
+end
+
+function Pathfinder.getField(self: Pathfinder, team: any, costType: number, fieldType: number): any
+	local byCost = self.cache[team.id]
+	if byCost == nil then
+		byCost = {}
+		self.cache[team.id] = byCost
+	end
+	local byField = byCost[costType]
+	if byField == nil then
+		byField = {}
+		byCost[costType] = byField
+	end
+	local found = byField[fieldType]
+	if found == nil then
+		local field = Pathfinder.fieldTypes:get(fieldType)()
+		field.team = team
+		field.cost = Pathfinder.costTypes:get(costType)
+		field.targets:clear()
+		field:getPositions(field.targets)
+
+		byField[fieldType] = field
+		table.insert(self.queue, function()
+			registerPath(self, field)
+		end)
+		return field
+	end
+	return found
+end
+
+-- Gets next tile to travel to. diagonals is true unless given.
+function Pathfinder.getTargetTile(
+	self: Pathfinder,
+	tile: any,
+	path: any,
+	diagonals: boolean?,
+	avoidanceId: number?
+): any
+	if tile == nil then
+		return nil
+	end
+
+	-- uninitialized flowfields are not applicable
+	-- also ignore paths with no targets, there is no destination
+	if not path.initialized or path.targets.size == 0 then
+		return tile
+	end
+
+	-- if refresh rate is positive, queue a refresh
+	if
+		path.refreshRate > 0
+		and path.refreshRate ~= neverRefresh
+		and PathClock.millisSince(path.lastUpdateTime) > path.refreshRate
+		and path.frontier.size == 0
+	then
+		path.lastUpdateTime = PathClock.ticks
+
+		self.tmpArray:clear()
+		path:getPositions(self.tmpArray)
+
+		path:updateTargetPositions()
+
+		-- queue an update
+		table.insert(self.queue, function()
+			updateTargets(path)
+		end)
+	end
+
+	local Vars = vars()
+	local world = Vars.world
+
+	-- use complete weights if possible; these contain a complete flow field that is not being updated
+	local values = if path.hasComplete then path.completeWeights else path.weights
+	local res = path.resolution
+	local ww = path.width
+	local apos = idiv(tile.x, res) + idiv(tile.y, res) * ww
+	local value = readi32(values, apos * 4)
+
+	local points: { any } = if diagonals == false then Geometry.d4Field else Geometry.d8Field
+	local id = if avoidanceId == nil then 0 else avoidanceId
+	local avoid: buffer? = if id <= 0 then nil else Vars.avoidance:getAvoidance()
+
+	local current = nil
+	local tl = 0
+	for _, point in points do
+		local dx, dy = tile.x + point.x * res, tile.y + point.y * res
+
+		local other = world:tile(dx, dy)
+		if other == nil then
+			continue
+		end
+
+		local packed = idiv(dx, res) + idiv(dy, res) * ww
+		local avoidance = if avoid == nil then 0 elseif readi32(avoid, packed * 4) > 2147483647 - id then 1 else 0
+		local cost = readi32(values, packed * 4) + avoidance
+
+		if
+			cost < value
+			and avoidance == 0
+			and (current == nil or cost < tl)
+			and path:passable(packed)
+			and not (
+				point.x ~= 0
+				and point.y ~= 0
+				and (
+					not path:passable(idiv(tile.x + point.x, res) + idiv(tile.y, res) * ww)
+					or not path:passable(idiv(tile.x, res) + idiv(tile.y + point.y, res) * ww)
+				)
+			)
+		then -- diagonal corner trap
+			current = other
+			tl = cost
+		end
+	end
+
+	if
+		current == nil
+		or tl == impassable
+		or (path.cost == costGroundType and current:dangerous() and not tile:dangerous())
+	then
+		return tile
+	end
+
+	return current
+end
+
+return Pathfinder

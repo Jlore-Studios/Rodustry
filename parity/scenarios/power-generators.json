@@ -1,0 +1,27 @@
+{
+  "about": "Combustion, steam, differential and radioisotope generators, each with a little fuel, into one battery.",
+  "pending": "the world's tiles and buildings (world), power (power), consumers (liquids)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "combustion-generator", "x": 4, "y": 4, "items": {"spore-pod": 2}},
+    {"block": "steam-generator", "x": 4, "y": 8, "items": {"coal": 2}},
+    {"block": "liquid-source", "x": 3, "y": 8, "config": {"liquid": "water"}},
+    {"block": "differential-generator", "x": 5, "y": 14, "items": {"pyratite": 1}},
+    {"block": "liquid-source", "x": 3, "y": 14, "config": {"liquid": "cryofluid"}},
+    {"block": "rtg-generator", "x": 12, "y": 4, "items": {"thorium": 2}},
+    {"block": "combustion-generator", "x": 12, "y": 8, "items": {"blast-compound": 2}},
+    {"block": "power-node-large", "x": 9, "y": 10, "config": {"points": [[-5, -6], [-5, -2], [-4, 4], [3, -6], [3, -2], [3, 2]]}},
+    {"block": "battery-large", "x": 12, "y": 12}
+  ],
+  "ticks": 600,
+  "sample": 40,
+  "metrics": ["builds", "fires", "rand"],
+  "probe": {
+    "combustion-generator": ["productionEfficiency", "generateTime", "warmup", "totalTime", "efficiencyMultiplier", "itemDurationMultiplier"],
+    "steam-generator": ["productionEfficiency", "generateTime", "warmup", "totalTime", "efficiencyMultiplier", "itemDurationMultiplier"],
+    "differential-generator": ["productionEfficiency", "generateTime", "warmup", "totalTime", "efficiencyMultiplier", "itemDurationMultiplier"],
+    "rtg-generator": ["productionEfficiency", "generateTime", "warmup", "totalTime", "efficiencyMultiplier", "itemDurationMultiplier"],
+    "battery-large": ["power.graph.getSatisfaction()", "power.graph.getBatteryStored()", "power.graph.getPowerProduced()", "power.graph.getPowerNeeded()"]
+  }
+}
