@@ -53,6 +53,25 @@ export type Fields =
 
 export type Building = typeof(setmetatable({} :: Fields, Building))
 
+-- What most buildings never change: what a client sees, damage and healing, and sleep. These stay on the class until one
+-- writes its own, so that a building's table is smaller, for many half as large. A tick spends more time fetching thousands
+-- of them from memory than on what it does with them. A field that every tick reads or writes belongs in construct.
+Building.visualLiquid = BuildingComp.fields.visualLiquid
+Building.visibleFlagsHi = BuildingComp.fields.visibleFlagsHi
+Building.visibleFlagsLo = BuildingComp.fields.visibleFlagsLo
+Building.wasVisible = BuildingComp.fields.wasVisible
+Building.healSuppressionTime = BuildingComp.fields.healSuppressionTime
+Building.lastHealTime = BuildingComp.fields.lastHealTime
+Building.suppressColor = BuildingComp.fields.suppressColor
+Building.lastDamageTime = BuildingComp.fields.lastDamageTime
+Building.sleeping = BuildingComp.fields.sleeping
+Building.sleepTime = BuildingComp.fields.sleepTime
+Building.wasDamaged = BuildingComp.fields.wasDamaged
+Building.lastDisabler = BuildingComp.fields.lastDisabler
+Building.lastAccessed = BuildingComp.fields.lastAccessed
+Building.hitTime = HealthComp.fields.hitTime
+Building.dead = HealthComp.fields.dead
+
 -- Sets this instance's fields to their initializers. A block's building class calls its superclass's construct first,
 -- then sets its own. block is the block it is made for, Java's outer instance; create sets the field.
 function Building.construct(self: any, _block: any?)
@@ -63,20 +82,12 @@ function Building.construct(self: any, _block: any?)
 	self.y = PosComp.fields.y
 	self.team = TeamComp.fields.team
 	self.health = HealthComp.fields.health
-	self.hitTime = HealthComp.fields.hitTime
 	self.maxHealth = HealthComp.fields.maxHealth
-	self.dead = HealthComp.fields.dead
 	self.tile = BuildingComp.fields.tile
 	self.block = BuildingComp.fields.block
 	self.cdump = BuildingComp.fields.cdump
 	self.rotation = BuildingComp.fields.rotation
-	self.lastAccessed = BuildingComp.fields.lastAccessed
-	self.visualLiquid = BuildingComp.fields.visualLiquid
-	self.visibleFlagsHi = BuildingComp.fields.visibleFlagsHi
-	self.visibleFlagsLo = BuildingComp.fields.visibleFlagsLo
-	self.wasVisible = BuildingComp.fields.wasVisible
 	self.enabled = BuildingComp.fields.enabled
-	self.lastDisabler = BuildingComp.fields.lastDisabler
 	self.power = BuildingComp.fields.power
 	self.items = BuildingComp.fields.items
 	self.liquids = BuildingComp.fields.liquids
@@ -84,17 +95,10 @@ function Building.construct(self: any, _block: any?)
 	self.optionalEfficiency = BuildingComp.fields.optionalEfficiency
 	self.potentialEfficiency = BuildingComp.fields.potentialEfficiency
 	self.shouldConsumePower = BuildingComp.fields.shouldConsumePower
-	self.healSuppressionTime = BuildingComp.fields.healSuppressionTime
-	self.lastHealTime = BuildingComp.fields.lastHealTime
-	self.suppressColor = BuildingComp.fields.suppressColor
-	self.lastDamageTime = BuildingComp.fields.lastDamageTime
 	self.timeScale = BuildingComp.fields.timeScale
 	self.timeScaleDuration = BuildingComp.fields.timeScaleDuration
 	self.dumpAccum = BuildingComp.fields.dumpAccum
-	self.sleeping = BuildingComp.fields.sleeping
-	self.sleepTime = BuildingComp.fields.sleepTime
 	self.initialized = BuildingComp.fields.initialized
-	self.wasDamaged = BuildingComp.fields.wasDamaged
 	self.indexerBuildIndex = BuildingComp.fields.indexerBuildIndex
 	self.indexerBuildTypeIndex = BuildingComp.fields.indexerBuildTypeIndex
 	self.proximity = Seq.new(true, 6)

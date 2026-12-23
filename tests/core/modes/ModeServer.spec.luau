@@ -6,19 +6,27 @@ local assert = require("../../assert")
 local modegames = require("../../modegames")
 local players = require("../../players")
 local Blocks = require("../../../src/core/content/Blocks") :: any
+local Build = require("../../../src/core/world/Build") :: any
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan") :: any
+local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
+local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")
 local Core = require("../../../src/core/arc/Core") :: any
+local Fi = require("../../../src/core/arc/files/Fi")
 local Groups = require("../../../src/core/gen/Groups") :: any
 local HexConfig = require("../../../src/core/modes/HexConfig")
 local HexPvp = require("../../../src/core/modes/HexPvp")
+local Items = require("../../../src/core/content/Items") :: any
+local JsonIO = require("../../../src/core/io/JsonIO") :: any
 local Log = require("../../../src/core/arc/util/Log") :: any
 local MockApplication = require("../../../src/core/arc/mock/MockApplication")
 local ModeEvents = require("../../../src/core/modes/ModeEvents")
 local ModeServer = require("../../../src/core/modes/ModeServer")
 local Net = require("../../../src/core/net/Net") :: any
+local NetClient = require("../../../src/core/core/NetClient") :: any
 local NetServer = require("../../../src/core/core/NetServer") :: any
 local NetworkIO = require("../../../src/core/net/NetworkIO") :: any
 local Packets = require("../../../src/core/net/Packets") :: any
+local Player = require("../../../src/core/entities/Player") :: any
 local Queue = require("../../../src/core/arc/struct/Queue") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings")
@@ -51,7 +59,9 @@ end
 function provider.hostServer() end
 function provider.closeServer() end
 
--- A server of its own for each test, whose worlds nobody reads: there is no save format yet to send them in.
+-- A server of its own for each test, whose worlds nobody reads, but for the tests that send one with writeWorld.
+local writeWorld = NetworkIO.writeWorld
+
 local function served(test: (logic: any) -> ()): (logic: any) -> ()
 	return function(logic: any)
 		table.clear(connections)
@@ -174,6 +184,65 @@ local function towers(logic: any, changes: { [string]: any }?): (TowerDefense.To
 	end
 	local mode = TowerDefense.new(logic, TowerConfig.with(all), { field })
 	return mode, ModeServer.new(mode)
+end
+
+-- What a client's game decides by itself, and draws: every tile, who has cores, and where each team may put a wall or
+-- a turret. Units aren't in the way of it, since a client knows of them only as they are sent.
+local function known(teams: { any }): { any }
+	local tiles, cores, free = {}, {}, {}
+	for y = 0, Vars.world:height() - 1 do
+		for x = 0, Vars.world:width() - 1 do
+			local tile = Vars.world:tile(x, y)
+			local build = tile.build
+			local of = if build == nil then "" else `{build.team.id} {build.rotation} {build.health} {build.tile:pos()}`
+			table.insert(tiles, `{x},{y} {tile:floor().name} {tile:overlay().name} {tile:block().name} {of}`)
+			for _, team in teams do
+				for _, block in { Blocks.copperWall, Blocks.duo, Blocks.siliconSmelter } do
+					if Build.validPlaceIgnoreUnits(block, team, x, y, 0, true, true) then
+						table.insert(free, `{x},{y} {team.id} {block.name}`)
+					end
+				end
+			end
+		end
+	end
+	for _, team in teams do
+		for _, core in team:cores() do
+			table.insert(cores, `{team.id} {core.tile:pos()} {core.block.name} {core.items:get(Items.copper)}`)
+		end
+		table.sort(cores)
+	end
+	return { tiles, cores, free }
+end
+
+-- Sends con's player the world, and reads it as their client, on which there is no mode. What the client knows then is
+-- what the server knew. Returns the server's rules and the client's, and where may be built.
+local function reads(con: any, server: ModeServer.ModeServer, teams: { any }): (any, any, { string })
+	local before = known(teams)
+	local rules = Vars.state.rules
+	local id, name = con.player.id, con.player.name
+	local bytes: any = ByteArrayOutputStream.new()
+	writeWorld(con.player, bytes)
+	server:stop()
+
+	Vars.logic:reset()
+	Vars.customMapDirectory = Fi.new("maps")
+	Vars.net = Net.new(provider)
+	Vars.net:setClientConnected()
+	Vars.netClient = NetClient.new()
+	Vars.player = Player.create()
+	NetworkIO.loadWorld(ByteArrayInputStream.new(bytes:toByteArray()))
+	assert.equal({ Vars.player.id, Vars.player.name }, { id, name } :: { any })
+	local after = known(teams)
+	for i, what in { "tiles", "cores", "where to build" } do
+		assert.truthy(#before[i] > 0, `there are {what}`)
+		assert.equal(after[i], before[i], what)
+	end
+	return rules, Vars.state.rules, after[3]
+end
+
+-- As they are sent. A group of enemies that is read has the effect "none" where it had no effect, in Java too.
+local function sameRules(has: any, had: any)
+	assert.equal((string.gsub(JsonIO.write(has), ",effect:none", "")), JsonIO.write(had), "the rules")
 end
 
 local tests: { [string]: (logic: any) -> () } = {
@@ -339,6 +408,48 @@ local tests: { [string]: (logic: any) -> () } = {
 		confirm(ann)
 		frames(logic, 70) -- a second, as after any death
 		assert.equal({ #mode.players, ann.player.team, ann.player:dead() }, { 1, Team.sharded, false } :: { any })
+	end,
+
+	["a client that reads a round of Hex PvP knows whose each hex is"] = function(logic)
+		local mode, server = hexes(logic)
+		server:start(7)
+		local ann, bob = joins("Ann"), joins("Bob")
+		frames(logic, 5)
+		local a, b = ann.player.team, bob.player.team
+		local core = a:core()
+		for _ = 1, 60 do
+			says(ann, { { core.tile.x + 6, core.tile.y, Blocks.copperWall } })
+			frames(logic, 5)
+		end
+		assert.equal(Vars.world:build(core.tile.x + 6, core.tile.y).block, Blocks.copperWall)
+		assert.equal(mode.running, true)
+
+		local x, y = core.tile.x, core.tile.y
+		local had, has, free = reads(bob, server, { a, b })
+		sameRules(has, had)
+		assert.equal({ has.modeName, has.polygonCoreProtection }, { "Hex PvP", true } :: { any })
+		assert.equal(Vars.player.team, b)
+		assert.truthy(table.find(free, `{x + 6},{y + 3} {a.id} copper-wall`), "Ann may build in their hex")
+		assert.equal(table.find(free, `{x + 6},{y + 3} {b.id} copper-wall`), nil, "Bob may not")
+	end,
+
+	["a client that reads a game of Tower Defense knows that the path is closed"] = function(logic)
+		local _, server = towers(logic, { firstWave = 60 })
+		server:start()
+		local ann = joins("Ann")
+		for _ = 1, 40 do
+			says(ann, { { 15, 9, Blocks.copperWall } })
+			frames(logic, 5)
+		end
+		assert.truthy(Vars.state.wave > 1, "a wave is out")
+
+		local wave = Vars.state.wave
+		local had, has, free = reads(ann, server, { Team.sharded })
+		sameRules(has, had)
+		assert.equal(Vars.state.wave, wave)
+		assert.equal(Vars.world:build(15, 9).block, Blocks.copperWall)
+		assert.truthy(table.find(free, `15,12 {Team.sharded.id} copper-wall`), "beside the path")
+		assert.equal(table.find(free, `15,5 {Team.sharded.id} copper-wall`), nil, "on it")
 	end,
 
 	["taken off, the server is as it was"] = function(logic)
