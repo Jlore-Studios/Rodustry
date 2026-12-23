@@ -183,7 +183,7 @@ public class VectorsPathfinding{
                     op = "[\"add\"," + e + "," + bits(w) + "," + added + "]";
                 }else if(kind < 92){
                     op = "[\"poll\"," + q.poll() + "]";
-                }else if(kind < 99){
+                }else if(kind < 99 || c == 3){
                     op = "[\"peek\"," + q.peek() + "," + q.empty() + "]";
                 }else{
                     q.clear();

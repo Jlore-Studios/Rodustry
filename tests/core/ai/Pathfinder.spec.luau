@@ -93,7 +93,7 @@ local function withSteps(steps: number, f: () -> ())
 	end
 end
 
-return {
+return pathworlds.tests({
 	["PathTile packs a tile as upstream's generated class does"] = function()
 		local PathTile = Pathfinder.PathTile
 		for i, case in costs do
@@ -257,11 +257,11 @@ return {
 			field.dirty = true
 			pathfinder:run()
 			assert.equal(field.search, search + 1)
-			-- The weights in progress, which nothing should follow.
-			buffer.fill(field.weights, 0, 255)
 			field.dirty = true
 			pathfinder:run()
 			assert.equal(field.search, search + 1, "still at it")
+			-- The weights in progress, which nothing should follow.
+			buffer.fill(field.weights, 0, 255)
 			for i = 0, #want.wide - 1 do
 				assert.equal(field:getNextTile(Vars.world.tiles:geti(i)):array(), want.wide[i + 1], `from {i}`)
 			end
@@ -396,7 +396,13 @@ return {
 			for i = 0, w.w * w.h - 1 do
 				buffer.writei32(avoid, i * 4, 2147483647 - 4)
 			end
-			assert.equal(field:getNextTileInt(tile, 5), tile, "every way is another's")
+			local ground = pathfinder:getField(Team.get(2), Pathfinder.costGround, Pathfinder.fieldCore)
+			pathfinder:run()
+			for i = 0, w.w * w.h - 1 do
+				local at = Vars.world.tiles:geti(i)
+				assert.equal(field:getNextTileInt(at, 5), at, "every way is another's")
+				assert.equal(ground:getNextTileInt(at, 5), at, "every way is another's, also a much cheaper one")
+			end
 			Vars.avoidance = nil
 		end)
 	end,
@@ -446,4 +452,4 @@ return {
 			end
 		end
 	end,
-}
+})

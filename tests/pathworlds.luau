@@ -151,15 +151,66 @@ function pathworlds.put(edit: any)
 	Vars.world:tile(edit[2], edit[3]):setBlock(content:block(edit[1]), Team.get(edit[4]))
 end
 
--- Builds the world, with waves on, and nothing listening yet. Call loaded() once the listeners are.
-function pathworlds.load(w: any)
-	Events.clear()
-	Vars.init()
+-- The listeners registered while a test runs, to take off again: { class, listener }.
+local listening: { { any } } = {}
+
+local function dropListeners()
+	for _, entry in listening do
+		Events.remove(entry[1], entry[2])
+	end
+	table.clear(listening)
+end
+
+-- The real content, made once. Block classes register listeners of their own as they load, which must stay.
+local function loadContent()
 	if content == nil then
+		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		content = Vars.content
 	end
+end
+
+-- The spec's tests, each leaving Vars and the event listeners as it found them for the specs that run after it.
+function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
+	local events = Events :: any
+	local vars = Vars :: any
+	local wrapped: { [string]: () -> () } = {}
+	for name, test in tests do
+		wrapped[name] = function()
+			local before = table.clone(vars)
+			loadContent()
+			local on, run = events.on, events.run
+			events.on = function(class: any, listener: any)
+				table.insert(listening, { class, listener })
+				on(class, listener)
+			end
+			events.run = function(trigger: any, listener: () -> ())
+				events.on(trigger, function(_: any)
+					listener()
+				end)
+			end
+			local ok, err = pcall(test)
+			events.on, events.run = on, run
+			dropListeners()
+			for key in table.clone(vars) do
+				vars[key] = before[key]
+			end
+			for key, value in before do
+				vars[key] = value
+			end
+			if not ok then
+				error(err, 0)
+			end
+		end
+	end
+	return wrapped
+end
+
+-- Builds the world, with waves on, and nothing listening yet. Call loaded() once the listeners are.
+function pathworlds.load(w: any)
+	dropListeners()
+	Vars.init()
 	Vars.content = content
 	local rules = Vars.state.rules
 	rules.waves = true
