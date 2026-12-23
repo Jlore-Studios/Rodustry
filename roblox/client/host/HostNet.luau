@@ -97,13 +97,7 @@ function HostNet.discoverServers(_self: HostNet, callback: (any) -> (), done: ()
 	end)
 end
 
-function HostNet.pingHost(
-	_self: HostNet,
-	address: string,
-	_port: number,
-	valid: (any) -> (),
-	failed: (any) -> ()
-)
+function HostNet.pingHost(_self: HostNet, address: string, _port: number, valid: (any) -> (), failed: (any) -> ())
 	Core.app:post(function()
 		if address == HostNet.ADDRESS then
 			valid(here())

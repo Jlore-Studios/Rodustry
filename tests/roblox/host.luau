@@ -118,6 +118,16 @@ function host.new(): World
 				-- "./" is the file's folder, and an init file's "@self/" its own: the same one here.
 				return world.load(`{folder}/{(string.gsub(what, "^[^/]+/", ""))}`)
 			end,
+			-- As random as a test wants it.
+			Random = {
+				new = function(): any
+					return {
+						NextInteger = function(_self: any, least: number, _most: number): number
+							return least
+						end,
+					}
+				end,
+			},
 			Content = {
 				fromUri = roblox.Content.fromUri,
 				-- An image that a test makes up isn't an Object, so its content is a uri of its own.

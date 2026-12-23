@@ -17,6 +17,7 @@ local Core = require("../../../src/core/arc/Core") :: any
 local Events = require("../../../src/core/arc/Events")
 local FileSystem = require("../../../src/core/java/FileSystem") :: any
 local InputHandler = require("../../../src/core/input/InputHandler") :: any
+local InputMultiplexer = require("../../../src/core/arc/input/InputMultiplexer")
 local KeyboardDevice = require("../../../src/core/arc/input/KeyboardDevice")
 local MenuRenderer = require("../../../src/core/graphics/MenuRenderer") :: any
 local Obj = require("../../../src/core/java/Obj")
@@ -41,7 +42,6 @@ local BUNDLE = { ["unit.billions"] = "b", ["unit.millions"] = "mm", ["unit.thous
 
 -- The dialogs that init has only a stand-in for. A change that ports one takes it out of here.
 local ABSENT = {
-	editor = "MapEditorDialog",
 	discord = "DiscordDialog",
 	planet = "PlanetDialog",
 	research = "ResearchDialog",
@@ -157,6 +157,7 @@ local function play(case: string, mobile: boolean)
 		local pointer = scenes.pointer
 		pointer.x, pointer.y = 0, 0
 		pointer.keyboard = KeyboardDevice.new()
+		pointer.inputMultiplexer = InputMultiplexer.new({ pointer.keyboard })
 		pointer.mouseReturn = Vec2.new()
 		scenes.screen.getFramesPerSecond = zero
 		local settings = Settings.new()

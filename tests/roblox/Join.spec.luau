@@ -7,9 +7,11 @@ local assert = require("../assert")
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
+local Frames = require("../../roblox/shared/Frames")
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local keep = require("../keep")
+local KeptFiles = require("../../roblox/shared/KeptFiles")
 local place = require("./place")
 local rounds = require("../../roblox/server/Rounds")
 local Team = require("../../src/core/game/Team") :: any
@@ -70,10 +72,22 @@ tests["from the menu into the server's world, and out again"] = function()
 	local by, state = serve(90)
 	clients.playing(false, function(shown: clients.Shown)
 		local player = shown.player
-		local function fire(all: { Fired })
+		-- What the server's first session heard, as if in another one.
+		local function fire(all: { Fired }, session: number?)
 			for _, one in all do
-				player.remotes[one.remote]:fire(table.unpack(one.args))
+				if one.remote == "Events" then
+					player.remotes.Events:fire(table.unpack(one.args))
+				else
+					player.remotes[one.remote]:fire(session or 1, one.args[2])
+				end
 			end
+		end
+		local function sent(kind: string): number
+			local count = 0
+			for _, intent in player.sent do
+				count += if intent.type == kind then 1 else 0
+			end
+			return count
 		end
 		shown.load()
 		shown.frame(30)
@@ -84,16 +98,18 @@ tests["from the menu into the server's world, and out again"] = function()
 		shown.click("JoinGame")
 		assert.equal(Vars.ui.join:isShown(), true)
 		assert.truthy(shown.reads("Rodustry"))
+		-- The first visit explains the dialog.
+		shown.click("OK")
 		shown.click("Map:Unknown")
 		assert.equal(#player.sent, 1)
-		assert.equal(player.sent[1].type, "enter")
+		-- Upstream's first color of a player's, the setting's default.
+		assert.equal(player.sent[1], { type = "enter", session = 1, mobile = false, color = "ffa108" })
 		assert.equal(Vars.net:client(), true)
 
 		fire(by[1])
 		shown.frame(5)
-		assert.equal(player.sent[2], { type = "connectConfirm" })
+		assert.equal(sent("connectConfirm"), 1)
 		assert.equal(Vars.state:isGame(), true)
-		assert.equal(Vars.ui.join:isShown(), false)
 		assert.equal({ Vars.world:width(), Vars.world:height() }, { state.width, state.height })
 		for i = 2, #by do
 			fire(by[i])
@@ -102,7 +118,113 @@ tests["from the menu into the server's world, and out again"] = function()
 		assert.equal(Vars.player.unit.type.name, "alpha")
 		assert.equal({ Vars.player:core().tile.x, Vars.player:core().tile.y }, { state.x, state.y })
 		assert.truthy(Groups.unit:size() > 0)
+		assert.truthy(sent("clientSnapshot") > 3)
+		assert.equal(Vars.ui.join:isShown(), false)
+		assert.equal(Vars.ui.loadfrag.table.visibleField, false)
+		for _, warned in player.world.warnings do
+			-- The test's Roblox makes no images.
+			assert.truthy(string.find(warned, "no triangles") or string.find(warned, "no image for a buffer"), warned)
+		end
+		assert.equal(#shown.logged, 3, table.concat(shown.logged, "\n"))
+
+		player.remotes.Events:fire("textRefused", "soon")
+		shown.frame(5)
+		assert.truthy(shown.reads("Waitaminutebeforeyouchangethistextagain."))
+		-- It is there for five seconds.
+		shown.frame(60 * 5)
+		assert.truthy(not shown.reads("Waitaminutebeforeyouchangethistextagain."))
+		player.remotes.Events:fire("textRefused", "other")
+		shown.frame(5)
+		assert.truthy(shown.reads("Thistextwasn'ttaken:other"))
+
+		-- Out to the menu. What is still on its way isn't for the menu.
+		Vars.ui.paused:runExitSave()
+		shown.frame(30)
+		assert.equal(Vars.state:isMenu(), true)
+		assert.equal(sent("leave"), 1)
+		fire(by[1])
+		shown.frame(5)
+		assert.equal(Vars.state:isMenu(), true)
+
+		-- And in again, where a packet that can't be read ends it, with a message.
+		Vars.ui.join:connect("roblox", Vars.port)
+		shown.frame(5)
+		local session = player.sent[#player.sent].session
+		assert.truthy(session > 1)
+		fire(by[1], session)
+		shown.frame(5)
+		assert.equal(sent("connectConfirm"), 2)
+		assert.equal(Vars.state:isGame(), true)
+		for _, chunk in Frames.stream({ buffer.fromstring("\255\255\255") }) do
+			player.remotes.Packets:fire(session, chunk)
+		end
+		shown.frame(5)
+		assert.equal(Vars.state:isMenu(), true)
+		assert.equal(sent("leave"), 2)
 	end)()
 end
+
+tests["what a player keeps, and the packs of the place"] = function()
+	local kept: { [string]: buffer } = {}
+	clients.playing(false, function(shown: clients.Shown)
+		shown.load()
+		Core.settings:put("fpscap", 75)
+		Core.settings:put("name", "someone else")
+		shown.frame(60 * 11)
+		local reader = Frames.Reader.new()
+		for _, chunk in shown.player.changes do
+			for _, packet in reader:read(chunk) do
+				local change: any = KeptFiles.change(packet)
+				kept[change.name] = change.bytes
+			end
+		end
+		assert.truthy(kept["settings.bin"] ~= nil)
+		assert.equal(Vars.ui:hasAnnouncement(), false)
+	end)()
+	clients.playing(false, function(shown: clients.Shown)
+		shown.load()
+		shown.frame(30)
+		assert.equal(Core.settings:getInt("fpscap"), 75)
+		-- Roblox says who a player is.
+		assert.equal(Vars.player.name, "Ana")
+		local logos = 0
+		for _, object in shown.player.parent:FindFirstChild("Rodustry"):GetChildren() do
+			if object.Visible and object.ClassName == "ImageLabel" then
+				local ok, image = pcall(function()
+					return object.Image
+				end)
+				logos += if ok and image == "rbxassetid://21" then 1 else 0
+			end
+		end
+		assert.truthy(logos > 0)
+	end, function(player)
+		player.kept = kept
+		player.packs.menu =
+			{ sprites = { ["discord-banner"] = { image = "rbxassetid://21", width = 89, height = 50 } }, sounds = {} }
+	end)()
+end
+
+tests["a player is told what isn't kept"] = clients.playing(false, function(shown: clients.Shown)
+	local function tell(name: string, data: any)
+		shown.player.remotes.Events:fire(name, data)
+		shown.frame(10)
+	end
+	-- Before the game is there, it waits.
+	tell("notKept", "maps/a.msav")
+	shown.load()
+	shown.frame(10)
+	assert.truthy(shown.reads("Thereisnoroom"))
+	shown.click("OK")
+	assert.truthy(shown.reads("Yoursettings"))
+	shown.click("OK")
+	tell("notKept", "saves/1.msav")
+	assert.truthy(shown.reads("Thereisnoroom"))
+	shown.click("OK")
+	tell("notKept", nil)
+	assert.truthy(shown.reads("Whatyouchange"))
+	assert.equal(shown.player.changes, {})
+end, function(player)
+	player.saving = false
+end)
 
 return keep({ Core, Vars, FileSystem }, tests)

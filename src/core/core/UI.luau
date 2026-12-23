@@ -217,7 +217,7 @@ function UI.init(self: UI)
 
 	self.picker = (require :: any)("../ui/dialogs/ColorPicker").new()
 	self.effects = (require :: any)("../ui/dialogs/EffectsDialog").new()
-	self.editor = absent("MapEditorDialog")
+	self.editor = (require :: any)("../editor/MapEditorDialog").new()
 	self.controls = (require :: any)("../ui/dialogs/KeybindDialog").new()
 	self.restart = (require :: any)("../ui/dialogs/GameOverDialog").new()
 	self.join = (require :: any)("../ui/dialogs/JoinDialog").new()

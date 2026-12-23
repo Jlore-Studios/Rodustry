@@ -7,7 +7,7 @@
 --   Notices.notKept("saves/1")    a file has no room (notKept), or nothing more is kept, for nil
 --   Notices.notSaving()           the files of the last visit couldn't be loaded (Kept.get)
 --
--- What is told while the game still loads is shown once it is there.
+-- What of the files is told while the game still loads is shown once it is there.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
@@ -41,10 +41,9 @@ local function whenLoaded(show: () -> ())
 	end)
 end
 
+-- A notice that only shows during a game, which is where texts are written.
 function Notices.refused(why: string)
-	whenLoaded(function()
-		Vars.ui:showInfoToast(REFUSED[why] or `This text wasn't taken: {why}`, Notices.SECONDS)
-	end)
+	Vars.ui:showInfoToast(REFUSED[why] or `This text wasn't taken: {why}`, Notices.SECONDS)
 end
 
 function Notices.notKept(name: string?)
@@ -52,7 +51,9 @@ function Notices.notKept(name: string?)
 		if name == nil then
 			Vars.ui:showErrorMessage("What you change from here on isn't kept for your next visit.")
 		else
-			Vars.ui:showErrorMessage(`There is no room to keep {name} for your next visit. Delete something you don't need.`)
+			Vars.ui:showErrorMessage(
+				`There is no room to keep {name} for your next visit. Delete something you don't need.`
+			)
 		end
 	end)
 end

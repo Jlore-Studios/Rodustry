@@ -102,14 +102,18 @@ export type Shown = {
 	click: (text: string) -> (),
 }
 
--- A test of the whole client, which puts back what a launch changes outside Core and Vars.
-function clients.playing(phone: boolean, test: (shown: Shown) -> ()): () -> ()
+-- A test of the whole client, which puts back what a launch changes outside Core and Vars. ready: what the player has
+-- before their client starts.
+function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((player: players.Player) -> ())?): () -> ()
 	return function()
 		local player = players.setup()
 		player.files = FILES
 		player.world.replicated.RodustryImages = { value = "discord-banner 13 89 50 @40 60\n" }
 		if phone then
 			player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
+		end
+		if ready ~= nil then
+			ready(player)
 		end
 		clients.scenery(player, function() end)
 		local logger, nanos, sounds = Log.logger, PerfCounter.nanos, table.clone(Soloud)

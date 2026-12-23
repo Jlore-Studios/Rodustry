@@ -15,12 +15,15 @@ local Groups = require("../../src/core/gen/Groups") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
 local Net = require("../../src/core/net/Net") :: any
 local Packets = require("../../src/core/net/Packets") :: any
+local Num = require("../../src/core/java/Num")
+local PacketCodec = require("../../src/net/PacketCodec") :: any
 local Point2 = require("../../src/core/arc/math/geom/Point2") :: any
 local Queue = require("../../src/core/arc/struct/Queue") :: any
 local Remote = require("../../src/core/gen/Remote") :: any
 local Team = require("../../src/core/game/Team") :: any
 local UnitTypes = require("../../src/core/content/UnitTypes") :: any
 local Vars = require("../../src/core/Vars") :: any
+local Version = require("../../src/core/core/Version") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
 type Setup = { world: any, client: any, sent: { any }, unit: any, roblox: any }
@@ -45,6 +48,10 @@ local function setup(body: (it: Setup) -> ())
 		world:step(1)
 		local roblox = host.new()
 		roblox.services.Players = {
+			MaxPlayers = 12,
+			GetPlayers = function(_self: any): { any }
+				return { "one", "two" }
+			end,
 			LocalPlayer = {
 				GetNetworkPing = function(): number
 					return 0.0626
@@ -52,9 +59,17 @@ local function setup(body: (it: Setup) -> ())
 			},
 		}
 		local sent = {}
-		local provider = roblox.load("roblox/client/host/HostNet").new(function(intent)
-			table.insert(sent, intent)
-		end)
+		local provider = roblox.load("roblox/client/host/HostNet").new({
+			enter = function(_self: any, as: any)
+				table.insert(sent, { type = "enter", as = as })
+			end,
+			leave = function(_self: any)
+				table.insert(sent, { type = "leave" })
+			end,
+			send = function(_self: any, intent: any)
+				table.insert(sent, intent)
+			end,
+		})
 		body({
 			world = world,
 			client = provider,
@@ -332,6 +347,7 @@ return keep({ Core, Vars }, {
 				Call.sendChatMessage("hi")
 				Call.connectConfirm()
 				Call.requestWorld()
+				Call.requestBlockSnapshot(sorter:pos())
 				Call.serverPacketReliable("a", "b")
 				Call.serverPacketReliable("a", "b")
 			end)
@@ -344,7 +360,12 @@ return keep({ Core, Vars }, {
 			for _, intent in it.sent do
 				table.insert(types, intent.type)
 			end
-			assert.equal(types, { "rotateBlock", "unitClear", "sendChatMessage" })
+			assert.equal(
+				types,
+				{ "rotateBlock", "unitClear", "sendChatMessage", "connectConfirm", "requestBlockSnapshot" }
+			)
+			assert.equal(it.sent[4], { type = "connectConfirm" })
+			assert.equal(it.sent[5], { type = "requestBlockSnapshot", pos = { x = 14, y = 10 } })
 			assert.equal({ it.world:apply("a", it.sent[1]) }, { true })
 			assert.equal(conveyor.rotation, 1)
 			assert.truthy(sorter:isValid())
@@ -385,7 +406,7 @@ return keep({ Core, Vars }, {
 				return out
 			end
 			local ok, err = pcall(function()
-				local stream = Packets.Streamable.new(Packets.WorldStream, buffer.create(0))
+				local stream = PacketCodec.writeStream(Packets.WorldStream, buffer.create(0))
 				it.client:receive(stream)
 				it.client:sendClient({ call = "unitClear" }, true)
 				assert.equal({ #posted, #it.sent }, { 0, 0 })
@@ -402,9 +423,21 @@ return keep({ Core, Vars }, {
 				it.client:sendClient({ call = "ping", time = 5 }, true)
 				assert.equal({ Vars.netClient.pingField, #it.sent }, { 63, 0 })
 
+				local connect = Packets.ConnectPacket.new()
+				connect.mobile, connect.color = true, Num.int32(0x0a0b0cff)
+				it.client:sendClient(connect, true)
+				assert.equal(it.sent, { { type = "enter", as = { mobile = true, color = "0a0b0c" } } })
+				-- A negative int, as rgba() gives a bright color's.
+				connect.mobile, connect.color = false, Num.int32(0xffa108ff)
+				it.client:sendClient(connect, true)
+				assert.equal(it.sent[2], { type = "enter", as = { mobile = false, color = "ffa108" } })
+				table.clear(it.sent)
+
 				client:disconnect()
 				client:disconnect()
 				assert.equal(frame(), "disconnect closed")
+				assert.equal(it.sent, { { type = "leave" } })
+				table.clear(it.sent)
 				it.client:receive(stream)
 				assert.equal(frame(), "")
 
@@ -416,6 +449,50 @@ return keep({ Core, Vars }, {
 				assert.equal(frame(), "connect there")
 				it.client:lost("timeout")
 				assert.equal(frame(), "disconnect timeout")
+				-- The server that is gone isn't told.
+				client:disconnect()
+				assert.equal(it.sent, { { type = "leave" } })
+
+				-- What can't be read, and what can't be handled, is shown.
+				local shown: { string } = {}
+				client.showError = function(_self: any, e: any)
+					table.insert(shown, `{e.className}: {string.split(e:getMessage(), "\n")[1]}`)
+				end
+				client:handleClient(Packets.WorldStream, function()
+					error("a fault", 0)
+				end)
+				client:connect("there", 1, function() end)
+				it.client:receive(buffer.fromstring("\255"))
+				it.client:receive(stream)
+				frame()
+				assert.equal(shown[1], "java.io.IOException: mismatch")
+				assert.truthy(string.find(shown[2], "a fault", 1, true), shown[2])
+				assert.equal(#shown, 2)
+				client.showError = nil
+
+				-- The one server there is, which is this place's.
+				local found: { any }, done, failed = {}, 0, {}
+				client:discoverServers(function(one)
+					table.insert(found, one)
+				end, function()
+					done += 1
+				end)
+				client:pingHost("roblox", 1, function(one)
+					table.insert(found, one)
+				end, error)
+				client:pingHost("elsewhere", 1, error, function(e)
+					table.insert(failed, e:toString())
+				end)
+				assert.equal(#found, 0)
+				frame()
+				assert.equal({ #found, done }, { 2, 1 })
+				assert.equal(failed, { "java.net.UnknownHostException: elsewhere" })
+				for _, one in found do
+					assert.equal(
+						{ one.name, one.address, one.port, one.players, one.playerLimit, one.ping, one.version },
+						{ "Rodustry", "roblox", Vars.port, 2, 12, 63, Version.build }
+					)
+				end
 				assert.equal(#client:getConnections(), 0)
 				client:dispose()
 			end)
