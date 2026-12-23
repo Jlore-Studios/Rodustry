@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/MendProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the sound and the booster stat's bundle text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the mend sound is nil.
 
 -- Heals every damaged allied block in range by a percent of its health, on a reload cycle, with an
 -- optional item booster that widens the range and deepens the heal.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": stats (setStats' booster line reads StatUnit.timesSpeed's bundle
--- text beside an item consumer). The private any flag is updateTile's scratch. The sound is nil, as every sound is, but
--- its random pitch is still drawn from the game's random numbers.
+-- The private any flag is updateTile's scratch. The sound is nil, as every sound is, but its random pitch is still drawn
+-- from the game's random numbers.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")

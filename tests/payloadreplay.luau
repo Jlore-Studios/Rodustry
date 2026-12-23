@@ -108,7 +108,10 @@ local function launch()
 		launched.world, launched.listeners = listeners.capture(World.new)
 		Vars.world = launched.world
 		Vars.content:createBaseContent()
-		logic = Logic.new()
+		-- What a Logic listens for stops at once: only its own methods are wanted, and its listeners would outlive the spec.
+		Events.collect(function()
+			logic = Logic.new()
+		end)()
 		Vars.content:init()
 		launched.content = Vars.content
 	end
@@ -605,15 +608,6 @@ function replay.saves(scenario: Scenario, holdsUnits: { [string]: boolean }?): n
 	return launchedFor(function()
 		return saves(scenario, holdsUnits)
 	end)
-end
-
--- A test that waits for a part of the port, which its errors name ("not yet ported (what)"), as a parity scenario's
--- "pending" does: it may stop there and nowhere else. Once the part lands, whatever is wrong shows.
-function replay.waiting(what: string, test: () -> ())
-	local ok, err = pcall(test)
-	if not ok and string.find(tostring(err), `not yet ported ({what})`, 1, true) == nil then
-		error(err, 0)
-	end
 end
 
 -- For tests/blockdraws.luau and the revisions' spec.

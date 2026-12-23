@@ -1,11 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Radar.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the fog it pushes back.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A rotating dish that pushes back the fog: its reveal radius grows to fogRadius over discoveryTime
 -- once it has power.
---
--- Partial (port/status.json): telling Vars.fogControl of a new radius errors "not yet ported" until that is ported.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")

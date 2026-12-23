@@ -5,8 +5,8 @@
 -- Speeds up every overdriveable allied block in range, on a reload cycle, with an optional item
 -- booster that widens the range and strengthens the boost.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": UI (setBars stores the boost bar under its name, and the bar
--- itself errors, as every bar does). The ambient sound is nil, as every sound is.
+-- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
+-- of the boost bar, which setBars stores under its name. The ambient sound is nil, as every sound is.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")

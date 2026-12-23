@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/BaseShield.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the statics are module fields.
 
 -- A campaign base's shield dome: it absorbs enemy bullets inside its radius and pushes enemy
 -- units out, killing any stuck deep inside.

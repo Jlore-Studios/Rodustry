@@ -8,7 +8,7 @@
 --   - Settings: with no Core.settings, which a host makes, unlock, quietUnlock and clearUnlock error where they would
 --     save what is unlocked, and unlocked starts false, as in Java. unlocked() reads as a server's does (Rodustry's
 --     simulation never runs as a network client).
---   - Logic ids and icons (createIcons, makeOutline): the database, logic and rendering. Stats
+--   - Logic ids: the database and logic. Stats
 --     (the Stats instance, checkStats/computeStats and afterPatch's reset) are live.
 --   - Emoji: Fonts' icon maps are never loaded in the pure core, as Java's are headless, so emoji() is "",
 --     hasEmoji() false and emojiChar() 0, as Java's empty maps answer.
@@ -19,6 +19,7 @@ local MappableContent = require("./MappableContent")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
 local Stats = require("../world/meta/Stats")
+local TextureAtlas = require("../arc/graphics/g2d/TextureAtlas")
 local Vars = require("../Vars")
 
 local UnlockableContent = setmetatable({}, MappableContent)
@@ -151,6 +152,52 @@ function UnlockableContent.computeStats(self: UnlockableContent): any
 	self.stats = Stats.new()
 	self:setStats()
 	return self.stats
+end
+
+-- Generate any special icons for this content. Called synchronously. No regions are loaded at this point; grab pixmaps
+-- from the packer.
+function UnlockableContent.createIcons(_self: UnlockableContent, _packer: any) end
+
+-- Java's two: makeOutline(page, packer, region, makeNew, outlineColor, outlineRadius, padding?), of a PageType, puts the
+-- region with an outline in its own place, or beside it as "-outline". makeOutline(packer, region, name, outlineColor,
+-- outlineRadius?) puts it under a name, with a radius of 4 without one.
+function UnlockableContent.makeOutline(
+	_self: UnlockableContent,
+	a: any,
+	b: any,
+	c: any,
+	d: any,
+	outlineColor: any?,
+	outlineRadius: number?,
+	padding: number?
+)
+	local Drawf: any = (require :: any)("../graphics/Drawf")
+	local MultiPacker: any = (require :: any)("../graphics/MultiPacker")
+	local Pixmaps: any = (require :: any)("../arc/graphics/Pixmaps")
+	local page, packer, region, name, color, radius = a, b, c, nil, outlineColor, outlineRadius
+	if a.packers ~= nil then
+		page, packer, region, name, color, radius = MultiPacker.PageType.main, a, b, c, d, (outlineColor or 4) :: any
+		if not region:found() then
+			return
+		end
+	else
+		if region == nil or not TextureAtlas.AtlasRegion.instanceOf(region) or not region:found() then
+			return
+		end
+		name = region.name
+		if d then
+			name ..= "-outline"
+			if packer:has(name) then
+				return
+			end
+		end
+	end
+	if packer:registerOutlined(name) then
+		local result = Pixmaps.outline(packer:get(region), color, radius, padding or 0)
+		Drawf.checkBleed(result)
+		packer:add(page, name, result)
+		result:dispose()
+	end
 end
 
 -- Items needed to research this content.

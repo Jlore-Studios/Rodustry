@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ForceProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the shield bar's contents and the booster stats' bundle text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the shield bar's contents and the coolant booster's table.
 
 -- Projects a hexagonal shield that absorbs enemy bullets and explosions until its health runs
 -- out; coolant speeds its regrowth, and an item booster widens it and deepens its health.
@@ -11,10 +11,9 @@
 --     Block.consumeCoolant(self, ...) for that. The constructor's own coolant consumer is made
 --     with consume(...):boost():updateBool(false).
 --   - The protected statics paramBlock, paramEntity and shieldConsumer are module fields.
--- Partial (port/status.json), each missing path erroring "not yet ported": UI (setBars stores the shield bar under its name, and the bar itself
--- errors, as every bar does) and stats (setStats' item-booster line reads StatUnit.shieldHealth's bundle text beside an
--- item consumer, and its second booster value builds the coolant table). The sounds are nil, but their random pitch is
--- still drawn from the game's random numbers.
+-- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
+-- of the shield bar, which setBars stores under its name, and setStats' table of the coolants that boost it.
+-- The sounds are nil, as every sound is, but their random pitch is still drawn from the game's random numbers.
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")

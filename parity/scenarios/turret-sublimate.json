@@ -1,6 +1,5 @@
 {
   "about": "Sublimates on ozone and on cyanogen: a flame per liquid.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), liquids (liquids)",
   "map": {"width": 36, "height": 28, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
