@@ -68,7 +68,9 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
    `dummy`'s own body. The dumped engines get their `UnitEngine` class in init.
    - Proof: `UnitBodies.spec`. 350 units of all 70 types, with random state and random drawing fields, each against what
      upstream told its batch for the same unit, and the regions that each type loads and outlines.
-   - Mutation check: MUTANTS
+   - Mutation check: 594 of 618 mutants fail the spec. The 24 left change nothing: a sign is divided by where it is
+     multiplied, a texture's scale is 1, a clamp or a reset already gives the value, a half turn of the dummy's spinning
+     sprite is the same sprite, or upstream passes `Tmp.c1` to a `Draw.color` that mixes into it.
    - Left: createIcons, and the count of items a local player's unit carries, which needs `Fonts.outline`. Both error.
 
 ## Decisions
