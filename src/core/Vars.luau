@@ -57,6 +57,9 @@ Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
 
+-- max GL texture size
+Vars.maxTextureSize = 2048
+
 -- Whether the application is running on a mobile device, and on Android. Upstream's Vars.init() asks Core.app; false
 -- until a host with touch controls says so.
 Vars.mobile = false
