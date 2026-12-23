@@ -242,13 +242,12 @@ function AcceleratorBuild.draw(self: AcceleratorBuild)
 
 	Draw.reset()
 
-	local heat, launchHeat, time = self.heat, self.launchHeat, self.time
+	local heat, launchHeat, spin = self.heat, self.launchHeat, f32(self.time / 2)
 	if heat < f32(0.0001) then
 		return
 	end
 
 	local rad = block.size * Vars.tilesize / 2 * 0.74 * Mathf.lerp(1, 1.3, launchHeat)
-	local scl = 2
 
 	Draw.z(Layer.bullet - 0.0001)
 	Lines.stroke(1.75 * heat, Pal.accent)
@@ -257,14 +256,14 @@ function AcceleratorBuild.draw(self: AcceleratorBuild)
 	--TODO: lock time when launching
 
 	Lines.stroke(3 * heat, Pal.accent)
-	Lines.square(x, y, rad * Mathf.lerp(1, 1.3, launchHeat), f32(45 + f32(time / scl)))
-	Lines.square(x, y, rad * Mathf.lerp(1, 1.8, launchHeat), f32(Mathf.lerp(45, 0, launchHeat) - f32(time / scl)))
+	Lines.square(x, y, rad * Mathf.lerp(1, 1.3, launchHeat), f32(45 + spin))
+	Lines.square(x, y, rad * Mathf.lerp(1, 1.8, launchHeat), f32(Mathf.lerp(45, 0, launchHeat) - spin))
 
 	Draw.color(self.team.color)
 	Draw.alpha(Mathf.clamp(f32(heat * 3)))
 
 	for i = 0, 3 do
-		local rot = f32(i * 90 + 45 + f32(math.fmod(f32(-time / 3), 360)))
+		local rot = f32(i * 90 + 45 + f32(math.fmod(f32(-self.time / 3), 360)))
 		local length = 26 * heat * Mathf.lerp(1, 1.5, launchHeat)
 		Draw.rect(block.arrowRegion, x + Angles.trnsx(rot, length), y + Angles.trnsy(rot, length), rot + 180)
 	end
