@@ -7,7 +7,7 @@
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 
-local Call = {}
+local Call: { [string]: any } = {}
 
 -- Tile.buildDestroyed
 function Call.buildDestroyed(build: any)
@@ -64,6 +64,33 @@ function Call.tileConfig(player: any?, build: any, value: any)
 	end
 	build:configured(unit, value)
 	Events.fire(EventType.ConfigEvent.new(build, player, value))
+end
+
+-- InputHandler's, on items, liquids and payloads
+for _, name in
+	{
+		"transferItemEffect",
+		"takeItems",
+		"transferItemToUnit",
+		"setItem",
+		"setItems",
+		"setTileItems",
+		"clearItems",
+		"setLiquid",
+		"setLiquids",
+		"setTileLiquids",
+		"clearLiquids",
+		"transferItemTo",
+		"pickedUnitPayload",
+		"pickedBuildPayload",
+		"payloadDropped",
+		"unitEnteredPayload",
+		"unitBuildingControlSelect",
+	}
+do
+	Call[name] = function(...: any)
+		(require :: any)("../input/InputHandler")[name](...)
+	end
 end
 
 return Call
