@@ -870,7 +870,7 @@ local function allowsPlan(player: any, con: any, plan: any): boolean
 		return false
 	elseif
 		-- check if request was recently rejected, and skip it if so
-		con.rejectedRequests:contains(function(r: any): boolean
+		con.rejectedRequests:containsBoolf(function(r: any): boolean
 			return r.breaking == plan.breaking and r.x == plan.x and r.y == plan.y
 		end)
 	then

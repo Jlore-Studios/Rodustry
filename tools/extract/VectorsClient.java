@@ -8,6 +8,9 @@
 //     each packet sent as [name, whether reliable, [[field, value], ...]], without the fields that are null.
 //     What changed is {part: its state now, ...}, of the parts state() has.
 //
+// Also writes net-client-snapshots.json: what a server's NetServer.clientSnapshot does with what a client says of itself.
+//   "runs": [steps, ...]. A step is [operation, its arguments, the packets sent and actions asked about, the state then].
+//
 // A tile is [x, y], a plan [x, y, rotation, block or null, whether it breaks], bytes are hex, and a time is "now".
 package rodustry;
 
@@ -73,7 +76,7 @@ public class VectorsClient{
         Path dir = Paths.get(out, "vectors");
         Files.createDirectories(dir);
 
-        String[] result = {null};
+        String[] result = {null}, snapshots = {null};
         Throwable[] error = {null};
         ApplicationCore core = new ApplicationCore(){
             @Override
@@ -87,6 +90,7 @@ public class VectorsClient{
                     Vars.world = new World();
                     Vars.content.createBaseContent();
                     Vars.content.init();
+                    snapshots[0] = snapshots();
                     result[0] = client();
                 }catch(Throwable t){
                     error[0] = t;
@@ -97,6 +101,7 @@ public class VectorsClient{
         while(result[0] == null && error[0] == null) Thread.sleep(10);
         if(error[0] != null) throw error[0];
         Files.write(dir.resolve("net-client.json"), result[0].getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("net-client-snapshots.json"), snapshots[0].getBytes(StandardCharsets.UTF_8));
     }
 
     // JSON ---------------------------------------------------------------------------------------------------------------
@@ -744,6 +749,209 @@ public class VectorsClient{
             }
             runs.add("[\n" + String.join(",\n", steps) + "\n]");
         }
+        return "{\n\"runs\": [\n" + String.join(",\n", runs) + "\n]\n}\n";
+    }
+
+    // A server and what a client says of itself --------------------------------------------------------------------------
+
+    static final String[] MOVERS = {"dagger", "nova", "pulsar", "alpha", "poly", "flare", "atrax", "risso", "mace"};
+    static final Object[] ODD = {"NaN", "Infinity", "-Infinity"};
+
+    /** The clock moved on during a step, which would show in what the step did. */
+    static class Late extends RuntimeException{}
+
+    static float odd(Object v){
+        return v instanceof String s ? Float.parseFloat(s) : f(v);
+    }
+
+    static double exact(float v){
+        return v;
+    }
+
+    static Object coordinate(float at, int around){
+        return chance(40) ? pick(ODD) : at + number(-around, around);
+    }
+
+    static Player mover;
+    static Unit moved;
+    static long clock;
+
+    /** Now, at the start of a millisecond. */
+    static long fresh(){
+        long now = Time.millis();
+        while(Time.millis() == now) Thread.onSpinWait();
+        return Time.millis();
+    }
+
+    /** A field of a generated unit, which may be its parent class's. */
+    static float target(Unit unit, String name) throws Exception{
+        for(Class<?> type = unit.getClass(); ; type = type.getSuperclass()){
+            try{
+                return field(type, name).getFloat(unit);
+            }catch(NoSuchFieldException e){
+                if(type == Unit.class) throw e;
+            }
+        }
+    }
+
+    static Object[] nextOfServer(int id){
+        if(moved == null ? chance(4) : chance(25)) return row("unit", pick(MOVERS), number(8, 176), number(8, 176), chance(4));
+        if(chance(60)) return row("noUnit");
+        if(chance(14)) return row("strict", !chance(3));
+        if(chance(12)) return row("arrive");
+        if(chance(14)) return row("elevation", chance(2) ? 0 : pick(new Double[]{0.25, 1d}));
+        if(chance(12)) return row("block", 8 + random.nextInt(5), 8 + random.nextInt(5), pick(new String[]{"air", "router", "conveyor", "copper-wall", "duo"}), random.nextInt(4), chance(5) ? 0 : 1);
+        float x = moved == null ? 0 : moved.x, y = moved == null ? 0 : moved.y;
+        int around = pick(new Integer[]{1, 4, 20, 150});
+        List<Object> plans = null;
+        if(chance(2)){
+            plans = new ArrayList<>();
+            for(int i = random.nextInt(7); i > 0; i--){
+                int px = chance(15) ? 40 : 8 + random.nextInt(5), py = 8 + random.nextInt(5);
+                plans.add(chance(3) ? row(px, py, 0, null, true) : row(px, py, random.nextInt(4), chance(12) ? null : pick(new String[]{"router", "conveyor", "copper-wall", "duo"}), false));
+            }
+        }
+        return row("snapshot", pick(new Integer[]{0, 1, 16, 17, 66, 200, 1000, 1499, 1501, 9000}),
+            chance(10) ? id - 1 - random.nextInt(3) : id, chance(8) ? 1 : 0, chance(8),
+            coordinate(x, around), coordinate(y, around), coordinate(90, 90), coordinate(90, 90),
+            coordinate(180, 180), coordinate(180, 180), coordinate(0, 4), coordinate(0, 4),
+            chance(3) ? row(random.nextInt(SIZE), random.nextInt(SIZE)) : null,
+            chance(2), chance(2), chance(2), chance(2), chance(2) ? null : pick(WORLD), random.nextInt(4), plans,
+            number(0, 100), number(0, 100), number(100, 900), number(100, 900));
+    }
+
+    static void actOfServer(String op, Object[] a) throws Exception{
+        switch(op){
+            case "unit" -> {
+                Unit old = mover.unit();
+                mover.clearUnit();
+                if(old != null) old.remove();
+                moved = Vars.content.unit((String)a[0]).create(Team.sharded);
+                moved.id = 5000 + units++;
+                moved.set(f(a[1]), f(a[2]));
+                moved.elevation = (Boolean)a[3] || moved.type.flying ? 1 : 0;
+                moved.add();
+                mover.unit(moved);
+            }
+            case "noUnit" -> {
+                mover.clearUnit();
+                if(moved != null) moved.remove();
+                moved = null;
+            }
+            case "strict" -> Config.strict.set(a[0]);
+            case "arrive" -> {
+                if(moved != null) moved.set(target(moved, "x_TARGET_"), target(moved, "y_TARGET_"));
+            }
+            case "elevation" -> {
+                if(moved != null) moved.elevation = f(a[0]);
+            }
+            case "block" -> Vars.world.tile((Integer)a[0], (Integer)a[1]).setBlock(Vars.content.block((String)a[2]), Team.get((Integer)a[4]), (Integer)a[3]);
+            case "snapshot" -> {
+                arc.struct.Queue<BuildPlan> plans = null;
+                if(a[19] != null){
+                    plans = new arc.struct.Queue<>();
+                    for(Object p : (List<?>)a[19]) plans.addLast(plan((Object[])p));
+                }
+                Object[] mine = (Object[])a[12];
+                NetConnection con = mover.con;
+                clock = fresh();
+                if(con.lastReceivedClientTime != 0) con.lastReceivedClientTime = clock - (Integer)a[0];
+                if(moved != null && moved.lastUpdated() != 0) moved.lastUpdated(clock - (Integer)a[0]);
+                NetServer.clientSnapshot(mover, (Integer)a[1], (moved == null ? -1 : moved.id) + (Integer)a[2], (Boolean)a[3],
+                    odd(a[4]), odd(a[5]), odd(a[6]), odd(a[7]), odd(a[8]), odd(a[9]), odd(a[10]), odd(a[11]),
+                    mine == null ? null : Vars.world.tile((Integer)mine[0], (Integer)mine[1]),
+                    (Boolean)a[13], (Boolean)a[14], (Boolean)a[15], (Boolean)a[16], a[17] == null ? null : Vars.content.block((String)a[17]), (Integer)a[18], plans,
+                    f(a[20]), f(a[21]), f(a[22]), f(a[23]));
+                if(Time.millis() != clock) throw new Late();
+            }
+        }
+    }
+
+    static Object stateOfServer() throws Exception{
+        Player p = mover;
+        NetConnection con = p.con;
+        Object[] player = row(exact(p.x), exact(p.y), exact(p.mouseX), exact(p.mouseY), p.typing, p.shooting, p.boosting, p.selectedBlock == null ? null : p.selectedBlock.name, p.selectedRotation);
+        Object[] connection = row(con.lastReceivedClientSnapshot, con.rejectedRequests.size, exact(con.viewX), exact(con.viewY), exact(con.viewWidth), exact(con.viewHeight));
+        Unit u = p.unit();
+        if(u == null) return row(player, connection, null);
+        List<Object> synced = new ArrayList<>(), mounts = new ArrayList<>(), plans = new ArrayList<>();
+        for(String name : u instanceof Mechc ? new String[]{"baseRotation", "rotation", "x", "y"} : new String[]{"rotation", "x", "y"}){
+            synced.add(exact(target(u, name + "_LAST_")));
+            synced.add(exact(target(u, name + "_TARGET_")));
+        }
+        for(WeaponMount m : u.mounts) mounts.add(row(m.shoot, m.rotate, exact(m.aimX), exact(m.aimY)));
+        for(BuildPlan b : u.plans) plans.add(shown(b));
+        return row(player, connection, row(u.type.name, exact(u.x), exact(u.y), exact(u.rotation), exact(u.vel.x), exact(u.vel.y), exact(u.aimX), exact(u.aimY),
+            u.isShooting, u.updateBuilding, u.mineTile == null ? null : row(u.mineTile.x, u.mineTile.y), u.updateSpacing(), synced, mounts, plans));
+    }
+
+    static String snapshotRun(int seed) throws Exception{
+        random = new Random(seed);
+        units = 0;
+        moved = null;
+        Events.clear();
+        Groups.clear();
+        Vars.state = new GameState();
+        Vars.state.rules.unitCap = 100; // a server's units over it die as they come
+        Vars.world.resize(SIZE, SIZE).fill();
+        for(Tile tile : Vars.world.tiles) tile.setFloor((tile.x > 16 && tile.y > 14 ? Blocks.deepwater : Blocks.stone).asFloor());
+        for(int i = 0; i < SIZE; i++) if(i % 5 != 0) Vars.world.tile(i, 6).setBlock(Blocks.stoneWall);
+        Vars.net = new Net(new Provider());
+        field(Net.class, "server").set(Vars.net, true);
+        field(Net.class, "active").set(Vars.net, true);
+        Vars.netServer = new NetServer();
+        Vars.netServer.admins.actionFilters.clear();
+        Vars.netServer.admins.addActionFilter(action -> {
+            happened.add(row("asks", action.type.name(), action.tile.x, action.tile.y, action.block == null ? null : action.block.name, action.rotation));
+            return (action.tile.x + action.tile.y) % 3 != 0;
+        });
+        Config.strict.set(true);
+        mover = Player.create();
+        mover.name = "mover";
+        mover.team(Team.sharded);
+        mover.con = new NetConnection("10.0.0.9"){
+            @Override public void send(Object object, boolean reliable){
+                try{
+                    List<Object> fields = new ArrayList<>();
+                    for(Field f : object.getClass().getFields()){
+                        if(Modifier.isStatic(f.getModifiers()) || f.get(object) == null) continue;
+                        Object value = f.get(object);
+                        fields.add(row(f.getName(), value instanceof Float v ? exact(v) : shown(value)));
+                    }
+                    happened.add(row(object.getClass().getSimpleName().replaceAll("CallPacket\\d*$", ""), reliable, fields));
+                }catch(ReflectiveOperationException e){
+                    throw new RuntimeException(e);
+                }
+            }
+            @Override public void close(){}
+        };
+        mover.con.player = mover;
+        List<String> steps = new ArrayList<>();
+        for(int i = 0; i < 250; i++){
+            Object[] one = nextOfServer(i);
+            Object[] args = Arrays.copyOfRange(one, 1, one.length);
+            happened.clear();
+            actOfServer((String)one[0], args);
+            steps.add(json(row(one[0], args, happened, stateOfServer())));
+        }
+        return "[\n" + String.join(",\n", steps) + "\n]";
+    }
+
+    static String snapshots() throws Exception{
+        Core.graphics = new MockGraphics();
+        List<String> runs = new ArrayList<>();
+        for(int r = 0; r < 8; r++){
+            for(int tries = 0; ; tries++){
+                try{
+                    runs.add(snapshotRun(400 + r));
+                    break;
+                }catch(Late e){
+                    if(tries == 200) throw e;
+                }
+            }
+        }
+        Events.clear();
+        Vars.netServer = null;
         return "{\n\"runs\": [\n" + String.join(",\n", runs) + "\n]\n}\n";
     }
 }
