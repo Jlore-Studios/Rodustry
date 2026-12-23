@@ -33,8 +33,8 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   `BuildingComp` and `ConstructBlock` are complete.
 
 - Slice 9 (`lane/world-09-sectors`): `World.loadSector`, on four of the game's preset maps and five generated sectors, one
-  with an enemy base, held to Java by `world-sectors.json`; and `Vars.locales`. `World` and
-  `Vars` are complete.
+  with an enemy base, held to Java by `world-sectors.json`; and `Vars.locales`. `World` and `Vars` are complete.
+  `lane/distribution-07-planets` is merged in for its `FileMapGenerator`, which loads the presets' maps.
 
 ## Next
 
