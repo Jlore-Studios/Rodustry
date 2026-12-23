@@ -560,6 +560,23 @@ public class VectorsSystems{
             return step("\"do\": \"team\", \"x\": " + x + ", \"y\": " + y + ", \"team\": " + team);
         }
 
+        /** What a control instruction of the processor at (bx, by) leaves of a building it disabled. */
+        Site disable(int x, int y, int bx, int by){
+            at(x, y).enabled = false;
+            at(x, y).lastDisabler = at(bx, by);
+            return step("\"do\": \"disable\", \"x\": " + x + ", \"y\": " + y + ", \"bx\": " + bx + ", \"by\": " + by);
+        }
+
+        /** Reads bytes of an older save into a building. */
+        Site old(int x, int y, int revision, arc.func.Cons<arc.util.io.Writes> writer){
+            var out = new java.io.ByteArrayOutputStream();
+            writer.get(new arc.util.io.Writes(new java.io.DataOutputStream(out)));
+            byte[] bytes = out.toByteArray();
+            at(x, y).read(new arc.util.io.Reads(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))), (byte)revision);
+            at(x, y).afterReadAll();
+            return step("\"do\": \"old\", \"x\": " + x + ", \"y\": " + y + ", \"revision\": " + revision + ", \"hex\": " + quote(hex(bytes)));
+        }
+
         /** Saves a building and reads the bytes into a new one in its place. */
         Site reload(int x, int y){
             Building old = at(x, y);
@@ -720,6 +737,71 @@ public class VectorsSystems{
             .reload(10, 10).tick(2).rule("disableWorldProcessors", true).tick(3).rule("disableWorldProcessors", false).rule("worldProcessorPlayerLink", false).tick(1).tick(2)
             .reload(12, 10).json());
 
+        out.add(new Site("canvases blend with their neighbors")
+            .place("canvas", 10, 10).place("canvas", 12, 10).place("canvas", 10, 12, 2).place("canvas", 8, 11).place("canvas", 10, 8).place("large-canvas", 20, 20)
+            .place("large-canvas", 23, 20).place("canvas", 14, 10).remove(12, 10).remove(10, 8).json());
+
+        out.add(new Site("cells save what they hold")
+            .place("micro-processor", 10, 10).place("memory-cell", 12, 10).place("message", 10, 12).place("memory-bank", 14, 10)
+            .code(10, 10, "write @copper cell1 0\nwrite \"a b\" cell1 1\nwrite null cell1 2\nwrite message1 cell1 3\nwrite @this cell1 63\nwrite @router cell1 4\nwrite @sharded cell1 5\nwrite @health cell1 6\nwrite 0.1 cell1 7\nwrite @unit cell1 64\nwrite message1 bank1 511\nwrite 3 bank1 @copper\nwrite 4 bank1 null\nread last cell1 63\nread obj cell1 @copper\nset held message1\nset team @crux\nset item @lead\nset text \"kept\"\nset none null\nset access @config\nstop",
+                "cell1", 2, 0, "message1", 0, 2, "bank1", 4, 0)
+            .tick(14).reload(12, 10).reload(14, 10).tick(1).tick(3).reload(10, 10).tick(1).tick(10).remove(10, 12).reload(12, 10).tick(2).reload(10, 10).tick(3).json());
+
+        out.add(new Site("a processor saves where it was")
+            .rule("allowEditWorldProcessors", true).place("world-processor", 10, 10).place("micro-processor", 12, 10).place("router", 10, 12).place("router", 12, 12)
+            .code(10, 10, "setrate 30\nop add i i 1\nwait 0.35\nwait 2\nset done i").config(10, 10, "h\u00e9 tag").config(10, 10, '\ue810')
+            .code(12, 10, "op add i i 0.1\nwait 0.2\nprint i\nset a router1\nset b router2\nset l @links", "router1", 0, 2, "router2", -2, 2, "router9", 0, 2)
+            .tick(1).tick(7).reload(10, 10).reload(12, 10).tick(1).tick(11).reload(10, 10).reload(12, 10).tick(40).reload(10, 10).tick(200)
+            .remove(10, 12).remove(12, 12).tick(1).place("router", 12, 12).place("message", 10, 12).tick(1).tick(30).json());
+
+        out.add(new Site("addresses that name nothing")
+            .place("micro-processor", 10, 10).place("micro-processor", 12, 10).place("world-processor", 14, 10).place("micro-processor", 10, 12, 2)
+            .code(12, 10, "set v 5\nset w \"w\"", "processor1", -2, 0)
+            .code(10, 10, "read a processor1 \"v\"\nread b processor1 @copper\nread c processor1 null\nread d processor1 -1\nread e processor1 1\nread f processor1 0.9\nread g processor1 \"\"\nread h processor1 \"processor\"\nread i processor1 \"processor2\"\nwrite 8 processor1 @copper\nwrite 9 processor1 \"@links\"\nwrite 7 processor1 \"w\"\nset k 1\nread k processor1 \"processor1\"\nread j processor1 \"@counter\"\nread m processor1 \"@links\"",
+                "processor1", 2, 0, "processor2", 4, 0, "processor3", 0, 2)
+            .tick(1).tick(9).tick(2).tick(20).json());
+
+        out.add(new Site("a link reaches as far as its range")
+            .place("micro-processor", 10, 10).place("router", 20, 10).place("router", 21, 10).place("container", 8, 21).place("container", 12, 20).place("vault", 20, 14).place("vault", 21, 6).place("copper-wall-large", 0, 10)
+            .code(10, 10, "set n @links").tick(1).link(10, 10, 20, 10).link(10, 10, 21, 10).link(10, 10, 8, 21).link(10, 10, 12, 20).link(10, 10, 20, 14).link(10, 10, 21, 6).link(10, 10, 0, 10).link(10, 10, 10, 10).tick(2).json());
+
+        out.add(new Site("links without a variable are read by name")
+            .place("micro-processor", 10, 10).place("micro-processor", 12, 10).place("router", 14, 10).place("router", 14, 12)
+            .code(12, 10, "op add x x 1").code(10, 10, "read a processor1 \"router1\"\nread b processor1 \"router2\"\nread c processor1 \"router\"\nread d processor1 \"router3\"\nread e processor1 0\nread f processor1 1\nread g processor1 2\nread h processor1 -1", "processor1", 2, 0)
+            .link(12, 10, 14, 10).link(12, 10, 14, 12).tick(1).tick(12).remove(14, 10).tick(1).tick(12).link(12, 10, 14, 12).tick(12).json());
+
+        out.add(new Site("a disabled building comes back when its processor goes")
+            .place("micro-processor", 10, 10).place("micro-processor", 10, 14).place("switch", 14, 10).place("router", 14, 12).place("message", 14, 14)
+            .code(10, 10, "set n @links", "switch1", 4, 0, "router1", 4, 2, "message1", 4, 4).tick(1)
+            .disable(14, 10, 10, 10).disable(14, 12, 10, 10).disable(14, 14, 10, 14).link(10, 10, 14, 10).link(10, 10, 14, 14).tick(1)
+            .disable(14, 10, 10, 10).link(10, 10, 14, 14).tick(1).remove(10, 10).json());
+
+        out.add(new Site("what a cell remembers can change hands")
+            .place("micro-processor", 10, 10).place("memory-cell", 12, 10).place("memory-cell", 14, 10).place("micro-processor", 10, 12).place("world-processor", 20, 20).place("world-cell", 18, 20)
+            .code(10, 12, "op add x x 1")
+            .code(10, 10, "write cell2 cell1 0\nwrite processor1 cell1 1\nread c cell1 0\nread p cell1 1\nop add i i 1\nwrite i c 2\nread r c 2\nread x p \"x\"\nwrite 100 p \"x\"\njump 4 always", "cell1", 2, 0, "cell2", 4, 0, "processor1", 0, 2)
+            .rule("allowEditWorldProcessors", true).code(20, 20, "op add i i 1\nwrite i cell2 3\nread r cell2 3\nread x processor1 \"x\"\nwrite i cell1 0", "cell1", -2, 0, "cell2", -6, -10, "processor1", -10, -8)
+            .tick(1).tick(20).team(14, 10, 2).team(10, 12, 2).tick(10).remove(14, 10).remove(10, 12).tick(10).json());
+
+        out.add(new Site("older saves still read")
+            .rule("allowEditWorldProcessors", true).place("memory-cell", 10, 10).place("micro-processor", 12, 10).place("world-processor", 14, 10).place("router", 12, 12)
+            .old(10, 10, 0, w -> { w.i(3); w.d(1.5); w.d(-2); w.d(7); })
+            .old(10, 10, 0, w -> { w.i(70); for(int i = 0; i < 70; i++) w.d(i); })
+            .old(10, 10, 1, w -> { w.i(70); for(int i = 0; i < 70; i++) mindustry.io.TypeIO.writeObject(w, i % 2 == 0 ? Items.lead : (Object)(i * 3)); })
+            .old(12, 10, 0, w -> { w.str("set a 1\nset b c"); w.s(2); w.i(5); w.i(6); w.i(2); w.str("a"); mindustry.io.TypeIO.writeObject(w, 5); w.str("gone"); mindustry.io.TypeIO.writeObject(w, "x"); w.i(2); w.d(1); w.d(2); })
+            .old(12, 10, 1, w -> { byte[] c = old1(12, 12); w.i(c.length); w.b(c); w.i(1); w.str("a"); mindustry.io.TypeIO.writeObject(w, 5f); w.i(0); })
+            .old(14, 10, 2, w -> { byte[] c = old1(12, 12); w.i(c.length); w.b(c); w.i(1); w.str("a"); mindustry.io.TypeIO.writeObject(w, 12L); w.i(0); w.s(900); })
+            .old(14, 10, 3, w -> { byte[] c = old1(12, 12); w.i(c.length); w.b(c); w.i(0); w.i(0); w.s(-3); mindustry.io.TypeIO.writeString(w, "old tag"); w.s(65000); })
+            .old(12, 10, 4, w -> { byte[] c = old1(12, 12); w.i(c.length); w.b(c); w.i(0); w.i(0); mindustry.io.TypeIO.writeString(w, null); w.s(0); w.s(2); w.s(2); w.f(0.2f); w.s(1); w.f(0.3f); w.f(1.7f); })
+            .old(12, 10, 5, w -> { byte[] c = old1(12, 12); w.i(c.length); w.b(c); w.i(0); w.i(0); w.s(1); mindustry.io.TypeIO.writeString(w, ""); w.s(0); w.s(1); w.s(40); w.f(0.2f); w.f(0.4f); })
+            .tick(1).tick(5).json());
+
         return "{\"sites\": " + list(out) + "}\n";
+    }
+
+    /** Code with a wait and a link to (x, y), as the editor compresses them. */
+    static byte[] old1(int x, int y){
+        return mindustry.world.blocks.logic.LogicBlock.compress("set a router1\nset b 2\nwait 0.5",
+            Seq.with(new mindustry.world.blocks.logic.LogicBlock.LogicLink(x, y, "router1", true)));
     }
 }

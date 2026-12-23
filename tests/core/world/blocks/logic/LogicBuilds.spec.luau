@@ -17,6 +17,7 @@ local DataInputStream = require("../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../src/core/java/DataOutputStream")
 local Edges = require("../../../../../src/core/world/Edges")
 local fs = require("@lune/fs")
+local Geometry = require("../../../../../src/core/arc/math/geom/Geometry")
 local GlobalVars = require("../../../../../src/core/logic/GlobalVars")
 local LAccess = require("../../../../../src/core/logic/LAccess")
 local LExecutor = require("../../../../../src/core/logic/LExecutor")
@@ -266,6 +267,16 @@ local function newBuilding(block: any): any
 	return b
 end
 
+-- Tile.changed() on a tile left without a building: the buildings on its four sides look again.
+local function changed(tile: any)
+	for i = 0, 3 do
+		local other = Vars.world:build(tile.x + Geometry.d4x(i), tile.y + Geometry.d4y(i))
+		if other ~= nil then
+			other:onProximityUpdate()
+		end
+	end
+end
+
 local function clear(tile: any)
 	local b = tile.build
 	if b == nil then
@@ -282,6 +293,7 @@ local function clear(tile: any)
 	for _, other in near do
 		other:updateProximity()
 	end
+	changed(b.tile)
 end
 
 local function place(block: any, x: number, y: number, team: any): any
@@ -290,6 +302,12 @@ local function place(block: any, x: number, y: number, team: any): any
 	tile.blockField = block
 	local b = newBuilding(block):create(block, team)
 	b:init(tile, team, block.update, 0)
+	tile.build = b
+	linked(tile, block, function(other: any)
+		if other ~= tile then
+			changed(other)
+		end
+	end)
 	linked(tile, block, function(other: any)
 		other.build = b
 		other.blockField = block
@@ -376,6 +394,16 @@ local function runSite(site: any)
 		team = function(step)
 			world:build(step.x, step.y).team = Team.all[step.team + 1]
 		end,
+		disable = function(step)
+			local b = world:build(step.x, step.y)
+			b.enabled = false
+			b.lastDisabler = world:build(step.bx, step.by)
+		end,
+		old = function(step)
+			local b = world:build(step.x, step.y)
+			b:read(Reads.new(DataInputStream.new(ByteArrayInputStream.new(unhex(step.hex)))), step.revision)
+			b:afterReadAll()
+		end,
 		reload = function(step)
 			local old = world:build(step.x, step.y)
 			local out = ByteArrayOutputStream.new()
@@ -409,6 +437,49 @@ for _, site in vectors.sites do
 			runSite(site)
 		end)
 	end
+end
+
+cases["what hits, shows and lifts a logic building"] = function()
+	Vars.init()
+	Vars.content:createBaseContent()
+	Vars.content:init()
+	built = Vars.content
+	local hurt = {}
+	local damage = Building.damage
+	Building.damage = function(self: any, amount: number)
+		table.insert(hurt, `{self.block.name} {amount}`)
+	end
+	local expected = {
+		-- collide, displayable and canPickup, each nil where Java's class doesn't override it. The rules don't allow
+		-- editing the world's own.
+		["micro-processor"] = "true true false",
+		["world-processor"] = "false false false",
+		["memory-cell"] = "true true false",
+		["world-cell"] = "false false false",
+		["message"] = "true nil false",
+		["world-message"] = "false nil false",
+		["switch"] = "true nil true",
+		["world-switch"] = "false nil false",
+	}
+	local ok, err = pcall(function()
+		for name, want in expected do
+			local b = newBuilding(built:block(name)):create(built:block(name), Team.sharded)
+			local got = {}
+			for _, method in { "collide", "displayable", "canPickup" } do
+				-- A method only Building has is the world lane's.
+				local own = b[method] ~= nil and b[method] ~= Building[method]
+				table.insert(got, if own then tostring(b[method](b, nil)) else "nil")
+			end
+			assert.equal(table.concat(got, " "), want, name)
+			b:damage(3)
+		end
+	end)
+	Building.damage = damage
+	if not ok then
+		error(err, 0)
+	end
+	table.sort(hurt)
+	assert.equal(hurt, { "memory-cell 3", "message 3", "micro-processor 3", "switch 3" }, "the world's own take none")
 end
 
 return cases
