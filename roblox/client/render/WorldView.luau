@@ -208,6 +208,9 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		fades = self.fades,
 		edges = self.edges,
 		discs = Discs.new() :: any,
+		circle = function(): any
+			return Core.atlas:find("circle")
+		end,
 		whites = self.whites :: any,
 		rest = Breaks.rest,
 		still = STILL,
