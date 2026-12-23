@@ -164,24 +164,35 @@ return {
 			assert.equal(Team.crux:active(), false)
 			assert.equal(Team.crux:isAlive(), false)
 			assert.equal(Team.crux:cores().size, 0)
-			for _, call in
-				{
-					function()
-						Team.crux:items()
-					end,
-					function()
-						Team.crux:rules()
-					end,
-					function()
-						Team.crux:activateUnitFactories()
-					end,
-					function()
-						Team.crux:coloredName()
-					end,
-				}
-			do
-				assert.errors(call, "not yet ported")
-			end
+			assert.errors(function()
+				Team.crux:coloredName()
+			end, "not yet ported")
+		end)
+	end,
+
+	["rules, items and factory activation read the state"] = function()
+		withState(function()
+			local state = (require :: any)("../../../src/core/Vars").state
+			-- rules() is the team's own TeamRule, made on demand and shared.
+			local rule = Team.crux:rules()
+			assert.truthy(rawequal(rule, state.rules.teams:get(Team.crux)))
+			assert.equal(rule.protectCores, true)
+			assert.equal(Team.derelict:rules().protectCores, false, "derelict's rule starts unprotected")
+
+			-- With no core, items() is the shared empty module; with one, its module.
+			local ItemModule = (require :: any)("../../../src/core/world/modules/ItemModule")
+			assert.truthy(rawequal(Team.crux:items(), ItemModule.empty))
+			local held = { team = Team.crux, items = { marker = true } }
+			state.teams:get(Team.crux).cores:add(held)
+			assert.truthy(rawequal(Team.crux:items(), held.items))
+
+			-- Factories activate once the tick reaches the global plus per-team delay.
+			state.rules.unitFactoryActivationDelay = 10
+			rule.unitFactoryActivationDelay = 5
+			state.tick = 14
+			assert.equal(Team.crux:activateUnitFactories(), false)
+			state.tick = 15
+			assert.equal(Team.crux:activateUnitFactories(), true, "at the delay, not past it")
 		end)
 	end,
 }

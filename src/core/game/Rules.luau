@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Rules.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the timer, game over, team, ban, env, unit-multiplier and map-limit fields, plus the TeamRule/TeamRules data the team methods read.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the timer, game over, team, ban, env, unit-multiplier, build-placement and map-limit fields, plus the TeamRule/TeamRules data the team methods read.
 
 -- Defines current rules on how the game should function. Does not store game state, just configuration.
 --
@@ -91,6 +91,8 @@ export type Rules = {
 	attackMode: boolean,
 	-- Whether this is the editor gamemode.
 	editor: boolean,
+	-- Whether blocks can be repaired by clicking them.
+	derelictRepair: boolean,
 	-- Whether a gameover can happen at all. Set this to false to implement custom gameover conditions.
 	canGameOver: boolean,
 	-- Whether reactors melt down and explosive items in blocks explode.
@@ -111,14 +113,24 @@ export type Rules = {
 	unitCrashDamageMultiplier: number,
 	-- How fast units can mine.
 	unitMineSpeedMultiplier: number,
+	-- Time until unit factories activate (global). A float.
+	unitFactoryActivationDelay: number,
 	-- If true, ghost blocks will appear upon destruction, letting builder blocks/units rebuild them.
 	ghostBlocks: boolean,
 	-- Whether world processors can be edited.
 	allowEditWorldProcessors: boolean,
 	-- Multiplier for buildings resource cost. A float.
 	buildCostMultiplier: number,
+	-- No-build zone around enemy core radius. A float.
+	enemyCoreBuildRadius: number,
+	-- If true, no-build zones are calculated based on the closest core.
+	polygonCoreProtection: boolean,
+	-- If true, blocks cannot be placed near blocks that are near the enemy team.
+	placeRangeCheck: boolean,
 	-- If true, banned blocks are hidden from the build menu.
 	hideBannedBlocks: boolean,
+	-- If true, most blocks (including environmental walls) can be deconstructed.
+	allowEnvironmentDeconstruct: boolean,
 	-- If a block whitelist is used, the tech tree is disabled.
 	blockWhitelist: boolean,
 	-- If a unit whitelist is used, the tech tree is disabled.
@@ -143,6 +155,8 @@ export type Rules = {
 	revealedBlocks: ObjectSet.ObjectSet,
 	-- If true, fog of war is enabled. Enemy units and buildings are hidden unless in radar view.
 	fog: boolean,
+	-- If fog is on, whether static (black) fog is enabled.
+	staticFog: boolean,
 	-- If true, the map uses lighting.
 	lighting: boolean,
 	-- If true, the map uses border darkness.
@@ -158,6 +172,9 @@ export type Rules = {
 	defaultTeam: Team.Team,
 	-- team of the enemy in waves/sectors.
 	waveTeam: Team.Team,
+	-- The planet this map is on, for rules that read it. Upstream's Planets.serpulo until a sector says
+	-- otherwise; nil until the content has made the planets, as upstream's holder field is then.
+	planet: any,
 	-- Per-team rules, by team.
 	teams: TeamRules,
 }
@@ -220,6 +237,7 @@ function Rules.new(): Rules
 		waitEnemies = false,
 		attackMode = false,
 		editor = false,
+		derelictRepair = true,
 		canGameOver = true,
 		reactorExplosions = true,
 		fire = true,
@@ -230,10 +248,15 @@ function Rules.new(): Rules
 		unitHealthMultiplier = 1,
 		unitCrashDamageMultiplier = 1,
 		unitMineSpeedMultiplier = 1,
+		unitFactoryActivationDelay = 0,
 		ghostBlocks = true,
 		allowEditWorldProcessors = false,
 		buildCostMultiplier = 1,
+		enemyCoreBuildRadius = Num.f32(400),
+		polygonCoreProtection = false,
+		placeRangeCheck = false,
 		hideBannedBlocks = false,
+		allowEnvironmentDeconstruct = false,
 		blockWhitelist = false,
 		unitWhitelist = false,
 		waveSpacing = 2 * Time.toMinutes,
@@ -246,6 +269,7 @@ function Rules.new(): Rules
 		bannedUnits = ObjectSet.new(),
 		revealedBlocks = ObjectSet.new(),
 		fog = false,
+		staticFog = true,
 		lighting = false,
 		borderDarkness = true,
 		limitMapArea = false,
@@ -255,8 +279,24 @@ function Rules.new(): Rules
 		limitHeight = 1,
 		defaultTeam = Team.sharded,
 		waveTeam = Team.crux,
+		-- Upstream's initializer reads Planets.serpulo. That holder loads through ContentData, which requires
+		-- Vars, which makes the first Rules as it loads, so reading it here would cycle. It is nil here, as
+		-- upstream's field is for that first Rules (made before the planets), and whoever loads a sector or a
+		-- map sets it, as World and Map do upstream.
+		planet = nil,
 		teams = TeamRules.new(),
 	}
+end
+
+function Rules.hasEnv(self: Rules, env: number): boolean
+	return bit32.band(self.env, env) ~= 0
+end
+
+function Rules.buildRadius(self: Rules, team: Team.Team): number
+	if not self.teams:get(team).protectCores then
+		return 0
+	end
+	return Num.f32(self.enemyCoreBuildRadius + self.teams:get(team).extraCoreBuildRadius)
 end
 
 function Rules.unitBuildSpeed(self: Rules, team: Team.Team): number
@@ -285,6 +325,10 @@ end
 
 function Rules.unitMineSpeed(self: Rules, team: Team.Team): number
 	return Num.f32(self.unitMineSpeedMultiplier * self.teams:get(team).unitMineSpeedMultiplier)
+end
+
+function Rules.unitActivationDelay(self: Rules, team: Team.Team): number
+	return Num.f32(self.unitFactoryActivationDelay + self.teams:get(team).unitFactoryActivationDelay)
 end
 
 -- Whether the block may be placed: banned unless the whitelist says otherwise.

@@ -28,8 +28,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
 --   - The world: anything that takes a Tile or reads Vars.world (percentSolid, sumAttribute, getDisplayName),
---     the Building (newBuilding, buildType), plans from the input handler (findPlan). isOverPlacementLimit
---     only asks Teams for a non-editor game with a non-AI team (Rules.blockLimits).
+--     the Building (newBuilding, buildType), plans from the input handler (findPlan).
 --   - Rendering: regions, icons (icons, getGeneratedIcons, getVariantRegions, makeIconRegions, createIcons), load and
 --     every draw method that draws. The TextureRegion fields stay nil. Empty hooks stay empty, as upstream's are.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them), getColor's packed
@@ -39,7 +38,6 @@
 --     init first puts each dumped consumer back in its class
 --     (convertConsumers, as UnitType's init does its weapons), and a block whose consumers aren't all ported
 --     errors rather than guessing at them.
---   - Planets: environmentBuildable.
 --   - Logic: sense and senseObject.
 local BlockFlag = require("./meta/BlockFlag")
 local BlockGroup = require("./meta/BlockGroup")
@@ -1115,10 +1113,10 @@ function Block.isBanned(self: Block): boolean
 	return isBanned(Vars.state.rules, self)
 end
 
-function Block.isOverPlacementLimit(_self: Block, team: any): boolean
-	-- team.isAI() is ported; blockLimits and team.data() come with Teams.
+function Block.isOverPlacementLimit(self: Block, team: any): boolean
 	if not Vars.state.rules.editor and not team:isAI() then
-		return notPorted("Rules.blockLimits")
+		local limit = Vars.state.rules.blockLimits:get(self, 0)
+		return limit > 0 and team:data():getBuildings(self).size >= limit
 	end
 	return false
 end
@@ -1190,9 +1188,8 @@ function Block.canBeBuilt(self: Block): boolean
 	return self.buildVisibility ~= BuildVisibility.hidden and self.buildVisibility ~= BuildVisibility.debugOnly
 end
 
-function Block.environmentBuildable(_self: Block): boolean
-	-- isOnPlanet(state.getPlanet())
-	return notPorted("Planets")
+function Block.environmentBuildable(self: Block): boolean
+	return self:isOnPlanet(Vars.state:getPlanet())
 end
 
 function Block.isStatic(self: Block): boolean

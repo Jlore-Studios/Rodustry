@@ -36,6 +36,12 @@ Vars.headless = false
 -- content-init event, at Short.MAX_VALUE - 20 in both axes; BuildPayload makes it on first use here.
 Vars.emptyTile = nil :: any
 
+-- The fog-of-war controller. Upstream's launcher makes it in Vars.init(); nil until it is ported.
+Vars.fogControl = nil :: any
+
+-- The block indexer. Upstream's launcher makes it in Vars.init(); nil until it is ported.
+Vars.indexer = nil :: any
+
 -- Current game state.
 Vars.state = GameState.new()
 

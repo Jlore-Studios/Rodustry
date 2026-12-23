@@ -17,13 +17,17 @@
 -- - Java's Math.round(float) in toTile rounds half up; a local rounds as Java's does.
 -- - The inner Context is the context field's table of closures over the world; FilterContext waits for Map.
 local Num = require("../java/Num")
+local Angles = require("../arc/math/Angles")
 local Geometry = require("../arc/math/geom/Geometry")
+local Intersector = require("../arc/math/geom/Intersector")
 local Mathf = require("../arc/math/Mathf")
+local Noise = require("../arc/util/noise/Noise")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local Point2 = require("../arc/math/geom/Point2")
 local Rect = require("../arc/math/geom/Rect")
 local Tile = require("../world/Tile")
 local Tiles = require("../world/Tiles")
+local Tmp = require("../arc/util/Tmp")
 
 local f32 = Num.f32
 
@@ -408,13 +412,93 @@ function World.getWallDarkness(self: World, tile: any): number
 	return 0
 end
 
-function World.checkMapArea(_self: World, _x: number, _y: number, _w: number, _h: number)
-	return notPorted("Teams")
+function World.checkMapArea(_self: World, x: number, y: number, w: number, h: number)
+	for _, team in vars().state.teams.present do
+		for _, build in team.buildings do
+			-- reset map-area-based disabled blocks that were not in the previous map area
+			if
+				not build.enabled
+				and build.block.autoResetEnabled
+				and not Rect.contains(x, y, w, h, build.tile.x, build.tile.y)
+			then
+				build.enabled = true
+			end
+
+			-- if the map area contracts, disable the block
+			build:checkAllowUpdate()
+		end
+	end
 end
 
 -- TODO optimize; this is very slow and called too often!
-function World.getDarkness(_self: World, _x: number, _y: number): number
-	return notPorted("Sector")
+function World.getDarkness(self: World, x: number, y: number): number
+	local state = vars().state
+	local rules = state.rules
+	local dark = 0
+
+	if rules.borderDarkness then
+		local edgeBlend = 2
+		local edgeDst: number
+
+		if not rules.limitMapArea then
+			edgeDst = math.min(x, math.min(y, math.min(-(x - (self.tiles.width - 1)), -(y - (self.tiles.height - 1)))))
+		else
+			edgeDst = math.min(
+				x - rules.limitX,
+				math.min(
+					y - rules.limitY,
+					math.min(
+						-(x - (rules.limitX + rules.limitWidth - 1)),
+						-(y - (rules.limitY + rules.limitHeight - 1))
+					)
+				)
+			)
+		end
+
+		if edgeDst <= edgeBlend then
+			dark = math.max(f32((edgeBlend - edgeDst) * f32(4 / edgeBlend)), dark)
+		end
+	end
+
+	if state:hasSector() and state:getSector().preset == nil then
+		local sector = state:getSector()
+		local circleBlend = 5
+		-- quantized angle
+		local offset = f32(sector.rect.rotation + 90)
+		local angle = f32(Angles.angle(x, y, Num.idiv(self.tiles.width, 2), Num.idiv(self.tiles.height, 2)) + offset)
+		-- polygon sides, depends on sector
+		local sides = #sector.tile.corners
+		local step = f32(360 / sides)
+		-- prev and next angles of poly
+		local prev = Mathf.round(angle, step)
+		local next = f32(prev + step)
+		-- raw line length to be translated
+		local length = f32(sector:getSize() / 2)
+		local rawDst = f32(
+			f32(
+				Intersector.distanceLinePoint(
+					Tmp.v1:trns(prev, length),
+					Tmp.v2:trns(next, length),
+					Tmp.v3:set(x - Num.idiv(self.tiles.width, 2), y - Num.idiv(self.tiles.height, 2)):rotate(offset)
+				) / Mathf.sqrt3
+			) - 1
+		)
+
+		-- noise
+		rawDst = f32(rawDst + f32(Noise.noise(x, y, 11, 7) + Noise.noise(x, y, 22, 15)))
+
+		local circleDst = Num.toInt(f32(rawDst - f32(length - circleBlend)))
+		if circleDst > 0 then
+			dark = math.max(circleDst, dark)
+		end
+	end
+
+	local tile = self:tile(x, y)
+	if tile ~= nil and tile:isDarkened() then
+		dark = math.max(dark, tile.data)
+	end
+
+	return dark
 end
 
 -- Whether the coordinates are inside the map's defined limit rect.

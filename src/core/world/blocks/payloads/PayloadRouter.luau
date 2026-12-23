@@ -9,8 +9,7 @@
 -- The translation: Block.class and UnitType.class, the config keys, are
 -- those modules, and the handlers write the building's sorted as upstream's
 -- do. canSort's two forms (a Block, a UnitType) are one method, told apart
--- as it runs; its Block form ends at environmentBuildable, which errors
--- until the planets' read lands (Block's header).
+-- as it runs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: PayloadRouterBuild, upstream's inner class, comes with

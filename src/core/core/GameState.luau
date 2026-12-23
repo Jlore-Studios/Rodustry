@@ -3,8 +3,7 @@
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the wave and play state so far.
 
 -- Partial (port/status.json): the fields and methods the ported game loop uses. Left for later: map, stats, markers,
--- mapLocales, envAttrs, data, playtestingMap, boss(), hasSpawns() and getPlanet(), which need the world and the
--- campaign.
+-- mapLocales, envAttrs, data, playtestingMap, boss() and hasSpawns(), which need the world and the campaign.
 local Events = require("../arc/Events")
 local JavaEnum = require("../java/JavaEnum")
 local EventType = require("../game/EventType")
@@ -87,6 +86,13 @@ end
 
 function GameState.getSector(self: GameState): any
 	return self.rules.sector
+end
+
+function GameState.getPlanet(self: GameState): any
+	if self.rules.sector ~= nil then
+		return self.rules.sector.planet
+	end
+	return self.rules.planet
 end
 
 function GameState.isEditor(self: GameState): boolean

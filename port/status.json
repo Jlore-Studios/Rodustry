@@ -568,7 +568,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/layout/RowTreeLayout.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/layout/TreeLayout.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/world/Block.java", "status": "partial", "luau": "src/core/world/Block.luau", "tests": ["tests/core/world/Block.spec.luau", "tests/ContentParity.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/world/Build.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/world/Build.java", "status": "partial", "luau": "src/core/world/Build.luau", "tests": ["tests/core/world/Build.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/world/CachedTile.java", "status": "tested", "luau": "src/core/world/CachedTile.luau", "tests": ["tests/core/world/CachedTile.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/world/ColorMapper.java", "status": "tested", "luau": "src/core/world/ColorMapper.luau", "tests": ["tests/core/world/ColorMapper.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/world/DirectionalItemBuffer.java", "status": "tested", "luau": "src/core/world/DirectionalItemBuffer.luau", "tests": ["tests/core/world/DirectionalItemBuffer.spec.luau"]},
