@@ -79,6 +79,9 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
 
 ## Open problems
 
+- A vector must not walk an `ObjectMap` or a set of content in its own order: blocks and items hash by identity, so CI's
+  whole run (`sh tools/extract/run.sh`) and a class run alone can write different files. Sort by id first, and run the
+  whole of it before a slice's last push.
 - One of the four processes of `lune run tests/run --jobs 4` (part 2) grows to about 4 GB, on `main` too. Four at once
   can be killed for lack of memory in a cloud container. It is the api lane's; `lane/api-05-spec-guard` is about specs
   that share a process.
