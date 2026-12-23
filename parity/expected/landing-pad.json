@@ -1,0 +1,82 @@
+{"scenario": "landing-pad", "samples": [
+{"tick": 0, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 0.0, "items": {}, "liquids": {"water": 2900.0}, "config": "titanium", "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 0.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "b722f2631cb7b14d,ab89235541870f7d"},
+{"tick": 60, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 1.0, "arrivingTimer": 0.3933331, "arriving": "titanium", "liquidRemoved": 590.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9990.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "a490fe0f1275056c,9023ae968e45447d"},
+{"tick": 120, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 1.0, "arrivingTimer": 0.79333276, "arriving": "titanium", "liquidRemoved": 1190.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9990.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "cca5a2c61b481a39,a073486190ac5df5"},
+{"tick": 180, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {"titanium": 71}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 0.80666685, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 1500.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 29}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "865d61c529be6263,a58479df1a0fca46"},
+{"tick": 240, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {"titanium": 11}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 0.40666723, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 1500.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 89}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "865d61c529be6263,a58479df1a0fca46"},
+{"tick": 300, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 0.0066674817, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 1500.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 100}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "865d61c529be6263,a58479df1a0fca46"},
+{"tick": 360, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 1.0, "arrivingTimer": 0.38666645, "arriving": "titanium", "liquidRemoved": 580.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 100}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9990.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "88791b46750ab092,e4c991ca8178e120"},
+{"tick": 420, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 1.0, "arrivingTimer": 0.7866661, "arriving": "titanium", "liquidRemoved": 1180.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 100}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9990.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "aa55fae73af15529,15b69bbd4bb4dc0d"},
+{"tick": 480, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {"titanium": 72}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 0.8133335, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 1500.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 128}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "60497dc629802bf7,9e9a6e1052cc0ad1"},
+{"tick": 540, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {"titanium": 12}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 0.4133339, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 1500.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 188}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "60497dc629802bf7,9e9a6e1052cc0ad1"},
+{"tick": 600, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 0.013334149, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 1500.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 200}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "60497dc629802bf7,9e9a6e1052cc0ad1"},
+{"tick": 660, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 1.0, "arrivingTimer": 0.3799998, "arriving": "titanium", "liquidRemoved": 570.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 200}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9990.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "516900fb42554137,8473f743f4198827"},
+{"tick": 720, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 1.0, "arrivingTimer": 0.77999943, "arriving": "titanium", "liquidRemoved": 1170.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 200}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9990.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "329128210bbd19b3,092b3f23c8b24e47"},
+{"tick": 780, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {"titanium": 73}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 0.8200002, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 1500.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 227}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "23d67c11bbce5766,35248a840f5b98d6"},
+{"tick": 840, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {"titanium": 13}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 0.42000055, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 1500.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 287}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "23d67c11bbce5766,35248a840f5b98d6"},
+{"tick": 900, "builds": [
+  {"at": "8,8", "block": "landing-pad", "team": "crux", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 3000.0}, "config": "titanium", "cooldown": 0.020000815, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 1500.0},
+  {"at": "12,8", "block": "vault", "team": "crux", "rotation": 0, "health": 495.0, "efficiency": 0.0, "items": {"titanium": 300}},
+  {"at": "8,11", "block": "liquid-source", "team": "crux", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "8,18", "block": "landing-pad", "team": "sharded", "rotation": 0, "health": 640.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 2000.0}, "config": null, "cooldown": 0.0, "arrivingTimer": 0.0, "arriving": null, "liquidRemoved": 0.0}], "rand": "23d67c11bbce5766,35248a840f5b98d6"}
+]}

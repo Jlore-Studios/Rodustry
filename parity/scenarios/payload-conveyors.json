@@ -1,0 +1,36 @@
+{
+  "about": "Payload conveyors that step a wall along and round a corner, a router that sorts, and voids that take what comes.",
+  "pending": "the world's tiles and buildings (world), payloads (payloads)",
+  "map": {"width": 32, "height": 32, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "payload-source", "x": 5, "y": 8, "rotation": 0, "config": {"block": "copper-wall-large"}},
+    {"block": "payload-conveyor", "x": 9, "y": 8, "rotation": 0},
+    {"block": "payload-conveyor", "x": 12, "y": 8, "rotation": 0},
+    {"block": "payload-router", "x": 15, "y": 8, "rotation": 0},
+    {"block": "payload-conveyor", "x": 18, "y": 8, "rotation": 0},
+    {"block": "payload-void", "x": 22, "y": 8},
+    {"block": "payload-conveyor", "x": 15, "y": 11, "rotation": 1},
+    {"block": "payload-void", "x": 15, "y": 15},
+    {"block": "payload-source", "x": 5, "y": 24, "rotation": 0, "config": {"unit": "dagger"}},
+    {"block": "payload-conveyor", "x": 9, "y": 24, "rotation": 0},
+    {"block": "payload-router", "x": 12, "y": 24, "rotation": 0, "config": {"unit": "dagger"}},
+    {"block": "payload-conveyor", "x": 15, "y": 24, "rotation": 0},
+    {"block": "payload-void", "x": 19, "y": 24},
+    {"block": "payload-conveyor", "x": 12, "y": 21, "rotation": 3},
+    {"block": "payload-void", "x": 12, "y": 17}
+  ],
+  "actions": [
+    {"tick": 300, "do": "config", "x": 5, "y": 24, "config": {"unit": "nova"}},
+    {"tick": 360, "do": "remove", "x": 22, "y": 8}
+  ],
+  "ticks": 600,
+  "sample": 30,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "payload-source": ["payload", "scl", "payVector.x", "payVector.y"],
+    "payload-conveyor": ["progress", "itemRotation", "curInterp", "blocked", "step", "stepAccepted", "item", "next"],
+    "payload-router": ["progress", "itemRotation", "curInterp", "blocked", "step", "stepAccepted", "item", "next", "sorted", "recDir", "matches", "smoothRot"],
+    "payload-void": ["payload", "payVector.x", "payVector.y"]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "about": "A shield projector that keeps a unit out and swallows its shells, loses its power, and has a unit inside when it comes back.",
+  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), damage and bullets (bullets), units (units, ai)",
+  "map": {"width": 56, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "shield-projector", "x": 10, "y": 10, "health": 9000},
+    {"block": "power-source", "x": 10, "y": 12},
+    {"block": "copper-wall", "x": 30, "y": 10}
+  ],
+  "units": [
+    {"type": "fortress", "x": 38, "y": 10, "team": "crux", "rotation": 180}
+  ],
+  "actions": [
+    {"tick": 1, "do": "unit", "unit": 0, "moveTo": [20, 10]},
+    {"tick": 300, "do": "remove", "x": 10, "y": 12},
+    {"tick": 560, "do": "place", "block": "power-source", "x": 10, "y": 12}
+  ],
+  "ticks": 720,
+  "sample": 40,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {"shield-projector": ["broken", "hit", "smoothRadius"]}
+}
