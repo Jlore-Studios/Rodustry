@@ -37,6 +37,7 @@ function HostGraphics.new(camera: Camera, assets: Assets.Assets): HostGraphics
 		{
 			camera = camera,
 			assets = assets,
+			images = nil :: any,
 			frameId = 0,
 			deltaTime = 0,
 			frames = 0,
@@ -135,6 +136,22 @@ end
 
 -- The sprites are placed anew each frame: nothing is left to clear.
 function HostGraphics.clearBuffer(_self: HostGraphics, _r: number, _g: number, _b: number, _a: number) end
+
+-- What is in a frame buffer, by the images that hold it (render/Images), which init.client gives.
+function HostGraphics.readPixels(
+	self: HostGraphics,
+	framebuffer: any?,
+	x: number,
+	y: number,
+	width: number,
+	height: number
+): buffer
+	local images = self.images
+	if images == nil then
+		error("HostGraphics: no images to read pixels from")
+	end
+	return images:read(framebuffer, x, y, width, height)
+end
 
 -- A cursor of pixels, which Roblox can't show.
 function HostGraphics.newCursor(_self: HostGraphics, _pixmap: any, _xHotspot: number, _yHotspot: number): any

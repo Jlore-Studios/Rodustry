@@ -7,6 +7,7 @@
 -- The translation: the statics rect (upstream's, unused in the class), units and groundCheck are
 -- module fields, as statics are.
 local Building: any = require("../../../entities/Building")
+local Call = require("../../../gen/Call")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
@@ -64,8 +65,7 @@ function AutoDoor.new(name: string): AutoDoor
 	return self
 end
 
--- Upstream's server remote (Call.autoDoorToggle): the tile's AutoDoorBuild takes the new open state. Sending it is
--- src/net's.
+-- Upstream's server remote (Call.autoDoorToggle): the tile's AutoDoorBuild takes the new open state.
 function AutoDoor.autoDoorToggle(tile: any, open: boolean)
 	if tile == nil or not Building.instanceOf(tile.build, AutoDoorBuild) then
 		return
@@ -93,7 +93,7 @@ function AutoDoorBuild.updateTile(self: any)
 		local shouldOpen = units:containsBoolf(AutoDoor.groundCheck)
 
 		if self.open ~= shouldOpen then
-			AutoDoor.autoDoorToggle(self.tile, shouldOpen)
+			Call.autoDoorToggle(self.tile, shouldOpen)
 		end
 	end
 end

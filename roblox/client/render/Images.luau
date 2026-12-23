@@ -498,6 +498,32 @@ function Images.finish(self: Images, _frameBuffer: any)
 	target.first, target.last = math.huge, -1
 end
 
+-- What is in a buffer, as Core.graphics:readPixels gives it: width by height pixels of four bytes, red first, the bottom
+-- row first, from (x, y), its bottom left. What lies outside is 0. Errors where there is nothing to read: a buffer that no
+-- frame has shown yet, one that is a mask, is as large as the screen or was too large for an image, and the screen.
+function Images.read(self: Images, frameBuffer: any?, x: number, y: number, width: number, height: number): buffer
+	if frameBuffer == nil then
+		error("Images: Roblox doesn't give the screen's pixels")
+	end
+	local target = self.targets[frameBuffer:getTexture()]
+	if target == nil or target.mask ~= nil then
+		error(`Images: no pixels of a buffer of {frameBuffer:getWidth()} by {frameBuffer:getHeight()}`)
+	end
+	local out = buffer.create(width * height * 4)
+	local left, right = math.max(x, 0), math.min(x + width, target.width)
+	local bottom, top = math.max(y, 0), math.min(y + height, target.height)
+	if left >= right or bottom >= top then
+		return out
+	end
+	local row = right - left
+	-- The image's rows go down from the top.
+	local data = target.image:ReadPixelsBuffer(Vector2.new(left, target.height - top), Vector2.new(row, top - bottom))
+	for line = bottom, top - 1 do
+		buffer.copy(out, ((line - y) * width + left - x) * 4, data, (top - 1 - line) * row * 4, row * 4)
+	end
+	return out
+end
+
 -- The image of a texture, whether it is a mask, and whether a mask is black.
 function Images.find(self: Images, texture: any, pixmap: any?): (any?, boolean?, boolean?)
 	local target = self.targets[texture]

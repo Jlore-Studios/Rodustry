@@ -115,7 +115,8 @@ See [LANES.md](../LANES.md).
 - **Slice 11, the mods' dialogs** (`lane/mod-11-mod-browser`): `ModsDialog`, `ModBrowserDialog`, all of `ModListing`, and nulls
   in arrays:
   - `tools/extract/VectorsModBrowser.java` runs upstream's own dialogs with a made-up GitHub (`mods-browser.json`): whole
-    trees, drawing, requests, toasts and what is imported. `ModsDialog.spec` plays the same cases.
+    trees, drawing, requests, toasts and what is imported. `ModsDialog.spec` and `ModBrowserDialog.spec` share
+    the cases, by `tests/modsdialogs.luau`.
   - A Luau array that holds a Java array with nulls has `n`, its length (as `table.pack`). One without `n` has none.
     `UnitType.targetFlags` is the only one of upstream's content. `DataPatcher` reads and writes them (`lengthOf`,
     `setAt`), and `ContentData`, `FlyingAI` and the content check know them.
@@ -131,6 +132,11 @@ See [LANES.md](../LANES.md).
   - The planets are checked twice: a pack for other planets isn't loaded, and upstream drops a patch whose
     `requiredPlanets` lacks the rules' planet. For that the option `planets` now sets `rules.planet`: the one planet, or
     the sun for several, as upstream's rules dialog does for all of them.
+
+- **Slice 13, faster specs** (`lane/mod-13-specs`): `ModsDialog.spec` made the game's content for each of its 67 cases, which
+  took most of its time. `tests/modsdialogs.luau` makes it once and gives each case a copy, and there are two specs, one
+  per dialog. A spec that needs the content in many tests does well to keep what `Vars.init()` and `createBaseContent()`
+  made, as `savefiles.inGame` does: `Vars.init()` again would forget the stances.
 
 ## Next
 

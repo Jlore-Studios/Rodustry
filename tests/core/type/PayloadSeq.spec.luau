@@ -74,8 +74,7 @@ return {
 		assert.truthy(not a:equals(PayloadStack.new(Blocks.router, 3)))
 		assert.truthy(not a:equals(PayloadStack.new(wall, 2)))
 		assert.truthy(not a:equals(nil))
-		-- compareTo and toString read the item's, so they need a ported class's content: a wall, not the router
-		-- stand-in, whose class isn't ported yet.
+		-- compareTo and toString read the item's.
 		local w = PayloadStack.new(wall, 2)
 		assert.equal(w:compareTo(PayloadStack.new(wall, 9)), 0, "compareTo is the item's, the amount is ignored")
 		assert.truthy(w:compareTo(PayloadStack.new(Vars.content:block("titanium-wall"), 2)) ~= 0)

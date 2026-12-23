@@ -2,8 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- Floor and its data-only kin (src/core/world/blocks/environment/): Floor's defaults and constructor forms, its
 -- variant math, its damage/deep/surface predicates, its wall and decoration lookup in init, and the defaults of
--- OverlayFloor, AirBlock, EmptyFloor, SpawnBlock, RemoveOre, RemoveWall and ShallowLiquid. Rendering and
--- UI paths error "not yet ported"; the content check holds the base game's entries after init.
+-- OverlayFloor, AirBlock, EmptyFloor, SpawnBlock, RemoveOre, RemoveWall and ShallowLiquid. The
+-- content check holds the base game's entries after init.
 
 local assert = require("../../../../assert")
 local keep = require("../../../../keep")

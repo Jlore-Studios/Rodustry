@@ -61,11 +61,13 @@ lib.SCOPE = {
 	-- The dedicated server is what a host runs (src/api/Host.luau), on Arc's headless backend.
 	Mindustry = { "core/src/mindustry", "tests/src/test/java", "server/src/mindustry/server" },
 	-- Arc's g3d extension is a core dependency of Mindustry (its build.gradle's `api arcModule("extensions:g3d")`):
-	-- Sector's Plane lives there, so its files are in scope beside arc-core's.
+	-- Sector's Plane lives there, so its files are in scope beside arc-core's. So is flabel, whose labels
+	-- GameOverDialog has.
 	Arc = {
 		"arc-core/src/arc",
 		"arc-core/test",
 		"extensions/g3d/src/arc",
+		"extensions/flabel/src/arc",
 		"backends/backend-headless/src/arc/backend/headless",
 	},
 }
@@ -85,6 +87,7 @@ local TARGETS: { [string]: { dir: string, suffix: string, name: string } } = {
 	["Arc:arc-core/src/arc"] = { dir = "src/core/arc", suffix = ".luau", name = "" },
 	["Arc:arc-core/test"] = { dir = "tests/upstream/arc", suffix = ".spec.luau", name = "tests" },
 	["Arc:extensions/g3d/src/arc"] = { dir = "src/core/arc", suffix = ".luau", name = "" },
+	["Arc:extensions/flabel/src/arc"] = { dir = "src/core/arc", suffix = ".luau", name = "" },
 	["Arc:backends/backend-headless/src/arc/backend/headless"] = {
 		dir = "src/api",
 		suffix = ".luau",
