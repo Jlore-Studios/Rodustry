@@ -1,17 +1,15 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/Tmp.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no TextureRegions (rendering).
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: static fields are the module's fields.
 
 -- Shared temporaries, for a method to use and leave as garbage: never hold one across a call that may use it too.
---
--- Partial (port/status.json): tr1 and tr2 are TextureRegions, which come with rendering; reading either errors "not yet
--- ported".
 local Bezier = require("../math/geom/Bezier")
 local Circle = require("../math/geom/Circle")
 local Color = require("../graphics/Color")
 local Mat = require("../math/Mat")
 local Point2 = require("../math/geom/Point2")
 local Rect = require("../math/geom/Rect")
+local TextureRegion = require("../graphics/g2d/TextureRegion")
 local Vec2 = require("../math/geom/Vec2")
 local Vec3 = require("../math/geom/Vec3")
 
@@ -54,16 +52,9 @@ local Tmp = {
 
 	bz2 = Bezier.new(),
 	bz3 = Bezier.new(),
+
+	tr1 = TextureRegion.new(),
+	tr2 = TextureRegion.new(),
 }
 
-local NOT_PORTED = table.freeze({ tr1 = "TextureRegion", tr2 = "TextureRegion" })
-
-return setmetatable(Tmp, {
-	__index = function(_, key: any): any
-		local what = NOT_PORTED[key]
-		if what ~= nil then
-			error(`Tmp: not yet ported ({what})`, 2)
-		end
-		return nil
-	end,
-})
+return Tmp
