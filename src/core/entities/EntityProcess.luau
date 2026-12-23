@@ -368,6 +368,7 @@ function EntityProcess.define(def: EntityDef): any
 		end
 	end
 
+	class.className = def.name
 	class.components = table.freeze(names)
 	class.groups = table.freeze(groups)
 

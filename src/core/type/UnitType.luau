@@ -1,24 +1,23 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the type data, requirements, setStats, init's data wiring and the data-only methods; no units, AI, drawing, sounds or pathfinding.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but drawing, icons, sounds and the UI's display.
 --
--- A unit type: dagger, flare, scepter. This is the TYPE data only: stats, weapons refs, AI defaults. The units
--- themselves (M9) and their entities are not here (docs/ENTITY_COMPONENTS.md: a type holds data, it doesn't
--- implement components).
+-- A unit type: dagger, flare, scepter: what its units are made from, and what they ask of it (docs/ENTITY_COMPONENTS.md:
+-- a type holds data and doesn't implement components).
 --
 -- The translation:
 --   - targetFlags' Java arrays end in null: {null} (length 1) is {}, and the content check compares arrays
 --     without their trailing nulls, the part no Luau array can hold (rain's splashes is the same).
---   - The constructor's entity lookup (EntityMapping, UnitEntity) is an erroring Prov: units come with M9.
---     Likewise aiController and controller, which make the AI controllers.
---   - init() runs upstream's data wiring over real weapons (its own note says what it skips: the example unit
---     and everything it drives, which wait for M9, covered by port/content-pending.json's "unit"). A dumped
---     weapon or ability arrives as a plain table, so init first gives each its ported class (asClass, by init).
---   - researchRequirements and getRequirements read the reconstructor, factory and assembler blocks through
---     ContentData, as Block's researchRequirements does: none are ported, so nothing matches and the requirements
---     are none, until they land.
---   - targetable, killable and hittable read the unit's payload through the Payloadc interface, once it is ported:
---     until then no unit has one. The three share their names with fields, so they take is (CLAUDE.md, rule 3),
+--   - The constructor comes from EntityMapping by the type's name (constructorOf), as upstream's does. Until the unit
+--     classes land (Needs.EntityMapping) it errors, and init makes no example unit (its own note).
+--   - aiController and controller make the AI types, which need the units: each is required on first use. The ones
+--     UnitTypes.java gives a type are set in content/UnitTypes.
+--   - init() runs over real weapons and abilities. A dumped one arrives as a plain table, so init first gives each
+--     its ported class (asClass).
+--   - spawn's overloads are one method, told apart by its arguments.
+--   - getRequirements(prevReturn, timeReturn) returns what upstream puts in the two arrays: the requirements, then
+--     the previous unit and the time.
+--   - targetable, killable and hittable share their names with fields, so they take is (CLAUDE.md, rule 3),
 --     as does the drawBody and drawCell hooks' rename to drawUnitBody and drawUnitCell.
 --   - Sounds (deathSound, wreckSound, loopSound, stepSound, tankMoveSound, moveSound, mineSound) aren't ported
 --     (LICENSES.md): the fields stay nil, which the content check skips. buildRange reads Vars, which doesn't have
@@ -28,34 +27,28 @@
 --     (ContentData's note); its own spinning drawBody comes with drawing.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): init's example unit and what it drives (its note lists them), createController, create and
---     spawn, the constructor, aiController and controller provs, faceTarget-style queries that read the entity.
---   - AI: getUnitStances and allowStance (controllers, the indexer).
---   - Abilities: init gives each dumped ability its class and calls its init; the abilities' own unit
---     behavior waits for M9, as each ability's header says.
 --   - Rendering and the atlas: load, getRegionsToOutline, createIcons and every draw method (regions stay nil).
 --   - Stats: setStats' leg-splash value formats its text through the bundle inside its display, and its
---     drillables filter runs only inside that display, so both error there, as a drill's do; its
---     Payloadc line reads the example unit (sample), which waits for M9, as the payload queries do.
---   - UI: display. Logic: sense of payloadCapacity, which reads the example unit (sample).
---   - Pathfinding (Pathfinder, ControlPathfinder): initPathType and afterPatch's half of it.
---   - Settings (Core.settings): beforeParse's data-patch half is here; the settings-backed halves wait.
+--     drillables filter runs only inside that display, so both error there, as a drill's do.
+--   - UI: display.
 local Color = require("../arc/graphics/Color")
 local ContentData = require("../content/ContentData")
 local ContentType = require("../ctype/ContentType")
 local Draw = require("../arc/graphics/g2d/Draw")
+local EntityProcess = require("../entities/EntityProcess")
 local Env = require("../world/meta/Env")
 local Fill = require("../arc/graphics/g2d/Fill")
 local Fx = require("../content/Fx")
 local Items = require("../content/Items")
+local ItemSeq = require("./ItemSeq")
 local ItemStack = require("./ItemStack")
 local Layer = require("../graphics/Layer")
 local LAccess = require("../logic/LAccess")
 local Mathf = require("../arc/math/Mathf")
+local Needs = require("../entities/units/Needs")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Pal = require("../graphics/Pal")
-local Rules = require("../game/Rules")
 local Senseable = require("../logic/Senseable")
 local Seq = require("../arc/struct/Seq")
 local Stat = require("../world/meta/Stat")
@@ -63,6 +56,7 @@ local StatUnit = require("../world/meta/StatUnit")
 local StatValues = require("../world/meta/StatValues")
 local Strings = require("../arc/util/Strings")
 local Structs = require("../arc/util/Structs")
+local Team = require("../game/Team")
 local Tmp = require("../arc/util/Tmp")
 local UI = require("../core/UI")
 local UnlockableContent = require("../ctype/UnlockableContent")
@@ -70,6 +64,11 @@ local Vars = require("../Vars")
 local World = require("../core/World")
 
 local f32 = Num.f32
+local is = EntityProcess.is
+-- Vars.tilePayload
+local tilePayload = 8 * 8
+
+local tmpStances = Seq.new()
 
 local UnitType = setmetatable({}, UnlockableContent)
 UnitType.__index = UnitType
@@ -80,12 +79,8 @@ local function notPorted(what: string): never
 	error(`UnitType: not yet ported ({what})`, 3)
 end
 
--- Whether x's class is cls or extends it (Java's instanceof), once cls is ported: until then nothing matches.
-local function isA(x: any, className: string): boolean
-	local cls = ContentData.module(className)
-	if cls == nil then
-		return false
-	end
+-- Whether x's class is cls or extends it (Java's instanceof).
+local function isOf(x: any, cls: any): boolean
 	local mt = getmetatable(x)
 	while mt ~= nil do
 		if mt == cls then
@@ -94,6 +89,55 @@ local function isA(x: any, className: string): boolean
 		mt = getmetatable(mt)
 	end
 	return false
+end
+
+local function isA(x: any, className: string): boolean
+	return isOf(x, ContentData.module(className))
+end
+
+-- The AI types need the units, so each is required on first use.
+local AI: { [string]: () -> any } = {
+	CommandAI = function()
+		return (require :: any)("../ai/types/CommandAI")
+	end,
+	FlyingAI = function()
+		return (require :: any)("../ai/types/FlyingAI")
+	end,
+	GroundAI = function()
+		return (require :: any)("../ai/types/GroundAI")
+	end,
+}
+
+local function ai(name: string): any
+	return AI[name]()
+end
+
+-- mindustry.gen.EntityMapping, which the entities lane is making (docs/lanes/units.md, Needs).
+local function entityMapping(): any
+	return Needs.EntityMapping or notPorted("EntityMapping")
+end
+
+-- The constructor of a type made before EntityMapping lands.
+local function unmapped(): any
+	return notPorted("EntityMapping")
+end
+
+-- The constructor EntityMapping has for a unit type's name, or else the one of the class named fallback.
+function UnitType.constructorOf(name: string?, fallback: string): () -> any
+	local mapping = Needs.EntityMapping
+	if mapping == nil then
+		return unmapped
+	end
+	local constructor = if name ~= nil then mapping.map(name) else nil
+	return if constructor ~= nil then constructor else mapping.map(fallback)
+end
+
+-- The first block of a class for which matches holds.
+local function findBlock(className: string, matches: (any) -> boolean): any
+	local cls = ContentData.module(className)
+	return Vars.content:blocks():find(function(block: any): boolean
+		return isOf(block, cls) and matches(block)
+	end)
 end
 
 function UnitType.construct(self: UnitType, name: string)
@@ -339,16 +383,16 @@ function UnitType.construct(self: UnitType, name: string)
 
 	-- The default AI controller to assign on creation.
 	self.aiController = function(): any
-		return notPorted("AI")
+		return if not self.flying then ai("GroundAI").new() else ai("FlyingAI").new()
 	end
 	-- Function that chooses AI controller based on unit entity.
-	self.controller = function(_u: any): any
-		return notPorted("AI")
+	self.controller = function(u: any): any
+		return if not self.playerControllable or (u.team:isAI() and not u.team:rules().rtsAi)
+			then self.aiController()
+			else ai("CommandAI").new()
 	end
 	-- Creates a new instance of this unit class.
-	self.constructor = function(): any
-		return notPorted("units (M9)")
-	end
+	self.constructor = UnitType.constructorOf(name, "UnitEntity")
 
 	-- list of "abilities", which are various behaviors that update each frame
 	self.abilities = Seq.new()
@@ -645,18 +689,84 @@ function UnitType.postInit(self: UnitType)
 	UnlockableContent.postInit(self)
 end
 
-function UnitType.createController(_self: UnitType, _unit: any): any
-	return notPorted("units (M9)")
+function UnitType.createController(self: UnitType, unit: any): any
+	return self.controller(unit)
 end
 
-function UnitType.create(_self: UnitType, _team: any): any
-	return notPorted("units (M9)")
+function UnitType.create(self: UnitType, team: any): any
+	local unit = self.constructor()
+	unit.team = team
+	unit:setType(self)
+	local controller = unit.controller
+	if self.defaultCommand ~= nil and ai("CommandAI").instanceOf(controller) then
+		controller.commandField = self.defaultCommand
+	end
+	for _, ability in unit.abilities do
+		ability:created(unit)
+	end
+	unit.elevation = if self.flying then 1 else 0
+	unit:heal()
+	if is(unit, "TimedKillComp") then
+		unit.lifetime = self.lifetime
+	end
+	return unit
 end
 
+local function spawnAt(self: UnitType, team: any, x: number, y: number, rotation: number, cons: ((any) -> ())?): any
+	local offsetX, offsetY = 0, 0
+	if self.segmentUnits > 1 and is(self.sample, "SegmentComp") then
+		Tmp.v1:trns(rotation, f32(f32(self.segmentSpacing * self.segmentUnits) / 2))
+		offsetX = Tmp.v1.x
+		offsetY = Tmp.v1.y
+	end
+
+	local out = self:create(team)
+	out.rotation = rotation
+	out:set(f32(x + offsetX), f32(y + offsetY))
+	out:add()
+	if cons ~= nil then
+		cons(out)
+	end
+
+	if self.segmentUnits > 1 and is(out, "SegmentComp") then
+		local last = out
+		local segType = if self.segmentUnit == nil then self else self.segmentUnit
+		for i = 0, self.segmentUnits - 1 do
+			local type = if i == self.segmentUnits - 1 and self.segmentEndUnit ~= nil
+				then self.segmentEndUnit
+				else segType
+
+			local next = type:create(team)
+			Tmp.v1:trns(rotation, f32(self.segmentSpacing * (i + 1)))
+			next:set(f32(f32(x - Tmp.v1.x) + offsetX), f32(f32(y - Tmp.v1.y) + offsetY))
+			next.rotation = rotation
+			next:add()
+			last:addChild(next)
+
+			if cons ~= nil then
+				cons(next)
+			end
+			last = next
+		end
+	end
+	return out
+end
+
+-- spawn(team, x, y, rotation, cons), spawn(team, x, y, rotation), spawn(team, x, y), spawn(x, y), spawn(team, pos),
+-- spawn(pos) and spawn(pos, team): one method told apart by its arguments.
 -- @param cons Callback that gets called with every unit that is spawned. This is used for multi-unit segmented
 -- units.
-function UnitType.spawn(_self: UnitType, _team: any, _x: number, _y: number, _rotation: number?, _cons: any?): any
-	return notPorted("units (M9)")
+function UnitType.spawn(self: UnitType, a: any, b: any?, y: number?, rotation: number?, cons: ((any) -> ())?): any
+	if type(a) == "number" then
+		return spawnAt(self, Vars.state.rules.defaultTeam, a, b :: any, 0, nil)
+	elseif y ~= nil then
+		return spawnAt(self, a, b :: any, y, rotation or 0, cons)
+	end
+	local team, pos = a, b :: any
+	if getmetatable(a) ~= Team then
+		pos, team = a, if b == nil then Vars.state.rules.defaultTeam else b
+	end
+	return spawnAt(self, team, pos:getX(), pos:getY(), 0, nil)
 end
 
 function UnitType.hasWeapons(self: UnitType): boolean
@@ -664,7 +774,7 @@ function UnitType.hasWeapons(self: UnitType): boolean
 end
 
 function UnitType.isTargetable(self: UnitType, unit: any, _targeter: any): boolean
-	return self.targetable or (self.vulnerableWithPayloads and isA(unit, "mindustry.gen.Payloadc"))
+	return self.targetable or (self.vulnerableWithPayloads and is(unit, "PayloadComp") and unit:hasPayload())
 end
 
 function UnitType.isKillable(self: UnitType, _unit: any): boolean
@@ -672,17 +782,54 @@ function UnitType.isKillable(self: UnitType, _unit: any): boolean
 end
 
 function UnitType.isHittable(self: UnitType, unit: any): boolean
-	return self.hittable or (self.vulnerableWithPayloads and isA(unit, "mindustry.gen.Payloadc"))
+	return self.hittable or (self.vulnerableWithPayloads and is(unit, "PayloadComp") and unit:hasPayload())
 end
 
 -- Adds all available unit stances based on the unit's current state. This can change based on the command of the
 -- unit.
-function UnitType.getUnitStances(_self: UnitType, _unit: any, _out: any)
-	notPorted("units (M9)")
+function UnitType.getUnitStances(self: UnitType, unit: any, out: any)
+	local controller = unit.controller
+	if not ai("CommandAI").instanceOf(controller) then
+		return
+	end
+
+	local UnitCommand = ContentData.module("mindustry.ai.UnitCommand")
+	local current = controller:currentCommand()
+
+	-- return mining stances based on present items
+	if current == UnitCommand.mineCommand then
+		out:add(ContentData.module("mindustry.ai.UnitStance").mineAuto)
+		local indexer = Vars.indexer
+		for _, item in indexer:getAllPresentOres() do
+			if
+				unit:canMine(item)
+				and ((self.mineFloor and indexer:hasOre(item)) or (self.mineWalls and indexer:hasWallOre(item)))
+			then
+				local itemStance = (require :: any)("../ai/ItemUnitStance").getByItem(item)
+				if itemStance ~= nil then
+					out:add(itemStance)
+				end
+			end
+		end
+	else
+		for _, stance in self.stances do
+			if stance:isCompatible(current) then
+				out:add(stance)
+			end
+		end
+	end
+
+	-- there might be duplicates, but that shouldn't cause issues
+	out:addAll(current.extraStances)
 end
 
-function UnitType.allowStance(_self: UnitType, _unit: any, _stance: any): boolean
-	return notPorted("units (M9)")
+function UnitType.allowStance(self: UnitType, unit: any, stance: any): boolean
+	if stance == ContentData.module("mindustry.ai.UnitStance").stop then
+		return true
+	end
+	tmpStances:clear()
+	self:getUnitStances(unit, tmpStances)
+	return tmpStances:contains(stance)
 end
 
 function UnitType.allowCommand(self: UnitType, _unit: any, command: any): boolean
@@ -714,18 +861,14 @@ function UnitType.supportsEnv(self: UnitType, env: number): boolean
 end
 
 function UnitType.isBanned(self: UnitType): boolean
-	-- Rules.isBannedUnitType comes with Rules' next fields (bannedUnits, unitWhitelist).
-	local isBannedUnitType = (Rules :: any).isBannedUnitType
-	if isBannedUnitType == nil then
-		return notPorted("Rules.bannedUnits")
-	end
-	return isBannedUnitType(Vars.state.rules, self)
+	return Vars.state.rules:isBannedUnitType(self)
 end
 
 function UnitType.getDependencies(self: UnitType, cons: (any) -> ())
 	-- units require reconstructors being researched
+	local Reconstructor = ContentData.module("mindustry.world.blocks.units.Reconstructor")
 	for _, block in Vars.content:blocks() do
-		if isA(block, "mindustry.world.blocks.units.Reconstructor") then
+		if isOf(block, Reconstructor) then
 			for _, recipe in block.upgrades do
 				-- result of reconstruction is this, so it must be a dependency
 				if recipe[2] == self then
@@ -799,7 +942,7 @@ function UnitType.setStats(self: UnitType)
 	if self.buildSpeed > 0 then
 		self.stats:addPercent(Stat.buildSpeed, self.buildSpeed)
 	end
-	if isA(self.sample, "mindustry.gen.Payloadc") then
+	if is(self.sample, "PayloadComp") then
 		self.stats:add(
 			Stat.payloadCapacity,
 			StatValues.squared(Mathf.sqrt(f32(self.payloadCapacity / (Vars.tilesize * Vars.tilesize))), StatUnit.blocks)
@@ -821,12 +964,78 @@ function UnitType.setStats(self: UnitType)
 	end
 end
 
-function UnitType.checkEntityMapping(_self: UnitType, _example: any)
-	notPorted("units (M9)")
+function UnitType.checkEntityMapping(self: UnitType, example: any)
+	if self.constructor == nil then
+		error("IllegalArgumentException: " .. Strings.format(
+			[[
+No constructor set up for unit '@': Assign `constructor = [your unit constructor]`. Vanilla defaults are:
+  "flying": UnitEntity::create
+  "mech": MechUnit::create
+  "legs": LegsUnit::create
+  "naval": UnitWaterMove::create
+  "payload": PayloadUnit::create
+  "missile": TimedKillUnit::create
+  "tank": TankUnit::create
+  "hover": ElevationMoveUnit::create
+  "tether": BuildingTetherPayloadUnit::create
+  "crawl": CrawlUnit::create
+]],
+			{ self.name }
+		), 2)
+	end
+
+	-- Often modders improperly only sets `constructor = ...` without mapping. Try to mitigate that.
+	-- In most cases, if the constructor is a Vanilla class, things should work just fine.
+	local EntityMapping = entityMapping()
+	if EntityMapping.map(self.name) == nil then
+		EntityMapping.nameMap:put(self.name, self.constructor)
+	end
+
+	-- Sanity checks; this is an EXTREMELY COMMON pitfalls Java modders fall into.
+	local classId = example:classId()
+	local mapped = EntityMapping.mapInt(classId)
+	if
+		-- Check if `classId()` even points to a valid constructor...
+		mapped == nil
+		-- ...or if the class doesn't register itself and uses the ID of its base class.
+		or classId ~= mapped():classId()
+	then
+		local type = example.className
+		error("IllegalArgumentException: " .. Strings.format(
+			[[
+Invalid class ID for `@` detected (found: @). Potential fixes:
+- Register with `EntityMapping.register("some-unique-name", @::new)` to get an ID, and store it somewhere.
+- Override `@#classId()` to return that ID.
+]],
+			{ type, classId, type, type }
+		), 2)
+	end
 end
 
-function UnitType.initPathType(_self: UnitType)
-	notPorted("pathfinders")
+function UnitType.initPathType(self: UnitType)
+	local Pathfinder = (require :: any)("../ai/Pathfinder")
+	if self.flowfieldPathType == -1 then
+		self.flowfieldPathType = if self.naval
+			then Pathfinder.costNaval
+			elseif self.allowLegStep then Pathfinder.costLegs
+			elseif self.flying then Pathfinder.costNone
+			elseif self.hovering then Pathfinder.costHover
+			else Pathfinder.costGround
+	end
+
+	local ControlPathfinder = (require :: any)("../ai/ControlPathfinder")
+	if self.pathCost == nil then
+		self.pathCost = if self.naval
+			then ControlPathfinder.costNaval
+			elseif self.allowLegStep then ControlPathfinder.costLegs
+			elseif self.hovering then ControlPathfinder.costHover
+			else ControlPathfinder.costGround
+	end
+
+	self.pathCostId = ControlPathfinder.costTypes:indexOf(self.pathCost)
+	if self.pathCostId == -1 then
+		self.pathCostId = 0
+	end
 end
 
 -- ContentData holds a dumped weapon as a plain table with its Java class in "$class" (an anonymous one's
@@ -907,15 +1116,36 @@ end
 function UnitType.init(self: UnitType)
 	UnlockableContent.init(self)
 
-	-- The example unit (constructor.get()), checkEntityMapping and everything they drive wait for the unit
-	-- entities (M9): allowLegStep, the water preset (naval, canDrown, emitWalkSound, omniMovement, the wet
-	-- immunity, shadowElevation), initPathType (the pathfinders) and, at the end, sample and the payload
-	-- commands. They are skipped, not errored - ContentLoader passes over an init that errors whole, which
-	-- would lose every value below - and port/content-pending.json's "unit" covers what they would set, as
-	-- Planet's init does for its sectors. Everything else is upstream's, line by line, over weapons and
-	-- abilities given their classes by asClass first (upstream's are born instances).
+	-- Upstream's weapons and abilities are born instances: here each gets its class first (asClass). Everything else is
+	-- upstream's, line by line.
 	convertWeapons(self)
 	convertAbilities(self)
+
+	-- Until the unit classes land there is no example unit, and what it decides is skipped, not errored:
+	-- ContentLoader passes over an init that errors whole, which would lose every value below.
+	-- port/content-pending.json's "unit" covers what it would set.
+	local example: any = nil
+	if self.constructor ~= unmapped then
+		example = self.constructor()
+
+		self:checkEntityMapping(example)
+
+		self.allowLegStep = is(example, "LegsComp") or is(example, "CrawlComp")
+
+		-- water preset
+		if is(example, "WaterMoveComp") or is(example, "WaterCrawlComp") then
+			self.naval = true
+			self.canDrown = false
+			self.emitWalkSound = false
+			self.omniMovement = false
+			self.immunities:add((require :: any)("../content/StatusEffects").wet)
+			if self.shadowElevation < 0 then
+				self.shadowElevation = f32(0.11)
+			end
+		end
+
+		self:initPathType()
+	end
 
 	if self.flying then
 		self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
@@ -1098,7 +1328,14 @@ function UnitType.init(self: UnitType)
 			if self.mineTier > 0 then
 				self.commands:add(UnitCommand.mineCommand)
 			end
-			-- The payload commands need the example unit (Payloadc, M9): skipped with it, above.
+			if example ~= nil and is(example, "PayloadComp") then
+				self.commands:addAll({
+					UnitCommand.loadUnitsCommand,
+					UnitCommand.loadBlocksCommand,
+					UnitCommand.unloadPayloadCommand,
+					UnitCommand.loopPayloadCommand,
+				})
+			end
 		end
 	end
 
@@ -1128,7 +1365,10 @@ function UnitType.init(self: UnitType)
 
 	self:estimateDps()
 
-	-- only do this after everything else was initialized: sample = constructor.get() (M9, skipped above).
+	-- only do this after everything else was initialized
+	if example ~= nil then
+		self.sample = self.constructor()
+	end
 end
 
 function UnitType.estimateDps(self: UnitType): number
@@ -1195,38 +1435,89 @@ end
 -- @return all items needed to build this unit, including reconstructor steps.
 function UnitType.getTotalRequirements(self: UnitType): { any }
 	if self.totalRequirements == nil then
-		-- prevents stack overflow if requirements are circular and result != nil
-		self.totalRequirements = {}
 		local result, prev = self:getRequirements()
+
+		-- prevents stack overflow if requirements are circular and result != null
+		self.totalRequirements = {}
+
 		if result ~= nil then
-			local total: { any } = {}
+			local total = ItemSeq.new()
+
+			-- a dumped stack is a plain table, which ItemSeq's add(ItemStack[]) doesn't know
 			for _, stack in result do
-				table.insert(total, stack)
+				total:add(stack.item, stack.amount)
 			end
 			if prev ~= nil then
 				for _, stack in prev:getTotalRequirements() do
-					table.insert(total, stack)
+					total:add(stack.item, stack.amount)
 				end
 			end
-			self.totalRequirements = total
-			for _, stack in total do
-				self.buildTime = f32(self.buildTime + stack.item.cost * stack.amount)
-			end
+			self.totalRequirements = total:toArray()
+		end
+
+		for _, stack in self.totalRequirements do
+			self.buildTime = f32(self.buildTime + f32(stack.item.cost * stack.amount))
 		end
 	end
 	return self.totalRequirements
 end
 
--- @return item requirements based on reconstructors or factories found; returns previous unit in array if provided.
--- The reconstructor, factory and assembler branches wait for those block classes: until they land, nothing
--- matches and the requirements are none.
-function UnitType.getRequirements(_self: UnitType): ({ any }?, any?, number?)
+-- @return item requirements based on reconstructors or factories found; then what upstream returns in its two arrays,
+-- if there is one: the previous unit, and the time.
+function UnitType.getRequirements(self: UnitType): ({ any }?, any?, number?)
+	-- find reconstructor
+	local upgrade: any = nil
+	local rec = findBlock("mindustry.world.blocks.units.Reconstructor", function(re: any): boolean
+		upgrade = re.upgrades:find(function(u: any): boolean
+			return u[2] == self
+		end)
+		return upgrade ~= nil
+	end)
+
+	local ci = if rec ~= nil
+		then rec:findConsumer(function(c: any): boolean
+			return isA(c, "mindustry.world.consumers.ConsumeItems")
+		end)
+		else nil
+	if ci ~= nil then
+		return ci.items, upgrade[1], rec.constructTime
+	end
+
+	-- find a factory
+	local plan: any = nil
+	local function hasPlan(block: any): boolean
+		plan = block.plans:find(function(p: any): boolean
+			return p.unit == self
+		end)
+		return plan ~= nil
+	end
+	if findBlock("mindustry.world.blocks.units.UnitFactory", hasPlan) ~= nil then
+		return plan.requirements, nil, plan.time
+	end
+
+	-- find an assembler
+	if findBlock("mindustry.world.blocks.units.UnitAssembler", hasPlan) ~= nil then
+		local reqs = ItemSeq.new()
+		for _, bstack in plan.requirements do
+			local item = bstack.item
+			if UnitType.instanceOf(item) then
+				for _, stack in item:getTotalRequirements() do
+					reqs:add(stack.item, stack.amount * bstack.amount)
+				end
+			elseif isA(item, "mindustry.world.Block") then
+				for _, stack in item.requirements do
+					reqs:add(stack.item, stack.amount * bstack.amount)
+				end
+			end
+		end
+		return reqs:toArray(), nil, plan.time
+	end
 	return nil, nil, nil
 end
 
 function UnitType.getFirstRequirements(self: UnitType): { any }?
 	if self.firstRequirements == nil then
-		self.firstRequirements = self:getRequirements()
+		self.firstRequirements = (self:getRequirements())
 	end
 	return self.firstRequirements
 end
@@ -1274,7 +1565,7 @@ function UnitType.sense(self: UnitType, sensor: any): number
 	elseif sensor == LAccess.speed then
 		return Num.f32(Num.f32(self.speed * 60) / Vars.tilesize)
 	elseif sensor == LAccess.payloadCapacity then
-		return notPorted("sample, M9")
+		return if is(self.sample, "PayloadComp") then f32(self.payloadCapacity / tilePayload) else 0
 	elseif sensor == LAccess.id then
 		return self:getLogicId()
 	end
@@ -1301,9 +1592,9 @@ function UnitType.setEnginesMirror(self: UnitType, array: { any })
 
 		local engine = base:copy()
 		engine.x *= -1
-		engine.rotation = 180 - engine.rotation
+		engine.rotation = f32(180 - engine.rotation)
 		if engine.rotation < 0 then
-			engine.rotation += 360
+			engine.rotation = f32(engine.rotation + 360)
 		end
 		self.engines:add(engine)
 	end

@@ -14,6 +14,9 @@ local function missing(class: string): any
 end
 
 local Needs = {
+	-- mindustry.gen.EntityMapping, which the processor generates too, is nil until it lands: map(name), mapInt(id) and
+	-- nameMap. Without it a unit type makes no units, and its init makes no example (src/core/type/UnitType.luau).
+	EntityMapping = nil :: any,
 	-- mindustry.gen.Call, which upstream's annotation processor generates.
 	Call = missing("Call"),
 	-- mindustry.entities.
