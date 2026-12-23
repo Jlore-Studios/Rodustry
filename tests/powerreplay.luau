@@ -21,6 +21,7 @@ local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
 local Events = require("../src/core/arc/Events")
 local EventType = require("../src/core/game/EventType")
+local Fires = require("../src/core/entities/Fires")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local HeatBlock = require("../src/core/world/blocks/heat/HeatBlock")
@@ -37,6 +38,7 @@ local Num = require("../src/core/java/Num")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local PowerGenerator = require("../src/core/world/blocks/power/PowerGenerator")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
+local Puddles = require("../src/core/entities/Puddles")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Seq = require("../src/core/arc/struct/Seq")
 local Team = require("../src/core/game/Team")
@@ -405,6 +407,9 @@ local SENSES = {
 	"totalPower",
 }
 
+-- What a scenario set of the blocks' own fields: { block, field, value before }.
+local restore: { { any } } = {}
+
 local function reset(scenario: any)
 	fired[1], fired[2] = 0, 0
 	Groups.clear()
@@ -527,6 +532,67 @@ function ops.set(o)
 	local b = buildAt(o.x, o.y)
 	-- a field that shares its name with a method takes the Field suffix
 	b[if type(b[o.field]) == "number" then o.field else `{o.field}Field`] = float(o.value)
+end
+
+-- Sets a number of a block's class until the scenario ends.
+function ops.blockField(o)
+	local of = block(o.block)
+	table.insert(restore, { of, o.field, of[o.field] })
+	of[o.field] = float(o.value)
+end
+
+function ops.props(o)
+	for y = o.y, o.y2, o.every do
+		for x = o.x, o.x2, o.every do
+			local tile = Vars.world:tile(x, y)
+			if tile.build == nil then
+				tile:setBlock(block(o.block))
+			end
+		end
+	end
+end
+
+-- A generator's own explosion, without its building being destroyed.
+function ops.explode(o)
+	sortAll()
+	buildAt(o.x, o.y):onExplosion()
+end
+
+function ops.kill(o)
+	sortAll()
+	buildAt(o.x, o.y):kill()
+end
+
+-- What an explosion leaves: its fires, puddles, and the blocks with no building.
+function ops.left(o, _, where)
+	local fires, puddles, props = {}, {}, {}
+	Vars.world.tiles:eachTile(function(tile: any)
+		local fire, puddle = Fires.get(tile), Puddles.get(tile)
+		if fire ~= nil then
+			table.insert(fires, { tile:pos(), Num.floatToIntBits(fire.lifetime) % 0x100000000 } :: { any })
+		end
+		if puddle ~= nil then
+			table.insert(
+				puddles,
+				{
+					tile:pos(),
+					puddle.liquid.name,
+					Num.floatToIntBits(puddle.amount) % 0x100000000,
+					Num.floatToIntBits(puddle.accepting) % 0x100000000,
+				} :: { any }
+			)
+		end
+		if tile.build == nil and tile:block() ~= Blocks.air then
+			table.insert(props, { tile:pos(), tile:block().name } :: { any })
+		end
+	end)
+	for name, both in { fires = { fires, o.fires }, puddles = { puddles, o.puddles }, props = { props, o.props } } do
+		check(#both[1], #both[2], `{where}, {name}`)
+		for i, one in both[1] do
+			checkList(one, both[2][i], `{where}, {name} {i}`)
+		end
+	end
+	checkRand(o.rand, where)
 end
 
 function ops.items(o)
@@ -719,6 +785,11 @@ function powerreplay.run(scenario: any)
 		checkRand(scenario.rand, `{scenario.name}, end`)
 	end)
 	Groups.clear()
+	for i = #restore, 1, -1 do
+		local of, field, before = table.unpack(restore[i])
+		of[field] = before
+	end
+	table.clear(restore)
 	listeners.remove(listening)
 	listeners.remove(worldListening)
 	Vars.headless, Vars.world, Vars.indexer = headless, world, wasIndexer

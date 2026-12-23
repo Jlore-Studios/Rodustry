@@ -39,6 +39,14 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   2,600 values that are plain text. An empty bundle answers `???key???`, so no upstream text is in it. Its `WAITS` list
   names what another lane's file still lacks; one that lands is compared from then on, and its line can go.
 
+`lane/power-04-explosions`, a generator's explosion (`PowerGenerator.onExplosion`) but its fireballs:
+
+- 13 more worlds in `powerworld.json`: each reactor's explosion on its own (damage, fires, puddles, boulders), then
+  meltdowns, a flux reactor's instability, a neoplasia reactor bursting and chains of them.
+- The 8 where something is destroyed match Java up to `Building.onDestroyed`, which waits for the world lane
+  (`PowerWorld.spec`'s `waiting`). With a throwaway `onDestroyed` in a scratch copy, 6 matched to the end; the other 2
+  reach `Bullets.fireball`, for burning arkycite.
+
 ## Conventions and decisions
 
 - The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md), from the
@@ -55,8 +63,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 ## Next
 
-1. Reactor failures: `onExplosion`'s Damage, Fires, Puddles and `ConstructBlock.deconstructFinish`, with worlds of each
-   explosion in `VectorsPower`, and the `reactor-*` scenarios.
+1. The `reactor-*` scenarios, and `PowerWorld.spec`'s `waiting` list, as what they wait for lands (below).
 2. `StatValues`' other displays (items, liquids, ammo, weapons...), once the scene's elements are there.
 3. The pending `power-*` and `sandbox-power` scenarios, as what they wait for lands (below).
 4. The blocks' rendering, once `view` has `Drawf`, the drawers and `Block.load`.
@@ -66,8 +73,9 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 - **distribution**: `PowerSource`'s and `PowerVoid`'s buildings (`power-beam`, `sandbox-power`), `ItemSource`'s
   (`power-node`) and `LiquidSource`'s (`power-generators`, `reactor-flux`, `reactor-impact`, `reactor-neoplasia`).
 - **defense**: `Wall`'s building (`reactor-thorium`).
-- **bullets**: `Damage.dynamicExplosion` (`power-links`), and Damage, Fires, Puddles, for the explosions.
-- **world**: `ConstructBlock`'s `deconstructFinish`, for a reactor's explosion.
+- **world**: `Building.onDestroyed` and `splashLiquid`, now that `Damage` and `Puddles` are in (`power-links`, and every
+  world where a power block is destroyed).
+- **bullets**: the bullet entity, for `Bullets.fireball.createNet` (`explosionFireballs`).
 - **pathfinding**: `Vars.init` making `Vars.indexer`. Until then a spec or harness sets it, or nodes find no links.
 - **arc** and **ui**: tables, images and bars, for the stats' displays and the blocks' bars.
 - Stat text any lane can port now, in its own files (`StatTexts.spec`'s `WAITS`): **world**, `Block.setStats`' "none"
