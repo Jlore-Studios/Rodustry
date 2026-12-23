@@ -67,6 +67,8 @@ end
 local heartbeat = host.signal()
 server.services.RunService = { Heartbeat = heartbeat }
 server.services.ServerStorage = roblox.Instance.new("Folder")
+-- Asked for as the server loads, and used by nothing: the place keeps no files.
+server.services.DataStoreService = {}
 server.os = setmetatable({ clock = it.clock }, { __index = os })
 server.date = os.time() * 1000
 -- What waits is the loop that saves the players' files, which has none here.
