@@ -10,6 +10,8 @@
 local fs = require("@lune/fs")
 local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
+local EntityGroup = require("../../src/core/entities/EntityGroup")
+local Groups: any = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
 local PathClock = require("../../src/core/ai/PathClock")
@@ -653,8 +655,10 @@ end
 -- ParityRun.runScenario(), step for step, in Vars.world.
 local function play(current: any, name: string, scenario: Scenario): Digest
 	current:reset()
-	-- Not yet ported: Groups.updatePooling() here, and entity ids from 0 (EntityGroup's lastId), with the entity groups.
+	Groups.updatePooling()
 	Pools.clear()
+	-- Entity ids from 0, as Java's run sets lastId: past the last int, the next one starts over.
+	EntityGroup.checkNextId(2147483647)
 	-- Each scenario starts at game time 0, whatever ran before it, and an hour of clock after it.
 	Time.setInternalTime(0)
 	Time.setDeltaProvider(function()

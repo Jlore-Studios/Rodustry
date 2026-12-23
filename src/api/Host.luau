@@ -6,7 +6,7 @@
 --
 -- Upstream also runs threads: the flow-field pathfinder's, the control pathfinder's and the fog's. The core has none.
 -- The pathfinders make a pass of their thread's loop at the end of each game update (core/ai/PathClock). The fog's
--- threads work whenever there are events for them, so FogControl gives one turn of each as run(), and frame() calls it.
+-- threads work whenever there are events for them, so FogControl does their work at once, where Java wakes them.
 -- tools/parity/ParityRun.java runs Java's threads as often, so the two can be compared.
 --
 -- What isn't ported yet is nil in Vars, and its turn is passed over: whatever needs it errors where it is used.
@@ -26,10 +26,6 @@ function Host.frame(logic: any)
 	logic:update()
 	if asyncCore ~= nil then
 		asyncCore:end_()
-	end
-	local fogControl = (Vars :: any).fogControl
-	if fogControl ~= nil then
-		fogControl:run()
 	end
 end
 
