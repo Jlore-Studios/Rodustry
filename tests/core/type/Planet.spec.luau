@@ -370,8 +370,7 @@ return {
 		assert.equal(#serpulo:getData().attackSectors, 45)
 		-- a mod's preset of the same name goes where upstream's went, and another where it asks
 		for name, sector in { groundZero = 170, windsweptIslands = 97, mine = 12 } do
-			local preset: any = SectorPreset.new(name)
-			preset.generator = {}
+			local preset: any = setmetatable({ name = name, generator = {} }, SectorPreset)
 			preset:initialize({
 				getData = function(): any
 					return serpulo:getData()
