@@ -167,7 +167,8 @@ local function play(name: string, lists: (number) -> any, typed: { string }, mob
 				modified("end")
 			end,
 		}
-		local millis = Time.millis()
+		local millis, duration = Time.millis(), ClickListener.visualPressedDuration
+		ClickListener.visualPressedDuration = 0
 		local ok, e = pcall(dialogs.play, vectors.cases[name], typed, function()
 			vars.mobile = mobile == true
 			dialog = MapObjectivesDialog.new()
@@ -190,6 +191,7 @@ local function play(name: string, lists: (number) -> any, typed: { string }, mob
 			up = function(v)
 				Core.scene:touchUp(input.x, input.y, v, KeyCode.mouseLeft)
 			end,
+			held = function() end,
 			wait = function()
 				Time.setMillis(Time.millis() + 120)
 			end,
@@ -259,6 +261,7 @@ local function play(name: string, lists: (number) -> any, typed: { string }, mob
 			u.uiIcon, u.localizedName = was[1], was[2]
 		end
 		Time.setMillis(millis)
+		ClickListener.visualPressedDuration = duration
 		Time.time, vars.mobile, vars.indexer = time, mobileBefore, indexer
 		if not ok then
 			error(e, 0)

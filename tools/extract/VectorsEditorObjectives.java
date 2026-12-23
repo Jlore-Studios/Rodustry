@@ -12,6 +12,9 @@
 // as choice, but for the button that closes it; other, any other button; fill, a text from that number on in each of its
 // fields; checks, a click on each of its boxes; and tell, the objectives as JSON and where each is.
 //
+// A button looks pressed for no time after it was, and held keeps the canvas as it looks for 100 ms after a press until
+// wait, so that nothing depends on how fast the machine is.
+//
 // Most elements stay as they are from one step to the next, so "elements" has each that differs once, and a step or an
 // element that has one gives its number there, from 0. An element comes after those that it has.
 package rodustry;
@@ -124,6 +127,26 @@ public class VectorsEditorObjectives{
         return s.toString();
     }
 
+    static Field shownPressed;
+
+    /** Until when the canvas looks pressed, by the machine's clock. */
+    static long shownPressed(){
+        try{
+            if(shownPressed == null) (shownPressed = MapObjectivesCanvas.class.getDeclaredField("visualPressed")).setAccessible(true);
+            return shownPressed.getLong(dialog.canvas);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    static void shownPressed(long time){
+        try{
+            shownPressed.setLong(dialog.canvas, time);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
     static Case objectives(Func<Integer, Seq<MapObjective>> lists, String... typed){
         Case c = dialog(typed);
         c.build = root -> dialog = new MapObjectivesDialog();
@@ -133,7 +156,13 @@ public class VectorsEditorObjectives{
         c.ops.put("right", v -> told.append(Core.scene.touchDown(mouseX, mouseY, (int)v, KeyCode.mouseRight)).append(' '));
         c.ops.put("drag", v -> Core.scene.touchDragged(mouseX, mouseY, (int)v));
         c.ops.put("up", v -> Core.scene.touchUp(mouseX, mouseY, (int)v, KeyCode.mouseLeft));
-        c.ops.put("wait", v -> Threads.sleep(120));
+        c.ops.put("wait", v -> {
+            Threads.sleep(120);
+            if(shownPressed() > Time.millis()) shownPressed(0);
+        });
+        c.ops.put("held", v -> {
+            if(shownPressed() > 0) shownPressed(Long.MAX_VALUE);
+        });
         c.ops.put("time", v -> Time.time = v);
         c.ops.put("key", v -> tapped = v == 0 ? null : v == 1 ? KeyCode.c : KeyCode.v);
         c.ops.put("clip", v -> clipboard = v < 0 ? null : typed[(int)v]);
@@ -212,7 +241,7 @@ public class VectorsEditorObjectives{
         s.addAll("show", 1, "act", 0.1, "choice", 1, "act", 0.5, "draw", 0, "choice", 7, "act", 1, "act", 0, "act", 0, "wait", 0, "x", 500, "y", 400, "draw", 0, "x", 300, "y", 200, "draw", 0, "down", 0, "up", 0, "tell", 0, "x", 500, "y", 400, "down", 0, "draw", 0, "up", 0, "act", 0.1, "tell", 0, "down", 0, "up", 0, "tell", 0);
         s.addAll("choice", 1, "act", 0.5, "choice", 3, "act", 1, "act", 0, "act", 0, "right", 0, "up", 0, "x", 700, "y", 200, "down", 0, "up", 0, "right", 0, "up", 0, "tell", 0, "icon", 1, "act", 0.1, "tell", 0);
         // one that can't go there: how it's shown while it's pressed, for a while after, and then
-        s.addAll("show", 1, "act", 0.1, "choice", 1, "act", 0.5, "choice", 3, "act", 1, "act", 0, "act", 0, "x", 200, "y", 200, "down", 0, "wait", 0, "draw", 0, "up", 0, "wait", 0, "draw", 0, "down", 0, "up", 0, "draw", 0, "wait", 0, "draw", 0, "tell", 0);
+        s.addAll("show", 1, "act", 0.1, "choice", 1, "act", 0.5, "choice", 3, "act", 1, "act", 0, "act", 0, "x", 200, "y", 200, "down", 0, "wait", 0, "draw", 0, "up", 0, "wait", 0, "draw", 0, "down", 0, "up", 0, "held", 0, "draw", 0, "wait", 0, "draw", 0, "tell", 0);
         // at each corner of the board, a cell too far and as far as it goes
         for(int[] corner : new int[][]{{9000, 9000, 1, 1}, {-9000, -9000, -1, -1}}){
             s.addAll("x", 400, "y", 300, "down", 0, "x", corner[0], "y", corner[1], "drag", 0, "up", 0, "wait", 0);
@@ -365,6 +394,9 @@ public class VectorsEditorObjectives{
 
     static void cases(StringJoiner out) throws Exception{
         host();
+        // a button looks pressed for a while after it was, by the machine's clock: for no time here, so that no step depends on it
+        float duration = ClickListener.visualPressedDuration;
+        ClickListener.visualPressedDuration = 0f;
         Application app = Core.app;
         SomeApp mine = unmade(SomeApp.class);
         for(Field f : HeadlessApplication.class.getDeclaredFields()) if(!Modifier.isStatic(f.getModifiers())){
@@ -390,6 +422,7 @@ public class VectorsEditorObjectives{
             out.add("\"elements\": [\n" + elements.orderedKeys().toString(",\n") + "\n]").add("\"cases\": " + cases).add("\"annotations\": " + annotations());
         }finally{
             Core.app = app;
+            ClickListener.visualPressedDuration = duration;
         }
     }
 }
