@@ -361,7 +361,7 @@ local function ask(u: any, rand: any)
 
 	for _ = 1, 4 do
 		local sensor = (LAccess :: any)[SENSORS[rand:randomInt(#SENSORS - 1) + 1]]
-		row(SENSE, sensor:ordinal(), b(f32(u:sense(sensor))))
+		row(SENSE, sensor.ordinal, b(f32(u:sense(sensor))))
 	end
 	local item = Vars.content:item(rand:randomInt(6))
 	row(
@@ -675,6 +675,8 @@ end
 
 -- Runs the cases from..to of one map: maps change as the cases go, so a map's ten cases go together.
 local function runMap(map: number)
+	local headless = Vars.headless
+	Vars.headless = true
 	Vars.init()
 	Vars.content:createBaseContent()
 	Vars.content:init()
@@ -719,6 +721,7 @@ local function runMap(map: number)
 	Time.delta = 1
 	Groups.clear()
 	Vars.init()
+	Vars.headless = headless
 	if not ok then
 		error(err, 0)
 	end
