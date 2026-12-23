@@ -106,8 +106,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. `Renderer.construct` makes a `MinimapRenderer` once `lane/pathfinding-10-minimap` is in, and nothing errors for it.
-2. `Control` takes `DesktopInput` (`lane/ai-08-desktop`) and `MobileInput` as they land, in place of its two fields. The
+1. `Control` takes `DesktopInput` (`lane/ai-08-desktop`) and `MobileInput` as they land, in place of its two fields. The
    production lane has its saves (`lane/production-07-savegames`).
 
 ## Needs
