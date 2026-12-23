@@ -76,7 +76,8 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
    laid out, and coming and going more than once. The rest change nothing that shows.
 
 3. `lane/host-03-crowd`: "Many players", above. The numbers are from 30 simulated players in two minutes of survival, on a cloud
-   container.
+   container. Its mutation check and the next slice's: 161 faults, 34 of which the specs didn't catch at first. Tests hold what
+   a player or a place could notice of them.
 
 ## Needs a person
 
