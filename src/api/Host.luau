@@ -41,6 +41,7 @@ local Vars = require("../core/Vars")
 -- launch collects the listeners that leave() drops. (tests/api/Host.spec.luau checks that the list is whole.)
 require("../core/ai/RtsAI")
 require("../core/logic/LExecutor")
+require("../core/mod/Mods")
 require("../core/world/blocks/campaign/LandingPad")
 require("../core/world/blocks/logic/LogicDisplay")
 

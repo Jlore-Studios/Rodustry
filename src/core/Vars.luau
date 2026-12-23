@@ -251,7 +251,7 @@ Vars.player = nil :: any
 -- launcher replaces it. Here nil stands for that one, which GameService.current() gives, since it requires this module.
 Vars.service = nil :: any
 
--- Handles files in a modded context (FileTree). Upstream's launcher makes it; nil until a host does.
+-- Handles files in a modded context (FileTree). init() makes it with the mods, unless the host has.
 Vars.tree = nil :: any
 
 -- Whether a client has finished loading.
@@ -311,8 +311,9 @@ Vars.emptyMap = nil :: any
 -- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
 Vars.schematics = nil :: any
 
--- What finds the workshop's content, and the mods. Nil until a host has them.
+-- What finds the workshop's content. Nil until a host has it.
 Vars.platform = nil :: any
+-- The mods. init() makes and loads them where the host has settings, whose directory they are in.
 Vars.mods = nil :: any
 
 -- The colors a player can pick from.
@@ -376,6 +377,19 @@ local function initDirectories()
 	Vars.modDirectory:mkdirs()
 end
 
+-- A game's mods, from its data directory. Upstream's launcher makes them once; here each init() starts over.
+local function initMods()
+	if findDataDirectory() == nil then
+		Vars.mods = nil
+		return
+	end
+	if Vars.tree == nil then
+		Vars.tree = (require :: any)("./core/FileTree").new()
+	end
+	Vars.mods = (require :: any)("./mod/Mods").new()
+	Vars.mods:load()
+end
+
 -- Drops the listeners of the last initWorld()'s objects.
 local dropWorld: (() -> ())? = nil
 
@@ -419,6 +433,7 @@ function Vars.init()
 	end
 	Vars.assetCache = (require :: any)("./mod/DataAssetCache").new()
 	Vars.assetCache:load()
+	initMods()
 	Vars.asyncCore = (require :: any)("./async/AsyncCore").new()
 end
 
