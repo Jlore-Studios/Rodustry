@@ -395,4 +395,4 @@ spec["an input, a slider and LogicFilter's limit start as Java's"] = function()
 	assert.equal(classes.LogicFilter.maxInstructionsExecution, 6250000)
 end
 
-return spec
+return maptiles.spec(spec)

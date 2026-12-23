@@ -17,8 +17,9 @@ See [LANES.md](../LANES.md). Milestone M12. The lane's Java vectors come from `t
 ## Next
 
 1. **Slice 3, `lane/maps-03-planets`:** the planets' generators (`maps/planet`): Tantros, Asteroid, Erekir, Serpulo;
-   and `BaseGenerator`. Written, and Java's on 23 whole sectors; it waits for `Astar` to reach `main`.
-2. **Slice 4, `lane/maps-04-g3d`:** g3d's math: `Intersector3D`, `Mat3D`, `Quat`, `Ray`, `Segment`, `Sphere`, `Icosphere`, `Frustum`, `MeshResult`.
+   and `BaseGenerator`. Written, and Java's on 23 whole sectors; only `BasicGenerator.pathfind`, over `Astar`, is left to wire in.
+2. **Slice 4, `lane/maps-04-g3d`:** g3d's math: `Intersector3D`, `Mat3D`, `Quat`, `Ray`, `Icosphere`,
+   `Frustum`, `MeshResult`.
 3. `FileMapGenerator`.
 4. `Planet`, `Sector`, `SectorPreset` finished; `SectorPresets`; the tech trees; `SectorDamage`; `SectorSubmissions`;
    `MapPreviewLoader`; launching.
@@ -31,7 +32,6 @@ See [LANES.md](../LANES.md). Milestone M12. The lane's Java vectors come from `t
 | `Astar`, `BaseRegistry`, `WaveSpawner` | pathfinding | `SpawnPathFilter`, `BasicGenerator.pathfind`, `SectorDamage` |
 | `Schematics`, `SaveIO` | saves | `Loadouts.load`, every planet generator's last step, `FileMapGenerator` |
 | `Waves`, `Objectives` | game | Serpulo's and Erekir's rules, the tech trees |
-| `Rules.weather` | game | `PlanetGenerator.addWeather` (its spec makes the Seq itself until then) |
 | `LExecutor`, `Vars.logicVars` | systems | `LogicFilter` |
 | `Scaling` | arc | `MirrorFilter.getDrawRect` |
 

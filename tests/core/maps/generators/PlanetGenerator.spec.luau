@@ -21,7 +21,6 @@ local Planets = require("../../../../src/core/content/Planets")
 local Rand = require("../../../../src/core/arc/math/Rand")
 local Rules = require("../../../../src/core/game/Rules")
 local SectorInfo = require("../../../../src/core/game/SectorInfo")
-local Seq = require("../../../../src/core/arc/struct/Seq")
 local Tile = require("../../../../src/core/world/Tile")
 local Tiles = require("../../../../src/core/world/Tiles")
 local Vars = require("../../../../src/core/Vars")
@@ -105,8 +104,7 @@ spec["addWeather gives a terrain Java's weather"] = function()
 			tile.data = tonumber(string.sub(case.tiles, i * 3 + 3, i * 3 + 3)) :: number
 			tiles:seti(i, tile)
 		end
-		local rules = Rules.new() :: any
-		rules.weather = Seq.new() -- Rules.luau doesn't make it yet
+		local rules = Rules.new()
 		rules.weather:add(Weather.WeatherEntry.new(Weathers.snow))
 		Mathf.rand:setSeed(case.rand)
 		generator:addWeather(nil, rules)
@@ -325,4 +323,4 @@ spec["HexMesher's defaults, BlankPlanetGenerator's loadout, and Loadouts"] = fun
 	end, "not yet ported")
 end
 
-return spec
+return maptiles.spec(spec)

@@ -244,4 +244,4 @@ spec["pathfind says it isn't ported"] = function()
 	end, "not yet ported")
 end
 
-return spec
+return maptiles.spec(spec)
