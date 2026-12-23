@@ -273,11 +273,10 @@ See [LANES.md](../LANES.md).
    the game says so in its error dialog. A map's floor and blocks, which are kept lists, aren't drawn into a buffer yet.
 3. The glow (`Bloom`) of effects, planets and the loading screen: Roblox has none for a part of a frame.
 4. On Roblox, only Studio can show, since Roblox's docs don't say:
-   - that an image drawn into another turns clockwise in degrees;
    - that a sound around a fixed listener pans, and which tones an equalizer's bands hold;
    - how the images of `Sheets` and `Fills` look at every zoom, and how long a launch and the editor's opening now take;
    - that a planet's triangles face outward, that its vertex colors show unlit in a viewport, that a viewport shows in a
-     `SurfaceGui`, and which way the sky's sides turn.
+     `SurfaceGui`.
 
 `ParticleRenderer`'s "points" have no host: nothing upstream uses them.
 
