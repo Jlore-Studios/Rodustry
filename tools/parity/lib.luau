@@ -733,10 +733,13 @@ end
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
-	local before = Vars.world
+	-- Java's side is a headless server (ParityRun.java), so this one is too: no effects, no recaching.
+	local before, headless = Vars.world, Vars.headless
 	Vars.world = ownWorld
+	Vars.headless = true
 	local ok, result = pcall(play, current, name, scenario)
 	Vars.world = before
+	Vars.headless = headless
 	if not ok then
 		error(result, 0)
 	end

@@ -234,6 +234,7 @@ local function probeBullet(type_: any, team: any, x: number, y: number, damage: 
 		x = f32(x),
 		y = f32(y),
 		damage = damage,
+		buildingDamageMultiplier = f32(0.8),
 		vel = Vec2.new(),
 		time = 0,
 		absorbed = false,
@@ -243,8 +244,8 @@ end
 local function bulletType(): any
 	local out = BulletType.new()
 	-- Upstream's buildingDamage and shieldDamage, which the bullets lane's bullet methods bring.
-	out.buildingDamage = function(self: any, b: any): number
-		return f32(b.damage * self.buildingDamageMultiplier)
+	out.buildingDamage = function(_self: any, b: any): number
+		return f32(b.damage * b.buildingDamageMultiplier)
 	end
 	out.shieldDamage = function(self: any, b: any): number
 		return f32(b.damage * self.shieldDamageMultiplier)
@@ -469,7 +470,11 @@ for kind = 0, 3 do
 				wall.deflectSound = probeSound()
 				lightningColor = wall.lightningColor
 				Bullets.damageLightning = probeBulletType()
-				local build = put(wall, Team.sharded, 100, 100, { damageBullet = function() end })
+				local build = put(wall, Team.sharded, 100, 100, {
+					damageBullet = function(_self: any, _bullet: any, source: any, amount: number)
+						call(DAMAGE, int(source.id), amount)
+					end,
+				})
 				local plain, solid = bulletType(), bulletType()
 				solid.reflectable = false
 				for i = 0, 59 do
@@ -676,7 +681,7 @@ for kind = 0, 1 do
 						local b = all[inp:randomInt(7)]
 						over = nil
 						if inp:chance(0.3) then
-							over = all[inp:randomInt(7)]
+							over = if inp:chance(0.6) then b else all[inp:randomInt(7)]
 						end
 						local value = if inp:chance(0.5) then 0 elseif inp:chance(0.2) then 0.0000005 else 1
 						local op = inp:randomInt(3)
@@ -1163,6 +1168,7 @@ tests["ShockwaveTower wears down the bullets around it"] = function()
 end
 
 tests["BaseShield absorbs bullets and pushes units out"] = function()
+	local asked, expected = 0, 0
 	with("Units", {
 		nearbyEnemies = function(team: any, x: number, y: number, radius: number, cons: any)
 			assert.equal(team, Team.sharded)
@@ -1170,6 +1176,7 @@ tests["BaseShield absorbs bullets and pushes units out"] = function()
 			assert.equal(y, 160)
 			assert.equal(radius, f32(BaseShield.paramBuild:radius() + 10))
 			assert.equal(cons, BaseShield.unitConsumer)
+			asked += 1
 		end,
 	}, function()
 		scenario("base-shield", 70, function()
@@ -1181,8 +1188,14 @@ tests["BaseShield absorbs bullets and pushes units out"] = function()
 				build.efficiency = if i % 30 < 25 then 1 else 0
 				fire(160, 160, 200, 3)
 				build:updateTile()
+				if build:radius() > 1 then
+					expected += 1
+				end
 				row(S, build.smoothRadius, build:radius())
 			end
+			-- It looks for units to push on every update that its shield is up.
+			assert.equal(asked, expected)
+			assert.equal(asked > 0, true)
 			BaseShield.paramBuild = build
 			for i = 0, 79 do
 				step()

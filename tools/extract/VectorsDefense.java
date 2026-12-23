@@ -184,6 +184,7 @@ public class VectorsDefense{
             this.x = x;
             this.y = y;
             this.damage = damage;
+            this.buildingDamageMultiplier = 0.8f;
         }
         @Override public void absorb(){ absorbed = true; row(CALL, ABSORB); }
         @Override public void remove(){ row(CALL, REMOVE); }
@@ -314,7 +315,7 @@ public class VectorsDefense{
             scenario("wall-" + kind, 10 + kind, () -> {
                 Bullets.damageLightning = lightning(wall.lightningLength);
                 var build = put(wall.new WallBuild(){
-                    @Override public void damage(Bullet bullet, Team source, float damage){}
+                    @Override public void damage(Bullet bullet, Team source, float damage){ row(CALL, DAMAGE, source.id, damage); }
                 }, wall, Team.sharded, 100f, 100f);
                 BulletType type = new BulletType(), solid = new BulletType();
                 solid.reflectable = false;
@@ -480,7 +481,7 @@ public class VectorsDefense{
                     Door.DoorBuild b = all[in.random(all.length - 1)];
                     over.clear();
                     if(in.chance(0.3)){
-                        Door.DoorBuild at = all[in.random(all.length - 1)];
+                        Door.DoorBuild at = in.chance(0.6) ? b : all[in.random(all.length - 1)];
                         walker.set(at.x, at.y);
                         over.add(walker);
                     }
