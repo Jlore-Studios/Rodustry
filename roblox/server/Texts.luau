@@ -4,8 +4,8 @@
 -- text filter first, and what it takes out never gets into the world. So the packets that the world makes, its saves and
 -- its events hold filtered text only.
 --
--- - What a message block says is set to what the filter leaves of it. So is what is written at a ping, and what answers
---   a question of the server's.
+-- - What a message block says is set to what the filter leaves of it. So is what is written at a ping, what answers a
+--   question of the server's, and what is typed into a menu that the server built.
 -- - A processor's code is taken only if the filter leaves its words alone (Code.words): changed, it wouldn't run.
 -- - A plan with such a text stays out of the player's plans until the filter has seen it. Their client sends its plans
 --   again and again, so it comes in then.
@@ -48,7 +48,7 @@ Texts.MOST_PRINTED, Texts.PRINTS = 400 * 3, 40
 Texts.REMOTE = "RodustryPrinted"
 
 -- Commands that carry what a player says to others.
-local CHAT = { t = true, a = true }
+Texts.CHAT = { t = true, a = true }
 
 -- Why a text isn't taken: "chat" is Roblox's to carry, "code" has words the filter changes or is too long, "filter"
 -- couldn't be asked, and "soon" is less than a minute after the last.
@@ -210,14 +210,44 @@ local function readConfig(self: Texts, writer: Writer, config: any): Read
 	return read
 end
 
+-- What a player chose in a menu, with what they typed there filtered. Without it, if it can't be: the choice still counts.
+-- The ids and the result are the menu's own words, for the server to know them by. May yield.
+local function cleanMenu(self: Texts, writer: Writer, intent: Intent): (Intent, Refusal?)
+	local results = intent.results
+	local values = if type(results) == "table" then results.values else nil
+	if type(values) ~= "table" then
+		return intent
+	end
+	local texts = {}
+	for _, one in values do
+		if type(one) == "table" and type(one.value) == "string" and not blank(one.value) then
+			table.insert(texts, one.value)
+		end
+	end
+	local why = if #texts == 0 then nil else see(self, writer, texts)
+	local kept = {}
+	for _, one in values do
+		if type(one) ~= "table" or type(one.value) ~= "string" or blank(one.value) then
+			table.insert(kept, one)
+		elseif writer.filtered[one.value] ~= nil then
+			table.insert(kept, { id = one.id, value = writer.filtered[one.value] })
+		end
+	end
+	local out, cleaned = table.clone(intent), table.clone(results)
+	cleaned.values, out.results = kept, cleaned
+	return out, why
+end
+
 -- One intent that isn't a snapshot, with its text filtered; or why not. May yield.
 local function clean(self: Texts, writer: Writer, intent: Intent): (Intent?, Refusal?)
 	local field: string
-	if intent.type == "sendChatMessage" then
+	if intent.type == "menuBuilderChoose" then
+		return cleanMenu(self, writer, intent)
+	elseif intent.type == "sendChatMessage" then
 		-- NetClient.sendChatMessage takes the newlines out before it looks for a command.
 		local message = if type(intent.message) == "string" then string.gsub(intent.message, "\n", "") else ""
 		local command = string.match(message, "^/(%S*)")
-		if command == nil or CHAT[command] then
+		if command == nil or Texts.CHAT[command] then
 			return nil, "chat"
 		end
 		field = "message"

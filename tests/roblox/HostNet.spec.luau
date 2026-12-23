@@ -14,6 +14,7 @@ local Core = require("../../src/core/arc/Core") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local JavaArray = require("../../src/core/java/JavaArray") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
+local MenuResult = require("../../src/core/ui/builder/MenuResult") :: any
 local Net = require("../../src/core/net/Net") :: any
 local Packets = require("../../src/core/net/Packets") :: any
 local NetworkIO = require("../../src/core/net/NetworkIO") :: any
@@ -23,6 +24,7 @@ local Point2 = require("../../src/core/arc/math/geom/Point2") :: any
 local Queue = require("../../src/core/arc/struct/Queue") :: any
 local Remote = require("../../src/core/gen/Remote") :: any
 local Team = require("../../src/core/game/Team") :: any
+local TypeIO = require("../../src/core/io/TypeIO") :: any
 local UnitTypes = require("../../src/core/content/UnitTypes") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
@@ -139,7 +141,11 @@ return keep({ Core, Vars }, {
 			it.world:step(60)
 			local build, tile = Vars.world:build(14, 10), Vars.world:tile(3, 4)
 			local move, stop = Vars.content:unitCommand("move"), Vars.content:unitStance("stop")
+			local ana = it.unit:getPlayer()
+			ana.admin = true
 			local calls: { any } = {
+				{ call = "adminRequest", other = ana, action = Packets.AdminAction.wave },
+				{ call = "adminRequest", other = ana, action = Packets.AdminAction.switchTeam, params = Team.crux },
 				{ call = "buildingControlSelect", build = build },
 				{ call = "commandBuilding", buildings = { build:pos() }, target = Vec2.new(1.5, -2) },
 				{ call = "deletePlans", positions = { Point2.pack(1, 2), Point2.pack(49, 4) } },
@@ -225,7 +231,14 @@ return keep({ Core, Vars }, {
 				end
 			end
 			-- The rest have cases of their own, need a unit that carries, or wait for the API.
-			local apart = { "clientSnapshot", "requestBuildPayload", "requestDropPayload", "requestUnitPayload" }
+			local apart = {
+				"clientPlanSnapshot",
+				"clientSnapshot",
+				"menuBuilderChoose",
+				"requestBuildPayload",
+				"requestDropPayload",
+				"requestUnitPayload",
+			}
 			for _, name in apart do
 				assert.truthy(CallData[name] ~= nil and not named[name], name)
 			end
@@ -319,6 +332,101 @@ return keep({ Core, Vars }, {
 			it.client:sendClient(packet, false)
 			assert.equal(#it.sent[2].plans, 20)
 			assert.equal({ it.world:apply("a", it.sent[2]) }, { true })
+		end)
+	end,
+
+	["the plans the others see go when they change"] = function()
+		setup(function(it)
+			it.client.connected = true
+			local group = 0
+			-- As NetClient has them, with the ping that comes after.
+			local function shows(...: { any })
+				group += 1
+				for _, plans in { ... } do
+					local seq = TypeIO.ClientBuildPlans.new()
+					for _, plan in plans do
+						seq:add(plan)
+					end
+					it.client:sendClient({ call = "clientPlanSnapshot", groupId = group, plans = seq }, false)
+				end
+				if #{ ... } == 0 then
+					it.client:sendClient({ call = "clientPlanSnapshot", groupId = group }, false)
+				end
+				it.client:sendClient({ call = "requestWorld" }, true)
+				local sent = table.clone(it.sent)
+				table.clear(it.sent)
+				for _, intent in sent do
+					assert.equal({ it.world:apply("a", intent) }, { true })
+				end
+				return sent
+			end
+			local sorter, message = Vars.content:block("sorter"), Vars.content:block("message")
+			local first = BuildPlan.new(3, 4, 0, sorter, item("lead"))
+			assert.equal(#shows(), 0)
+			assert.equal(
+				shows({ first }, { BuildPlan.new(5, 4, 5, message, "words"), BuildPlan.new(-1, 4, 0, sorter) }),
+				{
+					{
+						type = "clientPlanSnapshot",
+						groupId = 2,
+						plans = { { x = 3, y = 4, block = "sorter", rotation = 0, config = { item = "lead" } } },
+					},
+					{
+						type = "clientPlanSnapshot",
+						groupId = 2,
+						plans = { { x = 5, y = 4, block = "message", rotation = 0 } },
+					},
+				} :: { any }
+			)
+			it.world:step(7)
+			assert.equal(it.unit:getPlayer():getPreviewPlans().size, 2)
+			assert.equal(#shows({ first }, { BuildPlan.new(5, 4, 5, message, "others") }), 0)
+			first.config = item("sand")
+			assert.equal(#shows({ first }, { BuildPlan.new(5, 4, 5, message) }), 2)
+			assert.equal(#shows(), 1)
+			assert.equal(#shows(), 0)
+			it.world:step(7)
+			assert.equal(it.unit:getPlayer():getPreviewPlans().size, 0)
+
+			-- A new world hasn't heard of them.
+			assert.equal(#shows({ first }), 1)
+			it.client:sendClient({ call = "connectConfirm" }, true)
+			table.clear(it.sent)
+			assert.equal(#shows({ first }), 1)
+
+			-- No more than the server has room for.
+			local lots = {}
+			for i = 1, 75 do
+				lots[i] = BuildPlan.new(i % 50, i // 50, 0, sorter)
+			end
+			local sent = shows(lots, lots, lots, { first }, lots, lots)
+			local counts = {}
+			for i, intent in sent do
+				counts[i] = #intent.plans
+			end
+			assert.equal(counts, { 75, 75, 75, 1, 74, 0 })
+		end)
+	end,
+
+	["what was chosen in a menu comes as it was"] = function()
+		setup(function(it)
+			local got: any
+			Remote.handleServer = function(packet: any)
+				got = packet
+			end
+			it.client.connected = true
+			local result = MenuResult.new("buy")
+			result.tokenHi, result.tokenLo = 7, 4000000000
+			result.values:put("name", "x")
+			result.values:put("count", 2.5)
+			result.values:put("on", false)
+			it.client:sendClient({ call = "menuBuilderChoose", menuId = 3, results = result }, true)
+			assert.equal({ it.world:apply("a", it.sent[1]) }, { true })
+			assert.equal({ got.menuId, got.results:toString() }, { 3, result:toString() } :: { any })
+			-- Closed.
+			it.client:sendClient({ call = "menuBuilderChoose", menuId = 3, results = MenuResult.new() }, true)
+			assert.equal({ it.world:apply("a", it.sent[2]) }, { true })
+			assert.truthy(got.results:wasCancelled())
 		end)
 	end,
 

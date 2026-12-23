@@ -993,6 +993,8 @@ function Crowd.close(self: Crowd)
 		end
 	end
 	self.closed = closed
+	-- What was still on its way reaches nobody.
+	table.clear(self.wire)
 	self:drop()
 end
 

@@ -102,6 +102,30 @@ return {
 		assert.equal(it.refused, {})
 	end,
 
+	["what is typed into a menu goes through the filter, and the choice counts without it"] = function()
+		local it = setup()
+		local function menu(...: any): any
+			local values = {}
+			for i, value in { ... } do
+				values[i] = { id = `v{i}`, value = value }
+			end
+			return { type = "menuBuilderChoose", menuId = 1, results = { result = "bad button", values = values } }
+		end
+		it.send(menu(true, 5, ""))
+		it.send({ type = "menuBuilderChoose", menuId = 1, results = 5 })
+		it.send({ type = "menuBuilderChoose", menuId = 1, results = { values = "x" } })
+		assert.equal(it.place.asked, {})
+		-- Nothing typed is an answer too.
+		assert.equal(it.through[1], menu(true, 5, ""))
+		table.clear(it.through)
+		it.send(menu("a bad name", 5, "fine"))
+		it.send(menu("another", 6, "fine"))
+		local short = menu("another", 6, "fine")
+		table.remove(short.results.values, 1)
+		assert.equal(it.through, { menu("a ### name", 5, "fine"), short })
+		assert.equal(it.refused, { "menuBuilderChoose: soon" })
+	end,
+
 	["chat is left to Roblox"] = function()
 		local it = setup()
 		for _, message in { "hello", "/t hello", "/a hello", "/t", "/\nt hello", "/t\thello", " /sync", "" } do

@@ -17,7 +17,8 @@
     "ServerStorage": {
       "$attributes": {
         "RodustryMode": "survival",
-        "RodustryMaps": ""
+        "RodustryMaps": "",
+        "RodustryAdmins": ""
       },
       "RodustryFiles": {
         "$path": { "optional": "build/files" }

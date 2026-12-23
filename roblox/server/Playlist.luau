@@ -28,6 +28,8 @@ export type Options = {
 	seed: number?,
 }
 
+-- Those with a second team's core, which upstream's Maps lists too. A round of attack or pvp on another is over as it begins.
+local SIDES = { "veins", "glacier", "passage" }
 local UPSTREAM = { survival = true, attack = true, sandbox = true, pvp = true }
 local OWN = "ridges"
 -- World's largest seed.
@@ -94,11 +96,15 @@ function Playlist.new(options: Options): (round: number) -> (any, string?)
 	elseif UPSTREAM[mode] then
 		local turn: { string } = if #maps > 0 then maps else { OWN }
 		for _, name in turn do
+			-- Now, and not in an hour, when it is that map's turn.
 			if name ~= OWN then
-				-- Now, and not in an hour, when it is that map's turn.
 				fromFile(options, mode, name)
-			elseif mode == "attack" or mode == "pvp" then
-				fail(`"{mode}" needs maps with an enemy's core ({Playlist.MAPS}), and "{OWN}" has none`)
+			end
+			if (mode == "attack" or mode == "pvp") and table.find(SIDES, name) == nil then
+				fail(
+					`"{mode}" needs maps with an enemy's core ({Playlist.MAPS}), and "{name}" has none: `
+						.. `they are {table.concat(SIDES, ", ")}`
+				)
 			end
 		end
 		make = function(round: number): (any, string?)

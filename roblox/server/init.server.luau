@@ -10,6 +10,14 @@ local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild
 local Version = require(
 	ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("core"):WaitForChild("Version")
 ) :: any
+local Time = require(
+	ReplicatedStorage:WaitForChild("Rodustry")
+		:WaitForChild("core")
+		:WaitForChild("arc")
+		:WaitForChild("util")
+		:WaitForChild("Time")
+) :: any
+local Admins = require("@self/Admins")
 local Files = require("@self/Files")
 local Game = require("@self/Game")
 local Kept = require("@self/Kept")
@@ -30,6 +38,8 @@ print(`Rodustry demo server: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}
 Version.init(Version.RODUSTRY)
 -- Players are units of the simulation, not Roblox characters.
 Players.CharacterAutoLoads = false
+-- The world has no clock of its own to know the date by.
+Time.setMillis(DateTime.now().UnixTimestampMillis)
 Files.serve(os.clock)
 
 local current: Game.Game
@@ -53,6 +63,7 @@ current = Game.new({
 	}),
 	name = "Rodustry",
 	most = Players.MaxPlayers,
+	isAdmin = Admins.of(ServerStorage:GetAttribute(Admins.ADMINS)),
 })
 -- With a world the content is there, and from here on nothing changes a class.
 Rodustry.settleClasses()

@@ -31,6 +31,7 @@ local StringMap = require(core:WaitForChild("arc"):WaitForChild("struct"):WaitFo
 local Team = require(core:WaitForChild("game"):WaitForChild("Team")) :: any
 local Modes = require("./Modes")
 local Texts = require("./Texts")
+local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Game = {}
@@ -63,6 +64,8 @@ type Seat = {
 	inside: boolean,
 	-- Whether they were in the last round, and are still to be let into this one.
 	waiting: boolean,
+	-- What the others know them by, once they were told that they are here.
+	name: string?,
 }
 
 export type Options = {
@@ -98,6 +101,10 @@ export type Game = typeof(setmetatable(
 		-- When the world last wrote its snapshots.
 		synced: number,
 		enters: any,
+		-- When the world's date was last seen to.
+		dated: number,
+		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
+		out: { [string]: number },
 		-- In the order they came.
 		seats: { Seat },
 	},
@@ -116,6 +123,8 @@ function Game.new(options: Options): Game
 		told = 0,
 		synced = 0,
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
+		dated = options.clock(),
+		out = {},
 		seats = {},
 	}, Game)
 	self:begin()
@@ -199,15 +208,52 @@ local function tell(self: Game)
 	self.options.link:about(self:about())
 end
 
+-- A world that stands still has no time, but whoever was kicked from it waits for theirs to be up. So the date moves on by
+-- what it missed, if that is more than `least` seconds.
+local function keepDate(self: Game, least: number)
+	local now = self.options.clock()
+	if now - self.dated > least then
+		Time.setMillis(Time.millis() + math.floor((now - self.dated) * 1000))
+	end
+	self.dated = now
+end
+
+-- The players whom the world keeps out. The next one wouldn't: it knows nothing of this one.
+local function rememberKicked(self: Game)
+	local now = self.options.clock()
+	for _, info in Vars.netServer.admins.playerInfo:values() do
+		local left = (info.lastKicked - Time.millis()) / 1000
+		if info.banned or left > 0 then
+			self.out[info.id] = if info.banned then math.huge else now + left
+		end
+	end
+end
+
+local function keepOut(self: Game)
+	local admins, now = Vars.netServer.admins, self.options.clock()
+	for id, till in self.out do
+		if till == math.huge then
+			admins:banPlayerID(id)
+		elseif till > now then
+			admins:handleKicked(id, id, math.ceil((till - now) * 1000))
+		else
+			self.out[id] = nil
+		end
+	end
+end
+
 -- Ends the round, if there is one, and begins the next with the same players.
 function Game.begin(self: Game)
 	if self.world ~= nil then
+		keepDate(self, 0)
+		rememberKicked(self)
 		self.world:close()
 	end
 	self.round += 1
 	self.age, self.left = 0, nil
 	local options, name = self.options.rounds(self.round)
 	self.world = Api.createWorld(options)
+	keepOut(self)
 	-- The world forgot what the one before it was told.
 	if self.options.name ~= nil then
 		Config.serverName:set(self.options.name)
@@ -217,7 +263,13 @@ function Game.begin(self: Game)
 	end
 	-- A mode of Rodustry's own says its planet in its config.
 	self.allowed = if self.world:status().round ~= nil then { Vars.state.rules.planet.name } else options.planets
+	-- Upstream's message of the day.
+	Config.motd:set(Modes.goal(self.world) or "off")
 	Modes.serve(self.world)
+	-- So that /help doesn't offer what isn't taken.
+	for command in Texts.CHAT do
+		Vars.netServer.clientCommands:removeCommand(command)
+	end
 	for _, seat in self.seats do
 		if seat.inside then
 			-- As upstream's WorldReloader has the clients leave the old world, before it sends them the new one.
@@ -236,8 +288,40 @@ local function tellAll(self: Game, call: any)
 	end
 end
 
+local function newGameIn(ticks: number): string
+	return `New game begins in {math.ceil(ticks / 60)} seconds.`
+end
+
+-- Tells everyone who comes and who goes, as upstream's server does. The API doesn't, and it would once for each round.
+local function connected(self: Game, seat: Seat)
+	for _, player in self.world:players() do
+		if player.id == seat.id then
+			if seat.name == nil then
+				seat.name = player.name
+				tellAll(self, { call = "sendMessage", message = `[accent]{player.name}[accent] has connected.` })
+			end
+			local x, y = Modes.view(self.world, seat.id)
+			if x ~= nil then
+				send(self, seat, { call = "setCameraPosition", x = x, y = y })
+			end
+		end
+	end
+	if self.left ~= nil then
+		-- They see a world without a core, and nothing they do counts.
+		send(self, seat, { call = "infoMessage", message = `This game is over.\n{newGameIn(self.left)}` })
+	end
+end
+
+local function disconnected(self: Game, seat: Seat)
+	local name = seat.name
+	if name ~= nil then
+		seat.name = nil
+		tellAll(self, { call = "sendMessage", message = `[accent]{name}[accent] has disconnected.` })
+	end
+end
+
 local function nextRound(text: string): any
-	return { call = "infoMessage", message = `{text}\nNew game begins in {Game.EXTRA_TICKS // 60} seconds.` }
+	return { call = "infoMessage", message = `{text}\n{newGameIn(Game.EXTRA_TICKS)}` }
 end
 
 -- What an event of Rodustry's own modes tells the players.
@@ -252,6 +336,10 @@ local function announce(self: Game, event: any)
 	local text = Modes.chat(event, players)
 	if text ~= nil then
 		tellAll(self, { call = "sendMessage", message = text })
+	end
+	local ping = Modes.ping(event)
+	if ping ~= nil then
+		tellAll(self, ping)
 	end
 	for _, player in players do
 		local toast = Modes.toast(event, player)
@@ -282,11 +370,16 @@ end
 -- Goes over what has happened in the world.
 local function hear(self: Game)
 	for _, event in self.world:events() do
-		if event.type == "left" then
+		if event.type == "joined" or event.type == "left" then
 			for _, seat in self.seats do
-				if seat.id == event.player then
+				if seat.id ~= event.player then
+					continue
+				elseif event.type == "joined" then
+					connected(self, seat)
+				else
 					-- The world let them go.
 					seat.inside = false
+					disconnected(self, seat)
 				end
 			end
 		elseif event.type == "roundOver" then
@@ -308,6 +401,8 @@ local function leave(self: Game, seat: Seat)
 		-- Now, since they may be in again before the next tick.
 		hear(self)
 	end
+	-- One whose client was still to load the new round's world: the world had no player to let go.
+	disconnected(self, seat)
 	-- What was still for them is for nobody.
 	self.world:packets(seat.id)
 end
@@ -334,6 +429,7 @@ local function enter(self: Game, player: Player, intent: any)
 	end
 	local seated = seat :: Seat
 	leave(self, seated)
+	keepDate(self, 0)
 	seated.session = intent.session
 	seated.mobile = intent.mobile == true
 	seated.color = if isColor(intent.color) then intent.color else nil
@@ -442,6 +538,7 @@ function Game.tick(self: Game)
 		end
 	end
 	self.age += 1
+	keepDate(self, 1)
 	local ok, problem = xpcall(update :: any, debug.traceback, self)
 	if ok then
 		return

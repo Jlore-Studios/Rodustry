@@ -135,6 +135,65 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["everyone is told who comes and who goes, and once"] = function()
+		setup(function(it)
+			local function said(machine: any): { string }
+				local out = {}
+				for _, data in machine.packets do
+					local packet = PacketCodec.read(data, true)
+					if packet.call == "sendMessage" then
+						packet:handled()
+						-- But for what there is to do, which each world begins with (Modes.spec).
+						if string.find(packet.message, "[accent]Survival.[]", 1, true) == nil then
+							table.insert(out, packet.message)
+						end
+					end
+				end
+				table.clear(machine.packets)
+				return out
+			end
+			local ana, bo = it.enter("ana", "Ana"), it.enter("bo", "Bo")
+			local cy = it.enter("cy", "Cy")
+			it.tick(1)
+			said(ana)
+			said(cy)
+			assert.equal(said(bo), {
+				"[accent]Ana[accent] has connected.",
+				"[accent]Bo[accent] has connected.",
+				"[accent]Cy[accent] has connected.",
+			})
+			bo.link:leave()
+			assert.equal(said(ana), { "[accent]Bo[accent] has disconnected." })
+			assert.equal(said(bo), {})
+			bo.link:enter({})
+			assert.equal(said(ana), {})
+			bo.link:send({ type = "connectConfirm" })
+			it.tick(1)
+			assert.equal(said(ana), { "[accent]Bo[accent] has connected." })
+			it.game:remove(bo.player)
+			assert.equal(said(ana), { "[accent]Bo[accent] has disconnected." })
+
+			-- A new round is no news of them, but who leaves in the middle of it is.
+			it.game:begin()
+			it.tick(1)
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(said(ana), {})
+			it.game:remove(cy.player)
+			assert.equal(said(ana), { "[accent]Cy[accent] has disconnected." })
+			it.tick(5)
+			assert.equal(said(ana), {})
+
+			-- What Roblox's chat is for isn't offered.
+			it.tick(60)
+			ana.link:send({ type = "sendChatMessage", message = "/help" })
+			it.tick(1)
+			local help = table.concat(said(ana), "\n")
+			assert.truthy(string.find(help, "/votekick", 1, true) ~= nil)
+			assert.equal(string.find(help, "/t", 1, true), nil)
+			assert.equal(string.find(help, "/a", 1, true), nil)
+		end)
+	end,
+
 	["who isn't in the world is told what the server is, and what goes on"] = function()
 		setup(function(it)
 			local ana, bo = it.machine("ana"), it.machine("bo")
@@ -292,6 +351,69 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["who is kicked or banned stays out in the next round too, as long as was said"] = function()
+		setup(function(it)
+			local ana, bo, boss = it.enter("ana"), it.enter("bo"), it.enter("Boss")
+			it.tick(1)
+			local KickReason = (require("../../src/core/net/Packets") :: any).KickReason
+			Groups.player:index(0):kick(KickReason.vote, 60 * 60 * 1000)
+			-- As the button of the list of players does.
+			boss.link:send({ type = "adminRequest", other = Groups.player:index(1).id, action = "ban" })
+			it.tick(1)
+			assert.equal(names(it), { "Boss" })
+			-- They still try, once in a while.
+			local function tries(machine: any): boolean
+				it.place.now += 60
+				machine.link:enter({})
+				machine.link:send({ type = "connectConfirm" })
+				return table.find(names(it), machine.player.Name) ~= nil
+			end
+			it.game:begin()
+			assert.truthy(not tries(ana) and not tries(bo) and tries(boss))
+			it.place.now += 1800
+			it.game:begin()
+			assert.truthy(not tries(ana) and not tries(bo))
+			it.place.now += 1800
+			it.game:begin()
+			assert.truthy(tries(ana) and not tries(bo))
+		end)
+	end,
+
+	["who is kicked from a world that then stands still may be back in time"] = function()
+		setup(function(it)
+			local ana = it.enter("ana")
+			it.tick(1)
+			Groups.player:index(0):kick("enough", 30000)
+			it.tick(2)
+			assert.equal(names(it), {})
+			ana.link:enter({})
+			assert.equal(it.game.seats[1].inside, false)
+			it.tick(29 * 60)
+			ana.link:enter({})
+			assert.equal(it.game.seats[1].inside, false)
+			it.tick(60)
+			ana.link:enter({})
+			assert.equal(it.game.seats[1].inside, true)
+		end)
+	end,
+
+	["the place's owner says who is an admin"] = function()
+		setup(function(it)
+			local Admins = it.place.server.load("roblox/server/Admins")
+			local isAdmin = Admins.of("12, 34,")
+			assert.equal(
+				{ isAdmin({ UserId = 12 }), isAdmin({ UserId = 34 }), isAdmin({ UserId = 3 }) },
+				{ true, true, false }
+			)
+			assert.equal(Admins.of("")({ UserId = 12 }), false)
+			assert.equal(Admins.of(nil)({ UserId = 12 }), false)
+			assert.equal(Admins.of(12)({ UserId = 12 }), true)
+			assert.errors(function()
+				Admins.of("12, ana")
+			end, "RodustryAdmins")
+		end)
+	end,
+
 	["a player's texts reach the world filtered, and what isn't taken is put right"] = function()
 		setup(function(it)
 			local ana = it.enter("ana")
@@ -436,6 +558,26 @@ return keep({ Core, Vars }, {
 			assert.equal(names(it), { "Ana", "bo" })
 			it.tick(it.Game.EXTRA_TICKS + 5)
 			assert.equal(it.game.round, 2)
+		end)
+	end,
+
+	["who comes when the round is over is told that the next begins soon"] = function()
+		setup(function(it)
+			it.enter("ana")
+			it.tick(5)
+			Team.sharded:core():killed()
+			it.tick(1 + 60 * 5)
+			local bo = it.enter("bo")
+			it.tick(1)
+			local texts = {}
+			for _, data in bo.packets do
+				local packet = PacketCodec.read(data, true)
+				if packet.call == "infoMessage" then
+					packet:handled()
+					table.insert(texts, packet.message)
+				end
+			end
+			assert.equal(texts, { "This game is over.\nNew game begins in 7 seconds." })
 		end)
 	end,
 

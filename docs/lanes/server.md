@@ -21,7 +21,8 @@ One world of the public API ([API.md](../API.md)) after another, a round each, o
 | `server/ContentFilter` | Whose content an asset is, by its name, and whether a world's planets have it. |
 | `server/Playlist` | What the place plays: a mode and its maps in turn, by two attributes of `ServerStorage`. |
 | `server/Rounds` | The demo's own map, "ridges". |
-| `server/Modes` | What the players of Hex PvP and Tower Defense are told, and Tower Defense's `/break`. |
+| `server/Modes` | What each mode's players are told, where they look first, and Tower Defense's `/break`. |
+| `server/Admins` | Who is an admin, by an attribute of `ServerStorage`. |
 | `shared/Plain` | An intent as bytes and back. |
 | `shared/Frames` | Packets as a stream cut into chunks, or in bundles. |
 | `shared/KeptFiles` | A player's files, and what changed in them, as chunks. |
@@ -69,15 +70,30 @@ What goes over the remotes (`shared/Remotes`):
    caught. Six were in a check that the API makes anyway, which is gone, one is tested in `Game.spec`, one is tested now, and
    the last starts a maximum at 1 byte.
 
+8. `lane/server-09-together`: several players in one place, played with two and three clients of `tools/play` on one
+   server, in every mode, and what that found:
+   - A team sees what its players plan to build (`clientPlanSnapshot`), and everyone is told who comes and who goes.
+   - An admin's tools in the list of players reach the server (`adminRequest`), and who is one is an attribute.
+   - Who is kicked or banned stays out in the next round too. The world has the date now.
+   - A menu that a server's code built is answered (`menuBuilderChoose`), and what is typed in one is filtered.
+   - Each round says what there is to do in it, and who comes when it is over is told when the next begins.
+   - Hex PvP begins at one's own hex on a phone too, and for a spectator at the leader's: both saw the map's black corner.
+   - `attack` and `pvp` on a map with one side were over at once, again and again. Such a map is refused now.
+   - A break vote pings its building, and `/help` offers only commands that are taken.
+   Mutation check: 44 deliberate faults, 3 of which no test caught at first. Two are tested now, and one is a wording that
+   no player can meet yet.
+
 ## What the place plays
 
-`ServerStorage` has two attributes, which `demo.project.json` sets and anyone can change in Studio:
+`ServerStorage` has three attributes, which `demo.project.json` sets and anyone can change in Studio:
 
 - `RodustryMode`: `survival` (the default), `attack`, `sandbox`, `pvp`, `hexPvp` or `towerDefense`.
 - `RodustryMaps`: maps by name with commas between them, played in turn. For upstream's modes they are files of
   `maps/default` without the ending (`fork, glacier`), which `lune run tools/files` puts in the place, and `ridges`, the
-  demo's own, which is also what they play without any. `attack` and `pvp` need upstream's (`fortress`, `veins`).
+  demo's own, which is also what they play without any. `attack` and `pvp` need upstream's (`veins`, `glacier`, `passage`).
   `towerDefense` has `Switchback`, `Spiral` and `Longshore`, and plays all three without any. `hexPvp` takes none.
+
+- `RodustryAdmins`: the user ids of the place's admins, with commas between them. Nobody is one without it.
 
 A choice that can't be played is an error as the server starts, which says why.
 
@@ -123,8 +139,8 @@ work shared. 26 to 27 of the 30 are in the world at a time.
 - **Time:** the snapshots take 0.3 ms of a tick, but all in every twelfth: some 3.5 ms then. A Roblox server's core is
   slower than this one by an unknown factor.
 - **Bytes,** each second to each player: the entity snapshots 26,500, other players' plans 630, block snapshots 490, state
-  snapshots 390, a world to load 130, all else together 550. A client doesn't send its plans to the others yet
-  (`clientPlanSnapshot`), so those are empty now and will grow.
+  snapshots 390, a world to load 130, all else together 550. That was before clients sent their plans
+  (`clientPlanSnapshot`), and the crowd still sends none. They go out only when they change.
 - **Memory** is taken once what nothing uses is collected, just after the next round has begun. It is flat, also over
   twelve rounds in which every visit is another person's: 100.1 MB after the first and 100.5 after the eleventh, between
   100.1 and 103.4. The last round of a run has no round after it. Its figure, 105 to 107 MB, has a full world in it.
@@ -178,6 +194,11 @@ Not fixed here, for whoever has it:
   order that their clients have loaded it.
 - **A vote is a command,** `/break`, on the building under the player's cursor, then `/break y` and `/break n`. No screen of
   upstream's has a place for it, and the text filter knows that such a command says nothing in the player's words.
+- **Plans are sent when they change,** and not twice a second as upstream does: a client's 300 nearest at most, and the
+  server's to a team again after 5 seconds, for whoever has just come.
+- **What there is to do** is upstream's message of the day, which each world sends to whoever enters it. The chat has no
+  other use in the game's own window.
+- **Bans last as long as the server.** Roblox has its own for a place (`Players:BanAsync`), so none are stored.
 - **Each server plays its own rounds:** its seeds start at a random number.
 - **A world whose update errors** is given up for a new round, with the error as a warning in the server's log. The third
   such round in a row, each within a minute, stops the server's game: the next one would fail too.

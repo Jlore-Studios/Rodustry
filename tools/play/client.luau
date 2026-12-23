@@ -18,7 +18,7 @@
 --
 -- A script is Luau that plays. It has these at hand, besides Vars, Core, Groups and Vec2:
 --
---   play(n)                   n ticks of the server, each with a frame of the client
+--   play(n)                   n ticks of the server, each with a frame of every client
 --   pass(n)                   the same without drawing any but the last, which is faster, to wait for something. What only
 --                             a drawn frame moves on, like a landing, waits
 --   server(code)              what the server's /eval answers
@@ -40,7 +40,6 @@
 --   say(text)                 a click, or a tap, on the button with that text, or on the text itself (a map's card),
 --                             scrolled to if a list has it further down. In the open dialog first
 --   has(text)                 whether a text is in the dialog that is open, or on the screen without one
---   write(text)               a text typed, into the field that was clicked
 --   fill(label, text, under)  a text typed over what is in the field beside that label, the one after the heading
 --                             `under` if there are more
 --   answer(text)              answers the prompt that a phone asks for a text with, and presses its OK
@@ -60,6 +59,19 @@
 --   load(path)                a module as the client has it: load("bench/Profiler")
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
 --   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
+--   write(text)               types into the field that has the keyboard
+--   chat(text)                opens the game's chat, types, and sends
+--   reads()                   the texts that are on the screen, a line each, from the top
+--   join()                    into the server's world, from the menu
+--
+-- The first player is Ana. Others come with `local bo = friend("Bo")`, which waits for their client to load. Each is a
+-- client of its own, in a process of its own, that plays on by itself, a frame for each tick:
+--
+--   bo("click(at(31, 40))")   runs a script in it, and returns what that returns, as text. What it takes with photo() has
+--                             the name in it too: end-Bo-name.png
+--   bo.begin(code)            the same beside what follows, and bo.finish() waits for it
+--   bo.quit()                 closes it: they leave the place. friend("Bo") again is them, come back
+--   friend("Bo", { phone = "small", menu = true })
 --   kept                      a table for what the next script, with "-", is to have
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
@@ -100,6 +112,10 @@ local capture: (name: string) -> ()
 
 local URL = `http://127.0.0.1:{process.args[1]}`
 local script = process.args[2]
+-- Who plays: a friend's client has a name, and gets its scripts from the server.
+local me: string = process.env.PLAYER or "Ana"
+local lead = process.env.PLAYER == nil
+-- Where what is on the screen goes. A friend's is a folder in the first one's.
 local out: string? = process.args[3]
 local phone = process.env.PHONE ~= nil
 if phone then
@@ -120,8 +136,30 @@ end
 -- Roblox's top bar, and how far its own buttons go from the left (the docs' example).
 local BAR, BAR_BUTTONS = 58, 164
 
+local function ask(path: string, body: string, as: string?): string
+	local url, headers = URL .. path, { player = as or me }
+	local ok, answer
+	-- The server says that it is ready a moment before it listens.
+	for _ = 1, if path == "/hello" then 50 else 1 do
+		ok, answer = pcall(net.request, { url = url, method = "POST", body = body, headers = headers })
+		if ok then
+			break
+		end
+		task.wait(0.1)
+	end
+	if not ok then
+		error(answer, 0)
+	end
+	if not answer.ok then
+		error(`the server: {answer.body}`, 0)
+	end
+	return answer.body
+end
+
 local player = players.setup()
 local world = player.world
+world.services.Players.LocalPlayer.DisplayName = me
+world.services.Players.LocalPlayer.UserId = tonumber(ask("/hello", ""))
 
 -- What tools/upload would put on Roblox, whose ids are here the pictures' numbers.
 local host = {
@@ -135,7 +173,7 @@ local images = lib.images(host, json.decode(fs.readFile("data/upstream/sprites.j
 local ids: { [string]: string } = {}
 for i, image in images do
 	ids[host.hash(image.png)] = tostring(i)
-	if out ~= nil then
+	if out ~= nil and lead then
 		fs.writeFile(`{out}/{i}.png`, image.png)
 	end
 end
@@ -184,7 +222,7 @@ end
 
 -- The widths of the letters that picture.js draws with, for the picture's sake.
 if out ~= nil then
-	local widths = json.decode(fs.readFile(`{out}/widths.json`))
+	local widths = json.decode(fs.readFile(if lead then `{out}/widths.json` else `{out}/../widths.json`))
 	world.services.TextService.GetTextSize = function(_self: any, text: string, size: number): any
 		local width = 0
 		for _, code in utf8.codes(text) do
@@ -353,24 +391,10 @@ player.hear = function(intent: any)
 	table.insert(outgoing, Plain.encode(intent))
 end
 
-local function ask(path: string, body: string): string
-	local ok, answer
-	-- The server says that it is ready a moment before it listens.
-	for _ = 1, if ticks == 0 then 50 else 1 do
-		ok, answer = pcall(net.request, { url = URL .. path, method = "POST", body = body })
-		if ok then
-			break
-		end
-		task.wait(0.1)
-	end
-	if not ok then
-		error(answer, 0)
-	end
-	if not answer.ok then
-		error(`the server: {answer.body}`, 0)
-	end
-	return answer.body
-end
+-- What this client is to run, and what the scripts of the first one's friends answered, by their numbers.
+local runs: { any } = {}
+local answered: { any } = {}
+local answers: { [number]: any } = {}
 
 -- A frame that waits (Breaks) is several of Roblox's.
 type Time = { took: number, ended: string }
@@ -412,11 +436,18 @@ local function play(count: number)
 	for _ = 1, count do
 		local sending = outgoing
 		outgoing = {}
-		local answer = ask("/", if #sending == 0 then "" else buffer.tostring(Plain.encode(sending)))
+		local answer = ask("/", buffer.tostring(Plain.encode({ sent = sending, done = answered })))
+		answered = {}
 		bytes += #answer
 		ticks += 1
 		local heard = Plain.decode(buffer.fromstring(answer))
 		player.about.Value = heard.about
+		for _, one in heard.run do
+			table.insert(runs, one)
+		end
+		for _, one in heard.done do
+			answers[one.number] = one
+		end
 		for _, one in heard.fired do
 			player.remotes[one.remote]:fire(table.unpack(one.args))
 		end
@@ -731,13 +762,19 @@ local function has(text: string): boolean
 	end) ~= nil
 end
 
--- A field with the keyboard's focus takes what the hidden box is typed (host/Typing).
+-- A field with the keyboard's focus takes what its hidden box is typed (host/Typing).
 local function write(text: string)
-	for _, code in utf8.codes(text) do
-		player.boxes[1].write(utf8.char(code))
-		play(1)
+	for _, box in player.boxes do
+		if box.focused then
+			for _, code in utf8.codes(text) do
+				box.write(utf8.char(code))
+				play(1)
+			end
+			play(5)
+			return
+		end
 	end
-	play(5)
+	error("no field has the keyboard", 0)
 end
 
 -- Writes over what is in the field beside a label, the one under a heading if there are more.
@@ -880,11 +917,6 @@ for _ = 1, 1000 do
 end
 if not Vars.clientLoaded then
 	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
-end
-play(30)
-if process.env.MENU == nil then
-	Vars.ui.join:connect("roblox", Vars.port)
-	play(60)
 end
 
 -- Without a place, the camera goes back to the player.
@@ -1064,8 +1096,128 @@ function capture(name: string)
 	fs.writeFile(`{out}/shots.json`, serde.encode("json", shots))
 end
 
+local function chat(text: string)
+	key("Return")
+	write(text)
+	key("Return")
+end
+
+local function reads(): string
+	local lines: { [number]: { { x: number, text: string } } } = {}
+	local rows: { number } = {}
+	for _, object in player.parent:FindFirstChild("Rodustry"):GetDescendants() do
+		local place = if object.ClassName == "TextLabel" and object.Visible then object.Position else nil
+		-- From the bottom left, down: what is off the screen isn't read, and neither is what is clear.
+		if
+			place ~= nil
+			and object.TextTransparency < 0.9
+			and place.Y.Offset < 0
+			and place.Y.Offset > -Core.graphics:getHeight()
+		then
+			local y = math.round(place.Y.Offset)
+			if lines[y] == nil then
+				lines[y] = {}
+				table.insert(rows, y)
+			end
+			table.insert(lines[y], { x = place.X.Offset, text = object.Text })
+		end
+	end
+	table.sort(rows)
+	local all = {}
+	for _, y in rows do
+		table.sort(lines[y], function(a, b)
+			return a.x < b.x
+		end)
+		local text, right_ = "", -math.huge
+		for _, one in lines[y] do
+			-- A space isn't drawn, and neither is what is between two texts.
+			text ..= (if one.x - right_ > 40 then "   " elseif one.x - right_ > 14 then " " else "") .. one.text
+			right_ = one.x
+		end
+		table.insert(all, text)
+	end
+	return table.concat(all, "\n")
+end
+
+local function join()
+	Vars.ui.join:connect("roblox", Vars.port)
+	play(60)
+end
+
+local numbers = 0
+local friends: { [string]: any } = {}
+
+local function friend(who: string, as: { phone: (boolean | string)?, menu: boolean? }?): any
+	local how: { phone: (boolean | string)?, menu: boolean? } = as or {}
+	local env = table.clone(process.env :: any)
+	env.PLAYER, env.PHONE, env.MENU = who, if how.phone == true then "1" else how.phone, if how.menu then "1" else nil
+	local args = { "run", "tools/play/client", process.args[1], "" }
+	if out ~= nil then
+		-- Their pictures are in a folder of their own until they are drawn.
+		local folder_ = `{out}/{who}`
+		fs.writeDir(folder_)
+		table.insert(args, folder_)
+		table.insert(args, (string.gsub(PICTURE :: string, "%.png$", `-{who}.png`)))
+	end
+	local child = process.create("lune", args, { env = env })
+	for _, stream in { child.stdout, child.stderr } do
+		task.spawn(function()
+			while true do
+				local text = stream:read()
+				if text == nil then
+					return
+				end
+				for line in string.gmatch(text, "[^\n]+") do
+					print(`{who}: {line}`)
+				end
+			end
+		end)
+	end
+	ask("/await", who)
+	play(1)
+	-- Lune ends a process that nothing holds.
+	local it: any = { number = 0, child = child }
+	-- The server would wait for ever for one that failed.
+	task.spawn(function()
+		child:status()
+		it.gone = true
+		ask("/bye", "", who)
+	end)
+	function it.begin(code: string)
+		numbers += 1
+		it.number = numbers
+		ask("/run", buffer.tostring(Plain.encode({ to = who, code = code, number = numbers })))
+	end
+	function it.finish(): string
+		while answers[it.number] == nil do
+			if it.gone then
+				error(`{who}'s client is gone`, 0)
+			end
+			play(1)
+		end
+		local said = answers[it.number]
+		if not said.ok then
+			error(`{who}: {said.text}`, 0)
+		end
+		return said.text
+	end
+	function it.quit()
+		friends[who] = nil
+		it.begin("quit()")
+		play(2)
+	end
+	friends[who] = it
+	return setmetatable(it, {
+		__call = function(_self: any, code: string): string
+			it.begin(code)
+			return it.finish()
+		end,
+	})
+end
+
+local quitting = false
 -- kept is what a script leaves for the next one, which has its own globals.
-local environment = {
+local environment: any = {
 	kept = {},
 	Vars = Vars,
 	Core = Core,
@@ -1116,6 +1268,13 @@ local environment = {
 	module = module,
 	look = look,
 	hud = hud,
+	chat = chat,
+	reads = reads,
+	join = join,
+	friend = if lead then friend else nil,
+	quit = function()
+		quitting = true
+	end,
 }
 local function run(path: string): (boolean, any)
 	return xpcall(function()
@@ -1123,8 +1282,29 @@ local function run(path: string): (boolean, any)
 	end, debug.traceback :: any)
 end
 
+ask("/ready", "")
+if lead then
+	-- Before anything else is over the world: what the menu loads takes some frames.
+	play(30)
+end
+if process.env.MENU == nil then
+	join()
+end
+
 local ran, fault = true, nil :: any
-if script == "-" then
+if not lead then
+	while not quitting do
+		if #runs == 0 then
+			play(1)
+			continue
+		end
+		local one = table.remove(runs, 1)
+		local ok, answer_ = xpcall(function(): any
+			return luau.load(one.code, { debugName = me, environment = environment })()
+		end, debug.traceback :: any)
+		table.insert(answered, { number = one.number, ok = ok, text = tostring(answer_) })
+	end
+elseif script == "-" then
 	while true do
 		local line = string.gsub(stdio.readLine(), "%s+$", "")
 		if line == "" then
@@ -1152,9 +1332,15 @@ for _, text in world.warnings do
 	end
 end
 
-if out ~= nil then
-	capture("")
+if lead then
+	if out ~= nil then
+		capture("")
+	end
+	for _, one in friends do
+		one.quit()
+	end
 end
+ask("/bye", "")
 if not ran then
 	error(fault, 0)
 end

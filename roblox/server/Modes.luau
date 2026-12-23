@@ -8,6 +8,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local Groups = require(core:WaitForChild("gen"):WaitForChild("Groups")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Modes = {}
@@ -21,6 +22,20 @@ local OVER = {
 	timer = "The time is up.",
 	lastPlayer = "One player is left.",
 	empty = "Nobody is left.",
+}
+
+-- What each mode is about. Upstream's say it in a dialog that only who hosts a game sees.
+local GOALS: { [string]: string } = {
+	hexPvp = "[accent]Hex PvP.[] Every player has a hex. Destroy the core of another, a player's or one that nobody has, "
+		.. "and that is yours too. Whoever has the most when the time is up wins, or whoever is left.\n"
+		.. "If your last core falls, or you leave, you are out until the next round.",
+	towerDefense = "[accent]Tower Defense.[] The enemies follow the path to the core. Build turrets beside it, since "
+		.. "nothing can stand on it, and hold off as many waves as you can.\n"
+		.. "Only who built something takes it down: point at it and write [accent]/break[] to ask the others.",
+	survival = "[accent]Survival.[] Mine, build and defend the core. Each wave of enemies is stronger than the last.",
+	attack = "[accent]Attack.[] You are all one team. Destroy the enemy's cores, and keep your own.",
+	pvp = "[accent]PvP.[] Destroy the other teams' cores, and keep your own.",
+	sandbox = "[accent]Sandbox.[] Build what you like: it costs nothing.",
 }
 
 local function time(ticks: number): string
@@ -60,6 +75,12 @@ local function nameOf(players: { any }, id: string): string
 	return "someone who left"
 end
 
+-- What whoever enters a world is told of it in the chat: what there is to do.
+function Modes.goal(world: any): string?
+	local round = world:status().round
+	return GOALS[if round ~= nil then round.mode else Vars.state.rules:mode().name]
+end
+
 -- What an event tells everyone in the chat, or nil.
 function Modes.chat(event: any, players: { any }): string?
 	if event.type == "breakVote" then
@@ -72,6 +93,28 @@ function Modes.chat(event: any, players: { any }): string?
 			else `The vote failed: the building at {event.x}, {event.y} stays its builder's.`
 	end
 	return nil
+end
+
+local function byId(id: string): any
+	return Groups.player:find(function(player: any): boolean
+		return player:uuid() == id
+	end)
+end
+
+-- Where in the world an event has everyone look, as a ping of the player whose vote it is, or nil.
+function Modes.ping(event: any): any
+	local player = if event.type == "breakVote" then byId(event.player) else nil
+	if player == nil then
+		return nil
+	end
+	local tilesize = Vars.tilesize
+	return {
+		call = "pingLocation",
+		player = player,
+		x = event.x * tilesize,
+		y = event.y * tilesize,
+		text = `/{Modes.COMMAND}`,
+	}
 end
 
 -- What an event tells this player, one of world:players(), or nil.
@@ -110,6 +153,40 @@ function Modes.standing(world: any, players: { any }): { [string]: string }?
 	return out
 end
 
+-- Where in the world this player looks first, or nil if their client knows. It begins at their core, if their team has one
+-- as the world loads, or else in the corner of the map, where Hex PvP has nothing. That mode gives them their team later,
+-- and a phone's camera doesn't follow their unit. Without a core it is the first hex of whoever has the most, or the middle.
+function Modes.view(world: any, id: string): (number?, number?)
+	local player = byId(id)
+	if player == nil then
+		return nil, nil
+	end
+	local own = player.team:core()
+	if own ~= nil then
+		if #world:hexes() > 0 then
+			return own.x, own.y
+		end
+		return nil, nil
+	end
+	local played: { [string]: boolean } = {}
+	for _, one in world:players() do
+		played[one.team] = true
+	end
+	local x, y, most = Vars.world:width() // 2, Vars.world:height() // 2, 0
+	local first: { [string]: any }, held: { [string]: number } = {}, {}
+	for _, hex in world:hexes() do
+		if played[hex.team] then
+			first[hex.team] = first[hex.team] or hex
+			held[hex.team] = (held[hex.team] or 0) + 1
+			if held[hex.team] > most then
+				most = held[hex.team]
+				x, y = first[hex.team].x, first[hex.team].y
+			end
+		end
+	end
+	return x * Vars.tilesize, y * Vars.tilesize
+end
+
 -- Puts the command on a new world's server, if its mode has votes.
 function Modes.serve(world: any)
 	local round = world:status().round
@@ -136,7 +213,9 @@ function Modes.serve(world: any)
 			end
 			local ok, why = world:apply(player:uuid(), intent)
 			if not ok then
-				player:sendMessage(`[scarlet]There is no vote: {why}.`)
+				-- The API says it of "the player", to its host.
+				local said = string.gsub(string.gsub(why, "the player isn't", "you aren't"), "the player", "you")
+				player:sendMessage(`[scarlet]{string.upper(string.sub(said, 1, 1))}{string.sub(said, 2)}.`)
 			end
 		end
 	)
