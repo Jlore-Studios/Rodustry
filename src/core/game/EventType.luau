@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/EventType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: Trigger and the events the game loop and Build fire so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: Trigger and the events the game loop, Build and the world's tiles fire so far.
 
 -- The game's events (arc/Events). Each event class is a table that is also its instances' metatable, which is how
 -- Events keys listeners by class; triggers are JavaEnum constants. Events are frozen once built, as their final
@@ -135,5 +135,45 @@ function BuildRotateEvent.new(build: any, unit: any, previous: number): BuildRot
 	return table.freeze(setmetatable({ build = build, unit = unit, previous = previous }, BuildRotateEvent))
 end
 EventType.BuildRotateEvent = BuildRotateEvent
+
+-- Called when a game begins and the world tiles are loaded, just set `generating = false`. Entities are not yet loaded
+-- at this stage.
+local WorldLoadEvent = {}
+WorldLoadEvent.__index = WorldLoadEvent
+export type WorldLoadEvent = typeof(setmetatable({}, WorldLoadEvent))
+function WorldLoadEvent.new(): WorldLoadEvent
+	return table.freeze(setmetatable({}, WorldLoadEvent))
+end
+EventType.WorldLoadEvent = WorldLoadEvent
+
+-- Called *before* a tile has changed.
+-- WARNING! This event is special: its instance is reused! Do not cache or use with a timer.
+-- Do not modify any tiles inside listeners that use this tile.
+local TilePreChangeEvent = {}
+TilePreChangeEvent.__index = TilePreChangeEvent
+export type TilePreChangeEvent = typeof(setmetatable({} :: { tile: any }, TilePreChangeEvent))
+function TilePreChangeEvent.new(): TilePreChangeEvent
+	return setmetatable({ tile = nil :: any }, TilePreChangeEvent)
+end
+function TilePreChangeEvent.set(self: TilePreChangeEvent, tile: any): TilePreChangeEvent
+	self.tile = tile
+	return self
+end
+EventType.TilePreChangeEvent = TilePreChangeEvent
+
+-- Called *after* a tile has changed.
+-- WARNING! This event is special: its instance is reused! Do not cache or use with a timer.
+-- Do not modify any tiles inside listener code.
+local TileChangeEvent = {}
+TileChangeEvent.__index = TileChangeEvent
+export type TileChangeEvent = typeof(setmetatable({} :: { tile: any }, TileChangeEvent))
+function TileChangeEvent.new(): TileChangeEvent
+	return setmetatable({ tile = nil :: any }, TileChangeEvent)
+end
+function TileChangeEvent.set(self: TileChangeEvent, tile: any): TileChangeEvent
+	self.tile = tile
+	return self
+end
+EventType.TileChangeEvent = TileChangeEvent
 
 return table.freeze(EventType)
