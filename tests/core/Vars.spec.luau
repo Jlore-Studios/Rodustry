@@ -11,17 +11,22 @@ local assert = require("../assert")
 return {
 	["each initWorld replaces the last one's world, and init drops it"] = function()
 		Vars.headless = true
-		local first
+		local first, firstPath
 		for _ = 1, 2 do
 			Vars.init()
 			assert.equal(Vars.world, nil)
 			assert.equal(Vars.indexer, nil)
+			assert.equal(Vars.controlPath, nil)
 			Vars.content:createBaseContent()
 			Vars.initWorld()
 			first = first or Vars.indexer
+			firstPath = firstPath or Vars.controlPath
 		end
 		Vars.initWorld()
 		assert.truthy(not rawequal(first, Vars.indexer))
+
+		local path = Vars.controlPath
+		assert.truthy(not rawequal(firstPath, path))
 
 		local content = Vars.content
 		Vars.world:loadGenerator(6, 6, function(tiles: any)
@@ -36,6 +41,13 @@ return {
 		assert.equal(first.floorMap, nil, "the first game's indexer heard of no world")
 		assert.equal(Vars.indexer:isBlockPresent(router), false)
 		assert.truthy(Vars.spawner ~= nil and Vars.pathfinder ~= nil)
+		-- Loading a world makes a new unit pathfinder, once, and it alone hears of a changed tile.
+		local loaded = Vars.controlPath
+		assert.truthy(not rawequal(path, loaded))
+		assert.equal({ loaded.running, loaded.cwidth, path.running, firstPath.running }, { true, 1, false, false })
+		Vars.world:tile(3, 3):setBlock(content:block("stone-wall"), Team.derelict)
+		assert.truthy(loaded.queue:size() > 0)
+		assert.equal({ path.queue:size(), firstPath.queue:size() }, { 0, 0 })
 		assert.equal(Team.sharded:data().buildings.size, 0)
 		Vars.headless = false
 		Vars.init()

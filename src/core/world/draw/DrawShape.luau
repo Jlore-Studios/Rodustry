@@ -1,19 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawShape.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; draw needs rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none past the language's.
 
--- One filled polygon turning with total progress. DrawBlock's header covers what is partial.
+-- One filled polygon turning with total progress.
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local Pal = require("../../graphics/Pal")
 
 local DrawShape = setmetatable({}, DrawBlock)
 DrawShape.__index = DrawShape
 
 export type DrawShape = any
-
-local function notPorted(what: string): never
-	error(`DrawShape: not yet ported ({what})`, 3)
-end
 
 function DrawShape.construct(self: DrawShape)
 	DrawBlock.construct(self)
@@ -33,8 +31,21 @@ function DrawShape.new(): DrawShape
 	return self
 end
 
-function DrawShape.draw(_self: DrawShape, _build: any)
-	return notPorted("rendering")
+function DrawShape.draw(self: DrawShape, build: any)
+	local pz = Draw.z()
+	if self.layer > 0 then
+		Draw.z(self.layer)
+	end
+	Draw.color(self.color)
+	Fill.poly(
+		build.x + self.x,
+		build.y + self.y,
+		self.sides,
+		if self.useWarmupRadius then self.radius * build:warmup() else self.radius,
+		build:totalProgress() * self.timeScl
+	)
+	Draw.reset()
+	Draw.z(pz)
 end
 
 -- Whether x is a DrawShape: its class, or a superclass of its class, is DrawShape.

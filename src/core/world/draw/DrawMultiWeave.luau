@@ -1,11 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawMultiWeave.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and icons; draw and load need rendering and the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none past the language's.
 
 -- Two copies of a weave region turning against each other, with a pulsing additive glow pair.
--- DrawBlock's header covers what is partial.
+local Blending = require("../../arc/graphics/Blending")
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 
 local f32 = Num.f32
@@ -14,10 +17,6 @@ local DrawMultiWeave = setmetatable({}, DrawBlock)
 DrawMultiWeave.__index = DrawMultiWeave
 
 export type DrawMultiWeave = any
-
-local function notPorted(what: string): never
-	error(`DrawMultiWeave: not yet ported ({what})`, 3)
-end
 
 function DrawMultiWeave.construct(self: DrawMultiWeave)
 	DrawBlock.construct(self)
@@ -38,16 +37,31 @@ function DrawMultiWeave.new(): DrawMultiWeave
 	return self
 end
 
-function DrawMultiWeave.draw(_self: DrawMultiWeave, _build: any)
-	return notPorted("rendering")
+function DrawMultiWeave.draw(self: DrawMultiWeave, build: any)
+	Draw.color(self.weaveColor)
+	if self.fadeWeave then
+		Draw.alpha(build:warmup())
+	end
+	Draw.rect(self.weave, build.x, build.y, build:totalProgress() * self.rotateSpeed)
+	Draw.rect(self.weave, build.x, build.y, build:totalProgress() * self.rotateSpeed * self.rotateSpeed2)
+	Draw.blend(Blending.additive)
+	Draw.color(
+		self.glowColor,
+		build:warmup() * (self.glowColor.a * (1 - self.pulse + Mathf.absin(self.pulseScl, self.pulse)))
+	)
+	Draw.rect(self.glow, build.x, build.y, build:totalProgress() * self.rotateSpeed)
+	Draw.rect(self.glow, build.x, build.y, build:totalProgress() * self.rotateSpeed * self.rotateSpeed2)
+	Draw.blend()
+	Draw.reset()
 end
 
 function DrawMultiWeave.icons(self: DrawMultiWeave, _block: any): { any }
 	return if self.fadeWeave then {} else { self.weave }
 end
 
-function DrawMultiWeave.load(_self: DrawMultiWeave, _block: any)
-	return notPorted("Core.atlas")
+function DrawMultiWeave.load(self: DrawMultiWeave, block: any)
+	self.weave = Core.atlas:find(block.name .. "-weave")
+	self.glow = Core.atlas:find(block.name .. "-weave-glow")
 end
 
 -- Whether x is a DrawMultiWeave: its class, or a superclass of its class, is DrawMultiWeave.

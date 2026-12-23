@@ -1,15 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ctype/UnlockableContent.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no bundle or icons.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no icon generation.
 
 -- Content that the tech tree can unlock and the core database shows.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The bundle: localizedName is the name and description, details and credit are nil, as Java's are with no
---     bundle loaded (the dump shows it). Text comes with the UI.
 --   - Settings: with no Core.settings, which a host makes, unlock, quietUnlock and clearUnlock error where they would
---     save what is unlocked, and unlocked starts false, as in Java. unlocked() reads as a server's does (Rodustry's simulation never runs as a network client).
---   - Logic ids and icons (loadIcon, createIcons, makeOutline): the database, logic and rendering. Stats
+--     save what is unlocked, and unlocked starts false, as in Java. unlocked() reads as a server's does (Rodustry's
+--     simulation never runs as a network client).
+--   - Logic ids and icons (createIcons, makeOutline): the database, logic and rendering. Stats
 --     (the Stats instance, checkStats/computeStats and afterPatch's reset) are live.
 --   - Emoji: Fonts' icon maps are never loaded in the pure core, as Java's are headless, so emoji() is "",
 --     hasEmoji() false and emojiChar() 0, as Java's empty maps answer.
@@ -35,11 +34,13 @@ function UnlockableContent.construct(self: UnlockableContent, name: string)
 	MappableContent.construct(self, name)
 	self.stats = Stats.new()
 	-- Localized, formal name. Never nil. Set to internal name if not found in bundle.
-	self.localizedName = self.name
+	local key = `{self:getContentType().name}.{self.name}`
+	local bundle: any = Core.bundle
+	self.localizedName = bundle:get(key .. ".name", self.name)
 	-- Localized description & details. May be nil.
-	self.description = nil
-	self.details = nil
-	self.credit = nil
+	self.description = bundle:getOrNull(key .. ".description")
+	self.details = bundle:getOrNull(key .. ".details")
+	self.credit = bundle:getOrNull(key .. ".credit")
 	-- Whether this content is always unlocked in the tech tree.
 	self.alwaysUnlocked = false
 	-- Whether to show the description in the research dialog preview.
@@ -96,6 +97,20 @@ function UnlockableContent.isOnPlanet(self: UnlockableContent, planet: any): boo
 	-- Planets is required here, on use: its holder loads through ContentData, which loads this class's kin.
 	local Planets = (require :: any)("../content/Planets")
 	return planet == nil or planet == Planets.sun or self.shownPlanets:isEmpty() or self.shownPlanets:contains(planet)
+end
+
+function UnlockableContent.loadIcon(self: UnlockableContent)
+	local atlas = Core.atlas
+	local typed = `{self:getContentType().name}-{self.name}`
+	self.fullIcon = atlas:find(
+		self.fullOverride or "",
+		atlas:find(
+			typed .. "-full",
+			atlas:find(self.name .. "-full", atlas:find(self.name, atlas:find(typed, atlas:find(self.name .. "1"))))
+		)
+	)
+
+	self.uiIcon = atlas:find(typed .. "-ui", self.fullIcon)
 end
 
 function UnlockableContent.getLogicId(self: UnlockableContent): number

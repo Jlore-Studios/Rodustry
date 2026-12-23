@@ -1,6 +1,5 @@
 {
   "about": "A flux reactor heated past what its coolant can take: instability, then the explosion.",
-  "pending": "the world's tiles and buildings (world), power (power), consumers (liquids), heat (production), damage (bullets)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

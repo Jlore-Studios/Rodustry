@@ -665,6 +665,7 @@ local function numberText(value: number): string
 end
 
 local PrintI = instruction("PrintI", { "value" })
+PrintI.numberText = numberText
 
 function PrintI.run(self: any, exec: LExecutor)
 	local textBuffer = exec.textBuffer
@@ -1489,6 +1490,7 @@ LExecutor.NoopI = NoopI
 LExecutor.DrawI = DrawI
 LExecutor.DrawFlushI = DrawFlushI
 LExecutor.PrintI = PrintI
+LExecutor.isUnit = isUnit
 LExecutor.PrintCharI = PrintCharI
 LExecutor.FormatI = FormatI
 LExecutor.PrintFlushI = PrintFlushI

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/CharacterOverlay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the drawing, the UI and onPicked.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the UI, onPicked and the loading of its letters.
 
 -- A floor overlay that draws one character of a reduced set per tile, set in the editor.
 --
@@ -10,11 +10,12 @@
 -- the character in its low 6 bits and the rotation in the top 2. A config that is an Integer in Java is a whole number
 -- here.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase
--- and drawPlanRegion (rendering), the editor's text field (buildEditorConfig) and onPicked, which sets the player's
--- input (Vars.control). The letter regions stay nil.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's text field
+-- (buildEditorConfig) and onPicked, which sets the player's input (Vars.control). letterRegions is an @Load field:
+-- Block.load fills it, once that is ported.
 local Character = require("../../../java/Character")
 local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Num = require("../../../java/Num")
 local OverlayFloor = require("./OverlayFloor")
 
@@ -74,16 +75,34 @@ function CharacterOverlay.charToData(c: number): number
 	return if at == nil then 0 else at - 1
 end
 
-function CharacterOverlay.drawBase(_self: CharacterOverlay, _tile: any)
-	notPorted("rendering")
+function CharacterOverlay.drawBase(self: CharacterOverlay, tile: any)
+	Draw.color(self.color)
+	local letterChar = CharOverlayData.character(tile.overlayData)
+	Draw.rect(
+		self.letterRegions[letterChar + 1],
+		tile:worldx(),
+		tile:worldy(),
+		CharOverlayData.rotation(tile.overlayData) * 90
+	)
+	Draw.color()
 end
 
 function CharacterOverlay.getConfig(_self: CharacterOverlay, tile: any): any
 	return tile.overlayData
 end
 
-function CharacterOverlay.drawPlanRegion(_self: CharacterOverlay, _plan: any, _list: any)
-	notPorted("rendering")
+function CharacterOverlay.drawPlanRegion(self: CharacterOverlay, plan: any, _list: any)
+	local data = 0
+	if type(plan.config) == "number" and plan.config % 1 == 0 then
+		data = Num.int8(plan.config)
+	end
+
+	local letterChar = CharOverlayData.character(data)
+	local reg = self.letterRegions[letterChar + 1]
+
+	Draw.tint(self.color)
+	Draw.rect(reg, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.tint(Color.white)
 end
 
 function CharacterOverlay.onPicked(_self: CharacterOverlay, _tile: any)
