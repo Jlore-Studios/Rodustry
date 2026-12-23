@@ -158,8 +158,9 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported. What is left is only to take
-the real `MinimapRenderer` where the specs have a stand-in, once the pathfinding lane's `lane/pathfinding-10-minimap` is in.
+The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is
+`todo` or `partial`. The specs give `MinimapFragment` and `HudFragment` a stand-in for `MinimapRenderer`, as the recorders
+do; the real one has every method they call.
 
 Each fragment is a case of `VectorsUnitsFragments.java` or a recorder of its own, and has a spec of its own, on
 `tests/fragments.luau`. Run the recorders together: `VectorsUiStyles`, `VectorsUiScreens`, `VectorsUnitsScreens`,
@@ -175,8 +176,6 @@ font of its own (`digits()`).
   few headers and lines beside `addStats`: keep both.
 - **systems:** `Logic.updateWeather` and the weather part of `play` can use `Weather` now: `Weather.createWeather`,
   `isActive`, and `Groups.weather` for the environment's attributes.
-- **pathfinding:** `graphics/MinimapRenderer`, which `MinimapFragment` and `HudFragment` draw with (`getTexture`,
-  `drawEntities`, `getRegion`, `zoomBy`). **game:** `Saves.getTotalPlaytime`, which the hints wait for.
 
 ## Open problems
 
