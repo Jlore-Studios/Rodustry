@@ -2,3 +2,7 @@
 # Generated data: GitHub collapses its diffs and leaves it out of the language stats.
 data/upstream/** linguist-generated=true
 PORT_STATUS.md linguist-generated=true
+# With tools/merge-setup.sh run, branches that port different files merge without conflicts here. Without it, git merges
+# these as text.
+port/status.json merge=rodustry-tracker
+PORT_STATUS.md merge=rodustry-generated

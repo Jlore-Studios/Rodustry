@@ -404,6 +404,51 @@ function lib.encode(status: Status): string
 	return table.concat(out, "\n")
 end
 
+-- Merges two branches' trackers entry by entry, from the version they both started from, so branches that change
+-- different files never conflict (tools/tracker/merge.luau). Returns the merged status and the keys both sides
+-- changed differently, which keep `ours`.
+function lib.merge3(base: Status, ours: Status, theirs: Status): (Status, { string })
+	local function byKey(status: Status): { [string]: Entry }
+		local map: { [string]: Entry } = {}
+		for _, entry in status.entries do
+			map[lib.key(entry.upstream, entry.path)] = entry
+		end
+		return map
+	end
+	local function text(entry: Entry?): string
+		return if entry then lib.encode({ mindustry = "", arc = "", entries = { entry } }) else ""
+	end
+	local baseEntries, ourEntries, theirEntries = byKey(base), byKey(ours), byKey(theirs)
+	local entries: { Entry } = {}
+	local conflicts: { string } = {}
+	for key, entry in ourEntries do
+		local was, now, other = text(baseEntries[key]), text(entry), text(theirEntries[key])
+		if now == was and other ~= was then
+			local theirEntry = theirEntries[key]
+			if theirEntry then
+				table.insert(entries, theirEntry)
+			end
+		else
+			table.insert(entries, entry)
+			if other ~= was and other ~= now then
+				table.insert(conflicts, key)
+			end
+		end
+	end
+	for key, entry in theirEntries do
+		if not ourEntries[key] then
+			if not baseEntries[key] then
+				table.insert(entries, entry)
+			elseif text(entry) ~= text(baseEntries[key]) then
+				table.insert(conflicts, key)
+			end
+		end
+	end
+	table.sort(conflicts)
+	sortEntries(entries)
+	return { mindustry = ours.mindustry, arc = ours.arc, entries = entries }, conflicts
+end
+
 -- The upstream and path a Luau file's header says it derives from, and its "Changes:" text; nil for an original file.
 function lib.derivedFrom(text: string): (string?, string?, string?)
 	local upstream, path
