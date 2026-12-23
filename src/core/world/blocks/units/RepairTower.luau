@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/RepairTower.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Units and rendering; the fields warmup and totalProgress take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering; the fields warmup and totalProgress take a Field suffix.
 
 -- Heals every damaged allied unit in its range, all at once, unless
 -- suppressed. Its circle and glow values are the heal ring its building
 -- draws while any unit in range is still damaged.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Units (bullets' lane): the scan for damaged units.
 --   - Rendering: drawPlace, draw, drawSelect and the glow region.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
@@ -20,6 +19,7 @@ local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Time = require("../../../arc/util/Time")
+local Units = require("../../../entities/Units")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -33,11 +33,6 @@ RepairTower.refreshInterval = 6
 
 local function notPorted(what: string): never
 	error(`RepairTower: not yet ported ({what})`, 3)
-end
-
--- Units is the bullets lane's, and not here yet.
-local function units(): any
-	return (require :: any)("../../../entities/Units")
 end
 
 function RepairTower.construct(self: RepairTower, name: string)
@@ -102,7 +97,7 @@ function RepairTowerBuild.updateTile(self: RepairTowerBuild)
 		if self.refresh >= RepairTower.refreshInterval then
 			self.targets:clear()
 			self.refresh = 0
-			units().nearby(self.team, self.x, self.y, block.range, function(u: any)
+			Units.nearby(self.team, self.x, self.y, block.range, function(u: any)
 				if u:damaged() then
 					self.targets:add(u)
 				end

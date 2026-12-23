@@ -11,7 +11,6 @@
 -- Payload's defaults it doesn't define are copied in below.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - dump past its dead-type guard, until Units is there (bullets' lane).
 --   - Drawing: draw and drawShadow past their dead-type guards. Icon regions
 --     stay nil, as every block's do, so the overlay only ever sets its timer.
 local Events = require("../../../arc/Events")
@@ -21,6 +20,7 @@ local Num = require("../../../java/Num")
 local Payload = require("./Payload")
 local Position = require("../../../arc/math/geom/Position")
 local Tmp = require("../../../arc/util/Tmp")
+local Units = require("../../../entities/Units")
 local Vars = require("../../../Vars")
 local World = require("../../../core/World")
 
@@ -35,11 +35,6 @@ UnitPayload.overlayDuration = 40
 
 local function notPorted(what: string): never
 	error(`UnitPayload: not yet ported ({what})`, 3)
-end
-
--- Units is the bullets lane's, and not here yet.
-local function units(): any
-	return (require :: any)("../../../entities/Units")
 end
 
 function UnitPayload.new(unit: any): UnitPayload
@@ -118,7 +113,6 @@ function UnitPayload.dump(self: UnitPayload): boolean
 		return true
 	end
 
-	local Units = units()
 	if not Units.canCreate(unit.team, unit.type) then
 		self.overlayTime = 1
 		self.overlayRegion = nil
