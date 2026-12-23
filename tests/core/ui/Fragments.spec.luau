@@ -375,10 +375,10 @@ tests["the chat draws the same from what it kept as laid out anew, with its font
 	chats("chat", false, function(made: any)
 		chat = made
 		rawset(chat, "draw", function(self: any)
+			-- First its own, which hides or shows its field once it has drawn it.
+			ChatFragment.draw(self)
 			local data, lines = self.font:getData(), self.lines
 			local scaleX, scaleY = data.scaleX, data.scaleY
-			-- It hides or shows its field once it has drawn it, as Java does, so its first frame has another.
-			drawn(false)
 			local kept = drawn(false)
 			assert.truthy(kept == drawn(true), "in the same frame again")
 			local before = chat.lines
@@ -390,7 +390,6 @@ tests["the chat draws the same from what it kept as laid out anew, with its font
 			assert.truthy(kept == drawn(false), "and back")
 			chat.lines = lines
 			seen += 1
-			ChatFragment.draw(self)
 		end)
 	end)
 	assert.truthy(seen > 5 and letters > 100, `{seen} frames, {letters} records`)
