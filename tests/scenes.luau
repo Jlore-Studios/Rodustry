@@ -4,9 +4,11 @@
 -- tell the log what they're asked, and an element's state as the vectors write it.
 local Application = require("../src/core/arc/Application")
 local Batch = require("../src/core/arc/graphics/g2d/Batch")
+local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local Element = require("../src/core/arc/scene/Element")
+local Fi = require("../src/core/arc/files/Fi")
 local Group = require("../src/core/arc/scene/Group")
 local MockApplication = require("../src/core/arc/mock/MockApplication")
 local MockGraphics = require("../src/core/arc/mock/MockGraphics")
@@ -46,6 +48,16 @@ function scenes.tell(...: any)
 		words[i] = tostring((select(i, ...)))
 	end
 	table.insert(scenes.log, table.concat(words, " "))
+end
+
+-- A font's file with this text, as FontData reads one.
+function scenes.fontFile(text: string): any
+	local Memory: any = setmetatable({}, Fi :: any)
+	Memory.__index = Memory
+	function Memory.read(_self: any): any
+		return ByteArrayInputStream.new(buffer.fromstring(text))
+	end
+	return setmetatable(Fi.new("fonts/font.fnt") :: any, Memory)
 end
 
 local App: any = setmetatable({}, MockApplication :: any)

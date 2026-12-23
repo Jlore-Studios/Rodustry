@@ -882,13 +882,9 @@ return keep({ Vars }, {
 			{ "115.12 ???unit.seconds??? ~ 11.5 ???unit.seconds??? ???unit.powerequilibrium???" },
 		})
 
-		-- NuclearReactor's heat line sits behind its UI guard: with a UI present it errors
-		-- there (the planet read isn't ported), and no heat output never reaches it.
+		-- NuclearReactor's heat line sits behind its UI guard, and no heat output never reaches it. StatElements.spec
+		-- holds the line itself to Java's.
 		Vars.ui = {}
-		local guarded = statBlock(NuclearReactor.new("statshape-nuclear-guarded"))
-		assert.errors(function()
-			guarded:setStats()
-		end, "not yet ported (UI)", "past the UI guard, the heat line errors")
 		local cold = statBlock(NuclearReactor.new("statshape-nuclear-cold"))
 		cold.heatOutput = 0
 		cold:setStats()

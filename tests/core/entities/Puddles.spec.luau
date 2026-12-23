@@ -359,12 +359,6 @@ return keep({}, {
 			fire:update()
 		end)
 		assert.equal(heard[1], { "loopFire", "loop", fire.x, fire.y, Num.f32(0.07) } :: sounds.Heard)
-		assert.errors(function()
-			fire:draw()
-		end, "not yet ported (rendering)")
-		assert.errors(function()
-			puddle:draw()
-		end, "not yet ported (rendering)")
 		Vars.headless = true
 		assert.equal({ fire:clipSize(), puddle:clipSize() }, { 25, 50 })
 	end),

@@ -32,6 +32,9 @@
 --                    disposed says it is out of use.
 --     "bufferBegin"  what follows, to "bufferEnd", goes into buffer (FrameBuffer), which is first filled with the color
 --                    clear if there is one. "bufferEnd" goes back to what was drawn into before.
+--     "scissor"      ScissorStack's: what follows is cut to x, y, width, height, in pixels of what is drawn into, or to
+--                    nothing without them.
+--     "points"       ParticleRenderer's dots, whose header says what is in vertices.
 --     "lightBegin", "lightEnd"  LightRenderer's.
 --     "mesh"         a mesh in 3D space (src/core/arc/graphics/Mesh says what it holds): the planets are drawn with these.
 --     "gl"           what OpenGL does for the meshes from here on: depth, blending, a texture (src/core/arc/graphics/Gl).
