@@ -66,10 +66,8 @@ local function unit(kind: string): any
 	local u: any = if kind == "unit" then TestUnit.create() else TestBlockUnit.create()
 	u.type = if kind == "unit" then UnitTypes.dagger else UnitTypes.block
 	if kind == "blockUnit" then
-		local build = { block = Blocks.ripple }
-		u.tile = function(): any
-			return build
-		end
+		-- A field, as BlockUnitComp's is.
+		u.tile = { block = Blocks.ripple }
 	end
 	u:set(-6, 9)
 	u.rotation = 72

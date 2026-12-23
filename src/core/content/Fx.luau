@@ -144,7 +144,7 @@ function renderers.unitControl(e: any)
 	Draw.mixcol(Pal.accent, 1)
 	Draw.alpha(e:fout())
 	Draw.rect(
-		if block then selected:tile().block.fullIcon else selected.type.fullIcon,
+		if block then selected.tile.block.fullIcon else selected.type.fullIcon,
 		selected.x,
 		selected.y,
 		if block then 0 else selected.rotation - 90

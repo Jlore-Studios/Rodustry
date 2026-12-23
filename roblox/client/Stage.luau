@@ -19,6 +19,7 @@ local clean = require("./clean")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local arc = rodustry:WaitForChild("core"):WaitForChild("arc")
 local graphics = arc:WaitForChild("graphics")
+local Appearances = require(rodustry:WaitForChild("view"):WaitForChild("Appearances")) :: any
 local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
@@ -42,6 +43,9 @@ export type Stage = typeof(setmetatable(
 		parent: Instance,
 		-- Pixels to a world unit: upstream's renderer scale.
 		scale: number,
+		-- What the server of the client that was heard last gives units, buildings and players to look like.
+		heard: any,
+		appearances: any,
 	},
 	Stage
 ))
@@ -63,6 +67,8 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		images = WorldView.pictures(assets),
 		parent = parent,
 		scale = 4,
+		heard = nil :: any,
+		appearances = nil :: any,
 	}, Stage)
 end
 
@@ -112,6 +118,14 @@ function Stage.game(self: Stage)
 	assert(view, "Stage: no view")
 	local list = self.list
 	Core.batch = list
+	-- A game makes its client anew when it starts.
+	if self.heard ~= Vars.netClient then
+		self.heard = Vars.netClient
+		self.appearances = if Vars.netClient ~= nil then Appearances.listen(Vars.netClient) else nil
+	end
+	if self.appearances ~= nil then
+		self.appearances:update()
+	end
 	Vars.renderer:update()
 	list:finish()
 	if Vars.state:isMenu() then

@@ -79,6 +79,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
 | `schematicPlans(schematic, x, y, rotation?)` | What to build for a schematic ("Schematics", below). |
+| `setAppearance(target, look)`, `appearance(target)` | The skin and the name style that clients show something with ("Appearance", below). |
 | `packs()` | The content packs in it ("Packs", below). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `save()` | The game now, as a buffer of a file that `loadWorld` and Mindustry read ("Maps and saves", below). |
@@ -243,6 +244,38 @@ are, `nil` while they have none.
 A `"pvp"` world waits, `paused`, until two teams have players, as upstream's server does. The rule `pvpAutoPause = false`
 turns that off.
 
+## Appearance
+
+A host can give any unit, building or player a skin and a name style. Both are ids that mean something only to the renderer.
+The game carries them to the players' clients and never reads them: they change no rule, and aren't in `hash()` or `save()`.
+
+`world:setAppearance(target, { skin?, nameStyle? })` returns `true`, or `false` and why if the target isn't there.
+`world:appearance(target)` is what it was given, or `nil`.
+
+- A `target` is one of `{ unit = id }`, `{ building = { x, y } }` (any tile it is on) and `{ player = id }` (the host's id).
+- An id is 1 to 64 letters, digits, `_`, `-`, `.`, `:` and `/`. What is left out is taken away, so `{}` takes both.
+- It goes with what it is of: when a unit dies, a building is gone or replaced by another block, or a player leaves. A player
+  keeps theirs from round to round. For a unit that spawns or a building that is built later, set it then.
+- A client is told all of it once it has loaded the world, and after that each change, also of what its fog hides: of a unit
+  that is its id, of a building its tile. Set nothing that a player mustn't know of.
+
+On the client, `src/view/Appearances` hears it, as text packets of upstream's `clientPacketReliable` with the type
+`rodustry-appearance`. `Appearances.listen(Vars.netClient)` once, and its `update()` before each frame's
+`Vars.renderer:update()`. Then the draw list (`src/view/DrawList`) says of each sprite whose it is: `list:look(i)` is
+`{ skin?, nameStyle? }` or `nil`. A renderer makes of the ids what it likes.
+
+- A unit without a skin has its player's, and a player without a name style their unit's.
+- Only what a unit or a building draws itself is marked, not its cracks, its shadow on the ground or its team's border. Of a
+  player, it is the letters of the name over their unit, not what they say. No renderer of the port's draws a name for a
+  building: its name style is there for one that does.
+
+What `roblox/client` makes of them:
+
+- A skin is a set of images that stand in for sprites. The image of the sprite `dagger` in the skin `gold` is the asset
+  `dagger@gold`, as large as the sprite's own, in any table given to `stage.assets:add`. A sprite that the skin has no image
+  for shows as it is, and so does an id that nobody knows.
+- A name style is the color of the letters: `stage.assets:addNames({ royal = Color3.fromRGB(255, 128, 0) })`.
+
 ## Intents
 
 `world:apply(id, intent)` does what a player asks, between two steps, and returns `true`, or `false` and why. Nothing in an
@@ -251,7 +284,8 @@ limits). An intent never raises an error, whatever is in it. `true` means the se
 may not command are passed over.
 
 An intent is a table with a `type` and that type's fields. They are the calls that upstream's client sends its server, with
-the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its id, and content its name. Positions such as
+the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its id (the unit
+of a turret or another block that a player can control: a tile of the block), and content its name. Positions such as
 `target`, `posTarget` and `pointerX` are in world units, 8 to a tile. A field with `?` may be left out.
 
 | `type` | Fields |
@@ -358,4 +392,4 @@ What to count on:
 
 ## To come
 
-- Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.
+Nothing that [PLAN.md](PLAN.md) asks for.

@@ -1,13 +1,11 @@
 // Rodustry: original file (GPL-3.0).
 // The picture of what tools/play's client had on the screen (run.sh):
 //   node picture.js widths <folder>          writes widths.json: how wide each letter is, for client.luau
-//   node picture.js draw <folder> <png>      draws each <name>.shown.json as <name>.png beside it, and end's as it
+//   node picture.js draw <folder>            draws each of shots.json: shown1.json, and so on
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const WIDTH = 960;
-const HEIGHT = 600;
 const FONT = '"DejaVu Sans"';
 // A TextLabel's size is its line's height, and CSS has the letters'.
 const LINE = 1.2;
@@ -64,19 +62,26 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     const context = canvas.getContext('2d');
     context.translate(flipX ? canvas.width : 0, flipY ? canvas.height : 0);
     context.scale(flipX ? -1 : 1, flipY ? -1 : 1);
-    const stamp = () =>
-      context.drawImage(image, x, y, Math.max(width, 0.01), Math.max(height, 0.01), 0, 0, canvas.width, canvas.height);
-    stamp();
-    // This would add white to half clear pixels.
+    context.drawImage(image, x, y, Math.max(width, 0.01), Math.max(height, 0.01), 0, 0, canvas.width, canvas.height);
     if (`${color}` === '255,255,255') return canvas;
-    context.globalCompositeOperation = 'multiply';
-    context.fillStyle = `rgb(${color})`;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.globalCompositeOperation = 'destination-in';
-    stamp();
+    // Pixel by pixel: the canvas's own multiply would add the color itself to a pixel that is half clear.
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    for (let at = 0; at < pixels.data.length; at++) if (at % 4 < 3) pixels.data[at] *= color[at % 4] / 255;
+    context.putImageData(pixels, 0, 0);
     return canvas;
   };
 
+  // An image that repeats, in tiles of so many pixels, over a canvas whose left top is so far into the first.
+  const tiled = (picture, width, height, tile, offset) => {
+    const canvas = canvasOf(width, height);
+    const context = canvas.getContext('2d');
+    for (let y = -offset[1]; y < height; y += tile[1]) {
+      for (let x = -offset[0]; x < width; x += tile[0]) context.drawImage(picture, x, y, ...tile);
+    }
+    return canvas;
+  };
+
+  document.body.replaceChildren();
   document.body.style.cssText = `margin:0;position:relative;width:${WIDTH}px;height:${HEIGHT}px;overflow:hidden`;
   const world = canvasOf(WIDTH, HEIGHT);
   world.style.cssText = 'position:absolute;left:0;top:0';
@@ -103,7 +108,11 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
         context.globalAlpha = Math.max(0, 1 - part.clear);
         context.fillStyle = `rgb(${part.color})`;
         if (part.image) {
-          const picture = tinted(images[part.image], part.from, part.part, part.color);
+          let picture = tinted(images[part.image], part.from, part.part, part.color);
+          if (part.tile) {
+            const [tile, offset] = [part.tile, part.offset].map(studs => studs.map(size => size * scale));
+            picture = tiled(picture, width, height, tile, offset);
+          }
           // A mask (shadows, darkness, fog) has a pixel to a tile, and Roblox smooths it as upstream does.
           context.imageSmoothingEnabled = !!(shown.images[part.image] || {}).pixels;
           context.drawImage(picture, -width / 2, -height / 2, width, height);
@@ -113,10 +122,11 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
           context.textBaseline = 'middle';
           context.fillText(part.text, 0, 0);
         } else if (part.wedge) {
+          const top = part.turned ? height / 2 : -height / 2;
           context.beginPath();
-          context.moveTo(-width / 2, height / 2);
-          context.lineTo(width / 2, height / 2);
-          context.lineTo(width / 2, -height / 2);
+          context.moveTo(-width / 2, -top);
+          context.lineTo(width / 2, -top);
+          context.lineTo(width / 2, top);
           context.fill();
         } else {
           context.fillRect(-width / 2, -height / 2, width, height);
@@ -138,7 +148,11 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
       `transform:rotate(${object.rotation}deg);isolation:isolate;overflow:${object.clips ? 'hidden' : 'visible'};` +
       `background:rgba(${object.back},${1 - object.backClear})`;
     if (object.image) {
-      const picture = tinted(images[object.image], object.from, object.part, object.color);
+      let picture = tinted(images[object.image], object.from, object.part, object.color);
+      if (object.tile) {
+        const [across, wide, down, tall] = object.tile;
+        picture = tiled(picture, width, height, [across * width + wide, down * height + tall], [0, 0]);
+      }
       picture.style.cssText = `position:absolute;width:${width}px;height:${height}px;opacity:${1 - object.clear}`;
       box.append(picture);
     }
@@ -159,19 +173,51 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     for (const child of object.children) add(child, box, width, height);
   };
   for (const child of shown.screen.children) add(child, document.body, WIDTH, HEIGHT);
+
+  // A prompt, and the keyboard that a phone has for it, which takes some 55 of a hundred of the screen's height.
+  if (shown.prompt) {
+    const free = document.createElement('div');
+    const [left, top, width, height] = shown.free;
+    free.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px;z-index:2147483646`;
+    document.body.append(free);
+    for (const child of shown.prompt.children) add(child, free, width, height);
+    const keys = document.createElement('div');
+    keys.textContent = 'keyboard';
+    keys.style.cssText = `position:absolute;left:0;bottom:0;width:${WIDTH}px;height:${HEIGHT * 0.55}px;background:rgba(150,150,165,0.8);` +
+      `z-index:2147483646;display:flex;align-items:center;justify-content:center;font:20px ${FONT}`;
+    document.body.append(keys);
+  }
+
+  // What a phone and Roblox put over it: the notch at either side, and the buttons of the top bar.
+  const cover = (left, top, width, height, color, radius) => {
+    const box = document.createElement('div');
+    box.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px;` +
+      `background:${color};border-radius:${radius}px;z-index:2147483647`;
+    document.body.append(box);
+  };
+  if (shown.bar) {
+    const [left, top, width, height] = shown.bar;
+    for (const x of [12, 64, 116]) cover(left + x, top + 7, Math.min(44, width - x), height - 14, 'rgba(90,90,100,0.75)', 22);
+  }
+  for (const [i, x] of [[0, 0], [2, WIDTH - (shown.edges || [])[2]]]) {
+    if ((shown.edges || [])[i]) cover(x, 0, shown.edges[i], HEIGHT, 'rgba(90,90,100,0.45)', 0);
+  }
 }
 
 // The file of an image: the client's own pictures by their numbers.
 function data(folder, name) {
-  const file = path.join(folder, `${/^rbxassetid:\/\/(\d+)$/.exec(name)[1]}.png`);
+  const picture = `${/^rbxassetid:\/\/(\d+)$/.exec(name)[1]}.png`;
+  // A friend's folder is in the first player's, which has them.
+  const own = path.join(folder, picture);
+  const file = fs.existsSync(own) ? own : path.join(folder, '..', picture);
   return `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
 }
 
 // Lune writes an empty list as an empty object.
 const list = value => (Array.isArray(value) ? value : []);
 
-function read(folder, name) {
-  const shown = JSON.parse(fs.readFileSync(path.join(folder, name)));
+function read(folder, number) {
+  const shown = JSON.parse(fs.readFileSync(path.join(folder, `shown${number}.json`)));
   const files = {};
   const take = name => {
     if (name && !shown.images[name]) files[name] = data(folder, name);
@@ -182,6 +228,7 @@ function read(folder, name) {
     object.children.forEach(walk);
   };
   walk(shown.screen);
+  if (shown.prompt) walk(shown.prompt);
   shown.parts = list(shown.parts);
   shown.parts.forEach(part => take(part.image));
   for (const image of Object.values(shown.images)) {
@@ -189,21 +236,23 @@ function read(folder, name) {
     image.painted = list(image.painted);
     image.painted.forEach(one => take(one.image));
   }
-  return [shown, files, WIDTH, HEIGHT, FONT, LINE];
+  return [shown, files, ...shown.window, FONT, LINE];
 }
 
 (async () => {
-  const [, , what, folder, picture] = process.argv;
+  const [, , what, folder] = process.argv;
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+  const page = await browser.newPage({ deviceScaleFactor: process.env.PHONE ? 2 : 1 });
   if (what === 'widths') {
     fs.writeFileSync(path.join(folder, 'widths.json'), JSON.stringify(await page.evaluate(measure, [FONT, LINE])));
   } else {
-    for (const name of fs.readdirSync(folder).filter(file => file.endsWith('.shown.json'))) {
-      const as = name.slice(0, -'.shown.json'.length);
+    const shots = JSON.parse(fs.readFileSync(path.join(folder, 'shots.json')));
+    for (let i = 0; i < shots.length; i++) {
+      const shown = read(folder, i + 1);
+      await page.setViewportSize({ width: shown[2], height: shown[3] });
       await page.setContent('');
-      await page.evaluate(draw, read(folder, name));
-      await page.screenshot({ path: as === 'end' ? picture : path.join(path.dirname(picture), `${as}.png`) });
+      await page.evaluate(draw, shown);
+      await page.screenshot({ path: shots[i].file });
     }
   }
   await browser.close();

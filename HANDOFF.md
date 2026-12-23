@@ -17,13 +17,12 @@ Where the port stands on 2026-12-23. Every session reads this first. The coordin
 
 ## Next
 
-1. `docs/API.md`'s "To come": a team's plans, a server's menus (lane `bullets`), and appearance (lane `api`).
-2. What playing the demo found (lanes `liquids`, `view`, `world`): repeating textures, so that weather leaves nothing behind;
-   thin seams between a planet's sectors; dialogs that are too tall for a phone.
+1. The logic editor isn't drawn. `LogicDialog`, `LCanvas` and `GlobalVarsDialog` were ported before `arc.scene` was, as
+   what an editor holds, and nothing shows that yet (lane `ui`).
+2. `docs/API.md`'s "To come": a team's plans and a server's menus (lane `bullets`).
 3. Not played yet: attack, sandbox and PvP on the server, several real players at once, and a real phone. Nobody has
    watched the demo place on a screen.
-4. The old open problems (`docs/HISTORY.md`, at its end), each checked and settled or brought here (lane `arc`).
-5. Then Part 1 is done (docs/PLAN.md), and a person decides about its tag.
+4. Then Part 1 is done (docs/PLAN.md), and a person decides about its tag.
 
 ## Required checks
 

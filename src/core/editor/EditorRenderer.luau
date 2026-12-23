@@ -165,6 +165,7 @@ function EditorRenderer.draw(self: EditorRenderer, tx: number, ty: number, tw: n
 
 	if doUpdate then
 		self.recacheChunks:each(function(i: number)
+			Threads.rest()
 			self:recacheChunk(Point2.x(i), Point2.y(i))
 		end)
 		self.recacheChunks:clear()
@@ -277,7 +278,7 @@ function EditorRenderer.recacheChunk(self: EditorRenderer, cx: number, cy: numbe
 		self.chunks[index] = nil
 	end
 
-	local cache = EditorSpriteCache.new()
+	local cache = EditorSpriteCache.new(`editor {cx} {cy}`)
 
 	local teamRegion = Core.atlas:find("block-border")
 

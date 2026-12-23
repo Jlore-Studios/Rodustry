@@ -683,6 +683,8 @@ public class VectorsMod{
         {"through nothing", "block/duo block/grass", "patch", "block.grass.itemDrop.hardness: 3", "patch", "block.duo.researchCost.0.amount: 3", "patch", "block.duo.health.more: 3\nblock.duo.localizedName.more: 3", "patch", "block.grass.itemDrop.a.b: 3"},
         {"crafter", "block/graphite-press block/kiln", "patch", "block.graphite-press: {craftTime: 5, outputItem: 'copper/3', outputItems: ['lead/1', 'copper/2']}\nblock.kiln.outputItem: {amount: 7}"},
         {"status", "status/burning status/wet", "patch", "status.burning: {damage: 3, speedMultiplier: 0.5, color: '00ff00'}\nstatus.wet.healthMultiplier: 2"},
+        {"shared colors", "weather/sandstorm weather/fog block/duo block/hail block/mender status/shocked block/shock-mine status/wet", "patch",
+            "weather.sandstorm.color.r: 0.25\nweather.fog.noiseColor: {g: 0.5}\nblock.duo.heatColor.r: 0.5\nblock.mender.phaseColor.a: 0\nblock.shock-mine.lightningColor.b: 0.125\nstatus.wet.color: ff0000\nstatus.wet.color.b: 1"},
         {"liquid", "liquid/water", "patch", "liquid.water: {temperature: 0.9, viscosity: 0.1, color: 'aabbcc'}"},
         {"no planet", "item/copper", "patch", "{name: 'kept', 'item.copper.cost': 9}", "patch", "{requiredPlanets: ['nothing'], 'item.copper.hardness': 3}", "patch", "{requiredPlanets: 'erekir', 'item.copper.hardness': 4}", "patch", "{requiredPlanets: ['serpulo', 'erekir'], 'item.copper.hardness': 5}"},
         {"an item", "item/dp-tin item/copper", "item", "tin", "{name: 'Tin', hardness: 3, color: 'aabbcc', cost: 1.5}", "patch", "item.dp-tin.hardness: 8\nitem.copper.hardness: 2"},

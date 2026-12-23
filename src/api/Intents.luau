@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a player may ask of a world (docs/API.md): the calls that upstream's client sends its server, by their names there
 -- and with their parameters' names, but told in plain data. A tile is { x, y }, a building a tile it is on, a unit its
--- id, and content its name.
+-- id (or, of one that a block lends its controller, a tile of the block), and content its name.
 --
 -- In Java, TypeIO reads such a call off the wire, so its types and sizes are right before anything looks at it. read()
 -- does that here: it takes nothing from outside on trust, and copies what it keeps. Then the call runs as any client's
@@ -12,6 +12,7 @@
 -- which is the host's to do. Not yet: requestAssets and requestWorld, for maps with files of their own.
 local BuildPlan = require("../core/entities/units/BuildPlan")
 local CallData = require("../core/gen/CallData")
+local ControlBlock = require("../core/world/blocks/ControlBlock")
 local ContentType = require("../core/ctype/ContentType")
 local EntityProcess = require("../core/entities/EntityProcess")
 local JavaEnum = require("../core/java/JavaEnum")
@@ -60,6 +61,11 @@ local function building(what: string, value: any): any
 end
 
 local function unit(what: string, value: any): any
+	-- The unit that a block lends its controller is in no group: it is told by its block's place, as TypeIO.writeUnit's.
+	if type(value) == "table" then
+		local build = building(what, value)
+		return if build[ControlBlock] == true then build:unit() else refuse(`{what}: no unit is in this block`)
+	end
 	return Groups.unit:getByID(int(what, value)) or refuse(`{what}: no unit has this id`)
 end
 

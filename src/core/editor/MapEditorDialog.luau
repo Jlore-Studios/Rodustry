@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/MapEditorDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field pane is paneField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field pane is paneField; a host can rest (Threads.rest) between its dialogs.
 
 -- The map editor's screen: its tools, teams and brush on the left, the map in the middle, the blocks on the right, and
 -- its menu.
@@ -62,6 +62,7 @@ local Team = require("../game/Team")
 local Teams = require("../game/Teams")
 local Tex = require("../gen/Tex")
 local TextureRegionDrawable = require("../arc/scene/style/TextureRegionDrawable")
+local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 local Time = require("../arc/util/Time") :: any
 local Tmp = require("../arc/util/Tmp")
@@ -487,7 +488,9 @@ function MapEditorDialog.construct(self: any)
 	self:background(Styles.black)
 
 	self.view = MapView.new()
+	Threads.rest()
 	self.infoDialog = MapInfoDialog.new()
+	Threads.rest()
 	self.generateDialog = MapGenerateDialog.new(true)
 	self.sectorGenDialog = SectorGenerateDialog.new()
 	self.playtestDialog = MapPlayDialog.new()

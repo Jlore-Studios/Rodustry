@@ -262,14 +262,16 @@ function MenuRenderer.cache(self: MenuRenderer)
 		tile:overlay():drawBase(tile)
 	end
 
-	self.cacheFloor = { name = "list", list = batch.cache, disposed = false }
+	-- A host may bake them (DrawList): all the tiles, with what a wall draws past its own.
+	local area = { -tilesize, -tilesize, self.width * tilesize, self.height * tilesize }
+	self.cacheFloor = { name = "list", list = batch.cache, sheet = "menu floor", area = area, disposed = false }
 	batch.cache = prev:newList()
 
 	for _, tile in world.tiles do
 		tile:block():drawBase(tile)
 	end
 
-	self.cacheWall = { name = "list", list = batch.cache, disposed = false }
+	self.cacheWall = { name = "list", list = batch.cache, sheet = "menu wall", area = area, disposed = false }
 
 	Core.batch = prev
 end

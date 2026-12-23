@@ -30,6 +30,7 @@ local Num = require("../../../src/core/java/Num")
 local Sprites = require("../../../src/view/Sprites")
 local Team = require("../../../src/core/game/Team")
 local Teams = require("../../../src/core/game/Teams")
+local Threads = require("../../../src/core/arc/util/Threads")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars: any = require("../../../src/core/Vars")
 local World = require("../../../src/core/core/World")
@@ -432,7 +433,13 @@ local function unseen(blocks: any)
 		assert.equal({ cache(0, 0), cache(1, 0), cache(2, 0), cache(0, 1) }, { 0, 0, 0, 1 })
 		assert.equal({ cache(0, 0), cache(1, 1) }, { 0, 1 }, "one of an earlier cache changes nothing")
 		assert.equal({ cache(1, 1), cache(2, 1) }, { 1, 2 }, "one of the last cache closes it")
+		local rests = 0
+		Threads.setRest(function()
+			rests += 1
+		end)
 		blocks:reload()
+		Threads.setRest(nil)
+		assert.truthy(rests > Vars.world:height(), "the host can rest at each row")
 		assert.equal(cache(2, 1), 0, "a world starts over")
 
 		-- A change has the blocks on screen found again if it is within three tiles of the camera's edge.
