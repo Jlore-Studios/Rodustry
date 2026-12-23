@@ -1,0 +1,641 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The desktop's input against data/upstream/vectors/ai-input-desktop.json (tools/extract/VectorsAiInput.java): in 40 real
+-- worlds, a handler has 40 updates each, with keys, axes, a mouse, a scene, an interface and a game that are what the
+-- same draws make them in Java. After every update its fields, its plans, its unit's aim and speed and the calls it made
+-- match, floats to the bit, and so does what it then draws.
+
+local Core: any = require("../../../src/core/arc/Core")
+local DesktopInput: any = require("../../../src/core/input/DesktopInput")
+local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
+local EntityProcess: any = require("../../../src/core/entities/EntityProcess")
+local EventType = require("../../../src/core/game/EventType")
+local Events = require("../../../src/core/arc/Events")
+local Fonts: any = require("../../../src/core/ui/Fonts")
+local Graphics: any = require("../../../src/core/arc/Graphics")
+local Icon: any = require("../../../src/core/gen/Icon")
+local KeyCode: any = require("../../../src/core/arc/input/KeyCode")
+local Lines: any = require("../../../src/core/arc/graphics/g2d/Lines")
+local Mathf = require("../../../src/core/arc/math/Mathf")
+local Num = require("../../../src/core/java/Num")
+local PlaceMode = require("../../../src/core/input/PlaceMode")
+local Planets: any = require("../../../src/core/content/Planets")
+local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
+local GameState = require("../../../src/core/core/GameState")
+local MockInput = require("../../../src/core/arc/mock/MockInput")
+local Binding: any = require("../../../src/core/input/Binding")
+local Rand = require("../../../src/core/arc/math/Rand")
+local Schematic: any = require("../../../src/core/game/Schematic")
+local Schematics: any = require("../../../src/core/game/Schematics")
+local Seq = require("../../../src/core/arc/struct/Seq")
+local StringMap: any = require("../../../src/core/arc/struct/StringMap")
+local Time: any = require("../../../src/core/arc/util/Time")
+local ValidateException: any = require("../../../src/core/net/ValidateException")
+local Vars: any = require("../../../src/core/Vars")
+local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
+local World = require("../../../src/core/core/World")
+local assert = require("../../assert")
+local drawn = require("../../drawn")
+local fs = require("@lune/fs")
+local inputs = require("../../inputs")
+local json = require("../../../tools/json")
+local keep = require("../../keep")
+
+local OP, RESULT, STATE, CALLED = inputs.OP, inputs.RESULT, inputs.STATE, inputs.CALLED
+local PLAYER, EVENT, LAST, FOUND = inputs.PLAYER, inputs.EVENT, inputs.LAST, inputs.FOUND
+local PLACED, W, H = inputs.PLACED, inputs.W, inputs.H
+local bits, code, one, pick, row = inputs.bits, inputs.code, inputs.one, inputs.pick, inputs.row
+local item, blockOf, plannedConfig = inputs.item, inputs.blockOf, inputs.plannedConfig
+local spot, units, builds, flags = inputs.spot, inputs.units, inputs.builds, inputs.flags
+local State = GameState.State
+
+-- A clock Java's vectors can't be sure of: a time is either ahead of it or long gone.
+local NOW = 1700000000000
+local SOON = NOW + 1000000
+
+-- stylua: ignore
+local ANY_KEYS = {
+	"boost", "respawn", "control", "select", "deselect", "breakBlock", "clearBuilding", "pauseBuilding", "schematicSelect",
+	"rebuildSelect", "schematicFlipX", "schematicFlipY", "diagonalPlacement", "rotatePlaced", "commandMode", "commandQueue",
+	"createControlGroup", "selectAcrossScreen", "pan", "mouseMove", "detachCamera", "teleportCursor", "ping", "pickupCargo",
+	"dropCargo",
+}
+-- stylua: ignore
+local COMMAND_KEYS = {
+	"selectAllUnits", "selectAllUnitTransport", "selectAllUnitFactories", "blockSelect01", "blockSelect01", "blockSelect02",
+	"blockSelect02", "blockSelect10",
+}
+-- stylua: ignore
+local UI_KEYS = {
+	"minimap", "planetMap", "research", "schematicMenu", "toggleBlockStatus", "togglePowerLines", "playerList",
+	"debugHitboxes",
+}
+-- stylua: ignore
+local FLAGS = {
+	"hints", "buildautopause", "smoothcamera", "commandmodehold", "distinctcontrolgroups", "doubletapmine", "blockreplace",
+	"conveyorpathfinding", "swapdiagonal",
+}
+
+-- The case at hand.
+local on: any, player: any, keys: any
+local cursors: { any } = {}
+
+local Keys: any = setmetatable({}, { __index = MockInput })
+Keys.__index = Keys
+function Keys.mouseX(self: any): number
+	return self.x
+end
+function Keys.mouseY(self: any): number
+	return self.y
+end
+function Keys.keyDown(self: any, key: any): boolean
+	return self.down[key] == true
+end
+function Keys.keyTap(self: any, key: any): boolean
+	return self.tapped[key] == true
+end
+function Keys.keyRelease(self: any, key: any): boolean
+	return self.released[key] == true
+end
+function Keys.axis(self: any, key: any): number
+	return self.axes[key] or 0
+end
+Keys.axisTap = Keys.axis
+function Keys.ctrl(self: any): boolean
+	return self.control
+end
+function Keys.clear(self: any)
+	self.down, self.tapped, self.released, self.axes, self.control = {}, {}, {}, {}, false
+end
+-- 0 held, 1 pressed, 2 let go.
+function Keys.press(self: any, name: string, how: number)
+	local key = Binding[name]
+	assert.equal(key ~= nil, true, name)
+	if how == 2 then
+		self.released[key] = true
+	else
+		self.down[key] = true
+	end
+	if how == 1 then
+		self.tapped[key] = true
+	end
+end
+
+local presses: { [number]: (rand: any) -> () } = {}
+presses[0] = function(rand)
+	keys:press("select", rand:randomInt(2))
+end
+presses[1] = presses[0]
+presses[2] = function(rand)
+	keys:press("breakBlock", rand:randomInt(2))
+end
+presses[3] = function(rand)
+	local name = if one(rand, 1) then "schematicSelect" else "rebuildSelect"
+	keys:press(name, rand:randomInt(2))
+	if one(rand, 1) then
+		keys:press("breakBlock", rand:randomInt(2))
+	end
+end
+presses[4] = function(rand)
+	keys:press("commandMode", rand:randomInt(1))
+	keys:press(pick(rand, COMMAND_KEYS), 1)
+	if one(rand, 2) then
+		keys:press("selectAcrossScreen", 0)
+	end
+	if one(rand, 1) then
+		keys:press("createControlGroup", 0)
+	end
+end
+presses[5] = function(rand)
+	local name = if one(rand, 1) then "pickupCargo" else "dropCargo"
+	keys:press(name, rand:randomInt(1))
+end
+presses[6] = function(rand)
+	keys:press(pick(rand, UI_KEYS), 1)
+end
+presses[7] = function()
+	keys:press("control", 0)
+	keys:press("select", 1)
+end
+presses[8] = function() end
+
+local function press(rand: any)
+	presses[rand:randomInt(8)](rand)
+	for _ = 1, rand:randomInt(2) do
+		local name = pick(rand, ANY_KEYS)
+		keys:press(name, rand:randomInt(2))
+	end
+	if one(rand, 1) then
+		keys.axes[Binding.moveX] = rand:randomInt(-1, 1)
+		keys.axes[Binding.moveY] = rand:randomInt(-1, 1)
+	end
+	if one(rand, 3) then
+		keys.axes[Binding.rotate] = rand:randomInt(-2, 2) * 0.75
+	end
+	if one(rand, 3) then
+		keys.axes[Binding.zoom] = rand:randomInt(-2, 2) * 0.75
+	end
+	keys.control = one(rand, 3)
+end
+
+-- Something for the keys to act on.
+local preparations: { [number]: (rand: any, x: number, y: number) -> () } = {}
+preparations[0] = function(rand)
+	on.block = if one(rand, 3) then nil else blockOf(rand, PLACED)
+	on.rotation = rand:randomInt(3)
+	if on.block ~= nil and one(rand, 2) then
+		on.block.lastConfig = plannedConfig(rand)
+	end
+end
+preparations[1] = preparations[0]
+preparations[2] = function(rand, x, y)
+	-- a plan under the mouse
+	on.block = nil
+	local plan: any
+	if one(rand, 2) then
+		plan = BuildPlan.new(x, y)
+	else
+		local rotation = rand:randomInt(3)
+		plan = BuildPlan.new(x, y, rotation, blockOf(rand, PLACED))
+	end
+	plan.initialized = one(rand, 3)
+	if one(rand, 3) then
+		plan.progress = rand:random(1)
+	end
+	player.of.plans:addLast(plan)
+	if one(rand, 1) then
+		local x2 = rand:randomInt(W - 1)
+		local y2 = rand:randomInt(H - 1)
+		local rotation = rand:randomInt(3)
+		player.of.plans:addLast(BuildPlan.new(x2, y2, rotation, blockOf(rand, PLACED)))
+	end
+	if one(rand, 2) then
+		on.splan = plan
+	end
+	on.mode = PlaceMode.none
+end
+preparations[3] = preparations[2]
+preparations[4] = function(rand, x, y)
+	on.block = nil
+	for _ = 0, rand:randomInt(2) do
+		local block = blockOf(rand, PLACED)
+		local px, py = spot(rand)
+		local rotation = rand:randomInt(3)
+		on.selectPlans:add(BuildPlan.new(px, py, rotation, block, plannedConfig(rand)))
+	end
+	on.schematicX = x + rand:randomInt(-1, 1)
+	on.schematicY = y
+	if one(rand, 1) then
+		on.lastSchematic = Schematic.new(Seq.new(), StringMap.new(), 3, 1)
+	end
+end
+preparations[5] = function(rand, x, y)
+	local mode = rand:randomInt(3)
+	on.mode = if mode == 0
+		then nil
+		elseif mode == 1 then PlaceMode.none
+		elseif mode == 2 then PlaceMode.breaking
+		else PlaceMode.placing
+	if on.mode == PlaceMode.placing then
+		on.block = blockOf(rand, PLACED)
+	end
+	on.selectX = if one(rand, 2) then -1 else x + rand:randomInt(-6, 6)
+	on.selectY = if one(rand, 4) then -1 else y + rand:randomInt(-6, 6)
+	on.schemX = if one(rand, 3) then -1 else x + rand:randomInt(-6, 6)
+	on.schemY = if one(rand, 4) then -1 else y + rand:randomInt(-6, 6)
+	on.deleting = one(rand, 1)
+end
+preparations[6] = preparations[5]
+preparations[7] = function(rand)
+	on.block = nil
+	for _ = 1, rand:randomInt(3) do
+		on.selectedUnits:add(units[rand:randomInt(1, 7) + 1])
+	end
+	for _ = 1, rand:randomInt(2) do
+		on.commandBuildings:add(builds:get(rand:randomInt(builds.size - 1)))
+	end
+	on.commandMode = true
+end
+preparations[8] = function(rand, x, y)
+	on.block = nil
+	local what = item(rand)
+	player.of.stack:set(what, rand:randomInt(12))
+	on.droppingItem = one(rand, 1)
+	if one(rand, 1) then
+		player.of.mineTile = Vars.world:tile(x, y)
+	end
+	on.prevSelected = Vars.world:tile(x, y)
+end
+preparations[9] = function()
+	on.block = nil
+	on.selectPlans:clear()
+	on.mode = PlaceMode.none
+	player.of.plans:clear()
+end
+
+local function cursor(which: any): number
+	local index = table.find(cursors, which)
+	return if index ~= nil then 99 + index else which.ordinal
+end
+
+local function state()
+	inputs.state()
+	local last = on.lastSchematic
+	row(
+		STATE,
+		if on.mode == nil then -1 else on.mode.ordinal,
+		cursor(on.cursorType),
+		on.selectX,
+		on.selectY,
+		on.schemX,
+		on.schemY,
+		on.lastLineX,
+		on.lastLineY,
+		on.schematicX,
+		on.schematicY,
+		bits(on.selectScale),
+		code(on.splan),
+		bits(on.deleting),
+		bits(on.shouldShoot),
+		bits(on.panning),
+		bits(on.movedPlan),
+		code(on.prevSelected),
+		on.lastCtrlGroup,
+		bits(on.changedCursor),
+		bits(on.buildPlanMouseOffsetX),
+		bits(on.buildPlanMouseOffsetY),
+		bits(on.tappedOne),
+		bits(on.commandRectX),
+		bits(on.commandRectY),
+		bits(on.buildWasAutoPaused),
+		bits(on.recentRespawnTimer),
+		if last == nil then -1 else last.tiles.size,
+		if last == nil then -1 else last.width,
+		if last == nil then -1 else last.height
+	)
+	for i = 1, #DesktopInput.controlGroupBindings do
+		local group = on.controlGroups[i]
+		if group == nil then
+			continue
+		end
+		row(FOUND, 20, i - 1, group.size)
+		for j = 0, group.size - 1 do
+			row(FOUND, 21, group:get(j))
+		end
+	end
+	local unit = player.of
+	local shoot = 0
+	for _, mount in unit.mounts do
+		shoot = Num.int32(shoot * 4 + (if mount.shoot then 1 else 0) + (if mount.rotate then 2 else 0))
+	end
+	row(
+		PLAYER,
+		bits(unit.x),
+		bits(unit.y),
+		bits(unit.rotation),
+		bits(unit.vel.x),
+		bits(unit.vel.y),
+		bits(unit.aimX),
+		bits(unit.aimY),
+		bits(unit.isShooting),
+		shoot,
+		bits(on.movement.x),
+		bits(on.movement.y),
+		bits(player.boosting == true),
+		bits(player.mouseX or 0),
+		bits(player.mouseY or 0),
+		if EntityProcess.is(unit, "PayloadComp") then unit.payloadsField.size else -1
+	)
+end
+
+-- What may follow an update.
+local others: { [number]: (rand: any) -> () } = {}
+others[0] = function(rand)
+	local button = pick(rand, { KeyCode.mouseLeft, KeyCode.mouseRight, KeyCode.mouseMiddle })
+	on.commandMode = not one(rand, 3)
+	local tapped = on:tap(keys.x, keys.y, rand:randomInt(1, 2), button)
+	row(RESULT, bits(tapped), bits(on:touchDownGesture(keys.x, keys.y, 0, button)))
+end
+others[1] = function(rand)
+	local x = rand:randomInt(W - 1)
+	local y = rand:randomInt(H - 1)
+	local x2 = rand:randomInt(W - 1)
+	local made = Vars.schematics:create(x, y, x2, rand:randomInt(H - 1))
+	on:useSchematic(made, one(rand, 1))
+end
+others[2] = function(rand)
+	local x = rand:random(100)
+	on:panCamera(Vec2.new(x, rand:random(100)))
+end
+others[3] = function()
+	on:updateState()
+end
+others[4] = function(rand)
+	if one(rand, 5) then
+		on:reset()
+	end
+end
+for i = 5, 7 do
+	others[i] = function() end
+end
+
+-- What the scene, the interface and the game are like in a step.
+local function setting(rand: any, focuses: { any })
+	local settings, rules = Core.settings, Vars.state.rules
+	if one(rand, 5) then
+		local flag = pick(rand, FLAGS)
+		settings:put(flag, not settings:getBool(flag))
+	end
+	if settings:getBool("detach-camera") and one(rand, 2) then
+		settings:put("detach-camera", false)
+	end
+	flags.over = one(rand, 7)
+	flags.field = one(rand, 15)
+	flags.dialog = one(rand, 15)
+	flags.keyboard = one(rand, 9)
+	flags.scroll = one(rand, 5)
+	flags.focus = focuses[rand:randomInt(3)]
+	flags.chatting = one(rand, 11)
+	flags.minimap = one(rand, 11)
+	flags.hud = not one(rand, 5)
+	flags.console = one(rand, 11)
+	flags.cutscene = one(rand, 15)
+	player.gone = one(rand, 9)
+	player.shooting = one(rand, 2)
+	flags.host = one(rand, 5)
+	flags.client = one(rand, 11)
+	if one(rand, 9) then
+		rules.editor = true
+	end
+	rules.infiniteResources = one(rand, 5)
+	rules.sector = if one(rand, 5) then Planets.serpulo.sectors:get(15) else nil
+	Vars.state.gameOver = one(rand, 7)
+	Vars.state.won = one(rand, 1)
+	rules.pvp = one(rand, 3)
+	local mode = rand:randomInt(15)
+	Vars.state:set(if mode == 0 then State.menu elseif mode <= 2 then State.paused else State.playing)
+	if one(rand, 5) then
+		on.spectating = units[rand:randomInt(#units - 1) + 1]
+	end
+	on.selectMillis = if one(rand, 1) then SOON else 0
+	on.lastCtrlGroupSelectMillis = if one(rand, 1) then SOON else 0
+	on.lastPayloadKeyTapMillis = if one(rand, 1) then SOON else 0
+	on.lastPayloadKeyHoldMillis = if one(rand, 1) then SOON else 0
+end
+
+local function clocks(): { number }
+	return { on.selectMillis, on.lastCtrlGroupSelectMillis, on.lastPayloadKeyTapMillis, on.lastPayloadKeyHoldMillis }
+end
+
+local function step(rand: any, i: number, focuses: { any })
+	inputs.aim(rand)
+	local x = Mathf.clampInt(World.toTile(Core.input:mouseWorldX()), 0, W - 1)
+	local y = Mathf.clampInt(World.toTile(Core.input:mouseWorldY()), 0, H - 1)
+	preparations[rand:randomInt(9)](rand, x, y)
+	keys:clear()
+	press(rand)
+	local rules = Vars.state.rules
+	local editor = rules.editor
+	setting(rand, focuses)
+	local set = clocks()
+	inputs.delta(rand)
+	row(OP, i)
+	row(RESULT, bits(on:showHint()))
+	local ok, problem = pcall(on.update, on)
+	if not ok then
+		if getmetatable(problem) ~= ValidateException then
+			error(problem, 0)
+		end
+		row(RESULT, 9999)
+	end
+	for j, at in clocks() do
+		row(RESULT, j - 1, bits(at ~= set[j]))
+	end
+	others[rand:randomInt(7)](rand)
+	row(
+		RESULT,
+		bits(on:isBreaking()),
+		bits(on:selectedBlock()),
+		bits(on:isPlacing()),
+		bits(on:getMouseX()),
+		bits(on:getMouseY())
+	)
+	Vars.state:set(State.playing)
+	rules.sector = nil
+	rules.editor = editor
+	Vars.state.gameOver = false
+	player.gone = false
+	flags.host, flags.client = false, false
+	inputs.updateTeams()
+	state()
+end
+
+local function draw(rand: any, list: any)
+	Time.globalTime = rand:random(200)
+	Time.time = rand:random(200)
+	Vars.renderer.camerascale = if one(rand, 1) then 1 else rand:random(1.5, 6)
+	Core.camera:update()
+	list:begin()
+	on:drawBottom()
+	on:drawTop()
+	Draw.rect("probe", 1, 2)
+	Lines.line(3, 4, 5, 6)
+	list:finish()
+	Draw.reset()
+	Draw.z(0)
+end
+
+local function runCase(case: any, steps: number, list: any, focuses: { any }): string?
+	local rand = Rand.new(case.seed)
+	inputs.startLog({ kept = {} })
+	Time.clear()
+	Time.setInternalTime(1000)
+	Time.time = 1000
+	Mathf.rand:setSeed(case.seed + 2)
+	on = DesktopInput.new()
+	on.inv, on.config, on.planConfig = inputs.inventory, setmetatable({}, inputs.Config), inputs.planConfig
+	Vars.control.input = on
+	inputs.use(on, keys, on.config)
+	keys:clear()
+	for _, flag in FLAGS do
+		Core.settings:put(flag, one(rand, 1))
+	end
+	Core.settings:put("detach-camera", false)
+	Core.settings:put("drawhitboxes", false)
+	Core.settings:put("blockstatus", false)
+	Core.settings:put("lasersopacity", 60)
+	Core.settings:put("preferredlaseropacity", 100)
+	inputs.makeCase(rand)
+	inputs.clearHandler(rand)
+	inputs.startLog(case.log)
+	Mathf.rand:setSeed(case.seed + 1)
+	for i = 0, steps - 1 do
+		local ok, problem = pcall(step, rand, i, focuses)
+		if not ok then
+			return `step {i}: {problem}`
+		elseif inputs.bad() ~= nil then
+			return `step {i}, {inputs.bad()}`
+		end
+		ok, problem = pcall(draw, rand, list)
+		if not ok then
+			return `step {i}, drawing: {problem}`
+		end
+		local want = case.drawn[i + 1]
+		local why = drawn.difference(list, want[2])
+		if why == nil and inputs.hashOf(list) ~= want[3] then
+			why = "a name or a color differs in what Java's file leaves out"
+		end
+		why = why or inputs.sumsDiffer(list, want)
+		if why ~= nil then
+			return `step {i}, drawing: {why}`
+		end
+		Time.time = 1000
+		Time.delta = 1
+	end
+	for _, flag in { "detach-camera", "drawhitboxes", "blockstatus" } do
+		row(RESULT, bits(Core.settings:getBool(flag)))
+	end
+	row(RESULT, Core.settings:getInt("lasersopacity"), Core.settings:getInt("preferredlaseropacity"))
+	row(LAST, Mathf.rand:nextInt(), rand:nextInt())
+	Time.clear()
+	return inputs.endLog(case.log)
+end
+
+-- The interface and the scene, as the case's flags have them.
+local function interface(): { any }
+	local function flag(name: string): () -> any
+		return function(): any
+			return flags[name]
+		end
+	end
+	local function called(n: number): any
+		return {
+			toggle = function()
+				row(CALLED, n)
+			end,
+		}
+	end
+	local Element: any = require("../../../src/core/arc/scene/Element")
+	local focuses: { any } = { Element.new(), Element.new(), Element.new() }
+	focuses[0] = nil
+	Core.scene = {
+		hasMouse = flag("over"),
+		hasField = flag("field"),
+		hasDialog = flag("dialog"),
+		hasKeyboard = flag("keyboard"),
+		hasScroll = flag("scroll"),
+		getKeyboardFocus = flag("focus"),
+	}
+	Core.graphics.cursor = function(_: any, which: any)
+		row(CALLED, 41, cursor(which))
+	end
+	cursors = { {}, {}, {}, {} }
+	local list, minimap = called(42), called(43)
+	list.content = focuses[2]
+	minimap.elem, minimap.shown = focuses[3], flag("minimap")
+	Vars.ui = {
+		chatfrag = { shown = flag("chatting") },
+		listfrag = list,
+		minimapfrag = minimap,
+		hudfrag = { shown = flag("hud") },
+		consolefrag = { shown = flag("console") },
+		planet = called(44),
+		research = called(45),
+		schematics = called(46),
+		repairCursor = cursors[1],
+		drillCursor = cursors[2],
+		targetCursor = cursors[3],
+		unloadCursor = cursors[4],
+		showTextInput = function(_: any, title: string, text: string, length: number, def: string, fn: (string) -> ())
+			row(CALLED, 47, #title, #text, length, #def)
+			fn("here")
+		end,
+	}
+	Vars.renderer.scaleCamera = function(_: any, by: number)
+		row(CALLED, 40, bits(by))
+	end
+	-- What a block's own drawing lights is its own lane's to check.
+	Vars.renderer.lights = { add = function() end, line = function() end }
+	Vars.renderer.pixelate = true
+	Vars.net.client = function(): boolean
+		return flags.client == true
+	end
+	return focuses
+end
+
+return keep({ Core, Fonts, Icon, Time, Vars }, {
+	["a desktop's handler goes by its keys and its mouse as Java's does, and draws the same"] = function()
+		local data = json.decode(fs.readFile("data/upstream/vectors/ai-input-desktop.json"))
+		assert.equal(#data.cases, 40)
+		inputs.withGame(function(_, player_)
+			player = player_
+			Time.millis = function(): number
+				return NOW
+			end
+			keys = setmetatable(MockInput.new(), Keys)
+			keys.x, keys.y = 0, 0
+			Core.input = keys
+			local list = inputs.drawing(data.font)
+			local focuses = interface()
+			Vars.schematics = Schematics.new()
+			Events.on(EventType.LineConfirmEvent, function()
+				row(EVENT, 4)
+			end)
+			Events.on(EventType.TapEvent, function(e: any)
+				row(EVENT, 5, code(e.tile))
+			end)
+			local wrong = {}
+			for _, case in data.cases do
+				local bad = runCase(case, data.steps, list, focuses)
+				if bad ~= nil then
+					table.insert(wrong, `{case.seed}: {bad}`)
+				end
+			end
+			assert.equal(
+				#wrong,
+				0,
+				`{#wrong} of {#data.cases} cases: ` .. table.concat(wrong, "\n    ", 1, math.min(#wrong, 25))
+			)
+		end)
+	end,
+})
