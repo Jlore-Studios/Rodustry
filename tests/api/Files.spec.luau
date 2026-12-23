@@ -3,6 +3,7 @@
 -- The API's worlds from Mindustry's own files, and their saves: started, saved, gone on with, and refused.
 local fs = require("@lune/fs")
 local Api = require("../../src/api")
+local Blocks: any = require("../../src/core/content/Blocks")
 local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream")
 local Core = require("../../src/core/arc/Core")
 local FastDeflaterOutputStream = require("../../src/core/arc/util/io/FastDeflaterOutputStream")
@@ -148,6 +149,87 @@ return keep({ Core, Vars }, {
 		assert.truthy(again:join({ id = "ana", name = "Ana" }))
 		again:step(300)
 		assert.equal(again:hash(), ended, "the same seed goes on the same")
+	end),
+
+	["a preset, a map's file and a made map each take turns, with their packs and rules"] = closing(function()
+		local tin = '{"name": "tin", "content": [{"type": "item", "name": "tin", "data": {"cost": 1}}], '
+			.. '"patches": [{"block.duo.health": 321}]}'
+		local duo = nil
+		local function check(world: Api.World, core: any, where: string)
+			assert.equal(#world:packs(), 1, where)
+			assert.equal(Blocks.duo.health, 321, where)
+			assert.equal(Vars.state.rules.unitCap, 7, where)
+			assert.equal(core.items:get(Vars.content:item("dp-tin")), 9, where)
+			world:close()
+			assert.truthy(Blocks.duo.health ~= 321, where)
+			duo = duo or Blocks.duo.health
+			assert.equal(Blocks.duo.health, duo, where)
+		end
+		local rules = { unitCap = 7, loadout = { ["dp-tin"] = 9 } }
+		for turn = 1, 2 do
+			local world = create({
+				mode = "towerDefense",
+				config = { core = "core-shard" },
+				packs = { tin },
+				rules = rules,
+			})
+			for round = 1, 2 do
+				assert.equal(world:status().round.number, round)
+				assert.equal(Vars.state.rules.defaultTeam:core().items:get(Vars.content:item("dp-tin")), 9)
+				if round == 1 then
+					world:startRound()
+				end
+			end
+			check(world, Vars.state.rules.defaultTeam:core(), `preset, {turn}`)
+
+			world = create({ map = bundled("default/labyrinth"), packs = { tin }, rules = rules })
+			assert.equal(world:status().round, nil)
+			check(world, Vars.state.rules.defaultTeam:core(), `file, {turn}`)
+
+			local made = small()
+			made.packs, made.rules = { tin }, rules
+			world = create(made)
+			check(world, Vars.state.rules.defaultTeam:core(), `made, {turn}`)
+		end
+
+		refuses(function()
+			create({ mode = "hexPvp", map = bundled("default/labyrinth") })
+		end, `"hexPvp" has no map option`)
+		refuses(function()
+			create({ map = bundled("default/labyrinth"), config = {} })
+		end, `config is for "hexPvp" and "towerDefense"`)
+		refuses(function()
+			create({ mode = "survival" })
+		end, "map")
+	end),
+
+	["a preset's world is saved as its map stands, and loads as one without rounds"] = closing(function()
+		local world = create({ mode = "hexPvp", config = { rings = 1 }, seed = 3 })
+		assert.truthy(world:join({ id = "ana", name = "Ana" }))
+		world:step(5)
+		local held: { [string]: number } = {}
+		for _, hex in world:hexes() do
+			held[hex.team] = (held[hex.team] or 0) + 1
+		end
+		local hash = world:hash()
+		local data = world:save()
+		assert.equal(world:hash(), hash)
+		world:close()
+
+		local again = load(data)
+		assert.equal(again:status().round, nil)
+		assert.errors(function()
+			again:startRound()
+		end, "rounds")
+		local cores: { [string]: number } = {}
+		for _, team in Vars.state.teams:getActive() do
+			if team:hasCore() then
+				cores[team.team.name] = team.cores.size
+			end
+		end
+		assert.equal(cores, held)
+		again:step(60)
+		assert.equal(again:status().gameOver, false)
 	end),
 
 	["a file that can't be a world is refused, and says why"] = closing(function()
