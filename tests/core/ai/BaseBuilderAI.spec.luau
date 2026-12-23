@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- BaseBuilderAI (src/core/ai/BaseBuilderAI.luau) against Java's: hundreds of ticks in six worlds, the way it finds from
--- the spawn to the enemy's core and every part it plans, with every other part built, then
--- the units its cores make (pathbases.json).
+-- the spawn to the enemy's core and every part it plans, with every other part built, then the units its cores make
+-- (pathbases.json).
 
 local assert = require("../../assert")
 local baseparts = require("../../baseparts")
