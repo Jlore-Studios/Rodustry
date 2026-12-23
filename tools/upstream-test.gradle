@@ -1,0 +1,35 @@
+// Rodustry: original file (GPL-3.0).
+// What tools/upstream-test.sh adds to upstream's build, which stays as it is: as many of the tests module's JVMs at
+// once as the machine has cores (upstream forks one for each test class, so no class can tell), and testAgain, the
+// same tests once more in JVMs of their own, writing to RODUSTRY_OUT_AGAIN.
+//
+// The JVMs live for seconds, and several share the cores, so they skip what pays off later: the optimizing compiler
+// and the parallel garbage collector, with a dozen threads each. Java's arithmetic is the same without them.
+allprojects {
+	if (path == ':tests') {
+		afterEvaluate {
+			def quick = {
+				maxParallelForks = Runtime.runtime.availableProcessors()
+				jvmArgs '-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC'
+			}
+			test quick
+			def again = System.getenv('RODUSTRY_OUT_AGAIN')
+			if (again) {
+				tasks.register('testAgain', Test) {
+					testClassesDirs = test.testClassesDirs
+					classpath = test.classpath
+					forkEvery = test.forkEvery
+					maxParallelForks = test.maxParallelForks
+					jvmArgs = test.jvmArgs
+					workingDir = test.workingDir
+					useJUnitPlatform()
+					testLogging {
+						exceptionFormat = 'full'
+						showStandardStreams = true
+					}
+					environment 'RODUSTRY_OUT', again
+				}
+			}
+		}
+	}
+}

@@ -2803,6 +2803,8 @@ public class VectorsPower{
             if(e.name != null) out.append(" #").append(e.name);
             if(!e.color.equals(Color.white)) out.append(" *").append(e.color);
             if(get(e, "update") != null) out.append(" u");
+            // A fold that is still moving.
+            if(e.hasActions()) out.append(" a");
             if(!button){
                 for(var listener : e.getListeners()){
                     if(listener instanceof arc.scene.ui.Tooltip){
@@ -3112,7 +3114,7 @@ public class VectorsPower{
                     new float[]{0f, 1f, 1.5f, 0.29f, -0.35f, rand.random(-2f, 3f), rand.random(0f, 1f)}[rand.random(6)] :
                     new float[]{0f, 1f, 0.01f, 60f, 37.5f, rand.random(0f, 500f), rand.random(-5f, 1f)}[rand.random(6)];
                 if(name.equals("bulletInterval")) value = Math.abs(value) + 1f;
-                if(name.equals("lightningSpacing")) value = Math.abs(value) + 5f;
+                if(name.equals("lightningSpacing") && value > 1f) value += 5f;
                 Scenario.findField(made.getClass(), name).setFloat(made, value);
                 fields.add(quote(name) + ": [\"f\", " + bits(value) + "]");
             }
@@ -3224,6 +3226,18 @@ public class VectorsPower{
                 out.add("[[" + said + "], " + args + ", " + Vars.headless + ", " + quote(tree(table)) + (i % 4 == 0 ? ", " + clicked(table, 1000) + ", " + clicked(table, 2) : "") + "]");
             }
             Vars.headless = false;
+            // An EMP's figures, all of them at once.
+            for(int i = 0; i < 12; i++){
+                var emp = new mindustry.entities.bullet.EmpBulletType();
+                StringJoiner fields = new StringJoiner(", ");
+                for(String name : EMP){
+                    float value = name.equals("radius") || name.equals("timeDuration") ? rand.random(1f, 1000f) : name.equals("timeIncrease") ? rand.random(1f, 3f) : rand.random(0f, 2f);
+                    Scenario.findField(emp.getClass(), name).setFloat(emp, value);
+                    fields.add(quote(name) + ": [\"f\", " + bits(value) + "]");
+                }
+                out.add("[[[\"copper\", {\"class\": \"EmpBulletType\", \"fields\": {" + fields + "}}]], [], false, "
+                    + quote(tree(table(StatValues.ammo(ObjectMap.of(Items.copper, emp))))) + "]");
+            }
             return out.toString();
         }
 

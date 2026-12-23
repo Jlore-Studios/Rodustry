@@ -2,6 +2,19 @@
 
 See [LANES.md](../LANES.md). It owns `world/blocks/defense` and `world/blocks/defense/turrets`.
 
+## For the ui lane: the editor's dialogs are here
+
+The coordinator gave this lane the editor's dialogs. It does these, so leave them alone, in this order:
+
+1. `ui/dialogs/BaseDialog`, which they all extend. `systems` and `ui` need it too: take it from the branch below.
+2. `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `WaveInfoDialog`, and `WaveGraph` as an element.
+3. `MapGenerateDialog`, `SectorGenerateDialog`.
+4. `MapObjectivesCanvas`, `MapObjectivesDialog`.
+5. `MapLocalesDialog`, `MapProcessorsDialog`, `MapInfoDialog`, `MapEditorDialog`.
+
+The first two are on `lane/defense-09-dialogs`. `mindustry/editor/data` is the `saves` lane's. The dialogs these open
+stay with `ui`: `CustomRulesDialog`, `IconSelectDialog`, `MapPlayDialog`, and the rest of `mindustry/ui`.
+
 ## Done
 
 `lane/defense-01-buildings`: the building classes of every block in `world/blocks/defense` but `BuildTurret`: walls,
@@ -44,13 +57,16 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
 `lane/defense-06-cursor`: a door's cursor. The blocks no longer guard against a world without `Vars.indexer` or
 `Vars.fogControl`, since `Vars.initWorld` makes both.
 
+`lane/defense-07-sounds`: every turret's looping sound and a tractor beam's sound on a client, held to Java. The turrets
+in `VectorsDefenseTurrets` and `VectorsDefenseBeams` have a looping sound that logs what's asked of it now.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
   draws for it is still drawn.
 - `RegenProjector` keeps the last update's id as two halves, since upstream's is a `long`.
 - A block is `tested` with its sounds nil, since its code plays one that is there. What still errors is said in the header:
-  bars and tables (UI), looping sounds, and the target dummy's text (fonts).
+  bars and tables (UI), and the target dummy's text (fonts).
 - Drawing is in doubles, but for a layer, which is rounded at each step (`Draw`'s header).
 - `PayloadAmmoTurret` fires its payloads in the order of a Java map keyed by address, so a run's order is its own. The
   vectors set the order on both sides.
@@ -72,7 +88,6 @@ of the same are in, so it's superseded and has no pull request.
   `OverdriveProjector` and `TargetDummy`, and `Styles` and the scene's fields, for `ForceProjector`'s coolant table and
   `TargetDummy`'s settings.
 - view: `Fonts`, for `Drawf.text`.
-- systems: `SoundLoop`, for the sounds of `Turret` and `TractorBeamTurret` (`lane/systems-05-sounds` puts them in).
 
 ## Open problems
 
