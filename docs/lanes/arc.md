@@ -32,6 +32,9 @@ Decisions other lanes meet:
 - **Files.** `java/File` works on `FileSystem.current`, a table of eight functions, in memory until a host sets its own.
   A host's bundled assets are its `resource(path)`: what a classpath or an internal `Fi` finds. A test that writes files
   sets `FileSystem.current = FileSystem.memory()` and puts the old one back.
+  Java leaves a folder's order to the disk. In memory it's by name, so a copy or a move of a folder that fails partway
+  always stops at the same file: the error names that one, and the children before it are left copied. A host's own file
+  system should list by name too. The vectors' Java lists by name as well (`ByName` in `VectorsArc.java`).
 - **Settings.** `Core.settings` is nil until a host or a test sets `Settings.new()` or `MockSettings.new()`. A plain
   number keeps the type its setting has; a new one is an Integer, a Long if it doesn't fit, or a Float if it isn't whole.
   To pick, use `putInt`, `putFloat`, or `put` with a `JavaNumber`.
