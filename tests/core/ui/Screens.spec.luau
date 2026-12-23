@@ -5,15 +5,12 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
-local entities = require("../../entities")
 local json = require("../../../tools/json")
 local screens = require("../../screens")
 local Bar = require("../../../src/core/ui/Bar")
 local Color = require("../../../src/core/arc/graphics/Color")
-local Core = require("../../../src/core/arc/Core")
 local CoreItemsDisplay = require("../../../src/core/ui/CoreItemsDisplay")
 local Elems = require("../../../src/core/ui/Elems")
-local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local Icon = require("../../../src/core/gen/Icon")
 local ItemModule = require("../../../src/core/world/modules/ItemModule")
 local ItemSeq = require("../../../src/core/type/ItemSeq")
@@ -22,7 +19,6 @@ local ItemsDisplay = require("../../../src/core/ui/ItemsDisplay")
 local Links = require("../../../src/core/ui/Links")
 local MobileButton = require("../../../src/core/ui/MobileButton")
 local Num = require("../../../src/core/java/Num")
-local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local UI = require("../../../src/core/core/UI")
 local Vars = require("../../../src/core/Vars")
 
@@ -39,38 +35,8 @@ local BUNDLE = {
 	["link.f-droid.description"] = "abc",
 }
 
--- Runs as the recorder's cases do, then puts back what that set.
 local function hosted(run: () -> ())
-	local core = Core :: any
-	local bundle, player = core.bundle, Vars.player
-	local billions, millions, thousands = UI.billions, UI.millions, UI.thousands
-	entities.content()
-	local items = {}
-	for _, item in Vars.content:items() do
-		items[item] = { item.uiIcon, item.localizedName }
-	end
-	local ok, e = pcall(screens.hosted, vectors, function()
-		core.bundle = I18NBundle.createEmptyBundle()
-		local map = ObjectMap.new()
-		for key, text in BUNDLE do
-			map:put(key, text)
-		end
-		core.bundle:setProperties(map)
-		UI.loadUnits()
-		for item in items do
-			item.uiIcon = core.atlas:find("item-" .. item.name)
-			item.localizedName = item.name
-		end
-		run()
-	end)
-	for item, had in items do
-		item.uiIcon, item.localizedName = had[1], had[2]
-	end
-	core.bundle, Vars.player = bundle, player
-	UI.billions, UI.millions, UI.thousands = billions, millions, thousands
-	if not ok then
-		error(e, 0)
-	end
+	screens.hosted(vectors, BUNDLE, run)
 end
 
 return {
