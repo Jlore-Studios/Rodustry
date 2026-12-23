@@ -44,6 +44,7 @@ public class VectorsSystems{
             java.nio.file.Files.write(dir.resolve("logicworld.json"), worlds().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("logicblocks.json"), blocks().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("logiceditor.json"), restoring(VectorsSystems::editor).getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("logicdraws.json"), restoring(VectorsSystems::draws).getBytes(StandardCharsets.UTF_8));
             return "";
         });
     }
@@ -1418,7 +1419,7 @@ public class VectorsSystems{
     /** Runs the job, and puts back the statics it changes: another lane's vectors may run after it. */
     static String restoring(Job job) throws Exception{
         LinkedHashMap<java.lang.reflect.Field, Object> before = new LinkedHashMap<>();
-        for(Class<?> type : new Class<?>[]{Core.class, Vars.class, mindustry.gen.Icon.class, mindustry.gen.Tex.class, mindustry.ui.Styles.class, mindustry.ui.Fonts.class}){
+        for(Class<?> type : new Class<?>[]{Core.class, Vars.class, mindustry.gen.Icon.class, mindustry.gen.Tex.class, mindustry.ui.Styles.class, mindustry.ui.Fonts.class, mindustry.gen.Sounds.class}){
             for(var field : type.getDeclaredFields()){
                 int modifiers = field.getModifiers();
                 if(!java.lang.reflect.Modifier.isStatic(modifiers) || java.lang.reflect.Modifier.isFinal(modifiers)) continue;
@@ -1593,6 +1594,7 @@ public class VectorsSystems{
             var first = b.getCells().first().get();
             out.append("textButton ").append(quote(b.getText().toString())).append((Boolean)peek(b.getLabel(), arc.scene.ui.Label.class, "wrap") ? " wrap " : " ").append(drawable(b.getStyle().up)).append(' ')
                 .append(first instanceof arc.scene.ui.Image i ? drawable(i.getDrawable()) : "-");
+            if((Integer)peek(b.getLabel(), arc.scene.ui.Label.class, "labelAlign") == arc.util.Align.left) out.append(" left ").append(numbers(b.getLabelCell(), arc.scene.ui.layout.Cell.class, "padLeft"));
         }else if(e instanceof arc.scene.ui.TextField f){
             out.append(e instanceof arc.scene.ui.TextArea ? "area " : "field ").append(quote(f.getText())).append(' ').append(drawable(f.getStyle().background));
         }else if(e instanceof arc.scene.ui.Label l){
@@ -1678,10 +1680,24 @@ public class VectorsSystems{
         }else if(popup != null && popup.hasActions()){
             popup = null;
         }
-        if(popup == null) Core.scene.root.clearChildren();
+        if(popup == null) closePopup();
     }
 
-    static final String[] TYPED = {"x1", "", ";", "\"a b\"", "a b#c;d\"e", "12.5", "%ff00aa", "@copper", "\"q\\n\\z\"", "@status-burning", "@status-boss", "@bottomLeft", "%zz", "%00ff0080"};
+    /** Takes away all that's over the editor. */
+    static void closePopup(){
+        popup = null;
+        while(Core.scene.root.getChildren().size > 1) Core.scene.root.getChildren().peek().remove();
+    }
+
+    /** Puts the dialog that the canvas is in on the scene, or takes it off: a popup goes once its button isn't on one. */
+    static void onScene(boolean on) throws Exception{
+        arc.scene.Element top = canvas();
+        while(top.parent != null && top.parent != Core.scene.root) top = top.parent;
+        Core.scene.root.clearChildren();
+        if(on) Core.scene.root.addChild(top);
+    }
+
+    static final String[] TYPED = {"x1", "", ";", "\"a b\"", "a b#c;d\"e", "12.5", "%ff00aa", "@copper", "\"q\\n\\z\"", "@status-burning", "@status-boss", "@bottomLeft", "%zz", "%00ff0080", "shootDuo"};
 
     static String after(LCanvas.StatementElem e, String did) throws Exception{
         runPosted();
@@ -1735,16 +1751,84 @@ public class VectorsSystems{
             steps.add(after(e, "\"pick\", " + pick));
         }
         if(popup != null){
-            popup = null;
-            Core.scene.root.clearChildren();
+            hide();
             steps.add(after(e, "\"hide\""));
         }
     }
 
-    /** Whether the port has no such popup yet: the lists of sounds and of markers' types. */
-    static boolean skipped(LStatement st, int at){
-        return st instanceof LStatements.PlaySoundStatement && at == 1 || st instanceof LStatements.MakeMarkerStatement;
+    /** A touch outside the popup, on what lies under it. */
+    static void hide(){
+        for(var listener : Core.scene.root.getChildren().get(1).getListeners()){
+            if(listener instanceof arc.scene.event.InputListener i) i.touchDown(new arc.scene.event.InputEvent(), 0f, 0f, 0, arc.input.KeyCode.mouseLeft);
+        }
+        if(!popup.hasActions()) throw new IllegalStateException("the popup is still there");
+        closePopup();
     }
+
+    /** A sound that notes what it's asked. One whose name has an odd length has ended by the time anyone looks. */
+    static class Heard extends arc.audio.Sound{
+        final String name;
+        boolean playing;
+
+        Heard(String name){
+            this.name = name;
+        }
+
+        @Override
+        public int play(float volume, float pitch, float pan, boolean loop, boolean checkFrame, arc.audio.AudioBus bus){
+            heard.add(name + " " + number(volume) + " " + number(pitch) + " " + number(pan) + " " + loop + " " + checkFrame + " " + (bus == Vars.control.sound.uiBus ? "ui" : "another bus"));
+            playing = name.length() % 2 == 0;
+            return 1;
+        }
+
+        @Override
+        public int countPlaying(){
+            return playing ? 1 : 0;
+        }
+
+        @Override
+        public void stop(){
+            heard.add(name + " stop");
+            playing = false;
+        }
+    }
+
+    static final java.util.List<String> heard = new ArrayList<>();
+
+    /** Sounds in folders, in none, with the same name, and two that the list leaves out. */
+    static final String[] SOUND_FILES = {"sounds/shoot/shootDuo.ogg", "sounds/ui/uiButton.ogg", "sounds/shoot/shootArc.ogg", "sounds/loops/loopFire.mp3", "dp-beep", "dp-a_song.ogg", "sounds\\ui\\back.ogg", "loops/loopHum.ogg", "shoot.ogg",
+        "sounds/ui/Zap.ogg", "sounds/explosions/a.b.ogg", "/top.ogg", "sounds/explosions/boom.ogg", "sounds/none.ogg", "sounds/nofile.ogg"};
+
+    static void soundFiles() throws Exception{
+        ObjectMap<String, arc.audio.Sound> files = new ObjectMap<>();
+        for(String path : SOUND_FILES){
+            var sound = new Heard(path);
+            if(!path.contains("nofile")) sound.file = new arc.files.Fi(path);
+            files.put(path, sound);
+        }
+        mindustry.gen.Sounds.uiButton = files.get("sounds/ui/uiButton.ogg");
+        mindustry.gen.Sounds.none = files.get("sounds/none.ogg");
+        Core.assets = new arc.assets.AssetManager(arc.files.Fi::new){
+            @SuppressWarnings("unchecked")
+            @Override
+            public synchronized <T> Seq<ObjectMap.Entry<String, T>> getAllEntries(Class<T> type, Seq<ObjectMap.Entry<String, T>> out){
+                for(String path : SOUND_FILES){
+                    var entry = new ObjectMap.Entry<String, T>();
+                    entry.key = path;
+                    entry.value = (T)files.get(path);
+                    out.add(entry);
+                }
+                return out;
+            }
+        };
+        Vars.control = allocate(Control.class);
+        var control = allocate(mindustry.audio.SoundControl.class);
+        control.uiBus = allocate(arc.audio.AudioBus.class);
+        poke(Vars.control, Control.class, "sound", control);
+        poke(null, LStatements.PlaySoundStatement.class, "lastPreview", null);
+        heard.clear();
+    }
+
 
     static String statement(LStatement st, int width, boolean privileged, Rand r) throws Exception{
         LCanvas canvas = canvas();
@@ -1752,23 +1836,24 @@ public class VectorsSystems{
         canvas.add(st);
         var e = (LCanvas.StatementElem)canvas.statements.getChildren().first();
         java.util.List<String> steps = new ArrayList<>();
+        soundFiles();
+        onScene(true);
         steps.add(after(e, "\"new\""));
         int options = 1;
         for(int option = 0; option < options; option++){
             int buttons = all(arc.scene.ui.Button.class, body(e)).size();
             for(int at = 0; at < buttons; at++){
                 buttons = all(arc.scene.ui.Button.class, body(e)).size();
-                if(at >= buttons || skipped(st, at)) continue;
+                if(at >= buttons) continue;
                 if(at == 0 && option == 0){
                     // How many there are to pick from.
                     click(all(arc.scene.ui.Button.class, body(e)).get(0));
-                    options = choosing != null ? 45 : popup == null ? 3 : Math.min(all(arc.scene.ui.Button.class, popup).size(), 45);
+                    options = choosing != null || st instanceof LStatements.PlaySoundStatement ? 45 : popup == null ? 3 : Math.min(all(arc.scene.ui.Button.class, popup).size(), 45);
                     picking = null;
                     choosing = null;
                     steps.add(after(e, "\"open\", 0"));
                     if(popup != null){
-                        popup = null;
-                        Core.scene.root.clearChildren();
+                        hide();
                         steps.add(after(e, "\"hide\""));
                     }
                 }
@@ -1784,10 +1869,11 @@ public class VectorsSystems{
                 steps.add(after(e, "\"type\", " + at + ", " + quote(text)));
             }
         }
+        onScene(false);
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         for(String step : steps) out.add(step);
         return "{\"statement\": " + quote(st.getClass().getSimpleName()) + ", \"width\": " + width + ", \"title\": " + quote(element(e.getCells().first().get()))
-            + ", \"steps\": " + out + "}";
+            + (heard.isEmpty() ? "" : ", \"heard\": " + list(heard.stream().map(VectorsSystems::quote).toList())) + ", \"steps\": " + out + "}";
     }
 
     static String editor() throws Exception{
@@ -1804,8 +1890,11 @@ public class VectorsSystems{
                 Core.settings.put("logiclocalization", round == 0 || n % 4 != 0);
                 Vars.state.rules.logicUnitBuild = n % 3 != 0;
                 Vars.state.rules.logicUnitDeconstruct = n % 2 != 0;
+                var st = prov.get();
+                // The list of sounds is narrower on a narrow screen.
+                if(round == 1 && st instanceof LStatements.PlaySoundStatement) screen[0] = 400;
                 canvas().rebuild();
-                statements.add(statement(prov.get(), screen[0], true, r));
+                statements.add(statement(st, screen[0], true, r));
                 n++;
             }
         }
@@ -1815,7 +1904,7 @@ public class VectorsSystems{
         String kinds = kinds(), rows = globalRows();
         StringJoiner bundle = new StringJoiner(", ", "{", "}");
         for(String key : asked.keys) bundle.add(quote(key) + ": " + quote(asked.get(key)));
-        return "{\"bundle\": " + bundle + ",\n\"states\": " + list(states.keySet().stream().map(VectorsSystems::quote).toList())
+        return "{\"bundle\": " + bundle + ",\n\"sounds\": " + list(Arrays.stream(SOUND_FILES).map(VectorsSystems::quote).toList()) + ",\n\"states\": " + list(states.keySet().stream().map(VectorsSystems::quote).toList())
             + ",\n\"sanitized\": " + sanitized() + ",\n\"kinds\": " + kinds + ",\n\"globals\": " + rows + ",\n\"sessions\": " + list(sessions) + ",\n\"statements\": " + list(statements) + "}\n";
     }
 
@@ -2143,5 +2232,136 @@ public class VectorsSystems{
         java.util.List<String> out = new ArrayList<>();
         for(var label : all(arc.scene.ui.Label.class, dialog.cont)) out.add(quote(label.getText().toString()));
         return list(out);
+    }
+
+    // What the blocks of world/blocks/logic draw (VectorsView's recording batch), and their cursors: scenes of a processor
+    // with links that still hold or no longer do, units that it or another controls, switches and messages. The renderer
+    // says it pixelates, which leaves out the text: a headless game has no fonts.
+
+    /** The size of each region that a switch draws, no two alike. */
+    static final Object[][] SWITCH_REGIONS = {{"switch", 32, 32}, {"switch-on", 30, 28}, {"world-switch", 34, 32}, {"world-switch-on", 26, 28}, {"world-switch-team", 16, 18}};
+
+    static String draws() throws Exception{
+        VectorsView.setup();
+        for(Object[] region : SWITCH_REGIONS){
+            String name = (String)region[0];
+            int w = (int)region[1], h = (int)region[2];
+            Core.atlas.addRegion(name, new VectorsView.Tex(name, w, h), 0, 0, w, h);
+        }
+        Vars.content.block("switch").load();
+        Vars.content.block("world-switch").load();
+        Vars.renderer = allocate(Renderer.class);
+        Vars.renderer.pixelate = true;
+        java.util.List<String> scenes = new ArrayList<>();
+        Rand r = new Rand(23);
+        VectorsView.brief = true; // A circle is many lines, and places compare within a tolerance.
+        for(int n = 0; n < 24; n++) scenes.add(drawScene(n, r));
+        VectorsView.brief = false;
+        mindustry.gen.Groups.clear();
+        return "{\"scenes\": [\n" + String.join(",\n", scenes) + "\n]}\n";
+    }
+
+    static String drawScene(int n, Rand r) throws Exception{
+        java.util.List<String> did = new ArrayList<>();
+        // With a player, the global variables read a client's music.
+        Vars.player = null;
+        Site site = new Site("");
+        mindustry.gen.Groups.clear();
+        Vars.player = mindustry.gen.Player.create();
+        Vars.player.team(Team.all[1]);
+        String[] rules = {"allowEditWorldProcessors", "editor", "worldProcessorPlayerLink"};
+        for(String rule : rules){
+            site.rule(rule, true);
+            did.add("[\"rule\", " + quote(rule) + ", true]");
+        }
+        String processor = new String[]{"micro-processor", "logic-processor", "hyper-processor", "world-processor"}[n % 4];
+        site.place(processor, 22, 22);
+        did.add("[\"place\", " + quote(processor) + ", 22, 22, 1]");
+        // Every fourth tile, so that none overlap.
+        java.util.List<int[]> places = new ArrayList<>();
+        for(int x = 6; x <= 38; x += 4){
+            for(int y = 6; y <= 38; y += 4) if(x != 22 || y != 22) places.add(new int[]{x, y});
+        }
+        java.util.List<int[]> targets = new ArrayList<>();
+        for(int i = 0; i < 9; i++){
+            int[] at = places.remove(r.random(places.size() - 1));
+            String block = pick(r, "router", "container", "vault", "switch", "message", "memory-cell", "world-switch", "world-message", "duo", "micro-processor");
+            int team = r.chance(0.8) ? 1 : 2;
+            site.place(block, at[0], at[1], team).link(22, 22, at[0], at[1]);
+            did.add("[\"place\", " + quote(block) + ", " + at[0] + ", " + at[1] + ", " + team + "]");
+            did.add("[\"link\", " + at[0] + ", " + at[1] + "]");
+            targets.add(at);
+        }
+        for(int i = 0; i < targets.size(); i++){
+            int[] at = targets.get(i);
+            if(r.chance(0.2)){
+                int team = r.random(0, 2);
+                site.team(at[0], at[1], team);
+                did.add("[\"team\", " + at[0] + ", " + at[1] + ", " + team + "]");
+            }
+            if(r.chance(0.5)){
+                site.at(at[0], at[1]).enabled = false;
+                did.add("[\"disable\", " + at[0] + ", " + at[1] + "]");
+            }
+            if(i < 2){
+                site.remove(at[0], at[1]);
+                did.add("[\"remove\", " + at[0] + ", " + at[1] + "]");
+            }
+        }
+        targets.subList(0, 2).clear();
+        for(int i = 0; i < 4; i++){
+            float x = r.random(300f), y = r.random(300f), rotation = r.random(360f), size = r.random(4f, 40f);
+            Unit unit = UnitTypes.flare.create(Team.all[1]);
+            unit.set(x, y);
+            unit.rotation = rotation;
+            unit.hitSize = size;
+            // The processor's own, another's, or not a processor's.
+            int by = r.random(0, 3);
+            int[] at = by == 0 ? targets.get(0) : new int[]{22, 22};
+            if(by < 3){
+                var ai = new mindustry.ai.types.LogicAI();
+                ai.controller = site.at(at[0], at[1]);
+                unit.controller(ai);
+            }
+            mindustry.gen.Groups.unit.add(unit);
+            did.add("[\"unit\", " + quote(f(x)) + ", " + quote(f(y)) + ", " + quote(f(rotation)) + ", " + quote(f(size)) + (by < 3 ? ", " + at[0] + ", " + at[1] : "") + "]");
+        }
+        for(String rule : rules){
+            boolean value = r.chance(0.5);
+            site.rule(rule, value);
+            did.add("[\"rule\", " + quote(rule) + ", " + value + "]");
+        }
+        int team = r.chance(0.7) ? 1 : 2;
+        Vars.player.team(Team.all[team]);
+        did.add("[\"player\", " + team + "]");
+
+        java.util.List<String> calls = new ArrayList<>();
+        arc.graphics.g2d.Draw.reset();
+        Building main = site.at(22, 22);
+        int px = r.random(0, 39), py = r.random(0, 39);
+        main.block.drawPlace(px, py, 0, true);
+        calls.add("[\"drawPlace\", " + px + ", " + py + ", " + drew() + "]");
+        targets.add(0, new int[]{22, 22});
+        for(int[] at : targets){
+            Building b = site.at(at[0], at[1]);
+            String where = ", " + at[0] + ", " + at[1] + ", ";
+            if(!b.getClass().getPackageName().endsWith("blocks.logic")) continue;
+            calls.add("[\"getCursor\"" + where + quote(b.getCursor().toString()) + "]");
+            b.drawSelect();
+            calls.add("[\"drawSelect\"" + where + drew() + "]");
+            b.drawConfigure();
+            calls.add("[\"drawConfigure\"" + where + drew() + "]");
+            if(!(b instanceof mindustry.world.blocks.logic.SwitchBlock.SwitchBuild)) continue;
+            b.draw();
+            calls.add("[\"draw\"" + where + drew() + "]");
+        }
+        return "{\"did\": " + list(did) + ",\n\"calls\": " + list(calls) + "}";
+    }
+
+    /** What a call drew, then a sprite and a line, which show the color, layer and stroke that it left. */
+    static String drew(){
+        arc.graphics.g2d.Draw.rect("plain", 1f, 2f);
+        arc.graphics.g2d.Lines.line(3f, 4f, 5f, 6f);
+        return VectorsView.take();
     }
 }

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/graphics/g2d/TextureAtlas.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a host may add regions itself; find looks names up in a Luau table.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a host adds the regions, and a region's name finds it through a Luau table.
 
 -- Images by name. Upstream loads them from a pack file its TexturePacker wrote, several images to a texture; here a
 -- host adds each one (addRegion), and tools/sprites' manifest gives each its own texture.
@@ -19,6 +19,7 @@
 --     and errors, unless its host sets its data (Texture's header).
 --   - putRegion(region) is the port's, for PixmapPacker, which upstream has add to getRegions() and getRegionMap().
 --   - white() keeps its name, and the field it caches in is whiteField (CLAUDE.md, rule 3).
+--
 local JavaEnum = require("../../../java/JavaEnum")
 local NinePatch = require("./NinePatch")
 local ObjectMap = require("../../struct/ObjectMap")

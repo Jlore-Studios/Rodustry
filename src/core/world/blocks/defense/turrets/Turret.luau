@@ -65,9 +65,13 @@ local function notPorted(what: string): never
 	error(`Turret: not yet ported ({what})`, 3)
 end
 
+local unitsModule: any = nil
 -- These modules use the turrets, or are other lanes' still, so they are required on first use.
 local function units(): any
-	return (require :: any)("../../../../entities/Units")
+	if unitsModule == nil then
+		unitsModule = (require :: any)("../../../../entities/Units")
+	end
+	return unitsModule
 end
 
 local function predict(): any
