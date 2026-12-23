@@ -44,6 +44,7 @@ globals.MADE_BY_INIT = {
 	"bases",
 	"content",
 	"logicVars",
+	"maps",
 	"state",
 	"unitPhysics",
 	"waves",
@@ -59,6 +60,8 @@ local mayChange: { [string]: boolean } = {}
 for _, field in globals.MADE_BY_INIT do
 	mayChange[`Vars.{field}`] = true
 end
+-- Made once the content is initialized, and dropped by Vars.init().
+mayChange["Vars.emptyTile"] = true
 
 local entries: { Entry } = {}
 local events = Events :: any

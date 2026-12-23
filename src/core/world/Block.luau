@@ -855,8 +855,10 @@ function Block.setStats(self: Block)
 		if self.itemCapacity > 0 then
 			self.stats:add(Stat.itemCapacity, self.itemCapacity, StatUnit.items)
 		elseif self.instantTransfer or self.itemCapacity == 0 then
-			-- Core.bundle.format("none") .. ". " .. Core.bundle.format("unabletoclog")
-			notPorted("Core.bundle")
+			self.stats:add(
+				Stat.itemCapacity,
+				Core.bundle:format("none", {}) .. ". " .. Core.bundle:format("unabletoclog", {})
+			)
 		end
 	end
 end

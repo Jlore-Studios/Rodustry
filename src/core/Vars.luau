@@ -1,26 +1,60 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/Vars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the globals the ported systems use.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no loading of settings, languages or loggers.
 
 -- The game's globals. Upstream keeps them as static fields that Vars.init() and the launcher fill in; here they are
 -- this module's fields, which a host (and each test) sets up the same way.
 --
--- Partial (port/status.json): the rest of upstream's globals (the modules, the constants) come with
--- the systems that use them. The modules a launcher adds (logic, netServer, ...) are not globals here yet: the caller
--- holds them.
+-- tests/core/Vars.spec.luau holds the constants to Java's (world-vars.json).
+--
+-- Partial (port/status.json). Not yet ported:
+-- - The launcher's part: loadSettings and the loggers, and the screens' languages (locales).
+-- - The globals whose classes aren't: emptyMap (Map), mods, becontrol, service and netClient. (Vars.maps lists no maps.)
+-- charset, mainExecutor, javaPath and the caches of the server list are Java's own, or the platform's.
+local Color = require("./arc/graphics/Color")
 local ContentLoader = require("./core/ContentLoader")
+local ContentType = require("./ctype/ContentType")
 local EntityCollisions = require("./entities/EntityCollisions")
+local Env = require("./world/meta/Env")
+local EventType = require("./game/EventType")
+local Events = require("./arc/Events")
 local GameState = require("./core/GameState")
 local Net = require("./net/Net")
 local PhysicsProcess = require("./async/PhysicsProcess")
 local Rules = require("./game/Rules")
 local Waves = require("./game/Waves")
+local Version = require("./core/Version")
 local World = require("./core/World")
 
 local Vars = {}
 
+-- Whether the game failed to launch last time.
+Vars.failedToLaunch = false
+-- Name of current Steam player.
+Vars.steamPlayerName = ""
+-- Min game version for all mods.
+Vars.minModGameVersion = 136
+-- Min game version for java mods specifically - this is higher, as Java mods have more breaking changes.
+Vars.minJavaModGameVersion = 154
+-- If true, a button to view sector submission threads is shown.
+Vars.showSectorSubmissions = false
+-- Default accessible content types used for player-selectable icons.
+Vars.defaultContentIcons =
+	{ ContentType.item, ContentType.liquid, ContentType.block, ContentType.unit, ContentType.status }
+-- Default rule environment.
+Vars.defaultEnv = bit32.bor(Env.terrestrial, Env.spores, Env.groundOil, Env.groundWater, Env.oxygen)
+-- IO buffer size.
+Vars.bufferSize = 8192
+-- main application name, capitalized
+Vars.appName = "Mindustry"
+-- maximum openGL errors logged
+Vars.maxGlErrors = 100
+
 -- The tile size in pixels. Java's constant 8.
 Vars.tilesize = 8
+
+-- Size of one tile payload (^2).
+Vars.tilePayload = 8 * 8
 
 -- The size an item is drawn at on a belt. Java's constant 5.
 Vars.itemSize = 5
@@ -53,6 +87,12 @@ Vars.maxPingTextLength = 40
 -- How far a player reaches to give and take items, in world units. Java's constant 220f.
 Vars.itemTransferRange = 220
 
+-- Default range for building. Java's constant 220f.
+Vars.buildingRange = 220
+
+-- How far a logic unit reaches to move items. Java's constant 45f.
+Vars.logicItemTransferRange = 45
+
 -- Units are circles of this part of their hit size to each other's physics. Java's 0.6f.
 Vars.unitCollisionRadiusScale = 0.6000000238418579
 
@@ -68,13 +108,61 @@ Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
 
--- Whether the application is running on a mobile device, and on Android. Upstream's Vars.init() asks Core.app; false
+-- Whether the application is running on a mobile device, and on iOS or Android. Upstream's Vars.init() asks Core.app; false
 -- until a host with touch controls says so.
 Vars.mobile = false
+Vars.ios = false
 Vars.android = false
+
+-- If true, game is set up in mobile mode, even on desktop. Used for debugging.
+Vars.testMobile = false
 
 -- Whether lights are drawn.
 Vars.enableLight = true
+
+-- Whether to draw shadows of blocks at map edges and static blocks.
+Vars.enableDarkness = true
+
+-- Whether to draw avoidance fields.
+Vars.debugDrawAvoidance = false
+
+-- If true, UI is not drawn.
+Vars.disableUI = false
+
+-- If true, most autosaving is disabled.
+Vars.disableSave = false
+
+-- Whether to clear sector saves when landing.
+Vars.clearSectors = false
+
+-- Whether to show sector info upon landing.
+Vars.showSectorLandInfo = true
+
+-- Whether to check for memory use before taking screenshots.
+Vars.checkScreenshotMemory = true
+
+-- Whether to prompt the user to confirm exiting.
+Vars.confirmExit = true
+
+-- Whether the graphical game client has loaded.
+Vars.clientLoaded = false
+
+-- Whether the serpulo campaign sectors were remapped (older save).
+Vars.hadSerpuloRemaps = false
+
+-- Max GL texture size.
+Vars.maxTextureSize = 2048
+
+-- For the map generator dialog.
+Vars.updateEditorOnChange = false
+
+-- Macbook screen notch height.
+Vars.macNotchHeight = 32
+
+-- Maximum delta time. If the actual delta time (*60) between frames is higher than this number, the game will start to
+-- slow down.
+Vars.maxDeltaClient = 4
+Vars.maxDeltaServer = 4
 
 -- What draws the game. Upstream's launcher makes it on a client; nil wherever there is no view, which draws nothing.
 Vars.renderer = nil :: any
@@ -83,7 +171,8 @@ Vars.renderer = nil :: any
 Vars.steam = false
 
 -- The off-map tile a carried building sits on (Payload's read, BuildPayload). Upstream makes it on the
--- content-init event, at Short.MAX_VALUE - 20 in both axes; BuildPayload makes it on first use here.
+-- content-init event, at Short.MAX_VALUE - 20 in both axes. A game whose content isn't initialized has none: BuildPayload
+-- makes it on first use then.
 Vars.emptyTile = nil :: any
 
 -- The fog-of-war controller, which initWorld() makes; nil in a game without a world.
@@ -161,12 +250,36 @@ Vars.assetCache = nil :: any
 
 -- The port a server listens on, unless its config says otherwise. Java's constant 6567.
 Vars.port = 6567
+-- Multicast discovery's group and port.
+Vars.multicastGroup = "227.2.7.7"
+Vars.multicastPort = 20151
+-- Maximum TCP packet size.
+Vars.maxTcpSize = 1100
+-- Maximum char length of mod subtitles in browser/viewer.
+Vars.maxModSubtitleLength = 40
 -- Maximum distance between mine and core that supports automatic transferring.
 Vars.mineTransferRange = 220
--- Where schematics and the workshop's temporary files are kept. Null in upstream until init() runs, from its data
--- directory; a host sets them here.
-Vars.schematicDirectory = nil :: any
+
+-- The application's data directory, and what is kept in it: screenshots, custom maps and their previews, temporary files,
+-- saves, mods and schematics. init() makes them where the host has settings (Core.settings), whose data directory it is;
+-- null until then, and where there are none.
+Vars.dataDirectory = nil :: any
+Vars.screenshotDirectory = nil :: any
+Vars.customMapDirectory = nil :: any
+Vars.mapPreviewDirectory = nil :: any
 Vars.tmpDirectory = nil :: any
+Vars.saveDirectory = nil :: any
+Vars.modDirectory = nil :: any
+Vars.schematicDirectory = nil :: any
+-- The file used to store the launch ID.
+Vars.launchIDFile = nil :: any
+
+-- Map and save file extensions.
+Vars.mapExtension = "msav"
+Vars.saveExtension = "msav"
+
+-- The maps. Null in upstream until init() runs, and the same here.
+Vars.maps = nil :: any
 
 -- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
 Vars.schematics = nil :: any
@@ -174,6 +287,35 @@ Vars.schematics = nil :: any
 -- What finds the workshop's content, and the mods. Nil until a host has them.
 Vars.platform = nil :: any
 Vars.mods = nil :: any
+
+-- All choosable player colors in join/host dialog.
+Vars.playerColors = {
+	Color.valueOf("82759a"),
+	Color.valueOf("c0c1c5"),
+	Color.valueOf("ffffff"),
+	Color.valueOf("7d2953"),
+	Color.valueOf("ff074e"),
+	Color.valueOf("ff072a"),
+	Color.valueOf("ff76a6"),
+	Color.valueOf("a95238"),
+	Color.valueOf("ffa108"),
+	Color.valueOf("feeb2c"),
+	Color.valueOf("ffcaa8"),
+	Color.valueOf("008551"),
+	Color.valueOf("00e339"),
+	Color.valueOf("423c7b"),
+	Color.valueOf("4b5ef1"),
+	Color.valueOf("2cabfe"),
+}
+
+-- Icons available to the user for customization in certain dialogs.
+-- stylua: ignore
+Vars.accessibleIcons = {
+	"effect", "power", "logic", "units", "liquid", "production", "defense", "turret", "distribution", "crafting",
+	"settings", "cancel", "zoom", "ok", "star", "home", "pencil", "up", "down", "left", "right",
+	"hammer", "warning", "tree", "admin", "map", "modePvp", "terrain",
+	"modeSurvival", "commandRally", "commandAttack",
+}
 
 -- Max chat message length.
 Vars.maxTextLength = 150
@@ -183,8 +325,32 @@ Vars.maxNameLength = 40
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000
 
+-- Upstream's init() adds this, once in a process, where a process here can call init() many times.
+Events.on(EventType.ContentInitEvent, function()
+	Vars.emptyTile = (require :: any)("./world/Tile").new(32767 - 20, 32767 - 20)
+end)
+
 -- Drops the listeners of the last initWorld()'s objects.
 local dropWorld: (() -> ())? = nil
+
+-- What init() keeps on the host's files, which it can only where the host has made the settings and says where they are.
+local function initDirectories()
+	local Core = (require :: any)("./arc/Core")
+	if Core.settings == nil or (Core.settings.dataDirectory == nil and Core.files == nil) then
+		return
+	end
+	local dataDirectory = Core.settings:getDataDirectory()
+	Vars.dataDirectory = dataDirectory
+	Vars.screenshotDirectory = dataDirectory:child("screenshots/")
+	Vars.customMapDirectory = dataDirectory:child("maps/")
+	Vars.mapPreviewDirectory = dataDirectory:child("previews/")
+	Vars.saveDirectory = dataDirectory:child("saves/")
+	Vars.tmpDirectory = dataDirectory:child("tmp/")
+	Vars.modDirectory = dataDirectory:child("mods/")
+	Vars.assetCacheDirectory = dataDirectory:child("assetCache")
+	Vars.schematicDirectory = dataDirectory:child("schematics/")
+	Vars.modDirectory:mkdirs()
+end
 
 -- Vars.init()'s setup of what is ported so far: a fresh game state, an empty content loader and the default waves.
 -- A game that has a world calls initWorld() next.
@@ -196,6 +362,9 @@ function Vars.init()
 		Vars.pathfinder, Vars.controlPath = nil, nil
 		Vars.fogControl, Vars.universe = nil :: any, nil
 	end
+	-- Its block is the last content's.
+	Vars.emptyTile = nil
+	initDirectories()
 	Rules.clearHolders()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
@@ -203,6 +372,7 @@ function Vars.init()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	Vars.maps = (require :: any)("./maps/Maps").new()
 	Vars.bases = (require :: any)("./ai/BaseRegistry").new()
 	Vars.logicVars = (require :: any)("./logic/GlobalVars").new()
 	if Vars.assetCacheDirectory == nil then
@@ -220,7 +390,7 @@ function Vars.initWorld()
 	if dropWorld ~= nil then
 		dropWorld()
 	end
-	dropWorld = (require :: any)("./arc/Events").collect(function()
+	dropWorld = Events.collect(function()
 		Vars.world = (require :: any)("./core/World").new()
 		Vars.universe = if (require :: any)("./arc/Core").settings ~= nil
 			then (require :: any)("./game/Universe").new()
@@ -234,6 +404,31 @@ function Vars.initWorld()
 		Vars.controlPath = ControlPathfinder.new()
 		Vars.fogControl = (require :: any)("./game/FogControl").new()
 	end)
+end
+
+-- Checks if a launch failure occurred. If this is the case, failedToLaunch is set to true.
+function Vars.checkLaunch()
+	local store = (require :: any)("./arc/Core").settings
+	store:setAppName(Vars.appName)
+	Vars.launchIDFile = store:getDataDirectory():child("launchid.dat")
+
+	if Vars.launchIDFile:exists() then
+		Vars.failedToLaunch = true
+	else
+		Vars.failedToLaunch = false
+		Vars.launchIDFile:writeString("go away")
+	end
+end
+
+-- Cleans up after a successful launch.
+function Vars.finishLaunch()
+	local store = (require :: any)("./arc/Core").settings
+	store:put("lastBuild", Version.build)
+	store:put("lastBuildString", Version.buildString())
+
+	if Vars.launchIDFile ~= nil then
+		Vars.launchIDFile:delete()
+	end
 end
 
 return Vars

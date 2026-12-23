@@ -3,12 +3,18 @@
 -- Vars.init() and initWorld() (src/core/Vars.luau): a process can hold one game after another, and an earlier game's
 -- world must not hear a later one's events.
 
+local fs = require("@lune/fs")
+
+local Color: any = require("../../src/core/arc/graphics/Color")
 local Core: any = require("../../src/core/arc/Core")
+local Fi: any = require("../../src/core/arc/files/Fi")
 local Items = require("../../src/core/content/Items")
 local Settings: any = require("../../src/core/arc/Settings")
 local Team = require("../../src/core/game/Team")
 local Vars: any = require("../../src/core/Vars")
+local Version = require("../../src/core/core/Version")
 local assert = require("../assert")
+local json = require("../../tools/json")
 
 return {
 	["each initWorld replaces the last one's world, and init drops it"] = function()
@@ -64,5 +70,99 @@ return {
 		Core.settings = settings
 		Vars.init()
 		assert.equal(Vars.universe, nil)
+	end,
+
+	["the constants are Java's, and init's directories"] = function()
+		local java: any = json.decode(fs.readFile("data/upstream/vectors/world-vars.json"))
+		-- Java's own, the platform's, or a web address; and the loggers' and the languages', which wait (Vars' header).
+		local without = {}
+		for _, name in
+			{
+				"loadLocales",
+				"loadedLogger",
+				"loadedFileLogger",
+				"forceBeServers",
+				"skipModCode",
+				"loadedServerCache",
+				"fetchedServers",
+				"ghApi",
+				"discordURL",
+				"modGuideURL",
+				"patchesGuideURL",
+				"reportIssueURL",
+				"serverJsonBeURLs",
+				"serverJsonURLs",
+				"modJsonURLs",
+				"steamBansURLs",
+			}
+		do
+			without[name] = true
+		end
+		local function shown(value: any): any
+			if Color.instanceOf(value) then
+				return "#" .. value:toString()
+			elseif type(value) == "table" and value.ordinal ~= nil then
+				return value.name
+			elseif type(value) == "table" then
+				local list = {}
+				for i, item in value do
+					list[i] = shown(item)
+				end
+				return list
+			end
+			return value
+		end
+		local held = 0
+		for _, row in java.fresh do
+			local name, kind, value = row[1], row[2], row[3]
+			if kind == "value" and not without[name] then
+				held += 1
+				assert.equal(shown(Vars[name]), value, name)
+			elseif kind == "value" then
+				assert.equal(Vars[name], nil, `{name} is here now, so compare it`)
+			end
+		end
+		assert.truthy(held > 60, `{held} constants`)
+
+		local before = table.clone(Vars)
+		local settings = Core.settings
+		local store = Settings.new()
+		store:setDataDirectory(Fi.new("/tmp/vars-spec"))
+		Core.settings = store
+		local ok, err = pcall(function()
+			Vars.init()
+			local files = 0
+			for _, row in java.init do
+				if row[2] == "file" and row[1] ~= "bebuildDirectory" and row[1] ~= "serverCacheFile" then
+					files += 1
+					assert.equal(Vars[row[1]]:absolutePath(), "/tmp/vars-spec" .. row[3], row[1])
+				end
+			end
+			assert.equal(files, 9)
+			assert.equal(Vars.modDirectory:exists(), true)
+
+			-- A launch that never finished leaves its file behind.
+			Vars.checkLaunch()
+			assert.equal({ Vars.failedToLaunch, Vars.launchIDFile:exists() }, { false, true })
+			assert.equal(store:getAppName(), "Mindustry")
+			Vars.checkLaunch()
+			assert.equal(Vars.failedToLaunch, true)
+			Vars.finishLaunch()
+			assert.equal(Vars.launchIDFile:exists(), false)
+			assert.equal(store:getInt("lastBuild", 77), Version.build)
+			assert.equal(store:getString("lastBuildString", ""), Version.buildString())
+			Vars.checkLaunch()
+			assert.equal(Vars.failedToLaunch, false)
+			Vars.launchIDFile = nil
+			Vars.finishLaunch()
+		end)
+		Fi.new("/tmp/vars-spec"):deleteDirectory()
+		Core.settings = settings
+		for field in table.clone(Vars) do
+			Vars[field] = before[field]
+		end
+		if not ok then
+			error(err, 0)
+		end
 	end,
 }

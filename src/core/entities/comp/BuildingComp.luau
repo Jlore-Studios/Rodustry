@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no UI or sounds; the renames are listed below.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no tables or sounds; the renames are listed below.
 
 -- A building's data and behavior (docs/ENTITY_COMPONENTS.md): the mixin every Building assembles. It holds the comp's
 -- fields as a fields table of defaults and its methods as functions taking the entity first. A method calls the
@@ -28,11 +28,11 @@
 -- - configured looks a value's handler up by its Java class: configurationKey says which key stands for which.
 --
 -- Partial, each missing path erroring "not yet ported (<what>)":
--- - The UI methods, drawDisabled (its icon), and Sounds (so a building that dies errors at onDestroyed's end unless headless).
--- - A hosted game's health updates (netServer), and fog, once either is asked: Vars.fogControl is nil until it is
---   ported.
--- Vars.indexer and Vars.pathfinder are nil until they are ported. What only tells them of a change is skipped until
--- then (each rebuilds itself from the world when it loads).
+-- - The tables a player is shown (display and its parts), drawDisabled (its icon), and Sounds (so a building that dies
+--   errors at onDestroyed's end unless headless).
+-- Vars.indexer and Vars.pathfinder are nil in a game without Vars.initWorld(). What only tells them of a change is skipped
+-- there (each rebuilds itself from the world when it loads).
+local Align = require("../../arc/util/Align")
 local BlockFlag = require("../../world/meta/BlockFlag")
 local BlockRenderer = require("../../graphics/BlockRenderer")
 local BlockStatus = require("../../world/meta/BlockStatus")
@@ -44,6 +44,7 @@ local Events = require("../../arc/Events")
 local EventType = require("../../game/EventType")
 local Fill = require("../../arc/graphics/g2d/Fill")
 local Geometry = require("../../arc/math/geom/Geometry")
+local Graphics = require("../../arc/Graphics")
 local HeatBlock = require("../../world/blocks/heat/HeatBlock")
 local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
@@ -68,6 +69,7 @@ local Team = require("../../game/Team")
 local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
+local SystemCursor = Graphics.Cursor.SystemCursor
 
 local BuildingComp = {}
 
@@ -201,7 +203,15 @@ local function Fx(): any
 	Fx_ = Fx_ or (require :: any)("../../content/Fx")
 	return Fx_
 end
-local Damage_: any, Effect_: any, Puddles_: any
+local Damage_: any, Effect_: any, Puddles_: any, Rules_: any, UI_: any
+local function Rules(): any
+	Rules_ = Rules_ or (require :: any)("../../game/Rules")
+	return Rules_
+end
+local function UI(): any
+	UI_ = UI_ or (require :: any)("../../core/UI")
+	return UI_
+end
 local function Damage(): any
 	Damage_ = Damage_ or (require :: any)("../Damage")
 	return Damage_
@@ -1680,8 +1690,13 @@ function BuildingComp.playDestroySound(_entity: any)
 	notPorted("Sounds")
 end
 
-function BuildingComp.getDisplayName(_entity: any): string
-	return notPorted("Core.bundle")
+function BuildingComp.getDisplayName(entity: any): string
+	local block, team = entity.block, entity.team
+	-- derelict team icon currently doesn't display
+	if team == Team.derelict then
+		return block.localizedName .. "\n" .. Core.bundle:get("block.derelict")
+	end
+	return block.localizedName .. (if team == vars().player:team() or team.emoji == "" then "" else " " .. team.emoji)
 end
 
 function BuildingComp.getDisplayIcon(entity: any): any
@@ -2089,7 +2104,7 @@ end
 function BuildingComp.healthChanged(entity: any)
 	-- server-side, health updates are batched.
 	if vars().net:server() then
-		notPorted("netServer")
+		vars().netServer:buildHealthUpdate(entity)
 	end
 
 	local indexer = vars().indexer
@@ -2451,7 +2466,14 @@ end
 function BuildingComp.drawSelect(entity: any)
 	entity.block:drawOverlay(entity.x, entity.y, entity.rotation)
 	if entity:status() == BlockStatus.inactiveUnitFactory then
-		notPorted("fonts")
+		local delay = Rules().unitActivationDelay(rules(), entity.team)
+		local time = f32(Num.max(0, delay - vars().state.tick))
+		entity.block:drawPlaceText(
+			Core.bundle:format("rules.unitfactoryactivation.objective", { UI().formatTime(time) }),
+			entity.tile.x,
+			entity.tile.y,
+			false
+		)
 	end
 end
 
@@ -2569,14 +2591,25 @@ end
 
 --endregion
 
+-- Update table alignment after configuring.
+function BuildingComp.updateTableAlign(entity: any, table_: any)
+	local pos = Core.input:mouseScreen(entity.x, f32(f32(entity.y - f32(entity.block.size * vars().tilesize / 2)) - 1))
+	table_:setPosition(f32(pos.x - Core.scene.marginLeft), f32(pos.y - Core.scene.marginBottom), Align.top)
+end
+
+-- The cursor to show over this building.
+function BuildingComp.getCursor(entity: any): any
+	return if entity.block.configurable and entity:interactable(vars().player:team())
+		then SystemCursor.hand
+		else SystemCursor.arrow
+end
+
 -- What only a client calls, and isn't ported: the block's UI, and the icon that drawDisabled draws.
 BuildingComp.clientOnly = table.freeze({
 	"drawDisabled",
 	"display",
 	"displayConsumption",
 	"displayBars",
-	"updateTableAlign",
-	"getCursor",
 })
 for _, name in BuildingComp.clientOnly do
 	(BuildingComp :: any)[name] = function(): never
