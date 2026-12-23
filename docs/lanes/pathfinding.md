@@ -54,13 +54,18 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   the queue's own fields in place, and `raycast` and `raycastRect` ask a tile's cost only when it holds something else
   than the last. On `serpulo`: `Pathfinder.run` 1.6 to 0.7 ms a tick, `getPathPosition` 1.25 to 0.8, and the control
   fields of the first 120 ticks 146 to 53 ms.
+- Slice 17 (`lane/pathfinding-17-mutants`): a mutation check of the lane's nine files of `ai/`, one token broken at a
+  time, about 4,400 breaks. It found no fault in the port, and tests for what no test noticed. "What the mutation check
+  leaves" has the rest.
 
 ## Next
 
-Every file of `ai/` that is this lane's is `tested`, and so are the renderers. The coordinator gave the lane performance
-in `src/core/ai`: the searches are done (slices 12 to 15), and so are the fields and rays (16). What is left of
-`getPathPosition` is about 5 µs a call for its own bookkeeping. Tried there without a gain, so left as upstream has it:
-no hitbox before it is needed, and the target loop without looking a tile up twice.
+Nothing. The lane is closed; its files take fixes only. If someone goes on with mutation checks of `ai/`: `RtsAI`,
+`UnitCommand`, `UnitStance`, `ItemUnitStance` and `ai/types` have had none, and `Astar` had its own before
+merge train 32 gave it ranks and rests.
+
+What is left of `getPathPosition` is about 5 µs a call for its own bookkeeping. Tried there without a gain, so left as
+upstream has it: no hitbox before it is needed, and the target loop without looking a tile up twice.
 
 ## Decisions
 
@@ -144,6 +149,13 @@ no hitbox before it is needed, and the target loop without looking a tile up twi
   is left to the portal's near end, so it doesn't always find the cheapest way, and one flood over the cluster would give
   other costs. Its mutation check leaves the rounding of a cost before it is compared, which could only queue a tile
   twice.
+
+- **What the mutation check leaves** (slice 17). `ControlPathfinder`'s check is still running. What survives, as far as reading each tells:
+  - starting values that are set again before they are read, room set aside in a buffer or a queue, a `break` that only
+    saves time, a fifth round of a loop over four sides, and rounding of what is compared as equal either way;
+  - what upstream can't reach either: `TilePreChangeEvent`'s clearing of near-solid tiles, since the wall it asks about
+    still stands then, and `BlockIndexer`'s taking a mined wall ore off its counts, since air's `wallDrop` is nil;
+  - keys of memos (`packTiles`, `repeatedSearch`), where a break makes two keys meet only for a rare pair of tiles;
 
 ## Needs
 
