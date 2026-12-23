@@ -8,10 +8,10 @@ The coordinator gave this lane the editor's dialogs. It does these, so leave the
 
 1. Done: `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `SectorGenerateDialog` (`lane/defense-09-dialogs`).
 2. Done: `MapObjectivesCanvas`, `MapObjectivesDialog` (`lane/defense-10-objectives`).
-3. Done, on a branch: `MapLocalesDialog`, `MapProcessorsDialog` (`lane/defense-11-locales`), `WaveInfoDialog`
-   (`lane/defense-12-waves`, on `ui`'s `lane/ui-14-minimap`).
-4. `MapInfoDialog`, once `CustomRulesDialog` is there, `MapEditorDialog`, and `MapGenerateDialog`, once a train has
-   `lane/maps-07-filter-options`.
+3. Done: `MapLocalesDialog`, `MapProcessorsDialog` (`lane/defense-11-locales`), `WaveInfoDialog`
+   (`lane/defense-12-waves`), `MapGenerateDialog` (`lane/defense-13-generate`).
+4. `MapInfoDialog` and `MapEditorDialog` (`lane/defense-14-editor`), on `arc`'s `CustomRulesDialog` and `MapPlayDialog`
+   and `saves`' `lane/saves-07-worlds`.
 
 `mindustry/editor/data` is the `saves` lane's. The dialogs these open are other lanes': `CustomRulesDialog`,
 `IconSelectDialog`, `MapPlayDialog`. So is `BaseDialog` (`arc-12`), which they all extend.
@@ -91,6 +91,17 @@ font can't show. Only `TargetDummy` is still partial in the lane's own folders, 
 - Upstream's search for an icon goes through a map that it removes from, and throws at almost any text when every icon is
   there. The port searches a copy. The vectors search among a few icons, where Java's doesn't throw.
 - `VectorsEditorLocales` and `VectorsEditorProcessors` play them on `VectorsEditorObjectives`' harness.
+
+`lane/defense-12-waves`: the dialog of a map's waves, on `ui`'s `WaveGraph`.
+
+- Java's random waves are another set each time, so `VectorsEditorWaves` tells only that there are new ones and that each
+  has its card. The spec checks the difficulty that's asked for by itself.
+
+`lane/defense-13-generate`: the dialog of a map's filters, with its preview, on `maps`' filters and their options.
+
+- Java computes the preview on another thread. `VectorsEditorGenerate` computes it where it's asked for, as the port's
+  executor does, so nothing depends on when a thread runs. A check of the spec's own holds a drag's 33 ms.
+- What a filter draws from is random in Java, so the recorder and the spec give each one its seed.
 
 ## Conventions and decisions
 
