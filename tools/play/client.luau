@@ -10,6 +10,7 @@
 -- A script is Luau that plays. It has these at hand, besides Vars, Core and Vec2:
 --
 --   play(n)                   n ticks of the server, each with a frame of the client
+--   pass(n)                   the same without drawing any but the last, which is faster, to wait for something
 --   server(code)              what the server's /eval answers
 --   at(x, y)                  where a tile is in the window, as two numbers
 --   move(x, y), click(x, y)   the mouse
@@ -280,6 +281,24 @@ local function play(count: number)
 			error(`out of the place: {player.kicked}\n{table.concat(world.warnings, "\n")}`, 0)
 		end
 	end
+end
+
+-- What draws, which a wait goes without.
+local drawing = { { world.load("roblox/client/Stage"), "game" }, { world.load("roblox/client/Screen"), "frame" } }
+local function pass(count: number)
+	local before = {}
+	for i, one in drawing do
+		before[i] = one[1][one[2]]
+		one[1][one[2]] = function() end
+	end
+	local ok, fault = pcall(play, count)
+	for i, one in drawing do
+		one[1][one[2]] = before[i]
+	end
+	if not ok then
+		error(fault, 0)
+	end
+	play(1)
 end
 
 local function server(code: string): string
@@ -557,6 +576,7 @@ local environment: any = {
 	player = player,
 	print = print,
 	play = play,
+	pass = pass,
 	server = server,
 	at = at,
 	move = move,
@@ -583,7 +603,9 @@ local environment: any = {
 local function run(path: string): boolean
 	local ok, fault = xpcall(function()
 		luau.load(fs.readFile(path), { debugName = path, environment = environment })()
-	end, debug.traceback :: any)
+	end, function(problem: any): string
+		return debug.traceback(tostring(problem))
+	end)
 	if not ok then
 		print(`the script failed: {fault}`)
 	end
