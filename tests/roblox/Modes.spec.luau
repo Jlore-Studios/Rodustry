@@ -191,18 +191,23 @@ return {
 				local hex = it.game.world:hexes()[hexOf(it, playerOf(machine).team.name)]
 				assert.equal(looks(machine), { { hex.x * 8, hex.y * 8 } })
 			end
-			-- Bo takes Cy's hex, and has the most. Cy leaves and is back.
-			local core = playerOf(cy).team:core()
-			core.lastDamage = playerOf(bo).team
+			-- Whoever has the first hex takes the second's, and has the most. The second leaves and is back.
+			local all = { ana, bo, cy }
+			table.sort(all, function(a: place.Machine, b: place.Machine): boolean
+				return hexOf(it, playerOf(a).team.name) < hexOf(it, playerOf(b).team.name)
+			end)
+			local leader, second = playerOf(all[1]).team, all[2]
+			local core = playerOf(second).team:core()
+			core.lastDamage = leader
 			core:kill()
 			it.tick(5)
-			cy.link:leave()
-			looks(cy)
-			cy.link:enter({})
-			confirm(cy)
+			second.link:leave()
+			looks(second)
+			second.link:enter({})
+			confirm(second)
 			it.tick(5)
-			local own = it.game.world:hexes()[hexOf(it, playerOf(bo).team.name)]
-			assert.equal(looks(cy), { { own.x * 8, own.y * 8 } })
+			local own = it.game.world:hexes()[hexOf(it, leader.name)]
+			assert.equal(looks(second), { { own.x * 8, own.y * 8 } })
 			-- Elsewhere their client knows.
 			play(it, { mode = "towerDefense" })
 			local dan = it.enter("dan")
