@@ -1,9 +1,10 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The port's globals that specs of one process share: the fields of Vars and Core, Events' listeners, the length of a
--- frame (Time.delta, and the provider updateGlobal() takes it from), the date (Time.setMillis), the entities in Groups, and the statics of other
--- modules that have leaked from one spec into another (STATICS: add the next one there). The runner (tests/run.luau) compares them before
--- and after each spec, and tests/keep.luau puts them back after a test.
+-- frame (Time.delta, and the provider updateGlobal() takes it from), the date (Time.setMillis), the entities in Groups,
+-- the sounds, music, fonts, icons and styles that are loaded (LOADED), the identity hashes (Obj.resetIdentities), and the
+-- statics of other modules that have leaked from one spec into another (STATICS: add the next one there). The runner
+-- (tests/run.luau) compares them before and after each spec, and tests/keep.luau puts them back after a test.
 --
 -- Two things may stay behind. They are not a spec's own:
 -- - The fields Vars.init() makes (MADE_BY_INIT), and the listeners it adds. A spec that needs them calls it.
@@ -17,6 +18,8 @@ type Listener = (any) -> ()
 type Entry = { class: any, listener: Listener, stays: boolean, from: string }
 
 local entries: { Entry } = {}
+-- Those of the ones that stay which a spec's Events.clear() took. They come back after it.
+local cleared: { Entry } = {}
 local events = Events :: any
 local rawOn, rawRemove, rawClear = events.on, events.remove, events.clear
 
@@ -59,37 +62,73 @@ function events.run(trigger: any, listener: () -> ())
 	rawOn(trigger, heard)
 end
 
-function events.remove(class: any, listener: Listener): boolean
-	for i, entry in entries do
+local function forget(list: { Entry }, class: any, listener: Listener)
+	for i, entry in list do
 		if rawequal(entry.class, class) and entry.listener == listener then
-			table.remove(entries, i)
+			table.remove(list, i)
 			break
 		end
 	end
+end
+
+function events.remove(class: any, listener: Listener): boolean
+	forget(entries, class, listener)
+	forget(cleared, class, listener)
 	return rawRemove(class, listener)
 end
 
 function events.clear()
+	for _, entry in entries do
+		if entry.stays then
+			table.insert(cleared, entry)
+		end
+	end
 	table.clear(entries)
 	rawClear()
 end
 
+local BaseShield = require("../src/core/world/blocks/defense/BaseShield") :: any
 local Core = require("../src/core/arc/Core")
+local Draw = require("../src/core/arc/graphics/g2d/Draw") :: any
 local EventType = require("../src/core/game/EventType")
+local Fonts = require("../src/core/ui/Fonts")
+local Colors = require("../src/core/arc/graphics/Colors")
+local ClickListener = require("../src/core/arc/scene/event/ClickListener") :: any
+local Dialog = require("../src/core/arc/scene/ui/Dialog") :: any
 local GroupDefs = require("../src/core/entities/GroupDefs")
 local Groups = require("../src/core/gen/Groups")
+local Icon = require("../src/core/gen/Icon")
 local Lightning = require("../src/core/entities/Lightning")
+local Locale = require("../src/core/java/Locale")
+local Musics = require("../src/core/gen/Musics")
+local Obj = require("../src/core/java/Obj")
 local PathClock = require("../src/core/ai/PathClock")
+local PerfCounter = require("../src/core/core/PerfCounter") :: any
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
+local Rect = require("../src/core/arc/math/geom/Rect")
+local RegenProjector = require("../src/core/world/blocks/defense/RegenProjector") :: any
+local Sounds = require("../src/core/gen/Sounds")
+local Styles = require("../src/core/ui/Styles")
+local Team = require("../src/core/game/Team")
+local Tex = require("../src/core/gen/Tex")
 local Time = require("../src/core/arc/util/Time")
+local Tooltips = (require("../src/core/arc/scene/ui/Tooltip") :: any).Tooltips
 local Vars = require("../src/core/Vars")
+local WindowedMean = require("../src/core/arc/math/WindowedMean")
+
+-- One of the maps of what is loaded: the map, its fields, and its arrays of keys and values.
+type MapState = { name: string, map: any, fields: { [string]: any }, keys: { any }, values: { any } }
 
 export type Snapshot = {
 	fields: { [string]: { [string]: any } },
+	maps: { MapState },
 	entries: { Entry },
 	delta: number,
 	provider: () -> number,
 	date: number,
+	-- Obj's identity hashes, and the last one given
+	identities: any,
+	identity: number,
 	statics: { any },
 	-- how many entities each group holds
 	groups: { [string]: number },
@@ -97,7 +136,12 @@ export type Snapshot = {
 
 local globals = {}
 
-local MODULES: { [string]: any } = { Core = Core, Vars = Vars }
+-- What a game with sound and a screen loads into these stays for the next spec, as if it had loaded them. Their fields
+-- are watched as Core's and Vars' are, and the maps they keep by what is in them.
+local LOADED: { [string]: any } =
+	{ Fonts = Fonts, Icon = Icon, Musics = Musics, Sounds = Sounds, Styles = Styles, Tex = Tex }
+local MODULES: { [string]: any } = table.clone(LOADED)
+MODULES.Core, MODULES.Vars = Core, Vars
 
 globals.MADE_BY_INIT = {
 	"assetCache",
@@ -125,7 +169,14 @@ local STATICS: { { name: string, module: any, field: string } } = {
 	-- How many links the last count of them found.
 	{ name = "PowerNode.returnInt", module = PowerNode, field = "returnInt" },
 	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
+	-- The clock that a host gives the counters.
+	{ name = "PerfCounter.nanos", module = PerfCounter, field = "nanos" },
 }
+
+-- The icon by which text shows a team, which Fonts gives it with the others.
+for _, team in Team.baseTeams do
+	table.insert(STATICS, { name = `Team.{team.name}.emoji`, module = team, field = "emoji" })
+end
 
 local mayChange: { [string]: boolean } = {}
 for _, field in globals.MADE_BY_INIT do
@@ -133,6 +184,9 @@ for _, field in globals.MADE_BY_INIT do
 end
 -- Made once the content is initialized, and dropped by Vars.init().
 mayChange["Vars.emptyTile"] = true
+
+-- What a click runs until a game's UI says otherwise.
+local clicked = ClickListener.clickedField
 
 -- Time's own to begin with: a tick a frame.
 local provider: () -> number = function()
@@ -173,6 +227,85 @@ local function groupSizes(): { [string]: number }
 	return sizes
 end
 
+local function mapStates(): { MapState }
+	local states: { MapState } = {}
+	local function add(name: string, map: any)
+		table.insert(states, {
+			name = name,
+			map = map,
+			fields = table.clone(map),
+			keys = table.clone(map.keyTable),
+			values = table.clone(map.valueTable),
+		})
+	end
+	add("Icon.icons", Icon.icons)
+	for name, map in Fonts.maps() do
+		add(`Fonts' {name}`, map)
+	end
+	for name, map in Sounds.maps() do
+		add(`Sounds' {name}`, map)
+	end
+	return states
+end
+
+-- Whether a map holds other entries than it did. Where in its table each is doesn't matter: nothing iterates these.
+local function mapChanged(state: MapState): boolean
+	local map = state.map
+	if map.size ~= state.fields.size or map.zeroValue ~= state.fields.zeroValue then
+		return true
+	end
+	local keys, values = map.keyTable, map.valueTable
+	local moved: { [any]: any } = {}
+	for i, key in next, state.keys do
+		if keys[i] ~= key or values[i] ~= state.values[i] then
+			moved[key] = state.values[i]
+		end
+	end
+	if next(moved) == nil then
+		return false
+	end
+	-- 0 is an IntMap's empty key.
+	for i, key in next, keys do
+		if key ~= 0 and moved[key] ~= nil and values[i] == moved[key] then
+			moved[key] = nil
+		end
+	end
+	moved[0] = nil
+	return next(moved) ~= nil
+end
+
+-- Before each spec: what any game or layout leaves otherwise, and a spec of its module reads as it is when it loads. Nobody
+-- has done wrong by changing it. The clocks go on to a whole minute, since how a time rounds to milliseconds depends on
+-- where it began.
+function globals.fresh()
+	Rect.tmp:set(0, 0, 0, 0)
+	Rect.tmp2:set(0, 0, 0, 0)
+	RegenProjector.lastUpdateFrameHi, RegenProjector.lastUpdateFrameLo = 4294967295, 4294967295
+	BaseShield.paramBuild = nil
+	for _, counter in PerfCounter.all do
+		if counter.began or counter.lastUpdateFrame ~= -1 or counter.mean:getCount() > 0 then
+			counter.lastUpdateFrame, counter.partValue, counter.began = -1, 0, false
+			counter.valueRefreshTime, counter.refreshValue = 0, 0
+			counter.mean = WindowedMean.new(120)
+		end
+	end
+	Tooltips.forgetInstance()
+	-- What UI.init and Vars.loadSettings set for the game they start.
+	Colors.reset()
+	Dialog.setShowAction(nil)
+	Dialog.setHideAction(nil)
+	ClickListener.clickedField = clicked
+	Locale.setDefault(Locale.ENGLISH)
+	-- Draw remembers the layer apart from the batch it tells of it.
+	local batch = Core.batch :: any
+	Core.batch = { z = function() end } :: any
+	Draw.zTransform()
+	Draw.z(0)
+	Draw.scl()
+	Core.batch = batch
+	Time.nextMinute()
+end
+
 function globals.snapshot(): Snapshot
 	local fields = {}
 	for name, module in MODULES do
@@ -182,12 +315,16 @@ function globals.snapshot(): Snapshot
 	for i, static in STATICS do
 		statics[i] = static.module[static.field]
 	end
+	local identities, identity = Obj.identityState()
 	return {
 		fields = fields,
+		maps = mapStates(),
 		entries = table.clone(entries),
 		delta = Time.delta,
 		provider = provider,
 		date = dateMoved,
+		identities = identities,
+		identity = identity,
 		statics = statics,
 		groups = groupSizes(),
 	}
@@ -234,6 +371,16 @@ function globals.changes(before: Snapshot): { string }
 		table.insert(out, `Time's date is moved by {dateMoved - before.date} ms (Time.setMillis)`)
 	end
 
+	if not rawequal((Obj.identityState()), before.identities) then
+		table.insert(out, "identity hashes have started from 1 again (Obj.resetIdentities)")
+	end
+
+	for _, state in before.maps do
+		if mapChanged(state) then
+			table.insert(out, `{state.name} holds {state.map.size}, and held {state.fields.size}`)
+		end
+	end
+
 	for i, static in STATICS do
 		local value = static.module[static.field]
 		if value ~= before.statics[i] then
@@ -272,34 +419,74 @@ function globals.changes(before: Snapshot): { string }
 	return out
 end
 
--- Puts back what a spec has no other way to: the listeners, in their order, with those that stay after them, the length
--- of a frame, the date and the statics. The groups are emptied if one holds more than it did.
-function globals.restoreHidden(before: Snapshot)
-	setDeltaProvider(before.provider)
-	Time.delta = before.delta
-	if dateMoved ~= before.date then
-		setMillis(Time.millis() + before.date - dateMoved)
+local function putFields(name: string, module: any, was: { [string]: any })
+	for field in table.clone(module) do
+		if was[field] == nil and not mayChange[`{name}.{field}`] then
+			module[field] = nil
+		end
 	end
-	for i, static in STATICS do
-		static.module[static.field] = before.statics[i]
+	for field, value in was do
+		if not mayChange[`{name}.{field}`] then
+			module[field] = value
+		end
 	end
+end
+
+-- Empties the groups if one holds more than it did. Some entities need their world as they go, so this comes before
+-- Vars.world is put back.
+function globals.clearGroups(before: Snapshot)
 	for name, size in groupSizes() do
 		if size > before.groups[name] then
 			Groups.clear()
 			break
 		end
 	end
+end
+
+-- Puts back what a spec has no other way to: the listeners, in their order, with those that stay after them, the length
+-- of a frame, the date, what is loaded and the statics. The groups are emptied if one holds more than it did.
+function globals.restoreHidden(before: Snapshot)
+	setDeltaProvider(before.provider)
+	Time.delta = before.delta
+	if dateMoved ~= before.date then
+		setMillis(Time.millis() + before.date - dateMoved)
+	end
+	Obj.restoreIdentities(before.identities, before.identity)
+	for name, module in LOADED do
+		putFields(name, module, before.fields[name])
+	end
+	for _, state in before.maps do
+		if mapChanged(state) then
+			-- A field that was nil isn't in the clone. next, since a map iterates by its entries.
+			for field in next, table.clone(state.map) do
+				if state.fields[field] == nil then
+					state.map[field] = nil
+				end
+			end
+			for field, value in next, state.fields do
+				state.map[field] = value
+			end
+			state.map.keyTable, state.map.valueTable = table.clone(state.keys), table.clone(state.values)
+		end
+	end
+	for i, static in STATICS do
+		static.module[static.field] = before.statics[i]
+	end
+	globals.clearGroups(before)
 
 	local had: { [Entry]: boolean } = {}
 	for _, entry in before.entries do
 		had[entry] = true
 	end
 	local want = table.clone(before.entries)
-	for _, entry in entries do
-		if entry.stays and not had[entry] then
-			table.insert(want, entry)
+	for _, list in { cleared, entries } do
+		for _, entry in list do
+			if entry.stays and not had[entry] then
+				table.insert(want, entry)
+			end
 		end
 	end
+	table.clear(cleared)
 	rawClear()
 	for _, entry in want do
 		rawOn(entry.class, entry.listener)
@@ -309,18 +496,9 @@ end
 
 -- Puts back everything changes() names.
 function globals.restore(before: Snapshot)
+	globals.clearGroups(before)
 	for name, module in MODULES do
-		local was = before.fields[name]
-		for field in table.clone(module) do
-			if was[field] == nil and not mayChange[`{name}.{field}`] then
-				module[field] = nil
-			end
-		end
-		for field, value in was do
-			if not mayChange[`{name}.{field}`] then
-				module[field] = value
-			end
-		end
+		putFields(name, module, before.fields[name])
 	end
 	globals.restoreHidden(before)
 end

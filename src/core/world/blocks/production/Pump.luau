@@ -57,7 +57,7 @@ end
 
 function Pump.setStats(self: Pump)
 	Block.setStats(self)
-	self.stats:add(Stat.output, f32(60 * self.pumpAmount * self.size * self.size), StatUnit.liquidSecond)
+	self.stats:add(Stat.output, f32(f32(f32(60 * self.pumpAmount) * self.size) * self.size), StatUnit.liquidSecond)
 end
 
 function Pump.drawPlace(self: Pump, x: number, y: number, rotation: number, valid: boolean)

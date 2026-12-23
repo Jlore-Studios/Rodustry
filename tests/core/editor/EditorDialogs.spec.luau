@@ -13,9 +13,6 @@ local MapResizeDialog = require("../../../src/core/editor/MapResizeDialog")
 local ObjectSet = require("../../../src/core/arc/struct/ObjectSet")
 local Planets = require("../../../src/core/content/Planets")
 local Num = require("../../../src/core/java/Num")
-local PlanetGenerator = require("../../../src/core/maps/generators/PlanetGenerator")
-local PlanetGrid = require("../../../src/core/graphics/g3d/PlanetGrid")
-local Sector: any = require("../../../src/core/type/Sector")
 local SectorGenerateDialog = require("../../../src/core/editor/SectorGenerateDialog")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local StringMap = require("../../../src/core/arc/struct/StringMap")
@@ -139,18 +136,7 @@ return {
 					[(Planets :: any).serpulo] = { 3, 3200 },
 				} :: any
 			do
-				local presets = planet.sectors
-				planet.generator = setmetatable({
-					getSizeScl = function(): number
-						return make[2]
-					end,
-				}, PlanetGenerator)
-				planet.sectors = Seq.new()
-				for _, tile in PlanetGrid.create(make[1]).tiles do
-					local sector = Sector.new(planet, tile)
-					sector.preset = presets:get(sector.id).preset
-					planet.sectors:add(sector)
-				end
+				dialogs.sectors(planet, make[1], make[2])
 			end
 			-- Enough planets for a second row, and one short of each thing that it takes to be there.
 			local P = Planets :: any

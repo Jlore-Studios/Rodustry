@@ -38,6 +38,7 @@ local BlockStatus = require("../../world/meta/BlockStatus")
 local Category = require("../../type/Category")
 local Color = require("../../arc/graphics/Color")
 local Core = require("../../arc/Core")
+local Displayable = require("../../ui/Displayable")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Drawf = require("../../graphics/Drawf")
 local Events = require("../../arc/Events")
@@ -1741,6 +1742,9 @@ end
 function BuildingComp.flowItems(entity: any): any
 	return entity.items
 end
+
+-- Displayable's default.
+BuildingComp.displayable = Displayable.displayable
 
 -- A row for each content a module's flow has shown so far, with its icon and its rate, which adds rows as more flow.
 --

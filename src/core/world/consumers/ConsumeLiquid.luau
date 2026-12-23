@@ -1,16 +1,16 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeLiquid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update(build) is updateBuilding.
 
 -- A consumer of one liquid at a fixed rate.
 --
 -- The translation: update(build) is updateBuilding, as Consume's is (the update field keeps its name).
--- Not yet ported, erroring "not yet ported": build(build, table), which draws the liquid's icon into a UI
--- table.
 local ConsumeLiquidBase = require("./ConsumeLiquidBase")
 local Num = require("../../java/Num")
+local ReqImage = require("../../ui/ReqImage") :: any
 local Stat = require("../meta/Stat")
+local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
@@ -18,10 +18,6 @@ local ConsumeLiquid = setmetatable({}, ConsumeLiquidBase)
 ConsumeLiquid.__index = ConsumeLiquid
 
 export type ConsumeLiquid = any
-
-local function notPorted(what: string): never
-	error(`ConsumeLiquid: not yet ported ({what})`, 3)
-end
 
 -- new(liquid, amount) is the public form; new() is Java's protected ConsumeLiquid(), which the content dump's
 -- instances take before their fields are set.
@@ -43,8 +39,14 @@ function ConsumeLiquid.apply(self: ConsumeLiquid, block: any)
 	end
 end
 
-function ConsumeLiquid.build(_self: ConsumeLiquid, _build: any, _table: any)
-	notPorted("UI")
+function ConsumeLiquid.build(self: ConsumeLiquid, build: any, table_: any)
+	table_
+		:add(ReqImage.new(self.liquid.uiIcon, function(): boolean
+			return build.liquids:get(self.liquid) > 0
+		end))
+		:size(Vars.iconMed)
+		:top()
+		:left()
 end
 
 function ConsumeLiquid.updateBuilding(self: ConsumeLiquid, build: any)

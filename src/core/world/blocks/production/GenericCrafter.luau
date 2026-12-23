@@ -1,13 +1,11 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/GenericCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but what its stats and bars show.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A block that crafts items and liquids over craftTime ticks: the consumers feed it, and
 -- outputItem(s) and outputLiquid(s) are what a finished craft (and, for liquids, the
 -- crafting itself) puts out.
---
--- Partial (port/status.json): what setStats and setBars store shows itself through StatValues and Block's addLiquidBar, which error until the UI's tables and bars are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")

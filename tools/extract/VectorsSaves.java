@@ -74,6 +74,7 @@ public class VectorsSaves{
             save(dir, "broken", broken());
             save(dir, "previews", previews());
             save(dir, "list", list());
+            save(dir, "slots", slots());
         });
     }
 
@@ -628,14 +629,365 @@ public class VectorsSaves{
         return (TaskQueue)posted.get(Core.app);
     }
 
-    /** A client's Control with what a save asks of it, the saves and the control groups: its constructor needs a whole client. */
-    static Control control() throws Exception{
+    /** What a client's list of saves (Saves) does: saving, playing, autosaving, pictures, importing, and which save is which sector's. */
+    static String slots() throws Exception{
+        List<String> rows = new ArrayList<>();
+        arc.graphics.GL20 gl = Core.gl, gl20 = Core.gl20;
+        AssetManager assets = Core.assets;
+        arc.graphics.Camera camera = Core.camera;
+        arc.scene.Scene ui = Core.scene;
+        Player player = Vars.player;
+        Core.gl = Core.gl20 = new arc.mock.MockGL20();
+        Core.assets = new AssetManager(Fi::new);
+        Core.camera = new arc.graphics.Camera();
+        Vars.player = Player.create();
+        Vars.control = control();
+        // As a client's launcher does: a sector's information goes into the settings.
+        Core.settings.setJson(JsonIO.json);
+        Vars.renderer = made(Renderer.class);
+        mindustry.graphics.MinimapRenderer minimap = made(mindustry.graphics.MinimapRenderer.class);
+        set(Vars.renderer, "minimap", minimap);
+        arc.graphics.Pixmap picture = new arc.graphics.Pixmap(5, 4);
+        for(int i = 0; i < 20; i++) picture.set(i % 5, i / 5, i * 0x0c0a0801 + 255);
+        set(minimap, "pixmap", picture);
+        set(Vars.renderer, "blocks", made(StillBlocks.class));
+        Fi folder = Vars.saveDirectory;
+        for(Fi file : folder.list()) file.delete();
+        for(Fi file : Vars.mapPreviewDirectory.list()) file.delete();
+        frame();
+        Saves saves = Vars.control.saves;
+        float delta = Time.delta;
+        Time.delta = 1f;
+        try{
+            client(rows, "none", () -> { saves.load(); return saves.getSaveSlots().size + " " + saves.getLastSector() + " " + saves.getCurrent() + " " + saves.getNextSlotFile().name(); });
+            scene(1);
+            client(rows, "added in the menu", () -> { Saves.SaveSlot slot = saves.addSave("first"); return slot(slot) + " " + (saves.getCurrent() == null); });
+            step(rows, "its files", () -> names(folder) + " " + names(Vars.mapPreviewDirectory) + " " + image(new arc.graphics.Pixmap(Vars.mapPreviewDirectory.child("save_slot_0.png"))));
+            scene(2);
+            Vars.state.set(GameState.State.playing);
+            client(rows, "added in a game", () -> slot(saves.addSave("second")) + " " + (saves.getCurrent() == saves.getSaveSlots().get(1)));
+            Saves.SaveSlot first = saves.getSaveSlots().get(0), second = saves.getSaveSlots().get(1);
+            client(rows, "played", () -> {
+                saves.update();
+                long before = saves.getTotalPlaytime();
+                set(saves, "lastTimestamp", Time.millis() - 3725000L);
+                saves.update();
+                String playing = second.getPlayTime();
+                saves.addSave("third");
+                return before + " " + playing + " " + saves.getTotalPlaytime() / 1000 + " " + second.getPlayTime() + " " + saves.getCurrent().getName() + " " + saves.getCurrent().meta.timePlayed / 1000;
+            });
+            Core.scene = made(arc.scene.Scene.class);
+            for(boolean dialog : new boolean[]{false, true}){
+                client(rows, "paused, " + dialog, () -> {
+                    Vars.state.set(GameState.State.paused);
+                    set(Core.scene, "scrollFocus", dialog ? made(arc.scene.ui.Dialog.class) : null);
+                    set(saves, "totalPlaytime", 0L);
+                    set(saves, "lastTimestamp", Time.millis() - 9000L);
+                    saves.update();
+                    Vars.state.set(GameState.State.playing);
+                    return "" + saves.getTotalPlaytime() / 1000;
+                });
+            }
+            Core.settings.put("saveinterval", 1);
+            posted().clear();
+            client(rows, "autosaved", () -> {
+                set(saves, "time", 0f);
+                Vars.state.wave = 1234;
+                for(int i = 0; i < 60; i++) saves.update();
+                String before = saves.getCurrent().getWave() + " " + saves.isSaving();
+                saves.update();
+                return before + " " + saves.getCurrent().getWave() + " " + saves.isSaving();
+            });
+            client(rows, "after it", () -> { Thread.sleep(300); frame(); return "" + saves.isSaving(); });
+            String[] cases = {"disabled", "over", "off", "none", "menu"};
+            for(String now : cases){
+                client(rows, "not autosaved, " + now, () -> {
+                    Saves.SaveSlot slot = saves.getSaveSlots().peek();
+                    set(saves, "current", slot);
+                    Vars.state.set(GameState.State.playing);
+                    Vars.state.wave = 77;
+                    if(now.equals("disabled")) Vars.disableSave = true;
+                    if(now.equals("over")) Vars.state.gameOver = true;
+                    if(now.equals("off")) slot.setAutosave(false);
+                    if(now.equals("none")) saves.resetSave();
+                    if(now.equals("menu")) Vars.state.set(GameState.State.menu);
+                    for(int i = 0; i < 130; i++) saves.update();
+                    String result = slot.getWave() + " " + slot.isAutosave() + " " + (saves.getCurrent() == slot) + " " + (saves.getTotalPlaytime() == 0);
+                    Vars.disableSave = false;
+                    Vars.state.gameOver = false;
+                    slot.setAutosave(true);
+                    return result;
+                });
+            }
+            client(rows, "renamed", () -> { first.setName("another"); return slot(first); });
+
+            // What a client keeps of itself.
+            scene(3);
+            Vars.state.set(GameState.State.playing);
+            Vars.player.set(123.5f, 67.25f);
+            Vars.player.team(Team.crux);
+            Vars.control.input.controlledType = UnitTypes.mega;
+            Vars.control.input.controlGroups[2] = IntSeq.with(4, 5, 6);
+            set(saves, "totalPlaytime", 61000L);
+            client(rows, "a client's save", () -> { second.save(); return regions(inflated(second.file)) + " " + slot(second); });
+            Fi out = Vars.dataDirectory.child("exported.msav");
+            client(rows, "exported", () -> { first.exportFile(out); return "" + Arrays.equals(out.readBytes(), first.file.readBytes()); });
+            client(rows, "exported with its assets", () -> { second.meta.tags.put("hasExternalAssets", "true"); second.exportFile(out); return regions(inflated(out)) + " " + second.hasExternalAssets(); });
+            client(rows, "export of nothing", () -> { saves.new SaveSlot(folder.child("missing.msav")).exportFile(out); return "done"; });
+            client(rows, "imported", () -> { Saves.SaveSlot slot = saves.importSave(out); return slot(slot) + " " + (saves.getCurrent() == slot) + " " + saves.getSaveSlots().size + " " + names(folder); });
+            client(rows, "import of nothing", () -> saves.importSave(folder.child("missing.msav")).getName());
+            Fi text = Vars.dataDirectory.child("text.msav");
+            text.writeString("not a save");
+            client(rows, "import of no save", () -> saves.importSave(text).getName());
+            client(rows, "after imports", () -> saves.getSaveSlots().size + " " + names(folder) + " " + saves.getCurrent().getName());
+
+            Vars.player.set(0f, 0f);
+            Vars.player.team(Team.sharded);
+            Vars.control.input.controlledType = null;
+            Vars.control.input.controlGroups = new IntSeq[10];
+            client(rows, "loaded", () -> {
+                second.load();
+                IntSeq[] groups = Vars.control.input.controlGroups;
+                return slot(second) + " " + saves.getTotalPlaytime() + " " + Vars.player.x + " " + Vars.player.y + " " + Core.camera.position + " " + Vars.player.team().name + " " + Vars.control.input.controlledType.name + " " + groups[2] + " " + groups[1] + " " + Vars.world.width();
+            });
+            client(rows, "loaded and saved", () -> written());
+            client(rows, "loaded nothing", () -> { saves.new SaveSlot(folder.child("missing.msav")).load(); return "done"; });
+            client(rows, "in the menu", () -> { Vars.state.set(GameState.State.playing); set(saves, "current", second); Vars.state.set(GameState.State.menu); return saves.getTotalPlaytime() + " " + (saves.getCurrent() == null); });
+
+            // Pictures.
+            Fi seen = Vars.mapPreviewDirectory.child("save_slot_1.png");
+            client(rows, "picture", () -> {
+                boolean before = second.previewTexture() == null;
+                Core.assets.finishLoading();
+                arc.graphics.Texture texture = second.previewTexture();
+                return before + " " + texture.width + "x" + texture.height;
+            });
+            client(rows, "saved again", () -> { second.save(); return "" + Core.assets.isLoaded(seen.path() + ".spreview"); });
+            client(rows, "picture of a new save", () -> "" + (second.previewTexture() == null));
+            Core.assets.finishLoading();
+            client(rows, "picture again", () -> "" + (second.previewTexture() != null));
+            client(rows, "no picture", () -> { seen.delete(); return "" + (second.previewTexture() == null); });
+            client(rows, "broken picture", () -> {
+                Fi broken = Vars.mapPreviewDirectory.child("save_slot_0.png");
+                broken.writeString("not a picture");
+                boolean before = first.previewTexture() == null;
+                try{
+                    Core.assets.finishLoading();
+                }catch(Throwable t){
+                    return before + " " + broken.exists() + " " + t.getClass().getName();
+                }
+                return before + " " + broken.exists();
+            });
+
+            Field format = Saves.class.getDeclaredField("dateFormat");
+            format.setAccessible(true);
+            ((java.text.DateFormat)format.get(null)).setTimeZone(TimeZone.getTimeZone("UTC"));
+            // As Control names a new game's save.
+            java.text.SimpleDateFormat named = new java.text.SimpleDateFormat("MMM dd h:mm", Locale.getDefault());
+            named.setTimeZone(TimeZone.getTimeZone("UTC"));
+            for(long at : new long[]{0, 951782400000L, 951868799999L, 1709210096000L, 1766440000000L, 1798761599000L, 4107542400000L, -1000L, 43200000L, 46799000L}){
+                client(rows, "date " + at, () -> { first.meta.timestamp = at; return first.getDate() + " " + first.getTimestamp() + " " + named.format(new Date(at)); });
+            }
+
+            UI shown = (UI)unsafe().allocateInstance(ShownUI.class);
+            Vars.ui = shown;
+            Core.bundle = arc.util.I18NBundle.createEmptyBundle();
+            for(String[] mods : new String[][]{{}, {"one:1.0", "two:2"}}){
+                client(rows, "cautious " + mods.length, () -> {
+                    first.meta.mods = mods;
+                    ShownUI.shown = "";
+                    first.cautiousLoad(() -> ShownUI.shown += "run");
+                    return ShownUI.shown;
+                });
+            }
+            Vars.ui = null;
+
+            // Sectors.
+            scene(4);
+            Vars.state.set(GameState.State.playing);
+            Sector zero = SectorPresets.groundZero.sector;
+            zero.save = null;
+            Vars.state.rules.sector = zero;
+            client(rows, "sector saved", () -> {
+                saves.saveSector(zero);
+                return slot(zero.save) + " " + (saves.getLastSector() == zero.save) + " " + Core.settings.getString("last-sector-save") + " " + saves.getSaveSlots().size;
+            });
+            client(rows, "sector saved again", () -> { Saves.SaveSlot slot = zero.save; slot.setAutosave(false); saves.saveSector(zero); return (zero.save == slot) + " " + slot.isAutosave() + " " + saves.getSaveSlots().size + " " + names(folder); });
+            client(rows, "sector captured", () -> {
+                Vars.state.rules.waves = Vars.state.rules.attackMode = true;
+                Logic.sectorCapture();
+                Rules kept = zero.save.meta.rules;
+                return zero.info.wasCaptured + " " + kept.waves + " " + kept.attackMode + " " + kept.disableWorldProcessors + " " + (saves.getCurrent() == zero.save);
+            });
+            client(rows, "sector played", () -> {
+                zero.planet.stats().playtime = 0;
+                set(saves, "lastTimestamp", Time.millis() - 5000L);
+                saves.update();
+                return "" + zero.planet.stats().playtime / 1000;
+            });
+            client(rows, "deleted", () -> { Fi file = first.file; first.delete(); return file.exists() + " " + saves.getSaveSlots().size + " " + (saves.getCurrent() == zero.save) + " " + names(folder); });
+            client(rows, "deleted while played", () -> { set(saves, "current", second); second.delete(); return saves.getSaveSlots().size + " " + saves.getCurrent() + " " + names(folder); });
+            client(rows, "all deleted", () -> { saves.deleteAll(); return saves.getSaveSlots().size + " " + names(folder); });
+
+            // Loading: each a file, its sector, its preset's name (null for none, from before saves had one), and its build.
+            for(Fi file : folder.list()) file.delete();
+            Object[][] files = {
+                {"sector-serpulo-170", 170, "groundZero", 158}, {"sector-serpulo-3", 3, null, 146}, {"sector-serpulo-213", 213, null, 146},
+                {"sector-serpulo-165", 165, null, 146}, {"sector-serpulo-216", 216, "navalFortress", 146}, {"sector-serpulo-50", 50, "", 158},
+                {"sector-serpulo-60", 60, "nothing", 158}, {"sector-serpulo-23", 21, "fungalPass", 158}, {"sector-serpulo-221", 21, "fungalPass", 158},
+                {"sector-serpulo-245", 245, "", 150}, {"sector-serpulo-246", 246, "", 157}, {"sector-serpulo-242", 242, "", 146},
+                {"sector-serpulo-95", 95, "fallenVessel", 158}, {"sector-erekir-10", 10, "onset", 158}, {"plain", -1, "", 158},
+                {"sector-serpulo-1-backup", 1, "", 158}
+            };
+            for(Planet planet : new Planet[]{Planets.serpulo, Planets.erekir}){
+                for(Sector sector : planet.sectors){
+                    sector.save = null;
+                    sector.info = new SectorInfo();
+                    Core.settings.remove(planet.name + "-s-" + sector.id + "-info");
+                }
+            }
+            Vars.logic.reset();
+            for(Object[] file : files){
+                scene(5);
+                int id = (Integer)file[1];
+                Vars.state.rules.sector = id == -1 ? null : (((String)file[0]).contains("erekir") ? Planets.erekir : Planets.serpulo).sectors.get(id);
+                byte[] save = writeSave(new SaveOptions());
+                try(OutputStream to = new DeflaterOutputStream(folder.child(file[0] + ".msav").write(false))){
+                    to.write(tagged(save, "sectorPreset", (String)file[2], "build", "" + file[3]));
+                }
+            }
+            for(Object[] file : files){
+                int id = (Integer)file[1];
+                if(id == -1) continue;
+                Planet planet = ((String)file[0]).contains("erekir") ? Planets.erekir : Planets.serpulo;
+                SectorInfo info = new SectorInfo();
+                info.wave = 1000 + id;
+                Core.settings.putJson(planet.name + "-s-" + id + "-info", info);
+            }
+            folder.child("text.msav").writeString("not a save");
+            Vars.logic.reset();
+            Core.settings.put("save-sector-serpulo-50-name", "mine");
+            Core.settings.put("last-sector-save", "mine");
+            Vars.hadSerpuloRemaps = false;
+            Saves again = new Saves();
+            Vars.control.saves = again;
+            client(rows, "loaded all", () -> { again.load(); return again.getSaveSlots().size + " " + Vars.hadSerpuloRemaps + " " + again.getLastSector().file.name() + " " + names(folder); });
+            Seq<Saves.SaveSlot> sorted = again.getSaveSlots().copy();
+            sorted.sort(Structs.comparing(s -> s.file.name()));
+            for(Saves.SaveSlot slot : sorted) client(rows, "slot " + slot.file.name(), () -> slot(slot));
+            for(Planet planet : new Planet[]{Planets.serpulo, Planets.erekir}){
+                for(Sector sector : planet.sectors){
+                    String key = planet.name + "-s-" + sector.id + "-info";
+                    if(sector.save == null && sector.info.wave == 1 && !Core.settings.has(key)) continue;
+                    client(rows, "sector " + planet.name + " " + sector.id, () -> (sector.save == null ? "null" : sector.save.file.name()) + " " + sector.info.wave + " " + (Core.settings.has(key) ? Core.settings.getJson(key, SectorInfo.class, SectorInfo::new).wave : -1));
+                }
+            }
+            client(rows, "loaded all again", () -> { again.load(); return again.getSaveSlots().size + " " + names(folder); });
+        }finally{
+            Time.delta = delta;
+            Core.gl = gl;
+            Core.gl20 = gl20;
+            Core.assets = assets;
+            Core.camera = camera;
+            Core.scene = ui;
+            Vars.player = player;
+            Vars.control = null;
+            Vars.renderer = null;
+            Vars.ui = null;
+        }
+        Vars.logic.reset();
+        return rows(rows);
+    }
+
+    /** A step of a client, which isn't headless. It ends once the pictures it began to write are written. */
+    static void client(List<String> rows, String name, Step step){
+        step(rows, name, () -> {
+            Vars.headless = false;
+            try{
+                return step.get();
+            }finally{
+                java.util.concurrent.ThreadPoolExecutor main = (java.util.concurrent.ThreadPoolExecutor)Vars.mainExecutor;
+                while(main.getActiveCount() > 0 || !main.getQueue().isEmpty()) Thread.sleep(2);
+                Vars.headless = true;
+            }
+        });
+    }
+
+    /** The blocks' renderer, which has nothing to draw. */
+    static class StillBlocks extends mindustry.graphics.BlockRenderer{
+        @Override
+        public void recacheBuilding(mindustry.graphics.BuildingCacheLayer layer, Tile tile){}
+
+        @Override
+        public void updateShadow(Building build){}
+    }
+
+    /** The user interface, which only says what it is asked to show. */
+    static class ShownUI extends UI{
+        static String shown = "";
+
+        @Override
+        public void showConfirm(String title, String text, Runnable confirmed){
+            shown += title + " " + text + " ";
+            confirmed.run();
+        }
+    }
+
+    static String slot(Saves.SaveSlot slot){
+        return String.join("|", slot.file.name(), slot.getName(), "" + slot.meta.version, "" + slot.getBuild(), "" + slot.getWave(), slot.mode().name(), "" + slot.getMods().length,
+            slot.getSector() == null ? "null" : slot.getSector().planet.name + " " + slot.getSector().id, "" + slot.isSector(), "" + slot.isHidden(), "" + slot.isAutosave(), "" + slot.isBeingPlayed(),
+            "" + slot.hasExternalAssets(), slot.getMap() == null ? "null" : slot.getMap().plainName());
+    }
+
+    static byte[] inflated(Fi file) throws IOException{
+        return new InflaterInputStream(file.read()).readAllBytes();
+    }
+
+    /** A save's bytes with other tags in its meta: each a name and a value, or null to leave it out. */
+    static byte[] tagged(byte[] save, String... tags) throws IOException{
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(save));
+        in.readInt();
+        int version = in.readInt();
+        in.readInt();
+        LinkedHashMap<String, String> values = new LinkedHashMap<>();
+        for(int n = in.readShort(); n > 0; n--) values.put(in.readUTF(), in.readUTF());
+        for(int i = 0; i < tags.length; i += 2){
+            if(tags[i + 1] == null) values.remove(tags[i]);
+            else values.put(tags[i], tags[i + 1]);
+        }
+        ByteArrayOutputStream meta = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(meta);
+        out.writeShort(values.size());
+        for(java.util.Map.Entry<String, String> tag : values.entrySet()){
+            out.writeUTF(tag.getKey());
+            out.writeUTF(tag.getValue());
+        }
+        return remade(save, version, meta.toByteArray());
+    }
+
+    static sun.misc.Unsafe unsafe() throws Exception{
         Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
         field.setAccessible(true);
-        sun.misc.Unsafe unsafe = (sun.misc.Unsafe)field.get(null);
-        Control control = (Control)unsafe.allocateInstance(Control.class);
+        return (sun.misc.Unsafe)field.get(null);
+    }
+
+    /** One of a class, whose constructor doesn't run. */
+    @SuppressWarnings("unchecked")
+    static <T> T made(Class<T> type) throws Exception{
+        return (T)unsafe().allocateInstance(type);
+    }
+
+    static void set(Object of, String name, Object value) throws Exception{
+        Field field = of.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(of, value);
+    }
+
+    /** A client's Control with what a save asks of it, the saves and the control groups: its constructor needs a whole client. */
+    static Control control() throws Exception{
+        Control control = made(Control.class);
         control.saves = new Saves();
-        control.input = (mindustry.input.InputHandler)unsafe.allocateInstance(mindustry.input.DesktopInput.class);
+        control.input = made(mindustry.input.DesktopInput.class);
         control.input.controlGroups = new IntSeq[10];
         return control;
     }

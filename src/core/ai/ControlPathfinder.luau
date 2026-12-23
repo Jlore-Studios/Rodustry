@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/ControlPathfinder.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the debug overlay; the thread's loop runs in the game update, on PathClock.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the thread's loop runs in the game update, on PathClock.
 
 -- The paths of units that are told where to go: an A* over the portals between 12x12 clusters of the map, then a flow
 -- field over the clusters that path crosses, which units with the same destination share.
@@ -21,10 +21,13 @@
 --   updateInnerEdges takes a cost id. The two deprecated getPathPosition with an out vector are getPathPositionOut(unit,
 --   destination, mainDestination, out, noResultFound), and noResultFound is a table whose first entry it sets.
 -- - checkEvents' static `initialized` is a field, for a test that takes the listeners off again.
--- - Not yet ported: the overlay showDebug draws (Drawf.text).
-local Core = require("../arc/Core")
+local Color = require("../arc/graphics/Color")
+local Core: any = require("../arc/Core")
+local Draw: any = require("../arc/graphics/g2d/Draw")
+local Drawf: any = require("../graphics/Drawf")
 local EventType = require("../game/EventType")
 local Events = require("../arc/Events")
+local Fill = require("../arc/graphics/g2d/Fill")
 local Fx = require("../content/Fx")
 local IntFloatMap = require("../arc/struct/IntFloatMap")
 local IntIntMap = require("../arc/struct/IntIntMap")
@@ -33,6 +36,8 @@ local IntQueue = require("../arc/struct/IntQueue")
 local IntSeq = require("../arc/struct/IntSeq")
 local IntSet = require("../arc/struct/IntSet")
 local Intersector = require("../arc/math/geom/Intersector")
+local Layer = require("../graphics/Layer")
+local Lines: any = require("../arc/graphics/g2d/Lines")
 local LongMap = require("../arc/struct/LongMap")
 local LongSeq = require("../arc/struct/LongSeq")
 local Mathf = require("../arc/math/Mathf")
@@ -48,6 +53,7 @@ local Seq = require("../arc/struct/Seq")
 local TaskQueue = require("../arc/util/TaskQueue")
 local Team = require("../game/Team")
 local Time = require("../arc/util/Time")
+local Tmp: any = require("../arc/util/Tmp")
 local Vec2 = require("../arc/math/geom/Vec2")
 
 local readi32, writei32 = buffer.readi32, buffer.writei32
@@ -610,6 +616,100 @@ local function stop(self: ControlPathfinder)
 	self.queue:clear()
 end
 
+-- What showDebug draws: the clusters, their portals and what connects those.
+local function drawClusters(controlPath: any, team: number, cost: number)
+	Lines.stroke(1)
+
+	local clusters = controlPath.clusters[team + 1]
+	if clusters == nil or clusters[cost + 1] == nil then
+		return
+	end
+	for cx = 0, controlPath.cwidth - 1 do
+		for cy = 0, controlPath.cheight - 1 do
+			local cluster: Cluster? = clusters[cost + 1][cy * controlPath.cwidth + cx + 1]
+			if cluster ~= nil then
+				Lines.stroke(0.5)
+				Draw.color(Color.gray)
+				Lines.stroke(1)
+
+				local size = clusterSize * tilesize
+				Lines.rect(cx * size - tilesize / 2, cy * size - tilesize / 2, size, size)
+
+				for d = 0, 3 do
+					local portals = cluster.portals[d + 1]
+					if portals ~= nil then
+						for i = 0, portals.size - 1 do
+							local pos = portals.items[i + 1]
+							local from, to = unpackX(pos), unpackY(pos)
+							local width, height = tilesize * (math.abs(from - to) + 1), tilesize
+
+							controlPath:portalToVec(cluster, cx, cy, d, i, Tmp.v1)
+
+							Draw.color(Color.brown)
+							Lines.ellipseInt(30, Tmp.v1.x, Tmp.v1.y, width / 2, height / 2, d * 90 - 90)
+
+							local own = cluster.portalConnections[d + 1]
+							local connections = if own == nil then nil else own[i + 1]
+
+							if connections ~= nil then
+								Draw.color(Color.forest)
+								for coni = 0, connections.size - 1 do
+									local hi, lo = connections:get(coni)
+
+									controlPath:portalToVec(
+										cluster,
+										cx,
+										cy,
+										IntraEdge.dir(hi, lo),
+										IntraEdge.portal(hi, lo),
+										Tmp.v2
+									)
+
+									local x1, y1 = Tmp.v1.x, Tmp.v1.y
+									local x2, y2 = Tmp.v2.x, Tmp.v2.y
+									Lines.line(x1, y1, x2, y2)
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
+-- And a flow field, its weights as colors, with the one under the mouse in numbers.
+local function drawField(controlPath: any, fields: FieldCache)
+	local input = Core.input
+	-- On first use: World needs the pathfinders.
+	local toTile = (require :: any)("../core/World").toTile
+	local mx, my = toTile(input:mouseWorldX()), toTile(input:mouseWorldY())
+	local hoverValue = -100
+	for _, entry in fields.fields do
+		local cx, cy = imod(entry.key, controlPath.cwidth), idiv(entry.key, controlPath.cwidth)
+		for y = 0, clusterSize - 1 do
+			for x = 0, clusterSize - 1 do
+				local value = readi32(entry.value, (x + y * clusterSize) * 4)
+				Tmp.c1.a = 1
+				Lines.stroke(f32(0.8), Tmp.c1:fromHsv(value * 3, 1, 1))
+				Draw.alpha(0.5)
+				Fill.square((x + cx * clusterSize) * tilesize, (y + cy * clusterSize) * tilesize, tilesize / 2)
+				if mx == x + cx * clusterSize and my == y + cy * clusterSize then
+					hoverValue = value
+				end
+			end
+		end
+	end
+	if hoverValue > -100 then
+		Drawf.text(
+			`{hoverValue} / {fields.cost(Team.sharded.id, vars().pathfinder:get(mx, my))}`,
+			input:mouseWorldX(),
+			input:mouseWorldY(),
+			Color.white
+		)
+	end
+end
+
 -- this method is not run as the module loads because it must only happen after Pathfinder registers its events, which
 -- means it should happen in the ControlPathfinder constructor
 local function checkEvents()
@@ -667,7 +767,19 @@ local function checkEvents()
 
 	if ControlPathfinder.showDebug then
 		Events.run(EventType.Trigger.draw, function()
-			error("ControlPathfinder: not yet ported (the debug overlay)")
+			local team = vars().player.team.id
+			local cost = 0
+
+			Draw.draw(Layer.overlayUI, function()
+				drawClusters(vars().controlPath, team, cost)
+
+				for _, fields in vars().controlPath.fieldList do
+					-- Upstream ignores what goes wrong here: asking for a tile that is off the map does.
+					pcall(drawField, vars().controlPath, fields)
+				end
+			end)
+
+			Draw.reset()
 		end)
 	end
 

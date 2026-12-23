@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- java.nio.ByteBuffer, as much of it as TypeIO's strings need: bytes and big-endian shorts, written and read from a
+-- java.nio.ByteBuffer, as much of it as the port needs: bytes, and big-endian shorts and ints, written and read from a
 -- position that moves past them.
 --
 -- - allocate(capacity) is Java's, and wrap(bytes) shares the buffer it is given.
@@ -71,6 +71,16 @@ end
 function ByteBuffer.getShort(self: ByteBuffer): number
 	local from = take(self, 2, "BufferUnderflowException")
 	return buffer.readi8(self.bytes, from) * 256 + buffer.readu8(self.bytes, from + 1)
+end
+
+function ByteBuffer.putInt(self: ByteBuffer, value: number)
+	local from = take(self, 4, "BufferOverflowException")
+	buffer.writeu32(self.bytes, from, byteswap(value % 4294967296))
+end
+
+function ByteBuffer.getInt(self: ByteBuffer): number
+	local from = take(self, 4, "BufferUnderflowException")
+	return buffer.readi8(self.bytes, from) * 16777216 + byteswap(buffer.readu32(self.bytes, from)) % 16777216
 end
 
 return ByteBuffer

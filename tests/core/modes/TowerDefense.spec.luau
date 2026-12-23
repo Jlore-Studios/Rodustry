@@ -552,6 +552,16 @@ return modegames.games({
 		assert.equal(mode:join(ann), Team.sharded)
 	end,
 
+	["a player's team, while a round is on"] = function(logic)
+		local mode = started(logic)
+		local ann = player("Ann")
+		assert.equal(mode:teamOf(ann), Team.derelict, "not here yet")
+		mode:join(ann)
+		assert.equal(mode:teamOf(ann), Team.sharded)
+		mode.running = false
+		assert.equal(mode:teamOf(ann), Team.derelict)
+	end,
+
 	["a stopped mode leaves the game alone"] = function(logic)
 		local mode = started(logic)
 		local ends = heard(ModeEvents.RoundEndEvent)

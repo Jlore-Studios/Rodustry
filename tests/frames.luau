@@ -16,10 +16,42 @@ export type Frame = {
 	projection: any,
 	-- The projection that was written last.
 	noted: { number },
+	-- The same of the transform: { "trans", x scale, y scale, x, y }. A frame starts at the one that changes nothing. A
+	-- recorder that writes the first one whatever it is, as VectorsLiquidsPreviews.java, sets moved to zeros, and
+	-- one that writes none, as VectorsSavesEditor.java, to nil.
+	transform: any,
+	moved: { number }?,
 }
 
 function frames.new(list: any): Frame
-	return { list = list, buffers = {}, projection = nil, noted = { 0, 0, 0, 0 } }
+	return {
+		list = list,
+		buffers = {},
+		projection = nil,
+		noted = { 0, 0, 0, 0 },
+		transform = nil,
+		moved = { 1, 1, 0, 0 },
+	}
+end
+
+-- As Java's Arrays.equals has it: a NaN is another NaN.
+local function matches(a: number, b: number): boolean
+	return a == b or a ~= a and b ~= b
+end
+
+-- The matrix as a step called name, unless it is the one that was noted last. Notes it.
+local function matrixStep(out: { any }, name: string, m: any, noted: { number }): { number }
+	if
+		m == nil
+		or matches(m[1], noted[1])
+			and matches(m[5], noted[2])
+			and matches(m[7], noted[3])
+			and matches(m[8], noted[4])
+	then
+		return noted
+	end
+	table.insert(out, { name, m[1], m[5], m[7], m[8] } :: { any })
+	return { m[1], m[5], m[7], m[8] }
 end
 
 function frames.show(value: any): string
@@ -43,6 +75,8 @@ function frames.events(frame: Frame, drawnList: ((any, number) -> { any }?)?): {
 		local kind, source = list:kind(i), list:source(i)
 		if kind == DrawList.PROJECTION then
 			frame.projection = source.val
+		elseif kind == DrawList.TRANSFORM then
+			frame.transform = source.val
 		elseif kind == DrawList.BLIT then
 			local event = { "blit", if source.texture == nil then "none" else frame.buffers[source.texture] or "?" }
 			table.insert(event, source.shader.name)
@@ -51,6 +85,8 @@ function frames.events(frame: Frame, drawnList: ((any, number) -> { any }?)?): {
 				table.insert(event, blending)
 			end
 			table.insert(out, event)
+		elseif kind == DrawList.STENCIL then
+			table.insert(out, { "stencil", source })
 		elseif kind == DrawList.CALL then
 			if source.name == "bufferBegin" then
 				local name = frame.buffers[source.buffer:getTexture()]
@@ -73,10 +109,9 @@ function frames.events(frame: Frame, drawnList: ((any, number) -> { any }?)?): {
 				table.insert(out, { source.name })
 			end
 		else
-			local m, noted = frame.projection, frame.noted
-			if m ~= nil and not (m[1] == noted[1] and m[5] == noted[2] and m[7] == noted[3] and m[8] == noted[4]) then
-				frame.noted = { m[1], m[5], m[7], m[8] }
-				table.insert(out, { "proj", m[1], m[5], m[7], m[8] } :: { any })
+			frame.noted = matrixStep(out, "proj", frame.projection, frame.noted)
+			if frame.moved ~= nil then
+				frame.moved = matrixStep(out, "trans", frame.transform, frame.moved)
 			end
 			local command = drawn.command(list, i)
 			command[2] = frame.buffers[source] or command[2]
@@ -103,7 +138,9 @@ local function same(got: any, want: any): boolean
 		return drawn.unlike(got, want) == nil
 	end
 	for k = 1, math.max(#got, #want) do
-		local equal = if got[1] == "proj" and k > 1 then drawn.near(got[k], want[k]) else got[k] == want[k]
+		local equal = if (got[1] == "proj" or got[1] == "trans") and k > 1
+			then drawn.near(got[k], want[k])
+			else got[k] == want[k]
 		if not equal then
 			return false
 		end

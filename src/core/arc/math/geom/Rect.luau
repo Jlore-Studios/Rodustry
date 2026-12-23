@@ -20,7 +20,7 @@
 -- - It implements Shape2D, which has no default methods to copy.
 local Num = require("../../../java/Num")
 
-local f32, int32, imul = Num.f32, Num.int32, Num.imul
+local int32, imul = Num.int32, Num.imul
 local floatToString = Num.floatToString
 
 local Rect = {}
@@ -36,6 +36,12 @@ type Fields = {
 export type Rect = typeof(setmetatable({} :: Fields, Rect))
 
 local scratch = buffer.create(4)
+
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	buffer.writef32(scratch, 0, x)
+	return buffer.readf32(scratch, 0)
+end
 
 -- Float.floatToRawIntBits: a float's bits as a signed int, a NaN's payload included.
 local function floatToRawIntBits(x: number): number
@@ -63,7 +69,12 @@ Rect.tmp2 = Rect.new()
 -- height rectangle centered there.
 function Rect.setCentered(self: Rect, x: number, y: number, width: number, height: number?): Rect
 	local h = if height == nil then width else height
-	return self:set(f32(x - f32(width / 2)), f32(y - f32(h / 2)), width, h)
+	-- set, in place: every hitbox comes through here (bench/)
+	self.x = f32(x - f32(width / 2))
+	self.y = f32(y - f32(h / 2))
+	self.width = width
+	self.height = h
+	return self
 end
 
 -- set(x, y, width, height): the bottom-left corner and the dimensions. set(rect): the values of another rectangle.

@@ -83,10 +83,22 @@ function Obj.identityHashCode(x: any): number
 	return id
 end
 
--- Starts identity hashes from 1 again, for objects not yet hashed.
+-- Forgets every identity hash and starts from 1 again. A map that has such objects for keys, like the sounds' ids, no
+-- longer finds them, until restoreIdentities() puts them back.
 function Obj.resetIdentities()
 	identities = setmetatable({}, { __mode = "k" }) :: any
 	nextIdentity = 0
+end
+
+-- The identity hashes there are, and the last one given, for restoreIdentities() to put back after a resetIdentities().
+function Obj.identityState(): (any, number)
+	return identities, nextIdentity
+end
+
+function Obj.restoreIdentities(state: any, last: number)
+	if not rawequal(state, identities) then
+		identities, nextIdentity = state, last
+	end
 end
 
 -- String.hashCode: s[0]*31^(n-1) + ... + s[n-1], over UTF-16 code units, wrapped to an int.

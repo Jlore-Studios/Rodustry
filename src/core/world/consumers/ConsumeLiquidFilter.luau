@@ -1,16 +1,17 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeLiquidFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update(build) is updateBuilding.
 
 -- A consumer of whichever liquids its filter passes, at a fixed rate: the building's current liquid first.
 --
 -- The translation: filter (a Boolf<Liquid>) is a Luau function, and update(build) is updateBuilding, as
 -- Consume's is. A dumped one's filter is the dump's marker rather than a function, so it errors where it is
 -- called instead of filtering by a guess (ConsumePowerDynamic's lambda does the same).
--- Not yet ported, erroring "not yet ported": build(build, table) (the UI tables).
 local ConsumeLiquidBase = require("./ConsumeLiquidBase")
+local MultiReqImage = require("../../ui/MultiReqImage") :: any
 local Num = require("../../java/Num")
+local ReqImage = require("../../ui/ReqImage") :: any
 local Stat = require("../meta/Stat")
 local StatValues = require("../meta/StatValues")
 local Vars = require("../../Vars")
@@ -21,10 +22,6 @@ local ConsumeLiquidFilter = setmetatable({}, ConsumeLiquidBase)
 ConsumeLiquidFilter.__index = ConsumeLiquidFilter
 
 export type ConsumeLiquidFilter = any
-
-local function notPorted(what: string): never
-	error(`ConsumeLiquidFilter: not yet ported ({what})`, 3)
-end
 
 local function none(_liquid: any): boolean
 	return false
@@ -51,8 +48,18 @@ function ConsumeLiquidFilter.apply(self: ConsumeLiquidFilter, block: any)
 	end)
 end
 
-function ConsumeLiquidFilter.build(_self: ConsumeLiquidFilter, _build: any, _table: any)
-	notPorted("UI")
+function ConsumeLiquidFilter.build(self: ConsumeLiquidFilter, build: any, table_: any)
+	local list = Vars.content:liquids():select(function(l: any): boolean
+		return not l:isHidden() and self.filter(l)
+	end)
+	local image = MultiReqImage.new()
+	list:each(function(liquid: any)
+		image:add(ReqImage.new(liquid.uiIcon, function(): boolean
+			return self:getConsumed(build) == liquid
+		end))
+	end)
+
+	table_:add(image):size(8 * 4)
 end
 
 function ConsumeLiquidFilter.updateBuilding(self: ConsumeLiquidFilter, build: any)

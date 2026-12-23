@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeLiquidsDynamic.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build and its rebuild wait for the UI tables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a function of the building is a Luau function, and update(build) is updateBuilding.
 
 -- A consumer of whichever liquid stacks its function names for a building, each at its own rate.
 --
@@ -9,9 +9,10 @@
 -- reads the multiplier inside the loop, where ConsumeLiquids' reads it once, as upstream's do. A dumped
 -- one's liquids is the dump's marker rather than a function, so it errors where it is called instead of
 -- guessing (ConsumePowerDynamic's lambda does the same).
--- Not yet ported, erroring "not yet ported": build(build, table) and its private rebuild (the UI tables).
 local Consume = require("./Consume")
 local Num = require("../../java/Num")
+local ReqImage = require("../../ui/ReqImage") :: any
+local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
@@ -19,10 +20,6 @@ local ConsumeLiquidsDynamic = setmetatable({}, Consume)
 ConsumeLiquidsDynamic.__index = ConsumeLiquidsDynamic
 
 export type ConsumeLiquidsDynamic = any
-
-local function notPorted(what: string): never
-	error(`ConsumeLiquidsDynamic: not yet ported ({what})`, 3)
-end
 
 function ConsumeLiquidsDynamic.construct(self: ConsumeLiquidsDynamic, liquids: ((any) -> { any })?)
 	Consume.construct(self)
@@ -39,8 +36,37 @@ function ConsumeLiquidsDynamic.apply(_self: ConsumeLiquidsDynamic, block: any)
 	block.hasLiquids = true
 end
 
-function ConsumeLiquidsDynamic.build(_self: ConsumeLiquidsDynamic, _build: any, _table: any)
-	notPorted("UI")
+local function rebuild(self: ConsumeLiquidsDynamic, build: any, table_: any)
+	table_:clear()
+	local i = 0
+
+	for _, stack in self.liquids(build) do
+		table_
+			:add(ReqImage.new(stack.liquid.uiIcon, function(): boolean
+				return build.liquids ~= nil and build.liquids:get(stack.liquid) > 0
+			end))
+			:size(Vars.iconMed)
+			:padRight(8)
+		i += 1
+		if i % 4 == 0 then
+			table_:row()
+		end
+	end
+end
+
+function ConsumeLiquidsDynamic.build(self: ConsumeLiquidsDynamic, build: any, table_: any)
+	local current = self.liquids(build)
+
+	table_:tableCons(function(cont: any)
+		table_:update(function()
+			if not rawequal(current, self.liquids(build)) then
+				rebuild(self, build, cont)
+				current = self.liquids(build)
+			end
+		end)
+
+		rebuild(self, build, cont)
+	end)
 end
 
 function ConsumeLiquidsDynamic.updateBuilding(self: ConsumeLiquidsDynamic, build: any)

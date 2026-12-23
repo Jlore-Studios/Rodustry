@@ -84,7 +84,7 @@ function MultiPacker.printStats(self: MultiPacker)
 	for index, type_ in all do
 		local packer = self.packers[index]
 		local pages = packer:getPages()
-		Log.debug("[Atlas] [&ly@&fr]", { type_ })
+		Log.debug("[Atlas] [&ly@&fr]", { type_.name })
 		Log.debug(
 			"[Atlas] - " .. (if pages.size > 1 then "&fb&lr" else "&lg") .. "@ page@&r",
 			{ pages.size, if pages.size > 1 then "s" else "" }

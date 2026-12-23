@@ -10,21 +10,14 @@
 local drawn = require("../../drawn")
 local fs = require("@lune/fs")
 local keep = require("../../keep")
-local Administration = require("../../../src/core/net/Administration")
-local Binding = require("../../../src/core/input/Binding")
 local Block: any = require("../../../src/core/world/Block")
 local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
 local Lines: any = require("../../../src/core/arc/graphics/g2d/Lines")
 local Pal: any = require("../../../src/core/graphics/Pal")
-local TextureAtlas: any = require("../../../src/core/arc/graphics/g2d/TextureAtlas")
-local Texture: any = require("../../../src/core/arc/graphics/Texture")
 local UnitCommand: any = require("../../../src/core/ai/UnitCommand")
 local Vec2: any = require("../../../src/core/arc/math/geom/Vec2")
 local Color: any = require("../../../src/core/arc/graphics/Color")
-local ContentType: any = require("../../../src/core/ctype/ContentType")
-local ConstructBlock: any = require("../../../src/core/world/blocks/ConstructBlock")
 local DrawList: any = require("../../../src/view/DrawList")
-local Liquid: any = require("../../../src/core/type/Liquid")
 local WidgetGroup: any = require("../../../src/core/arc/scene/ui/layout/WidgetGroup")
 local Table: any = require("../../../src/core/arc/scene/ui/layout/Table")
 local Scene: any = require("../../../src/core/arc/scene/Scene")
@@ -32,9 +25,13 @@ local KeyCode: any = require("../../../src/core/arc/input/KeyCode")
 local InputProcessor: any = require("../../../src/core/arc/input/InputProcessor")
 local GestureDetector: any = require("../../../src/core/arc/input/GestureDetector")
 local Element: any = require("../../../src/core/arc/scene/Element")
-local Build = require("../../../src/core/world/Build")
+local Icon: any = require("../../../src/core/gen/Icon")
+local Fonts: any = require("../../../src/core/ui/Fonts")
+local BuildPayload: any = require("../../../src/core/world/blocks/payloads/BuildPayload")
+local EntityProcess: any = require("../../../src/core/entities/EntityProcess")
+local StringMap: any = require("../../../src/core/arc/struct/StringMap")
+local Schematic: any = require("../../../src/core/game/Schematic")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
-local Camera = require("../../../src/core/arc/graphics/Camera")
 local CommandAI = require("../../../src/core/ai/types/CommandAI")
 local Core: any = require("../../../src/core/arc/Core")
 local EventType = require("../../../src/core/game/EventType")
@@ -44,547 +41,70 @@ local Groups = require("../../../src/core/gen/Groups")
 local InputHandler: any = require("../../../src/core/input/InputHandler")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local MockApplication: any = require("../../../src/core/arc/mock/MockApplication")
-local MockInput = require("../../../src/core/arc/mock/MockInput")
 local Num = require("../../../src/core/java/Num")
-local Planets: any = require("../../../src/core/content/Planets")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
-local Position = require("../../../src/core/arc/math/geom/Position")
 local Rand = require("../../../src/core/arc/math/Rand")
-local Rules = require("../../../src/core/game/Rules")
 local Seq = require("../../../src/core/arc/struct/Seq")
-local Settings = require("../../../src/core/arc/Settings")
 local Team: any = require("../../../src/core/game/Team")
 local Teams = require("../../../src/core/game/Teams")
-local Tile = require("../../../src/core/world/Tile")
 local Time = require("../../../src/core/arc/util/Time")
 local Tmp = require("../../../src/core/arc/util/Tmp")
 local UnitTypes = require("../../../src/core/content/UnitTypes")
 local Vars: any = require("../../../src/core/Vars")
 local assert = require("../../assert")
+local inputs = require("../../inputs")
 local json = require("../../../tools/json")
-local JavaArray = require("../../../src/core/java/JavaArray")
 
 local f32 = Num.f32
 local State = GameState.State
 
-local OP, RESULT, STATE, PLANS, CALLED, PLAYER, EVENT, LAST, FOUND = 1, 2, 3, 4, 5, 6, 8, 9, 10
-
-local GROUND = {
-	"stone",
-	"stone",
-	"stone",
-	"stone",
-	"stone",
-	"stone",
-	"sand-floor",
-	"darksand",
-	"shallow-water",
-	"deep-water",
-}
-local ORES = { "ore-copper", "ore-lead", "ore-coal", "ore-titanium", "ore-scrap" }
--- stylua: ignore
-local BUILT = {
-	"conveyor", "conveyor", "titanium-conveyor", "junction", "router", "sorter", "bridge-conveyor", "conduit",
-	"copper-wall", "copper-wall-large", "duo", "hail", "mender", "container", "ground-factory", "silicon-smelter", "door",
-	"power-node", "battery", "liquid-router", "mechanical-drill", "unloader", "illuminator", "additive-reconstructor",
-	"payload-router",
-}
--- stylua: ignore
-local PLACED = {
-	"conveyor", "conveyor", "titanium-conveyor", "junction", "router", "sorter", "bridge-conveyor", "conduit",
-	"pulse-conduit", "copper-wall", "copper-wall-large", "thorium-wall-large", "duo", "mender", "power-node",
-	"power-node-large", "duct", "duct-bridge", "plastanium-conveyor", "bridge-conduit", "phase-conveyor", "container",
-	"ground-factory", "mechanical-drill", "illuminator", "item-source", "tile-logic-display", "beam-node", "surge-tower", "payload-conveyor",
-	"armored-conveyor",
-}
-local UNIT_TYPES = { "dagger", "nova", "mega", "quad", "flare", "poly", "alpha", "horizon", "mace" }
-local PLAYER_TYPES = { "alpha", "poly", "mega", "nova", "quad", "dagger", "beta", "gamma", "crawler" }
-local DELTAS = { 1, 1, 0.5, 1.75, 3, 5, 40 }
-
-type Log = { hash: number, rows: number, kept: { [number]: any }, bad: string? }
-local log: Log = nil :: any
-
-local scratch = buffer.create(4)
-
-local function bits(v: any): number
-	if type(v) == "boolean" then
-		return if v then 1 else 0
-	end
-	buffer.writef32(scratch, 0, v)
-	return if v ~= v then 0x7fc00000 else buffer.readi32(scratch, 0)
-end
-
-local function mul32(a: number, b: number): number
-	local low = bit32.band(a, 0xffff) * b
-	local high = bit32.band(bit32.rshift(a, 16) * bit32.band(b, 0xffff), 0xffff)
-	return bit32.band(low + high * 0x10000, 0xffffffff)
-end
-
-local function row(...: number)
-	local values = { ... }
-	local hash = log.hash
-	for _, value in values do
-		buffer.writei32(scratch, 0, value)
-		for b = 0, 3 do
-			hash = mul32(bit32.bxor(hash, buffer.readu8(scratch, b)), 0x01000193)
-		end
-	end
-	log.hash = hash
-	local want = log.kept[log.rows]
-	if want ~= nil and log.bad == nil then
-		if table.concat(want[3], ",") ~= table.concat(values, ",") then
-			log.bad = `row {log.rows}: expected {table.concat(want[3], ",")}\n      got {table.concat(values, ",")}`
-		elseif bit32.band(want[2], 0xffffffff) ~= hash then
-			log.bad = `a row before row {log.rows}, after the last one kept`
-		end
-	end
-	log.rows += 1
-end
-
-local function pick(rand: any, from: { any }): any
-	return from[rand:randomInt(#from - 1) + 1]
-end
-
-local function one(rand: any, odds: number): boolean
-	return rand:randomInt(odds) == 0
-end
-
-local function item(rand: any): any
-	return Vars.content:item(rand:randomInt(5))
-end
-
-local function blockOf(rand: any, from: { string }): any
-	return Vars.content:block(pick(rand, from))
-end
+local OP = inputs.OP
+local RESULT = inputs.RESULT
+local CALLED = inputs.CALLED
+local LAST = inputs.LAST
+local FOUND = inputs.FOUND
+local PLACED = inputs.PLACED
+local UNIT_TYPES = inputs.UNIT_TYPES
+local W = inputs.W
+local H = inputs.H
+local BELT = inputs.BELT
+local bits = inputs.bits
+local row = inputs.row
+local pick = inputs.pick
+local one = inputs.one
+local item = inputs.item
+local blockOf = inputs.blockOf
+local int32 = inputs.int32
+local plannedConfig = inputs.plannedConfig
+local code = inputs.code
+local belt = inputs.belt
+local updateTeams = inputs.updateTeams
+local makeCase = inputs.makeCase
+local clearHandler = inputs.clearHandler
+local aim = inputs.aim
+local plans = inputs.plans
+local state = inputs.state
+local spot = inputs.spot
+local delta = inputs.delta
+local startLog = inputs.startLog
+local endLog = inputs.endLog
+local drawAtlas = inputs.drawAtlas
+local hashOf = inputs.hashOf
+local sumsDiffer = inputs.sumsDiffer
+local units = inputs.units
+local builds = inputs.builds
+local flags = inputs.flags
+local drawing = inputs.drawing
+local PlayerProbe = inputs.PlayerProbe
 
 -- The case at hand.
-local W, H = 26, 20
-local FIRST = 10000000
 local handler: any, player: any, pointer: any, config: any
-local units: { any } = {}
-local builds: any = nil
-local cutscene, over, chatting, host = false, false, false, false
 
-local function code(v: any): number
-	if v == nil then
-		return -1
-	elseif getmetatable(v) == Tile then
-		return v:pos()
-	elseif getmetatable(v) == BuildPlan then
-		return Point2.pack(v.x, v.y)
-	elseif v.block ~= nil then
-		return v:pos()
-	end
-	-- The units a case makes have ids of its own. One the game makes, a turret's or a core's, goes by its type.
-	return if v.id >= FIRST then v.id else -10 - v.type.id
-end
-
-local function id(content: any): number
-	return if content == nil then -1 else content.id
-end
-
-local function int32(x: number): number
-	return Num.int32(x)
-end
-
--- What a plan's config is, as a number.
-local function setting(v: any): number
-	if v == nil then
-		return -1
-	elseif type(v) == "number" then
-		return v
-	elseif type(v) == "boolean" then
-		return if v then -3 else -2
-	elseif getmetatable(v) == Point2 then
-		return int32(bit32.bxor(Point2.pack(v.x, v.y) % 0x100000000, 0x5000000))
-	elseif JavaArray.kind(v) == "Point2" then
-		local hash = 7
-		for _, p in v do
-			hash = int32(hash * 31 + Point2.pack(p.x, p.y))
-		end
-		return hash
-	elseif v.getContentType ~= nil then
-		return 100000 * (v:getContentType().ordinal + 1) + v.id
-	end
-	return 7777
-end
-
-local function plannedConfig(rand: any): any
-	local function point(): any
-		local x = rand:randomInt(-4, 4)
-		return Point2.new(x, rand:randomInt(-4, 4))
-	end
-	local kind = rand:randomInt(5)
-	if kind == 0 then
-		return point()
-	elseif kind == 1 then
-		local first = point()
-		return { first, point() }
-	elseif kind == 2 then
-		return item(rand)
-	end
-	return nil
-end
-
-local PlayerProbe: any = { components = { PlayerComp = true } }
-PlayerProbe.__index = PlayerProbe
-for name, method in Position :: any do
-	if type(method) == "function" then
-		PlayerProbe[name] = method
-	end
-end
-function PlayerProbe.getX(self: any): number
-	return self.x
-end
-function PlayerProbe.getY(self: any): number
-	return self.y
-end
-function PlayerProbe.set(self: any, x: number, y: number)
-	self.x, self.y = x, y
-end
-function PlayerProbe.dead(self: any): boolean
-	return self.gone
-end
-function PlayerProbe.isBuilder(self: any): boolean
-	return not self.gone and self.unit:canBuild()
-end
-function PlayerProbe.getPreviewPlans(self: any): any
-	return self.previews
-end
-function PlayerProbe.isLocal(_self: any): boolean
-	return true
-end
-function PlayerProbe.setUnit(self: any, unit: any)
-	if self.unit == unit then
-		return
-	end
-	row(CALLED, 1, code(unit))
-	self.unit = unit
-end
--- UnitController's, which does nothing
-function PlayerProbe.removed(_self: any, _unit: any) end
-function PlayerProbe.clearUnit(_self: any)
-	row(CALLED, 2)
-end
-function PlayerProbe.checkSpawn(_self: any)
-	row(CALLED, 3)
-end
-function PlayerProbe.bestCore(self: any): any
-	return self.team:core()
-end
-function PlayerProbe.coloredName(_self: any): string
-	return "player"
-end
-
-local Pointer: any = setmetatable({}, { __index = MockInput })
-Pointer.__index = Pointer
-function Pointer.mouseX(self: any): number
-	return self.x
-end
-function Pointer.mouseY(self: any): number
-	return self.y
-end
-function Pointer.keyDown(self: any, key: any): boolean
-	if key == Binding.diagonalPlacement then
-		return self.diagonal
-	end
-	return key == Binding.rebuildSelect and self.rebuild
-end
-
-local inventory: any = {
-	showFor = function(_self: any, b: any)
-		row(CALLED, 10, code(b))
-	end,
-	hide = function()
-		row(CALLED, 11)
-	end,
-}
-
-local planConfig: any = {
-	hide = function()
-		row(CALLED, 15)
-	end,
-}
-
-local Config: any = {}
-Config.__index = Config
-function Config.forceHide(self: any)
-	row(CALLED, 12)
-	self.shown, self.on = false, nil
-end
-function Config.isShown(self: any): boolean
-	return self.shown
-end
-function Config.getSelected(self: any): any
-	return self.on
-end
-function Config.showConfig(self: any, b: any)
-	row(CALLED, 13, code(b))
-	self.shown, self.on = true, b
-end
-function Config.hasConfigMouse(self: any): boolean
-	return self.mouse
-end
-function Config.hideConfig(self: any)
-	row(CALLED, 14)
-	self.shown = false
-end
-
-local Handler: any = setmetatable({}, { __index = InputHandler })
-Handler.__index = Handler
-function Handler.useSchematic() end
-function Handler.multiUnitSelect(self: any): boolean
-	return self.multi
-end
-
-local function teamOf(rand: any): any
-	local n = rand:randomInt(5)
-	return if n < 4 then Team.sharded elseif n == 4 then Team.crux else Team.derelict
-end
-
-local function fits(block: any, x: number, y: number): boolean
-	local off = block.sizeOffset
-	for dx = 0, block.size - 1 do
-		for dy = 0, block.size - 1 do
-			local tile = Vars.world:tile(x + dx + off, y + dy + off)
-			if tile == nil or tile.build ~= nil then
-				return false
-			end
-		end
-	end
-	return true
-end
-
-local BELT = 8
-local beltX, beltY = 0, 0
-local function belt(i: number): (number, number)
-	return beltX + math.min(i, 4), beltY + math.max(i - 4, 0)
-end
-
-local function updateTeams()
-	Vars.state.teams:updateTeamStats()
-	Groups.unit:updatePhysics()
-end
-
-local function makeCase(rand: any)
-	Groups.clear()
-	Vars.state:set(State.playing)
-	Vars.state.teams = Teams.new()
-	Vars.state.rules = Rules.new()
-	local rules = Vars.state.rules
-	rules.placeRangeCheck = one(rand, 4)
-	rules.itemDepositCooldown = rand:random(2)
-	rules.derelictRepair = not one(rand, 5)
-	rules.editor = one(rand, 12)
-	-- a small world, which the default radius of a core would close to the other team
-	rules.enemyCoreBuildRadius = rand:random(80)
-	if one(rand, 1) then
-		rules.planet = Planets.sun -- where every planet's blocks can be built
-	end
-	rules.possessionAllowed = not one(rand, 5)
-	Vars.world:loadGenerator(W, H, function(tiles: any)
-		for y = 0, H - 1 do
-			for x = 0, W - 1 do
-				local floor = blockOf(rand, GROUND)
-				local ore = if one(rand, 5) then blockOf(rand, ORES) else Vars.content:block("air")
-				local wall = Vars.content:block(if one(rand, 14) then "stone-wall" else "air")
-				tiles:set(x, y, Tile.new(x, y, floor, ore, wall))
-			end
-		end
+local function withGame(fn: () -> ())
+	inputs.withGame(function(...)
+		handler, player, pointer, config = ...
+		fn()
 	end)
-	for i = 0, 29 do
-		local block = if i < 2
-			then Vars.content:block("core-shard")
-			elseif i < 5 then Vars.content:block("ground-factory")
-			else blockOf(rand, BUILT)
-		local team = if i == 0 or (i > 1 and i < 5) then Team.sharded elseif i == 1 then Team.crux else teamOf(rand)
-		local x, y = rand:randomInt(W - 1), nil :: any
-		y = rand:randomInt(H - 1)
-		local rotation = rand:randomInt(3)
-		if i < 2 then
-			x, y = 4 + i * 16, 4 + i * 10
-		end
-		if not fits(block, x, y) then
-			continue
-		end
-		if i >= 26 then
-			-- a site, not yet built
-			if Build.validPlace(block, team, x, y, rotation) then
-				Build.beginPlace(nil, block, team, x, y, rotation)
-			end
-			continue
-		end
-		Vars.world:tile(x, y):setBlock(block, team, rotation)
-		local b = Vars.world:build(x, y)
-		if b.items ~= nil and one(rand, 1) then
-			local what = item(rand)
-			b.items:set(what, rand:randomInt(1, 20))
-		end
-	end
-	-- a belt that turns
-	beltX = rand:randomInt(1, W - 8)
-	beltY = rand:randomInt(1, H - 5)
-	for i = 0, BELT - 1 do
-		local x, y = belt(i)
-		local conveyor = Vars.content:block("conveyor")
-		if fits(conveyor, x, y) then
-			Vars.world:tile(x, y):setBlock(conveyor, Team.sharded, if i < 4 then 0 else 1)
-		end
-	end
-	builds = Seq.new()
-	for _, tile in Vars.world.tiles do
-		if tile.build ~= nil and tile.build.tile == tile then
-			builds:add(tile.build)
-		end
-	end
-
-	units = {}
-	for i = 0, 8 do
-		local type = Vars.content:unit(
-			if i == 1
-				then (if one(rand, 1) then "mega" else "quad")
-				else pick(rand, if i == 0 then PLAYER_TYPES else UNIT_TYPES)
-		)
-		local unit = type:create(if i < 6 then Team.sharded else Team.crux)
-		unit.id = FIRST + i
-		local x = rand:random(W * 8)
-		unit:set(x, rand:random(H * 8))
-		unit.rotation = rand:random(360)
-		if type.canBoost then
-			unit.elevation = rand:randomInt(1)
-		end
-		unit:add()
-		units[i + 1] = unit
-	end
-	player.team = Team.sharded
-	player.unit = units[1]
-	player.gone = false
-	player:set(units[1].x, units[1].y)
-	units[1]:setController(player)
-	updateTeams()
-end
-
-local function clearHandler(rand: any)
-	handler:reset()
-	handler.block = nil
-	handler.overrideLineRotation = false
-	handler.rotation = rand:randomInt(3)
-	handler.droppingItem = false
-	handler.isBuilding = true
-	handler.controlledType = nil
-	handler.recentRespawnTimer = 0
-	handler.controlInterval:clear()
-	handler.spectating = nil
-	handler.commandMode, handler.commandRect, handler.tappedOne = false, false, false
-	handler.linePlans:clear()
-	handler.selectPlans:clear()
-	handler:updateSelectQuadtree()
-	config.shown, config.mouse = false, false
-	config.on = nil
-	handler.wasShooting = false
-	handler.line.rotation = 0
-	handler.logicCutsceneZoom = -1
-	player.justSwitchFrom = nil
-	player.typing = false
-	player.selectedBlock = nil
-	player.selectedRotation = 0
-	cutscene, over, chatting, handler.multi = false, false, false, false
-	host = false
-	Tmp.v1:setZero() -- canDropPayload goes by what it last held
-	for _, block in Vars.content:blocks() do
-		block.lastConfig = nil
-	end
-	Vars.state:set(State.playing)
-end
-
--- Puts the mouse on something, or anywhere.
-local function aim(rand: any)
-	pointer.x = rand:randomInt(800)
-	pointer.y = rand:randomInt(600)
-	local x = rand:random(W * 8)
-	local y = rand:random(H * 8)
-	local at = rand:randomInt(4)
-	if at <= 2 then
-		pointer.x, pointer.y = 400, 300
-		local on = if at == 0
-			then units[rand:randomInt(#units - 1) + 1]
-			else builds:get(rand:randomInt(builds.size - 1))
-		x = f32(on.x + rand:range(5))
-		y = f32(on.y + rand:range(5))
-	end
-	Core.camera.position:set(x, y)
-	Core.camera:update()
-end
-
-local function plans(which: number, all: any)
-	for _, p in all do
-		row(PLANS, which, p.x, p.y, p.rotation, id(p.block), bits(p.breaking), setting(p.config), bits(p.animScale))
-	end
-end
-
-local function state()
-	local _, low = Mathf.rand:getState(0)
-	local position = Core.camera.position
-	row(
-		STATE,
-		id(handler.block),
-		handler.rotation,
-		bits(handler.overrideLineRotation),
-		bits(handler.droppingItem),
-		bits(handler.itemDepositCooldown),
-		bits(handler.commandMode),
-		bits(handler.commandRect),
-		id(handler.controlledType),
-		bits(handler.logicHideHud),
-		bits(handler.recentRespawnTimer),
-		bits(handler.logicCutscene),
-		bits(handler.logicCutsceneZoom),
-		bits(handler.wasShooting),
-		bits(handler.isBuilding),
-		code(handler.lastUnit),
-		code(handler.spectating),
-		bits(handler:isUsingSchematic()),
-		bits(position.x),
-		bits(position.y)
-	)
-	plans(1, handler.linePlans)
-	plans(2, handler.selectPlans)
-	plans(3, player.unit.plans)
-	plans(4, handler.lastPlans)
-	for _, u in handler.selectedUnits do
-		row(FOUND, 1, code(u))
-	end
-	for _, b in handler.commandBuildings do
-		row(FOUND, 2, b:pos())
-	end
-	row(
-		PLAYER,
-		bits(player.gone),
-		code(player.unit),
-		code(player.unit.mineTile),
-		player.unit.stack.amount,
-		bits(player.unit.updateBuilding),
-		bits(player.typing),
-		id(player.selectedBlock),
-		player.selectedRotation,
-		bits(player.shooting),
-		Vars.state.teams:get(Team.sharded).plans.size,
-		int32(low)
-	)
-end
-
--- A tile's x and y, or one off the map's edge.
-local function spot(rand: any): (number, number)
-	local x = rand:randomInt(-1, W)
-	return x, rand:randomInt(-1, H)
-end
-
-local function delta(rand: any)
-	local by = pick(rand, DELTAS)
-	Time.setDeltaProvider(function(): number
-		return by
-	end)
-	Time.update()
 end
 
 local function found(which: number, plan: any)
@@ -653,7 +173,7 @@ operations[5] = function(rand: any)
 	local y2 = y + rand:randomInt(-8, 8)
 	local max = rand:randomInt(6)
 	local flush = one(rand, 1)
-	host = one(rand, 2)
+	flags.host = one(rand, 2)
 	local how = rand:randomInt(3)
 	if how == 0 then
 		handler:removeSelection(x, y, x2, y2)
@@ -664,7 +184,7 @@ operations[5] = function(rand: any)
 	else
 		handler:removeSelectionBool(x, y, x2, y2, flush, max)
 	end
-	host = false
+	flags.host = false
 end
 
 local function turns(rand: any)
@@ -767,11 +287,11 @@ operations[11], operations[12] = taps, taps
 
 local function updates(rand: any)
 	delta(rand)
-	cutscene = one(rand, 6)
+	flags.cutscene = one(rand, 6)
 	handler.logicCutscene = one(rand, 5)
 	local x = rand:random(100)
 	handler.logicCamPan:set(x, rand:random(100))
-	chatting = one(rand, 3)
+	flags.chatting = one(rand, 3)
 	player.shooting = one(rand, 1)
 	handler.isBuilding = not one(rand, 3)
 	player.justSwitchFrom = if one(rand, 5) then player.unit else nil
@@ -781,7 +301,7 @@ end
 operations[13], operations[14], operations[15], operations[16] = updates, updates, updates, updates
 
 operations[17] = function(rand: any)
-	over = one(rand, 5)
+	flags.over = one(rand, 5)
 	for _ = 1, 8 do
 		-- near the player's unit, so that it reaches some
 		local x = f32(player.unit.x + rand:range(60))
@@ -1038,41 +558,7 @@ local function changes(rand: any)
 end
 operations[31], operations[32] = changes, changes
 
-local function startLog(want: any)
-	log = { hash = 0x811c9dc5, rows = 0, kept = {}, bad = nil }
-	for _, kept in want.kept do
-		log.kept[kept[1]] = kept
-	end
-end
-
 -- What the handler draws.
-
--- Java's Atlas: a region for every name, but for some that end in "-full". Its size is the name's.
-local function drawAtlas(): any
-	local atlas: any = TextureAtlas.new()
-	local asked: { [string]: boolean } = {}
-	function atlas.find(self: any, name: string, ...: any): any
-		if name ~= "" and not asked[name] then
-			asked[name] = true
-			local hash = 0
-			for _, c in { string.byte(name, 1, -1) } do
-				hash = (hash * 31 + c) % 0x10000
-			end
-			if string.sub(name, -5) ~= "-full" or hash % 3 == 0 then
-				local w = 5 + hash % 36
-				local h = w + 1 + hash % 9
-				self:addRegion(name, Texture.new(name, w, h), 0, 0, w, h)
-			end
-		end
-		return TextureAtlas.find(self, name, ...)
-	end
-	function atlas.has(_self: any, name: string): boolean
-		return name == "error"
-	end
-	atlas:find("error")
-	atlas:setErrorRegion("error")
-	return atlas
-end
 
 local others: { any } = {}
 
@@ -1103,14 +589,17 @@ local function orders(rand: any)
 		if not CommandAI.instanceOf(ai) then
 			continue
 		end
-		-- The icons of loopPayloadCommand need fonts.
-		local command = rand:randomInt(3)
+		local command = rand:randomInt(4)
 		ai:command(
 			if command == 0
 				then UnitCommand.enterPayloadCommand
 				elseif command == 1 then UnitCommand.repairCommand
+				elseif command == 2 then UnitCommand.loopPayloadCommand
 				else UnitCommand.moveCommand
 		)
+		if command == 2 and EntityProcess.is(unit, "PayloadComp") and not unit:hasPayload() and one(rand, 1) then
+			unit:addPayload(BuildPayload.new(Vars.content:block("router"), unit.team))
+		end
 		local on = somewhere(rand)
 		local x, y = anywhere(rand)
 		ai.targetPos = if one(rand, 3) then nil elseif on ~= nil then Vec2.new(on:getX(), on:getY()) else Vec2.new(x, y)
@@ -1331,7 +820,7 @@ drawings[8] = function(at)
 end
 
 drawings[9] = function(at)
-	handler:drawSelection(at.x, at.y, at.x2, at.y2, at.rand:randomInt(12), Pal.heal, Pal.sap, false)
+	handler:drawSelection(at.x, at.y, at.x2, at.y2, at.rand:randomInt(12), Pal.heal, Pal.sap, one(at.rand, 1))
 end
 
 drawings[10] = function(at)
@@ -1363,38 +852,6 @@ drawings[11] = function(at)
 	handler:drawArrow(at.block, at.x2, at.y2, at.rotation, at.valid)
 end
 
--- Of what matches exactly, the names and the colors: a place matches within a tolerance.
-local function hashOf(list: any): number
-	local hash = 0x811c9dc5
-	local function byte(value: number)
-		hash = bit32.band(hash, 0xffffffff)
-		hash = bit32.bxor(hash, value)
-		-- times 0x01000193, which a double can't hold in one step
-		hash = (hash * 0x193 + bit32.lshift(hash, 24)) % 0x100000000
-	end
-	local function color(packed: number)
-		for i = 0, 3 do
-			byte(bit32.band(bit32.rshift(packed, i * 8), 255))
-		end
-	end
-	for i = 0, list.count - 1 do
-		for _, c in { string.byte(list:source(i).name, 1, -1) } do
-			byte(c)
-		end
-		if list:kind(i) == DrawList.SPRITE then
-			color(list:color(i))
-			color(list:mixColor(i))
-		else
-			color(list:mixColor(i))
-			for n = 0, 3 do
-				local _, _, corner = list:corner(i, n)
-				color(corner)
-			end
-		end
-	end
-	return int32(hash)
-end
-
 local function drawOne(rand: any, kind: number)
 	if one(rand, 2) then
 		-- after something that left its colors and stroke
@@ -1418,13 +875,6 @@ local function drawOne(rand: any, kind: number)
 		block = block,
 		valid = one(rand, 1),
 	})
-end
-
-local function endLog(want: any): string?
-	if log.bad == nil and (log.rows ~= want.rows or log.hash ~= bit32.band(want.hash, 0xffffffff)) then
-		return `{log.rows} rows of {want.rows}, and the hash differs after the last one kept`
-	end
-	return log.bad
 end
 
 -- What a new handler has.
@@ -1480,8 +930,8 @@ local function runCase(case: any, ops: number): string?
 		end
 		updateTeams()
 		state()
-		if log.bad ~= nil then
-			return `step {i}, operation {op}, {log.bad}`
+		if inputs.bad() ~= nil then
+			return `step {i}, operation {op}, {inputs.bad()}`
 		end
 	end
 	row(LAST, Mathf.rand:nextInt(), rand:nextInt())
@@ -1516,6 +966,8 @@ local function drawCase(case: any, steps: number, list: any): string?
 		Time.time = rand:random(200)
 		Time.delta = if one(rand, 1) then 1 else 2.5
 		local kind = rand:randomInt(11)
+		Vars.renderer.camerascale = if one(rand, 1) then 1 else rand:random(1.5, 6)
+		Fonts.outline:setUseIntegerPositions(one(rand, 1))
 		local want = case.drawn[i + 1]
 		list:begin()
 		Groups.player = {
@@ -1543,14 +995,26 @@ local function drawCase(case: any, steps: number, list: any): string?
 		if why == nil and hashOf(list) ~= want[3] then
 			why = "a name or a color differs in what Java's file leaves out"
 		end
+		if why == nil then
+			why = sumsDiffer(list, want)
+		end
 		if why ~= nil then
 			return `step {i}, operation {op}, drawing {kind}: {why}`
 		end
+		local font = Fonts.outline
+		row(
+			RESULT,
+			8,
+			bits(font:usesIntegerPositions()),
+			bits(font:getData().scaleX),
+			bits(font:getData().scaleY),
+			bits(font:getColor():toFloatBits())
+		)
 		Time.delta = 1
 		Time.time = 1000
 		state()
-		if log.bad ~= nil then
-			return `step {i}, operation {op}, drawing {kind}, {log.bad}`
+		if inputs.bad() ~= nil then
+			return `step {i}, operation {op}, drawing {kind}, {inputs.bad()}`
 		end
 	end
 	row(LAST, Mathf.rand:nextInt(), rand:nextInt())
@@ -1760,105 +1224,7 @@ local function inScene()
 end
 
 -- Runs fn with a game that has a player, a pointer and a handler, and puts everything back.
-local function withGame(fn: () -> ())
-	local realNet = Vars.net
-	Vars.headless = true
-	Core.settings = Settings.new()
-	Vars.init()
-	Vars.content:createBaseContent()
-	Vars.content:init()
-	Vars.initWorld()
-	Core.graphics = {
-		getWidth = function(): number
-			return 800
-		end,
-		getHeight = function(): number
-			return 600
-		end,
-	}
-	pointer = setmetatable(MockInput.new(), Pointer)
-	pointer.x, pointer.y, pointer.diagonal, pointer.rebuild = 0, 0, false, false
-	Core.input = pointer
-	Core.scene = {
-		hasMouse = function(): boolean
-			return over
-		end,
-	}
-	Core.camera = Camera.new()
-	Core.camera.width, Core.camera.height = 160, 120
-	Vars.renderer = {
-		isCutscene = function(): boolean
-			return cutscene
-		end,
-	}
-	Vars.ui = {
-		chatfrag = {
-			shown = function(): boolean
-				return chatting
-			end,
-		},
-	}
-	player =
-		setmetatable({ id = 300, x = 0, y = 0, typing = false, selectedRotation = 0, shooting = false }, PlayerProbe)
-	player.previews = Seq.new()
-	Vars.player = player
-	Vars.control = { sound = {} }
-	Vars.net = setmetatable({
-		server = function(): boolean
-			return host
-		end,
-		active = function(): boolean
-			return host
-		end,
-		client = function(): boolean
-			return false
-		end,
-	}, { __index = realNet })
-	local admins: any = Administration.new()
-	admins.actionFilters:clear()
-	admins:addActionFilter(function(a: any): boolean
-		local hash = -1
-		if a.plans ~= nil then
-			hash = 1
-			for _, p in a.plans do
-				hash = int32(int32(hash * 31) + p)
-			end
-		end
-		row(EVENT, 1, a.type.ordinal, hash)
-		return true
-	end)
-	Vars.netServer = { admins = admins }
-	-- A player's team is a field, as TeamComp's is, and other lanes call player:team(): a team that is called is itself.
-	Team.__call = function(self: any): any
-		return self
-	end
-
-	local function changed()
-		row(EVENT, 2)
-	end
-	local function controlled(e: any)
-		row(EVENT, 3, code(e.unit))
-	end
-	local ok, problem = pcall(function()
-		handler = setmetatable({}, Handler)
-		InputHandler.construct(handler)
-		config = setmetatable({}, Config)
-		handler.inv, handler.config, handler.planConfig = inventory, config, planConfig
-		Vars.control.input = handler
-		Events.run(EventType.Trigger.unitCommandChange, changed)
-		Events.on(EventType.UnitControlEvent, controlled)
-		fn()
-	end)
-
-	Team.__call = nil
-	Groups.clear() -- while the world the units leave is still there
-	Time.clear()
-	if not ok then
-		error(problem, 0)
-	end
-end
-
-return keep({ Core, Vars }, {
+return keep({ Core, Fonts, Icon, Vars }, {
 	["a handler places, plans, taps, mines, drops and commands as Java's does"] = function()
 		withGame(function()
 			local data = json.decode(fs.readFile("data/upstream/vectors/ai-input.json"))
@@ -1887,39 +1253,7 @@ return keep({ Core, Vars }, {
 		withGame(function()
 			local data = json.decode(fs.readFile("data/upstream/vectors/ai-input-draws.json"))
 			assert.equal(#data.cases, 40)
-			local list = DrawList.new()
-			Core.batch = list
-			Core.atlas = drawAtlas()
-			-- Renderer.getFluidFrames
-			local frames: { { any } } = { {}, {} }
-			for i, kind in { "liquid", "gas" } do
-				for j = 0, Liquid.animationFrames - 1 do
-					frames[i][j + 1] = Core.atlas:find(`fluid-{kind}-{j}`)
-				end
-			end
-			Vars.renderer.getFluidFrames = function(): { { any } }
-				return frames
-			end
-			Vars.content:block("ore-copper").playerUnmineable = true
-			for _, names in { GROUND, ORES, BUILT, PLACED, { "core-shard", "air", "stone-wall" } } do
-				for _, name in names do
-					local block = Vars.content:block(name)
-					block:load()
-					block:loadIcon()
-				end
-			end
-			for _, type in { ContentType.item, ContentType.liquid, ContentType.unit } do
-				for _, content in Vars.content:getBy(type) do
-					content:loadIcon()
-				end
-			end
-			for _, block in Vars.content:blocks() do
-				-- a plan to break something has the block that stands there
-				if ConstructBlock.instanceOf(block) then
-					block:load()
-					block:loadIcon()
-				end
-			end
+			local list = drawing(data.font)
 			others = {}
 			for i = 0, 1 do
 				others[i + 1] = setmetatable({
@@ -1976,34 +1310,127 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
-	["what a handler can't do yet errors, by name"] = function()
+	["saving a schematic asks what Java's does, in its order"] = function()
+		withGame(function()
+			local want = json.decode(fs.readFile("data/upstream/vectors/ai-input-draws.json")).saved
+			local asked: { string } = {}
+			local typed: any, confirmed: any = nil, nil
+			local function shown(s: any): string
+				return `{s.width} {s.tags:get("name", "-")} {s.tags:get("description", "-")}`
+			end
+			local function schematic(width: number, name: string?): any
+				local tags = StringMap.new()
+				if name ~= nil then
+					tags:put("name", name)
+				end
+				return Schematic.new(Seq.new(), tags, width, 1)
+			end
+			Vars.ui = {
+				showTextInput = function(_: any, title: string, text: string, length: number, def: string, fn: any)
+					table.insert(asked, `text {title} {text} {length} <{def}>`)
+					typed = fn
+				end,
+				showConfirm = function(_: any, title: string, text: string, fn: any)
+					table.insert(asked, `confirm {title} {text}`)
+					confirmed = fn
+				end,
+				showInfoFade = function(_: any, info: string)
+					table.insert(asked, `fade {info}`)
+				end,
+				schematics = {
+					showInfo = function(_: any, s: any)
+						table.insert(asked, `info {shown(s)}`)
+					end,
+				},
+			}
+			local list = Seq.new()
+			for i, name in { "one", "two", "two" } do
+				list:add(schematic(i, name))
+			end
+			Vars.schematics = {
+				all = function(): any
+					return list
+				end,
+				add = function(_: any, s: any)
+					table.insert(asked, `add {shown(s)}`)
+					list:add(s)
+				end,
+				overwrite = function(_: any, target: any, with: any)
+					table.insert(asked, `overwrite {shown(target)} with {shown(with)}`)
+				end,
+			}
+			Events.on(EventType.SchematicCreateEvent, function(e: any)
+				table.insert(asked, `event {shown(e.schematic)}`)
+			end)
+			local first = told()
+			-- nothing to save
+			first.lastSchematic = nil
+			first:showSchematicSave()
+			table.insert(asked, "then")
+			-- a new name, no name, a name that two have, and again
+			for i, name in { "new", "", "two", "new", "one" } do
+				first.lastSchematic = schematic(9 + i, nil)
+				confirmed = nil
+				first:showSchematicSave()
+				-- what is saved is what was there as the question came up
+				first.lastSchematic = schematic(99, "later")
+				typed(name)
+				table.insert(asked, "then")
+				if confirmed ~= nil and name ~= "one" then
+					confirmed()
+				end
+			end
+			assert.equal(table.concat(asked, "\n"), table.concat(want, "\n"))
+		end)
+	end,
+
+	["a client forgets that a unit was removed as it goes into a building"] = function()
+		withGame(function()
+			local heard: { any } = {}
+			local unit: any = { id = 77, team = Team.sharded, controller = {} }
+			function unit.remove(_: any)
+				table.insert(heard, "remove")
+			end
+			local build = {
+				team = Team.sharded,
+				acceptPayload = function(): boolean
+					table.insert(heard, "accept")
+					return false
+				end,
+			}
+			Vars.net = {
+				client = function(): boolean
+					return true
+				end,
+			}
+			assert.errors(function()
+				InputHandler.unitEnteredPayload(unit, build)
+			end, "InputHandler: not yet ported (Vars.netClient)")
+			table.clear(heard)
+			Vars.netClient = {
+				clearRemovedEntity = function(_: any, id_: number)
+					table.insert(heard, id_)
+				end,
+			}
+			InputHandler.unitEnteredPayload(unit, build)
+			assert.equal(table.concat(heard, " "), "remove 77 accept")
+		end)
+	end,
+
+	["a selection's own colors, and what a handler can't do yet, which errors by name"] = function()
 		withGame(function()
 			Core.batch = DrawList.new()
 			Core.atlas = drawAtlas()
 			makeCase(Rand.new(1))
 			clearHandler(Rand.new(1))
-			assert.errors(function()
-				handler:drawSelection(1, 1, 4, 4, 0)
-			end, "InputHandler: not yet ported (Fonts)")
-			-- its lines come first: four of accentBack, then four of accent
 			local list = Core.batch
+			handler:drawSelection(1, 1, 4, 4, 0, nil, nil, false)
+			-- its lines, in the colors it takes when none are given: four of accentBack, then four of accent
 			assert.equal(list.count, 8)
 			for i = 0, 7 do
 				local want = if i < 4 then Pal.accentBack else Pal.accent
 				assert.equal(int32(list:color(i)), bits(want:toFloatBits()))
 			end
-			local mega = Vars.content:unit("mega"):create(Team.sharded)
-			mega:add()
-			mega.controller:command(UnitCommand.loopPayloadCommand)
-			mega.controller.targetPos = Vec2.new(8, 8)
-			handler.commandMode = true
-			handler.selectedUnits:add(mega)
-			assert.errors(function()
-				handler:drawCommanded(true)
-			end, "InputHandler: not yet ported (Icon.download and Icon.upload)")
-			assert.errors(function()
-				handler:showSchematicSave()
-			end, "InputHandler: not yet ported (showSchematicSave)")
 			assert.errors(function()
 				InputHandler.useSchematic(handler, nil)
 			end, "useSchematic is abstract")

@@ -1,16 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/Vars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no list of locales or BeControl.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: no BeControl; init() is two functions, for a host without a world.
 
 -- The game's globals. Upstream keeps them as static fields that Vars.init() and the launcher fill in; here they are
 -- this module's fields, which a host (and each test) sets up the same way.
 --
 -- tests/core/Vars.spec.luau holds the constants to Java's (world-vars.json).
 --
--- Partial (port/status.json). Not yet ported:
--- - locales, the languages a player can pick: init() sorts them by the names LanguageDialog has for them.
--- - The globals whose classes aren't: becontrol.
--- charset, mainExecutor, javaPath, the caches of the server list and the web addresses are Java's own, or the platform's.
+-- becontrol updates the program itself, and isn't ported (port/status.json).
+-- charset, mainExecutor, javaPath, the caches of the server list and the other web addresses are Java's own, or the platform's.
 local Color = require("./arc/graphics/Color")
 local ContentLoader = require("./core/ContentLoader")
 local ContentType = require("./ctype/ContentType")
@@ -20,10 +18,12 @@ local EventType = require("./game/EventType")
 local Events = require("./arc/Events")
 local GameState = require("./core/GameState")
 local Log = require("./arc/util/Log")
+local Loadable = require("./arc/assets/Loadable")
 local Net = require("./net/Net")
 local Num = require("./java/Num")
 local PhysicsProcess = require("./async/PhysicsProcess")
 local Rules = require("./game/Rules")
+local Seq = require("./arc/struct/Seq")
 local Throwable = require("./java/Throwable")
 local Waves = require("./game/Waves")
 local Version = require("./core/Version")
@@ -32,6 +32,7 @@ local World = require("./core/World")
 local f32 = Num.f32
 
 local Vars = {}
+Vars.__index = Vars
 
 -- Whether to load locales.
 Vars.loadLocales = true
@@ -48,8 +49,10 @@ Vars.minModGameVersion = 136
 Vars.minJavaModGameVersion = 154
 -- If true, a button to view sector submission threads is shown.
 Vars.showSectorSubmissions = false
--- List of all locales that can be switched to. Null in upstream until init() reads them, and the same here: a host sets it.
+-- List of all locales that can be switched to. Null until init() reads them, where the host has the game's file of them.
 Vars.locales = nil :: any
+-- list of built-in servers: JoinDialog's ServerGroups.
+Vars.defaultServers = Seq.new()
 -- Default accessible content types used for player-selectable icons.
 Vars.defaultContentIcons =
 	{ ContentType.item, ContentType.liquid, ContentType.block, ContentType.unit, ContentType.status }
@@ -128,6 +131,16 @@ Vars.maxSchematicSize = 64
 
 -- All schematic base64 starts with this string.
 Vars.schematicBaseStart = "bXNjaA"
+
+-- Github API URL.
+Vars.ghApi = "https://api.github.com"
+-- Link to the wiki's modding guide.
+Vars.modGuideURL = "https://mindustrygame.github.io/wiki/modding/1-modding/"
+-- URLs to the JSON files containing the list of mods.
+Vars.modJsonURLs = {
+	"https://raw.githubusercontent.com/Anuken/MindustryMods/master/mods.json",
+	"https://cdn.jsdelivr.net/gh/anuken/mindustrymods/mods.json",
+}
 
 -- schematic file extension
 Vars.schematicExtension = "msch"
@@ -248,7 +261,7 @@ Vars.player = nil :: any
 -- launcher replaces it. Here nil stands for that one, which GameService.current() gives, since it requires this module.
 Vars.service = nil :: any
 
--- Handles files in a modded context (FileTree). Upstream's launcher makes it; nil until a host does.
+-- Handles files in a modded context (FileTree). init() makes it with the mods, unless the host has.
 Vars.tree = nil :: any
 
 -- Whether a client has finished loading.
@@ -308,8 +321,9 @@ Vars.emptyMap = nil :: any
 -- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
 Vars.schematics = nil :: any
 
--- What finds the workshop's content, and the mods. Nil until a host has them.
+-- What finds the workshop's content. Nil until a host has it.
 Vars.platform = nil :: any
+-- The mods. init() makes and loads them where the host has settings, whose directory they are in.
 Vars.mods = nil :: any
 
 -- The colors a player can pick from.
@@ -373,6 +387,44 @@ local function initDirectories()
 	Vars.modDirectory:mkdirs()
 end
 
+-- The locales the game's files list, by the names they are shown by, and the router's last.
+local function initLocales()
+	local files = (require :: any)("./arc/Core").files
+	if not Vars.loadLocales or files == nil then
+		return
+	end
+	local list = files:internal("locales")
+	if not list:exists() then
+		return
+	end
+	local JavaString = (require :: any)("./java/JavaString")
+	local Locale = (require :: any)("./java/Locale")
+	local LanguageDialog = (require :: any)("./ui/dialogs/LanguageDialog")
+	local locales = Seq.new()
+	for code in string.gmatch(list:readString(), "[^\n]+") do
+		local parts = string.split(code, "_")
+		locales:add(Locale.new(parts[1], parts[2]))
+	end
+	locales:sort(function(a: any, b: any): number
+		return JavaString.compareToIgnoreCase(LanguageDialog.getDisplayName(a), LanguageDialog.getDisplayName(b))
+	end)
+	locales:add(Locale.new("router"))
+	Vars.locales = locales:toArray()
+end
+
+-- A game's mods, from its data directory. Upstream's launcher makes them once; here each init() starts over.
+local function initMods()
+	if findDataDirectory() == nil then
+		Vars.mods = nil
+		return
+	end
+	if Vars.tree == nil then
+		Vars.tree = (require :: any)("./core/FileTree").new()
+	end
+	Vars.mods = (require :: any)("./mod/Mods").new()
+	Vars.mods:load()
+end
+
 -- Drops the listeners of the last initWorld()'s objects.
 local dropWorld: (() -> ())? = nil
 
@@ -386,6 +438,7 @@ function Vars.init()
 		Vars.pathfinder, Vars.controlPath = nil, nil
 		Vars.fogControl, Vars.universe = nil :: any, nil
 	end
+	initLocales()
 	-- Its blocks are the last content's.
 	Vars.emptyTile = nil
 	Rules.clearHolders()
@@ -416,6 +469,7 @@ function Vars.init()
 	end
 	Vars.assetCache = (require :: any)("./mod/DataAssetCache").new()
 	Vars.assetCache:load()
+	initMods()
 	Vars.asyncCore = (require :: any)("./async/AsyncCore").new()
 end
 
@@ -647,5 +701,23 @@ function Vars.loadSettings()
 		end)
 	end
 end
+
+-- new Vars(), which a client's launcher gives its assets to load. Vars is a Loadable.
+function Vars.new(): any
+	local Class = (require :: any)("./java/Class")
+	if Class.ofModule(Vars) == nil then
+		Class.define(Vars, { name = "mindustry.Vars", kind = "class", interfaces = { "arc.assets.Loadable" } })
+	end
+	return setmetatable({}, Vars :: any)
+end
+
+function Vars.loadAsync(_self: any)
+	Vars.loadSettings()
+	Vars.init()
+end
+
+Vars.loadSync = Loadable.loadSync
+Vars.getName = Loadable.getName
+Vars.getDependencies = Loadable.getDependencies
 
 return Vars

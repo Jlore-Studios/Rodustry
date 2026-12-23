@@ -1,16 +1,12 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/core/ContentLoader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: base content from data; no mods or colors.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the base content is made from data.
 
 -- Holds every piece of content by type, id and name. Vars.content is the game's.
 --
 -- createBaseContent builds the base game's content from the data modules (src/core/content/ContentData.luau), in
 -- upstream's order, rather than from upstream's content classes (Items.java, Blocks.java), which set the same values.
---
--- Partial (port/status.json): what becomes of a mod's content that doesn't load (Mods.handleContentError) errors "not
--- yet ported". There are no mods to load (Vars.mods is nil),
--- but content may belong to one, as a data patch's does.
 local ContentType = require("../ctype/ContentType")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
@@ -38,10 +34,6 @@ export type ContentLoader = typeof(setmetatable(
 	},
 	ContentLoader
 ))
-
-local function notPorted(what: string): never
-	error(`ContentLoader: not yet ported ({what})`, 3)
-end
 
 -- x instanceof MappableContent. (Required here, on use: the content classes require Vars, which holds this loader.)
 local function isMappable(x: any): boolean
@@ -193,8 +185,13 @@ function ContentLoader.initialize(self: ContentLoader, method: string)
 			else
 				local ok, err = pcall(content[method], content)
 				if not ok then
-					Log.errThrowable(Throwable.of(err))
-					notPorted("Mods.handleContentError")
+					local thrown = Throwable.of(err)
+					local mods = ((require :: any)("../Vars") :: any).mods
+					if mods == nil or string.find(thrown:printStackTrace(), "[Nn]ot yet ported") then
+						error(err, 0)
+					end
+					Log.errThrowable(thrown)
+					mods:handleContentError(content, thrown)
 				end
 			end
 		end
@@ -410,6 +407,14 @@ end
 
 function ContentLoader.weathers(self: ContentLoader): any
 	return self:getBy(ContentType.weather)
+end
+
+function ContentLoader.sectors(self: ContentLoader): any
+	return self:getBy(ContentType.sector)
+end
+
+function ContentLoader.sector(self: ContentLoader, name: string): any?
+	return self:getByName(ContentType.sector, name)
 end
 
 function ContentLoader.planets(self: ContentLoader): any
