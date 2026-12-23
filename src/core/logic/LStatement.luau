@@ -1,32 +1,40 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LStatement.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the editor's UI and bundle text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the editor's UI builds EditorUi's tables.
 
 -- A statement is an intermediate representation of an instruction, to be used mostly in UI. Contains all relevant
 -- variable information. Its kinds are in LStatements.
 --
--- The translation: build(Table) is buildTable, and build(LAssembler) keeps its name. A class's simpleName field is
--- Java's getClass().getSimpleName().
---
--- Partial (port/status.json), each missing path erroring "not yet ported": the logic editor's UI (buildTable and the
--- layout helpers under it, setupUI and saveUI doing nothing as upstream's do) comes with the logic editor (M16), and
--- bundle() and localizedName() with Core.bundle.
+-- The translation:
+-- - build(Table) is buildTable, and build(LAssembler) keeps its name. A class's simpleName field is Java's
+--   getClass().getSimpleName().
+-- - The editor's UI is data: build(Table) and the layout helpers under it fill an EditorUi.Table, whose header says what
+--   a style and an icon are. showSelectTable's popup is LCanvas.canvas's popup until it goes.
+-- - bundle(String) keeps its name, and bundle(Enum) is bundleEnum. fields is one function: a text is described when desc
+--   isn't nil, and its nameAfterField is nil for the canvas's own choice.
+-- - self:name() isn't called on a statement whose class has a field of that name: LStatement.name(self).
 local Align = require("../arc/util/Align")
 local Character = require("../java/Character")
+local Color = require("../arc/graphics/Color")
+local Core = require("../arc/Core")
+local EditorUi = require("./EditorUi")
 local IntMap = require("../arc/struct/IntMap")
 local JavaString = require("../java/JavaString")
 local LCategory = require("./LCategory")
 local ObjectMap = require("../arc/struct/ObjectMap")
+local Pal = require("../graphics/Pal")
 local StringBuilder = require("../java/StringBuilder")
 local Strings = require("../arc/util/Strings")
+local Vars = require("../Vars")
 
 local LStatement: { [string]: any } = { simpleName = "LStatement" }
 LStatement.__index = LStatement
 
 export type LStatement = any
 
-local function notPorted(what: string): never
-	error(`LStatement: not yet ported ({what})`, 3)
+-- LCanvas, which uses the statements.
+local function canvasModule(): any
+	return (require :: any)("./LCanvas")
 end
 
 LStatement.nameToAlign = ObjectMap.of(
@@ -55,8 +63,8 @@ LStatement.nameToAlign:each(function(k, v)
 	LStatement.alignToName:put(v, k)
 end)
 
-function LStatement.buildTable(_self: LStatement, _table: any)
-	notPorted("the logic editor, M16")
+function LStatement.buildTable(self: LStatement, _table: any)
+	error(`AbstractMethodError: {self.simpleName}.buildTable`, 2)
 end
 
 function LStatement.build(self: LStatement, _builder: any): any
@@ -92,6 +100,13 @@ end
 -- If true, this statement is considered useless with privileged processors and is not allowed in them.
 function LStatement.nonPrivileged(_self: LStatement): boolean
 	return false
+end
+
+--protected methods are only for internal UI layout utilities
+
+function LStatement.param(self: LStatement, label: any)
+	local text = LStatement.name(self) .. "." .. Strings.trim(label:get():getText())
+	canvasModule().tooltip(label, text)
 end
 
 local NEWLINE, TAB, SPACE, QUOTE, HASH, SEMICOLON, BACKSLASH = 10, 9, 32, 34, 35, 59, 92
@@ -173,8 +188,264 @@ function LStatement.sanitize(value: string): string
 	return res:toString()
 end
 
-function LStatement.bundle(_key: any): string
-	return notPorted("Core.bundle")
+local function logicLocalization(): boolean
+	return Core.settings == nil or Core.settings:getBool("logiclocalization", true)
+end
+
+function LStatement.bundle(key: string): string
+	if not logicLocalization() then
+		return key
+	end
+	return Core.bundle:get("name.token." .. key, key)
+end
+
+local bundle = LStatement.bundle
+
+local TRANSLATED = {
+	["not"] = true,
+	["and"] = true,
+	["or"] = true,
+	["b-and"] = true,
+	xor = true,
+	flip = true,
+	always = true,
+}
+
+function LStatement.selectTranslate(text: string): string
+	if TRANSLATED[text] and logicLocalization() then
+		return bundle(text)
+	end
+	return text
+end
+
+-- The enums the editor offers, by upstream's class name.
+local enumNames: { [any]: string }? = nil
+
+-- Java's value.getClass().getSimpleName().toLowerCase() of an enum's constant.
+function LStatement.enumName(value: any): string
+	local names = enumNames
+	if names == nil then
+		names = {} :: { [any]: string }
+		local lazy: any = require
+		for name, enum in
+			{
+				blockflag = lazy("../world/meta/BlockFlag"),
+				conditionop = lazy("./ConditionOp"),
+				contenttype = lazy("../ctype/ContentType"),
+				cutsceneaction = lazy("./CutsceneAction"),
+				fetchtype = lazy("./FetchType"),
+				graphicstype = lazy("../world/blocks/logic/LogicDisplay").GraphicsType,
+				laccess = lazy("./LAccess"),
+				llocate = lazy("./LLocate"),
+				lmarkercontrol = lazy("./LMarkerControl"),
+				logicop = lazy("./LogicOp"),
+				logicrule = lazy("./LogicRule"),
+				lunitcontrol = lazy("./LUnitControl"),
+				messagetype = lazy("./MessageType"),
+				radarsort = lazy("./RadarSort"),
+				radartarget = lazy("./RadarTarget"),
+				tilelayer = lazy("./TileLayer"),
+				querytype = { all = lazy("./QueryType").queryable },
+			}
+		do
+			for _, constant in enum.all do
+				names[constant] = name
+			end
+		end
+		enumNames = names
+	end
+	return names[value] or error(`no editor enum has the constant {value.name}`, 2)
+end
+
+function LStatement.bundleEnum(value: any): string
+	local class = LStatement.enumName(value)
+	if class == "logicop" or class == "conditionop" then
+		return LStatement.selectTranslate(value.symbol)
+	end
+	local labelKey = class .. ".label." .. string.lower(value.name)
+	if logicLocalization() and Core.bundle:has(labelKey) then
+		return Core.bundle:get(labelKey)
+	end
+	return value.name
+end
+
+function LStatement.field(_self: LStatement, table: any, value: string, setter: (string) -> ()): any
+	return table
+		:field(value, "nodeField", function(s)
+			setter(LStatement.sanitize(s))
+		end)
+		:size(180, 40)
+		:pad(2)
+		:color(table.color)
+end
+
+function LStatement.fields(
+	self: LStatement,
+	table: any,
+	desc: string?,
+	nameAfterField: boolean?,
+	value: string,
+	setter: (string) -> ()
+): any
+	if desc == nil then
+		return self:field(table, value, setter):width(180)
+	end
+	if nameAfterField == nil then
+		nameAfterField = canvasModule().isCompact()
+	end
+
+	local sub = EditorUi.Table.new()
+	sub:setColor(table.color)
+	table:add(sub)
+	local width = 180
+	local text = bundle(desc)
+	local function param(label: any)
+		self:param(label)
+	end
+
+	if nameAfterField then
+		local result = self:field(sub, value, setter):width(width):padRight(4):left()
+		sub:add(text):padRight(12):self(param)
+		return result
+	else
+		sub:add(text):padLeft(10):self(param)
+		return self:field(sub, value, setter):width(width):padRight(10):left()
+	end
+end
+
+-- Adds color edit button
+function LStatement.col(_self: LStatement, table: any, value: string, setter: (any) -> ()): any
+	return table
+		:button(function(b)
+			b:image("pencilSmall")
+			b:clicked(function()
+				local current = Pal.accent:cpy()
+				if string.sub(value, 1, 1) == "%" then
+					local ok, parsed = pcall(Color.valueOf, string.sub(value, 2))
+					if ok then
+						current = parsed
+					end
+				end
+
+				Vars.ui.picker:show(current, setter)
+			end)
+		end, "logict")
+		:size(40)
+		:padLeft(-11)
+		:color(table.color)
+end
+
+-- values are an enum's constants, or strings.
+function LStatement.showSelect(
+	_self: LStatement,
+	b: any,
+	values: { any },
+	current: any,
+	getter: (any) -> (),
+	cols: number?,
+	sizer: ((any) -> ())?
+)
+	local columns = cols or 4
+	LStatement.showSelectTable(b, function(t, hide)
+		local group = EditorUi.ButtonGroup.new()
+		t:defaults():size(60, 38)
+
+		for i, p in values do
+			local isEnum = type(p) ~= "string"
+			local cell = t:textButton(
+				if isEnum then LStatement.bundleEnum(p) else bundle(p),
+				"logicTogglet",
+				function()
+					getter(p)
+					hide()
+				end
+			)
+			if isEnum then
+				canvasModule().tooltipEnum(cell, p)
+			end
+			cell:checked(current == p):group(group)
+			if sizer ~= nil then
+				sizer(cell)
+			end
+
+			if i % columns == 0 then
+				t:row()
+			end
+		end
+	end)
+end
+
+function LStatement.fieldAlignSelect(
+	_self: LStatement,
+	t: any,
+	get: () -> string,
+	set: (string) -> (),
+	hor: boolean,
+	ver: boolean
+)
+	t:button(function(b)
+		b:image("pencilSmall")
+		b:clicked(function()
+			local current = get()
+			local align = if string.sub(current, 1, 1) == "@"
+				then LStatement.nameToAlign:get(string.sub(current, 2), -1)
+				else -1
+			LStatement.showAlignSelect(b, align, function(chosen)
+				set("@" .. LStatement.alignToName:get(chosen))
+			end, hor, ver)
+		end)
+	end, "logict")
+		:size(40)
+		:color(t.color)
+		:left()
+		:padLeft(-10)
+end
+
+function LStatement.showAlignSelect(b: any, current: number, setter: (number) -> (), hor: boolean, ver: boolean)
+	LStatement.showSelectTable(b, function(t, hide)
+		t:defaults():size(150, 40)
+
+		local i = 0
+		for _, align in LStatement.aligns do
+			local val = LStatement.nameToAlign:get(align)
+			if not hor and not Align.isCenterHorizontal(val) then
+				continue
+			end
+			if not ver and not Align.isCenterVertical(val) then
+				continue
+			end
+			t:textButton(bundle(align), "logicTogglet", function()
+				setter(val)
+				hide()
+			end)
+				:checked(current == val)
+				:grow()
+
+			i += 1
+			if i % 3 == 0 then
+				t:row()
+			end
+		end
+	end)
+end
+
+function LStatement.showSelectTable(b: any, hideCons: (any, () -> ()) -> (), hideCallback: (() -> ())?)
+	local canvas = canvasModule().canvas
+	local popup
+	popup = EditorUi.Popup.new(b, function()
+		if canvas.popup == popup then
+			canvas.popup = nil
+		end
+		if hideCallback ~= nil then
+			hideCallback()
+		end
+	end)
+	canvas.popup = popup
+
+	popup.content:top()
+	hideCons(popup.content, function()
+		popup:hide()
+	end)
 end
 
 function LStatement.afterRead(_self: LStatement) end
@@ -197,8 +468,12 @@ function LStatement.statementKey(self: LStatement): string
 	return string.lower(self:typeName())
 end
 
-function LStatement.localizedName(_self: LStatement): string
-	return notPorted("Core.bundle")
+function LStatement.localizedName(self: LStatement): string
+	local name = LStatement.name(self)
+	if logicLocalization() then
+		return Core.bundle:get("instruction." .. self:statementKey(), name)
+	end
+	return name
 end
 
 function LStatement.name(self: LStatement): string
