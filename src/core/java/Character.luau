@@ -701,7 +701,7 @@ function Character.isUpperCase(ch: number): boolean
 end
 
 -- The chars Java 21's Character.isLetterOrDigit(char) holds for, as runs { first, last, 1 }, sorted, from
--- tools/extract/VectorsUiText.java (data/upstream/vectors/text.json's "letters", which Text.spec holds this table to).
+-- tools/extract/VectorsUiWidgets.java (data/upstream/vectors/widgets-text.json's "letters", which Text.spec holds this table to).
 Character.LETTERS = table.freeze({
 	{ 48, 57, 1 },
 	{ 65, 90, 1 },
