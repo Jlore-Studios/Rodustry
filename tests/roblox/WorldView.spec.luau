@@ -497,6 +497,47 @@ local tests = {
 		end)
 	end,
 
+	["a sprite on a page with others shows its own part of it, and nothing of what is around that"] = function()
+		with(false, nil, function(shown)
+			shown.assets.assets = setmetatable({}, {
+				__index = function(_self: any, name: any): any
+					local texture = Core.atlas:find(name).texture
+					-- The floor's sprites are read, and this page has no pixels.
+					if texture.page == "environment" then
+						return nil
+					end
+					local width, height = texture.width, texture.height
+					return { image = `rbxassetid://{name}`, width = width, height = height, left = 100, top = 50 }
+				end,
+			})
+			shown.frame(240, 200)
+			local cut = 0
+			for _, label in shown.folder:GetDescendants() do
+				local name = if label:IsA("ImageLabel") then string.match(label.Image, "^rbxassetid://(.+)$") else nil
+				local region = if name ~= nil then Core.atlas:find(name) else nil
+				if region == nil or region.texture.name ~= name then
+					continue
+				end
+				local wide, tall = region.texture.width, region.texture.height
+				local from, part = label.ImageRectOffset, label.ImageRectSize
+				local left, right = math.min(from.X, from.X + part.X) - 100, math.max(from.X, from.X + part.X) - 100
+				local top, bottom = math.min(from.Y, from.Y + part.Y) - 50, math.max(from.Y, from.Y + part.Y) - 50
+				assert.truthy(left >= region.u * wide - 0.01 and right <= region.u2 * wide + 0.01, name)
+				assert.truthy(top >= region.v * tall - 0.01 and bottom <= region.v2 * tall + 0.01, name)
+				cut += if region.width < wide or region.height < tall then 1 else 0
+			end
+			assert.truthy(cut > 0, "none of the sprites had clear edges")
+
+			-- An image of its own is shown whole, which is cheaper, and one on a page isn't.
+			local region = Core.atlas:find("duo")
+			local cropped = shown.view.cropped(shown.assets)
+			assert.equal({ cropped(region.texture) }, {})
+			shown.assets.assets = { duo = { image = "rbxassetid://1", width = 32, height = 32 } }
+			assert.equal({ cropped(region.texture) }, { region.u, region.v, region.u2, region.v2 })
+			assert.equal({ cropped(Core.atlas:find("router").texture) }, { 0, 0, 1, 1 })
+		end)
+	end,
+
 	["images that come later take the place of plain rectangles, and a menu shows nothing"] = function()
 		with(false, nil, function(shown)
 			shown.frame(240, 200)

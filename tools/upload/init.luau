@@ -74,7 +74,9 @@ local images = lib.images(host, json.decode(fs.readFile("data/upstream/sprites.j
 if kind == "pack" then
 	fs.writeDir(IMAGES)
 	for _, image in images do
-		fs.writeFile(`{IMAGES}/{string.gsub(image.name, "%.png$", "")}.png`, image.png)
+		-- A picture can be in a folder of the game's: "planets/...".
+		local name = string.gsub(string.gsub(image.name, "%.png$", ""), "/", " ")
+		fs.writeFile(`{IMAGES}/{name}.png`, image.png)
 	end
 	print(`upload: wrote {#images} images into {IMAGES}`)
 	process.exit(0)

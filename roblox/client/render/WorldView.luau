@@ -87,13 +87,16 @@ local function maskOf(buffer: any): Images.Mask?
 	return nil
 end
 
--- The part of a sprite's image that its region is: upstream's packer cuts off what is clear around it.
-local function cropped(texture: any): (number?, number?, number?, number?)
-	local region = Core.atlas:find(texture.name)
-	if region.texture ~= texture or region.splits ~= nil then
-		return nil
+-- The part of a sprite's image that its region is: upstream's packer cuts off what is clear around it. On a page with
+-- others, other sprites are around it.
+function WorldView.cropped(assets: Assets.Assets): (texture: any) -> (number?, number?, number?, number?)
+	return function(texture: any): (number?, number?, number?, number?)
+		local region, asset = Core.atlas:find(texture.name), assets:get(texture.name)
+		if region.texture ~= texture or region.splits ~= nil or (asset ~= nil and asset.left ~= nil) then
+			return nil
+		end
+		return region.u, region.v, region.u2, region.v2
 	end
-	return region.u, region.v, region.u2, region.v2
 end
 
 -- The images of what is drawn into buffers.
@@ -132,7 +135,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 	self.sprites = SpriteFrame.new(self.backend, {
 		find = HostFonts.find,
 		shift = HALF_TILE,
-		cropped = cropped,
+		cropped = WorldView.cropped(assets),
 		images = self.images,
 		floors = self.floors,
 		lights = self.lights :: any,
