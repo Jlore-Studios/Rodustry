@@ -7,6 +7,7 @@
 local Core = require("../core/arc/Core")
 local Net = require("../core/net/Net")
 local NetConnection = require("../core/net/NetConnection")
+local EntityDeltas = require("../net/EntityDeltas")
 local PacketCodec = require("../net/PacketCodec")
 local Packets = require("../core/net/Packets")
 local Vars: any = require("../core/Vars")
@@ -24,7 +25,13 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 	if packet.call == "kick" then
 		self.refusal = if type(packet.reason) == "string" then packet.reason else packet.reason.name
 	end
-	if self.sent ~= nil then
+	if self.sent == nil then
+		return
+	elseif self.deltas ~= nil and packet.call == "entitySnapshot" then
+		for _, data in self.deltas:write(self.provider:source(packet)) do
+			table.insert(self.sent, table.freeze({ data = data, reliable = reliable }))
+		end
+	else
 		table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = reliable }))
 	end
 end
@@ -81,7 +88,38 @@ function Connections.provider(): Provider
 		-- the last packet that was sent, and its bytes: one goes to many
 		last = nil :: any,
 		lastBytes = nil :: buffer?,
+		-- how many times the server has written its snapshots
+		syncs = 0,
+		-- where in the entity snapshot being written each entity begins, and the last that was written, taken apart
+		starts = {} :: { number },
+		apart = nil :: any,
+		lastSource = nil :: EntityDeltas.Source?,
 	}, Provider)
+end
+
+-- Listens to this server as it writes, which is the one time that anyone can tell where an entity's bytes end.
+function Provider.watch(self: Provider, server: any)
+	local writeState, writeEntity = server.writeStateSnapshot, server.writeEntity
+	server.writeStateSnapshot = function(...: any)
+		self.syncs += 1
+		writeState(...)
+	end
+	server.writeEntity = function(other: any, entity: any, dataStream: any)
+		local at = other.syncStream:size()
+		if at == 0 then
+			self.starts = {}
+		end
+		table.insert(self.starts, at)
+		writeEntity(other, entity, dataStream)
+	end
+end
+
+-- An entity snapshot that has just been written, taken apart: once for all who get it.
+function Provider.source(self: Provider, packet: any): EntityDeltas.Source
+	if not rawequal(self.apart, packet) then
+		self.apart, self.lastSource = packet, EntityDeltas.source(self.syncs, packet.data, self.starts)
+	end
+	return self.lastSource :: any
 end
 
 function Provider.encode(self: Provider, packet: any): buffer
@@ -91,9 +129,10 @@ function Provider.encode(self: Provider, packet: any): buffer
 	return self.lastBytes
 end
 
--- From here on, what the server sends this connection is kept for the host.
-function Provider.serve(self: Provider, con: Connection, id: string)
+-- From here on, what the server sends this connection is kept for the host. With deltas, its client says what came.
+function Provider.serve(self: Provider, con: Connection, id: string, deltas: boolean?)
 	con.sent = {}
+	con.deltas = if deltas then EntityDeltas.writer() else nil
 	self.waiting[id] = con.sent
 end
 
