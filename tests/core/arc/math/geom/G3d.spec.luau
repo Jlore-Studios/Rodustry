@@ -133,7 +133,7 @@ local decoders: { [string]: (any) -> any } = {
 			f.planes[i] = parts[i]
 		end
 		for i = 1, 8 do
-			f.planePoints[i] = parts[6 + i]
+			f.planePoints[i] = parts[6 + i] or f.planePoints[i]
 		end
 		return f
 	end,
