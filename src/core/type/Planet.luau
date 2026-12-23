@@ -31,8 +31,7 @@
 --     drawBorders, fill, drawSelection, renderSectors, drawArc, drawArcLine, setPlane, project and lookAt (meshes,
 --     shaders, the camera, the atlas), and the mesh/grid-mesh loaders.
 --   - Sound and music: launchMusic, ambientMusic and darkMusic stay nil (LICENSES.md).
---   - Campaign: applyRules, applyDefaultRules' JsonIO (done by hand above), stats(), CampaignStats and CampaignRules.
---   - The universe clock: getOrbitAngle, getRotation and getLightNormal (universe, Tmp).
+--   - Campaign: applyRules, applyDefaultRules' JsonIO (done by hand above), stats() and CampaignStats.
 --   - Rays and matrices: getSector(ray) and getTransform (Intersector3D, Mat3D).
 --   - Blocks as floors: preset (it sets a floor), timeDestroy's replacements.
 local Angles = require("../arc/math/Angles")
@@ -48,6 +47,7 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local PlanetGrid = require("../graphics/g3d/PlanetGrid")
 local Seq = require("../arc/struct/Seq")
+local Tmp = require("../arc/util/Tmp")
 local UnlockableContent = require("../ctype/UnlockableContent")
 local Vec3 = require("../arc/math/geom/Vec3")
 
@@ -69,6 +69,11 @@ local function Sector(): any
 		sectorClass = (require :: any)("./Sector")
 	end
 	return sectorClass
+end
+
+-- A new CampaignRules, which reads Vars as Sector does.
+local function campaignRules(): any
+	return (require :: any)("../game/CampaignRules").new()
 end
 
 -- Gives a dumped planet its grid and its sectors their Sector class, in place, as UnitType's asClass gives its
@@ -286,9 +291,9 @@ function Planet.construct(self: Planet, name: string, parent: Planet?, radius: n
 	-- Planets that are allowed to update at the same time as this one for background calculations.
 	self.updateGroup = ObjectSet.new()
 	-- Global difficulty/modifier settings for this planet's campaign.
-	self.campaignRules = nil
+	self.campaignRules = campaignRules()
 	-- Defaults applied to the rules.
-	self.campaignRuleDefaults = nil
+	self.campaignRuleDefaults = campaignRules()
 	-- Sets up rules on game load for any sector on this planet.
 	self.ruleSetter = function(_rules: any) end
 	-- Replaces specific blocks on the map upon sector capture.
@@ -444,18 +449,29 @@ function Planet.updateTotalRadius(self: Planet)
 	end
 end
 
-function Planet.getLightNormal(_self: Planet): any
-	return notPorted("the universe")
+function Planet.getLightNormal(self: Planet): any
+	return Tmp.v31:set(self.solarSystem.position):sub(self.position):nor()
+end
+
+-- offset, turned by the universe's time, where a full turn takes period seconds.
+local function angleAt(offset: number, period: number): number
+	local universe = (require :: any)("../Vars").universe
+	return math.fmod(f32(offset + f32(universe:secondsf() / f32(period / 360))), 360)
 end
 
 -- Calculates orbital rotation based on universe time.
-function Planet.getOrbitAngle(_self: Planet): number
-	return notPorted("the universe")
+function Planet.getOrbitAngle(self: Planet): number
+	return angleAt(self.orbitOffset, self.orbitTime)
 end
 
 -- Calculates rotation on own axis based on universe time.
-function Planet.getRotation(_self: Planet): number
-	return notPorted("the universe")
+function Planet.getRotation(self: Planet): number
+	-- tidally locked planets always face toward parents
+	if self.tidalLock then
+		return f32(-self:getOrbitAngle() + 90)
+	end
+	-- random offset for more variability
+	return angleAt(Mathf.randomSeed(self.id + 1, 360), self.rotateTime)
 end
 
 -- Adds this planet's offset relative to its parent to the vector. Used for calculating world positions.
