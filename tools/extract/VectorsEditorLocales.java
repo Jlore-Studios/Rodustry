@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // The defense lane's vectors for the dialog of a map's texts, as VectorsEditorObjectives' cases are, and what Java calls
-// each of the game's languages in each of them, which that dialog shows. Written to RODUSTRY_OUT/vectors/editor-locales.json
-// for tests/core/editor/EditorLocales.spec.luau and tools/locale-data.luau. Run it with:
+// each of the game's languages in each of them, which that dialog shows. Written to RODUSTRY_OUT/vectors/editor-locales.json,
+// for tests/core/editor/EditorLocales.spec.luau, and locale-names.json, which tools/locale-data.luau makes a module of. Run it with:
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java \
 //     tools/extract/VectorsEditorDialogs.java tools/extract/VectorsEditorObjectives.java tools/extract/VectorsEditorLocales.java
@@ -61,7 +61,7 @@ public class VectorsEditorLocales{
         c.ops.put("tell", v -> {
             try{
                 told.append(JsonIO.write(of("locales"))).append(' ').append(of("selectedLocale")).append(' ').append(of("saved")).append(' ')
-                    .append(Vars.editor.tags.get("locales")).append(' ').append(Vars.state.mapLocales == null ? null : JsonIO.write(Vars.state.mapLocales));
+                    .append(Vars.editor.tags.get("locales")).append(' ').append(Vars.state.mapLocales == null ? null : JsonIO.write(Vars.state.mapLocales)).append(' ');
             }catch(Exception e){
                 throw new RuntimeException(e);
             }
@@ -193,14 +193,18 @@ public class VectorsEditorLocales{
 
         java.nio.file.Path here = java.nio.file.Path.of(System.getProperty("user.dir"), "locales");
         if(!java.nio.file.Files.exists(here)) here = java.nio.file.Path.of(System.getProperty("user.dir"), "../core/assets/locales");
-        String[] codes = java.nio.file.Files.readString(here).trim().split("\\s+");
+        // the game adds router to its languages
+        String[] codes = (java.nio.file.Files.readString(here).trim() + " router").split("\\s+");
+        // Java's names are those of Unicode's CLDR, whose notice goes with them: see tools/locale-data.luau
         StringJoiner names = new StringJoiner(",\n", "{\n", "\n}"), of = new StringJoiner(", ", "[", "]");
         for(String code : codes) of.add(str(code));
-        for(String in : codes){
+        List<String> in = new ArrayList<>(Arrays.asList(codes));
+        in.add("");
+        for(String shown : in){
             StringJoiner row = new StringJoiner(", ", "[", "]");
-            for(String code : codes) row.add(str(locale(code).getDisplayName(locale(in))));
-            names.add(str(in) + ": " + row);
+            for(String code : codes) row.add(str(locale(code).getDisplayName(locale(shown))));
+            names.add(str(shown) + ": " + row);
         }
-        out.add("\"locales\": " + of).add("\"names\": " + names);
+        java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("RODUSTRY_OUT"), "vectors", "locale-names.json"), "{\n\"locales\": " + of + ",\n\"names\": " + names + "\n}\n");
     }
 }
