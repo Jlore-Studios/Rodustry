@@ -20,6 +20,7 @@ local Mathf = require("../../../src/core/arc/math/Mathf")
 local Num = require("../../../src/core/java/Num")
 local Pools = require("../../../src/core/arc/util/pooling/Pools")
 local Puddle = require("../../../src/core/entities/Puddle")
+local Puddle: any = require("../../../src/core/entities/Puddle")
 local Puddles = require("../../../src/core/entities/Puddles")
 local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
@@ -324,7 +325,7 @@ return {
 	["a client's puddle shows its particles, and its fire waits for its sound"] = bullets.headless(function()
 		bullets.emptyWorld(4, 4)
 		local tile = Vars.world:tile(1, 1)
-		Puddles.deposit(tile, Liquids.slag, 60)
+		Puddles.deposit(tile, Liquids.slag, 20)
 		local puddle = Puddles.get(tile)
 		-- no liquid of the base game has one
 		local particle: any = {}
@@ -339,9 +340,14 @@ return {
 		assert.equal(#shown, 0)
 		Vars.headless = false
 		local ok, err = pcall(function()
+			Mathf.rand:setSeed(3)
 			puddle:update()
 			assert.equal(#shown, 1)
-			assert.truthy(math.abs(shown[1][1] - 8) <= 4 and math.abs(shown[1][2] - 8) <= 4)
+			-- over 4 units once it is deep enough to spread, less before
+			local size = f32(f32(puddle.amount / f32(70 / 1.5)) * 4)
+			Mathf.rand:setSeed(3)
+			local x = f32(8 + Mathf.range(size))
+			assert.equal(shown[1], { x, f32(8 + Mathf.range(size)) })
 			assert.equal(puddle.effectTime, 0)
 			puddle:update()
 			assert.equal(puddle.effectTime, 2)
@@ -391,6 +397,26 @@ return {
 			assert.equal(fire.damageTimer, 0)
 			Fires.remove(Vars.world:tile(1, 1))
 		end
+	end),
+
+	["a puddle another took the place of leaves its groups, and isn't freed"] = bullets.headless(function()
+		bullets.emptyWorld(4, 4)
+		local tile = Vars.world:tile(1, 1)
+		assert.equal(Puddle.create().amount, 0)
+		Puddles.deposit(tile, Liquids.water, 20)
+		local first = Puddles.get(tile)
+		Puddles.remove(tile)
+		Puddles.deposit(tile, Liquids.oil, 20)
+		local second = Puddles.get(tile)
+		assert.truthy(first ~= second)
+		assert.equal({ Groups.all:size(), Groups.draw:size() }, { 2, 2 })
+		first:update()
+		assert.equal({ Groups.all:size(), Groups.draw:size() }, { 1, 1 })
+		assert.equal(first:isAdded(), false)
+		assert.equal(Puddles.get(tile), second)
+		-- it keeps its liquid: a freed one would be reset
+		Groups.updatePooling()
+		assert.equal(first.liquid, Liquids.water)
 	end),
 
 	["they are found, kept and dropped by tile"] = bullets.headless(function()
