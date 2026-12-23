@@ -1202,13 +1202,13 @@ function worldreplay.overlap(): ({ string }, { string })
 		for _, check in log.overlap.checks do
 			local made = block(check[1])
 			made.solidifes = check[2]
-			local at = {}
+			local free = {}
 			for y = 0, log.h - 1 do
 				for x = 0, log.w - 1 do
-					table.insert(at, if Build.checkNoUnitOverlap(made, x, y) then "1" else "0")
+					table.insert(free, if Build.checkNoUnitOverlap(made, x, y) then "1" else "0")
 				end
 			end
-			table.insert(ours, table.concat(at))
+			table.insert(ours, table.concat(free))
 			table.insert(java, check[3])
 		end
 	end)()
