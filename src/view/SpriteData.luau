@@ -8,7 +8,8 @@ return table.freeze({
 	filter = 0,
 	wrap = 1,
 	-- A sprite to a line: name width height, then the part to show if that isn't all, left top width height, then a nine
-	-- patch's splits, left right top bottom. An @ before the name says it is on the page of the environment's sprites.
+	-- patch's splits, left right top bottom. An @ before the name says it is on the page of the environment's sprites, and
+	-- a $ on the interface's.
 	sprites = [[
 additive-reconstructor 96 96
 additive-reconstructor-top 96 96
@@ -32,13 +33,13 @@ afflict-outline 128 128 28 0 72 128
 afflict-preview 130 130 2 0 126 130
 air-factory 96 96
 alpha 48 48 1 1 46 46
-alpha-bg 128 128
-alpha-bg-line 128 16
+$alpha-bg 128 128
+$alpha-bg-line 128 16
 alpha-cell 48 48 18 5 12 38
 alpha-wreck0 48 48 1 1 46 46
 alpha-wreck1 48 48 4 5 40 38
 alpha-wreck2 48 48 1 1 46 46
-alphaaaa 40 36
+$alphaaaa 40 36
 anthicus 126 127 17 7 92 113
 anthicus-blade 45 19 4 4 37 11
 anthicus-blade-heat 51 25 3 1 45 23
@@ -150,8 +151,8 @@ avert-weapon-outline 44 51 1 1 42 49
 avert-wreck0 96 96 3 4 90 88
 avert-wreck1 96 96 3 2 90 92
 avert-wreck2 96 96 18 0 60 96
-bar 29 38 1 1 27 36 9 9 9 9
-bar-top 29 38 1 1 27 36 9 10 9 10
+$bar 29 38 1 1 27 36 9 9 9 9
+$bar-top 29 38 1 1 27 36 9 10 9 10
 basalt-boulder1 48 48 1 1 46 46
 basalt-boulder2 48 48 1 1 46 46
 @basalt-edge 96 96
@@ -204,676 +205,676 @@ block-2 64 64
 block-3 96 96
 block-4 128 128
 block-additive-reconstructor-full 96 96
-block-additive-reconstructor-ui 96 96
+$block-additive-reconstructor-ui 96 96
 block-advanced-launch-pad-full 128 128
-block-advanced-launch-pad-ui 128 128
+$block-advanced-launch-pad-ui 128 128
 block-afflict-full 128 128
-block-afflict-ui 128 128
+$block-afflict-ui 128 128
 block-air-factory-full 96 96
-block-air-factory-ui 96 96
+$block-air-factory-ui 96 96
 block-arc-full 32 32
-block-arc-ui 32 32
-block-arkycite-floor-ui 32 32
+$block-arc-ui 32 32
+$block-arkycite-floor-ui 32 32
 block-arkyic-boulder-full 48 48 1 0 46 48
-block-arkyic-boulder-ui 48 48 1 0 46 48
+$block-arkyic-boulder-ui 48 48 1 0 46 48
 block-arkyic-stone-full 32 32
-block-arkyic-stone-ui 32 32
+$block-arkyic-stone-ui 32 32
 block-arkyic-vent-full 96 96
-block-arkyic-vent-ui 96 96
+$block-arkyic-vent-ui 96 96
 block-arkyic-wall-full 32 32
-block-arkyic-wall-ui 32 32
+$block-arkyic-wall-ui 32 32
 block-armored-conveyor-full 32 32
-block-armored-conveyor-ui 32 32
+$block-armored-conveyor-ui 32 32
 block-armored-duct-full 32 32
-block-armored-duct-ui 32 32
+$block-armored-duct-ui 32 32
 block-atmospheric-concentrator-full 96 96
-block-atmospheric-concentrator-ui 96 96
+$block-atmospheric-concentrator-ui 96 96
 block-basalt-boulder-full 48 48 1 1 46 46
-block-basalt-boulder-ui 48 48 1 1 46 46
+$block-basalt-boulder-ui 48 48 1 1 46 46
 block-basalt-full 32 32
-block-basalt-ui 32 32
+$block-basalt-ui 32 32
 block-basalt-vent-full 96 96
-block-basalt-vent-ui 96 96
+$block-basalt-vent-ui 96 96
 block-basic-assembler-module-full 160 160
-block-basic-assembler-module-ui 128 128
+$block-basic-assembler-module-ui 128 128
 block-battery-full 32 32
 block-battery-large-full 96 96
-block-battery-large-ui 96 96
-block-battery-ui 32 32
-block-beam-link-ui 96 96
-block-beam-node-ui 32 32
-block-beam-tower-ui 96 96
+$block-battery-large-ui 96 96
+$block-battery-ui 32 32
+$block-beam-link-ui 96 96
+$block-beam-node-ui 32 32
+$block-beam-tower-ui 96 96
 block-beryllic-boulder-full 48 48 1 0 46 48
-block-beryllic-boulder-ui 48 48 1 0 46 48
+$block-beryllic-boulder-ui 48 48 1 0 46 48
 block-beryllic-stone-full 32 32
-block-beryllic-stone-ui 32 32
+$block-beryllic-stone-ui 32 32
 block-beryllic-stone-wall-full 32 32
-block-beryllic-stone-wall-ui 32 32
-block-beryllium-wall-large-ui 64 64
-block-beryllium-wall-ui 32 32
-block-blast-door-ui 64 64
+$block-beryllic-stone-wall-ui 32 32
+$block-beryllium-wall-large-ui 64 64
+$block-beryllium-wall-ui 32 32
+$block-blast-door-ui 64 64
 block-blast-drill-full 128 128
-block-blast-drill-ui 128 128
-block-blast-mixer-ui 64 64
+$block-blast-drill-ui 128 128
+$block-blast-mixer-ui 64 64
 block-bluemat-full 32 32
-block-bluemat-ui 32 32
+$block-bluemat-ui 32 32
 block-border 32 32
 block-boulder-full 48 48 1 1 46 46
-block-boulder-ui 48 48 1 1 46 46
+$block-boulder-ui 48 48 1 1 46 46
 block-breach-full 96 96
-block-breach-ui 96 96
-block-bridge-conduit-ui 32 32
-block-bridge-conveyor-ui 32 32
+$block-breach-ui 96 96
+$block-bridge-conduit-ui 32 32
+$block-bridge-conveyor-ui 32 32
 block-build-tower-full 96 96
-block-build-tower-ui 96 96
-block-canvas-ui 64 64
+$block-build-tower-ui 96 96
+$block-canvas-ui 64 64
 block-carbide-crucible-full 96 96
-block-carbide-crucible-ui 96 96
-block-carbide-wall-large-ui 64 64
-block-carbide-wall-ui 32 32
+$block-carbide-crucible-ui 96 96
+$block-carbide-wall-large-ui 64 64
+$block-carbide-wall-ui 32 32
 block-carbon-boulder-full 48 48 1 0 46 48
-block-carbon-boulder-ui 48 48 1 0 46 48
+$block-carbon-boulder-ui 48 48 1 0 46 48
 block-carbon-stone-full 32 32
-block-carbon-stone-ui 32 32
+$block-carbon-stone-ui 32 32
 block-carbon-vent-full 96 96 1 0 94 96
-block-carbon-vent-ui 96 96 1 0 94 96
+$block-carbon-vent-ui 96 96 1 0 94 96
 block-carbon-wall-full 32 32
-block-carbon-wall-ui 32 32
+$block-carbon-wall-ui 32 32
 block-char-full 32 32
-block-char-ui 32 32
-block-character-overlay-ui 28 28
-block-character-overlay-white-ui 28 28
+$block-char-ui 32 32
+$block-character-overlay-ui 28 28
+$block-character-overlay-white-ui 28 28
 block-chemical-combustion-chamber-full 96 96
-block-chemical-combustion-chamber-ui 96 96
+$block-chemical-combustion-chamber-ui 96 96
 block-cliff-crusher-full 64 64
-block-cliff-crusher-ui 64 64
-block-cliff-ui 32 32
-block-coal-centrifuge-ui 64 64
-block-colored-floor-ui 32 32
-block-combustion-generator-ui 32 32
+$block-cliff-crusher-ui 64 64
+$block-cliff-ui 32 32
+$block-coal-centrifuge-ui 64 64
+$block-colored-floor-ui 32 32
+$block-combustion-generator-ui 32 32
 block-conduit-full 32 32
-block-conduit-ui 32 32
+$block-conduit-ui 32 32
 block-constructor-full 96 96
-block-constructor-ui 96 96
+$block-constructor-ui 96 96
 block-container-full 64 64
-block-container-ui 64 64
+$block-container-ui 64 64
 block-conveyor-full 32 32
-block-conveyor-ui 32 32
-block-copper-wall-large-ui 64 64
-block-copper-wall-ui 32 32
+$block-conveyor-ui 32 32
+$block-copper-wall-large-ui 64 64
+$block-copper-wall-ui 32 32
 block-core-acropolis-full 192 192
-block-core-acropolis-ui 128 128
+$block-core-acropolis-ui 128 128
 block-core-bastion-full 128 128
-block-core-bastion-ui 128 128
+$block-core-bastion-ui 128 128
 block-core-citadel-full 160 160
-block-core-citadel-ui 128 128
+$block-core-citadel-ui 128 128
 block-core-foundation-full 128 128
-block-core-foundation-ui 128 128
+$block-core-foundation-ui 128 128
 block-core-nucleus-full 160 160
-block-core-nucleus-ui 128 128
+$block-core-nucleus-ui 128 128
 block-core-shard-full 96 96
-block-core-shard-ui 96 96
-block-core-zone-ui 32 32
+$block-core-shard-ui 96 96
+$block-core-zone-ui 32 32
 block-crater-stone-full 32 32
-block-crater-stone-ui 32 32
+$block-crater-stone-ui 32 32
 block-cryofluid-mixer-full 64 64
-block-cryofluid-mixer-ui 64 64
+$block-cryofluid-mixer-ui 64 64
 block-crystal-blocks-full 128 134 3 1 122 132
-block-crystal-blocks-ui 128 128 2 0 124 128
+$block-crystal-blocks-ui 128 128 2 0 124 128
 block-crystal-cluster-full 208 208 1 6 206 196
-block-crystal-cluster-ui 128 128 0 3 128 122
+$block-crystal-cluster-ui 128 128 0 3 128 122
 block-crystal-floor-full 32 32
-block-crystal-floor-ui 32 32
+$block-crystal-floor-ui 32 32
 block-crystal-orbs-full 111 121
-block-crystal-orbs-ui 111 111
+$block-crystal-orbs-ui 111 111
 block-crystalline-boulder-full 48 48 1 0 46 48
-block-crystalline-boulder-ui 48 48 1 0 46 48
+$block-crystalline-boulder-ui 48 48 1 0 46 48
 block-crystalline-stone-full 32 32
-block-crystalline-stone-ui 32 32
+$block-crystalline-stone-ui 32 32
 block-crystalline-stone-wall-full 32 32
-block-crystalline-stone-wall-ui 32 32
+$block-crystalline-stone-wall-ui 32 32
 block-crystalline-vent-full 96 96
-block-crystalline-vent-ui 96 96
+$block-crystalline-vent-ui 96 96
 block-cultivator-full 64 64
-block-cultivator-ui 64 64
+$block-cultivator-ui 64 64
 block-cyanogen-synthesizer-full 96 96
-block-cyanogen-synthesizer-ui 96 96
+$block-cyanogen-synthesizer-ui 96 96
 block-cyclone-full 96 96
-block-cyclone-ui 96 96
+$block-cyclone-ui 96 96
 block-dacite-boulder-full 48 48 1 1 46 46
-block-dacite-boulder-ui 48 48 1 1 46 46
+$block-dacite-boulder-ui 48 48 1 1 46 46
 block-dacite-full 32 32
-block-dacite-ui 32 32
+$block-dacite-ui 32 32
 block-dacite-wall-full 32 32
-block-dacite-wall-ui 32 32
+$block-dacite-wall-ui 32 32
 block-dark-metal-full 32 32
-block-dark-metal-ui 32 32
-block-dark-panel-1-ui 32 32
-block-dark-panel-2-ui 32 32
-block-dark-panel-3-ui 32 32
-block-dark-panel-4-ui 32 32
-block-dark-panel-5-ui 32 32
-block-dark-panel-6-ui 32 32
+$block-dark-metal-ui 32 32
+$block-dark-panel-1-ui 32 32
+$block-dark-panel-2-ui 32 32
+$block-dark-panel-3-ui 32 32
+$block-dark-panel-4-ui 32 32
+$block-dark-panel-5-ui 32 32
+$block-dark-panel-6-ui 32 32
 block-darksand-full 32 32
-block-darksand-tainted-water-ui 32 32
-block-darksand-ui 32 32
-block-darksand-water-ui 32 32
+$block-darksand-tainted-water-ui 32 32
+$block-darksand-ui 32 32
+$block-darksand-water-ui 32 32
 block-deconstructor-full 160 160
-block-deconstructor-ui 128 128
-block-deep-tainted-water-ui 32 32
-block-deep-water-ui 32 32
+$block-deconstructor-ui 128 128
+$block-deep-tainted-water-ui 32 32
+$block-deep-water-ui 32 32
 block-dense-red-stone-full 32 32
-block-dense-red-stone-ui 32 32
-block-differential-generator-ui 96 96
+$block-dense-red-stone-ui 32 32
+$block-differential-generator-ui 96 96
 block-diffuse-full 96 96
-block-diffuse-ui 96 96
-block-diode-ui 32 32
+$block-diffuse-ui 96 96
+$block-diode-ui 32 32
 block-dirt-full 32 32
-block-dirt-ui 32 32
+$block-dirt-ui 32 32
 block-dirt-wall-full 32 32
-block-dirt-wall-ui 32 32
+$block-dirt-wall-ui 32 32
 block-disassembler-full 96 96
-block-disassembler-ui 96 96
+$block-disassembler-ui 96 96
 block-disperse-full 128 128
-block-disperse-ui 128 128
-block-distributor-ui 64 64
-block-door-large-ui 64 64
-block-door-ui 32 32
+$block-disperse-ui 128 128
+$block-distributor-ui 64 64
+$block-door-large-ui 64 64
+$block-door-ui 32 32
 block-duct-bridge-full 32 32
-block-duct-bridge-ui 32 32
+$block-duct-bridge-ui 32 32
 block-duct-full 32 32
 block-duct-router-full 32 32
-block-duct-router-ui 32 32
-block-duct-ui 32 32
+$block-duct-router-ui 32 32
+$block-duct-ui 32 32
 block-duct-unloader-full 32 32
-block-duct-unloader-ui 32 32
+$block-duct-unloader-ui 32 32
 block-dune-wall-full 32 32
-block-dune-wall-ui 32 32
+$block-dune-wall-ui 32 32
 block-duo-full 32 32
-block-duo-ui 32 32
-block-electric-heater-ui 64 64
+$block-duo-ui 32 32
+$block-electric-heater-ui 64 64
 block-electrolyzer-full 96 96
-block-electrolyzer-ui 96 96
-block-empty-ui 32 32
+$block-electrolyzer-ui 96 96
+$block-empty-ui 32 32
 block-eruption-drill-full 160 160
-block-eruption-drill-ui 128 128
+$block-eruption-drill-ui 128 128
 block-exponential-reconstructor-full 224 224
-block-exponential-reconstructor-ui 128 128
+$block-exponential-reconstructor-ui 128 128
 block-ferric-boulder-full 32 32
-block-ferric-boulder-ui 32 32
+$block-ferric-boulder-ui 32 32
 block-ferric-craters-full 32 32
-block-ferric-craters-ui 32 32
+$block-ferric-craters-ui 32 32
 block-ferric-stone-full 32 32
-block-ferric-stone-ui 32 32
+$block-ferric-stone-ui 32 32
 block-ferric-stone-wall-full 32 32
-block-ferric-stone-wall-ui 32 32
+$block-ferric-stone-wall-ui 32 32
 block-flux-reactor-full 160 160
-block-flux-reactor-ui 128 128
+$block-flux-reactor-ui 128 128
 block-force-projector-full 96 96
-block-force-projector-ui 96 96
+$block-force-projector-ui 96 96
 block-foreshadow-full 128 128
-block-foreshadow-ui 128 128
+$block-foreshadow-ui 128 128
 block-fuse-full 96 96
-block-fuse-ui 96 96
-block-graphite-press-ui 64 64
+$block-fuse-ui 96 96
+$block-graphite-press-ui 64 64
 block-graphitic-wall-full 32 32
-block-graphitic-wall-ui 32 32
+$block-graphitic-wall-ui 32 32
 block-grass-full 32 32
-block-grass-ui 32 32
+$block-grass-ui 32 32
 block-ground-factory-full 96 96
-block-ground-factory-ui 96 96
+$block-ground-factory-ui 96 96
 block-hail-full 32 32
-block-hail-ui 32 32
-block-heat-reactor-ui 96 96
-block-heat-redirector-ui 96 96
-block-heat-router-ui 96 96
-block-heat-source-ui 32 32
+$block-hail-ui 32 32
+$block-heat-reactor-ui 96 96
+$block-heat-redirector-ui 96 96
+$block-heat-router-ui 96 96
+$block-heat-source-ui 32 32
 block-hotrock-full 32 32
-block-hotrock-ui 32 32
-block-hyper-processor-ui 96 96
+$block-hotrock-ui 32 32
+$block-hyper-processor-ui 96 96
 block-ice-full 32 32
 block-ice-snow-full 32 32
-block-ice-snow-ui 32 32
-block-ice-ui 32 32
+$block-ice-snow-ui 32 32
+$block-ice-ui 32 32
 block-ice-wall-full 32 32
-block-ice-wall-ui 32 32
-block-illuminator-ui 32 32
+$block-ice-wall-ui 32 32
+$block-illuminator-ui 32 32
 block-impact-drill-full 128 128
-block-impact-drill-ui 128 128
+$block-impact-drill-ui 128 128
 block-impact-reactor-full 128 128
-block-impact-reactor-ui 128 128
-block-impulse-pump-ui 96 96
-block-incinerator-ui 32 32
-block-interplanetary-accelerator-ui 128 128
+$block-impact-reactor-ui 128 128
+$block-impulse-pump-ui 96 96
+$block-incinerator-ui 32 32
+$block-interplanetary-accelerator-ui 128 128
 block-inverted-sorter-full 32 32
-block-inverted-sorter-ui 32 32
+$block-inverted-sorter-ui 32 32
 block-item-source-full 32 32
-block-item-source-ui 32 32
-block-item-void-ui 32 32
-block-junction-ui 32 32
-block-kiln-ui 64 64
+$block-item-source-ui 32 32
+$block-item-void-ui 32 32
+$block-junction-ui 32 32
+$block-kiln-ui 64 64
 block-lancer-full 64 64
-block-lancer-ui 64 64
-block-landing-pad-ui 128 128
-block-large-canvas-ui 96 96
+$block-lancer-ui 64 64
+$block-landing-pad-ui 128 128
+$block-large-canvas-ui 96 96
 block-large-cliff-crusher-full 96 96
-block-large-cliff-crusher-ui 96 96
+$block-large-cliff-crusher-ui 96 96
 block-large-constructor-full 160 160
-block-large-constructor-ui 128 128
-block-large-logic-display-ui 128 128
+$block-large-constructor-ui 128 128
+$block-large-logic-display-ui 128 128
 block-large-payload-mass-driver-full 160 160
-block-large-payload-mass-driver-ui 128 128
+$block-large-payload-mass-driver-ui 128 128
 block-large-plasma-bore-full 96 96
-block-large-plasma-bore-ui 96 96
+$block-large-plasma-bore-ui 96 96
 block-large-shield-projector-full 128 128
-block-large-shield-projector-ui 128 128
+$block-large-shield-projector-ui 128 128
 block-laser-drill-full 96 96
-block-laser-drill-ui 96 96
-block-launch-pad-ui 96 96
+$block-laser-drill-ui 96 96
+$block-launch-pad-ui 96 96
 block-liquid-container-full 64 64
-block-liquid-container-ui 64 64
-block-liquid-junction-ui 32 32
+$block-liquid-container-ui 64 64
+$block-liquid-junction-ui 32 32
 block-liquid-router-full 32 32
-block-liquid-router-ui 32 32
+$block-liquid-router-ui 32 32
 block-liquid-source-full 32 32
-block-liquid-source-ui 32 32
+$block-liquid-source-ui 32 32
 block-liquid-tank-full 96 96
-block-liquid-tank-ui 96 96
-block-liquid-void-ui 32 32
-block-logic-display-ui 96 96
-block-logic-processor-ui 64 64
+$block-liquid-tank-ui 96 96
+$block-liquid-void-ui 32 32
+$block-logic-display-ui 96 96
+$block-logic-processor-ui 64 64
 block-lustre-full 128 128
-block-lustre-ui 128 128
+$block-lustre-ui 128 128
 block-magmarock-full 32 32
-block-magmarock-ui 32 32
+$block-magmarock-ui 32 32
 block-malign-full 160 160
-block-malign-ui 128 128
+$block-malign-ui 128 128
 block-mass-driver-full 96 96
-block-mass-driver-ui 96 96
+$block-mass-driver-ui 96 96
 block-mech-assembler-full 160 160
-block-mech-assembler-ui 128 128
+$block-mech-assembler-ui 128 128
 block-mech-fabricator-full 96 96
-block-mech-fabricator-ui 96 96
+$block-mech-fabricator-ui 96 96
 block-mech-refabricator-full 96 96
-block-mech-refabricator-ui 96 96
+$block-mech-refabricator-ui 96 96
 block-mechanical-drill-full 64 64
-block-mechanical-drill-ui 64 64
-block-mechanical-pump-ui 32 32
+$block-mechanical-drill-ui 64 64
+$block-mechanical-pump-ui 32 32
 block-meltdown-full 128 128
-block-meltdown-ui 128 128
+$block-meltdown-ui 128 128
 block-melter-full 32 32
-block-melter-ui 32 32
-block-memory-bank-ui 64 64
-block-memory-cell-ui 32 32
-block-mend-projector-ui 64 64
-block-mender-ui 32 32
-block-message-ui 32 32
-block-metal-floor-2-ui 32 32
-block-metal-floor-3-ui 32 32
-block-metal-floor-4-ui 32 32
-block-metal-floor-5-ui 32 32
+$block-melter-ui 32 32
+$block-memory-bank-ui 64 64
+$block-memory-cell-ui 32 32
+$block-mend-projector-ui 64 64
+$block-mender-ui 32 32
+$block-message-ui 32 32
+$block-metal-floor-2-ui 32 32
+$block-metal-floor-3-ui 32 32
+$block-metal-floor-4-ui 32 32
+$block-metal-floor-5-ui 32 32
 block-metal-floor-damaged-full 32 32
-block-metal-floor-damaged-ui 32 32
-block-metal-floor-ui 32 32
-block-metal-tiles-1-ui 32 32
-block-metal-tiles-11-ui 32 32
-block-metal-tiles-12-ui 32 32
-block-micro-processor-ui 32 32
+$block-metal-floor-damaged-ui 32 32
+$block-metal-floor-ui 32 32
+$block-metal-tiles-1-ui 32 32
+$block-metal-tiles-11-ui 32 32
+$block-metal-tiles-12-ui 32 32
+$block-micro-processor-ui 32 32
 block-middle 32 32 11 11 10 10
-block-molten-slag-ui 32 32
+$block-molten-slag-ui 32 32
 block-moss-full 32 32
-block-moss-ui 32 32
+$block-moss-ui 32 32
 block-mud-full 32 32
-block-mud-ui 32 32
-block-multi-press-ui 96 96
+$block-mud-ui 32 32
+$block-multi-press-ui 96 96
 block-multiplicative-reconstructor-full 160 160
-block-multiplicative-reconstructor-ui 128 128
+$block-multiplicative-reconstructor-ui 128 128
 block-naval-factory-full 96 96
-block-naval-factory-ui 96 96
+$block-naval-factory-ui 96 96
 block-neoplasia-reactor-full 160 160
-block-neoplasia-reactor-ui 128 128
+$block-neoplasia-reactor-ui 128 128
 block-oil-extractor-full 96 96
-block-oil-extractor-ui 96 96
+$block-oil-extractor-ui 96 96
 block-ore-beryllium-full 32 32
-block-ore-beryllium-ui 32 32
+$block-ore-beryllium-ui 32 32
 block-ore-coal-full 32 32
-block-ore-coal-ui 32 32
+$block-ore-coal-ui 32 32
 block-ore-copper-full 32 32
-block-ore-copper-ui 32 32
+$block-ore-copper-ui 32 32
 block-ore-crystal-thorium-full 32 32
-block-ore-crystal-thorium-ui 32 32
+$block-ore-crystal-thorium-ui 32 32
 block-ore-lead-full 32 32
-block-ore-lead-ui 32 32
+$block-ore-lead-ui 32 32
 block-ore-scrap-full 32 32 3 0 26 32
-block-ore-scrap-ui 32 32 3 0 26 32
+$block-ore-scrap-ui 32 32 3 0 26 32
 block-ore-thorium-full 32 32
-block-ore-thorium-ui 32 32
+$block-ore-thorium-ui 32 32
 block-ore-titanium-full 32 32 3 0 26 32
-block-ore-titanium-ui 32 32 3 0 26 32
+$block-ore-titanium-ui 32 32 3 0 26 32
 block-ore-tungsten-full 32 32 2 0 28 32
-block-ore-tungsten-ui 32 32 2 0 28 32
+$block-ore-tungsten-ui 32 32 2 0 28 32
 block-ore-wall-beryllium-full 32 32 3 1 26 30
-block-ore-wall-beryllium-ui 32 32 3 1 26 30
+$block-ore-wall-beryllium-ui 32 32 3 1 26 30
 block-ore-wall-graphite-full 32 32 7 4 18 24
-block-ore-wall-graphite-ui 32 32 7 4 18 24
+$block-ore-wall-graphite-ui 32 32 7 4 18 24
 block-ore-wall-thorium-full 32 32 3 0 26 32
-block-ore-wall-thorium-ui 32 32 3 0 26 32
+$block-ore-wall-thorium-ui 32 32 3 0 26 32
 block-ore-wall-tungsten-full 32 32 2 0 28 32
-block-ore-wall-tungsten-ui 32 32 2 0 28 32
-block-overdrive-dome-ui 96 96
-block-overdrive-projector-ui 64 64
+$block-ore-wall-tungsten-ui 32 32 2 0 28 32
+$block-overdrive-dome-ui 96 96
+$block-overdrive-projector-ui 64 64
 block-overflow-duct-full 32 32
-block-overflow-duct-ui 32 32
-block-overflow-gate-ui 32 32
+$block-overflow-duct-ui 32 32
+$block-overflow-gate-ui 32 32
 block-oxidation-chamber-full 96 96
-block-oxidation-chamber-ui 96 96
+$block-oxidation-chamber-ui 96 96
 block-parallax-full 64 64
-block-parallax-ui 64 64
+$block-parallax-ui 64 64
 block-payload-conveyor-full 96 96
-block-payload-conveyor-ui 96 96
+$block-payload-conveyor-ui 96 96
 block-payload-loader-full 96 96
-block-payload-loader-ui 96 96
+$block-payload-loader-ui 96 96
 block-payload-mass-driver-full 96 96
-block-payload-mass-driver-ui 96 96
+$block-payload-mass-driver-ui 96 96
 block-payload-router-full 96 96
-block-payload-router-ui 96 96
+$block-payload-router-ui 96 96
 block-payload-source-full 160 160
-block-payload-source-ui 128 128
+$block-payload-source-ui 128 128
 block-payload-unloader-full 96 96
-block-payload-unloader-ui 96 96
+$block-payload-unloader-ui 96 96
 block-payload-void-full 160 160
-block-payload-void-ui 128 128
+$block-payload-void-ui 128 128
 block-pebbles-full 32 32 3 3 26 26
-block-pebbles-ui 32 32 3 3 26 26
-block-phase-conduit-ui 32 32
-block-phase-conveyor-ui 32 32
-block-phase-heater-ui 64 64
+$block-pebbles-ui 32 32 3 3 26 26
+$block-phase-conduit-ui 32 32
+$block-phase-conveyor-ui 32 32
+$block-phase-heater-ui 64 64
 block-phase-synthesizer-full 96 96
-block-phase-synthesizer-ui 96 96
-block-phase-wall-large-ui 64 64
-block-phase-wall-ui 32 32
+$block-phase-synthesizer-ui 96 96
+$block-phase-wall-large-ui 64 64
+$block-phase-wall-ui 32 32
 block-phase-weaver-full 64 64
-block-phase-weaver-ui 64 64
-block-pine-ui 48 48 2 2 44 44
+$block-phase-weaver-ui 64 64
+$block-pine-ui 48 48 2 2 44 44
 block-plasma-bore-full 64 64
-block-plasma-bore-ui 64 64
-block-plastanium-compressor-ui 64 64
-block-plastanium-conveyor-ui 32 32
-block-plastanium-wall-large-ui 64 64
-block-plastanium-wall-ui 32 32
+$block-plasma-bore-ui 64 64
+$block-plastanium-compressor-ui 64 64
+$block-plastanium-conveyor-ui 32 32
+$block-plastanium-wall-large-ui 64 64
+$block-plastanium-wall-ui 32 32
 block-plated-conduit-full 32 32
-block-plated-conduit-ui 32 32
+$block-plated-conduit-ui 32 32
 block-pneumatic-drill-full 64 64
-block-pneumatic-drill-ui 64 64
-block-pooled-cryofluid-ui 32 32
-block-power-node-large-ui 64 64
-block-power-node-ui 32 32
-block-power-source-ui 32 32
-block-power-void-ui 32 32
+$block-pneumatic-drill-ui 64 64
+$block-pooled-cryofluid-ui 32 32
+$block-power-node-large-ui 64 64
+$block-power-node-ui 32 32
+$block-power-source-ui 32 32
+$block-power-void-ui 32 32
 block-prime-refabricator-full 160 160
-block-prime-refabricator-ui 128 128
+$block-prime-refabricator-ui 128 128
 block-pulse-conduit-full 32 32
-block-pulse-conduit-ui 32 32
+$block-pulse-conduit-ui 32 32
 block-pulverizer-full 32 32
-block-pulverizer-ui 32 32
-block-pur-bush-ui 32 32 0 5 32 22
-block-pyratite-mixer-ui 64 64
+$block-pulverizer-ui 32 32
+$block-pur-bush-ui 32 32 0 5 32 22
+$block-pyratite-mixer-ui 64 64
 block-pyrolysis-generator-full 96 96
-block-pyrolysis-generator-ui 96 96
+$block-pyrolysis-generator-ui 96 96
 block-radar-full 32 32
-block-radar-ui 32 32
+$block-radar-ui 32 32
 block-red-diamond-wall-full 64 64 5 5 54 54
-block-red-diamond-wall-ui 64 64 5 5 54 54
+$block-red-diamond-wall-ui 64 64 5 5 54 54
 block-red-ice-boulder-full 48 48 1 1 46 46
-block-red-ice-boulder-ui 48 48 1 1 46 46
+$block-red-ice-boulder-ui 48 48 1 1 46 46
 block-red-ice-full 32 32
-block-red-ice-ui 32 32
+$block-red-ice-ui 32 32
 block-red-ice-wall-full 32 32
-block-red-ice-wall-ui 32 32
+$block-red-ice-wall-ui 32 32
 block-red-stone-boulder-full 48 48 1 1 46 46
-block-red-stone-boulder-ui 48 48 1 1 46 46
+$block-red-stone-boulder-ui 48 48 1 1 46 46
 block-red-stone-full 32 32
-block-red-stone-ui 32 32
+$block-red-stone-ui 32 32
 block-red-stone-vent-full 96 96
-block-red-stone-vent-ui 96 96
+$block-red-stone-vent-ui 96 96
 block-red-stone-wall-full 32 32
-block-red-stone-wall-ui 32 32
+$block-red-stone-wall-ui 32 32
 block-redmat-full 32 32
-block-redmat-ui 32 32
+$block-redmat-ui 32 32
 block-redweed-full 50 50 11 0 28 50
-block-redweed-ui 50 50 11 0 28 50
+$block-redweed-ui 50 50 11 0 28 50
 block-regen-projector-full 96 96
-block-regen-projector-ui 96 96
+$block-regen-projector-ui 96 96
 block-regolith-full 32 32
-block-regolith-ui 32 32
+$block-regolith-ui 32 32
 block-regolith-wall-full 32 32
-block-regolith-wall-ui 32 32
+$block-regolith-wall-ui 32 32
 block-reinforced-bridge-conduit-full 32 32
-block-reinforced-bridge-conduit-ui 32 32
+$block-reinforced-bridge-conduit-ui 32 32
 block-reinforced-conduit-full 32 32
-block-reinforced-conduit-ui 32 32
+$block-reinforced-conduit-ui 32 32
 block-reinforced-container-full 64 64
-block-reinforced-container-ui 64 64
+$block-reinforced-container-ui 64 64
 block-reinforced-liquid-container-full 64 64
-block-reinforced-liquid-container-ui 64 64
-block-reinforced-liquid-junction-ui 32 32
+$block-reinforced-liquid-container-ui 64 64
+$block-reinforced-liquid-junction-ui 32 32
 block-reinforced-liquid-router-full 32 32
-block-reinforced-liquid-router-ui 32 32
+$block-reinforced-liquid-router-ui 32 32
 block-reinforced-liquid-tank-full 96 96
-block-reinforced-liquid-tank-ui 96 96
-block-reinforced-message-ui 32 32
+$block-reinforced-liquid-tank-ui 96 96
+$block-reinforced-message-ui 32 32
 block-reinforced-payload-conveyor-full 96 96
-block-reinforced-payload-conveyor-ui 96 96
+$block-reinforced-payload-conveyor-ui 96 96
 block-reinforced-payload-router-full 96 96
-block-reinforced-payload-router-ui 96 96
-block-reinforced-pump-ui 64 64
-block-reinforced-surge-wall-large-ui 64 64
-block-reinforced-surge-wall-ui 32 32
+$block-reinforced-payload-router-ui 96 96
+$block-reinforced-pump-ui 64 64
+$block-reinforced-surge-wall-large-ui 64 64
+$block-reinforced-surge-wall-ui 32 32
 block-reinforced-vault-full 96 96
-block-reinforced-vault-ui 96 96
-block-remove-ore-ui 32 32 1 1 30 30
-block-remove-wall-ui 32 32 2 2 28 28
+$block-reinforced-vault-ui 96 96
+$block-remove-ore-ui 32 32 1 1 30 30
+$block-remove-wall-ui 32 32 2 2 28 28
 block-repair-point-full 32 32
-block-repair-point-ui 32 32
+$block-repair-point-ui 32 32
 block-repair-turret-full 64 64
-block-repair-turret-ui 64 64
+$block-repair-turret-ui 64 64
 block-rhyolite-boulder-full 48 48 5 3 38 42
-block-rhyolite-boulder-ui 48 48 5 3 38 42
+$block-rhyolite-boulder-ui 48 48 5 3 38 42
 block-rhyolite-crater-full 32 32
-block-rhyolite-crater-ui 32 32
+$block-rhyolite-crater-ui 32 32
 block-rhyolite-full 32 32
-block-rhyolite-ui 32 32
+$block-rhyolite-ui 32 32
 block-rhyolite-vent-full 96 96
-block-rhyolite-vent-ui 96 96
+$block-rhyolite-vent-ui 96 96
 block-rhyolite-wall-full 32 32
-block-rhyolite-wall-ui 32 32
+$block-rhyolite-wall-ui 32 32
 block-ripple-full 96 96
-block-ripple-ui 96 96
-block-rotary-pump-ui 64 64
+$block-ripple-ui 96 96
+$block-rotary-pump-ui 64 64
 block-rough-rhyolite-full 32 32
-block-rough-rhyolite-ui 32 32
-block-router-ui 32 32
-block-rtg-generator-ui 64 64
-block-rune-overlay-crux-ui 32 32
-block-rune-overlay-ui 32 32 2 2 28 28
-block-salt-ui 32 32
+$block-rough-rhyolite-ui 32 32
+$block-router-ui 32 32
+$block-rtg-generator-ui 64 64
+$block-rune-overlay-crux-ui 32 32
+$block-rune-overlay-ui 32 32 2 2 28 28
+$block-salt-ui 32 32
 block-salt-wall-full 32 32
-block-salt-wall-ui 32 32
+$block-salt-wall-ui 32 32
 block-salvo-full 64 64
-block-salvo-ui 64 64
+$block-salvo-ui 64 64
 block-sand-boulder-full 32 32
-block-sand-boulder-ui 32 32
+$block-sand-boulder-ui 32 32
 block-sand-floor-full 32 32
-block-sand-floor-ui 32 32
+$block-sand-floor-ui 32 32
 block-sand-wall-full 32 32
-block-sand-wall-ui 32 32
-block-sand-water-ui 32 32
+$block-sand-wall-ui 32 32
+$block-sand-water-ui 32 32
 block-scathe-full 128 128
-block-scathe-ui 128 128
+$block-scathe-ui 128 128
 block-scatter-full 64 64
-block-scatter-ui 64 64
+$block-scatter-ui 64 64
 block-scorch-full 32 32
-block-scorch-ui 32 32
+$block-scorch-ui 32 32
 block-scrap-wall-full 32 32
-block-scrap-wall-gigantic-ui 128 128
+$block-scrap-wall-gigantic-ui 128 128
 block-scrap-wall-huge-full 96 96
-block-scrap-wall-huge-ui 96 96
+$block-scrap-wall-huge-ui 96 96
 block-scrap-wall-large-full 64 64
-block-scrap-wall-large-ui 64 64
-block-scrap-wall-ui 32 32
+$block-scrap-wall-large-ui 64 64
+$block-scrap-wall-ui 32 32
 block-segment-full 64 64
-block-segment-ui 64 64
+$block-segment-ui 64 64
 block-select 32 32
 block-separator-full 64 64
-block-separator-ui 64 64
+$block-separator-ui 64 64
 block-shale-boulder-full 32 32
-block-shale-boulder-ui 32 32
+$block-shale-boulder-ui 32 32
 block-shale-full 32 32
-block-shale-ui 32 32
+$block-shale-ui 32 32
 block-shale-wall-full 32 32
-block-shale-wall-ui 32 32
-block-shallow-water-ui 32 32
+$block-shale-wall-ui 32 32
+$block-shallow-water-ui 32 32
 block-shield-projector-full 96 96
-block-shield-projector-ui 96 96
-block-shielded-wall-ui 64 64
+$block-shield-projector-ui 96 96
+$block-shielded-wall-ui 64 64
 block-ship-assembler-full 160 160
-block-ship-assembler-ui 128 128
+$block-ship-assembler-ui 128 128
 block-ship-fabricator-full 96 96
-block-ship-fabricator-ui 96 96
+$block-ship-fabricator-ui 96 96
 block-ship-refabricator-full 96 96
-block-ship-refabricator-ui 96 96
-block-shock-mine-ui 32 32 3 3 26 26
-block-shockwave-tower-ui 96 96
+$block-ship-refabricator-ui 96 96
+$block-shock-mine-ui 32 32 3 3 26 26
+$block-shockwave-tower-ui 96 96
 block-shrubs-full 32 32
-block-shrubs-ui 32 32
+$block-shrubs-ui 32 32
 block-silicon-arc-furnace-full 96 96
-block-silicon-arc-furnace-ui 96 96
-block-silicon-crucible-ui 96 96
-block-silicon-smelter-ui 64 64
+$block-silicon-arc-furnace-ui 96 96
+$block-silicon-crucible-ui 96 96
+$block-silicon-smelter-ui 64 64
 block-slag-centrifuge-full 96 96
-block-slag-centrifuge-ui 96 96
+$block-slag-centrifuge-ui 96 96
 block-slag-heater-full 96 96
-block-slag-heater-ui 96 96
+$block-slag-heater-ui 96 96
 block-slag-incinerator-full 32 32
-block-slag-incinerator-ui 32 32
+$block-slag-incinerator-ui 32 32
 block-small-deconstructor-full 96 96
-block-small-deconstructor-ui 96 96
-block-small-heat-redirector-ui 64 64
+$block-small-deconstructor-ui 96 96
+$block-small-heat-redirector-ui 64 64
 block-smite-full 160 160
-block-smite-ui 128 128
+$block-smite-ui 128 128
 block-snow-boulder-full 48 48 1 1 46 46
-block-snow-boulder-ui 48 48 1 1 46 46
+$block-snow-boulder-ui 48 48 1 1 46 46
 block-snow-full 32 32
-block-snow-pine-ui 48 48 2 2 44 44
-block-snow-ui 32 32
+$block-snow-pine-ui 48 48 2 2 44 44
+$block-snow-ui 32 32
 block-snow-wall-full 32 32
-block-snow-wall-ui 32 32
-block-solar-panel-large-ui 96 96
-block-solar-panel-ui 32 32
+$block-snow-wall-ui 32 32
+$block-solar-panel-large-ui 96 96
+$block-solar-panel-ui 32 32
 block-sorter-full 32 32
-block-sorter-ui 32 32
-block-space-ui 32 32
-block-spawn-ui 32 32 3 0 26 32
+$block-sorter-ui 32 32
+$block-space-ui 32 32
+$block-spawn-ui 32 32 3 0 26 32
 block-spectre-full 128 128
-block-spectre-ui 128 128
+$block-spectre-ui 128 128
 block-spore-cluster-full 40 40 7 7 26 26
-block-spore-cluster-ui 40 40 7 7 26 26
+$block-spore-cluster-ui 40 40 7 7 26 26
 block-spore-moss-full 32 32
-block-spore-moss-ui 32 32
-block-spore-pine-ui 48 48 2 2 44 44
+$block-spore-moss-ui 32 32
+$block-spore-pine-ui 48 48 2 2 44 44
 block-spore-press-full 64 64
-block-spore-press-ui 64 64
+$block-spore-press-ui 64 64
 block-spore-wall-full 32 32
-block-spore-wall-ui 32 32
+$block-spore-wall-ui 32 32
 block-steam-generator-full 64 64
-block-steam-generator-ui 64 64
+$block-steam-generator-ui 64 64
 block-stone-full 32 32
-block-stone-ui 32 32
+$block-stone-ui 32 32
 block-stone-vent-full 96 96
-block-stone-vent-ui 96 96
+$block-stone-vent-ui 96 96
 block-stone-wall-full 32 32
-block-stone-wall-ui 32 32
+$block-stone-wall-ui 32 32
 block-sublimate-full 96 96
-block-sublimate-ui 96 96
-block-surge-conveyor-ui 32 32
+$block-sublimate-ui 96 96
+$block-surge-conveyor-ui 32 32
 block-surge-crucible-full 96 96
-block-surge-crucible-ui 96 96
+$block-surge-crucible-ui 96 96
 block-surge-router-full 32 32
-block-surge-router-ui 32 32
-block-surge-smelter-ui 96 96
-block-surge-tower-ui 64 64
-block-surge-wall-large-ui 64 64
-block-surge-wall-ui 32 32
+$block-surge-router-ui 32 32
+$block-surge-smelter-ui 96 96
+$block-surge-tower-ui 64 64
+$block-surge-wall-large-ui 64 64
+$block-surge-wall-ui 32 32
 block-swarmer-full 64 64
-block-swarmer-ui 64 64
-block-switch-ui 32 32
-block-tainted-water-ui 32 32
+$block-swarmer-ui 64 64
+$block-switch-ui 32 32
+$block-tainted-water-ui 32 32
 block-tank-assembler-full 160 160
-block-tank-assembler-ui 128 128
+$block-tank-assembler-ui 128 128
 block-tank-fabricator-full 96 96
-block-tank-fabricator-ui 96 96
+$block-tank-fabricator-ui 96 96
 block-tank-refabricator-full 96 96
-block-tank-refabricator-ui 96 96
-block-tar-ui 32 32
+$block-tank-refabricator-ui 96 96
+$block-tar-ui 32 32
 block-target-dummy-full 64 64
-block-target-dummy-ui 64 64
+$block-target-dummy-ui 64 64
 block-tendrils-full 32 32 0 1 32 30
-block-tendrils-ui 32 32 0 1 32 30
+$block-tendrils-ui 32 32 0 1 32 30
 block-tetrative-reconstructor-full 288 288
-block-tetrative-reconstructor-ui 128 128
-block-thermal-generator-ui 64 64
-block-thorium-reactor-ui 96 96
-block-thorium-wall-large-ui 64 64
-block-thorium-wall-ui 32 32
+$block-tetrative-reconstructor-ui 128 128
+$block-thermal-generator-ui 64 64
+$block-thorium-reactor-ui 96 96
+$block-thorium-wall-large-ui 64 64
+$block-thorium-wall-ui 32 32
 block-thruster-full 128 128
-block-thruster-ui 128 128
-block-tile-logic-display-ui 32 32
+$block-thruster-ui 128 128
+$block-tile-logic-display-ui 32 32
 block-titan-full 128 128
-block-titan-ui 128 128
+$block-titan-ui 128 128
 block-titanium-conveyor-full 32 32
-block-titanium-conveyor-ui 32 32
-block-titanium-wall-large-ui 64 64
-block-titanium-wall-ui 32 32
+$block-titanium-conveyor-ui 32 32
+$block-titanium-wall-large-ui 64 64
+$block-titanium-wall-ui 32 32
 block-tsunami-full 96 96
-block-tsunami-ui 96 96
-block-tungsten-wall-large-ui 64 64
-block-tungsten-wall-ui 32 32
+$block-tsunami-ui 96 96
+$block-tungsten-wall-large-ui 64 64
+$block-tungsten-wall-ui 32 32
 block-turbine-condenser-full 96 96
-block-turbine-condenser-ui 96 96
+$block-turbine-condenser-ui 96 96
 block-underflow-duct-full 32 32
-block-underflow-duct-ui 32 32
-block-underflow-gate-ui 32 32
-block-unit-cargo-loader-ui 96 96
-block-unit-cargo-unload-point-ui 64 64
-block-unit-repair-tower-ui 64 64
-block-unloader-ui 32 32
+$block-underflow-duct-ui 32 32
+$block-underflow-gate-ui 32 32
+$block-unit-cargo-loader-ui 96 96
+$block-unit-cargo-unload-point-ui 64 64
+$block-unit-repair-tower-ui 64 64
+$block-unloader-ui 32 32
 block-vault-full 96 96
-block-vault-ui 96 96
+$block-vault-ui 96 96
 block-vent-condenser-full 96 96
-block-vent-condenser-ui 96 96
+$block-vent-condenser-ui 96 96
 block-vibrant-crystal-cluster-full 133 140 7 5 119 130
-block-vibrant-crystal-cluster-ui 128 128 6 3 116 122
+$block-vibrant-crystal-cluster-ui 128 128 6 3 116 122
 block-water-extractor-full 64 64
-block-water-extractor-ui 64 64
+$block-water-extractor-ui 64 64
 block-wave-full 64 64
-block-wave-ui 64 64
-block-white-tree-dead-ui 128 128 2 5 124 118
-block-white-tree-ui 128 128 1 4 126 120
-block-world-cell-ui 32 32
-block-world-message-ui 32 32
-block-world-processor-ui 32 32
-block-world-switch-ui 32 32
+$block-wave-ui 64 64
+$block-white-tree-dead-ui 128 128 2 5 124 118
+$block-white-tree-ui 128 128 1 4 126 120
+$block-world-cell-ui 32 32
+$block-world-message-ui 32 32
+$block-world-processor-ui 32 32
+$block-world-switch-ui 32 32
 block-yellow-stone-boulder-full 48 48 1 0 46 48
-block-yellow-stone-boulder-ui 48 48 1 0 46 48
+$block-yellow-stone-boulder-ui 48 48 1 0 46 48
 block-yellow-stone-full 32 32
 block-yellow-stone-plates-full 32 32
-block-yellow-stone-plates-ui 32 32
-block-yellow-stone-ui 32 32
+$block-yellow-stone-plates-ui 32 32
+$block-yellow-stone-ui 32 32
 block-yellow-stone-vent-full 96 96 1 0 94 96
-block-yellow-stone-vent-ui 96 96 1 0 94 96
+$block-yellow-stone-vent-ui 96 96 1 0 94 96
 block-yellow-stone-wall-full 32 32
-block-yellow-stone-wall-ui 32 32
-block-yellowcoral-ui 53 53 0 1 53 51
+$block-yellow-stone-wall-ui 32 32
+$block-yellowcoral-ui 53 53 0 1 53 51
 @bluemat-edge 96 96
 @bluemat1 32 32
 @bluemat2 32 32
@@ -918,33 +919,33 @@ build-tower-glow 96 96 28 12 40 72
 build-weapon 25 44 1 0 23 44
 bullet 52 52
 bullet-back 52 52
-button 38 29 1 1 36 27 12 12 12 12
-button-disabled 38 29 1 1 36 27 12 12 12 12
-button-down 38 29 1 1 36 27 12 12 12 12
-button-edge-1 38 29 1 1 36 27 12 12 12 12
-button-edge-2 38 29 1 1 36 27 12 12 12 12
-button-edge-3 38 29 1 1 36 27 12 12 12 12
-button-edge-4 38 29 1 1 36 27 12 12 12 12
-button-edge-down-1 38 29 1 1 36 27 12 12 12 12
-button-edge-down-3 38 29 1 1 36 27 12 12 12 12
-button-edge-over-1 38 29 1 1 36 27 12 12 12 12
-button-edge-over-3 38 29 1 1 36 27 12 12 12 12
-button-edge-over-4 38 29 1 1 36 27 12 12 12 12
-button-over 38 29 1 1 36 27 12 12 12 12
-button-red 38 29 1 1 36 27 12 12 12 12
-button-right 38 29 1 1 36 27 12 12 12 12
-button-right-disabled 38 29 1 1 36 27 12 12 12 12
-button-right-down 38 29 1 1 36 27 12 12 12 12
-button-right-over 38 29 1 1 36 27 12 12 12 12
-button-select 26 26 1 1 24 24 4 4 4 4
-button-select-trans 26 26 1 1 24 24 4 4 4 4
-button-side-left 38 28 1 1 36 26 12 12 12 11
-button-side-left-down 38 28 1 1 36 26 12 12 12 11
-button-side-left-over 38 28 1 1 36 26 12 12 12 11
-button-side-right 38 28 1 1 36 26 12 12 12 11
-button-side-right-down 38 28 1 1 36 26 12 12 12 11
-button-side-right-over 38 28 1 1 36 26 12 12 12 11
-button-trans 38 29 1 1 36 27 12 12 12 12
+$button 38 29 1 1 36 27 12 12 12 12
+$button-disabled 38 29 1 1 36 27 12 12 12 12
+$button-down 38 29 1 1 36 27 12 12 12 12
+$button-edge-1 38 29 1 1 36 27 12 12 12 12
+$button-edge-2 38 29 1 1 36 27 12 12 12 12
+$button-edge-3 38 29 1 1 36 27 12 12 12 12
+$button-edge-4 38 29 1 1 36 27 12 12 12 12
+$button-edge-down-1 38 29 1 1 36 27 12 12 12 12
+$button-edge-down-3 38 29 1 1 36 27 12 12 12 12
+$button-edge-over-1 38 29 1 1 36 27 12 12 12 12
+$button-edge-over-3 38 29 1 1 36 27 12 12 12 12
+$button-edge-over-4 38 29 1 1 36 27 12 12 12 12
+$button-over 38 29 1 1 36 27 12 12 12 12
+$button-red 38 29 1 1 36 27 12 12 12 12
+$button-right 38 29 1 1 36 27 12 12 12 12
+$button-right-disabled 38 29 1 1 36 27 12 12 12 12
+$button-right-down 38 29 1 1 36 27 12 12 12 12
+$button-right-over 38 29 1 1 36 27 12 12 12 12
+$button-select 26 26 1 1 24 24 4 4 4 4
+$button-select-trans 26 26 1 1 24 24 4 4 4 4
+$button-side-left 38 28 1 1 36 26 12 12 12 11
+$button-side-left-down 38 28 1 1 36 26 12 12 12 11
+$button-side-left-over 38 28 1 1 36 26 12 12 12 11
+$button-side-right 38 28 1 1 36 26 12 12 12 11
+$button-side-right-down 38 28 1 1 36 26 12 12 12 11
+$button-side-right-over 38 28 1 1 36 26 12 12 12 11
+$button-trans 38 29 1 1 36 27 12 12 12 12
 canvas 64 64
 canvas-corner1 64 64
 canvas-corner2 64 64
@@ -968,7 +969,7 @@ carbon-boulder2 48 48 1 0 46 48
 @carbon-wall1 32 32
 @carbon-wall2 32 32
 casing 8 16
-cat 64 64
+$cat 64 64
 center 32 32 7 7 18 18
 @char1 32 32
 @char2 32 32
@@ -1039,12 +1040,12 @@ center 32 32 7 7 18 18
 @character-overlay7 28 28
 @character-overlay8 28 28
 @character-overlay9 28 28
-check-disabled 32 32
-check-off 32 32
-check-on 32 32
-check-on-disabled 32 32
-check-on-over 32 32
-check-over 32 32
+$check-disabled 32 32
+$check-off 32 32
+$check-on 32 32
+$check-on-disabled 32 32
+$check-on-over 32 32
+$check-over 32 32
 chemical-combustion-chamber 96 96
 chemical-combustion-chamber-bottom 96 96
 chemical-combustion-chamber-glow 96 96
@@ -1059,7 +1060,7 @@ circle-end 100 199
 circle-mid 1 199
 circle-shadow 201 201
 circle-small 50 50
-clear 10 10 3 3 4 4
+$clear 10 10 3 3 4 4
 @clear-editor 2 2
 clear-effect 1 1
 cleroi 84 85 9 6 66 73
@@ -1681,7 +1682,7 @@ cracks-7-4 224 224
 cracks-7-5 224 224
 cracks-7-6 224 224
 cracks-7-7 224 224
-crater 18 18
+$crater 18 18
 @crater-stone1 32 32
 @crater-stone2 32 32
 @crater-stone3 32 32
@@ -1741,7 +1742,7 @@ cultivator 64 64
 cultivator-bottom 64 64
 cultivator-middle 64 64 7 7 50 50
 cultivator-top 64 64
-cursor 4 4
+$cursor 4 4
 cyanogen-synthesizer 96 96
 cyanogen-synthesizer-bottom 96 96
 cyanogen-synthesizer-heat 96 96
@@ -1839,7 +1840,7 @@ diode-arrow 32 32 7 7 18 18
 disassembler 96 96
 disassembler-bottom 96 96
 disassembler-spinner 96 96 18 18 60 60
-discord-banner 89 50
+$discord-banner 89 50
 disperse-blade-heat 128 128 8 12 112 104
 disperse-blade-l 128 128 19 8 90 112
 disperse-blade-l-outline 128 128 15 4 98 120
@@ -2040,8 +2041,8 @@ flare 48 48
 flare-wreck0 48 48 1 1 46 46
 flare-wreck1 48 48
 flare-wreck2 48 48 1 1 46 46
-flat-angled 38 29 1 1 36 27 12 12 12 12
-flat-down-base 38 29 1 1 36 27 12 12 12 12
+$flat-angled 38 29 1 1 36 27 12 12 12 12
+$flat-down-base 38 29 1 1 36 27 12 12 12 12
 fluid 32 32
 fluid-gas-0 32 32
 fluid-gas-1 32 32
@@ -2253,55 +2254,55 @@ incite-weapon 28 57 6 6 16 45
 incite-wreck0 66 72 5 5 56 62
 incite-wreck1 66 72 5 3 56 66
 incite-wreck2 66 72 5 0 56 72
-info-banner 84 45
+$info-banner 84 45
 interplanetary-accelerator 224 224
-inventory 26 42 1 1 24 40 10 10 10 14
+$inventory 26 42 1 1 24 40 10 10 10 14
 inverted-sorter 32 32
 item-beryllium 32 32
-item-beryllium-ui 32 32
+$item-beryllium-ui 32 32
 item-blast-compound 32 32 3 3 26 26
-item-blast-compound-ui 32 32 3 3 26 26
+$item-blast-compound-ui 32 32 3 3 26 26
 item-carbide 32 32 0 1 32 30
-item-carbide-ui 32 32 0 1 32 30
+$item-carbide-ui 32 32 0 1 32 30
 item-coal 32 32 3 3 26 26
-item-coal-ui 32 32 3 3 26 26
+$item-coal-ui 32 32 3 3 26 26
 item-copper 32 32 1 1 30 30
-item-copper-ui 32 32 1 1 30 30
+$item-copper-ui 32 32 1 1 30 30
 item-dormant-cyst 32 32 2 2 28 28
-item-dormant-cyst-ui 32 32 2 2 28 28
+$item-dormant-cyst-ui 32 32 2 2 28 28
 item-fissile-matter 32 32
-item-fissile-matter-ui 32 32
+$item-fissile-matter-ui 32 32
 item-graphite 32 32 3 3 26 26
-item-graphite-ui 32 32 3 3 26 26
+$item-graphite-ui 32 32 3 3 26 26
 item-lead 32 32 1 1 30 30
-item-lead-ui 32 32 1 1 30 30
+$item-lead-ui 32 32 1 1 30 30
 item-metaglass 32 32
-item-metaglass-ui 32 32
+$item-metaglass-ui 32 32
 item-oxide 32 32 2 3 28 26
-item-oxide-ui 32 32 2 3 28 26
+$item-oxide-ui 32 32 2 3 28 26
 item-phase-fabric 32 32 2 1 28 30
-item-phase-fabric-ui 32 32 2 1 28 30
+$item-phase-fabric-ui 32 32 2 1 28 30
 item-plastanium 32 32 3 1 26 30
-item-plastanium-ui 32 32 3 1 26 30
+$item-plastanium-ui 32 32 3 1 26 30
 item-pyratite 32 32 3 3 26 26
-item-pyratite-ui 32 32 3 3 26 26
+$item-pyratite-ui 32 32 3 3 26 26
 item-sand 32 32 3 3 26 26
-item-sand-ui 32 32 3 3 26 26
+$item-sand-ui 32 32 3 3 26 26
 item-scrap 32 32 2 3 28 26
-item-scrap-ui 32 32 2 3 28 26
+$item-scrap-ui 32 32 2 3 28 26
 item-silicon 32 32 3 3 26 26
-item-silicon-ui 32 32 3 3 26 26
+$item-silicon-ui 32 32 3 3 26 26
 item-source 32 32
 item-spore-pod 32 32 3 3 26 26
-item-spore-pod-ui 32 32 3 3 26 26
+$item-spore-pod-ui 32 32 3 3 26 26
 item-surge-alloy 32 32
-item-surge-alloy-ui 32 32
+$item-surge-alloy-ui 32 32
 item-thorium 32 32 1 2 30 28
-item-thorium-ui 32 32 1 2 30 28
+$item-thorium-ui 32 32 1 2 30 28
 item-titanium 32 32
-item-titanium-ui 32 32
+$item-titanium-ui 32 32
 item-tungsten 32 32 3 0 26 32
-item-tungsten-ui 32 32 3 0 26 32
+$item-tungsten-ui 32 32 3 0 26 32
 item-void 32 32
 junction 32 32
 kiln 64 64
@@ -2374,38 +2375,38 @@ launch-pad 96 96
 launch-pad-light 96 96 19 19 58 58
 launchpod 64 64
 liquid-arkycite 32 32 2 0 28 32
-liquid-arkycite-ui 32 32 2 0 28 32
+$liquid-arkycite-ui 32 32 2 0 28 32
 liquid-container 64 64
 liquid-container-bottom 64 64
 liquid-cryofluid 32 32
-liquid-cryofluid-ui 32 32
+$liquid-cryofluid-ui 32 32
 liquid-cyanogen 32 32 2 1 28 30
-liquid-cyanogen-ui 32 32 2 1 28 30
+$liquid-cyanogen-ui 32 32 2 1 28 30
 liquid-gallium 32 32 4 0 24 32
-liquid-gallium-ui 32 32 4 0 24 32
+$liquid-gallium-ui 32 32 4 0 24 32
 liquid-hydrogen 32 32 2 1 28 30
-liquid-hydrogen-ui 32 32 2 1 28 30
+$liquid-hydrogen-ui 32 32 2 1 28 30
 liquid-junction 32 32
 liquid-neoplasm 32 32 2 0 28 32
-liquid-neoplasm-ui 32 32 2 0 28 32
+$liquid-neoplasm-ui 32 32 2 0 28 32
 liquid-nitrogen 32 32 2 1 28 30
-liquid-nitrogen-ui 32 32 2 1 28 30
+$liquid-nitrogen-ui 32 32 2 1 28 30
 liquid-oil 32 32 6 0 20 32
-liquid-oil-ui 32 32 6 0 20 32
+$liquid-oil-ui 32 32 6 0 20 32
 liquid-overflow-gate 32 32
 liquid-overflow-gate-top 32 32
 liquid-ozone 32 32 2 1 28 30
-liquid-ozone-ui 32 32 2 1 28 30
+$liquid-ozone-ui 32 32 2 1 28 30
 liquid-router 32 32
 liquid-router-bottom 32 32
 liquid-slag 32 32 1 0 30 32
-liquid-slag-ui 32 32 1 0 30 32
+$liquid-slag-ui 32 32 1 0 30 32
 liquid-source 32 32
 liquid-tank 96 96
 liquid-tank-bottom 96 96
 liquid-void 32 32
 liquid-water 32 32 4 0 24 32
-liquid-water-ui 32 32 4 0 24 32
+$liquid-water-ui 32 32 4 0 24 32
 locus 96 96 5 6 86 84
 locus-cell 96 96 15 39 66 18
 locus-treads 96 96 12 6 72 84
@@ -2433,7 +2434,7 @@ locus-wreck0 96 96 5 6 86 84
 locus-wreck1 96 96 8 0 80 96
 locus-wreck2 96 96 5 0 86 96
 logic-display 96 96
-logic-node 32 32 2 3 28 26
+$logic-node 32 32 2 3 28 26
 logic-processor 64 64
 lustre-blade-heat 128 128 1 7 126 114
 lustre-blade-l 128 128 7 6 114 116
@@ -3609,7 +3610,7 @@ neoplasia-reactor-heat 192 192 7 7 178 178
 neoplasia-reactor-middle 160 160 61 61 38 38
 neoplasia-reactor-top1 160 160 0 25 160 110
 neoplasia-reactor-top2 160 160 0 25 160 110
-nomap 256 256
+$nomap 256 256
 nova 56 56 5 8 46 40
 nova-base 48 48 7 8 34 32
 nova-cell 56 56 18 5 20 46
@@ -3703,12 +3704,12 @@ oxynoe-cell 88 101 27 15 34 71
 oxynoe-wreck0 88 101 11 4 66 93
 oxynoe-wreck1 88 101 4 5 80 91
 oxynoe-wreck2 88 101 10 5 68 91
-pane 38 29 1 1 36 27 12 12 12 12
-pane-2 38 29 1 1 36 27 12 12 12 12
-pane-left 38 29 1 1 36 27 12 12 12 12
-pane-right 38 29 1 1 36 27 12 12 12 12
-pane-solid 38 29 1 1 36 27 12 12 12 12
-pane-top 38 29 1 1 36 27 12 12 12 12
+$pane 38 29 1 1 36 27 12 12 12 12
+$pane-2 38 29 1 1 36 27 12 12 12 12
+$pane-left 38 29 1 1 36 27 12 12 12 12
+$pane-right 38 29 1 1 36 27 12 12 12 12
+$pane-solid 38 29 1 1 36 27 12 12 12 12
+$pane-top 38 29 1 1 36 27 12 12 12 12
 parallax 66 66 10 5 46 56
 parallax-laser 4 48
 parallax-laser-end 72 72
@@ -3911,7 +3912,7 @@ quell-wreck2 162 162 4 11 154 140
 radar 34 34 0 6 34 22
 radar-base 32 32
 radar-glow 32 32 0 7 32 18
-ranai 64 64
+$ranai 64 64
 @red-diamond-wall1 64 64
 @red-diamond-wall2 64 64
 @red-diamond-wall3 64 64
@@ -4423,60 +4424,60 @@ scrap-wall2 32 32
 scrap-wall3 32 32
 scrap-wall4 32 32
 scrap-wall5 32 32
-scroll 26 37 1 1 24 35 10 10 6 5
-scroll-horizontal 37 26 1 1 35 24 6 5 10 10
-scroll-knob-horizontal-black 40 24
-scroll-knob-vertical-black 24 40
-scroll-knob-vertical-thin 12 40
-sector-aegis 74 74 7 7 60 60
-sector-atlas 74 74 7 7 60 60
-sector-atolls 74 74
-sector-basin 74 74
-sector-biomassFacility 74 74
-sector-caldera-erekir 74 74
-sector-coastline 74 74
-sector-crateredBattleground 74 74
-sector-crevice 74 74
-sector-crossroads 74 74 7 0 60 74
-sector-cruxscape 74 74
-sector-desolateRift 74 74
-sector-extractionOutpost 74 74
-sector-facility32m 74 74
-sector-fallenVessel 74 74
-sector-frontier 74 74
-sector-frozenForest 74 74
-sector-fungalPass 74 74
-sector-geothermalStronghold 74 74
-sector-groundZero 74 74
-sector-impact0078 74 74
-sector-infestedCanyons 74 74
-sector-intersect 74 74
-sector-karst 74 74
-sector-lake 74 74 7 7 60 60
-sector-littoralShipyard 74 74
-sector-marsh 74 74
-sector-mycelialBastion 74 74
-sector-navalFortress 74 74
-sector-nuclearComplex 74 74
-sector-onset 74 74
-sector-origin 74 74
-sector-overgrowth 74 74
-sector-peaks 74 74
-sector-perilousHarbor 74 74
-sector-planetaryTerminal 74 74
-sector-ravine 74 74
-sector-ruinousShores 74 74
-sector-saltFlats 74 74
-sector-siege 74 74
-sector-split 74 74
-sector-stainedMountains 74 74
-sector-stronghold 74 74
-sector-sunkenPier 74 74
-sector-taintedWoods 74 74
-sector-tarFields 74 74
-sector-testingGrounds 74 74
-sector-weatheredChannels 74 74
-sector-windsweptIslands 74 74
+$scroll 26 37 1 1 24 35 10 10 6 5
+$scroll-horizontal 37 26 1 1 35 24 6 5 10 10
+$scroll-knob-horizontal-black 40 24
+$scroll-knob-vertical-black 24 40
+$scroll-knob-vertical-thin 12 40
+$sector-aegis 74 74 7 7 60 60
+$sector-atlas 74 74 7 7 60 60
+$sector-atolls 74 74
+$sector-basin 74 74
+$sector-biomassFacility 74 74
+$sector-caldera-erekir 74 74
+$sector-coastline 74 74
+$sector-crateredBattleground 74 74
+$sector-crevice 74 74
+$sector-crossroads 74 74 7 0 60 74
+$sector-cruxscape 74 74
+$sector-desolateRift 74 74
+$sector-extractionOutpost 74 74
+$sector-facility32m 74 74
+$sector-fallenVessel 74 74
+$sector-frontier 74 74
+$sector-frozenForest 74 74
+$sector-fungalPass 74 74
+$sector-geothermalStronghold 74 74
+$sector-groundZero 74 74
+$sector-impact0078 74 74
+$sector-infestedCanyons 74 74
+$sector-intersect 74 74
+$sector-karst 74 74
+$sector-lake 74 74 7 7 60 60
+$sector-littoralShipyard 74 74
+$sector-marsh 74 74
+$sector-mycelialBastion 74 74
+$sector-navalFortress 74 74
+$sector-nuclearComplex 74 74
+$sector-onset 74 74
+$sector-origin 74 74
+$sector-overgrowth 74 74
+$sector-peaks 74 74
+$sector-perilousHarbor 74 74
+$sector-planetaryTerminal 74 74
+$sector-ravine 74 74
+$sector-ruinousShores 74 74
+$sector-saltFlats 74 74
+$sector-siege 74 74
+$sector-split 74 74
+$sector-stainedMountains 74 74
+$sector-stronghold 74 74
+$sector-sunkenPier 74 74
+$sector-taintedWoods 74 74
+$sector-tarFields 74 74
+$sector-testingGrounds 74 74
+$sector-weatheredChannels 74 74
+$sector-windsweptIslands 74 74
 segment 66 66 6 5 54 56
 sei 198 228 1 1 196 226
 sei-cell 240 240 43 19 154 202
@@ -4486,7 +4487,7 @@ sei-wreck1 198 228 9 4 180 220
 sei-wreck2 198 228 1 1 196 226
 select-arrow 100 100
 select-arrow-small 59 59
-selection 1 1
+$selection 1 1
 separator 64 64
 separator-bottom 64 64
 separator-spinner 64 64 13 13 38 38
@@ -4525,8 +4526,8 @@ shockwave-tower-heat 112 112
 @shrubs-large 64 64
 @shrubs1 32 32
 @shrubs2 32 32
-sideline 38 29 1 1 36 27 12 12 12 12
-sideline-over 38 29 1 1 36 27 12 12 12 12
+$sideline 38 29 1 1 36 27 12 12 12 12
+$sideline-over 38 29 1 1 36 27 12 12 12 12
 silicon-arc-furnace 96 96
 silicon-arc-furnace-bottom 96 96
 silicon-crucible 96 96
@@ -4545,11 +4546,11 @@ slag-heater-top2 96 96 0 3 96 90
 slag-incinerator 32 32
 slag-incinerator-liquid 32 32 11 11 10 10
 slag-incinerator-top 32 32 11 11 10 10
-slider 1 8
-slider-back 38 29 1 1 36 27 4 4 4 4
-slider-knob 29 42
-slider-knob-down 29 42
-slider-knob-over 29 42
+$slider 1 8
+$slider-back 38 29 1 1 36 27 4 4 4 4
+$slider-knob 29 42
+$slider-knob-down 29 42
+$slider-knob-over 29 42
 small-basic-weapon 48 48 19 12 10 24
 small-basic-weapon-outline 48 48 16 9 16 30
 small-deconstructor 96 96
@@ -4647,45 +4648,45 @@ spore-press-top 64 64 23 23 18 18
 @spore-wall2 32 32
 square-shadow 40 40
 status-blasted 32 32 2 2 28 28
-status-blasted-ui 38 38 2 2 34 34
+$status-blasted-ui 38 38 2 2 34 34
 status-boss 38 38 5 4 28 30
-status-boss-ui 44 44 5 4 34 36
+$status-boss-ui 44 44 5 4 34 36
 status-burning 32 32 6 1 20 30
-status-burning-ui 38 38 6 1 26 36
+$status-burning-ui 38 38 6 1 26 36
 status-corroded 32 32 5 1 22 30
-status-corroded-ui 38 38 5 1 28 36
+$status-corroded-ui 38 38 5 1 28 36
 status-disarmed 32 32 2 2 28 28
-status-disarmed-ui 38 38 2 2 34 34
+$status-disarmed-ui 38 38 2 2 34 34
 status-electrified 32 32 8 1 16 30
-status-electrified-ui 38 38 8 1 22 36
+$status-electrified-ui 38 38 8 1 22 36
 status-fast 32 32 7 1 18 30
-status-fast-ui 38 38 7 1 24 36
+$status-fast-ui 38 38 7 1 24 36
 status-freezing 32 32 4 1 24 30
-status-freezing-ui 38 38 4 1 30 36
+$status-freezing-ui 38 38 4 1 30 36
 status-melting 32 32 3 1 26 30
-status-melting-ui 38 38 3 1 32 36
+$status-melting-ui 38 38 3 1 32 36
 status-muddy 32 32 3 1 26 30
-status-muddy-ui 38 38 3 1 32 36
+$status-muddy-ui 38 38 3 1 32 36
 status-overclock 32 32 2 1 28 30
-status-overclock-ui 38 38 2 1 34 36
+$status-overclock-ui 38 38 2 1 34 36
 status-overdrive 32 32 2 2 28 28
-status-overdrive-ui 38 38 2 2 34 34
+$status-overdrive-ui 38 38 2 2 34 34
 status-sapped 32 32 7 1 18 30
-status-sapped-ui 38 38 7 1 24 36
+$status-sapped-ui 38 38 7 1 24 36
 status-shielded 32 32 3 2 26 28
-status-shielded-ui 38 38 3 2 32 34
+$status-shielded-ui 38 38 3 2 32 34
 status-shocked 32 32 8 1 16 30
-status-shocked-ui 38 38 8 1 22 36
+$status-shocked-ui 38 38 8 1 22 36
 status-slow 32 32 7 1 18 30
-status-slow-ui 38 38 7 1 24 36
+$status-slow-ui 38 38 7 1 24 36
 status-spore-slowed 32 32 3 1 26 30
-status-spore-slowed-ui 38 38 3 1 32 36
+$status-spore-slowed-ui 38 38 3 1 32 36
 status-tarred 32 32 3 1 26 30
-status-tarred-ui 38 38 3 1 32 36
+$status-tarred-ui 38 38 3 1 32 36
 status-unmoving 32 32 3 3 26 26
-status-unmoving-ui 38 38 3 3 32 32
+$status-unmoving-ui 38 38 3 3 32 32
 status-wet 32 32 1 1 30 30
-status-wet-ui 38 38 1 1 36 36
+$status-wet-ui 38 38 1 1 36 36
 steam-generator 64 64
 steam-generator-cap 64 64 15 15 34 34
 steam-generator-liquid 64 64 26 26 12 12
@@ -4790,10 +4791,10 @@ target-dummy-team-malis 64 64
 target-dummy-team-sharded 64 64
 target-dummy-tether 4 48
 target-dummy-tether-end 72 72 24 24 24 24
-team-crux 62 62 3 0 56 62
-team-derelict 62 62
-team-malis 62 62 0 1 62 60
-team-sharded 62 62 1 5 60 52
+$team-crux 62 62 3 0 56 62
+$team-derelict 62 62
+$team-malis 62 62 0 1 62 60
+$team-sharded 62 62 1 5 60 52
 tecta 190 162 28 23 134 116
 tecta-cell 162 162 40 22 82 118
 tecta-foot 70 70
@@ -4925,153 +4926,153 @@ turbine-condenser-rotator-blur 96 96 13 13 70 70
 underflow-duct 32 32
 underflow-duct-top 32 32 10 0 12 32
 underflow-gate 32 32
-underline 38 29 1 1 36 27 12 12 12 12
-underline-2 38 29 1 1 36 27 12 12 12 12
-underline-disabled 38 29 1 1 36 27 12 12 12 12
-underline-over 38 29 1 1 36 27 12 12 12 12
-underline-red 38 29 1 1 36 27 12 12 12 12
-underline-white 38 29 1 1 36 27 12 12 12 12
+$underline 38 29 1 1 36 27 12 12 12 12
+$underline-2 38 29 1 1 36 27 12 12 12 12
+$underline-disabled 38 29 1 1 36 27 12 12 12 12
+$underline-over 38 29 1 1 36 27 12 12 12 12
+$underline-red 38 29 1 1 36 27 12 12 12 12
+$underline-white 38 29 1 1 36 27 12 12 12 12
 unit-aegires-full 218 241 3 3 212 235
-unit-aegires-ui 128 128 6 0 116 128
+$unit-aegires-ui 128 128 6 0 116 128
 unit-alpha-full 48 48 1 1 46 46
-unit-alpha-ui 48 48 1 1 46 46
+$unit-alpha-ui 48 48 1 1 46 46
 unit-anthicus-full 126 127 17 7 92 113
 unit-anthicus-missile-full 28 28
-unit-anthicus-missile-ui 28 28
-unit-anthicus-ui 127 127 17 7 93 113
+$unit-anthicus-missile-ui 28 28
+$unit-anthicus-ui 127 127 17 7 93 113
 unit-antumbra-full 216 240
-unit-antumbra-ui 128 128 5 0 118 128
+$unit-antumbra-ui 128 128 5 0 118 128
 unit-arkyid-full 128 128 0 3 128 122
-unit-arkyid-ui 128 128 0 3 128 122
+$unit-arkyid-ui 128 128 0 3 128 122
 unit-assembly-drone-full 52 55 3 1 46 53
-unit-assembly-drone-ui 55 55 4 1 47 53
+$unit-assembly-drone-ui 55 55 4 1 47 53
 unit-atrax-full 88 64 4 0 80 64
-unit-atrax-ui 88 88 4 12 80 64
+$unit-atrax-ui 88 88 4 12 80 64
 unit-avert-full 96 96 3 0 90 96
-unit-avert-ui 96 96 3 0 90 96
+$unit-avert-ui 96 96 3 0 90 96
 unit-beta-full 56 54 1 1 54 52
-unit-beta-ui 56 56 1 2 54 52
+$unit-beta-ui 56 56 1 2 54 52
 unit-bryde-full 140 140 17 1 106 138
-unit-bryde-ui 128 128 14 0 100 128
+$unit-bryde-ui 128 128 14 0 100 128
 unit-cargo-loader 96 96
 unit-cargo-unload-point 64 64
 unit-cargo-unload-point-top 64 64 23 23 18 18
 unit-cleroi-full 84 85 9 0 66 85
-unit-cleroi-ui 85 85 9 0 67 85
+$unit-cleroi-ui 85 85 9 0 67 85
 unit-collaris-full 195 212 1 1 193 210
-unit-collaris-ui 128 128 4 0 120 128
+$unit-collaris-ui 128 128 4 0 120 128
 unit-conquer-full 213 276 0 3 213 270
-unit-conquer-ui 128 128 14 0 100 128
+$unit-conquer-ui 128 128 14 0 100 128
 unit-corvus-full 214 140 7 2 200 136
-unit-corvus-ui 128 128 3 23 122 82
+$unit-corvus-ui 128 128 3 23 122 82
 unit-crawler-full 48 48 4 2 40 44
-unit-crawler-ui 48 48 4 2 40 44
+$unit-crawler-ui 48 48 4 2 40 44
 unit-cyerce-full 140 140 8 1 124 138
-unit-cyerce-ui 128 128 6 0 116 128
+$unit-cyerce-ui 128 128 6 0 116 128
 unit-dagger-full 48 48
-unit-dagger-ui 48 48
+$unit-dagger-ui 48 48
 unit-disrupt-full 243 243 1 2 241 239
 unit-disrupt-missile-full 39 60 1 2 37 56
-unit-disrupt-missile-ui 60 60 11 2 38 56
-unit-disrupt-ui 128 128 0 1 128 126
+$unit-disrupt-missile-ui 60 60 11 2 38 56
+$unit-disrupt-ui 128 128 0 1 128 126
 unit-dummy-full 52 52
-unit-dummy-ui 52 52
+$unit-dummy-ui 52 52
 unit-eclipse-full 320 321 1 0 318 321
-unit-eclipse-ui 128 128
+$unit-eclipse-ui 128 128
 unit-elude-full 64 64 6 3 52 58
-unit-elude-ui 64 64 6 3 52 58
+$unit-elude-ui 64 64 6 3 52 58
 unit-emanate-full 82 84 2 1 78 82
-unit-emanate-ui 84 84 3 1 78 82
+$unit-emanate-ui 84 84 3 1 78 82
 unit-evoke-full 56 54 1 0 54 54
-unit-evoke-ui 56 56 1 1 54 54
+$unit-evoke-ui 56 56 1 1 54 54
 unit-flare-full 48 48
-unit-flare-ui 48 48
+$unit-flare-ui 48 48
 unit-fortress-full 100 80 2 8 96 64
-unit-fortress-ui 100 100 2 18 96 64
+$unit-fortress-ui 100 100 2 18 96 64
 unit-gamma-full 68 68 3 3 62 62
-unit-gamma-ui 68 68 3 3 62 62
+$unit-gamma-ui 68 68 3 3 62 62
 unit-horizon-full 72 72 0 4 72 64
-unit-horizon-ui 72 72 0 4 72 64
+$unit-horizon-ui 72 72 0 4 72 64
 unit-incite-full 66 72 5 0 56 72
-unit-incite-ui 72 72 8 0 56 72
+$unit-incite-ui 72 72 8 0 56 72
 unit-latum-full 292 278 5 5 282 268
-unit-latum-ui 128 128 1 4 126 120
+$unit-latum-ui 128 128 1 4 126 120
 unit-locus-full 96 96 5 0 86 96
-unit-locus-ui 96 96 5 0 86 96
+$unit-locus-ui 96 96 5 0 86 96
 unit-mace-full 64 64 0 4 64 56
-unit-mace-ui 64 64 0 4 64 56
+$unit-mace-ui 64 64 0 4 64 56
 unit-manifold-full 96 96 18 15 60 66
-unit-manifold-ui 96 96 18 15 60 66
+$unit-manifold-ui 96 96 18 15 60 66
 unit-mega-full 100 100 4 6 92 88
-unit-mega-ui 100 100 4 6 92 88
+$unit-mega-ui 100 100 4 6 92 88
 unit-merui-full 56 54 8 1 40 52
-unit-merui-ui 56 56 8 2 40 52
+$unit-merui-ui 56 56 8 2 40 52
 unit-minke-full 88 101 1 0 86 101
-unit-minke-ui 101 101 7 0 87 101
+$unit-minke-ui 101 101 7 0 87 101
 unit-mono-full 48 48 4 4 40 40
-unit-mono-ui 48 48 4 4 40 40
+$unit-mono-ui 48 48 4 4 40 40
 unit-navanax-full 258 366 1 1 256 364
-unit-navanax-ui 128 128 18 0 92 128
+$unit-navanax-ui 128 128 18 0 92 128
 unit-nova-full 56 56 2 5 52 46
-unit-nova-ui 56 56 2 5 52 46
+$unit-nova-ui 56 56 2 5 52 46
 unit-obviate-full 140 130 6 3 128 124
-unit-obviate-ui 128 128 4 6 120 116
+$unit-obviate-ui 128 128 4 6 120 116
 unit-oct-full 400 400 31 13 338 374
-unit-oct-ui 128 128 8 3 112 122
+$unit-oct-ui 128 128 8 3 112 122
 unit-omura-full 264 351 1 1 262 349
-unit-omura-ui 128 128 15 0 98 128
+$unit-omura-ui 128 128 15 0 98 128
 unit-oxynoe-full 88 101 4 3 80 95
-unit-oxynoe-ui 101 101 10 3 81 95
+$unit-oxynoe-ui 101 101 10 3 81 95
 unit-poly-full 56 57 2 0 52 57
-unit-poly-ui 57 57 2 0 53 57
+$unit-poly-ui 57 57 2 0 53 57
 unit-precept-full 120 140 2 0 116 140
-unit-precept-ui 128 128 9 0 110 128
+$unit-precept-ui 128 128 9 0 110 128
 unit-pulsar-full 68 58 0 2 68 54
-unit-pulsar-ui 68 68 0 7 68 54
+$unit-pulsar-ui 68 68 0 7 68 54
 unit-quad-full 220 220 5 5 210 210
-unit-quad-ui 128 128 1 1 126 126
+$unit-quad-ui 128 128 1 1 126 126
 unit-quasar-full 80 80 0 2 80 76
-unit-quasar-ui 80 80 0 2 80 76
+$unit-quasar-ui 80 80 0 2 80 76
 unit-quell-full 162 162 4 6 154 150
 unit-quell-missile-full 49 47 9 2 31 43
-unit-quell-missile-ui 49 49 9 3 31 43
-unit-quell-ui 128 128 2 4 124 120
+$unit-quell-missile-ui 49 49 9 3 31 43
+$unit-quell-ui 128 128 2 4 124 120
 unit-reign-full 214 140 0 2 214 136
-unit-reign-ui 128 128 0 23 128 82
+$unit-reign-ui 128 128 0 23 128 82
 unit-renale-full 68 62 9 6 50 50
-unit-renale-ui 68 68 9 9 50 50
+$unit-renale-ui 68 68 9 9 50 50
 unit-repair-tower 64 64
 unit-repair-tower-glow 84 84 3 3 78 78
 unit-retusa-full 70 78
-unit-retusa-ui 78 78 3 0 72 78
+$unit-retusa-ui 78 78 3 0 72 78
 unit-risso-full 70 78 2 0 66 78
-unit-risso-ui 78 78 6 0 66 78
+$unit-risso-ui 78 78 6 0 66 78
 unit-scathe-missile-full 58 95 2 0 54 95
 unit-scathe-missile-phase-full 58 95 1 0 56 95
-unit-scathe-missile-phase-ui 95 95 19 0 57 95
+$unit-scathe-missile-phase-ui 95 95 19 0 57 95
 unit-scathe-missile-surge-full 62 95 1 3 60 89
 unit-scathe-missile-surge-split-full 58 95 9 14 40 67
-unit-scathe-missile-surge-split-ui 95 95 27 14 41 67
-unit-scathe-missile-surge-ui 95 95 17 3 61 89
-unit-scathe-missile-ui 95 95 20 0 55 95
+$unit-scathe-missile-surge-split-ui 95 95 27 14 41 67
+$unit-scathe-missile-surge-ui 95 95 17 3 61 89
+$unit-scathe-missile-ui 95 95 20 0 55 95
 unit-scepter-full 170 140 0 19 170 102
-unit-scepter-ui 128 128 0 25 128 78
+$unit-scepter-ui 128 128 0 25 128 78
 unit-sei-full 198 228 1 1 196 226
-unit-sei-ui 128 128 7 0 114 128
+$unit-sei-ui 128 128 7 0 114 128
 unit-spiroct-full 94 75
-unit-spiroct-ui 94 94 0 8 94 78
+$unit-spiroct-ui 94 94 0 8 94 78
 unit-stell-full 64 64 2 2 60 60
-unit-stell-ui 64 64 2 2 60 60
+$unit-stell-ui 64 64 2 2 60 60
 unit-tecta-full 190 162 6 16 178 130
-unit-tecta-ui 128 128 3 20 122 88
+$unit-tecta-ui 128 128 3 20 122 88
 unit-toxopid-full 160 190 3 0 154 190
-unit-toxopid-ui 128 128 11 0 106 128
+$unit-toxopid-ui 128 128 11 0 106 128
 unit-vanquish-full 154 154 2 1 150 152
-unit-vanquish-ui 128 128
+$unit-vanquish-ui 128 128
 unit-vela-full 170 140 14 12 142 116
-unit-vela-ui 128 128 9 19 110 90
+$unit-vela-ui 128 128 9 19 110 90
 unit-zenith-full 112 112
-unit-zenith-ui 112 112
+$unit-zenith-ui 112 112
 unloader 32 32
 unloader-center 10 10
 vanquish 154 154 2 4 150 146
@@ -5132,16 +5133,16 @@ water-extractor-top 64 64 11 11 42 42
 wave 66 66 4 0 58 66
 wave-liquid 64 64 12 19 40 26
 wave-top 64 64 14 23 36 18
-wavepane 38 29 1 1 36 27 12 12 12 12
+$wavepane 38 29 1 1 36 27 12 12 12 12
 weapon 48 48 15 10 18 28
 white 1 1
-white-pane 38 29 1 1 36 27 12 12 12 12
+$white-pane 38 29 1 1 36 27 12 12 12 12
 white-tree 320 320 5 11 310 298
 white-tree-dead 320 320 6 15 308 290
 white-tree-dead-shadow 353 348 4 0 345 348
 white-tree-shadow 353 348 4 0 345 348
-whiteui 3 3
-window-empty 29 63 1 1 27 61 4 4 2 2
+$whiteui 3 3
+$window-empty 29 63 1 1 27 61 4 4 2 2
 world-cell 32 32
 world-message 32 32
 world-processor 32 32

@@ -1,13 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/UnitStance.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the stances come from the content dump.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the stances are data.
 
 -- A stance an RTS-controlled unit holds alongside its command: hold fire, patrol, mine an item.
 --
 -- loadAll() has ContentData build the stances from the content dump (src/core/content/data/unitStance.luau), which
 -- sets the statics below, upstream's names (UnitStance.stop), as it goes; each is nil until loadAll() runs. The stances
 -- of the items, ItemUnitStance's, are among the dump's entries: ContentData makes each from its item, as upstream's
--- loop over the items does. The keybinds are Binding's (ContentData's keyBind).
+-- loop over the items does. The keybinds are Binding's.
+local Binding = require("../input/Binding") :: any
 local Bits = require("../arc/struct/Bits")
 local ContentData = require("../content/ContentData")
 local ContentType = require("../ctype/ContentType")
@@ -122,6 +123,15 @@ end
 function UnitStance.loadAll()
 	itemUnitStance().clear()
 	ContentData.load("unitStance", "UnitStance", UnitStance :: any)
+
+	-- The dump keeps what each key binding holds: the object is Binding's.
+	UnitStance.stop.keybind = Binding.cancelOrders
+	UnitStance.holdFire.keybind = Binding.unitStanceHoldFire
+	UnitStance.pursueTarget.keybind = Binding.unitStancePursueTarget
+	UnitStance.patrol.keybind = Binding.unitStancePatrol
+	UnitStance.ram.keybind = Binding.unitStanceRam
+	UnitStance.boost.keybind = Binding.unitStanceBoost
+	UnitStance.holdPosition.keybind = Binding.unitStanceHoldPosition
 
 	Seq.with(UnitCommand.repairCommand, UnitCommand.assistCommand, UnitCommand.rebuildCommand):each(function(c: any)
 		c.extraStances:add(UnitStance.holdPosition)

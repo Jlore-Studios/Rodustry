@@ -4,24 +4,31 @@
 -- threat queries, and item counts. The rect, plane and threat of every base-game sector are held to Java's by
 -- the content check (tools/content/parity.luau); these tests hold the built-by-hand paths.
 
+local Fonts: any = require("../../../src/core/ui/Fonts")
+local gamefonts = require("../../gamefonts")
 local assert = require("../../assert")
+local keep = require("../../keep")
+local Core = require("../../../src/core/arc/Core")
 local Item = require("../../../src/core/type/Item")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local Planet = require("../../../src/core/type/Planet")
 local PlanetGrid = require("../../../src/core/graphics/g3d/PlanetGrid")
 local Sector = require("../../../src/core/type/Sector")
 local SectorDifficulty = require("../../../src/core/type/SectorDifficulty")
+local Settings = require("../../../src/core/arc/Settings") :: any
 local Vars = require("../../../src/core/Vars")
 
--- A planet with a size-1 grid (32 sectors) and two items to count.
+-- A planet with a size-1 grid (32 sectors) and two items to count, with settings that hold nothing.
 local function world(): (any, any, any)
+	Core.settings = Settings.new()
+	Core.settings:setJson((require("../../../src/core/io/JsonIO") :: any).json)
 	Vars.init()
 	local copper = Item.new("copper")
 	local lead = Item.new("lead")
 	return Planet.new("serpulo", nil, 1, 1), copper, lead
 end
 
-return {
+return keep({ Core }, {
 	["SectorDifficulty's constants"] = function()
 		assert.equal(SectorDifficulty.low, 0)
 		assert.equal(SectorDifficulty.medium, 3)
@@ -200,46 +207,62 @@ return {
 		shipment:clear()
 		shipment:add(copper, 25)
 		shipment:add(lead, 5)
-		-- storing saves the info, which needs settings: the items land, then it errors
-		assert.errors(function()
-			sector:addItems(shipment)
-		end, "settings")
+		assert.equal(Core.settings:has("serpulo-s-0-info"), false)
+		sector:addItems(shipment)
+		assert.equal(Core.settings:has("serpulo-s-0-info"), true)
 		assert.equal(sector.info.items:get(copper), 40)
 		assert.equal(sector.info.items:get(lead), 5)
 
-		assert.errors(function()
-			sector:removeItems(shipment)
-		end, "settings")
+		sector:removeItems(shipment)
 		assert.equal(sector.info.items:get(copper), 15)
 		assert.equal(sector.info.items:get(lead), 0)
-		assert.errors(function()
-			sector:removeItem(copper, 5)
-		end, "settings")
+		sector:removeItem(copper, 5)
 		assert.equal(sector.info.items:get(copper), 10)
 
 		local stack = ItemStack.new(copper, 3)
 		assert.equal(stack.item, copper)
 	end,
 
-	["settings, icons and the bundle error, and the light needs a universe"] = function()
+	["setName saves, an icon is what the sector has, and the light needs a universe"] = function()
 		local planet = world()
 		local sector = planet.sectors:get(0)
-		assert.errors(function()
-			sector:saveInfo()
-		end, "settings")
-		assert.errors(function()
-			sector:loadInfo()
-		end, "settings")
-		assert.errors(function()
-			sector:setName("x")
-		end, "settings")
-		assert.equal(sector.info.name, "x") -- set before the save
-		assert.errors(function()
-			sector:icon()
-		end, "icons")
-		assert.errors(function()
-			sector:displayThreat()
-		end, "bundle")
+		sector:setName("x")
+		assert.equal(sector.info.name, "x")
+		sector.info.name = "y"
+		sector:loadInfo()
+		assert.equal(sector.info.name, "x")
+		assert.equal(sector:icon(), nil)
+		assert.equal(sector:iconChar(), nil)
+		local own = { uiIcon = {} :: any, requireUnlock = true, unlocked = true, found = true }
+		own.uiIcon.found = function()
+			return own.found
+		end
+		own.isUnlocked = function()
+			return own.unlocked
+		end
+		sector.preset = own
+		assert.equal(sector:icon(), own.uiIcon)
+		for _, field in { "requireUnlock", "unlocked", "found" } do
+			own[field] = false
+			assert.equal(sector:icon(), nil, field)
+			own[field] = true
+		end
+		sector.info.icon = "warning"
+		local large = Fonts.iconLarge
+		Fonts.iconLarge = gamefonts.font("iconLarge", (string.gsub(gamefonts.world(), "char id=77 ", "char id=9888 ")))
+		assert.equal(sector:icon().width, Fonts.iconLarge.data:getGlyph(9888).width)
+		Fonts.iconLarge = large
+		Fonts.clearIcons()
+		assert.equal(sector:iconChar(), utf8.char(9888))
+		sector.info.contentIcon = {
+			uiIcon = "ui",
+			emoji = function()
+				return "e"
+			end,
+		}
+		assert.equal(sector:icon(), "ui")
+		assert.equal(sector:iconChar(), "e")
+		sector.preset, sector.info.icon, sector.info.contentIcon = nil, nil, nil
 		assert.errors(function()
 			sector:getLight()
 		end, "secondsf")
@@ -253,4 +276,4 @@ return {
 		assert.truthy(light >= 0 and light <= 1)
 		Vars.universe = nil
 	end,
-}
+})

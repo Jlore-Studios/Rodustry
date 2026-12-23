@@ -1,0 +1,16 @@
+{
+  "about": "An enemy base on Serpulo: attack mode with the campaign's RTS rule on, and waves that stop at once, as there is nowhere to spawn them when the enemy's core has fallen. The last core taken captures the sector, and what stood is derelict.",
+  "sector": {"planet": "serpulo", "id": 172, "difficulty": "eradication", "rules": {"rtsAI": true, "randomWaveAI": true}},
+  "map": {"width": 50, "height": 30, "floor": "stone"},
+  "rules": {"waves": true, "waveTimer": true, "waveSpacing": 5000, "attackMode": true},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 15},
+    {"block": "core-shard", "x": 40, "y": 8, "team": "crux"},
+    {"block": "copper-wall", "x": 44, "x2": 46, "y": 20, "team": "crux"},
+    {"block": "ground-factory", "x": 40, "y": 22, "team": "crux", "config": {"unit": "dagger"}, "power": 1}
+  ],
+  "actions": [{"tick": 60, "do": "kill", "x": 40, "y": 8}],
+  "ticks": 400,
+  "sample": 20,
+  "metrics": ["gameOver", "game", "campaign", "cores", "builds", "units", "rand"]
+}

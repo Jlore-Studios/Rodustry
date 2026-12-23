@@ -209,6 +209,10 @@ local function play(run: (control: any, script: { [string]: any }) -> ())
 		local files: { [string]: any } =
 			{ ["music/game4.ogg"] = Musics.game4, ["land.mp3"] = Musics.land, fine = Musics.fine }
 		Core.assets = {
+			-- No content is loaded through it.
+			getLoader = function(): any
+				return nil
+			end,
 			getAll = function(_: any, _type: any, out: any)
 				for _, data in SoundData.sounds do
 					out:add(Sounds[data.name])
@@ -252,6 +256,20 @@ local function play(run: (control: any, script: { [string]: any }) -> ())
 		dropListeners = Events.collect(function()
 			Vars.control = { sound = SoundControl.new() }
 		end)
+		-- The loops by their sounds' names, as VectorsAudio.ByName takes them: a map's own order is by identity hash.
+		local loops: any = Vars.control.sound.sounds
+		loops.each = function(self: any, cons: (any, any) -> ())
+			local sounds = {}
+			for _, sound in self:keys() do
+				table.insert(sounds, sound)
+			end
+			table.sort(sounds, function(x, y)
+				return name(x) < name(y)
+			end)
+			for _, sound in sounds do
+				cons(sound, self:get(sound))
+			end
+		end
 		run(Vars.control.sound, script)
 	end)
 
@@ -601,7 +619,7 @@ return {
 		end)
 	end,
 
-	["a mod's music needs its files, which aren't ported"] = function()
+	["a mod's music is looked for in its files"] = function()
 		play(function()
 			assert.truthy(rawequal(SoundControl.findMusic("game4"), Musics.game4))
 			assert.equal(SoundControl.findMusic(nil), nil)
@@ -619,9 +637,26 @@ return {
 			assert.equal(SoundControl.findMusic("another"), nil)
 			any = true
 			assert.truthy(rawequal(SoundControl.findMusic("game4"), Musics.game4))
-			assert.errors(function()
-				SoundControl.findMusic("another")
-			end, "not yet ported (FileTree")
+			-- FileTree.spec has what loadMusic makes of a file.
+			local loaded = {}
+			local tree, logger = Vars.tree, Log.logger
+			Log.logger = function() end
+			Vars.tree = {
+				get = function(_: any, path: string): any
+					return {
+						exists = function(): boolean
+							return path == "music/another.mp3"
+						end,
+					}
+				end,
+				loadMusic = function(_: any, file: string): any
+					return { name = file }
+				end,
+			}
+			table.insert(loaded, SoundControl.findMusic("another"))
+			assert.equal(SoundControl.findMusic("missing"), nil)
+			Vars.tree, Log.logger = tree, logger
+			assert.equal(loaded, { { name = "another" } })
 		end)
 	end,
 

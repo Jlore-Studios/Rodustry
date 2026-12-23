@@ -26,21 +26,15 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   ages, and `BulletDrawing.spec` holds each sprite's place, size, layer and color to it (`bullets-drawn`).
   It also adds `bullets-aimed` (a point among units, a rail through a row, liquids on fires) and `bullets-bolts` (a mass
   driver's bolt arriving, or bursting with its load), which the kinds' mutation run asked for.
+- **Slice 6, `lane/bullets-06-units`** (contains slice 5): bullets that are units, and bullets that leave units behind.
+  `bullets-spawns` flies 180 of them on real units, shot by a unit, a turret or no one. A server's `Call.unitSpawn`.
+  Every search is on the game's own `BlockIndexer`. The entities lane ported `spawnUnit` at the same time (#193), line for
+  line the same: one copy is left, with both lanes' specs.
 
 ## Next
 
-1. `lane/bullets-06-units`: bullets that are units (`spawnUnit`, `despawnUnit`), `Units.unitCapDeath` and `unitEnvDeath`
-   through `Core.app`, and the searches on the real `BlockIndexer`, all on `lane/entities-04-unitcomp`'s units.
-2. Sounds, once `Sounds` and `SoundControl` are ported.
-
-## Needs
-
-- `entities`: `lane/entities-04-unitcomp` has the unit classes, `UnitType.create` and `spawn`. Until it lands the specs put
-  the comps on a small test unit.
-- `audio` (M14): `Sounds` and `SoundControl`. A client's sounds error until then: a bullet's shot and hit, a fire's loop,
-  `Units`' unit spawn.
-- `world`: what asks `Vars.indexer` errors as not yet ported while no game has called `Vars.initWorld()`.
-- `net`: `Call.unitSpawn`, which a server sends for a spawned unit.
+Nothing is left: every file this lane owns is `tested`, no path of theirs errors as not yet ported, and all 132 parity
+scenarios agree. A difference that a later scenario or a playtest finds in these files is this lane's to fix.
 
 ## Decisions
 
@@ -60,6 +54,8 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 - `Lightning.lastSeed` is a field of the module, so a parity run or a spec can start its lightning where Java's did.
 - A `MassDriverBolt` with frags or a splash never ends in upstream: `hit` calls `despawned`, which hits again. No bolt has
   either, and the port keeps it so.
+- A freed entity takes its next ID as it is freed, so a spec that compares IDs starts with empty pools: flush them with
+  `Groups.updatePooling()`, then `Pools.clear()`.
 - What the base game has no liquid, block or unit for (a liquid with particles) is tested on a changed one, put back after.
 
 ## Mutants that change nothing
@@ -81,14 +77,19 @@ step.
 `BulletComp`: the logic processor's sensed values round once or twice alike, and a raycast's step when it doesn't step.
 `Damage.collideLine` and `linecast`: roundings of a segment's end.
 
-## In a cloud container
-
-Maven Central sometimes answers 404 for a jar that exists, and Gradle remembers it. If the Java tests can't resolve one,
-fetch it with curl into a local Maven folder and name that folder in an init script under `~/.gradle/init.d`. Don't use
-`--refresh-dependencies`: it asks for everything again.
-
 The kinds of bullet: roundings whose product is exact or lands on the same float; `MassDriverBolt`'s loop from the second
 item, since copper neither burns nor blasts; `LiquidBulletType`'s signs of the four neighbors, which are symmetric;
 `PointBulletType`'s starting `cdist` and `RailBulletType`'s starting length past the first hit, which nothing reads. The
 drawing: `ContinuousLaserBulletType`'s 1 past the fade, which is clamped to 1, `LaserBulletType`'s side angle by -1 or 1,
 and roundings, since Java's draws are written with four decimals.
+
+Bullets that are units: `EmpBulletType`'s roundings of whole numbers and of the healed share. `BulletType`'s roundings in
+`estimateDPS` and of a frag's angle, of a place a unit is then set to, a `cachedDps` of 0 against -1, and a
+`missileAccelTime` between 0 and 1, which no unit has. The rest of the drawing:
+`BulletComp.draw`'s last `Draw.reset()`, which follows draws that reset, and a liquid's light at the edge of its alpha.
+
+## In a cloud container
+
+Maven Central sometimes answers 404 for a jar that exists, and Gradle remembers it. If the Java tests can't resolve one,
+fetch it with curl into a local Maven folder and name that folder in an init script under `~/.gradle/init.d`. Don't use
+`--refresh-dependencies`: it asks for everything again.

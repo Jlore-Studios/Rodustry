@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/ConstructBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: no tapping.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: the differences listed below.
 
 -- A block in the process of construction: one per size ("build1" to "build16"), standing in a
 -- tile while its real block is built up or torn down. Its building holds the block being
@@ -27,8 +27,7 @@
 --   - A game whose rules have no fog shows every tile to everyone (FogControl.isVisibleTile's first line), so
 --     Vars.fogControl is asked only for one that has.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": tapping the building, and what a client shows a
--- player it has not made yet.
+-- What needs a global the host has not made (Vars.player, or Vars.fogControl where there is fog) errors, naming it.
 local Block = require("../Block")
 local Building: any = require("../../entities/Building")
 local Call = require("../../gen/Call")
@@ -143,7 +142,7 @@ function ConstructBlock.deconstructFinish(tile: any, block: any, builder: any)
 		if Vars.player == nil then
 			notPorted("Vars.player")
 		end
-		if isVisibleTile(Vars.player:team(), tile.x, tile.y) then
+		if isVisibleTile(Vars.player.team, tile.x, tile.y) then
 			block.breakEffect:at(tile:drawx(), tile:drawy(), block.size, block.mapColor)
 			play(block:getBreakSound(), tile, block.breakPitchChange, false)
 		end
@@ -198,7 +197,7 @@ function ConstructBlock.constructFinish(tile: any, block: any, builder: any, rot
 			if Vars.player == nil then
 				notPorted("Vars.player")
 			end
-			if builder == Vars.player:unit() then
+			if builder == Vars.player.unit then
 				tile.build:playerPlaced(config)
 			end
 		end
@@ -313,9 +312,10 @@ function ConstructBuild.tapped(self: any)
 			input.isBuilding = true
 		end
 		local BuildPlan = (require :: any)("../../entities/units/BuildPlan")
-		player
-			:unit()
-			:addBuild(BuildPlan.new(self.tile.x, self.tile.y, self.rotation, self.current, self.lastConfig), false)
+		player.unit:addBuild(
+			BuildPlan.new(self.tile.x, self.tile.y, self.rotation, self.current, self.lastConfig),
+			false
+		)
 	end
 end
 
@@ -675,6 +675,9 @@ function ConstructBuild.read(self: any, read: any, revision: number)
 	local acsize = read:b()
 
 	if acsize ~= -1 then
+		if acsize < 0 then
+			error(`NegativeArraySizeException: {acsize}`, 0)
+		end
 		self.accumulator = table.create(acsize, 0)
 		self.totalAccumulator = table.create(acsize, 0)
 		self.itemsLeft = table.create(acsize, 0)

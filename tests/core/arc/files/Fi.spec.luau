@@ -302,6 +302,14 @@ return {
 			assert.errors(function()
 				Fi.tempFile("abc")
 			end, "ArcRuntimeException: Unable to create temp file.")
+			-- What went wrong is the cause.
+			local _, thrown = pcall(folder.child, folder, "none")
+			_, thrown = pcall(thrown.readBytes, thrown)
+			assert.equal(thrown:getMessage(), `Error reading file: {folder:path()}/none (absolute)`)
+			assert.equal(
+				thrown:getCause():toString(),
+				`java.io.FileNotFoundException: {folder:path()}/none (No such file or directory)`
+			)
 			local image = Fi.get(ROOT .. "/image.png")
 			image:writePng(Pixmap.new(3, 2))
 			assert.equal(Pixmap.new(image):toString(), "Pixmap:3x2")

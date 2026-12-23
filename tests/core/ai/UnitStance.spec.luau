@@ -1,23 +1,26 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- UnitStance (src/core/ai/UnitStance.luau): its constructors and defaults, the stances loadAll builds, how init turns
--- the incompatibility lists into bits both ways, which commands each is compatible with, loadAfterMods, and what errors
--- "not yet ported". Their values after init are the content check's (tests/ContentParity.spec.luau).
+-- the incompatibility lists into bits both ways, which commands each is compatible with, loadAfterMods, its icon and
+-- its key binding. Their values after init are the content check's (tests/ContentParity.spec.luau).
 
 local assert = require("../../assert")
+local Binding = require("../../../src/core/input/Binding")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local Icon = require("../../../src/core/gen/Icon") :: any
 local Item = require("../../../src/core/type/Item")
 local ItemUnitStance = require("../../../src/core/ai/ItemUnitStance")
 local Items = require("../../../src/core/content/Items")
 local Core: any = require("../../../src/core/arc/Core")
-local Icon: any = require("../../../src/core/gen/Icon")
 local KeyBind: any = require("../../../src/core/arc/input/KeyBind")
-local ObjectMap: any = require("../../../src/core/arc/struct/ObjectMap")
 local Settings: any = require("../../../src/core/arc/Settings")
 local keep = require("../../keep")
+local KeyCode = require("../../../src/core/arc/input/KeyCode")
+local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitStance = require("../../../src/core/ai/UnitStance")
 local Vars = require("../../../src/core/Vars")
+local stances = require("../../../src/core/content/data/unitStance")
 
 local function build()
 	Vars.init()
@@ -166,7 +169,6 @@ return {
 		test = function()
 			Core.settings = Settings.new()
 			build()
-			local Binding: any = require("../../../src/core/input/Binding")
 			local bound = {
 				stop = "cancelOrders",
 				holdFire = "unitStanceHoldFire",
@@ -177,7 +179,7 @@ return {
 				holdPosition = "unitStanceHoldPosition",
 			}
 			for name, key in bound do
-				assert.equal(UnitStance[name].keybind, Binding[key], name)
+				assert.equal(UnitStance[name].keybind, (Binding :: any)[key], name)
 			end
 			for _, stance in Vars.content:unitStances() do
 				local key = stance.keybind
@@ -185,4 +187,62 @@ return {
 			end
 		end,
 	}).test,
+	["its icon's drawable is the interface's by that name, or the cancel one"] = function()
+		Vars.init()
+		local stance = UnitStance.new("probe", "cancel", nil)
+		local cancel, other = {}, {}
+		Icon.cancel = cancel
+		assert.truthy(stance:getIcon() == cancel, "none by that name")
+		Icon.icons:put(stance.icon, other)
+		assert.truthy(stance:getIcon() == other)
+		Icon.unload()
+		Icon.cancel = nil
+		stance:init()
+	end,
+
+	["its icon is Icon's, or its cross"] = function()
+		Vars.init()
+		local icons, cancel = Icon.icons, Icon.cancel
+		Icon.icons, Icon.cancel = ObjectMap.new(), {}
+		local drawable = {}
+		Icon.icons:put("hammer", drawable)
+		local stance = UnitStance.new("probe", "hammer", nil)
+		local known = stance:getIcon()
+		stance.icon = "nope"
+		local unknown = stance:getIcon()
+		local cross = Icon.cancel
+		Icon.icons, Icon.cancel = icons, cancel
+		assert.equal(known, drawable)
+		assert.equal(unknown, cross)
+		stance:init()
+	end,
+
+	["its key binding is Binding's, which holds what the dump has"] = function()
+		build()
+		local bound = {
+			{ "stop", "cancelOrders" },
+			{ "holdFire", "unitStanceHoldFire" },
+			{ "pursueTarget", "unitStancePursueTarget" },
+			{ "patrol", "unitStancePatrol" },
+			{ "ram", "unitStanceRam" },
+			{ "boost", "unitStanceBoost" },
+			{ "holdPosition", "unitStanceHoldPosition" },
+		}
+		for _, pair in bound do
+			local keybind = (UnitStance :: any)[pair[1]].keybind
+			assert.equal(keybind, (Binding :: any)[pair[2]], pair[1])
+			assert.equal(
+				keybind.defaultValue,
+				KeyCode.unset,
+				`{pair[1]}'s default, which the dump's copy must not replace`
+			)
+			local dumped
+			for _, entry in (stances :: any).entries do
+				if entry.keybind ~= nil and entry.keybind.name == keybind.name then
+					dumped = entry
+				end
+			end
+			assert.equal(dumped.name, (UnitStance :: any)[pair[1]].name, pair[2])
+		end
+	end,
 }

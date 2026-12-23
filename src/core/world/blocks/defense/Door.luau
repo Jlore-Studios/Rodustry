@@ -175,7 +175,7 @@ function DoorBuild.draw(self: any)
 end
 
 function DoorBuild.getCursor(self: any): any
-	return if self:interactable(Vars.player:team()) then SystemCursor.hand else SystemCursor.arrow
+	return if self:interactable(Vars.player.team) then SystemCursor.hand else SystemCursor.arrow
 end
 
 function DoorBuild.checkSolid(self: any): boolean

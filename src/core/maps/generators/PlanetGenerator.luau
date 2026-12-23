@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/generators/PlanetGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the locked sector's text and icon.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the forms of generate have names of their own.
 
 -- What makes a planet's sectors: each one's tiles, its size and weather, and which sector launches to it. It is also
 -- the planet's mesher, which gives the globe its heights and colors.
@@ -9,12 +9,12 @@
 --   - generate(tiles, sec, params) is generateTilesSector, apart from BasicGenerator's generate(tiles, params), which
 --     it ends in (BasicGenerator's header says why its forms don't share a name).
 --   - The HexMesher defaults are copied in, as a class that implements an interface does (CLAUDE.md, rule 3).
---
--- Partial (port/status.json): getLockedText reads the bundle and getLockedIcon the fonts, and they error "not yet
--- ported" where they would.
 local BasicGenerator = require("./BasicGenerator")
 local Blocks = require("../../content/Blocks")
+local Core = require("../../arc/Core")
+local Fonts = require("../../ui/Fonts")
 local HexMesher = require("../../graphics/g3d/HexMesher")
+local Iconc = require("../../gen/Iconc")
 local ItemSeq = require("../../type/ItemSeq")
 local Liquids = require("../../content/Liquids")
 local Num = require("../../java/Num")
@@ -57,15 +57,15 @@ function PlanetGenerator.onSectorLost(_self: any, _sector: any) end
 
 function PlanetGenerator.beforeSaveWrite(_self: any, _sector: any) end
 
-function PlanetGenerator.getLockedText(_self: any, _hovered: any, _out: any)
-	error("PlanetGenerator: not yet ported (the bundle)", 2)
+function PlanetGenerator.getLockedText(_self: any, _hovered: any, out: any)
+	out:append("[gray]"):append(utf8.char(Iconc.codes.lock)):append(" "):append(Core.bundle:get("locked"))
 end
 
 function PlanetGenerator.getLockedIcon(_self: any, hovered: any): any
 	if hovered.preset == nil and not hovered.planet.allowLaunchToNumbered then
 		return nil
 	end
-	error("PlanetGenerator: not yet ported (Fonts)", 2)
+	return Fonts.getLargeIcon("lock")
 end
 
 -- Whether to allow landing on the specified procedural sector.

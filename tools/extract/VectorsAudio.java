@@ -15,6 +15,7 @@ package rodustry;
 import arc.*;
 import arc.audio.*;
 import arc.files.*;
+import arc.func.*;
 import arc.graphics.*;
 import arc.math.*;
 import arc.math.geom.*;
@@ -182,6 +183,16 @@ public class VectorsAudio{
             @Override public float getY(){ return y; }
         }
 
+        /**
+         * SoundControl's loops, taken by their sounds' names. A plain map takes them by identity hash, which differs from
+         * one machine to the next: when two start in one frame, it would decide which gets the first voice.
+         */
+        static class ByName extends ObjectMap<Sound, Object>{
+            @Override public void each(Cons2<Sound, Object> cons){
+                for(Sound s : keys().toSeq().sort(Structs.comparing(Scripts::name))) cons.get(s, get(s));
+            }
+        }
+
         static class NoMods extends mindustry.mod.Mods{
             @Override public Seq<LoadedMod> orderedMods(){ return new Seq<>(); }
         }
@@ -315,6 +326,7 @@ public class VectorsAudio{
 
             Mathf.rand = new Rand(21);
             control = new SoundControl();
+            set(control, "sounds", new ByName());
             set(Vars.control, "sound", control);
             SoundPriority.init();
             for(Field f : sounds){

@@ -15,6 +15,7 @@ local Events: any = require("../../../src/core/arc/Events")
 local Fill = require("../../../src/core/arc/graphics/g2d/Fill")
 local GameState = require("../../../src/core/core/GameState")
 local Groups: any = require("../../../src/core/gen/Groups")
+local Icon = require("../../../src/core/gen/Icon")
 local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local Lines: any = require("../../../src/core/arc/graphics/g2d/Lines")
 local LogicAI: any = require("../../../src/core/ai/types/LogicAI")
@@ -353,9 +354,24 @@ return keep({ Core, Vars, Time }, {
 		end)
 	end,
 
-	["what needs the interface's icons isn't ported yet"] = function()
-		local ok, err = pcall(BuildingComp.drawDisabled, {})
-		assert.equal(ok, false)
-		assert.equal(string.find(tostring(err), "not yet ported", 1, true) ~= nil, true)
+	["a disabled building's mark is the interface's icon"] = function()
+		-- Fonts.spec holds its place and color to Java's.
+		local list = drawn.setupRenderer()
+		local region = Core.atlas:find("white")
+		local cancel = Icon.cancel
+		Icon.cancel = {
+			getRegion = function(): any
+				return region
+			end,
+		}
+		list:begin()
+		local ok, err = pcall(BuildingComp.drawDisabled, { x = 10, y = 20 })
+		list:finish()
+		Icon.cancel = cancel
+		local count, source = list.count, list:source(0)
+		drawn.teardownRenderer()
+		assert.equal(ok, true, tostring(err))
+		assert.equal(count, 1)
+		assert.equal(source, region.texture)
 	end,
 })
