@@ -5,6 +5,7 @@
 
 local assert = require("../assert")
 local Api = require("../../src/api")
+local EntityDeltas = require("../../src/net/EntityDeltas") :: any
 local Appearance = require("../../src/net/Appearance")
 local Core = require("../../src/core/arc/Core") :: any
 local hosted = require("./hosted")
@@ -973,6 +974,29 @@ return keep({ Core, Vars }, {
 			it.beat(3)
 			assert.equal({ it.server:status().tick, waiting() }, { 3, 0 })
 			assert.equal(it.warnings, {})
+		end)
+	end,
+
+	["a client is sent only what has changed, once it says what came"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana = it.enter("ana")
+			local function snapshots(): number
+				local bytes = 0
+				table.clear(ana.packets)
+				it.beat(36)
+				for _, data in ana.packets do
+					if buffer.readu8(data, 0) == EntityDeltas.PACKET then
+						assert.truthy(ana.read(data) ~= nil)
+						bytes += buffer.len(data)
+					end
+				end
+				return bytes
+			end
+			local whole = snapshots()
+			ana.confirm()
+			local less = snapshots()
+			assert.truthy(less > 0 and less < whole / 2, `{less} of {whole}`)
 		end)
 	end,
 
