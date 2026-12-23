@@ -111,7 +111,9 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
     sets `Tmp.c1` to white before it mixes.
   - What is left is spread thin: a unit is 18 microseconds of 10 to 15 sprites, an effect's particles 2 each, and the draw
     list (the view lane's) about a millisecond.
-- Slice 13 (`lane/liquids-13-frame-draws`): the draws that `tools/frame`'s game doesn't show. FIGURES
+- Slice 13 (`lane/liquids-13-frame-draws`): the draws that `tools/frame`'s game doesn't show.
+  A field of full conveyors and conduits takes 3.68 ms a frame, from 4.36. One draw, in microseconds: a pump 19.5 to 0.4,
+  a cryofluid mixer 43 to 4, a surge crucible 43 to 3, a conveyor with four items 2.8 to 2.0. Making an effect: 20 to 4.
   - `require` runs in full on each call, 19 microseconds in Lune, and draws ran it: a pump's, a heat crafter's, every
     liquid tile's, a repair beam's, a flying mech's, seven effects'. `Effect.add` ran it twice for each effect made. They
     keep the module now (`java/lazy`), and no draw runs `require` at all.
