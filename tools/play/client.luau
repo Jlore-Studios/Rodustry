@@ -2,9 +2,11 @@
 -- Rodustry: original file (GPL-3.0).
 -- The demo place's client for tools/play (run.sh starts it): `lune run tools/play/client <port> <script> [folder]`. It
 -- loads the game, joins the server on that port, runs the script, and prints what the log warned of. Environment: PHONE=1
--- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end, and at each snap, goes there, for picture.js.
+-- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end,
+-- and at each photo(), goes there for picture.js.
 --
--- A script is Luau that plays. It has these at hand, besides Vars, Core, Vec2 and core("gen/Call"), a module of src/core:
+-- A script is Luau that plays. It has these at hand, besides Vars, Core, Groups, Vec2 and core("gen/Call"), a module
+-- of src/core:
 --
 --   play(n)                   n ticks of the server, each with a frame of the client
 --   server(code)              what the server's /eval answers
@@ -15,6 +17,7 @@
 --   right(x, y)               a click with the right button
 --   key(name)                 a key pressed and let go: Enum.KeyCode's name of it
 --   hold(name, n)             a key held for n ticks
+--   keyDown(name), keyUp(name)   its two halves, for what the mouse does meanwhile
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
 --   press(icon)               a click, or a phone's tap, on the first button with that icon (Icon's name)
@@ -23,7 +26,7 @@
 --   built(), "server" or not  the buildings there are, by the client or by the server
 --   look(x, y, zoom)          the camera over a tile, 1 being the usual zoom; without a tile, back to the player
 --   hud(on)                   the interface over the world, or not
---   snap(name)                a picture of now too: PICTURE-name.png
+--   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
@@ -34,6 +37,7 @@ local serde = require("@lune/serde") :: any
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder") :: any
 local clients = require("../../tests/roblox/clients")
 local Core = require("../../src/core/arc/Core") :: any
+local Groups = require("../../src/core/gen/Groups") :: any
 local Icon = require("../../src/core/gen/Icon") :: any
 local json = require("../json") :: any
 local lib = require("../upload/lib") :: any
@@ -286,11 +290,18 @@ local function right(x: number, y: number)
 	button("MouseButton2", false)
 end
 
+local function keyDown(name: string)
+	uis.InputBegan:fire(players.event("Keyboard", name), false)
+	play(3)
+end
+local function keyUp(name: string)
+	uis.InputEnded:fire(players.event("Keyboard", name), false)
+	play(3)
+end
 local function hold(name: string, count: number)
 	uis.InputBegan:fire(players.event("Keyboard", name), false)
 	play(count)
-	uis.InputEnded:fire(players.event("Keyboard", name), false)
-	play(3)
+	keyUp(name)
 end
 local function key(name: string)
 	hold(name, 3)
@@ -366,12 +377,105 @@ local function built(where: string?): string
 	return if where == "server" then server(BUILT) else luau.load(BUILT, { environment = { Vars = Vars } })()
 end
 
+for _ = 1, 1000 do
+	if Vars.clientLoaded or player.kicked ~= nil then
+		break
+	end
+	rendered.fire(1 / 60)
+end
+if not Vars.clientLoaded then
+	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
+end
+play(30)
+if process.env.MENU == nil then
+	Vars.ui.join:connect("roblox", Vars.port)
+	play(60)
+end
+
+-- Without a place, the camera goes back to the player.
+local function look(x: number?, y: number?, zoom: number?)
+	Vars.control.input.panning = x ~= nil
+	Core.settings:put("detach-camera", x ~= nil)
+	if x ~= nil and y ~= nil then
+		Core.camera.position:set(x * Vars.tilesize, y * Vars.tilesize)
+	end
+	Vars.renderer:setScale((zoom or 1) * 4)
+	Vars.renderer.camerascale = Vars.renderer.targetscale
+	play(1)
+end
+local function hud(on: boolean)
+	Vars.ui.hudfrag.shownField = on
+	play(1)
+end
+
+-- Writes what is on the screen, for picture.js.
+local shoot: (name: string) -> ()
+local function photo(name: string)
+	if out ~= nil then
+		shoot(`-{name}`)
+	end
+end
+
+local function run()
+	luau.load(script, {
+		debugName = process.args[2],
+		environment = {
+			Vars = Vars,
+			Core = Core,
+			Groups = Groups,
+			Icon = Icon,
+			Vec2 = Vec2,
+			player = player,
+			print = print,
+			play = play,
+			server = server,
+			at = at,
+			move = move,
+			click = click,
+			down = down,
+			up = up,
+			drag = drag,
+			right = right,
+			key = key,
+			hold = hold,
+			keyDown = keyDown,
+			keyUp = keyUp,
+			tap = tap,
+			swipe = swipe,
+			press = press,
+			say = say,
+			pick = pick,
+			built = built,
+			photo = photo,
+			look = look,
+			hud = hud,
+			core = function(path: string): any
+				return (require :: any)(`../../src/core/{path}`)
+			end,
+		},
+	})()
+end
+
+local function report()
+	print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
+	for _, text in world.warnings do
+		-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
+		local known = false
+		for _, part_ in { "a planet has no mesh" } do
+			known = known or string.find(text, part_, 1, true) ~= nil
+		end
+		if not known then
+			print(`warned: {text}`)
+		end
+	end
+end
+
 local function color(of: any): { number }
 	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
 end
--- The images that the picture being written shows, and what their files begin with.
 local pictures: { [string]: any } = {}
-local snapped = 0
+-- What the files of the picture that is being written begin with.
+local prefix = ""
 local function read(object: any, property: string): string?
 	-- Lune can refuse to give the property, when what it was given last is a content.
 	local ok, uri: any = pcall(function(): string
@@ -386,7 +490,7 @@ local function read(object: any, property: string): string?
 			{ width = image.Size.X, height = image.Size.Y, painted = image.painted or {}, white = image.white }
 		-- One that is painted has nothing else.
 		if image.painted == nil then
-			picture.file = `{snapped}-{string.gsub(uri, ":", "")}.rgba`
+			picture.file = `{prefix}{string.gsub(uri, ":", "")}.rgba`
 			fs.writeFile(`{out}/{picture.file}`, image.data)
 		end
 		pictures[uri] = picture
@@ -423,14 +527,15 @@ end
 local function part(object: any): any
 	local frame, size = object.CFrame, object.Size
 	local wedge = object.ClassName == "WedgePart"
-	-- A wedge's right angle is at its back, at the bottom: it is drawn from there, and lies on one side or the other.
+	-- A wedge is as high as it gets at its back, and has no height at its front.
 	local along = if wedge then -frame.LookVector else frame.RightVector
 	local of: any = {
 		wedge = wedge,
 		at = { frame.X, frame.Y, frame.Z },
 		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
 		along = { along.X, along.Z },
-		over = if wedge then { frame.UpVector.X, frame.UpVector.Z } else nil,
+		-- Whether its top is on the left of that.
+		turned = wedge and along.X * frame.UpVector.Z - along.Z * frame.UpVector.X > 0,
 	}
 	local decal, surface = object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
 	if decal ~= nil then
@@ -454,17 +559,12 @@ local function part(object: any): any
 	return of
 end
 
-local function snap(name: string)
-	if out == nil then
-		return
-	end
-	pictures = {}
-	snapped += 1
+function shoot(name: string)
 	for image, content in world.contents do
 		contents[content.Uri] = image
 	end
-	local shown: any =
-		{ name = name, screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+	pictures, prefix = {}, `shown{name}-`
+	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
 	local camera = player.camera.CFrame
 	-- The menu has no world, and so no camera over it.
 	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
@@ -474,85 +574,11 @@ local function snap(name: string)
 			table.insert(shown.parts, part(object))
 		end
 	end
-	fs.writeFile(`{out}/shown-{snapped}.json`, serde.encode("json", shown))
+	fs.writeFile(`{out}/shown{name}.json`, serde.encode("json", shown))
 end
 
--- Without a place, the camera goes back to the player.
-local function look(x: number?, y: number?, zoom: number?)
-	Vars.control.input.panning = x ~= nil
-	Core.settings:put("detach-camera", x ~= nil)
-	if x ~= nil and y ~= nil then
-		Core.camera.position:set(x * Vars.tilesize, y * Vars.tilesize)
-	end
-	Vars.renderer:setScale((zoom or 1) * 4)
-	Vars.renderer.camerascale = Vars.renderer.targetscale
-	play(1)
+run()
+report()
+if out ~= nil then
+	shoot("")
 end
-local function hud(on: boolean)
-	Vars.ui.hudfrag.shownField = on
-	play(1)
-end
-
-for _ = 1, 1000 do
-	if Vars.clientLoaded or player.kicked ~= nil then
-		break
-	end
-	rendered.fire(1 / 60)
-end
-if not Vars.clientLoaded then
-	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
-end
-play(30)
-if process.env.MENU == nil then
-	Vars.ui.join:connect("roblox", Vars.port)
-	play(60)
-end
-
-luau.load(script, {
-	debugName = process.args[2],
-	environment = {
-		Vars = Vars,
-		Core = Core,
-		Icon = Icon,
-		Vec2 = Vec2,
-		player = player,
-		print = print,
-		play = play,
-		server = server,
-		at = at,
-		move = move,
-		click = click,
-		down = down,
-		up = up,
-		drag = drag,
-		right = right,
-		key = key,
-		hold = hold,
-		tap = tap,
-		swipe = swipe,
-		press = press,
-		say = say,
-		pick = pick,
-		built = built,
-		look = look,
-		hud = hud,
-		snap = snap,
-		core = function(path: string): any
-			return (require :: any)(`../../src/core/{path}`)
-		end,
-	},
-})()
-
-print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
-for _, text in world.warnings do
-	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
-	local known = false
-	for _, part_ in { "a planet has no mesh" } do
-		known = known or string.find(text, part_, 1, true) ~= nil
-	end
-	if not known then
-		print(`warned: {text}`)
-	end
-end
-
-snap("")

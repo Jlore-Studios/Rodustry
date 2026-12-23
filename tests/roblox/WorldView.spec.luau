@@ -317,7 +317,8 @@ local tests = {
 					end
 				end
 			end
-			assert.near(around, 6 * radius, 1)
+			-- Each side goes on past both its corners, as far as the border is wide.
+			assert.near(around, 6 * (radius + 2 * 0.5), 1)
 			local on = nil
 			for _, part in shown.parts() do
 				local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)

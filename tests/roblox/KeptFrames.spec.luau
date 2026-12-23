@@ -279,6 +279,57 @@ local tests = {
 		end
 	end,
 
+	["a shader's edge is around what is drawn into its buffer, over it, and around nothing else"] = function()
+		local shield, other, buffer = { name = "shield" }, { name = "other" }, FrameBuffer.new(8, 8)
+		local _, sprites, frame = setup({
+			images = newImages({ [buffer] = "screen" }),
+			fades = { [shield] = 0.18, [other] = 0.43 },
+			edges = { [shield] = 2 },
+		})
+		local function shown(shader: any): ({ any }, { any })
+			local solid, faint = {}, {}
+			local visible = frame(function()
+				buffer:begin()
+				Draw.color(Color.red)
+				Fill.poly(0, 0, 6, 20)
+				-- Covered by the next, which is as one with it.
+				Fill.square(50, 0, 5)
+				Fill.square(50, 0, 10)
+				buffer:end_()
+				buffer:blit(shader)
+				Fill.poly(-50, 0, 6, 20)
+			end)
+			for _, sprite in visible do
+				if sprite.x > -25 then
+					table.insert(if sprite.a > 0.9 then solid else faint, sprite)
+				end
+			end
+			return solid, faint
+		end
+		local solid, faint = shown(shield)
+		assert.equal(#solid, 10, "six sides, and four")
+		local squares = 0
+		for _, sprite in faint do
+			squares += if sprite.x > 25 then 1 else 0
+		end
+		assert.equal(squares, 1)
+		local top = 0
+		for _, sprite in faint do
+			assert.near(sprite.a, 0.18, 0.01)
+			top = math.max(top, sprite.level)
+		end
+		for _, sprite in solid do
+			assert.near(sprite.height, 2, 1e-6)
+			assert.near(sprite.r, 1, 0.01)
+			assert.near(sprite.g, 0, 0.01)
+			assert.truthy(sprite.level > top or math.abs(sprite.x) > 25, "over the shapes")
+		end
+		solid, faint = shown(other)
+		assert.equal(#solid, 0)
+		assert.truthy(#faint > 0)
+		sprites:destroy()
+	end,
+
 	["what is drawn into a buffer is drawn there, shown, or skipped"] = function()
 		local drawnInto, screen, skipped = FrameBuffer.new(8, 8), FrameBuffer.new(9, 9), FrameBuffer.new(7, 7)
 		local modes: { [any]: string } = {
@@ -333,39 +384,6 @@ local tests = {
 			screen:end_()
 			square(50, 0)
 		end), 1)
-		sprites:destroy()
-	end,
-
-	["under a shader that draws a border, shapes show as one with a border around them"] = function()
-		local screen = FrameBuffer.new(9, 9)
-		local images, shader = newImages({ [screen] = "screen" }), { name = "shield" }
-		local _, sprites, frame = setup({ images = images, fades = { [shader] = 0.25 }, borders = { [shader] = 2 } })
-		local visible = frame(function()
-			screen:begin()
-			-- Two that share half their sides, and one with six corners.
-			Fill.rect(0, 0, 8, 8)
-			Fill.rect(4, 0, 8, 8)
-			Fill.poly(100, 0, 6, 20)
-			screen:end_()
-			screen:blit(shader)
-			-- After it, all is as it was.
-			square(200, 0)
-		end)
-		local lines, area = 0, 0
-		for _, sprite in visible do
-			if sprite.x < 150 and sprite.a > 0.99 then
-				-- The list's units are pixels here.
-				assert.near(math.min(sprite.width, sprite.height), 2, 0.01)
-				lines += math.max(sprite.width, sprite.height)
-			elseif sprite.x < 150 then
-				assert.near(sprite.a, 0.25, 0.01)
-				local size = sprite.width * sprite.height
-				area += if sprite.look.kind == "triangle" then size / 2 else size
-			end
-		end
-		assert.near(lines, 2 * 12 + 2 * 8 + 6 * 20, 0.5)
-		assert.near(area, 12 * 8 + 1.5 * math.sqrt(3) * 20 * 20, 0.5, "what overlaps shows once")
-		assert.near(at(visible, 200, 0).a, 1, 0.01)
 		sprites:destroy()
 	end,
 

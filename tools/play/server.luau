@@ -6,8 +6,7 @@
 --   POST /       a list of intents, as Plain has them. The server takes them, ticks once, and answers with what it fired
 --                at the player and what it says of itself.
 --   POST /eval   Luau, which it runs with Vars, Groups, Team, game (roblox/server/Game) and core("gen/Call"), a module
---                of src/core, at hand. Answers with what
---                that returns. What it puts in the table `kept` is there for the
+--                of src/core, at hand. Answers with what that returns. What it puts in the table `kept` is there for the
 --                next one.
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
