@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/sandbox/LiquidSource.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the liquid config, icons and the bar removal; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the block and its building; no drawing or configuration table.
 
 -- The sandbox liquid source: it fills itself with its configured liquid,
 -- to its whole capacity, and pushes it out; with none configured it holds
@@ -12,15 +12,15 @@
 -- building's source, live on anything holding that field, as Sorter's are.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: LiquidSourceBuild, upstream's inner class, comes with
---     the buildings, and with it the filling, its save versions and its
---     configuration table (ItemSelection).
---   - Rendering: drawPlanConfig. The cross and bottom regions stay nil, as
---     every block's regions do. UI: setBars still takes the liquid bar away.
+--   - Rendering: drawPlanConfig and the building's drawing. The cross and bottom regions
+--     stay nil, as every block's regions do.
+--   - UI: buildConfiguration (ItemSelection). setBars still takes the liquid bar away.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building: any = require("../../../entities/Building")
 local Env = require("../../meta/Env")
 local Liquid = require("../../../type/Liquid")
+local Vars = require("../../../Vars")
 
 local LiquidSource = setmetatable({}, Block)
 LiquidSource.__index = LiquidSource
@@ -74,6 +74,57 @@ end
 
 function LiquidSource.icons(self: LiquidSource): { any }
 	return { self.bottomRegion, self.region }
+end
+
+-- Java's LiquidSource.LiquidSourceBuild.
+local LiquidSourceBuild = setmetatable({}, Building)
+LiquidSourceBuild.__index = LiquidSourceBuild
+LiquidSource.LiquidSourceBuild = LiquidSourceBuild
+LiquidSource.buildClass = LiquidSourceBuild
+
+function LiquidSourceBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.source = nil
+end
+
+function LiquidSourceBuild.updateTile(self: any)
+	if self.source == nil then
+		self.liquids:clear()
+	else
+		self.liquids:set(self.source, self.block.liquidCapacity)
+		self:dumpLiquid(self.source)
+	end
+end
+
+function LiquidSourceBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function LiquidSourceBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+function LiquidSourceBuild.buildConfiguration(_self: any, _table: any)
+	notPorted("UI")
+end
+
+function LiquidSourceBuild.config(self: any): any
+	return self.source
+end
+
+function LiquidSourceBuild.version(_self: any): number
+	return 1
+end
+
+function LiquidSourceBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:s(if self.source == nil then -1 else self.source.id)
+end
+
+function LiquidSourceBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	local id = if revision == 1 then read:s() else read:b()
+	self.source = if id == -1 then nil else Vars.content:liquid(id)
 end
 
 -- Whether x is a LiquidSource: its class, or a superclass of its class, is LiquidSource.

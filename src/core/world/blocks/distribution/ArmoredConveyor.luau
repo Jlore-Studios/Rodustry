@@ -1,13 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/ArmoredConveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and blends; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A conveyor with sides: it takes items only from conveyors and from blocks facing
 -- it head-on, so its blending is the armored one.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ArmoredConveyorBuild, upstream's inner class, comes with the
---     buildings; its side rule for acceptItem comes with it.
 local Conveyor = require("./Conveyor")
 local Edges = require("../../Edges")
 local Geometry = require("../../../arc/math/geom/Geometry")
@@ -63,6 +59,20 @@ function ArmoredConveyor.blendsArmored(
 	end
 	return Conveyor.instanceOf(otherblock)
 		and Point2.equals(otherx + Geometry.d4(otherrot).x, othery + Geometry.d4(otherrot).y, tile.x, tile.y)
+end
+
+-- Java's ArmoredConveyor.ArmoredConveyorBuild.
+local ArmoredConveyorBuild = setmetatable({}, Conveyor.ConveyorBuild)
+ArmoredConveyorBuild.__index = ArmoredConveyorBuild
+ArmoredConveyor.ArmoredConveyorBuild = ArmoredConveyorBuild
+ArmoredConveyor.buildClass = ArmoredConveyorBuild
+
+function ArmoredConveyorBuild.acceptItem(self: any, source: any, item: any): boolean
+	return Conveyor.ConveyorBuild.acceptItem(self, source, item)
+		and (
+			Conveyor.instanceOf(source.block)
+			or Edges.getFacingEdge(source.tile, self.tile):relativeTo(self.tile) == self.rotation
+		)
 end
 
 -- Whether x is an ArmoredConveyor: its class, or a superclass of its class, is ArmoredConveyor.

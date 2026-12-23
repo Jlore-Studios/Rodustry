@@ -4,7 +4,7 @@
 -- Unloader): their defaults and constructors, the core's init radii, placement,
 -- break and replace reads and shown-planet sync, the unloader's item config, item
 -- cache, setStats (held to Java's blockstats vectors, stats.json) and bar removal,
--- and the paths that error until the buildings and the world land, and every
+-- and the paths that error until the pieces they need land, and every
 -- storage block in a content build held to Java's
 -- initialized content dump through the content check's compare
 -- (tools/content/parity.luau), which "block" pending whole would otherwise skip.
@@ -16,9 +16,12 @@
 local Block = require("../../../../../src/core/world/Block")
 local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
 local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
+local Building = require("../../../../../src/core/entities/Building")
 local ContentData = require("../../../../../src/core/content/ContentData")
 local CoreBlock = require("../../../../../src/core/world/blocks/storage/CoreBlock")
+local Effect = require("../../../../../src/core/entities/Effect")
 local Env = require("../../../../../src/core/world/meta/Env")
+local Fx = require("../../../../../src/core/content/Fx")
 local Interp = require("../../../../../src/core/arc/math/Interp")
 local Item = require("../../../../../src/core/type/Item")
 local ItemModule = require("../../../../../src/core/world/modules/ItemModule")
@@ -323,7 +326,7 @@ return {
 		assert.equal(core:canPlaceOn(fakeTile(false, small, team), team, 0), true, "free with infinite resources")
 	end,
 
-	["the spawn and upgrade hooks stop at their guards"] = function()
+	["the spawn hook stops at its guard, and an upgrade keeps the items less its cost"] = function()
 		build()
 		local core = CoreBlock.new("guardcorish")
 		CoreBlock.playerSpawn(nil, {})
@@ -331,18 +334,173 @@ return {
 		CoreBlock.playerSpawn({ build = nil }, {})
 		CoreBlock.playerSpawn({ build = { block = Block.new("notcorish") } }, {})
 		assert.errors(function()
-			CoreBlock.playerSpawn({ build = { block = core } }, {})
+			CoreBlock.playerSpawn({ build = setmetatable({ block = core }, CoreBlock.CoreBuild) }, {})
 		end, "not yet ported (units)")
 
 		core:placeBegan({}, Block.new("plainish"))
-		assert.errors(function()
-			core:placeBegan({}, CoreBlock.new("prevcorish"))
-		end, "not yet ported (World)")
 		core:beforePlaceBegan({ build = nil }, nil)
 		core:beforePlaceBegan({ build = { block = Block.new("plainish2") } }, nil)
-		assert.errors(function()
-			core:beforePlaceBegan({ build = { block = core } }, nil)
-		end, "not yet ported (buildings)")
+
+		-- An upgrade: before it, the old core's items less the new one's cost are kept; it then sets the block at once,
+		-- plays its effects and hands the team those items.
+		local previous = CoreBlock.new("prevcorish")
+		core.requirements = ItemStack.with(Items.copper, 30)
+		local team = Team.sharded
+		local old = ItemModule.new()
+		old:add(Items.copper, 100)
+		old:add(Items.lead, 5)
+		local rules: any = Vars.state.rules
+		rules.infiniteResources = false
+		rules.buildCostMultiplier = 2
+		local upgraded = { items = ItemModule.new() }
+		Vars.state.teams:get(team).cores:add(upgraded)
+		local tile: any = { build = setmetatable({ block = previous, items = old }, CoreBlock.CoreBuild) }
+		local current, played = previous, 0
+		function tile.team(_self: any): any
+			return team
+		end
+		function tile.block(_self: any): any
+			return current
+		end
+		function tile.setBlock(_self: any, block: any, owner: any)
+			current = block
+			assert.truthy(rawequal(owner, team))
+		end
+		function tile.drawx(_self: any): number
+			return 0
+		end
+		tile.drawy = tile.drawx
+		local effect: any = {
+			at = function()
+				played += 1
+			end,
+		}
+		core.placeEffect = effect
+		local fx: any = Fx
+		local upgradeCore, upgradeCoreBloom = fx.upgradeCore, fx.upgradeCoreBloom
+		fx.upgradeCore, fx.upgradeCoreBloom = effect, effect
+		core:beforePlaceBegan(tile, previous)
+		core:placeBegan(tile, previous)
+		fx.upgradeCore, fx.upgradeCoreBloom = upgradeCore, upgradeCoreBloom
+		assert.truthy(rawequal(current, core))
+		assert.equal(played, 3)
+		assert.equal(old:get(Items.copper), 100, "the old core's own are a copy's source, untouched")
+		assert.equal(upgraded.items:get(Items.copper), 40)
+		assert.equal(upgraded.items:get(Items.lead), 5)
+	end,
+
+	["a core remembers who hurt it, but not while it lands, and is commanded only in the editor"] = function()
+		build()
+		local damaged: { any } = {}
+		local base: any = Building
+		local before = rawget(base, "damageTeam")
+		base.damageTeam = function(_self: any, source: any, amount: number)
+			table.insert(damaged, { source, amount })
+		end
+		local core: any = setmetatable({
+			block = CoreBlock.new("hurtcorish"),
+			team = Team.sharded,
+			lastDamage = Team.derelict,
+			iframes = 1,
+		}, CoreBlock.CoreBuild)
+		core:damageTeam(Team.crux, 5)
+		assert.equal(#damaged, 0)
+		core.iframes = 0
+		core:damageTeam(Team.sharded, 5)
+		core:damageTeam(nil, 6)
+		assert.truthy(rawequal(core.lastDamage, Team.derelict), "its own team's and nobody's aren't kept")
+		core:damageTeam(Team.crux, 7)
+		assert.truthy(rawequal(core.lastDamage, Team.crux))
+		assert.equal(#damaged, 3)
+		assert.equal(damaged[3][2], 7)
+		base.damageTeam = before
+
+		local rules: any = Vars.state.rules
+		local seen = {}
+		for _, editor in { false, true } do
+			rules.editor = editor
+			for _, team in { Team.sharded, Team.crux } do
+				core.team = team
+				table.insert(seen, tostring(core:isCommandable()))
+			end
+		end
+		rules.editor = false
+		assert.equal(table.concat(seen, " "), "false false false true")
+	end,
+
+	["a campaign's last wave core leaves a spawn behind, where its planet says so"] = function()
+		build()
+		local base: any = Building
+		local before = rawget(base, "onDestroyed")
+		-- Building's own part needs Damage, and the dust needs its effect, both the bullets lane's: this holds the rest.
+		base.onDestroyed = function() end
+		local effect: any = Effect
+		local dust = effect.shockwaveDust
+		effect.shockwaveDust = function() end
+		local state, spawner, world, headless = Vars.state, Vars.spawner, Vars.world, Vars.headless
+		local ok, err = pcall(function()
+			Vars.headless = true
+			local spawns = Seq.new()
+			Vars.spawner = {
+				getSpawns = function()
+					return spawns
+				end,
+			} :: any
+			local cores = Seq.new()
+			local waves: any = { color = Team.crux.color }
+			function waves.cores()
+				return cores
+			end
+			local block = CoreBlock.new("spawncorish")
+			local planet, campaign = { enemyCoreSpawnReplace = true }, true
+			Vars.state = {
+				isCampaign = function()
+					return campaign
+				end,
+				rules = { waveTeam = waves, sector = { planet = planet } },
+			} :: any
+
+			local function destroy(team: any): any
+				local tile = Tile.new(3, 4)
+				local core: any = setmetatable({
+					block = block,
+					team = team,
+					tile = tile,
+					x = 24,
+					y = 32,
+				}, CoreBlock.CoreBuild)
+				core:onDestroyed()
+				return tile
+			end
+			local function left(tile: any): boolean
+				return tile:overlay().name == "spawn"
+			end
+
+			campaign = false
+			assert.equal(left(destroy(waves)), false, "outside the campaign")
+			campaign = true
+			assert.equal(left(destroy(Team.sharded)), false, "another team's core")
+			planet.enemyCoreSpawnReplace = false
+			assert.equal(left(destroy(waves)), false, "a planet that keeps no spawn")
+			planet.enemyCoreSpawnReplace = true
+			cores:add(1)
+			cores:add(2)
+			assert.equal(left(destroy(waves)), false, "the team has another core")
+			assert.equal(spawns.size, 0)
+			cores:removeInt(0)
+			local tile = destroy(waves)
+			assert.truthy(left(tile), "its last core")
+			assert.equal(spawns.size, 1)
+			assert.truthy(rawequal(spawns:first(), tile))
+			assert.equal(left(destroy(waves)), false, "the map has a spawn already")
+			assert.equal(spawns.size, 1)
+		end)
+		base.onDestroyed = before
+		effect.shockwaveDust = dust
+		Vars.state, Vars.spawner, Vars.world, Vars.headless = state, spawner, world, headless
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
 	["Unloader has upstream's defaults, config, item cache and no items bar"] = function()
