@@ -192,7 +192,7 @@ function ContentLoader.initialize(self: ContentLoader, method: string)
 			else
 				local ok, err = pcall(content[method], content)
 				if not ok then
-					Log.errThrowable(err)
+					Log.errThrowable(Throwable.of(err))
 					notPorted("Mods.handleContentError")
 				end
 			end

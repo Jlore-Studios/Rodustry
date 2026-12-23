@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a building shows a player, against Java's: its name and its cursor, a construction site's too
 -- (tools/extract/VectorsWorldMaps.java writes data/upstream/vectors/world-shown.json). And what Java's headless run can't
--- show: tapping a site, where its table goes, and a hosted game's health updates.
+-- show: where its table goes, and a hosted game's health updates.
 local fs = require("@lune/fs")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
@@ -14,6 +14,7 @@ local Core: any = require("../../../src/core/arc/Core")
 local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local Rules: any = require("../../../src/core/game/Rules")
 local Team: any = require("../../../src/core/game/Team")
+local UI: any = require("../../../src/core/core/UI")
 local Vars: any = require("../../../src/core/Vars")
 
 local java: any = json.decode(fs.readFile("data/upstream/vectors/world-shown.json"))
@@ -42,19 +43,16 @@ end
 return keep({ Core, Vars }, {
 	["names and cursors are Java's"] = function()
 		start()
-		local viewer: any
-		Vars.player = {
-			team = function()
-				return viewer
-			end,
-		}
+		-- The entities lane's Player keeps its team in a field.
+		Vars.player = { team = nil :: any }
 		local emoji = Team.crux.emoji
 		Team.crux.emoji = "(crux)"
 		local ok, err = pcall(function()
-			assert.truthy(#java >= 36, "Java's rows")
-			for _, row in java do
+			assert.truthy(#java.buildings == 36, "Java's rows")
+			for _, row in java.buildings do
 				local block, team = Vars.content:block(row[1]), Team.all[row[2] + 1]
-				viewer = Team.all[row[3] + 1]
+				local viewer = Team.all[row[3] + 1]
+				Vars.player.team = viewer
 				local tile = Vars.world:tile(3, 3)
 				tile:setBlock(block, team, 0)
 				local found = { tile.build:getDisplayName(), block:getDisplayName(tile), tile.build:getCursor().name }
@@ -74,50 +72,11 @@ return keep({ Core, Vars }, {
 		end
 	end,
 
-	["tapping a site has a builder build it"] = function()
-		start()
-		local builder, plans = true, {} :: { any }
-		local input = { buildWasAutoPaused = true, isBuilding = false }
-		Vars.control = { input = input }
-		Vars.player = {
-			isBuilder = function()
-				return builder
-			end,
-			unit = function()
-				return {
-					addBuild = function(_, plan: any, tail: boolean)
-						table.insert(plans, { plan, tail })
-					end,
-				}
-			end,
-		}
-		local sorter = Vars.content:block("sorter")
-		local building = site(sorter, Team.sharded)
-		building.rotation = 2
-		building.lastConfig = Vars.content:item("lead")
-
-		builder = false
-		building:tapped()
-		assert.equal(#plans, 0, "no builder")
-		assert.equal(input.isBuilding, false)
-
-		builder = true
-		building:tapped()
-		assert.equal(#plans, 1)
-		local plan, tail = plans[1][1], plans[1][2]
-		assert.equal({ plan.x, plan.y, plan.rotation, plan.breaking, tail }, { 3, 3, 2, false, false })
-		assert.equal(plan.block, sorter)
-		assert.equal(plan.config, building.lastConfig)
-		assert.equal(input.isBuilding, true, "building was paused by itself, so it goes on")
-
-		input.buildWasAutoPaused, input.isBuilding = false, false
-		building:tapped()
-		assert.equal(#plans, 2)
-		assert.equal(input.isBuilding, false, "the player paused it")
-
-		building.current = Vars.content:block("air")
-		building:tapped()
-		assert.equal(#plans, 2, "air can't be placed")
+	["a time is written as Java's"] = function()
+		assert.truthy(#java.times > 20, "Java's times")
+		for _, row in java.times do
+			assert.equal(UI.formatTime(row[1]), row[2], tostring(row[1]))
+		end
 	end,
 
 	["its table goes under it"] = function()

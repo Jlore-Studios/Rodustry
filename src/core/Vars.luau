@@ -9,8 +9,8 @@
 --
 -- Partial (port/status.json). Not yet ported:
 -- - The launcher's part: loadSettings and the loggers, and the screens' languages (locales).
--- - The globals whose classes aren't: emptyMap (Map), mods, becontrol, service and netClient. (Vars.maps lists no maps.)
--- charset, mainExecutor, javaPath and the caches of the server list are Java's own, or the platform's.
+-- - The globals whose classes aren't: emptyMap (Map), becontrol and netClient.
+-- charset, mainExecutor, javaPath, the caches of the server list and the web addresses are Java's own, or the platform's.
 local Color = require("./arc/graphics/Color")
 local ContentLoader = require("./core/ContentLoader")
 local ContentType = require("./ctype/ContentType")
@@ -43,18 +43,68 @@ Vars.defaultContentIcons =
 	{ ContentType.item, ContentType.liquid, ContentType.block, ContentType.unit, ContentType.status }
 -- Default rule environment.
 Vars.defaultEnv = bit32.bor(Env.terrestrial, Env.spores, Env.groundOil, Env.groundWater, Env.oxygen)
--- IO buffer size.
-Vars.bufferSize = 8192
 -- main application name, capitalized
 Vars.appName = "Mindustry"
 -- maximum openGL errors logged
 Vars.maxGlErrors = 100
+-- default range for building
+Vars.buildingRange = 220
+-- range for moving items for logic units
+Vars.logicItemTransferRange = 45
+-- size of one tile payload (^2)
+Vars.tilePayload = 8 * 8
+-- macbook screen notch height
+Vars.macNotchHeight = 32
+-- for map generator dialog
+Vars.updateEditorOnChange = false
+-- Icons available to the user for customization in certain dialogs.
+-- stylua: ignore
+Vars.accessibleIcons = {
+	"effect", "power", "logic", "units", "liquid", "production", "defense", "turret", "distribution", "crafting",
+	"settings", "cancel", "zoom", "ok", "star", "home", "pencil", "up", "down", "left", "right",
+	"hammer", "warning", "tree", "admin", "map", "modePvp", "terrain",
+	"modeSurvival", "commandRally", "commandAttack",
+}
+-- maximum TCP packet size
+Vars.maxTcpSize = 1100
+-- multicast discovery's group and port
+Vars.multicastGroup = "227.2.7.7"
+Vars.multicastPort = 20151
+-- Maximum char length of mod subtitles in browser/viewer.
+Vars.maxModSubtitleLength = 40
+-- Maximum delta time. If the actual delta time (*60) between frames is higher than this number, the game will start to
+-- slow down.
+Vars.maxDeltaClient = 4
+Vars.maxDeltaServer = 4
+-- whether the serpulo campaign sectors were remapped (older save)
+Vars.hadSerpuloRemaps = false
+-- Whether to show sector info upon landing.
+Vars.showSectorLandInfo = true
+-- Whether to check for memory use before taking screenshots.
+Vars.checkScreenshotMemory = true
+-- Whether to prompt the user to confirm exiting.
+Vars.confirmExit = true
+-- if true, UI is not drawn
+Vars.disableUI = false
+-- if true, game is set up in mobile mode, even on desktop. used for debugging
+Vars.testMobile = false
+-- whether the game is running on an iOS device
+Vars.ios = false
+-- Whether to draw shadows of blocks at map edges and static blocks.
+Vars.enableDarkness = true
+-- Whether to draw avoidance fields.
+Vars.debugDrawAvoidance = false
+
+-- The application's data directory, and the folders init() makes there for screenshots and mods. init() has them where
+-- the host has settings (Core.settings), whose data directory it is. Null until then.
+Vars.dataDirectory = nil :: any
+Vars.screenshotDirectory = nil :: any
+Vars.modDirectory = nil :: any
+-- file used to store launch ID
+Vars.launchIDFile = nil :: any
 
 -- The tile size in pixels. Java's constant 8.
 Vars.tilesize = 8
-
--- Size of one tile payload (^2).
-Vars.tilePayload = 8 * 8
 
 -- The size an item is drawn at on a belt. Java's constant 5.
 Vars.itemSize = 5
@@ -87,12 +137,6 @@ Vars.maxPingTextLength = 40
 -- How far a player reaches to give and take items, in world units. Java's constant 220f.
 Vars.itemTransferRange = 220
 
--- Default range for building. Java's constant 220f.
-Vars.buildingRange = 220
-
--- How far a logic unit reaches to move items. Java's constant 45f.
-Vars.logicItemTransferRange = 45
-
 -- Units are circles of this part of their hit size to each other's physics. Java's 0.6f.
 Vars.unitCollisionRadiusScale = 0.6000000238418579
 
@@ -108,61 +152,16 @@ Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
 
--- Whether the application is running on a mobile device, and on iOS or Android. Upstream's Vars.init() asks Core.app; false
+-- max GL texture size
+Vars.maxTextureSize = 2048
+
+-- Whether the application is running on a mobile device, and on Android. Upstream's Vars.init() asks Core.app; false
 -- until a host with touch controls says so.
 Vars.mobile = false
-Vars.ios = false
 Vars.android = false
-
--- If true, game is set up in mobile mode, even on desktop. Used for debugging.
-Vars.testMobile = false
 
 -- Whether lights are drawn.
 Vars.enableLight = true
-
--- Whether to draw shadows of blocks at map edges and static blocks.
-Vars.enableDarkness = true
-
--- Whether to draw avoidance fields.
-Vars.debugDrawAvoidance = false
-
--- If true, UI is not drawn.
-Vars.disableUI = false
-
--- If true, most autosaving is disabled.
-Vars.disableSave = false
-
--- Whether to clear sector saves when landing.
-Vars.clearSectors = false
-
--- Whether to show sector info upon landing.
-Vars.showSectorLandInfo = true
-
--- Whether to check for memory use before taking screenshots.
-Vars.checkScreenshotMemory = true
-
--- Whether to prompt the user to confirm exiting.
-Vars.confirmExit = true
-
--- Whether the graphical game client has loaded.
-Vars.clientLoaded = false
-
--- Whether the serpulo campaign sectors were remapped (older save).
-Vars.hadSerpuloRemaps = false
-
--- Max GL texture size.
-Vars.maxTextureSize = 2048
-
--- For the map generator dialog.
-Vars.updateEditorOnChange = false
-
--- Macbook screen notch height.
-Vars.macNotchHeight = 32
-
--- Maximum delta time. If the actual delta time (*60) between frames is higher than this number, the game will start to
--- slow down.
-Vars.maxDeltaClient = 4
-Vars.maxDeltaServer = 4
 
 -- What draws the game. Upstream's launcher makes it on a client; nil wherever there is no view, which draws nothing.
 Vars.renderer = nil :: any
@@ -230,6 +229,16 @@ Vars.logic = nil :: any
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
 
+-- What achievements and stats a player has earned. Upstream makes a GameService that keeps nothing with the class, and a
+-- launcher replaces it. Here nil stands for that one, which GameService.current() gives, since it requires this module.
+Vars.service = nil :: any
+
+-- Handles files in a modded context (FileTree). Upstream's launcher makes it; nil until a host does.
+Vars.tree = nil :: any
+
+-- Whether a client has finished loading.
+Vars.clientLoaded = false
+
 -- The client's input, saves and sound (upstream's Control). Upstream's launcher makes it on a client; nil until then.
 Vars.control = nil :: any
 
@@ -250,35 +259,31 @@ Vars.assetCache = nil :: any
 
 -- The port a server listens on, unless its config says otherwise. Java's constant 6567.
 Vars.port = 6567
--- Multicast discovery's group and port.
-Vars.multicastGroup = "227.2.7.7"
-Vars.multicastPort = 20151
--- Maximum TCP packet size.
-Vars.maxTcpSize = 1100
--- Maximum char length of mod subtitles in browser/viewer.
-Vars.maxModSubtitleLength = 40
 -- Maximum distance between mine and core that supports automatic transferring.
 Vars.mineTransferRange = 220
+-- Where schematics and the workshop's temporary files are kept. Null in upstream until init() runs, from its data
+-- directory; a host sets them here.
+Vars.schematicDirectory = nil :: any
+Vars.tmpDirectory = nil :: any
 
--- The application's data directory, and what is kept in it: screenshots, custom maps and their previews, temporary files,
--- saves, mods and schematics. init() makes them where the host has settings (Core.settings), whose data directory it is;
--- null until then, and where there are none.
-Vars.dataDirectory = nil :: any
-Vars.screenshotDirectory = nil :: any
+-- Where custom maps, their previews and saves are kept. Null in upstream until init() runs, and the same here: init()
+-- makes them in the settings' data directory, or beside the asset cache where the host has made no settings.
 Vars.customMapDirectory = nil :: any
 Vars.mapPreviewDirectory = nil :: any
-Vars.tmpDirectory = nil :: any
 Vars.saveDirectory = nil :: any
-Vars.modDirectory = nil :: any
-Vars.schematicDirectory = nil :: any
--- The file used to store the launch ID.
-Vars.launchIDFile = nil :: any
 
--- Map and save file extensions.
+-- Map file extension.
 Vars.mapExtension = "msav"
+-- Save file extension.
 Vars.saveExtension = "msav"
 
--- The maps. Null in upstream until init() runs, and the same here.
+-- The size of the buffers files are read and written through.
+Vars.bufferSize = 8192
+
+-- Whether most autosaving is disabled. Internal use only!
+Vars.disableSave = false
+
+-- The list of maps. Null in upstream until init() runs, and the same here.
 Vars.maps = nil :: any
 
 -- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
@@ -288,7 +293,7 @@ Vars.schematics = nil :: any
 Vars.platform = nil :: any
 Vars.mods = nil :: any
 
--- All choosable player colors in join/host dialog.
+-- The colors a player can pick from.
 Vars.playerColors = {
 	Color.valueOf("82759a"),
 	Color.valueOf("c0c1c5"),
@@ -308,14 +313,8 @@ Vars.playerColors = {
 	Color.valueOf("2cabfe"),
 }
 
--- Icons available to the user for customization in certain dialogs.
--- stylua: ignore
-Vars.accessibleIcons = {
-	"effect", "power", "logic", "units", "liquid", "production", "defense", "turret", "distribution", "crafting",
-	"settings", "cancel", "zoom", "ok", "star", "home", "pencil", "up", "down", "left", "right",
-	"hammer", "warning", "tree", "admin", "map", "modePvp", "terrain",
-	"modeSurvival", "commandRally", "commandAttack",
-}
+-- Whether to clear a sector's save each time it is played, for testing.
+Vars.clearSectors = false
 
 -- Max chat message length.
 Vars.maxTextLength = 150
@@ -330,27 +329,33 @@ Events.on(EventType.ContentInitEvent, function()
 	Vars.emptyTile = (require :: any)("./world/Tile").new(32767 - 20, 32767 - 20)
 end)
 
--- Drops the listeners of the last initWorld()'s objects.
-local dropWorld: (() -> ())? = nil
-
--- What init() keeps on the host's files, which it can only where the host has made the settings and says where they are.
-local function initDirectories()
+-- The settings' data directory. Nil where the host has made no settings, or no files to find the directory in.
+local function findDataDirectory(): any
 	local Core = (require :: any)("./arc/Core")
-	if Core.settings == nil or (Core.settings.dataDirectory == nil and Core.files == nil) then
+	local store = Core.settings
+	if store == nil or (store.dataDirectory == nil and Core.files == nil) then
+		return nil
+	end
+	return store:getDataDirectory()
+end
+
+-- What init() keeps in the settings' data directory, where the host has one, besides what it keeps anywhere.
+local function initDirectories()
+	local dataDirectory = findDataDirectory()
+	if dataDirectory == nil then
 		return
 	end
-	local dataDirectory = Core.settings:getDataDirectory()
 	Vars.dataDirectory = dataDirectory
 	Vars.screenshotDirectory = dataDirectory:child("screenshots/")
-	Vars.customMapDirectory = dataDirectory:child("maps/")
-	Vars.mapPreviewDirectory = dataDirectory:child("previews/")
-	Vars.saveDirectory = dataDirectory:child("saves/")
 	Vars.tmpDirectory = dataDirectory:child("tmp/")
 	Vars.modDirectory = dataDirectory:child("mods/")
 	Vars.assetCacheDirectory = dataDirectory:child("assetCache")
 	Vars.schematicDirectory = dataDirectory:child("schematics/")
 	Vars.modDirectory:mkdirs()
 end
+
+-- Drops the listeners of the last initWorld()'s objects.
+local dropWorld: (() -> ())? = nil
 
 -- Vars.init()'s setup of what is ported so far: a fresh game state, an empty content loader and the default waves.
 -- A game that has a world calls initWorld() next.
@@ -362,17 +367,27 @@ function Vars.init()
 		Vars.pathfinder, Vars.controlPath = nil, nil
 		Vars.fogControl, Vars.universe = nil :: any, nil
 	end
-	-- Its block is the last content's.
+	-- Its blocks are the last content's.
 	Vars.emptyTile = nil
-	initDirectories()
 	Rules.clearHolders()
+	local function directory(name: string): any
+		local dataDirectory = findDataDirectory()
+		if dataDirectory ~= nil then
+			return dataDirectory:child(name)
+		end
+		return (require :: any)("./arc/files/Fi").new(name)
+	end
+	Vars.customMapDirectory = directory("maps/")
+	Vars.mapPreviewDirectory = directory("previews/")
+	Vars.saveDirectory = directory("saves/")
+	initDirectories()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
 	Vars.waves = Waves.new()
+	Vars.maps = (require :: any)("./maps/Maps").new()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
-	Vars.maps = (require :: any)("./maps/Maps").new()
 	Vars.bases = (require :: any)("./ai/BaseRegistry").new()
 	Vars.logicVars = (require :: any)("./logic/GlobalVars").new()
 	if Vars.assetCacheDirectory == nil then
@@ -390,7 +405,7 @@ function Vars.initWorld()
 	if dropWorld ~= nil then
 		dropWorld()
 	end
-	dropWorld = Events.collect(function()
+	dropWorld = (require :: any)("./arc/Events").collect(function()
 		Vars.world = (require :: any)("./core/World").new()
 		Vars.universe = if (require :: any)("./arc/Core").settings ~= nil
 			then (require :: any)("./game/Universe").new()

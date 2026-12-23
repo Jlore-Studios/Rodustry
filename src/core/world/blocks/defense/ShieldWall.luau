@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ShieldWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the sounds are nil.
 
 -- A wall with a shield of its own: damage drains the shield first, the shield regrows while it is up,
 -- and a drained shield stays down for breakCooldown.

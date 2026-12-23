@@ -374,7 +374,7 @@ function World.loadSector(_self: World, _sector: any, _params: any?)
 	return notPorted("Sector")
 end
 
--- World context that applies a map's filters after generation end.
+-- World context that applies filters after generation end.
 function World.filterContext(self: World, map: any): any
 	local context = makeContext(self, nil)
 	local finish = context.finish

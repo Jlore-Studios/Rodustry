@@ -1696,7 +1696,7 @@ function BuildingComp.getDisplayName(entity: any): string
 	if team == Team.derelict then
 		return block.localizedName .. "\n" .. Core.bundle:get("block.derelict")
 	end
-	return block.localizedName .. (if team == vars().player:team() or team.emoji == "" then "" else " " .. team.emoji)
+	return block.localizedName .. (if team == vars().player.team or team.emoji == "" then "" else " " .. team.emoji)
 end
 
 function BuildingComp.getDisplayIcon(entity: any): any
@@ -2466,10 +2466,9 @@ end
 function BuildingComp.drawSelect(entity: any)
 	entity.block:drawOverlay(entity.x, entity.y, entity.rotation)
 	if entity:status() == BlockStatus.inactiveUnitFactory then
-		local delay = Rules().unitActivationDelay(rules(), entity.team)
-		local time = f32(Num.max(0, delay - vars().state.tick))
+		local left = Rules().unitActivationDelay(rules(), entity.team) - vars().state.tick
 		entity.block:drawPlaceText(
-			Core.bundle:format("rules.unitfactoryactivation.objective", { UI().formatTime(time) }),
+			Core.bundle:format("rules.unitfactoryactivation.objective", { UI().formatTime(f32(Num.max(0, left))) }),
 			entity.tile.x,
 			entity.tile.y,
 			false
@@ -2599,7 +2598,7 @@ end
 
 -- The cursor to show over this building.
 function BuildingComp.getCursor(entity: any): any
-	return if entity.block.configurable and entity:interactable(vars().player:team())
+	return if entity.block.configurable and entity:interactable(vars().player.team)
 		then SystemCursor.hand
 		else SystemCursor.arrow
 end

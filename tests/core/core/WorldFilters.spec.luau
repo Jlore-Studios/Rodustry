@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- World's filter context against Java's: small maps loaded through it with every kind of filter. What the load's events
--- see, and every tile after it. tools/extract/VectorsWorldMaps.java writes data/upstream/vectors/world-filters.json.
+-- see, how far the filters drew from Mathf.rand, and every tile after it. tools/extract/VectorsWorldMaps.java writes data/upstream/vectors/world-filters.json.
 local fs = require("@lune/fs")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
@@ -11,6 +11,7 @@ local Core: any = require("../../../src/core/arc/Core")
 local EventType: any = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local Logic: any = require("../../../src/core/core/Logic")
+local Long = require("../../../src/core/java/Long")
 local Mathf: any = require("../../../src/core/arc/math/Mathf")
 local Rules: any = require("../../../src/core/game/Rules")
 local Team: any = require("../../../src/core/game/Team")
@@ -33,7 +34,7 @@ return keep({ Core, Vars }, {
 			table.insert(told, `begin {context.isGenerating()}`)
 		end)
 		Events.on(EventType.WorldLoadEndEvent, function()
-			table.insert(told, `end {context.isGenerating()}`)
+			table.insert(told, `end {context.isGenerating()} {Long.toDecimal(Mathf.rand.seed0hi, Mathf.rand.seed0lo)}`)
 		end)
 		Events.on(EventType.WorldLoadEvent, function()
 			table.insert(told, `load {context.isGenerating()}`)
@@ -44,7 +45,7 @@ return keep({ Core, Vars }, {
 			local label = `map {number}, {if case.filters == NULL then "the default filters" else case.filters}`
 			Vars.state.rules = Rules.new()
 			logic:reset()
-			Mathf.rand:setSeed(0, case.seed)
+			Mathf.rand:setSeed(case.seed)
 			table.clear(told)
 			context = Vars.world:filterContext({
 				filters = function()

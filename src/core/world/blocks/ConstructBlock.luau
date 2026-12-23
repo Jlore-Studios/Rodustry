@@ -27,11 +27,10 @@
 --   - A game whose rules have no fog shows every tile to everyone (FogControl.isVisibleTile's first line), so
 --     Vars.fogControl is asked only for one that has.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": the building's cursor, tap and
--- display name, the sounds, and what only the local player's own builds do.
+-- Partial (port/status.json), each missing path erroring "not yet ported": tapping the building, the sounds, and what
+-- only the local player's own builds do.
 local Block = require("../Block")
 local Building: any = require("../../entities/Building")
-local BuildPlan = require("../../entities/units/BuildPlan")
 local Call = require("../../gen/Call")
 local Core = require("../../arc/Core")
 local Draw = require("../../arc/graphics/g2d/Draw")
@@ -304,20 +303,12 @@ function ConstructBuild.checkSolid(self: any): boolean
 end
 
 function ConstructBuild.getCursor(self: any): any
-	return if self:interactable(Vars.player:team()) then SystemCursor.hand else SystemCursor.arrow
+	return if self:interactable(Vars.player.team) then SystemCursor.hand else SystemCursor.arrow
 end
 
-function ConstructBuild.tapped(self: any)
+function ConstructBuild.tapped(_self: any)
 	-- if the target is constructable, begin constructing
-	if self.current:isPlaceable() and Vars.player:isBuilder() then
-		local input = Vars.control.input
-		if input.buildWasAutoPaused and not input.isBuilding then
-			input.isBuilding = true
-		end
-		Vars.player
-			:unit()
-			:addBuild(BuildPlan.new(self.tile.x, self.tile.y, self.rotation, self.current, self.lastConfig), false)
-	end
+	notPorted("Vars.player")
 end
 
 function ConstructBuild.sense(self: any, sensor: any): number

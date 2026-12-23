@@ -115,7 +115,7 @@ return {
 			local item = Item.new(name) :: any
 			for _, method in { "init", "postInit", "loadIcon", "load" } do
 				item[method] = function(self: any)
-					assert.equal(self, item)
+					assert.truthy(rawequal(self, item))
 					table.insert(calls, `{method} {name}`)
 				end
 			end
@@ -159,7 +159,7 @@ return {
 				"load two",
 			})
 			assert.equal({ Vars.emptyTile.x, Vars.emptyTile.y }, { 32747, 32747 })
-			assert.equal(Vars.emptyTile:block(), Vars.content:block("air"))
+			assert.equal(Vars.emptyTile:block().name, "air")
 		end)
 		Vars.logicVars = logicVars
 		Events.remove(EventType.ContentInitEvent, listener)

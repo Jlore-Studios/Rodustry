@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Block.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power, liquid and item consumers; no shadows, power node lasers, placement text, icon making, sounds, UI or payload consumers.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no placement text, bar contents or sounds.
 
 -- The base of every block: a floor, a wall, a conveyor, a turret. A block is content; what is placed in the world is
 -- a Tile holding it, and a Building for a block that has one.
@@ -27,16 +27,12 @@
 --   constructor made; init first puts each of Block's maps (barMap, configurations, researchCostMultipliers) back in
 --   its class with those pairs.
 --
+-- - init first puts each dumped consumer back in its class (convertConsumers, as UnitType's init does its weapons). One
+--   that names no class of consumer errors.
+--
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - Rendering: drawPlaceText (fonts) and createIcons (Pixmap). The TextureRegion fields are nil until load, which a
---     headless game never calls.
---   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
---     unit cap stat are live; their bundle text errors where it is read.
---   - Consumers (world/consumers): the power, liquid and item consumers are ported (consumePower*,
---     consumeLiquid(s), consumeCoolant, consumeItem(s) and consume); the payload consume* builders wait.
---     init first puts each dumped consumer back in its class
---     (convertConsumers, as UnitType's init does its weapons), and a block whose consumers aren't all ported
---     errors rather than guessing at them.
+--   - drawPlaceText, which needs Fonts. The TextureRegion fields are nil until load, which a headless game never calls.
+--   - The bars' contents, which need Bar: setBars stores them, and each errors when a client asks for it.
 local BlockFlag = require("./meta/BlockFlag")
 local BlockGroup = require("./meta/BlockGroup")
 local BlockRenderer = require("../graphics/BlockRenderer")
@@ -68,11 +64,14 @@ local Item = require("../type/Item")
 local ItemStack = require("../type/ItemStack")
 local LAccess = require("../logic/LAccess")
 local Mathf = require("../arc/math/Mathf")
+local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local OrderedMap = require("../arc/struct/OrderedMap")
 local Pal = require("../graphics/Pal")
+local Pixmap = require("../arc/graphics/Pixmap")
+local Pixmaps = require("../arc/graphics/Pixmaps")
 local Rules = require("../game/Rules")
 local Seq = require("../arc/struct/Seq")
 local Senseable = require("../logic/Senseable")
@@ -83,6 +82,7 @@ local StatValues = require("./meta/StatValues")
 local Structs = require("../arc/util/Structs")
 local TargetPriority = require("../entities/TargetPriority")
 local Team = require("../game/Team")
+local TextureAtlas = require("../arc/graphics/g2d/TextureAtlas")
 local Time = require("../arc/util/Time")
 local UI = require("../core/UI")
 local UnlockableContent = require("../ctype/UnlockableContent")
@@ -111,13 +111,8 @@ local function world(): any
 	return found
 end
 
--- Vars.tilesize, once Vars' next fields land (Java's constant 8): until then the geometry errors.
 local function tilesize(): number
-	local found = (Vars :: any).tilesize
-	if found == nil then
-		return notPorted("Vars.tilesize")
-	end
-	return found
+	return Vars.tilesize
 end
 
 -- Whether x's class is cls or extends it (Java's instanceof).
@@ -934,7 +929,7 @@ function Block.setBars(self: Block)
 					self:addLiquidBar(stack.liquid)
 				end
 			elseif not Consume.instanceOf(consl) then
-				-- A dumped consumer init hasn't put in its class: its bars wait.
+				-- A dumped consumer that init hasn't put in its class.
 				notPorted("consumers")
 			end
 		end
@@ -949,7 +944,7 @@ function Block.setBars(self: Block)
 end
 
 function Block.afterPatch(self: Block)
-	-- A block with consumers needs the consumers applied below: one whose class isn't ported fails first.
+	-- The consumers are applied below: one that is in no class fails first.
 	if self.consumeBuilder.size > 0 and not self:convertConsumers() then
 		return notPorted("consumers")
 	end
@@ -1250,28 +1245,16 @@ function Block.isVisible(self: Block): boolean
 	if rules.editor then
 		return true
 	end
-	-- hideBannedBlocks comes with Rules' next fields.
-	if rules.hideBannedBlocks == nil then
-		return notPorted("Rules.hideBannedBlocks")
-	end
 	return not rules.hideBannedBlocks or not self:isBanned()
 end
 
 function Block.isPlaceable(self: Block): boolean
 	local rules = Vars.state.rules :: any
-	if rules.env == nil then
-		return notPorted("Rules.env")
-	end
 	return self:isVisible() and (not self:isBanned() or rules.editor) and self:supportsEnv(rules.env)
 end
 
 function Block.isBanned(self: Block): boolean
-	-- Rules.isBanned comes with Rules' next fields (bannedBlocks, blockWhitelist).
-	local isBanned = (Rules :: any).isBanned
-	if isBanned == nil then
-		return notPorted("Rules.bannedBlocks")
-	end
-	return isBanned(Vars.state.rules, self)
+	return Rules.isBanned(Vars.state.rules, self)
 end
 
 function Block.isOverPlacementLimit(self: Block, team: any): boolean
@@ -1621,8 +1604,7 @@ function Block.init(self: Block)
 	-- A subclass's dumped drawer back in its class (DrawBlock's header); Block itself has none.
 	self.drawer = DrawBlock.adopt(self.drawer)
 
-	-- A block with consumers needs the consumers (the liquid capacity they need and each one's apply below):
-	-- one whose class isn't ported fails rather than diverging.
+	-- The consumers' liquid capacity and their apply are below: one that is in no class fails first.
 	if self.consumeBuilder.size > 0 and not self:convertConsumers() then
 		return notPorted("consumers")
 	end
@@ -1840,19 +1822,113 @@ function Block.load(self: Block)
 end
 
 function Block.isHidden(self: Block): boolean
-	-- revealedBlocks comes with Rules' next fields; Java reads visibility first.
-	if self.buildVisibility:visible() then
-		return false
-	end
-	local revealed = (Vars.state.rules :: any).revealedBlocks
-	if revealed == nil then
-		return notPorted("Rules.revealedBlocks")
-	end
-	return not revealed:contains(self)
+	return not self.buildVisibility:visible() and not Vars.state.rules.revealedBlocks:contains(self)
 end
 
-function Block.createIcons(_self: Block, _packer: any)
-	notPorted("Pixmap")
+-- Which of a team's palette a color of a team region stands for.
+local TEAM_COLORS = {
+	[Num.int32(0xffffffff)] = 1,
+	[Num.int32(0xdcc6c6ff)] = 2,
+	[Num.int32(0xdbc5c5ff)] = 2,
+	[Num.int32(0x9d7f7fff)] = 3,
+	[Num.int32(0x9e8080ff)] = 3,
+}
+
+function Block.createIcons(self: Block, packer: any)
+	UnlockableContent.createIcons(self, packer)
+
+	local main = MultiPacker.PageType.main
+
+	if not self:synthetic() then
+		local image = packer:get(self.fullIcon)
+		self.mapColor:setInt(image:get(image.width // 2, image.height // 2))
+	end
+
+	local toDispose: { any } = {}
+
+	-- generate paletted team regions
+	if self.teamRegion ~= nil and self.teamRegion:found() then
+		for _, team in Team.all do
+			-- if there's an override, don't generate anything
+			local teamName = `{self.name}-team-{team.name}`
+			if team.hasPalette and not Core.atlas:has(teamName) then
+				local base = packer:get(self.teamRegion)
+				local out = Pixmap.new(base.width, base.height)
+
+				for x = 0, base.width - 1 do
+					for y = 0, base.height - 1 do
+						local color = base:get(x, y)
+						local index = TEAM_COLORS[color]
+						out:setRaw(x, y, if index == nil then color else team.palettei[index])
+					end
+				end
+
+				Drawf.checkBleed(out)
+
+				packer:add(main, teamName, out)
+				table.insert(toDispose, out)
+			end
+		end
+
+		self.teamRegions = table.create(#Team.all)
+		for _, team in Team.all do
+			self.teamRegions[team.id + 1] = if self.teamRegion:found() and team.hasPalette
+				then Core.atlas:find(`{self.name}-team-{team.name}`, self.teamRegion)
+				else self.teamRegion
+		end
+	end
+
+	local last: any = nil
+
+	local gen = self:icons()
+
+	if self.outlineIcon then
+		local atlasRegion = gen[if self.outlinedIcon >= 0 then math.min(self.outlinedIcon, #gen - 1) + 1 else #gen]
+		if atlasRegion:found() then
+			local out = Pixmaps.outline(packer:get(atlasRegion), self.outlineColor, self.outlineRadius)
+			last = out
+			Drawf.checkBleed(out)
+			packer:add(main, atlasRegion.name, out)
+			table.insert(toDispose, out)
+		end
+	end
+
+	local toOutline = Seq.new()
+	self:getRegionsToOutline(toOutline)
+
+	for _, region in toOutline do
+		if TextureAtlas.AtlasRegion.instanceOf(region) and region:found() then
+			local outlined = Pixmaps.outline(packer:get(region), self.outlineColor, self.outlineRadius)
+
+			Drawf.checkBleed(outlined)
+
+			packer:add(main, region.name .. "-outline", outlined)
+			table.insert(toDispose, outlined)
+		end
+	end
+
+	if #gen > 0 and gen[1] ~= nil and gen[1]:found() then
+		local fullName = `block-{self.name}-full`
+		if #gen > 1 then
+			local base = packer:get(gen[1]):crop()
+			for i = 2, #gen do
+				if i == #gen and last ~= nil then
+					base:draw(last, 0, 0, true)
+				else
+					base:draw(packer:get(gen[i]), true)
+				end
+			end
+			packer:add(main, fullName, base)
+
+			table.insert(toDispose, base)
+		else
+			packer:add(main, fullName, packer:get(gen[1]))
+		end
+	end
+
+	for _, pixmap in toDispose do
+		pixmap:dispose()
+	end
 end
 
 function Block.planRotation(self: Block, rot: number): number

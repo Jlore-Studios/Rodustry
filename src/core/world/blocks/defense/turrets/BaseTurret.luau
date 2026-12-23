@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/BaseTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the activation bar.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the activation bar's contents.
 
 -- The base of every turret: a range, a rotation speed and an optional coolant consumer.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlace and the building's drawSelect. UI: setBars' activation bar, for a turret with an
---     activationTime (Block's bars are stored, their contents error, as Block's header says).
+-- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
+-- of the activation bar, which setBars stores for a turret with an activationTime.
 -- The building's float rotation hides Building's int one in Java. Here it is rotationField, and rotation stays Building's.
 -- init gives the dumped consumers their classes first (Block.convertConsumers), since the coolant lookup
 -- reads them before Block's init runs; upstream's are born instances.
@@ -16,10 +15,12 @@ local Building: any = require("../../../../entities/Building")
 local BlockFlag = require("../../../meta/BlockFlag")
 local BlockGroup = require("../../../meta/BlockGroup")
 local ConsumeCoolant = require("../../../consumers/ConsumeCoolant")
+local Drawf = require("../../../../graphics/Drawf")
 local EnumSet = require("../../../../arc/struct/EnumSet")
 local Fx = require("../../../../content/Fx")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
+local Pal = require("../../../../graphics/Pal")
 local Ranged = require("../../../../logic/Ranged")
 local RotBlock = require("../../RotBlock")
 local Stat = require("../../../meta/Stat")
@@ -109,8 +110,15 @@ function BaseTurret.checkInitCoolant(self: BaseTurret)
 	end
 end
 
-function BaseTurret.drawPlace(_self: BaseTurret, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function BaseTurret.drawPlace(self: BaseTurret, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local centerX, centerY = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	Drawf.dashCircle(centerX, centerY, self.range, Pal.placing)
+
+	if self.fogRadiusMultiplier < f32(0.99) and (Vars :: any).state.rules.fog then
+		Drawf.dashCircle(centerX, centerY, self.range * self.fogRadiusMultiplier, Pal.lightishGray)
+	end
 end
 
 function BaseTurret.setStats(self: BaseTurret)
@@ -159,8 +167,8 @@ function BaseTurretBuild.buildRotation(self: any): number
 	return self.rotationField
 end
 
-function BaseTurretBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function BaseTurretBuild.drawSelect(self: any)
+	Drawf.dashCircle(self.x, self.y, self:range(), self.team.color)
 end
 
 function BaseTurretBuild.estimateDps(_self: any): number

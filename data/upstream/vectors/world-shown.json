@@ -1,4 +1,4 @@
-[
+{"buildings":[
 ["router",1,1,"router","router","arrow","router [under construction]","hand"],
 ["router",1,2,"router","router","arrow","router [under construction]","arrow"],
 ["router",1,0,"router","router","arrow","router [under construction]","arrow"],
@@ -35,4 +35,5 @@
 ["copper-wall",0,1,"copper-wall\nDerelict","copper-wall\nDerelict","arrow","copper-wall [under construction]","hand"],
 ["copper-wall",0,2,"copper-wall\nDerelict","copper-wall\nDerelict","arrow","copper-wall [under construction]","hand"],
 ["copper-wall",0,0,"copper-wall\nDerelict","copper-wall\nDerelict","arrow","copper-wall [under construction]","hand"]
-]
+],
+"times":[[0.0,"0:00"],[59.0,"0:00"],[59.9900016784668,"0:00"],[60.0,"0:01"],[599.0,"0:09"],[600.0,"0:10"],[3599.0,"0:59"],[3600.0,"1:00"],[3660.0,"1:01"],[35999.0,"9:59"],[36000.0,"10:00"],[215999.0,"59:59"],[216000.0,"1:00:00"],[219600.0,"1:01:00"],[252000.0,"1:10:00"],[2159999.0,"9:59:59"],[2160000.0,"10:00:00"],[9.0E8,"4166:40:00"],[2.99999985664E11,"596523:14:07"],[-60.0,"0:0-1"],[-3600.0,"0:0-60"],[-600.0,"0:0-10"],[-215999.0,"0:0-3599"],[12345.677734375,"3:25"]]}

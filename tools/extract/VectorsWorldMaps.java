@@ -3,7 +3,8 @@
 // - world-vars.json: every static field of Vars, by name: its value for a number, a text, a boolean, a color or a list of
 //   those, a file's path in the data directory, and otherwise its type and whether init() makes it.
 // - world-filters.json: small maps loaded through World's filter context, with every kind of filter.
-// - world-shown.json: a building's name and cursor, for a player of its team, of another and of none.
+// - world-shown.json: a building's name and cursor, for a player of its team, of another and of none, and
+//   UI.formatTime.
 // Run it as Vectors.java is run:
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsWorldMaps.java
 package rodustry;
@@ -220,7 +221,10 @@ public class VectorsWorldMaps{
     }
 
     static String shown(){
-        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]\n");
+        StringJoiner out = new StringJoiner(",\n", "{\"buildings\":[\n", "\n],\n"), times = new StringJoiner(",", "\"times\":[", "]}\n");
+        for(float ticks : new float[]{0, 59, 59.99f, 60, 599, 600, 3599, 3600, 3660, 35999, 36000, 215999, 216000, 219600, 252000, 2159999, 2160000, 9e8f, 3e11f, -60, -3600, -600, -215999, 12345.678f}){
+            times.add("[" + (double)ticks + "," + quote(UI.formatTime(ticks)) + "]");
+        }
         I18NBundle before = Core.bundle;
         Core.bundle = I18NBundle.createEmptyBundle();
         Core.bundle.getProperties().put("block.derelict", "Derelict");
@@ -249,6 +253,6 @@ public class VectorsWorldMaps{
         Vars.player = null;
         Team.crux.emoji = emoji;
         Core.bundle = before;
-        return out.toString();
+        return out.toString() + times;
     }
 }

@@ -99,7 +99,7 @@ return {
 			without[name] = true
 		end
 		local function shown(value: any): any
-			if Color.instanceOf(value) then
+			if type(value) == "table" and getmetatable(value) == Color then
 				return "#" .. value:toString()
 			elseif type(value) == "table" and value.ordinal ~= nil then
 				return value.name
