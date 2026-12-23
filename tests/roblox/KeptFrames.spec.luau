@@ -377,6 +377,69 @@ local tests = {
 		sprites:destroy()
 	end,
 
+	["a scissor cuts a kept list, and a mask of the whole map"] = function()
+		local texture = { name = "framebuffer" }
+		local images = newImages({})
+		images.found[texture] = { image = { Size = 1 }, map = true, black = true }
+		local backend, _, frame = setup({ images = images })
+		function backend.setCut(_self: any, sprite: any, left: number, bottom: number, right: number, top: number)
+			sprite.cut = { left, bottom, right, top }
+		end
+		local kept = listOf(function()
+			square(0, 0)
+			square(20, 0)
+			square(40, 0)
+		end)
+		-- The same table each frame, as FloorRenderer's.
+		local call = { name = "list", list = kept }
+		local function cut(left: number, right: number): { any }
+			local shown = frame(function()
+				Core.batch:call({
+					name = "scissor",
+					x = REACH + left,
+					y = 0,
+					width = right - left,
+					height = REACH * 2,
+				})
+				Core.batch:call(call)
+				Core.batch:call({ name = "scissor" })
+			end)
+			table.sort(shown, function(a: any, b: any): boolean
+				return a.x < b.x
+			end)
+			return shown
+		end
+		local shown = cut(0, 30)
+		assert.equal(#shown, 2)
+		-- Half of the first is out of it.
+		assert.equal({ shown[1].x, shown[1].width, shown[2].x, shown[2].width }, { 1, 2, 20, 4 })
+		cut(0, 30)
+		assert.equal(backend.calls, {})
+		assert.equal(#cut(10, 100), 2)
+		assert.equal(#cut(-10, 100), 3)
+		assert.equal(#frame(function()
+			Core.batch:call(call)
+		end), 3)
+
+		local region = { texture = texture, u = 0, v = 1, u2 = 1, v2 = 0 }
+		local function mask(left: number, right: number): { any }
+			return frame(function()
+				Core.batch:call({
+					name = "scissor",
+					x = REACH + left,
+					y = 0,
+					width = right - left,
+					height = REACH * 2,
+				})
+				Draw.rect(region, 0, 0, 100, 100)
+			end)
+		end
+		shown = mask(-25, 1000)
+		assert.equal(#shown, 1)
+		assert.equal(shown[1].cut, { 0.25, 0, 0, 0 })
+		assert.equal(#mask(60, 100), 0)
+	end,
+
 	["the ambient light is one rectangle over what is seen"] = function()
 		local _, sprites, frame = setup()
 		local function lit(alpha: number): { any }

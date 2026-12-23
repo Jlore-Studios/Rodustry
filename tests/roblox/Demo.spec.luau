@@ -7,6 +7,8 @@
 local Api = require("../../src/api")
 local assert = require("../assert")
 local ByteBuffer = require("../../src/core/java/ByteBuffer")
+local Events = require("../../src/core/arc/Events") :: any
+local EventType = require("../../src/core/game/EventType") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local keep = require("../keep")
@@ -303,11 +305,15 @@ local tests = {
 		end
 		assert.equal(Vars.ui.settings:isShown(), true)
 
-		-- The About dialog opens, though there are no links to show.
+		-- The About dialog has no links, and says where the source is, after another size of screen too.
 		Vars.ui.settings:hide()
 		Vars.ui.about:show()
 		shown.frame(30)
 		assert.truthy(shown.reads("Credits"))
+		assert.truthy(shown.reads("Jlore-Studios/Rodustry."))
+		Events.fire(EventType.ResizeEvent.new())
+		shown.frame(2)
+		assert.truthy(shown.reads("Jlore-Studios/Rodustry."))
 		Vars.ui.about:hide()
 		shown.frame(30)
 

@@ -42,6 +42,7 @@ local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
 local Shaders = require("./Shaders")
 local Texture = require("../arc/graphics/Texture")
+local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 
@@ -383,6 +384,7 @@ local function pixel(tile: any)
 end
 
 function BlockRenderer.reload(self: BlockRenderer)
+	Threads.rest()
 	local world, state = Vars().world, Vars().state
 	local pteam = playerTeam()
 	local width, height = world:unitWidth(), world:unitHeight()
@@ -455,6 +457,7 @@ function BlockRenderer.reload(self: BlockRenderer)
 	Draw.color()
 	shadows:end_()
 
+	Threads.rest()
 	self:updateDarkness()
 end
 

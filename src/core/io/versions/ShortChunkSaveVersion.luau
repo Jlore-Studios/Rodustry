@@ -1,12 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/versions/ShortChunkSaveVersion.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a host may rest between tiles (Threads.rest).
 
 -- Versions whose buildings and entities have chunks of 2-byte lengths (<= 9).
 local Blocks = require("../../content/Blocks")
 local EntityGroup = require("../../entities/EntityGroup")
 local Groups = require("../../gen/Groups")
 local SaveVersion = require("../SaveVersion")
+local Threads = require("../../arc/util/Threads")
 local Vars = require("../../Vars")
 
 local band = bit32.band
@@ -60,6 +61,7 @@ function ShortChunkSaveVersion.readMap(self: ShortChunkSaveVersion, stream: any,
 	SaveVersion.readTiles(stream, context, function(width: number, height: number)
 		local i = 0
 		while i < width * height do
+			Threads.rest()
 			local block = content:block(stream:readShort())
 			local tile = context.tile(i)
 			if block == nil then
