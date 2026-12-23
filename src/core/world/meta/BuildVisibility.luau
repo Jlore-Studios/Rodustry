@@ -1,13 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/meta/BuildVisibility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: coreZoneOnly waits for the block indexer.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the private field visible is visibleField.
 
 -- Whether a block can be built now: each shared instance holds a condition, which visible() reads.
 --
 -- The private field visible shares its name with the method visible(), which a Luau table can't: the field is
 -- visibleField.
 --
--- Partial (port/status.json): coreZoneOnly asks the block indexer, and errors "not yet ported" until Vars has one.
+-- Not yet ported: Vars.init() making Vars.indexer. Until a game or a spec sets it, coreZoneOnly errors.
 local Vars = require("../../Vars")
 
 local BuildVisibility = {}
@@ -47,7 +47,7 @@ end)
 BuildVisibility.coreZoneOnly = BuildVisibility.new(function()
 	local indexer = Vars.indexer
 	if indexer == nil then
-		return notPorted("BlockIndexer")
+		return notPorted("Vars.init making the indexer")
 	end
 	local Blocks = (require :: any)("../../content/Blocks")
 	return indexer:isBlockPresent(Blocks.coreZone) or not state():isGame()

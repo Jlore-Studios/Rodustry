@@ -225,6 +225,18 @@ return {
 			-- Requested 5, needed 2.5, still covered: it takes the 2.5 it can per tick.
 			assert.equal(buffered.power.status, 0.75)
 
+			local short = PowerGraph.new(true)
+			short:add(fakeBuild(producerBlock(), { production = 1 }))
+			local starved = fakeBuild({
+				outputsPower = false,
+				consumesPower = true,
+				consPower = ConsumePower.new(0, 10, true),
+			})
+			short:add(starved)
+			short:update()
+			-- Requested 10, needed 5 of a produced 0.5, coverage 0.1: it takes 10 * 0.1 * 0.5 of its 10.
+			assert.near(starved.power.status, 0.05, 1e-6)
+
 			local stuck = PowerGraph.new(true)
 			stuck:add(fakeBuild(producerBlock(), { production = 10 }))
 			local zero = fakeBuild({
@@ -339,6 +351,40 @@ return {
 			assert.equal(consumer.power.graph.all.size, 1)
 			assert.equal(consumer.power.status, 0, "its new graph updated once, with no producer")
 			assert.truthy(middle.power.graph == graph, "the removed building keeps the invalid graph")
+		end)
+	end,
+
+	["clear empties every list and retires the updater, and removeList takes one building out of each"] = function()
+		atDelta(function()
+			local function filled(): (any, { any })
+				local graph = PowerGraph.new()
+				local builds = { fakeBuild(producerBlock()), fakeBuild(consumerBlock(1)), fakeBuild(batteryBlock(10)) }
+				for _, build in builds do
+					graph:add(build)
+				end
+				graph:checkAdd()
+				assert.equal(graph.all.size, 3)
+				assert.equal(graph.producers.size, 1)
+				assert.equal(graph.consumers.size, 1)
+				assert.equal(graph.batteries.size, 1)
+				return graph, builds
+			end
+
+			local graph = filled()
+			graph:clear()
+			for _, name in { "all", "producers", "consumers", "batteries" } do
+				assert.equal(graph[name].size, 0, name)
+			end
+			assert.equal(graph.entity.added, false, "the updater is removed")
+
+			local other, builds = filled()
+			for i, name in { "producers", "consumers", "batteries" } do
+				other:removeList(builds[i])
+				assert.equal(other[name].size, 0, name)
+				assert.equal(other.all.size, 3 - i)
+				assert.equal(other.all:contains(builds[i]), false)
+			end
+			assert.equal(other.entity.added, true, "removeList leaves the updater")
 		end)
 	end,
 

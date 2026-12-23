@@ -8,26 +8,49 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 - **Slice 1, `lane/bullets-01-status`** (contains `lane/entities-01-base`): StatusComp, ShieldComp, StatusEffect's
   runtime half, the base effects' reactions, `Damage.applyArmor`. Random sequences of effects, damage, floors and
   updates on a dagger, its whole state compared to the bit after each step.
+- **Slice 2, `lane/bullets-02-damage`** (contains slice 1, `lane/game-01-rules` and `lane/entities-02-async`): Predict,
+  Units, Damage (all but what a bullet does along a line), Fires, Puddles, their comps and entities, CellLiquid's spread,
+  `Liquid.willBoil` and `TeamData.tree()`. Random worlds of units and buildings are damaged and searched, and random
+  liquids poured and fires lit, with everything compared to the bit after each step.
+- **Slice 3, `lane/bullets-03-bullets`** (contains slice 2): BulletComp and the Bullet entity, `BulletType`'s runtime
+  (`create`, `update`, `hit`, frags, homing, splash), `MultiBulletType`, `Lightning`, and what a bullet does along a line in
+  `Damage`. Random bullet types are shot at random worlds and stepped, and every bullet, unit, building and the random
+  source are compared to the bit after each step (`bullets-flight`, `bullets-lines`).
 
 ## Next
 
-1. Area damage: Predict, Units, Damage, Fires, Puddles, FireComp, PuddleComp and their entities, then CellLiquid's
-   spread.
-2. BulletComp, the Bullet entity, BulletType's runtime (create, update, hit, frags, homing), Lightning.
-3. The bullet subclasses' behavior and `content/Bullets`.
+1. `lane/bullets-04-kinds`: what each kind of bullet does (Artillery, Emp, Laser, Liquid, Rail and the rest).
+2. Drawing: `Draw`, `Fill`, `Lines`, `Drawf` and `Trail` are in, so every `draw` here can be ported.
 
 ## Needs
 
 - `entities`: UnitComp and the unit assemblies. Until then the specs put the comps on a small test unit.
-- `view`: what a client's effects and sounds do.
+- `view`: sounds, and a client's trails.
+- `world`: `lane/world-04-indexer`'s `Vars.initWorld()` makes `Vars.indexer`. Until a game calls it, what asks the indexer
+  (`findEnemyTile`, `getEnemy`, `getFlagged`, `eachBlock`, `allBuildings`) errors as not yet ported.
+- `world`: a building's `damageTeam`, `damageBullet`, `puddleOn`, `applyHealSuppression`, `wasRecentlyHealed`; and a tile's
+  `nearby` and `getFlammability` with a building on it. The specs give their stand-ins these.
+- `units` and `ai`: `UnitType.create` and `spawn`, and `MissileAI`, for a bullet that is a unit (`spawnUnit`, `despawnUnit`).
+- `units`: `UnitType.init` sets `allowLegStep` from an example unit; the specs set it on atrax.
+- whoever ports `Core.app`: `Units.unitCapDeath` and `unitEnvDeath` post to it.
 
 ## Decisions
 
 - `Vars.headless` stays false by default, as upstream's. The simulation is a server's, so whatever runs a world sets it.
-  On a headless server `Effect.at`, `create` and `shake` do nothing. On a client they error until `view` ports them. Their
-  arguments are evaluated either way, since some draw random numbers.
+  The `view` lane's `Effect` also makes nothing while `Vars.renderer` is nil. An effect's arguments are evaluated either
+  way, since some draw random numbers.
 - A pooled `StatusEntry` keeps its multipliers when it is freed: upstream's isn't Poolable, so nothing resets it.
 - `ShieldComp.damage(amount, withEffect)` goes to HealthComp's, since upstream's replaces only `damage(amount)`.
+- A module that can only be required on first use is kept in a local after it. Under Lune a `require` of a loaded module
+  still takes about 0.2 ms, so one on a path that runs each tick is most of that path's time: keeping `Team`'s made a spec
+  that steps worlds several times faster.
+- `Damage.dynamicExplosion`'s overloads are told apart by whether the argument after `damage` is a boolean.
+- `BulletType.create` is one method for upstream's nine: it tells them apart by how many arguments a call passes, so a call
+  passes a trailing nil where Java's passes a null. The longest is `createFull`, which is what `MultiBulletType` overrides.
+- `init()` and `init(bullet)`, `hit(b)` and `hit(b, x, y, frags)` are one method each. An override takes the optional
+  arguments too. Upstream's `removed(bullet)` is `onRemoved`.
+- `Lightning.lastSeed` is a field of the module, so a parity run or a spec can start its lightning where Java's did.
+- What the base game has no liquid, block or unit for (a liquid with particles) is tested on a changed one, put back after.
 
 ## Mutants that change nothing
 
@@ -35,6 +58,18 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 color's alpha past 1, the value (not the key) in `abstract`, and `statusSpeed`'s inner roundings (dividing by 8 is
 exact). `ShieldComp`: `shieldAlpha < 0` at 0, and the shield's comparison when it breaks, since it is always 0 there.
 `StatusEffect`: the rounding of a product by -1 or 0.5.
+
+`Predict`: the linear solution, which upstream's quad works out and never returns (kept as it is), and roundings of a
+product by a power of 2. `Fires`, `Puddles`, `FireComp`, `PuddleComp`: `>` or `>=` at a threshold no liquid sits on, and
+roundings of a half or an eighth. `Damage`: `>` or `<=` where both sides give the same number, and roundings of a half or
+a quarter.
+
+`Units`: roundings of a search's rectangle, which only has to be big enough, and `cdist` and `cpriority` before the first
+unit is found. `Damage.tileDamage`: the clamp of a tile a hundred outside the world, and a step's direction when it doesn't
+step.
+
+`BulletComp`: the logic processor's sensed values round once or twice alike, and a raycast's step when it doesn't step.
+`Damage.collideLine` and `linecast`: roundings of a segment's end.
 
 ## In a cloud container
 

@@ -18,6 +18,7 @@ local Planets = require("../../../src/core/content/Planets")
 local Position = require("../../../src/core/arc/math/geom/Position")
 local Rules = require("../../../src/core/game/Rules")
 local Sector = require("../../../src/core/type/Sector")
+local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
 local World = require("../../../src/core/core/World")
@@ -209,14 +210,10 @@ return {
 		end, "not yet ported (Vars.world)")
 
 		runCase(caseByName("open"), function(_world: any)
-			-- A solid block's overlap check reads Units; the fog and place-range terms read
-			-- fogControl and the indexer, only once their rules turn them on.
-			assert.errors(function()
-				Build.checkNoUnitOverlap(block("copper-wall"), 4, 4)
-			end, "not yet ported (Units)")
-			assert.errors(function()
-				Build.validPlace(block("copper-wall"), Team.sharded, 4, 4, 0)
-			end, "not yet ported (Units)", "validPlace on a solid block")
+			-- A solid block's overlap check reads Units (BuildingRuin.spec has units in the way); the fog and
+			-- place-range terms read fogControl and the indexer, only once their rules turn them on.
+			assert.equal(Build.checkNoUnitOverlap(block("copper-wall"), 4, 4), true)
+			assert.equal(Build.validPlace(block("copper-wall"), Team.sharded, 4, 4, 0), true)
 			assert.errors(function()
 				Build.getEnemyOverlap(block("copper-wall"), Team.sharded, 4, 4)
 			end, "not yet ported (indexer)")
@@ -260,7 +257,7 @@ return {
 		assert.equal(Rules.buildRadius(rules, Team.sharded), 0, "unprotected cores have no radius")
 	end,
 
-	["beginBreak and beginPlace bail on invalid spots and reach the world writes in order"] = function()
+	["beginBreak and beginPlace bail on invalid spots and write the world in order"] = function()
 		runCase(caseByName("walls"), function(world: any)
 			-- Invalid: nothing happens, no error.
 			Build.beginBreak(nil, Team.sharded, 0, 0)
@@ -277,7 +274,9 @@ return {
 			end
 			-- What Tile's swap asks of the building it takes out.
 			local build = tile.build
-			world:tile(5, 4).build.updateProximity = function(_self: any)
+			local neighbor = world:tile(5, 4).build
+			neighbor.proximity = Seq.new()
+			neighbor.updateProximity = function(_self: any)
 				table.insert(seen, "neighbor")
 			end
 			for _, name in { "onRemoved", "removeFromProximity", "remove" } :: { string } do
@@ -290,30 +289,43 @@ return {
 					return "builder"
 				end,
 			}
-			assert.errors(function()
-				Build.beginBreak(unit, Team.sharded, 4, 4)
-			end, "not yet ported (ConstructBuild)", "the construct block's building is what it reaches")
+			neighbor.onProximityUpdate = function(_self: any) end
+			neighbor.onProximityAdded = function(_self: any) end
+			Build.beginBreak(unit, Team.sharded, 4, 4)
 			assert.truthy(rawequal(seen.unit, unit), "the building was told, with its unit")
 			assert.equal(build.dead, true, "and marked dead before the swap")
 			assert.equal(seen[1], "onRemoved")
 			assert.equal(seen[2], "removeFromProximity")
 			assert.equal(seen[3], "remove", "the old building leaves before the new one is made")
 			assert.equal(seen[4], "neighbor", "and its neighbor hears of it")
+			local site = tile.build
+			assert.equal(tile:block().name, "build1", "a construct block takes the tile")
+			assert.equal(site.current.name, "copper-wall")
+			assert.equal(site.progressField, 1)
+			assert.equal(site.health, site.maxHealth * 0.5, "with the wall's share of health")
+			assert.equal(site.lastAccessed, "builder")
+			assert.truthy(rawequal(site.prevBuild:first(), build))
 		end)
 
 		runCase(caseByName("open"), function(world: any)
 			-- An instant-place floor (editor-only content, so the editor rule goes on) fires the
-			-- begin event, then reaches constructFinish.
+			-- begin event, then takes the tile's floor.
 			local rules: any = Vars.state.rules
 			rules.editor = true
 			local event: any = nil
 			Events.on(EventType.BlockBuildBeginEvent, function(e: any)
 				event = e
 			end)
-			assert.errors(function()
-				Build.beginPlace(nil, block("salt"), Team.sharded, 4, 4, 0)
-			end, "not yet ported", "constructFinish is the world write it reaches")
-			assert.truthy(event ~= nil and rawequal(event.tile, world:tile(4, 4)), "the begin event fired first")
+			local was = nil
+			Events.on(EventType.BlockBuildBeginEvent, function(e: any)
+				was = e.tile:floor().name
+			end)
+			Vars.headless = true
+			Build.beginPlace(nil, block("salt"), Team.sharded, 4, 4, 0)
+			Vars.headless = false
+			assert.truthy(was ~= "salt", "the begin event fired first")
+			assert.equal(world:tile(4, 4):floor().name, "salt")
+			assert.truthy(event ~= nil and rawequal(event.tile, world:tile(4, 4)))
 			assert.equal(event.breaking, false)
 			assert.truthy(rawequal(event.team, Team.sharded))
 		end)

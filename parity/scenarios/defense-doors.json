@@ -1,0 +1,36 @@
+{
+  "about": "A line of doors opened and closed as one and then parted, doors of another size beside them, and walls, a thruster and a mine placed, damaged and taken away.",
+  "pending": "Vars.pathfinder made at launch (pathfinding)",
+  "map": {"width": 30, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "door", "x": 5, "x2": 10, "y": 6},
+    {"block": "door", "x": 7, "y": 7, "y2": 9, "config": true},
+    {"block": "door-large", "x": 12, "y": 6},
+    {"block": "door-large", "x": 14, "y": 6},
+    {"block": "shock-mine", "x": 22, "y": 12},
+    {"block": "thruster", "x": 10, "y": 15, "rotation": 1},
+    {"block": "surge-wall", "x": 16, "x2": 18, "y": 15},
+    {"block": "phase-wall-large", "x": 20, "y": 15}
+  ],
+  "actions": [
+    {"tick": 10, "do": "config", "x": 5, "y": 6, "config": true},
+    {"tick": 20, "do": "config", "x": 12, "y": 6, "config": true},
+    {"tick": 30, "do": "config", "x": 10, "y": 6, "config": false},
+    {"tick": 40, "do": "remove", "x": 8, "y": 6},
+    {"tick": 50, "do": "config", "x": 5, "y": 6, "config": true},
+    {"tick": 60, "do": "config", "x": 9, "y": 6, "config": true},
+    {"tick": 70, "do": "place", "block": "door", "x": 8, "y": 6},
+    {"tick": 80, "do": "config", "x": 8, "y": 6, "config": true},
+    {"tick": 90, "do": "damage", "x": 17, "y": 15, "amount": 400},
+    {"tick": 95, "do": "damage", "x": 20, "y": 15, "amount": 55},
+    {"tick": 100, "do": "remove", "x": 16, "y": 15}
+  ],
+  "ticks": 120,
+  "sample": 10,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "door": ["open", "chained.size"],
+    "door-large": ["open", "chained.size"]
+  }
+}

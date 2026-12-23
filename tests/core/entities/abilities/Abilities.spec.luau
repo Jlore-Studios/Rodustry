@@ -6,6 +6,7 @@
 -- (tools/content/parity.luau), which "unit" pending whole would otherwise skip.
 
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local Ability = require("../../../../src/core/entities/abilities/Ability")
 local ArmorPlateAbility = require("../../../../src/core/entities/abilities/ArmorPlateAbility")
 local BulletType = require("../../../../src/core/entities/bullet/BulletType")
@@ -15,6 +16,7 @@ local EnergyFieldAbility = require("../../../../src/core/entities/abilities/Ener
 local ForceFieldAbility = require("../../../../src/core/entities/abilities/ForceFieldAbility")
 local Fx = require("../../../../src/core/content/Fx")
 local Layer = require("../../../../src/core/graphics/Layer")
+local Groups = require("../../../../src/core/gen/Groups")
 local LiquidExplodeAbility = require("../../../../src/core/entities/abilities/LiquidExplodeAbility")
 local LiquidRegenAbility = require("../../../../src/core/entities/abilities/LiquidRegenAbility")
 local Liquids = require("../../../../src/core/content/Liquids")
@@ -51,7 +53,7 @@ local function build()
 	Vars.content:init()
 end
 
-return {
+return keep({ Vars }, {
 	["an ability starts shown with no data, its empty hooks do nothing, and copy clones its fields"] = function()
 		local ability = Ability.new()
 		assert.equal(ability.display, true)
@@ -299,6 +301,7 @@ return {
 
 	["what other lanes own isn't ported"] = function()
 		build()
+		local world = Vars.world
 		Vars.world = World.new()
 		Vars.world:resize(4, 4)
 		for i = 0, 15 do
@@ -346,7 +349,6 @@ return {
 			{ UnitSpawnAbility.new({}, 1, 0, 0), "Units.canCreate" },
 			{ LiquidRegenAbility.new(), "Puddles.get" },
 			{ lightning, "Lightning.create" },
-			{ bullet, "entities (M9)" },
 		}
 		for _, case in cases do
 			assert.errors(function()
@@ -354,6 +356,11 @@ return {
 			end, `not yet ported ({case[2]})`)
 		end
 		Time.delta = delta
+		-- the bullets lane's: the ability shoots its bullet
+		Groups.clear()
+		bullet:update(unit)
+		assert.equal(Groups.bullet:size(), 1)
+		Groups.clear()
 		assert.errors(function()
 			LiquidExplodeAbility.new():death(unit)
 		end, "not yet ported (Puddles.deposit)")
@@ -364,11 +371,9 @@ return {
 			Needs.Call.unitSafeDeath(unit)
 		end, "not yet ported (Call.unitSafeDeath)")
 		assert.errors(function()
-			ShieldArcAbility.new():draw(nil)
-		end, "not yet ported (rendering)")
-		assert.errors(function()
 			ForceFieldAbility.new():displayBars(nil, nil)
 		end, "not yet ported (the UI bars)")
+		Vars.world = world
 	end,
 
 	["a client's MoveEffect makes effects, and a server's does nothing"] = function()
@@ -561,4 +566,4 @@ return {
 		assert.equal(disruptSecond.display, false, "SuppressionFieldAbility.init hid it")
 		assert.equal(type(disruptSecond.particleInterp), "function", "the dumped lambda is the port's function")
 	end,
-}
+})

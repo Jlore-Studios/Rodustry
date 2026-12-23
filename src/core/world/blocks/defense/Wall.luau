@@ -1,24 +1,26 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Wall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and setStats; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
 
 -- A wall: a solid, destructible block that stops units and bullets. It can throw lightning back at what
 -- shoots it, deflect bullets, and flash when hit.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: WallBuild, upstream's inner class, comes with the buildings; Block's buildType
---     errors until then, as it does for every block.
---   - Rendering: load (the autotile regions), icons. The sounds are nil, as every block's
---     are, so init's choice of the size-2 destroy sound does nothing.
+-- Partial (port/status.json), each missing path erroring "not yet ported": rendering (load, icons, and
+-- the building's draw and drawCached, whose flash also decays there). The sounds are nil, as every block's are, but
+-- their random pitch is still drawn from the game's random numbers.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local Env = require("../../meta/Env")
+local Geometry = require("../../../arc/math/geom/Geometry")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -29,6 +31,11 @@ export type Wall = any
 
 local function notPorted(what: string): never
 	error(`Wall: not yet ported ({what})`, 3)
+end
+
+-- Lightning is the bullets lane's, and required on first use.
+local function lightning(): any
+	return (require :: any)("../../../entities/Lightning")
 end
 
 function Wall.construct(self: Wall, name: string)
@@ -97,6 +104,157 @@ end
 
 function Wall.icons(_self: Wall): { any }
 	return notPorted("rendering")
+end
+
+-- Upstream's inner class WallBuild.
+local WallBuild: any = setmetatable({}, Building)
+WallBuild.__index = WallBuild
+Wall.WallBuild = WallBuild
+Wall.buildClass = WallBuild
+
+function WallBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.autotileBits = 0
+	self.hit = 0
+end
+
+-- The neighbour a whole block away in the eight directions, from 1: Geometry.d8 scaled by the block's size.
+local function neighbour(self: any, i: number): any
+	local offset, size = Geometry.d8(i - 1), self.block.size
+	return self.tile:nearby(offset.x * size, offset.y * size)
+end
+
+function WallBuild.updateAutotileBits(self: any)
+	local prev = self.autotileBits
+	self.autotileBits = 0
+	for i = 1, 8 do
+		local other = neighbour(self, i)
+		if
+			other ~= nil
+			and other.build ~= nil
+			and other.build.block == self.block
+			and other.build.team == self.team
+		then
+			self.autotileBits = bit32.bor(self.autotileBits, bit32.lshift(1, i - 1))
+		end
+	end
+	if prev ~= self.autotileBits then
+		self:recache()
+	end
+end
+
+function WallBuild.updateOtherBits(self: any)
+	for i = 1, 8 do
+		local other = neighbour(self, i)
+		if
+			other ~= nil
+			and other.build ~= nil
+			and other:isCenter()
+			and other.build.block == self.block
+			and other.build.team == self.team
+			and Building.instanceOf(other.build, WallBuild)
+		then
+			other.build:updateAutotileBits()
+		end
+	end
+end
+
+function WallBuild.onProximityUpdate(self: any)
+	Building.onProximityUpdate(self)
+
+	if self.block.autotile and not Vars.headless then
+		self:updateAutotileBits()
+	end
+end
+
+function WallBuild.onProximityRemoved(self: any)
+	Building.onProximityRemoved(self)
+
+	if self.block.autotile and not Vars.headless then
+		self:updateOtherBits()
+	end
+end
+
+function WallBuild.onProximityAdded(self: any)
+	Building.onProximityAdded(self)
+
+	if self.block.autotile and not Vars.headless and not Vars.world:isGenerating() then
+		self:updateOtherBits()
+	end
+end
+
+function WallBuild.drawCached(_self: any)
+	notPorted("rendering")
+end
+
+function WallBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function WallBuild.collision(self: any, bullet: any): boolean
+	Building.collision(self, bullet)
+
+	local block = self.block
+	self.hit = 1
+
+	--create lightning if necessary
+	if block.lightningChance > 0 then
+		if Mathf.chance(block.lightningChance) then
+			lightning().create(
+				self.team,
+				block.lightningColor,
+				block.lightningDamage,
+				self.x,
+				self.y,
+				f32(bullet:rotation() + 180),
+				block.lightningLength
+			)
+			-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
+			local pitch = Mathf.random(f32(0.9), f32(1.1))
+			if block.lightningSound ~= nil then
+				block.lightningSound:at(self.tile, pitch)
+			end
+		end
+	end
+
+	--deflect bullets if necessary
+	if block.chanceDeflect > 0 then
+		--slow bullets are not deflected
+		if bullet.vel:len() <= f32(0.1) or not bullet.type.reflectable then
+			return true
+		end
+
+		--bullet reflection chance depends on bullet damage
+		if not Mathf.chance(f32(block.chanceDeflect / bullet.damage)) then
+			return true
+		end
+
+		--make sound
+		local pitch = Mathf.random(f32(0.9), f32(1.1))
+		if block.deflectSound ~= nil then
+			block.deflectSound:at(self.tile, pitch)
+		end
+
+		--translate bullet back to where it was upon collision
+		bullet:trns(-bullet.vel.x, -bullet.vel.y)
+
+		local penX, penY = math.abs(f32(self.x - bullet.x)), math.abs(f32(self.y - bullet.y))
+
+		if penX > penY then
+			bullet.vel.x *= -1
+		else
+			bullet.vel.y *= -1
+		end
+
+		bullet.owner = self
+		bullet.team = self.team
+		bullet.time = f32(bullet.time + 1)
+
+		--disable bullet collision by returning false
+		return false
+	end
+
+	return true
 end
 
 -- Whether x is a Wall: its class, or a superclass of its class, is Wall.

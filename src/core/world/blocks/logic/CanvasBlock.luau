@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/CanvasBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, palette, byte config, getByte and init; no building, pixmaps or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, palette, byte config, getByte, init and CanvasBuild; no pixmaps, drawing or edit dialog.
 
 -- A paintable canvas: a square of canvasSize pixels, each an index into
 -- the palette packed at bitsPerPixel to a pixel (init works the count
@@ -16,17 +16,19 @@
 -- is log2Int, the int overload's name (CLAUDE.md, rule 3).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: CanvasBuild, upstream's inner class, comes with the
---     buildings, and with it setByte, the pixel reads and writes and
---     its saved data. Pixmaps aren't ported (they wait for the maps),
---     so makePixmap errors, init's preview pixmap stays nil (rendering
+--   - Pixmaps aren't ported (they wait for the maps), so makePixmap
+--     and packPixmap error, init's preview pixmap stays nil (rendering
 --     state, which the content check skips) and the sides and corners
---     stay nil.
+--     stay nil. The building's drawing and its edit dialog (UI) error.
 local Block = require("../../Block")
+local Building: any = require("../../../entities/Building")
+local Geometry = require("../../../arc/math/geom/Geometry")
 local IntIntMap = require("../../../arc/struct/IntIntMap")
 local Integer = require("../../../java/Integer")
+local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 local int32 = Num.int32
@@ -153,6 +155,165 @@ function CanvasBlock.getByte(self: CanvasBlock, data: buffer, bitOffset: number)
 		result = Integer.bor(result, Integer.shl(if set == 0 then 0 else 1, i))
 	end
 	return result
+end
+
+-- Java's CanvasBlock.CanvasBuild.
+local CanvasBuild: any = setmetatable({}, Building)
+CanvasBuild.__index = CanvasBuild
+CanvasBlock.CanvasBuild = CanvasBuild
+CanvasBlock.buildClass = CanvasBuild
+
+function CanvasBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.texture = nil
+	self.data = buffer.create(Mathf.ceil(f32(block.canvasSize * block.canvasSize * block.bitsPerPixel / 8)))
+	self.blending = 0
+	self.invalidated = false
+end
+
+function CanvasBuild.setPixel(self: any, pos: number, index: number)
+	local block = self.block
+	if pos < block.canvasSize * block.canvasSize and pos >= 0 and index >= 0 and index < #block.palette then
+		self:setByte(self.data, pos * block.bitsPerPixel, index)
+		self.invalidated = true
+	end
+end
+
+function CanvasBuild.getPixel(self: any, pos: number): number
+	local block = self.block
+	if pos >= 0 and pos < block.canvasSize * block.canvasSize then
+		return block:getByte(self.data, pos * block.bitsPerPixel)
+	end
+	return 0 / 0
+end
+
+function CanvasBuild.updateTexture(self: any)
+	if Vars.headless or (self.texture ~= nil and not self.invalidated) then
+		return
+	end
+
+	notPorted("rendering")
+end
+
+function CanvasBuild.packPixmap(_self: any, _pixmap: any): buffer
+	return notPorted("Pixmap")
+end
+
+function CanvasBuild.setByte(self: any, bytes: buffer, bitOffset: number, value: number)
+	local bpp = self.block.bitsPerPixel
+	for i = 0, bpp - 1 do
+		local word = bit32.rshift(i + bitOffset, 3)
+		local bit = bit32.lshift(1, bit32.band(i + bitOffset, 7))
+		local old = buffer.readu8(bytes, word)
+
+		if bit32.band(bit32.rshift(value, i), 1) == 0 then
+			buffer.writeu8(bytes, word, bit32.band(old, bit32.bnot(bit)))
+		else
+			buffer.writeu8(bytes, word, bit32.bor(old, bit))
+		end
+	end
+end
+
+function CanvasBuild.onProximityUpdate(self: any)
+	Building.onProximityUpdate(self)
+
+	self.blending = 0
+	local world: any, size = Vars.world, self.block.size
+	for i = 0, 3 do
+		if self:blends(world:tile(self.tile.x + Geometry.d4x(i) * size, self.tile.y + Geometry.d4y(i) * size)) then
+			self.blending = bit32.bor(self.blending, bit32.lshift(1, i))
+		end
+	end
+end
+
+function CanvasBuild.afterPickedUp(self: any)
+	Building.afterPickedUp(self)
+	self.blending = 0
+end
+
+function CanvasBuild.dropped(self: any)
+	Building.dropped(self)
+
+	self:onProximityUpdate()
+end
+
+function CanvasBuild.readable(self: any, exec: any): boolean
+	return self:isValid() and (exec.privileged or self.team == exec.team)
+end
+
+function CanvasBuild.readLVar(self: any, position: any, output: any)
+	output:setnum(self:getPixel(position:numi()))
+end
+
+function CanvasBuild.writable(self: any, exec: any): boolean
+	return self:readable(exec)
+end
+
+function CanvasBuild.writeLVar(self: any, position: any, value: any)
+	self:setPixel(position:numi(), value:numi())
+end
+
+function CanvasBuild.blends(self: any, other: any): boolean
+	return other ~= nil
+		and other.build ~= nil
+		and other.build.block == self.block
+		and other.build:tileX() == other.x
+		and other.build:tileY() == other.y
+end
+
+function CanvasBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function CanvasBuild.sense(self: any, sensor: any): number
+	if sensor == LAccess.displayWidth or sensor == LAccess.displayHeight then
+		return self.block.canvasSize
+	end
+	return Building.sense(self, sensor)
+end
+
+function CanvasBuild.remove(self: any)
+	Building.remove(self)
+	if self.texture ~= nil then
+		self.texture:dispose()
+		self.texture = nil
+	end
+end
+
+function CanvasBuild.buildConfiguration(_self: any, _table: any)
+	notPorted("UI")
+end
+
+function CanvasBuild.onConfigureBuildTapped(self: any, other: any): boolean
+	if self == other then
+		self:deselect()
+		return false
+	end
+
+	return true
+end
+
+function CanvasBuild.config(self: any): buffer
+	return self.data
+end
+
+function CanvasBuild.write(self: any, write: any)
+	Building.write(self, write)
+
+	--for future canvas resizing events
+	write:i(buffer.len(self.data))
+	write:b(self.data)
+end
+
+function CanvasBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+
+	local len = read:i()
+	if buffer.len(self.data) == len then
+		read:b(self.data)
+	else
+		read:skip(len)
+	end
 end
 
 -- Whether x is a CanvasBlock: its class, or a superclass of its class, is CanvasBlock.

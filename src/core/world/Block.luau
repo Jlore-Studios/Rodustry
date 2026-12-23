@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Block.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power, liquid and item consumers; no world, drawing, sounds, UI or payload consumers.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power, liquid and item consumers; no shadows, power node lasers, placement text, icon making, sounds, UI or payload consumers.
 
 -- The base of every block: a floor, a wall, a conveyor, a turret. A block is content; what is placed in the world is
 -- a Tile holding it, and a Building for a block that has one.
@@ -28,12 +28,10 @@
 --   its class with those pairs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - The world: anything that takes a Tile or reads Vars.world (percentSolid, sumAttribute, getDisplayName),
---     plans from the input handler (findPlan).
---   - Rendering: regions, icons (icons, getGeneratedIcons, getVariantRegions, makeIconRegions, createIcons), load and
---     every draw method that draws. The TextureRegion fields stay nil. Empty hooks stay empty, as upstream's are.
---   - UI: the bars' contents (each bar function errors when called; setBars stores them), getColor's packed
---     colors (Tmp). setStats and setBars' unit cap stat are live; their bundle text errors where it is read.
+--   - Plans from the input handler (findPlan).
+--   - Rendering: drawPotentialLinks (the nodes' lasers), drawPlaceText (fonts) and createIcons (Pixmap). The TextureRegion fields are nil until load, which a headless game never calls.
+--   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
+--     unit cap stat are live; their bundle text errors where it is read.
 --   - Consumers (world/consumers): the power, liquid and item consumers are ported (consumePower*,
 --     consumeLiquid(s), consumeCoolant, consumeItem(s) and consume); the payload consume* builders wait.
 --     init first puts each dumped consumer back in its class
@@ -41,6 +39,7 @@
 --     errors rather than guessing at them.
 local BlockFlag = require("./meta/BlockFlag")
 local BlockGroup = require("./meta/BlockGroup")
+local BlockRenderer = require("../graphics/BlockRenderer")
 local BuildingCacheLayer = require("../graphics/BuildingCacheLayer")
 local BuildVisibility = require("./meta/BuildVisibility")
 local CacheLayer = require("../graphics/CacheLayer")
@@ -55,11 +54,16 @@ local ConsumeLiquids = require("./consumers/ConsumeLiquids")
 local ConsumePower = require("./consumers/ConsumePower")
 local ConsumePowerCondition = require("./consumers/ConsumePowerCondition")
 local ConsumePowerDynamic = require("./consumers/ConsumePowerDynamic")
+local ContentRegions = require("../gen/ContentRegions")
 local ContentType = require("../ctype/ContentType")
+local Core = require("../arc/Core")
+local Draw = require("../arc/graphics/g2d/Draw")
 local DrawBlock = require("./draw/DrawBlock")
+local Drawf = require("../graphics/Drawf")
 local EnumSet = require("../arc/struct/EnumSet")
 local Env = require("./meta/Env")
 local Fx = require("../content/Fx")
+local Geometry = require("../arc/math/geom/Geometry")
 local Item = require("../type/Item")
 local ItemStack = require("../type/ItemStack")
 local LAccess = require("../logic/LAccess")
@@ -68,6 +72,7 @@ local Num = require("../java/Num")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local OrderedMap = require("../arc/struct/OrderedMap")
+local Pal = require("../graphics/Pal")
 local Rules = require("../game/Rules")
 local Seq = require("../arc/struct/Seq")
 local Senseable = require("../logic/Senseable")
@@ -77,8 +82,11 @@ local StatUnit = require("./meta/StatUnit")
 local StatValues = require("./meta/StatValues")
 local Structs = require("../arc/util/Structs")
 local TargetPriority = require("../entities/TargetPriority")
+local Team = require("../game/Team")
+local Time = require("../arc/util/Time")
 local UI = require("../core/UI")
 local UnlockableContent = require("../ctype/UnlockableContent")
+local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
 local Attributes = require("./blocks/Attributes")
 
@@ -623,16 +631,45 @@ function Block.new(name: string): Block
 	return self
 end
 
-function Block.drawBase(_self: Block, _tile: any)
-	notPorted("rendering")
+-- The region of a tile's block, one of its variants by the tile's place.
+local function variant(tile: any, regions: { any }): any
+	return regions[Mathf.randomSeedInt(tile:pos(), 0, math.max(0, #regions - 1)) + 1]
 end
 
-function Block.drawBaseCached(_self: Block, _tile: any)
-	notPorted("rendering")
+function Block.drawBase(self: Block, tile: any)
+	-- delegates to building unless it is null
+	if tile.build ~= nil then
+		tile.build:draw()
+	else
+		Draw.rect(
+			if self.variants == 0 then self.region else variant(tile, self.variantRegions),
+			tile:drawx(),
+			tile:drawy()
+		)
+	end
 end
 
-function Block.drawShadow(_self: Block, _tile: any)
-	notPorted("rendering")
+function Block.drawBaseCached(self: Block, tile: any)
+	-- delegates to building unless it is null
+	if tile.build ~= nil then
+		tile.build:drawCached()
+	else
+		Draw.rect(
+			if self.variants == 0 then self.region else variant(tile, self.variantRegions),
+			tile:drawx(),
+			tile:drawy()
+		)
+	end
+end
+
+function Block.drawShadow(self: Block, tile: any)
+	Draw.color(0, 0, 0, BlockRenderer.shadowColor.a)
+	Draw.rect(
+		if self.variants == 0 then self.customShadowRegion else variant(tile, self.variantShadowRegions),
+		tile:drawx(),
+		tile:drawy()
+	)
+	Draw.color()
 end
 
 function Block.percentSolid(self: Block, x: number, y: number): number
@@ -646,28 +683,40 @@ function Block.percentSolid(self: Block, x: number, y: number): number
 	return f32(f32(sum / self.size) / self.size)
 end
 
-function Block.drawEnvironmentLight(_self: Block, _tile: any)
-	notPorted("rendering")
+function Block.drawEnvironmentLight(self: Block, tile: any)
+	Drawf.light(tile:worldx(), tile:worldy(), self.lightRadius, self.lightColor, self.lightColor.a)
 end
 
 -- Drawn when you are placing a block.
-function Block.drawPlace(_self: Block, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function Block.drawPlace(self: Block, x: number, y: number, rotation: number, _valid: boolean)
+	self:drawPotentialLinks(x, y)
+	self:drawOverlay(x * tilesize() + self.offset, y * tilesize() + self.offset, rotation)
 end
 
 -- Draws a region to overlay a specific side of this block. This method makes sure it is placed at the edge of the
 -- side.
-function Block.drawSideRegion(_self: Block, _region: any, _x: number, _y: number, _rotation: number)
-	notPorted("rendering")
+function Block.drawSideRegion(self: Block, region: any, x: number, y: number, rotation: number)
+	local p = Geometry.d4(Mathf.modInt(rotation, 4))
+	local s = self.size * tilesize() / 2
+
+	Draw.rect(
+		region,
+		x + p.x * (s - region.width / 2 * region:scl()),
+		y + p.y * (s - region.width / 2 * region:scl()),
+		rotation * 90
+	)
 end
 
-function Block.drawPotentialLinks(_self: Block, _x: number, _y: number)
-	notPorted("rendering")
+function Block.drawPotentialLinks(self: Block, _x: number, _y: number)
+	if (self.consumesPower or self.outputsPower) and self.hasPower and self.connectedPower then
+		-- PowerNode's and BeamNode's getNodeLinks find them, and their drawLaser draws them.
+		notPorted("the power nodes' lasers")
+	end
 end
 
 -- drawPlaceText(text, x, y, valid) and drawPlaceText(text, x, y, color, drawLine).
 function Block.drawPlaceText(_self: Block, _text: string, _x: number, _y: number, _a: any, _drawLine: boolean?): number
-	return notPorted("rendering")
+	return notPorted("fonts")
 end
 
 -- Drawn when placing and when hovering over.
@@ -694,12 +743,12 @@ function Block.sumAttribute(self: Block, attr: any, x: number, y: number): numbe
 	end)
 end
 
-function Block.getDisplayIcon(_self: Block, _tile: any): any
-	return notPorted("rendering")
+function Block.getDisplayIcon(self: Block, tile: any): any
+	return if tile.build == nil then self.uiIcon else tile.build:getDisplayIcon()
 end
 
-function Block.getDisplayName(_self: Block, _tile: any): string
-	return notPorted("Tile")
+function Block.getDisplayName(self: Block, tile: any): string
+	return if tile.build == nil then self.localizedName else tile.build:getDisplayName()
 end
 
 -- A custom minimap color for this or 0 to use default colors.
@@ -712,7 +761,7 @@ function Block.getColor(self: Block, tile: any): any
 	if mc == 0 then
 		return self.mapColor
 	end
-	return notPorted("Tmp")
+	return Tmp.c3:setInt(mc)
 end
 
 function Block.outputsItems(self: Block): boolean
@@ -966,21 +1015,51 @@ end
 function Block.onNewPlan(_self: Block, _plan: any) end
 
 -- drawPlan(plan, list, valid) and drawPlan(plan, list, valid, alpha).
-function Block.drawPlan(_self: Block, _plan: any, _list: any, _valid: boolean, _alpha: number?)
-	notPorted("rendering")
+function Block.drawPlan(self: Block, plan: any, list: any, valid: boolean, alpha: number?)
+	Draw.reset()
+	Draw.mixcol(
+		if not valid then Pal.breakInvalid else Color.white,
+		f32((if not valid then f32(0.4) else f32(0.24)) + Mathf.absin(Time.globalTime, 6, f32(0.28)))
+	)
+	Draw.alpha(if alpha == nil then 1 else alpha)
+	local prevScale = Draw.sclField
+	Draw.sclField = f32(Draw.sclField * plan.animScale)
+	self:drawPlanRegion(plan, list)
+	Draw.sclField = prevScale
+	Draw.reset()
 end
 
-function Block.drawOtherPlayerPlan(_self: Block, _plan: any, _list: any, _alpha: number)
-	notPorted("rendering")
+function Block.drawOtherPlayerPlan(self: Block, plan: any, list: any, alpha: number)
+	Draw.mixcol(Color.white, Mathf.absin(Time.globalTime, 6, f32(0.15)))
+	Draw.alpha(alpha)
+	local prevScale = Draw.sclField
+	Draw.sclField = f32(Draw.sclField * plan.animScale)
+	self:drawPlanRegion(plan, list)
+	Draw.sclField = prevScale
+	Draw.reset()
 end
 
-function Block.drawPlanRegion(_self: Block, _plan: any, _list: any)
-	notPorted("rendering")
+function Block.drawPlanRegion(self: Block, plan: any, list: any)
+	self:drawDefaultPlanRegion(plan, list)
 end
 
 -- this is a different method so subclasses can call it even after overriding the base
-function Block.drawDefaultPlanRegion(_self: Block, _plan: any, _list: any)
-	notPorted("rendering")
+function Block.drawDefaultPlanRegion(self: Block, plan: any, list: any)
+	local reg = self:getPlanRegion(plan, list)
+	local a = Draw.getColorAlpha()
+	Draw.rect(reg, plan:drawx(), plan:drawy(), if not self.rotate or not self.rotateDraw then 0 else plan.rotation * 90)
+
+	local player = Vars.player
+	if plan.worldContext and player ~= nil and self.teamRegion ~= nil and self.teamRegion:found() then
+		local region = self.teamRegions[player:team().id + 1]
+		if region == self.teamRegion then
+			Draw.color(player:team().color, a)
+		end
+		Draw.rect(region, plan:drawx(), plan:drawy())
+		Draw.color(1, 1, 1, a)
+	end
+
+	self:drawPlanConfig(plan, list)
 end
 
 -- findPlan(list, x, y, predicate) and findPlan(list, x, y, size, predicate): the input handler's plans.
@@ -988,15 +1067,29 @@ function Block.findPlan(_list: any, _x: number, _y: number, _a: any, _b: any?): 
 	return notPorted("InputHandler")
 end
 
-function Block.getPlanRegion(_self: Block, _plan: any, _list: any): any
-	return notPorted("rendering")
+function Block.getPlanRegion(self: Block, _plan: any, _list: any): any
+	return self.fullIcon
 end
 
 function Block.drawPlanConfig(_self: Block, _plan: any, _list: any) end
 
 -- drawPlanConfigCenter(plan, content, region) and drawPlanConfigCenter(plan, content, region, cross).
-function Block.drawPlanConfigCenter(_self: Block, _plan: any, _content: any, _region: string, _cross: boolean?)
-	notPorted("rendering")
+function Block.drawPlanConfigCenter(_self: Block, plan: any, content: any, region: string, cross: boolean?)
+	if content == nil then
+		if cross then
+			Draw.rect("cross", plan:drawx(), plan:drawy())
+		end
+		return
+	end
+	local Liquid = (require :: any)("../type/Liquid")
+	local color = if isA(content, Item) or isA(content, Liquid) then content.color else nil
+	if color == nil then
+		return
+	end
+
+	Draw.color(color, Draw.getColorAlpha())
+	Draw.rect(region, plan:drawx(), plan:drawy())
+	Draw.color()
 end
 
 function Block.drawPlanConfigTop(_self: Block, _plan: any, _list: any) end
@@ -1066,17 +1159,24 @@ end
 
 -- Special icons to outline and save with an -outline variant. Vanilla only.
 function Block.makeIconRegions(_self: Block): { any }
-	return notPorted("rendering")
+	return {}
 end
 
-function Block.icons(_self: Block): { any }
-	return notPorted("rendering")
+function Block.icons(self: Block): { any }
+	-- use team region in vanilla team blocks
+	local r = if self.variants > 0 then Core.atlas:find(self.name .. "1") else self.region
+	return if self.teamRegion:found() and self.minfo.mod == nil
+		then { r, self.teamRegions[Team.sharded.id + 1] }
+		else { r }
 end
 
 function Block.getRegionsToOutline(_self: Block, _out: any) end
 
-function Block.getGeneratedIcons(_self: Block): { any }
-	return notPorted("rendering")
+function Block.getGeneratedIcons(self: Block): { any }
+	if self.generatedIcons == nil then
+		self.generatedIcons = self:icons()
+	end
+	return self.generatedIcons
 end
 
 function Block.resetGeneratedIcons(self: Block)
@@ -1084,8 +1184,11 @@ function Block.resetGeneratedIcons(self: Block)
 end
 
 -- Java's variantRegions(), renamed since the variantRegions field shares its name.
-function Block.getVariantRegions(_self: Block): { any }
-	return notPorted("rendering")
+function Block.getVariantRegions(self: Block): { any }
+	if self.variantRegions == nil then
+		self.variantRegions = { self.fullIcon }
+	end
+	return self.variantRegions
 end
 
 function Block.hasBuilding(self: Block): boolean
@@ -1184,12 +1287,19 @@ function Block.beforePlaceBegan(_self: Block, _tile: any, _previous: Block) end
 -- Called when pick blocked in the editor.
 function Block.editorPicked(_self: Block, _tile: any) end
 
--- An environment class, once it is ported (another slice owns it): until then the blocks it tells apart error.
+-- An environment class, once it is ported (another slice owns it): until then the blocks it tells apart error. Finding
+-- one is slow, and a map's generator asks for every tile, so a found class is kept.
+local envClasses: { [string]: any } = {}
 local function envClass(name: string): any
+	local known = envClasses[name]
+	if known ~= nil then
+		return known
+	end
 	local class = (require :: any)("../content/ContentData").module("mindustry.world.blocks.environment." .. name)
 	if class == nil then
 		return notPorted(name)
 	end
+	envClasses[name] = class
 	return class
 end
 
@@ -1391,6 +1501,8 @@ function Block.researchRequirements(self: Block): { any }
 	if self.researchCostMultiplier <= 0 then
 		return ItemStack.empty
 	end
+	-- a mod asks before init, which is what makes it a map
+	self.researchCostMultipliers = adoptMap(self.researchCostMultipliers, ObjectFloatMap)
 	local multiplier = self.researchCostMultiplier
 	local out = table.create(#self.requirements)
 	for i, stack in self.requirements do
@@ -1665,8 +1777,36 @@ function Block.checkContentArrayCapacity(self: Block, items: number, liquids: nu
 	end
 end
 
-function Block.load(_self: Block)
-	notPorted("rendering")
+function Block.load(self: Block)
+	UnlockableContent.load(self)
+
+	self.region = Core.atlas:find(self.name)
+
+	ContentRegions.loadRegions(self)
+
+	-- load specific team regions
+	self.teamRegions = table.create(#Team.all)
+	for _, team in Team.all do
+		self.teamRegions[team.id + 1] = if self.teamRegion:found() and team.hasPalette
+			then Core.atlas:find(`{self.name}-team-{team.name}`, self.teamRegion)
+			else self.teamRegion
+	end
+
+	if self.variants ~= 0 then
+		self.variantRegions = table.create(self.variants)
+
+		for i = 1, self.variants do
+			self.variantRegions[i] = Core.atlas:find(self.name .. i)
+		end
+		self.region = self.variantRegions[1]
+
+		if self.customShadow then
+			self.variantShadowRegions = table.create(self.variants)
+			for i = 1, self.variants do
+				self.variantShadowRegions[i] = Core.atlas:find(`{self.name}-shadow{i}`)
+			end
+		end
+	end
 end
 
 function Block.isHidden(self: Block): boolean
@@ -1682,7 +1822,7 @@ function Block.isHidden(self: Block): boolean
 end
 
 function Block.createIcons(_self: Block, _packer: any)
-	notPorted("rendering")
+	notPorted("Pixmap")
 end
 
 function Block.planRotation(self: Block, rot: number): number

@@ -48,7 +48,10 @@ local Vars = require("../../../../../src/core/Vars")
 local WallCrafter = require("../../../../../src/core/world/blocks/production/WallCrafter")
 local ConsumeItems = require("../../../../../src/core/world/consumers/ConsumeItems")
 local ConsumeLiquid = require("../../../../../src/core/world/consumers/ConsumeLiquid")
+local World = require("../../../../../src/core/core/World")
 local assert = require("../../../../assert")
+local draws = require("../../../../productiondraws")
+local drawn = require("../../../../drawn")
 local json = require("../../../../../tools/json")
 local statshape = require("../../../../statshape")
 local fs = require("@lune/fs")
@@ -142,17 +145,18 @@ return {
 		crafter:setStats()
 		assert.equal(crafter.stats.useCategories, true, "setStats runs")
 		assert.equal(crafter.stats.timePeriod, 80, "the craft time is the stats' period")
-		assert.errors(function()
+		drawn.withAtlas({ crafter.name }, function()
 			crafter:load()
-		end, "not yet ported (rendering)")
-		assert.errors(function()
-			crafter:icons()
-		end, "not yet ported (Core.atlas)")
+			assert.equal(crafter.region.name, crafter.name)
+			assert.equal(
+				drawn.regionNames(crafter:icons()),
+				{ crafter.name },
+				"the drawer's icon is the block's region"
+			)
+		end)
 		assert.equal(crafter:rotatedOutput(0, 0), false)
 		assert.equal(crafter:rotatedOutput(0, 0, {}), false, "nothing built there")
-		assert.errors(function()
-			crafter:rotatedOutput(0, 0, { build = {} })
-		end, "not yet ported (ConduitBuild)")
+		assert.equal(crafter:rotatedOutput(0, 0, { build = {} }), false, "what's built there is no conduit")
 		crafter:drawOverlay(0, 0, 0) -- no liquid outputs: upstream draws nothing
 
 		crafter.outputItem = ItemStack.new(Items.copper, 2)
@@ -169,14 +173,13 @@ return {
 		assert.equal(crafter.barMap:containsKey("liquid-water"), true)
 		assert.equal(crafter.barMap:containsKey("liquid-oil"), true)
 		crafter.liquidOutputDirections = { 1 }
-		assert.errors(function()
-			crafter:drawOverlay(0, 0, 0)
-		end, "not yet ported (rendering)", "a directed output draws its icon")
 
 		local patched = GenericCrafter.new("patchcraft")
 		patched.outputLiquids = nil
 		patched:afterPatch()
 		assert.equal(patched.outputsLiquid, false, "afterPatch recomputes it")
+		-- a directed output draws its icon
+		draws.with(draws.overlays)
 	end,
 
 	["Drill has upstream's defaults, times its items, and counts the ore under a tile"] = function()
@@ -207,9 +210,14 @@ return {
 		assert.truthy(drill.flags:contains(BlockFlag.drill))
 		drill:setStats()
 		assert.equal(drill.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			drill:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
+		-- What drawPlace draws is ProductionDraws.spec's to check. Off the map there is no tile, so it counts no ore.
+		local world = Vars.world
+		Vars.world = World.new()
+		drill.returnCount = 7
+		drill:drawPlace(0, 0, 0, true)
+		assert.equal(drill.returnCount, 7, "the last count stays")
+		drill.returnCount = 0
+		Vars.world = world
 
 		local copper = fakeItem(1, false)
 		local lead = fakeItem(2, false)
@@ -301,9 +309,11 @@ return {
 		assert.equal(pump.envEnabled, Env.terrestrial)
 		assert.truthy(DrawMulti.instanceOf(pump.drawer))
 		assert.truthy(DrawPumpLiquid.instanceOf(pump.drawer.drawers[2]))
-		assert.errors(function()
+		drawn.withAtlas({ pump.name, pump.name .. "-liquid" }, function()
 			pump:load()
-		end, "not yet ported (rendering)")
+			assert.equal(pump.region.name, pump.name)
+			assert.equal(pump.drawer.drawers[2].liquid.name, pump.name .. "-liquid", "load loads the drawer")
+		end)
 		local wet = floorTile({ liquidDrop = Liquids.water, isLiquid = true })
 		local dry = floorTile({ liquidDrop = nil, isLiquid = false })
 		assert.equal(pump:canPump(wet), true)
@@ -406,9 +416,10 @@ return {
 		assert.equal(conductor.size, 3)
 		assert.equal(conductor.rotateDraw, false)
 		assert.equal(conductor.noUpdateDisabled, true)
-		assert.errors(function()
-			conductor:icons()
-		end, "not yet ported (Core.atlas)")
+		drawn.withAtlas({ conductor.name }, function()
+			conductor:load()
+			assert.equal(drawn.regionNames(conductor:icons()), { conductor.name })
+		end)
 		conductor:setBars()
 		assert.equal(conductor.barMap:containsKey("heat"), true)
 	end,
@@ -421,9 +432,10 @@ return {
 		assert.equal(separator.craftTime, 0)
 		assert.equal(separator.hasLiquids, true)
 		assert.equal(separator.sync, true)
-		assert.errors(function()
-			separator:icons()
-		end, "not yet ported (Core.atlas)")
+		drawn.withAtlas({ separator.name }, function()
+			separator:load()
+			assert.equal(drawn.regionNames(separator:icons()), { separator.name })
+		end)
 		separator:consumeItems(ItemStack.with(Items.scrap, 1))
 		separator:init()
 		assert.truthy(separator.consItems ~= nil, "init finds the item consumer")
@@ -719,20 +731,26 @@ return {
 			outputValues:get(0)({})
 		end, "not yet ported (UI)", "the separator's output value")
 
-		-- A boosting liquid consumer takes a drill's booster line to the bundle text, and an
-		-- item consumer takes a wall crafter's there (its period is set on the way).
+		-- A boosting liquid consumer gives a drill its booster line, and an item consumer gives
+		-- a wall crafter its own (its period is set on the way).
 		local boosted = statBlock(Drill.new("statshape-drill-boosted"))
 		local coolant = ConsumeLiquid.new(Liquids.water, f32(0.25))
 		coolant:boost()
 		boosted.consumers = { coolant }
-		assert.errors(function()
-			boosted:setStats()
-		end, "not yet ported (Core.bundle)", "a boosted drill's booster line")
+		boosted:setStats()
+		assert.equal(
+			statshape.shape(boosted.stats),
+			statshape.shape(byName.drill.stats) .. ";optional>booster:1",
+			"a boosted drill's booster line"
+		)
 		local walled = statBlock(WallCrafter.new("statshape-wall-boosted"))
 		walled.itemConsumer = ConsumeItems.new(itemStacks)
-		assert.errors(function()
-			walled:setStats()
-		end, "not yet ported (Core.bundle)", "a boosted wall crafter's booster line")
+		walled:setStats()
+		assert.equal(
+			statshape.shape(walled.stats),
+			statshape.shape(byName.wallCrafter.stats) .. ";optional>booster:1",
+			"a boosted wall crafter's booster line"
+		)
 		assert.equal(walled.stats.timePeriod, f32(120), "the item boost time is the stats' period")
 	end,
 }

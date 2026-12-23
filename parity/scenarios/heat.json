@@ -1,6 +1,5 @@
 {
   "about": "Three heaters around a concentrator, one of them through a redirector and one that stops: how heat adds up, side by side.",
-  "pending": "the world's tiles and buildings (world), heat and crafters (production), consumers (liquids), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

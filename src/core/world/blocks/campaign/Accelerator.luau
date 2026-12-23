@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/Accelerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, init's capacities and item consumer and the bar slot; no building or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the launch cutscene, the build shader and the UI; the field progress is progressField.
 
 -- The interplanetary accelerator: fed one core's worth of items and a
 -- battery buffer of power, it builds that core and launches it to a
@@ -12,19 +12,28 @@
 -- and its length is the item count, as Block's filters' do. The zoom
 -- interps are Interp's pow4In function, one function in both fields, as
 -- upstream's one instance is. lightningLaunchChance is a double upstream.
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: AcceleratorBuild, upstream's inner class, comes with
---     the buildings, and with it the core building, the launch and its
---     LaunchAnimator work (the charge rings, the lightning, the zooms);
---     the launch data below is what it will read.
---   - The sounds (a RandomSound among them) are nil, as every block's
---     sounds are, and the arrow regions stay nil. setBars still stores
---     the power buffer bar slot, which errors when opened.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - The launch: buildConfiguration past its guard (the planet dialog picks the sector), and the cutscene the
+--     renderer runs (beginLaunch, updateLaunch, zoomLaunch). The sounds are nil, as every block's are.
+--   - Rendering: draw while it builds its launchBlock (Shaders, view's lane), and drawLaunch, the renderer's. UI: the
+--     bar's contents, getCursor, drawSelect's text.
+local Angles = require("../../../arc/math/Angles")
+local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
+local Building = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Interp = require("../../../arc/math/Interp")
+local LaunchAnimator = require("../LaunchAnimator")
+local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -134,6 +143,235 @@ end
 
 function Accelerator.outputsItems(_self: Accelerator): boolean
 	return false
+end
+
+-- AcceleratorBuild (LaunchAnimator). progress is a field and a method upstream, so the field is progressField, and the
+-- block's launchDuration beside the building's launchDuration() is self.block.launchDuration.
+local AcceleratorBuild = setmetatable({}, Building)
+AcceleratorBuild.__index = AcceleratorBuild
+Accelerator.AcceleratorBuild = AcceleratorBuild
+Accelerator.buildClass = AcceleratorBuild
+AcceleratorBuild[LaunchAnimator :: any] = true
+
+export type AcceleratorBuild = any
+
+function AcceleratorBuild.construct(self: AcceleratorBuild, block: any)
+	Building.construct(self, block)
+	self.heat = 0
+	self.statusLerp = 0
+	self.progressField = 0
+	self.time = 0
+	self.launchHeat = 0
+	self.launching = false
+	self.launchTime = 0
+
+	self.cloudSeed = 0
+end
+
+function AcceleratorBuild.updateTile(self: AcceleratorBuild)
+	Building.updateTile(self)
+	self.heat = Mathf.lerpDelta(self.heat, if self.launching then 1 else self.efficiency, f32(0.05))
+	self.statusLerp = Mathf.lerpDelta(self.statusLerp, self.power.status, f32(0.05))
+
+	if not self.launching then
+		self.time = f32(self.time + f32(Time.delta * self.efficiency))
+	else
+		self.time = Mathf.slerpDelta(self.time, 0, f32(0.4))
+	end
+
+	self.launchHeat = Mathf.lerpDelta(self.launchHeat, if self.launching then 1 else 0, f32(0.1))
+
+	if self.efficiency >= 0 then
+		self.progressField = f32(self.progressField + f32(f32(Time.delta * self.efficiency) / self.block.buildDuration))
+		self.progressField = Num.min(self.progressField, 1)
+	end
+end
+
+function AcceleratorBuild.progress(self: AcceleratorBuild): number
+	return self.progressField
+end
+
+function AcceleratorBuild.isCoreBuilt(self: AcceleratorBuild): boolean
+	return self.progressField >= 1
+end
+
+function AcceleratorBuild.draw(self: AcceleratorBuild)
+	(Building :: any).draw(self)
+
+	local block, x, y = self.block, self.x, self.y
+	local launchBlock = block.launchBlock
+
+	for l = 0, 3 do
+		local length = 7 + l * 5
+		Draw.color(
+			Tmp.c1:set(Pal.darkMetal):lerp(self.team.color, self.statusLerp),
+			Pal.darkMetal,
+			Mathf.absin(f32(Time.time + l * 50), 10, 1)
+		)
+
+		for i = 0, 3 do
+			local rot = i * 90 + 45
+			Draw.rect(block.arrowRegion, x + Angles.trnsx(rot, length), y + Angles.trnsy(rot, length), rot + 180)
+		end
+	end
+
+	if self.launching then
+		local charge = f32(self.launchTime / block.chargeDuration)
+		Draw.reset()
+
+		Draw.blend(Blending.additive)
+		Fill.light(
+			x,
+			y,
+			15,
+			launchBlock.size * Vars.tilesize,
+			Tmp.c2:set(Pal.accent):aFloat(charge),
+			Tmp.c1:set(Pal.accent):aFloat(0)
+		)
+		Draw.blend()
+
+		Draw.rect(launchBlock.fullIcon, x, y)
+
+		Draw.z(Layer.bullet)
+		Draw.mixcol(Pal.accent, Mathf.clamp(charge))
+		Draw.color(1, 1, 1, Interp.pow2In(Mathf.clamp(f32(charge * f32(0.7)))))
+		Draw.rect(launchBlock.fullIcon, x, y)
+		Draw.reset()
+	else
+		notPorted("Shaders.blockbuild")
+	end
+
+	Draw.reset()
+
+	local heat, launchHeat, spin = self.heat, self.launchHeat, f32(self.time / 2)
+	if heat < f32(0.0001) then
+		return
+	end
+
+	local rad = block.size * Vars.tilesize / 2 * 0.74 * Mathf.lerp(1, 1.3, launchHeat)
+
+	Draw.z(Layer.bullet - 0.0001)
+	Lines.stroke(1.75 * heat, Pal.accent)
+	Lines.square(x, y, rad * 1.22, Mathf.lerp(45, 0, launchHeat))
+
+	--TODO: lock time when launching
+
+	Lines.stroke(3 * heat, Pal.accent)
+	Lines.square(x, y, rad * Mathf.lerp(1, 1.3, launchHeat), f32(45 + spin))
+	Lines.square(x, y, rad * Mathf.lerp(1, 1.8, launchHeat), f32(Mathf.lerp(45, 0, launchHeat) - spin))
+
+	Draw.color(self.team.color)
+	Draw.alpha(Mathf.clamp(f32(heat * 3)))
+
+	for i = 0, 3 do
+		local rot = f32(i * 90 + 45 + f32(math.fmod(f32(-self.time / 3), 360)))
+		local length = 26 * heat * Mathf.lerp(1, 1.5, launchHeat)
+		Draw.rect(block.arrowRegion, x + Angles.trnsx(rot, length), y + Angles.trnsy(rot, length), rot + 180)
+	end
+
+	Draw.reset()
+end
+
+function AcceleratorBuild.drawLight(self: AcceleratorBuild)
+	local block = self.block
+	Drawf.light(self.x, self.y, block.lightRadius, block.lightColor, self.launchHeat)
+end
+
+function AcceleratorBuild.canLaunch(self: AcceleratorBuild): boolean
+	return self:isValid()
+		and not Vars.net:client()
+		and Vars.state:isCampaign()
+		and self.efficiency > 0
+		and self.power.graph:getBatteryStored() >= f32(self.block.powerBufferRequirement - f32(0.00001))
+		and self.progressField >= 1
+		and not self.launching
+end
+
+function AcceleratorBuild.getCursor(_self: AcceleratorBuild): any
+	return notPorted("UI")
+end
+
+function AcceleratorBuild.drawSelect(self: AcceleratorBuild)
+	(Building :: any).drawSelect(self)
+
+	if self.power.graph:getBatteryStored() < self.block.powerBufferRequirement and not self.launching then
+		notPorted("UI")
+	end
+end
+
+-- Past its guard, the planet dialog picks the sector, and the launch it starts runs from there.
+function AcceleratorBuild.buildConfiguration(self: AcceleratorBuild, _table: any)
+	self:deselect()
+
+	if not self:canLaunch() then
+		return
+	end
+
+	notPorted("UI")
+end
+
+function AcceleratorBuild.getMaximumAccepted(self: AcceleratorBuild, item: any): number
+	return self.block.capacities[item.id + 1] + (if self:isCoreBuilt() then self.block.launchBlock.itemCapacity else 0)
+end
+
+function AcceleratorBuild.acceptItem(self: AcceleratorBuild, _source: any, item: any): boolean
+	return self.items:get(item) < self:getMaximumAccepted(item)
+end
+
+function AcceleratorBuild.version(_self: AcceleratorBuild): number
+	return 1
+end
+
+function AcceleratorBuild.write(self: AcceleratorBuild, write: any)
+	Building.write(self, write)
+	write:f(self.progressField)
+end
+
+function AcceleratorBuild.read(self: AcceleratorBuild, read: any, revision: number)
+	Building.read(self, read, revision)
+
+	if revision >= 1 then
+		self.progressField = read:f()
+	end
+end
+
+--launch animator stuff:
+AcceleratorBuild.drawLaunchGlobalZ = function(_self: AcceleratorBuild)
+	notPorted("rendering")
+end
+
+function AcceleratorBuild.launchDuration(self: AcceleratorBuild): number
+	return f32(self.block.launchDuration + self.block.chargeDuration)
+end
+
+function AcceleratorBuild.landMusic(_self: AcceleratorBuild): any
+	return nil
+end
+
+-- The renderer calls this, zoomLaunch and updateLaunch while its launch cutscene runs, on a client.
+function AcceleratorBuild.beginLaunch(_self: AcceleratorBuild, launching: boolean)
+	if not launching then
+		return
+	end
+
+	notPorted("rendering")
+end
+
+function AcceleratorBuild.endLaunch(self: AcceleratorBuild)
+	self.launching = false
+	self.launchTime = 0
+end
+
+function AcceleratorBuild.zoomLaunch(_self: AcceleratorBuild): number
+	return notPorted("rendering")
+end
+
+function AcceleratorBuild.updateLaunch(_self: AcceleratorBuild)
+	notPorted("rendering")
+end
+
+function AcceleratorBuild.drawLaunch(_self: AcceleratorBuild)
+	notPorted("rendering")
 end
 
 -- Whether x is an Accelerator: its class, or a superclass of its class, is Accelerator.

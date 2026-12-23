@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitFactory.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, plans, configs, dynamic consumer, capacities and setStats; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the field progress is progressField.
 
 -- Builds the unit of the configured plan from the plan's items and slides
 -- it out as a payload. Neither the player nor the content sets its item
@@ -17,25 +17,35 @@
 -- are the dump's plain values of that shape. The dynamic consumer is live
 -- over a fake building's currentPlan, clamped to the last plan.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: UnitFactoryBuild, upstream's inner class, comes with
---     the buildings, and with it the progress, command position and
---     command it writes.
---   - Rendering: drawPlanRegion. Stats: the output value's display needs
---     the UI tables, as every StatValue's does.
---   - UI: the progress and units bars are stored by Block's addBar, their
---     contents error, as every bar's do.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - The unit it makes is UnitType.create's (units' lane).
+--   - Rendering: draw with a plan (Drawf.construct, view's lane). UI: the bars' and the output value's contents,
+--     buildConfiguration, display.
 local Block = require("../../Block")
+local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
 local ItemStack = require("../../../type/ItemStack")
+local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
+local Structs = require("../../../arc/util/Structs")
+local TypeIO = require("../../../io/TypeIO")
 local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
+local UnitPayload = require("../payloads/UnitPayload")
 local UnitType = require("../../../type/UnitType")
 local Vars = require("../../../Vars")
+
+-- Its forms that draw a block or a unit under construction take more arguments than the one the view lane has so far.
+local drawConstruct: any = Drawf.construct
 
 local f32 = Num.f32
 
@@ -60,6 +70,15 @@ end
 
 local function notPorted(what: string): never
 	error(`UnitFactory: not yet ported ({what})`, 3)
+end
+
+-- What a building's plan takes: Java's lambda in the constructor.
+local function requirements(self: UnitFactory): (any) -> { any }
+	return function(e: any): { any }
+		return if e.currentPlan ~= -1
+			then self.plans:get(math.min(e.currentPlan, self.plans.size - 1)).requirements
+			else ItemStack.empty
+	end
 end
 
 function UnitFactory.construct(self: UnitFactory, name: string)
@@ -91,7 +110,7 @@ function UnitFactory.construct(self: UnitFactory, name: string)
 			return
 		end
 		build.currentPlan = if i < 0 or i >= self.plans.size then -1 else i
-		build.progress = 0
+		build.progressField = 0
 		if build.command ~= nil and (build:unit() == nil or not build:unit().commands:contains(build.command)) then
 			build.command = nil
 		end
@@ -109,7 +128,7 @@ function UnitFactory.construct(self: UnitFactory, name: string)
 			return
 		end
 		build.currentPlan = nxt
-		build.progress = 0
+		build.progressField = 0
 		if build.command ~= nil and not val.commands:contains(build.command) then
 			build.command = nil
 		end
@@ -122,11 +141,7 @@ function UnitFactory.construct(self: UnitFactory, name: string)
 		build.command = nil
 	end)
 
-	self:consume(ConsumeItemDynamic.new(function(e: any): { any }
-		return if e.currentPlan ~= -1
-			then self.plans:get(math.min(e.currentPlan, self.plans.size - 1)).requirements
-			else ItemStack.empty
-	end))
+	self:consume(ConsumeItemDynamic.new(requirements(self)))
 end
 
 function UnitFactory.new(name: string): UnitFactory
@@ -137,6 +152,12 @@ end
 
 function UnitFactory.init(self: UnitFactory)
 	self:initCapacities()
+	-- The content dump holds a marker for the constructor's lambda, so a loaded block's consumer gets it back.
+	self.consumeBuilder:each(function(c: any)
+		if type(c.items) == "table" and c.items["$lambda"] == "mindustry.world.blocks.units.UnitFactory" then
+			c.items = requirements(self)
+		end
+	end)
 	UnitBlock.init(self)
 end
 
@@ -203,8 +224,10 @@ function UnitFactory.icons(self: UnitFactory): { any }
 	return { self.region, self.outRegion, self.topRegion }
 end
 
-function UnitFactory.drawPlanRegion(_self: UnitFactory, _plan: any, _list: any)
-	notPorted("rendering")
+function UnitFactory.drawPlanRegion(self: UnitFactory, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.outRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy())
 end
 
 function UnitFactory.getPlanConfigs(self: UnitFactory, options: any)
@@ -212,6 +235,240 @@ function UnitFactory.getPlanConfigs(self: UnitFactory, options: any)
 		if not plan.unit:isBanned() then
 			options:add(plan.unit)
 		end
+	end
+end
+
+-- UnitFactoryBuild: builds the unit of currentPlan, an index into the block's plans or -1.
+local UnitBuild = UnitBlock.UnitBuild
+local UnitFactoryBuild = setmetatable({}, UnitBuild)
+UnitFactoryBuild.__index = UnitFactoryBuild
+UnitFactory.UnitFactoryBuild = UnitFactoryBuild
+UnitFactory.buildClass = UnitFactoryBuild
+
+export type UnitFactoryBuild = any
+
+function UnitFactoryBuild.construct(self: UnitFactoryBuild, block: any)
+	UnitBuild.construct(self, block)
+	self.commandPos = nil
+	self.command = nil
+	self.currentPlan = -1
+end
+
+function UnitFactoryBuild.fraction(self: UnitFactoryBuild): number
+	return if self.currentPlan == -1 then 0 else f32(self.progressField / self.block.plans:get(self.currentPlan).time)
+end
+
+function UnitFactoryBuild.canSetCommand(self: UnitFactoryBuild): boolean
+	local output = self:unit()
+	return output ~= nil and output.commands.size > 1 and output.allowChangeCommands
+end
+
+function UnitFactoryBuild.created(self: UnitFactoryBuild)
+	--auto-set to the first plan, it's better than nothing.
+	if self.currentPlan == -1 then
+		self.currentPlan = self.block.plans:indexOfBoolf(function(u: any): boolean
+			return u.unit:unlockedNow()
+		end)
+	end
+end
+
+function UnitFactoryBuild.drawSelect(self: UnitFactoryBuild)
+	(UnitBuild :: any).drawSelect(self)
+	local plans = self.block.plans
+	if plans.size > 1 and self.currentPlan ~= -1 and self.currentPlan < plans.size then
+		self:drawItemSelection(plans:get(self.currentPlan).unit)
+	end
+end
+
+function UnitFactoryBuild.getCommandPosition(self: UnitFactoryBuild): any?
+	return self.commandPos
+end
+
+function UnitFactoryBuild.onCommand(self: UnitFactoryBuild, target: any)
+	self.commandPos = target
+	if self.command ~= nil and self.command.snapToBuilding then
+		local build = Vars.world:buildWorld(target.x, target.y)
+		if build ~= nil and build.team == self.team then
+			self.commandPos:set(build)
+		end
+	end
+end
+
+function UnitFactoryBuild.senseObject(self: UnitFactoryBuild, sensor: any): any
+	if sensor == LAccess.config then
+		return if self.currentPlan == -1 then nil else self.block.plans:get(self.currentPlan).unit
+	end
+	return UnitBuild.senseObject(self, sensor)
+end
+
+function UnitFactoryBuild.sense(self: UnitFactoryBuild, sensor: any): number
+	if sensor == LAccess.progress then
+		return Mathf.clamp(self:fraction())
+	end
+	if sensor == LAccess.itemCapacity then
+		return Mathf.round(f32(self.block.itemCapacity * Rules.unitCost(Vars.state.rules, self.team)))
+	end
+	return UnitBuild.sense(self, sensor)
+end
+
+function UnitFactoryBuild.buildConfiguration(_self: UnitFactoryBuild, _table: any)
+	notPorted("UI")
+end
+
+function UnitFactoryBuild.acceptPayload(_self: UnitFactoryBuild, _source: any, _payload: any): boolean
+	return false
+end
+
+function UnitFactoryBuild.display(_self: UnitFactoryBuild, _table: any)
+	notPorted("UI")
+end
+
+function UnitFactoryBuild.config(self: UnitFactoryBuild): any?
+	return self.currentPlan
+end
+
+function UnitFactoryBuild.draw(self: UnitFactoryBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+	Draw.rect(block.outRegion, self.x, self.y, self:rotdeg())
+
+	if self.currentPlan ~= -1 then
+		local plan = block.plans:get(self.currentPlan)
+		Draw.draw(Layer.blockOver, function()
+			drawConstruct(
+				self,
+				plan.unit,
+				self:rotdeg() - 90,
+				f32(self.progressField / plan.time),
+				self.speedScl,
+				self.time
+			)
+		end)
+	end
+
+	Draw.z(Layer.blockOver)
+
+	self.payRotation = self:rotdeg()
+	self:drawPayload()
+
+	Draw.z(Layer.blockOver + 0.1)
+
+	Draw.rect(block.topRegion, self.x, self.y)
+end
+
+function UnitFactoryBuild.updateTile(self: UnitFactoryBuild)
+	local block = self.block
+	local plans = block.plans
+	if not block.configurable then
+		self.currentPlan = 0
+	end
+
+	if self.currentPlan < 0 or self.currentPlan >= plans.size then
+		self.currentPlan = -1
+	end
+
+	if self.efficiency > 0 and self.currentPlan ~= -1 then
+		local buildSpeed = Rules.unitBuildSpeed(Vars.state.rules, self.team)
+		self.time = f32(self.time + f32(f32(self:edelta() * self.speedScl) * buildSpeed))
+		self.progressField = f32(self.progressField + f32(self:edelta() * buildSpeed))
+		self.speedScl = Mathf.lerpDelta(self.speedScl, 1, f32(0.05))
+	else
+		self.speedScl = Mathf.lerpDelta(self.speedScl, 0, f32(0.05))
+	end
+
+	self:moveOutPayload()
+
+	if self.currentPlan ~= -1 and self.payload == nil then
+		local plan = plans:get(self.currentPlan)
+
+		--make sure to reset plan when the unit got banned after placement
+		if plan.unit:isBanned() then
+			self.currentPlan = -1
+			return
+		end
+
+		if self.progressField >= plan.time then
+			self.progressField = math.fmod(self.progressField, 1)
+
+			local unit = plan.unit:create(self.team)
+			if unit:isCommandable() then
+				if self.commandPos ~= nil then
+					unit:command():commandPosition(self.commandPos)
+				end
+
+				unit:command():command(
+					if self.command == nil and unit.type.defaultCommand ~= nil
+						then unit.type.defaultCommand
+						else self.command
+				)
+			end
+
+			-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
+			Mathf.range(f32(0.06))
+			self.payload = UnitPayload.new(unit)
+			self.payVector:setZero()
+			self:consume()
+			Events.fire(EventType.UnitCreateEvent.new(self.payload.unit, self))
+		end
+
+		self.progressField = Mathf.clamp(self.progressField, 0, plan.time)
+	else
+		self.progressField = 0
+	end
+end
+
+function UnitFactoryBuild.shouldConsume(self: UnitFactoryBuild): boolean
+	if self.currentPlan == -1 then
+		return false
+	end
+	return self.enabled and self.payload == nil and self.team:activateUnitFactories()
+end
+
+function UnitFactoryBuild.status(self: UnitFactoryBuild): any
+	if not self.team:activateUnitFactories() then
+		return BlockStatus.inactiveUnitFactory
+	end
+	return UnitBuild.status(self)
+end
+
+function UnitFactoryBuild.getMaximumAccepted(self: UnitFactoryBuild, item: any): number
+	return Mathf.round(f32(self.block.capacities[item.id + 1] * Rules.unitCost(Vars.state.rules, self.team)))
+end
+
+function UnitFactoryBuild.acceptItem(self: UnitFactoryBuild, _source: any, item: any): boolean
+	return self.currentPlan ~= -1
+		and self.items:get(item) < self:getMaximumAccepted(item)
+		and Structs.containsBoolf(self.block.plans:get(self.currentPlan).requirements, function(stack: any): boolean
+			return stack.item == item
+		end)
+end
+
+function UnitFactoryBuild.unit(self: UnitFactoryBuild): any?
+	return if self.currentPlan == -1 then nil else self.block.plans:get(self.currentPlan).unit
+end
+
+function UnitFactoryBuild.version(_self: UnitFactoryBuild): number
+	return 3
+end
+
+function UnitFactoryBuild.write(self: UnitFactoryBuild, write: any)
+	UnitBuild.write(self, write)
+	write:f(self.progressField)
+	write:s(self.currentPlan)
+	TypeIO.writeVecNullable(write, self.commandPos)
+	TypeIO.writeCommand(write, self.command)
+end
+
+function UnitFactoryBuild.read(self: UnitFactoryBuild, read: any, revision: number)
+	UnitBuild.read(self, read, revision)
+	self.progressField = read:f()
+	self.currentPlan = read:s()
+	if revision >= 2 then
+		self.commandPos = TypeIO.readVecNullable(read)
+	end
+
+	if revision >= 3 then
+		self.command = TypeIO.readCommand(read)
 	end
 end
 

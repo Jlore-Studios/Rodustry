@@ -1,6 +1,6 @@
 # Lane: arc
 
-See [LANES.md](../LANES.md).
+See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, and `VectorsArcScene.java` for `scene`.
 
 ## Done
 
@@ -14,6 +14,9 @@ See [LANES.md](../LANES.md).
 
 - **arc-03, input and `Graphics`.** All of `arc/input`, `Input`, `MockInput`, `MockGraphics`, `Angles.mouseAngle`, and
   `Graphics` but for the cursors made from a `Pixmap`.
+- **arc-04, audio and assets.** All of `arc/audio`, `MockAudio`; `assets`, with the loaders of sounds, music and bundles.
+- **arc-06, the scene graph's core.** `util/viewport`; `scene`: `Scene`, `Group`, `Element`, `Action`, the events and
+  listeners, `Style`, `Drawable`, `Scl`, `Cullable`, `Disableable`. Without widgets, tables or actions yet.
 
 Decisions other lanes meet:
 
@@ -32,6 +35,9 @@ Decisions other lanes meet:
 - **Files.** `java/File` works on `FileSystem.current`, a table of eight functions, in memory until a host sets its own.
   A host's bundled assets are its `resource(path)`: what a classpath or an internal `Fi` finds. A test that writes files
   sets `FileSystem.current = FileSystem.memory()` and puts the old one back.
+  Java leaves a folder's order to the disk. In memory it's by name, so a copy or a move of a folder that fails partway
+  always stops at the same file: the error names that one, and the children before it are left copied. A host's own file
+  system should list by name too. The vectors' Java lists by name as well (`ByName` in `VectorsArc.java`).
 - **Settings.** `Core.settings` is nil until a host or a test sets `Settings.new()` or `MockSettings.new()`. A plain
   number keeps the type its setting has; a new one is an Integer, a Long if it doesn't fit, or a Float if it isn't whole.
   To pick, use `putInt`, `putFloat`, or `put` with a `JavaNumber`.
@@ -39,19 +45,40 @@ Decisions other lanes meet:
   defines. It sends its events to `Core.input:getInputMultiplexer()` and calls `getKeyboard():postUpdate()` after each
   frame. Event times are on `Time.nanos()`'s clock. A `KeyCode`'s own name is `name` and its display name `value`; the
   constant `end` is `KeyCode["end"]`. `Graphics.clear` calls the host's `clearBuffer(r, g, b, a)`, which isn't upstream's.
+- **Audio.** The sound engine is a table of functions, `arc/audio/Soloud`, whose header lists them. A host sets them, then
+  `Core.audio = Audio.new()`. A headless one sets `MockAudio.new()`, as upstream's does. `Sound.play` with a bus after its
+  other arguments, the one a subclass overrides, is `playAudioBus`. A headless `RandomSound` still draws from
+  `Mathf.rand`, as Java's.
+- **Assets.** An asset's type is its class table: `Core.assets:get("a.png", Texture)`. A resolver is a function or an
+  object with `resolve` (`FileTree`). Loading happens inside `update()`, so a host that shows progress calls it once a
+  frame. `update(millis)` loads everything, since the clock stands still.
+- **The scene is ported, as a model.** 47 core files build a `Table` somewhere (`StatValues`, a consumer's `build`,
+  `buildConfiguration`, `LStatement`, `FilterOption`), so without one they could never be more than `partial`. Arc's
+  `scene` is plain logic apart from drawing: it lays out, answers input and runs its actions with no screen. A host
+  passes its input to `Core.scene`, calls its `act()` and `draw()`, and shows what lands in `Core.batch`. Or it reads the
+  tree and makes its own interface from it.
+  - A field with a method's name has the suffix `Field`: `visibleField`, `touchableField`, `updateField`. Writing
+    `element.visible = false` is an error that says so.
+  - A class that extends `Element` has it as its metatable, copies its `__newindex`, and calls `construct(self)`.
+  - A style is kept by its class table: `Core.scene:getStyle(Label.LabelStyle)`.
+  - A touch's y goes up from the bottom of the screen, as everywhere in Arc.
 - **HashMap** is for the few of upstream's whose order shows. Everything else keeps a table or an `ObjectMap`.
 - **OS** is a Linux server with one core until a host calls `OS.setProps`.
 
 ## Next
 
-1. arc-04, audio as ids, assets. (The mod lane has done `Json`'s fields; `Reflect` is left to settle.)
-2. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s
-   input (after the mod lane's `Json` lands).
-3. arc-05, `scene` and `util/viewport`: port what logic uses, and settle the rest with the ui lane.
+1. arc-07, `scene/actions`, then `Element.actions`; and `scene/style`'s drawables.
+2. arc-08, `scene/ui/layout`: `Cell`, `Table`, `Stack`, `WidgetGroup` and the rest, then `Group.fill` and `Scene.table`.
+   From here the other lanes can port what builds a table.
+3. arc-09 on, `scene/ui`: `Image`, `Button` and the others without text first. `Label`, `TextField` and what holds them
+   need view's `Font` and `GlyphLayout`. Then `utils/Elem` and `Selection`.
+4. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for
+   `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
 
 ## Needs
 
-- `Pixmap` (view), for `Graphics.newCursor`, and `PixmapIO`, for `Fi.writePng`.
+- `Pixmap` (view), for `Graphics.newCursor` and `PixmapLoader`, and `PixmapIO`, for `Fi.writePng`.
+- `TextureAtlasData` and `Font` (view), for `TextureAtlasLoader` and `FontLoader`. Until then a host sets its own loaders.
 
 ## Open problems
 
@@ -61,3 +88,5 @@ Decisions other lanes meet:
 - These can now use `Core.settings`, which they call not yet ported: `TechTree`, `Logic.manualSave`, `Planet`, `Sector`,
   `UnitType` and `LegacyIO`.
 - A `HashMap` with nine keys in one bucket of a table of 64 or more errors: Java turns it into a tree there.
+- `Abilities.spec` (units) leaves `Vars.world` set, and `Tile.spec` (world) expects none, so the two fail in one process:
+  `lune run tests/run abilities/Abilities world/Tile`. CI's split keeps them apart for now.

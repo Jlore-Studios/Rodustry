@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no UI, rendering, puddles, explosions or unit payloads; the renames are listed below.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no UI, sounds or unit payloads; the renames are listed below.
 
 -- A building's data and behavior (docs/ENTITY_COMPONENTS.md): the mixin every Building assembles. It holds the comp's
 -- fields as a fields table of defaults and its methods as functions taking the entity first. A method calls the
@@ -28,24 +28,32 @@
 -- - configured looks a value's handler up by its Java class: configurationKey says which key stands for which.
 --
 -- Partial, each missing path erroring "not yet ported (<what>)":
--- - The rendering and UI methods, Sounds, Puddles, Damage (so a building that dies errors in onDestroyed) and the
+-- - The UI methods, drawDisabled (its icon), Sounds (so a building that dies errors at onDestroyed's end unless headless) and the
 --   units' payload grab.
 -- - A hosted game's health updates (netServer), and fog, once either is asked: Vars.fogControl is nil until it is
 --   ported.
 -- Vars.indexer and Vars.pathfinder are nil until they are ported. What only tells them of a change is skipped until
 -- then (each rebuilds itself from the world when it loads).
 local BlockFlag = require("../../world/meta/BlockFlag")
+local BlockRenderer = require("../../graphics/BlockRenderer")
 local BlockStatus = require("../../world/meta/BlockStatus")
 local Color = require("../../arc/graphics/Color")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Drawf = require("../../graphics/Drawf")
 local Events = require("../../arc/Events")
 local EventType = require("../../game/EventType")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local Geometry = require("../../arc/math/geom/Geometry")
 local HeatBlock = require("../../world/blocks/heat/HeatBlock")
 local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
 local ItemModule = require("../../world/modules/ItemModule")
 local LAccess = require("../../logic/LAccess")
+local Layer = require("../../graphics/Layer")
+local Lines = require("../../arc/graphics/g2d/Lines")
 local LiquidModule = require("../../world/modules/LiquidModule")
+local Lod = require("../../graphics/Lod")
+local Long = require("../../java/Long")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local OrderedSet = require("../../arc/struct/OrderedSet")
@@ -192,6 +200,19 @@ end
 local function Fx(): any
 	Fx_ = Fx_ or (require :: any)("../../content/Fx")
 	return Fx_
+end
+local Damage_: any, Effect_: any, Puddles_: any
+local function Damage(): any
+	Damage_ = Damage_ or (require :: any)("../Damage")
+	return Damage_
+end
+local function Effect(): any
+	Effect_ = Effect_ or (require :: any)("../Effect")
+	return Effect_
+end
+local function Puddles(): any
+	Puddles_ = Puddles_ or (require :: any)("../Puddles")
+	return Puddles_
 end
 local function blockClass(path: string): any
 	return (require :: any)(path)
@@ -1066,9 +1087,9 @@ function BuildingComp.moveLiquidForward(entity: any, leaks: boolean, liquid: any
 	if next.build ~= nil then
 		return entity:moveLiquid(next.build, liquid)
 	elseif leaks and not next:block().solid and not next:block().hasLiquids then
-		-- leakAmount is the liquid / 1.5f: Puddles.deposit(next, tile, liquid, leakAmount, true, true), then
-		-- liquids.remove(liquid, leakAmount).
-		notPorted("Puddles")
+		local leakAmount = f32(entity.liquids:get(liquid) / 1.5)
+		Puddles().deposit(next, entity.tile, liquid, leakAmount, true, true)
+		entity.liquids:remove(liquid, leakAmount)
 	end
 	return 0
 end
@@ -1541,8 +1562,21 @@ function BuildingComp.explosionItemCap(entity: any): number
 end
 
 -- Drops up to 30 puddles of the liquid around the building, one every half tick.
-function BuildingComp.splashLiquid(_entity: any, _liquid: any, _amount: number)
-	notPorted("Puddles")
+function BuildingComp.splashLiquid(entity: any, liquid: any, amount: number)
+	local splash = Mathf.clamp(f32(amount / 4), 0, 10)
+	local reach = Num.idiv(entity.block.size * vars().tilesize, 2)
+
+	local i = 0
+	while i < Mathf.clamp(f32(amount / 5), 0, 30) do
+		Time.run(f32(i / 2), function()
+			local wx = f32(entity.x + Mathf.rangeInt(reach))
+			local other = world():tileWorld(wx, f32(entity.y + Mathf.rangeInt(reach)))
+			if other ~= nil then
+				Puddles().deposit(other, liquid, splash)
+			end
+		end)
+		i += 1
+	end
 end
 
 -- Called when a block begins (not finishes!) deconstruction. The building is still present at this point.
@@ -1554,15 +1588,70 @@ function BuildingComp.onDeconstructed(entity: any, _builder: any?)
 		and liquids:currentAmount() > 0
 		and (not liquids:current().incinerable or entity.block.deconstructDropAllLiquid)
 	then
-		-- currentAmount / (size * size) * 2 on each linked tile
-		notPorted("Puddles")
+		local perCell = f32(f32(liquids:currentAmount() / (entity.block.size * entity.block.size)) * 2)
+		entity.tile:getLinkedTiles(function(other: any)
+			Puddles().deposit(other, liquids:current(), perCell)
+		end)
 	end
 end
 
 -- Called when the block is destroyed. The tile is still intact at this stage.
-function BuildingComp.onDestroyed(_entity: any)
-	-- Sums how explosive, flammable and charged the contents are, then Damage.dynamicExplosion, rubble and sounds.
-	notPorted("Damage.dynamicExplosion")
+function BuildingComp.onDestroyed(entity: any)
+	local block = entity.block
+	local explosiveness = block.baseExplosiveness
+	local flammability = 0
+	local power = 0
+
+	if block.hasItems then
+		for _, item in vars().content:items() do
+			local amount = math.min(entity.items:get(item), entity:explosionItemCap())
+			explosiveness = f32(explosiveness + f32(item.explosiveness * amount))
+			flammability = f32(flammability + f32(item.flammability * amount))
+			power = f32(power + f32(f32(item.charge * Mathf.pow(amount, f32(1.1))) * 150))
+		end
+	end
+
+	if block.hasLiquids then
+		flammability = f32(flammability + entity.liquids:sum(function(liquid: any, amount: number): number
+			return f32(f32(liquid.flammability * amount) / 2)
+		end))
+		explosiveness = f32(explosiveness + entity.liquids:sum(function(liquid: any, amount: number): number
+			return f32(f32(liquid.explosiveness * amount) / 2)
+		end))
+	end
+
+	if block.consPower ~= nil and block.consPower.buffered then
+		power = f32(power + f32(entity.power.status * block.consPower.capacity))
+	end
+
+	if block.hasLiquids and rules().damageExplosions then
+		entity.liquids:each(function(liquid: any, amount: number)
+			entity:splashLiquid(liquid, amount)
+		end)
+	end
+
+	-- cap explosiveness so fluid tanks/vaults don't instakill units
+	Damage().dynamicExplosion(
+		entity.x,
+		entity.y,
+		f32(flammability * block.flammabilityScale),
+		f32(f32(explosiveness * 3.5) * block.explosivenessScale),
+		power,
+		f32(vars().tilesize * block.size / 2),
+		rules().damageExplosions,
+		block.destroyEffect,
+		block.baseShake
+	)
+
+	if block.createRubble and not entity:floor().solid and not entity:floor().isLiquid then
+		Effect().rubble(entity.x, entity.y, block.size)
+	end
+
+	if not vars().headless then
+		-- Then, by what it held, one of Sounds.blockExplodeExplosive, its Alt or blockExplodeFlammable, and one of the
+		-- two electric ones.
+		entity:playDestroySound()
+	end
 end
 
 function BuildingComp.playDestroySound(_entity: any)
@@ -2302,22 +2391,165 @@ end
 
 --endregion
 
--- What only a client calls: drawing, the block's UI, and the renderer's own view of the fog.
+--region drawing: what a client calls. Block.load, which a headless game never calls, finds what it draws.
+
+function BuildingComp.drawStatus(entity: any)
+	local block = entity.block
+	if block.enableDrawStatus and #block.consumers > 0 then
+		local tilesize = vars().tilesize
+		local multiplier = if block.size > 1 then 1 else 0.64
+		local brcx = entity.x + (block.size * tilesize / 2) - (tilesize * multiplier / 2)
+		local brcy = entity.y - (block.size * tilesize / 2) + (tilesize * multiplier / 2)
+
+		Draw.z(Layer.power + 1)
+		Draw.color(Pal.gray, Lod.alpha2)
+		Fill.square(brcx, brcy, 2.5 * multiplier, 45)
+		Draw.color(entity:status().color, Lod.alpha2)
+		Fill.square(brcx, brcy, 1.5 * multiplier, 45)
+		Draw.color()
+	end
+end
+
+function BuildingComp.drawCracks(entity: any)
+	local block = entity.block
+	if not block.drawCracks or not entity:damaged() or block.size > BlockRenderer.maxCrackSize then
+		return
+	end
+	local id = entity:pos()
+	local hurt = f32(1 - entity:healthf())
+	local crack = Mathf.clampInt(Num.toInt(f32(hurt * BlockRenderer.crackRegions)), 0, BlockRenderer.crackRegions - 1)
+	local region = vars().renderer.blocks.cracks[block.size][crack + 1]
+	Draw.colorl(f32(0.2), f32(f32(0.1) + f32(hurt * f32(0.6))))
+	--TODO could be random, flipped, pseudorandom, etc
+	Draw.rect(region, entity.x, entity.y, Num.imod(id, 4) * 90)
+	Draw.color()
+end
+
+-- Draw the block overlay that is shown when a cursor is over the block.
+function BuildingComp.drawSelect(entity: any)
+	entity.block:drawOverlay(entity.x, entity.y, entity.rotation)
+	if entity:status() == BlockStatus.inactiveUnitFactory then
+		notPorted("fonts")
+	end
+end
+
+function BuildingComp.drawItemSelection(entity: any, selection: any)
+	if selection ~= nil then
+		local half = entity.block.size * vars().tilesize / 2
+		local dx, dy = entity.x - half, entity.y + half
+		local h = vars().iconSmall / 4
+		local s = h * selection.fullIcon:ratio()
+		Draw.mixcol(Color.darkGray, 1)
+		Draw.rect(selection.fullIcon, dx, dy - 1, s, h)
+		Draw.reset()
+		Draw.rect(selection.fullIcon, dx, dy, s, h)
+	end
+end
+
+function BuildingComp.draw(entity: any)
+	local block = entity.block
+	if block.variants == 0 or block.variantRegions == nil then
+		Draw.rect(block.region, entity.x, entity.y, entity:drawrot())
+	else
+		local regions = block.variantRegions
+		Draw.rect(
+			regions[Mathf.randomSeedInt(entity.tile:pos(), 0, math.max(0, #regions - 1)) + 1],
+			entity.x,
+			entity.y,
+			entity:drawrot()
+		)
+	end
+
+	entity:drawTeamTop()
+end
+
+-- Draws this building into the cache layer. By default, this just calls draw().
+function BuildingComp.drawCached(entity: any)
+	entity:draw()
+end
+
+function BuildingComp.payloadDraw(entity: any)
+	local z = Draw.z()
+	if entity.block.drawCached then
+		Draw.z(entity.block.buildingCacheLayer.layer)
+		entity:drawCached()
+	end
+	if entity.block.drawDynamic then
+		Draw.z(z)
+		entity:draw()
+	end
+end
+
+function BuildingComp.drawTeamTop(entity: any)
+	local block, team = entity.block, entity.team
+	if block.teamRegion:found() then
+		local region = block.teamRegions[team.id + 1]
+		if region == block.teamRegion then
+			Draw.color(team.color)
+		end
+		Draw.rect(region, entity.x, entity.y)
+		Draw.color()
+	end
+end
+
+function BuildingComp.drawLight(entity: any)
+	local block = entity.block
+	local liq = if block.hasLiquids and block.lightLiquid == nil then entity.liquids:current() else block.lightLiquid
+	if block.hasLiquids and block.drawLiquidLight and liq.lightColor.a > f32(0.001) then
+		--yes, I am updating in draw()... but this is purely visual anyway, better have it here than in update() where it
+		--wastes time
+		entity.visualLiquid =
+			Mathf.lerpDelta(entity.visualLiquid, if entity.liquids:get(liq) >= f32(0.01) then 1 else 0, f32(0.06))
+		entity:drawLiquidLight(liq, entity.visualLiquid)
+	end
+end
+
+function BuildingComp.drawLiquidLight(entity: any, liquid: any, amount: number)
+	if amount > f32(0.01) then
+		local color = liquid.lightColor
+		local fract = 1
+		local opacity = color.a * fract
+		if opacity > f32(0.001) then
+			Drawf.light(entity.x, entity.y, entity.block.size * 30 * fract, color, opacity * amount)
+		end
+	end
+end
+
+function BuildingComp.drawTeam(entity: any)
+	local half = entity.block.size * vars().tilesize / 2
+	Draw.color(entity.team.color)
+	Draw.rect("block-border", entity.x - half + 4, entity.y - half + 4)
+	Draw.color()
+end
+
+-- Draw this block's config overlay.
+function BuildingComp.drawConfigure(entity: any)
+	Draw.color(Pal.accent)
+	Lines.stroke(1)
+	Lines.square(entity.x, entity.y, entity.block.size * vars().tilesize / 2 + 1)
+	Draw.reset()
+end
+
+function BuildingComp.updateFogVisibility(entity: any)
+	local team = vars().player:team()
+	if not entity.wasVisible and not entity:inFogTo(team) then
+		local hi, lo = Long.shl(0, 1, team.id % 64) -- as Java shifts
+		entity.visibleFlagsHi, entity.visibleFlagsLo = Long.bor(entity.visibleFlagsHi, entity.visibleFlagsLo, hi, lo)
+		entity.wasVisible = true
+		local renderer = vars().renderer
+		renderer.blocks:updateShadow(entity)
+		renderer.minimap:update(entity.tile)
+		if entity.block.drawCached then
+			entity:recache()
+		end
+	end
+end
+
+--endregion
+
+-- What only a client calls, and isn't ported: the block's UI, and the icon that drawDisabled draws.
 BuildingComp.clientOnly = table.freeze({
-	"drawStatus",
-	"drawCracks",
-	"drawSelect",
-	"drawItemSelection",
 	"drawDisabled",
-	"draw",
-	"drawCached",
-	"payloadDraw",
-	"drawTeamTop",
-	"drawLight",
-	"drawLiquidLight",
-	"drawTeam",
-	"drawConfigure",
-	"updateFogVisibility",
 	"display",
 	"displayConsumption",
 	"displayBars",

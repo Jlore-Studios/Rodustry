@@ -1,8 +1,10 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/layout/Scl.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the product alone on a game with no app or graphics.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: without a Core.app, the scale is a desktop's.
 
 -- Utilities for UI scale.
+--
+-- The translation: scl() with no argument is scl(1).
 local Core = require("../../../Core")
 local Num = require("../../../../java/Num")
 
@@ -10,34 +12,37 @@ local f32 = Num.f32
 
 local Scl = {}
 
-local scale = -1
+local scl = -1
 local addition = 0
 local product = 1
 
 function Scl.setProduct(value: number)
 	product = f32(value)
-	scale = -1
+	scl = -1
 end
 
 function Scl.setAddition(value: number)
 	addition = f32(value)
-	scale = -1
+	scl = -1
 end
 
--- scl(amount) is the amount times the scale, and scl() is the scale.
+-- Java's Math.round of a double.
+local function round(value: number): number
+	return math.floor(value + 0.5)
+end
+
 function Scl.scl(amount: number?): number
-	if scale < 0 then
-		local app = Core.app
-		-- calculate scaling value if it hasn't been set yet
-		if app == nil or Core.graphics == nil or app:isDesktop() or app:isWeb() then
-			scale = product
+	if scl < 0 then
+		--calculate scaling value if it hasn't been set yet
+		if Core.app == nil or Core.app:isDesktop() or Core.app:isWeb() then
+			scl = product
 		else
-			-- mobile scaling. Math.round(double) is the floor of a half more.
-			local steps = math.floor(f32(f32(Core.graphics:getDensity() / 1.5) + addition) / 0.5 + 0.5)
-			scale = f32(Num.max(f32(steps * 0.5), 1) * product)
+			--mobile scaling
+			local density = f32(f32(Core.graphics:getDensity() / 1.5) + addition)
+			scl = f32(math.max(f32(round(density / 0.5) * 0.5), 1) * product)
 		end
 	end
-	return f32((if amount == nil then 1 else amount) * scale)
+	return f32(f32(amount or 1) * scl)
 end
 
 return Scl

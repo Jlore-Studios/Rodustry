@@ -13,10 +13,13 @@ local ConstructBlock = require("../../../../src/core/world/blocks/ConstructBlock
 local ContentData = require("../../../../src/core/content/ContentData")
 local ExplosionShield = require("../../../../src/core/world/blocks/ExplosionShield")
 local ItemSelection = require("../../../../src/core/world/blocks/ItemSelection")
+local Core: any = require("../../../../src/core/arc/Core")
 local TileBitmask = require("../../../../src/core/world/blocks/TileBitmask")
 local UnitTetherBlock = require("../../../../src/core/world/blocks/UnitTetherBlock")
+local Time = require("../../../../src/core/arc/util/Time")
 local Vars = require("../../../../src/core/Vars")
 local assert = require("../../../assert")
+local draws = require("../../../productiondraws")
 local fs = require("@lune/fs")
 local json = require("../../../../tools/json")
 local lib = require("../../../../tools/content/lib")
@@ -98,35 +101,34 @@ return {
 		assert.truthy(rawequal(ConstructBlock.get(16), Vars.content:block("build16")), "the largest is fine")
 	end,
 
-	["ConstructBlock's remotes guard a nil tile, and its sounds wait for a clock"] = function()
+	["ConstructBlock's remotes guard a nil tile, and its sounds keep their distance"] = function()
 		build()
 		ConstructBlock.deconstructFinish(nil, nil, nil)
 		ConstructBlock.constructFinish(nil, nil, nil, 0, nil, nil)
-		assert.errors(function()
-			ConstructBlock.deconstructFinish({}, nil, nil)
-		end, "not yet ported (tiles, fog and effects)")
-		assert.errors(function()
-			ConstructBlock.constructFinish({}, nil, nil, 0, nil, nil)
-		end, "not yet ported (tiles, fog and effects)")
-		assert.errors(function()
-			ConstructBlock.constructed({}, nil, nil, 0, nil, nil)
-		end, "not yet ported (Call)")
-		assert.errors(function()
-			ConstructBlock.shouldPlay()
-		end, "not yet ported (Time.millis)")
-		assert.errors(function()
-			ConstructBlock.calcPitch(true)
-		end, "not yet ported (Time.millis)")
+
+		local millis = Time.millis()
+		Time.setMillis(5000)
+		ConstructBlock.lastPlayed = 0
+		assert.equal(ConstructBlock.shouldPlay(), true)
+		assert.equal(ConstructBlock.shouldPlay(), false, "one sound at a time")
+		Time.setMillis(5031)
+		assert.equal(ConstructBlock.shouldPlay(), false)
+		Time.setMillis(5032)
+		assert.equal(ConstructBlock.shouldPlay(), true, "every 32 milliseconds")
 
 		Vars.headless = true
+		ConstructBlock.lastPlayed = 0
 		ConstructBlock.playRepairSound(nil, {}) -- headless: no sound, and no clock read
+		assert.equal(ConstructBlock.lastPlayed, 0)
 		Vars.headless = false
 		assert.errors(function()
 			ConstructBlock.playRepairSound(nil, {})
-		end, "not yet ported (Time.millis)")
+		end, "not yet ported (Sounds)")
+		ConstructBlock.lastPlayed = 0
+		Time.setMillis(millis)
 	end,
 
-	["TileBitmask's table is Java's, and its loads wait for the atlas"] = function()
+	["TileBitmask's table is Java's, and its loads cut the atlas's sprites"] = function()
 		local vectors = json.decode(fs.readFile("data/upstream/vectors/tilebitmask.json"))
 		assert.equal(#vectors.values, 256)
 		assert.equal(#TileBitmask.values, 256)
@@ -135,12 +137,14 @@ return {
 		end
 		assert.equal(TileBitmask.values[1], 39, "no like neighbours")
 		assert.equal(TileBitmask.values[256], 13, "every neighbour alike")
-		assert.errors(function()
-			TileBitmask.load("stone")
-		end, "not yet ported (Core.atlas)")
-		assert.errors(function()
-			TileBitmask.loadVariants("stone", 3)
-		end, "not yet ported (Core.atlas)")
+		draws.with(function()
+			local one, two = TileBitmask.load("colored-floor"), TileBitmask.loadVariants("metal-tiles", 2)
+			assert.equal(#one, 47)
+			assert.equal(one[47], Core.atlas:find("colored-floor-46"))
+			assert.equal(#two, 2)
+			assert.equal(#two[2], 47)
+			assert.equal(two[2][1], Core.atlas:find("metal-tiles-2-0"))
+		end)
 	end,
 
 	["ItemSelection's table waits for the scene, and the interfaces are types"] = function()

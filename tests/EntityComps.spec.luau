@@ -37,6 +37,12 @@ local LEFT_OUT: { [string]: { [string]: boolean } } = {
 	EntityComp = { self = true, as = true, classId = true, serialize = true },
 }
 
+-- Overloads whose types tell them apart, under the names docs/ENTITY_COMPONENTS.md gives them.
+local OVERLOADS: { [string]: string } = {
+	setPropContent = "setProp",
+	setPropObject = "setProp",
+}
+
 local function sorted(set: { [string]: any }): { string }
 	local out: { string } = {}
 	for name in set do
@@ -108,8 +114,8 @@ return {
 					interfaces[comp] = true
 				end
 			end
-			-- every component depends on EntityComp
-			depends.EntityComp, interfaces.EntityComp = nil, nil
+			-- every component depends on EntityComp, and one that names its own interface (PuddleComp) needs nothing more
+			depends.EntityComp, interfaces.EntityComp, interfaces[name] = nil, nil, nil
 			assert.equal(sorted(depends), sorted(interfaces), `{name}: depends`)
 
 			local methods: { [string]: any } = {}
@@ -188,7 +194,7 @@ return {
 
 			-- what upstream's class doesn't have is an interface's default method
 			for method, value in module do
-				if type(value) == "function" and methods[method] == nil then
+				if type(value) == "function" and methods[OVERLOADS[method] or method] == nil then
 					assert.truthy(
 						value == (Position :: any)[method] or value == (Scaled :: any)[method],
 						`{name}.{method} is upstream's`
@@ -344,7 +350,12 @@ return {
 						table.insert(order, name)
 					end,
 				}))
-				assert.equal(order, java.reset, `{java.name}: reset`)
+				local expected: { string } = {}
+				for i, field in java.reset do
+					-- a field that shares its name with a method takes a Field suffix
+					expected[i] = if type(class[field]) == "function" then `{field}Field` else field
+				end
+				assert.equal(order, expected, `{java.name}: reset`)
 			end
 		end
 		assert.truthy(checked >= 3, `{checked} classes`)
