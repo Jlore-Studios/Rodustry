@@ -758,6 +758,17 @@ end
 ops["@selectionList"] = function(o)
 	local s = o.on
 	local items = Seq.with("a" .. o.m % 3, "b", "a" .. o.k % 3)
+	if s ~= objects[4] then
+		-- A tree's is of its nodes.
+		local nodes = {}
+		for _, object in objects do
+			if isOf(object, TreeElementNode) then
+				table.insert(nodes, object)
+			end
+		end
+		local n = #nodes
+		items = Seq.with(nodes[o.m % n + 1], nodes[o.k % n + 1], nodes[(o.m + o.k) % n + 1])
+	end
 	local set = ({ "setAll", "addAll", "removeAll" })[o.k % 3 + 1]
 	s[set](s, items)
 	return `{value(s:toArray())} {value(s:toArray(Seq.with("x")))}`
