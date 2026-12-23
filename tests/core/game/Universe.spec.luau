@@ -395,13 +395,10 @@ return pathworlds.tests({
 		planet.generator = { defaultLoadout = schem }
 		Vars.state.rules.sector = planet.sectors:get(15)
 		local loadout = universe:getLastLoadout()
-		-- the dump's own, of a class not ported, is no loadout
+		-- Serpulo's own
 		planet.generator = generator
 		universe:clearLoadoutInfo()
-		assert.errors(function()
-			universe:getLastLoadout()
-		end, "SerpuloPlanetGenerator")
-		planet.generator = generator
+		assert.truthy(universe:getLastLoadout() == Loadouts.basicShard)
 		assert.truthy(loadout == schem)
 	end),
 

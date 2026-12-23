@@ -7,6 +7,8 @@
 //   UI.formatTime.
 // - world-launch.json: loadSettings with made-up files and settings, what the loggers print, show and write, and
 //   ContentLoader.loadColors with a made-up image.
+// - world-sectors.json: World.loadSector on presets and on generated sectors: the tiles, the buildings, the rules and
+//   the sector's info it ends with. And which file a preset's generator takes for its map.
 // Run it as Vectors.java is run:
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsWorldMaps.java
 package rodustry;
@@ -56,6 +58,7 @@ public class VectorsWorldMaps{
         Files.write(dir.resolve("world-vars.json"), ("{\"fresh\":" + fresh + ",\n\"init\":" + vars() + "}\n").getBytes(StandardCharsets.UTF_8));
         Files.write(dir.resolve("world-filters.json"), filters().getBytes(StandardCharsets.UTF_8));
         Files.write(dir.resolve("world-shown.json"), shown().getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("world-sectors.json"), sectors().getBytes(StandardCharsets.UTF_8));
         Files.write(dir.resolve("world-launch.json"), ("{\"settings\":" + settings() + ",\n\"loggers\":" + loggers() + ",\n\"colors\":" + colors() + "}\n").getBytes(StandardCharsets.UTF_8));
     }
 
@@ -133,6 +136,123 @@ public class VectorsWorldMaps{
             }
             out.add("[" + quote(field.getName()) + "," + quote(kind) + "," + is + "]");
         }
+        return out.toString();
+    }
+
+    // Sectors
+
+    /** A sector loaded as a game would. size: the generated world's, small to be quick, or 0 for the sector's own. */
+    static String sector(mindustry.type.Sector sector, int size, WorldParams params, int seed){
+        var planet = sector.planet;
+        var generator = planet.generator;
+        if(size > 0){
+            planet.generator = switch(planet.name){
+                case "serpulo" -> new mindustry.maps.planet.SerpuloPlanetGenerator(){ @Override public int getSectorSize(mindustry.type.Sector of){ return size; } };
+                case "erekir" -> new mindustry.maps.planet.ErekirPlanetGenerator(){ @Override public int getSectorSize(mindustry.type.Sector of){ return size; } };
+                default -> new mindustry.maps.planet.TantrosPlanetGenerator(){ @Override public int getSectorSize(mindustry.type.Sector of){ return size; } };
+            };
+        }
+        String key = planet.name + "-s-" + sector.id + "-info";
+        Core.settings.remove(key);
+        sector.info = new SectorInfo();
+        logic.reset();
+        // which remembers the last loadout it is asked for
+        universe = new Universe();
+        Mathf.rand.setSeed(seed);
+        int[] loads = {0};
+        Cons<EventType.WorldLoadEvent> counts = e -> loads[0]++;
+        Events.on(EventType.WorldLoadEvent.class, counts);
+        world.loadSector(sector, params);
+        Events.remove(EventType.WorldLoadEvent.class, counts);
+
+        StringJoiner rows = new StringJoiner(",", "[", "]"), builds = new StringJoiner(",", "[", "]");
+        for(int y = 0; y < world.height(); y++){
+            int hash = 1;
+            for(int x = 0; x < world.width(); x++){
+                Tile t = world.tiles.getn(x, y);
+                hash = ((hash * 31 + t.floorID()) * 31 + t.overlayID()) * 31 + t.blockID();
+            }
+            rows.add("" + hash);
+        }
+        for(Tile tile : world.tiles){
+            Building b = tile.build;
+            if(b == null || b.tile != tile) continue;
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            b.writeAll(new arc.util.io.Writes(new java.io.DataOutputStream(bytes)));
+            builds.add("[" + tile.x + "," + tile.y + "," + quote(b.block.name) + "," + b.team.id + "," + b.rotation + "," + java.util.Arrays.hashCode(bytes.toByteArray()) + "]");
+        }
+        String out = "{\"planet\":" + quote(planet.name) + ",\"sector\":" + sector.id + ",\"size\":" + size + ",\"saveInfo\":" + params.saveInfo + ",\"seedOffset\":" + params.seedOffset
+            + ",\"core\":" + params.corePositionOverride + ",\"seed\":" + seed + ",\"base\":" + sector.generateEnemyBase + ",\"name\":" + quote(state.map.name()) + ",\"loads\":" + loads[0] + ",\"saved\":" + Core.settings.has(key)
+            + ",\"next\":" + Mathf.rand.nextInt(1000000) + ",\"generating\":" + world.isGenerating() + ",\"cores\":" + state.rules.defaultTeam.cores().size
+            + ",\n\"rules\":" + quote(JsonIO.write(state.rules)) + ",\n\"info\":" + quote(JsonIO.write(sector.info)) + ",\n\"rows\":" + rows + ",\n\"builds\":" + builds + "}";
+        System.err.println("sector " + planet.name + " " + sector.id + " " + world.width() + " " + state.map.name() + " base " + sector.hasEnemyBase() + " waves " + state.rules.waves);
+        planet.generator = generator;
+        sector.info = new SectorInfo();
+        Core.settings.remove(key);
+        logic.reset();
+        return out;
+    }
+
+    static WorldParams params(boolean saveInfo, int seedOffset, int core){
+        WorldParams params = new WorldParams();
+        params.saveInfo = saveInfo;
+        params.seedOffset = seedOffset;
+        params.corePositionOverride = core;
+        return params;
+    }
+
+    /** Which file a preset's generator takes for its map's name, by which of the four it looks for are there. */
+    static String names() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        String[] found = {"maps/serpulo/pack-one.msav", "maps/pack-one.msav", "maps/serpulo/one.msav", "maps/one.msav"};
+        String[] real = {"groundZero", "frozenForest", "saltFlats", "ruinousShores"};
+        Field mod = mindustry.mod.Mods.LoadedMod.class.getField("name");
+        mod.setAccessible(true);
+        for(boolean modded : new boolean[]{false, true}){
+            for(int there = 0; there < 16; there++){
+                tree = new FileTree();
+                for(int i = 0; i < 4; i++){
+                    if((there & (1 << i)) != 0) tree.addFile(found[i], Core.files.internal("maps/serpulo/" + real[i] + ".msav"));
+                }
+                var preset = blank(mindustry.type.SectorPreset.class);
+                preset.minfo = new Content.ModContentInfo();
+                preset.planet = Planets.serpulo;
+                if(modded){
+                    preset.minfo.mod = blank(mindustry.mod.Mods.LoadedMod.class);
+                    mod.set(preset.minfo.mod, "pack");
+                }
+                String took;
+                try{
+                    var generator = new mindustry.maps.generators.FileMapGenerator("pack-one", preset);
+                    took = generator.map.file.path() + " " + generator.map.width + " " + (generator.preset == preset);
+                }catch(RuntimeException e){
+                    took = e.getClass().getSimpleName();
+                }
+                out.add("[" + modded + "," + there + "," + quote(took) + "]");
+            }
+        }
+        tree = new FileTree();
+        return out.toString();
+    }
+
+    static String sectors() throws Exception{
+        // as loadSettings does
+        Core.settings.setJson(JsonIO.json);
+        StringJoiner out = new StringJoiner(",\n", "{\"sectors\":[\n", "\n],\n\"names\":" + names() + "}\n");
+        out.add(sector(SectorPresets.groundZero.sector, 0, params(true, 0, 0), 1));
+        out.add(sector(SectorPresets.frozenForest.sector, 0, params(false, 0, arc.math.geom.Point2.pack(60, 60)), 2));
+        out.add(sector(SectorPresets.onset.sector, 0, params(true, 0, 0), 3));
+        out.add(sector(SectorPresets.saltFlats.sector, 0, params(true, 0, 0), 4));
+        out.add(sector(Planets.serpulo.sectors.get(3), 130, params(true, 0, 0), 5));
+        out.add(sector(Planets.serpulo.sectors.get(134), 130, params(false, 7, 0), 6));
+        // one with a generated base, whose parts are the game's own
+        bases.load();
+        var based = Planets.serpulo.sectors.find(x -> x.preset == null && x.id > 20);
+        based.generateEnemyBase = true;
+        out.add(sector(based, 150, params(true, 0, 0), 9));
+        based.generateEnemyBase = false;
+        out.add(sector(Planets.erekir.sectors.find(x -> x.preset == null && x.id > 40), 130, params(true, 0, 0), 7));
+        out.add(sector(Planets.tantros.sectors.get(5), 90, params(true, 0, 0), 8));
         return out.toString();
     }
 

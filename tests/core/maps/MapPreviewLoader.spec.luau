@@ -14,6 +14,7 @@ local Pixmap = require("../../../src/core/arc/graphics/Pixmap")
 local Texture = require("../../../src/core/arc/graphics/Texture")
 local TextureLoader: any = require("../../../src/core/arc/assets/loaders/TextureLoader")
 local Vars = require("../../../src/core/Vars")
+local World = require("../../../src/core/core/World")
 local assert = require("../../assert")
 local fs = require("@lune/fs")
 local json = require("../../../tools/json")
@@ -25,6 +26,8 @@ tests["a client keeps the server's fog, schematics and static fog, as Java"] = f
 	local ops = json.decode(fs.readFile("data/upstream/vectors/previewguards.json")).scenarios[1]
 	local anyVars: any = Vars
 	anyVars.state = GameState.new()
+	-- What another spec's Vars.init() has listening looks at the world that loads.
+	anyVars.world = World.new()
 	local rules = anyVars.state.rules
 	local client = false
 	anyVars.net = {

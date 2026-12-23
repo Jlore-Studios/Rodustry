@@ -165,19 +165,35 @@ spec["a generator without a map can't generate, and a preset has one of its own"
 		local preset = Vars.content:getByName(ContentType.sector, "groundZero")
 		assert.truthy(getmetatable(preset.generator) == FileMapGenerator)
 		assert.truthy(preset.generator.preset == preset)
-		-- With the maps there, it looks for its file.
-		assert.errors(function()
-			FileMapGenerator.new("groundZero", preset)
-		end, "not yet ported (Maps.loadInternalMap)")
+		-- With the maps there, it asks them for its file.
+		local maps, tree = vars.maps, vars.tree
+		local asked, theirs = nil, {}
+		vars.tree = {
+			get = function(_: any, _path: string): any
+				return {
+					exists = function(): boolean
+						return false
+					end,
+				}
+			end,
+		}
+		vars.maps = {
+			loadInternalMap = function(_: any, name: string): any
+				asked = name
+				return theirs
+			end,
+		}
+		local found = FileMapGenerator.new("groundZero", preset)
+		assert.truthy(found.map == theirs)
+		assert.equal(asked, "serpulo/groundZero")
+		vars.tree = tree
 		-- Before Vars.init makes them, it has no map.
 		vars.maps = nil
 		assert.equal(FileMapGenerator.new("groundZero", preset).map, nil)
 		assert.errors(function()
 			FileMapGenerator.new("groundZero", preset):generate(nil, WorldParams.new())
 		end, "Generator has null map, cannot be used.")
-		assert.errors(function()
-			preset.generator:generate(nil, WorldParams.new())
-		end, "not yet ported (SaveIO)")
+		vars.maps = maps
 	end)
 end
 
