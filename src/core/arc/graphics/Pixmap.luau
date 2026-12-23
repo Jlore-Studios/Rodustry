@@ -305,11 +305,13 @@ function Pixmap.drawCircle(self: Pixmap, x: number, y: number, radius: number, c
 	end
 end
 
--- Java's copyMem: a buffer that is too short errors, and a length below zero copies nothing.
+-- Java's copyMem: a buffer that is too short errors, and so does a length below zero, as of an image drawn beside this
+-- one.
 local function copyMem(src: buffer, srcOffset: number, dst: buffer, dstOffset: number, len: number)
-	if len > 0 then
-		buffer.copy(dst, dstOffset, src, srcOffset, len)
+	if len < 0 then
+		error(`IndexOutOfBoundsException: a copy of {len} bytes`, 0)
 	end
+	buffer.copy(dst, dstOffset, src, srcOffset, len)
 end
 
 -- The draw that all others are.

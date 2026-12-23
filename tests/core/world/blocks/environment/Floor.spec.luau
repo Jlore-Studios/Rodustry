@@ -206,9 +206,6 @@ return {
 		assert.equal(shallow.floorBase, sand)
 		assert.equal(shallow.status, water.status)
 		assert.equal(shallow.liquidDrop, water.liquidDrop)
-		assert.errors(function()
-			shallow:createIcons(nil)
-		end, "ShallowLiquid: not yet ported (rendering)")
 	end,
 
 	["AirBlock is hidden and only sets its decoration, EmptyFloor is a solid edge-drawer"] = function()

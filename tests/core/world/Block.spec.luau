@@ -1019,19 +1019,12 @@ return {
 		end)
 	end,
 
-	["drawing with a font or a pixmap errors by name"] = function()
+	["drawing with a font errors by name"] = function()
 		withWorld(function()
 			local block = newBlock()
-			for name, what in
-				{
-					createIcons = "Pixmap",
-					drawPlaceText = "fonts",
-				}
-			do
-				assert.errors(function()
-					block[name](block, nil)
-				end, `not yet ported ({what})`, name)
-			end
+			assert.errors(function()
+				block:drawPlaceText(nil)
+			end, "not yet ported (fonts)")
 			block:drawPotentialLinks(0, 0)
 			block:setStats()
 			assert.equal(block.stats.useCategories, true, "setStats runs")

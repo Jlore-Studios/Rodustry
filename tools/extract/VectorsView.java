@@ -93,6 +93,11 @@ public class VectorsView{
             save(dir, "worlddraws", worldDraws());
             rand = new Rand(17);
             save(dir, "environmentdraws", environmentDraws());
+            rand = new Rand(29);
+            save(dir, "pixmaps", pixmaps());
+            save(dir, "pngs", pngs());
+            save(dir, "packers", packers());
+            save(dir, "icons", contentIcons());
         });
     }
 
@@ -2462,5 +2467,408 @@ public class VectorsView{
 
     static Liquid pick2(Liquid... from){
         return from[rand.random(from.length - 1)];
+    }
+
+    // Images. The specs make the same ones (tests/images.luau), so a vector holds an image as its size and seed, and a
+    // result as its size and the CRC-32 of its pixels.
+
+    /** Noise, a quarter of it clear and a quarter opaque, from a seed. Kind 1 is in blocks of 3 pixels, clear or of one color. */
+    static Pixmap image(int width, int height, int seed, int kind){
+        Pixmap out = new Pixmap(width, height);
+        long s = seed + 1;
+        for(int y = 0; y < height; y++){
+            for(int x = 0; x < width; x++){
+                s = s * 16807L % 2147483647L;
+                int high = (int)(s % 65536);
+                s = s * 16807L % 2147483647L;
+                int low = (int)(s % 65536);
+                int color = high << 16 | low;
+                if(kind == 1){
+                    color = (x / 3 * 5 + y / 3 * 3 + seed) % 4 < 2 ? 0 : (color & 0xffffff00) | 0xff;
+                }else if((low >> 8) % 4 == 0){
+                    color &= 0xffffff00;
+                }else if((low >> 8) % 4 == 1){
+                    color |= 0xff;
+                }
+                out.setRaw(x, y, color);
+            }
+        }
+        return out;
+    }
+
+    static String crc(byte[] bytes){
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(bytes);
+        return Long.toString(crc.getValue());
+    }
+
+    static byte[] bytes(Pixmap pixmap){
+        byte[] bytes = new byte[pixmap.width * pixmap.height * 4];
+        for(int i = 0; i < bytes.length; i++) bytes[i] = pixmap.pixels.get(i);
+        return bytes;
+    }
+
+    static String result(Pixmap pixmap){
+        return pixmap.width + ", " + pixmap.height + ", " + crc(bytes(pixmap));
+    }
+
+    interface PixmapJob{
+        Object run(Pixmap to, Pixmap from, int[] a);
+    }
+
+    /** One line a case: the operation, the two images' sizes, seeds and kinds, the arguments, and what comes out. */
+    static void pixmapCase(StringJoiner out, String name, int[] a, PixmapJob job){
+        int w = rand.random(1, 24), h = rand.random(1, 24), seed = rand.random(0, 9999), kind = rand.random(0, 1);
+        int fw = rand.random(1, 24), fh = rand.random(1, 24), fseed = rand.random(0, 9999), fkind = rand.random(0, 1);
+        Pixmap to = image(w, h, seed, kind), from = image(fw, fh, fseed, fkind);
+        String result;
+        try{
+            Object made = job.run(to, from, a);
+            result = made == null ? result(to) : made instanceof Pixmap p ? result(p) : "\"" + made + "\"";
+        }catch(IndexOutOfBoundsException e){
+            result = "\"out of bounds\"";
+        }
+        out.add("[\"" + name + "\", " + w + ", " + h + ", " + seed + ", " + kind + ", " + fw + ", " + fh + ", " + fseed + ", " + fkind + ", "
+            + java.util.Arrays.toString(a) + ", " + result + "]");
+    }
+
+    static int[] ints(int count, int from, int to){
+        int[] out = new int[count];
+        for(int i = 0; i < count; i++) out[i] = rand.random(from, to);
+        return out;
+    }
+
+    static final Color outlineColor = new Color(0x404049ff);
+
+    static String pixmaps(){
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int n = 0; n < 40; n++){
+            boolean on = rand.chance(0.5), blend = rand.chance(0.5);
+            int bit = on ? 1 : 0, bit2 = blend ? 1 : 0;
+            int color = rand.nextInt();
+            int[] at = ints(2, -12, 24);
+            pixmapCase(out, "draw", new int[0], (to, from, a) -> { to.draw(from); return null; });
+            pixmapCase(out, "drawBlend", new int[]{bit}, (to, from, a) -> { to.draw(from, on); return null; });
+            pixmapCase(out, "drawAt", at, (to, from, a) -> { to.draw(from, a[0], a[1]); return null; });
+            pixmapCase(out, "drawAtBlend", new int[]{at[0], at[1], bit}, (to, from, a) -> { to.draw(from, a[0], a[1], on); return null; });
+            int[] size = {rand.random(-8, 20), rand.random(-8, 20), rand.random(0, 30), rand.random(0, 30), bit};
+            pixmapCase(out, "drawSize", java.util.Arrays.copyOf(size, 4), (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3]); return null; });
+            pixmapCase(out, "drawSizeFilter", size, (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3], on); return null; });
+            int[] part = {rand.random(-8, 20), rand.random(-8, 20), rand.random(-3, 10), rand.random(-3, 10), rand.random(0, 20), rand.random(0, 20)};
+            pixmapCase(out, "drawPart", part, (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3], a[4], a[5]); return null; });
+            int[] all = {rand.random(-3, 10), rand.random(-3, 10), rand.random(0, 20), rand.random(0, 20), rand.random(-8, 20), rand.random(-8, 20), rand.random(0, 30), rand.random(0, 30), bit, bit2};
+            pixmapCase(out, "drawAll", java.util.Arrays.copyOf(all, 8), (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]); return null; });
+            pixmapCase(out, "drawAllFilter", java.util.Arrays.copyOf(all, 9), (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], on); return null; });
+            pixmapCase(out, "drawAllBlend", all, (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], on, blend); return null; });
+            pixmapCase(out, "drawSelf", all, (to, from, a) -> { to.draw(to, a[0], a[1], a[2], a[3], a[4], a[5], a[2], a[3], on, blend); return null; });
+            // A region of the image, inside it.
+            int[] region = {rand.random(0, 5), rand.random(0, 5), rand.random(1, 8), rand.random(1, 8), at[0], at[1], rand.random(0, 9), rand.random(0, 9), rand.random(0, 9), rand.random(0, 9), rand.random(0, 9), rand.random(0, 9), bit};
+            pixmapCase(out, "region", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3])); return null; });
+            pixmapCase(out, "regionBlend", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3]), on); return null; });
+            pixmapCase(out, "regionAt", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3]), a[4], a[5]); return null; });
+            pixmapCase(out, "regionSize", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3]), a[4], a[5], a[6], a[7]); return null; });
+            pixmapCase(out, "regionPart", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3]), a[4], a[5], a[6], a[7], a[8], a[9]); return null; });
+            pixmapCase(out, "regionAll", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3]), a[6], a[7], a[8], a[9], a[4], a[5], a[10], a[11]); return null; });
+            pixmapCase(out, "regionCrop", region, (to, from, a) -> new PixmapRegion(from, a[0], a[1], a[2], a[3]).crop());
+            pixmapCase(out, "regionCropPart", region, (to, from, a) -> new PixmapRegion(from, a[0], a[1], a[2], a[3]).crop(a[6], a[7], a[8], a[9]));
+            pixmapCase(out, "regionGet", region, (to, from, a) -> {
+                PixmapRegion r = new PixmapRegion(from, a[0], a[1], a[2], a[3]);
+                Color c = new Color();
+                int got = r.get(a[6], a[7], c);
+                return r.get(a[6], a[7]) + " " + r.getA(a[6], a[7]) + " " + r.getRaw(0, 0) + " " + got + " " + c.rgba();
+            });
+            int[] shape = {rand.random(-8, 26), rand.random(-8, 26), rand.random(-3, 20), rand.random(-3, 20), color};
+            pixmapCase(out, "drawLine", new int[]{shape[0], shape[1], rand.random(-8, 26), rand.random(-8, 26), color}, (to, from, a) -> { to.drawLine(a[0], a[1], a[2], a[3], a[4]); return null; });
+            pixmapCase(out, "drawRect", shape, (to, from, a) -> { to.drawRect(a[0], a[1], a[2], a[3], a[4]); return null; });
+            pixmapCase(out, "fillRect", shape, (to, from, a) -> { to.fillRect(a[0], a[1], a[2], a[3], a[4]); return null; });
+            int[] circle = {shape[0], shape[1], rand.random(0, 12), color};
+            pixmapCase(out, "drawCircle", circle, (to, from, a) -> { to.drawCircle(a[0], a[1], a[2], a[3]); return null; });
+            pixmapCase(out, "fillCircle", circle, (to, from, a) -> { to.fillCircle(a[0], a[1], a[2], a[3]); return null; });
+            pixmapCase(out, "read", at, (to, from, a) -> to.get(a[0], a[1]) + " " + to.getClamp(a[0], a[1]) + " " + to.getA(a[0], a[1]) + " " + to.empty(a[0], a[1]) + " " + to.in(a[0], a[1]) + " " + to);
+            pixmapCase(out, "blend", new int[]{color, rand.nextInt()}, (to, from, a) -> Pixmap.blend(a[0], a[1]) + " " + Pixmap.empty(a[0]) + " " + Pixmaps.empty(a[1]));
+            if(n >= 12) continue;
+            pixmapCase(out, "set", new int[]{at[0], at[1], color}, (to, from, a) -> { to.set(a[0], a[1], a[2]); to.set(a[1], a[0], new Color(a[2])); return null; });
+            pixmapCase(out, "fill", new int[]{color}, (to, from, a) -> { to.fill(a[0]); return null; });
+            pixmapCase(out, "replace", new int[]{color}, (to, from, a) -> { to.replace(c -> (c & 1) == 0 ? c ^ a[0] : c); return null; });
+            pixmapCase(out, "crop", part, (to, from, a) -> to.crop(a[2], a[3], a[4] + 1, a[5] + 1));
+            pixmapCase(out, "flipX", new int[0], (to, from, a) -> to.flipX());
+            pixmapCase(out, "flipY", new int[0], (to, from, a) -> to.flipY());
+            pixmapCase(out, "flip", new int[0], (to, from, a) -> { Pixmaps.flip(to); return null; });
+            pixmapCase(out, "outline", new int[]{color, rand.random(0, 4)}, (to, from, a) -> to.outline(a[0], a[1]));
+            pixmapCase(out, "outlineRegion", new int[]{rand.random(0, 5), rand.random(0, 3)}, (to, from, a) -> Pixmaps.outline(new PixmapRegion(to), outlineColor, a[0], a[1]));
+            pixmapCase(out, "outlineOne", new int[0], (to, from, a) -> Pixmaps.outline(to, outlineColor));
+            pixmapCase(out, "median", new int[]{rand.random(1, 3), rand.random(0, 10)}, (to, from, a) -> Pixmaps.median(to, a[0], a[1] / 10.0));
+            pixmapCase(out, "scale", new int[]{rand.random(1, 30), rand.random(1, 30), bit}, (to, from, a) -> Pixmaps.scale(to, a[0], a[1], on));
+            pixmapCase(out, "scaleBy", new int[]{rand.random(1, 30)}, (to, from, a) -> Pixmaps.scale(to, a[0] / 10f));
+            pixmapCase(out, "scaleByTwo", new int[]{rand.random(1, 30), rand.random(1, 30)}, (to, from, a) -> Pixmaps.scale(to, a[0] / 10f, a[1] / 10f));
+            pixmapCase(out, "zoom", new int[]{rand.random(1, 4)}, (to, from, a) -> Pixmaps.zoom(to, a[0]));
+            pixmapCase(out, "resize", new int[]{rand.random(1, 30), rand.random(1, 30)}, (to, from, a) -> Pixmaps.resize(to, a[0], a[1]));
+            pixmapCase(out, "resizeColor", new int[]{rand.random(1, 30), rand.random(1, 30), color}, (to, from, a) -> Pixmaps.resize(to, a[0], a[1], a[2]));
+            pixmapCase(out, "cropPart", part, (to, from, a) -> Pixmaps.crop(to, a[2], a[3], a[4] + 1, a[5] + 1));
+            pixmapCase(out, "rotate", new int[]{rand.random(-720, 720)}, (to, from, a) -> Pixmaps.rotate(to, a[0] / 2f));
+            pixmapCase(out, "huePixmap", new int[]{rand.random(1, 30), rand.random(1, 6)}, (to, from, a) -> Pixmaps.huePixmap(a[0], a[1]));
+            pixmapCase(out, "bleed", new int[0], (to, from, a) -> Pixmaps.bleed(to));
+            pixmapCase(out, "bleedTimes", new int[]{rand.random(0, 5)}, (to, from, a) -> Pixmaps.bleed(to, a[0]));
+            pixmapCase(out, "antialias", new int[0], (to, from, a) -> { Pixmaps.antialias(to); return null; });
+            pixmapCase(out, "mix", new int[]{rand.random(0, 10)}, (to, from, a) -> Pixmaps.blend(new PixmapRegion(to), new PixmapRegion(image(to.width, to.height, 77, 0)), a[0] / 10f));
+        }
+        return out + "\n";
+    }
+
+    // PNGs, in hex: those upstream writes, and one of each kind upstream reads, each row with a filter of its own.
+
+    static String hex(byte[] bytes){
+        StringBuilder out = new StringBuilder();
+        for(byte b : bytes) out.append(Character.forDigit(b >> 4 & 15, 16)).append(Character.forDigit(b & 15, 16));
+        return out.toString();
+    }
+
+    static void chunk(java.io.DataOutputStream out, String type, byte[] data) throws Exception{
+        java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+        body.write(type.getBytes(StandardCharsets.US_ASCII));
+        body.write(data);
+        out.writeInt(data.length);
+        out.write(body.toByteArray());
+        out.writeInt((int)Long.parseLong(crc(body.toByteArray())));
+    }
+
+    /** A PNG of noise. color is PNG's color type: 2 for RGB, 3 for a palette, 6 for RGBA. */
+    static byte[] png(int width, int height, int color, int depth, int alphas, int filter, boolean split) throws Exception{
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream out = new java.io.DataOutputStream(bytes);
+        out.write(new byte[]{(byte)137, 80, 78, 71, 13, 10, 26, 10});
+        java.io.ByteArrayOutputStream head = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream header = new java.io.DataOutputStream(head);
+        header.writeInt(width);
+        header.writeInt(height);
+        header.write(new byte[]{(byte)depth, (byte)color, 0, 0, 0});
+        chunk(out, "IHDR", head.toByteArray());
+        chunk(out, "tEXt", "Comment\0nothing".getBytes(StandardCharsets.US_ASCII));
+        int colors = 1 << depth;
+        if(color == 3){
+            byte[] palette = new byte[colors * 3], clear = new byte[alphas];
+            for(int i = 0; i < palette.length; i++) palette[i] = (byte)rand.random(0, 255);
+            for(int i = 0; i < alphas; i++) clear[i] = (byte)rand.random(0, 255);
+            chunk(out, "PLTE", palette);
+            if(alphas > 0) chunk(out, "tRNS", clear);
+        }
+        int channels = color == 2 ? 3 : color == 6 ? 4 : 1;
+        int line = (width * channels * depth + 7) / 8;
+        java.io.ByteArrayOutputStream rows = new java.io.ByteArrayOutputStream();
+        for(int y = 0; y < height; y++){
+            rows.write(filter < 0 ? y % 5 : filter);
+            for(int x = 0; x < line; x++) rows.write(rand.random(0, 255));
+        }
+        java.io.ByteArrayOutputStream packed = new java.io.ByteArrayOutputStream();
+        try(java.util.zip.DeflaterOutputStream deflater = new java.util.zip.DeflaterOutputStream(packed)){
+            deflater.write(rows.toByteArray());
+        }
+        byte[] data = packed.toByteArray();
+        int half = split ? data.length / 2 : data.length;
+        chunk(out, "IDAT", java.util.Arrays.copyOf(data, half));
+        if(split) chunk(out, "IDAT", java.util.Arrays.copyOfRange(data, half, data.length));
+        chunk(out, "IEND", new byte[0]);
+        return bytes.toByteArray();
+    }
+
+    static String pngs() throws Exception{
+        StringJoiner written = new StringJoiner(",\n", "[\n", "]");
+        for(int n = 0; n < 8; n++){
+            int w = rand.random(1, 20), h = rand.random(1, 20), seed = rand.random(0, 9999), kind = n % 2;
+            byte[] png = PixmapIO.writePngBytes(image(w, h, seed, kind));
+            // What it holds, since how small deflate makes it is up to the library.
+            java.io.DataInputStream in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(png));
+            byte[] signature = new byte[8];
+            in.readFully(signature);
+            StringJoiner chunks = new StringJoiner(", ", "[", "]");
+            while(in.available() > 0){
+                byte[] type = new byte[4], data = new byte[in.readInt()];
+                in.readFully(type);
+                in.readFully(data);
+                in.readInt();
+                String name = new String(type, StandardCharsets.US_ASCII);
+                if(name.equals("IDAT")) data = new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(data)).readAllBytes();
+                chunks.add("[\"" + name + "\", " + data.length + ", " + crc(data) + "]");
+            }
+            written.add("[" + w + ", " + h + ", " + seed + ", " + kind + ", \"" + hex(signature) + "\", " + chunks + "]");
+        }
+        StringJoiner read = new StringJoiner(",\n", "[\n", "]");
+        int[][] kinds = {{2, 8, 0}, {6, 8, 0}, {3, 8, 0}, {3, 8, 200}, {3, 8, 256}, {3, 4, 0}, {3, 4, 9}, {3, 4, 16}};
+        for(int[] kind : kinds){
+            for(int n = -1; n < 6; n++){
+                byte[] png = png(rand.random(1, 17), n < 0 ? 12 : rand.random(1, 6), kind[0], kind[1], kind[2], n, rand.chance(0.5));
+                String result;
+                try{
+                    result = result(PixmapIO.readPNG(png));
+                }catch(Exception e){
+                    result = "\"error\"";
+                }
+                read.add("[\"" + hex(png) + "\", " + result + "]");
+            }
+        }
+        for(int[] kind : new int[][]{{2, 16, 0}, {6, 16, 0}, {3, 2, 0}, {0, 8, 0}}){
+            byte[] png = png(3, 3, kind[0], kind[1], kind[2], 0, false);
+            String result;
+            try{
+                result = result(PixmapIO.readPNG(png));
+            }catch(Exception e){
+                result = "\"error\"";
+            }
+            read.add("[\"" + hex(png) + "\", " + result + "]");
+        }
+        return "{\"written\": " + written + ",\n\"read\": " + read + "}\n";
+    }
+
+    static String numbers(int[] list){
+        return list == null ? "null" : java.util.Arrays.toString(list);
+    }
+
+    static String packed(PixmapPacker packer){
+        StringJoiner pages = new StringJoiner(", ", "[", "]");
+        for(PixmapPacker.Page page : packer.getPages()){
+            StringJoiner rects = new StringJoiner(", ", "[", "]");
+            for(ObjectMap.Entry<String, PixmapPacker.PixmapPackerRect> e : page.getRects()){
+                PixmapPacker.PixmapPackerRect r = e.value;
+                rects.add("[\"" + e.key + "\", " + (int)r.x + ", " + (int)r.y + ", " + (int)r.width + ", " + (int)r.height + ", " + numbers(r.splits) + ", " + numbers(r.pads) + "]");
+            }
+            pages.add("{\"image\": [" + result(page.getPixmap()) + "], \"rects\": " + rects + "}");
+        }
+        return pages.toString();
+    }
+
+    /** An image with a border of a pixel that says how it splits and what it pads. */
+    static Pixmap ninePatch(int width, int height, int seed, int[] marks){
+        Pixmap out = image(width, height, seed, 0);
+        for(int x = 0; x < width; x++){
+            out.setRaw(x, 0, x >= marks[0] && x < marks[1] ? 0x000000ff : 0);
+            out.setRaw(x, height - 1, x >= marks[2] && x < marks[3] ? 0x000000ff : 0);
+        }
+        for(int y = 0; y < height; y++){
+            out.setRaw(0, y, y >= marks[4] && y < marks[5] ? 0x000000ff : 0);
+            out.setRaw(width - 1, y, y >= marks[6] && y < marks[7] ? 0x000000ff : 0);
+        }
+        return out;
+    }
+
+    static String packers(){
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int n = 0; n < 16; n++){
+            boolean skyline = n % 2 == 1, border = n / 2 % 2 == 1;
+            int padding = border ? rand.random(1, 3) : rand.random(0, 2), size = n < 8 ? 64 : 100;
+            PixmapPacker packer = new PixmapPacker(size, size + 10, padding, border, skyline ? new PixmapPacker.SkylineStrategy() : new PixmapPacker.GuillotineStrategy());
+            StringJoiner steps = new StringJoiner(", ", "[", "]");
+            Seq<PixmapRegion> sorted = new Seq<>();
+            for(int i = 0; i < 40; i++){
+                int kind = rand.random(0, 9);
+                int w = rand.random(3, i % 9 == 0 ? 50 : 20), h = rand.random(3, i % 7 == 0 ? 50 : 20), seed = rand.random(0, 9999);
+                // Some names come twice, with the size they had or another.
+                String name = "r" + rand.random(0, 25);
+                if(kind == 0){
+                    Rect old = packer.getRect(name);
+                    if(old != null){
+                        w = (int)old.width;
+                        h = (int)old.height;
+                    }
+                }
+                if(kind == 1){
+                    packer.pack(name, w, h);
+                    steps.add("[1, \"" + name + "\", " + w + ", " + h + "]");
+                }else if(kind == 2){
+                    int[] marks = rand.chance(0.2) ? new int[8] : new int[]{rand.random(1, w / 2), rand.random(w / 2, w - 1), rand.random(1, w / 2), rand.random(w / 2, w - 1), rand.random(1, h / 2), rand.random(h / 2, h - 1), rand.random(1, h / 2), rand.random(h / 2, h - 1)};
+                    if(rand.chance(0.2)) marks[2] = marks[3] = 0;
+                    if(rand.chance(0.2)) marks[6] = marks[7] = 0;
+                    String error = "null";
+                    try{
+                        packer.pack(name + ".9", ninePatch(w, h, seed, marks));
+                    }catch(RuntimeException e){
+                        error = "\"" + e.getMessage() + "\"";
+                    }
+                    steps.add("[2, \"" + name + ".9\", " + w + ", " + h + ", " + seed + ", " + numbers(marks) + ", " + error + "]");
+                }else if(kind == 3){
+                    packer.pack(name, new PixmapRegion(image(w + 4, h + 4, seed, 1), 1, 2, w, h), new int[]{1, 2, 3, 4}, new int[]{5, 6, 7, 8});
+                    steps.add("[3, \"" + name + "\", " + w + ", " + h + ", " + seed + "]");
+                }else if(kind == 4){
+                    packer.pack(image(w, h, seed, 1));
+                    steps.add("[4, null, " + w + ", " + h + ", " + seed + "]");
+                }else{
+                    packer.pack(name, image(w, h, seed, 1));
+                    steps.add("[5, \"" + name + "\", " + w + ", " + h + ", " + seed + "]");
+                }
+                sorted.add(new PixmapRegion(packer.getPages().first().image, 0, 0, w, h));
+            }
+            packer.sort(sorted);
+            StringJoiner order = new StringJoiner(", ", "[", "]");
+            for(PixmapRegion r : sorted) order.add(r.width + ", " + r.height);
+            StringJoiner found = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < 26; i++){
+                PixmapRegion r = packer.getRegion("r" + i);
+                found.add(packer.getPageIndex("r" + i) + (r == null ? ", null" : ", [" + r.x + ", " + r.y + ", " + r.width + ", " + r.height + "]"));
+            }
+            out.add("{\"skyline\": " + skyline + ", \"border\": " + border + ", \"padding\": " + padding + ", \"size\": " + size + ",\n\"steps\": " + steps
+                + ",\n\"pages\": " + packed(packer) + ",\n\"order\": " + order + ",\n\"found\": " + found + "}");
+        }
+        return out + "\n";
+    }
+
+    /** A seed for a sprite's pixels, from its name. */
+    static int seed(String name){
+        int seed = 0;
+        for(int i = 0; i < name.length(); i++) seed = (seed * 31 + name.charAt(i)) % 9973;
+        return seed;
+    }
+
+    /** What createIcons gives the packer, for all the content but the units, with sprites of the real sizes full of blocks of noise. */
+    static String contentIcons() throws Exception{
+        sprites();
+        ObjectMap<String, Pixmap> images = new ObjectMap<>();
+        for(TextureAtlas.AtlasRegion region : Core.atlas.getRegions()){
+            Texture texture = region.texture;
+            region.pixmapRegion = new PixmapRegion(images.get(texture.toString(), () -> image(texture.width, texture.height, seed(texture.toString()), 1)), region.getX(), region.getY(), region.width, region.height);
+        }
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        ContentType[] types = {ContentType.item, ContentType.liquid, ContentType.status, ContentType.sector, ContentType.block};
+        // All of them first: a shallow liquid takes its icons from other floors' regions.
+        for(ContentType type : types){
+            for(Content c : Vars.content.getBy(type)){
+                ((UnlockableContent)c).loadIcon();
+                c.load();
+            }
+        }
+        // An item with frames, which find an ore's three sprites.
+        Item animated = new Item("ore-copper");
+        animated.frames = 3;
+        animated.transitionFrames = 2;
+        for(ContentType type : types){
+            for(Content c : Vars.content.getBy(type)){
+                UnlockableContent content = (UnlockableContent)c;
+                if(content.name.startsWith("vectors-")) continue;
+                StringJoiner added = new StringJoiner(", ", "[", "]");
+                ObjectSet<String> names = new ObjectSet<>();
+                MultiPacker packer = new MultiPacker(false){
+                    @Override
+                    public boolean has(String name){
+                        return names.contains(name);
+                    }
+
+                    @Override
+                    public void add(PageType page, String name, PixmapRegion region, int[] splits, int[] pads){
+                        names.add(name);
+                        added.add("[\"" + page + "\", \"" + name + "\", " + result(region.crop()) + "]");
+                    }
+                };
+                content.createIcons(packer);
+                String more = "";
+                if(content instanceof Block block){
+                    more = ", " + block.mapColor.rgba();
+                    if(block.teamRegion != null && block.teamRegion.found()){
+                        StringJoiner teams = new StringJoiner(", ", "[", "]");
+                        for(int i = 0; i < 8; i++) teams.add(regionValue(block.teamRegions[i]));
+                        more += ", " + teams;
+                    }
+                }
+                out.add("[\"" + type + "\", \"" + content.name + "\", " + added + more + "]");
+            }
+        }
+        return out + "\n";
     }
 }
