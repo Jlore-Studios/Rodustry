@@ -75,6 +75,7 @@ public class VectorsLiquidsControl{
             parts.add("\"unlocks\": " + unlocks());
             parts.add("\"renderer\": " + renderer());
             parts.add("\"lives\": " + lives());
+            parts.add("\"players\": " + players());
         });
         java.nio.file.Files.write(dir.resolve("liquids-control.json"), ("{\n" + String.join(",\n", parts) + "\n}\n").getBytes(StandardCharsets.UTF_8));
     }
@@ -97,6 +98,40 @@ public class VectorsLiquidsControl{
         if(javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null, "-d", work.toString(), source.toString()) != 0) throw new IllegalStateException("Soloud's stand-in doesn't compile");
         java.lang.invoke.MethodHandles.privateLookupIn(Sound.class, java.lang.invoke.MethodHandles.lookup()).defineClass(java.nio.file.Files.readAllBytes(work.resolve("arc/audio/Soloud.class")));
         new arc.files.Fi(work.toFile()).deleteDirectory();
+    }
+
+    /**
+     * createPlayer(), as [name, "locale", "color-0", mobile, in a game, the player's name, its locale, its color, what the
+     * input is, the players there are, and how many processors the input has before the client is loaded and after].
+     */
+    static String players() throws Exception{
+        Rand rand = new Rand(23);
+        Locale locale = Locale.getDefault();
+        Locale.setDefault(Locale.CANADA_FRENCH);
+        Method method = Control.class.getDeclaredMethod("createPlayer");
+        method.setAccessible(true);
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 8; i++){
+            String name = "player " + i, language = i % 3 == 0 ? "default" : i % 3 == 1 ? "de" : "pt_BR";
+            int color = rand.nextInt();
+            Core.settings.put("name", name);
+            Core.settings.put("locale", language);
+            Core.settings.put("color-0", color);
+            Vars.mobile = i % 2 == 1;
+            Vars.state.set(i % 4 < 2 ? GameState.State.menu : GameState.State.paused);
+            Groups.clear();
+            Core.input.getInputProcessors().clear();
+            Control made = (Control)unsafe.allocateInstance(Control.class);
+            method.invoke(made);
+            int before = Core.input.getInputProcessors().size;
+            Events.fire(new ClientLoadEvent());
+            out.add("[\"" + name + "\", \"" + language + "\", " + color + ", " + Vars.mobile + ", " + Vars.state.isGame() + ", \"" + Vars.player.name + "\", \"" + Vars.player.locale + "\", " + Vars.player.color.rgba()
+                + ", \"" + made.input.getClass().getSimpleName() + "\", " + Groups.player.size() + ", " + before + ", " + Core.input.getInputProcessors().contains(made.input) + "]");
+        }
+        Locale.setDefault(locale);
+        Vars.mobile = false;
+        Groups.clear();
+        return out.toString();
     }
 
     static int bits(float f){

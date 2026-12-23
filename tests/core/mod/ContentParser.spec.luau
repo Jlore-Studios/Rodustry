@@ -22,6 +22,10 @@ local Log = require("../../../src/core/arc/util/Log")
 local Fi = require("../../../src/core/arc/files/Fi")
 local Num = require("../../../src/core/java/Num")
 local Seq = require("../../../src/core/arc/struct/Seq")
+local FileSystem = require("../../../src/core/java/FileSystem")
+local FileTree = require("../../../src/core/core/FileTree")
+local Maps = require("../../../src/core/maps/Maps")
+local MockFiles = require("../../../src/core/arc/mock/MockFiles")
 local Sounds = require("../../../src/core/gen/Sounds")
 local TechTree = require("../../../src/core/content/TechTree") :: any
 local Throwable = require("../../../src/core/java/Throwable")
@@ -33,10 +37,7 @@ local PROGRESS_PATH = "data/upstream/vectors/mod-progress.json"
 
 -- The mismatches that wait for something another lane hasn't ported yet: by pack, a text in each. Every one must still be
 -- there, and nothing else, so when it is ported this fails: take it out.
-local PENDING: { [string]: { string } } = {
-	-- A preset's map, which Java looks for and doesn't find (Maps.loadInternalMap, the saves lane).
-	sector = { "FileMapGenerator: not yet ported (Maps.loadInternalMap)" },
-}
+local PENDING: { [string]: { string } } = {}
 
 local function chain(thrown: any): { string }
 	local out = {}
@@ -157,10 +158,12 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 	local restore = patches.launch()
 	Log.useColors = false
 	local base = Vars.content
-	-- The game has its maps when a pack loads, so a preset's generator asks them for its file.
-	local anyVars: any = Vars
-	local maps = anyVars.maps
-	anyVars.maps = {}
+	-- The game has its maps when a pack loads, so a preset's generator asks them for its file, which isn't there.
+	local maps, tree, files, system = Vars.maps, Vars.tree, Core.files, FileSystem.current
+	FileSystem.current = FileSystem.memory()
+	Core.files = MockFiles.new()
+	-- Maps.new listens for events, which would outlive the test.
+	Vars.maps, Vars.tree = setmetatable({}, Maps) :: any, FileTree.new()
 	local failures = {}
 	for i, pack in packs do
 		Vars.content = base:copy()
@@ -190,7 +193,7 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 		end
 	end
 	restore()
-	anyVars.maps = maps
+	Vars.maps, Vars.tree, Core.files, FileSystem.current = maps, tree, files, system
 	assert.equal(table.concat(failures, "\n"), "")
 end
 
@@ -247,6 +250,8 @@ tests["with a client, a region comes from the atlas"] = function()
 		end,
 	}
 	Vars.headless = false
+	-- An earlier spec may have loaded them.
+	Icon.unload()
 	local ok, thrown = pcall(function()
 		local reader = ContentParser.new():getJson()
 		local region, sound = Class.forName("arc.graphics.g2d.TextureRegion"), Class.forName("arc.audio.Sound")
