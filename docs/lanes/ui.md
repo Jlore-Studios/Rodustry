@@ -297,6 +297,10 @@ See [LANES.md](../LANES.md).
     has loaded, or in 300 frames in a row, sends the player out with a message. In a spec, `shown.frame` raises a frame's
     fault unless `shown.fails` is set.
   - Every dialog of `UI.init` is there but `DiscordDialog`, which is skipped.
+  - `sh tools/play/run.sh tools/play/wave.txt [picture.png]` plays the demo place without Roblox: the server and the client
+    in a process each, with only the remotes' data between them, and a script for the player. It takes a picture of the end.
+    Played so far, by mouse and by touch: joining, moving, building, mining, taking items and loading a turret, a wave,
+    schematics, the pause menu, commands in the chat, losing the core, and the next round.
 
 ## Trying it in Studio
 
@@ -332,6 +336,8 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 ## Needs
 
+- `bullets`: `/t` and `/a` send what a player writes through the game's own chat, and `/votekick` its reason. Roblox wants
+  all of a game's chat in its own from May 2027. The demo's server had best not have the first two.
 - `units` or `entities`: `WeaponVectors.spec` fails by itself on train 1223-1700 ("Weapon:502: attempt to call a number
   value"). `Weapon` calls a bullet's `rotation(...)` since e59e348b, as `BulletComp` has it, and the spec's `Probe` still has
   `setRotation`, `getRotation` and a field `rotation`.
