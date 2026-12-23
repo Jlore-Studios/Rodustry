@@ -562,11 +562,11 @@ function ops.health(): string
 end
 
 function ops.teams(): string
-	local at = {}
+	local places = {}
 	for i = 1, arg() do
-		at[i] = arg()
+		places[i] = arg()
 	end
-	Tile.setTeams(at, team())
+	Tile.setTeams(places, team())
 	return ""
 end
 
