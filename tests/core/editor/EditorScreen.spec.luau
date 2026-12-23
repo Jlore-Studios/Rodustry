@@ -102,8 +102,8 @@ local WRITTEN = {
 local screen: any, info: any
 local file, saved = -1, 0
 
--- A map, a picture, what is neither, one that's too wide and one that's too high.
-local FILES = { "a.msav", "b.png", "c.msav", "wide.png", "high.png" }
+-- A map, a picture, what is neither, one that's too wide, one that's too high, and two that just aren't.
+local FILES = { "a.msav", "b.png", "c.msav", "wide.png", "high.png", "widest.png", "highest.png" }
 
 local function bits(...: number): string
 	local all = {}
@@ -202,6 +202,8 @@ local function works()
 	world:tile(8, 6):setBlock(Blocks.copperWall, Team.crux)
 	local rules = Vars.state.rules
 	rules.teams:get(Team.crux).fillItems = true
+	-- the team of the waves is there without one
+	rules.waves = true
 	Vars.state.teams:getActive():add(Team.crux:data())
 	rules.disableUnitCap = true
 	rules.planet = Planets.serpulo
@@ -703,6 +705,8 @@ local function play(name: string, before: (() -> ())?, after: (() -> ())?)
 		Fi.new(FILES[3]):writeString("abc")
 		Fi.new(FILES[4]):writePng(Pixmap.new(801, 1))
 		Fi.new(FILES[5]):writePng(Pixmap.new(1, 801))
+		Fi.new(FILES[6]):writePng(Pixmap.new(800, 1))
+		Fi.new(FILES[7]):writePng(Pixmap.new(1, 800))
 		hosts()
 		if before ~= nil then
 			before()

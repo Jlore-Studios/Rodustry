@@ -89,9 +89,9 @@ public class VectorsEditorScreen{
         }
     }
 
-    /** A map, a picture, what is neither, one that's too wide and one that's too high. */
+    /** A map, a picture, what is neither, one that's too wide, one that's too high, and two that just aren't. */
     static Fi[] files(){
-        return new Fi[]{dir.child("a.msav"), dir.child("b.png"), dir.child("c.msav"), dir.child("wide.png"), dir.child("high.png")};
+        return new Fi[]{dir.child("a.msav"), dir.child("b.png"), dir.child("c.msav"), dir.child("wide.png"), dir.child("high.png"), dir.child("widest.png"), dir.child("highest.png")};
     }
 
     static class SavingMaps extends SomeMaps{
@@ -354,6 +354,8 @@ public class VectorsEditorScreen{
         ((ForceProjector.ForceBuild)world.tile(3, 3).build).buildup = 5000f;
         world.tile(8, 6).setBlock(Blocks.copperWall, Team.crux);
         Vars.state.rules.teams.get(Team.crux).fillItems = true;
+        // the team of the waves is there without one
+        Vars.state.rules.waves = true;
         Vars.state.teams.getActive().add(Team.crux.data());
         Vars.state.rules.disableUnitCap = true;
         Vars.state.rules.planet = Planets.serpulo;
@@ -448,6 +450,7 @@ public class VectorsEditorScreen{
             "file", 0, "icon", 0, "act", 0.5, "choice", 4, "act", 0.5, "draw", 0, "choice", 1, CLOSED, "state", 0, "tags", 0, "tiles", 0,
             repeat(1, 3, i -> new Object[]{"small", 0, "file", i, "icon", 0, "act", 0.5, "choice", 4, "act", 0.5, "choice", 1, CLOSED, "state", 0}),
             repeat(1, 5, i -> new Object[]{"small", 0, "file", i, "icon", 0, "act", 0.5, "choice", 4, "act", 0.5, "choice", 2, CLOSED, "state", 0, "tiles", 0}),
+            repeat(5, 7, i -> new Object[]{"file", i, "icon", 0, "act", 0.5, "choice", 4, "act", 0.5, "choice", 2, CLOSED, "state", 0}), "small", 0,
             "file", -1, "icon", 0, "act", 0.5, "choice", 4, "act", 0.5, "choice", 2, CLOSED,
             // one of the maps there are
             "maps", 0, "icon", 0, "act", 0.5, "choice", 4, "act", 0.5, "choice", 0, "act", 0.5, "other", 1, "act", 0.1, "choice", 1, "act", 0.1, CLOSED, "state", 0,
@@ -589,6 +592,8 @@ public class VectorsEditorScreen{
         Pixmap wide = new Pixmap(801, 1), high = new Pixmap(1, 801);
         dir.child("wide.png").writePng(wide);
         dir.child("high.png").writePng(high);
+        dir.child("widest.png").writePng(new Pixmap(800, 1));
+        dir.child("highest.png").writePng(new Pixmap(1, 800));
         String had = Core.settings.getString("locale", "default");
         Locale[] locales = Vars.locales;
         Core.settings.put("locale", "en");
