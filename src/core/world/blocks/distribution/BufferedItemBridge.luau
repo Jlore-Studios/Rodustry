@@ -1,14 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/BufferedItemBridge.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and setStats; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- An unpowered item bridge with a buffer: items it takes wait bufferCapacity deep,
 -- then cross after speed ticks.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: BufferedItemBridgeBuild, upstream's inner class, comes with the
---     buildings, and with it the ItemBuffer it holds.
 local ItemBridge = require("./ItemBridge")
+local ItemBuffer = require("../../ItemBuffer")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -45,6 +42,45 @@ function BufferedItemBridge.setStats(self: BufferedItemBridge)
 
 	--Hard to calculate, fps and overdive reliant. Movement speed taken from testing
 	self.stats:add(Stat.itemsMoved, self.displayedSpeed, StatUnit.itemsSecond)
+end
+
+-- Java's BufferedItemBridge.BufferedItemBridgeBuild.
+local BufferedItemBridgeBuild = setmetatable({}, ItemBridge.ItemBridgeBuild)
+BufferedItemBridgeBuild.__index = BufferedItemBridgeBuild
+BufferedItemBridge.BufferedItemBridgeBuild = BufferedItemBridgeBuild
+BufferedItemBridge.buildClass = BufferedItemBridgeBuild
+
+function BufferedItemBridgeBuild.construct(self: any, block: any)
+	ItemBridge.ItemBridgeBuild.construct(self, block)
+	self.buffer = ItemBuffer.new(block.bufferCapacity)
+end
+
+function BufferedItemBridgeBuild.updateTransport(self: any, other: any)
+	local buffer, items = self.buffer, self.items
+	if buffer:accepts() and items:total() > 0 then
+		buffer:accept(items:take())
+	end
+
+	local item = buffer:poll(f32(self.block.speed / self.timeScale))
+	if self:timer(self.block.timerAccept, f32(4 / self.timeScale)) and item ~= nil and other:acceptItem(self, item) then
+		self.moved = true
+		other:handleItem(self, item)
+		buffer:remove()
+	end
+end
+
+function BufferedItemBridgeBuild.doDump(self: any)
+	self:dump()
+end
+
+function BufferedItemBridgeBuild.write(self: any, write: any)
+	ItemBridge.ItemBridgeBuild.write(self, write)
+	self.buffer:write(write)
+end
+
+function BufferedItemBridgeBuild.read(self: any, read: any, revision: number)
+	ItemBridge.ItemBridgeBuild.read(self, read, revision)
+	self.buffer:read(read)
 end
 
 -- Whether x is a BufferedItemBridge: its class, or a superclass of its class, is BufferedItemBridge.

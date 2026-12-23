@@ -43,6 +43,7 @@ local WallCrafter = require("../src/core/world/blocks/production/WallCrafter")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
 local json = require("../tools/json")
+local latest = require("./latest")
 local longhex = require("./longhex")
 local fs = require("@lune/fs")
 
@@ -380,7 +381,7 @@ local content: any = nil
 
 -- The content, with the test blocks: made once, and again if another spec has made its own since.
 function replay.launch()
-	if content == nil or Vars.content ~= content then
+	if Vars.content ~= content or not latest(content) then
 		Vars.init()
 		Vars.content:createBaseContent()
 		testBlocks()
