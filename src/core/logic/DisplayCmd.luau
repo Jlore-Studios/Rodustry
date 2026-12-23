@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicDisplay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: DisplayCmd, the packed command upstream generates from DisplayCmdStruct.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DisplayCmd, the packed command upstream generates from DisplayCmdStruct.
 
 -- A draw command packed into a long: type [0..4), then x, y, p1, p2, p3 and p4, 10 bits each. Upstream's annotation
 -- processor makes this class from LogicDisplay's DisplayCmdStruct. A long is hi, lo (Long).

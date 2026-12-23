@@ -149,33 +149,29 @@ return keep({ Core, Vars }, {
 		end
 	end),
 
-	["the text on the map waits for fonts"] = drawing(function()
+	["a pixelated screen leaves out the text on the map"] = drawing(function(list)
 		sceneOf(4)
 		Vars.state.rules.editor = true
 		local processor = Vars.world:build(22, 22)
 		assert.equal(processor.block.name, "world-processor")
-		processor:drawSelect()
-		Vars.renderer.pixelate = false
-		processor:drawSelect() -- without a tag
-		processor.tag = "door"
-		assert.errors(function()
-			processor:drawSelect()
-		end, "not yet ported (fonts)")
-		Vars.renderer.pixelate = true
-		processor:drawSelect()
-		processor.tag = nil
-		processor.iconTag = 63000
-		assert.errors(function()
-			processor:drawSelect()
-		end, "not yet ported (fonts)")
-		processor.iconTag = 0
 		did.place("message", 2, 2, 1)
 		local message = Vars.world:build(2, 2)
-		Vars.renderer.pixelate = false
-		assert.errors(function()
-			message:drawSelect()
-		end, "not yet ported (fonts)")
-		Vars.renderer.pixelate = true
-		message:drawSelect()
+		message:handleString("a sign")
+		processor.tag = nil
+		list:begin()
+		processor:drawSelect()
+		local without = list.count
+		-- Where it isn't pixelated, each needs Fonts.outline (LogicTexts.spec has what they draw).
+		processor.tag = "door"
+		for _, build in { processor, message } do
+			Vars.renderer.pixelate = false
+			assert.errors(function()
+				build:drawSelect()
+			end, "usesIntegerPositions")
+			Vars.renderer.pixelate = true
+			list:begin()
+			build:drawSelect()
+			assert.equal(list.count, if build == message then 0 else without)
+		end
 	end),
 })

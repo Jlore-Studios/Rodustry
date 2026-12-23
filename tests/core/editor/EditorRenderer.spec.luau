@@ -103,7 +103,6 @@ local function run(blocks: any, map: any, where: string): { string }
 		find("stone")
 		editor:beginEdit(map.width, map.height)
 		local frame = frames.new(list)
-		frame.moved = nil
 		local lists: { [string]: any } = {}
 		local steps: { [string]: any } = {}
 		for number, want in map.frames do

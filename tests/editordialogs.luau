@@ -23,6 +23,10 @@ local ImageButton = require("../src/core/arc/scene/ui/ImageButton")
 local KeyCode = require("../src/core/arc/input/KeyCode")
 local MapObjectivesCanvas: any = require("../src/core/editor/MapObjectivesCanvas")
 local Obj = require("../src/core/java/Obj")
+local PlanetGenerator: any = require("../src/core/maps/generators/PlanetGenerator")
+local PlanetGrid = require("../src/core/graphics/g3d/PlanetGrid")
+local Sector: any = require("../src/core/type/Sector")
+local Seq = require("../src/core/arc/struct/Seq")
 local TextButton = require("../src/core/arc/scene/ui/TextButton")
 local TextField = require("../src/core/arc/scene/ui/TextField")
 local Time = require("../src/core/arc/util/Time")
@@ -41,6 +45,11 @@ function dialogs.tell(...: any)
 	for i = 1, select("#", ...) do
 		table.insert(told, `{(select(i, ...))} `)
 	end
+end
+
+-- Forgets what a step has told so far.
+function dialogs.untell()
+	table.clear(told)
 end
 
 -- The nth element of a class in the scene, from 0.
@@ -66,8 +75,25 @@ function UI.loadAnd(_self: any, call: () -> ())
 	call()
 end
 
--- Runs as the recorder's cases do, then puts back what that set.
-function dialogs.hosted(vectors: any, run: () -> ())
+-- Gives a dumped planet, which has none of the port's, sectors and a generator that tells their size. The planet is the
+-- caller's to put back.
+function dialogs.sectors(planet: any, size: number, scl: number)
+	local presets = planet.sectors
+	planet.generator = setmetatable({
+		getSizeScl = function(): number
+			return scl
+		end,
+	}, PlanetGenerator)
+	planet.sectors = Seq.new()
+	for _, tile in PlanetGrid.create(size).tiles do
+		local sector = Sector.new(planet, tile)
+		sector.preset = presets:get(sector.id).preset
+		planet.sectors:add(sector)
+	end
+end
+
+-- Runs as the recorder's cases do, then puts back what that set. texts: the bundle's, none if none are given.
+function dialogs.hosted(vectors: any, run: () -> (), texts: { [string]: string }?)
 	local vars = Vars :: any
 	entities.content()
 	local before = {}
@@ -87,7 +113,7 @@ function dialogs.hosted(vectors: any, run: () -> ())
 		vars.state = GameState.new()
 		vars.ui = setmetatable({}, UI)
 		remove = Events.collect(run)
-	end, {})
+	end, texts or {})
 	if remove ~= nil then
 		remove()
 	end
@@ -203,13 +229,14 @@ local function other(e: any): boolean
 end
 
 -- Plays the case of that name as VectorsEditorObjectives' acting does: with a mouse, a clipboard and an interface that say
--- what's asked of them, and each content named and drawn. The rest is play's.
+-- what's asked of them, and each content named and drawn. after runs once its steps are done, while what they set is there. The rest is play's.
 function dialogs.acting(
 	vectors: any,
 	name: string,
 	typed: { string },
 	build: () -> (),
-	own: { [string]: (number) -> () }
+	own: { [string]: (number) -> () },
+	after: (() -> ())?
 )
 	local tell = dialogs.tell
 	dialogs.hosted(vectors, function()
@@ -258,7 +285,7 @@ function dialogs.acting(
 			confirmed()
 		end
 		ui.picker = {
-			show = function(_self: any, color: any, consumer: (any) -> ())
+			showColor = function(_self: any, color: any, consumer: (any) -> ())
 				tell("picker", color:toString())
 				consumer(Color.new(0.25, 0.5, 0.75, 1))
 			end,
@@ -345,6 +372,9 @@ function dialogs.acting(
 		local millis, duration = Time.millis(), ClickListener.visualPressedDuration
 		ClickListener.visualPressedDuration = 0
 		local ok, e = pcall(dialogs.play, vectors.cases[name], typed, build, ops)
+		if ok and after ~= nil then
+			ok, e = pcall(after)
+		end
 		for u, was in had do
 			u.uiIcon, u.localizedName = was[1], was[2]
 		end

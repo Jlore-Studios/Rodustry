@@ -30,17 +30,13 @@ local Vars = require("../../../../src/core/Vars") :: any
 
 local tell = dialogs.tell
 
--- A file last changed when it's said to be.
-local function aged(file: any, modified: number): any
-	return setmetatable({
+local function newMap(file: string, modified: number, custom: boolean, spawns: number, teams: number, ...: string): any
+	local fi: any = Fi.new(`/tmp/abcMaps/{file}.msav`)
+	local at = setmetatable({
 		lastModified = function(): number
 			return modified
 		end,
-	}, { __index = file })
-end
-
-local function newMap(file: string, modified: number, custom: boolean, spawns: number, teams: number, ...: string): any
-	local at = aged(Fi.new(`/tmp/abcMaps/{file}.msav`), modified)
+	}, { __index = fi })
 	local map: any = Map.new(at, 5, 6, StringMap.of(...), custom)
 	map.spawns = spawns
 	for i = 0, teams - 1 do
@@ -86,8 +82,13 @@ return keep({}, {
 		for i, chosen in { { "a" }, { "b", "c" }, { "d" }, { "e" }, { "f" } } do
 			files[i] = {}
 			for n, name in chosen do
-				-- each newer than the last, as VectorsArcMapDialogs sets them: files as old as each other have no order
-				files[i][n] = aged(root:child(name .. ".msav"), (string.byte(name) - 96) * 86400000)
+				-- dates of their own, as the recorder's have
+				local file: any = root:child(name .. ".msav")
+				local modified = (string.byte(name) - string.byte("a") + 1) * 1000000
+				function file.lastModified(_: any): number
+					return modified
+				end
+				files[i][n] = file
 			end
 		end
 

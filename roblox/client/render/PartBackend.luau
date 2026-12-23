@@ -71,7 +71,7 @@ local function place(sprite: PartSprite)
 	if label == nil or asset == nil then
 		return
 	end
-	local x, y = look.u * asset.width, look.v * asset.height
+	local x, y = (asset.left or 0) + look.u * asset.width, (asset.top or 0) + look.v * asset.height
 	local width, height = (look.u2 - look.u) * asset.width, (look.v2 - look.v) * asset.height
 	if sprite.flipX then
 		x, width = x + width, -width
@@ -121,7 +121,7 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		decal = nil,
 		label = nil,
 		asset = if look.object ~= nil
-			then { image = "", width = look.object.Size.X, height = look.object.Size.Y }
+			then { image = "", width = look.object.Size.X, height = look.object.Size.Y } :: Assets.Asset
 			elseif look.image ~= nil then self.assets:get(look.image)
 			else nil,
 		flipX = false,
@@ -130,7 +130,7 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 	local asset = sprite.asset
 	if asset ~= nil then
 		sprite.part.Transparency = 1
-		if look.u == 0 and look.v == 0 and look.u2 == 1 and look.v2 == 1 then
+		if asset.left == nil and look.u == 0 and look.v == 0 and look.u2 == 1 and look.v2 == 1 then
 			local decal = Instance.new("Decal")
 			decal.Face = Enum.NormalId.Top
 			if look.object ~= nil then

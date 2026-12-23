@@ -94,10 +94,6 @@ local itemTransferRange, maxPingTextLength = Vars.itemTransferRange, Vars.maxPin
 -- Player.deathDelay
 local deathDelay = 60
 
--- A function, since Vars.mobile is only what it is to be once the game has started, and this module may load before.
-local function playerSelectRange(): number
-	return if Vars.mobile then 17 else 11
-end
 local unitSelectRadScl = 1
 
 local InputHandler: any = {}
@@ -2474,7 +2470,8 @@ end
 
 function InputHandler.canTapPlayer(self: any, x: number, y: number): boolean
 	local player = Vars.player
-	return player:within(x, y, playerSelectRange())
+	-- playerSelectRange, which is read here: this module can load before the game knows that it is on a phone.
+	return player:within(x, y, if Vars.mobile then 17 else 11)
 		and not player:dead()
 		and player.unit.stack.amount > 0
 		and self.block == nil

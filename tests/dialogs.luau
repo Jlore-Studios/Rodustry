@@ -55,6 +55,11 @@ function dialogs.tell(what: string)
 	table.insert(told, what .. " ")
 end
 
+-- The same, without the space.
+function dialogs.tellOn(what: string)
+	table.insert(told, what)
+end
+
 -- What was told since the step began, or since the case did.
 function dialogs.heard(): string
 	return table.concat(told)

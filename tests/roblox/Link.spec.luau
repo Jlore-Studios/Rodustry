@@ -1,11 +1,13 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The Roblox layer's network half: snapshots in pieces, the rate limit, the text filter, and both ends of the remotes
--- joined to each other (tests/roblox/host.luau).
+-- joined to each other (tests/roblox/host.luau). What the remotes carry is Wire.spec's.
 
 local assert = require("../assert")
 local host = require("./host")
+local Frames = require("../../roblox/shared/Frames")
 local Pieces = require("../../roblox/shared/Pieces")
+local Plain = require("../../roblox/shared/Plain")
 local Rand = require("../../src/core/arc/math/Rand")
 local RateLimit = require("../../roblox/shared/RateLimit")
 
@@ -124,6 +126,13 @@ return {
 		assert.equal(limit:take("a", 1, 990), false)
 		limit:forget("a")
 		assert.equal(limit:take("a", 3, 990), true)
+		-- What was drained past the bottom has to come in first.
+		limit:drain("a", 4, 990)
+		assert.equal(limit:take("a", 1, 992), false)
+		assert.equal(limit:take("a", 1, 992.5), true)
+		limit:drain("new", 5, 0)
+		assert.equal(limit:take("new", 1, 1), false)
+		assert.equal(limit:take("new", 1, 1.5), true)
 	end,
 
 	["a text is filtered for its reader, and hidden when it can't be"] = function()
@@ -140,6 +149,9 @@ return {
 					GetNonChatStringForUserAsync = function(_result: any, reader: number): string
 						return `{string.gsub(text, "bad", "###")} for {reader}`
 					end,
+					GetNonChatStringForBroadcastAsync = function(): string
+						return `{string.gsub(text, "bad", "###")} for all`
+					end,
 				}
 			end,
 		}
@@ -154,12 +166,16 @@ return {
 		-- Another text by the same player never gets the last one's result.
 		assert.equal(filter:forReader("a bad day", 4, 3), "a ### day for 3")
 		assert.equal(asked[3], "a bad day 4 PublicChat")
+		assert.equal(filter:forAll("a bad day", 4), "a ### day for all")
+		assert.equal(#asked, 3)
 		broken = true
 		assert.equal(filter:forReader("another", 1, 2), TextFilter.HIDDEN)
+		assert.equal(filter:forAll("another", 1), nil)
+		assert.equal(filter:forAll(" ", 1), " ")
 		-- Blank text has nothing to filter.
 		assert.equal(filter:forReader("  ", 1, 2), "  ")
 		assert.equal(filter:forReader("", 1, 2), "")
-		assert.equal(#asked, 4)
+		assert.equal(#asked, 5)
 		-- A host's own hook, and one that gives nothing.
 		assert.equal(
 			TextFilter.new(function(text: string)
@@ -179,7 +195,7 @@ return {
 		local server, client = host.new(), host.new()
 		-- One set of events, whose two ends are the two hosts'.
 		local remotes: any = {}
-		for _, name in { "Intents", "Events", "Snapshots" } do
+		for _, name in { "Intents", "Events", "Packets", "Snapshots" } do
 			local toServer, toClient = signal(), signal()
 			remotes[name] = {
 				OnServerEvent = toServer,
@@ -204,53 +220,106 @@ return {
 		server.services.Players = { PlayerRemoving = leaving }
 
 		local now, got = 0, {}
+		local last: buffer
 		local Link = server.load("roblox/server/Link")
 		local link = Link.new(function(player: any, intent: buffer)
 			table.insert(got, `{player} {buffer.len(intent)}`)
+			last = intent
 		end, function(): number
 			return now
 		end)
-		local snapshots, events = {}, {}
-		local mine = client.load("roblox/client/Link").new(function(snapshot: buffer)
-			table.insert(snapshots, buffer.tostring(snapshot))
+		local packets, events = {}, {}
+		local mine: any
+		mine = client.load("roblox/client/Link").new(function(packet: buffer)
+			table.insert(packets, buffer.tostring(packet))
+			if buffer.len(packet) == 13 then
+				mine:leave()
+			end
 		end, {
 			chat = function(data: any)
 				table.insert(events, data)
 			end,
 		})
 
-		mine:send(bytes(5, 1))
+		local function send(intent: buffer)
+			remotes.Intents:FireServer(intent)
+		end
+		send(bytes(5, 1))
 		for _, bad in { "text", 5, {}, false } :: { any } do
 			remotes.Intents:FireServer(bad)
 		end
 		remotes.Intents:FireServer(nil)
-		mine:send(buffer.create(Link.MOST_BYTES + 1))
+		send(buffer.create(Link.MOST_BYTES + 1))
 		assert.equal(table.concat(got, "; "), "me 5")
-		mine:send(buffer.create(Link.MOST_BYTES))
+		send(buffer.create(Link.MOST_BYTES))
 		assert.equal(#got, 2)
 		-- A second one that size goes over what may be sent at once; a while later it may.
-		mine:send(buffer.create(Link.MOST_BYTES))
+		send(buffer.create(Link.MOST_BYTES))
 		assert.equal(#got, 2)
 		now = 1
-		mine:send(buffer.create(Link.MOST_BYTES))
+		send(buffer.create(Link.MOST_BYTES))
 		assert.equal(#got, 3)
 		now = 100
 		for _ = 1, Link.INTENTS + 10 do
-			mine:send(bytes(1, 1))
+			send(bytes(1, 1))
 		end
 		assert.equal(#got, 3 + Link.INTENTS)
 		-- One who left and came back starts anew.
 		leaving.fire("me")
-		mine:send(bytes(1, 1))
+		send(bytes(1, 1))
 		assert.equal(#got, 4 + Link.INTENTS)
 
-		local big = bytes(5000, 6)
-		link:snapshot("me", big)
-		link:snapshot("you", bytes(3, 1))
-		link:snapshot("me", bytes(3, 2))
-		assert.equal(#snapshots, 2)
-		assert.equal(snapshots[1], buffer.tostring(big))
-		assert.equal(snapshots[2], buffer.tostring(bytes(3, 2)))
+		mine:send({ type = "tileTap", tile = { x = 1, y = 2 } })
+		assert.equal(Plain.decode(last), { type = "tileTap", tile = { x = 1, y = 2 } })
+
+		-- Before the client enters, nothing is for it.
+		link:send("me", 1, { { data = bytes(3, 1), reliable = true } })
+		assert.equal(#packets, 0)
+		mine:enter({ mobile = true, color = "ff0000" })
+		assert.equal(Plain.decode(last), { type = "enter", session = 1, mobile = true, color = "ff0000" })
+		local ways: { string } = {}
+		for _, name in { "Packets", "Snapshots" } do
+			remotes[name].OnClientEvent.Connect(nil, function(session: number, data: buffer)
+				table.insert(ways, `{name} {session} {buffer.len(data)}`)
+			end)
+		end
+		local big, large = bytes(100000, 6), bytes(1500, 7)
+		link:send("me", 1, {
+			{ data = bytes(20, 1), reliable = false },
+			{ data = big, reliable = true },
+			{ data = bytes(30, 2), reliable = false },
+			{ data = large, reliable = false },
+			{ data = bytes(3, 3), reliable = true },
+		})
+		link:send("you", 1, { { data = bytes(3, 1), reliable = true } })
+		link:send("me", 2, { { data = bytes(3, 1), reliable = true }, { data = bytes(3, 1), reliable = false } })
+		link:send("me", 1, {})
+		-- What is too large for an unreliable event arrives all the same.
+		assert.equal(packets, {
+			buffer.tostring(big),
+			buffer.tostring(large),
+			buffer.tostring(bytes(3, 3)),
+			buffer.tostring(bytes(20, 1)),
+			buffer.tostring(bytes(30, 2)),
+		})
+		assert.equal(ways, {
+			`Packets 1 {Frames.CHUNK}`,
+			`Packets 1 {100000 + 1500 + 3 + 12 - Frames.CHUNK}`,
+			"Snapshots 1 54",
+			"Packets 2 7",
+			"Snapshots 2 5",
+		})
+		-- A packet that has the client leave is the last one it hears, and half a packet is forgotten with its session.
+		table.clear(packets)
+		link:send("me", 1, { { data = bytes(13, 1), reliable = true }, { data = bytes(3, 1), reliable = true } })
+		assert.equal(#packets, 1)
+		assert.equal(Plain.decode(last), { type = "leave" })
+		mine:enter({})
+		assert.equal(Plain.decode(last), { type = "enter", session = 3 })
+		remotes.Packets:FireClient("me", 3, bytes(3, 1))
+		mine:enter({})
+		link:send("me", 4, { { data = bytes(5, 5), reliable = true } })
+		assert.equal(packets[2], buffer.tostring(bytes(5, 5)))
 		link:event("me", "chat", "hello")
 		link:event("me", "nothing", 1)
 		assert.equal(table.concat(events, " "), "hello")
@@ -266,6 +335,7 @@ return {
 		local made = Remotes.create()
 		assert.equal(made.Intents.ClassName, "RemoteEvent")
 		assert.equal(made.Events.ClassName, "RemoteEvent")
+		assert.equal(made.Packets.ClassName, "RemoteEvent")
 		assert.equal(made.Snapshots.ClassName, "UnreliableRemoteEvent")
 		local folder = storage:FindFirstChild("RodustryRemotes")
 		for name, remote in made do
