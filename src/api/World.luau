@@ -23,10 +23,12 @@ local Host = require("./Host")
 local Intents = require("./Intents")
 local Mathf = require("../core/arc/math/Mathf")
 local Packets = require("../core/net/Packets")
+local Plain = require("./Plain")
 local Remote = require("../core/gen/Remote")
 local Packs = require("./Packs")
 local Rounds = require("./Rounds")
 local Rules = require("../core/game/Rules")
+local SchematicText = require("./SchematicText")
 local Seq = require("../core/arc/struct/Seq")
 local Team = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
@@ -577,19 +579,40 @@ local function start(world: Game, options: Options)
 	Vars.net:host(Vars.port)
 end
 
+-- Steps into the host the worlds run on, made if there is none.
+local function enter(): Host.Host
+	if idle ~= nil and not idle:isStale() then
+		idle:enter()
+		return idle
+	end
+	local host = Host.launch()
+	idle = host
+	return host
+end
+
+-- Runs what needs the game's content, in the world that is open or in none.
+function World.inGame<F>(f: F): F
+	local call: any = f
+	local function run(...: any): ...any
+		if Host.current() ~= nil then
+			return call(...)
+		end
+		local host = enter()
+		local results = table.pack((pcall :: any)(call, ...))
+		host:leave()
+		if not results[1] then
+			error(results[2], 0)
+		end
+		return (table.unpack :: any)(results, 2, results.n)
+	end
+	return run :: any
+end
+
 -- Makes a world and starts its game. Errors, saying what is wrong, when an option can't be.
 function World.create(options: Options): World
 	known("the options", options, OPTIONS)
-	local host: Host.Host
-	if idle ~= nil and not idle:isStale() then
-		host = idle
-		host:enter()
-	else
-		host = Host.launch()
-		idle = host
-	end
 	local running: Game = {
-		host = host,
+		host = enter(),
 		pending = {},
 		seen = {},
 		out = {},
@@ -779,6 +802,28 @@ function World.events(self: World): { Event }
 	local events = running.pending
 	running.pending = {}
 	return table.freeze(events)
+end
+
+-- What a player asks to build for a schematic with its middle at a tile, turned by quarters counterclockwise (0 if nil).
+function World.schematicPlans(
+	self: World,
+	schematic: SchematicText.Text,
+	x: number,
+	y: number,
+	rotation: number?
+): { SchematicText.Plan }
+	open(self)
+	local ok, result = (pcall :: any)(
+		SchematicText.plans,
+		schematic,
+		whole("a schematic's x", x, -MAX_SIZE, 2 * MAX_SIZE),
+		whole("a schematic's y", y, -MAX_SIZE, 2 * MAX_SIZE),
+		whole("a rotation", rotation or 0, 0, 3)
+	)
+	if not ok then
+		fail(Plain.refused(result) or tostring(result))
+	end
+	return result
 end
 
 -- A hash of the game's whole state: the ground, every building and entity as a save writes them, the wave, the rules'

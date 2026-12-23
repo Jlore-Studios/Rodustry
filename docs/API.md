@@ -32,6 +32,7 @@ world:close()
 | `readPacket(data)` | On a client: what a server's buffer says ("Clients", below). |
 | `createWorld(options)` | Makes a world and starts its game. An option that can't be is an error that says which and why, and leaves nothing behind. |
 | `settleClasses()` | Once, after a server's first `createWorld`: a tick takes up to a tenth less from then on, in this and every later world. The game plays the same. Not for a test that replaces a method of a class: the classes below it no longer see that. |
+| `readSchematic(text)`, `writeSchematic(schematic)` | Mindustry's schematics, as plain data and back ("Schematics", below), or `nil` and what is wrong. |
 | `readPack(text)` | What a content pack says of itself ("Packs", below), or `nil` and what is wrong with it. |
 
 A Luau VM holds one world at a time, because the port keeps its game in statics, as upstream does. Close one before you
@@ -68,6 +69,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `startRound(which?)`, `hexes()` | For modes that play in rounds ("Rounds", below). |
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
+| `schematicPlans(schematic, x, y, rotation?)` | What to build for a schematic ("Schematics", below). |
 | `packs()` | The content packs in it ("Packs", below). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `isClosed()`, `close()` | Ends the world. Every other method errors from then on. |
@@ -239,9 +241,28 @@ the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its i
 - A plan is `{ x, y, block, rotation?, config? }` or `{ x, y, breaking = true }`, up to 20 of them. Send them again with each
   `clientSnapshot` until they are done.
 - A `value` or `config` is a text, a whole number, a boolean, nothing, or one of `{ item = "sand" }`, `{ liquid }`, `{ block }`,
-  `{ unit }` (a type), `{ command }`, `{ point = { x, y } }`, `{ points = { { x, y }, ... } }` and `{ bytes = buffer }`.
+  `{ unit }` (a type), `{ command }`, `{ point = { x, y } }`, `{ points = { { x, y }, ... } }`, `{ ints = { 1, ... } }` and
+  `{ bytes = buffer }`.
 - Send a `clientSnapshot` a few times a second. How far a player may go in one depends on the time since the last, as
   upstream checks it.
+
+## Schematics
+
+`Rodustry.readSchematic(text)` takes the text that Mindustry's players copy and paste, and gives `{ name?, description?, labels,
+tags, width, height, blocks }`. `blocks` is a list of `{ block, x, y, rotation, config? }`: `x` and `y` are a block's origin tile
+from the bottom left, and `config` is an intent's. `tags` is anything else it says of itself, texts by name.
+`Rodustry.writeSchematic(schematic)` takes the same and gives a text that Mindustry reads. Neither needs a world. With one open,
+the content of its packs counts too.
+
+- Both give `nil` and a sentence if it can't be: a text may come from anyone. A schematic is up to 128 by 128, as upstream's,
+  and a text up to 1,000,000 letters.
+- A block that isn't in the game is left out, as in upstream.
+- `name`, `description`, `labels` and `tags` are a player's texts. So may a `config` be (a message block's). Filter them before
+  anyone else sees them.
+
+`world:schematicPlans(schematic, x, y, rotation?)` gives the plans for one with its middle at a tile, turned by `rotation`
+quarters counterclockwise. They are a `clientSnapshot`'s, in the order that upstream's client builds them, without what nobody can
+build. Send them 20 at a time. Whether each may be built there is the game's to say, as for any plan.
 
 ## Clients: what the server sends, as bytes
 
@@ -286,4 +307,3 @@ What to count on:
 - A player's plans shown to their team (`clientPlanSnapshot`), and menus built by a server (`menuBuilderChoose`).
 - Deltas inside the snapshots' buffers.
 - Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.
-- Schematics: encode and decode Mindustry schematic strings.

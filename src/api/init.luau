@@ -8,6 +8,7 @@
 
 local Packs = require("@self/Packs")
 local PacketCodec = require("./net/PacketCodec")
+local SchematicText = require("@self/SchematicText")
 local settle = require("@self/settle")
 local Upstream = require("./core/Upstream")
 local Vars: any = require("./core/Vars")
@@ -26,6 +27,9 @@ export type Sprite = Packs.Sprite
 export type Sent = World.Sent
 export type Hex = World.Hex
 export type RoundStatus = World.RoundStatus
+export type Schematic = SchematicText.Text
+export type SchematicBlock = SchematicText.Block
+export type Plan = SchematicText.Plan
 
 -- What a server's packet is, for the client's Net.handleClientReceived; nil if it is none.
 local function readPacket(data: buffer): any
@@ -45,7 +49,9 @@ local Api = {
 	createWorld = World.create,
 	readPack = Packs.read,
 	readPacket = readPacket,
+	readSchematic = World.inGame(SchematicText.read),
 	settleClasses = settleClasses,
+	writeSchematic = World.inGame(SchematicText.write),
 }
 
 return table.freeze(Api)

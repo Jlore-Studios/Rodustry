@@ -128,6 +128,12 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - In a preset the mode picks a player's team, so `join` refuses one, and `teamOut` and `roundOver` don't come.
    - A client goes with its world from round to round (`Clients.spec`). From the second round on, a player who is already
      there has a unit after a second, as upstream's respawn does (`Player.deathDelay`), not at once.
+14. `lane/api-15-schematics`: `Rodustry.readSchematic(text)`, `writeSchematic(schematic)` and `world:schematicPlans(...)`, on the
+   port's own `Schematics`, which is held to Java's.
+   - `src/api/Plain.luau` has what `Intents` read plain data with, and now writes a config as plain data too. A target dummy's
+     config, a list of whole numbers, is `{ ints }`.
+   - A stranger's text is stopped at 4,000,000 bytes inflated (`Zlib.inflatePrefix`'s `most`): one of 6 kB can hold 5 MB.
+   - `World.inGame` runs what needs content but no world. `production`'s `World.readMap` does the same by itself.
 
 ## For CI: changes to `.github` I'd make
 
@@ -154,10 +160,9 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-1. Schematics: a schematic's text to and from what a player may place, checked before the game sees it.
-2. Appearance: ids of skins and name styles, which the game carries to clients and never reads.
-3. Deltas inside the snapshots' buffers, once measured: what a snapshot costs per player, and what a delta would save.
-4. `clientPlanSnapshot`, `menuBuilderChoose`.
+1. Appearance: ids of skins and name styles, which the game carries to clients and never reads.
+2. Deltas inside the snapshots' buffers, once measured: what a snapshot costs per player, and what a delta would save.
+3. `clientPlanSnapshot`, `menuBuilderChoose`.
 
 `lane/production-10-api-worlds` and this slice both change `start` in `src/api/World.luau`: there a map may be a file's bytes,
 here a preset may start the world. Whichever is merged second keeps both.
