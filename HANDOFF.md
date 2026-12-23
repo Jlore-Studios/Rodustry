@@ -3,7 +3,8 @@
 Where the port stands on 2026-12-23. Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
-**Part 1 is complete** by docs/PLAN.md's list, on 3700d20 (#357), but for its tag, which a person decides about:
+**Part 1 is complete** by docs/PLAN.md's list, and released: `v0.1.0`, on 6707487. The tag had been on 50a1b53, an unfinished
+commit, and was moved on 2026-12-23 at a person's word. What shows that it is complete:
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
   replaced and 86 skipped, each with its reason (`port/status.json`).
@@ -30,10 +31,12 @@ Where the port stands on 2026-12-23. Every session reads this first. The coordin
 
 ## Next
 
-1. A person's word on the `v0.1.0` tag (below).
-2. Several real players at once and a real phone are still to be tried, and nobody has watched the demo place on a screen.
+1. Several real players at once and a real phone are still to be tried, and nobody has watched the demo place on a screen.
    Two and three players were played with `tools/play`, in every mode; PvP with one in Studio only waits for another.
-3. What a game built on this port finds wrong in it is fixed here, with a test.
+2. A place of one's own on this port (lane `host`): entry points under `roblox/` that another place's scripts can start, and
+   hooks into the server. Today they start only as the demo place.
+3. A campaign that a server hosts for several players (lane `campaign`). Today it runs on a player's own machine.
+4. What a game built on this port finds wrong in it is fixed here, with a test.
 
 ## Required checks
 
@@ -42,8 +45,6 @@ Where the port stands on 2026-12-23. Every session reads this first. The coordin
 
 ## For the person
 
-- The `v0.1.0` tag was made on 50a1b53 while 944 files were still to do. Part 1 is done now: move the tag to it, as
-  docs/PLAN.md has it, or leave it and give this another number.
 - Sounds and music: their terms are unclear ([LICENSES.md](LICENSES.md)), so the port has none. Ask Anuke, or decide to
   replace them.
 - Who may kick, ban and skip waves on a server: `ServerStorage`'s attribute `RodustryAdmins` takes user ids, and names
