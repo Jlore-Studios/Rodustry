@@ -10,6 +10,7 @@ local fs = require("@lune/fs")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
 local ArmorPlateAbility = require("../../../src/core/entities/abilities/ArmorPlateAbility")
+local BuildWeapon = require("../../../src/core/type/weapons/BuildWeapon")
 local Camera = require("../../../src/core/arc/graphics/Camera")
 local Color = require("../../../src/core/arc/graphics/Color")
 local ContentType = require("../../../src/core/ctype/ContentType")
@@ -21,6 +22,7 @@ local EnergyFieldAbility = require("../../../src/core/entities/abilities/EnergyF
 local ForceFieldAbility = require("../../../src/core/entities/abilities/ForceFieldAbility")
 local Lines = require("../../../src/core/arc/graphics/g2d/Lines")
 local Mathf = require("../../../src/core/arc/math/Mathf")
+local MineWeapon = require("../../../src/core/type/weapons/MineWeapon")
 local MoveLightningAbility = require("../../../src/core/entities/abilities/MoveLightningAbility")
 local Needs = require("../../../src/core/entities/units/Needs")
 local Num = require("../../../src/core/java/Num")
@@ -41,6 +43,7 @@ local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 local Weather = require("../../../src/core/type/Weather")
 local WeatherState = require("../../../src/core/entities/WeatherState")
+local Weapon = require("../../../src/core/type/Weapon")
 local WeaponMount = require("../../../src/core/entities/units/WeaponMount")
 local World = require("../../../src/core/core/World")
 
@@ -209,27 +212,140 @@ local function withView(body: () -> ())
 	end
 end
 
+local function drawAbility(case: any, name: string)
+	local ability = ABILITIES[case.kind].new()
+	put(ability, case.ability)
+	if ability.hash ~= nil then
+		-- Java's identity hash, which its probe fixes.
+		function ability.hashCode(self: any): number
+			return self.hash
+		end
+	end
+	local u = unit(case.unit)
+	local region, shieldColor = u.type.region, u.type.shieldColor
+	u.type.region = Core.atlas:find(u.type.name)
+	u.type.shieldColor = value(case.unit.shieldColor)
+	start(case)
+	local ok, why = pcall(ability.draw, ability, u)
+	u.type.region, u.type.shieldColor = region, shieldColor
+	assert.truthy(ok, tostring(why))
+	check(case.draws, name)
+end
+
+local function mountOf(weapon: any, case: any): any
+	local make = if weapon.newMount ~= nil then weapon.newMount else WeaponMount.new
+	local mount = make(weapon)
+	put(mount, case.mount, { recoils = true, lastEnd = true, target = true })
+	if case.mount.recoils ~= nil then
+		mount.recoils = {}
+		for k, recoil in case.mount.recoils do
+			mount.recoils[k] = fromBits(recoil)
+		end
+	end
+	return mount
+end
+
+local function drawWeapon(weapon: any, u: any, mount: any, case: any, name: string)
+	start(case)
+	Draw.xscl = fromBits(case.xscl)
+	weapon:draw(u, mount)
+	check(case.draws, name)
+	weapon:drawOutline(u, mount)
+	check(case.outline, name .. ", outline")
+end
+
+-- The world of the weathers, whose floors are Java's.
+local function floors()
+	local world = World.new()
+	Vars.world = world
+	world:resize(60, 60)
+	world.tiles:fill()
+	local names = {}
+	for k, name in data.floors.names do
+		names[k] = Vars.content:getByName(ContentType.block, name)
+	end
+	for at = 0, 3599 do
+		local k = tonumber(string.sub(data.floors.map, at + 1, at + 1)) :: number
+		world:tile(at % 60, at // 60).floorField = names[k + 1]
+	end
+end
+
+local function drawWeather(weather: any, case: any, name: string)
+	put(weather, case.weather, { rain = true, probe = true })
+	weather:load()
+	if weather.drawNoise == true then
+		weather.noise = Texture.new("noise", 256, 256)
+	end
+	local state = WeatherState.create()
+	state.weather = weather
+	state.intensity = fromBits(case.state.intensity.f)
+	state.opacity = fromBits(case.state.opacity.f)
+	state.windVector = Vec2.new(fromBits(case.state.wind[1]), fromBits(case.state.wind[2]))
+	start(case)
+	local v = case.view
+	renderer.minScale = function()
+		return fromBits(v[1])
+	end
+	Core.graphics = {
+		getWidth = function()
+			return v[2]
+		end,
+		getHeight = function()
+			return v[3]
+		end,
+	}
+	Core.camera.position:set(fromBits(v[4]), fromBits(v[5]))
+	Core.camera:resize(fromBits(v[6]), fromBits(v[7]))
+	renderer.weatherAlpha = fromBits(case.alpha)
+	renderer.drawWeather = case.drawWeather
+	Core.settings = {
+		getBool = function(_self: any, setting: string): boolean
+			assert.equal(setting, "showweather")
+			return case.show
+		end,
+	}
+	state:draw()
+	Core.settings = nil
+	check(case.draws, name)
+end
+
+-- A part that draws where it is told to, and leaves colors behind (the Java's DirtyPart).
+local DirtyPart: any = {}
+DirtyPart.__index = DirtyPart
+function DirtyPart.load(_self: any, _name: string) end
+function DirtyPart.draw(self: any, p: any)
+	Draw.rect("beam", p.x, p.y, if self.turretShading then 3 else 5, 7, Num.f32(p.recoil * 100))
+	Draw.rect("light", p.x, p.y)
+	if self.colors then
+		Draw.color(0.2, 0.4, 0.6, 0.8)
+		Draw.mixcol(Color.red, 0.5)
+	end
+end
+
+local KINDS: { [string]: any } = { Mine = MineWeapon, Build = BuildWeapon, Parts = Weapon }
+
+-- Runs body with a color for each floor that has one in the file: a floor's is its image's, which nothing loads here.
+local function withMapColors(body: () -> ())
+	local was = {}
+	for name, v in data.edges.mapColors do
+		local block = Vars.content:getByName(ContentType.block, name)
+		was[block] = block.mapColor
+		block.mapColor = value(v)
+	end
+	local ok, why = pcall(body)
+	for block, color in was do
+		block.mapColor = color
+	end
+	if not ok then
+		error(why, 0)
+	end
+end
+
 return keep({ Core, Vars }, {
 	["abilities draw as Java's do"] = withView(function()
 		assert.equal(#data.abilities, 84)
 		for i, case in data.abilities do
-			local ability = ABILITIES[case.kind].new()
-			put(ability, case.ability)
-			if ability.hash ~= nil then
-				-- Java's identity hash, which its probe fixes.
-				function ability.hashCode(self: any): number
-					return self.hash
-				end
-			end
-			local u = unit(case.unit)
-			local region, shieldColor = u.type.region, u.type.shieldColor
-			u.type.region = Core.atlas:find(u.type.name)
-			u.type.shieldColor = value(case.unit.shieldColor)
-			start(case)
-			local ok, why = pcall(ability.draw, ability, u)
-			u.type.region, u.type.shieldColor = region, shieldColor
-			assert.truthy(ok, tostring(why))
-			check(case.draws, `{case.kind} {i}`)
+			drawAbility(case, `{case.kind} {i}`)
 		end
 	end),
 
@@ -244,15 +360,7 @@ return keep({ Core, Vars }, {
 			weapon:load()
 			put(weapon, case.weapon)
 
-			local make = if weapon.newMount ~= nil then weapon.newMount else WeaponMount.new
-			local mount = make(weapon)
-			put(mount, case.mount, { recoils = true, lastEnd = true, target = true })
-			if case.mount.recoils ~= nil then
-				mount.recoils = {}
-				for k, recoil in case.mount.recoils do
-					mount.recoils[k] = fromBits(recoil)
-				end
-			end
+			local mount = mountOf(weapon, case)
 			if case.mount.lastEnd ~= nil then
 				repairs += 1
 				assert.truthy(RepairBeamWeapon.instanceOf(weapon))
@@ -273,13 +381,7 @@ return keep({ Core, Vars }, {
 				builds += 1
 			end
 
-			start(case)
-			Draw.xscl = fromBits(case.xscl)
-			local name = `{i}, {case.unit.type}'s weapon {case.index}`
-			weapon:draw(u, mount)
-			check(case.draws, name)
-			weapon:drawOutline(u, mount)
-			check(case.outline, name .. ", outline")
+			drawWeapon(weapon, u, mount, case, `{i}, {case.unit.type}'s weapon {case.index}`)
 		end
 		assert.truthy(repairs > 0 and builds > 0)
 	end),
@@ -334,18 +436,7 @@ return keep({ Core, Vars }, {
 
 	["weather draws as Java's does"] = withView(function()
 		assert.equal(#data.weather, 45)
-		local world = World.new()
-		Vars.world = world
-		world:resize(60, 60)
-		world.tiles:fill()
-		local floors = {}
-		for k, name in data.floors.names do
-			floors[k] = Vars.content:getByName(ContentType.block, name)
-		end
-		for at = 0, 3599 do
-			local k = tonumber(string.sub(data.floors.map, at + 1, at + 1)) :: number
-			world:tile(at % 60, at // 60).floorField = floors[k + 1]
-		end
+		floors()
 		for i, case in data.weather do
 			local weather: any = Vars.content:getByName(ContentType.weather, case.name)
 			if weather == nil then
@@ -355,43 +446,71 @@ return keep({ Core, Vars }, {
 				local class: any = getmetatable(weather)
 				class.construct(weather, case.name)
 			end
-			put(weather, case.weather, { rain = true })
-			weather:load()
-			if weather.drawNoise == true then
-				weather.noise = Texture.new("noise", 256, 256)
-			end
-			local state = WeatherState.create()
-			state.weather = weather
-			state.intensity = fromBits(case.state.intensity.f)
-			state.opacity = fromBits(case.state.opacity.f)
-			state.windVector = Vec2.new(fromBits(case.state.wind[1]), fromBits(case.state.wind[2]))
-			start(case)
-			local v = case.view
-			renderer.minScale = function()
-				return fromBits(v[1])
-			end
-			Core.graphics = {
-				getWidth = function()
-					return v[2]
-				end,
-				getHeight = function()
-					return v[3]
-				end,
-			}
-			Core.camera.position:set(fromBits(v[4]), fromBits(v[5]))
-			Core.camera:resize(fromBits(v[6]), fromBits(v[7]))
-			renderer.weatherAlpha = fromBits(case.alpha)
-			renderer.drawWeather = case.drawWeather
-			Core.settings = {
-				getBool = function(_self: any, name: string): boolean
-					assert.equal(name, "showweather")
-					return case.show
-				end,
-			}
-			state:draw()
-			Core.settings = nil
-			check(case.draws, `{i}, {case.name}`)
+			drawWeather(weather, case, `{i}, {case.name}`)
 		end
+	end),
+
+	["what no content's case shows draws as Java's does"] = withView(function()
+		local edges = data.edges
+		assert.equal(#edges.abilities, 20)
+		for i, case in edges.abilities do
+			drawAbility(case, `edge, {case.kind} {i}`)
+		end
+
+		assert.equal(#edges.weapons, 48)
+		for i, case in edges.weapons do
+			local u = unit(case.unit)
+			u.type.mineLaserRegion = Core.atlas:find("minelaser")
+			u.type.mineLaserEndRegion = Core.atlas:find("minelaser-end")
+			local weapon = KINDS[case.kind].new("rodustry-tool")
+			put(weapon, case.weapon)
+			for _, part in case.parts do
+				weapon.parts:add(
+					setmetatable(
+						{ recoilIndex = part[1], under = part[2], colors = part[3], turretShading = true },
+						DirtyPart
+					)
+				)
+			end
+			weapon:load()
+			drawWeapon(weapon, u, mountOf(weapon, case), case, `edge, {case.kind} weapon {i}`)
+		end
+
+		withMapColors(function()
+			assert.equal(#edges.types, 16)
+			for i, case in edges.types do
+				local u = unit(case.unit)
+				start(case)
+				Draw.color(0.5, 0.6, 0.7, 0.8)
+				u.type:applyColor(u)
+				check(case.draws[1], `edge {i}, applyColor`)
+				Draw.color(0.5, 0.6, 0.7, 0.8)
+				u.type:applyOutlineColor(u)
+				check(case.draws[2], `edge {i}, applyOutlineColor`)
+			end
+
+			floors()
+			assert.equal(#edges.weather, 16)
+			local function dirty(region: string)
+				Draw.rect(region, 1, 2)
+				Draw.color(0.2, 0.4, 0.6, 0.8)
+				Lines.stroke(3)
+			end
+			local probe = Weather.new("rodustry-probe")
+			function probe.drawOver(_self: any, _state: any)
+				dirty("beam")
+			end
+			function probe.drawUnder(_self: any, _state: any)
+				dirty("light")
+			end
+			for i, case in edges.weather do
+				local weather: any = probe
+				if case.weather.rain then
+					weather = RainWeather.new(case.name)
+				end
+				drawWeather(weather, case, `edge {i}, {case.name}`)
+			end
+		end)
 	end),
 
 	["a weather's noise layers are NoiseEffect's"] = withView(function()
