@@ -1914,6 +1914,12 @@ public class VectorsPayloads{
                 out.append(" ").append(table.getAlign()).append(" ").append(cells(table, 0));
             }else if(e instanceof mindustry.ui.ReqImage req){
                 out.append("R ").append(req.valid()).append(" ").append(tree(req.getChildren().first()));
+            }else if(e instanceof mindustry.ui.Bar bar){
+                out.append("Bar '").append(get(bar, "name")).append("' ").append(VectorsPower.Trees.number(((arc.func.Floatp)get(bar, "fraction")).get()));
+            }else if(e instanceof arc.scene.ui.layout.Stack stack){
+                out.append("S [");
+                for(var child : stack.getChildren()) out.append(tree(child)).append(";");
+                out.append("]");
             }else throw new IllegalArgumentException(e.getClass().getName());
             if(!e.color.equals(Color.white)) out.append(" *").append(e.color);
             if(e instanceof arc.scene.utils.Disableable d && d.isDisabled()) out.append(" off");
@@ -2168,7 +2174,9 @@ public class VectorsPayloads{
             b.display(table);
             table.pack();
             Core.scene.act(1f / 60f);
-            // Where things are depends on what's above them, so only what these are is written, after a pack on their own.
+            table.pack();
+            String panel = Menus.tree(table);
+            // What the kind adds is also written alone, after a pack on its own.
             var alone = new arc.scene.ui.layout.Table();
             int from = common.getCells().size;
             boolean row = table.getCells().size > from && table.getCells().get(from - 1).isEndRow();
@@ -2184,7 +2192,7 @@ public class VectorsPayloads{
             table.remove();
             headless = true;
             player = null;
-            op("display", at(x, y) + ", \"team\": " + team.id + ", \"row\": " + row + ", \"tree\": " + quote(tree));
+            op("display", at(x, y) + ", \"team\": " + team.id + ", \"row\": " + row + ", \"tree\": " + quote(tree) + ", \"panel\": " + quote(panel));
         }
 
         @Override
@@ -2364,6 +2372,32 @@ public class VectorsPayloads{
         s.display(8, 8, Team.sharded);
         s.menu(18, 8);
         s.display(18, 8, Team.sharded);
+        out.add(s.end());
+
+        // What the lane's other blocks need, before they have any and after.
+        s = new MenuScenario("panels", 80, 40);
+        s.planet("serpulo");
+        s.place("constructor", 8, 8, 0);
+        s.place("payload-loader", 16, 8, 0);
+        s.place("payload-unloader", 24, 8, 0);
+        s.place("deconstructor", 32, 8, 0);
+        s.place("payload-mass-driver", 40, 8, 0);
+        s.place("additive-reconstructor", 50, 8, 0);
+        s.place("tetrative-reconstructor", 60, 14, 0);
+        s.place("repair-turret", 70, 8, 0);
+        s.place("air-factory", 8, 20, 0);
+        s.place("unit-cargo-loader", 18, 20, 0);
+        s.place("interplanetary-accelerator", 30, 26, 0);
+        int[][] all = {{8, 8}, {16, 8}, {24, 8}, {32, 8}, {40, 8}, {50, 8}, {60, 14}, {70, 8}, {8, 20}, {18, 20}, {30, 26}};
+        for(int[] at : all) s.display(at[0], at[1], Team.sharded);
+        s.config(8, 8, block("copper-wall-large"));
+        s.config(8, 20, named(ContentType.unit, "mono"));
+        s.display(8, 8, Team.sharded);
+        s.display(8, 20, Team.sharded);
+        s.cheat(Team.sharded);
+        s.step(3, 3, 1f);
+        for(int[] at : all) s.display(at[0], at[1], Team.sharded);
+        s.display(8, 8, Team.crux);
         out.add(s.end());
 
         // An assembler with its modules: one of a kind is shown once.

@@ -3,6 +3,7 @@
 -- For tests/payloadreplay.luau: the operations of tools/extract/VectorsPayloads.java's MenuScenario, which open a
 -- building's configuration and do things to it, and show what its kind adds to the information panel. Every element must
 -- be Java's, and where Java has it. Its Menus.tree says how one is written. prepare makes the client they run in.
+local Bar = require("../src/core/ui/Bar")
 local Building = require("../src/core/entities/Building")
 local Button = require("../src/core/arc/scene/ui/Button")
 local Cell = require("../src/core/arc/scene/ui/layout/Cell")
@@ -32,6 +33,7 @@ local Scene = require("../src/core/arc/scene/Scene")
 local ScrollPane = require("../src/core/arc/scene/ui/ScrollPane")
 local Sector = require("../src/core/type/Sector")
 local SectorInfo = require("../src/core/game/SectorInfo")
+local Stack = require("../src/core/arc/scene/ui/layout/Stack")
 local Styles = require("../src/core/ui/Styles")
 local Table = require("../src/core/arc/scene/ui/layout/Table")
 local Team = require("../src/core/game/Team")
@@ -220,6 +222,14 @@ local function tree(e: any): string
 		out ..= ` {e:getAlign()} {cells(e, 0)}`
 	elseif Obj.instanceOf(e, ReqImage) then
 		out = `R {e:valid()} {tree(e:getChildren():first())}`
+	elseif Obj.instanceOf(e, Bar) then
+		out = `Bar '{e.nameText}' {number(f32(e.fraction()))}`
+	elseif Obj.instanceOf(e, Stack) then
+		out = "S ["
+		for _, child in e:getChildren() do
+			out ..= tree(child) .. ";"
+		end
+		out ..= "]"
 	else
 		error("an element Menus doesn't know")
 	end
@@ -404,15 +414,23 @@ local function overloads(op: any, same: Same)
 	end
 end
 
--- The panel every building has is the entities lane's: here it is one cell, and what the kind adds comes after it.
+-- The whole panel, then what the kind adds alone: there, what every building shows is one cell.
 local function display(op: any, same: Same)
 	local b = Vars.world:build(op.x, op.y)
 	vars.player = { team = Team.get(op.team) }
+	Vars.headless = false
+	local whole: any = Table.new();
+	(Core.scene :: any):add(whole)
+	b:display(whole)
+	whole:pack();
+	(Core.scene :: any):act(f32(1 / 60))
+	whole:pack()
+	same("the panel", tree(whole), op.panel)
+	whole:remove()
 	local common = (Building :: any).display;
 	(Building :: any).display = function(_self: any, into: any)
 		into:add(Element.new())
 	end
-	Vars.headless = false
 
 	local scene: any = Core.scene
 	local into: any = Table.new()
