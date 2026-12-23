@@ -7,7 +7,9 @@
 -- Roblox alike. "@self/x" is src/api/x.
 
 local PacketCodec = require("./net/PacketCodec")
+local settle = require("@self/settle")
 local Upstream = require("./core/Upstream")
+local Vars: any = require("./core/Vars")
 local World = require("@self/World")
 
 export type World = World.World
@@ -24,10 +26,19 @@ local function readPacket(data: buffer): any
 	return PacketCodec.read(data, true)
 end
 
+-- Makes the calls of blocks and buildings faster, for good: a server calls this once, after its first createWorld.
+local function settleClasses()
+	if Vars.content == nil then
+		error("settleClasses: there is no world yet, and so no content", 2)
+	end
+	settle.content(Vars.content)
+end
+
 local Api = {
 	upstream = Upstream,
 	createWorld = World.create,
 	readPacket = readPacket,
+	settleClasses = settleClasses,
 }
 
 return table.freeze(Api)
