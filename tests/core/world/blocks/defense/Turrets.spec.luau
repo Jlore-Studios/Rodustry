@@ -348,13 +348,14 @@ return {
 		assert.equal(consumer.filter(router), true)
 		assert.equal(consumer.filter(duo), false)
 		consumer:display({})
-		local fakeBuild: any = {
+		-- upstream asks whether it is a PayloadTurretBuild first
+		local fakeBuild: any = setmetatable({
 			payloads = {
 				any = function(_self: any): boolean
 					return false
 				end,
 			},
-		}
+		}, turret.buildClass)
 		assert.equal(consumer:efficiency(fakeBuild), 0)
 		fakeBuild.payloads.any = function(_self: any): boolean
 			return true

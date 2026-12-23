@@ -4,8 +4,7 @@
 
 -- A wall that opens on its own when a grounded unit of its team comes near, and shuts when none is.
 --
--- The translation: the statics rect (upstream's, unused in the class), units and groundCheck are
--- module fields, as statics are.
+-- The translation: the statics rect, units and groundCheck are module fields, as statics are.
 local Building: any = require("../../../entities/Building")
 local Call = require("../../../gen/Call")
 local Draw = require("../../../arc/graphics/g2d/Draw")
