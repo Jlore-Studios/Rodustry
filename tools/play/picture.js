@@ -35,6 +35,21 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     canvas.height = Math.max(1, Math.ceil(height));
     return canvas;
   };
+  // Those made as the game ran: their pixels, and the images drawn over them.
+  for (const name in shown.images) {
+    const { width, height, pixels, painted } = shown.images[name];
+    const canvas = canvasOf(width, height);
+    const context = canvas.getContext('2d');
+    const bytes = Uint8ClampedArray.from(atob(pixels), letter => letter.charCodeAt(0));
+    context.putImageData(new ImageData(bytes, width, height), 0, 0);
+    context.imageSmoothingEnabled = false;
+    for (const { image, from, size, to: [x, y, w, h, rotation] } of painted) {
+      context.setTransform(1, 0, 0, 1, x, y);
+      context.rotate((rotation * Math.PI) / 180);
+      context.drawImage(images[image], ...from, ...size, -w / 2, -h / 2, w, h);
+    }
+    images[name] = canvas;
+  }
   // Part of an image, in a color. A part of negative size is turned over, and none is the whole image.
   const tinted = (image, from, part, color) => {
     let [x, y] = from || [0, 0];
@@ -77,17 +92,6 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     context.restore();
   };
   const layers = [];
-  for (const floor of shown.floors) {
-    layers.push([floor.level * 0.1, () => {
-      for (const { image, from, size, to } of floor.draws) {
-        const [x, y, w, h, rotation] = to;
-        const [width, height] = [w * 0.5 * scale + 0.5, h * 0.5 * scale + 0.5];
-        // Two units of the game's world are one of Roblox's, whose Z is the other way.
-        at(x * 0.5, -y * 0.5, (-rotation * Math.PI) / 180, () =>
-          context.drawImage(images[image], ...from, ...size, -width / 2, -height / 2, width, height));
-      }
-    }]);
-  }
   for (const part of shown.parts) {
     layers.push([part.at[1], () => {
       const [width, height] = part.size.map(size => size * scale);
@@ -164,7 +168,7 @@ function read(folder) {
   const shown = JSON.parse(fs.readFileSync(path.join(folder, 'shown.json')));
   const files = {};
   const take = name => {
-    if (name) files[name] = data(folder, name);
+    if (name && !shown.images[name]) files[name] = data(folder, name);
   };
   const walk = object => {
     object.children = list(object.children);
@@ -174,10 +178,10 @@ function read(folder) {
   walk(shown.screen);
   shown.parts = list(shown.parts);
   shown.parts.forEach(part => take(part.image));
-  shown.floors = list(shown.floors);
-  for (const floor of shown.floors) {
-    floor.draws = list(floor.draws);
-    floor.draws.forEach(one => take(one.image));
+  for (const image of Object.values(shown.images)) {
+    image.pixels = fs.readFileSync(path.join(folder, image.file)).toString('base64');
+    image.painted = list(image.painted);
+    image.painted.forEach(one => take(one.image));
   }
   return [shown, files, WIDTH, HEIGHT, FONT, LINE];
 }

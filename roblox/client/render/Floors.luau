@@ -14,7 +14,14 @@ Floors.__index = Floors
 
 -- A FloorBaker.
 export type Baker = {
-	bake: (self: any, chunk: ChunkGrid.Chunk, lists: { any }, pause: (() -> ())?) -> (boolean, boolean),
+	-- sharp is how many pixels to give a unit, as see was told.
+	bake: (
+		self: any,
+		chunk: ChunkGrid.Chunk,
+		lists: { any },
+		pause: (() -> ())?,
+		sharp: number?
+	) -> (boolean, boolean),
 	place: (self: any, chunk: ChunkGrid.Chunk, level: number) -> (),
 	drop: (self: any, chunk: ChunkGrid.Chunk) -> (),
 }
@@ -25,6 +32,9 @@ type Record = {
 	baked: { any },
 	-- Whether it can't be baked.
 	failed: boolean,
+	-- How sharp it is to be, and how sharp it was when it was baked.
+	sharp: number?,
+	bakedSharp: number?,
 	-- The levels its images are to be at, and the last frame that said so.
 	ground: number,
 	walls: number,
@@ -98,17 +108,27 @@ function Floors.forget(self: Floors)
 	self.grid = ChunkGrid.new(self.wide, self.high, self.options.limit)
 end
 
--- A step of the frame's list draws a chunk's layer, at a level. False if it isn't shown by an image.
-function Floors.see(self: Floors, step: any, level: number): boolean
+-- A step of the frame's list draws a chunk's layer, at a level. False if it isn't shown by an image. sharp is for a baker
+-- whose images aren't always as sharp: another one than before has the chunk baked again.
+function Floors.see(self: Floors, step: any, level: number, sharp: number?): boolean
 	resize(self)
 	local chunk = self.grid:at(step.x, step.y)
 	local record = self.records[chunk]
 	if record == nil then
-		record = { steps = step.chunk, baked = {}, failed = false, ground = level, walls = level, seen = -1 }
+		record = {
+			steps = step.chunk,
+			baked = {},
+			failed = false,
+			sharp = sharp,
+			bakedSharp = sharp,
+			ground = level,
+			walls = level,
+			seen = -1,
+		}
 		self.records[chunk] = record
 	end
-	record.steps = step.chunk
-	if record.baked[step.layer.id + 1] ~= step then
+	record.steps, record.sharp = step.chunk, sharp
+	if record.baked[step.layer.id + 1] ~= step or record.bakedSharp ~= sharp then
 		self.grid:mark(step.x, step.y)
 	end
 	if step.layer == self.options.walls then
@@ -127,7 +147,8 @@ local function bake(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 	local walls = self.options.walls.id + 1
 	local steps = table.clone(record.steps)
 	-- Whatever becomes of it, these aren't tried again.
-	record.baked = steps
+	local sharp = record.sharp
+	record.baked, record.bakedSharp = steps, sharp
 	local ground = {}
 	for i, step in steps do
 		if step and i ~= walls then
@@ -137,13 +158,13 @@ local function bake(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 	local pause = self.options.pause
 	local ok, lost = true, false
 	if #ground > 0 then
-		ok, lost = self.ground:bake(chunk, ground, pause)
+		ok, lost = self.ground:bake(chunk, ground, pause, sharp)
 	else
 		self.ground:drop(chunk)
 	end
 	if ok and not lost then
 		if steps[walls] then
-			ok, lost = self.walls:bake(chunk, { steps[walls].list }, pause)
+			ok, lost = self.walls:bake(chunk, { steps[walls].list }, pause, sharp)
 		else
 			self.walls:drop(chunk)
 		end
