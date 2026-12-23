@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A payload conveyor that sorts: the block or unit type it is configured
 -- with goes straight on (or, with invert, everything else does), and the
@@ -10,14 +10,12 @@
 -- those modules, and the handlers write the building's sorted as upstream's
 -- do. canSort's two forms (a Block, a UnitType) are one method, told apart
 -- as it runs.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - UI: buildConfiguration.
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
 local BuildPayload = require("./BuildPayload")
 local ContentType = require("../../../ctype/ContentType")
 local Draw = require("../../../arc/graphics/g2d/Draw")
+local ItemSelection = require("../ItemSelection")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
@@ -35,10 +33,6 @@ local PayloadRouter = setmetatable({}, PayloadConveyor)
 PayloadRouter.__index = PayloadRouter
 
 export type PayloadRouter = any
-
-local function notPorted(what: string): never
-	error(`PayloadRouter: not yet ported ({what})`, 3)
-end
 
 function PayloadRouter.construct(self: PayloadRouter, name: string)
 	PayloadConveyor.construct(self, name)
@@ -241,8 +235,22 @@ function PayloadRouterBuild.draw(self: PayloadRouterBuild)
 	end
 end
 
-function PayloadRouterBuild.buildConfiguration(_self: PayloadRouterBuild, _table: any)
-	notPorted("UI")
+function PayloadRouterBuild.buildConfiguration(self: PayloadRouterBuild, into: any)
+	local block, content = self.block, Vars.content
+	local function canSort(sorted: any): boolean
+		return block:canSort(sorted)
+	end
+	ItemSelection.buildTable(
+		block,
+		into,
+		content:blocks():select(canSort):addAll(content:units():select(canSort)),
+		function(): any
+			return self:config()
+		end,
+		function(value: any)
+			self:configure(value)
+		end
+	)
 end
 
 function PayloadRouterBuild.config(self: PayloadRouterBuild): any?

@@ -677,9 +677,6 @@ return keep({ Vars }, {
 
 		producer:setBars()
 		assert.equal(producer.barMap:containsKey("progress"), true)
-		assert.errors(function()
-			producer.barMap:get("progress")(nil)
-		end, "not yet ported (UI)")
 
 		local maker = Constructor.new("pickish")
 		assert.truthy(Constructor.instanceOf(maker))

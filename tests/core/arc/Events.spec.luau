@@ -92,7 +92,7 @@ return keep({}, {
 		end
 		Events.on(key, hear("before"))
 		local dropInner: () -> () = nil :: any
-		local drop = Events.collect(function()
+		local drop, putBack = Events.collect(function()
 			Events.on(key, hear("in"))
 			dropInner = Events.collect(function()
 				Events.run(key, hear("inner") :: any)
@@ -105,6 +105,18 @@ return keep({}, {
 		dropInner()
 		Events.fireAs(key, nil)
 		assert.equal(heard, { "before", "in", "after" })
+		table.clear(heard)
+		drop()
+		drop()
+		Events.fireAs(key, nil)
+		assert.equal(heard, { "before", "after" })
+
+		-- And comes back once, behind what listens by then.
+		table.clear(heard)
+		putBack()
+		putBack()
+		Events.fireAs(key, nil)
+		assert.equal(heard, { "before", "after", "in", "inner" })
 		table.clear(heard)
 		drop()
 		Events.fireAs(key, nil)

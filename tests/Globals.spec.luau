@@ -139,6 +139,18 @@ return keep({ Vars, Core }, {
 		assert.equal(Time.delta, 1)
 	end,
 
+	["the date is watched, and goes on from where it was"] = function()
+		local before = globals.snapshot()
+		local millis = Time.millis()
+		Time.setMillis(millis + 5000)
+		Time.updateGlobal()
+		assert.equal(globals.changes(before), { "Time's date is moved by 5000 ms (Time.setMillis)" })
+		local passed = Time.timeSinceMillis(millis + 5000)
+		globals.restore(before)
+		assert.equal(globals.changes(before), {})
+		assert.equal(Time.millis(), millis + passed)
+	end,
+
 	["entities left in Groups and the statics that leak are named, and put back"] = function()
 		local before = globals.snapshot()
 		local maxRange, maxSteps = PowerNode.maxRange, PathClock.maxSteps
