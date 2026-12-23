@@ -3054,6 +3054,8 @@ function unitruns.looks()
 		on[name] = value
 	end
 	local function run()
+		-- an effect takes its next ID as it goes into a pool
+		Pools.clear()
 		local rand = Rand.new(SEED + 13000)
 		makeMap(rand)
 		Mathf.rand:setSeed(SEED + 13001)

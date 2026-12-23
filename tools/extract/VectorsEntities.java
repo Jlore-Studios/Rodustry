@@ -2345,6 +2345,10 @@ public class VectorsEntities{
 
     static String looks() throws Exception{
         muteBuilding();
+        // an effect takes its next ID as it goes into a pool
+        var pools = Pools.class.getDeclaredField("typePools");
+        pools.setAccessible(true);
+        ((ObjectMap<?, ?>)pools.get(null)).clear();
         Rand rand = new Rand(seed + 13000);
         makeMap(rand);
         Mathf.rand.setSeed(seed + 13001);
