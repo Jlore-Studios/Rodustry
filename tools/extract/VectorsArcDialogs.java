@@ -840,6 +840,8 @@ public class VectorsArcDialogs{
             made.add(cases);
         }finally{
             Sounds.uiBack = back;
+            // the application still runs, and would save the settings where the folder was
+            Core.settings.setAutosave(false);
             if(folder != null) folder.deleteDirectory();
         }
         out.add("\"cases\": " + cases);

@@ -161,9 +161,15 @@ end
 function savedialogs.game()
 	table.clear(case)
 	case.client, case.server, case.online, case.tests, case.high = false, false, false, false, false
+	-- what a game came to is told in numbers
+	local outline = Fonts.outline:getData()
+	local letter = outline:getGlyph(string.byte("a"))
+	for _, ch in { string.byte("0123456789", 1, -1) } do
+		outline:setGlyph(ch, letter)
+	end
 	-- as UI.loadSync leaves them
 	Fonts.def:getData().markupEnabled = true
-	Fonts.outline:getData().markupEnabled = true
+	outline.markupEnabled = true
 	Vars.net = {
 		active = function(): boolean
 			return case.online
