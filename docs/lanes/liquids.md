@@ -71,7 +71,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   - `Control.spec` replays `liquids-control.json`: ten lives of a control, 1,100 steps, with stand-ins on both sides for the
     saves, the sound, the input, the screens and the network. The worlds, the tech tree and the settings are the game's own.
     `Renderer.spec` replays 500 steps and `PlanetSettings.spec` 160, with 24 games' rules.
-  - A host, or the lane whose class it is, sets Control's `saves`, `sound`, `input`, `waveSpawnSound` and `newReloader`.
+  - A host, or the lane whose class it is, sets Control's `saves`, `input` and `newReloader`.
     Each errors as not yet ported until then. So do `createPlayer`, `applySectorDamage` and a new save's name.
   - It found three things wrong in `Planet`: a planet that is its own `statParent` never came back from `getStats`, a planet
     had no stats until they were loaded, and Erekir's and Serpulo's `ruleSetter`s weren't there.
@@ -91,8 +91,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. `Control`'s stand-ins, as their classes land: `SoundControl` and `Sounds` (`lane/systems-05-sounds`), `WorldReloader`
-   (`lane/mod-07-services`), `SectorDamage` (`lane/distribution-07-planets`) and `Player` (`lane/entities-06-player`).
+1. `Control`'s stand-ins, as their classes land: `WorldReloader` (`lane/mod-07-services`), `SectorDamage`
+   (`lane/distribution-07-planets`) and `Player` (`lane/entities-06-player`).
 2. `Schematics`' previews (`savePreview`, `getPreview`, `getBuffer`): `lane/pathfinding-07-schematics` has a `FrameBuffer`.
 3. `liquid-reactions`, the last liquids world pending: see its `pending`.
 4. The consumers' `build(Building, Table)`, on the ui lane's tables.

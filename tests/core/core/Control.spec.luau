@@ -24,6 +24,7 @@ local Groups = require("../../../src/core/gen/Groups")
 local InputHandler: any = require("../../../src/core/input/InputHandler")
 local JsonIO: any = require("../../../src/core/io/JsonIO")
 local Log = require("../../../src/core/arc/util/Log")
+local Musics = require("../../../src/core/gen/Musics") :: any
 local Num = require("../../../src/core/java/Num")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local PowerNode: any = require("../../../src/core/world/blocks/power/PowerNode")
@@ -33,6 +34,9 @@ local SectorInfo = require("../../../src/core/game/SectorInfo") :: any
 local SectorPresets: any = require("../../../src/core/content/SectorPresets")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings") :: any
+local Soloud = require("../../../src/core/arc/audio/Soloud") :: any
+local SoundControl = require("../../../src/core/audio/SoundControl") :: any
+local Sounds = require("../../../src/core/gen/Sounds") :: any
 local Team = require("../../../src/core/game/Team") :: any
 local Teams = require("../../../src/core/game/Teams") :: any
 local TechTree: any = require("../../../src/core/content/TechTree")
@@ -404,7 +408,6 @@ local function gameOver(winner: any)
 	Vars.netClient:setQuiet()
 end
 
-local land: any = nil
 local current = {
 	update = function(_: any, run: () -> ())
 		say("dialog update")
@@ -567,10 +570,10 @@ local function game()
 		region.width = node.content:getContentType().ordinal * 1000 + node.content.id
 		node.content.uiIcon = region
 	end
-	-- Sounds and music aren't ported: a core's landMusic is what the life says.
-	local coreBuild = getmetatable(Blocks.coreShard:newBuilding())
-	coreBuild.landMusic = function(): any
-		return land
+	Sounds.waveSpawn = { play = sayer("sound wave") }
+	-- What it does, SoundControl.spec says.
+	SoundControl.new = function(): any
+		return { update = sayer("sound update") }
 	end
 	Time.setDeltaProvider(function()
 		return 1
@@ -619,9 +622,7 @@ local function start(life: number): any
 	end
 	local made, heard = listeners.capture(Control.new)
 	made.saves = newSaves()
-	made.sound = { update = sayer("sound update") }
 	made.input = newInput(life % 3 ~= 2)
-	made.waveSpawnSound = { play = sayer("sound wave") }
 	made.newReloader = realReloader
 	function made.applySectorDamage(_: any, fraction: number)
 		-- What SectorDamage does without an enemy to come from anywhere: every core goes.
@@ -630,7 +631,7 @@ local function start(life: number): any
 			c.tile:remove()
 		end
 	end
-	land = if life % 4 == 1 then nil else newSong()
+	Blocks.coreShard.landMusic = if life % 4 == 1 then nil else newSong()
 	Vars.control = made
 	control = made
 	return heard
@@ -968,8 +969,9 @@ local function playing(run: () -> ())
 		game()
 		run()
 	end)
-	local coreBuild = getmetatable(Blocks.coreShard:newBuilding())
-	coreBuild.landMusic = nil
+	if Blocks.coreShard ~= nil then
+		Blocks.coreShard.landMusic = Musics.land
+	end
 	PowerNode.maxRange, Draw.sclField, Remote.runs.gameOver = maxRange, scl, runs
 	Time.clear()
 	Groups.clear()
@@ -1012,12 +1014,6 @@ tests["what isn't ported errors until a host has it"] = function()
 			made:setInput(newInput(true))
 		end)
 		made.input = newInput(true)
-		without("SoundControl", function()
-			made:update()
-		end)
-		without("Sounds", function()
-			made.waveSpawnSound:play()
-		end)
 		without("Player", function()
 			made:loadSync()
 		end)
@@ -1082,6 +1078,39 @@ tests["a sector is played from itself unless it says from where, and an error th
 	end)
 end
 
+tests["it makes the sound first, so that hears of things before it does"] = function()
+	local own = SoundControl.new
+	-- An engine that does nothing, whose every handle is 1.
+	for name in table.clone(Soloud) do
+		Soloud[name] = function()
+			return 1
+		end
+	end
+	playing(function()
+		start(0)
+		local order: { string } = {}
+		Core.audio = { soundBus = { setFilter = function() end } }
+		SoundControl.new = function(): any
+			Events.on(EventType.WaveEvent, function()
+				table.insert(order, "sound")
+			end)
+			return own()
+		end
+		Sounds.waveSpawn = {
+			play = function()
+				table.insert(order, "control")
+			end,
+		}
+		local made, heard = listeners.capture(Control.new)
+		assert.equal(getmetatable(made.sound) == SoundControl, true)
+		Vars.state.map = newChart(0)
+		listeners.add(heard)
+		fire(EventType.WaveEvent.new())
+		listeners.remove(heard)
+		assert.equal(order, { "sound", "control" })
+	end)
+end
+
 tests["without assets there is nothing to update"] = function()
 	playing(function()
 		start(0)
@@ -1092,4 +1121,4 @@ tests["without assets there is nothing to update"] = function()
 	end)
 end
 
-return keep({ Core, Vars, Fx, Log, Timer, InputHandler }, tests)
+return keep({ Core, Vars, Fx, Log, Timer, InputHandler, Sounds, SoundControl, Soloud }, tests)

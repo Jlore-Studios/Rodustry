@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Control.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no saves, sound, input or player of its own yet, which a host may give it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no saves, input or player of its own yet, which a host may give it.
 
 -- Control module.
 -- Handles all input, saving and keybinds.
@@ -9,6 +9,7 @@
 --
 -- The translation:
 -- - A Control listens for its events for good, as Java's does: make one a game, and set Vars.control to it.
+-- - Making one makes a SoundControl, so a host sets its sound engine first (arc/audio/Soloud).
 -- - What it tells the screens and the platform goes to Vars.ui and Vars.platform, the host's, by upstream's names.
 -- - The package-private playSector(origin, sector, reloader) is playSectorReloader. playSector(sector) and
 --   playSector(origin, sector) are playSector(a, b?).
@@ -16,10 +17,8 @@
 -- - A SaveException is an error whose class, as Throwable.of() reads it, is mindustry.io.SaveIO$SaveException.
 --
 -- Partial (port/status.json), each erroring "not yet ported" until a host or another lane sets it:
--- - saves (game/Saves), sound (audio/SoundControl) and input (input/DesktopInput, MobileInput) are fields that error when
---   used. createPlayer() needs gen/Player, playSector() needs net/WorldReloader (playSectorReloader and playNewSector are
+-- - saves (game/Saves) and input (input/DesktopInput, MobileInput) are fields that error when used. createPlayer() needs gen/Player, playSector() needs net/WorldReloader (playSectorReloader and playNewSector are
 --   given one) and, for a base that was lost, SectorDamage. A changed UI scale's dialog needs BaseDialog.
--- - A new wave's sound (Sounds.waveSpawn) is the field waveSpawnSound, which errors the same way.
 local AttackIndicators = require("../game/AttackIndicators")
 local Build = require("../world/Build") :: any
 local Building = require("../entities/Building") :: any
@@ -40,6 +39,8 @@ local Num = require("../java/Num")
 local Objectives = require("../game/Objectives") :: any
 local PowerGraph = require("../world/blocks/power/PowerGraph") :: any
 local Seq = require("../arc/struct/Seq")
+local SoundControl = require("../audio/SoundControl") :: any
+local Sounds = require("../gen/Sounds") :: any
 local Team = require("../game/Team") :: any
 local TechTree = require("../content/TechTree") :: any
 local Throwable = require("../java/Throwable")
@@ -162,7 +163,7 @@ local function listen(self: Control)
 			state.map:setHighScore(state.wave)
 		end
 
-		self.waveSpawnSound:play()
+		Sounds.waveSpawn:play()
 	end)
 
 	Events.on(EventType.GameOverEvent, function(event: any)
@@ -273,14 +274,12 @@ end
 
 function Control.construct(self: Control)
 	self.saves = missing("Saves")
-	self.sound = missing("SoundControl")
+	self.sound = SoundControl.new()
 	self.input = missing("DesktopInput")
 	-- new WorldReloader().
 	self.newReloader = function(): any
 		return notPorted("WorldReloader")
 	end
-	-- Sounds.waveSpawn.
-	self.waveSpawnSound = missing("Sounds")
 	self.indicators = AttackIndicators.new()
 	self.lastDamagedCore = nil
 
@@ -648,7 +647,7 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 					if spawn == nil then
 						self:playNewSector(origin, sector, reloader)
 						returned = true
-						return
+						return nil
 					end
 					spawn:setBlock(sector.planet.defaultCore, state.rules.defaultTeam)
 
@@ -683,6 +682,7 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 				state:set(State.playing)
 				reloader:end_()
 			end
+			return nil
 		end)
 		if returned then
 			return

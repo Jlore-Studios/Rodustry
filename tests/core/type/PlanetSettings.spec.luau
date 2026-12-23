@@ -9,6 +9,7 @@ local json = require("../../../tools/json")
 local keep = require("../../keep")
 local Attribute: any = require("../../../src/core/world/meta/Attribute")
 local Blocks: any = require("../../../src/core/content/Blocks")
+local CampaignStats = require("../../../src/core/game/CampaignStats") :: any
 local CampaignRules = require("../../../src/core/game/CampaignRules") :: any
 local ContentType: any = require("../../../src/core/ctype/ContentType")
 local Core = require("../../../src/core/arc/Core")
@@ -19,6 +20,7 @@ local Log = require("../../../src/core/arc/util/Log")
 local Num = require("../../../src/core/java/Num")
 local Rules = require("../../../src/core/game/Rules") :: any
 local Settings = require("../../../src/core/arc/Settings") :: any
+local Team = require("../../../src/core/game/Team") :: any
 local Vars: any = require("../../../src/core/Vars")
 
 local NULL = "null"
@@ -159,6 +161,12 @@ return keep({ Core, Vars, Log }, {
 			local rules = Rules.new()
 			rules.attackMode = case[8]
 			rules.attributes:set(Attribute.heat, 3)
+			if case[13] then
+				rules.waveTeam = Team.blue
+				for _, name in { "placeRangeCheck", "hideSpawns", "derelictRepair", "staticFog", "lighting" } do
+					rules[name] = not rules[name]
+				end
+			end
 			p:applyRules(rules, case[9])
 			assert.equal(JsonIO.write(rules), case[10], `case {i}`)
 			assert.equal(rules.env, case[11], `case {i}: env`)
@@ -186,6 +194,25 @@ return keep({ Core, Vars, Log }, {
 		assert.equal(again.sectors:get(7).info.wave, 31)
 		assert.equal(again.sectors:get(7).info.resources:toArray(), { Liquids.water })
 		assert.equal(again.sectors:get(8).info.wave, 1)
+	end,
+
+	["stats are saved by the planet that has them, and info that is cleared isn't kept"] = function()
+		game()
+		local p, parent = planet("tantros"), planet("serpulo")
+		p.statParent = parent
+		p:getStats().sectorsLost = 6
+		p:saveStats()
+		parent.campaignStats = CampaignStats.new()
+		parent:loadStats()
+		assert.equal(p:getStats().sectorsLost, 6)
+
+		local s = parent.sectors:get(4)
+		s.info.wave = 12
+		s:saveInfo()
+		s:clearInfo()
+		assert.equal(s.info.wave, 1)
+		s:loadInfo()
+		assert.equal(s.info.wave, 1)
 	end,
 
 	["info whose resources name content that is gone loads without it"] = function()

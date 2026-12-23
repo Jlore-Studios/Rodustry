@@ -265,8 +265,18 @@ public class VectorsLiquidsControl{
             rules.attackMode = rand.chance(0.7);
             rules.attributes.set(mindustry.world.meta.Attribute.heat, 3f);
             boolean custom = n % 4 == 0;
+            // Half of the games have the other of everything a planet sets.
+            boolean other = n % 8 < 4;
+            if(other){
+                rules.waveTeam = Team.blue;
+                rules.placeRangeCheck = !rules.placeRangeCheck;
+                rules.hideSpawns = !rules.hideSpawns;
+                rules.derelictRepair = !rules.derelictRepair;
+                rules.staticFog = !rules.staticFog;
+                rules.lighting = !rules.lighting;
+            }
             p.applyRules(rules, custom);
-            out.add(row(text(p.name), text(r.difficulty.name()), r.fog, r.hideSpawns, r.randomWaveAI, r.rtsAI, r.pauseDisabled, rules.attackMode, custom, text(JsonIO.write(rules)), rules.env, rules.planet == p));
+            out.add(row(text(p.name), text(r.difficulty.name()), r.fog, r.hideSpawns, r.randomWaveAI, r.rtsAI, r.pauseDisabled, rules.attackMode, custom, text(JsonIO.write(rules)), rules.env, rules.planet == p, other));
             p.campaignRules = before;
         }
         return rows(out);
