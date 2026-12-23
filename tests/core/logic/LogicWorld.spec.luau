@@ -145,7 +145,6 @@ local function runSite(site: any)
 			end
 		end
 	end)
-
 	local ids: { [any]: number } = {}
 	local count = 0
 	local function id(o: any): number
