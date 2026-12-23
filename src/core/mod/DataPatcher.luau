@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/DataPatcher.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but units that need their example unit; reflection is java/Class.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: reflection is java/Class.
 --
 -- Applies a map's data patches: edits to the fields of the game's content, by path ("unit.dagger.weapons.0.bullet"), and
 -- content of its own, all undone when the map is left.
@@ -8,12 +8,12 @@
 -- The translation:
 -- - A Runnable, Prov or Cons is a function. A getter gives nil for a field that is null, and then a second value, what is
 --   missing, if Java's isn't null and the port doesn't set it: such a value can be replaced, but not edited in place or
---   looked into, so that errors "not yet ported".
+--   looked into, so that errors "not yet ported". In the base game's content that is only an OrderedMap's keys, a
+--   BaseGenerator's cores and tiles, and a BuildVisibility's function.
 -- - An error that says "not yet ported" passes through every catch (ContentParser.caught), so it is never a warning in
 --   the patch. What was applied before it is still undone by unapply().
 -- - The parser is made on first use: it loads the classes' data, which a game without patches has no need of.
---
--- Not yet ported: putting a null in an array, which a Luau array can't hold.
+-- - An array with nulls in it has its length as n, as the ones Json reads.
 local Attribute = require("../world/meta/Attribute")
 local Attributes = require("../world/blocks/Attributes")
 local Class = require("../java/Class")
@@ -101,6 +101,11 @@ local function isArray(x: any): boolean
 	return type(x) == "table" and getmetatable(x) == nil and (Class.of(x) :: any):isArray()
 end
 
+-- Array.getLength.
+local function lengthOf(array: any): number
+	return array.n or #array
+end
+
 local function isJson(x: any): boolean
 	return Obj.instanceOf(x, JsonValue)
 end
@@ -117,9 +122,9 @@ local function text(x: any): any
 	elseif x == root then
 		return string.format("java.lang.Object@%x", Obj.hashCode(x))
 	elseif isArray(x) then
-		local out = table.create(#x)
-		for i, item in x do
-			out[i] = text(item)
+		local out = table.create(lengthOf(x))
+		for i = 1, lengthOf(x) do
+			out[i] = if x[i] == nil then "null" else text(x[i])
 		end
 		return out
 	elseif type(x.toString) == "function" then
@@ -182,11 +187,13 @@ local function write(object: any, field: any, value: any)
 	end
 end
 
-local function setAt(array: { any }, i: number, value: any)
-	if value == nil then
-		notPorted("a null in an array")
-	end
+-- Array.set, but that i can be the array's length, for a copy that is one longer.
+local function setAt(array: any, i: number, value: any)
+	local length = math.max(lengthOf(array), i + 1)
 	array[i + 1] = value
+	if value == nil or array.n ~= nil then
+		array.n = length
+	end
 end
 
 -- FieldData ------------------------------------------------------------------------------------------------------------
@@ -716,9 +723,17 @@ local function assignAdded(
 			-- create copy array, put the new object in the last slot, and assign the parent's field to it
 			local copy = table.clone(object)
 			if multiAdd then
-				table.move(val, 1, #val, #copy + 1, copy)
+				local length, more = lengthOf(object), lengthOf(val)
+				table.move(val, 1, more, length + 1, copy)
+				if (object :: any).n ~= nil or val.n ~= nil then
+					(copy :: any).n = length + more
+				end
 			else
-				setAt(copy, #copy, val)
+				if val == nil and meta.type:isPrimitive() then
+					local e = Throwable.new("java.lang.IllegalArgumentException", nil)
+					error(Throwable.new("java.lang.RuntimeException", e:toString(), e), 0)
+				end
+				setAt(copy, lengthOf(object), val)
 			end
 
 			self:assign(parentObject, parentField, copy, nil, nil, nil)
@@ -745,7 +760,7 @@ local function assignIndex(
 
 	local isSeq = Seq.instanceOf(object)
 	local i = Strings.parseInt(field)
-	local length = if isSeq then object.size else #object
+	local length = if isSeq then object.size else lengthOf(object)
 
 	if i == INT_MIN then
 		self:warn("Invalid number for array access: '@'", field)
@@ -769,6 +784,10 @@ local function assignIndex(
 		self:assignValue(object, field, metadata, function()
 			return object[i + 1]
 		end, function(val)
+			-- What Array.set says of a null in an array of numbers.
+			if val == nil and metadata ~= nil and metadata.type:isPrimitive() then
+				raise("java.lang.IllegalArgumentException")
+			end
 			setAt(object, i, val)
 		end, value, true)
 	end
@@ -1162,7 +1181,7 @@ function DataPatcher.resolve(self: DataPatcher, object: any, field: string, meta
 	elseif Seq.instanceOf(object) or isArray(object) then
 		local isSeq = Seq.instanceOf(object)
 		local i = Strings.parseInt(field)
-		local length = if isSeq then object.size else #object
+		local length = if isSeq then object.size else lengthOf(object)
 
 		if i == INT_MIN then
 			self:warn("Invalid number for array access: '@'", field)
@@ -1177,7 +1196,7 @@ function DataPatcher.resolve(self: DataPatcher, object: any, field: string, meta
 			if isSeq then
 				object:set(i, prev)
 			else
-				object[i + 1] = prev
+				setAt(object, i, prev)
 			end
 		end)
 
@@ -1252,7 +1271,7 @@ function DataPatcher.modifiedField(self: DataPatcher, target: any, field: string
 			if Seq.instanceOf(target) then
 				target:set(i, value)
 			else
-				target[i + 1] = value
+				setAt(target, i, value)
 			end
 		end)
 	else

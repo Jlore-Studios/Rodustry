@@ -292,7 +292,7 @@ unit.dagger.abilities.+: [
 	end,
 
 	unitFlagsArray = function()
-		local oldLength = #UnitTypes.dagger.targetFlags
+		local oldLength = UnitTypes.dagger.targetFlags.n
 
 		apply([[
 unit.dagger.targetFlags.+: [
@@ -301,29 +301,29 @@ unit.dagger.targetFlags.+: [
 ]])
 
 		local flags = UnitTypes.dagger.targetFlags
-		assert.equal(#flags, oldLength + 2)
-		assert.equal(flags[#flags - 1], BlockFlag.shield)
-		assert.equal(flags[#flags], BlockFlag.drill)
+		assert.equal(flags.n, oldLength + 2)
+		assert.equal(flags[flags.n - 1], BlockFlag.shield)
+		assert.equal(flags[flags.n], BlockFlag.drill)
 
 		patches.reset()
 
-		assert.equal(#UnitTypes.dagger.targetFlags, oldLength)
+		assert.equal(UnitTypes.dagger.targetFlags.n, oldLength)
 	end,
 
 	unitFlags = function()
-		local oldLength = #UnitTypes.dagger.targetFlags
+		local oldLength = UnitTypes.dagger.targetFlags.n
 
 		apply([[
 unit.dagger.targetFlags.+: shield
 ]])
 
 		local flags = UnitTypes.dagger.targetFlags
-		assert.equal(#flags, oldLength + 1)
-		assert.equal(flags[#flags], BlockFlag.shield)
+		assert.equal(flags.n, oldLength + 1)
+		assert.equal(flags[flags.n], BlockFlag.shield)
 
 		patches.reset()
 
-		assert.equal(#UnitTypes.dagger.targetFlags, oldLength)
+		assert.equal(UnitTypes.dagger.targetFlags.n, oldLength)
 	end,
 
 	unitType = function()

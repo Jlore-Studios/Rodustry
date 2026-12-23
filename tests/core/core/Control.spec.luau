@@ -393,16 +393,6 @@ local function newUi(): any
 	}
 end
 
--- Logic.gameOver, which the game lane's Logic has.
-local function gameOver(winner: any)
-	Vars.state.stats.wavesLasted = Vars.state.wave
-	Vars.state.won = Vars.player.team == winner
-	Time.run(60 * 3, function()
-		Vars.ui.restart:show(winner)
-	end)
-	Vars.netClient:setQuiet()
-end
-
 local current = {
 	update = function(_: any, run: () -> ())
 		say("dialog update")
@@ -579,7 +569,6 @@ local function game()
 	Time.setDeltaProvider(function()
 		return 1
 	end)
-	Remote.runs.gameOver = gameOver
 end
 
 local places: { any } = {}
@@ -1176,7 +1165,6 @@ tests["what it tells others of what happens"] = function()
 		state.wave, state.stats.wavesLasted = 17, 0
 		fire(EventType.GameOverEvent.new(Team.crux))
 		assert.equal(lasted, 17)
-		Remote.runs.gameOver = gameOver
 
 		control:loadAsync()
 		assert.equal(

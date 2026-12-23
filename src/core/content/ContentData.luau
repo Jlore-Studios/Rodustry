@@ -1710,7 +1710,12 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 	local out = table.create(#value)
 	seen[path] = out
 	for i, item in value do
-		out[i] = decode(item, nil, `{path}[{i - 1}]`, seen)
+		local decoded = decode(item, nil, `{path}[{i - 1}]`, seen)
+		out[i] = decoded
+		if decoded == nil then
+			-- A null in it: n is its length, as in the arrays Json reads.
+			(out :: any).n = #value
+		end
 	end
 	return out
 end
