@@ -167,6 +167,24 @@ local function furnish(self: Crowd)
 	server.services.ServerStorage = roblox.Instance.new("Folder")
 	server.services.Players.PlayerRemoving = event(self)
 	it.remotes.Intents.OnServerEvent = event(self)
+	local Plain = server.load("roblox/shared/Plain")
+	local fire = it.remotes.Intents.OnServerEvent.fire
+	function it.remotes.Intents.OnServerEvent.fire(signal: any, player: any, intent: any, ...: any)
+		local began = os.clock()
+		fire(signal, player, intent, ...)
+		local took = os.clock() - began
+		self.took.intents += took
+		local decoded = if type(intent) == "buffer" then Plain.decode(intent) else nil
+		local name = if type(decoded) == "table" then tostring(decoded.type) else "no intent"
+		local tally = self.intents[name]
+		if tally == nil then
+			tally = { count = 0, took = 0, worst = 0 }
+			self.intents[name] = tally
+		end
+		tally.count += 1
+		tally.took += took
+		tally.worst = math.max(tally.worst, took)
+	end
 	-- Roblox's filter takes its time.
 	local filter = server.services.TextService.FilterStringAsync
 	function server.services.TextService.FilterStringAsync(service: any, ...: any): any
@@ -179,8 +197,10 @@ local function furnish(self: Crowd)
 			return {
 				UpdateAsync = function(_store: any, key: string, change: (any) -> any): any
 					self:wait(0.1 + self:part(5) / 10)
-					data[key] = change(data[key]) or data[key]
-					return data[key]
+					local kept = change(data[key]) or data[key]
+					-- What a stranger leaves behind isn't the server's memory, and nobody comes back for it.
+					data[key] = if self.options.strangers and kept.holder == nil then nil else kept
+					return kept
 				end,
 			}
 		end,
@@ -228,38 +248,50 @@ local function nameOf(data: buffer): string
 	return names[id]
 end
 
--- Counts what the entity snapshots are made of: by class, how many entities and bytes, how many of those bytes were the
--- same at the same place the last time that entity was sent, and how many entities were the same altogether.
+-- How many bytes of a text are the same at the same place in another one of its length.
+local function alike(one: string, other: string?): number
+	if other == nil or #other ~= #one then
+		return 0
+	end
+	local same = 0
+	for i = 1, #one do
+		if string.byte(one, i) == string.byte(other, i) then
+			same += 1
+		end
+	end
+	return same
+end
+
+-- Counts what the entity snapshots are made of: by class, how many entities and bytes, how many of those bytes are what
+-- they were the last time that entity was sent, how many what they were a second ago or less (once for each second), and
+-- how many entities are the same altogether.
 local function look(self: Crowd)
 	local write = NetServer.writeEntity
 	local last: { [number]: string } = {}
+	local first: { [number]: { text: string, second: number } } = {}
 	self.entities = {}
 	function NetServer.writeEntity(server: any, entity: any, stream: any)
 		local from = server.syncStream:size()
 		write(server, entity, stream)
-		local bytes = buffer.tostring(server.syncStream:toByteArray())
-		local now = string.sub(bytes, from + 1)
+		local now = string.sub(buffer.tostring(server.syncStream:toByteArray()), from + 1)
 		local class = Class.of(entity)
-		local name = if class == nil then "?" else class:getSimpleName()
-		if entity.type ~= nil then
-			name = `{name} ({entity.type.name})`
-		end
+		local name = if entity.type ~= nil then entity.type.name elseif class ~= nil then class:getSimpleName() else "?"
 		local tally = self.entities[name]
 		if tally == nil then
-			tally = { count = 0, bytes = 0, same = 0, still = 0 }
+			tally = { count = 0, bytes = 0, same = 0, second = 0, still = 0 }
 			self.entities[name] = tally
 		end
 		tally.count += 1
 		tally.bytes += #now
-		local before = last[entity.id]
+		tally.same += alike(now, last[entity.id])
+		tally.still += if last[entity.id] == now then 1 else 0
 		last[entity.id] = now
-		if before ~= nil and #before == #now then
-			for i = 1, #now do
-				if string.byte(now, i) == string.byte(before, i) then
-					tally.same += 1
-				end
-			end
-			tally.still += if before == now then 1 else 0
+		local second = self.ticks // 60
+		local before = first[entity.id]
+		if before == nil or before.second ~= second then
+			first[entity.id] = { text = now, second = second }
+		else
+			tally.second += alike(now, before.text)
 		end
 	end
 	table.insert(self.undo, function()
@@ -321,7 +353,9 @@ function Crowd.new(options: Options): Crowd
 		errors = {},
 		ticks = 0,
 		round = 0,
-		took = { server = 0, sync = 0, send = 0 },
+		took = { server = 0, intents = 0, sync = 0, send = 0 },
+		-- By type: how many intents came, and the seconds that the server took for all of them and for the longest.
+		intents = {},
 		sent = {} :: { [string]: Tally },
 		-- The bytes of each player in this second but for the worlds they load, the most of any, and all their seconds.
 		second = {},
@@ -367,7 +401,7 @@ function Crowd.new(options: Options): Crowd
 				troll = options.troll ~= nil and i % options.troll == 0,
 				machine = nil,
 				state = "away",
-				till = math.floor((i - 1) / options.players * options.arrive),
+				till = 1 + math.floor((i - 1) / options.players * options.arrive),
 				leaves = 0,
 				x = CORE * 8,
 				y = CORE * 8,

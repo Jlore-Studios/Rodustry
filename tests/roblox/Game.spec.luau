@@ -515,12 +515,24 @@ return keep({ Core, Vars }, {
 			it.tick(it.Game.EXTRA_TICKS - (ran - over) - 1)
 			assert.truthy(rawequal(it.game.world, before))
 			it.heard(ana)
+			it.heard(bo)
 			it.tick(1)
 			assert.truthy(before:isClosed())
 			assert.equal(it.game.round, 2)
 			assert.equal(it.options.seed, 2)
-			assert.equal(it.heard(ana), { "worldDataBegin", "WorldStream" })
+			assert.equal(it.heard(ana), { "worldDataBegin" })
+			assert.equal(it.heard(bo), { "worldDataBegin" })
+			-- They get the world one by one, a tick for each, and until all have it it is still.
+			it.tick(1)
+			assert.equal(it.heard(ana), { "WorldStream" })
+			assert.equal(it.heard(bo), {})
+			it.tick(1)
+			assert.equal(it.heard(ana), {})
+			assert.equal(it.heard(bo), { "WorldStream" })
+			assert.equal(it.game.world:status().tick, 0)
 			assert.equal(it.heard(cy), {})
+			it.tick(1)
+			assert.equal(it.game.world:status().tick, 1)
 			-- They play again once their clients have loaded it, and the clock starts anew.
 			it.tick(3)
 			assert.equal(names(it), {})
@@ -529,6 +541,40 @@ return keep({ Core, Vars }, {
 			assert.equal(names(it), { "Ana", "bo" })
 			it.tick(it.Game.EXTRA_TICKS + 5)
 			assert.equal(it.game.round, 2)
+		end)
+	end,
+
+	["who leaves or comes back before the new round has let them in is taken at their word"] = function()
+		setup(function(it)
+			local ana, bo, cy, di = it.enter("ana"), it.enter("bo"), it.enter("cy"), it.enter("di")
+			it.tick(1)
+			it.game:begin()
+			for _, machine in { ana, bo, cy, di } do
+				it.heard(machine)
+			end
+			-- What they still send of the old round is for no world.
+			di.link:send({ type = "connectConfirm" })
+			ana.link:leave()
+			it.game:remove(bo.player)
+			cy.link:enter({})
+			assert.equal(it.heard(cy), { "WorldStream" })
+			it.tick(1)
+			assert.equal(it.heard(di), { "WorldStream" })
+			assert.equal(it.game.world:status().tick, 0)
+			it.tick(1)
+			assert.equal(it.game.world:status().tick, 1)
+			for _, machine in { ana, bo, cy } do
+				assert.equal(count(it.heard(machine), "WorldStream"), 0)
+			end
+			cy.link:send({ type = "connectConfirm" })
+			di.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "cy", "di" })
+			-- When all have left, nobody is waited for.
+			it.game:begin()
+			cy.link:leave()
+			di.link:leave()
+			it.tick(3)
+			assert.equal(it.game.world:status().tick, 0)
 		end)
 	end,
 
@@ -584,6 +630,7 @@ return keep({ Core, Vars }, {
 			spawn(400)
 			five()
 			it.game:begin()
+			it.tick(1)
 			ana.link:send({ type = "connectConfirm" })
 			assert.equal(five(), usual)
 		end)
@@ -631,20 +678,25 @@ return keep({ Core, Vars }, {
 			assert.equal(it.game.round, 2)
 			assert.equal(#warnings, 1)
 			assert.truthy(string.find(warnings[1], "a broken block", 1, true) ~= nil)
+			-- A tick to let them in again, here and below.
+			it.tick(1)
 			ana.link:send({ type = "connectConfirm" })
 			it.tick(1)
 			assert.equal(names(it), { "ana" })
 			breakDown()
 			it.tick(1)
 			assert.equal(it.game.round, 3)
+			it.tick(1)
 			-- One that ran well for a while starts the count again.
 			it.game.age = it.Game.FAILED_EARLY
 			breakDown()
 			it.tick(1)
 			assert.equal(it.game.round, 4)
+			it.tick(1)
 			breakDown()
 			it.tick(1)
 			assert.equal(it.game.round, 5)
+			it.tick(1)
 			-- To the tick.
 			it.game.age = it.Game.FAILED_EARLY - 1
 			breakDown()
@@ -682,6 +734,7 @@ return keep({ Core, Vars }, {
 			it.options.map.width = 64
 			it.mapName = "Ridges"
 			it.game:begin()
+			it.tick(1)
 			note()
 			play()
 		end)

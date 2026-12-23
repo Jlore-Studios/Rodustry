@@ -6,8 +6,10 @@
 --   lune run tools/place                       an hour of the game with 30 players, in 4 rounds
 --   lune run tools/place minutes=5 rounds=1 as=server
 --
--- It prints, for each round, the milliseconds a tick takes the server and how many of them the snapshots do, the bytes a
--- second to each player, and the memory after the round, once collected; and in the end the bytes by kind of packet.
+-- It prints, for each round, the milliseconds a tick takes the server, those that what the players send takes besides, how
+-- many of a tick's the snapshots take (sync, to write them, and send), the bytes a second to each player, and the memory
+-- after the round, once collected. "worst" is the longest tick, and "begin" the one that began the round. In the end:
+-- what was sent, either way, by its kind.
 --
 -- as      native (the default) compiles every module to native code, which takes the least time to run through. "server"
 --         compiles as a Roblox server does (bench/loader.luau): only then do the milliseconds say something of one.
@@ -58,10 +60,10 @@ local ticks = number("minutes") * 3600
 local rounds = number("rounds")
 local began = os.clock()
 print(`{given.players} players, {given.minutes} minutes, {given.rounds} rounds, compiled as {given.as}`)
-print("round  minutes  players  server ms  sync ms  send ms  worst  KB/s each  peak KB/s  memory MB")
+print("round  minutes  players  server ms  intents ms  sync ms  send ms  worst  begin  KB/s each  peak KB/s  memory MB")
 
-local last = { ticks = 0, server = 0, sync = 0, send = 0, seconds = 0, bytes = 0 }
-local ended, worst, inside = 0, 0, 0
+local last = { ticks = 0, server = 0, intents = 0, sync = 0, send = 0, seconds = 0, bytes = 0 }
+local ended, worst, begin, inside = 0, 0, 0, 0
 
 local function bytesSent(): number
 	local all = 0
@@ -78,14 +80,16 @@ local function report(round: number)
 	local bytes = bytesSent()
 	print(
 		string.format(
-			"%5d %8.1f %8.1f %10.2f %8.2f %8.2f %6.1f %10.1f %10.1f %10.2f",
+			"%5d %8.1f %8.1f %10.2f %11.2f %8.2f %8.2f %6.1f %6.0f %10.1f %10.1f %10.2f",
 			round,
 			count / 3600,
 			inside / count,
 			(took.server - last.server) / count * 1000,
+			(took.intents - last.intents) / count * 1000,
 			(took.sync - last.sync) / count * 1000,
 			(took.send - last.send) / count * 1000,
 			worst * 1000,
+			begin * 1000,
 			(bytes - last.bytes) / math.max(1, crowd.seconds - last.seconds) / 1000,
 			crowd.peak / 1000,
 			memory
@@ -94,12 +98,13 @@ local function report(round: number)
 	last = {
 		ticks = crowd.ticks,
 		server = took.server,
+		intents = took.intents,
 		sync = took.sync,
 		send = took.send,
 		seconds = crowd.seconds,
 		bytes = bytes,
 	}
-	crowd.peak, worst, inside = 0, 0, 0
+	crowd.peak, worst, begin, inside = 0, 0, 0, 0
 end
 
 local ok, problem = xpcall(function()
@@ -108,8 +113,10 @@ local ok, problem = xpcall(function()
 		crowd:tick()
 		inside += crowd:inside()
 		if crowd.round ~= round then
-			-- The new world has just been made, and the old one is gone.
+			-- The new world has just been made and sent to everyone, and the old one is gone.
+			local took = crowd.took.server - server
 			report(round)
+			begin = took
 		else
 			worst = math.max(worst, crowd.took.server - server)
 		end
@@ -135,24 +142,46 @@ table.sort(names, function(a, b)
 	return crowd.sent[a].bytes > crowd.sent[b].bytes
 end)
 print(`\n{crowd.visits} visits, {crowd.refused} texts refused, {math.floor(os.clock() - began)} s to run`)
+print("\nwhat the players sent: how many each second, the milliseconds of each, and of the worst")
+local types: { string } = {}
+for name in crowd.intents do
+	table.insert(types, name)
+end
+table.sort(types, function(a, b)
+	return crowd.intents[a].took > crowd.intents[b].took
+end)
+for _, name in types do
+	local tally = crowd.intents[name]
+	print(
+		string.format(
+			"%-28s %8.2f %10.3f %8.1f",
+			name,
+			tally.count / crowd.ticks * 60,
+			tally.took / tally.count * 1000,
+			tally.worst * 1000
+		)
+	)
+end
 print("\nto each player, each second: packets, bytes")
 for _, name in names do
 	local tally = crowd.sent[name]
-	local kind = if tally.reliable then "reliable" else ""
-	print(string.format("%-28s %8.2f %10.1f  %s", name, tally.packets / seconds, tally.bytes / seconds, kind))
+	local way = if tally.reliable then "reliable" else ""
+	print(string.format("%-28s %8.2f %10.1f  %s", name, tally.packets / seconds, tally.bytes / seconds, way))
 end
 if entities ~= nil then
 	print(
-		"\nin the entity snapshots: how many, bytes of each, the part that was the same before, those that were all the same"
+		"\nthe entity snapshots by what they are of: how many, bytes of each, the part of the bytes that was the same in the"
 	)
+	print("snapshot before, the part that was in the first one of that second, and those that were all the same")
 	for name, tally in entities do
 		print(
 			string.format(
-				"%-28s %8d %8.1f %6.0f%% %6.0f%%",
+				"%-28s %8d %8.1f %6.0f%% %6.0f%% %6.0f%%",
 				name,
 				tally.count,
 				tally.bytes / tally.count,
 				100 * tally.same / tally.bytes,
+				100 * tally.second / tally.bytes,
 				100 * tally.still / tally.count
 			)
 		)

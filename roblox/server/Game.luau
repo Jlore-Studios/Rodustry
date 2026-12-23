@@ -11,7 +11,9 @@
 -- A player of the place is in the world once their client asks to "enter", and until it asks to "leave", the world lets
 -- them go (a kick), or they leave the place. Every other intent is the world's (docs/API.md), after the text filter.
 --
--- The world is still while nobody is in it: its waves wait for the first player.
+-- The world is still while nobody is in it: its waves wait for the first player. A new round's world is still, too, until
+-- all who were in the last one have been sent it. That takes a tick for each: writing the world for one player takes
+-- longer than any tick should, and for a full place at once it would stop the server for a second.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -55,6 +57,8 @@ type Seat = {
 	mobile: boolean,
 	color: string?,
 	inside: boolean,
+	-- Whether they were in the last round, and are still to be let into this one.
+	waiting: boolean,
 }
 
 export type Options = {
@@ -212,7 +216,7 @@ function Game.begin(self: Game)
 		if seat.inside then
 			-- As upstream's WorldReloader has the clients leave the old world, before it sends them the new one.
 			send(self, seat, { call = "worldDataBegin" })
-			join(self, seat)
+			seat.inside, seat.waiting = false, true
 		end
 	end
 	tell(self)
@@ -261,6 +265,7 @@ local function hear(self: Game)
 end
 
 local function leave(self: Game, seat: Seat)
+	seat.waiting = false
 	if seat.inside then
 		seat.inside = false
 		self.world:leave(seat.id)
@@ -281,7 +286,14 @@ local function enter(self: Game, player: Player, intent: any)
 	end
 	local seat = seatOf(self, player)
 	if seat == nil then
-		seat = { player = player, id = tostring(player.UserId), session = 0, mobile = false, inside = false } :: Seat
+		seat = {
+			player = player,
+			id = tostring(player.UserId),
+			session = 0,
+			mobile = false,
+			inside = false,
+			waiting = false,
+		} :: Seat
 		table.insert(self.seats, seat :: Seat)
 	end
 	local seated = seat :: Seat
@@ -303,10 +315,12 @@ function Game.take(self: Game, player: Player, data: buffer)
 		return
 	end
 	local seat = seatOf(self, player)
-	if seat == nil or not seat.inside then
+	if seat == nil then
 		return
 	elseif intent.type == "leave" then
 		leave(self, seat)
+		return
+	elseif not seat.inside then
 		return
 	end
 	local session, round = seat.session, self.round
@@ -342,6 +356,13 @@ function Game.remove(self: Game, player: Player)
 end
 
 local function update(self: Game)
+	for _, seat in self.seats do
+		if seat.waiting then
+			seat.waiting = false
+			join(self, seat)
+			return
+		end
+	end
 	self.world:step(1)
 	local most = 0
 	for _, seat in self.seats do
@@ -361,7 +382,7 @@ function Game.tick(self: Game)
 	end
 	local anyone = false
 	for _, seat in self.seats do
-		anyone = anyone or seat.inside
+		anyone = anyone or seat.inside or seat.waiting
 	end
 	if not anyone then
 		return
