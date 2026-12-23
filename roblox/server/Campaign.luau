@@ -173,8 +173,7 @@ end
 
 -- Has this be the server's campaign. What it is made of is all that there is of it, until its world is saved.
 local function become(self: Campaign, made: any)
-	self.made = made
-	self.world, self.tick, self.unsaved = nil, 0, made.campaign.state ~= nil
+	self.made, self.unsaved = made, made.campaign.state ~= nil
 end
 
 function Campaign.begins(self: Campaign, made: any)

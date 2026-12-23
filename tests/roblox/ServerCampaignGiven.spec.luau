@@ -142,6 +142,9 @@ return keep({ Core, Vars, FileSystem }, {
 			assert.truthy(frames > 5)
 			arrive(it, ana)
 			assert.equal({ result, captured(it) }, { true, true })
+			-- What the place does with its table is its own affair, and the server leaves it as it is.
+			assert.equal(given.campaign, { state = hosts() })
+			given.campaign.state = nil
 			frames = watch(it, function()
 				ana.link:send(campaigns.LAUNCH)
 			end, hosts())
@@ -151,8 +154,7 @@ return keep({ Core, Vars, FileSystem }, {
 			-- And then what became of it.
 			local now = it.server:saveCampaign()
 			assert.truthy(type(now) == "buffer" and now ~= hosts())
-			-- The place's own table is as it was.
-			assert.equal(given.campaign, { state = hosts() })
+			assert.equal(given.campaign, {})
 			arrive(it, ana)
 			it.server:stop()
 			assert.equal(it.warnings, {})
@@ -237,6 +239,7 @@ return keep({ Core, Vars, FileSystem }, {
 			it.beat(1)
 			assert.equal((it.server:nextRound(bad)), false)
 			arrive(it, ana)
+			crash(it, ana)
 			assert.equal({ captured(it), it.server.game:planets() }, { true, BOTH } :: { any })
 			it.server:stop()
 			if stored then
@@ -246,6 +249,41 @@ return keep({ Core, Vars, FileSystem }, {
 		another(data, function(it)
 			assert.equal(captured(it), true)
 		end)
+	end,
+
+	["one whose worlds all fail is in the store as it was given, and one that never was isn't"] = function()
+		hosts()
+		for _, bad in { false, true } do
+			local data: any
+			slowly(function(it: any)
+				local ana = begin(it, true)
+				if bad then
+					capture()
+					it.beat(1)
+					local none = { campaign = { state = buffer.fromstring("no campaign") } }
+					assert.equal((it.server:nextRound(none)), false)
+				else
+					assert.equal(it.server:nextRound(theirs()), true)
+				end
+				justSaved(it)
+				local logic = Vars.logic
+				local update = logic.update
+				logic.update = function()
+					error("a fault of the game's", 0)
+				end
+				for _ = 1, 20 do
+					arrive(it, ana)
+				end
+				logic.update = update
+				assert.truthy(it.server.runner.failure ~= nil)
+				assert.equal(it.server:saveCampaign(), nil)
+				it.server:stop()
+				data = it.data
+			end)()
+			another(data, function(it)
+				assert.equal(captured(it), true)
+			end)
+		end
 	end,
 
 	["one whose script Roblox stops is tried again, and one that then can't be isn't kept"] = each(function(it, stored)
@@ -276,6 +314,19 @@ return keep({ Core, Vars, FileSystem }, {
 		logic.play = play
 		arrive(it, ana)
 		assert.equal(failed, true)
+		assert.equal({ captured(it), it.server.game:planets() }, { true, { "serpulo" } } :: { any })
+
+		-- Two in a row that never came to be: it is still the last one that was.
+		it.look = 0.03
+		coroutine.resume(coroutine.create(function()
+			it.server:nextRound({ campaign = {}, planets = BOTH })
+		end))
+		it.beat(2)
+		assert.truthy(coroutine.close(it.server.game.loading))
+		it.look = 0
+		assert.equal((it.server:nextRound({ campaign = { state = buffer.fromstring("no campaign") } })), false)
+		arrive(it, ana)
+		crash(it, ana)
 		assert.equal({ captured(it), it.server.game:planets() }, { true, { "serpulo" } } :: { any })
 	end),
 })

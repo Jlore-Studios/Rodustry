@@ -40,7 +40,7 @@ end
 
 -- StyLua ends the line that begins a loop with its `do`, or has the `do` on a line of its own. The lines stay the same.
 local function counting(source: string): string
-	local lines = string.split(source, "\n")
+	local lines = string.split((string.gsub(source, "\r\n", "\n")), "\n")
 	for i, line in lines do
 		if string.find(line, "^%s*%-%-") ~= nil then
 			continue
@@ -63,7 +63,8 @@ function steps.new(): Steps
 		count += 1
 	end
 	function load(path: string): any
-		if fs.isDir(path) then
+		-- The file first: where names are the same in capitals, as on Windows, core/arc/Files is the folder files/ too.
+		if not fs.isFile(path .. ".luau") and fs.isDir(path) then
 			path ..= "/init"
 		end
 		local had = loaded[path]
