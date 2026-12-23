@@ -126,3 +126,6 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
 - A vector must not walk an `ObjectMap` or a set of content in its own order: blocks and items hash by identity, so CI's
   whole run (`sh tools/extract/run.sh`) and a class run alone can write different files. Sort by id first, and run the
   whole of it before a slice's last push.
+- `systems`: `sounds.json` can come out of the extract run with two looped sounds' channel ids swapped (135 and 136, after
+  "frames 127" of the script with `beamHeal` and `loopDrill`), which fails CI's `content` check for no fault of the change
+  it runs on. Its Java script probably walks a map in identity order.
