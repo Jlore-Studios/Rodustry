@@ -82,6 +82,54 @@ Decisions, each also in its module's header:
   - A case that presses a button has to release the same one: a Scene's touch focus outlives its dialog, and a canvas
     then reads a pixmap that is gone.
 
+- **Slice 10, speed** (`lane/systems-10-speed`, on `train/1223-1700`): `lune run bench logic` is a map of 300 processors
+  with six programs of the kind that players write, 3,400 instructions a tick, and 200 displays that are drawn. It is a
+  client's game (`Vars.headless` is false), since a server's processors draw nothing. Its hash has what the displays drew.
+  - By `compare`, a tick of it takes 0.75 of the time. Logic's part of a tick, the links' checks and the instructions,
+    took 12.4 ms and takes 8.6. The rest is turrets, units and consumption, which other lanes have.
+  - `LExecutor` (720 KB of native code), `LogicBlock` (300), `MemoryBlock`, `LogicOp`, `LVar` and `ConditionOp` say
+    `--!native`. `LogicDisplay` doesn't: it gained nothing.
+  - What is left is mostly memory. Run over and over by itself, the same work takes half as long as within a tick: 300
+    processors' variables and instructions are about 7 MB, which a tick reads anew. An LVar of 4 fields in place of 7
+    would be half the size, but its other fields are read by name all over.
+  - Tried without a gain, and left out: a jump that calls its condition's function itself.
+
+- **Slice 11, a second reading of `io/`, `core/` and `async/`** (`lane/systems-11-second-reading`, on `train/1223-1900`):
+  see the next section.
+
+## A second reading of io/, core/ and async/ (slice 11)
+
+Read side by side with upstream's Java, both files whole, on 2026-12-23. **Nobody needs to read these again**:
+
+- `async`: AsyncCore, AsyncProcess, AvoidanceProcess, PhysicsProcess.
+- `io`: JsonIO, MapIO, SaveFileReader, SaveIO, SaveMeta, SaveOptions, SavePreviewLoader, SaveReadState, SaveVersion, TypeIO.
+- `io/versions`: LegacyIO, LegacyRegionSaveVersion, LegacySaveVersion, LegacySaveVersion2, ShortChunkSaveVersion, Save1 to
+  Save13.
+- `core`: ContentLoader, Control, FileTree, GameState, Logic, NetClient, NetServer, PerfCounter, Renderer, UI, Version,
+  World. (`Platform` is `skip`.)
+
+What it found is in `tests/core/core/SecondReading.spec.luau`, held to `systems-reading.json`
+(`tools/extract/VectorsSystemsReading.java`), and in the specs of Control, NetServer, Renderer and UI:
+
+- **A state kept over a reset.** A reset makes a new `Vars.state`, and four places went on with the old one: the check for
+  a lost sector after GameOverEvent, `runWave` after the spawner, a client's `stateSnapshot` after WaveEvent, and
+  `Control.update` after the saves, the assets, the input and the sound.
+- **Left out, and needed.** `Logic.update` didn't call `MapPreviewLoader.checkPreviews`, so a client that lost its server's
+  fog or its other rules during an update never had them back. `ContentLoader` had no `bullets()`, `bullet(id)` or
+  `weather(name)`. `UI.getDependencies` gave none, where Java's has Control, two fonts and Mods.
+- **PerfCounter.** Logic, the physics and the renderer time themselves now, by `PerfCounter.nanos`, so the F3 numbers are
+  no longer 0. Without `Core.graphics` the frame's number is 0.
+- **Texts of errors.** `TypeIO.writeObject` wrote a `short[]`, `long[]`, `float[]`, `double[]` or `char[]` as an array that
+  nothing reads, where Java throws; what it can't write has the name of its Java class. A build below -1 has its number in
+  `Version.combined()`. Two exceptions that NetServer catches are logged as Java logs a Throwable.
+- **Control.** The menu's back key hid the app under a dialog that has no focus. Hosting a pvp map caught every error,
+  where Java catches an `IOException`.
+
+Seen and left, since nothing shows it: `Logic.update` also checks the game's state while the server waits for players,
+which it never does in the menu. A field called `unit` shadows none of the blocks' `unit()` that `TypeIO.readUnit` calls.
+
+A stand-in for `Core.graphics` in a spec needs `getFrameId` if it runs `Logic.update` or `Renderer.update`.
+
 ## Next
 
 1. The dialogs that `UI.init` still has a stand-in for, as their lanes bring them (docs/lanes/ui.md says how): `restart`,
