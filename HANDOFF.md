@@ -9,7 +9,7 @@ Where the port stands on 2026-12-23. Every session reads this first. The coordin
 - M0 to M14: the port, held to Java by vectors (`data/upstream/vectors/`), the content dump, upstream's own tests and 171
   parity scenarios, with at least one for each block class and each AI type (`tests/Parity.spec.luau`).
 - M15, the public API: worlds, rounds of Hex PvP and Tower Defense, intents, snapshots with deltas, maps, saves, content
-  packs and schematics (`docs/API.md`). What it lacks is under "To come" there.
+  packs and schematics (`docs/API.md`).
 - M16, the Roblox layer: the demo place's server and client. It was played in Roblox Studio on 2026-12-23, from inside its
   client: joining, building, waves, the campaign on both planets, custom games, the map editor, schematics, saves, a
   round of Tower Defense, Hex PvP alone, a sandbox server with a processor and its logic editor, and building by touch at
@@ -18,11 +18,12 @@ Where the port stands on 2026-12-23. Every session reads this first. The coordin
 
 ## Next
 
-1. `docs/API.md`'s "To come": a team's plans and a server's menus (lane `bullets`).
-2. Not played yet: attack and PvP on the server, several real players at once, and a real phone. Nobody has watched the
-   demo place on a screen.
-3. A processor's program counts as a player's new text, which the server takes once a minute. Upstream has no such limit
-   (lane `ui`, slice 28).
+1. A server that is late takes longer steps, of up to 4 ticks, as upstream's does, instead of slowing the game down (lane
+   `bench`, slice 11). The parity scenarios agree with Java at 2, 3 and 4 ticks a step.
+2. What the mutation checks of `ai` found (lane `pathfinding`): tests only.
+3. Not played in Roblox Studio yet: attack and PvP on the server. They were played with `tools/play`, with two and three
+   players. Several real players at once and a real phone are still to be tried, and nobody has watched the demo place on a
+   screen.
 4. Then Part 1 is done (docs/PLAN.md), and a person decides about its tag.
 
 ## Required checks
@@ -36,6 +37,8 @@ Where the port stands on 2026-12-23. Every session reads this first. The coordin
   once Part 1 is done.
 - Sounds and music: their terms are unclear ([LICENSES.md](LICENSES.md)), so the port has none. Ask Anuke, or decide to
   replace them.
+- Who may kick, ban and skip waves on a server: `ServerStorage`'s attribute `RodustryAdmins` takes user ids, and names
+  nobody until they are filled in.
 - The sprites have to be uploaded to Roblox before the demo place shows any (`tools/upload`).
 - Drawings on logic displays and canvases can't pass a text filter: a published game allows them or not.
 
