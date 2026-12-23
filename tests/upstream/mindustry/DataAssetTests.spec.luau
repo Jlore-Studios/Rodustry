@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry tests/src/test/java/DataAssetTests.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: basicUnit's unit isn't made yet; the game is tests/patches.luau's.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the game is tests/patches.luau's.
 
 -- Content that data packs add. Each test keeps its Java name.
 local assert = require("../../assert")
