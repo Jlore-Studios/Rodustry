@@ -1,0 +1,192 @@
+{"scenario": "doors", "samples": [
+{"tick": 0, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": false},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 0.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 48.0, "y": 56.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 40.0, "y": 112.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "0b86d4640c4c5ec2,8de30ea50ab309e5"},
+{"tick": 20, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": false},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 48.0, "y": 56.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 40.0, "y": 112.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "0b86d4640c4c5ec2,8de30ea50ab309e5"},
+{"tick": 40, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": false},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 55.175, "y": 56.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 40.0, "y": 112.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "0b86d4640c4c5ec2,8de30ea50ab309e5"},
+{"tick": 60, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": false},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 60.81859, "y": 56.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 40.0, "y": 112.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 80, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 60.841335, "y": 56.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 40.0, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 100, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 60.841335, "y": 56.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 49.675, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 120, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 52.166336, "y": 56.0, "rotation": 95.00009, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 59.675, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "d9d56d691df959c2,eb860d9b4a1672c2"},
+{"tick": 140, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": true}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 42.166336, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 69.675, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 160, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": true}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 35.066933, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 79.675, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "42eca3eac14a2789,4fd24b8dcdb5dbe8"},
+{"tick": 180, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": true}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 35.0, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 89.675, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "f85e16a13f919df7,716ac3655911f28a"},
+{"tick": 200, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": true}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 35.0, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 99.675, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "716ac3655911f28a,d9ab497628875423"},
+{"tick": 220, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 35.0, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 109.675, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "d9ab497628875423,1a6d633f7b8af52b"},
+{"tick": 240, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 35.0, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 119.675, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 260, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 35.0, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 124.82552, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "78d258ba5cbb7255,fd02bc09d5055eec"},
+{"tick": 280, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 35.0, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 124.841354, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "78d258ba5cbb7255,fd02bc09d5055eec"},
+{"tick": 300, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 35.0, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 124.841354, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "78d258ba5cbb7255,fd02bc09d5055eec"},
+{"tick": 320, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 35.0, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 124.841354, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "78d258ba5cbb7255,fd02bc09d5055eec"},
+{"tick": 340, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 35.0, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 124.841354, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "78d258ba5cbb7255,fd02bc09d5055eec"},
+{"tick": 360, "builds": [
+  {"at": "20,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "8,6", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,6", "block": "door-large", "team": "sharded", "rotation": 0, "health": 1600.0, "efficiency": 0.0, "open": true},
+  {"at": "8,7", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "8,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "12,8", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "10,14", "block": "blast-door", "team": "sharded", "rotation": 0, "health": 2800.0, "efficiency": 1.0, "open": false}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 35.0, "y": 56.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 124.841354, "y": 112.0, "rotation": 9.530565E-5, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "78d258ba5cbb7255,fd02bc09d5055eec"}
+]}

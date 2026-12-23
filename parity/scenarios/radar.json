@@ -1,0 +1,18 @@
+{
+  "about": "A radar that scans, slows down without power, and the fog it lifts.",
+  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), fog (game)",
+  "map": {"width": 48, "height": 48, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false, "fog": true},
+  "blocks": [
+    {"block": "radar", "x": 10, "y": 10},
+    {"block": "power-source", "x": 9, "y": 10},
+    {"block": "core-shard", "x": 4, "y": 4}
+  ],
+  "actions": [
+    {"tick": 300, "do": "remove", "x": 9, "y": 10}
+  ],
+  "ticks": 600,
+  "sample": 60,
+  "metrics": ["builds", "rand"],
+  "probe": {"radar": ["progress", "lastRadius", "smoothEfficiency", "totalProgress", "fogRadius()"]}
+}

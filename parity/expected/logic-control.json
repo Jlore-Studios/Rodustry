@@ -1,0 +1,185 @@
+{"scenario": "logic-control", "samples": [
+{"tick": 0, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 0.0, "accumulator": 0.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 0.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 90.0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}, "logicControlled()": false, "totalAmmo": 20},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 0.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 0.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 0.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 0.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 0.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 25, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 20},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 500.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 114.3689, "y": 54.074112, "rotation": 193.06279, "time": 24.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 147.14404, "y": 55.48135, "rotation": 188.31657, "time": 11.0, "damage": 9.0}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 50, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 232.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 19},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 482.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 119.43811, "y": 53.98082, "rotation": 194.29329, "time": 22.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 152.09146, "y": 56.20457, "rotation": 188.31657, "time": 9.0, "damage": 9.0}], "rand": "d59835cd262095a3,36fce5d0dfe31879"},
+{"tick": 75, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 214.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 18},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": false},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 464.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 124.28334, "y": 55.21524, "rotation": 194.29329, "time": 20.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 157.03888, "y": 56.92779, "rotation": 188.31657, "time": 7.0, "damage": 9.0}], "rand": "f6261c4d65240e8a,d78a6f7ee3bc3e75"},
+{"tick": 100, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 196.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 17},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}, "enabled": true, "len": 0},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 446.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 129.12857, "y": 56.44966, "rotation": 194.29329, "time": 18.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 161.9863, "y": 57.651012, "rotation": 188.31657, "time": 5.0, "damage": 9.0}], "rand": "e096a496c0e954b8,acd1f3144e557293"},
+{"tick": 125, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 187.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 16},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 428.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 133.97379, "y": 57.684082, "rotation": 194.29329, "time": 16.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 100.14357, "y": 48.610752, "rotation": 188.31657, "time": 30.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 166.93372, "y": 58.374233, "rotation": 188.31657, "time": 3.0, "damage": 9.0}], "rand": "6fabc48a8c92f944,961a8f8aa73a3524"},
+{"tick": 150, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 169.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 15},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 1}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 410.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 138.819, "y": 58.918503, "rotation": 194.29329, "time": 14.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 105.09099, "y": 49.333973, "rotation": 188.31657, "time": 28.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 171.88113, "y": 59.097454, "rotation": 188.31657, "time": 1.0, "damage": 9.0}], "rand": "23530168419986a9,7d71818a052e178e"},
+{"tick": 175, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 151.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 14},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 3}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 392.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 143.66422, "y": 60.152924, "rotation": 194.29329, "time": 12.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 110.03841, "y": 50.057194, "rotation": 188.31657, "time": 26.0, "damage": 9.0}], "rand": "c51c8774e9f390eb,257ac9f26a9deb26"},
+{"tick": 200, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 133.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 13},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 5}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 374.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 148.50943, "y": 61.387344, "rotation": 194.29329, "time": 10.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 114.985825, "y": 50.780415, "rotation": 188.31657, "time": 24.0, "damage": 9.0}], "rand": "24bb13c044636756,5530e110ca257f85"},
+{"tick": 225, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 115.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 12},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 8}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 356.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 153.35464, "y": 62.621765, "rotation": 194.29329, "time": 8.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 119.93324, "y": 51.503635, "rotation": 188.31657, "time": 22.0, "damage": 9.0}], "rand": "dd9a50b1d11c2f29,cde8080d1565f104"},
+{"tick": 250, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 97.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 11},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 10}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 338.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 158.19986, "y": 63.856186, "rotation": 194.29329, "time": 6.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 124.88066, "y": 52.226856, "rotation": 188.31657, "time": 20.0, "damage": 9.0}], "rand": "4f9afbc7ea90fa90,15f2a6b852c9b868"},
+{"tick": 275, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 79.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 10},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 12}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 320.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 163.04507, "y": 65.09061, "rotation": 194.29329, "time": 4.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 129.82808, "y": 52.950077, "rotation": 188.31657, "time": 18.0, "damage": 9.0}], "rand": "cc65038a89549dd1,fd4ae6a178419806"},
+{"tick": 300, "builds": [
+  {"at": "6,6", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 4, "executor.counter.numval": 2.0},
+  {"at": "12,6", "block": "duo", "team": "sharded", "rotation": 11.309898, "health": 70.0, "efficiency": 1.0, "items": {}, "liquids": {}, "logicControlled()": true, "totalAmmo": 9},
+  {"at": "6,9", "block": "door", "team": "sharded", "rotation": 0, "health": 400.0, "efficiency": 0.0, "open": true},
+  {"at": "4,12", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}},
+  {"at": "5,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "6,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "7,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "enabled": true, "len": 3},
+  {"at": "8,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "9,12", "block": "conveyor", "team": "sharded", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "enabled": true, "len": 2},
+  {"at": "10,12", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 14}}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 191.3099, "health": 302.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 102.479805, "y": 49.660347, "rotation": 194.29329, "time": 29.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 134.7755, "y": 53.673298, "rotation": 188.31657, "time": 16.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 167.89029, "y": 66.32503, "rotation": 194.29329, "time": 2.0, "damage": 9.0}], "rand": "12913e113ffa697e,407bd53087769082"}
+]}

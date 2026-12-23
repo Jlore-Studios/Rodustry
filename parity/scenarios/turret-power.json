@@ -1,0 +1,24 @@
+{
+  "about": "A lancer that charges its shot and an arc whose lightning branches, one of them short of power.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power)",
+  "map": {"width": 36, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "lancer", "x": 8, "y": 8},
+    {"block": "power-source", "x": 8, "y": 7},
+    {"block": "arc", "x": 10, "y": 16},
+    {"block": "combustion-generator", "x": 9, "y": 16, "items": {"coal": 2}}
+  ],
+  "units": [
+    {"type": "dagger", "x": 22, "y": 8, "team": "crux", "rotation": 180, "health": 600},
+    {"type": "dagger", "x": 18, "y": 16, "team": "crux", "rotation": 180, "health": 600}
+  ],
+  "ticks": 240,
+  "sample": 20,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "lancer": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target", "charge", "queuedBullets"],
+    "arc": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "bullet": ["vel.x", "vel.y", "lifetime", "time"]
+  }
+}
