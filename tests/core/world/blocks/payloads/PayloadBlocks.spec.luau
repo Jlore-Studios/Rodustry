@@ -187,13 +187,19 @@ return {
 				rw:b(3)
 			end))
 		end, "not yet ported (EntityMapping)")
-		assert.errors(function()
-			Payload.read(readsOf(function(rw: any)
-				rw:bool(true)
-				rw:b(Payload.payloadBlock)
-				rw:s(Vars.content:block("router").id)
-			end))
-		end, "not yet ported (RouterBuild)")
+		local held = Payload.read(readsOf(function(rw: any)
+			local made = Vars.content:block("router"):newBuilding():create(Vars.content:block("router"), Team.blue)
+			made.health = 12
+			rw:bool(true)
+			rw:b(Payload.payloadBlock)
+			rw:s(made.block.id)
+			rw:b(made:version())
+			made:writeAll(rw)
+		end))
+		assert.equal(held:block().name, "router")
+		assert.equal(held.build.team, Team.blue, "the building's own bytes give its team")
+		assert.equal(held.build.health, 12)
+		assert.equal(held.build.tile, Vars.emptyTile)
 	end,
 
 	["BuildPayload reads its building and writes its header bytes"] = function()
@@ -294,9 +300,10 @@ return {
 		assert.errors(function()
 			payload:draw()
 		end, "not yet ported (rendering)")
-		assert.errors(function()
-			BuildPayload.new(router, (require :: any)("../../../../../src/core/game/Team").sharded)
-		end, "not yet ported (RouterBuild)")
+		local made = BuildPayload.new(router, Team.sharded).build
+		assert.equal(made.block, router)
+		assert.equal(made.team, Team.sharded)
+		assert.equal(made.tile, Vars.emptyTile)
 	end,
 
 	["UnitPayload reads its unit, flashes its overlay, and writes its header bytes"] = function()

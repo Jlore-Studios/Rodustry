@@ -1,0 +1,24 @@
+{
+  "about": "A breach and a diffuse, which warm up before they shoot.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), coolant (liquids)",
+  "map": {"width": 40, "height": 28, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "breach", "x": 7, "y": 8, "ammo": {"tungsten": 4}},
+    {"block": "diffuse", "x": 7, "y": 18, "ammo": {"graphite": 4}},
+    {"block": "liquid-source", "x": 7, "y": 10, "config": {"liquid": "water"}}
+  ],
+  "units": [
+    {"type": "stell", "x": 22, "y": 8, "team": "crux", "rotation": 180},
+    {"type": "stell", "x": 18, "y": 18, "team": "crux", "rotation": 180},
+    {"type": "elude", "x": 18, "y": 20, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 300,
+  "sample": 25,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "breach": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "diffuse": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "bullet": ["vel.x", "vel.y", "lifetime", "time"]
+  }
+}

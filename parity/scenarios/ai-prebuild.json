@@ -1,0 +1,36 @@
+{
+  "about": "A poly of an AI team that rebuilds a base from its plans, nearest and most useful first, and mines the copper it lacks.",
+  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
+  "map": {"width": 44, "height": 36, "floor": "stone", "tiles": [
+    {"x": 18, "x2": 19, "y": 18, "y2": 19, "overlay": "ore-copper"},
+    {"x": 30, "x2": 32, "y": 28, "y2": 30, "overlay": "ore-copper"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "attackMode": true, "teams": {"crux": {"prebuildAi": true}}},
+  "blocks": [
+    {"block": "core-shard", "x": 26, "y": 24, "team": "crux"},
+    {"block": "mechanical-drill", "x": 18, "y": 18, "team": "crux"},
+    {"block": "conveyor", "x": 20, "x2": 23, "y": 18, "rotation": 0, "team": "crux"},
+    {"block": "duo", "x": 30, "y": 16, "team": "crux"},
+    {"block": "silicon-smelter", "x": 32, "y": 20, "team": "crux"}
+  ],
+  "cores": [
+    {"team": "crux", "items": {"copper": 90, "lead": 60}}
+  ],
+  "units": [
+    {"type": "poly", "x": 24, "y": 18, "team": "crux", "rotation": 180, "ai": "PrebuildAI"}
+  ],
+  "actions": [
+    {"tick": 5, "do": "kill", "x": 18, "y": 18},
+    {"tick": 5, "do": "kill", "x": 20, "y": 18},
+    {"tick": 5, "do": "kill", "x": 22, "y": 18},
+    {"tick": 5, "do": "kill", "x": 30, "y": 16},
+    {"tick": 5, "do": "kill", "x": 32, "y": 20},
+    {"tick": 300, "do": "kill", "x": 30, "y": 16}
+  ],
+  "ticks": 1200,
+  "sample": 60,
+  "metrics": ["builds", "cores", "unitList", "rand"],
+  "probe": {
+    "poly": ["plans.size", "mineTile", "controller().collectingItems", "controller().collectBlock", "controller().lastTargetItem", "stack.amount"]
+  }
+}

@@ -79,16 +79,19 @@ local function toBits(value: number): number
 end
 
 local logic: any = nil
+local launched: { content: any, world: any } = { content = nil, world = nil }
 
--- The launch, once for a process: the content and one Logic, as the Java harness's setup makes them.
+-- The launch: the content and one Logic, as the Java harness's setup makes them. Once for a spec's scenarios, and again
+-- where a spec before this one in its process made Vars anew.
 local function launch()
-	if logic == nil then
-		Vars.headless = true
+	Vars.headless = true
+	if logic == nil or Vars.content ~= launched.content or Vars.world ~= launched.world then
 		Vars.init()
 		Vars.world = World.new()
 		Vars.content:createBaseContent()
 		logic = Logic.new()
 		Vars.content:init()
+		launched.content, launched.world = Vars.content, Vars.world
 	end
 end
 
