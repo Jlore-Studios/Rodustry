@@ -79,11 +79,14 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
     a continuous weapon that turns with its unit (a vela's, a navanax') threw.
   - Probe a unit's `isShooting`, `aimX` and `aimY`: a probe can't reach into a list like `mounts`.
   - A core unit of Erekir's shoots only at damaged blocks: give it `RepairAI`. No unit upstream has `UnitSpawnAbility`.
+  - `SegmentComp`, `WaterCrawlComp` and `UnitTetherComp` belong to no unit upstream, so Java makes no class of them and
+    there is no run to compare with. `SegmentComp.spec` and `UnusedUnitComps.spec` build such units and hold them to
+    what the Java files say. A team without a core has a unit cap of 0: a spec that adds units sets `rules.unitCap`.
 
 ## Next
 
-1. Units in segments have no run: only `UnitTypeVectors.spec` uses `SegmentComp`, and no unit type upstream has more than
-   one segment unit. No class upstream has WaterCrawl, UnderwaterMove or UnitTether, so nothing drives those comps.
+Nothing that this lane knows of: its files are all `tested`, but for a few that hold no behavior of their own. More
+scenarios are always worth having. Upstream's own maps, played by their waves, would be the next.
 
 Things to know:
 
