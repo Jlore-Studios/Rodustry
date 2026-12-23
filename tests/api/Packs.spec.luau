@@ -313,6 +313,45 @@ return keep({ Core, Vars }, {
 		assert.truthy(Items.lead.cost ~= 8)
 	end),
 
+	["a preset has its packs in every round, and its config can name what is in them"] = closing(function()
+		local world = create({
+			mode = "towerDefense",
+			config = {
+				core = "core-shard",
+				firstWave = 10,
+				loadout = { { item = "dp-tin", amount = 70 } },
+				waves = { { unit = "dp-gnat", begin = 0, amount = 2 } },
+			},
+			packs = { TIN, ORE },
+			rules = { unitCap = 3 },
+		})
+		for round = 1, 2 do
+			assert.equal(world:status().round.number, round)
+			assert.equal(#world:packs(), 1, "ore is for another planet than the config's")
+			assert.equal({ world:packs()[1].name, world:packs()[1].warnings }, { "tin", {} } :: { any })
+			assert.equal(Blocks.duo.health, 321)
+			assert.equal(Vars.content:item("dp-ore"), nil)
+			assert.equal(Vars.state.rules.unitCap, 3)
+			local core = Vars.state.rules.defaultTeam:core()
+			assert.equal(core.items:get(Vars.content:item("dp-tin")), 70)
+			world:step(30)
+			local gnats = 0
+			for _, unit in Groups.unit do
+				gnats += if unit.type == Vars.content:unit("dp-gnat") then 1 else 0
+			end
+			assert.equal(gnats, 2, `round {round}`)
+			world:startRound()
+		end
+		world:close()
+		assert.equal(Vars.content, nil)
+		assert.truthy(Blocks.duo.health ~= 321)
+
+		-- One that can't be is told as a world's own mode does.
+		assert.errors(function()
+			create({ mode = "hexPvp", config = { rings = 1 }, packs = { "{" } })
+		end, "pack 1")
+	end),
+
 	["a client gets the packs with the world"] = closing(function()
 		local world = create(using({ TIN }, {
 			map = {

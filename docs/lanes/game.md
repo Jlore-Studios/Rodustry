@@ -74,7 +74,7 @@ The waves' numbers are a first guess: nobody has played them. An undefended core
 
 **Slice 9, the campaign's dialogs** (`lane/game-09-campaign-dialogs`): `LoadoutDialog`, `CampaignRulesDialog`,
 `CampaignCompleteDialog`, `SectorSelectDialog` and `ResearchDialog` are whole. `LaunchLoadoutDialog` is whole but for
-picking a schematic, which errors: its picture is `SchematicsDialog.SchematicImage`. `PlanetDialog` has only its statics.
+picking a schematic, which errors: its picture is `SchematicsDialog.SchematicImage`.
 
 - `tools/extract/VectorsGameScreens.java` (`campaign-dialogs.json`) and `VectorsGameResearch.java`
   (`research-dialog.json`) play each dialog step by step on the ui and defense lanes' harness (`VectorsUiScreens`,
@@ -174,11 +174,29 @@ exact width, and the last counts of a row (`i`), whose sign doesn't matter to `%
 A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
 This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
 
+**Slice 10, the planets' dialog** (`lane/game-10-planet-dialog`): `PlanetDialog` is whole.
+`tools/extract/VectorsGamePlanets.java` (`planet-dialog.json`) plays it over a stand-in for the planets' renderer that
+tells what it is asked to draw. What a recorder's dialog saves must go to a folder of its own (`OwnFiles`): the game's
+local files are upstream's checkout.
+
+**Slice 11, the campaign played** (`lane/game-11-played`):
+
+- **Held to Java**: `parity/scenarios/campaign-played.json` and `campaign-erekir.json` start a campaign on a preset's own
+  map and go from sector to sector (`travel`, `launch`, `save`, `unlock`, `turn`; the `journey` metric), as
+  parity/README.md says. Upstream's server has no `Control`, so there both sides take `Control.playSector`'s steps.
+- **With the real `Control`, saves and research**: `tests/api/Campaign.spec.luau`, over `Host`. It lands, researches, wins,
+  launches on, loses a sector and wins it back, and goes on after a restart. Its `play()` shows what a game with one
+  player needs from a client, and what may be a stand-in.
+- What didn't hold, and does now: `Control` went on with the `GameState` from before the reset in `playMap` and
+  `playSector` (Java's `Vars.state` is read anew each time: **never keep it in a local over a `logic:reset()` or a load**);
+  the content's data said that nothing is unlocked, over what the settings say, so research was lost at a restart; and
+  a host's settings never reach a file. `Host.launch(Settings.new())` gives it some that do. `Host.reset` clears them.
+- A physics layer parts units on the same spot by a `Rand` that Java doesn't seed. `ParityRun` seeds it as the port does.
+
 ## Next
 
-1. `PlanetDialog`: `lane/game-10-planet-dialog` has the whole dialog, `tools/extract/VectorsGamePlanets.java` and its
-   spec. Still to come there: the pointer, the map's editing, new sectors one by one, a tall screen, and the mutation
-   check. Then give `VectorsGameResearch.java` a real one: its planets' dialog is a stand-in.
+1. `LaunchLoadoutDialog`'s schematics, on `lane/arc-17-schematics`, which has `SchematicsDialog.SchematicImage`. Then give
+   `VectorsGameResearch.java` a real planets' dialog: its own is a stand-in.
 2. What Needs lists, as each lands. WorldLabel has: hold where a marker's label goes, and its size, to Java.
 
 ## Needs
@@ -193,9 +211,9 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
 
 ## Open problems
 
-- On `train/1223-1500` (5a274c9a), without this lane's work, four specs fail in a whole run (`--jobs 4`): `Vars`,
-  `UnitType`, and `EditorWaves` and `DesktopInput`, which pass alone, so a spec before them leaves something behind.
-  `units-hud.json` differed between the extract run's two passes in one run here.
+- On `train/1223-1900` (7c5e0bfd), without this lane's work, three tests fail, alone too: two of `core/entities/Damage`
+  (fires are counted at `createNet`, and none come) and one of `core/type/WeaponVectors` (`Weapon.luau:502` calls a bullet's
+  `rotation`, which is a number there).
 - A vector must not walk an `ObjectMap` or a set of content in its own order: blocks and items hash by identity, so CI's
   whole run (`sh tools/extract/run.sh`) and a class run alone can write different files. Sort by id first, and run the
   whole of it before a slice's last push.

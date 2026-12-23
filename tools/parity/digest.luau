@@ -298,6 +298,51 @@ digest.METRICS = {
 		end
 		return out
 	end,
+	bases = function()
+		local out: { [string]: any } = {}
+		for _, tile in Vars.world.tiles do
+			local build = tile.build
+			if build == nil or build.tile ~= tile then
+				continue
+			end
+			local base = out[build.team.name]
+			if base == nil then
+				base = { buildings = 0, health = 0, efficiency = 0, power = 0, items = {}, liquids = {} }
+				out[build.team.name] = base
+			end
+			base.buildings += 1
+			base.health += build.health
+			base.efficiency += build.efficiency
+			if build.power ~= nil then
+				base.power += build.power.status
+			end
+			if build.items ~= nil then
+				for name, amount in items(build) do
+					base.items[name] = (base.items[name] or 0) + amount
+				end
+			end
+			if build.liquids ~= nil then
+				for _, liquid in Vars.content:liquids() do
+					local amount = build.liquids:get(liquid)
+					if amount ~= 0 then
+						base.liquids[liquid.name] = (base.liquids[liquid.name] or 0) + amount
+					end
+				end
+			end
+		end
+		return out
+	end,
+	objectives = function()
+		local completed, flags = {}, {}
+		for _, objective in Vars.state.rules.objectives do
+			table.insert(completed, objective:isCompleted())
+		end
+		for _, flag in Vars.state.rules.objectiveFlags do
+			table.insert(flags, flag)
+		end
+		table.sort(flags)
+		return { completed = completed, flags = flags }
+	end,
 	builds = function(probes)
 		local builds = {}
 		-- From the tiles, row by row: Groups.build leaves out the blocks that don't update (a wall, a sorter).
