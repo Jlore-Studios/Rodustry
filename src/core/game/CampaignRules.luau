@@ -1,11 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/CampaignRules.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: apply can't reset a live game's units yet.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: Groups is required on first use.
 
 -- The rules a player picks for a planet's campaign, laid over each sector's.
---
--- Partial (port/status.json): turning the RTS AI on or off while a game runs resets the wave team's units'
--- controllers, which needs Groups.unit. It errors "not yet ported".
 local Difficulty = require("./Difficulty")
 local Num = require("../java/Num")
 local Rules = require("./Rules")
@@ -60,7 +57,11 @@ function CampaignRules.apply(self: CampaignRules, planet: any, rules: Rules.Rule
 		waveRules.rtsMaxSquad = 15
 
 		if swapped and Vars.state:isGame() then
-			error("CampaignRules: not yet ported (Groups.unit)", 2)
+			for _, u in (require :: any)("../gen/Groups").unit do
+				if u.team == rules.waveTeam and not u:isPlayer() then
+					u:resetController()
+				end
+			end
 		end
 	end
 	waveRules.blockHealthMultiplier = self.difficulty.enemyHealthMultiplier

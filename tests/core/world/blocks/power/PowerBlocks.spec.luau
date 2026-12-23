@@ -430,6 +430,8 @@ return keep({ Vars }, {
 
 	["PowerNode links by config, clips to its laser range, and stores its bars"] = function()
 		build()
+		-- Initializing the game's nodes, which earlier specs do, raises it. Making one doesn't.
+		PowerNode.maxRange = 0
 		local node = PowerNode.new("nodish")
 		assert.truthy(PowerNode.instanceOf(node))
 		assert.truthy(PowerBlock.instanceOf(node))

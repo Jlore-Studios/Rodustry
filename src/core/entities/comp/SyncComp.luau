@@ -9,6 +9,11 @@
 -- lastUpdated and updateSpacing are longs in Java. They hold milliseconds, which a double counts exactly for far
 -- longer than a game runs, so each is one number.
 local EntityComp = require("./EntityComp")
+local lazy = require("../../java/lazy")
+
+local vars = lazy(function(): any
+	return (require :: any)("../../Vars")
+end)
 
 local SyncComp = {}
 
@@ -39,7 +44,7 @@ SyncComp.component = {
 }
 
 local function net(): any
-	return (require :: any)("../../Vars").net
+	return vars().net
 end
 
 -- all these method bodies are internally generated

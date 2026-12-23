@@ -12,7 +12,6 @@
 --   - rebuild()'s buttons are what they do: toggleAll() hides or shows every unit, toggle(type) one of them. usedTypes
 --     lists the units that get a button, hidden included, in order.
 --   - values[i + 1][type.id + 1] is Java's values[i][type.id].
---   - Scl.scl(x) is x times the module's scale, 1 until a host sets the UI's.
 --   - After a toggle Java draws the lines in a hash table's order. They stay sorted here.
 local Color = require("../arc/graphics/Color")
 local JavaEnum = require("../java/JavaEnum")
@@ -20,6 +19,7 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local OrderedSet = require("../arc/struct/OrderedSet")
+local Scl = require("../arc/scene/ui/layout/Scl")
 local Seq = require("../arc/struct/Seq")
 local Vars = require("../Vars")
 
@@ -36,12 +36,7 @@ local health: Mode = JavaEnum.value("health", 2)
 WaveGraph.Mode = table.freeze({ counts = counts, totals = totals, health = health })
 WaveGraph.modes = table.freeze({ counts, totals, health })
 
--- The UI's scale, arc.scene.ui.layout.Scl's product.
-WaveGraph.scale = 1
-
-local function scl(amount: number): number
-	return f32(amount * WaveGraph.scale)
-end
+local scl = Scl.scl
 
 -- A line of the graph: a unit type's in counts mode, or the sum of all of them (type is nil). points is x, y, x, y, ...
 export type Line = { type: any?, points: { number } }

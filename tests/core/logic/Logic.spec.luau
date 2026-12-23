@@ -5,6 +5,9 @@
 -- global variables, and what each content answers to a sensor.
 local assert = require("../../assert")
 local json = require("../../../tools/json")
+local Groups = require("../../../src/core/gen/Groups")
+local Mathf = require("../../../src/core/arc/math/Mathf")
+local Rand = require("../../../src/core/arc/math/Rand")
 local ConditionOp = require("../../../src/core/logic/ConditionOp")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local DisplayCmd = require("../../../src/core/logic/DisplayCmd")
@@ -42,9 +45,6 @@ local LIBRARY = {
 -- Programs that reach what other lanes have still to port, by their first line, and the error each must stop at. When one
 -- lands, its program stops erroring, and the test asks for the line's removal here.
 local WAITS: { [string]: string } = {}
-
--- The unit types upstream makes while loading that the port doesn't yet: a build tower's own unit.
-local MISSING_UNIT = "turret-unit-build-tower"
 
 local scratch = buffer.create(8)
 
@@ -435,10 +435,6 @@ return {
 				table.insert(back, tostring(Vars.logicVars:lookupLogicId(content)))
 			end
 			local want = split(case[3])
-			if type == ContentType.unit then
-				assert.equal(Vars.content:getByName(type, MISSING_UNIT), nil, "now ported: drop MISSING_UNIT")
-				assert.equal(table.remove(want), "0", "Java's last unit type is the build tower's, with no logic id")
-			end
 			assert.equal(back, want)
 		end
 	end,
@@ -449,9 +445,6 @@ return {
 			local types = { block = ContentType.block, unit = ContentType.unit, item = ContentType.item }
 			local wrong: { string } = {}
 			for _, case in vectors.sense do
-				if case[2] == MISSING_UNIT then
-					continue
-				end
 				local content = named((types :: any)[case[1]] or ContentType.liquid, case[2])
 				local want: { [string]: string } = {}
 				local parts = split(case[3])
@@ -516,20 +509,59 @@ return {
 		assert.equal(DisplayCmd.p4(hi, lo), 512)
 	end,
 
-	["what reaches a live unit, wave or marker errors not yet ported"] = function()
+	["a print drawn on a display errors not yet ported"] = function()
 		restoring(function()
 			makeWorld()
-			for _, code in { "spawnwave 10 10 true", "draw print 0 0 @center 0 0 0" } do
-				local exec: any = LExecutor.new()
-				exec.privileged = true
-				exec:load(LAssembler.assemble('print "x"\n' .. code, true))
+			local exec: any = LExecutor.new()
+			exec.privileged = true
+			exec:load(LAssembler.assemble('print "x"\ndraw print 0 0 @center 0 0 0', true))
+			exec:runOnce()
+			vars.headless = false
+			assert.errors(function()
 				exec:runOnce()
-				vars.headless = false
-				assert.errors(function()
+			end, "not yet ported")
+			vars.headless = true
+		end)
+	end,
+
+	["weatherset starts, renews and cuts weather short as upstream's does"] = function()
+		withContent()
+		Vars.logicVars:init()
+		Groups.init()
+		local rand = Mathf.rand
+		Mathf.rand = Rand.new(11)
+		local ok, err = pcall(function()
+			for i, step in json.decode(fs.readFile("data/upstream/vectors/logicweather.json")).steps do
+				local w: any = nil
+				local all = Groups.weather
+				local life = string.match(step.step, "^life (%d+)$")
+				if life ~= nil then
+					all:index(all:size() - 1).life = tonumber(life)
+				else
+					local exec: any = LExecutor.new()
+					exec.privileged = true
+					exec:load(LAssembler.assemble(step.step, true))
 					exec:runOnce()
-				end, "not yet ported")
-				vars.headless = true
+					w = exec:optionalVar("w")
+				end
+				local after = {}
+				for _, s in all do
+					table.insert(
+						after,
+						`{s.weather.name} {bits(s.life)} {bits(s.intensity)} {bits(s.opacity)} {bits(s.windVector.x)} {bits(
+							s.windVector.y
+						)}`
+					)
+				end
+				local at = `step {i}, {step.step}`
+				assert.equal(if w == nil then "" else value(w), step.w, at)
+				assert.equal(after, step.after, at)
 			end
 		end)
+		Mathf.rand = rand
+		Groups.init()
+		if not ok then
+			error(err, 0)
+		end
 	end,
 }

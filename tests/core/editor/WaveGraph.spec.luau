@@ -8,30 +8,22 @@ local fs = require("@lune/fs")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
 local Num = require("../../../src/core/java/Num")
+local Scl = require("../../../src/core/arc/scene/ui/layout/Scl")
 local Vars = require("../../../src/core/Vars")
 local WaveGraph = require("../../../src/core/editor/WaveGraph")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/wavegraph.json"))
 local float = Num.intBitsToFloat
 
--- Runs fn with the content loaded. Upstream has 70 units, and a unit's color depends on how many there are. The last is
--- BuildTurret's, so until it makes one here a stand-in takes its place.
+-- Runs fn with the content loaded. Upstream has 70 units, and a unit's color depends on how many there are.
 local function withContent(fn: () -> ())
-	assert.equal(WaveGraph.scale, 1)
+	assert.equal(Scl.scl(), 1)
 	Vars.init()
 	Vars.content:createBaseContent()
 	Vars.content:init()
-	local units = Vars.content:units()
-	local missing = units.size < #vectors.colors
-	if missing then
-		units:add({ id = units.size, name = vectors.colors[units.size + 1][1] })
-	end
-	assert.equal(units.size, #vectors.colors)
+	assert.equal(Vars.content:units().size, #vectors.colors)
 	local ok, err = pcall(fn)
-	WaveGraph.scale = 1
-	if missing then
-		units:pop()
-	end
+	Scl.setProduct(1)
 	if not ok then
 		error(err, 0)
 	end
@@ -63,7 +55,7 @@ local function act(graph: any, did: any)
 end
 
 local function newGraph(case: any): any
-	WaveGraph.scale = float(case.scale)
+	Scl.setProduct(float(case.scale))
 	local graph = WaveGraph.new()
 	for _, group in case.groups do
 		graph.groups:add({
@@ -132,7 +124,7 @@ local function checkFrame(graph: any, case: any, frame: any, label: string)
 	end
 
 	-- The lines after those between points: a mark's spans the graph, and a tick's goes up. Half a stroke caps each end.
-	local cap = 1.5 * WaveGraph.scale
+	local cap = 1.5 * Scl.scl()
 	local joins = count - wantLines
 	assert.equal(#frame.lines, joins + #got.marks + #got.ticks, `{label} marks and ticks`)
 	for i, mark in got.marks do
@@ -216,7 +208,7 @@ return {
 	["zoom stops at a half and at forty, over the UI's scale"] = function()
 		withContent(function()
 			for _, scale in { 1, 2 } do
-				WaveGraph.scale = scale
+				Scl.setProduct(scale)
 				local graph = WaveGraph.new()
 				for _ = 1, 100 do
 					graph:scroll(1)

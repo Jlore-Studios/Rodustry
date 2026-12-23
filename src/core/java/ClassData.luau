@@ -696,7 +696,7 @@ local ClassData: { [string]: any } = {
 	["mindustry.net.Administration$Config"] = { kind = "class", opaque = true },
 	["mindustry.net.Administration$IdEncounterInfo"] = { kind = "class", make = "0", opaque = true },
 	["mindustry.net.Administration$PlayerAction"] = { kind = "class", interfaces = { "arc.util.pooling.Pool$Poolable" }, make = "0", opaque = true },
-	["mindustry.net.Administration$PlayerInfo"] = { kind = "class", interfaces = { "arc.util.serialization.AllowSerialization" }, make = "0s", opaque = true },
+	["mindustry.net.Administration$PlayerInfo"] = { kind = "class", interfaces = { "arc.util.serialization.AllowSerialization" }, make = "0s", fields = { "id:java.lang.String", "lastName:java.lang.String", "lastIP:java.lang.String", "ips:arc.struct.Seq<java.lang.String>", "names:arc.struct.Seq<java.lang.String>", "adminUsid:java.lang.String", "timesKicked:int", "timesJoined:int", "banned:boolean", "admin:boolean", "lastKicked:long" } },
 	["mindustry.net.Administration$TraceInfo"] = { kind = "class", opaque = true },
 	["mindustry.net.ArcNetProvider"] = { kind = "class", interfaces = { "mindustry.net.Net$NetProvider" }, make = "0", opaque = true },
 	["mindustry.net.ArcNetProvider$ArcConnection"] = { kind = "class", super = "mindustry.net.NetConnection", opaque = true },

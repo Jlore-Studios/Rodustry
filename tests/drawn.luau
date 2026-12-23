@@ -10,6 +10,7 @@ local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local DrawList = require("../src/view/DrawList")
 local LightRenderer = require("../src/core/graphics/LightRenderer")
+local Liquid = require("../src/core/type/Liquid")
 local Num = require("../src/core/java/Num")
 local Texture = require("../src/core/arc/graphics/Texture")
 local TextureAtlas = require("../src/core/arc/graphics/g2d/TextureAtlas")
@@ -71,6 +72,19 @@ function drawn.setup(): any
 	return list
 end
 
+-- Renderer.getFluidFrames and loadFluidFrames, by the atlas there is on first use.
+local function getFluidFrames(self: any): { { any } }
+	if self.fluidFrames == nil then
+		self.fluidFrames = { {}, {} }
+		for i, kind in { "liquid", "gas" } do
+			for j = 0, Liquid.animationFrames - 1 do
+				self.fluidFrames[i][j + 1] = Core.atlas:find(`fluid-{kind}-{j}`)
+			end
+		end
+	end
+	return self.fluidFrames
+end
+
 -- VectorsView.renderer: also a renderer that holds what drawing reads, with lighting on. Returns the list.
 function drawn.setupRenderer(): any
 	local list = drawn.setup()
@@ -87,6 +101,7 @@ function drawn.setupRenderer(): any
 		enableEffects = true,
 		animateShields = false,
 		bubbles = bubbles,
+		getFluidFrames = getFluidFrames,
 	}
 	Vars.state.rules.lighting = true
 	Vars.state.rules.ambientLight = Color.new(0, 0, 0, 0.5)

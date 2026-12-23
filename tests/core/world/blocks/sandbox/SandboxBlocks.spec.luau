@@ -11,6 +11,7 @@
 -- (tools/content/parity.luau), which "block" pending whole would otherwise
 -- skip.
 
+local drawn = require("../../../../drawn")
 local Block = require("../../../../../src/core/world/Block")
 local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
 local ConsumePower = require("../../../../../src/core/world/consumers/ConsumePower")
@@ -91,12 +92,11 @@ return {
 		assert.equal(source.barMap:containsKey("health"), true)
 		assert.equal(source.barMap:containsKey("items"), false, "setBars removes it: it shows nothing held")
 
-		assert.errors(function()
-			source:icons()
-		end, "not yet ported (rendering)")
-		assert.errors(function()
-			source:drawPlanConfig({}, nil)
-		end, "not yet ported (rendering)")
+		source.region = "regionish"
+		drawn.withAtlas({ "source-bottom" }, function()
+			local icons = source:icons()
+			assert.equal({ icons[1].name, icons[2] }, { "source-bottom", "regionish" })
+		end)
 	end,
 
 	["ItemVoid accepts items but holds none"] = function()
@@ -151,10 +151,6 @@ return {
 		source:setBars()
 		assert.equal(source.barMap:containsKey("health"), true)
 		assert.equal(source.barMap:containsKey("liquid"), false, "setBars removes the bar Block's added")
-
-		assert.errors(function()
-			source:drawPlanConfig({}, nil)
-		end, "not yet ported (rendering)")
 	end,
 
 	["LiquidVoid holds a bottomless tank and no liquid bar"] = function()

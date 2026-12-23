@@ -283,6 +283,27 @@ return {
 		assert.equal(Json.new():toJson(18446744073709551616, "double"), "1.8446744073709552E19")
 	end,
 
+	-- Without its class it would be read as a float, and be another number.
+	["a whole number no float holds writes its class where nothing else tells it, and reads back as it was"] = function()
+		local cases = {
+			{ 1766000000456, "{class:java.lang.Long,value:1766000000456}" },
+			{ -1766000000456, "{class:java.lang.Long,value:-1766000000456}" },
+			{ 16777217, "{class:java.lang.Integer,value:16777217}" },
+			{ 5, "5" },
+			{ 0.5, "0.5" },
+		} :: { { any } }
+		for _, case in cases do
+			local number, text = case[1], case[2]
+			local map = ObjectMap.new()
+			map:put("a", number)
+			assert.equal(Json.new():toJson(map), `\{a:{text}}`)
+			assert.equal(Json.new():fromJson(ObjectMap, `\{a:{text}}`):get("a"), number)
+			assert.equal(Json.new():toJson({ number }, "array"), `[{text}]`)
+		end
+		assert.equal(Json.new():toJson({ 1766000000456 }, "array", "long"), "[1766000000456]")
+		assert.equal(Json.new():toJson({ 0.1 }, "array"), "[0.1]")
+	end,
+
 	["an array with no type given is a String[] when it holds strings alone"] = function()
 		local writer = Json.new()
 		assert.equal(writer:toJson({ "dagger", "nova" }), "[dagger,nova]")
