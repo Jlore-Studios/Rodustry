@@ -1,6 +1,5 @@
 {
   "about": "Water extractors on stone, on wet and dry floors and half over water, and oil extractors on sand, on shale and starved of sand.",
-  "pending": "the world's tiles and buildings (world), pumps (liquids), power (power), effects (view)",
   "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
     {"x": 2, "x2": 3, "y": 2, "y2": 3, "floor": "ice"},
     {"x": 6, "y": 2, "y2": 3, "floor": "grass"},

@@ -1,6 +1,5 @@
 {
   "about": "A smelter that loses its power and gets it back, a plastanium compressor on oil, and an electrolyzer with two liquids out.",
-  "pending": "the world's tiles and buildings (world), crafters (production), consumers (liquids), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
