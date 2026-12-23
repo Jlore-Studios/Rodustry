@@ -13,6 +13,7 @@ local DataInputStream = require("../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../src/core/java/DataOutputStream")
 local fs = require("@lune/fs")
 local GlobalVars = require("../../../../../src/core/logic/GlobalVars")
+local Groups = require("../../../../../src/core/gen/Groups")
 local LAccess = require("../../../../../src/core/logic/LAccess")
 local LExecutor = require("../../../../../src/core/logic/LExecutor")
 local Logic = require("../../../../../src/core/core/Logic")
@@ -446,12 +447,14 @@ cases["a reset takes the displays away"] = function()
 	assert.equal(LogicDisplay.displays.size, 0)
 end
 
--- Each case puts back what it set: Vars' fields (its world, state, content and headless), the time a tick takes, and the
--- displays that wait to be drawn. Specs after this one run in the same process.
+-- Each case puts back what it set: Vars' fields (its world, state, content and headless), the time a tick takes, the
+-- buildings in the entity groups, and the displays that wait to be drawn. Specs after this one run in the same process.
 for name, case in cases do
 	cases[name] = function()
 		local vars, delta = table.clone(Vars), Time.delta
 		local ok, err = pcall(case)
+		-- Its displays leave the entity groups while they are still on the list, which each one's remove() takes it off.
+		Groups.clear()
 		for key in table.clone(Vars) do
 			Vars[key] = vars[key]
 		end

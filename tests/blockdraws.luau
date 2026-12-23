@@ -151,11 +151,11 @@ local function run(file: any, case: any)
 	Vars.world.tiles = Tiles.new(60, 60)
 	Vars.world.tiles:fill()
 	for _, other in case.near do
-		local tile = Vars.world:tile(other[2], other[3])
+		local otherTile = Vars.world:tile(other[2], other[3])
 		local build = building(other[1], other[2], other[3], 0)
 		build.rotation = other[4]
-		tile.blockField, tile.build = build.block, build
-		build.tile = tile
+		otherTile.blockField, otherTile.build = build.block, build
+		build.tile = otherTile
 	end
 	local selected = if case.selected ~= nil then value(case.selected) else nil
 	local config = {}

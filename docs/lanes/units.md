@@ -1,7 +1,7 @@
 # Lane: units
 
-See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extract/VectorsUnits.java`, into
-`data/upstream/vectors/units-*.json`.
+See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extract/VectorsUnits.java` and, for drawing,
+`tools/extract/VectorsUnitsDraw.java`, into `data/upstream/vectors/units-*.json`.
 
 ## Done
 
@@ -42,10 +42,7 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      (`tests/unitclasses.luau`). With them installed, init gives all 69 unit types Java's value in every field.
    - 114 of 116 mutants fail their specs. The two left change nothing: init's second example unit is made as its first,
      and `CommandAI`'s own init sets the command that `create` sets.
-   - **Waiting:** it contains `lane/entities-03-unitcomp` at 3b04db7, untested work whose comps fail three checks:
-     `UnitComp.luau:384` (types), its use of the name `spawn` (Purity.spec), `BlockUnitComp`'s `tile` (EntityComps.spec:
-     the field is `tileField`), and its 17 tracker entries. Everything else passes. When that branch is ready, merge it,
-     run Loop 2 and open the pull request.
+   - `lane/entities-04-unitcomp` contains it, and has the real unit classes in place of `tests/unitclasses.luau`.
 
 6. **`lane/units-06-targeting`: weapons find their own targets.** `Weapon`'s findTarget, checkTarget, predictTarget and a
    missile's shooter, and the point defenses' and the repair beam's findTarget. `PointDefenseBulletWeapon` is whole. It
@@ -54,6 +51,21 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      change at random, for 24 ticks, to the bit.
    - 39 of 40 mutants fail the spec. The last leaves out the rounding of the range plus `shootY`, which shows only for a
      target at that exact distance.
+
+7. **`lane/units-07-drawing`: weather, weapons and abilities draw.** `Weather`'s particles, rain, splashes and noise,
+   `ParticleWeather` and `RainWeather` (whole now), and `WeatherStateComp.draw`; `Weapon`'s load, draw and drawOutline,
+   `BuildWeapon` and `MineWeapon` (whole now) and the repair beam; the seven abilities that draw; and what weapons need
+   of `UnitType`: applyColor, applyOutlineColor, cellColor, drawMining and drawMiningBeam. Slices 5 (`UnitType` makes its
+   units) and 6 (targeting) are on their own branches, and wait for the entities lane's unit classes; this one doesn't.
+   - Proof: `UnitDraws.spec`. 84 abilities, every unit type's weapons as they are and with random fields (298), 48 unit
+     types' colors and beams, and 45 weathers, each against what upstream told its batch for the same state.
+   - Mutation check: of 650 mutants 13 don't parse, and Java's cases catch 619 of the other 637 after its `edges` were
+     added for what the first run missed (mining and building weapons, parts' recoils, a lightning's heat, floors with
+     map colors, splashes). The 18 left change nothing: `Draw.reset` undoes them, an alpha is clamped, the parent's
+     method is empty, upstream passes `Tmp.c1` to a `Draw.color` that mixes into it (`applyOutlineColor` is always
+     white), or the value waits for `Shaders`.
+   - Left: an armor plate's shine and a unit being spawned need `Shaders.armor` and `Shaders.build` (the view lane's);
+     both error once everything before them is drawn.
 
 ## Decisions
 
@@ -74,22 +86,26 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 - **A getter that only returns its field** is a read of the field (docs/ENTITY_COMPONENTS.md): `unit.isShooting`.
   A building's `damage(Team, float)` is `damageTeam`, since `damage(amount, withEffect)` is HealthComp's.
 
+- **The dump's parts** are plain tables until `Weapon.load` gives them their classes, with the view lane's
+  `DrawPart.adopt`. A server never loads, so it never needs them. A copy of a weapon shares its parts, as Java's does.
+- **`Renderer.unitLaserOpacity`**, a static of Java's, is a field of `Vars.renderer`, and 1 without one.
+- **`SuppressionFieldAbility`** seeds its particles from `hashCode()`, an identity hash that differs in each run of Java's
+  too. The vectors fix it.
+
 - **`WeatherStateComp`** is nested in `Weather.java`. It is in `entities/comp`, where `EntityComps.spec` finds it, and
   the class it generates is `entities/WeatherState.luau`. A pooled state keeps the wind it was made with, as Java's does.
 
 ## Next
 
-7. Drawing, with the view lane's `Draw`.
+8. `lane/units-08-body`: `UnitType`'s own drawing, on slices 5, 6 and 7. The Luau is written; Java's cases are next.
+9. The abilities' bars and stats, `Weapon.addStats`' rows and `UnitType.display`, on the ui lane's tables. `createIcons`,
+   once something packs the atlas's images.
 
 ## Needs
 
-- **entities:** `EntityMapping` with `map(name)`, `mapInt(id)` and `nameMap`, and the unit classes. Set
-  `Needs.EntityMapping`, take "unit" out of `port/content-pending.json`, and drop `tests/unitclasses.luau`'s own.
-  `BuildingTetherComp`, which that file stands in for.
-- **defense:** `BuildTurret`'s init makes the type `turret-unit-<name>`. Its constructor is
-  `UnitType.constructorOf(nil, "BlockUnitUnit")`. It is the one unit type the port lacks.
 - **bullets:** `Lightning.create(team, color, damage, x, y, angle, length)`.
-- **view:** `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
+- **view:** `Shaders.armor`, and `Drawf.construct`'s `Shaders.build`. `Fonts.outline`, for the count of items a local
+  player's unit carries. `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
 - **systems:** `Logic.updateWeather` and the weather part of `play` can use `Weather` now: `Weather.createWeather`,
   `isActive`, and `Groups.weather` for the environment's attributes.
 

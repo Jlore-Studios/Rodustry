@@ -279,7 +279,7 @@ end
 function Draw.drawRange(z: number, a: any, b: any, c: any)
 	local range, first, last = a, b, c
 	if c == nil then
-		range, first, last = 0.001, a, b
+		range, first, last = f32(0.001), a, b
 	end
 	Draw.draw(z - range, first)
 	Draw.draw(z + range, last)

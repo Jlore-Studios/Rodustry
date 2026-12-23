@@ -25,6 +25,7 @@ import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.entities.abilities.*;
+import mindustry.entities.part.*;
 import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
@@ -70,9 +71,9 @@ public class VectorsUnitsDraw{
                     Vars.content.init();
 
                     view();
-                    String abilities = abilities(), weapons = weapons(), types = types(), weather = weather();
+                    String abilities = abilities(), weapons = weapons(), types = types(), weather = weather(), edges = edges();
                     java.nio.file.Files.write(dir.resolve("units-draws.json"), ("{\"abilities\": [\n" + abilities + "\n],\n\"weapons\": [\n" + weapons
-                        + "\n],\n\"types\": [\n" + types + "\n],\n\"floors\": " + floors + ",\n\"weather\": [\n" + weather + "\n],\n\"regions\": [\n"
+                        + "\n],\n\"types\": [\n" + types + "\n],\n\"floors\": " + floors + ",\n\"weather\": [\n" + weather + "\n],\n\"edges\": " + edges + ",\n\"regions\": [\n"
                         + String.join(",\n", atlas.made) + "\n]}\n").getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable t){
                     error[0] = t;
@@ -248,16 +249,20 @@ public class VectorsUnitsDraw{
         throw new IllegalArgumentException("no field " + name + " in " + type);
     }
 
-    /** An object of the file: the fields set on something. */
+    static final String HOLE = "\u0000";
+
+    /** An object of the file: the fields set on something, each as it was last set. */
     static final class Note{
         final StringJoiner text = new StringJoiner(", ", "{", "}");
+        final Map<String, String> fields = new LinkedHashMap<>();
 
         void set(Object on, String name, Object v) throws Exception{
             field(on.getClass(), name).set(on, v);
-            text.add(quote(name) + ": " + value(v));
+            if(fields.isEmpty()) text.add(HOLE);
+            fields.put(name, quote(name) + ": " + value(v));
         }
 
-        @Override public String toString(){ return text.toString(); }
+        @Override public String toString(){ return text.toString().replace(HOLE, String.join(", ", fields.values())); }
     }
 
     /** What was drawn since the last take. Each case leaves its layer, color and scales for the probe to show. */
@@ -418,21 +423,25 @@ public class VectorsUnitsDraw{
                     n.set(a, "warmup", rand.random(4) == 0 ? rand.random(0.002f) : rand.random(1f));
                     n.set(a, "plateSuffix", rand.random(1) == 0 ? "-armor" : "-plate");
                 }
-                Note un = new Note();
-                UnitType type = i % 2 == 0 ? UnitTypes.quasar : UnitTypes.scepter;
-                DrawUnit u = unit(rand, type, un);
-                type.region = Core.atlas.find(type.name);
-                type.shieldColor = rand.random(1) == 0 ? null : color(rand);
-                un.text.add("\"shieldColor\": " + value(type.shieldColor));
-                String head = start(rand, cases.size());
-                atlas.refuse = true;
-                a.draw(u);
-                atlas.refuse = false;
-                type.shieldColor = null;
-                cases.add("{\"kind\": " + quote(kind) + ", " + head + ", \"ability\": " + n + ", \"unit\": " + un + ", \"draws\": " + take() + "}");
+                cases.add(ability(rand, kind, a, n, i % 2 == 0 ? UnitTypes.quasar : UnitTypes.scepter, cases.size(), -1f));
             }
         }
         return String.join(",\n", cases);
+    }
+
+    static String ability(Rand rand, String kind, Ability a, Note n, UnitType type, int count, float shield) throws Exception{
+        Note un = new Note();
+        DrawUnit u = unit(rand, type, un);
+        if(shield >= 0f) un.set(u, "shield", shield);
+        type.region = Core.atlas.find(type.name);
+        type.shieldColor = rand.random(1) == 0 ? null : color(rand);
+        un.text.add("\"shieldColor\": " + value(type.shieldColor));
+        String head = start(rand, count);
+        atlas.refuse = true;
+        a.draw(u);
+        atlas.refuse = false;
+        type.shieldColor = null;
+        return "{\"kind\": " + quote(kind) + ", " + head + ", \"ability\": " + n + ", \"unit\": " + un + ", \"draws\": " + take() + "}";
     }
 
     // Weapons.
@@ -577,7 +586,7 @@ public class VectorsUnitsDraw{
         Weather[] all = {Weathers.rain, Weathers.snow, Weathers.sandstorm, Weathers.sporestorm, Weathers.fog, Weathers.suspendParticles, null, null, null};
         for(int i = 0; i < 45; i++){
             Weather w = all[i % all.length];
-            Note wn = new Note(), sn = new Note();
+            Note wn = new Note();
             if(w == null && i % all.length == 6){
                 RainWeather r = new RainWeather("rodustry-rain-" + i);
                 w = r;
@@ -624,29 +633,188 @@ public class VectorsUnitsDraw{
             w.load();
             if(w instanceof ParticleWeather p && p.drawNoise) p.noise = new Tex("noise", 256, 256);
 
-            WeatherState state = WeatherState.create();
-            state.weather(w);
-            sn.set(state, "intensity", rand.random(3) == 0 ? 1f : rand.random(0.2f, 1.2f));
-            sn.set(state, "opacity", rand.random(1f));
-            state.windVector.set(rand.range(1f), rand.range(1f));
-            sn.text.add("\"wind\": [" + bits(state.windVector.x) + "," + bits(state.windVector.y) + "]");
-
-            String head = start(rand, 3000 + i);
-            minScale = rand.random(1.5f, 4f);
-            width = rand.random(400, 900);
-            height = rand.random(300, 700);
-            Core.camera.position.set(rand.random(-40f, 520f), rand.random(-40f, 520f));
-            Core.camera.resize(rand.random(60f, 240f), rand.random(60f, 200f));
-            renderer.weatherAlpha = rand.random(8) == 0 ? rand.random(0.0002f) : rand.random(1f);
-            renderer.drawWeather = rand.random(12) != 0;
-            boolean shown = rand.random(12) != 0;
-            Core.settings.put("showweather", shown);
-            state.draw();
-            cases.add("{" + head + ", \"name\": " + quote(w.name) + ", \"weather\": " + wn + ", \"state\": " + sn
-                + ", \"view\": [" + bits(minScale) + "," + width + "," + height + "," + bits(Core.camera.position.x) + "," + bits(Core.camera.position.y)
-                + "," + bits(Core.camera.width) + "," + bits(Core.camera.height) + "], \"alpha\": " + bits(renderer.weatherAlpha)
-                + ", \"drawWeather\": " + renderer.drawWeather + ", \"show\": " + shown + ", \"draws\": " + take() + "}");
+            cases.add(weather(rand, w, wn, 3000 + i, false));
         }
         return String.join(",\n", cases);
+    }
+
+    static String weather(Rand rand, Weather w, Note wn, int count, boolean shows) throws Exception{
+        Note sn = new Note();
+        WeatherState state = WeatherState.create();
+        state.weather(w);
+        sn.set(state, "intensity", rand.random(3) == 0 ? 1f : rand.random(0.2f, 1.2f));
+        sn.set(state, "opacity", rand.random(1f));
+        state.windVector.set(rand.range(1f), rand.range(1f));
+        sn.text.add("\"wind\": [" + bits(state.windVector.x) + "," + bits(state.windVector.y) + "]");
+
+        String head = start(rand, count);
+        minScale = rand.random(1.5f, 4f);
+        width = rand.random(400, 900);
+        height = rand.random(300, 700);
+        Core.camera.position.set(rand.random(-40f, 520f), rand.random(-40f, 520f));
+        Core.camera.resize(rand.random(60f, 240f), rand.random(60f, 200f));
+        renderer.weatherAlpha = shows ? rand.random(0.2f, 1f) : rand.random(8) == 0 ? rand.random(0.0002f) : rand.random(1f);
+        renderer.drawWeather = shows || rand.random(12) != 0;
+        boolean shown = shows || rand.random(12) != 0;
+        Core.settings.put("showweather", shown);
+        state.draw();
+        return "{" + head + ", \"name\": " + quote(w.name) + ", \"weather\": " + wn + ", \"state\": " + sn
+            + ", \"view\": [" + bits(minScale) + "," + width + "," + height + "," + bits(Core.camera.position.x) + "," + bits(Core.camera.position.y)
+            + "," + bits(Core.camera.width) + "," + bits(Core.camera.height) + "], \"alpha\": " + bits(renderer.weatherAlpha)
+            + ", \"drawWeather\": " + renderer.drawWeather + ", \"show\": " + shown + ", \"draws\": " + take() + "}";
+    }
+
+    // What the cases above leave out, kept apart so that they stay as they are.
+
+    /** Draws where it is told to, and leaves colors behind. */
+    static class DirtyPart extends DrawPart{
+        final boolean colors;
+
+        DirtyPart(int recoilIndex, boolean under, boolean colors){
+            this.recoilIndex = recoilIndex;
+            this.under = under;
+            this.colors = colors;
+            turretShading = true;
+        }
+
+        @Override public void draw(PartParams p){
+            Draw.rect("beam", p.x, p.y, turretShading ? 3f : 5f, 7f, p.recoil * 100f);
+            Draw.rect("light", p.x, p.y);
+            if(colors){
+                Draw.color(0.2f, 0.4f, 0.6f, 0.8f);
+                Draw.mixcol(Color.red, 0.5f);
+            }
+        }
+    }
+
+    static String edges() throws Exception{
+        Rand rand = new Rand(seed + 5);
+        List<String> abilities = new ArrayList<>(), weapons = new ArrayList<>(), types = new ArrayList<>(), weathers = new ArrayList<>();
+
+        for(int i = 0; i < 20; i++){
+            Note n = new Note();
+            Ability a;
+            String kind = i < 12 ? "MoveLightning" : i < 16 ? "ForceField" : "ArmorPlate";
+            if(i < 12){
+                a = new MoveLightningAbility(1f, 1, 1f, 1f, 1f, 1f, color(rand));
+                n.set(a, "color", color(rand));
+                n.set(a, "minSpeed", i == 0 ? 90f : rand.random(0.5f));
+                n.set(a, "maxSpeed", i == 0 ? 91f : rand.random(2f, 6f));
+                n.set(a, "heatRegion", "lightning-glow");
+            }else if(i < 16){
+                a = new ForceFieldAbility(60f, 0.1f, 200f, 300f);
+                n.set(a, "radius", rand.random(20f, 90f));
+                n.set(a, "sides", rand.random(3, 9));
+                n.set(a, "rotation", rand.random(360f));
+                n.set(a, "radiusScale", rand.random(0.2f, 1f));
+                n.set(a, "alpha", rand.random(1.4f));
+            }else{
+                a = new ArmorPlateAbility();
+                n.set(a, "drawShine", false);
+                n.set(a, "z", rand.random(0.1f, 0.9f));
+                n.set(a, "warmup", rand.random(0.1f, 1f));
+            }
+            abilities.add(ability(rand, kind, a, n, UnitTypes.quasar, 5000 + i, i < 16 && i >= 12 ? rand.random(0.1f, 0.9f) : -1f));
+        }
+
+        // Weapons no unit type has as they are here: ones that build, mine and turn, and one whose parts tell what they are given.
+        UnitType type = UnitTypes.dagger;
+        for(int i = 0; i < 48; i++){
+            String kind = i % 3 == 0 ? "Mine" : i % 3 == 1 ? "Build" : "Parts";
+            Weapon w = kind.equals("Mine") ? new MineWeapon("rodustry-tool") : kind.equals("Build") ? new BuildWeapon("rodustry-tool") : new Weapon("rodustry-tool");
+            Note wn = new Note(), mn = new Note(), un = new Note();
+            wn.set(w, "x", rand.range(20f));
+            wn.set(w, "y", rand.range(20f));
+            wn.set(w, "shootX", rand.range(6f));
+            wn.set(w, "shootY", rand.range(6f));
+            wn.set(w, "rotate", rand.random(3) != 0);
+            wn.set(w, "baseRotation", rand.range(90f));
+            wn.set(w, "recoil", rand.random(6f));
+            wn.set(w, "reload", rand.random(5f, 50f));
+            wn.set(w, "flipSprite", rand.random(1) == 0);
+            wn.set(w, "top", rand.random(1) == 0);
+            StringJoiner parts = new StringJoiner(",", "[", "]");
+            if(kind.equals("Parts")){
+                wn.set(w, "recoils", 3);
+                for(int k = rand.random(1, 6); k > 0; k--){
+                    DirtyPart part = new DirtyPart(rand.random(-1, 2), rand.random(1) == 0, rand.random(1) == 0);
+                    w.parts.add(part);
+                    parts.add("[" + part.recoilIndex + "," + part.under + "," + part.colors + "]");
+                }
+            }
+            w.load();
+            WeaponMount m = w.mountType.get(w);
+            mn.set(m, "rotation", rand.range(180f));
+            mn.set(m, "recoil", rand.random(1f));
+            m.recoils = null;
+            if(kind.equals("Parts") && rand.random(3) != 0){
+                m.recoils = new float[3];
+                StringJoiner all = new StringJoiner(",", "[", "]");
+                for(int k = 0; k < 3; k++) all.add("" + bits(m.recoils[k] = rand.random(1f)));
+                mn.text.add("\"recoils\": " + all);
+            }
+            DrawUnit u = unit(rand, type, un);
+            String head = start(rand, 6000 + i);
+            Draw.xscl = i % 2 == 0 ? 1.5f : 1f;
+            float xscl = Draw.xscl;
+            w.draw(u, m);
+            String draws = take();
+            w.drawOutline(u, m);
+            weapons.add("{\"kind\": " + quote(kind) + ", \"parts\": " + parts + ", \"unit\": " + un + ", " + head + ", \"xscl\": " + bits(xscl)
+                + ", \"weapon\": " + wn + ", \"mount\": " + mn + ", \"draws\": " + draws + ", \"outline\": " + take() + "}");
+        }
+
+        // A floor's map color is its image's, which a server doesn't load: here each has one.
+        StringJoiner maps = new StringJoiner(", ", "{", "}");
+        Map<Block, Color> was = new LinkedHashMap<>();
+        for(Block b : new Block[]{Blocks.water, Blocks.deepwater, Blocks.tar, Blocks.slag}){
+            was.put(b, b.mapColor.cpy());
+            b.mapColor.set(rand.random(0.1f, 0.6f), rand.random(0.1f, 0.6f), rand.random(0.1f, 0.9f), 1f);
+            maps.add(quote(b.name) + ": " + value(b.mapColor));
+        }
+
+        for(int i = 0; i < 16; i++){
+            Note un = new Note();
+            DrawUnit u = unit(rand, type, un);
+            String head = start(rand, 7000 + i);
+            Draw.color(0.5f, 0.6f, 0.7f, 0.8f);
+            type.applyColor(u);
+            String draws = take();
+            Draw.color(0.5f, 0.6f, 0.7f, 0.8f);
+            type.applyOutlineColor(u);
+            types.add("{" + head + ", \"unit\": " + un + ", \"draws\": [" + draws + ", " + take() + "]}");
+        }
+
+        Weather probe = new Weather("rodustry-probe"){
+            void dirty(String region){
+                Draw.rect(region, 1f, 2f);
+                Draw.color(0.2f, 0.4f, 0.6f, 0.8f);
+                Lines.stroke(3f);
+            }
+            @Override public void drawOver(WeatherState state){ dirty("beam"); }
+            @Override public void drawUnder(WeatherState state){ dirty("light"); }
+        };
+        for(int i = 0; i < 16; i++){
+            boolean rain = i >= 4;
+            Weather w = probe;
+            Note wn = new Note();
+            if(rain){
+                RainWeather r = new RainWeather("rodustry-splash-" + i);
+                w = r;
+                wn.set(r, "density", 500f);
+                wn.set(r, "splashTimeScale", rand.random(5f, 60f));
+                wn.set(r, "color", color(rand));
+                wn.text.add("\"rain\": true");
+                r.load();
+            }else{
+                wn.set(w, "opacityMultiplier", rand.random(0.3f, 1f));
+                wn.text.add("\"probe\": true");
+            }
+            weathers.add(weather(rand, w, wn, 8000 + i, true));
+        }
+        was.forEach((b, c) -> b.mapColor.set(c));
+
+        return "{\"mapColors\": " + maps + ",\n\"abilities\": [\n" + String.join(",\n", abilities) + "\n],\n\"weapons\": [\n" + String.join(",\n", weapons)
+            + "\n],\n\"types\": [\n" + String.join(",\n", types) + "\n],\n\"weather\": [\n" + String.join(",\n", weathers) + "\n]}";
     }
 }
