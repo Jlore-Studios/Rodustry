@@ -30,6 +30,8 @@ type ScreenSprite = {
 	-- What is moved: the image, the rectangle, or the character (its shadow, when it has one, with the character in it).
 	object: GuiObject,
 	image: ImageLabel?,
+	-- An icon's shadow, which holds the icon as a letter's holds the letter.
+	shade: ImageLabel?,
 	asset: Assets.Asset?,
 	letter: Letters.Letter?,
 	-- What a cut character is in, which clips it.
@@ -126,6 +128,13 @@ local function glyph(self: ScreenBackend, sprite: ScreenSprite)
 			image.BackgroundColor3 = MISSING
 		end
 		sprite.image, sprite.object = image, image
+		if sprite.asset ~= nil and look.font.parameter.shadowOffsetY ~= 0 then
+			local shade = image:Clone()
+			image.Visible = true
+			image.Size = UDim2.fromScale(1, 1)
+			image.Parent = shade
+			sprite.shade, sprite.object = shade, shade
+		end
 		return
 	end
 
@@ -139,6 +148,7 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		look = look,
 		object = nil :: any,
 		image = nil,
+		shade = nil,
 		asset = nil,
 		letter = nil,
 		window = nil,
@@ -244,6 +254,11 @@ function ScreenBackend.setColor(
 	elseif image ~= nil and sprite.asset ~= nil then
 		image.ImageColor3 = color
 		image.ImageTransparency = clear
+		if sprite.shade ~= nil then
+			local around = sprite.look.font.parameter.shadowColor
+			sprite.shade.ImageColor3 = Letters.tinted(around, color)
+			sprite.shade.ImageTransparency = 1 - alpha * around.a
+		end
 	elseif sprite.look.kind ~= "triangle" then
 		if sprite.look.kind == "rect" then
 			sprite.object.BackgroundColor3 = color
@@ -258,8 +273,8 @@ local function exact(pixels: number): number
 end
 
 -- The part of its image a sprite shows: what its look names, less what is cut, mirrored as the sprite is.
-local function region(sprite: ScreenSprite, cutBottom: number, cutTop: number)
-	local image, asset, look = sprite.image, sprite.asset, sprite.look
+local function region(sprite: ScreenSprite, image: ImageLabel?, cutBottom: number, cutTop: number)
+	local asset, look = sprite.asset, sprite.look
 	if image == nil or asset == nil then
 		return
 	end
@@ -331,14 +346,23 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 	local letter, down = sprite.letter, 0
 	if letter ~= nil then
 		down = Letters.fit(letter, sprite.look, height)
-	elseif sprite.look.kind == "glyph" and height > width and width > 0 then
+	elseif sprite.look.kind == "glyph" then
+		if sprite.shade ~= nil then
+			-- At the lower edge of a scissor it is behind the icon, or it would lie beyond.
+			down = if bottomCut > 0 then 0 else Letters.down(sprite.look, height)
+			local icon = sprite.image :: ImageLabel
+			icon.Position = UDim2.fromOffset(0, -down)
+		end
+	end
+	if letter == nil and sprite.look.kind == "glyph" and height > width and width > 0 then
 		-- An icon among a text's letters is as high as it is wide, in the middle of the line.
 		local above = (height - width) / 2
 		bottomCut = math.clamp((bottomCut * height - above) / width, 0, 0.999)
 		topCut = math.clamp((topCut * height - above) / width, 0, 0.999)
 		height = width
 	end
-	region(sprite, bottomCut, topCut)
+	region(sprite, sprite.image, bottomCut, topCut)
+	region(sprite, sprite.shade, bottomCut, topCut)
 	-- Down from the bottom edge.
 	local x, y = sprite.x, -sprite.y
 	if sprite.rotation ~= 0 then
@@ -372,7 +396,7 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		return
 	end
 	-- Something thinner than a pixel is still seen.
-	object.Position = UDim2.new(0, cutLeft, 1, cutTop)
+	object.Position = UDim2.new(0, cutLeft, 1, cutTop + down)
 	object.Size = UDim2.fromOffset(math.max(1, cutRight - cutLeft), math.max(1, cutBottom - cutTop))
 end
 

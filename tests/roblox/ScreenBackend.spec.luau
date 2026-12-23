@@ -413,7 +413,7 @@ local tests = {
 		local sprite = backend:create(
 			glyph(
 				1,
-				font({ shadowOffsetY = 2, shadowColor = Color.white }, function(code: number): string?
+				font({ shadowOffsetY = 2, shadowColor = Color.new(0.5, 0.5, 0.5, 0.5) }, function(code: number): string?
 					return if code == 1 then "icon-font/ok" else nil
 				end)
 			)
@@ -422,17 +422,33 @@ local tests = {
 		put(backend, sprite, 10, 15, 1)
 		local label = gui:GetChildren()[1]
 		assert.equal(label.ClassName, "ImageLabel")
-		assert.equal(box(label), "0 5 20 20")
+		-- The shadow holds the icon, and lies as far below it as a letter's.
+		local function icon(): string
+			local inner = label:GetChildren()[1]
+			assert.equal({ inner.Size, inner.ImageRectSize }, { roblox.UDim2.fromScale(1, 1), label.ImageRectSize })
+			assert.equal({ inner.ImageRectOffset, inner.Visible }, { label.ImageRectOffset, true } :: { any })
+			local x, y, width, height = string.match(box(label), "^(%S+) (%S+) (%S+) (%S+)$")
+			return `{x} {tonumber(y) :: number - inner.Position.Y.Offset} {width} {height}`
+		end
+		assert.equal(icon(), "0 5 20 20")
+		assert.equal(box(label), "0 1 20 20")
+		backend:setColor(sprite, 1, 0, 0.5, 0.5)
+		assert.equal(label.ImageColor3, roblox.Color3.new(0.5, 0, 0.25))
+		assert.equal(label.ImageTransparency, 0.75)
+		local color = label:GetChildren()[1]
+		assert.equal({ color.ImageColor3, color.ImageTransparency }, { roblox.Color3.new(1, 0, 0.5), 0.5 } :: { any })
 		assert.equal(label.ImageRectSize, roblox.Vector2.zero)
 		-- What is cut of the line may be above the icon, or some of it too.
 		backend:setCut(sprite, 0, 0, 0, 5 / 30)
 		backend:finish()
-		assert.equal(box(label), "0 5 20 20")
+		assert.equal(icon(), "0 5 20 20")
 		backend:setCut(sprite, 0, 0, 0, 0.5)
 		backend:finish()
-		assert.equal(box(label), "0 5 20 10")
+		assert.equal(icon(), "0 5 20 10")
 		backend:setCut(sprite, 0, 0.5, 0, 0)
 		backend:finish()
+		assert.equal(icon(), "0 15 20 10")
+		-- Where a scissor cuts the icon's foot, no shadow lies beyond.
 		assert.equal(box(label), "0 15 20 10")
 	end,
 
