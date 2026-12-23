@@ -76,7 +76,4 @@ See [LANES.md](../LANES.md). It owns `world/blocks/production` but the pumps, `w
 
 ## Open problems
 
-- For **liquids**, which owns `world/consumers`: `ConsumeItems.spec`'s `ConsumeItemExplode` case says the chance is
-  "clamped to 1", but blast compound's 1.2 less the threshold of 0.5 makes it 0.7. The roll comes from the shared
-  `Mathf.rand`, so the case passes or fails with the specs that ran before it. It passes in CI's order today. It fails
-  the same way without this lane's slice 2.
+None.

@@ -1,0 +1,16 @@
+{
+  "about": "An enemy team's landing pad, whose pods come from nowhere: it cools, dumps and lands the next.",
+  "pending": "the world's tiles and buildings (world), campaign (campaign), liquids (liquids)",
+  "map": {"width": 24, "height": 28, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "landing-pad", "x": 8, "y": 8, "config": {"item": "titanium"}, "team": "crux", "liquids": {"water": 2900}},
+    {"block": "liquid-source", "x": 8, "y": 11, "config": {"liquid": "water"}, "team": "crux"},
+    {"block": "vault", "x": 12, "y": 8, "team": "crux"},
+    {"block": "landing-pad", "x": 8, "y": 18, "config": {"item": "titanium"}, "liquids": {"water": 2000}}
+  ],
+  "ticks": 900,
+  "sample": 60,
+  "metrics": ["builds", "rand"],
+  "probe": {"landing-pad": ["config", "cooldown", "arrivingTimer", "arriving", "liquidRemoved"]}
+}

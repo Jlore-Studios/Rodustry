@@ -43,7 +43,6 @@ local LIBRARY = {
 -- lands, its program stops erroring, and the test asks for the line's removal here.
 local WAITS = {
 	["query rect unit 1 2 3 4 null"] = "Teams: not yet ported (the world)",
-	["setblock floor @grass 1 1 @sharded 0"] = "Tile: not yet ported (Vars.world)",
 }
 
 -- The unit types upstream makes while loading that the port doesn't yet: a build tower's own unit.

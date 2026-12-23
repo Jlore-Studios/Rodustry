@@ -1,0 +1,26 @@
+{
+  "about": "A mender and a mend projector, with and without what they can use, that heal damaged walls in their reach.",
+  "pending": "the world's tiles and buildings (world), blocks (defense), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "mender", "x": 6, "y": 6},
+    {"block": "power-source", "x": 5, "y": 6},
+    {"block": "mender", "x": 6, "y": 14, "items": {"silicon": 2}},
+    {"block": "power-source", "x": 5, "y": 14},
+    {"block": "mend-projector", "x": 14, "y": 8, "items": {"phase-fabric": 1}},
+    {"block": "power-source", "x": 13, "y": 8},
+    {"block": "titanium-wall", "x": 8, "y": 6, "health": 80},
+    {"block": "titanium-wall", "x": 8, "y": 14, "health": 80},
+    {"block": "titanium-wall", "x": 12, "y": 14, "health": 80},
+    {"block": "titanium-wall", "x": 18, "y": 8, "health": 80},
+    {"block": "titanium-wall", "x": 22, "y": 8, "health": 80}
+  ],
+  "ticks": 600,
+  "sample": 50,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "mender": ["heat", "charge", "phaseHeat", "smoothEfficiency"],
+    "mend-projector": ["heat", "charge", "phaseHeat", "smoothEfficiency"]
+  }
+}

@@ -236,6 +236,19 @@ return {
 		end)
 	end,
 
+	["remove-wall and remove-ore clear what they are placed on"] = function()
+		withMap(function()
+			local tile = Vars.world:tile(3, 3)
+			tile:setBlock(block("stone-wall"))
+			tile:setOverlay(block("ore-copper"))
+			block("remove-wall"):placeEnded(tile, nil, 0, nil)
+			assert.equal(tile:block().name, "air")
+			assert.equal(tile:overlay().name, "ore-copper")
+			block("remove-ore"):placeEnded(tile, nil, 0, nil)
+			assert.equal(tile:overlay().name, "air")
+		end)
+	end,
+
 	["the drawing and the player's input still error"] = function()
 		withMap(function(tiles)
 			assert.errors(function()
