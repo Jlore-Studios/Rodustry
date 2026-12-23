@@ -1,0 +1,18 @@
+{
+  "about": "An impact reactor that warms up on borrowed power and cools down when the power goes.",
+  "pending": "the world's tiles and buildings (world), power (power), consumers (liquids)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "impact-reactor", "x": 10, "y": 10, "items": {"blast-compound": 9}},
+    {"block": "liquid-source", "x": 10, "y": 13, "config": {"liquid": "cryofluid"}},
+    {"block": "power-source", "x": 8, "y": 10}
+  ],
+  "actions": [
+    {"tick": 480, "do": "remove", "x": 8, "y": 10}
+  ],
+  "ticks": 600,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {"impact-reactor": ["productionEfficiency", "generateTime", "warmup", "totalProgress"]}
+}

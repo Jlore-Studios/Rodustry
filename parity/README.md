@@ -17,6 +17,7 @@ parity/
 lune run tests/run Parity             # every scenario against the committed Java digests (CI: test)
 lune run tools/parity check [name]    # the same, scenario by scenario, with each difference listed ("turret-*" works)
 lune run tools/parity settle          # check, and take "pending" off each scenario that agrees now
+lune run tools/parity coverage        # the block classes and AI types with a scenario, and those without
 lune run tools/parity luau <name>     # the port's digest of one scenario
 sh tools/parity/run.sh [name ...]     # write expected/ in real Mindustry, for all or for some, then check (CI: parity)
 ```
@@ -67,7 +68,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 - `units`: `{"type", "x", "y", "rotation"}`, and what each is given or told: `items`, `health`, `shield`, `status` (an
   effect and its duration), `payload`, `plans` (build plans, with `"breaking": true` to take down), `mine`, `ai` (a class
   in `ai/types`), `command`, `stance`, `moveTo`, `attack`, `set`.
-- `actions`: `{"tick", "do", ...}`, each before its tick's update. `place`, `remove`, `tile`, `config`, `build` (contents
+- `actions`: `{"tick", "do", ...}`, each before its tick's update. `place`, `remove`, `tile`
+  (as in `tiles`), `config`, `build` (contents
   and fields, as in `blocks`), `damage`, `kill`, `rotate`, `spawn`, `unit` (orders, as in `units`), `damageUnit`,
   `killUnit`, `rules`, `runWave`, `bullet`, `areaDamage`, `lightning`, `explosion`, `fire`, `puddle`, `weather`. `unit` is
   the place in the scenario's own units, from 0.
@@ -81,7 +83,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
     finds a slip long before anything else shows it. Give it to every scenario.
   - `cores`: each team's core items.
   - `builds`: every building, by position: team, rotation, health, efficiency, items, liquids, power status.
-  - `unitList` and `bulletList`: each unit's and each bullet's place and state, in their group's order.
+  - `unitList` and `bulletList`: each unit's and each bullet's place and state, in their group's order. A unit's `ai` is
+    the class that drives it, and the one its command gave it: `CommandAI/MinerAI`.
   - `fires`, `puddles`, `weather`, and `blocks` (every tile with a block but no building).
 - `probe`: what the records add, by block name, unit type name, or `bullet`, `fire`, `puddle`. Each is a path of
   upstream's fields, private ones too, and of methods without parameters: `progress`, `warmup()`,
@@ -102,7 +105,12 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
   `FogControl` is one turn of the thread's loop, and `Host.frame` calls it.
 - A scenario starts at game time 0, with `Mathf.rand` seeded, entity ids from 0 and the entity pools empty.
 
-`RODUSTRY_REVERSE=1 sh tools/parity/run.sh` runs the scenarios in reverse order. The digests must not change.
+- `Building.updateProximity` and `Tile.changeBuild` collect the buildings around in a set that Java iterates by identity
+  hash, so in upstream the order of a building's `proximity` is arbitrary, and with it who gets its items first. Here
+  they are in the order they were added, that of `Edges.getEdges`. The port must do the same: an `OrderedSet` there.
+
+`sh tools/parity/steady.sh` runs the scenarios again in reverse order and with other identity hashes. The digests must not
+change. Run it after adding scenarios.
 
 ## Tolerances
 

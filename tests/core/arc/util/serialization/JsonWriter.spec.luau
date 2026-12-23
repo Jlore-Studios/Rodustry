@@ -171,4 +171,13 @@ return {
 		writer:close()
 		assert.equal(table.concat(pieces), '{"a":[]}')
 	end,
+
+	["valueFloat writes a float's own text, and an integral one as its long"] = function()
+		local pieces = {}
+		local writer = JsonWriter.new(function(text: string)
+			table.insert(pieces, text)
+		end)
+		writer:array():valueFloat(0.1):valueFloat(4):valueFloat(-2.5):value(0.5):pop()
+		assert.equal(table.concat(pieces), "[0.1,4,-2.5,0.5]")
+	end,
 }
