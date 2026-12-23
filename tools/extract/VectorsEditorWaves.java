@@ -98,7 +98,7 @@ public class VectorsEditorWaves{
 
     static Case waves(){
         String good = "[{type:nova,begin:3,end:7,scaling:2,max:9},{type:zenith,effect:shocked,shields:12,spawn:65538,team:2}]";
-        Case c = acted("", "3", "0", "12", "2.5", "x", "0.25", good, "[abc", "[]", "abc", "[{type:nothing}]", "7");
+        Case c = acted("", "3", "0", "12", "2.5", "x", "0.25", good, "[abc", "[]", "abc", "[{type:nothing}]", "7", "1");
         c.build = root -> {
             spawns(0);
             waves = new WaveInfoDialog();
@@ -112,8 +112,8 @@ public class VectorsEditorWaves{
             Seq<SpawnGroup> before = groups();
             Seq<SpawnGroup> copy = before.copy();
             ((Button)waves.buttons.getChildren().get(2)).fireClick();
-            told.append(before.size).append(' ').append(groups() != before && groups().size > 3).append(' ');
             try{
+                told.append(before.size).append(' ').append(groups() != before && groups().size > 3).append(' ').append(((arc.scene.Group)field("table").get(waves)).getChildren().size == groups().size).append(' ');
                 field("groups").set(waves, copy);
                 Method build = WaveInfoDialog.class.getDeclaredMethod("buildGroups");
                 build.setAccessible(true);
@@ -122,6 +122,14 @@ public class VectorsEditorWaves{
                 throw new RuntimeException(e);
             }catch(Exception e){
                 throw new RuntimeException(e);
+            }
+        });
+        // each field given more than it holds
+        c.ops.put("long", v -> {
+            for(TextField field : all(TextField.class, e -> true)){
+                field.setProgrammaticChangeEvents(false);
+                field.appendText("3".repeat(20));
+                told.append(field.getText().length()).append(' ');
             }
         });
         c.ops.put("tell", v -> {
@@ -142,12 +150,17 @@ public class VectorsEditorWaves{
         // those of a wave, which stays when it's opened again, and those of a type
         for(int text : new int[]{1, 12, 5, 3}) s.addAll("write", text, "act", 0.1, "draw", 0);
         s.addAll("back", 0).addAll(closed).addAll("tell", 0, "rules", 1, "show", 0, "act", 0.5, "draw", 0, "write", 2, "act", 0.1, "write", 1, "write", 0, "act", 0.1);
+        // the first wave, opened again
+        s.addAll("write", 13, "back", 0).addAll(closed).addAll("rules", 1, "show", 0, "act", 0.5, "draw", 0, "write", 0, "act", 0.1);
         for(int type : new int[]{2, 3, 0}) s.addAll("icon", 0, "act", 0.5, "draw", 0, "other", type).addAll(closed).addAll("draw", 0, "tell", 0);
         // copied, by its button and by the mouse's middle button, one of two that are alike, and deleted
         s.addAll("icon", 1, "act", 0.1, "tell", 0, "icon", 4, "act", 0.1, "tell", 0, "icon", 5, "act", 0.1, "tell", 0, "icon", 4, "act", 0.1, "tell", 0, "draw", 0, "middle", 2, "act", 0.1, "tell", 0, "draw", 0, "back", 0).addAll(closed);
         // one, opened and closed, and each of its fields
         s.addAll("rules", 2, "show", 0, "act", 0.5, "card", 0, "act", 0.1, "draw", 0, "tell", 0, "card", 0, "act", 0.1, "draw", 0, "card", 0, "act", 0.1);
-        for(int at = 1; at <= 8; at++) for(int text : new int[]{1, 0, 2, 4, 6, 3}) s.addAll("write", at * 100 + text, "act", 0.1, "tell", 0);
+        for(int at = 1; at <= 8; at++){
+            for(int text : new int[]{1, 0, 2, 4, 6, 13, 3}) s.addAll("write", at * 100 + text, "act", 0.1, "tell", 0);
+            s.addAll("draw", 0);
+        }
         // what it keeps of them, a wave without an end among them
         s.addAll("write", 200, "card", 0, "act", 0.1, "card", 0, "act", 0.1, "draw", 0, "write", 502, "act", 0.1, "card", 0, "act", 0.1, "card", 0, "act", 0.1, "draw", 0, "write", 501);
         // a guardian, or not, and a team, or none
@@ -169,13 +182,15 @@ public class VectorsEditorWaves{
         for(int clip : new int[]{8, 11, 9}) s.addAll("clip", clip, "choice", 6, "act", 0.5, "choice", 1).addAll(closed).addAll("tell", 0, "draw", 0);
         for(int clip : new int[]{10, 0}) s.addAll("clip", clip, "choice", 6, "act", 0.5, "draw", 0, "choice", 1, "tell", 0, "choice", 4).addAll(closed);
         s.addAll("clip", 7, "choice", 6, "act", 0.5, "choice", 1).addAll(closed).addAll("tell", 0, "draw", 0, "choice", 6, "act", 0.5, "choice", 3).addAll(closed).addAll("tell", 0, "back", 0).addAll(closed).addAll("tell", 0);
+        // one of each wave's few whose units don't grow
+        s.addAll("rules", 1, "show", 0, "act", 0.5, "card", 3, "act", 0.1, "draw", 0, "tell", 0, "long", 0);
         c.steps = s.toArray(Object.class);
         return c;
     }
 
     @Test
     public void write() throws Exception{
-        record("editor-waves", new ObjectMap<>(), VectorsEditorWaves::cases);
+        record("editor-waves", ObjectMap.of("waves.none", "abc ".repeat(20)), VectorsEditorWaves::cases);
     }
 
     static void cases(StringJoiner out) throws Exception{

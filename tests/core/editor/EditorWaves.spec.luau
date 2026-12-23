@@ -3,25 +3,31 @@
 -- The dialog of a map's waves against data/upstream/vectors/editor-waves.json (tools/extract/VectorsEditorWaves.java): the
 -- scene's whole tree and drawing after every step, the graph's among them, and the groups.
 local fs = require("@lune/fs")
+local assert = require("../../assert")
 local dialogs = require("../../editordialogs")
 local json = require("../../../tools/json")
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Button = require("../../../src/core/arc/scene/ui/Button")
 local ClickListener = require("../../../src/core/arc/scene/event/ClickListener")
+local Core = require("../../../src/core/arc/Core")
 local InputEvent = require("../../../src/core/arc/scene/event/InputEvent")
 local KeyCode = require("../../../src/core/arc/input/KeyCode")
 local Maps = require("../../../src/core/maps/Maps") :: any
+local Num = require("../../../src/core/java/Num")
 local Obj = require("../../../src/core/java/Obj")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local SpawnGroup = require("../../../src/core/game/SpawnGroup") :: any
+local StringMap = require("../../../src/core/arc/struct/StringMap")
 local StatusEffects = require("../../../src/core/content/StatusEffects") :: any
 local Team = require("../../../src/core/game/Team") :: any
+local TextField = require("../../../src/core/arc/scene/ui/TextField")
 local Tile = require("../../../src/core/world/Tile") :: any
 local UnitTypes = require("../../../src/core/content/UnitTypes") :: any
 local Vars = require("../../../src/core/Vars") :: any
 local WaveInfoDialog = require("../../../src/core/editor/WaveInfoDialog")
 local WaveSpawner = require("../../../src/core/ai/WaveSpawner") :: any
+local Waves = require("../../../src/core/game/Waves") :: any
 local World = require("../../../src/core/core/World") :: any
 
 local vectors = dialogs.shared(json.decode(fs.readFile("data/upstream/vectors/editor-waves.json")))
@@ -75,10 +81,12 @@ local function spawns(n: number)
 	end
 end
 
+local function plain(e: any): boolean
+	return getmetatable(e) == Button
+end
+
 local function click(n: number, button: any)
-	local card = dialogs.all(Button, function(e)
-		return getmetatable(e) == Button
-	end)[n + 1]
+	local card = dialogs.all(Button, plain)[n + 1]
 	for _, l in card:getListeners() do
 		if Obj.instanceOf(l, ClickListener) and l:getButton() == button then
 			l:clicked(InputEvent.new(), -1, -1)
@@ -102,10 +110,12 @@ return {
 			"abc",
 			"[{type:nothing}]",
 			"7",
+			"1",
 		}
 		local spawner = Vars.spawner
 		local waves: any
 		local ok, e = pcall(dialogs.acting, vectors, "waves", typed, function()
+			(Core :: any).bundle:setProperties(StringMap.of("waves.none", string.rep("abc ", 20)))
 			Vars.world = World.new()
 			Vars.maps = setmetatable({}, Maps)
 			Vars.spawner = WaveSpawner.new()
@@ -131,10 +141,31 @@ return {
 			random = function()
 				local before = waves.groups
 				local copy = before:copy()
-				waves.buttons:getChildren():get(2):fireClick()
+				-- Java's waves are of a difficulty that its vectors can't show
+				local generate = Waves.generate
+				local difficulty: number?
+				function Waves.generate(asked: number, ...: any): any
+					difficulty = difficulty or asked
+					return generate(asked, ...)
+				end
+				local clicked, e =
+					pcall(waves.buttons:getChildren():get(2).fireClick, waves.buttons:getChildren():get(2))
+				Waves.generate = generate
+				if not clicked then
+					error(e, 0)
+				end
+				assert.equal(difficulty, Num.f32(0.1))
 				tell(before.size, waves.groups ~= before and waves.groups.size > 3)
+				tell(waves.tableField:getChildren().size == waves.groups.size)
 				waves.groups = copy
 				waves:buildGroups()
+			end,
+			long = function()
+				for _, field in dialogs.all(TextField) do
+					field:setProgrammaticChangeEvents(false)
+					field:appendText(string.rep("3", 20))
+					tell(#field:getText())
+				end
 			end,
 			tell = function()
 				tell(
