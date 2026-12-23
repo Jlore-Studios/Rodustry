@@ -60,14 +60,20 @@ public class VectorsUiStyles{
      * lists the sprites, so the order they're looked for isn't the same everywhere.
      */
     static class Atlas extends TextureAtlas{
-        private final TreeMap<String, String> made = new TreeMap<>();
+        private final TreeMap<String, String> byName = new TreeMap<>();
         final ObjectSet<String> seen = new ObjectSet<>();
+        /** The regions as JSON, once they're all made. */
+        final Object made = new Object(){
+            @Override public String toString(){ return "[\n" + String.join(",\n", byName.values()) + "\n]"; }
+        };
+        /** What this atlas doesn't have. It makes a region for any other name. */
+        final ObjectSet<String> absent = new ObjectSet<>();
         Atlas(){
             find("error");
             error = super.find("error");
         }
         void make(String name){
-            if(!seen.add(name)) return;
+            if(absent.contains(name) || !seen.add(name)) return;
             java.util.Random r = new java.util.Random(name.hashCode() * 31L + 51);
             // some of the content's icons aren't there, and some are on another page
             boolean icon = name.endsWith("-ui") || name.endsWith("-icon-medium");
@@ -80,10 +86,7 @@ public class VectorsUiStyles{
                 region.splits = new int[]{r.nextInt(4), r.nextInt(4), r.nextInt(4), r.nextInt(4)};
                 splits = Arrays.toString(region.splits);
             }
-            made.put(name, "[" + str(name) + ", " + page + ", " + x + ", " + y + ", " + w + ", " + h + ", " + splits + "]");
-        }
-        String regions(){
-            return "[\n" + String.join(",\n", made.values()) + "\n]";
+            byName.put(name, "[" + str(name) + ", " + page + ", " + x + ", " + y + ", " + w + ", " + h + ", " + splits + "]");
         }
         @Override public boolean has(String name){
             make(name);
@@ -329,7 +332,7 @@ public class VectorsUiStyles{
             largeIcons.add(str(s) + ": " + str(((Tex2)region.texture).page + " " + bits(region.u, region.v, region.u2, region.v2) + " " + region.width + " " + region.height + " " + (region == Fonts.getLargeIcon(s))));
         }
         out.add("\"largeIcons\": " + largeIcons);
-        out.add("\"regions\": " + atlas.regions());
+        out.add("\"regions\": " + atlas.made);
         return out.toString();
     }
 }
