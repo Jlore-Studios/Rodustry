@@ -8,11 +8,13 @@ See [LANES.md](../LANES.md).
   aren't screens (stats, block settings, filter options, objectives, abilities). So the library itself is ported, to
   `src/core/arc/scene`, and each dialog and fragment is translated line by line onto it. Java builds the same dialogs
   headless, so whole trees are held to upstream's: every element's class, place, size, text and what a click does. The
-  Roblox layer shows the tree. The `scene` folder is in the `arc` lane's row, which left it to settle with this one: it's
-  claimed here. `WaveGraph`, `GridImage` and `MapView` came first, and stand in for an `Element` until they are made ones.
-- **Names in `scene`.** A field that shares a method's name takes `Field`, as CLAUDE.md says: `visibleField`,
-  `touchableField`, `updateField` on an `Element`. A class made in place (`new Element(){ ... }`) is an instance with its
-  own functions. A `Runnable`, a `Cons` and their kind are functions.
+  Roblox layer shows the tree. `WaveGraph`, `GridImage` and `MapView` came before the library, and stand in for an
+  `Element` until they are made ones.
+- **Who has what in `scene`.** The `arc` lane ported the core, the events, the actions, the drawables and `ui/layout`
+  (`lane/arc-06` to `lane/arc-08`). This lane has `ui` itself (the widgets) and `utils/Elem` and `Selection`. Both lanes
+  had started the core; arc's went in, and `lane/ui-06-scene` is dead: don't merge it.
+- **Names in `scene`** are arc's: see its notes. A field that shares a method's name takes `Field`. A class made in place
+  (`new Element(){ ... }`) is an instance with its own functions. A `Runnable`, a `Cons` and their kind are functions.
 - **Text.** Roblox draws text with its own fonts, so a `Font` here will be widths a host measured, not a bitmap.
 - **Vectors.** `tools/extract/VectorsUi.java` holds the lane's. Run it alone with
   `RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUi.java` (about 10 seconds). `inGame` boots a
@@ -63,8 +65,8 @@ See [LANES.md](../LANES.md).
     strokes, and both hash the whole map after each.
   - `RODUSTRY_EDITOR_DUMP=<file>` makes the recorder write the maps' text, to find what a differing hash hides.
 
-- Slice 5, `lane/ui-05-editor-dialogs`: the map editor's `MapView` (clicks, drags, keys, scrolling, gestures and what it
-  draws), `GridImage`, `Binding`, Arc's `Scl`, and `EditorTool` on real `KeyCode`s. `WaveGraph` scales by `Scl`.
+- Slice 5, `lane/ui-05-mapview`: the map editor's `MapView` (clicks, drags, keys, scrolling, gestures and what it
+  draws), `GridImage`, `Binding`, and `EditorTool` on real `KeyCode`s. `WaveGraph` scales by `Scl`.
   - `MapView` is no `Element` yet. `view.listener` is its listener, and what holds it calls `setBounds`, `act` and `draw`
     and clips it.
   - `Vars.mobile` and `Vars.android` are false until a host sets them, before the content loads.
@@ -72,13 +74,15 @@ See [LANES.md](../LANES.md).
 
 ## Next
 
-1. `lane/ui-06-scene`: Arc's scene events, styles, `Element`, `Group`, `Scene` and viewports.
-2. Then `Table`, `Cell`, the layouts and actions; images, buttons, sliders and scroll panes; text (`Font`, `GlyphLayout`,
-   `Label`, `TextField`, `Dialog`).
-3. The dialogs and fragments: `MapResizeDialog`, `BannedContentDialog`, `WaveInfoDialog`, `MapGenerateDialog` (they need
-   the saves lane's `Maps` and `JsonIO`), then `ResearchDialog`, `HintsFragment`, `PlacementFragment`, `ChatFragment`
-   (needs `systems`' `Iconc`), `Menus`, `DatabaseDialog`, `CustomRulesDialog`.
-4. The Roblox layer: showing a scene, input to intents (needs `src/net`, the `api` lane).
+1. `lane/ui-07-widgets`: Arc's `scene/ui`: `Image`, `Button` and its kinds, `Label`, `TextField`, `TextArea`, `Slider`,
+   `ProgressBar`, `ScrollPane`, `Dialog`, `Tooltip`, `TreeElement`, `CheckBox`, `Touchpad`; `utils/Elem` and `Selection`;
+   and what `Table`, `Cell` and `Scene` call not yet ported for want of them.
+2. `mindustry/ui`: `Bar`, `ItemsDisplay`, `Styles`, `Fonts` and the rest. `GridImage`, `MapView` and `WaveGraph` become
+   elements.
+3. Its fragments (`HintsFragment`, `PlacementFragment`, `ChatFragment`, `HudFragment`, ...).
+4. Its dialogs, and the editor's. The `systems` lane takes `ContentInfoDialog`, `DatabaseDialog`, `EffectsDialog` and
+   `CanvasEditDialog`, and the `ai` lane the rest of `mindustry/input`.
+5. The Roblox layer: showing a scene, input to intents (needs `src/net`, the `api` lane).
 
 ## Needs
 
