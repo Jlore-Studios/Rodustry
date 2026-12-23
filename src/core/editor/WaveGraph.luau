@@ -226,7 +226,7 @@ function draw(self: any, x: number, y: number, width: number, height: number)
 		linePoints(function(row)
 			local sum = 0
 			for _, type_ in used do
-				sum += row[type_.id + 1]
+				sum = Num.int32(sum + row[type_.id + 1])
 			end
 			return sum
 		end)
@@ -348,13 +348,13 @@ function WaveGraph.rebuild(self: WaveGraph)
 		for _, spawn_ in self.groups do
 			local spawned = spawn_:getSpawned(i)
 			local id = spawn_.type.id + 1
-			row[id] += spawned
+			row[id] = Num.int32(row[id] + spawned)
 			if spawned > 0 then
 				used:add(spawn_.type)
 			end
 			self.max = math.max(self.max, row[id])
 			healthsum = f32(healthsum + f32(spawned * spawn_.type.health))
-			sum += spawned
+			sum = Num.int32(sum + spawned)
 		end
 		self.maxTotal = math.max(self.maxTotal, sum)
 		self.maxHealth = Num.max(self.maxHealth, healthsum)
@@ -443,7 +443,9 @@ function WaveGraph.colorOf(_self: WaveGraph, type_: any): Color.Color
 	return Tmp.c1:fromHsv(f32(f32(type_.id / Vars.content:units().size) * 360), f32(0.7), 1)
 end
 
+-- value: a float, so an int over 2^24 is rounded.
 function WaveGraph.nextStep(value: number): number
+	value = f32(value)
 	local order = 1
 	while order < value do
 		if order * 2 > value then

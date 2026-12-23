@@ -10,6 +10,7 @@ local BaseDialog: any = require("../ui/dialogs/BaseDialog")
 local Align = require("../arc/util/Align")
 local Class = require("../java/Class")
 local Color = require("../arc/graphics/Color")
+local ContentParser = require("../mod/ContentParser") :: any
 local Core = require("../arc/Core")
 local Icon = require("../gen/Icon")
 local JavaEnum = require("../java/JavaEnum")
@@ -101,7 +102,7 @@ local function showMenu(self: any)
 				self:buildGroups()
 			end)
 			if not ok then
-				Log.errThrowable(e)
+				Log.errThrowable(ContentParser.caught(e))
 				Vars.ui:showErrorMessage("@waves.invalid")
 			end
 			dialog:hide()

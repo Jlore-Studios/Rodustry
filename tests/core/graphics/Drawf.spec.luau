@@ -49,7 +49,7 @@ return {
 	end,
 
 	["the vectors cover every method"] = function()
-		-- checkBleed and construct are not yet ported; underwater is above.
+		-- checkBleed draws nothing, construct is in BuildingDraws.spec, and underwater is above.
 		local covered: { [string]: boolean } = { checkBleed = true, construct = true, underwater = true }
 		for _, case in vectors.cases do
 			covered[case.fn] = true

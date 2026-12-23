@@ -40,6 +40,44 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   assemblers, cargo loaders, fireballs and logic's world instructions go through `Call`, so a server's clients hear of
   them. `world-calls.json` (`VectorsWorldCalls.java`) holds each alone, as a server and as a client, with every packet.
   The specs lost their stand-ins and waits for classes that are here.
+- Slice 11 (`lane/world-11-reading`): the second reading of `editor/` and `graphics/`, below.
+
+## A second reading of editor/ and graphics/ (slice 11)
+
+Read side by side with upstream's Java, both files whole, on 2026-12-23. **Nobody needs to read these again**: every
+file of `core/src/mindustry/editor` with `data` (28) and of `graphics` with `g3d` (38; `IntelGpuCheck` and `NvGpuInfo` are
+`skip`).
+
+What it found in `graphics` is in `SecondReadingDrawf.spec` and `SecondReadingFloor.spec`, held to `world-reading.json`
+(`VectorsWorldReading.java`, which looks for the cases where sums in doubles give another answer):
+
+- `Drawf`'s dashed lines cast a length in doubles, so a line between two places off the grid could have a dash more or
+  less than Java's; `limitLine` compared with a sum in doubles, so it could draw a line where Java draws none, or none
+  where it draws one; and `spinSprite`'s second sprite could be a step of opacity off.
+- `FloorRenderer`'s range of chunks on screen was cast from doubles: with the camera's edge on a chunk's, it had a chunk
+  more than Java's.
+- `FloorRenderer` and `MenuRenderer` log how long they took, at the level debug.
+- `LoadRenderer.spec` failed when it ran alone: it needed the key bindings that another spec had loaded.
+- Two specs failed by what ran before them in their process. `tests/globals.luau` now recycles the dead entities that wait
+  for it before each spec (each asks for random numbers), and drops the stat categories a spec made.
+
+What it found in `editor` is in `SecondReadingEditor.spec`, held to `world-reading-editor.json`
+(`VectorsWorldReadingEditor.java`, which types and pastes what hardly anyone does into the dialogs):
+
+- Pasting a marker's JSON into the objectives added it as an objective. Java adds nothing.
+- Loading waves with a word for a number raised an error out of the click, with no message and the menu left open. Java
+  says "@waves.invalid" and closes it. The other places that log what a `pcall` caught make a `Throwable` of it first.
+- `WaveGraph` counts units in an int, which wraps, and picks its axis by a float: 100,000,001 units had an axis up to
+  200,000,000.
+
+Seen and left in `editor`: past 2,000,000,000 units, Java's `WaveGraph.nextStep` never ends, and the port's returns. Its
+bars are in the order of the units, where Java's are in an identity hash's. `MapLocalesDialog`'s search for an icon
+doesn't throw where Java's can. `MapImagesView` reads a zip's images one by one, not on threads.
+
+Seen and left in `graphics`, since nothing shows it: `dashLineDst`'s 1.6 and the shadows' 0.4 are floats now, but two
+million random cases found none that differs. A comparison with `1f/255f` or `0.0001f` gives the same answer in doubles for
+every float. `MinimapRenderer.update` draws the whole pixmap once where Java goes pixel by pixel. `CubemapMesh.dispose` has
+no map to dispose of.
 
 ## Next
 
