@@ -41,6 +41,8 @@ Where this list differs from the table above, this list wins. Every file is port
 
 | Lane | Now |
 |---|---|
+| `host` | `roblox/server`, `roblox/client`'s entry and their part of `docs/API.md`: what another place's scripts can start |
+| `campaign` | The campaign in `src/api`, with a server as its host |
 | `bench`, `pathfinding`, `game`, `units`, `systems`, `saves`, `payloads`, `mod`, `ai`, `api`, `arc`, `maps`, `defense`, `entities`, `bullets`, `ui`, `liquids`, `power`, `production`, `view`, `world` | Done; bugs that others find in their folders |
 | `distribution` | Closed: its work is on `main` |
 

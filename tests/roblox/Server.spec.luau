@@ -135,7 +135,7 @@ return keep({ Core, Vars }, {
 								return { save = "a save" }
 							end,
 						},
-						"buffer",
+						"as save() gives it",
 					},
 					{
 						{
@@ -970,19 +970,19 @@ return keep({ Core, Vars }, {
 			-- Their files are saved now and then, whatever the place does.
 			local key = `player_{ana.player.UserId}`
 			local KeptFiles = it.place.server.load("roblox/shared/KeptFiles")
-			local function keep(name: string, size: number)
+			local function change(name: string, size: number)
 				for _, chunk in KeptFiles.packChanges({ { name = name, bytes = buffer.create(size) } }) do
 					(it :: any).keeping:fire(ana.player, chunk)
 				end
 			end
 			it.place.functions.RodustryKept.OnServerInvoke(ana.player, 1)
-			keep("a", 3)
+			change("a", 3)
 			assert.equal(next(it.data[key].files), nil)
 			it.beat(40 * 60)
 			assert.equal(it.data[key].files.a, "AAAA")
 
 			-- One there is no room for is told, and it alone.
-			keep("large", 3000000)
+			change("large", 3000000)
 			assert.equal(#ana.events, 1)
 			assert.equal(ana.events[1][1], "notKept")
 			table.clear(ana.events)
@@ -990,7 +990,7 @@ return keep({ Core, Vars }, {
 			-- And as they leave, or as the server closes, whichever is first.
 			local bo = it.enter("bo")
 			it.place.functions.RodustryKept.OnServerInvoke(bo.player, 1)
-			keep("b", 3)
+			change("b", 3)
 			it.leave(ana)
 			assert.equal({ it.data[key].files.b, it.data[key].holder }, { "AAAA", nil } :: { any })
 			local other = `player_{bo.player.UserId}`
@@ -1013,6 +1013,14 @@ return keep({ Core, Vars }, {
 			assert.equal(it.server.game:about() ~= nil, true)
 			assert.equal(it.place.functions.RodustryPacks.OnServerInvoke({ UserId = 1 }), {})
 			assert.equal(it.Server.playlist()(1).mode, "survival")
+		end)
+		setup(function(it)
+			local sprites = { button = { image = "rbxassetid://1", width = 32, height = 32 } }
+			it.start({ rounds = noting({}), name = "Ana's place", packs = { { name = "mine", sprites = sprites } } })
+			assert.truthy(string.find(buffer.tostring(it.server.game:about()), "Ana's place", 1, true))
+			local packs = it.place.functions.RodustryPacks
+			assert.equal(packs.OnServerInvoke({ UserId = 1 })[1].name, "mine")
+			assert.equal(packs.OnServerInvoke({ UserId = 1, FindFirstChild = function() end }, "mine").sprites, sprites)
 		end)
 	end,
 })

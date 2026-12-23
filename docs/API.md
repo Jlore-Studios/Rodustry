@@ -45,8 +45,8 @@ create the next. The first takes a second or two, for the content; the others on
 
 ## Options
 
-What a world is made of is one of three: a `map` to make, a `map` that is a file's bytes, or a `mode` of Rodustry's own, which
-brings its maps.
+What a world is made of is one of four: a `map` to make, a `map` that is a file's bytes, a `mode` of Rodustry's own, which
+brings its maps, or a `campaign`.
 
 - `map`: a buffer of one of Mindustry's map files ("Maps and saves", below), or what to make one of. Positions are tiles,
   from 0, and names are upstream's (`"core-shard"`).
@@ -58,6 +58,7 @@ brings its maps.
     counterclockwise. `team` is `"sharded"` unless said. A block that sticks out of the map is refused.
 - `mode`: upstream's `Gamemode`, `"survival"` (the default), `"sandbox"`, `"attack"` or `"pvp"`, or one of Rodustry's own,
   `"hexPvp"` or `"towerDefense"`, which take other options ("Rounds", below).
+- `campaign`: upstream's campaign with this server as its host ("The campaign", below).
 - `rules`: fields of upstream's `Rules`, set after the mode's: numbers, booleans and strings, `defaultTeam` and `waveTeam` by
   name, `loadout`, amounts by item, and `teams`, a team's own rules by its name
   (`{ crux = { buildAi = false } }`, upstream's `TeamRule`). The waves are upstream's default ones, or the map file's.
@@ -77,6 +78,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `packets(id)` | The bytes for a player's client since the last call ("Clients", below). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `startRound(which?)`, `hexes()` | For modes that play in rounds ("Rounds", below). |
+| `campaign()`, `saveCampaign()` | What there is of a campaign, and all of it as a buffer ("The campaign", below). |
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
 | `schematicPlans(schematic, x, y, rotation?)` | What to build for a schematic ("Schematics", below). |
@@ -177,6 +179,80 @@ Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundO
 In `"towerDefense"` only the player who began a block takes it down, unless a vote opens it to all: the intents `breakVote`
 and `castBreakVote`.
 
+## The campaign
+
+A world can be one player's campaign: it plays one of its sectors, others play along, and its owner researches and goes from
+sector to sector. It is what upstream has when a player opens their campaign to others, with the server in their machine's
+place. It needs the game's own files, the presets' maps (`maps/`) and the enemies' base parts (`basepartnames` and
+`baseparts/`), through `useFiles`.
+
+```lua
+local world = Rodustry.createWorld({
+	campaign = {
+		state = kept, -- what saveCampaign() gave; a new campaign if nil
+		sector = nil, -- where to begin: where it was last if nil
+	},
+	planets = { "serpulo" },
+	seed = 42,
+})
+world:join({ id = "1", name = "Ann", owner = true, client = true })
+world:join({ id = "2", name = "Ben", client = true })
+
+world:apply("1", { type = "research", content = "conveyor" })
+world:apply("1", { type = "playSector", sector = "frozenForest" })
+kept = world:saveCampaign()
+```
+
+- `planets` are the campaign's: `"serpulo"` and `"erekir"`, both if nil. A new campaign begins on the first one's first
+  sector. Sectors of another planet can't be played, its content isn't unlocked, and no client is told that it is. What a
+  `state` holds of one is kept, and is in `saveCampaign()` again.
+- `map`, `mode`, `rules`, `packs` and the options of rounds aren't for a campaign: a sector brings its rules.
+- `state` is read as a stranger's: one that can't be read is an error that says so and leaves nothing behind.
+- **A sector** is a preset's name (`"groundZero"`) or `{ planet, id }`, upstream's number of it.
+- **The owner** is whoever joins with `owner = true`. Their intents are refused to everyone else. Without them the sector goes
+  on. More than one player can be.
+
+| The owner's `type` | Fields |
+|---|---|
+| `research` | `content`: pays for it what the bases have, and unlocks it once that is all. Refused where upstream's research screen has no button for it, and if no base has anything it still needs. |
+| `playSector` | `sector`, `loadout?`, `items?`: goes to a base, or launches to a sector without one, if upstream's planet map lets one. The nearest base that can pays for the core and the items. `loadout` is the core to bring, a core's name or a schematic with one ("Schematics", below), at most the best core of that base. `items` are amounts by item, as much as fits of each if nil. Neither is for a sector that has a base or that says itself what comes along. |
+| `launchPadDestination` | `build` (a launch pad), `sector`: where all the launch pads of the sector that is played send to, a base on its planet. A launch sets it to the sector that it came from. |
+| `redirectExports` | `build` (a landing pad with an item set): has every other sector that sends this item send to this one |
+| `accelerate` | `build` (an interplanetary accelerator that is ready), `sector`: launches its core with the items in it, and goes there at once |
+| `abandonSector` | `sector`: gives its base up. In the one that is played, the cores fall, and it is lost. |
+| `renameSector` | `sector` (one that was played), `name`, up to 32 letters. Filter it before others see it. |
+| `campaignRules` | `planet?` (the one that is played), and what changes of `difficulty` (`"easy"`, `"normal"`, `"hard"`, `"eradication"`), `fog`, `hideSpawns`, `sectorInvasion`, `randomWaveAI`, `rtsAI`, `clearSectorOnLose` and `pauseDisabled`. A planet has only those that upstream's dialog shows for it. They hold at once. |
+
+`playSector` changes the sector at once, as `startRound` does the round: whoever has a client is sent the new one and is back
+with `connectConfirm`. The sector that is left is saved, and goes on as upstream's do that nobody plays: it produces, exports
+and is invaded. Loading takes seconds on a large map. `tick` goes on from sector to sector.
+
+`world:campaign()` is `nil` in any other world. Here it is:
+
+- `planets`, and `sector`, the one that is played: `planet`, `id`, `name`, `preset?`, `hasBase`, `captured`, `attacked`, `wave`,
+  `winWave?`, `items`, what its core has, `destination?`, where its launch pads send to (`planet`, `id`, `name`), and
+  `exports`, what they send each second.
+- `lost`: the core fell. The world stays as it is, with everyone in it, until the owner goes elsewhere or lands there again.
+- `sectors`: the same of each sector that was played.
+- `researched`: the content that is unlocked and has a place in the tech tree. `paid`: the amounts by item of what isn't yet.
+- `seconds`, the universe's age, and `turn`: every two minutes the other sectors produce.
+- `rules`: each planet's campaign rules, by its name.
+
+Its events, beside those of any world (but `teamOut` and `roundOver`, which a campaign doesn't have):
+
+- `sectorStarted`: `planet`, `id`, `name` and `launched`, or not if there was a base.
+- `sectorCaptured`: the same, and `first`, whether it is for the first time.
+- `sectorLost`: the same, and the `wave`.
+- `sectorInvaded`: enemies come to a sector. If it isn't played, its owner has some turns to go there.
+- `saveBroken`: the save of the sector that the owner went to couldn't be read, so they landed there anew, as upstream does.
+- `unlocked`: `content`, for whatever reason. `researched`: `content`, which was paid for. It comes with an `unlocked`.
+
+`saveCampaign()` holds what is researched and paid for, every sector's save and state, the planets' rules and statistics, and
+the universe's time. It is a zip like the one that Mindustry's "export data" makes, with the campaign alone in it, and an
+export of Mindustry's is a `state` too: only its campaign is read. Nothing else saves a campaign, so keep it from time to
+time, and after `sectorCaptured`, `sectorLost` and `sectorStarted`. As with `save()`, a world made of it goes on from the
+same place but isn't the same to the bit.
+
 ## Maps and saves
 
 Mindustry's maps and saves are one format, `.msav`, and the API takes and gives a file as a buffer of its bytes.
@@ -273,7 +349,7 @@ has loaded.
 
 ## Players
 
-`world:join({ id, name, team?, color?, admin?, mobile?, locale?, client? })` returns `true`, or `false` and why. `id` is the host's
+`world:join({ id, name, team?, color?, admin?, mobile?, locale?, client?, owner? })` returns `true`, or `false` and why. `id` is the host's
 own name for the player, a user id say, and every other method takes it. `color` is `"rrggbb"`. The mode picks the team
 unless `team` does. A player on `"derelict"`, or whom no team can take, watches. The reasons are upstream's `KickReason`s
 (`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say.
