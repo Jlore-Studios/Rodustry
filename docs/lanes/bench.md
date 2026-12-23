@@ -232,6 +232,9 @@ close to what a tick really spends. Whose a function is follows from its folder 
   the specs after it in the process, or isn't heard if the call ran before. `ApplicationTests.allPayloadBlockTest` failed for it
   in part 2/8 of `train/1223-1900` at 06d57456. It passes at 79ab2184, where the parts have other specs in them, so it can come
   back. Clearing `Remote.runs` after each spec should do.
+- `systems`: `Logic.spec`'s "weatherset starts, renews and cuts weather short" passes alone and fails beside other specs, with
+  another wind at step 6: `lune run tests/run --part 6/8` at e83c3886, which has none of slices 7 to 9. I didn't find which spec
+  before it does that.
 - `api`: `Status.buildings` leaves out what doesn't update (walls) and conveyors that sleep: `serpulo` has 6,592 buildings
   and it says about 4,600. docs/API.md could say so.
 
