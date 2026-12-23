@@ -81,7 +81,7 @@ function OverdriveProjector.drawPlace(self: OverdriveProjector, x: number, y: nu
 	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
 	Drawf.dashCircle(cx, cy, self.range, self.baseColor)
 
-	Vars.indexer:eachBlock(Vars.player:team(), cx, cy, self.range, boostable, function(other: any)
+	Vars.indexer:eachBlock(Vars.player.team, cx, cy, self.range, boostable, function(other: any)
 		Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 end

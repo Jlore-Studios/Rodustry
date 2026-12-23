@@ -1,152 +1,290 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/Fonts.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but mergeFontAtlas; a host makes the fonts.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a host makes the fonts, where upstream's come from FreeType.
 
--- The interface's fonts, and the icons that are characters of them.
+-- The game's fonts, and the content's icons as characters of them.
 --
--- FreeType draws upstream's fonts from files. Here a host makes them: Fonts.loader(name, file, parameters) returns a Font
--- at once, for upstream's name, its file and what upstream asks of FreeType. The parameters are a table: size, which is
--- scaled already, incremental, characters, borderWidth, borderColor, shadowColor, shadowOffsetY, spaceX, and fallback, the
--- names of the fonts that have what this one lacks. The asset manager's part of loadDefaultFont, its loaders, isn't here.
---
--- The icons' list, icons.properties, is Iconc.ICONS.
---
--- Not yet ported: mergeFontAtlas, which packs the interface's images into the fonts' texture.
+-- The translation:
+--   - Upstream makes its fonts from files with FreeType. Those files aren't shipped (LICENSES.md), so a host sets
+--     Fonts.generator, which makes a Font of a file's name and a FontParameter (src/view/HostFonts makes one of what the
+--     host's own font measures). A FontParameter has the fields of FreeType's that the game sets.
+--   - UI.packer, the page the fonts and the interface's images share, is the host's too. So mergeFontAtlas asks the
+--     default font's page for a place for each image of the interface, if it has a pack(region), and leaves the atlas as
+--     it is: only the icons are drawn from there.
+--   - "On the page of the logo" is of the logo's texture if the atlas has one, or of a texture whose page is "ui"
+--     (Texture's page): Rodustry's sprites leave the logo out (LICENSES.md).
+--   - icons.properties is Iconc.ICONS.
+--   - A char is a number, as in Font, and a string of one is UTF-8.
+local AssetLoader = require("../arc/assets/loaders/AssetLoader")
+local AssetLoaderParameters = require("../arc/assets/AssetLoaderParameters")
+local AsynchronousAssetLoader = require("../arc/assets/loaders/AsynchronousAssetLoader")
 local Color = require("../arc/graphics/Color")
 local Core = require("../arc/Core")
 local Draw = require("../arc/graphics/g2d/Draw")
 local Font = require("../arc/graphics/g2d/Font")
 local Graphics = require("../arc/Graphics")
 local Iconc = require("../gen/Iconc")
+local IntMap = require("../arc/struct/IntMap")
+local Locale = require("../java/Locale")
 local Log = require("../arc/util/Log")
 local Num = require("../java/Num")
+local ObjectIntMap = require("../arc/struct/ObjectIntMap")
+local ObjectMap = require("../arc/struct/ObjectMap")
+local ObjectSet = require("../arc/struct/ObjectSet")
 local Scaling = require("../arc/util/Scaling")
 local Scl = require("../arc/scene/ui/layout/Scl")
-local Team = require("../game/Team")
+local Texture = require("../arc/graphics/Texture")
 local TextureRegion = require("../arc/graphics/g2d/TextureRegion")
 local TextureRegionDrawable = require("../arc/scene/style/TextureRegionDrawable")
 local Tmp = require("../arc/util/Tmp")
 
+local Glyph = Font.Glyph
+local SystemCursor = Graphics.Cursor.SystemCursor
 local f32, toInt = Num.f32, Num.toInt
-local SystemCursor = (Graphics :: any).Cursor.SystemCursor
 
-local MAIN_FONT = "fonts/font.woff"
-local UNSCALED = { iconLarge = true, logic = true } :: { [string]: boolean }
--- What getLargeIcon shows for a name that is no icon's.
-local UNKNOWN = 0xF8D4
+-- How a font is made of a file: FreeTypeFontParameter's fields.
+export type FontParameter = {
+	-- The size in pixels.
+	size: number,
+	-- The characters it is to have from the start. If "\0" is not included, it has no missingGlyph.
+	characters: string,
+	-- Whether other characters are made as they are needed.
+	incremental: boolean,
+	-- Border width in pixels, 0 to disable.
+	borderWidth: number,
+	borderColor: any,
+	-- Offset of text shadow on Y axis in pixels, 0 to disable.
+	shadowOffsetY: number,
+	shadowColor: any,
+	-- Pixels to add to glyph spacing when text is rendered. Can be negative.
+	spaceX: number,
+	-- Fallback fonts to use. Since these fonts may only be loaded at a future time, they are providers.
+	fallback: { () -> any },
+	magFilter: any,
+	minFilter: any,
+}
 
-local Fonts = {} :: any
+local mainFont = "fonts/font.woff"
+local unscaled = ObjectSet.with("iconLarge", "logic")
+local unicodeIcons = ObjectIntMap.new()
+local unicodeToName = IntMap.new()
+local stringIcons = ObjectMap.new()
+local largeIcons = ObjectMap.new()
+-- Where the font's page has the interface's images, by region.
+local merged: { [any]: any } = {}
 
--- Upstream's are private. unicodeToName is the method, so its map is unicodeToNameField.
-Fonts.unicodeIcons = {} :: { [string]: number }
-Fonts.unicodeToNameField = {} :: { [number]: string }
-Fonts.stringIcons = {} :: { [string]: string }
-Fonts.largeIcons = {} :: { [string]: any }
+local Fonts = {
+	def = nil :: any,
+	outline = nil :: any,
+	icon = nil :: any,
+	iconLarge = nil :: any,
+	tech = nil :: any,
+	logic = nil :: any,
+	monospace = nil :: any,
 
--- Each is a Font, once loaded.
-Fonts.def, Fonts.outline, Fonts.icon, Fonts.iconLarge = nil, nil, nil, nil
-Fonts.tech, Fonts.logic, Fonts.monospace = nil, nil, nil
-
--- The host's: (name: string, file: string, parameters: any) -> Font.
-Fonts.loader = nil :: any
+	-- The port's: how a host makes a font.
+	generator = nil :: ((fontFileName: string, parameter: FontParameter) -> any)?,
+}
 
 function Fonts.getUnicode(content: string): number
-	return Fonts.unicodeIcons[content] or 0
+	return unicodeIcons:get(content, 0)
 end
 
 function Fonts.getUnicodeStr(content: string): string
-	return Fonts.stringIcons[content] or ""
+	return stringIcons:get(content, "")
 end
 
 function Fonts.hasUnicodeStr(content: string): boolean
-	return Fonts.stringIcons[content] ~= nil
+	return stringIcons:containsKey(content)
 end
 
 -- Called from a static context to make the cursor appear immediately upon startup.
 function Fonts.loadSystemCursors()
-	local graphics = Core.graphics :: any
-	SystemCursor.arrow:set(graphics:newCursorString("cursor", Fonts.cursorScale()))
-	SystemCursor.hand:set(graphics:newCursorString("hand", Fonts.cursorScale()))
-	SystemCursor.ibeam:set(graphics:newCursorString("ibeam", Fonts.cursorScale()))
+	SystemCursor.arrow:set(Core.graphics:newCursorString("cursor", Fonts.cursorScale()))
+	SystemCursor.hand:set(Core.graphics:newCursorString("hand", Fonts.cursorScale()))
+	SystemCursor.ibeam:set(Core.graphics:newCursorString("ibeam", Fonts.cursorScale()))
 
-	graphics:restoreCursor()
+	Core.graphics:restoreCursor()
 end
 
 function Fonts.cursorScale(): number
 	return 1
 end
 
--- Core.assets.load, with what upstream's own loader does to the parameters first.
-local function load(name: string, file: string, parameters: any): any
-	if Fonts.loader == nil then
-		error("Fonts: no host has set Fonts.loader", 3)
-	end
-	for key, default in { size = 16, borderWidth = 0, shadowOffsetY = 0, spaceX = 0 } do
-		if parameters[key] == nil then
-			parameters[key] = default
-		end
-	end
-	if string.sub(name, -7) == "outline" then
-		parameters.borderWidth = Scl.scl(2)
-		parameters.spaceX = toInt(f32(parameters.spaceX - parameters.borderWidth))
-	end
-	if not UNSCALED[name] then
-		parameters.size = toInt(Scl.scl(parameters.size))
-	end
-	return Fonts.loader(name, file, parameters)
+local ASCII = "\0ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234567890\"!`?'.,;:()[]{}<>|/@\\^$€-%+=#_&~*"
+
+-- FreeTypeFontGenerator's: those, and U+007F to U+00FF.
+local DEFAULT_CHARS = ASCII
+for code = 0x7F, 0xFF do
+	DEFAULT_CHARS ..= utf8.char(code)
 end
 
-function Fonts.loadFonts()
-	table.clear(Fonts.largeIcons)
+-- FreeTypeFontParameter's defaults, and the fields given.
+local function parameters(fields: { [string]: any }): FontParameter
+	local self: any = {
+		size = 16,
+		characters = DEFAULT_CHARS,
+		incremental = false,
+		borderWidth = 0,
+		borderColor = Color.black,
+		shadowOffsetY = 0,
+		shadowColor = Color.new(0, 0, 0, 0.75),
+		spaceX = 0,
+		fallback = {},
+		magFilter = Texture.TextureFilter.nearest,
+		minFilter = Texture.TextureFilter.nearest,
+	}
+	for name, value in fields do
+		self[name] = value
+	end
+	return self
+end
 
-	Fonts.def = load("default", MAIN_FONT, {
+-- FreeTypeFontLoaderParameter, as Core.assets takes it.
+local function load(fileName: string, fontFileName: string, parameter: FontParameter, loaded: (font: any) -> ())
+	local loaderParameter: any = setmetatable({}, AssetLoaderParameters :: any)
+	AssetLoaderParameters.construct(loaderParameter)
+	loaderParameter.fontFileName = fontFileName
+	loaderParameter.fontParameters = parameter
+	Core.assets:load(fileName, Font, loaderParameter).loaded = loaded
+end
+
+local function fontParameter(): FontParameter
+	return parameters({
 		size = 18,
 		shadowColor = Color.darkGray,
 		shadowOffsetY = 2,
 		incremental = true,
 	})
-	Fonts.monospace = load("monospace", "fonts/monospace.woff", {
-		size = 16,
-		incremental = true,
-		characters = "\0 ",
-		fallback = { "default" },
-	})
-	Fonts.icon = load("icon", "fonts/icon.ttf", { size = 30, incremental = true, characters = "\0" })
-	Fonts.iconLarge = load("iconLarge", "fonts/icon.ttf", {
-		size = 48,
-		incremental = false,
-		characters = "\0" .. Iconc.all,
-		borderWidth = 5,
-		borderColor = Color.darkGray,
-	})
-	Fonts.logic = load("logic", "fonts/logic.ttf", {
-		size = 16,
-		incremental = false,
-		-- ASCII only
-		characters = "\0ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234567890\"!`?'.,;:()[]{}<>|/@\\^$€-%+=#_&~*",
-	})
 end
 
--- Upstream's Japanese font, whose characters come before the default font's. A host's fonts have each language's own.
-function Fonts.loadExtraFonts() end
+function Fonts.loadFonts()
+	largeIcons:clear()
+	local param = fontParameter()
+
+	load("default", mainFont, param, function(f)
+		Fonts.def = f
+	end)
+
+	load(
+		"monospace",
+		"fonts/monospace.woff",
+		parameters({
+			size = 16,
+			incremental = true,
+			-- most people will never see the monospace font, so don't pre-bake anything
+			characters = "\0 ",
+			fallback = {
+				function(): any
+					return Fonts.def
+				end,
+			},
+		}),
+		function(f)
+			Fonts.monospace = f
+		end
+	)
+
+	load(
+		"icon",
+		"fonts/icon.ttf",
+		parameters({
+			size = 30,
+			incremental = true,
+			characters = "\0",
+		}),
+		function(f)
+			Fonts.icon = f
+		end
+	)
+
+	load(
+		"iconLarge",
+		"fonts/icon.ttf",
+		parameters({
+			size = 48,
+			incremental = false,
+			characters = "\0" .. Iconc.all,
+			borderWidth = 5,
+			borderColor = Color.darkGray,
+		}),
+		function(f)
+			Fonts.iconLarge = f
+		end
+	)
+
+	load(
+		"logic",
+		"fonts/logic.ttf",
+		parameters({
+			size = 16,
+			-- generated all at once, it's fast enough anyway
+			incremental = false,
+			-- ASCII only
+			characters = ASCII,
+		}),
+		function(f)
+			Fonts.logic = f
+		end
+	)
+end
+
+function Fonts.loadExtraFonts()
+	-- Japanese needs to override the default font with its own characters - see
+	-- https://heistak.github.io/your-code-displays-japanese-wrong/
+	if Locale.getDefault():getLanguage() == "ja" then
+		load(
+			"font_jp",
+			"fonts/font_jp.woff",
+			parameters({
+				size = 18,
+				incremental = true,
+				shadowColor = Color.darkGray,
+				shadowOffsetY = 2,
+				characters = "\0 ",
+			}),
+			function(f)
+				Fonts.def.data:setOverride(f.data)
+			end
+		)
+
+		load(
+			"font_jp_outline",
+			"fonts/font_jp.woff",
+			parameters({
+				size = 18,
+				incremental = true,
+				borderColor = Color.darkGray,
+				characters = "\0 ",
+			}),
+			function(f)
+				Fonts.outline.data:setOverride(f.data)
+			end
+		)
+	end
+end
 
 function Fonts.unicodeToName(unicode: number): string?
-	return Fonts.unicodeToNameField[unicode] or Iconc.codeToName[unicode]
+	return unicodeToName:getProv(unicode, function(): string?
+		return Iconc.codeToName[unicode]
+	end)
 end
 
 function Fonts.getLargeIcon(name: string): any
-	local region = Fonts.largeIcons[name]
-	if region == nil then
-		local glyph = Fonts.iconLarge:getData():getGlyph(Iconc.codes[name] or UNKNOWN)
-		if glyph == nil then
-			region = (Core.atlas :: any):find(name)
-		else
-			region = TextureRegion.new()
-			region:set(Fonts.iconLarge:getRegion().texture)
-			region:set(glyph.u, glyph.v2, glyph.u2, glyph.v)
-		end
-		Fonts.largeIcons[name] = region
+	local cached = largeIcons:get(name)
+	if cached ~= nil then
+		return cached
 	end
+	local region = TextureRegion.new()
+	local code = Iconc.codes[name] or 0xF8D4
+	local glyph = Fonts.iconLarge:getData():getGlyph(code)
+	if glyph == nil then
+		region = Core.atlas:find(name)
+	else
+		region:set(Fonts.iconLarge:getRegion().texture)
+		region:set(glyph.u, glyph.v2, glyph.u2, glyph.v)
+	end
+	largeIcons:put(name, region)
 	return region
 end
 
@@ -154,13 +292,13 @@ function Fonts.registerIcon(name: string, regionName: string, ch: number, region
 	local data = Fonts.def:getData()
 	local size = toInt(f32(data.lineHeight / data.scaleY))
 
-	Fonts.unicodeIcons[name] = ch
-	Fonts.stringIcons[name] = utf8.char(ch)
-	Fonts.unicodeToNameField[ch] = regionName
+	unicodeIcons:put(name, ch)
+	stringIcons:put(name, utf8.char(ch))
+	unicodeToName:put(ch, regionName)
 
 	local out = Scaling.fit:apply(region.width, region.height, size, size)
 
-	local glyph = Font.Glyph.new()
+	local glyph: any = Glyph.new()
 	glyph.id = ch
 	glyph.srcX = 0
 	glyph.srcY = 0
@@ -176,59 +314,137 @@ function Fonts.registerIcon(name: string, regionName: string, ch: number, region
 	glyph.kerning = nil
 	glyph.fixedWidth = true
 	glyph.page = 0
-	Fonts.def:getData():setGlyph(ch, glyph)
+	data:setGlyph(ch, glyph)
 	Fonts.outline:getData():setGlyph(ch, glyph)
 end
 
-local function nameTeams()
-	Fonts.stringIcons.alphachan = Fonts.stringIcons.alphaaaa
+-- Whether a region is on the texture that has the interface's images.
+local function onLogosPage(atlas: any): (region: any) -> boolean
+	local uitex = if atlas:has("logo") then atlas:find("logo").texture else nil
+	return function(region: any): boolean
+		local texture = region.texture
+		return texture ~= nil and (texture == uitex or texture.page == "ui")
+	end
+end
 
+local function loadTeamIcons()
+	stringIcons:put("alphachan", stringIcons:get("alphaaaa"))
+
+	-- On first use: a team's colors draw.
+	local Team = (require :: any)("../game/Team")
 	for _, team in Team.baseTeams do
-		team.emoji = Fonts.stringIcons[team.name] or ""
+		team.emoji = stringIcons:get(team.name, "")
 	end
 end
 
 function Fonts.loadContentIcons()
-	local atlas = Core.atlas :: any
-	local uitex = atlas:find("logo").texture
+	local isUi = onLogosPage(Core.atlas)
 
 	for _, icon in Iconc.ICONS do
-		local region = atlas:find(icon.region)
-		if region.texture == uitex then
-			Fonts.registerIcon(icon.name, icon.region, icon.code, region)
+		local region = Core.atlas:find(icon.region)
+		if isUi(region) then
+			Fonts.registerIcon(icon.name, icon.region, icon.code, merged[region] or region)
 		end
 	end
 
-	nameTeams()
+	loadTeamIcons()
 end
 
 function Fonts.loadContentIconsHeadless()
 	for _, icon in Iconc.ICONS do
-		Fonts.unicodeIcons[icon.name] = icon.code
-		Fonts.stringIcons[icon.name] = utf8.char(icon.code)
+		unicodeIcons:put(icon.name, icon.code)
+		stringIcons:put(icon.name, utf8.char(icon.code))
 	end
 
-	nameTeams()
+	loadTeamIcons()
+end
+
+-- The port's: forgets every icon, as a new run of the game has none. A test puts things back with it.
+function Fonts.clearIcons()
+	unicodeIcons:clear()
+	stringIcons:clear()
+	unicodeToName:clear()
+	largeIcons:clear()
+	table.clear(merged)
+	local Team = (require :: any)("../game/Team")
+	for _, team in Team.baseTeams do
+		team.emoji = ""
+	end
 end
 
 -- Called from a static context for use in the loading screen.
 function Fonts.loadDefaultFont()
-	Fonts.outline = load("outline", MAIN_FONT, { borderColor = Color.darkGray, incremental = true, size = 18 })
-	Fonts.tech = load("tech", "fonts/tech.ttf", { size = 18 })
-	local data = Fonts.tech:getData()
-	data.down = f32(data.down * 1.5)
+	local Loader: any = setmetatable({}, AsynchronousAssetLoader)
+	Loader.__index = Loader
+	local scaled = ObjectSet.new()
+
+	function Loader.getDependencies(): any
+		return nil
+	end
+
+	function Loader.loadAsync() end
+
+	function Loader.loadSync(_self: any, _manager: any, fileName: string, _file: any, parameter: any): any
+		local fontParameters = parameter.fontParameters
+		if string.sub(fileName, -7) == "outline" then
+			fontParameters.borderWidth = Scl.scl(2)
+			fontParameters.spaceX = toInt(f32(fontParameters.spaceX - fontParameters.borderWidth))
+		end
+
+		if not scaled:contains(fontParameters) and not unscaled:contains(fileName) then
+			fontParameters.size = toInt(Scl.scl(fontParameters.size))
+			scaled:add(fontParameters)
+		end
+
+		fontParameters.magFilter = Texture.TextureFilter.linear
+		fontParameters.minFilter = Texture.TextureFilter.linear
+		if Fonts.generator == nil then
+			error("Fonts: a host has to set Fonts.generator, which makes the fonts", 0)
+		end
+		return Fonts.generator(parameter.fontFileName, fontParameters)
+	end
+
+	local loader: any = setmetatable({}, Loader)
+	AssetLoader.construct(loader, function(fileName: string): any
+		return Core.files:internal(fileName)
+	end)
+	Core.assets:setLoader(Font, nil, loader)
+
+	local param = parameters({
+		borderColor = Color.darkGray,
+		incremental = true,
+		size = 18,
+	})
+
+	load("outline", mainFont, param, function(t)
+		Fonts.outline = t
+	end)
+
+	load("tech", "fonts/tech.ttf", parameters({ size = 18 }), function(f)
+		Fonts.tech = f
+		local data = f:getData()
+		data.down = f32(data.down * 1.5)
+	end)
 end
 
--- Merges the UI and font atlas together for better performance.
-function Fonts.mergeFontAtlas(_atlas: any)
-	error("Fonts: not yet ported (mergeFontAtlas, which needs PixmapPacker)", 2)
+-- Merges the UI and font atlas together for better performance (the header says what is left of it here).
+function Fonts.mergeFontAtlas(atlas: any)
+	local page: any = Fonts.def:getRegion().texture
+	if page.pack == nil then
+		return
+	end
+	local isUi = onLogosPage(atlas)
+	for _, region in atlas:getRegions() do
+		if isUi(region) then
+			merged[region] = page:pack(region)
+		end
+	end
 end
 
--- What getGlyph returns: a character as an image, in whole pixels and in its own size.
+-- A drawable of a glyph, at its own size in the middle of where it is drawn.
 local GlyphDrawable: any = setmetatable({}, TextureRegionDrawable)
 GlyphDrawable.__index = GlyphDrawable
 
--- draw(x, y, width, height), and draw(x, y, originX, originY, width, height, scaleX, scaleY, rotation).
 function GlyphDrawable.draw(
 	self: any,
 	x: number,
@@ -243,34 +459,34 @@ function GlyphDrawable.draw(
 )
 	local g = self.glyph
 	local halfWidth, halfHeight = f32(g.width / 2), f32(g.height / 2)
-	Draw.color(Tmp.c1:set(self.tintField):mul(Draw.getColor()):toFloatBits())
 	local w, h = a, b
 	if width ~= nil then
-		w, h = f32(width * scaleX :: number), f32(height :: number * scaleY :: number)
+		w = f32(width * (scaleX :: number))
+		h = f32((height :: number) * (scaleY :: number))
 	end
+	Draw.color(Tmp.c1:set(self.tintField):mul(Draw.getColor()):toFloatBits())
 	local cx = toInt(f32(f32(x + f32(w / 2)) - halfWidth))
 	local cy = toInt(f32(f32(y + f32(h / 2)) - halfHeight))
 	if width == nil then
 		Draw.rect(self.region, f32(cx + halfWidth), f32(cy + halfHeight), g.width, g.height)
-	else
-		Draw.rect(
-			self.region,
-			f32(cx + halfWidth),
-			f32(cy + halfHeight),
-			f32(g.width * scaleX :: number),
-			f32(g.height * scaleY :: number),
-			halfWidth,
-			halfHeight,
-			rotation
-		)
+		return
 	end
+	Draw.rect(
+		self.region,
+		f32(cx + halfWidth),
+		f32(cy + halfHeight),
+		f32(g.width * (scaleX :: number)),
+		f32(g.height * (scaleY :: number)),
+		halfWidth,
+		halfHeight,
+		rotation
+	)
 end
 
 function GlyphDrawable.imageSize(self: any): number
-	return f32(self.size / Scl.scl(1))
+	return f32(math.max(self.glyph.width, self.glyph.height) / Scl.scl(1))
 end
 
--- A character of a font as a drawable. glyph: its code.
 function Fonts.getGlyph(font: any, glyph: number): any
 	local g = font:getData():getGlyph(glyph)
 	if g == nil then
@@ -280,10 +496,8 @@ function Fonts.getGlyph(font: any, glyph: number): any
 
 	local size = math.max(g.width, g.height)
 	local region = TextureRegion.new(font:getRegion().texture, g.u, g.v2, g.u2, g.v)
-	local draw = setmetatable({}, GlyphDrawable)
+	local draw: any = setmetatable({ glyph = g }, GlyphDrawable)
 	TextureRegionDrawable.construct(draw, region)
-	draw.glyph, draw.size = g, size
-
 	draw:setMinWidth(size)
 	draw:setMinHeight(size)
 	return draw

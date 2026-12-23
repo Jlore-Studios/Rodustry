@@ -30,6 +30,7 @@ export type Scenario = {
 	pending: string?,
 	map: { width: number, height: number, floor: string, tiles: { Object }? },
 	rules: Object?,
+	sector: Object?,
 	seed: number?,
 	blocks: { Object }?,
 	cores: { Object }?,
@@ -53,6 +54,7 @@ local KEYS = {
 	pending = true,
 	map = true,
 	rules = true,
+	sector = true,
 	seed = true,
 	blocks = true,
 	cores = true,
@@ -146,6 +148,9 @@ function lib.validate(name: string, scenario: Scenario)
 				error(`{name}: unknown key "{key}" in {what}`, 0)
 			end
 		end
+	end
+	if scenario.sector then
+		check("sector", scenario.sector, allow("planet id difficulty rules info"))
 	end
 	for _, tile in scenario.map.tiles or {} do
 		check("a tile", tile, RECORD_KEYS.tiles)
@@ -294,6 +299,10 @@ local function setFields(target: any, what: string, values: Object?, skip: strin
 	for key, v in values or {} do
 		if key == skip then
 			continue
+		end
+		-- The port's name for a field that shares its own with a method, or that hides its parent's.
+		if target[key .. "Field"] ~= nil then
+			key ..= "Field"
 		end
 		-- An object's field may be null, which Luau can't tell from one the port lacks. A plain one never is.
 		if type(v) ~= "table" and target[key] == nil then
@@ -637,6 +646,28 @@ local function short(text: string): string
 	return (string.gsub(string.split(text, "\n")[1], "^.-/?(src/[%w_/]+%.?%w*:%d+)", "%1"))
 end
 
+-- Makes the game a sector's, in a campaign that begins with it.
+local function setSector(rules: any, values: Object)
+	local SectorInfo = require("../../src/core/game/SectorInfo")
+	local planet: any = named(ContentType.planet, "planet", values.planet)
+	local sector = planet.sectors:get(values.id or 0)
+	for _, other in planet.sectors do
+		other.info = SectorInfo.new()
+	end
+	planet.campaignStats = require("../../src/core/game/CampaignStats").new()
+	planet.campaignRules = require("../../src/core/game/CampaignRules").new()
+	planet:applyDefaultRules(planet.campaignRules)
+	if values.difficulty then
+		planet.campaignRules.difficulty = (require("../../src/core/game/Difficulty") :: any)[values.difficulty]
+	end
+	setFields(planet.campaignRules, "CampaignRules field", values.rules)
+	setFields(sector.info, "SectorInfo field", values.info)
+	local universe: any = Vars.universe
+	universe.secondsField, universe.turnField, universe.secondCounter, universe.turnCounter = 0, 0, 0, 0
+	rules.sector = sector
+	planet:applyRules(rules)
+end
+
 -- ParityRun.runScenario(), step for step, in Vars.world.
 local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	local current = game.logic
@@ -649,6 +680,9 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	local rules = Rules.new()
 	setRules(rules, scenario.rules)
 	Vars.state.rules = rules
+	if scenario.sector then
+		setSector(rules, scenario.sector)
+	end
 
 	loadMap(scenario)
 

@@ -6,7 +6,8 @@
 -- core has no GPU, so a Texture here is what the drawing code reads of one: its size, its filters and wraps, and whether
 -- it is disposed. name says which image it is, for whatever renders the draw list: a sprite's id (tools/sprites), or the
 -- name its maker gave it. page is "environment" for a sprite that upstream's packer puts on the atlas's page for the
--- environment, which FloorRenderer asks for (upstream compares the textures).
+-- environment, which FloorRenderer asks for, and "ui" for one on the interface's, which Fonts asks for (upstream compares
+-- the textures).
 --
 -- One made from a Pixmap or a file has image too, a Pixmap of what upstream has uploaded. No one draws into it: load and
 -- draw put a new one in its place, so a host can tell what it has by that, and a draw list keeps the one each draw saw.
