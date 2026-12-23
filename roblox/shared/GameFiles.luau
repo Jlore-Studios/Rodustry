@@ -17,6 +17,8 @@ function GameFiles.forClients(path: string): boolean
 	return path == "contributors"
 		or path == "locales"
 		or path == "logicids.dat"
+		or path == "sprites/block_colors.png"
+		or path == "sprites/error.png"
 		or string.match(path, "^bundles/[%w_]+%.properties$") ~= nil
 end
 

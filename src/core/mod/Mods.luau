@@ -28,6 +28,7 @@ local JavaEnum = require("../java/JavaEnum")
 local JavaString = require("../java/JavaString")
 local Json = require("../arc/util/serialization/Json")
 local Jval = require("../arc/util/serialization/Jval")
+local Loadable = require("../arc/assets/Loadable")
 local Log = require("../arc/util/Log")
 local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
@@ -817,6 +818,9 @@ end
 function Mods.loadSync(self: Mods)
 	self:loadIcons()
 end
+
+Mods.getName = Loadable.getName
+Mods.getDependencies = Loadable.getDependencies
 
 -- Removes a mod file and marks it for requiring a restart.
 function Mods.removeMod(self: Mods, mod: LoadedMod)

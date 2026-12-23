@@ -51,6 +51,8 @@ export type World = {
 	replicated: { [string]: any },
 	-- Instances that Lune lacks a part of (a TextBox has no events there): what makes the test's own, by class.
 	makers: { [string]: () -> any },
+	-- Roblox's task, as far as the test needs it.
+	task: any,
 	load: (path: string) -> any,
 }
 
@@ -61,6 +63,7 @@ function host.new(): World
 	world.workspace = {}
 	world.contents = {}
 	world.makers = {}
+	world.task = { wait = function() end }
 	world.replicated = {}
 	local objects = 0
 	world.services = {
@@ -70,6 +73,9 @@ function host.new(): World
 					return world.replicated[name]
 				end
 				return node(ROOTS[name] or error(`ReplicatedStorage has no {name}`))
+			end,
+			FindFirstChild = function(_self: any, name: string): any
+				return world.replicated[name]
 			end,
 		},
 	}
@@ -84,18 +90,23 @@ function host.new(): World
 		local folder = string.match(path, "^(.*)/") :: string
 		local environment: any = {
 			game = {
+				IsLoaded = function(): boolean
+					return true
+				end,
 				GetService = function(_self: any, name: string): any
 					return world.services[name] or error(`the test gives no {name}`)
 				end,
 			},
 			workspace = world.workspace,
+			task = world.task,
 			print = function() end,
 			warn = function(...: any)
 				table.insert(world.warnings, table.concat({ ... } :: { any }, " "))
 			end,
 			require = function(what: any): any
 				if type(what) == "table" then
-					return world.load(what.path)
+					-- A module the test makes up has its value.
+					return if what.value ~= nil then what.value else world.load(what.path)
 				end
 				if string.sub(what, 1, 3) == "../" then
 					return world.load(`{string.match(folder, "^(.*)/")}/{string.sub(what, 4)}`)

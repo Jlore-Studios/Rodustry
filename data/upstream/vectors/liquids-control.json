@@ -2654,5 +2654,15 @@
 ["advance", [false, false, false, false, null, 1118811828, false, false, true], 38, [], [["effect", "block", 1132199936, 1129054208, 0, "silicon-smelter"], ["effect", "place", 1132199936, 1129054208, 1073741824, null], ["effect", "block", 1132986368, 1103101952, 0, "power-node"], ["effect", "place", 1132986368, 1103101952, 1065353216, null], ["effect", "block", 1129840640, 1129316352, 0, "router"], ["effect", "place", 1129840640, 1129316352, 1065353216, null], ["effect", "block", 1124073472, 1111490560, 0, "copper-wall"], ["effect", "place", 1124073472, 1111490560, 1065353216, null], ["effect", "block", 1126170624, 1132986368, 0, "power-node"], ["effect", "place", 1126170624, 1132986368, 1065353216, null], ["effect", "block", 1124597760, 1132986368, 0, "power-node"], ["effect", "place", 1124597760, 1132986368, 1065353216, null], ["rpc"], ["rpc"], ["rpc"], ["rpc"], ["rpc"], ["rpc"]], [1, 1131413504, 1124597760, -1027080192, false, 1, 1131413504, 1124597760, false, 0, 4, 0, false, false, false, false, 25], [[["battery", 24, 7, 0, 1, null, 0, 1, 0], ["bridge-conveyor", 14, 12, 0, 1, ["point", 3, 0], -1, -1, 0], ["bridge-conveyor", 17, 12, 0, 1, ["point", -18, -13], -1, -1, 0], ["titanium-wall-large", 15, 13, 1, 1, null, -1, -1, 0], ["core-shard", 18, 19, 0, 1, null, -1, -1, 0], ["conveyor", 8, 31, 2, 0, null, -1, -1, 0]], [[9, 31, "conveyor"], [8, 14, "duo"], [18, 30, "router"], [14, 12, "bridge-conveyor"], [35, 22, "router"], [10, 2, "router"]]]],
 ["advance", [false, false, false, false, null, 1126503998, false, false, true], 8, [], [], [1, 1131413504, 1124597760, -1027080192, false, 1, 1131413504, 1124597760, false, 0, 4, 0, false, false, false, false, 25], [[["battery", 24, 7, 0, 1, null, 0, 1, 0], ["bridge-conveyor", 14, 12, 0, 1, ["point", 3, 0], -1, -1, 0], ["bridge-conveyor", 17, 12, 0, 1, ["point", -18, -13], -1, -1, 0], ["titanium-wall-large", 15, 13, 1, 1, null, -1, -1, 0], ["core-shard", 18, 19, 0, 1, null, -1, -1, 0], ["conveyor", 8, 31, 2, 0, null, -1, -1, 0]], [[9, 31, "conveyor"], [8, 14, "duo"], [18, 30, "router"], [14, 12, "bridge-conveyor"], [35, 22, "router"], [10, 2, "router"]]]]
 ]
+],
+"players": [
+["player 0", "default", -1765303861, false, false, "player 0", "fr_CA", -1765303861, "DesktopInput", 0, 0, true],
+["player 1", "de", 358194488, true, false, "player 1", "de", 358194488, "MobileInput", 0, 0, true],
+["player 2", "pt_BR", 1280307531, false, true, "player 2", "pt_BR", 1280307531, "DesktopInput", 1, 0, true],
+["player 3", "default", 1939328042, true, true, "player 3", "fr_CA", 1939328042, "MobileInput", 1, 0, true],
+["player 4", "de", -1236381771, false, false, "player 4", "de", -1236381771, "DesktopInput", 0, 0, true],
+["player 5", "pt_BR", 592883002, true, false, "player 5", "pt_BR", 592883002, "MobileInput", 0, 0, true],
+["player 6", "default", -2141518957, false, true, "player 6", "fr_CA", -2141518957, "DesktopInput", 1, 0, true],
+["player 7", "de", 728392511, true, true, "player 7", "de", 728392511, "MobileInput", 1, 0, true]
 ]
 }

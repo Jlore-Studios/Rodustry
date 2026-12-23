@@ -77,6 +77,8 @@ public class VectorsDistribution{
         save(dir, "sectordamage.json", sectorDamage());
         save(dir, "previewguards.json", previewGuards());
         save(dir, "mirrorguides.json", mirrorGuides());
+        // Last, as it gives the content icons and the client's styles.
+        save(dir, "distributionmenus.json", Menus.all());
     }
 
     static void save(java.nio.file.Path dir, String name, List<String> scenarios) throws IOException{
@@ -832,6 +834,35 @@ public class VectorsDistribution{
         void tap(int x, int y, int ox, int oy){
             boolean result = build(x, y).onConfigureBuildTapped(build(ox, oy));
             op("tap", at(x, y) + ", \"ox\": " + ox + ", \"oy\": " + oy + ", \"out\": " + result);
+        }
+
+        /** The player who controls a router, once one does. */
+        Player pilot;
+
+        /** A player takes a router, or has it, and aims at a point, shooting or not. */
+        void steer(int x, int y, float tx, float ty, boolean shoot){
+            if(pilot == null){
+                pilot = Player.create();
+                pilot.team(Team.sharded);
+            }
+            var router = (mindustry.world.blocks.ControlBlock)build(x, y);
+            Unit unit = router.unit();
+            pilot.unit(unit);
+            unit.aim(tx, ty);
+            unit.isShooting(shoot);
+            op("steer", at(x, y) + ", \"tx\": " + bits(tx) + ", \"ty\": " + bits(ty) + ", \"shoot\": " + shoot + ", \"out\": [" + router.isControlled() + ", " + router.canControl() + ", "
+                + router.shouldAutoTarget() + "]");
+        }
+
+        /** The unit of a router: its health, ammo, team, and where it is and aims. */
+        void steered(int x, int y){
+            Unit unit = ((mindustry.world.blocks.ControlBlock)build(x, y)).unit();
+            op("steered", at(x, y) + ", \"out\": [" + bits(unit.health) + ", " + bits(((mindustry.gen.BlockUnitc)unit).ammo()) + ", " + unit.team.id + ", " + bits(unit.x) + ", " + bits(unit.y) + ", " + bits(unit.aimX) + ", " + bits(unit.aimY) + "]");
+        }
+
+        void letGo(){
+            pilot.clearUnit();
+            op("letGo", "\"y\": 0");
         }
 
         /** What a building does once a player placed it. */
@@ -2085,6 +2116,163 @@ public class VectorsDistribution{
         return out;
     }
 
+    /** MirrorFilter's guide over previews of many shapes, and the rectangle a preview's map takes. */
+    static List<String> mirrorGuides() throws Exception{
+        List<String> out = new ArrayList<>();
+        java.util.Random rand = new java.util.Random(12);
+        View.show(true, null);
+        for(int i = 0; i < 48; i++){
+            mindustry.maps.filters.MirrorFilter filter = new mindustry.maps.filters.MirrorFilter();
+            filter.angle = i < 25 ? i * 15 : rand.nextInt(361);
+            filter.axisX = i % 5 == 0 ? 0.5f : rand.nextFloat() * 1.4f - 0.2f;
+            filter.axisY = i % 5 == 0 ? 0.5f : rand.nextFloat() * 1.4f - 0.2f;
+            arc.scene.style.BaseDrawable drawable = new arc.scene.style.BaseDrawable();
+            drawable.setMinWidth(40 + rand.nextInt(400));
+            drawable.setMinHeight(40 + rand.nextInt(400));
+            arc.scene.ui.Image image = new arc.scene.ui.Image(drawable);
+            float x = rand.nextInt(90) * 0.5f, y = rand.nextInt(90) * 0.5f, w = i % 11 == 10 ? 0f : 100 + rand.nextInt(500), h = 100 + rand.nextInt(500);
+            image.x = x;
+            image.y = y;
+            image.setSize(w, h);
+            arc.math.geom.Rect rect = new arc.math.geom.Rect();
+            mindustry.maps.filters.MirrorFilter.getDrawRect(image, rect);
+            String drawn = View.drawn(() -> filter.draw(image));
+            out.add("{\"angle\": " + filter.angle + ", \"axis\": [" + bits(filter.axisX) + ", " + bits(filter.axisY) + "], \"min\": [" + bits(drawable.getMinWidth()) + ", " + bits(drawable.getMinHeight())
+                + "], \"image\": [" + bits(x) + ", " + bits(y) + ", " + bits(w) + ", " + bits(h) + "], \"rect\": [" + bits(rect.x) + ", " + bits(rect.y) + ", " + bits(rect.width) + ", " + bits(rect.height)
+                + "], \"drawn\": " + drawn + "}");
+        }
+        View.show(false, null);
+        return out;
+    }
+
+    /** What MapPreviewLoader's listeners make of three rules, as a client, a host and alone. Only its listeners hear it. */
+    static List<String> previewGuards() throws Exception{
+        List<String> out = new ArrayList<>();
+        arc.struct.ObjectMap<Object, Object> events = Reflect.get(arc.Events.class, "events");
+        arc.struct.ObjectMap<Object, Object> kept = events.copy();
+        events.clear();
+        java.util.Random rand = new java.util.Random(8);
+        boolean[] joined = {false};
+        mindustry.net.Net known = net;
+        net = new mindustry.net.Net(null){
+            @Override public boolean client(){ return joined[0]; }
+        };
+        String[] names = {"check", "load", "reset", "update", "fog", "schematicsAllowed", "staticFog", "client"};
+        int[] often = {0, 1, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 1, 0, 0, 3};
+        StringJoiner ops = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < 1200; i++){
+            // Set up, and updated before any map has loaded.
+            int kind = i == 0 ? 0 : i == 1 ? -1 : i == 2 ? 6 : i == 3 ? 3 : often[rand.nextInt(often.length)];
+            boolean value = i != 2 && rand.nextBoolean();
+            if(kind == -1) mindustry.maps.MapPreviewLoader.setupLoaders();
+            else if(kind == 0) mindustry.maps.MapPreviewLoader.checkPreviews();
+            else if(kind == 1) arc.Events.fire(new mindustry.game.EventType.WorldLoadEvent());
+            else if(kind == 2) arc.Events.fire(new mindustry.game.EventType.ResetEvent());
+            else if(kind == 3) arc.Events.fire(mindustry.game.EventType.Trigger.update);
+            else if(kind == 7){
+                joined[0] = rand.nextInt(4) != 0;
+            }else Rules.class.getField(names[kind]).set(state.rules, value);
+            ops.add("[" + quote(kind == -1 ? "setup" : names[kind]) + ", " + (kind == 7 ? net.client() : value) + ", " + state.rules.fog + ", " + state.rules.schematicsAllowed + ", " + state.rules.staticFog + "]");
+        }
+        out.add(ops.toString());
+        net = known;
+        state.rules = new Rules();
+        events.clear();
+        events.putAll(kept);
+        return out;
+    }
+
+    /** A base among cliffs, water and ruins, attacked over and over. */
+    static String attacked(String name, long seed, int size, int spawns, boolean core, boolean enemyCore, float... fractions) throws Exception{
+        java.util.Random rand = new java.util.Random(seed);
+        Scenario s = start(name, size, size);
+        int home = size / 2;
+        for(int i = 0; i < size * size / 5; i++){
+            int x = rand.nextInt(size), y = rand.nextInt(size), kind = rand.nextInt(10);
+            if(Math.abs(x - home) < 4 && Math.abs(y - home) < 4) continue;
+            if(kind < 5) s.terrain(x, y, "block", "stone-wall");
+            else if(kind < 6) s.terrain(x, y, "block", "boulder");
+            else if(kind < 8) s.terrain(x, y, "floor", "shallow-water");
+            else if(kind < 9) s.terrain(x, y, "floor", "deep-water");
+            else s.terrain(x, y, "floor", "space");
+        }
+        if(core) s.place("core-shard", home, home, 0);
+        String[] blocks = {"copper-wall", "copper-wall", "titanium-wall-large", "conveyor", "conveyor", "router", "container", "thorium-wall", "vault", "junction"};
+        for(int i = 0; i < size * size / 6; i++){
+            Block block = block(blocks[rand.nextInt(blocks.length)]);
+            int x = 2 + rand.nextInt(size - 4), y = 2 + rand.nextInt(size - 4), rotation = rand.nextInt(4), of = rand.nextInt(12);
+            boolean free = true;
+            for(int dx = 0; dx < block.size; dx++) for(int dy = 0; dy < block.size; dy++){
+                Tile tile = world.tile(x + dx + block.sizeOffset, y + dy + block.sizeOffset);
+                free &= tile.block() == mindustry.content.Blocks.air && !tile.floor().isDeep();
+            }
+            if(!free) continue;
+            s.place(block.name, x, y, block.rotate ? rotation : 0, of == 0 ? Team.derelict : of == 1 ? Team.crux : Team.sharded);
+            if(rand.nextInt(3) == 0) s.health(x, y, world.build(x, y).health * (rand.nextInt(64) + 1) / 64f);
+        }
+        for(int i = 0; i < spawns; i++){
+            int x = rand.nextInt(size), y = i % 2 == 0 ? 0 : size - 1;
+            s.terrain(x, y, "overlay", "spawn");
+        }
+        if(enemyCore){
+            for(int x = 1; x <= 3; x++) for(int y = 1; y <= 3; y++) if(world.tile(x, y).build != null) s.remove(world.tile(x, y).build.tile.x, world.tile(x, y).build.tile.y);
+            s.place("core-shard", 2, 2, 0, Team.crux);
+        }
+        for(float fraction : fractions) s.sectorDamage(fraction);
+        return s.end();
+    }
+
+    /** A base against the edges of a map that isn't square, of any health, rebuilt where it fell and attacked again. */
+    static String besieged(String name, long seed, int w, int h, float... fractions) throws Exception{
+        java.util.Random rand = new java.util.Random(seed);
+        Scenario s = start(name, w, h);
+        boolean left = rand.nextBoolean(), low = rand.nextBoolean();
+        s.place("core-shard", left ? 1 : w - 2, low ? 1 : h - 2, 0);
+        for(int i = 0; i < w * h / 12; i++){
+            int x = rand.nextInt(w), y = rand.nextInt(h);
+            boolean wet = rand.nextInt(3) == 0;
+            if(world.build(x, y) == null) s.terrain(x, y, wet ? "floor" : "block", wet ? "shallow-water" : "stone-wall");
+        }
+        String[] blocks = {"copper-wall", "copper-wall", "copper-wall", "titanium-wall", "router", "conveyor", "copper-wall-large"};
+        for(int i = 0; i < w * h / 3; i++) wall(s, rand, blocks[rand.nextInt(blocks.length)], w, h);
+        for(int i = 0; i < 1 + seed % 3; i++) s.terrain(left ? w - 1 - i : i, low ? h - 1 : 0, "overlay", "spawn");
+        for(float fraction : fractions){
+            s.sectorDamage(fraction);
+            List<mindustry.game.Teams.BlockPlan> plans = new ArrayList<>();
+            for(mindustry.game.Teams.BlockPlan plan : state.rules.defaultTeam.data().plans) plans.add(plan);
+            for(int i = 0; i < plans.size(); i += 2){
+                if(world.build(plans.get(i).x, plans.get(i).y) == null && plans.get(i).block.size == 1) s.place(plans.get(i).block.name, plans.get(i).x, plans.get(i).y, plans.get(i).rotation);
+            }
+        }
+        return s.end();
+    }
+
+    static void wall(Scenario s, java.util.Random rand, String name, int w, int h) throws Exception{
+        Block block = block(name);
+        int x = rand.nextInt(w - block.size + 1), y = rand.nextInt(h - block.size + 1);
+        for(int dx = 0; dx < block.size; dx++) for(int dy = 0; dy < block.size; dy++){
+            if(world.tile(x + dx, y + dy).block() != mindustry.content.Blocks.air) return;
+        }
+        s.place(name, x, y, 0);
+        if(rand.nextInt(4) != 0) s.health(x, y, world.build(x, y).health * (0.02f + rand.nextFloat()));
+    }
+
+    static List<String> sectorDamage() throws Exception{
+        List<String> out = new ArrayList<>();
+        out.add(attacked("a base with one spawn", 1, 26, 1, true, false, 0.05f, 0.1f, 0.15f, 0.3f, 0.6f));
+        out.add(attacked("a base with three spawns", 2, 32, 3, true, false, 0.02f, 0.2f, 0.2f, 0.4f, 1f));
+        out.add(attacked("a base by an enemy core", 3, 30, 0, true, true, 0.01f, 0.12f, 0.16f, 0.5f, 0.9995f));
+        out.add(attacked("a base by a core and spawns", 4, 34, 2, true, true, 0.35f, 0.8f, 2f));
+        out.add(attacked("a base with no way in", 5, 28, 0, true, false, 0.1f, 0.9f, 1f));
+        out.add(attacked("walls without a core", 6, 28, 2, false, false, 0.1f, 0.5f, 1f));
+        for(int seed = 0; seed < 6; seed++) out.add(attacked("a base at random " + seed, 70 + seed, 24 + seed * 3, 1 + seed % 3, true, seed % 2 == 1, 0.04f + seed * 0.03f, 0.1f + seed * 0.1f, 0.05f, 0.95f));
+        for(int seed = 0; seed < 8; seed++){
+            float f = 0.03f + seed * 0.043f;
+            out.add(besieged("a base at the edge " + seed, 90 + seed, 12 + seed % 3 * 7, 26 - seed % 4 * 5, f, 0.16f + f, f * 0.7f, 0.3f + f, seed % 2 == 0 ? 0.998f : 1f));
+        }
+        return out;
+    }
+
     static final String[] mixedItems = {"copper", "lead", "sand", "coal", "titanium"};
 
     /** Blocks of a palette thrown together, which run while they are set, filled, boosted, switched off and torn down. */
@@ -2171,6 +2359,7 @@ public class VectorsDistribution{
         out.add(cored());
         out.add(left());
         out.add(oldSaves());
+        out.add(steeredRouters());
         String[] liquids = {"bridge-conduit", "bridge-conduit", "phase-conduit", "phase-conduit", "reinforced-bridge-conduit", "liquid-source", "liquid-source", "liquid-router", "liquid-void", "conduit"};
         for(int i = 0; i < 3; i++) out.add(jumble("belts " + i, 100 + i, 13, 64, belts));
         for(int i = 0; i < 3; i++) out.add(jumble("ducts " + i, 200 + i, 13, 64, ducts));
@@ -2213,6 +2402,39 @@ public class VectorsDistribution{
         s.being(36, 12);
         s.being(36, 16);
         s.reread();
+        return s.end();
+    }
+
+    /** Routers that a player steers: to each side, by the angles between them, at nothing, at a full one, and let go. */
+    static String steeredRouters() throws Exception{
+        Scenario s = start("steered routers", 24, 24);
+        java.util.Random rand = new java.util.Random(77);
+        int[][] routers = {{6, 6}, {16, 6}, {6, 16}, {16, 16}};
+        for(int i = 0; i < routers.length; i++){
+            int x = routers[i][0], y = routers[i][1];
+            s.place(i == 3 ? "distributor" : "router", x, y, 0);
+            int far = i == 3 ? 2 : 1;
+            for(int side = 0; side < 4; side++){
+                Point2 d = Geometry.d4[side];
+                int nx = x + d.x * (d.x > 0 ? far : 1), ny = y + d.y * (d.y > 0 ? far : 1);
+                if(i == 1 && side == 0) s.place("router", nx, ny, 0);
+                else if(i == 2 && side == 1) s.place("copper-wall", nx, ny, 0);
+                else s.place(side % 2 == 0 ? "conveyor" : "container", nx + (side % 2 == 1 && d.y < 0 ? 0 : 0), ny - (side == 3 ? 1 : 0), side);
+            }
+        }
+        for(int round = 0; round < 60; round++){
+            int[] at = routers[rand.nextInt(3)];
+            float x = at[0] * 8f, y = at[1] * 8f, angle = round % 3 == 0 ? 45f + 90f * rand.nextInt(4) + rand.nextInt(3) - 1 : rand.nextInt(361), far = 3 + rand.nextInt(60);
+            if(rand.nextInt(6) == 0) s.health(at[0], at[1], world.build(at[0], at[1]).health * 0.75f);
+            s.steer(at[0], at[1], x + arc.math.Angles.trnsx(angle, far), y + arc.math.Angles.trnsy(angle, far), rand.nextInt(5) != 0);
+            for(int[] each : routers) if(world.build(each[0], each[1]).items.total() == 0) s.offer(each[0], each[1] - 1, each[0], each[1], rand.nextBoolean() ? "sand" : "coal", 1);
+            s.step(rand.nextInt(14) + 1, 7, 1f);
+            s.steered(at[0], at[1]);
+            if(round % 9 == 8){
+                s.letGo();
+                s.step(12, 6, 1f);
+            }
+        }
         return s.end();
     }
 
@@ -2501,162 +2723,6 @@ public class VectorsDistribution{
         s.cores(Team.sharded.id, cores);
         s.reread();
         return s.end();
-    }
-
-    /** MirrorFilter's guide over previews of many shapes, and the rectangle a preview's map takes. */
-    static List<String> mirrorGuides() throws Exception{
-        List<String> out = new ArrayList<>();
-        java.util.Random rand = new java.util.Random(12);
-        View.show(true, null);
-        for(int i = 0; i < 48; i++){
-            mindustry.maps.filters.MirrorFilter filter = new mindustry.maps.filters.MirrorFilter();
-            filter.angle = i < 25 ? i * 15 : rand.nextInt(361);
-            filter.axisX = i % 5 == 0 ? 0.5f : rand.nextFloat() * 1.4f - 0.2f;
-            filter.axisY = i % 5 == 0 ? 0.5f : rand.nextFloat() * 1.4f - 0.2f;
-            arc.scene.style.BaseDrawable drawable = new arc.scene.style.BaseDrawable();
-            drawable.setMinWidth(40 + rand.nextInt(400));
-            drawable.setMinHeight(40 + rand.nextInt(400));
-            arc.scene.ui.Image image = new arc.scene.ui.Image(drawable);
-            float x = rand.nextInt(90) * 0.5f, y = rand.nextInt(90) * 0.5f, w = i % 11 == 10 ? 0f : 100 + rand.nextInt(500), h = 100 + rand.nextInt(500);
-            image.x = x;
-            image.y = y;
-            image.setSize(w, h);
-            arc.math.geom.Rect rect = new arc.math.geom.Rect();
-            mindustry.maps.filters.MirrorFilter.getDrawRect(image, rect);
-            String drawn = View.drawn(() -> filter.draw(image));
-            out.add("{\"angle\": " + filter.angle + ", \"axis\": [" + bits(filter.axisX) + ", " + bits(filter.axisY) + "], \"min\": [" + bits(drawable.getMinWidth()) + ", " + bits(drawable.getMinHeight())
-                + "], \"image\": [" + bits(x) + ", " + bits(y) + ", " + bits(w) + ", " + bits(h) + "], \"rect\": [" + bits(rect.x) + ", " + bits(rect.y) + ", " + bits(rect.width) + ", " + bits(rect.height)
-                + "], \"drawn\": " + drawn + "}");
-        }
-        View.show(false, null);
-        return out;
-    }
-
-    /** What MapPreviewLoader's listeners make of three rules, as a client, a host and alone. Only its listeners hear it. */
-    static List<String> previewGuards() throws Exception{
-        List<String> out = new ArrayList<>();
-        arc.struct.ObjectMap<Object, Object> events = Reflect.get(arc.Events.class, "events");
-        arc.struct.ObjectMap<Object, Object> kept = events.copy();
-        events.clear();
-        java.util.Random rand = new java.util.Random(8);
-        boolean[] joined = {false};
-        mindustry.net.Net known = net;
-        net = new mindustry.net.Net(null){
-            @Override public boolean client(){ return joined[0]; }
-        };
-        String[] names = {"check", "load", "reset", "update", "fog", "schematicsAllowed", "staticFog", "client"};
-        int[] often = {0, 1, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 1, 0, 0, 3};
-        StringJoiner ops = new StringJoiner(", ", "[", "]");
-        for(int i = 0; i < 1200; i++){
-            int kind = i == 0 ? 0 : i == 1 ? -1 : often[rand.nextInt(often.length)];
-            boolean value = rand.nextBoolean();
-            if(kind == -1) mindustry.maps.MapPreviewLoader.setupLoaders();
-            else if(kind == 0) mindustry.maps.MapPreviewLoader.checkPreviews();
-            else if(kind == 1) arc.Events.fire(new mindustry.game.EventType.WorldLoadEvent());
-            else if(kind == 2) arc.Events.fire(new mindustry.game.EventType.ResetEvent());
-            else if(kind == 3) arc.Events.fire(mindustry.game.EventType.Trigger.update);
-            else if(kind == 7){
-                joined[0] = rand.nextInt(4) != 0;
-            }else Rules.class.getField(names[kind]).set(state.rules, value);
-            ops.add("[" + quote(kind == -1 ? "setup" : names[kind]) + ", " + (kind == 7 ? net.client() : value) + ", " + state.rules.fog + ", " + state.rules.schematicsAllowed + ", " + state.rules.staticFog + "]");
-        }
-        out.add(ops.toString());
-        net = known;
-        state.rules = new Rules();
-        events.clear();
-        events.putAll(kept);
-        return out;
-    }
-
-    /** A base among cliffs, water and ruins, attacked over and over. */
-    static String attacked(String name, long seed, int size, int spawns, boolean core, boolean enemyCore, float... fractions) throws Exception{
-        java.util.Random rand = new java.util.Random(seed);
-        Scenario s = start(name, size, size);
-        int home = size / 2;
-        for(int i = 0; i < size * size / 5; i++){
-            int x = rand.nextInt(size), y = rand.nextInt(size), kind = rand.nextInt(10);
-            if(Math.abs(x - home) < 4 && Math.abs(y - home) < 4) continue;
-            if(kind < 5) s.terrain(x, y, "block", "stone-wall");
-            else if(kind < 6) s.terrain(x, y, "block", "boulder");
-            else if(kind < 8) s.terrain(x, y, "floor", "shallow-water");
-            else if(kind < 9) s.terrain(x, y, "floor", "deep-water");
-            else s.terrain(x, y, "floor", "space");
-        }
-        if(core) s.place("core-shard", home, home, 0);
-        String[] blocks = {"copper-wall", "copper-wall", "titanium-wall-large", "conveyor", "conveyor", "router", "container", "thorium-wall", "vault", "junction"};
-        for(int i = 0; i < size * size / 6; i++){
-            Block block = block(blocks[rand.nextInt(blocks.length)]);
-            int x = 2 + rand.nextInt(size - 4), y = 2 + rand.nextInt(size - 4), rotation = rand.nextInt(4), of = rand.nextInt(12);
-            boolean free = true;
-            for(int dx = 0; dx < block.size; dx++) for(int dy = 0; dy < block.size; dy++){
-                Tile tile = world.tile(x + dx + block.sizeOffset, y + dy + block.sizeOffset);
-                free &= tile.block() == mindustry.content.Blocks.air && !tile.floor().isDeep();
-            }
-            if(!free) continue;
-            s.place(block.name, x, y, block.rotate ? rotation : 0, of == 0 ? Team.derelict : of == 1 ? Team.crux : Team.sharded);
-            if(rand.nextInt(3) == 0) s.health(x, y, world.build(x, y).health * (rand.nextInt(64) + 1) / 64f);
-        }
-        for(int i = 0; i < spawns; i++){
-            int x = rand.nextInt(size), y = i % 2 == 0 ? 0 : size - 1;
-            s.terrain(x, y, "overlay", "spawn");
-        }
-        if(enemyCore){
-            for(int x = 1; x <= 3; x++) for(int y = 1; y <= 3; y++) if(world.tile(x, y).build != null) s.remove(world.tile(x, y).build.tile.x, world.tile(x, y).build.tile.y);
-            s.place("core-shard", 2, 2, 0, Team.crux);
-        }
-        for(float fraction : fractions) s.sectorDamage(fraction);
-        return s.end();
-    }
-
-    /** A base against the edges of a map that isn't square, of any health, rebuilt where it fell and attacked again. */
-    static String besieged(String name, long seed, int w, int h, float... fractions) throws Exception{
-        java.util.Random rand = new java.util.Random(seed);
-        Scenario s = start(name, w, h);
-        boolean left = rand.nextBoolean(), low = rand.nextBoolean();
-        s.place("core-shard", left ? 1 : w - 2, low ? 1 : h - 2, 0);
-        for(int i = 0; i < w * h / 12; i++){
-            int x = rand.nextInt(w), y = rand.nextInt(h);
-            boolean wet = rand.nextInt(3) == 0;
-            if(world.build(x, y) == null) s.terrain(x, y, wet ? "floor" : "block", wet ? "shallow-water" : "stone-wall");
-        }
-        String[] blocks = {"copper-wall", "copper-wall", "copper-wall", "titanium-wall", "router", "conveyor", "copper-wall-large"};
-        for(int i = 0; i < w * h / 3; i++) wall(s, rand, blocks[rand.nextInt(blocks.length)], w, h);
-        for(int i = 0; i < 1 + seed % 3; i++) s.terrain(left ? w - 1 - i : i, low ? h - 1 : 0, "overlay", "spawn");
-        for(float fraction : fractions){
-            s.sectorDamage(fraction);
-            List<mindustry.game.Teams.BlockPlan> plans = new ArrayList<>();
-            for(mindustry.game.Teams.BlockPlan plan : state.rules.defaultTeam.data().plans) plans.add(plan);
-            for(int i = 0; i < plans.size(); i += 2){
-                if(world.build(plans.get(i).x, plans.get(i).y) == null && plans.get(i).block.size == 1) s.place(plans.get(i).block.name, plans.get(i).x, plans.get(i).y, plans.get(i).rotation);
-            }
-        }
-        return s.end();
-    }
-
-    static void wall(Scenario s, java.util.Random rand, String name, int w, int h) throws Exception{
-        Block block = block(name);
-        int x = rand.nextInt(w - block.size + 1), y = rand.nextInt(h - block.size + 1);
-        for(int dx = 0; dx < block.size; dx++) for(int dy = 0; dy < block.size; dy++){
-            if(world.tile(x + dx, y + dy).block() != mindustry.content.Blocks.air) return;
-        }
-        s.place(name, x, y, 0);
-        if(rand.nextInt(4) != 0) s.health(x, y, world.build(x, y).health * (0.02f + rand.nextFloat()));
-    }
-
-    static List<String> sectorDamage() throws Exception{
-        List<String> out = new ArrayList<>();
-        out.add(attacked("a base with one spawn", 1, 26, 1, true, false, 0.05f, 0.1f, 0.15f, 0.3f, 0.6f));
-        out.add(attacked("a base with three spawns", 2, 32, 3, true, false, 0.02f, 0.2f, 0.2f, 0.4f, 1f));
-        out.add(attacked("a base by an enemy core", 3, 30, 0, true, true, 0.01f, 0.12f, 0.16f, 0.5f, 0.9995f));
-        out.add(attacked("a base by a core and spawns", 4, 34, 2, true, true, 0.35f, 0.8f, 2f));
-        out.add(attacked("a base with no way in", 5, 28, 0, true, false, 0.1f, 0.9f, 1f));
-        out.add(attacked("walls without a core", 6, 28, 2, false, false, 0.1f, 0.5f, 1f));
-        for(int seed = 0; seed < 6; seed++) out.add(attacked("a base at random " + seed, 70 + seed, 24 + seed * 3, 1 + seed % 3, true, seed % 2 == 1, 0.04f + seed * 0.03f, 0.1f + seed * 0.1f, 0.05f, 0.95f));
-        for(int seed = 0; seed < 8; seed++){
-            float f = 0.03f + seed * 0.043f;
-            out.add(besieged("a base at the edge " + seed, 90 + seed, 12 + seed % 3 * 7, 26 - seed % 4 * 5, f, 0.16f + f, f * 0.7f, 0.3f + f, seed % 2 == 0 ? 0.998f : 1f));
-        }
-        return out;
     }
 
     static List<String> storage() throws Exception{
@@ -3059,5 +3125,292 @@ public class VectorsDistribution{
         s.step(4, 2, 1f);
         out.add(s.end());
         return out;
+    }
+
+    /** distributionmenus.json: what a client's player sees of the lane's blocks, by way of VectorsPayloads' MenuScenario. */
+    static class Menus{
+        static final List<String> log = new ArrayList<>();
+
+        static class Shown extends UI{
+            @Override
+            public void announce(String text, float duration){
+                log.add(text + " for " + duration);
+            }
+        }
+
+        static class Info extends mindustry.ui.dialogs.ContentInfoDialog{
+            @Override
+            public void show(UnlockableContent content){
+                log.add("show " + content.name);
+            }
+        }
+
+        /** Says which tiles are drawn again. */
+        static class Redrawn extends BlockRenderer{
+            @Override
+            public void recacheBuilding(BuildingCacheLayer layer, Tile tile){
+                VectorsPayloads.Menus.log.add("redraw " + layer + " " + tile.x + " " + tile.y);
+            }
+        }
+
+        static class Mapped extends MinimapRenderer{
+            @Override
+            public void update(Tile tile){
+                VectorsPayloads.Menus.log.add("map " + tile.x + " " + tile.y);
+            }
+        }
+
+        static class World extends VectorsPayloads.MenuScenario{
+            World(String name, int w, int h){
+                super(name, w, h);
+            }
+
+            @Override
+            void menu(int x, int y, String... acts) throws Exception{
+                renderer = (Renderer)VectorsPayloads.unmade(Renderer.class);
+                VectorsPayloads.field(Renderer.class, renderer, "blocks", VectorsPayloads.unmade(Redrawn.class));
+                VectorsPayloads.field(Renderer.class, renderer, "minimap", VectorsPayloads.unmade(Mapped.class));
+                super.menu(x, y, acts);
+                renderer = null;
+            }
+
+            static CoreBlock.CoreBuild core(int x, int y){
+                return (CoreBlock.CoreBuild)world.build(x, y);
+            }
+
+            /** The table of a core's unit in its stats, as it is and once "?" is clicked. */
+            void unitStat(String name, String unitName, boolean console, boolean unlocked) throws Exception{
+                CoreBlock block = (CoreBlock)content.block(name);
+                block.unitType.localizedName = unitName;
+                Core.settings.put("console", console);
+                VectorsPayloads.field(UnlockableContent.class, block.unitType, "unlocked", unlocked);
+                ui = (UI)VectorsPayloads.unmade(Shown.class);
+                ui.content = (Info)VectorsPayloads.unmade(Info.class);
+                log.clear();
+                var table = new arc.scene.ui.layout.Table();
+                Core.scene.add(table);
+                block.checkStats();
+                for(var in : block.stats.toMap().values()){
+                    if(in.containsKey(mindustry.world.meta.Stat.unitType)) in.get(mindustry.world.meta.Stat.unitType).first().display(table);
+                }
+                table.pack();
+                Core.scene.act(1f / 60f);
+                var button = VectorsPayloads.Menus.all(table, arc.scene.ui.TextButton.class).first();
+                button.fireClick();
+                op("unitStat", "\"block\": " + quote(name) + ", \"name\": " + quote(unitName) + ", \"console\": " + console + ", \"unlocked\": " + unlocked
+                    + ", \"out\": [" + quote(VectorsPayloads.Menus.tree(table)) + ", " + button.visible + ", " + quote(log.toString()) + "]");
+                table.remove();
+                Core.settings.remove("console");
+            }
+
+            /** The color of each button of a core's teams, and whether the configuration hides. */
+            void teams(int x, int y) throws Exception{
+                var table = new arc.scene.ui.layout.Table();
+                core(x, y).buildConfiguration(table);
+                StringJoiner colors = new StringJoiner(", ", "[", "]");
+                for(var button : VectorsPayloads.Menus.all(table, arc.scene.ui.ImageButton.class)) colors.add("" + (button.getStyle().imageUpColor.rgba() & 0xffffffffL));
+                op("teams", at(x, y) + ", \"out\": [" + colors + ", " + core(x, y).shouldHideConfigure(player) + "]");
+            }
+
+            /**
+             * A core as a launch or a landing begins: its sound, and each tick the image over the screen (its alpha, null once
+             * it's gone, and whether it is over the loading screen), the effects, the shake, the thrusters and the text told.
+             */
+            void fade(int x, int y, boolean launching, boolean leaving, int sector, String preset, boolean info, int menuAt, String... resources) throws Exception{
+                var b = core(x, y);
+                CoreBlock block = (CoreBlock)b.block;
+                Object[] was = {Core.camera, renderer, ui, block.landSound, block.launchSound, showSectorLandInfo};
+                log.clear();
+                for(int i = 0; i < 2; i++){
+                    String name = i == 0 ? "land" : "launch";
+                    var sound = new arc.audio.Sound(){
+                        @Override
+                        public int at(float x, float y, float pitch, float volume){
+                            log.add(name + " " + bits(x) + " " + bits(y) + " " + bits(pitch) + " " + bits(volume));
+                            return 0;
+                        }
+                    };
+                    if(i == 0) block.landSound = sound;
+                    else block.launchSound = sound;
+                }
+                Core.camera = new arc.graphics.Camera();
+                Core.camera.width = Core.camera.height = 10000f;
+                Core.camera.position.set(100f, 50f);
+                renderer = (Renderer)VectorsPayloads.unmade(VectorsPayloads.Scenario.Show.class);
+                renderer.enableEffects = true;
+                VectorsPayloads.field(Renderer.class, renderer, "launching", leaving);
+                ui = (UI)VectorsPayloads.unmade(Shown.class);
+                ui.loadfrag = (mindustry.ui.fragments.LoadingFragment)VectorsPayloads.unmade(VectorsPayloads.Scenario.NoLoad.class);
+                var over = new arc.scene.ui.layout.Table();
+                VectorsPayloads.field(mindustry.ui.fragments.LoadingFragment.class, ui.loadfrag, "table", over);
+                Core.scene.add(over);
+                showSectorLandInfo = info;
+                Sector at = sector == -1 ? null : mindustry.content.Planets.serpulo.sectors.get(sector);
+                state.rules.sector = at;
+                SectorInfo own = at == null ? null : at.info;
+                SectorPreset of = at == null ? null : at.preset;
+                if(at != null){
+                    at.info = new SectorInfo();
+                    at.info.name = "Landing " + sector;
+                    for(String name : resources) at.info.resources.add(content.item(name));
+                    at.preset = null;
+                    if(!preset.isEmpty()){
+                        at.preset = (SectorPreset)VectorsPayloads.unmade(SectorPreset.class);
+                        at.preset.showSectorLandInfo = preset.equals("tells");
+                    }
+                }
+                Map<Effect, String> effects = new IdentityHashMap<>();
+                for(Field f : mindustry.content.Fx.class.getFields()) if(f.get(null) instanceof Effect e) effects.put(e, f.getName());
+                Time.setDeltaProvider(() -> 1f);
+                b.thrusterTime = 0f;
+                headless = false;
+                b.beginLaunch(launching);
+                var image = (arc.scene.ui.Image)Core.scene.root.getChildren().peek();
+                Core.scene.add(new arc.scene.Element());
+                String begun = "[" + quote(image.touchable.name()) + ", " + image.fillParent + ", " + bits(image.color.a) + ", " + quote("" + log) + ", " + bits((Float)VectorsPayloads.Draws.field(b.getClass(), "cloudSeed").get(b)) + "]";
+                log.clear();
+                StringJoiner ticks = new StringJoiner(",\n", "[\n", "\n]");
+                for(int i = 0; i < 175; i++){
+                    if(i == menuAt) state.set(GameState.State.menu);
+                    Time.update();
+                    Core.scene.act(1f / 60f);
+                    for(EffectState e : Groups.effect.copy(new Seq<>())){
+                        log.add(effects.get(e.effect) + " " + bits(e.x) + " " + bits(e.y) + " " + bits(e.rotation));
+                        e.remove();
+                    }
+                    float shook = (Float)VectorsPayloads.Draws.field(Renderer.class, "shakeIntensity").get(renderer);
+                    if(shook != 0f) log.add("shake " + bits(shook) + " " + bits((Float)VectorsPayloads.Draws.field(Renderer.class, "shakeTime").get(renderer)));
+                    VectorsPayloads.field(Renderer.class, renderer, "shakeIntensity", 0f);
+                    VectorsPayloads.field(Renderer.class, renderer, "shakeTime", 0f);
+                    ticks.add("[" + (image.parent == null ? "null" : bits(image.color.a)) + ", " + (image.getZIndex() - over.getZIndex()) + ", " + bits(b.thrusterTime) + ", " + quote("" + log) + "]");
+                    log.clear();
+                }
+                state.set(GameState.State.playing);
+                headless = true;
+                image.remove();
+                over.remove();
+                Time.clear();
+                if(at != null){
+                    at.info = own;
+                    at.preset = of;
+                }
+                state.rules.sector = null;
+                Core.camera = (arc.graphics.Camera)was[0];
+                renderer = (Renderer)was[1];
+                ui = (UI)was[2];
+                block.landSound = (arc.audio.Sound)was[3];
+                block.launchSound = (arc.audio.Sound)was[4];
+                showSectorLandInfo = (Boolean)was[5];
+                StringJoiner names = new StringJoiner(", ", "[", "]");
+                for(String name : resources) names.add(quote(name));
+                op("fade", at(x, y) + ", \"launching\": " + launching + ", \"leaving\": " + leaving + ", \"sector\": " + sector + ", \"preset\": " + quote(preset) + ", \"info\": " + info
+                    + ", \"menuAt\": " + menuAt + ", \"resources\": " + names + ", \"begun\": " + begun + ", \"ticks\": " + ticks);
+            }
+        }
+
+        static List<String> all() throws Exception{
+            VectorsPayloads.Menus.setup();
+            mindustry.ui.Styles.clearTogglei = VectorsPayloads.Menus.button("clearTogglei");
+            mindustry.ui.Styles.grayPanel = VectorsPower.Trees.drawable("panel");
+            mindustry.ui.Styles.flatBordert = new arc.scene.ui.TextButton.TextButtonStyle();
+            mindustry.ui.Styles.flatBordert.font = VectorsPayloads.Menus.font();
+            mindustry.ui.Styles.flatBordert.up = VectorsPower.Trees.drawable("bordered");
+            Core.bundle.getProperties().put("bar.capacity", "holds {0}");
+            Core.bundle.getProperties().put("sectors.resources", "Has:");
+            UI.thousands = "k";
+            UI.millions = "m";
+            UI.billions = "b";
+            @SuppressWarnings("unchecked")
+            var icons = (ObjectMap<String, String>)VectorsPayloads.Draws.field(mindustry.ui.Fonts.class, "stringIcons").get(null);
+            icons.put("copper", "<copper>");
+            icons.put("titanium", "<titanium>");
+
+            List<String> out = new ArrayList<>();
+            String[] pickers = {"sorter", "inverted-sorter", "unloader", "item-source", "liquid-source", "duct-unloader", "duct-router"};
+            World s = new World("the pickers", 60, 20);
+            for(int i = 0; i < pickers.length; i++){
+                String planet = pickers[i].startsWith("duct") ? "erekir" : "serpulo";
+                s.planet(planet);
+                s.place(pickers[i], 4 + i * 7, 8, 0);
+                s.menu(4 + i * 7, 8, "wait", "click 2", "wait", "click 3", "wait", "click 3", "wait");
+                s.planet(planet.equals("serpulo") ? "erekir" : "serpulo");
+                s.menu(4 + i * 7, 8, "click 1", "wait");
+            }
+            // One picked before, and a planet that shows everything, whose items take a scroll.
+            s.planet("sun");
+            s.config(4, 8, content.item("titanium"));
+            s.menu(4, 8, "scroll 40", "wait", "click 17", "leave");
+            s.menu(4, 8, "wait", "pass");
+            out.add(s.end());
+
+            s = new World("a core's teams", 60, 40);
+            s.place("core-shard", 8, 8, 0);
+            s.menu(8, 8);
+            s.teams(8, 8);
+            s.rule("coreBuildAndConfig", true);
+            // The only core of the players' team keeps it.
+            s.menu(8, 8);
+            s.teams(8, 8);
+            s.place("core-foundation", 20, 8, 0);
+            s.place("core-nucleus", 34, 8, 0, Team.crux);
+            s.place("core-shard", 48, 8, 0);
+            s.teams(8, 8);
+            s.menu(8, 8, "wait", "click 2", "wait", "click 2", "wait", "click 5", "wait");
+            s.menu(20, 8, "wait", "click 3", "wait");
+            s.menu(34, 8, "wait", "click 0", "scroll 10", "wait", "click 1", "wait");
+            s.teams(34, 8);
+            out.add(s.end());
+
+            s = new World("the bars", 90, 60);
+            String[] names = {"conveyor", "titanium-conveyor", "armored-conveyor", "plastanium-conveyor", "junction", "bridge-conveyor", "phase-conveyor", "sorter", "inverted-sorter", "router", "distributor", "overflow-gate", "underflow-gate",
+                "mass-driver", "duct", "armored-duct", "duct-router", "overflow-duct", "underflow-duct", "duct-bridge", "duct-unloader", "surge-conveyor", "surge-router", "container", "vault", "unloader", "reinforced-container", "reinforced-vault",
+                "item-source", "item-void", "liquid-source", "liquid-void", "power-source", "power-void", "reinforced-bridge-conduit"};
+            for(int i = 0; i < names.length; i++){
+                int x = 5 + i % 10 * 8, y = 5 + i / 10 * 8;
+                s.place(names[i], x, y, 0);
+                s.bars(x, y);
+            }
+            String[] cores = {"core-shard", "core-foundation", "core-nucleus", "core-bastion", "core-citadel", "core-acropolis"};
+            for(int i = 0; i < cores.length; i++){
+                int x = 8 + i * 13, y = 50;
+                s.place(cores[i], x, y, 0, Team.get(i + 1));
+                s.bars(x, y);
+                s.items(x, y, "copper", 1234 * (i + 1));
+                s.items(x, y, "lead", 77);
+                s.bars(x, y);
+            }
+            // A container by the core is more room.
+            s.place("container", 11, 50, 0, Team.get(1));
+            s.bars(8, 50);
+            // In a campaign only what's unlocked counts.
+            s.campaign(20, 21, "copper", 0f);
+            for(String name : new String[]{"copper", "lead", "sand"}) s.unlock("item", name, true);
+            s.bars(8, 50);
+            out.add(s.end());
+
+            s = new World("a core's unit in its stats", 20, 20);
+            s.unitStat("core-shard", "Alpha", false, true);
+            s.unitStat("core-foundation", "Beta", true, false);
+            s.unitStat("core-bastion", "Evoke", true, true);
+            s.campaign(20, 21, "copper", 0f);
+            s.unitStat("core-foundation", "Beta", false, false);
+            s.unitStat("core-foundation", "Beta", false, true);
+            out.add(s.end());
+
+            s = new World("a core lands and launches", 30, 30);
+            s.place("core-shard", 12, 12, 0);
+            s.place("core-citadel", 20, 20, 0);
+            s.fade(12, 12, false, false, -1, "", true, -1);
+            s.fade(12, 12, true, true, -1, "", true, -1);
+            s.fade(20, 20, true, false, 20, "", true, -1);
+            s.fade(20, 20, false, false, 20, "", true, -1, "copper", "titanium", "sand");
+            s.fade(12, 12, false, false, 20, "tells", true, -1, "titanium");
+            s.fade(12, 12, false, false, 20, "keeps", true, -1, "titanium");
+            s.fade(12, 12, false, false, 20, "", false, -1, "titanium");
+            s.fade(12, 12, false, false, -1, "", true, 10);
+            s.fade(12, 12, true, true, 20, "", true, 150);
+            out.add(s.end());
+            return out;
+        }
     }
 }

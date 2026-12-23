@@ -34,9 +34,20 @@ function frames.new(list: any): Frame
 	}
 end
 
+-- As Java's Arrays.equals has it: a NaN is another NaN.
+local function matches(a: number, b: number): boolean
+	return a == b or a ~= a and b ~= b
+end
+
 -- The matrix as a step called name, unless it is the one that was noted last. Notes it.
 local function matrixStep(out: { any }, name: string, m: any, noted: { number }): { number }
-	if m == nil or (m[1] == noted[1] and m[5] == noted[2] and m[7] == noted[3] and m[8] == noted[4]) then
+	if
+		m == nil
+		or matches(m[1], noted[1])
+			and matches(m[5], noted[2])
+			and matches(m[7], noted[3])
+			and matches(m[8], noted[4])
+	then
 		return noted
 	end
 	table.insert(out, { name, m[1], m[5], m[7], m[8] } :: { any })
@@ -74,6 +85,8 @@ function frames.events(frame: Frame, drawnList: ((any, number) -> { any }?)?): {
 				table.insert(event, blending)
 			end
 			table.insert(out, event)
+		elseif kind == DrawList.STENCIL then
+			table.insert(out, { "stencil", source })
 		elseif kind == DrawList.CALL then
 			if source.name == "bufferBegin" then
 				local name = frame.buffers[source.buffer:getTexture()]
