@@ -445,8 +445,10 @@ function replay.saves(scenario: Scenario, holdsUnits: { [string]: boolean }?): n
 	return held
 end
 
--- For tests/blockdraws.luau.
+-- For tests/blockdraws.luau and the revisions' spec.
 replay.launch = launch
+replay.block = block
+replay.hexOf = hexOf
 replay.RENAMED = RENAMED
 
 return replay

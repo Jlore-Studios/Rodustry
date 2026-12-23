@@ -65,6 +65,7 @@ public class VectorsPayloads{
         java.nio.file.Files.write(dir.resolve("payloaddraws.json"), Draws.payloads().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("unitdraws.json"), Draws.units().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("campaigndraws.json"), Draws.campaign().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("payloadrevisions.json"), revisions().getBytes(StandardCharsets.UTF_8));
     }
 
     /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
@@ -475,6 +476,55 @@ public class VectorsPayloads{
     static final String[] producerFields = {"rotation", "efficiency", "payload", "time", "heat"};
     static final String[] loaderFields = {"rotation", "efficiency", "payload", "exporting"};
     static final String[] unloaderFields = {"rotation", "efficiency", "payload", "exporting", "lastOutputPower"};
+
+    /**
+     * Every save revision of the lane's blocks: [block, version, bytes, reads], where bytes are what a building with the
+     * fields below set writes, and reads has, for each revision up to its version, what a new building that read the bytes
+     * at that revision writes, and how many bytes it left. A unit assembler's drone is on no map, so its readUnits are what
+     * is left of it: they come last.
+     */
+    static String revisions() throws Exception{
+        Object[] fields = {"progress", 0.625f, "commandPos", new Vec2(12.5f, -3.25f), "exporting", true, "turretRotation", 33.5f, "rotation", 71.25f,
+            "link", 77, "reloadCounter", 0.375f, "charge", 41.5f, "loaded", true, "charging", true, "sorted", Blocks.router, "recDir", 3,
+            "configBlock", Blocks.conveyor, "currentPlan", 1, "command", mindustry.ai.UnitCommand.mineCommand, "config", Items.lead, "priority", 6,
+            "cooldown", 0.8f, "arriving", Items.titanium, "arrivingTimer", 0.45f, "liquidRemoved", 9.5f, "launchCounter", 130.25f};
+        StringJoiner out = new StringJoiner(",\n", "{\"blocks\": [\n", "\n]}\n");
+        for(Block block : content.blocks()){
+            if(!block.hasBuilding() || !block.newBuilding().getClass().getName().matches("mindustry\\.world\\.blocks\\.(payloads|units|campaign)\\..*")) continue;
+            Building b = block.newBuilding().create(block, Team.sharded);
+            for(int i = 0; i < fields.length; i += 2){
+                for(Class<?> c = b.getClass(); c != Building.class && c != Object.class; c = c.getSuperclass()){
+                    Field f;
+                    try{
+                        f = c.getDeclaredField((String)fields[i]);
+                    }catch(NoSuchFieldException none){
+                        continue;
+                    }
+                    f.setAccessible(true);
+                    // A module's link is a building, a driver's an int.
+                    if(!f.getName().equals("link") || f.getType() == int.class) f.set(b, fields[i + 1]);
+                    break;
+                }
+            }
+            if(b instanceof mindustry.world.blocks.units.UnitAssembler.UnitAssemblerBuild assembler){
+                Unit drone = UnitTypes.assemblyDrone.create(Team.sharded);
+                drone.id = 31;
+                assembler.units.add(drone);
+            }
+            ByteArrayOutputStream stream = new ByteArrayOutputStream();
+            b.writeAll(new Writes(new DataOutputStream(stream)));
+            StringJoiner reads = new StringJoiner(", ", "[", "]");
+            for(int r = 0; r <= b.version(); r++){
+                Building other = block.newBuilding().create(block, Team.sharded);
+                ByteArrayInputStream in = new ByteArrayInputStream(stream.toByteArray());
+                other.readAll(new Reads(new DataInputStream(in)), (byte)r);
+                String units = other instanceof mindustry.world.blocks.units.UnitAssembler.UnitAssemblerBuild ? ", " + Scenario.field(other, "readUnits") : "";
+                reads.add("[" + quote(Scenario.bytes(other)) + ", " + in.available() + units + "]");
+            }
+            out.add("[" + quote(block.name) + ", " + b.version() + ", " + quote(Scenario.bytes(b)) + ", " + reads + "]");
+        }
+        return out.toString();
+    }
 
     static String payloadBlocks() throws Exception{
         StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
