@@ -1,10 +1,11 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- CacheLayer (src/core/graphics/CacheLayer.luau) against CacheLayer.java: init()'s default layers and ids, add and
--- addLast, the shader-less ShaderLayers, and the rendering stubs that error not yet ported.
+-- addLast, each ShaderLayer's shader, and the rendering stubs that error not yet ported.
 
 local assert = require("../../assert")
 local CacheLayer = require("../../../src/core/graphics/CacheLayer")
+local Shaders = require("../../../src/core/graphics/Shaders")
 
 return {
 	["init makes the nine default layers, in Java's order"] = function()
@@ -28,6 +29,10 @@ return {
 		end
 		for _, name in { "water", "mud", "tar", "slag", "arkycite", "cryofluid" } do
 			assert.equal(CacheLayer[name].liquid, true, name)
+		end
+		for _, name in { "water", "mud", "tar", "slag", "arkycite", "cryofluid", "space" } do
+			assert.equal(CacheLayer[name].shader.name, name)
+			assert.truthy(CacheLayer[name].shader == Shaders[name], name)
 		end
 		assert.equal(CacheLayer.space.liquid, false)
 		assert.equal(CacheLayer.normal.liquid, false)

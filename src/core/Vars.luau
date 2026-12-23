@@ -27,6 +27,12 @@ Vars.maxBlockSize = 16
 -- icon sizes for UI
 Vars.iconSmall = 8 * 3
 
+-- icon sizes for UI
+Vars.iconXLarge = 8 * 6
+Vars.iconLarge = 8 * 5
+Vars.iconMed = 8 * 4
+Vars.iconSmall = 8 * 3
+
 -- The world the game runs in. Null in upstream until the game loads a map, and the same here.
 Vars.world = (nil :: any) :: World.World
 
