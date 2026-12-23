@@ -2,14 +2,19 @@
 -- Rodustry: original file (GPL-3.0).
 -- The turrets that hold on to something, held to Java's bit for bit (tools/extract/VectorsDefenseBeams.java, which has
 -- the same scenarios in the same order): the beams of LaserTurret, ContinuousTurret and ContinuousLiquidTurret, the
--- bullets PointDefenseTurret shoots down, the unit TractorBeamTurret pulls, and PayloadAmmoTurret's payloads.
+-- bullets PointDefenseTurret shoots down, the unit TractorBeamTurret pulls, PayloadAmmoTurret's payloads, and what
+-- BuildTurret has its unit build.
 
 local assert = require("../../../../../assert")
 local replay: any = require("../../../../../defensereplay")
+local Angles: any = require("../../../../../../src/core/arc/math/Angles")
 local Blocks: any = require("../../../../../../src/core/content/Blocks")
+local BuildPlan: any = require("../../../../../../src/core/entities/units/BuildPlan")
+local BuildTurret: any = require("../../../../../../src/core/world/blocks/defense/BuildTurret")
 local BulletType: any = require("../../../../../../src/core/entities/bullet/BulletType")
 local ByteArrayInputStream = require("../../../../../../src/core/java/ByteArrayInputStream")
 local Color: any = require("../../../../../../src/core/arc/graphics/Color")
+local ConstructBlock: any = require("../../../../../../src/core/world/blocks/ConstructBlock")
 local ConsumeCoolant: any = require("../../../../../../src/core/world/consumers/ConsumeCoolant")
 local ContinuousBulletType: any = require("../../../../../../src/core/entities/bullet/ContinuousBulletType")
 local ContinuousLiquidTurret: any =
@@ -17,21 +22,26 @@ local ContinuousLiquidTurret: any =
 local ContinuousTurret: any = require("../../../../../../src/core/world/blocks/defense/turrets/ContinuousTurret")
 local DataInputStream = require("../../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../../src/core/java/DataOutputStream")
+local EventType: any = require("../../../../../../src/core/game/EventType")
+local Events: any = require("../../../../../../src/core/arc/Events")
 local Fx: any = require("../../../../../../src/core/content/Fx")
 local Groups: any = require("../../../../../../src/core/gen/Groups")
 local Items: any = require("../../../../../../src/core/content/Items")
+local ItemModule: any = require("../../../../../../src/core/world/modules/ItemModule")
 local LAccess: any = require("../../../../../../src/core/logic/LAccess")
 local LaserTurret: any = require("../../../../../../src/core/world/blocks/defense/turrets/LaserTurret")
 local Liquids: any = require("../../../../../../src/core/content/Liquids")
 local Num = require("../../../../../../src/core/java/Num")
 local PayloadAmmoTurret: any = require("../../../../../../src/core/world/blocks/defense/turrets/PayloadAmmoTurret")
 local PointDefenseTurret: any = require("../../../../../../src/core/world/blocks/defense/turrets/PointDefenseTurret")
+local Queue: any = require("../../../../../../src/core/arc/struct/Queue")
 local Reads = require("../../../../../../src/core/arc/util/io/Reads")
 local ReusableByteOutStream: any = require("../../../../../../src/core/arc/util/io/ReusableByteOutStream")
 local Seq: any = require("../../../../../../src/core/arc/struct/Seq")
 local ShootBarrel: any = require("../../../../../../src/core/entities/pattern/ShootBarrel")
 local StatusEffects: any = require("../../../../../../src/core/content/StatusEffects")
 local Team: any = require("../../../../../../src/core/game/Team")
+local Teams: any = require("../../../../../../src/core/game/Teams")
 local TractorBeamTurret: any = require("../../../../../../src/core/world/blocks/defense/turrets/TractorBeamTurret")
 local UnitTypes: any = require("../../../../../../src/core/content/UnitTypes")
 local Vars: any = require("../../../../../../src/core/Vars")
@@ -628,5 +638,298 @@ end
 tests["TractorBeamTurret wears down and sets alight what it holds, harder with coolant"] = function()
 	tractor(true)
 end
+
+--#region a unit that builds
+
+-- What a unit asked to build does, in codes past the turrets'.
+local LOGIC = 45
+
+-- The unit a build turret holds.
+local Builder: any = {}
+Builder.__index = Builder
+
+function Builder.isPlayer(self: any): boolean
+	return self.player
+end
+function Builder.setTile(self: any, tile: any)
+	self.tile = tile
+	self.maxHealth = tile.block.health
+	self.health = tile.health
+	self.x, self.y = tile.x, tile.y
+end
+function Builder.setTeam(self: any, team: any)
+	self.team = team
+end
+function Builder.buildPlan(self: any): any
+	return if self.plans.size == 0 then nil else self.plans:first()
+end
+function Builder.addBuild(self: any, plan: any)
+	-- BuilderComp's: it can't while its speed is 0, and takes the place of a plan at the same one.
+	if self.buildSpeedMultiplier <= 0 then
+		return
+	end
+	self.plans:removeBoolf(function(other: any): boolean
+		return other.x == plan.x and other.y == plan.y
+	end)
+	self.plans:addLast(plan)
+end
+function Builder.activelyBuilding(self: any): boolean
+	return self.active and self.plans.size > 0
+end
+function Builder.lookAt(self: any, angle: number)
+	call(replay.LOOK, angle)
+	self.rotation = Angles.moveToward(self.rotation, angle, 12)
+end
+function Builder.updateBuildLogic(self: any)
+	call(
+		LOGIC,
+		self.updateBuilding,
+		self.buildSpeedMultiplier,
+		self.speedMultiplier,
+		self.rotation,
+		int(self.plans.size),
+		int(self.team.id)
+	)
+end
+function Builder.sense(_self: any, sensor: any): number
+	return if sensor == LAccess.buildX then 7 else 8
+end
+function Builder.senseObject(_self: any, sensor: any): any
+	return if sensor == LAccess.building then Blocks.copperWall else Blocks.titaniumWall
+end
+
+-- Another unit that builds.
+local function friend(x: number, y: number): any
+	local out = replay.unitOf(UnitTypes.poly, Team.sharded)
+	out.valid, out.able, out.active = true, true, true
+	out.plan = nil
+	out.hitSize = 9
+	out.isValid = function(self: any): boolean
+		return self.valid
+	end
+	out.canBuild = function(self: any): boolean
+		return self.able
+	end
+	out.activelyBuilding = function(self: any): boolean
+		return self.active
+	end
+	out.buildPlan = function(self: any): any
+		return self.plan
+	end
+	out:set(x, y)
+	return out
+end
+
+local function construct(x: number, y: number, current: any)
+	local block = ConstructBlock.get(1)
+	replay.put(block, Team.sharded, x * 8, y * 8).current = current
+end
+
+local function indexIn(all: { any }, plan: any): any
+	return int((table.find(all, plan) or 0) - 1)
+end
+
+local function buildState(b: any, all: { any }, friendly: any)
+	row(
+		S,
+		b.rotationField,
+		b.warmupField,
+		if b.lastPlan == nil then int(-1) else indexIn(all, b.lastPlan),
+		b.following ~= nil,
+		b.following == friendly,
+		b.efficiency,
+		b.potentialEfficiency,
+		b:shouldConsume(),
+		b:buildRotation(),
+		b:warmup(),
+		b:isControlled()
+	)
+	b.unitField.plans:each(function(plan: any)
+		local id = if plan.block == nil then -1 else plan.block.id
+		row(S, int(plan.x), int(plan.y), int(plan.rotation), plan.breaking, int(id))
+	end)
+	Team.sharded:data().plans:each(function(plan: any)
+		row(S, indexIn(all, plan))
+	end)
+end
+
+tests["BuildTurret rebuilds what was destroyed, and follows units that build"] = function()
+	scenario("building", 210, function()
+		local block = BuildTurret.new("vectors-build")
+		block.range = 110
+		block.size = 1
+		block.health = 300
+		block.targetInterval = 6
+		-- It makes the unit's type last, which the units lane brings. The type here is a stand-in's.
+		pcall(block.init, block)
+		block.unitType = {
+			create = function(_self: any, team: any): any
+				return setmetatable({
+					team = team,
+					plans = Queue.new(),
+					player = false,
+					active = false,
+					rotation = 0,
+					updateBuilding = false,
+					buildSpeedMultiplier = 1,
+					speedMultiplier = 1,
+				}, Builder)
+			end,
+		}
+		local b = bare(block, 1210)
+		local unit = b.unitField
+		row(S, b:buildRotation(), b:canControl(), b:unit() == unit, unit.maxHealth, unit.x, unit.y, block.elevation)
+		local data = Team.sharded:data()
+		local rules, world = Vars.state.rules, Vars.world
+		local cores, present = data.cores, data.plans
+		data.cores = Seq.with({ items = ItemModule.new(), team = Team.sharded })
+		data.plans = Queue.new()
+		data.cores:first().items:add(Items.copper, 1000)
+		world:tile(15, 20):setFloor(Blocks.deepwater)
+		-- Pathfinder listens for this itself, and Java's probe is one.
+		local function changed(event: any)
+			Vars.pathfinder:updateTile(event.tile)
+		end
+		Events.on(EventType.TileChangeEvent, changed)
+		world:tile(17, 17):setBlock(Blocks.copperWall, Team.sharded, 0)
+		Events.remove(EventType.TileChangeEvent, changed)
+		construct(23, 18, Blocks.copperWall)
+		construct(2, 3, Blocks.copperWall)
+		local all = {
+			Teams.BlockPlan.new(2, 2, 0, Blocks.copperWall, nil),
+			Teams.BlockPlan.new(15, 20, 0, Blocks.copperWall, nil),
+			Teams.BlockPlan.new(22, 20, 0, Blocks.copperWall, nil),
+			Teams.BlockPlan.new(20, 25, 0, Blocks.titaniumWall, nil),
+			Teams.BlockPlan.new(24, 24, 1, Blocks.copperWall, nil),
+			Teams.BlockPlan.new(25, 14, 3, Blocks.copperWall, nil),
+		}
+		for _, plan in all do
+			data.plans:addLast(plan)
+		end
+		local friendly, other, breaker = friend(170, 150), friend(120, 180), friend(0, 0)
+		local someone = {
+			builder = true,
+			isBuilder = function(self: any): boolean
+				return self.builder
+			end,
+			unit = function(): any
+				return breaker
+			end,
+		}
+		local ok, err = pcall(function()
+			for i = 0, 419 do
+				tick()
+				efficient(b, i)
+				unit.active = i % 17 > 3
+				unit.player = i >= 370 and i < 385
+				rules.infiniteResources = i >= 60 and i < 100
+				rules.teams:get(Team.sharded).infiniteResources = i >= 200 and i < 215
+				if i == 60 then
+					b:applyBoost(1.5, 100)
+				end
+				if i == 30 or i == 260 then
+					b:applyHealSuppression(15)
+				end
+				if i == 90 then
+					unit.plans:addFirst(BuildPlan.new(20, 20, 0, Blocks.copperWall))
+				end
+				if i % 30 == 29 and unit.plans.size > 0 then
+					unit.plans:removeFirst()
+				end
+				if i % 50 == 45 and b.lastPlan ~= nil then
+					b.lastPlan.removed = true
+				end
+				if i % 50 == 48 then
+					for _, plan in all do
+						plan.removed = false
+					end
+				end
+				if i == 105 or i == 235 then
+					unit.plans:clear()
+					unit.plans:add(BuildPlan.new(17, 17))
+				end
+				if i == 112 then
+					world:tile(17, 17).build.team = Team.crux
+				elseif i == 220 then
+					world:tile(17, 17).build.team = Team.sharded
+				end
+				-- Ground that turns to water under what is being built.
+				if i == 123 or i == 135 then
+					for k = 3, 6 do
+						world:tile(all[k].x, all[k].y):setFloor(if i == 123 then Blocks.deepwater else Blocks.stone)
+					end
+				end
+				-- Someone breaks what it builds.
+				if i == 140 then
+					data.players:add(someone)
+				elseif i == 200 then
+					data.players:clear()
+				end
+				someone.builder = i % 20 > 5
+				breaker.active = i % 9 > 2
+				breaker.plan = if unit.plans.size > 0 and i % 7 > 1
+					then BuildPlan.new(unit.plans:first().x, unit.plans:first().y)
+					else BuildPlan.new(1, 1)
+				if i % 13 < 4 then
+					breaker.plan = BuildPlan.new(breaker.plan.x, breaker.plan.y, 0, Blocks.copperWall)
+				end
+				-- Nothing left to rebuild: it follows a unit that builds.
+				if i == 240 then
+					data.plans:clear()
+				elseif i == 330 then
+					data.plans:addLast(all[3])
+					data.plans:addLast(all[1])
+				end
+				friendly.valid = i % 90 < 86
+				friendly.active = i % 70 < 64
+				friendly.able = i < 300 or i > 310
+				friendly.plan = if i % 40 < 33
+					then BuildPlan.new(23, 18, 0, Blocks.copperWall)
+					elseif i % 40 < 36 then BuildPlan.new(2, 3, 0, Blocks.copperWall)
+					else BuildPlan.new(21, 21, 0, Blocks.copperWall)
+				other.plan = BuildPlan.new(23, 18, 2, if i % 100 < 50 then Blocks.copperWall else Blocks.titaniumWall)
+				other.active = i % 60 > 30
+				data.unitTree = nil
+				data:tree():insert(friendly)
+				data:tree():insert(other)
+				b:updateTile()
+				buildState(b, all, friendly)
+				if i % 60 == 40 then
+					saved(b)
+				end
+			end
+			unit.plans:clear()
+			unit.plans:add(BuildPlan.new(17, 17))
+			unit.plans:add(BuildPlan.new(22, 20, 1, Blocks.sorter, Items.lead))
+			b.rotationField = 77
+			saved(b)
+			local read = replay.put(block, Team.sharded, 160, 160)
+			read.unitField.plans:add(BuildPlan.new(1, 1))
+			replay.load(b, read, 0)
+			buildState(read, all, friendly)
+			row(S, read.unitField.plans:last().config == Items.lead)
+			row(
+				S,
+				b:sense(LAccess.buildX),
+				b:sense(LAccess.buildY),
+				b:sense(LAccess.maxHealth),
+				b:sense(LAccess.x),
+				b:senseObject(LAccess.building) == Blocks.copperWall,
+				b:senseObject(LAccess.breaking) == Blocks.titaniumWall,
+				b:senseObject(LAccess.type) == block
+			)
+			row(S, b:isControlled(), b:unit() == b.unitField)
+		end)
+		data.cores, data.plans, data.unitTree = cores, present, nil
+		data.players:clear()
+		rules.infiniteResources = false
+		rules.teams:get(Team.sharded).infiniteResources = false
+		if not ok then
+			error(err, 0)
+		end
+	end)
+end
+
+--#endregion
 
 return tests

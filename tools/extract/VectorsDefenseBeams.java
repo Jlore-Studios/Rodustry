@@ -1,6 +1,6 @@
 // Rodustry: original file (GPL-3.0).
 // The defense lane's test vectors for the turrets that hold on to something: a beam's bullet, a bullet to shoot down, a
-// unit to pull, or payloads (docs/LANES.md), written to RODUSTRY_OUT/vectors/defense-beams.json. Run it as
+// unit to pull, payloads, or a unit that builds (docs/LANES.md), written to RODUSTRY_OUT/vectors/defense-beams.json. Run it as
 // VectorsDefense.java is run, along with it and VectorsDefenseTurrets.java, since it shares their probes.
 // tests/core/world/blocks/defense/turrets/BeamVectors.spec.luau has the same scenarios, in the same order.
 package rodustry;
@@ -16,13 +16,18 @@ import mindustry.content.*;
 import mindustry.entities.*;
 import mindustry.entities.bullet.*;
 import mindustry.entities.pattern.*;
+import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.logic.*;
 import mindustry.type.*;
 import mindustry.world.*;
+import mindustry.world.blocks.*;
+import mindustry.world.blocks.defense.*;
 import mindustry.world.blocks.defense.turrets.*;
 import mindustry.world.blocks.payloads.*;
+import mindustry.world.blocks.storage.*;
+import mindustry.world.modules.*;
 import org.junit.jupiter.api.*;
 
 import java.io.*;
@@ -48,6 +53,7 @@ public class VectorsDefenseBeams{
         pointDefense(true);
         tractor(false);
         tractor(true);
+        building();
         return file.toString();
     }
 
@@ -460,6 +466,173 @@ public class VectorsDefenseBeams{
             b.read(new Reads(new DataInputStream(new ByteArrayInputStream(new byte[]{66, 0, 0, 0}))), (byte)0);
             row(STATE, b.rotation);
             Vars.state.rules.blockDamageMultiplier = 1f;
+        });
+    }
+
+    /** What a unit asked to build does, in codes past the turrets'. */
+    static final int LOGIC = 45;
+
+    /** The unit a build turret holds. */
+    static class Builder extends BlockUnitUnit{
+        boolean player, active;
+        @Override public boolean isPlayer(){ return player; }
+        @Override public boolean activelyBuilding(){ return active && plans.size > 0; }
+        @Override public void lookAt(float angle){
+            row(CALL, LOOK, angle);
+            rotation = Angles.moveToward(rotation, angle, 12f);
+        }
+        @Override public void updateBuildLogic(){
+            row(CALL, LOGIC, updateBuilding, buildSpeedMultiplier, speedMultiplier, rotation, plans.size, team.id);
+        }
+        @Override public double sense(LAccess sensor){ return sensor == LAccess.buildX ? 7 : 8; }
+        @Override public Object senseObject(LAccess sensor){ return sensor == LAccess.building ? Blocks.copperWall : Blocks.titaniumWall; }
+    }
+
+    /** Another unit that builds. */
+    static class Friend extends UnitEntity{
+        boolean valid = true, able = true, active = true;
+        BuildPlan plan;
+        @Override public boolean isValid(){ return valid; }
+        @Override public boolean canBuild(){ return able; }
+        @Override public boolean activelyBuilding(){ return active; }
+        @Override public BuildPlan buildPlan(){ return plan; }
+    }
+
+    static class Someone extends Player{
+        boolean builder = true;
+        Friend friend;
+        @Override public boolean isBuilder(){ return builder; }
+        @Override public Unit unit(){ return friend; }
+    }
+
+    static Friend friend(float x, float y){
+        Friend out = quiet(Friend::new);
+        out.type = UnitTypes.poly;
+        out.team = Team.sharded;
+        out.hitSize = 9f;
+        out.set(x, y);
+        return out;
+    }
+
+    static void construct(int x, int y, Block current){
+        ConstructBlock block = ConstructBlock.get(1);
+        put(block.new ConstructBuild(), block, Team.sharded, x * 8f, y * 8f).current = current;
+    }
+
+    static void buildState(BuildTurret.BuildTurretBuild b, Seq<Teams.BlockPlan> all, Friend friend){
+        var plans = b.unit.plans();
+        row(STATE, b.rotation, b.warmup, b.lastPlan == null ? -1 : all.indexOf(b.lastPlan), b.following != null, b.following == friend,
+            b.efficiency, b.potentialEfficiency, b.shouldConsume(), b.buildRotation(), b.warmup(), b.isControlled());
+        for(var plan : plans) row(STATE, plan.x, plan.y, plan.rotation, plan.breaking, plan.block == null ? -1 : plan.block.id);
+        for(var plan : Team.sharded.data().plans) row(STATE, all.indexOf(plan));
+    }
+
+    static void building() throws Throwable{
+        BuildTurret block = new BuildTurret("vectors-build");
+        block.range = 110f;
+        block.size = 1;
+        block.health = 300;
+        block.targetInterval = 6;
+        block.init();
+        block.unitType = new UnitType("vectors-builder"){
+            @Override public Unit create(Team team){
+                Builder out = quiet(Builder::new);
+                out.team = team;
+                return out;
+            }
+        };
+        scenario("building", 210, () -> {
+            var b = bare(block.new BuildTurretBuild(), block, 1210);
+            var unit = (Builder)b.unit;
+            row(STATE, b.buildRotation(), b.canControl(), b.unit() == unit, unit.maxHealth, unit.x, unit.y, block.elevation);
+            var data = Team.sharded.data();
+            var rules = Vars.state.rules;
+            var core = quiet(() -> ((CoreBlock)Blocks.coreShard).new CoreBuild());
+            core.items = new ItemModule();
+            core.items.add(Items.copper, 1000);
+            data.cores.add(core);
+            Vars.world.tile(15, 20).setFloor(Blocks.deepwater.asFloor());
+            Vars.world.tile(17, 17).setBlock(Blocks.copperWall, Team.sharded, 0);
+            construct(23, 18, Blocks.copperWall);
+            construct(2, 3, Blocks.copperWall);
+            Seq<Teams.BlockPlan> all = Seq.with(
+                new Teams.BlockPlan(2, 2, (short)0, Blocks.copperWall, null),
+                new Teams.BlockPlan(15, 20, (short)0, Blocks.copperWall, null),
+                new Teams.BlockPlan(22, 20, (short)0, Blocks.copperWall, null),
+                new Teams.BlockPlan(20, 25, (short)0, Blocks.titaniumWall, null),
+                new Teams.BlockPlan(24, 24, (short)1, Blocks.copperWall, null),
+                new Teams.BlockPlan(25, 14, (short)3, Blocks.copperWall, null));
+            for(var plan : all) data.plans.addLast(plan);
+            Friend friend = friend(170f, 150f), other = friend(120f, 180f), breaker = friend(0f, 0f);
+            Someone someone = quiet(Someone::new);
+            someone.friend = breaker;
+            for(int i = 0; i < 420; i++){
+                tick();
+                efficient(b, i);
+                unit.active = i % 17 > 3;
+                unit.player = i >= 370 && i < 385;
+                rules.infiniteResources = i >= 60 && i < 100;
+                rules.teams.get(Team.sharded).infiniteResources = i >= 200 && i < 215;
+                if(i == 60) b.applyBoost(1.5f, 100f);
+                if(i == 30 || i == 260) b.applyHealSuppression(15f);
+                if(i == 90) unit.plans.addFirst(new BuildPlan(20, 20, 0, Blocks.copperWall));
+                if(i % 30 == 29 && unit.plans.size > 0) unit.plans.removeFirst();
+                if(i % 50 == 45 && b.lastPlan != null) b.lastPlan.removed = true;
+                if(i % 50 == 48) for(var plan : all) plan.removed = false;
+                if(i == 105 || i == 235){
+                    unit.plans.clear();
+                    unit.plans.add(new BuildPlan(17, 17));
+                }
+                if(i == 112) Vars.world.tile(17, 17).build.team = Team.crux;
+                if(i == 220) Vars.world.tile(17, 17).build.team = Team.sharded;
+                // Ground that turns to water under what is being built.
+                if(i == 123) for(int k = 2; k < 6; k++) Vars.world.tile(all.get(k).x, all.get(k).y).setFloor(Blocks.deepwater.asFloor());
+                if(i == 135) for(int k = 2; k < 6; k++) Vars.world.tile(all.get(k).x, all.get(k).y).setFloor(Blocks.stone.asFloor());
+                // Someone breaks what it builds.
+                if(i == 140) data.players.add(someone);
+                if(i == 200) data.players.clear();
+                someone.builder = i % 20 > 5;
+                breaker.active = i % 9 > 2;
+                breaker.plan = unit.plans.size > 0 && i % 7 > 1 ? new BuildPlan(unit.plans.first().x, unit.plans.first().y) : new BuildPlan(1, 1);
+                if(i % 13 < 4) breaker.plan = new BuildPlan(breaker.plan.x, breaker.plan.y, 0, Blocks.copperWall);
+                // Nothing left to rebuild: it follows a unit that builds.
+                if(i == 240) data.plans.clear();
+                if(i == 330){
+                    data.plans.addLast(all.get(2));
+                    data.plans.addLast(all.get(0));
+                }
+                friend.valid = i % 90 < 86;
+                friend.active = i % 70 < 64;
+                friend.able = i < 300 || i > 310;
+                friend.plan = i % 40 < 33 ? new BuildPlan(23, 18, 0, Blocks.copperWall) : i % 40 < 36 ? new BuildPlan(2, 3, 0, Blocks.copperWall) : new BuildPlan(21, 21, 0, Blocks.copperWall);
+                other.plan = new BuildPlan(23, 18, 2, i % 100 < 50 ? Blocks.copperWall : Blocks.titaniumWall);
+                other.active = i % 60 > 30;
+                data.unitTree = null;
+                data.tree().insert(friend);
+                data.tree().insert(other);
+                b.updateTile();
+                buildState(b, all, friend);
+                if(i % 60 == 40) saved(b);
+            }
+            unit.plans.clear();
+            unit.plans.add(new BuildPlan(17, 17));
+            unit.plans.add(new BuildPlan(22, 20, 1, Blocks.sorter, Items.lead));
+            b.rotation = 77f;
+            saved(b);
+            var read = put(block.new BuildTurretBuild(), block, Team.sharded, 160f, 160f);
+            read.unit.plans().add(new BuildPlan(1, 1));
+            load(b, read, 0);
+            buildState(read, all, friend);
+            row(STATE, read.unit.plans().last().config == Items.lead);
+            row(STATE, (float)b.sense(LAccess.buildX), (float)b.sense(LAccess.buildY), (float)b.sense(LAccess.maxHealth), (float)b.sense(LAccess.x),
+                b.senseObject(LAccess.building) == Blocks.copperWall, b.senseObject(LAccess.breaking) == Blocks.titaniumWall, b.senseObject(LAccess.type) == block);
+            row(STATE, b.isControlled(), b.unit() == b.unit);
+            data.cores.clear();
+            data.plans.clear();
+            data.players.clear();
+            data.unitTree = null;
+            rules.infiniteResources = false;
+            rules.teams.get(Team.sharded).infiniteResources = false;
         });
     }
 }
