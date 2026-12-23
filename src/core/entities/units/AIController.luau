@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/units/AIController.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Predict and Units, not yet ported; overloads are optional arguments; target's and fallback's fields take Field.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are optional arguments; target's and fallback's fields take Field.
 
 -- What controls a unit that no player does: it picks targets, aims the weapons and moves the unit. The AI types extend
 -- it (src/core/ai/types).
@@ -24,7 +24,6 @@ local Geometry = require("../../arc/math/geom/Geometry")
 local Interval = require("../../arc/util/Interval")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
-local Pending = require("../../ai/Pending")
 local Sized = require("../Sized")
 local Team = require("../../game/Team")
 local Time = require("../../arc/util/Time")
@@ -34,8 +33,8 @@ local Vars = require("../../Vars")
 local Vec2 = require("../../arc/math/geom/Vec2")
 
 local PhysicsProcess = require("../../async/PhysicsProcess")
-local Predict = Pending.module("Predict")
-local Units = Pending.module("Units")
+local Predict = require("../Predict")
+local Units = require("../Units")
 
 local f32 = Num.f32
 local is = EntityProcess.is
