@@ -20,6 +20,13 @@ local Core = require("../../src/core/arc/Core") :: any
 local PlanetParams = require("../../src/core/graphics/g3d/PlanetParams") :: any
 local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local Planets = require("../../src/core/content/Planets") :: any
+local Appearance = require("../../src/net/Appearance")
+local Fonts = require("../../src/core/ui/Fonts") :: any
+local gamefonts = require("../gamefonts")
+local Groups = require("../../src/core/gen/Groups") :: any
+local NetClient = require("../../src/core/core/NetClient") :: any
+local Team = require("../../src/core/game/Team") :: any
+local Texture = require("../../src/core/arc/graphics/Texture") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local WIDTH, HEIGHT = 1280, 720
@@ -212,6 +219,37 @@ local tests = {
 		end)
 	end,
 
+	["a world's shadows and darkness drawn with fewer rectangles have the same pixels"] = function()
+		with(false, nil, function(shown)
+			local blocks = shown.busy.renderer.blocks
+			local images, rectangles = {}, {}
+			local ok, err = pcall(function()
+				for n, joins in { false, true } do
+					BlockRenderer.joins = joins
+					Core.batch:begin()
+					blocks:reload()
+					local list, count = Core.batch, 0
+					for i = 0, list.count - 1 do
+						count += if list:kind(i) == list.SPRITE or list:kind(i) == list.QUAD then 1 else 0
+					end
+					rectangles[n] = count
+					shown.frame(240, 200)
+					images[n] = {}
+					for _, frameBuffer in { blocks.shadows, blocks.dark } do
+						local image = imageOf(shown, frameBuffer)
+						local data = image:ReadPixelsBuffer(roblox.Vector2.zero, image.Size)
+						table.insert(images[n], buffer.tostring(data))
+					end
+				end
+			end)
+			BlockRenderer.joins = false
+			assert.truthy(ok, tostring(err))
+			assert.truthy(images[1][1] == images[2][1], "the shadows differ")
+			assert.truthy(images[1][2] == images[2][2], "the darkness differs")
+			assert.truthy(rectangles[2] < rectangles[1] / 3, `{rectangles[2]} of {rectangles[1]}`)
+		end)
+	end,
+
 	["the fog is an image in the rules' color, clear where the team sees"] = function()
 		with(false, { waveTimer = false, fog = true, staticFog = true }, function(shown)
 			for _ = 1, 5 do
@@ -291,6 +329,80 @@ local tests = {
 			assert.equal(behind(), nil)
 			shown.frame(240, 160, 1)
 			assert.truthy(behind() ~= nil)
+		end)
+	end,
+
+	["a shield has a border, and a unit's own is clear in the middle and strong at the rim"] = function()
+		with(false, nil, function(shown)
+			local world = Vars.world
+			local projector = world:build(50, 40)
+			projector.broken, projector.radscl, projector.hit = false, 1, 0
+			local radius = projector:realRadius()
+			local unit = Vars.content:unit("dagger"):create(projector.team)
+			unit:set(330, 200)
+			unit:add()
+			unit.shieldAlpha = 1
+			shown.frame(projector.x, projector.y, 4)
+			local around = 0
+			for _, part in shown.parts() do
+				local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+				local far = math.sqrt((x - projector.x) ^ 2 + (y - projector.y) ^ 2)
+				-- Two of the screen's pixels wide, and as solid as a border is.
+				if part.CFrame.Y > 0 and part.Transparency < 0.01 and far > radius * 0.8 then
+					local wide = math.min(part.Size.X, part.Size.Z) / Space.STUDS_PER_UNIT
+					if math.abs(wide - 0.5) < 1e-3 then
+						around += math.max(part.Size.X, part.Size.Z) / Space.STUDS_PER_UNIT
+					end
+				end
+			end
+			-- Each side goes on past both its corners, as far as the border is wide.
+			assert.near(around, 6 * (radius + 2 * 0.5), 1)
+			local on = nil
+			for _, part in shown.parts() do
+				local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+				local size = unit.hitSize * 2.6 * Space.STUDS_PER_UNIT
+				if
+					math.abs(x - unit.x) < 0.01
+					and math.abs(y - unit.y) < 0.01
+					and math.abs(part.Size.X - size) < 1e-2
+				then
+					on = part
+				end
+			end
+			assert.truthy(on ~= nil, "the unit's shield is one image")
+			local rim = shown.view.sprites.options.discs:get("rim")
+			assert.equal(shown.showing(rim)[1], on)
+			assert.truthy(select(4, pixels.at(rim, 64, 64)) < 5)
+			assert.truthy(select(4, pixels.at(rim, 125, 64)) > 240)
+			assert.equal(select(4, pixels.at(rim, 1, 1)), 0)
+		end)
+	end,
+
+	["a unit that is hit flashes white"] = function()
+		with(true, nil, function(shown)
+			local unit = Vars.content:unit("dagger"):create(Vars.player.team)
+			unit:set(330, 200)
+			unit:add()
+			local body = Vars.content:unit("dagger").region.texture.name
+			-- How solid the white parts of the unit's body are.
+			local function flash(): number
+				shown.frame(330, 200)
+				local image = nil
+				for _, kept in shown.view.whites.kept do
+					image = if kept.name == body then kept.image else image
+				end
+				local on = if image ~= nil then shown.showing(image) else {}
+				return if #on == 0 then 0 else 1 - on[1]:FindFirstChildOfClass("Decal").Transparency
+			end
+			assert.equal(flash(), 0)
+			unit.hitTime = 1
+			-- The first frame asks for the images.
+			flash()
+			assert.near(flash(), 1, 0.01)
+			unit.hitTime = 0.5
+			assert.near(flash(), 0.5, 0.01)
+			unit.hitTime = 0
+			assert.equal(flash(), 0)
 		end)
 	end,
 
@@ -415,6 +527,88 @@ local tests = {
 		end)
 	end,
 
+	["the stage hears what the server says that things look like, and shows a skin's images and a name's color"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			Core.atlas, Core.camera = atlas, seen
+			local function image(id: number): any
+				return { image = `rbxassetid://{id}`, width = 32, height = 32 }
+			end
+			stage.assets:add({ dagger = image(1), ["dagger@gold"] = image(2), ["titanium-wall"] = image(3) })
+			stage.assets:add({ ["titanium-wall@gold"] = image(4) })
+			stage.assets:addNames({ royal = roblox.Color3.fromRGB(255, 128, 0) })
+			local renderer, before, outline = Vars.renderer, Vars.netClient, Fonts.outline
+			renderer.update = function()
+				busyworld.look(56 * 8, 30 * 8, 4)
+				renderer:draw()
+			end
+			Fonts.outline = gamefonts.font("outline", gamefonts.world())
+			-- How many parts show each image.
+			local function count(): { [string]: number }
+				stage:game()
+				local out = {}
+				for _, part in folder:FindFirstChild("Sprites"):GetChildren() do
+					local decal = part:FindFirstChildOfClass("Decal")
+					local gui = part:FindFirstChildOfClass("SurfaceGui")
+					local label = if gui ~= nil then gui:FindFirstChildOfClass("ImageLabel") else nil
+					local shows = if decal ~= nil then decal.Texture elseif label ~= nil then label.Image else ""
+					if shows ~= "" and part.CFrame.Y > 0 then
+						out[shows] = (out[shows] or 0) + 1
+					end
+				end
+				return out
+			end
+			local ok, why = pcall(function()
+				Vars.netClient = NetClient.new()
+				local unit
+				for _, other in Groups.unit do
+					unit = if other.type.name == "dagger" and other.team == Team.sharded then other else unit
+				end
+				unit:set(52 * 8, 30 * 8)
+				local plain = count()
+				local daggers, walls = plain["rbxassetid://1"], plain["rbxassetid://3"]
+				assert.truthy(daggers >= 1 and walls > 10)
+				assert.equal(plain["rbxassetid://2"], nil)
+				NetClient.clientPacketReliable(Appearance.TYPE, `U {unit.id}\tgold\t\nB 60 30\tgold\t`)
+				local dressed = count()
+				assert.equal(dressed["rbxassetid://2"], 1)
+				assert.equal(dressed["rbxassetid://4"], 1)
+				assert.equal(dressed["rbxassetid://1"] or 0, daggers - 1)
+				assert.equal(dressed["rbxassetid://3"], walls - 1)
+				-- Its image is cut where the sprite's own is.
+				local options, region = stage.view.sprites.options, Core.atlas:find("dagger")
+				local gold = options.skinned(region.texture, "gold")
+				assert.equal(gold.name, "dagger@gold")
+				assert.equal(options.skinned(region.texture, "gold"), gold)
+				local own = Texture.new("titanium-wall", 8, 8)
+				own.uWrap = Texture.TextureWrap["repeat"]
+				assert.equal(options.skinned(own, "gold").uWrap, own.uWrap)
+				assert.truthy(region.v > 0)
+				assert.equal({ options.cropped(gold) }, { region.u, region.v, region.u2, region.v2 })
+				-- A skin that has no image here.
+				NetClient.clientPacketReliable(Appearance.TYPE, `U {unit.id}\tnone\t\nB 60 30\t\t`)
+				assert.equal(count(), plain)
+				-- It comes with a pack.
+				stage.assets:add({ ["dagger@none"] = image(5) })
+				assert.equal(count()["rbxassetid://5"], 1)
+				-- Another client is heard too.
+				Vars.netClient = NetClient.new()
+				count()
+				NetClient.clientPacketReliable(Appearance.TYPE, `U {unit.id}\tgold\t`)
+				assert.equal(count()["rbxassetid://2"], 1)
+				assert.equal(options.nameColor("royal"), 0x0080ff)
+				assert.equal(options.nameColor("none"), nil)
+			end)
+			Vars.netClient, Fonts.outline = before, outline
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
 	["the menu's background is in the interface, cut to the screen, with the shadows that were drawn as it was made"] = function()
 		with(false, nil, function(shown)
 			local world = shown.host
@@ -446,20 +640,48 @@ local tests = {
 				return count
 			end
 			frame()
+			-- A few frames bake what is on the screen of the floor and of the walls, thousands of sprites.
+			for _ = 1, 10 do
+				frame()
+			end
+			-- The boxes of the images there are, on the screen, but for those of the whole menu (the shadows, the dark).
+			local function boxes(): { { number } }
+				local all = {}
+				for _, object in gui:GetChildren() do
+					local at, size = object.Position, object.Size
+					if object:IsA("ImageLabel") and object.Visible and size.X.Offset < menu.width * 8 * 4 - 1 then
+						local left, top = at.X.Scale * WIDTH + at.X.Offset, at.Y.Scale * HEIGHT + at.Y.Offset
+						table.insert(all, { left, top, left + size.X.Offset, top + size.Y.Offset })
+					end
+				end
+				return all
+			end
 			-- Of the 800 by 400 units it has, 320 by 180 around the middle are on the screen, at 4 pixels each.
 			local made = #gui:GetChildren()
-			local whole, within = 0, 0
+			local within = 0
 			for _, step in { menu.cacheFloor, menu.cacheWall } do
 				local list = step.list
 				for i = 0, list.count - 1 do
 					local x, y, w, h = list:rect(i)
-					whole += 1
 					within += if math.abs(x - 400) < 160 + w / 2 and math.abs(y - 200) < 90 + h / 2 then 1 else 0
 				end
 			end
-			assert.truthy(within > 700 and within < whole / 2)
-			-- With the shadow, the units and the dark over it all.
-			assert.truthy(made > within and made < within * 1.1 + 200, `{made} for {within}`)
+			assert.truthy(within > 700)
+			assert.truthy(made < 20, `{made} for {within}`)
+			local shown_ = boxes()
+			for _, box in shown_ do
+				assert.truthy(box[1] < WIDTH and box[3] > 0 and box[2] < HEIGHT and box[4] > 0, "one is off the screen")
+			end
+			for x = 8, WIDTH - 8, 16 do
+				for y = 8, HEIGHT - 8, 16 do
+					local covered = 0
+					for _, box in shown_ do
+						covered += if box[1] <= x and x <= box[3] and box[2] <= y and y <= box[4] then 1 else 0
+					end
+					-- The floor's and the walls'.
+					assert.truthy(covered >= 2, `{covered} at {x} {y}`)
+				end
+			end
 			local image = stage.images:find(menu.shadows:getTexture())
 			local tiles, dark = Vars.world.tiles, 0
 			for x = 0, menu.width - 1 do
@@ -491,8 +713,10 @@ local tests = {
 					return WIDTH * 2
 				end,
 			}, { __index = Core.graphics })
-			frame()
-			assert.truthy(visible() > still + 400)
+			for _ = 1, 10 do
+				frame()
+			end
+			assert.truthy(visible() > still)
 			Vars.state:set(state)
 		end)
 	end,

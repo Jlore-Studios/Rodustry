@@ -142,6 +142,28 @@ function JavaString.length(s: string): number
 	return count
 end
 
+-- Java's s.codePoints(): a pair of surrogates is one, and a surrogate on its own is itself. Whether s is text at all is
+-- the second result: one that isn't gives a char for each byte.
+function JavaString.codePoints(s: string): ({ number }, boolean)
+	local chars, count = JavaString.toChars(s)
+	local points = table.create(count)
+	local i = 0
+	while i < count do
+		local c = readu16(chars, 2 * i)
+		i += 1
+		if c >= 0xd800 and c <= 0xdbff and i < count then
+			local low = readu16(chars, 2 * i)
+			if low >= 0xdc00 and low <= 0xdfff then
+				i += 1
+				c = 0x10000 + (c - 0xd800) * 0x400 + (low - 0xdc00)
+			end
+		end
+		table.insert(points, c)
+	end
+	-- Text with a byte past ASCII has fewer chars than bytes.
+	return points, count < #s or string.find(s, "[\128-\255]") == nil
+end
+
 -- Java's s.getBytes(UTF_8), as a Luau string of the bytes: the string's UTF-8, with '?' for a surrogate that isn't half
 -- of a pair.
 function JavaString.getBytes(s: string): string
@@ -220,26 +242,66 @@ function JavaString.fromBytes(raw: string): string
 	return table.concat(parts)
 end
 
--- Java's a.equalsIgnoreCase(b): the same chars, or chars whose uppercases, or the lowercases of those, are the same.
+-- The code point that the char at i is half of, or the char alone if it is no half.
+local function pointAt(chars: buffer, i: number, count: number): number
+	local c = readu16(chars, 2 * i)
+	if c >= 0xdc00 and c < 0xe000 and i > 0 then
+		local high = readu16(chars, 2 * i - 2)
+		if high >= 0xd800 and high < 0xdc00 then
+			return 0x10000 + (high - 0xd800) * 0x400 + (c - 0xdc00)
+		end
+	elseif c >= 0xd800 and c < 0xdc00 and i + 1 < count then
+		local low = readu16(chars, 2 * i + 2)
+		if low >= 0xdc00 and low < 0xe000 then
+			return 0x10000 + (c - 0xd800) * 0x400 + (low - 0xdc00)
+		end
+	end
+	return c
+end
+
+-- 0 if two code points' uppercases, or the lowercases of those, are the same, and else those lowercases' difference.
+local function comparePoints(x: number, y: number): number
+	x, y = Character.toUpperCase(x), Character.toUpperCase(y)
+	return if x == y then 0 else Character.toLowerCase(x) - Character.toLowerCase(y)
+end
+
+-- Whether every char is Latin-1, as Java stores such a string.
+local function isLatin1(chars: buffer, count: number): boolean
+	for i = 0, count - 1 do
+		if readu16(chars, 2 * i) > 0xff then
+			return false
+		end
+	end
+	return true
+end
+
+-- Java's StringUTF16.compareToCI: chars, and where two differ, the code points they are part of, but their chars alone
+-- beside a string of Latin-1. (Java then steps past the second halves of two that match by their first, but no letter's two
+-- cases differ in that half.)
+local function compareIgnoringCase(ca: buffer, count: number, cb: buffer, other: number): number
+	for i = 0, math.min(count, other) - 1 do
+		local x, y = readu16(ca, 2 * i), readu16(cb, 2 * i)
+		if x ~= y and comparePoints(x, y) ~= 0 then
+			if isLatin1(ca, count) or isLatin1(cb, other) then
+				return comparePoints(x, y)
+			end
+			local difference = comparePoints(pointAt(ca, i, count), pointAt(cb, i, other))
+			if difference ~= 0 then
+				return difference
+			end
+		end
+	end
+	return count - other
+end
+
+-- Java's a.equalsIgnoreCase(b): the same chars, or code points whose uppercases, or the lowercases of those, are the same.
 function JavaString.equalsIgnoreCase(a: string, b: string): boolean
 	if a == b then
 		return true
 	end
 	local ca, count = JavaString.toChars(a)
 	local cb, other = JavaString.toChars(b)
-	if count ~= other then
-		return false
-	end
-	for i = 0, count - 1 do
-		local x, y = readu16(ca, 2 * i), readu16(cb, 2 * i)
-		if x ~= y then
-			x, y = Character.toUpperCase(x), Character.toUpperCase(y)
-			if x ~= y and Character.toLowerCase(x) ~= Character.toLowerCase(y) then
-				return false
-			end
-		end
-	end
-	return true
+	return count == other and compareIgnoringCase(ca, count, cb, other) == 0
 end
 
 -- s.substring(from, to), to its end without a to. Both count chars from 0.
@@ -252,22 +314,12 @@ function JavaString.substring(s: string, from: number, to: number?): string
 	return JavaString.fromChars(units, from, stop - from)
 end
 
--- String.CASE_INSENSITIVE_ORDER, and a.compareToIgnoreCase(b): by the first chars that differ in the lowercase of their
--- uppercase, and then by length. Below 0 if a is first, and what Java gives, but that a letter past U+FFFF with a case is
--- compared by its two chars.
+-- String.CASE_INSENSITIVE_ORDER, and a.compareToIgnoreCase(b): by the first code points that differ in the lowercase of
+-- their uppercase, and then by length. Below 0 if a is first, and what Java gives.
 function JavaString.compareToIgnoreCase(a: string, b: string): number
 	local ca, count = JavaString.toChars(a)
 	local cb, other = JavaString.toChars(b)
-	for i = 0, math.min(count, other) - 1 do
-		local x, y = readu16(ca, 2 * i), readu16(cb, 2 * i)
-		if x ~= y then
-			x, y = Character.toLowerCase(Character.toUpperCase(x)), Character.toLowerCase(Character.toUpperCase(y))
-			if x ~= y then
-				return x - y
-			end
-		end
-	end
-	return count - other
+	return compareIgnoringCase(ca, count, cb, other)
 end
 
 -- s.trim(): without the chars up to a space at both ends.
@@ -286,12 +338,9 @@ local CAPITAL_SIGMA, FINAL_SIGMA, SMALL_SIGMA = 0x3a3, 0x3c2, 0x3c3
 
 -- s.toLowerCase(), in a locale without Turkish or Lithuanian rules (Locale.ROOT, en).
 function JavaString.toLowerCase(s: string): string
-	if utf8.len(s) == nil then
+	local chars, isText = JavaString.codePoints(s)
+	if not isText then
 		return string.lower(s)
-	end
-	local chars = {}
-	for _, ch in utf8.codes(s) do
-		table.insert(chars, ch)
 	end
 	local lower = {}
 	for i, ch in chars do
@@ -332,11 +381,12 @@ local GREEK_CAPITALS = { 0x1f08, 0x1f28, 0x1f68 }
 
 -- s.toUpperCase(), in a locale without Turkish or Lithuanian rules (Locale.ROOT, en).
 function JavaString.toUpperCase(s: string): string
-	if utf8.len(s) == nil then
+	local chars, isText = JavaString.codePoints(s)
+	if not isText then
 		return string.upper(s)
 	end
 	local upper = {}
-	for _, ch in utf8.codes(s) do
+	for _, ch in chars do
 		local many = UPPER[ch]
 		if many ~= nil then
 			table.insert(upper, utf8.char(table.unpack(many)))

@@ -1,0 +1,34 @@
+-- How units look: one in a factory, one with a shield, one that is hit, and one that builds. units-1.png to units-7.png.
+hud(false)
+server([[
+local rules = Vars.state.rules
+rules.waveTimer, rules.canGameOver = false, false
+rules.teams:get(Team.sharded).cheat = true
+Call.setRules(rules)
+function kept.unit(name, x, y, team)
+	return Vars.content:unit(name):spawn(Team[team or "sharded"], x * 8, y * 8)
+end
+function kept.block(name, x, y, team)
+	Vars.world:tile(x, y):setNet(Vars.content:block(name), Team[team or "sharded"], 0)
+	return Vars.world:build(x, y)
+end
+kept.block("ground-factory", 50, 104):configureAny(0)
+kept.dagger = kept.unit("dagger", 60, 104)
+kept.dagger.shield = 500
+kept.unit("fortress", 68, 96, "crux")
+for _, item in Vars.content:items() do
+	Team.sharded:core().items:set(item, 4000)
+end
+local BuildPlan = module("entities/units/BuildPlan")
+kept.unit("poly", 57, 98):addBuild(BuildPlan.new(56, 100, 0, Vars.content:block("ripple")))
+]])
+look(59, 101, 1)
+play(70)
+photo("1")
+play(45)
+photo("2")
+-- The fortress hits it about now.
+for i = 3, 7 do
+	play(7)
+	photo(tostring(i))
+end

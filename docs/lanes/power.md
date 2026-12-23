@@ -155,6 +155,22 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 - For the owner of `content/Fx`: its lights still pass `0.6 * e:fout()` and the like in doubles, the same difference as
   the three effect classes had. Read, not proven to show.
 
+`lane/power-12-played`, power, light and the Serpulo campaign played with `tools/play` and looked at picture by picture:
+
+- Played: nodes and lasers, diodes, batteries, every generator and what each explosion does, beam nodes, the bars
+  and the info of what is hovered or tapped (a phone too), a dark map near and far with illuminators; Ground Zero to its
+  capture, research, the launch to Frozen Forest and its power objectives, coming back, the sector list and a sector's
+  stats, resources sent by launch pad and landing in the other sector, save, quit and resume.
+- Fixed in `SpriteFrame` and `Shapes.near`: a sprite whose corners sway (a tree's, seaweed's) was plain white triangles.
+  It shows its texture on the nearest rectangle, so it moves and turns, but doesn't bend.
+- Fixed in `Images`: a laser in a schematic's preview was a white bar. A textured quad that is about a rectangle draws its
+  image into a buffer now. One that is far from it is a plain shape still.
+- Found here too, and fixed by `lane/liquids-14-repeat` first: textures that repeat, the
+  white speck for a shadow in a preview, and tints on what is drawn into an image.
+- `tools/play`: `texts()` and `module(path)` in a script, `Call` in `server(code)`, and `say` finds a button by a label
+  in it.
+- Upstream's own, kept: the map that picks a launch pad's destination first shows the panel of the last sector picked.
+
 ## Conventions and decisions
 
 - A world replay empties the pools first, in Java and here (`Pools.clear`). A new `Fire` or `Puddle` draws random numbers
@@ -176,7 +192,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 ## Next
 
-Nothing. Every file of the lane, and every one the coordinator added, is ported and tested. `powerdraws.luau` notes what
+Nothing. Every file of the lane, and every one the coordinator added, is ported and tested, and it has been played. `powerdraws.luau` notes what
 `Block.drawPlaceText` is given instead of drawing it, as `VectorsPower.java`'s recorder does, and `Fonts.spec` holds the
 method itself to Java. `distribution` has M17 (speed) for `world/blocks/power`.
 

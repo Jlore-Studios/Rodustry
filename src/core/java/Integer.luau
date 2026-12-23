@@ -10,6 +10,7 @@
 -- radix) likewise.
 
 local Character = require("./Character")
+local JavaString = require("./JavaString")
 local Num = require("./Num")
 
 local Integer = {}
@@ -108,10 +109,7 @@ function Integer.parseInt(s: string, radix: number?): number
 	elseif r > Character.MAX_RADIX then
 		error(`radix {r} greater than Character.MAX_RADIX`, 2)
 	end
-	local units = {}
-	for _, code in utf8.codes(s) do
-		table.insert(units, code)
-	end
+	local units = JavaString.codePoints(s)
 	local len = #units
 	if len == 0 then
 		error(forInputString(s, r), 2)

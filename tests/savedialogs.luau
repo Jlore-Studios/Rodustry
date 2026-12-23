@@ -172,6 +172,9 @@ function savedialogs.game()
 	Fonts.def:getData().markupEnabled = true
 	outline.markupEnabled = true
 	Vars.net = {
+		canHost = function(): boolean
+			return true
+		end,
 		active = function(): boolean
 			return case.online
 		end,

@@ -52,7 +52,6 @@ local LOWER_A, LOWER_B, LOWER_E, LOWER_F = 97, 98, 101, 102
 local LOWER_N, LOWER_R, LOWER_T, LOWER_U = 110, 114, 116, 117
 local LBRACE, RBRACE = 123, 125
 
-local TWO32 = 4294967296
 local INT_MIN, INT_MAX = -2147483648, 2147483647
 
 local Jval = {}
@@ -71,80 +70,6 @@ export type Jval = typeof(setmetatable({} :: Fields, Jval))
 
 ------------------------------------------------------------------------------------------------------------------------
 -- Java's strings.
-
-local function isAscii(s: string): boolean
-	return not string.find(s, "[\128-\255]")
-end
-
-local function isContinuation(b: number?): boolean
-	return b ~= nil and b >= 0x80 and b < 0xc0
-end
-
--- A Java String's chars, its UTF-16 code units, from the string's UTF-8. A surrogate on its own, which utf8.char
--- writes as three bytes, reads back as itself (Obj.utf16 can't read it). Text that isn't UTF-8 is a unit per byte.
-local function toUnits(s: string): { number }
-	local n = #s
-	local units = table.create(n)
-	if isAscii(s) then
-		for i = 1, n do
-			units[i] = string.byte(s, i)
-		end
-		return units
-	end
-	local i, count = 1, 0
-	while i <= n do
-		local b = string.byte(s, i)
-		local cp = -1
-		local width = 1
-		if b < 0x80 then
-			cp = b
-		elseif b >= 0xc2 and b < 0xe0 then
-			local b2 = string.byte(s, i + 1)
-			if isContinuation(b2) then
-				cp, width = (b - 0xc0) * 64 + (b2 :: number - 0x80), 2
-			end
-		elseif b >= 0xe0 and b < 0xf0 then
-			local b2, b3 = string.byte(s, i + 1, i + 2)
-			if isContinuation(b2) and isContinuation(b3) then
-				cp, width = (b - 0xe0) * 4096 + (b2 :: number - 0x80) * 64 + (b3 :: number - 0x80), 3
-				if cp < 0x800 then
-					cp = -1
-				end
-			end
-		elseif b >= 0xf0 and b < 0xf5 then
-			local b2, b3, b4 = string.byte(s, i + 1, i + 3)
-			if isContinuation(b2) and isContinuation(b3) and isContinuation(b4) then
-				cp = (b - 0xf0) * 262144
-					+ (b2 :: number - 0x80) * 4096
-					+ (b3 :: number - 0x80) * 64
-					+ (b4 :: number - 0x80)
-				width = 4
-				if cp < 0x10000 or cp > 0x10ffff then
-					cp = -1
-				end
-			end
-		end
-		if cp < 0 then
-			-- Not UTF-8: a unit per byte.
-			table.clear(units)
-			for j = 1, n do
-				units[j] = string.byte(s, j)
-			end
-			return units
-		end
-		if cp >= 0x10000 then
-			cp -= 0x10000
-			units[count + 1] = 0xd800 + cp // 0x400
-			units[count + 2] = 0xdc00 + cp % 0x400
-			count += 2
-		else
-			units[count + 1] = cp
-			count += 1
-		end
-		i += width
-	end
-	return units
-end
 
 -- The Java String of units from index from up to to (from 0, to excluded), as a Luau string: a surrogate pair is the
 -- code point it makes, and a surrogate on its own is written as utf8.char writes it.
@@ -180,7 +105,7 @@ end
 
 -- Integer.parseInt(s): an optional sign, then digits as Character.digit reads them (Unicode's other digits too).
 local function parseInt(s: string): number
-	local units = toUnits(s)
+	local units = Obj.utf16(s)
 	local len = #units
 	local negative = false
 	local i = 0
@@ -265,7 +190,7 @@ end
 
 -- Long.parseLong(s), as hi, lo.
 local function parseLong(s: string): (number, number)
-	local units = toUnits(s)
+	local units = Obj.utf16(s)
 	local hi, lo = parseLongUnits(units, 0, #units)
 	if hi == nil or lo == nil then
 		return forInputString(s)
@@ -510,34 +435,6 @@ local function numberString(self: Jval): string
 	return Num.doubleToString(self.value)
 end
 
--- Java's (float) cast of a long: rounded once. A long past 2^53 is first cut to 53 bits with the bits it drops folded
--- into the last (rounding to odd), which then rounds to a float as the whole long would.
-local function longToFloat(hi: number, lo: number): number
-	local negative = hi >= 0x80000000
-	if negative then
-		hi, lo = Long.neg(hi, lo)
-	end
-	local value
-	if hi < 0x200000 then
-		value = hi * TWO32 + lo
-	else
-		-- hi has bitLength bits, at least 22 here.
-		local bitLength = 22
-		while hi >= 2 ^ bitLength do
-			bitLength += 1
-		end
-		local drop = bitLength + 32 - 53
-		local dropped = lo % 2 ^ drop
-		local kept = lo - dropped
-		if dropped ~= 0 then
-			kept = bit32.bor(kept, 2 ^ drop)
-		end
-		value = hi * TWO32 + kept
-	end
-	value = Num.f32(value)
-	return if negative then -value else value
-end
-
 -- Number's intValue, longValue (hi, lo), floatValue and doubleValue, for the Number's class.
 local function intValue(self: Jval): number
 	local numberType = self.numberType
@@ -561,7 +458,7 @@ end
 
 local function floatValue(self: Jval): number
 	if self.numberType == "long" then
-		return longToFloat(self.hi :: number, self.lo :: number)
+		return Long.toFloat(self.hi :: number, self.lo :: number)
 	end
 	return Num.f32(self.value)
 end
@@ -1430,7 +1327,7 @@ end
 
 -- tryParseNumber(String value): the StringBuilder form, stopping at what ends a value.
 function Hparser.tryParseNumberString(value: string): Jval?
-	local units = toUnits(value)
+	local units = Obj.utf16(value)
 	return Hparser.tryParseNumber(units, 0, #units, true)
 end
 
@@ -1633,10 +1530,10 @@ function Jval.read(input: any): Jval
 		input = text
 	end
 	if type(input) == "string" then
-		if isAscii(input) then
-			return Hparser.new(toUnits(input), input):parse()
+		if Obj.isAscii(input) then
+			return Hparser.new(Obj.utf16(input), input):parse()
 		end
-		return Hparser.new(toUnits(input)):parse()
+		return Hparser.new(Obj.utf16(input)):parse()
 	end
 	return Hparser.new(fromBytes(input)):parse()
 end

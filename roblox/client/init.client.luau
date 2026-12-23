@@ -3,6 +3,7 @@
 -- The demo place's client entry (demo.project.json): the game, from its loading screen to its main menu and into the
 -- server's world, on Roblox's camera, screen, keyboard and mouse.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -27,6 +28,7 @@ local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
@@ -45,6 +47,8 @@ for _, part in
 do
 	StarterGui:SetCoreGuiEnabled(part, false)
 end
+-- Nor the stick and the jump button of a phone, which would lie over the game's own buttons.
+GuiService.TouchControlsEnabled = false
 
 -- Players talk in Roblox's chat window, as its rules want: the game's own chat has the server's messages, and commands. It
 -- stands at the left's middle, since the wave is told at the top and the game's chat at the bottom.
@@ -80,7 +84,7 @@ local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
 for name, bytes in files.folder("previews/") do
 	own:put(name, bytes)
 end
-local app = HostApplication.new(playerGui, camera, stage.assets, own)
+local app = HostApplication.new(playerGui, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
 if saving then
@@ -90,6 +94,7 @@ else
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
+BlockRenderer.joins = true
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
 UI.printed = function(text: string): string

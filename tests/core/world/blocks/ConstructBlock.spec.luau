@@ -11,8 +11,10 @@
 local Block = require("../../../../src/core/world/Block")
 local ConstructBlock = require("../../../../src/core/world/blocks/ConstructBlock")
 local ContentData = require("../../../../src/core/content/ContentData")
+local Draw = require("../../../../src/core/arc/graphics/g2d/Draw") :: any
 local ExplosionShield = require("../../../../src/core/world/blocks/ExplosionShield")
 local Core: any = require("../../../../src/core/arc/Core")
+local Shaders = require("../../../../src/core/graphics/Shaders") :: any
 local TileBitmask = require("../../../../src/core/world/blocks/TileBitmask")
 local UnitTetherBlock = require("../../../../src/core/world/blocks/UnitTetherBlock")
 local Time = require("../../../../src/core/arc/util/Time")
@@ -20,6 +22,7 @@ local Vars = require("../../../../src/core/Vars")
 local assert = require("../../../assert")
 local keep = require("../../../keep")
 local draws = require("../../../productiondraws")
+local drawn = require("../../../drawn")
 local fs = require("@lune/fs")
 local json = require("../../../../tools/json")
 local lib = require("../../../../tools/content/lib")
@@ -43,7 +46,7 @@ local function initializedBlock(name: string): { [string]: any }
 	error(`no block {name} in the initialized dump`, 2)
 end
 
-return keep({}, {
+return keep({ Core }, {
 	["ConstructBlock has upstream's defaults and size registry"] = function()
 		build()
 		assert.equal(Vars.maxBlockSize, 16)
@@ -134,6 +137,33 @@ return keep({}, {
 		assert.equal(heard, { { "blockRepair", 24, 32, Num.f32(1.95), 1 } } :: { sounds.Heard })
 		ConstructBlock.lastPlayed, ConstructBlock.lastTime, ConstructBlock.pitchSeq = 0, 0, 0
 		Time.setMillis(millis)
+	end,
+
+	["a site gives the shader how far it is, in a color between accent and remove"] = function()
+		local list = drawn.setup()
+		local region = Core.atlas:find("duo")
+		local site = setmetatable({
+			x = 40,
+			y = 48,
+			previous = Vars.content:block("air"),
+			current = {
+				regionRotated1 = -1,
+				regionRotated2 = -1,
+				rotate = false,
+				getGeneratedIcons = function(): any
+					return { region }
+				end,
+			},
+			constructColor = 0,
+			progressField = 0.25,
+		}, ConstructBlock.ConstructBuild)
+		list:begin()
+		Draw.reset()
+		Draw.shader(Shaders.blockbuild, true);
+		(site :: any):draw()
+		list:finish()
+		assert.equal(Shaders.blockbuild.progress, 0.25)
+		assert.truthy(Shaders.blockbuild.region == region)
 	end,
 
 	["TileBitmask's table is Java's, and its loads cut the atlas's sprites"] = function()

@@ -23,10 +23,12 @@
 -- A Reader and a Writer are src/core/java's; the text is read by Java's chars. store's date parameter doesn't write the
 -- date: upstream passes it on as escapeUnicode, so with it every char outside printable ASCII is written as \uXXXX.
 -- store(properties, writer, comment, date?) is both of Java's.
+local ArcRuntimeException = require("../ArcRuntimeException")
 local BufferedReader = require("../../../java/BufferedReader")
 local Character = require("../../../java/Character")
 local JavaString = require("../../../java/JavaString")
 local ObjectMap = require("../../struct/ObjectMap")
+local Throwable = require("../../../java/Throwable")
 
 local PropertiesUtils = {}
 
@@ -40,13 +42,8 @@ local HASH, BANG, BACKSLASH, COLON, EQUALS = string.byte("#!\\:=", 1, 5)
 -- What a letter after a backslash stands for.
 local ESCAPES: { [number]: number } = table.freeze({ [B] = BS, [F] = FF, [N] = LF, [R] = CR, [T] = TAB })
 
--- Adds the pairs in the reader's text to the map. The reader stays open.
-function PropertiesUtils.load(properties: ObjectMap.ObjectMap, reader: any)
-	if (properties :: any) == nil then
-		error("NullPointerException: ObjectMap cannot be null", 0)
-	elseif reader == nil then
-		error("NullPointerException: Reader cannot be null", 0)
-	end
+-- What load does in Java's try.
+local function loadFrom(properties: ObjectMap.ObjectMap, reader: any)
 	local mode, unicode, count = NONE, 0, 0
 	local buf = buffer.create(2 * 40)
 	local offset, keyLength = 0, -1
@@ -177,6 +174,19 @@ function PropertiesUtils.load(properties: ObjectMap.ObjectMap, reader: any)
 			value ..= "\0"
 		end
 		properties:put(JavaString.fromChars(buf, 0, keyLength), value)
+	end
+end
+
+-- Adds the pairs in the reader's text to the map. The reader stays open.
+function PropertiesUtils.load(properties: ObjectMap.ObjectMap, reader: any)
+	if (properties :: any) == nil then
+		error("NullPointerException: ObjectMap cannot be null", 0)
+	elseif reader == nil then
+		error("NullPointerException: Reader cannot be null", 0)
+	end
+	local ok, thrown = (pcall :: any)(loadFrom, properties, reader)
+	if not ok then
+		error(if Throwable.isIOException(thrown) then ArcRuntimeException.new(Throwable.of(thrown)) else thrown, 0)
 	end
 end
 

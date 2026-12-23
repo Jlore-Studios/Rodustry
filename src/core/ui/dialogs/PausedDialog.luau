@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PausedDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost).
 
 -- The menu of a game that's paused.
 local BaseDialog = require("./BaseDialog")
@@ -168,7 +168,7 @@ local function rebuildDesktop(self: any, hide: () -> ())
 		end
 	end)
 		:disabledBoolf(function(): boolean
-			return not ((steam and net:server()) or not net:active())
+			return not ((steam and net:server()) or not net:active()) or not net:canHost()
 		end)
 		:colspan(if state:isEditor() then 1 else 2)
 		:width(if state:isEditor() then dw else dw * 2 + 10)
@@ -236,7 +236,7 @@ local function rebuildMobile(self: any, hide: () -> ())
 	end
 
 	cont:buttonRow("@hostserver.mobile", Icon.host, showLater(ui.host)):disabledBoolf(function(): boolean
-		return net:active()
+		return net:active() or not net:canHost()
 	end)
 
 	cont:buttonRow("@quit", Icon.exit, function()

@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/core/World.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the inner contexts are tables of functions.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the inner contexts are tables of functions; a host may rest at each row of a map.
 
 -- The world grid and the queries over it.
 --
@@ -336,6 +336,9 @@ function World.endMapLoad(self: World)
 	-- Which blocks are legacy ones, asked once each: most tiles are one of a few.
 	local legacy: { [any]: boolean } = {}
 	for _, tile in self.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		-- remove legacy blocks; they need to stop existing
 		local block = tile:block()
 		local isLegacy = legacy[block]
@@ -414,6 +417,9 @@ local function setSectorRules(self: World, sector: any, saveInfo: boolean)
 	state.rules.limitMapArea = false
 
 	for _, tile in self.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		if self:getDarkness(tile.x, tile.y) >= 3 then
 			continue
 		end
@@ -576,7 +582,7 @@ function World.loadMap(self: World, map: any, checkRules: any?)
 	if not Vars.headless then
 		if state.teams:cores(rules.defaultTeam).size == 0 and not rules.pvp then
 			self.invalidMap = true
-			Vars.ui:showErrorMessage(Core.bundle:format("map.nospawn", rules.defaultTeam:coloredName()))
+			Vars.ui:showErrorMessage(Core.bundle:format("map.nospawn", { rules.defaultTeam:coloredName() }))
 		elseif rules.pvp then -- pvp maps need two cores to be valid
 			if state.teams:getActive():count(hasCore) < 2 then
 				self.invalidMap = true
@@ -585,7 +591,7 @@ function World.loadMap(self: World, map: any, checkRules: any?)
 		elseif rules.attackMode then -- attack maps need two cores to be valid
 			self.invalidMap = state.rules.waveTeam:data():noCores()
 			if self.invalidMap then
-				Vars.ui:showErrorMessage(Core.bundle:format("map.nospawn.attack", rules.waveTeam:coloredName()))
+				Vars.ui:showErrorMessage(Core.bundle:format("map.nospawn.attack", { rules.waveTeam:coloredName() }))
 			end
 		end
 	else
@@ -610,14 +616,19 @@ function World.addDarkness(_self: World, tiles: any)
 	local darkIterations: number = radius
 
 	for i = 0, n - 1 do
+		if i % tiles.width == 0 then
+			Threads.rest()
+		end
 		if tiles:geti(i):isDarkened() then
 			buffer.writeu8(dark, i, darkIterations)
 		end
 	end
 
 	for _ = 1, darkIterations do
-		Threads.rest()
 		for _, tile in tiles do
+			if tile.x == 0 then
+				Threads.rest()
+			end
 			local idx = tile.y * tiles.width + tile.x
 			local min = false
 			for _, point in Geometry.d4Field do
@@ -635,6 +646,9 @@ function World.addDarkness(_self: World, tiles: any)
 	end
 
 	for _, tile in tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		local idx = tile.y * tiles.width + tile.x
 
 		if tile:isDarkened() then
@@ -694,6 +708,63 @@ function World.checkMapArea(_self: World, x: number, y: number, w: number, h: nu
 	end
 end
 
+-- How far (x, y) is outside a sector's polygon in a world of this size, with upstream's noise: in getDarkness upstream.
+local function sectorEdge(sector: any, width: number, height: number, x: number, y: number): number
+	local circleBlend = 5
+	-- quantized angle
+	local offset = f32(sector.rect.rotation + 90)
+	local angle = f32(Angles.angle(x, y, Num.idiv(width, 2), Num.idiv(height, 2)) + offset)
+	-- polygon sides, depends on sector
+	local sides = #sector.tile.corners
+	local step = f32(360 / sides)
+	-- prev and next angles of poly
+	local prev = Mathf.round(angle, step)
+	local next = f32(prev + step)
+	-- raw line length to be translated
+	local length = f32(sector:getSize() / 2)
+	local rawDst = f32(
+		f32(
+			Intersector.distanceLinePoint(
+				Tmp.v1:trns(prev, length),
+				Tmp.v2:trns(next, length),
+				Tmp.v3:set(x - Num.idiv(width, 2), y - Num.idiv(height, 2)):rotate(offset)
+			) / Mathf.sqrt3
+		) - 1
+	)
+
+	-- noise
+	rawDst = f32(rawDst + f32(Noise.noise(x, y, 11, 7) + Noise.noise(x, y, 22, 15)))
+
+	return Num.toInt(f32(rawDst - f32(length - circleBlend)))
+end
+
+-- What sectorEdge gave for each tile of the sector asked for last. A sector's shape never changes, and a generator asks
+-- for its tiles' darkness some eight times each.
+local UNKNOWN = -2147483648
+local edges: buffer? = nil
+local edgesSector: any, edgesWidth, edgesHeight, edgesSize, edgesRotation = nil, 0, 0, 0, 0
+
+local function edgesOf(sector: any, width: number, height: number): buffer
+	local known = edges
+	local size, rotation = sector:getSize(), sector.rect.rotation
+	if
+		known == nil
+		or edgesSector ~= sector
+		or edgesWidth ~= width
+		or edgesHeight ~= height
+		or edgesSize ~= size
+		or edgesRotation ~= rotation
+	then
+		known = buffer.create(width * height * 4)
+		for at = 0, width * height - 1 do
+			buffer.writei32(known :: buffer, at * 4, UNKNOWN)
+		end
+		edges, edgesSector, edgesWidth, edgesHeight = known, sector, width, height
+		edgesSize, edgesRotation = size, rotation
+	end
+	return known :: buffer
+end
+
 -- TODO optimize; this is very slow and called too often!
 function World.getDarkness(self: World, x: number, y: number): number
 	local state = vars().state
@@ -726,32 +797,19 @@ function World.getDarkness(self: World, x: number, y: number): number
 
 	if state:hasSector() and state:getSector().preset == nil then
 		local sector = state:getSector()
-		local circleBlend = 5
-		-- quantized angle
-		local offset = f32(sector.rect.rotation + 90)
-		local angle = f32(Angles.angle(x, y, Num.idiv(self.tiles.width, 2), Num.idiv(self.tiles.height, 2)) + offset)
-		-- polygon sides, depends on sector
-		local sides = #sector.tile.corners
-		local step = f32(360 / sides)
-		-- prev and next angles of poly
-		local prev = Mathf.round(angle, step)
-		local next = f32(prev + step)
-		-- raw line length to be translated
-		local length = f32(sector:getSize() / 2)
-		local rawDst = f32(
-			f32(
-				Intersector.distanceLinePoint(
-					Tmp.v1:trns(prev, length),
-					Tmp.v2:trns(next, length),
-					Tmp.v3:set(x - Num.idiv(self.tiles.width, 2), y - Num.idiv(self.tiles.height, 2)):rotate(offset)
-				) / Mathf.sqrt3
-			) - 1
-		)
-
-		-- noise
-		rawDst = f32(rawDst + f32(Noise.noise(x, y, 11, 7) + Noise.noise(x, y, 22, 15)))
-
-		local circleDst = Num.toInt(f32(rawDst - f32(length - circleBlend)))
+		local width, height = self.tiles.width, self.tiles.height
+		local circleDst: number
+		if self.tiles:inInt(x, y) then
+			local known = edgesOf(sector, width, height)
+			local at = (x + y * width) * 4
+			circleDst = buffer.readi32(known, at)
+			if circleDst == UNKNOWN then
+				circleDst = sectorEdge(sector, width, height, x, y)
+				buffer.writei32(known, at, circleDst)
+			end
+		else
+			circleDst = sectorEdge(sector, width, height, x, y)
+		end
 		if circleDst > 0 then
 			dark = math.max(circleDst, dark)
 		end

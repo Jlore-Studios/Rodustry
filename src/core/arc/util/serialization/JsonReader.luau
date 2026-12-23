@@ -8,7 +8,10 @@
 --
 -- The translation:
 -- - parse(input) parses a string, a Reader, an InputStream or a Fi, told apart as it runs; parseUnits(units, offset?,
---   length?) parses units from offset for length, as parse(char[], int, int) does.
+--   length?, dataLength?) is parse(char[], int, int): it parses the units from offset to length, which counts from the
+--   array's start, not from offset, as Java's does. dataLength is the char[]'s own length, for one with more chars (zeros)
+--   than units has: an unfinished string or comment reads on into them, and an error shows them. A Reader's text is read
+--   into such an array.
 -- - number(name, value, stringValue) is numberDouble for a double and numberLong for a long, hi and lo.
 -- - startObject, startArray, pop, string, numberDouble, numberLong and bool are methods, so a subclass overrides
 --   them for event-driven parsing, as Java's does; the parse methods then return nil.
@@ -926,23 +929,6 @@ local function fromUnits(units: { number }, from: number, to: number): string
 	return table.concat(parts)
 end
 
--- Java's Character.isWhitespace on a BMP unit: the ASCII controls and space, the separators, and the spaces Java
--- counts (Ogham, the wide spaces, the line and paragraph separators, the ideographic space).
-local function isWhitespace(unit: number): boolean
-	return unit == 9
-		or unit == 10
-		or unit == 11
-		or unit == 12
-		or unit == 32
-		or unit == 13
-		or (unit >= 0x1c and unit <= 0x1f)
-		or unit == 0x1680
-		or (unit >= 0x2000 and unit <= 0x200a)
-		or unit == 0x2028
-		or unit == 0x2029
-		or unit == 0x3000
-end
-
 -- Java's Long.parseLong(s), with its message: the long s writes, hi and lo. It accumulates negative, as Java
 -- does, so the minimum fits, and checks each multiply and subtract against the limit first.
 local function parseLongThrow(s: string): (number, number)
@@ -1077,7 +1063,15 @@ local function unescape(value: string): string
 		c = units[i]
 		i += 1
 		if c == 117 then
-			table.insert(out, Integer.parseInt(fromUnits(units, i - 1, i + 3), 16))
+			if i + 3 > length then
+				error(`StringIndexOutOfBoundsException: Range [{i - 1}, {i + 3}) out of bounds for length {length}`, 0)
+			end
+			local code = Integer.parseInt(fromUnits(units, i - 1, i + 3), 16)
+			if code < 0 then
+				local hex = string.upper(Integer.toHexString(code))
+				error(`IllegalArgumentException: Not a valid Unicode code point: 0x{hex}`, 0)
+			end
+			table.insert(out, code)
 			i += 4
 			continue
 		end
@@ -1093,23 +1087,25 @@ local function unescape(value: string): string
 			c = 9
 		elseif c ~= 34 and c ~= 92 and c ~= 47 then
 			-- Anything but the quote, the backslash and the slash errors.
-			error(SerializationException.new(`Illegal escaped character: \{utf8.char(c)}`))
+			error(SerializationException.new(`Illegal escaped character: \\{utf8.char(c)}`))
 		end
 		table.insert(out, c)
 	end
 	return fromUnits(out, 0, #out)
 end
 
--- Java's parse(char[], int, int): the units from offset for length. The machine below is Ragel's, with p from 0
+-- Java's parse(char[], int, int): the units from offset to length. The machine below is Ragel's, with p from 0
 -- and every table read one past its 0-based index.
 function JsonReader.parseUnits(
 	self: JsonReader,
 	units: { number },
 	offset: number?,
-	length: number?
+	length: number?,
+	dataLength: number?
 ): JsonValue.JsonValue?
 	local off = if offset == nil then 0 else offset
-	local len = if length == nil then #units - off else length
+	local len = if length == nil then #units else length
+	local size = if dataLength == nil then #units else dataLength
 	local cs, p, top = 1, off, 0
 	local stack = { 0, 0, 0, 0 }
 	local s = off
@@ -1118,6 +1114,25 @@ function JsonReader.parseUnits(
 	local parseRuntimeEx: any = nil
 	-- Set when unescape fails, to abandon the parse as Java's catch does.
 	local failed = false
+
+	-- Java's data[i] where units has none: a zero, or an error past the array's ends.
+	local function beyond(i: number): number
+		if i < 0 or i >= size then
+			error(`ArrayIndexOutOfBoundsException: Index {i} out of bounds for length {size}`, 0)
+		end
+		return 0
+	end
+
+	-- Java's new String(data, from, count).
+	local function text(from: number, count: number): string
+		if count < 0 then
+			error(
+				`StringIndexOutOfBoundsException: Range [{from}, {from} + {count}) out of bounds for length {size}`,
+				0
+			)
+		end
+		return fromUnits(units, from, from + count)
+	end
 
 	-- The machine in a closure, so a read past the input (which throws on Java's arrays) lands in parseRuntimeEx,
 	-- as Java's catch of RuntimeException does.
@@ -1200,7 +1215,7 @@ function JsonReader.parseUnits(
 						if action == 0 then
 							stringIsName = true
 						elseif action == 1 then
-							local value = fromUnits(units, s, p)
+							local value = text(s, p - s)
 							if needsUnescape then
 								local okU, unescaped = pcall(unescape, value)
 								if okU then
@@ -1300,29 +1315,21 @@ function JsonReader.parseUnits(
 							break
 						elseif action == 6 then
 							-- A comment: to the newline, or to the star and the slash. The action runs with p at
-							-- the comment's second character, as Java's data[p++] reads it there. Running past the
-							-- end seeking the star and the slash throws on Java's arrays, so it abandons the parse.
-							if units[p + 1] == 47 then
-								p += 1
+							-- the comment's second character, as Java's data[p++] reads it there.
+							p += 1
+							if units[p] == 47 then
 								while p ~= len and units[p + 1] ~= 10 do
 									p += 1
 								end
 								p -= 1
 							else
-								while true do
-									if p + 1 >= len then
-										parseRuntimeEx = `ArrayIndexOutOfBoundsException: Index {p + 1} out of bounds`
-										failed = true
-										break
-									end
-									if units[p + 1] == 42 and p + 2 <= len and units[p + 2] == 47 then
-										break
-									end
+								while
+									p + 1 < len and (units[p + 1] or beyond(p)) ~= 42
+									or (units[p + 2] or beyond(p + 1)) ~= 47
+								do
 									p += 1
 								end
-								if not failed then
-									p += 1
-								end
+								p += 1
 							end
 						elseif action == 7 then
 							s = p
@@ -1376,14 +1383,8 @@ function JsonReader.parseUnits(
 								end
 							end
 							p -= 1
-							while isWhitespace(units[p + 1]) do
+							while Character.isWhitespace(units[p + 1] or beyond(p)) do
 								p -= 1
-							end
-							if p < 0 then
-								-- Reading past the start throws on Java's arrays, so it abandons the parse too.
-								parseRuntimeEx = "ArrayIndexOutOfBoundsException: Index -1 out of bounds"
-								failed = true
-								break
 							end
 						elseif action == 8 then
 							-- Java's s = ++p: the quote is consumed, and the text starts past it.
@@ -1392,7 +1393,7 @@ function JsonReader.parseUnits(
 							needsUnescape = false
 							local done = false
 							while not done do
-								local c = units[p + 1]
+								local c = units[p + 1] or beyond(p)
 								if c == 92 then
 									needsUnescape = true
 									p += 1
@@ -1439,7 +1440,7 @@ function JsonReader.parseUnits(
 							if eofAction ~= 1 then
 								continue
 							end
-							local value = fromUnits(units, s, p)
+							local value = text(s, p - s)
 							if needsUnescape then
 								local okU, unescaped = pcall(unescape, value)
 								if okU then
@@ -1522,6 +1523,9 @@ function JsonReader.parseUnits(
 	if not machined then
 		parseRuntimeEx = machineErr
 	end
+	if parseRuntimeEx ~= nil then
+		parseRuntimeEx = Throwable.of(parseRuntimeEx)
+	end
 
 	local root = self.root
 	self.root = nil
@@ -1535,17 +1539,15 @@ function JsonReader.parseUnits(
 				lineNumber += 1
 			end
 		end
-		-- A failed trim can leave p past the start, which Java's message building would throw on.
-		local at = math.max(p, 0)
-		local start = math.max(0, at - 32)
+		-- An unquoted value that is all whitespace, or nothing, can leave p before the start, and Java's message then errors
+		-- in its turn.
+		local start = math.max(0, p - 32)
 		error(
 			SerializationException.new(
-				"Error parsing JSON on line "
-					.. lineNumber
-					.. " near: "
-					.. fromUnits(units, start, at)
-					.. "*ERROR*"
-					.. fromUnits(units, at, at + math.min(64, len - at)),
+				`Error parsing JSON on line {lineNumber} near: {text(start, p - start)}*ERROR*{text(
+					p,
+					math.min(64, len - p)
+				)}`,
 				parseRuntimeEx
 			)
 		)
@@ -1553,12 +1555,17 @@ function JsonReader.parseUnits(
 		local element = self.elements:peek()
 		self.elements:clear()
 		if element ~= nil and (element :: JsonValue.JsonValue):isObject() then
-			error(SerializationException.new("Error parsing JSON, unmatched brace.", parseRuntimeEx))
+			error(SerializationException.new("Error parsing JSON, unmatched brace."))
 		else
-			error(SerializationException.new("Error parsing JSON, unmatched bracket.", parseRuntimeEx))
+			error(SerializationException.new("Error parsing JSON, unmatched bracket."))
 		end
 	elseif parseRuntimeEx ~= nil then
-		error(SerializationException.new("Error parsing JSON: " .. fromUnits(units, 0, #units), parseRuntimeEx))
+		error(
+			SerializationException.new(
+				"Error parsing JSON: " .. text(0, #units) .. string.rep("\0", size - #units),
+				parseRuntimeEx
+			)
+		)
 	end
 	return root
 end
@@ -1580,7 +1587,13 @@ function JsonReader.parse(self: JsonReader, input: any): JsonValue.JsonValue?
 	local reader = if InputStream.instanceOf(input) then InputStreamReader.new(input, "UTF-8") else input
 	local ok, result: any = pcall(Reader.readAll, reader)
 	if ok then
-		ok, result = pcall(self.parse, self, result)
+		-- Java reads into 1024 chars, twice as many each time it finds them full.
+		local units = toUnits(result)
+		local size = 1024
+		while size <= #units do
+			size *= 2
+		end
+		ok, result = pcall(self.parseUnits, self, units, 0, #units, size)
 	elseif Throwable.isIOException(result) then
 		result = SerializationException.new(Throwable.of(result))
 	end

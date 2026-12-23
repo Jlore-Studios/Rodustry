@@ -314,7 +314,7 @@ See [LANES.md](../LANES.md).
   - **The world has letters.** `PartBackend` drew each character as a box. `render/Letters` makes one for both backends:
     a `TextLabel`, on the screen or on a `SurfaceGui`.
   - **Small icons, and icons in texts.** Upstream's `font.woff` has the icons too, so `Faces` gives that font them as
-    images. Each showed as a character the font lacks. They have no shadow yet, which upstream's have.
+    images. Each showed as a character the font lacks.
   - Host Multiplayer Game says that nobody can join a player's own game (`Notices.cantHost`).
   - A picture's texture has the name that `tools/upload` gives its image. The two planets of the campaign's first dialog
     had none before.
@@ -351,6 +351,56 @@ See [LANES.md](../LANES.md).
     Game after Save & Quit, and the campaign: both planets, the tech tree, and landing on Ground Zero.
   - Files of other lanes: `Floors`, `FloorBaker`, `SpriteFrame` and `WorldView` (`view`), and the seven named under breaks.
     `lane/world-11-reading` changes `FloorRenderer` too.
+- Slice 24, `lane/ui-25-shadows` (on slice 23): a phone's size, and the shadows of icons.
+  - **A phone's interface fits its screen.** `Scl` never draws a unit smaller than a pixel. Roblox's pixel on a phone is
+    a point, and upstream's phones have 1.5 units to a point, so a dialog was half again too large: a custom game's Play
+    button was below the screen. `HostGraphics.phoneScale` is 2/3, or less where Roblox's top bar leaves under 500 units
+    of height, but at least 1/2. `Interface` multiplies the UI Scaling setting by it, so 100% is what fits.
+  - The coordinator ran it in Studio at 874 by 402 with touch: the menu, Settings, the map list, a map's dialog, Join Game
+    and the game fit and read well, with no errors and 4.3 ms a frame. `getSafeInsets` gives a top of 58 there.
+  - A small icon in a text has its font's shadow (`Letters.down`, `ScreenSprite.shade`), and one in the outlined font its
+    border: the icon again on eight sides (`ScreenSprite.rim`).
+  - The play tool's phone is 844 by 390 points with Roblox's top bar of 58, and its touches are from below the bar, as
+    Roblox's are thought to be. `PHONE=1` chooses it, and `answer(text)` answers a phone's prompt.
+  - A line in the console (Developer Options) raised a fault: there is no script engine. `Notices.scripts` stands in for it
+    and says so.
+  - `Demo.spec` follows a language from its button to the player's next visit.
+  - Pictures before this slice have a dark strip on the right. That is upstream's own strip for a notch
+    (`scene.marginRight`): the stand-in for `GetGuiInset` gave 3 there. With 0 there is none.
+  - `lane/ui-06-scene`'s old `Scene.spec`: all 16 cases pass on `arc`'s version with their own vectors, so `arc` has
+    nothing to fix.
+  - Played, with pictures: Erekir's The Onset, Customize Rules, and on a phone the menu, Join Game, Settings, a custom
+    game, the tech tree, landing on Ground Zero, a new map in the editor and its menu, and the map's
+    assets. Developer Options too: hitboxes, the metrics and the console.
+- Slice 25, `lane/ui-26-frames` (on slice 24): the longest frames.
+  - `longest()` in a script of the play tool says how long the longest frames took. A frame that waits (`Breaks`) counts
+    as several. In Lune: the start 205 ms where it was 320, all of them behind the loading screen; opening the campaign
+    100, once; landing on Ground Zero 120, behind the loading screen; a game on the way 5.
+  - The settings took 270 ms in one frame, since upstream makes a page again for each setting it adds. They rest after each
+    now, and `UI.init` and `MapEditorDialog` between their dialogs.
+  - What is left at the start is modules as they load, up to 170 ms for the editor's. A `require` can't rest. Lune compiles
+    them then and Roblox has them compiled, so there it should be less: look in Studio.
+  - Played on a phone against the server: joining, choosing a block, tapping a tile and the checkmark, and it is built.
+  - `run.sh` could take the last server's "ready" for this one's, and its client found no server.
+- Slice 26, `lane/ui-27-logic-editor` (on slice 25 and main): the logic editor is drawn, and `EditorUi` is gone.
+  - **`LogicDialog` and `GlobalVarsDialog` are BaseDialogs, and `LCanvas` is a Table** with its `DragLayout`,
+    `StatementElem`, `JumpButton` and `JumpCurve`. `LStatement` and `LStatements` fill the scene's own tables. The objectives'
+    dialog uses `LStatement.showAlignSelect` now; it had a copy of it.
+  - `LogicEditor.spec` keeps every expected value. It reads the real elements, in a scene as `VectorsSystems.scene()` makes it
+    (styles, icons and a font that carry names), and clicks through their own listeners. The statements' preferred
+    heights, which it once fed in, are the layout's own and equal to Java's.
+  - **What a scissor's edge crosses is cut** (`SpriteFrame`, `Shapes.within`): a turned rectangle by its length, one turned
+    by a quarter exactly, any other plain shape as a polygon. They showed whole or not at all, so a jump's line ran on
+    below its pane. A bent line's segment is a rectangle and two small ends (`Shapes.bar`), without a seam along it.
+  - A statement's popup stays out of the scene's margins. Its first row was under Roblox's top bar on a phone. With no
+    margin it is where upstream has it.
+  - **A program the server refuses isn't lost.** The server takes a player's new text once a minute, and a program counts as
+    one, so an edit soon after another is put back. It is in the game's clipboard then, and the notice says so
+    (`Notices.keepCode`). The play tool's server tells of refusals now, as the real one does.
+  - Played by mouse and by touch, with pictures: add with the search, by its name and Enter; drag; copy; remove; connect a
+    jump, also to a statement that moves; the operators' popup; a field, on a phone by its prompt; the variables as the
+    program runs; the built-in ones; the clipboard both ways; close, and the message block counts. 300 statements take
+    about 20 ms more a frame than a closed editor does, in Lune with its server.
 
 ## Trying it in Studio
 
@@ -376,13 +426,8 @@ list what only Studio can show.
 
 ## Next
 
-The coordinator shared the menus out. This lane still has:
-
-1. The shadow of small icons in texts, which upstream's have.
-2. More playing with `tools/play`: Erekir, the pages of the map's own assets (`MapAssetsDialog`), rules, a phone in the
-   campaign.
-3. The longest frames of a start and of a dialog's first opening: 0.4 s in Lune, mostly modules as they load.
-4. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
+The coordinator shared the menus out. This lane has nothing left to port. It waits for what the first look
+in Studio shows, and how long the longest frame of a start is there.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as
@@ -390,6 +435,11 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 ## Needs
 
+- `bullets`: **editing a processor again within a minute is refused** (`Texts`, "soon"), and that is how people write
+  programs. `Code.words` counts the language's own words (`set`, `op`, `add`, `jump`, `always`, `@copper`) and the names a
+  link gets (`message1`) as the player's. Without those, only new names, comments and texts would be a new text. And one
+  could wait out its minute on the server, as plans do, instead of being put back.
+- `view`: `SpriteFrame` and `Shapes` have changes of slice 26: see there.
 - `bullets`: `/t` and `/a` send what a player writes through the game's own chat, and `/votekick` its reason. Roblox wants
   all of a game's chat in its own from May 2027. The demo's server had best not have the first two.
 - `bullets`: the server's date is never set either. `Time.setMillis(DateTime.now().UnixTimestampMillis)` before the world
@@ -404,11 +454,15 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
   empty.
 - That `LEVEL_HEIGHT` keeps clear parts in order under a camera 1 degree wide.
 - That a character stands in the middle of its TextLabel's line, and `Faces.LETTERS`: how a Roblox font's line divides.
+- What `GetGuiInset` gives on a phone with a notch, and how a phone in the hand reads (`phoneScale`): Studio's own
+  phone was fine.
 - That a touch's `InputObject.Position` is from below the top bar while `GetMouseLocation` is from the window's top.
 - That Backspace and pasted text change the hidden TextBox as `Typing` expects, and that a phone's keyboard comes up for
   `TextPrompt`.
 - Whether a nine-patch shows seams: Roblox smooths an image at the edge of its `ImageRectSize`. `ResampleMode` may help.
 - What hundreds of TextLabels, one for each character, cost in a frame that changes them all.
+- Which way a `Texture`'s offset moves it (`PartBackend.OFFSET`), and what else [liquids.md](liquids.md) lists of images that
+  repeat.
 - `DrawImageTransformed` turns clockwise in degrees, about the image's middle (`FloorBaker`).
 - The unreliable event's limit (`Pieces.MOST_BYTES`).
 - That content made by `CreateDataModelContentAsync` shows in an ImageLabel within 10 frames, as in a Decal (`Charts`).

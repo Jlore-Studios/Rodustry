@@ -40,6 +40,7 @@ local function setup(body: (it: Setup) -> ())
 				{ block = "core-shard", x = 10, y = 10 },
 				{ block = "sorter", x = 14, y = 10 },
 				{ block = "conveyor", x = 16, y = 10 },
+				{ block = "duo", x = 18, y = 10 },
 			},
 		},
 	})
@@ -125,6 +126,12 @@ local function planText(plan: any): string
 end
 
 return keep({ Core, Vars }, {
+	["a player's own game can't be hosted"] = function()
+		setup(function(it)
+			assert.equal(Net.new(it.client):canHost(), false)
+		end)
+	end,
+
 	["the server makes the call the client did"] = function()
 		setup(function(it)
 			local dagger = UnitTypes.dagger:spawn(Team.sharded, 100, 100)
@@ -148,6 +155,7 @@ return keep({ Core, Vars }, {
 				{ call = "transferInventory", build = build },
 				{ call = "unitClear" },
 				{ call = "unitControl", unit = dagger },
+				{ call = "unitControl", unit = Vars.world:build(18, 10):unit() },
 				{
 					call = "commandUnits",
 					unitIds = { dagger.id },

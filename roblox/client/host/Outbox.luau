@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local arc = core:WaitForChild("arc")
 local CallData = require(core:WaitForChild("gen"):WaitForChild("CallData")) :: any
+local EntityProcess = require(core:WaitForChild("entities"):WaitForChild("EntityProcess")) :: any
 local JavaArray = require(core:WaitForChild("java"):WaitForChild("JavaArray")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
 local Point2 = require(arc:WaitForChild("math"):WaitForChild("geom"):WaitForChild("Point2")) :: any
@@ -140,6 +141,10 @@ local WRITES: { [string]: Write } = {
 	String = same,
 	Tile = point,
 	Unit = function(unit: any): any
+		-- The server has the unit of a turret in no group, so it goes by the turret, as TypeIO.writeUnit's does.
+		if EntityProcess.is(unit, "BlockUnitComp") then
+			return point(unit.tile.tile)
+		end
 		return unit.id
 	end,
 	UnitCommand = named,

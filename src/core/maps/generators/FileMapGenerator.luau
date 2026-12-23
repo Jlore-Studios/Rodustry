@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/generators/FileMapGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one new; find is apart from it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one new; find is apart from it; a host may rest between rows (Threads.rest).
 
 -- A sector preset's map, read from its file, with the launch loadout on the core it lands on.
 --
@@ -10,6 +10,7 @@ local Blocks = require("../../content/Blocks")
 local CoreBlock = require("../../world/blocks/storage/CoreBlock")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Schematics: any = require("../../game/Schematics")
+local Threads = require("../../arc/util/Threads")
 local Vars = require("../../Vars")
 local WorldGenerator = require("./WorldGenerator")
 
@@ -107,6 +108,9 @@ function FileMapGenerator.generate(self: FileMapGenerator, _tiles: any, params: 
 	end
 
 	for _, tile in tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		if tile:overlay() == Blocks.spawn then
 			local rad = 10
 			-- upstream asks the spawn's own overlay each time, which is no ore, so this clears nothing
