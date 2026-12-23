@@ -21,6 +21,7 @@ local place = require("./place")
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Core = require("../../src/core/arc/Core") :: any
+local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
 local Space = require("../../roblox/shared/Space")
 local Team = require("../../src/core/game/Team") :: any
@@ -329,14 +330,20 @@ local tests = {
 	end),
 
 	["a phone has the menus, and fingers play"] = clients.playing(true, function(shown: clients.Shown)
+		shown.player.world.workspace.CurrentCamera.ViewportSize = roblox.Vector2.new(844, 374)
 		shown.load()
 		shown.frame(30)
 		assert.equal(Vars.mobile, true)
+		-- There are 360 points between the bars, and upstream's dialogs need 500 units at most.
+		assert.near(Scl.scl(1), 2 / 3, 1e-6)
+		assert.truthy((374 - 14) / Scl.scl(1) >= 500)
 		assert.truthy(shown.reads("Settings"))
 		assert.truthy(getmetatable(Vars.control.input) == require("../../src/core/input/MobileInput"))
 	end),
 
 	["a place without upstream's files says how to get them"] = function()
+		-- The phone's scale went with it.
+		assert.equal(Scl.getProduct(), 1)
 		local player = players.setup()
 		clients.scenery(player, function() end)
 		assert.errors(function()

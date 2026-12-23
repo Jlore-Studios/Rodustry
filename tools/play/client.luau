@@ -41,7 +41,11 @@ local sounds = require("../../tests/roblox/sounds") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
+-- As Roblox measures a phone, in points.
 local WIDTH, HEIGHT = 960, 600
+if process.env.PHONE ~= nil then
+	WIDTH, HEIGHT = 844, 390
+end
 local ASSETS = "upstream/mindustry/core/assets/"
 
 local URL = `http://127.0.0.1:{process.args[1]}`
@@ -107,6 +111,11 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
 player.world.date = os.time() * 1000
+-- Roblox's top bar. A finger's place is from below it.
+local BAR = 58
+function player.world.services.GuiService.GetGuiInset(): (any, any)
+	return roblox.Vector2.new(0, BAR), roblox.Vector2.zero
+end
 if phone then
 	player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 end
@@ -268,6 +277,7 @@ local function key(name: string)
 end
 
 local function swipe(x: number, y: number, x2: number, y2: number)
+	y, y2 = y - BAR, y2 - BAR
 	local finger = players.event("Touch", nil, x, y)
 	uis.InputBegan:fire(finger, false)
 	play(3)
@@ -314,7 +324,18 @@ local function press(icon: string)
 end
 local function say(text: string)
 	local found = buttonOf(Core.scene.root, function(child: any): boolean
-		return child.getText ~= nil and child.isChecked ~= nil and tostring(child:getText()) == text
+		if child.isChecked == nil then
+			return false
+		elseif child.getText ~= nil then
+			return tostring(child:getText()) == text
+		end
+		-- A phone's menu has buttons with a label in them (MobileButton).
+		for _, inner in child:getChildren() do
+			if inner.getText ~= nil and tostring(inner:getText()) == text then
+				return true
+			end
+		end
+		return false
 	end)
 	assert(found ~= nil, `no button says {text}`)
 	touch(found)
