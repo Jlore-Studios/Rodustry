@@ -409,7 +409,10 @@ local ops: { [string]: (string) -> () } = {
 		u.fullIcon = Core.atlas:find(at[3])
 	end,
 	arrays = function()
-		tell(tostring(ItemModule.empty:length()))
+		tell(`{ItemModule.empty:length()} {Vars.content:items().size}`)
+	end,
+	starts = function(v)
+		audio[v].playing = 1
 	end,
 	has = function(v)
 		local at = string.split(v, ",")

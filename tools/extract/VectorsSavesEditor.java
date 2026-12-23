@@ -310,8 +310,10 @@ public class VectorsSavesEditor{
             u.uiIcon = Core.atlas.find(at[1]);
             u.fullIcon = Core.atlas.find(at[2]);
         });
-        // how many items the empty module has room for
-        ops.put("arrays", v -> tell("" + mindustry.world.modules.ItemModule.empty.length()));
+        // how many items the empty module has room for, and how many there are
+        ops.put("arrays", v -> tell(mindustry.world.modules.ItemModule.empty.length() + " " + Vars.content.items().size));
+        // a tune that something else plays
+        ops.put("starts", v -> ((Tune)audio.get(v)).playing = 1);
         ops.put("has", v -> tell(v + " " + (Vars.content.getByName(ContentType.valueOf(v.split(",")[0]), v.split(",")[1]) != null)));
         ops.put("drawable", v -> Core.atlas.drawable(v));
         ops.put("region", v -> tell(v + " " + Core.atlas.getRegionMap().containsKey(v) + " " + Core.atlas.getDrawables().containsKey(v)));
@@ -439,7 +441,7 @@ public class VectorsSavesEditor{
             "press Icon.export", "settle", "draw", "press copy.clipboard", "settle", "press Icon.export", "press export.file", "choose out.json", "read out.json", "clip null", "settle", "press Icon.export", "act 0.1", "press copy.clipboard", "press back", "settle",
             "press add", "settle", "draw", "tips", "press asset.content.import.file", "typed a b", "act 0.1", "typed [", "act 0.1", "draw", "erase 1", "typed /", "act 0.1", "draw", "erase 1", "act 0.1", "press Icon.units", "act 0.1", "draw", "erase 2", "typed copper", "act 0.1", "draw", "press asset.content.import.clipboard", "typed x", "act 0.1", "press Icon.box", "clip null", "act 0.1", "press asset.content.import.clipboard", "clip {hardness: 2}", "act 0.1", "clip null", "press asset.content.import.clipboard", "clip {hardness: 2}", "press asset.content.import.clipboard", "data", "settle",
             "press add", "settle", "typed fresh", "act 0.1", "press Icon.power", "press asset.content.import.file", "choose item.json", "data", "settle", "press add", "settle", "press cancel", "settle",
-            "typed zI", "act 0.1", "draw", "erase 2", "act 0.1", "has item,tin", "has block,slab", "has liquid,goo", "press Icon.trash", "yes", "has item,tin", "has block,slab", "has liquid,goo", "data", "act 0.1", "typed zzz", "act 0.1", "draw", "mobile true", "erase 3", "act 0.1", "mobile false", "arrays", "hide 0", "arrays", "settle"));
+            "typed zI", "act 0.1", "draw", "erase 2", "act 0.1", "has item,dp-tin", "has block,dp-slab", "has liquid,dp-goo", "press Icon.trash", "yes", "has item,dp-tin", "has block,dp-slab", "has liquid,dp-goo", "data", "act 0.1", "typed zzz", "act 0.1", "draw", "mobile true", "erase 3", "act 0.1", "mobile false", "press add", "settle", "typed more", "act 0.1", "press asset.content.import.file", "choose item.json", "settle", "has item,dp-more", "arrays", "hide 0", "arrays", "show 0", "settle", "press Icon.box", "act 0.1", "press Icon.trash", "yes", "has item,dp-more", "hide 0", "arrays", "settle"));
 
         all.put("bundles", play(() -> Vars.state.data.load(Seq.with(made(new BundleAsset(), "bundle_de.properties", "bundle_de.properties"), made(new BundleAsset(), "bundle_lost.properties", null))),
             "show 0", "settle", "press Icon.fileText", "act 0.1", "draw", "tips", "data", "press Icon.warning",
@@ -453,10 +455,10 @@ public class VectorsSavesEditor{
         all.put("images", play(() -> Vars.state.data.load(Seq.with(made(new ImageAsset(), "a/One.png", "one.png"), made(new ImageAsset(), "blocks/environment/lost.png", "two.png"), made(new ImageAsset(), "lost-two.png", null), made(new ImageAsset(), "generated/x/three.png", "two.png"), made(new ImageAsset(), "four.png", "two.png"), made(new ImageAsset(), "five.png", "two.png"))),
             "show 0", "settle", "press Icon.image", "act 0.1", "draw", "tips", "data",
             "press Icon.info", "settle", "draw", "press back", "settle", "press Icon.info#3", "settle", "draw", "press back", "settle", "picture #4", "settle", "press back", "settle",
-            "width 1700", "press Icon.image", "act 0.1", "draw", "width 1000", "press Icon.image", "act 0.1", "width 300", "press Icon.image", "act 0.1", "width 800",
+            "width 1700", "press Icon.image", "act 0.1", "draw", "width 1000", "press Icon.image", "act 0.1", "draw", "width 300", "press Icon.image", "act 0.1", "draw", "width 800",
             "press Icon.pencil", "input b/four", "input ../x", "input c/six.png", "act 0.1", "draw", "data", "press Icon.pencil#0", "input a/ONE.png", "input one", "press Icon.pencil#2", "input three", "act 0.1", "draw", "data", "region dp-One", "region dp-six", "region dp-three",
             "press Icon.export", "choose out.png", "hash out.png", "press Icon.export#4", "choose out.png",
-            "typed ENV", "act 0.1", "draw", "erase 3", "drawable dp-six", "region dp-six", "press Icon.trash", "yes", "region dp-six", "act 0.1", "draw", "data",
+            "typed ENV", "act 0.1", "draw", "erase 3", "drawable dp-one", "region dp-one", "press Icon.trash", "yes", "region dp-one", "act 0.1", "draw", "data",
             "press add", "choose one.png,big.png,edge.png,broken.png,bent.png,new.png", "act 0.1", "data", "draw",
             "press edit", "settle", "draw", "press asset.image.importzip", "choose images.zip", "settle", "draw", "data", "press ok", "settle",
             "press edit", "press asset.image.importzip", "choose none.zip", "settle", "draw", "press ok", "settle", "press edit", "press asset.image.importzip", "choose broken.png", "settle",
@@ -494,7 +496,7 @@ public class VectorsSavesEditor{
             },
             "show 0", "settle", "press Icon.music", "frame", "tips", "data",
             "press Icon.play", "frame", "at 61.5", "frame", "slide 30", "frame", "frame", "slide 200", "press Icon.play", "frame", "slide 5", "press Icon.pause", "frame", "frame", "press Icon.play", "playing song", "frame", "broken song", "press Icon.play", "frame",
-            "mobile true", "press Icon.music", "frame", "mobile false", "press Icon.trash#3", "yes", "frame", "data", "press add", "choose used.ogg", "press add", "choose more.ogg", "frame", "data", "press Icon.play", "frame", "press add", "choose note.txt", "frame", "press add", "choose other.ogg", "frame", "frame", "press Icon.fileCode", "frame"));
+            "mobile true", "press Icon.music", "frame", "mobile false", "press Icon.trash#3", "yes", "frame", "data", "press add", "choose used.ogg", "press add", "choose more.ogg", "frame", "data", "press Icon.play", "frame", "press add", "choose note.txt", "frame", "press add", "choose other.ogg", "frame", "starts song", "frame", "frame", "playing song", "press Icon.fileCode", "frame"));
 
         all.put("menu", play(() -> {
                 PatchAsset patch = new PatchAsset("item.lead.hardness: 3");
@@ -566,9 +568,9 @@ public class VectorsSavesEditor{
         for(String name : new String[]{"beep.ogg", "other.ogg", "late.ogg", "LATE.MP3", "more.ogg", "used.ogg"}) files.put(name, beep);
         files.put("none.zip", zip("note.txt", note, "b/c.txt", note));
         // an entry that can't be inflated, after one that can
-        byte[] half = zip("patches/a.json", utf8("{\"item.copper.hardness\": 2}"), "patches/bent.json", utf8("{\"item.lead.hardness\": 2}"), "content/items/bent.json", utf8("{hardness: 3}"), "sounds/late.ogg", beep);
+        byte[] half = zip("patches/a.json", utf8("{\"item.copper.hardness\": 2}"), "patches/bent.json", utf8("{\"item.lead.hardness\": 2}"), "content/items/bent.json", utf8("{hardness: 3}"), "sounds/late.ogg", beep, "sprites/three.png", one);
         for(int i = 0, k = 0; i + 30 < half.length; i++)
-            if(half[i] == 'P' && half[i + 1] == 'K' && half[i + 2] == 3 && k++ > 0) half[i + 30 + half[i + 26]] = 7;
+            if(half[i] == 'P' && half[i + 1] == 'K' && half[i + 2] == 3 && k++ > 0 && k < 5) half[i + 30 + half[i + 26]] = 7;
         files.put("bent.zip", half);
         // what is open as the next entry begins, or the zip ends, is closed
         ByteArrayOutputStream open = new ByteArrayOutputStream();
