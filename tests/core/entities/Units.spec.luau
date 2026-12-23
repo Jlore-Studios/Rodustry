@@ -11,7 +11,7 @@ local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
-local Call: any = require("../../../src/core/gen/Call")
+local Net: any = require("../../../src/core/net/Net")
 local Units = require("../../../src/core/entities/Units")
 local UnitSorts = require("../../../src/core/entities/UnitSorts")
 local Vars = require("../../../src/core/Vars")
@@ -267,27 +267,32 @@ return keep({}, {
 		Core.app = app
 	end),
 
-	["a server tells of a unit that spawns, and a local game sends nothing"] = bullets.headless(function()
-		local unit, net, send = {}, Vars.net, Call.unitSpawn
+	["a server tells of units that spawn and of bullets, and a local game sends nothing"] = bullets.headless(function()
+		bullets.emptyWorld(3, 3)
 		local sent: { any } = {}
-		Call.unitSpawn = function(container: any)
-			table.insert(sent, container.unit)
-			send(container)
+		local provider: any = setmetatable({}, Net.NetProvider)
+		function provider.sendAllServer(_: any, packet: any, _reliable: boolean)
+			table.insert(sent, packet)
 		end
+		local was = Vars.net
+		local unit, type_ = {}, (require :: any)("../../../src/core/entities/bullet/BulletType").new(1, 5)
 		local ok, err = pcall(function()
 			for _, serves in { false, true } do
-				Vars.net = {
-					server = function(): boolean
-						return serves
-					end,
-				} :: any
+				Vars.net = Net.new(provider)
+				Vars.net.serverField = serves
+				Vars.net.activeField = serves
 				Units.notifyUnitSpawn(unit)
+				type_:createNet(Team.crux, 8, 9, 10, 11, 1, 1)
 			end
 		end)
-		Vars.net, Call.unitSpawn = net, send
+		Vars.net = was
 		assert.truthy(ok, tostring(err))
-		assert.equal(#sent, 1)
-		assert.truthy(rawequal(sent[1], unit))
+		-- each made its bullet here
+		assert.equal(Groups.bullet:size(), 2)
+		assert.equal({ #sent, sent[1].call, sent[2].call }, { 2, "unitSpawn", "createBullet" } :: { any })
+		assert.truthy(rawequal(sent[1].container.unit, unit))
+		assert.truthy(rawequal(sent[2].type, type_))
+		assert.equal({ sent[2].x, sent[2].y, sent[2].angle, sent[2].damage }, { 8, 9, 10, 11 })
 	end),
 
 	["a unit that goes shows it"] = bullets.headless(function()

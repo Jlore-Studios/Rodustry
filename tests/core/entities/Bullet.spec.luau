@@ -819,11 +819,11 @@ return keep({}, {
 					end)
 				end)
 				local builds: { any } = {}
-				for i, at in placed do
-					local tile = world:tile(at[1], at[2])
-					tile:setBlock(Vars.content:block(at[3]), at[4], 0)
+				for i, row in placed do
+					local tile = world:tile(row[1], row[2])
+					tile:setBlock(Vars.content:block(row[3]), row[4], 0)
 					builds[i] = tile.build
-					tile.build.health = f32(tile.build.maxHealth * at[5])
+					tile.build.health = f32(tile.build.maxHealth * row[5])
 				end
 				local game = Vars.indexer
 				bullets.builds = builds

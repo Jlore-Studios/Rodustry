@@ -21,6 +21,7 @@
 --
 -- Partial (port/status.json), erroring "not yet ported": a client's sounds.
 local Angles = require("../../arc/math/Angles")
+local Call = require("../../gen/Call")
 local Color = require("../../arc/graphics/Color")
 local Content = require("../../ctype/Content")
 local ContentType = require("../../ctype/ContentType")
@@ -1252,7 +1253,6 @@ function BulletType.createFull(
 	return bullet
 end
 
--- Call.createBullet(this, ...): the server runs createBullet itself. Sending it is transport.
 function BulletType.createNet(
 	self: BulletType,
 	team: any,
@@ -1263,7 +1263,7 @@ function BulletType.createNet(
 	velocityScl: number,
 	lifetimeScl: number
 )
-	BulletType.createBullet(self, team, x, y, angle, damage, velocityScl, lifetimeScl)
+	Call.createBullet(self, team, x, y, angle, damage, velocityScl, lifetimeScl)
 end
 
 function BulletType.createBullet(

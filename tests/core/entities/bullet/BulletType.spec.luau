@@ -203,19 +203,14 @@ return {
 		assert.equal(small.despawnHit, true)
 	end,
 
-	["what isn't ported says so"] = function()
+	["a bullet with its own light draws no other"] = function()
 		loadBase()
-		local b = BulletType.new()
 		-- those with their own light draw none here; BulletDrawing.spec has the rest of the drawing
 		for _, kind in
 			{ ContinuousFlameBulletType, ContinuousLaserBulletType, LaserBulletType, SapBulletType } :: { any }
 		do
 			kind.new():drawLight({})
 		end
-		b.spawnUnit = {}
-		assert.errors(function()
-			b:create(nil, nil, 0, 0, 0)
-		end, "not yet ported (a bullet that is a unit)")
 	end,
 
 	["what a bullet does to buildings and shields is its damage by the type's multipliers"] = function()
