@@ -1,13 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Build.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: static fog and what a client shows and plays error.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the three validPlace forms are one function.
 
 -- Placing and breaking blocks: the validity checks, and the server calls that start a placement or a break.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - Fog: the static-fog clause of validPlaceIgnoreUnits (Vars.fogControl).
---   - The indexer: getEnemyOverlap, and with it the place-range check's last term.
---   - What a client shows and plays: the effects (Effect.at).
+-- A check that reads the world, the fog or the indexer errors in a game that has made none (Vars.initWorld() makes them).
 --
 -- Where the port differs from Java:
 --   - The three validPlace forms are one function; checkVisible and checkCoreRadius default true, as the shorter
@@ -35,12 +32,38 @@ local function notPorted(what: string): never
 	error(`Build: not yet ported ({what})`, 2)
 end
 
+local varsModule: any = nil
 -- Vars, on first use: requiring it at load would run before the game state exists.
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
--- Vars.world, which lands with the rest of the world wiring.
+-- ConstructBlock, Units and Liquids, on first use too.
+local constructBlockModule: any = nil
+local function constructBlock(): any
+	if constructBlockModule == nil then
+		constructBlockModule = (require :: any)("./blocks/ConstructBlock")
+	end
+	return constructBlockModule
+end
+local unitsModule: any = nil
+local function units(): any
+	if unitsModule == nil then
+		unitsModule = (require :: any)("../entities/Units")
+	end
+	return unitsModule
+end
+local liquidsModule: any = nil
+local function liquids(): any
+	if liquidsModule == nil then
+		liquidsModule = (require :: any)("../content/Liquids")
+	end
+	return liquidsModule
+end
+
 local function world(): any
 	local found = vars().world
 	if found == nil then
@@ -50,11 +73,7 @@ local function world(): any
 end
 
 local function tilesize(): number
-	local found = vars().tilesize
-	if found == nil then
-		return notPorted("Vars.tilesize")
-	end
-	return found
+	return vars().tilesize
 end
 
 local function fogControl(): any
@@ -106,12 +125,12 @@ function Build.beginBreak(unit: any, team: any, x: number, y: number)
 
 	-- instantly deconstruct if necessary
 	if previous.instantDeconstruct then
-		local ConstructBlock = (require :: any)("./blocks/ConstructBlock")
+		local ConstructBlock = constructBlock()
 		ConstructBlock.deconstructFinish(tile, previous, unit)
 		return
 	end
 
-	local ConstructBlock = (require :: any)("./blocks/ConstructBlock")
+	local ConstructBlock = constructBlock()
 	local sub = ConstructBlock.get(previous.size)
 
 	local prevBuild = Seq.new(1)
@@ -192,7 +211,7 @@ function Build.beginPlace(unit: any, result: any, team: any, x: number, y: numbe
 			tile.build.lastAccessed = unit:getControllerName()
 		end
 
-		local ConstructBlock = (require :: any)("./blocks/ConstructBlock")
+		local ConstructBlock = constructBlock()
 		if ConstructBlock.isVisibleTile(team, tile.x, tile.y) then
 			result.placeEffect:at(tile:drawx(), tile:drawy(), result.size)
 			local Fx = (require :: any)("../content/Fx")
@@ -216,13 +235,13 @@ function Build.beginPlace(unit: any, result: any, team: any, x: number, y: numbe
 	if result.instantBuild then
 		Events.fire(EventType.BlockBuildBeginEvent.new(tile, team, unit, false))
 		result:placeBegan(tile, tile.blockField, unit)
-		local ConstructBlock = (require :: any)("./blocks/ConstructBlock")
+		local ConstructBlock = constructBlock()
 		ConstructBlock.constructFinish(tile, result, unit, Num.int8(rotation), team, placeConfig)
 		return
 	end
 
 	local previous = tile:block()
-	local ConstructBlock = (require :: any)("./blocks/ConstructBlock")
+	local ConstructBlock = constructBlock()
 	local sub = ConstructBlock.get(result.size)
 	local prevBuild = Seq.new(9)
 
@@ -273,7 +292,7 @@ function Build.checkNoUnitOverlap(blockType: any, x: number, y: number): boolean
 	end
 	local ts = tilesize()
 	local size = blockType.size * ts
-	return not (require :: any)("../entities/Units").anyEntities(
+	return not units().anyEntities(
 		f32(f32(x * ts + blockType.offset) - size / 2),
 		f32(f32(y * ts + blockType.offset) - size / 2),
 		size,
@@ -381,8 +400,8 @@ function Build.validPlaceIgnoreUnits(
 
 	local offsetx = Num.idiv(-(blockType.size - 1), 2)
 	local offsety = Num.idiv(-(blockType.size - 1), 2)
-	local Liquids = (require :: any)("../content/Liquids")
-	local ConstructBlock = (require :: any)("./blocks/ConstructBlock")
+	local Liquids = liquids()
+	local ConstructBlock = constructBlock()
 
 	for dx = 0, blockType.size - 1 do
 		for dy = 0, blockType.size - 1 do

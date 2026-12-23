@@ -10,7 +10,6 @@ local json = require("../../../../tools/json")
 local scenes = require("../../../scenes")
 local Align = require("../../../../src/core/arc/util/Align")
 local BaseDrawable = require("../../../../src/core/arc/scene/style/BaseDrawable")
-local ButtonGroup = require("../../../../src/core/arc/scene/ui/ButtonGroup")
 local Cell = require("../../../../src/core/arc/scene/ui/layout/Cell")
 local Collapser = require("../../../../src/core/arc/scene/ui/layout/Collapser")
 local Color = require("../../../../src/core/arc/graphics/Color")
@@ -918,37 +917,6 @@ return {
 		scenes.hosted(function()
 			local t = Table.new()
 			local c = t:add(Element.new())
-			for _, make in
-				{
-					"label",
-					"labelWrap",
-					"labelWrapString",
-					"check",
-					"field",
-					"fieldFilter",
-					"area",
-					"buttonRow",
-					"buttonCenter",
-				}
-			do
-				assert.errors(function()
-					t[make](t, "text")
-				end, `Table: not yet ported ({make}, which needs `)
-			end
-			assert.errors(function()
-				t:button("text", function() end)
-			end, "Table: not yet ported (button(text), which needs TextButton)")
-			assert.errors(function()
-				t:add("text")
-			end, "Table: not yet ported (add(text), which needs Label)")
-			for _, call in { "valid", "maxTextLength", "wrap", "ellipsis", "labelAlign", "wrapLabel", "fontScale" } do
-				assert.errors(function()
-					c[call](c, 1)
-				end, `Cell: not yet ported ({call}, which needs `)
-			end
-			assert.errors(function()
-				ButtonGroup.new():setChecked("text")
-			end, "ButtonGroup: not yet ported (setChecked, which needs TextButton)")
 			assert.errors(function()
 				t:table(function() end)
 			end, "table(cons) is tableCons(cons)")

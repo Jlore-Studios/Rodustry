@@ -5,6 +5,8 @@
 -- difference can show: f32 after float arithmetic whose rounding a test proves matters, idiv and imod wherever an
 -- operand can be negative, int32 wherever an int can overflow.
 
+local FloatingDecimal = require("./FloatingDecimal")
+
 local Num = {}
 
 local scratch = buffer.create(4)
@@ -254,32 +256,10 @@ function Num.doubleToString(x: number): string
 	return `{sign}{string.sub(digits, 1, 1)}.{if rest == "" then "0" else rest}E{exponent}`
 end
 
--- Float.parseFloat, or nil where Java throws NumberFormatException: leading and trailing whitespace trimmed, an
--- optional sign, then NaN, Infinity, or a decimal with an optional exponent and an optional f, F, d or D suffix.
--- Java rounds the decimal straight to a float, and this reads it as a double first, so the two can differ in the
--- last bit. Java's hexadecimal floats (0x1.8p1) are not read.
+-- Float.parseFloat, to the bit, or nil where Java throws NumberFormatException.
 function Num.parseFloat(text: string): number?
-	local s = string.match(text, "^[%z\1- ]*(.-)[%z\1- ]*$") :: string
-	local sign, rest = string.match(s, "^([+-]?)(.*)$")
-	local negative = sign == "-"
-	if rest == "NaN" then
-		return 0 / 0
-	elseif rest == "Infinity" then
-		return if negative then -math.huge else math.huge
-	end
-	local digits = string.gsub(rest :: string, "[fFdD]$", "", 1)
-	local mantissa: string?, exponent: string? = string.match(digits, "^([%d%.]+)(.*)$")
-	if mantissa == nil or exponent == nil then
-		return nil
-	elseif
-		mantissa == "."
-		or select(2, string.gsub(mantissa, "%.", "")) > 1
-		or not (exponent == "" or string.match(exponent, "^[eE][+-]?%d+$"))
-	then
-		return nil
-	end
-	local value = Num.f32(tonumber(mantissa .. exponent) :: number)
-	return if negative then -value else value
+	local ok, value = pcall(FloatingDecimal.parseFloat, text)
+	return if ok then value else nil
 end
 
 return table.freeze(Num)

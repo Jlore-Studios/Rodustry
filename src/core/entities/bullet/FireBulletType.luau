@@ -1,13 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/FireBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the constructors are one.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one.
 
 -- A burning fragment.
 --
 -- The translation: FireBulletType(speed, damage) and FireBulletType() are new(speed?, damage?).
 --
--- Partial (port/status.json): draw errors "not yet ported (rendering)".
 local Color = require("../../arc/graphics/Color")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local Fires = require("../Fires")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
@@ -21,10 +22,6 @@ local FireBulletType = setmetatable({}, BulletType)
 FireBulletType.__index = FireBulletType
 
 export type FireBulletType = any
-
-local function notPorted(what: string): never
-	error(`FireBulletType: not yet ported ({what})`, 3)
-end
 
 -- FireBulletType(speed, damage), and FireBulletType().
 function FireBulletType.construct(self: FireBulletType, speed: number?, damage: number?)
@@ -64,8 +61,10 @@ function FireBulletType.init(self: FireBulletType, b: any?)
 	end
 end
 
-function FireBulletType.draw(_self: FireBulletType, _b: any)
-	notPorted("rendering")
+function FireBulletType.draw(self: FireBulletType, b: any)
+	Draw.color(self.colorFrom, self.colorMid, self.colorTo, b:fin())
+	Fill.circle(b.x, b.y, self.radius * b:fout())
+	Draw.reset()
 end
 
 function FireBulletType.update(self: FireBulletType, b: any)

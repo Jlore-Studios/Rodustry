@@ -35,6 +35,8 @@ local outArray2 = Seq.new()
 local closedSet = IntSet.new()
 local lastGraphID = 0
 
+local powerGraphUpdaterModule: any = nil
+
 -- new() is PowerGraph(), new(true) is PowerGraph(noEntity).
 function PowerGraph.new(noEntity: boolean?): PowerGraph
 	local self = setmetatable({}, PowerGraph)
@@ -55,7 +57,10 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	local entity: any = nil
 	if not noEntity then
 		-- PowerGraphUpdater, on first use: its update ticks this graph (a lazy require, as Vec2's Angles is).
-		local PowerGraphUpdater = (require :: any)("../../../entities/PowerGraphUpdater")
+		if powerGraphUpdaterModule == nil then
+			powerGraphUpdaterModule = (require :: any)("../../../entities/PowerGraphUpdater")
+		end
+		local PowerGraphUpdater = powerGraphUpdaterModule
 		entity = PowerGraphUpdater.create()
 		entity.graph = self
 	end

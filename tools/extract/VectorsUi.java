@@ -12,6 +12,7 @@ import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
+import mindustry.ui.*;
 import mindustry.ui.builder.*;
 import mindustry.ui.builder.UiBuilder.*;
 import mindustry.ui.layout.*;
@@ -54,6 +55,7 @@ public class VectorsUi{
             java.nio.file.Files.write(dir.resolve("placement.json"), placement().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("editor.json"), editor().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("mapview.json"), mapView().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("ui-elements.json"), elements().getBytes(StandardCharsets.UTF_8));
         });
     }
 
@@ -1177,15 +1179,20 @@ public class VectorsUi{
     // mapView: MapView, with GridImage; Scl and Binding
 
     /** What was drawn since it was last cleared, as tests/drawn.luau reads it: VectorsView.java says how. */
+    /** A float as tests/drawn.luau reads it: what JSON has no number for is a string. */
+    static String number(float x){
+        return Float.isNaN(x) || Float.isInfinite(x) ? "\"" + x + "\"" : x + "";
+    }
+
     static class Drawn extends arc.graphics.g2d.Batch{
         final StringJoiner[] out = {lines()};
 
         @Override
         protected void draw(Texture texture, float[] v, int offset, int count){
             for(int i = offset; i < offset + count; i += 24){
-                StringBuilder s = new StringBuilder("[\"q\", \"white\", " + z + ", \"" + (blending == Blending.normal ? "normal" : "other") + "\", " + bits(v[i + 5]));
+                StringBuilder s = new StringBuilder("[\"q\", \"" + texture + "\", " + z + ", \"" + (blending == Blending.normal ? "normal" : "other") + "\", " + bits(v[i + 5]));
                 for(int c = i; c < i + 24; c += 6){
-                    s.append(", ").append(v[c]).append(", ").append(v[c + 1]).append(", ").append(bits(v[c + 2])).append(", ").append(v[c + 3]).append(", ").append(v[c + 4]);
+                    s.append(", ").append(number(v[c])).append(", ").append(number(v[c + 1])).append(", ").append(bits(v[c + 2])).append(", ").append(number(v[c + 3])).append(", ").append(number(v[c + 4]));
                 }
                 out[0].add(s.append("]"));
             }
@@ -1193,8 +1200,9 @@ public class VectorsUi{
 
         @Override
         protected void draw(arc.graphics.g2d.TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
-            out[0].add("[\"r\", \"white\", " + x + ", " + y + ", " + originX + ", " + originY + ", " + width + ", " + height + ", " + rotation + ", "
-                + bits(colorPacked) + ", " + bits(mixColorPacked) + ", " + z + ", \"" + (blending == Blending.normal ? "normal" : "other") + "\", " + region.u + ", " + region.v + ", " + region.u2 + ", " + region.v2 + "]");
+            boolean whole = region.u == 0 && region.v == 0 && region.u2 == 1 && region.v2 == 1;
+            out[0].add("[\"r\", \"" + region.texture + "\", " + number(x) + ", " + number(y) + ", " + number(originX) + ", " + number(originY) + ", " + number(width) + ", " + number(height) + ", " + number(rotation) + ", "
+                + bits(colorPacked) + ", " + bits(mixColorPacked) + ", " + z + ", \"" + (blending == Blending.normal ? "normal" : "other") + "\"" + (whole ? "" : ", " + number(region.u) + ", " + number(region.v) + ", " + number(region.u2) + ", " + number(region.v2)) + "]");
         }
 
         @Override
@@ -1212,6 +1220,54 @@ public class VectorsUi{
     static class Dot extends Sheet{
         Dot(){
             width = height = 1;
+        }
+
+        @Override
+        public String toString(){
+            return "white";
+        }
+    }
+
+    /** A texture that tells which filters it's given. */
+    static class Named extends Sheet{
+        final String name;
+        final StringJoiner filters = list();
+
+        Named(String name, int width, int height){
+            this.name = name;
+            this.width = width;
+            this.height = height;
+        }
+
+        @Override
+        public void setFilter(TextureFilter min, TextureFilter mag){
+            minFilter = min;
+            magFilter = mag;
+            filters.add(string(min + " " + mag));
+        }
+
+        @Override
+        public String toString(){
+            return name;
+        }
+    }
+
+    /** What clips the drawing, told to what is drawn: "c" and the area, or "c" alone when nothing does. */
+    static class Clip extends arc.mock.MockGL20{
+        final Drawn drawn;
+
+        Clip(Drawn drawn){
+            this.drawn = drawn;
+        }
+
+        @Override
+        public void glScissor(int x, int y, int width, int height){
+            drawn.out[0].add("[\"c\", " + x + ", " + y + ", " + width + ", " + height + "]");
+        }
+
+        @Override
+        public void glDisable(int cap){
+            if(cap == GL20.GL_SCISSOR_TEST) drawn.out[0].add("[\"c\"]");
         }
     }
 
@@ -1283,8 +1339,8 @@ public class VectorsUi{
         var batch = Core.batch;
         var input = Core.input;
         var gl = Core.gl;
-        Core.gl = new arc.mock.MockGL20(); // for ScissorStack
         var drawn = new Drawn();
+        Core.gl = new Clip(drawn);
         Core.batch = drawn;
         Core.atlas.addRegion("white", new Dot(), 0, 0, 1, 1);
         Vars.ui = allocate(UI.class);
@@ -1439,5 +1495,162 @@ public class VectorsUi{
         Core.gl = gl;
         scl.set(null, 1f);
         return "{\"scales\": " + scales + ",\n\"bindings\": " + bindings + ",\n\"tools\": " + tools + ",\n\"brushes\": " + brushes + ",\n\"views\": " + views + "}\n";
+    }
+
+    /**
+     * The interface's small elements. "atlas": TextureAtlas.drawable of each region. "draws": an element made with random
+     * numbers, and what it draws. "turns": a MultiReqImage's displays, which are valid and which it shows after each act.
+     * "formats": an IntFormat's calls and what each gives.
+     */
+    static String elements() throws Exception{
+        Random rand = new Random(4242);
+        var batch = Core.batch;
+        var gl = Core.gl;
+        var before = Core.atlas;
+        var bundle = Core.bundle;
+        Field scl = arc.scene.ui.layout.Scl.class.getDeclaredField("scl");
+        scl.setAccessible(true);
+        Field alpha = arc.scene.Element.class.getDeclaredField("parentAlpha");
+        alpha.setAccessible(true);
+        var drawn = new Drawn();
+        Core.gl = new Clip(drawn);
+        Core.batch = drawn;
+
+        StringJoiner drawables = lines();
+        for(int i = 0; i < 24; i++){
+            scl.set(null, i % 3 == 2 ? 1.5f : 1f);
+            float scale = i % 2 == 0 ? 1f : 0.25f + rand.nextInt(8) / 4f;
+            int width = 10 + rand.nextInt(40), height = 10 + rand.nextInt(40);
+            int[] splits = i % 3 == 0 ? null : new int[]{rand.nextInt(5), rand.nextInt(5), rand.nextInt(5), rand.nextInt(5)};
+            int[] pads = i % 3 != 1 ? null : new int[]{rand.nextInt(9), rand.nextInt(9), rand.nextInt(9), rand.nextInt(9)};
+            boolean error = i % 4 != 3;
+            var atlas = new arc.graphics.g2d.TextureAtlas();
+            atlas.setDrawableScale(scale);
+            var region = atlas.addRegion("a", new Named("a", 64, 64), 1, 2, width, height);
+            region.splits = splits;
+            region.pads = pads;
+            if(error){
+                atlas.addRegion("error", new Named("error", 9, 11), 0, 0, 9, 11);
+                atlas.setErrorRegion("error");
+            }
+            StringJoiner found = list();
+            for(String name : new String[]{"a", "missing"}){
+                try{
+                    var drawable = atlas.drawable(name);
+                    StringJoiner sizes = list();
+                    for(float size : new float[]{drawable.getMinWidth(), drawable.getMinHeight(), drawable.getLeftWidth(), drawable.getRightWidth(), drawable.getTopHeight(), drawable.getBottomHeight()}) sizes.add(bits(size));
+                    found.add("[" + string(drawable.getClass().getSimpleName()) + ", " + sizes + ", " + (atlas.getDrawable(name) == drawable) + ", " + atlas.getDrawables().size + "]");
+                }catch(IllegalArgumentException e){
+                    found.add(string(e.getMessage()));
+                }
+            }
+            drawables.add("[" + bits((float)scl.get(null)) + ", " + bits(scale) + ", " + width + ", " + height + ", " + Arrays.toString(splits) + ", " + Arrays.toString(pads) + ", " + error + ", " + found + "]");
+        }
+
+        Core.atlas = new arc.graphics.g2d.TextureAtlas();
+        Core.atlas.addRegion("white", new Dot(), 0, 0, 1, 1);
+        Tex.alphaBg = new arc.scene.style.TextureRegionDrawable(new arc.graphics.g2d.TextureRegion(new Named("alpha-bg", 128, 128), 0, 0, 128, 128));
+        StringJoiner draws = lines();
+        for(int i = 0; i < 150; i++){
+            scl.set(null, i % 3 == 2 ? 1.5f : 1f);
+            float[] n = new float[12];
+            for(int k = 0; k < n.length; k++) n[k] = 1 + rand.nextInt(1000) / 16f;
+            int kind = i % 5, form = rand.nextInt(6);
+            boolean[] on = new boolean[4];
+            for(int k = 0; k < on.length; k++) on[k] = rand.nextBoolean();
+            var texture = new Named("picture", 60, 50);
+            var region = new arc.graphics.g2d.TextureRegion(texture, 2, 3, 40, 30);
+            arc.scene.Element e;
+            if(kind == 0){
+                var grid = new GridImage(1 + (int)n[0], 1 + (int)n[1]);
+                if(on[0]) grid.setImageSize(3 + (int)n[2] * 3, 2 + (int)n[3] * 3);
+                e = grid;
+            }else if(kind == 1){
+                var bar = new WarningBar();
+                if(on[0]) bar.barWidth = n[0];
+                if(on[1]) bar.spacing = n[1] + 5f;
+                if(on[2]) bar.skew = n[2];
+                e = bar;
+            }else if(kind == 4){
+                e = on[0] ? new ReqImage(region, () -> on[1]) : new ReqImage(new WarningBar(), () -> on[1]);
+            }else{
+                var image = form == 0 ? new BorderImage(texture) : form == 1 ? new BorderImage(texture, n[0] / 8f) : form == 2 ? new BorderImage(region, n[0] / 8f)
+                    : form == 3 ? new BorderImage(new arc.scene.style.TextureRegionDrawable(region)) : form == 4 ? new BorderImage((arc.scene.style.Drawable)null) : new BorderImage();
+                image.pad = on[0] ? n[1] / 8f : 0f;
+                if(on[1]) image.border(new Color(n[2] / 64f, n[3] / 64f, n[4] / 64f, n[5] / 64f));
+                image.setScaling(Scaling.values()[(int)n[6] % Scaling.values().length]);
+                image.drawAlpha = on[2];
+                image.forceNearest = on[3];
+                e = image;
+            }
+            StringJoiner sizes = list();
+            for(float size : new float[]{e.getPrefWidth(), e.getPrefHeight(), e.getWidth(), e.getHeight()}) sizes.add(bits(size));
+            e.setBounds(n[7], n[8], n[9] * 8f, n[10] * 4f);
+            alpha.setFloat(e, n[11] / 64f);
+            if(kind != 4) e.setScale(n[0] / 32f, n[1] / 32f);
+            e.act(0.1f);
+            e.draw();
+            // a border's alpha is drawn before the image is laid out, so the first time it has no size
+            if(e instanceof BorderImage) e.draw();
+            StringJoiner numbers = list(), flags = list();
+            for(float x : n) numbers.add(bits(x));
+            for(boolean b : on) flags.add("" + b);
+            draws.add("[" + bits((float)scl.get(null)) + ", " + kind + ", " + form + ", " + numbers + ", " + flags + ", " + sizes + ", " + texture.filters + ", " + drawn.take() + "]");
+        }
+
+        StringJoiner turns = lines();
+        for(int i = 0; i < 12; i++){
+            int count = i % 5;
+            boolean[] valid = new boolean[count];
+            var multi = new MultiReqImage();
+            List<ReqImage> displays = new ArrayList<>();
+            for(int k = 0; k < count; k++){
+                int index = k;
+                var display = new ReqImage(new arc.scene.Element(), () -> valid[index]);
+                displays.add(display);
+                multi.add(display);
+            }
+            StringJoiner steps = list();
+            for(int step = 0; step < 25; step++){
+                StringJoiner given = list(), shown = list();
+                for(int k = 0; k < count; k++) given.add("" + (valid[k] = rand.nextInt(6) == 0));
+                Time.delta = rand.nextInt(500) / 8f;
+                multi.act(0.1f);
+                for(var display : displays) shown.add("" + display.visible);
+                steps.add("[" + bits(Time.delta) + ", " + given + ", " + shown + "]");
+            }
+            turns.add("[" + count + ", " + multi.getChildren().size + ", " + steps + "]");
+        }
+
+        Core.bundle = arc.util.I18NBundle.createEmptyBundle();
+        Core.bundle.getProperties().put("one", "[{0}] of it");
+        Core.bundle.getProperties().put("two", "{1} then {0}, {1}");
+        StringJoiner formats = lines();
+        for(int i = 0; i < 9; i++){
+            String text = i % 3 == 0 ? "one" : i % 3 == 1 ? "two" : "none";
+            boolean converts = i >= 5;
+            var format = converts ? new IntFormat(text, x -> "<" + x * 2 + ">") : new IntFormat(text);
+            StringJoiner calls = list();
+            for(int step = 0; step < 14; step++){
+                int a = rand.nextInt(12) == 0 ? Integer.MIN_VALUE : rand.nextInt(4) - 1, b = rand.nextInt(3);
+                boolean both = rand.nextInt(3) == 0;
+                String got;
+                // a string that wants more values than it's given
+                try{
+                    got = string((both ? format.get(a, b) : format.get(a)).toString());
+                }catch(IllegalArgumentException e){
+                    got = "[" + string(e.getMessage()) + "]";
+                }
+                calls.add("[" + a + ", " + (both ? "" + b : "null") + ", " + got + "]");
+            }
+            formats.add("[" + string(text) + ", " + converts + ", " + calls + "]");
+        }
+
+        scl.set(null, 1f);
+        Core.batch = batch;
+        Core.gl = gl;
+        Core.atlas = before;
+        Core.bundle = bundle;
+        return "{\"atlas\": " + drawables + ",\n\"draws\": " + draws + ",\n\"turns\": " + turns + ",\n\"formats\": " + formats + "}\n";
     }
 }

@@ -141,6 +141,19 @@ function Throwable.of(thrown: any): Throwable
 	return Throwable.new("java.lang.RuntimeException", text)
 end
 
+local IO = {
+	IOException = true,
+	EOFException = true,
+	FileNotFoundException = true,
+	UTFDataFormatException = true,
+	UnsupportedEncodingException = true,
+}
+
+-- Whether what pcall caught is a java.io.IOException, one of those the port throws: Java's catch(IOException).
+function Throwable.isIOException(thrown: any): boolean
+	return IO[Throwable.simpleName(Throwable.of(thrown).className)] == true
+end
+
 -- Class.getSimpleName, from a class's name: what follows the package and any enclosing class, and for a local or an
 -- anonymous class what follows the number javac puts first ("" for an anonymous one).
 function Throwable.simpleName(className: string): string
