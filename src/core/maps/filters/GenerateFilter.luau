@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/GenerateFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form; a host may rest at each row.
 
 -- A map generation filter: a pass over a map's tiles. A map keeps a list of them, which run each time it loads, and
 -- the editor applies them by hand.
@@ -62,13 +62,14 @@ local function fitOverlay(floor: any, overlay: any): any
 end
 
 function GenerateFilter.apply(self: any, tiles: any, input: any)
+	local width = tiles.width
 	if self:isBuffered() then
 		-- buffer of tiles used, each tile's three ids packed as shorts
-		local size = tiles.width * tiles.height
+		local size = width * tiles.height
 		local packed = buffer.create(size * 6)
 
 		for i = 0, size - 1 do
-			if i % tiles.width == 0 then
+			if i % width == 0 then
 				Threads.rest()
 			end
 			input:set(tiles:geti(i))
@@ -82,7 +83,7 @@ function GenerateFilter.apply(self: any, tiles: any, input: any)
 		-- write to buffer
 		local content = Vars.content
 		for i = 0, size - 1 do
-			if i % tiles.width == 0 then
+			if i % width == 0 then
 				Threads.rest()
 			end
 			local tile = tiles:geti(i)
