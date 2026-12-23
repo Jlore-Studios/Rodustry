@@ -77,11 +77,12 @@ local function serve(): Moments
 		local function enter(name: string, first: { serving.Fired }?)
 			local world_ = first or served.take()
 			link:send({ type = "connectConfirm" })
-			during(name, 150, world_)
+			during(name, 40, world_)
 		end
-		local function ask(name: string, ticks: number?)
+		-- What an intent changes is told at once.
+		local function ask(name: string)
 			link:send(ASKED[name])
-			during(name, ticks or 40)
+			during(name, 5)
 		end
 		local function core(): any
 			return Vars.state.rules.defaultTeam:core()
@@ -168,10 +169,7 @@ tests["a campaign's owner has upstream's screens for it, and their own campaign 
 		local mine, kept = own(), campaignOf(Core.settings)
 
 		local function during(name: string)
-			for _, fired in moments[name] do
-				serving.fire(player, fired)
-				shown.frame(1)
-			end
+			serving.show(player, shown.frame, moments[name])
 		end
 		-- What the client has asked the server for since, of what is the owner's to ask.
 		local function asked(): { any }
@@ -315,6 +313,18 @@ tests["a campaign's owner has upstream's screens for it, and their own campaign 
 		during("abandon")
 		assert.equal(frozen:hasBase(), false)
 
+		-- To a sector that nothing launches to, as another planet's first one, it is free. The map closes there too.
+		planet:show()
+		planet.findLauncher = function(): any
+			return nil
+		end
+		planet:selectSector(frozen)
+		planet:playSelected()
+		planet.findLauncher = nil
+		assert.equal(asked(), { { type = "playSector", sector = ASKED.launch.sector } })
+		shown.frame(30)
+		assert.equal(planet:isShown(), false)
+
 		-- What is written meanwhile is their own campaign.
 		Core.settings:forceSave()
 		local file = Settings.new()
@@ -333,10 +343,7 @@ tests["a campaign's owner has upstream's screens for it, and their own campaign 
 		-- A connection that is lost. It is the third session: to leave ended the first and began another.
 		Vars.ui.join:connect("roblox", Vars.port)
 		shown.frame(5)
-		for _, fired in moments.joined do
-			serving.fire(player, fired, 3)
-			shown.frame(1)
-		end
+		serving.show(player, shown.frame, moments.joined, 3)
 		assert.equal({ OwnerCampaign.isOwner(), Vars.state:isGame() }, { true, true })
 		assert.equal(content:block("duo").unlocked, false)
 		Vars.net.provider:lost("timeout")

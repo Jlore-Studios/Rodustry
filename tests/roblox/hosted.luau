@@ -55,6 +55,15 @@ function hosted.setup(body: (it: Hosted) -> ())
 					it.data[key] = change(it.data[key]) or it.data[key]
 					return it.data[key]
 				end,
+				GetAsync = function(_store: any, key: string): any
+					return it.data[key]
+				end,
+				SetAsync = function(_store: any, key: string, value: any)
+					it.data[key] = value
+				end,
+				RemoveAsync = function(_store: any, key: string)
+					it.data[key] = nil
+				end,
 			}
 		end,
 	}
