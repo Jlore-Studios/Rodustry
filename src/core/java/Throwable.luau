@@ -110,11 +110,11 @@ local PACKAGES: { [string]: string } = {
 	UTFDataFormatException = "java.io.",
 	ConcurrentModificationException = "java.util.",
 	NoSuchElementException = "java.util.",
+	ZipException = "java.util.zip.",
 	BufferOverflowException = "java.nio.",
 	BufferUnderflowException = "java.nio.",
 	ArcRuntimeException = "arc.util.",
 	DataFormatException = "java.util.zip.",
-	ZipException = "java.util.zip.",
 	JsonParseException = "arc.util.serialization.Jval$",
 }
 

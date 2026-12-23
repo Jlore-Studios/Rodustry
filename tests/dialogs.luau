@@ -226,12 +226,12 @@ function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
 	entities.content()
 	local core = Core :: any
 	local undo: { () -> () } = {}
-	local function set(from: any, field: string, value: any)
-		local was = from[field]
+	local function set(object: any, field: string, value: any)
+		local was = object[field]
 		table.insert(undo, function()
-			from[field] = was
+			object[field] = was
 		end)
-		from[field] = value
+		object[field] = value
 	end
 	for _, field in FIELDS do
 		set(Vars, field, (Vars :: any)[field])

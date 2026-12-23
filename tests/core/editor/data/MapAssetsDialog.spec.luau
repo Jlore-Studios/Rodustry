@@ -29,6 +29,7 @@ local I18NBundle = require("../../../../src/core/arc/util/I18NBundle")
 local Icon = require("../../../../src/core/gen/Icon") :: any
 local Image = require("../../../../src/core/arc/scene/ui/Image")
 local ImageAsset = require("../../../../src/core/mod/data/ImageAsset")
+local ItemModule = require("../../../../src/core/world/modules/ItemModule") :: any
 local Label = require("../../../../src/core/arc/scene/ui/Label")
 local Log = require("../../../../src/core/arc/util/Log")
 local MapAssetsDialog = require("../../../../src/core/editor/data/MapAssetsDialog")
@@ -50,6 +51,7 @@ local TextField = require("../../../../src/core/arc/scene/ui/TextField")
 local Throwable = require("../../../../src/core/java/Throwable")
 local Tooltip = require("../../../../src/core/arc/scene/ui/Tooltip")
 local Vars = require("../../../../src/core/Vars") :: any
+local ZipOutputStream = require("../../../../src/core/java/ZipOutputStream")
 
 local DIR = "/tmp/files"
 local dir = Fi.new(DIR)
@@ -406,6 +408,19 @@ local ops: { [string]: (string) -> () } = {
 		u.uiIcon = Core.atlas:find(at[2])
 		u.fullIcon = Core.atlas:find(at[3])
 	end,
+	arrays = function()
+		tell(tostring(ItemModule.empty:length()))
+	end,
+	has = function(v)
+		local at = string.split(v, ",")
+		tell(`{v} {Vars.content:getByName((ContentType :: any)[at[1]], at[2]) ~= nil}`)
+	end,
+	drawable = function(v)
+		Core.atlas:drawable(v)
+	end,
+	region = function(v)
+		tell(`{v} {Core.atlas:getRegionMap():containsKey(v)} {Core.atlas:getDrawables():containsKey(v)}`)
+	end,
 	ask = function(v)
 		local at = string.split(v, "|")
 		local extensions = if at[2] == "" then {} else string.split(at[2], ",")
@@ -629,6 +644,33 @@ return {
 			made(ImageAsset.new(), "five.png", "two.png")
 		)
 	end),
+
+	["what the game made goes as an images' zip comes, as in Java"] = case("generated", function()
+		return Seq.with(
+			made(ImageAsset.new(), "blocks/environment/lost.png", "two.png"),
+			made(ImageAsset.new(), "generated/x/three.png", "two.png"),
+			made(ImageAsset.new(), "generated/x/ten.png", "two.png")
+		)
+	end),
+
+	["a zip with entries that can't be read gives the rest, as in Java"] = case("zipped", function()
+		return Seq.with(made(ImageAsset.new(), "generated/x/three.png", "two.png"))
+	end),
+
+	["a zip closes what is open as the next entry begins, or the zip ends"] = function()
+		local file = Fi.new("open.zip")
+		local system = FileSystem.current
+		FileSystem.current = FileSystem.memory()
+		local zos = ZipOutputStream.new(file:write(false))
+		for _, name in { "a.txt", "b/c.txt" } do
+			zos:putNextEntry(name)
+			zos:write(buffer.fromstring("a note"))
+		end
+		zos:close()
+		local hex = bufferToHex(file:readBytes())
+		FileSystem.current = system
+		assert.equal(hex, load().files["open.zip"])
+	end,
 
 	["sounds play, stop and are added as Java's are"] = case("sounds", function()
 		return Seq.with(
