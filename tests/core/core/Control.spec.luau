@@ -211,7 +211,8 @@ local function newPlayer(): any
 		self.team = team
 	end
 	player.dead = answer("playerDead")
-	function player.unit(): any
+	-- the field upstream reads through unit(), so a read of it is logged
+	local function unit(): any
 		say("player unit")
 		return {
 			kill = function()
@@ -237,6 +238,11 @@ local function newPlayer(): any
 	function player.getY(self: any): number
 		return self.y
 	end
+	setmetatable(player, {
+		__index = function(_: any, name: string): any
+			return if name == "unit" then unit() else nil
+		end,
+	})
 	return player
 end
 
