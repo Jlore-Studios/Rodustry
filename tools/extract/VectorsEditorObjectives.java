@@ -104,7 +104,10 @@ public class VectorsEditorObjectives{
 
     static <T extends Element> Seq<T> all(Class<T> type, Boolf<Element> filter){
         Seq<T> found = new Seq<>();
-        if(Core.scene.getDialog() != null) Core.scene.getDialog().forEach(e -> { if(type.isInstance(e) && filter.get(e)) found.add((T)e); });
+        Element top = Core.scene.getDialog();
+        // one that hides can leave the one under it without the focus
+        if(top == null) for(Element e : Core.scene.root.getChildren()) if(e instanceof Dialog) top = e;
+        if(top != null) ((Group)top).forEach(e -> { if(type.isInstance(e) && filter.get(e)) found.add((T)e); });
         return found;
     }
 

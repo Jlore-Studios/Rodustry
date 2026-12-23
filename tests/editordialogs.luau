@@ -17,6 +17,7 @@ local Events = require("../src/core/arc/Events")
 local Fonts = require("../src/core/ui/Fonts")
 local GameState = require("../src/core/core/GameState")
 local Icon = require("../src/core/gen/Icon")
+local Dialog = require("../src/core/arc/scene/ui/Dialog")
 local Image = require("../src/core/arc/scene/ui/Image")
 local ImageButton = require("../src/core/arc/scene/ui/ImageButton")
 local KeyCode = require("../src/core/arc/input/KeyCode")
@@ -167,7 +168,15 @@ end
 -- The elements of a class in the dialog on top.
 local function all(class: any, filter: ((any) -> boolean)?): { any }
 	local found = {}
-	local dialog = Core.scene:getDialog()
+	local dialog: any = Core.scene:getDialog()
+	if dialog == nil then
+		-- one that hides can leave the one under it without the focus
+		for _, e in Core.scene.root:getChildren() do
+			if Obj.instanceOf(e, Dialog) then
+				dialog = e
+			end
+		end
+	end
 	if dialog ~= nil then
 		dialog:forEach(function(e)
 			if Obj.instanceOf(e, class) and (filter == nil or filter(e)) then

@@ -93,11 +93,13 @@ public class VectorsEditorLocales{
     /** The dialogs that it opens. */
     static Case menus(){
         Case c = locales("a = b\nc=d\r\nab = b\\nc\\\\nx = 1\r = 2\nde:\nx", "de:\na = b\\nc\r\nb = \\\\n\ren = x:\rfr:\n\nnl_BE:x\npt_BR:\nab:\na=b:\nb = = c", "a = x\n", "", "e", "ENG", "x", "abc");
-        Seq<Object> s = Seq.with("show", 1, "act", 0.5);
+        Seq<Object> s = Seq.with("clip", -1, "show", 1, "act", 0.5);
         // a language to add
         s.addAll("choice", 3, "act", 0.5, "draw", 0, "choice", 1, "act", 1, "act", 0, "act", 0, "tell", 0, "draw", 0, "choice", 4, "act", 0.5, "choice", 0, "act", 1, "act", 0, "act", 0, "tell", 0, "choice", 0, "act", 0.1);
         // a language's own menu, with no clipboard and with one
         s.addAll("icon", 0, "act", 0.5, "draw", 0, "choice", 1, "choice", 0, "act", 1, "act", 0, "act", 0, "clip", 0, "icon", 0, "act", 0.5, "choice", 1, "act", 1, "act", 0, "act", 0, "tell", 0, "icon", 0, "act", 0.5, "choice", 0, "act", 1, "act", 0, "act", 0);
+        // the button back, with something to save
+        s.addAll("choice", 8, "act", 1, "act", 0, "act", 0, "tell", 0);
         c.steps = s.toArray(Object.class);
         return c;
     }
@@ -105,8 +107,8 @@ public class VectorsEditorLocales{
     /** The menu of all, which copies, loads and takes back. */
     static Case all(){
         Case c = locales("de:\na = b\\nc\r\nb = \\\\n\ren = x:\rfr:\n\nnl_BE:x\npt_BR:\nab:\na=b:\nb = = c", "ab", "x", "");
-        Seq<Object> s = Seq.with("show", 1, "act", 0.5);
-        s.addAll("choice", 8, "act", 0.5, "draw", 0, "choice", 1, "choice", 2, "choice", 0, "act", 1, "act", 0, "act", 0, "write", 202, "act", 0.1, "tell", 0, "choice", 8, "act", 0.5, "choice", 2, "act", 1, "act", 0, "act", 0, "tell", 0);
+        Seq<Object> s = Seq.with("clip", -1, "show", 1, "act", 0.5);
+        s.addAll("choice", 8, "act", 0.5, "draw", 0, "choice", 1, "choice", 2, "choice", 0, "act", 1, "act", 0, "act", 0, "write", 201, "act", 0.1, "tell", 0, "choice", 8, "act", 0.5, "choice", 2, "act", 1, "act", 0, "act", 0, "tell", 0);
         s.addAll("clip", 0, "choice", 8, "act", 0.5, "choice", 1, "act", 1, "act", 0, "act", 0, "tell", 0, "draw", 0, "back", 0, "act", 1, "act", 0, "act", 0, "tell", 0);
         c.steps = s.toArray(Object.class);
         return c;
@@ -117,9 +119,11 @@ public class VectorsEditorLocales{
         Case c = locales("", "a", "ENG", "FR", "x", "abc", "c", "du", "Co pper", "zzz", "ad");
         Seq<Object> s = Seq.with("show", 1, "act", 0.5);
         s.addAll("icon", 20, "act", 0.5, "draw", 0, "choice", 3, "choice", 0, "act", 1, "act", 0, "act", 0, "tell", 0, "write", 205, "act", 0.1, "icon", 11, "act", 0.5, "draw", 0, "choice", 3, "act", 1, "act", 0, "act", 0, "tell", 0, "choice", 3, "act", 0.5, "choice", 0, "act", 1, "act", 0, "act", 0, "tell", 0);
+        // in a language that wasn't saved, nothing to take back
+        s.addAll("choice", 6, "act", 0.1, "icon", 13, "act", 0.5, "draw", 0, "choice", 3, "back", 0, "act", 1, "act", 0, "act", 0, "tell", 0);
         s.addAll("choice", 2, "act", 0.1, "checks", 0, "icon", 13, "act", 0.1, "icon", 11, "act", 0.5, "choice", 1, "act", 1, "act", 0, "act", 0, "draw", 0, "tell", 0);
         // seen in each language: one that lacks it, one that's written, the search and the filter
-        s.addAll("choice", 0, "act", 0.1, "tell", 0, "draw", 0, "write", 105, "act", 0.1, "tell", 0, "write", 204, "act", 0.1, "tell", 0, "draw", 0, "write", 2, "act", 0.1, "write", 3, "act", 0.1, "draw", 0, "write", 9, "act", 0.1, "icon", 1, "act", 0.1);
+        s.addAll("choice", 0, "act", 0.1, "tell", 0, "draw", 0, "write", 105, "act", 0.1, "tell", 0, "write", 206, "act", 0.1, "tell", 0, "draw", 0, "write", 2, "act", 0.1, "write", 3, "act", 0.1, "draw", 0, "write", 9, "act", 0.1, "icon", 1, "act", 0.1);
         s.addAll("icon", 0, "act", 0.5, "draw", 0, "choice", 1, "act", 0.1, "draw", 0, "choice", 5, "act", 1, "act", 0, "act", 0, "write", 4, "act", 0.1, "draw", 0, "write", 9, "act", 0.1, "write", 0, "act", 0.1);
         for(int i = 2; i < 5; i++) s.addAll("icon", 0, "act", 0.5, "choice", i, "act", 0.1, "draw", 0, "back", 0, "act", 1, "act", 0, "act", 0, "draw", 0);
         s.addAll("icon", 0, "act", 0.5, "choice", 2, "choice", 3, "choice", 4, "choice", 0, "act", 0.1, "draw", 0, "choice", 5, "act", 1, "act", 0, "act", 0, "size", 1500, "act", 0.1, "draw", 0, "size", 2300, "act", 0.1, "size", 800, "act", 0.1, "back", 0, "act", 1, "act", 0, "act", 0, "draw", 0, "tell", 0);
@@ -177,15 +181,11 @@ public class VectorsEditorLocales{
             Vars.locales = new Locale[CODES.length];
             for(int i = 0; i < CODES.length; i++) Vars.locales[i] = locale(CODES[i]);
             StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
-            Vars.editor = new SomeEditor();
-            cases.add("\"main\": " + played(main()));
-            Vars.editor = new SomeEditor();
-            Vars.state.mapLocales = null;
-            cases.add("\"menus\": " + played(menus()));
-            cases.add("\"all\": " + played(all()));
-            cases.add("\"property\": " + played(property()));
-            cases.add("\"filter\": " + played(filter()));
-            cases.add("\"icons\": " + played(icons()));
+            for(String name : new String[]{"main", "menus", "all", "property", "filter", "icons"}){
+                Vars.editor = new SomeEditor();
+                Vars.state.mapLocales = null;
+                cases.add(str(name) + ": " + played((Case)VectorsEditorLocales.class.getDeclaredMethod(name).invoke(null)));
+            }
             out.add(sharedElements()).add("\"cases\": " + cases);
         });
         Core.settings.put("locale", had);
