@@ -4,6 +4,9 @@
 -- real worlds, a handler has 50 steps each. A step puts it in some state, makes a gesture, updates it and draws it, all by
 -- the same draws as Java makes. The handler's fields, its plans, its unit and the calls it made match after the gesture
 -- and after the update, floats to the bit, and so does what it draws.
+--
+-- What it builds, its buttons beside the blocks and those at the bottom left, is ai-desktop.json's
+-- (tools/extract/VectorsAiDesktop.java), step by step.
 
 local BuildPayload: any = require("../../../src/core/world/blocks/payloads/BuildPayload")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
@@ -27,13 +30,17 @@ local Num = require("../../../src/core/java/Num")
 local Pal = require("../../../src/core/graphics/Pal")
 local PlaceMode = require("../../../src/core/input/PlaceMode")
 local Binding: any = require("../../../src/core/input/Binding")
+local Point2 = require("../../../src/core/arc/math/geom/Point2")
+local Queue = require("../../../src/core/arc/struct/Queue")
 local Rand = require("../../../src/core/arc/math/Rand")
 local Schematic: any = require("../../../src/core/game/Schematic")
 local Schematics: any = require("../../../src/core/game/Schematics")
 local Seq = require("../../../src/core/arc/struct/Seq")
+local Settings: any = require("../../../src/core/arc/Settings")
 local StringMap: any = require("../../../src/core/arc/struct/StringMap")
 local Team: any = require("../../../src/core/game/Team")
 local Teams: any = require("../../../src/core/game/Teams")
+local Tile: any = require("../../../src/core/world/Tile")
 local Time: any = require("../../../src/core/arc/util/Time")
 local ValidateException: any = require("../../../src/core/net/ValidateException")
 local Vars: any = require("../../../src/core/Vars")
@@ -45,6 +52,7 @@ local fs = require("@lune/fs")
 local inputs = require("../../inputs")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
+local screens = require("../../screens")
 
 local OP, RESULT, STATE, CALLED = inputs.OP, inputs.RESULT, inputs.STATE, inputs.CALLED
 local PLAYER, EVENT, LAST, FOUND = inputs.PLAYER, inputs.EVENT, inputs.LAST, inputs.FOUND
@@ -150,6 +158,10 @@ local function anyBuild(rand: any): any
 	return builds:get(rand:randomInt(builds.size - 1))
 end
 
+-- The gesture that suits what was prepared, or nil.
+local wantedOp: number? = nil
+local TOUCH_UP, LONG_PRESS, TAP, PAN, OVERLAP = 2, 5, 7, 11, 21
+
 -- Something for a gesture to act on.
 local preparations: { [number]: (rand: any, x: number, y: number) -> () } = {}
 preparations[0] = function(rand)
@@ -174,7 +186,9 @@ preparations[2] = function(rand, x, y)
 	end
 	for i = rand:randomInt(3), 0, -1 do
 		local px, py = spot(rand)
-		local plan = planAt(rand, if i == 0 then x else px, if i == 0 then y else py)
+		local nearX = x + rand:randomInt(-1, 1)
+		local nearY = y + rand:randomInt(-1, 1)
+		local plan = planAt(rand, if i == 0 then nearX else px, if i == 0 then nearY else py)
 		on.selectPlans:add(plan)
 		if one(rand, 1) then
 			on.lastPlaced = plan
@@ -187,6 +201,9 @@ preparations[2] = function(rand, x, y)
 	on.down = true
 	on.shiftDeltaX = rand:range(10)
 	on.shiftDeltaY = rand:range(10)
+	if one(rand, 1) then
+		wantedOp = pick(rand, { TAP, PAN, OVERLAP })
+	end
 end
 preparations[3], preparations[4] = preparations[2], preparations[2]
 preparations[5] = function(rand)
@@ -213,6 +230,9 @@ preparations[6] = function(rand, x, y)
 	if on.mode == PlaceMode.placing and one(rand, 1) then
 		on:updateLine(on.lineStartX, on.lineStartY, x, y)
 	end
+	if one(rand, 1) then
+		wantedOp = pick(rand, { TOUCH_UP, LONG_PRESS })
+	end
 end
 preparations[7] = preparations[6]
 preparations[8] = function(rand, x, y)
@@ -222,6 +242,9 @@ preparations[8] = function(rand, x, y)
 	on.schematicMode = not one(rand, 5)
 	on.rebuildMode = one(rand, 1)
 	on.mode = if on.rebuildMode and not one(rand, 5) then PlaceMode.rebuildSelect else PlaceMode.schematicSelect
+	if one(rand, 5) then
+		on.mode = PlaceMode.rebuildSelect
+	end
 	on.lineStartX = x + rand:randomInt(-6, 6)
 	on.lineStartY = y + rand:randomInt(-6, 6)
 	on.lastLineX, on.lastLineY = x, y
@@ -246,6 +269,12 @@ preparations[10] = function(rand)
 	end
 	on.commandMode = not one(rand, 5)
 	on.queueCommandMode = one(rand, 1)
+	if one(rand, 1) then
+		-- one that isn't in the world
+		local gone = Vars.content:unit("dagger"):create(Team.sharded)
+		gone.id = inputs.FIRST + 50
+		on.selectedUnits:add(gone)
+	end
 	if one(rand, 1) then
 		on.commandRect = true
 		on.commandRectX = rand:random(W * 8)
@@ -295,6 +324,9 @@ preparations[14] = function(rand)
 		local x = f32(near.x + rand:range(30))
 		player.unit:set(x, f32(near.y + rand:range(30)))
 	end
+	if one(rand, 2) then
+		wantedOp = LONG_PRESS
+	end
 end
 preparations[15] = preparations[14]
 preparations[16] = function(rand)
@@ -319,6 +351,9 @@ preparations[16] = function(rand)
 	if EntityProcess.is(player.unit, "PayloadComp") and one(rand, 1) then
 		player.unit:addPayload(BuildPayload.new(Vars.content:block("copper-wall"), Team.sharded))
 	end
+	if one(rand, 3) then
+		wantedOp = LONG_PRESS
+	end
 end
 preparations[17] = preparations[16]
 preparations[18] = function(rand)
@@ -330,6 +365,9 @@ preparations[18] = function(rand)
 		on.buildingTapped = anyBuild(rand)
 	end
 	Vars.state.rules.possessionAllowed = not one(rand, 3)
+	if one(rand, 1) then
+		wantedOp = TAP
+	end
 end
 preparations[19] = function(rand, x, y)
 	on.lastSchematic = Schematic.new(Seq.new(), StringMap.new(), 3, 1)
@@ -343,7 +381,65 @@ preparations[20] = function(rand)
 	keys.x = pick(rand, { 0, 30, 60, 740, 770, 800 })
 	keys.y = pick(rand, { 0, 30, 60, 540, 570, 600 })
 end
-preparations[21] = idle
+preparations[21] = function(rand)
+	-- taps on what to break, or presses there
+	idle()
+	on.mode = PlaceMode.breaking
+	wantedOp = pick(rand, { TAP, TAP, LONG_PRESS })
+end
+preparations[22] = function(rand, x, y)
+	-- a payload over what takes it, or another team's
+	idle()
+	local tile = Vars.world:tile(Mathf.clampInt(x, 2, W - 3), Mathf.clampInt(y, 2, H - 3))
+	local team = if one(rand, 2) then Team.crux else Team.sharded
+	tile:setBlock(Vars.content:block("payload-conveyor"), team, rand:randomInt(3))
+	on.payloadTarget = tile.build
+	player.unit:set(tile.build)
+	player:set(tile.build)
+	if EntityProcess.is(player.unit, "PayloadComp") and not one(rand, 3) then
+		player.unit:addPayload(BuildPayload.new(Vars.content:block("copper-wall"), Team.sharded))
+	end
+end
+preparations[23] = function(rand, x, y)
+	-- as a turret, or a router, which has no target of its own
+	idle()
+	local tile = Vars.world:tile(x, y)
+	tile:setBlock(Vars.content:block(if one(rand, 1) then "duo" else "router"), Team.sharded, 0)
+	player.unit = tile.build:unit()
+	on.target = nil
+end
+preparations[24] = function(rand)
+	-- damaged buildings, near or out of reach
+	idle()
+	on.target = nil
+	player.unit.mineTile = nil
+	Core.settings:put("autotarget", true)
+	local build = anyBuild(rand)
+	if build:isValid() then
+		damage(build, 7)
+	end
+	if one(rand, 1) then
+		player.unit:set(-900, -900)
+	else
+		player.unit:set(build)
+	end
+end
+preparations[25] = function(rand, x, y)
+	-- the last plan placed: a turret among others, or a bridge
+	on.block = nil
+	local bridge = Vars.content:block("bridge-conveyor")
+	local plan = if one(rand, 1)
+		then BuildPlan.new(x, y, 0, Vars.content:block("duo"))
+		else BuildPlan.new(x, y, 0, bridge, Point2.new(2, 0))
+	on.selectPlans:add(plan)
+	on.selectPlans:add(BuildPlan.new(x + 2, y, 0, bridge))
+	on.lastPlaced = plan
+	Vars.state.rules.placeRangeCheck = true
+	for _, b in builds do
+		b.wasVisible = true
+	end
+end
+preparations[26] = idle
 
 local BUTTON = KeyCode.mouseLeft
 
@@ -387,6 +483,10 @@ gestures[11] = function(rand, x, y)
 	local dy = rand:range(60)
 	if one(rand, 1) then
 		on.down = true
+	end
+	if one(rand, 3) then
+		local cx = rand:range(900)
+		Core.camera.position:set(cx, rand:range(900))
 	end
 	row(RESULT, bits(on:pan(x, y, dx, dy)))
 end
@@ -446,6 +546,16 @@ gestures[20] = function()
 end
 gestures[21] = function(rand)
 	local px, py = spot(rand)
+	local all = Seq.new()
+	all:addAll(on.selectPlans)
+	for _, plan in player.unit.plans do
+		all:add(plan)
+	end
+	if all.size > 0 then
+		local near = all:get(rand:randomInt(all.size - 1))
+		px = near.x + rand:randomInt(-3, 3)
+		py = near.y + rand:randomInt(-3, 3)
+	end
 	row(RESULT, bits(on:checkOverlapPlacement(px, py, blockOf(rand, PLACED))))
 end
 
@@ -573,7 +683,8 @@ local function step(rand: any, i: number)
 	inputs.aim(rand)
 	local x = Mathf.clampInt(World.toTile(Core.input:mouseWorldX()), 0, W - 1)
 	local y = Mathf.clampInt(World.toTile(Core.input:mouseWorldY()), 0, H - 1)
-	preparations[rand:randomInt(21)](rand, x, y)
+	wantedOp = nil
+	preparations[rand:randomInt(26)](rand, x, y)
 	keys:clear()
 	press(rand)
 	local rules = Vars.state.rules
@@ -581,6 +692,7 @@ local function step(rand: any, i: number)
 	setting(rand)
 	inputs.delta(rand)
 	local op = rand:randomInt(21)
+	op = wantedOp or op
 	row(OP, i, op)
 	validated(function()
 		gestures[op](rand, keys.x, keys.y)
@@ -627,6 +739,9 @@ local function draw(rand: any, list: any)
 	Lines.stroke(3)
 	on:drawBottom()
 	on:drawTop()
+	if one(rand, 1) then
+		Draw.mixcol(Pal.sap, 0.5)
+	end
 	on:drawOverSelect()
 	Draw.rect("probe", 1, 2)
 	Lines.line(3, 4, 5, 6)
@@ -680,6 +795,7 @@ local function runCase(case: any, steps: number, list: any): string?
 			return `step {i}, drawing: {why}`
 		end
 		Vars.state.rules.editor = editor
+		player.unit = units[1]
 		Time.time = 1000
 		Time.delta = 1
 	end
@@ -713,6 +829,183 @@ local function interface()
 	-- What a block's own drawing lights is its own lane's to check.
 	Vars.renderer.lights = { add = function() end, line = function() end }
 	Vars.renderer.pixelate = true
+end
+
+local function yes(v: any): string
+	return if v then " y" else " n"
+end
+
+-- A handler for a touch screen, in a small empty world, and what sets it.
+local function touching(which: string, build: (touch: any, root: any) -> ())
+	local data = json.decode(fs.readFile("data/upstream/vectors/ai-desktop.json"))
+	screens.hosted(data, function()
+		local told: { string } = {}
+		local function tell(word: string)
+			table.insert(told, word .. ";")
+		end
+		Core.settings = Settings.new()
+		local touch = MobileInput.new()
+		function touch.showSchematicSave()
+			tell("save")
+		end
+		-- what these do is ai-input.json's
+		function touch.validPlace(_: any, x: number, _y: any, _b: any, _r: any, _i: any, ignoreUnits: any): boolean
+			tell(`valid {ignoreUnits}`)
+			return x ~= 3
+		end
+		function touch.tryBreakBlock(_: any, x: number, y: number)
+			tell(`break {x} {y}`)
+		end
+		function touch.rotatePlans(_: any, plans: any, direction: number)
+			tell(`rotate {plans == touch.selectPlans} {direction}`)
+		end
+		function touch.flipPlans(_: any, plans: any, x: boolean)
+			tell(`flip {plans == touch.selectPlans} {x}`)
+		end
+		local air = Vars.content:block("air")
+		Vars.world = {
+			isGenerating = function(): boolean
+				return true
+			end,
+			tile = function(_: any, x: number, y: number): any
+				if x < 0 or y < 0 or x >= 10 or y >= 10 then
+					return nil
+				end
+				return Tile.new(x, y, air, air, air)
+			end,
+		}
+		local gone, open = false, false
+		local unit: any = { plans = Queue.new() }
+		function unit.addBuild(_: any, plan: any)
+			tell(`add {plan.x} {plan.y} {plan.rotation}`)
+			unit.plans:addLast(plan)
+		end
+		function unit.isBuilding(): boolean
+			return not unit.plans:isEmpty()
+		end
+		function unit.clearBuilding()
+			unit.plans:clear()
+		end
+		Vars.player = {
+			unit = unit,
+			dead = function(): boolean
+				return gone
+			end,
+		}
+		Vars.ui = {
+			consolefrag = {
+				shown = function(): boolean
+					return open
+				end,
+			},
+		}
+		Vars.control = { input = touch }
+		Vars.state = GameState.new()
+		local function blockAt(v: number): any
+			return if v == 0 then nil else Vars.content:block(if v == 1 then "router" else "conveyor")
+		end
+		local function field(name: string): (number) -> ()
+			return function(v)
+				touch[name] = v > 0
+			end
+		end
+		local function plan(x: number, y: number, rotation: number?, name: string?): any
+			return BuildPlan.new(x, y, rotation, if name ~= nil then Vars.content:block(name) else nil)
+		end
+		local queued: { () -> any } = {
+			function()
+				return plan(1, 2, 0, "router")
+			end,
+			function()
+				return plan(6, 6, 0, "router")
+			end,
+			function()
+				return plan(1, 2)
+			end,
+			function()
+				return plan(1, 2, 0, "ground-factory")
+			end,
+			function()
+				return plan(2, 2, 0, "ground-factory")
+			end,
+			function()
+				return plan(1, 1, 0, "ground-factory")
+			end,
+		}
+		screens.play(data.cases[which], function(root)
+			build(touch, root)
+		end, {
+			block = function(v)
+				touch.block = blockAt(v)
+			end,
+			mode = function(v)
+				touch.mode = ({ PlaceMode.none, PlaceMode.breaking })[v + 1]
+			end,
+			schematic = field("schematicMode"),
+			rebuild = field("rebuildMode"),
+			commanding = field("commandMode"),
+			selecting = field("selecting"),
+			gone = function(v)
+				gone = v > 0
+			end,
+			console = function(v)
+				open = v > 0
+			end,
+			editor = function(v)
+				Vars.state.rules.editor = v > 0
+			end,
+			shown = function(v)
+				Core.settings:put("editor-blocks-shown", v > 0)
+			end,
+			hide = field("logicHideHud"),
+			margin = function(v)
+				Core.scene.marginBottom = v
+			end,
+			plans = function(v)
+				touch.selectPlans:clear()
+				if v == 1 or v == 3 then
+					touch.selectPlans:add(plan(1, 2, 1, "router"))
+				end
+				if v == 2 or v == 3 then
+					touch.selectPlans:add(plan(4, 4))
+				end
+				if v == 3 then
+					touch.selectPlans:add(plan(3, 2, 2, "conveyor"))
+					touch.selectPlans:add(plan(12, 2, 3, "conveyor"))
+				end
+			end,
+			queue = function(v)
+				unit.plans:clear()
+				if v > 0 then
+					unit.plans:addLast(queued[v]())
+				end
+			end,
+			last = function(v)
+				touch.lastSchematic = if v == 0 then nil else Schematic.new(Seq.new(), StringMap.new(), 1, 1)
+				if v == 2 then
+					touch.lastSchematic.file = {}
+				end
+			end,
+			say = function()
+				local block, last = touch.block, touch.lastBlock
+				local text = `{touch.mode.name} {if block == nil then "no" else block.name} {if last == nil
+					then "no"
+					else last.name} {touch.rotation}`
+				for _, name in
+					{ "schematicMode", "rebuildMode", "selecting", "queueCommandMode", "commandMode", "isBuilding" }
+				do
+					text ..= yes(touch[name])
+				end
+				text ..= yes(touch.lastSchematic == nil) .. yes(Core.settings:getBool("swapdiagonal"))
+				text ..= yes(touch:showCancel()) .. yes(touch:hasSchematic())
+				text ..= ` {touch.selectPlans.size} {touch.removals.size}`
+				for _, p in unit.plans do
+					text ..= ` {p.x},{p.y},{p.rotation}{if p.breaking then "b" else ""}`
+				end
+				tell(text)
+			end,
+		}, told, true)
+	end, data.bundle)
 end
 
 return keep({ Core, Fonts, Icon, Time, Vars }, {
@@ -752,6 +1045,20 @@ return keep({ Core, Fonts, Icon, Time, Vars }, {
 				0,
 				`{#wrong} of {#data.cases} cases: ` .. table.concat(wrong, "\n    ", 1, math.min(#wrong, 25))
 			)
+		end)
+	end,
+
+	["the buttons beside the blocks are Java's, and so is what they do with the plans"] = function()
+		touching("touchPlacement", function(touch, root)
+			root:tableCons(function(t: any)
+				touch:buildPlacementUI(t)
+			end):size(400, 100)
+		end)
+	end,
+
+	["the buttons at the bottom left are Java's, step by step"] = function()
+		touching("touchControls", function(touch, root)
+			touch:buildUI(root)
 		end)
 	end,
 })

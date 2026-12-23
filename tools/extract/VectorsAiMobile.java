@@ -103,10 +103,16 @@ public class VectorsAiMobile{
         Vars.indexer.notifyHealthChanged(build);
     }
 
+    /** The gesture that suits what was prepared, or -1. */
+    static int wantedOp;
+
+    static final int TOUCH_UP = 2, LONG_PRESS = 5, TAP = 7, PAN = 11, OVERLAP = 21;
+
     /** Something for a gesture to act on. */
     static void prepare(Rand rand, Mobile on){
         int x = Mathf.clamp(World.toTile(Core.input.mouseWorldX()), 0, W - 1), y = Mathf.clamp(World.toTile(Core.input.mouseWorldY()), 0, H - 1);
-        switch(rand.random(21)){
+        wantedOp = -1;
+        switch(rand.random(26)){
             case 0, 1 -> {
                 on.block = block(rand, placed);
                 on.rotation = rand.random(3);
@@ -120,7 +126,8 @@ public class VectorsAiMobile{
                 if(one(rand, 1)) on.block = null;
                 for(int i = rand.random(3); i >= 0; i--){
                     int px = x(rand), py = y(rand);
-                    BuildPlan plan = plan(rand, i == 0 ? x : px, i == 0 ? y : py);
+                    int nearX = x + rand.random(-1, 1), nearY = y + rand.random(-1, 1);
+                    BuildPlan plan = plan(rand, i == 0 ? nearX : px, i == 0 ? nearY : py);
                     on.selectPlans.add(plan);
                     if(one(rand, 1)) on.lastPlaced = plan;
                     if(one(rand, 3)) player.of.plans.addLast(plan.copy());
@@ -129,6 +136,7 @@ public class VectorsAiMobile{
                 on.down = true;
                 on.shiftDeltaX = rand.range(10f);
                 on.shiftDeltaY = rand.range(10f);
+                if(one(rand, 1)) wantedOp = pick(rand, new Integer[]{TAP, PAN, OVERLAP});
             }
             case 5 -> {
                 for(int i = rand.random(3); i >= 0; i--){
@@ -150,6 +158,7 @@ public class VectorsAiMobile{
                 on.lastLineX = one(rand, 1) ? x : on.lineStartX;
                 on.lastLineY = one(rand, 1) ? y : on.lineStartY;
                 if(on.mode == PlaceMode.placing && one(rand, 1)) on.line(on.lineStartX, on.lineStartY, x, y);
+                if(one(rand, 1)) wantedOp = pick(rand, new Integer[]{TOUCH_UP, LONG_PRESS});
             }
             case 8, 9 -> {
                 // what to copy, or to build again
@@ -158,6 +167,7 @@ public class VectorsAiMobile{
                 on.schematicMode = !one(rand, 5);
                 on.rebuildMode = one(rand, 1);
                 on.mode = on.rebuildMode && !one(rand, 5) ? PlaceMode.rebuildSelect : PlaceMode.schematicSelect;
+                if(one(rand, 5)) on.mode = PlaceMode.rebuildSelect;
                 on.lineStartX = x + rand.random(-6, 6);
                 on.lineStartY = y + rand.random(-6, 6);
                 on.lastLineX = x;
@@ -175,6 +185,12 @@ public class VectorsAiMobile{
                 for(int i = rand.random(2); i > 0; i--) on.commandBuildings.add(builds.get(rand.random(builds.size - 1)));
                 on.commandMode = !one(rand, 5);
                 on.queueCommandMode = one(rand, 1);
+                if(one(rand, 1)){
+                    // one that isn't in the world
+                    Unit gone = UnitTypes.dagger.create(Team.sharded);
+                    gone.id = FIRST + 50;
+                    on.selectedUnits.add(gone);
+                }
                 if(one(rand, 1)){
                     on.commandRect = true;
                     on.commandRectX = rand.random(W * 8f);
@@ -207,6 +223,7 @@ public class VectorsAiMobile{
                 on.crosshairScale = rand.random(1f);
                 Teamc near = one(rand, 1) ? on.target : units[rand.random(6, 8)];
                 if(one(rand, 1)) player.of.set(near.getX() + rand.range(30f), near.getY() + rand.range(30f));
+                if(one(rand, 2)) wantedOp = LONG_PRESS;
             }
             case 16, 17 -> {
                 // something to take, or a place to leave it at
@@ -219,12 +236,14 @@ public class VectorsAiMobile{
                     player.set(on.payloadTarget.getX(), on.payloadTarget.getY());
                 }
                 if(player.of instanceof Payloadc pay && one(rand, 1)) pay.addPayload(new BuildPayload(Blocks.copperWall, Team.sharded));
+                if(one(rand, 3)) wantedOp = LONG_PRESS;
             }
             case 18 -> {
                 idle(on);
                 if(one(rand, 1)) on.unitTapped = units[rand.random(1, 8)];
                 if(one(rand, 1)) on.buildingTapped = builds.get(rand.random(builds.size - 1));
                 Vars.state.rules.possessionAllowed = !one(rand, 3);
+                if(one(rand, 1)) wantedOp = TAP;
             }
             case 19 -> {
                 on.lastSchematic = schematic(3, "it");
@@ -236,6 +255,50 @@ public class VectorsAiMobile{
                 // the edges of the screen
                 pointer.x = pick(rand, new Integer[]{0, 30, 60, 740, 770, 800});
                 pointer.y = pick(rand, new Integer[]{0, 30, 60, 540, 570, 600});
+            }
+            case 21 -> {
+                // taps on what to break, or presses there
+                idle(on);
+                on.mode = PlaceMode.breaking;
+                wantedOp = pick(rand, new Integer[]{TAP, TAP, LONG_PRESS});
+            }
+            case 22 -> {
+                // a payload over what takes it, or another team's
+                idle(on);
+                Tile tile = Vars.world.tile(Mathf.clamp(x, 2, W - 3), Mathf.clamp(y, 2, H - 3));
+                tile.setBlock(Blocks.payloadConveyor, one(rand, 2) ? Team.crux : Team.sharded, rand.random(3));
+                on.payloadTarget = tile.build;
+                player.of.set(tile.build);
+                player.set(tile.build);
+                if(player.of instanceof Payloadc pay && !one(rand, 3)) pay.addPayload(new BuildPayload(Blocks.copperWall, Team.sharded));
+            }
+            case 23 -> {
+                // as a turret, or a router, which has no target of its own
+                idle(on);
+                Tile tile = Vars.world.tile(x, y);
+                tile.setBlock(one(rand, 1) ? Blocks.duo : Blocks.router, Team.sharded, 0);
+                player.of = ((mindustry.world.blocks.ControlBlock)tile.build).unit();
+                on.target = null;
+            }
+            case 24 -> {
+                // damaged buildings, near or out of reach
+                idle(on);
+                on.target = null;
+                player.of.mineTile = null;
+                Core.settings.put("autotarget", true);
+                Building build = builds.get(rand.random(builds.size - 1));
+                if(build.isValid()) damage(build, 7f);
+                if(one(rand, 1)) player.of.set(-900f, -900f);
+                else player.of.set(build);
+            }
+            case 25 -> {
+                // the last plan placed: a turret among others, or a bridge
+                on.block = null;
+                BuildPlan plan = one(rand, 1) ? new BuildPlan(x, y, 0, Blocks.duo) : new BuildPlan(x, y, 0, Blocks.itemBridge, new Point2(2, 0));
+                on.selectPlans.add(plan, new BuildPlan(x + 2, y, 0, Blocks.itemBridge));
+                on.lastPlaced = plan;
+                Vars.state.rules.placeRangeCheck = true;
+                for(Building b : builds) b.wasVisible = true;
             }
             default -> idle(on);
         }
@@ -272,6 +335,7 @@ public class VectorsAiMobile{
             case 11, 12 -> {
                 float dx = rand.range(60f), dy = rand.range(60f);
                 if(one(rand, 1)) on.down = true;
+                if(one(rand, 3)) Core.camera.position.set(rand.range(900f), rand.range(900f));
                 log.row(RESULT, on.pan((float)x, (float)y, dx, dy));
             }
             case 13 -> {
@@ -308,6 +372,14 @@ public class VectorsAiMobile{
             case 20 -> Events.fire(new UnitDestroyEvent(player.of));
             default -> {
                 int px = x(rand), py = y(rand);
+                Seq<BuildPlan> all = new Seq<>();
+                all.addAll(on.selectPlans);
+                for(BuildPlan plan : player.of.plans) all.add(plan);
+                if(all.size > 0){
+                    BuildPlan near = all.get(rand.random(all.size - 1));
+                    px = near.x + rand.random(-3, 3);
+                    py = near.y + rand.random(-3, 3);
+                }
                 log.row(RESULT, (Boolean)own(on, "checkOverlapPlacement", new Class<?>[]{int.class, int.class, Block.class}, px, py, block(rand, placed)));
             }
         }
@@ -407,6 +479,7 @@ public class VectorsAiMobile{
                 for(WeaponMount mount : player.of.mounts) mount.target = units[6];
                 delta(rand);
                 int op = rand.random(21);
+                if(wantedOp != -1) op = wantedOp;
                 log.row(OP, i, op);
                 try{
                     gesture(rand, on, op);
@@ -437,12 +510,14 @@ public class VectorsAiMobile{
                 Lines.stroke(3f);
                 on.drawBottom();
                 on.drawTop();
+                if(one(rand, 1)) Draw.mixcol(mindustry.graphics.Pal.sap, 0.5f);
                 on.drawOverSelect();
                 drawn.add("[0, " + take() + "]");
                 plans(7, on.selectPlans);
                 plans(8, on.removals);
                 log.row(RESULT, on.crosshairScale, code(on.lastTarget), on.bplan.animScale);
                 Vars.state.rules.editor = editor;
+                player.of = units[0];
                 Time.time = 1000f;
                 Time.delta = 1f;
             }
