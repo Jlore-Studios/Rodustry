@@ -3,4 +3,8 @@
 -- Whole units in a world, held to Java's: the other unit types (tests/unitruns.luau).
 local unitruns = require("../../unitruns")
 
-return unitruns.maps(4, 6)
+local tests = unitruns.maps(4, 6)
+
+tests["loads, short items, strides and ores are judged as Java judges them"] = unitruns.moments
+
+return tests

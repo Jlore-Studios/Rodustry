@@ -44,6 +44,10 @@ Things to know:
 - A method that shares a field's name is renamed: `setController`, `setUnitType` (`set(UnitType, ...)`), `setTile`,
   `setTeam`, `isDead`. Overloads by type: `senseContent`, `setPropObject`, `setPropContent`. `EntityComps.spec`'s
   `RENAMED` and `OVERLOADS` list them.
+- `controller` is a field of a unit, as it is upstream: `unit.controller`, never `unit:controller()`. Specs whose
+  stand-in units had the method hid this in the ai lane's files.
+- The whole suite takes about 3.5 GB for each quarter of it, so three quarters or more at once can run a container out of
+  memory. Run two.
 - Sounds are nil, but the random pitch Java draws for one is drawn, so that `Mathf.rand` stays in step.
 - `require` costs about 14 microseconds a call in Lune, however often a module was required. A module that can only be
   required on first use goes through `java/lazy.luau`, which keeps it. This took `Teams.updateTeamStats` from 4 ms to
