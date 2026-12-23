@@ -101,7 +101,8 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
     white copy of the sprite over it (`Whites`, 8 MB of them at most).
   - A unit in a factory shows in the build shader's color, and a block that is built fades in inside its border
     (`SpriteFrame.shaded`).
-  - `ConstructBlock`'s `draw` gave the shader its method `progress` where the field is `progressField`.
+  - `ConstructBlock`'s `draw` gave the shader its method `progress` where the field is `progressField`. `WorldDraws.spec` had the same
+    slip and compared the method with itself; it reads Java's number now.
   - Played and as upstream's: every family of units near and in fights, over deep and shallow water, statuses, engines,
     shadows, cells of seven teams, wrecks and falls, payloads, mining, building and healing beams, energy fields, scathe's
     missile, mechs that boost, units out of a factory.
@@ -151,6 +152,9 @@ Things to know:
 
 ## Needs
 
+- **whoever has `core/logic`:** `Logic.spec`'s `weatherset` test fails after some earlier specs (the wind of the second
+  weather comes from a later random number), on `main` too: `lune run tests/run --part 2/4 Content Headers api/
+  core/entities core/io core/logic`. In CI's sixteen parts it passes.
 - **payloads (`src/core/world/modules/ItemModule.luau`):** Java's `total` is an `int` and wraps. The port's `totalField`
   doesn't. It shows in the core of a team with `buildAi`, which holds 1,073,741,823 of each of 22 items: Java's total is
   2,147,483,626 there, and negative with 22 more, so `any()` turns false in Java and stays true here. No scenario
