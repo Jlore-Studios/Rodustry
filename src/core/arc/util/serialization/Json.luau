@@ -340,7 +340,7 @@ end
 -- toJson(Object, Class, Class, Writer), with the types that were given: a writeValue without one takes the object's own.
 local function writeTo(self: Json, writer: any, object: any, ...: any)
 	self:setWriter(JsonWriter.new(writer))
-	local ok, result = pcall(self.writeValue, self, object, ...)
+	local ok, result = pcall((self :: any).writeValue, self, object, ...)
 	Streams.close(self.writer)
 	self.writer = nil
 	if not ok then
@@ -432,6 +432,21 @@ function Json.writeType(self: Json, type: any)
 	writeType(self, type)
 end
 
+local fieldLists: any = setmetatable({}, { __mode = "k" })
+
+-- fields.values().toSeq() of what getFields gave, kept: the rules write 256 teams' with the same 24 fields.
+local function listOf(fields: any): any
+	local list = fieldLists[fields]
+	if list == nil or #list ~= fields.size then
+		list = {}
+		for _, metadata in fields:values():toSeq() do
+			table.insert(list, metadata)
+		end
+		fieldLists[fields] = list
+	end
+	return list
+end
+
 -- The values a new instance of a class has, by field, or nil if it can't be made or prototypes aren't used.
 local function getDefaultValues(self: Json, class: any): any
 	if not self.usePrototypes then
@@ -452,7 +467,7 @@ local function getDefaultValues(self: Json, class: any): any
 	end
 	values = {}
 	self.classToDefaultValues[class] = values
-	for _, metadata in self:getFields(class):values():toSeq() do
+	for _, metadata in listOf(self:getFields(class)) do
 		values[metadata.field.name] = metadata.field:get(object)
 	end
 	return values
@@ -482,7 +497,7 @@ function Json.writeFields(self: Json, object: any)
 	end
 	local fields = self:getFields(class)
 	local defaultValues = getDefaultValues(self, class)
-	for _, metadata in fields:values():toSeq() do
+	for _, metadata in listOf(fields) do
 		local field = metadata.field
 		if self.readDeprecated and self.ignoreDeprecated and field.deprecated then
 			continue
