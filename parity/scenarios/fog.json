@@ -1,0 +1,22 @@
+{
+  "about": "Fog of war with a unit walking through it and a radar turning: what each side can see decides what a duo shoots at.",
+  "pending": "fog (game), the world's tiles and buildings (world), units (units, ai), turrets (defense)",
+  "map": {"width": 40, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false, "fog": true, "staticFog": true, "attackMode": true},
+  "blocks": [
+    {"block": "core-shard", "x": 5, "y": 12},
+    {"block": "duo", "x": 12, "y": 12, "ammo": {"graphite": 10}},
+    {"block": "core-shard", "x": 30, "y": 12, "team": "crux"}
+  ],
+  "units": [
+    {"type": "dagger", "x": 28, "y": 14, "team": "crux"},
+    {"type": "flare", "x": 6, "y": 16}
+  ],
+  "actions": [
+    {"tick": 1, "do": "unit", "unit": 1, "moveTo": [34, 20]}
+  ],
+  "ticks": 420,
+  "sample": 60,
+  "metrics": ["builds", "unitList", "rand"],
+  "probe": {"duo": ["target"], "dagger": ["lastFogPos"], "flare": ["lastFogPos"]}
+}
