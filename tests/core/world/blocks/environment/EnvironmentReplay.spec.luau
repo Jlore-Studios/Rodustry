@@ -258,7 +258,7 @@ return {
 		end)
 	end,
 
-	["the drawing and the player's input still error"] = function()
+	["the player's input and a client's redraw still error"] = function()
 		withMap(function(tiles)
 			assert.errors(function()
 				block("character-overlay"):onPicked(tiles[1])
@@ -272,7 +272,7 @@ return {
 			Vars.headless = false
 			assert.errors(function()
 				tile:floor():scan(tile)
-			end, "TiledFloor: not yet ported (rendering)")
+			end, "TiledFloor: not yet ported (FloorRenderer)")
 		end)
 	end,
 }

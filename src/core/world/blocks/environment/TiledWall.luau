@@ -1,12 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/TiledWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but telling the floor renderer.
 
 -- A wall drawn in packed square tiles, as large as the area allows.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": load and
--- drawBase (rendering), and what a client's scan redraws. scan reads Tile.nearby, which is the world lane's and errors
--- until it lands. The sized regions stay nil.
+-- Partial (port/status.json): on a client, a scan that changes a tile's square errors "not yet ported
+-- (FloorRenderer)", which would draw the old square's root and the tile again.
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
 local StaticWall = require("./StaticWall")
 local TiledFloor = require("./TiledFloor")
 local Vars: any = require("../../../Vars")
@@ -42,8 +45,29 @@ function TiledWall.new(name: string, variants: number?, maxSize: number?): Tiled
 	return self
 end
 
-function TiledWall.load(_self: TiledWall)
-	notPorted("rendering")
+function TiledWall.load(self: TiledWall)
+	StaticWall.load(self)
+
+	self.sizedRegions = table.create(self.maxSize + 1)
+	self.sizedRegions[1] = {}
+
+	for size = 1, self.maxSize do
+		local sized = table.create(math.max(self.variants, 1))
+		for v = 0, math.max(self.variants, 1) - 1 do
+			local base = Core.atlas:find(self.name .. "-" .. size .. "-" .. v)
+			local actualSize = size
+			if not base:found() then
+				base = Core.atlas:find(self.name .. "-" .. size)
+			end
+			if not base:found() then
+				actualSize = 1 -- the 1x1 sprite should not be split like a larger region
+				base = self.region
+			end
+
+			sized[v + 1] = base:split(Num.idiv(base.width, actualSize), Num.idiv(base.height, actualSize))
+		end
+		self.sizedRegions[size + 1] = sized
+	end
 end
 
 -- A long, as hi, lo.
@@ -89,7 +113,7 @@ function TiledWall.scan(self: TiledWall, tile: any)
 
 				if not Vars.headless and (hi ~= 0 or lo ~= 0) then
 					-- renderer.blocks.floor.recacheTile(other), and its old root's
-					notPorted("rendering")
+					notPorted("FloorRenderer")
 				end
 
 				-- mark as updated
@@ -99,8 +123,26 @@ function TiledWall.scan(self: TiledWall, tile: any)
 	end
 end
 
-function TiledWall.drawBase(_self: TiledWall, _tile: any)
-	notPorted("rendering")
+function TiledWall.drawBase(self: TiledWall, tile: any)
+	local hi, lo = self:state(tile)
+	-- stale state, start scanning.
+	if TiledState.changes(hi, lo) ~= Vars.world.tileChanges then
+		self:scan(tile)
+		-- state has most likely updated
+		hi, lo = self:state(tile)
+	end
+
+	local size = Mathf.clampInt(TiledState.size(hi, lo), 1, self.maxSize)
+	local cx, cy = TiledState.x(hi, lo), TiledState.y(hi, lo)
+	local variant = self:variant(tile.x - cx, tile.y - cy, self.variants)
+
+	local regions = self.sizedRegions[size + 1][variant + 1]
+
+	Draw.rect(
+		regions[Mathf.clampInt(cx, 0, #regions - 1) + 1][Mathf.clampInt(size - 1 - cy, 0, #regions[1] - 1) + 1],
+		tile:worldx(),
+		tile:worldy()
+	)
 end
 
 return TiledWall

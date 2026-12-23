@@ -1,10 +1,11 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The props (src/core/world/blocks/environment/): Prop's breakable defaults, Seaweed's and SeaBush's lobes and
--- timing, StaticProp's cached drawing, and WobbleProp's sway. Drawing errors "not yet ported"; the break sounds
--- are nil, as sounds aren't ported.
+-- timing, StaticProp's cached drawing, and WobbleProp's sway. EnvironmentDraws.spec holds what they draw to Java's.
+-- The break sounds are nil, as sounds aren't ported.
 
 local assert = require("../../../../assert")
+local drawn = require("../../../../drawn")
 local Prop = require("../../../../../src/core/world/blocks/environment/Prop")
 local SeaBush = require("../../../../../src/core/world/blocks/environment/SeaBush")
 local Seaweed = require("../../../../../src/core/world/blocks/environment/Seaweed")
@@ -25,12 +26,17 @@ return {
 		assert.equal(rock.instantDeconstruct, true)
 		assert.equal(rock.unitMoveBreakable, true)
 		assert.equal(rock.breakSound, nil, "Sounds.rockBreak isn't ported")
-		assert.errors(function()
-			rock:drawBase(nil)
-		end, "Prop: not yet ported (rendering)")
-		assert.errors(function()
-			rock:icons()
-		end, "Prop: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "rock" }, function()
+				rock:load()
+				rock:drawBase(drawn.tileOf(nil, nil, rock))
+			end),
+			{ "rock" }
+		)
+		rock.variants = 2
+		drawn.withAtlas({ "rock1", "rock2" }, function()
+			assert.equal(drawn.regionNames(rock:icons()), { "rock1" })
+		end)
 	end,
 
 	["a static prop draws cached, and seaweed sways without light"] = function()
@@ -42,9 +48,13 @@ return {
 
 		local weed = Seaweed.new("seaweed")
 		assert.equal(weed.obstructsLight, false)
-		assert.errors(function()
-			weed:drawBase(nil)
-		end, "Seaweed: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "seaweed" }, function()
+				weed:load()
+				weed:drawBase(drawn.tileOf(nil, nil, weed))
+			end),
+			{ "seaweed" }
+		)
 	end,
 
 	["a sea bush waves seven lobes on a seeded generator"] = function()
@@ -54,9 +64,14 @@ return {
 		assert.equal(bush.lobesMax, 7)
 		assert.equal(bush.variants, 0)
 		assert.equal(bush.obstructsLight, false)
-		assert.errors(function()
-			bush:drawBase(nil)
-		end, "SeaBush: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "seabush", "seabush-bot", "seabush-center" }, function()
+				bush:load()
+				bush.botAngle = 0
+				bush:drawBase(drawn.tileOf(nil, nil, bush))
+			end),
+			{ "seabush", "seabush", "seabush", "seabush", "seabush", "seabush", "seabush", "seabush-center" }
+		)
 	end,
 
 	["a wobble prop sways with its magnitudes, silently"] = function()
@@ -67,8 +82,12 @@ return {
 		assert.equal(prop.wtscl, 1)
 		assert.equal(prop.wmag2, 1)
 		assert.equal(prop.breakSound, nil, "Sounds.plantBreak isn't ported")
-		assert.errors(function()
-			prop:drawBase(nil)
-		end, "WobbleProp: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "wobble" }, function()
+				prop:load()
+				prop:drawBase(drawn.tileOf(nil, nil, prop))
+			end),
+			{ "wobble" }
+		)
 	end,
 }

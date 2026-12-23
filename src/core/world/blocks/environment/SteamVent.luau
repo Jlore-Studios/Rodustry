@@ -1,29 +1,27 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/SteamVent.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- A vent: a 3x3 patch of floor that steams from its centre, which units and vent condensers use.
---
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawMain and
--- renderUpdate (rendering). isCenterVent and shouldIndex read Tile.nearby, which is the world lane's and errors until
--- it lands.
 local BlockFlag = require("../../meta/BlockFlag")
 local Blocks = require("../../../content/Blocks")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Floor = require("./Floor")
 local Fx = require("../../../content/Fx")
+local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Point2 = require("../../../arc/math/geom/Point2")
+local Time = require("../../../arc/util/Time")
 local Vars: any = require("../../../Vars")
+
+local f32 = Num.f32
 
 local SteamVent = setmetatable({}, Floor)
 SteamVent.__index = SteamVent
 
 export type SteamVent = any
-
-local function notPorted(what: string): never
-	error(`SteamVent: not yet ported ({what})`, 3)
-end
 
 SteamVent.offsets = {
 	Point2.new(0, 0),
@@ -58,8 +56,18 @@ function SteamVent.new(name: string): SteamVent
 	return self
 end
 
-function SteamVent.drawMain(_self: SteamVent, _tile: any)
-	notPorted("rendering")
+function SteamVent.drawMain(self: SteamVent, tile: any)
+	if Floor.instanceOf(self.parent) then
+		local floor = self.parent
+		floor:drawMain(tile)
+	end
+	if self:checkAdjacent(tile) then
+		Draw.rect(
+			self.variantRegions[Mathf.randomSeedInt(tile:pos(), 0, math.max(0, #self.variantRegions - 1)) + 1],
+			f32(tile:worldx() - Vars.tilesize),
+			f32(tile:worldy() - Vars.tilesize)
+		)
+	end
 end
 
 function SteamVent.updateRender(self: SteamVent, tile: any): boolean
@@ -75,8 +83,19 @@ function SteamVent.isCenterVent(self: SteamVent, tile: any): boolean
 	return topRight ~= nil and topRight:floor() == tile:floor() and self:checkAdjacent(topRight)
 end
 
-function SteamVent.renderUpdate(_self: SteamVent, _state: any)
-	notPorted("rendering")
+function SteamVent.renderUpdate(self: SteamVent, state: any)
+	local below = state.tile:nearby(-1, -1)
+	if below ~= nil and below:block() == Blocks.air then
+		state.data = f32(state.data + Time.delta)
+		if state.data >= self.effectSpacing then
+			self.effect:at(
+				state.tile.x * Vars.tilesize - Vars.tilesize,
+				state.tile.y * Vars.tilesize - Vars.tilesize,
+				self.effectColor
+			)
+			state.data = 0
+		end
+	end
 end
 
 -- note that only the top right tile works for this; render order reasons.

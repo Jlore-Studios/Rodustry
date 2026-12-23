@@ -2,12 +2,14 @@
 -- Rodustry: original file (GPL-3.0).
 -- Floor and its data-only kin (src/core/world/blocks/environment/): Floor's defaults and constructor forms, its
 -- variant math, its damage/deep/surface predicates, its wall and decoration lookup in init, and the defaults of
--- OverlayFloor, AirBlock, EmptyFloor, SpawnBlock, RemoveOre, RemoveWall and ShallowLiquid. Rendering and
--- UI paths error "not yet ported"; the content check holds the base game's entries after init.
+-- OverlayFloor, AirBlock, EmptyFloor, SpawnBlock, RemoveOre, RemoveWall and ShallowLiquid. What
+-- needs a Pixmap or the UI errors "not yet ported"; EnvironmentDraws.spec holds what they draw to Java's, and the content check holds the base game's entries after init.
 
 local assert = require("../../../../assert")
 local AirBlock = require("../../../../../src/core/world/blocks/environment/AirBlock")
 local Blocks = require("../../../../../src/core/content/Blocks")
+local BuildPlan = require("../../../../../src/core/entities/units/BuildPlan")
+local drawn = require("../../../../drawn")
 local EmptyFloor = require("../../../../../src/core/world/blocks/environment/EmptyFloor")
 local Floor = require("../../../../../src/core/world/blocks/environment/Floor")
 local Mathf = require("../../../../../src/core/arc/math/Mathf")
@@ -67,7 +69,7 @@ return {
 		assert.equal(loud.variants, 5)
 	end,
 
-	["Floor.variant(x, y, max) draws like Java's, and variant(x, y) needs the regions"] = function()
+	["Floor.variant(x, y, max) draws like Java's, and variant(x, y) counts the regions"] = function()
 		setup()
 		local floor = Floor.new("sand")
 		for _, case in { { 3, 7, 4 }, { 0, 0, 1 }, { -5, 9, 3 }, { 12, -4, 10 } } do
@@ -79,9 +81,8 @@ return {
 			)
 		end
 		assert.equal(floor:variant(3, 7, 1), 0, "max 1 always draws 0")
-		assert.errors(function()
-			floor:variant(3, 7)
-		end, "Floor: not yet ported (rendering)")
+		floor.variantRegions = { "a", "b", "c", "d" }
+		assert.equal(floor:variant(3, 7), floor:variant(3, 7, 4), "of the regions it has")
 	end,
 
 	["Floor.damages, isDeep and hasSurface read the damage, drowning and surface flags"] = function()
@@ -168,9 +169,14 @@ return {
 		assert.equal(ore.useColor, false)
 		assert.equal(ore:canPlaceOn(nil, nil, 0), true, "not a wall ore places anywhere")
 		ore.wallOre = true
-		assert.errors(function()
-			ore:drawBase(nil)
-		end, "OverlayFloor: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "ore1" }, function()
+				ore.variants = 1
+				ore:load()
+				ore:drawBase(drawn.tileOf(nil, ore))
+			end),
+			{ "ore1" }
+		)
 	end,
 
 	["RemoveOre and RemoveWall are editor tools with editor defaults"] = function()
@@ -179,9 +185,14 @@ return {
 		assert.equal(removeOre.variants, 0)
 		assert.equal(removeOre.inEditor, false)
 		assert.equal(removeOre:canReplace(nil), true)
-		assert.errors(function()
-			removeOre:drawPlan(nil, nil, false)
-		end, "RemoveOre: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "test-remove-ore" }, function()
+				removeOre:load()
+				removeOre:loadIcon()
+				removeOre:drawPlan(BuildPlan.new(1, 2, 0, removeOre), nil, false)
+			end),
+			{ "test-remove-ore" }
+		)
 
 		local air = Vars.content:block("air")
 		local removeWall = RemoveWall.new("test-remove-wall")
@@ -207,7 +218,7 @@ return {
 		assert.equal(shallow.liquidDrop, water.liquidDrop)
 		assert.errors(function()
 			shallow:createIcons(nil)
-		end, "ShallowLiquid: not yet ported (rendering)")
+		end, "ShallowLiquid: not yet ported (Pixmap)")
 	end,
 
 	["AirBlock is hidden and only sets its decoration, EmptyFloor is a solid edge-drawer"] = function()
@@ -219,24 +230,44 @@ return {
 		assert.equal(air.wall, air, "init does not run Floor's")
 		air:drawBase(nil)
 		air:load()
-		assert.errors(function()
-			air:getVariantRegions()
-		end, "AirBlock: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "clear" }, function()
+				assert.equal(drawn.regionNames(air:getVariantRegions()), { "clear" })
+				air:drawBase(nil)
+			end),
+			{}
+		)
 
 		local empty = EmptyFloor.new("test-empty")
 		assert.equal(empty.variants, 0)
 		assert.equal(empty.solid, true)
 		assert.equal(empty.drawEdgeOut, false)
 		assert.equal(empty.supportsBeingOverlaid, false)
-		assert.errors(function()
-			empty:drawBase(nil)
-		end, "EmptyFloor: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "ore1" }, function()
+				local ore = OverlayFloor.new("ore", 1)
+				ore.variants = 1
+				ore:load()
+				empty:drawBase(drawn.tileOf(empty, ore))
+			end),
+			{ "ore1" }
+		)
 
 		local spawn = SpawnBlock.new("test-spawn")
 		assert.equal(spawn.variants, 0)
 		assert.equal(spawn.needsSurface, false)
-		assert.errors(function()
-			spawn:drawBase(nil)
-		end, "SpawnBlock: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "test-spawn" }, function()
+				spawn:load()
+				local tile = drawn.tileOf(nil, spawn)
+				spawn:drawBase(tile)
+				tile.isEditorTile = function(): boolean
+					return true
+				end
+				spawn:drawBase(tile)
+			end),
+			{ "test-spawn" },
+			"only on the editor's tiles"
+		)
 	end,
 }

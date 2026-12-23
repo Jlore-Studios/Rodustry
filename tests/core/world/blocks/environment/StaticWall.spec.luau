@@ -1,12 +1,13 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The walls (src/core/world/blocks/environment/): StaticWall's solid cached defaults, its variant math, its
--- replacement rule, and StaticTree's and ColoredWall's forms. Drawing errors "not yet ported";
+-- replacement rule, and StaticTree's and ColoredWall's forms. EnvironmentDraws.spec holds what they draw to Java's;
 -- the content check holds the base game's walls after init.
 
 local assert = require("../../../../assert")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local ColoredWall = require("../../../../../src/core/world/blocks/environment/ColoredWall")
+local drawn = require("../../../../drawn")
 local Mathf = require("../../../../../src/core/arc/math/Mathf")
 local Point2 = require("../../../../../src/core/arc/math/geom/Point2")
 local StaticTree = require("../../../../../src/core/world/blocks/environment/StaticTree")
@@ -60,15 +61,18 @@ return {
 		end
 	end,
 
-	["drawing and loading error not yet ported"] = function()
+	["a static wall loads its regions and draws one of its variants"] = function()
 		setup()
 		local wall = StaticWall.new("sand-wall")
-		assert.errors(function()
-			wall:drawBase(nil)
-		end, "StaticWall: not yet ported (rendering)")
-		assert.errors(function()
-			wall:load()
-		end, "StaticWall: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "sand-wall1", "sand-wall2" }, function()
+				wall:load()
+				assert.equal(drawn.regionNames(wall.variantRegions), { "sand-wall1", "sand-wall2" })
+				wall.variantRegions[2] = wall.variantRegions[1]
+				wall:drawBase(drawn.tileOf(nil, nil, wall))
+			end),
+			{ "sand-wall1" }
+		)
 	end,
 
 	["a static tree is a static wall without variants"] = function()
@@ -76,9 +80,13 @@ return {
 		local tree = StaticTree.new("pine")
 		assert.equal(tree.variants, 0)
 		assert.equal(tree.solid, true)
-		assert.errors(function()
-			tree:drawBase(nil)
-		end, "StaticTree: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "pine" }, function()
+				tree:load()
+				tree:drawBase(drawn.tileOf(nil, nil, tree))
+			end),
+			{ "pine" }
+		)
 	end,
 
 	["a colored wall saves its color, defaulting to white"] = function()
@@ -93,7 +101,7 @@ return {
 		assert.equal(wall.lastConfig, Color.white:rgba())
 		assert.errors(function()
 			wall:buildEditorConfig(nil)
-		end, "ColoredWall: not yet ported (UI)")
+		end, "ColoredFloor: not yet ported (UI)")
 	end,
 
 	["a tree sways without drawing its shadow, a tall block with its own"] = function()
@@ -104,9 +112,13 @@ return {
 		assert.equal(tree.customShadow, true)
 		assert.equal(tree.shadowOffset, -4)
 		tree:drawShadow(nil)
-		assert.errors(function()
-			tree:drawBase(nil)
-		end, "TreeBlock: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "willow", "willow-shadow" }, function()
+				tree:load()
+				tree:drawBase(drawn.tileOf(nil, nil, tree))
+			end),
+			{ "willow-shadow", "willow" }
+		)
 
 		local tall = TallBlock.new("crystal")
 		assert.equal(tall.solid, true)
@@ -116,11 +128,13 @@ return {
 		tall:init()
 		assert.equal(tall.hasShadow, true)
 		tall:drawShadow(nil)
-		assert.errors(function()
-			tall:drawBase(nil)
-		end, "TallBlock: not yet ported (rendering)")
-		assert.errors(function()
-			tall:icons()
-		end, "TallBlock: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "crystal", "crystal-shadow" }, function()
+				tall:load()
+				assert.equal(drawn.regionNames(tall:icons()), { "crystal" })
+				tall:drawBase(drawn.tileOf(nil, nil, tall))
+			end),
+			{ "crystal-shadow", "crystal" }
+		)
 	end,
 }

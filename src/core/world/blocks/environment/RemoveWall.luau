@@ -1,23 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/RemoveWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- The editor's tool that removes a wall (a static block) from a tile.
---
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawPlan
--- (rendering). placeEnded's tile writes are the world lane's, and error until they land.
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
+local Num = require("../../../java/Num")
+
+local f32 = Num.f32
 
 local RemoveWall = setmetatable({}, Block)
 RemoveWall.__index = RemoveWall
 
 export type RemoveWall = any
-
-local function notPorted(what: string): never
-	error(`RemoveWall: not yet ported ({what})`, 3)
-end
 
 function RemoveWall.construct(self: RemoveWall, name: string)
 	Block.construct(self, name)
@@ -36,8 +33,14 @@ function RemoveWall.new(name: string): RemoveWall
 	return self
 end
 
-function RemoveWall.drawPlan(_self: RemoveWall, _plan: any, _list: any, _valid: boolean, _alpha: number?)
-	notPorted("rendering")
+function RemoveWall.drawPlan(self: RemoveWall, plan: any, list: any, valid: boolean, alpha: number?)
+	Draw.reset()
+	Draw.alpha(f32((if alpha == nil then 1 else alpha) * (if valid then 1 else f32(0.2))))
+	local prevScale = Draw.sclField
+	Draw.sclField = f32(Draw.sclField * plan.animScale)
+	self:drawPlanRegion(plan, list)
+	Draw.sclField = prevScale
+	Draw.reset()
 end
 
 function RemoveWall.canPlaceOn(_self: RemoveWall, tile: any, _team: any, _rotation: number): boolean

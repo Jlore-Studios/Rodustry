@@ -8,6 +8,7 @@ local assert = require("../../../../assert")
 local CharacterOverlay = require("../../../../../src/core/world/blocks/environment/CharacterOverlay")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local ColoredFloor = require("../../../../../src/core/world/blocks/environment/ColoredFloor")
+local drawn = require("../../../../drawn")
 local RuneOverlay = require("../../../../../src/core/world/blocks/environment/RuneOverlay")
 local TiledFloor = require("../../../../../src/core/world/blocks/environment/TiledFloor")
 local TiledWall = require("../../../../../src/core/world/blocks/environment/TiledWall")
@@ -28,9 +29,14 @@ return {
 		assert.equal(floor.defaultColor, Color.white)
 		assert.equal(floor.defaultColorRgba, Color.white:rgba())
 		assert.equal(floor.lastConfig, Color.white:rgba())
-		assert.errors(function()
-			floor:drawBase(nil)
-		end, "ColoredFloor: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "colored-floor1", "colored-floor2", "colored-floor3" }, function()
+				floor.variants = 1
+				floor:load()
+				floor:drawBase(drawn.tileOf(floor))
+			end),
+			{ "colored-floor1" }
+		)
 	end,
 
 	["CharacterOverlay holds upstream's 64 characters"] = function()
@@ -76,9 +82,13 @@ return {
 		assert.equal(overlay.saveConfig, true)
 		assert.equal(overlay.editorConfigurable, true)
 		assert.equal(overlay.color, Color.white)
-		assert.errors(function()
-			overlay:drawBase(nil)
-		end, "CharacterOverlay: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "character-overlay0" }, function()
+				overlay:load()
+				overlay:drawBase(drawn.tileOf(nil, overlay))
+			end),
+			{ "character-overlay0" }
+		)
 
 		local runes = RuneOverlay.new("rune-overlay")
 		assert.equal(runes.saveData, true)
@@ -86,9 +96,13 @@ return {
 		assert.equal(runes.saveConfig, true)
 		assert.equal(runes.editorConfigurable, true)
 		assert.equal(runes.color, Color.white)
-		assert.errors(function()
-			runes:drawBase(nil)
-		end, "RuneOverlay: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "rune-overlay0" }, function()
+				runes:load()
+				runes:drawBase(drawn.tileOf(nil, runes))
+			end),
+			{ "rune-overlay0" }
+		)
 	end,
 
 	["tiled floors and walls take their variants and size"] = function()
@@ -98,17 +112,25 @@ return {
 		local big = TiledFloor.new("big-floor", 2, 5)
 		assert.equal(big.variants, 2)
 		assert.equal(big.maxSize, 5)
-		assert.errors(function()
-			big:drawMain(nil)
-		end, "TiledFloor: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "big-floor1", "big-floor2", "big-floor-1" }, function()
+				big:load()
+				big:drawMain(drawn.tileOf(big))
+			end),
+			{ "big-floor-1" }
+		)
 
 		local wall = TiledWall.new("tiled-wall")
 		assert.equal(wall.maxSize, 3)
 		local tall = TiledWall.new("tall-wall", 2, 4)
 		assert.equal(tall.variants, 2)
 		assert.equal(tall.maxSize, 4)
-		assert.errors(function()
-			tall:drawBase(nil)
-		end, "TiledWall: not yet ported (rendering)")
+		assert.equal(
+			drawn.drawnBy({ "tall-wall", "tall-wall-1" }, function()
+				tall:load()
+				tall:drawBase(drawn.tileOf(nil, nil, tall))
+			end),
+			{ "tall-wall-1" }
+		)
 	end,
 }

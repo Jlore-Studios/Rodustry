@@ -37,6 +37,7 @@ import mindustry.world.*;
 import mindustry.world.blocks.defense.*;
 import mindustry.world.blocks.defense.turrets.*;
 import mindustry.world.blocks.heat.*;
+import mindustry.world.blocks.environment.*;
 import mindustry.world.blocks.payloads.*;
 import mindustry.world.blocks.units.UnitAssembler.*;
 import mindustry.world.draw.*;
@@ -84,6 +85,8 @@ public class VectorsView{
             save(dir, "blockregions", blockRegions());
             save(dir, "blockdraws", blockDraws());
             save(dir, "blockmethods", blockMethods());
+            rand = new Rand(17);
+            save(dir, "environmentdraws", environmentDraws());
         });
     }
 
@@ -168,7 +171,15 @@ public class VectorsView{
             + (region.u == 0f && region.v == 0f && region.u2 == 1f && region.v2 == 1f ? "" : ", " + f(region.u) + ", " + f(region.v) + ", " + f(region.u2) + ", " + f(region.v2)) + "]";
     }
 
+    /** Six floats a corner, or five in 20, as the floor renderer's batch takes them: no mix color. */
     static void quads(Seq<String> out, Texture texture, float[] v, int offset, int count, float z, Blending blending){
+        if(count == 20){
+            float[] full = new float[24];
+            for(int c = 0; c < 4; c++) System.arraycopy(v, offset + c * 5, full, c * 6, 5);
+            v = full;
+            offset = 0;
+            count = 24;
+        }
         for(int i = offset; i < offset + count; i += 24){
             StringBuilder s = new StringBuilder("[\"q\", \"" + texture + "\", " + full(z) + ", " + blend(blending) + ", " + bits(v[i + 5]));
             for(int c = i; c < i + 24; c += 6){
@@ -1829,5 +1840,138 @@ public class VectorsView{
         }
         Draw.z(layer);
         return out + "\n";
+    }
+
+    static void region(String name, int size){
+        Core.atlas.addRegion(name, new Tex(name, size, size), 0, 0, size, size);
+    }
+
+    /** Blocks for what no block of the game uses: big tiles, packed squares, colors that blend and a bush that spreads. */
+    static void environmentBlocks(Seq<Block> floors, Seq<Block> walls){
+        for(int i = 1; i <= 2; i++) region("vectors-tiling-tile" + i, 128);
+        region("vectors-tiling-edge", 96);
+        for(String name : new String[]{"vectors-tiled", "vectors-tiledwall"}){
+            region(name + "1", 32);
+            region(name + "2", 32);
+            region(name + "-2", 64);
+            region(name + "-3-0", 96);
+            region(name + "-3-1", 96);
+        }
+        region("vectors-tiledwall", 32);
+        for(int i = 0; i < 47; i++) region("vectors-smooth-" + i, 32);
+        region("vectors-smooth", 32);
+        region("vectors-bush", 48);
+        region("vectors-bush-bot", 40);
+        region("vectors-bush-center", 32);
+        Floor tiling = new Floor("vectors-tiling");
+        tiling.tilingVariants = 2;
+        ColoredFloor smooth = new ColoredFloor("vectors-smooth");
+        smooth.autotile = true;
+        SeaBush bush = new SeaBush("vectors-bush");
+        bush.lobesMin = 3;
+        bush.lobesMax = 9;
+        bush.spread = 25f;
+        Vars.headless = false;
+        for(Block block : new Block[]{tiling, new TiledFloor("vectors-tiled", 2, 3), smooth, new TiledWall("vectors-tiledwall", 2, 3), bush}){
+            block.init();
+            block.load();
+            (block instanceof Floor ? floors : walls).add(block);
+        }
+        Vars.headless = true;
+    }
+
+    /** What the floors, the overlays, the walls and the props draw over small maps, and what a vent makes. */
+    static String environmentDraws() throws Exception{
+        float layer = Draw.z();
+        Seq<Block> floors = new Seq<>(), overlays = new Seq<>(), walls = new Seq<>();
+        for(Block block : Vars.content.blocks()){
+            if(!block.getClass().getName().startsWith("mindustry.world.blocks.environment.") && !(block.getClass().getSuperclass().getName().startsWith("mindustry.world.blocks.environment."))) continue;
+            if(block instanceof AirBlock) continue;
+            (block instanceof OverlayFloor ? overlays : block instanceof Floor ? floors : walls).add(block);
+        }
+        environmentBlocks(floors, walls);
+        for(Liquid liquid : Vars.content.liquids()) liquid.loadIcon();
+        StringJoiner icons = new StringJoiner(", ", "{", "}");
+        // While it generates, the tiles tell no one of their changes.
+        set(Vars.world, "generating", true);
+        for(Block block : floors) icons.add("\"" + block.name + "\": " + regionValue(block.getDisplayIcon(new Tile(0, 0, block, Blocks.air, Blocks.air))));
+        int size = 8, floorAt = 0, overlayAt = 0, wallAt = 0;
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int map = 0; floorAt < floors.size || overlayAt < overlays.size || wallAt < walls.size; map++){
+            Block[] used = new Block[10];
+            used[0] = Blocks.air;
+            for(int i = 1; i <= 4; i++) used[i] = floors.get(floorAt++ % floors.size);
+            for(int i = 5; i <= 6; i++) used[i] = overlays.get(overlayAt++ % overlays.size);
+            for(int i = 7; i <= 9; i++) used[i] = walls.get(wallAt++ % walls.size);
+            int[][] cells = new int[size * size][];
+            for(int x = 0; x < size; x += 2) for(int y = 0; y < size; y += 2){
+                int floor = rand.random(1, 4), wall = rand.chance(0.6) ? rand.random(7, 9) : 0;
+                for(int i = 0; i < 4; i++){
+                    int color = (rand.random(0, 0xffffff) << 8) | (rand.chance(0.5) ? 0xff : rand.random(0, 2));
+                    cells[(x + i % 2) * size + y + i / 2] = new int[]{rand.chance(0.25) ? rand.random(1, 4) : floor, rand.chance(0.3) ? rand.random(5, 6) : 0,
+                        rand.chance(0.15) ? 0 : wall, (byte)rand.random(0, 255), (byte)rand.random(0, 255), color};
+                }
+            }
+            // A vent is three by three.
+            for(int i = 1; i <= 4; i++){
+                if(!(used[i] instanceof SteamVent)) continue;
+                int x = rand.random(0, size - 3), y = rand.random(0, size - 3);
+                for(int k = 0; k < 9; k++){
+                    cells[(x + k % 3) * size + y + k / 3][0] = i;
+                    if(k == 4) cells[(x + 1) * size + y + 1][2] = 0;
+                }
+            }
+            Vars.world.tiles = new Tiles(size, size);
+            StringJoiner tiles = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < cells.length; i++){
+                int[] c = cells[i];
+                Tile tile = new Tile(i / size, i % size, used[c[0]], used[c[1]], used[c[2]]);
+                tile.data = (byte)c[3];
+                tile.overlayData = (byte)c[4];
+                tile.extraData = c[5];
+                Vars.world.tiles.set(i / size, i % size, tile);
+                tiles.add("[" + c[0] + ", " + c[1] + ", " + c[2] + ", " + c[3] + ", " + c[4] + ", " + c[5] + "]");
+            }
+            Vars.world.floorChanges = Vars.world.tileChanges = map + 1;
+            Time.time = rand.random(0f, 2000f);
+            Time.delta = rand.random(0.5f, 2f);
+            Draw.reset();
+            StringJoiner drawn = new StringJoiner(",\n", "[", "]"), vents = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < cells.length; i++){
+                Tile tile = Vars.world.tiles.get(i / size, i % size);
+                int cache = rand.random(CacheLayer.all.length - 1);
+                Draw.z(30f);
+                drawn.add("[" + cache + ", " + drawn(() -> tile.floor().drawBase(tile)) + ", " + drawn(() -> tile.block().drawBase(tile)) + ", " + drawn(() -> tile.floor().drawNonLayer(tile, CacheLayer.all[cache])) + "]");
+                if(!tile.floor().updateRender(tile)) continue;
+                Groups.clear();
+                Vars.headless = false;
+                Floor.UpdateRenderState state = new Floor.UpdateRenderState(tile, tile.floor());
+                for(int k = 0; k < 40; k++) tile.floor().renderUpdate(state);
+                Vars.headless = true;
+                vents.add("{\"tile\": " + i + ", \"data\": " + f(state.data) + ", \"made\": " + entities() + "}");
+                Groups.clear();
+            }
+            StringJoiner names = new StringJoiner(", ", "[", "]");
+            for(Block block : used) names.add("\"" + block.name + "\"");
+            out.add("{\"names\": " + names + ", \"time\": " + f(Time.time) + ", \"delta\": " + f(Time.delta) + ",\n\"tiles\": " + tiles + ",\n\"drawn\": " + drawn + ",\n\"vents\": " + vents + "}");
+        }
+        set(Vars.world, "generating", false);
+        Draw.reset();
+        StringJoiner plans = new StringJoiner(",\n", "[\n", "\n]");
+        for(String name : new String[]{"colored-floor", "colored-wall", "character-overlay", "rune-overlay", "remove-ore", "remove-wall"}){
+            Block block = Vars.content.block(name);
+            for(int i = 0; i < 4; i++){
+                BuildPlan plan = new BuildPlan(rand.random(-9, 9), rand.random(-9, 9), rand.random(0, 3), block, i == 0 ? null : (Object)rand.random(-100000, 100000));
+                plan.animScale = rand.random(0.2f, 1f);
+                Draw.z(30f);
+                plans.add("{\"name\": \"" + name + "\", \"plan\": [" + plan.x + ", " + plan.y + ", " + plan.rotation + ", " + f(plan.animScale) + ", " + plan.config + "], \"drawn\": " + drawn(() -> {
+                    block.drawPlan(plan, new Seq<BuildPlan>(), true);
+                    block.drawPlan(plan, new Seq<BuildPlan>(), false, 0.5f);
+                }) + "}");
+                Draw.reset();
+            }
+        }
+        Draw.z(layer);
+        return "{\"maps\": " + out + ",\n\"plans\": " + plans + ",\n\"icons\": " + icons + ", \"air\": " + regionValue(Blocks.air.variantRegions()) + "}\n";
     }
 }

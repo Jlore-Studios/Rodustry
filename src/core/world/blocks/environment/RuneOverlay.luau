@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/RuneOverlay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the drawing, the UI and onPicked.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the UI and onPicked.
 
 -- A floor overlay that draws runes per tile, set in the editor.
 --
@@ -12,10 +12,10 @@
 -- byte as a Byte in Java, which is no Integer: placeEnded and the editor's field then ignore it. Here it is a table
 -- that holds the byte, so they do too.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase
--- and drawPlanRegion (rendering), the editor's number field (buildEditorConfig) and onPicked, which sets the player's
--- input (Vars.control). The letter regions stay nil.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's text field
+-- (buildEditorConfig) and onPicked, which sets the player's input (Vars.control).
 local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Integer = require("../../../java/Integer")
 local JavaString = require("../../../java/JavaString")
 local Num = require("../../../java/Num")
@@ -71,16 +71,30 @@ function RuneOverlay.stringToBytes(s: string): { number }
 	return out
 end
 
-function RuneOverlay.drawBase(_self: RuneOverlay, _tile: any)
-	notPorted("rendering")
+function RuneOverlay.drawBase(self: RuneOverlay, tile: any)
+	Draw.color(self.color)
+	if (bit32.band(tile.overlayData, 0xff)) < RuneOverlay.characters then
+		Draw.rect(self.letterRegions[bit32.band(tile.overlayData, 0xff) + 1], tile:worldx(), tile:worldy())
+	end
+	Draw.color()
 end
 
 function RuneOverlay.getConfig(_self: RuneOverlay, tile: any): any
 	return tile.overlayData
 end
 
-function RuneOverlay.drawPlanRegion(_self: RuneOverlay, _plan: any, _list: any)
-	notPorted("rendering")
+function RuneOverlay.drawPlanRegion(self: RuneOverlay, plan: any, _list: any)
+	local data = 0
+	if type(plan.config) == "number" then
+		data = Num.int8(plan.config)
+	end
+	local letterChar = bit32.band(data, 0xff)
+	if letterChar < RuneOverlay.characters then
+		local reg = self.letterRegions[letterChar + 1]
+		Draw.tint(self.color)
+		Draw.rect(reg, plan:drawx(), plan:drawy())
+		Draw.tint(Color.white)
+	end
 end
 
 function RuneOverlay.onPicked(_self: RuneOverlay, _tile: any)

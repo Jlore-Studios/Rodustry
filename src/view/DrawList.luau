@@ -209,13 +209,15 @@ function DrawList.draw(
 	end
 end
 
+-- Quads of 24 numbers, 6 a corner, or one of 20: 5 a corner, with no mix color, as the floor's batch takes them.
 function DrawList.drawVertices(self: DrawList, texture: any, vertices: { number }, offset: number, count: number)
-	for first = offset, offset + count - 1, 24 do
+	local size = if count == 20 then 5 else 6
+	for first = offset, offset + count - 1, size * 4 do
 		local r = record(self, QUAD, texture)
 		local data, at = self.data, r * STRIDE
-		writef32(data, at + 8, vertices[first + 6])
+		writef32(data, at + 8, if size == 5 then 0 else vertices[first + 6])
 		for corner = 0, 3 do
-			local from, to = first + corner * 6, at + 12 + corner * 20
+			local from, to = first + corner * size, at + 12 + corner * 20
 			writef32(data, to, vertices[from + 1])
 			writef32(data, to + 4, vertices[from + 2])
 			writef32(data, to + 8, vertices[from + 3])

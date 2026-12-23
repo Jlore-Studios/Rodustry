@@ -20,9 +20,9 @@ local f32 = Num.f32
 
 local regionsDiffer: (any, any, string) -> string?
 
--- A region, by its name in the atlas. A missing one is "error".
+-- A region, by its name in the atlas, or a part of one, by its texture's. A missing one is "error".
 local function regionDiffers(got: any, want: string, path: string): string?
-	local name = if got == nil then "nil" elseif got.name == nil then tostring(got) else got.name
+	local name = if got == nil then "nil" elseif got.name == nil then got.texture.name else got.name
 	return if name ~= want then `{path} is {name}, Java's {want}` else nil
 end
 
@@ -181,6 +181,6 @@ return {
 			`{#failures} of {#vectors} differ:\n{table.concat(failures, "\n", 1, math.min(#failures, 60))}`
 		)
 		-- 0 once the block classes' own load, icons and drawPlanRegion are ported.
-		assert.equal(waiting, { load = 200, icons = 37, plan = 35 }, "the blocks that wait for a method of their class")
+		assert.equal(waiting, { load = 63, icons = 13, plan = 34 }, "the blocks that wait for a method of their class")
 	end,
 }
