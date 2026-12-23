@@ -99,10 +99,6 @@ How it works, where it isn't Java's shape:
   `game-universe.json` and `game-teams.json`. It runs with `VectorsPathfinding.java`, whose worlds it uses.
 - **FogControl's threads** are `run()`, one turn of each, which comes at the end of every game update
   (`Trigger.afterGameUpdate`), as the pathfinders' passes do.
-- **A planet's generator** is still the content dump's table, which only names its class, until the maps lane's generators
-  are in. Logic's `tellGenerator` calls `onSectorCaptured` and `onSectorLost` where there is one. All any of them does
-  there is redraw the planet, so a headless game misses nothing, and a client errors. When the generators land, call
-  them straight and drop `tellGenerator`.
 - **In a campaign a unit builds only what is unlocked** (`BuilderComp`), in Java too: a scenario's `plans` for anything
   else do nothing.
 
@@ -162,6 +158,10 @@ whose case comes out the same without it, the sorting of the tree's lines, which
 schematic picker, which isn't ported. A straight line between two nodes is read against Java, not seen: no tree in the
 specs has one. `ResearchDialog` had no one-token mutants.
 
+**Slice 13, second checks** (`lane/game-13-second-checks`): in both modes a client that reads the world the server sends
+knows what the server knew: each tile, the cores, the rules, and where each team may build (`ModeServer.spec`). Nothing of
+a mode runs on a client. `tools/parity/steady.sh` writes the same digests for every scenario, the campaigns too.
+
 **Slice 12, the schematics to launch with** (`lane/game-12-loadout`): `LaunchLoadoutDialog` is whole, with `arc`'s
 `SchematicImage`. The `picks` case of `campaign-dialogs.json` has a saved schematic of each kind (one with a block of the
 other planet, one with a block for space, one of a bigger core), picks them, and launches. A recorder there must give
@@ -195,25 +195,11 @@ local files are upstream's checkout.
 
 ## Next
 
-1. `LaunchLoadoutDialog`'s schematics, on `lane/arc-17-schematics`, which has `SchematicsDialog.SchematicImage`. Then give
-   `VectorsGameResearch.java` a real planets' dialog: its own is a stand-in.
-2. What Needs lists, as each lands. WorldLabel has: hold where a marker's label goes, and its size, to Java.
-
-## Needs
-
-- `saves`: Map (`GameState.map` and `playtestingMap`; `lane/production-06-saves` has it) and SaveVersion (FogControl's
-  chunk of a save); `Saves.saveSector` (`Logic.sectorCapture` on a client).
-- `maps`: the planets' generators (`tellGenerator`, above), and `Sector.saveInfo` and `loadInfo`, which
-  `SectorInfo.prepare` and `Universe.runTurn` call.
-- `ui`: the game over screen (`Logic.gameOver`).
-- `view` and `ui`: `Vars.renderer.lights` (a marker's light). `systems`: a logic display's or a
-  canvas's texture (a TextureMarker).
+Nothing is `todo` or `partial`, and nothing here waits on another lane. What nobody has checked yet: how hard Tower Defense's waves are
+for people.
 
 ## Open problems
 
-- On `train/1223-1900` (7c5e0bfd), without this lane's work, three tests fail, alone too: two of `core/entities/Damage`
-  (fires are counted at `createNet`, and none come) and one of `core/type/WeaponVectors` (`Weapon.luau:502` calls a bullet's
-  `rotation`, which is a number there).
 - A vector must not walk an `ObjectMap` or a set of content in its own order: blocks and items hash by identity, so CI's
   whole run (`sh tools/extract/run.sh`) and a class run alone can write different files. Sort by id first, and run the
   whole of it before a slice's last push.
