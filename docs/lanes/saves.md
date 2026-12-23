@@ -85,8 +85,8 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
 ## Next
 
 `SaveVersion` and every version, `SaveIO`, `MapIO`, `SaveMeta`, `Map`, `Maps` and `game/Saves` are the `production`
-lane's, on `lane/production-06-saves` and `lane/production-07-savegames`. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and
-`MapObjectivesCanvas` are the `defense` lane's.
+lane's. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and `MapObjectivesCanvas` are the `defense`
+lane's.
 
 1. M4's last check with `production`, once its save format is in `main`: every built-in map loads, and a save round-trips
    byte for byte. `BundledMaps1` to `8` hold all 120 files to Java already; what is left is to run them with `AGAIN` and
@@ -100,8 +100,6 @@ lane's, on `lane/production-06-saves` and `lane/production-07-savegames`. `Schem
 - `ui`: `UI`'s `showConfirm`, `showInfo`, `showInfoFade`, `showErrorMessage`, `showException`, `showTextInput` and
   `loadAnd`, which `editor/data` calls. Its spec has stand-ins for them.
 - `ui`: `JoinDialog.Server`, for `LegacyIO.readServers`.
-- `maps`: the planets' generators. `SectorInfo.prepare`, as `Logic`, passes over the ones that aren't there in a headless
-  game, and errors in any other.
 - `mod`: `DataImagePacker`, for an image's region.
 - Any lane whose buildings have a config:
   - `config()` returns arrays through `JavaArray.of("Point2", ...)`: an empty one has no type otherwise, and

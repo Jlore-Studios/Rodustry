@@ -60,6 +60,9 @@ export type Options = {
 	images: Images?,
 	-- What bakes the floor's chunks. Without it, they are kept as any list is.
 	floors: Floors?,
+	-- Whether only what is on the screen of a kept list is made, for a camera that stands still. It is made anew when the
+	-- screen's size changes.
+	culled: boolean?,
 	-- How much of the alpha of what is drawn into a buffer as large as the screen each shader leaves.
 	fades: { [any]: number }?,
 }
@@ -107,6 +110,9 @@ type Kept = {
 	base: number,
 	top: number,
 	transform: { number }?,
+	-- The box it was made for, if only what is on the screen is.
+	right: number,
+	upTo: number,
 	seen: number,
 	hidden: boolean,
 }
@@ -538,7 +544,10 @@ local function hideFrom(self: SpriteFrame, pool: Pool, from: number, to: number)
 end
 
 -- Shows a list that is kept, or leaves it as it is.
-local function keep(self: SpriteFrame, given: any)
+local function keep(self: SpriteFrame, given: any, left: number, bottom: number, right: number, top: number)
+	if not self.options.culled then
+		left, bottom, right, top = -math.huge, -math.huge, math.huge, math.huge
+	end
 	local levels = self.levels
 	-- Those of one layer that follow each other lie side by side, on one level.
 	if self.runLayer == nil or self.runLayer ~= given.layer then
@@ -565,6 +574,8 @@ local function keep(self: SpriteFrame, given: any)
 			step = nil,
 			base = 0,
 			top = 0,
+			right = right,
+			upTo = top,
 			seen = 0,
 			hidden = true,
 		}
@@ -572,9 +583,18 @@ local function keep(self: SpriteFrame, given: any)
 		table.insert(self.keptOrder, key)
 	end
 	kept.seen = self.frame
-	if kept.hidden or kept.step ~= given or kept.base ~= base or not sameTransform(kept.transform, self.transform) then
+	if
+		kept.hidden
+		or kept.step ~= given
+		or kept.base ~= base
+		or kept.right ~= right
+		or kept.upTo ~= top
+		or not sameTransform(kept.transform, self.transform)
+	then
 		kept.hidden, kept.step, kept.base, kept.transform = false, given, base, self.transform
-		kept.top = kept.frame:showKept(given.list, base, self.transform)
+		kept.right, kept.upTo = right, top
+		kept.frame:draw(given.list, left, bottom, right, top, 1, base, self.transform)
+		kept.top = kept.frame.levels.top
 	end
 	levels:reach(kept.top)
 end
@@ -636,7 +656,7 @@ local function step(
 			self.onStep(list, i)
 		end
 	elseif source.name == "list" then
-		keep(self, source)
+		keep(self, source, left, bottom, right, top)
 	elseif source.name == "scissor" then
 		self.scissored = source.x ~= nil
 		if self.scissored then
@@ -742,12 +762,6 @@ function SpriteFrame.show(
 	if finish ~= nil then
 		finish(self.backend)
 	end
-end
-
--- Shows all of a list that is kept, over a level. Returns the highest level in it.
-function SpriteFrame.showKept(self: SpriteFrame, list: any, base: number, transform: { number }?): number
-	self:draw(list, -math.huge, -math.huge, math.huge, math.huge, 1, base, transform)
-	return self.levels.top
 end
 
 -- Hides everything, for a while.

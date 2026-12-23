@@ -20,6 +20,11 @@ local StatusEffects = require("../../../src/core/content/StatusEffects") :: any
 local UnitTypes = require("../../../src/core/content/UnitTypes") :: any
 local Vars = require("../../../src/core/Vars") :: any
 
+-- Java's array.length: an array with a null in it has it as n (UnitType's header), as # stops at a null.
+local function lengthOf(array: any): number
+	return array.n or #array
+end
+
 local function apply(...: string)
 	Vars.state.data:load(Seq.with(...):map(PatchAsset.new))
 end
@@ -292,7 +297,7 @@ unit.dagger.abilities.+: [
 	end,
 
 	unitFlagsArray = function()
-		local oldLength = #UnitTypes.dagger.targetFlags
+		local oldLength = lengthOf(UnitTypes.dagger.targetFlags)
 
 		apply([[
 unit.dagger.targetFlags.+: [
@@ -301,29 +306,29 @@ unit.dagger.targetFlags.+: [
 ]])
 
 		local flags = UnitTypes.dagger.targetFlags
-		assert.equal(#flags, oldLength + 2)
-		assert.equal(flags[#flags - 1], BlockFlag.shield)
-		assert.equal(flags[#flags], BlockFlag.drill)
+		assert.equal(lengthOf(flags), oldLength + 2)
+		assert.equal(flags[lengthOf(flags) - 1], BlockFlag.shield)
+		assert.equal(flags[lengthOf(flags)], BlockFlag.drill)
 
 		patches.reset()
 
-		assert.equal(#UnitTypes.dagger.targetFlags, oldLength)
+		assert.equal(lengthOf(UnitTypes.dagger.targetFlags), oldLength)
 	end,
 
 	unitFlags = function()
-		local oldLength = #UnitTypes.dagger.targetFlags
+		local oldLength = lengthOf(UnitTypes.dagger.targetFlags)
 
 		apply([[
 unit.dagger.targetFlags.+: shield
 ]])
 
 		local flags = UnitTypes.dagger.targetFlags
-		assert.equal(#flags, oldLength + 1)
-		assert.equal(flags[#flags], BlockFlag.shield)
+		assert.equal(lengthOf(flags), oldLength + 1)
+		assert.equal(flags[lengthOf(flags)], BlockFlag.shield)
 
 		patches.reset()
 
-		assert.equal(#UnitTypes.dagger.targetFlags, oldLength)
+		assert.equal(lengthOf(UnitTypes.dagger.targetFlags), oldLength)
 	end,
 
 	unitType = function()

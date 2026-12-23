@@ -262,13 +262,4 @@ return keep({ Core, Vars, Renderer, Lod }, {
 			{ "dispose event" },
 		})
 	end,
-
-	["a map in the corner is asked for until there is one"] = function()
-		local r = renderer()
-		Vars.state.state = GameState.State.playing
-		r.minimap = nil
-		assert.errors(function()
-			r:update()
-		end, "not yet ported (MinimapRenderer)")
-	end,
 })

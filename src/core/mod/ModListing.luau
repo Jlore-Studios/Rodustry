@@ -1,12 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/ModListing.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: getMatchingRelease waits for ModsDialog.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- Mod listing as a data class.
---
--- Not yet ported: ModsDialog, whose rules for a version getMatchingRelease follows (the ui lane).
-local Class = require("../java/Class")
-
 local ModListing = {}
 ModListing.__index = ModListing
 
@@ -107,10 +103,8 @@ function ModListing.getMatchingRelease(self: ModListing): ModRelease?
 	if self.releases == nil then
 		return nil
 	end
-	local ModsDialog = Class.moduleOf("mindustry.ui.dialogs.ModsDialog")
-	if ModsDialog == nil then
-		error("ModListing: not yet ported (ModsDialog)", 2)
-	end
+	-- ModsDialog's module needs Mods, which needs this one.
+	local ModsDialog = (require :: any)("../ui/dialogs/ModsDialog")
 	for _, entry in self.releases do
 		if ModsDialog.matchesGameVersion(ModsDialog.parseVersion(entry.key)) then
 			return entry.value

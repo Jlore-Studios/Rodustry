@@ -154,10 +154,9 @@ local function play(case: string, mobile: boolean)
 		Events.clear()
 		FileSystem.current = FileSystem.memory()
 		Vars.mobile = mobile
-		if Vars.content == nil then
-			Vars.content = ContentLoader.new()
-			Vars.content:createBaseContent()
-		end
+		-- its own, since an earlier spec's may have been through init
+		Vars.content = ContentLoader.new()
+		Vars.content:createBaseContent()
 		Time.clear()
 		-- what isn't a time starts it from 0
 		local delta = Time.delta

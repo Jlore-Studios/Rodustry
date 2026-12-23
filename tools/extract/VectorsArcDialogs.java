@@ -58,6 +58,8 @@ public class VectorsArcDialogs{
     static final Seq<Runnable> posted = new Seq<>();
     static final boolean[] typing = {false}, online = {false}, opens = {false};
     static int width, height;
+    static Application.ApplicationType kind = Application.ApplicationType.headless;
+    static String clipboard;
     static final int PAUSED = State.paused.ordinal(), PLAYING = State.playing.ordinal(), MENU = State.menu.ordinal();
 
     static final String[] BUNDLE = {"back", "bac", "link.wiki.title", "A wiki", "link.wiki.description", "abc abc cab bca abc cab bca abc cab bca abc bca cab", "credits.text", "abc\ncab bca",
@@ -241,7 +243,7 @@ public class VectorsArcDialogs{
                     default -> c.ops.getThrow(name, () -> new IllegalArgumentException(name)).get(n);
                 }
             }catch(RuntimeException e){
-                throw new RuntimeException("step " + i / 2 + ", " + name + " " + n, e);
+                throw new RuntimeException("step " + i / 2 + ", " + name + " " + n + " " + told, e);
             }
             while(posted.size > 0) posted.remove(0).run();
             VectorsUiScreens.count = 0;
@@ -703,8 +705,15 @@ public class VectorsArcDialogs{
         return c;
     }
 
+    /** What a class of cases adds to its file: "name": [steps]. */
+    interface Adder{ void add(StringJoiner to) throws Exception; }
+
     @Test
     public void write() throws Exception{
+        write("dialogs.json", BUNDLE, VectorsArcDialogs::cases, VectorsArcDialogs::orders);
+    }
+
+    static void write(String file, String[] texts, Adder cases, Adder more) throws Exception{
         String out = System.getenv("RODUSTRY_OUT");
         if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
         java.nio.file.Path dir = java.nio.file.Paths.get(out, "vectors");
@@ -724,7 +733,7 @@ public class VectorsArcDialogs{
                     Vars.init();
                     Vars.world = new World();
                     Vars.content.createBaseContent();
-                    java.nio.file.Files.write(dir.resolve("dialogs.json"), json().getBytes(StandardCharsets.UTF_8));
+                    java.nio.file.Files.write(dir.resolve(file), json(texts, cases, more).getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable e){
                     error[0] = e;
                 }finally{
@@ -737,7 +746,7 @@ public class VectorsArcDialogs{
         if(error[0] != null) throw new RuntimeException(error[0]);
     }
 
-    static String json() throws Exception{
+    static String json(String[] texts, Adder made, Adder more) throws Exception{
         r = new java.util.Random(61);
         names.clear();
         arc.util.Timer.instance().stop();
@@ -753,6 +762,8 @@ public class VectorsArcDialogs{
                 return true;
             }
             @Override public void exit(){ told.append("exits "); }
+            @Override public Application.ApplicationType getType(){ return kind; }
+            @Override public String getClipboardText(){ return clipboard; }
         };
         Field unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
         unsafe.setAccessible(true);
@@ -783,7 +794,7 @@ public class VectorsArcDialogs{
         };
         Core.camera = new Camera();
         Core.bundle = I18NBundle.createEmptyBundle();
-        Core.bundle.setProperties(ObjectMap.of((Object[])BUNDLE));
+        Core.bundle.setProperties(ObjectMap.of((Object[])texts));
         Scl.setProduct(1.25f);
         Time.delta = 1.5f;
         Atlas atlas = new Atlas();
@@ -826,31 +837,39 @@ public class VectorsArcDialogs{
         StringJoiner out = new StringJoiner(",\n", "{\n", "\n}\n");
         StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
         try{
-            cases.add("\"base\": " + play(base()));
-            cases.add("\"text\": " + play(text()));
-            cases.add("\"color\": " + play(color()));
-            cases.add("\"palette\": " + play(palette()));
-            cases.add("\"icons\": " + play(icons()));
-            cases.add("\"language\": " + play(language()));
-            cases.add("\"about\": " + play(about()));
-            cases.add("\"keys\": " + play(keys()));
-            cases.add("\"files\": " + play(files()));
-            cases.add("\"settings\": " + play(settings()));
+            made.add(cases);
         }finally{
             Sounds.uiBack = back;
             if(folder != null) folder.deleteDirectory();
         }
         out.add("\"cases\": " + cases);
         StringJoiner bundle = new StringJoiner(", ", "{", "}");
-        for(int i = 0; i < BUNDLE.length; i += 2) bundle.add(str(BUNDLE[i]) + ": " + str(BUNDLE[i + 1]));
+        for(int i = 0; i < texts.length; i += 2) bundle.add(str(texts[i]) + ": " + str(texts[i + 1]));
         out.add("\"bundle\": " + bundle);
+        more.add(out);
+        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.made);
+        return out.toString();
+    }
+
+    static void cases(StringJoiner cases) throws Exception{
+        cases.add("\"base\": " + play(base()));
+        cases.add("\"text\": " + play(text()));
+        cases.add("\"color\": " + play(color()));
+        cases.add("\"palette\": " + play(palette()));
+        cases.add("\"icons\": " + play(icons()));
+        cases.add("\"language\": " + play(language()));
+        cases.add("\"about\": " + play(about()));
+        cases.add("\"keys\": " + play(keys()));
+        cases.add("\"files\": " + play(files()));
+        cases.add("\"settings\": " + play(settings()));
+    }
+
+    static void orders(StringJoiner out){
         StringJoiner orders = new StringJoiner(",\n", "[\n", "\n]");
         for(int i = 0; i < 400; i++){
             String a = word(), b = r.nextInt(4) == 0 ? a.toUpperCase(Locale.ROOT) : a.substring(0, r.nextInt(a.length() + 1)) + word();
             orders.add("[" + str(a) + ", " + str(b) + ", " + String.CASE_INSENSITIVE_ORDER.compare(a, b) + "]");
         }
         out.add("\"orders\": " + orders);
-        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.made);
-        return out.toString();
     }
 }
