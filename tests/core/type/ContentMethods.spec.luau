@@ -226,6 +226,38 @@ return keep({ Core, Vars }, {
 		end
 	end),
 
+	["a content's plain answers are Java's"] = game(function()
+		for i, row in java.plain do
+			local name = `content-plain-{i - 1}`
+			if row[3] then
+				Core.settings:put(name .. "-unlocked", true)
+			end
+			local class = classes[row[1]]
+			local of = class.new(name)
+			if row[2] then
+				function of.isHidden(_self: any): boolean
+					return true
+				end
+			end
+			of.alwaysUnlocked = row[4]
+			local got: { any } = {
+				of:isBanned(),
+				of:isHidden(),
+				of:showUnlock(),
+				of:logicVisible(),
+				of:locked(),
+				of.inlineDescription,
+				of.hideDetails,
+				of.hideDatabase,
+				of.generateIcons,
+				of.allDatabaseTabs,
+				of.selectionSize,
+				#of:researchRequirements(),
+			}
+			assert.equal(got, table.move(row, 5, #row, 1, {}), name)
+		end
+	end),
+
 	["an unlock is told and saved as Java's is, or throws without settings"] = game(function()
 		local told: { string } = {}
 		local function listener(e: any)

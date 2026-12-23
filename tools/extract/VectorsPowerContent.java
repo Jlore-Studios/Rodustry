@@ -9,6 +9,9 @@
 //   "described" [the mod: none, "patch" or its displayed name, the description, displayDescription()]
 //   "tabs"      [databaseCategory, databaseTag, shownPlanets, databaseTabs, then the first two and the tabs after
 //               postInit(), and isOnPlanet() of each planet and of none]
+//   "plain"     [a content's type, whether it is hidden, unlocked and always unlocked, then isBanned(), isHidden(),
+//               showUnlock(), logicVisible(), locked(), inlineDescription, hideDetails, hideDatabase, generateIcons,
+//               allDatabaseTabs, selectionSize and the length of researchRequirements()]
 //   "unlocks"   what an unlock does with settings and without: [op, unlocked, alwaysUnlocked, whether there are settings,
 //               what is told and saved, whether it throws, unlocked afterwards]
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsPowerContent.java tools/extract/VectorsView.java
@@ -87,7 +90,7 @@ public class VectorsPowerContent{
 
     static String json() throws Exception{
         return "{\n\"seqs\": " + seqs() + ",\n\"icons\": " + icons() + ",\n\"names\": " + names() + ",\n\"described\": " + described()
-            + ",\n\"tabs\": " + tabs() + ",\n\"unlocks\": " + unlocks() + "\n}\n";
+            + ",\n\"tabs\": " + tabs() + ",\n\"plain\": " + plain() + ",\n\"unlocks\": " + unlocks() + "\n}\n";
     }
 
     static final int[] amounts = {0, 1, 2, 10, 300, -1, -5, 100000, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE - 3};
@@ -238,6 +241,24 @@ public class VectorsPowerContent{
             for(Planet planet : some) on.add("" + of.isOnPlanet(planet));
             on.add("" + of.isOnPlanet(null));
             out.add(row(str(of.getContentType().name()), before, str(of.databaseCategory), str(of.databaseTag), planets(of.databaseTabs), on));
+        }
+        return rows(out);
+    }
+
+    static String plain(){
+        List<String> out = new ArrayList<>();
+        for(int i = 0; i < 16; i++){
+            boolean hides = (i & 1) != 0, unlocked = (i & 2) != 0, always = (i & 4) != 0;
+            String name = "content-plain-" + i;
+            if(unlocked) Core.settings.put(name + "-unlocked", true);
+            UnlockableContent of = i < 8 ? new Item(name){
+                @Override public boolean isHidden(){ return hides || super.isHidden(); }
+            } : new Liquid(name){
+                @Override public boolean isHidden(){ return hides || super.isHidden(); }
+            };
+            of.alwaysUnlocked = always;
+            out.add(row(str(i < 8 ? "item" : "liquid"), hides, unlocked, always, of.isBanned(), of.isHidden(), of.showUnlock(), of.logicVisible(), of.locked(), of.inlineDescription,
+                of.hideDetails, of.hideDatabase, of.generateIcons, of.allDatabaseTabs, of.selectionSize, of.researchRequirements().length));
         }
         return rows(out);
     }

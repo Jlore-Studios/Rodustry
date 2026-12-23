@@ -873,6 +873,24 @@
 ["item", "", "turret", ["serpulo", "sun", "tantros"], [], "item", "turret", ["serpulo", "sun", "tantros"], [true, true, false, true, true]],
 ["liquid", "turret", "turret", ["serpulo", "tantros"], ["serpulo", "sun"], "turret", "turret", ["serpulo", "sun", "tantros"], [true, true, false, true, true]]
 ],
+"plain": [
+["item", false, false, false, false, false, true, true, true, true, true, false, true, false, 24.0, 0],
+["item", true, false, false, false, true, true, false, true, true, true, false, true, false, 24.0, 0],
+["item", false, true, false, false, false, true, true, false, true, true, false, true, false, 24.0, 0],
+["item", true, true, false, false, true, true, false, false, true, true, false, true, false, 24.0, 0],
+["item", false, false, true, false, false, true, true, false, true, true, false, true, false, 24.0, 0],
+["item", true, false, true, false, true, true, false, false, true, true, false, true, false, 24.0, 0],
+["item", false, true, true, false, false, true, true, false, true, true, false, true, false, 24.0, 0],
+["item", true, true, true, false, true, true, false, false, true, true, false, true, false, 24.0, 0],
+["liquid", false, false, false, false, false, true, true, true, true, true, false, true, false, 24.0, 0],
+["liquid", true, false, false, false, true, true, false, true, true, true, false, true, false, 24.0, 0],
+["liquid", false, true, false, false, false, true, true, false, true, true, false, true, false, 24.0, 0],
+["liquid", true, true, false, false, true, true, false, false, true, true, false, true, false, 24.0, 0],
+["liquid", false, false, true, false, false, true, true, false, true, true, false, true, false, 24.0, 0],
+["liquid", true, false, true, false, true, true, false, false, true, true, false, true, false, 24.0, 0],
+["liquid", false, true, true, false, false, true, true, false, true, true, false, true, false, 24.0, 0],
+["liquid", true, true, true, false, true, true, false, false, true, true, false, true, false, 24.0, 0]
+],
 "unlocks": [
 ["unlock", false, false, false, "", true, true],
 ["unlock", true, false, false, "", false, true],
