@@ -464,23 +464,22 @@ return {
 		end
 
 		-- The booster lines, which the vectors' consumerless blocks never reach: Mend's, Regen's
-		-- and Force's read their unit's bundle text there, and Overdrive's adds its booster
+		-- and Force's each add a booster of their own beside their consumer's, and so does Overdrive's
 		-- (only with a boost of its own: hasBoost off leaves it out).
+		local function boosted(block: any, booster: string, label: string)
+			block:setStats()
+			local shape = statshape.shape(block.stats)
+			assert.truthy(string.find(shape, booster, 1, true) ~= nil, `{label}: {shape}`)
+		end
 		local mend = statBlock(MendProjector.new("statshape-mend-boost"))
 		mend.consumeBuilder:add(ConsumeItems.new())
-		assert.errors(function()
-			mend:setStats()
-		end, "not yet ported (Core.bundle)", "a mend booster reads the bundle")
+		boosted(mend, "booster:1", "a mend booster")
 		local regen = statBlock(RegenProjector.new("statshape-regen-boost"))
 		regen.consumeBuilder:add(ConsumeItems.new())
-		assert.errors(function()
-			regen:setStats()
-		end, "not yet ported (Core.bundle)", "a regen booster reads the bundle")
+		boosted(regen, "booster:1", "a regen booster")
 		local force = statBlock(ForceProjector.new("statshape-force-boost"))
 		force.itemConsumer = ConsumeItems.new()
-		assert.errors(function()
-			force:setStats()
-		end, "not yet ported (Core.bundle)", "a force booster reads the bundle")
+		boosted(force, "booster:2", "a force booster, and its coolant's")
 		assert.equal(force.stats.timePeriod, 350, "an item consumer sets the phase period first")
 		local over = statBlock(OverdriveProjector.new("statshape-overdrive-boost"))
 		over.consumeBuilder:add(ConsumeItems.new())

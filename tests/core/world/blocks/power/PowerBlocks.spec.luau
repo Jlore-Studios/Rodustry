@@ -857,7 +857,7 @@ return {
 			"no productionTime without items"
 		)
 
-		-- The reactors' figure values are StatValues: calling one waits for the UI tables.
+		-- The reactors' figures (meta/StatTexts.spec holds their text to Java's, at other numbers too).
 		local function statValues(block: any, statName: string): any
 			for _, entry in block.stats:toMap():entries() do
 				for _, inner in entry.value:entries() do
@@ -870,14 +870,12 @@ return {
 		end
 		local meltdown = statValues(byName.nuclearReactor, "meltdownTime")
 		assert.equal(meltdown.size, 1)
-		assert.errors(function()
-			meltdown:get(0)({})
-		end, "not yet ported (UI)", "the nuclear reactor's meltdown value")
+		assert.equal(statshape.texts(byName.nuclearReactor.stats, "meltdownTime"), { { "???bar.nevermelts???" } })
 		local warmup = statValues(impact, "warmupTime")
 		assert.equal(warmup.size, 1)
-		assert.errors(function()
-			warmup:get(0)({})
-		end, "not yet ported (UI)", "the impact reactor's warmup value")
+		assert.equal(statshape.texts(impact.stats, "warmupTime"), {
+			{ "115.12 ???unit.seconds??? ~ 11.5 ???unit.seconds??? ???unit.powerequilibrium???" },
+		})
 
 		-- NuclearReactor's heat line sits behind its UI guard: with a UI present it errors
 		-- there (the planet read isn't ported), and no heat output never reaches it.
