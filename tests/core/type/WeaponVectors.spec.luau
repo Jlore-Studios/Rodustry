@@ -96,12 +96,12 @@ end
 function Probe.remove(_self: any)
 	row(REMOVE, 0)
 end
--- A bullet that doesn't move has the rotation it was given.
-function Probe.setRotation(self: any, angle: number)
-	self.rotation = angle
-end
-function Probe.getRotation(self: any): number
-	return self.rotation
+-- A bullet's rotation() and rotation(angle), as BulletComp's: one that doesn't move has the rotation it was given.
+local function bulletRotation(self: any, angle: number?): number
+	if angle ~= nil then
+		self.rotationField = angle
+	end
+	return self.rotationField
 end
 
 local function probe(components: { string }, fields: { [string]: any }): any
@@ -159,7 +159,8 @@ local function probeBulletType(from: any, life: number): any
 			lifetime = life,
 			x = x,
 			y = y,
-			rotation = angle,
+			rotation = bulletRotation,
+			rotationField = angle,
 			aimX = aimX,
 			aimY = aimY,
 			keepAlive = false,
@@ -207,7 +208,7 @@ local function logMounts(unit: any)
 				BULLET,
 				bits(b.x),
 				bits(b.y),
-				bits(b.rotation),
+				bits(b:rotation()),
 				bits(b.aimX),
 				bits(b.aimY),
 				bits(b.time),
