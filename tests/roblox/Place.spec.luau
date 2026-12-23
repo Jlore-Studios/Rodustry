@@ -6,6 +6,8 @@
 local assert = require("../assert")
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
+local EventType = require("../../src/core/game/EventType") :: any
+local Events = require("../../src/core/arc/Events") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Frames = require("../../roblox/shared/Frames")
 local keep = require("../keep")
@@ -153,6 +155,27 @@ tests["a place that hears of who leaves has them wait to be sent elsewhere, and 
 	says({ straight = true, leaves = true })
 )
 
+tests["one who can't even begin to go in has the main menu once they have read why"] = clients.playing(
+	false,
+	function(shown: Shown)
+		repeat
+			shown.frame(1)
+			-- Upstream lets nobody without a name in.
+			if Vars.player ~= nil then
+				Vars.player.name = ""
+			end
+		until Vars.clientLoaded
+		shown.frame(30)
+		assert.equal(sent(shown), {})
+		assert.truthy(shown.reads("@noname"))
+		assert.equal(shown.reads("Settings"), false)
+		shown.click("OK")
+		shown.frame(5)
+		assert.truthy(shown.reads("Settings"))
+	end,
+	says({ straight = true })
+)
+
 tests["the main menu's Quit leaves for elsewhere too, and a game of one's own doesn't"] = clients.playing(
 	false,
 	function(shown: Shown)
@@ -174,9 +197,26 @@ tests["the main menu's Quit leaves for elsewhere too, and a game of one's own do
 		assert.equal(shown.reads("Settings"), false)
 		shown.frame(60 * 16)
 		Vars.ui.loadfrag.button:fireClick()
-		shown.frame(10)
+		shown.frame(60)
 		assert.truthy(shown.reads("Settings"))
+		assert.equal(shown.reads("Leaving..."), false)
 		assert.equal(sent(shown), { "quit" })
+
+		-- Nor is that the last time: from the menu into the world, and out of it.
+		Vars.ui.join:connect("roblox", Vars.port)
+		shown.frame(60)
+		assert.equal(sent(shown), { "quit", "enter" })
+		Vars.ui.paused:runExitSave()
+		Vars.ui.loadfrag:hide()
+		shown.frame(60)
+		assert.equal(sent(shown), { "quit", "enter", "leave", "quit" })
+		assert.truthy(shown.reads("Leaving..."))
+		-- Back in the menu once more, they stay there.
+		shown.frame(60 * 16)
+		Vars.ui.loadfrag.button:fireClick()
+		shown.frame(120)
+		assert.truthy(shown.reads("Settings"))
+		assert.equal(#sent(shown), 4)
 	end,
 	says({ leaves = true })
 )
@@ -210,5 +250,90 @@ tests["the menus have the entries that the place says, on a phone"] = clients.pl
 	paused:rebuild()
 	assert.equal(buttons(paused.cont), { "@back", "@load", "@quit" })
 end, says({ menu = { "settings", "join" }, paused = { "database", "quit" } }))
+
+-- The texts of the buttons of a menu, row by row. One that takes two columns has a 2 after it.
+local function rows(of: any): { { string } }
+	local out: { { string } } = { {} }
+	for _, cell in of:getCells() do
+		local child = cell:get()
+		if child ~= nil then
+			local label = if child.getText ~= nil then child else child:getChildren():peek()
+			local columns = if cell.colspanField == 1 then "" else ` {cell.colspanField}`
+			table.insert(out[#out], tostring(label:getText()) .. columns)
+		end
+		if cell:isEndRow() then
+			table.insert(out, {})
+		end
+	end
+	if #out[#out] == 0 then
+		table.remove(out)
+	end
+	return out
+end
+
+tests["the entries that a place leaves fill the rows of a phone's menu, either way up"] = clients.playing(
+	true,
+	function(shown: Shown)
+		shown.load()
+		shown.frame(30)
+		local menu = Vars.ui.menufrag
+		menu:addButton("Shop", function() end)
+		local function turned(width: number, height: number): { { string } }
+			shown.player.camera.ViewportSize = { X = width, Y = height } :: any
+			shown.frame(5)
+			Events.fire(EventType.ResizeEvent.new())
+			assert.equal(Core.graphics:isPortrait(), width < height)
+			return rows(menu.container)
+		end
+		assert.equal(
+			turned(1280, 720),
+			{ { "Join Game", "@customgame", "@loadgame", "Editor" }, { "Settings", "Shop", "@quit" } }
+		)
+		local wide = menu.container:getMarginTop()
+		assert.equal(
+			turned(720, 1280),
+			{ { "@loadgame", "@customgame" }, { "Join Game", "Editor" }, { "Settings", "Shop" }, { "@quit" } }
+		)
+		assert.truthy(menu.container:getMarginTop() < wide)
+	end,
+	says({ menu = { "quit", "settings", "editor", "load", "custom", "join" } })
+)
+
+tests["a list of which a place leaves nothing isn't in a computer's menu"] = clients.playing(
+	false,
+	function(shown: Shown)
+		shown.load()
+		shown.frame(30)
+		assert.equal(entries(), { "@settings" })
+	end,
+	says({ menu = { "settings" } })
+)
+
+tests["a button that is alone in its row of the paused menu has all of it"] = clients.playing(
+	false,
+	function(shown: Shown)
+		shown.load()
+		shown.frame(30)
+		local paused = Vars.ui.paused
+		Vars.ui.join:connect("roblox", Vars.port)
+		shown.frame(5)
+		local function with(names: { string }): { { string } }
+			paused.entries = {}
+			for _, name in names do
+				paused.entries[name] = true
+			end
+			paused:rebuild()
+			local out = rows(paused.cont)
+			-- A campaign's, which isn't seen here.
+			assert.equal(table.remove(out, 1), { "@abandon 2" })
+			return out
+		end
+		assert.equal(with({}), { { "@back 2" } })
+		assert.equal(with({ "save" }), { { "@back 2" }, { "@savegame 2" } })
+		assert.equal(with({ "settings", "load" }), { { "@back", "Settings" }, { "@loadgame 2" } })
+		assert.equal(with({ "settings", "save", "load" }), { { "@back", "Settings" }, { "@savegame", "@loadgame" } })
+	end,
+	says({ paused = {} })
+)
 
 return keep({ Core, Vars, FileSystem }, tests)
