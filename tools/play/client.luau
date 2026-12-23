@@ -2,12 +2,14 @@
 -- Rodustry: original file (GPL-3.0).
 -- The demo place's client for tools/play (run.sh starts it): `lune run tools/play/client <port> <script> [folder]`. It
 -- loads the game, joins the server on that port, runs the script, and prints what the log warned of. Environment: PHONE=1
--- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end goes there, for picture.js.
+-- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end goes
+-- there, for picture.js.
 --
 -- A script is Luau that plays. It has these at hand, besides Vars, Core and Vec2:
 --
---   play(n)                   n ticks of the server, each with a frame of the client
+--   play(n)                   n ticks of the server, each with a frame of every client
 --   server(code)              what the server's /eval answers
+--   shot(name)                a picture of now, as name.png beside the one of the end
 --   at(x, y)                  where a tile is in the window, as two numbers
 --   move(x, y), click(x, y)   the mouse
 --   down(), up()              its left button, where it is
@@ -15,18 +17,32 @@
 --   right(x, y)               a click with the right button
 --   key(name)                 a key pressed and let go: Enum.KeyCode's name of it
 --   hold(name, n)             a key held for n ticks
+--   press_down(name), let_go(name)   a key pressed, and let go
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
 --   press(icon)               a click, or a phone's tap, on the first button with that icon (Icon's name)
 --   say(text)                 a click, or a tap, on the button with that text
+--   write(text)               types into the field that has the keyboard
+--   chat(text)                opens the game's chat, types, and sends
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   reads()                   the texts on the screen, a line each, from the top
+--   join()                    into the server's world, from the menu
+--
+-- The first player is Ana. Others come with `local bo = friend("Bo")`, which waits for their client to load. Each is a
+-- client of its own, in a process of its own, that plays on by itself, a frame for each tick:
+--
+--   bo("click(at(31, 40))")   runs a script in it, and returns what that returns, as text
+--   bo.begin(code)            the same beside what follows, and bo.finish() waits for it
+--   bo.quit()                 closes it: they leave the place. friend("Bo") again is them, come back
+--   friend("Bo", { phone = true, menu = true })
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
 local process = require("@lune/process") :: any
 local roblox = require("@lune/roblox") :: any
 local serde = require("@lune/serde") :: any
+local task = require("@lune/task")
 
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder") :: any
 local clients = require("../../tests/roblox/clients")
@@ -45,12 +61,24 @@ local WIDTH, HEIGHT = 960, 600
 local ASSETS = "upstream/mindustry/core/assets/"
 
 local URL = `http://127.0.0.1:{process.args[1]}`
-local script = fs.readFile(process.args[2])
+-- Who plays: a friend's client has a name, and gets its scripts from the server.
+local name: string = process.env.PLAYER or "Ana"
+local lead = process.env.PLAYER == nil
 local out: string? = process.args[3]
 local phone = process.env.PHONE ~= nil
 
+local function ask(path: string, body: string): string
+	local answer = net.request({ url = URL .. path, method = "POST", body = body, headers = { player = name } })
+	if not answer.ok then
+		error(`the server: {answer.body}`, 0)
+	end
+	return answer.body
+end
+
 local player = players.setup()
 local world = player.world
+world.services.Players.LocalPlayer.DisplayName = name
+world.services.Players.LocalPlayer.UserId = tonumber(ask("/hello", ""))
 
 -- What tools/upload would put on Roblox, whose ids are here the pictures' numbers.
 local host = {
@@ -64,7 +92,7 @@ local images = lib.images(host, json.decode(fs.readFile("data/upstream/sprites.j
 local ids: { [string]: string } = {}
 for i, image in images do
 	ids[host.hash(image.png)] = tostring(i)
-	if out ~= nil then
+	if out ~= nil and lead then
 		fs.writeFile(`{out}/{i}.png`, image.png)
 	end
 end
@@ -187,23 +215,27 @@ player.hear = function(intent: any)
 	table.insert(outgoing, Plain.encode(intent))
 end
 
-local function ask(path: string, body: string): string
-	local answer = net.request({ url = URL .. path, method = "POST", body = body })
-	if not answer.ok then
-		error(`the server: {answer.body}`, 0)
-	end
-	return answer.body
-end
+-- What this client is to run, and what the scripts of the first one's friends answered, by their numbers.
+local runs: { any } = {}
+local answered: { any } = {}
+local answers: { [number]: any } = {}
 
 local function play(count: number)
 	for _ = 1, count do
 		local sending = outgoing
 		outgoing = {}
-		local answer = ask("/", if #sending == 0 then "" else buffer.tostring(Plain.encode(sending)))
+		local answer = ask("/", buffer.tostring(Plain.encode({ sent = sending, done = answered })))
+		answered = {}
 		bytes += #answer
 		ticks += 1
 		local heard = Plain.decode(buffer.fromstring(answer))
 		player.about.Value = heard.about
+		for _, one in heard.run do
+			table.insert(runs, one)
+		end
+		for _, one in heard.done do
+			answers[one.number] = one
+		end
 		for _, one in heard.fired do
 			player.remotes[one.remote]:fire(table.unpack(one.args))
 		end
@@ -229,8 +261,8 @@ local function move(x: number, y: number)
 	uis.InputChanged:fire(players.event("MouseMovement"), false)
 	play(1)
 end
-local function button(name: string, pressed: boolean)
-	uis[if pressed then "InputBegan" else "InputEnded"]:fire(players.event(name), false)
+local function button(which: string, pressed: boolean)
+	uis[if pressed then "InputBegan" else "InputEnded"]:fire(players.event(which), false)
 	play(3)
 end
 local function down()
@@ -257,14 +289,22 @@ local function right(x: number, y: number)
 	button("MouseButton2", false)
 end
 
-local function hold(name: string, count: number)
-	uis.InputBegan:fire(players.event("Keyboard", name), false)
+local function hold(which: string, count: number)
+	uis.InputBegan:fire(players.event("Keyboard", which), false)
 	play(count)
-	uis.InputEnded:fire(players.event("Keyboard", name), false)
+	uis.InputEnded:fire(players.event("Keyboard", which), false)
 	play(3)
 end
-local function key(name: string)
-	hold(name, 3)
+local function key(which: string)
+	hold(which, 3)
+end
+local function press_down(which: string)
+	uis.InputBegan:fire(players.event("Keyboard", which), false)
+	play(3)
+end
+local function let_go(which: string)
+	uis.InputEnded:fire(players.event("Keyboard", which), false)
+	play(3)
 end
 
 local function swipe(x: number, y: number, x2: number, y2: number)
@@ -320,8 +360,8 @@ local function say(text: string)
 	touch(found)
 end
 
-local function pick(name: string?)
-	Vars.control.input.block = if name ~= nil then Vars.content:block(name) else nil
+local function pick(block: string?)
+	Vars.control.input.block = if block ~= nil then Vars.content:block(block) else nil
 end
 
 local BUILT = [[
@@ -346,64 +386,11 @@ end
 if not Vars.clientLoaded then
 	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
 end
-play(30)
-if process.env.MENU == nil then
-	Vars.ui.join:connect("roblox", Vars.port)
-	play(60)
-end
-
-luau.load(script, {
-	debugName = process.args[2],
-	environment = {
-		Vars = Vars,
-		Core = Core,
-		Icon = Icon,
-		Vec2 = Vec2,
-		player = player,
-		print = print,
-		play = play,
-		server = server,
-		at = at,
-		move = move,
-		click = click,
-		down = down,
-		up = up,
-		drag = drag,
-		right = right,
-		key = key,
-		hold = hold,
-		tap = tap,
-		swipe = swipe,
-		press = press,
-		say = say,
-		pick = pick,
-		built = built,
-	},
-})()
-
-print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
-for _, text in world.warnings do
-	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
-	local known = false
-	for _, part_ in { "a planet has no mesh" } do
-		known = known or string.find(text, part_, 1, true) ~= nil
-	end
-	if not known then
-		print(`warned: {text}`)
-	end
-end
-
-if out == nil then
-	return
-end
-
 local function color(of: any): { number }
 	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
 end
-for image, content in world.contents do
-	contents[content.Uri] = image
-end
 local pictures: { [string]: any } = {}
+local shots = 0
 local function read(object: any, property: string): string?
 	-- Lune can refuse to give the property, when what it was given last is a content.
 	local ok, uri: any = pcall(function(): string
@@ -417,7 +404,7 @@ local function read(object: any, property: string): string?
 		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
 		-- One that is painted has nothing else.
 		if image.painted == nil then
-			picture.file = `{string.gsub(uri, ":", "")}.rgba`
+			picture.file = `{name}{shots}-{string.gsub(uri, ":", "")}.rgba`
 			fs.writeFile(`{out}/{picture.file}`, image.data)
 		end
 		pictures[uri] = picture
@@ -483,14 +470,219 @@ local function part(object: any): any
 	return of
 end
 
-local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
-local camera = player.camera.CFrame
--- The menu has no world, and so no camera over it.
-shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
-for _, object in folder:GetDescendants() do
-	-- What isn't used now waits far below.
-	if object:IsA("BasePart") and object.CFrame.Y > -5000 then
-		table.insert(shown.parts, part(object))
+-- Writes what is on the screen now, for picture.js to draw as `as`.png.
+local function shot(as: string)
+	if out == nil then
+		return
+	end
+	shots += 1
+	pictures = {}
+	for image, content in world.contents do
+		contents[content.Uri] = image
+	end
+	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+	local camera = player.camera.CFrame
+	-- The menu has no world, and so no camera over it.
+	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
+	for _, object in folder:GetDescendants() do
+		-- What isn't used now waits far below.
+		if object:IsA("BasePart") and object.CFrame.Y > -5000 then
+			table.insert(shown.parts, part(object))
+		end
+	end
+	fs.writeFile(`{out}/{as}.shown.json`, serde.encode("json", shown))
+end
+
+-- The field that has the keyboard: its box is the last one that Roblox was asked for.
+local function write(text: string)
+	for _, box in player.boxes do
+		if box.focused then
+			box.write(text)
+			play(3)
+			return
+		end
+	end
+	error("no field has the keyboard", 0)
+end
+local function chat(text: string)
+	key("Return")
+	write(text)
+	key("Return")
+end
+
+local function reads(): string
+	local lines: { [number]: { { x: number, text: string } } } = {}
+	local rows: { number } = {}
+	for _, object in player.parent:FindFirstChild("Rodustry"):GetDescendants() do
+		local place = if object.ClassName == "TextLabel" and object.Visible then object.Position else nil
+		-- From the bottom left, down: what is off the screen isn't read.
+		if place ~= nil and place.Y.Offset < 0 and place.Y.Offset > -Core.graphics:getHeight() then
+			local y = math.round(place.Y.Offset)
+			if lines[y] == nil then
+				lines[y] = {}
+				table.insert(rows, y)
+			end
+			table.insert(lines[y], { x = place.X.Offset, text = object.Text })
+		end
+	end
+	table.sort(rows)
+	local texts = {}
+	for _, y in rows do
+		table.sort(lines[y], function(a, b)
+			return a.x < b.x
+		end)
+		local text, right_ = "", -math.huge
+		for _, one in lines[y] do
+			-- A space isn't drawn, and neither is what is between two texts.
+			text ..= (if one.x - right_ > 40 then "   " elseif one.x - right_ > 14 then " " else "") .. one.text
+			right_ = one.x
+		end
+		table.insert(texts, text)
+	end
+	return table.concat(texts, "\n")
+end
+
+local function join()
+	Vars.ui.join:connect("roblox", Vars.port)
+	play(60)
+end
+
+--#region friends
+
+local numbers = 0
+local friends: { [string]: any } = {}
+
+local function friend(who: string, as: { phone: boolean?, menu: boolean? }?): any
+	local how: { phone: boolean?, menu: boolean? } = as or {}
+	local env = table.clone(process.env :: any)
+	env.PLAYER, env.PHONE, env.MENU = who, if how.phone then "1" else nil, if how.menu then "1" else nil
+	local args = { "run", "tools/play/client", process.args[1], "-", out }
+	local child = process.create("lune", args, { env = env })
+	for _, stream in { child.stdout, child.stderr } do
+		task.spawn(function()
+			while true do
+				local text = stream:read()
+				if text == nil then
+					return
+				end
+				for line in string.gmatch(text, "[^\n]+") do
+					print(`{who}: {line}`)
+				end
+			end
+		end)
+	end
+	ask("/await", who)
+	play(1)
+	local it: any = { number = 0 }
+	function it.begin(code: string)
+		numbers += 1
+		it.number = numbers
+		ask("/run", buffer.tostring(Plain.encode({ to = who, code = code, number = numbers })))
+	end
+	function it.finish(): string
+		while answers[it.number] == nil do
+			play(1)
+		end
+		local answer = answers[it.number]
+		if not answer.ok then
+			error(`{who}: {answer.text}`, 0)
+		end
+		return answer.text
+	end
+	function it.quit()
+		friends[who] = nil
+		it.begin("quit()")
+		play(2)
+	end
+	friends[who] = it
+	return setmetatable(it, {
+		__call = function(_self: any, code: string): string
+			it.begin(code)
+			return it.finish()
+		end,
+	})
+end
+
+--#endregion
+
+local quitting = false
+local environment: any = {
+	Vars = Vars,
+	Core = Core,
+	Icon = Icon,
+	Vec2 = Vec2,
+	player = player,
+	print = print,
+	play = play,
+	server = server,
+	shot = shot,
+	at = at,
+	move = move,
+	click = click,
+	down = down,
+	up = up,
+	drag = drag,
+	right = right,
+	key = key,
+	hold = hold,
+	press_down = press_down,
+	let_go = let_go,
+	tap = tap,
+	swipe = swipe,
+	press = press,
+	say = say,
+	write = write,
+	chat = chat,
+	pick = pick,
+	built = built,
+	reads = reads,
+	join = join,
+	friend = if lead then friend else nil,
+	quit = function()
+		quitting = true
+	end,
+}
+
+ask("/ready", "")
+if lead then
+	-- Before anything else is over the world: what the menu loads takes some frames.
+	play(30)
+end
+if process.env.MENU == nil then
+	join()
+end
+if lead then
+	luau.load(fs.readFile(process.args[2]), { debugName = process.args[2], environment = environment })()
+else
+	while not quitting do
+		if #runs == 0 then
+			play(1)
+			continue
+		end
+		local one = table.remove(runs, 1)
+		local ok, answer = xpcall(function(): any
+			return luau.load(one.code, { debugName = name, environment = environment })()
+		end, debug.traceback :: any)
+		table.insert(answered, { number = one.number, ok = ok, text = tostring(answer) })
 	end
 end
-fs.writeFile(`{out}/shown.json`, serde.encode("json", shown))
+
+print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
+for _, text in world.warnings do
+	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
+	local known = false
+	for _, part_ in { "a planet has no mesh" } do
+		known = known or string.find(text, part_, 1, true) ~= nil
+	end
+	if not known then
+		print(`warned: {text}`)
+	end
+end
+if lead then
+	shot("end")
+	for _, one in friends do
+		one.quit()
+	end
+end
+ask("/bye", "")
+process.exit(0)

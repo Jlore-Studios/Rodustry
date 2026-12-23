@@ -5,9 +5,11 @@
 #
 #   sh tools/play/run.sh tools/play/wave.txt [picture.png]
 #
-# client.luau says what a script has at hand. PHONE=1 plays with fingers, and MENU=1 begins in the main menu. A tick takes about 15 ms, so a minute of the
-# game a minute. The picture is of the end, about as Roblox would show it: without the interface's shapes and the
-# minimap, which Lune can't make.
+# client.luau says what a script has at hand, and how more players come, each a client of its own. PHONE=1 plays with
+# fingers, and MENU=1 begins in the main menu. MODE and MAPS say what the place plays, as in Studio (MODE=hexPvp), and
+# ADMINS=Ana,Bo who may use the game's admin tools. A tick takes about 15 ms, and some more with more players, so a minute
+# of the game a minute. The picture is of the end, about as Roblox would show it. Those that the script takes with shot()
+# are beside it. Two at once need a folder each to work in: WORK=build/play2.
 #
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.
@@ -15,7 +17,7 @@ set -eu
 script=$(realpath "$1")
 picture=${2:+$(realpath -m "$2")}
 cd "$(dirname "$0")/../.."
-work=build/play
+work=${WORK:-build/play}
 mkdir -p "$work"
 port=$((20000 + $$ % 20000))
 lune run tools/play/server "$port" >"$work/server.txt" 2>&1 &
@@ -29,9 +31,12 @@ until grep -q ready "$work/server.txt"; do
 	sleep 0.2
 done
 if [ -n "$picture" ]; then
+	rm -f "$work"/*.shown.json "$work"/*.rgba
 	node tools/play/picture.js widths "$work"
-	lune run tools/play/client "$port" "$script" "$work"
+	status=0
+	lune run tools/play/client "$port" "$script" "$work" || status=$?
 	node tools/play/picture.js draw "$work" "$picture"
+	exit "$status"
 else
 	lune run tools/play/client "$port" "$script"
 fi
