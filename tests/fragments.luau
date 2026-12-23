@@ -8,6 +8,7 @@ local screens = require("./screens")
 local Camera = require("../src/core/arc/graphics/Camera")
 local ContentLoader = require("../src/core/core/ContentLoader")
 local Core = require("../src/core/arc/Core") :: any
+local Events = require("../src/core/arc/Events")
 local I18NBundle = require("../src/core/arc/util/I18NBundle")
 local InputEvent = require("../src/core/arc/scene/event/InputEvent")
 local KeyCode = require("../src/core/arc/input/KeyCode")
@@ -51,6 +52,8 @@ function fragments.hosted(run: () -> ())
 	end
 	local billions, millions, thousands = UI.billions, UI.millions, UI.thousands
 	local ok, e = pcall(screens.hosted, vectors, function()
+		-- a module that listens as it loads, as Logic does, is no part of this: keep puts what it added back
+		Events.clear()
 		Core.bundle = I18NBundle.createEmptyBundle()
 		local map = ObjectMap.new()
 		for key, text in vectors.bundle do
@@ -117,7 +120,11 @@ end
 
 -- A case, whose own steps are ops.
 function fragments.play(name: string, build: (any) -> (), ops: { [string]: (number) -> () })
-	local steps = table.clone(vectors.cases[name])
+	fragments.playSteps(vectors.cases[name], build, ops)
+end
+
+function fragments.playSteps(written: { any }, build: (any) -> (), ops: { [string]: (number) -> () })
+	local steps = table.clone(written)
 	local last: any = nil
 	for i, step in steps do
 		if step[3] == "=" then

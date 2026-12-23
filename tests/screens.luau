@@ -214,11 +214,6 @@ end
 local order: { [number]: any } = {}
 local count = 0
 
--- The last element that had this number, counted as a tree is written, or nil.
-function screens.element(n: number): any
-	return order[n]
-end
-
 local function follow(e: any)
 	order[count] = e
 	count += 1
