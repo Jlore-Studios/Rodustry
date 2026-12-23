@@ -155,20 +155,54 @@ See [LANES.md](../LANES.md).
     the sprites, so whatever depends on the order of the lookups differs between two machines.
   - Mutants that survive change nothing that shows: first values set again before they're read, `f32` of a float,
     `Table.left` of a table with nothing left over, a background that `Button.draw` sets each frame, and `opaque`.
+- Slice 11, `lane/ui-12-dialogs` (on arc's `BaseDialog`): what the game says to the player. `UI`'s boxes, toasts, popups and
+  text input, `Menus`, `UiTreeBuilder` and `UiStyleLookup`, `MenuBuilder`'s sending, `LoadingFragment` and `FadeInFragment`.
+  - `VectorsUiMenus.java` records them and `Menus.spec.luau` replays them: each box closed in every way it can be, each
+    remote method of `Menus` with and without its text, offline, as a server and as a client, and ninety random sources'
+    trees. A tree that an earlier step had is only that step's number.
+  - `UI` stays partial: `init` waits for the fragments and dialogs. Slice 12 has `update` and `resize`, and 13
+    `loadSync`.
+  - `Call` doesn't know a nil connection for one, so `MenuBuilder.show` to a player without one does nothing unless this is
+    a server, where it errors, as Java's does. **For whoever owns `gen/Remote`:** `Call.x(player.con, ...)` with a nil `con`
+    errors "no overload takes these arguments" even offline, where Java's does nothing.
+  - **For the units lane:** `UI` reads `hudfrag.shownField`, and `Menus` calls `hudfrag:setHudText(text)`,
+    `hudfrag:toggleHudText(shown)` and `hudfrag:showToast(icon, text)`.
+  - Upstream throws on a `space` with an id or a color, from a server's source too. So does the port.
+- Slice 12, `lane/ui-13-chat` (on slice 11): the rest of the lane's fragments. `ChatFragment`, `ConsoleFragment`,
+  `PlayerListFragment`, `PerformanceFragment` and `MenuFragment`, `FileChooser` and `UiHotReload`.
+  - `VectorsUiFragments.java` records them and `Fragments.spec.luau` replays them, on a computer and on a phone, with
+    `UI`'s `update` and `resize` in a case of their own. `tests/stages.luau` is what this spec and
+    `Menus.spec` share: a game's roles, what a step told, and the frames.
+  - `FileChooser` is partial: the game's own chooser waits for `FileChooserDialog` (the `arc` lane's general dialogs).
+    A host that has a chooser of its own gives it as `Vars.platform:showFileChooser(params)`.
+  - `ConsoleFragment` runs a command through `Vars.mods:getScripts():runConsole(text)`, which is a host's to give: the
+    port has no scripts.
+  - `Timer` has a clock of its own, `Time.nanos()`, so a `time` step doesn't run what `Time.runTask` was given. The
+    recorder's `later` step does.
+  - `tests/screens.luau` takes a float within a hair of Java's, but a color only if it is Java's: a dark, half clear color,
+    read as a float, is so near 0 that a hair is any other color.
+  - `UI.showLabel` makes `WorldLabel`s; `Menus.spec` has its case, `labels`. `UI` requires `WorldLabel`, and `MapObjectives`
+    requires `UI`, on first use: all three meet in `Vars`, and Lune hangs without a word on modules that wait for each
+    other. A spec that prints nothing and uses no processor is that.
+  - `HudFragment`'s field is `shownField`, and `ChatFragment.shown()` and `ConsoleFragment.shown()` are methods.
+- Slice 13, `lane/ui-14-minimap` (on slice 12): `Minimap`, and `WaveGraph` as the element upstream's is.
+  - `VectorsUiMaps.java` records them and `Maps.spec.luau` replays them: the wheel, clicks, drags, two fingers, units
+    hidden one by one and at once. It has `UI.loadSync` too, on a computer and on a phone.
+  - `Minimap` draws what `Vars.renderer.minimap` gives, which is the `pathfinding` lane's `MinimapRenderer`
+    (`lane/pathfinding-10-minimap`, not in `main` yet). Both sides of the case use a stand-in for it.
+  - `WaveGraph.color` is `colorOf`, since an `Element` has a field `color`. It answers in `Tmp.c1`, as upstream's does. The
+    view-model it was (`layout()`, `toggle()`) is gone; its older spec reads the same off what the element draws.
 
 ## Next
 
-The coordinator shared the menus out. This lane keeps:
+The coordinator shared the menus out. This lane still has:
 
-1. `Menus` with `ui/builder`'s `UiTreeBuilder` and `UiStyleLookup`, `UI`'s own methods, `Minimap`, `FileChooser`, and
-   `WaveGraph` as an element.
-2. The chat, console, player list, menu, loading, fade and performance fragments.
-3. The Roblox layer: showing a scene, input to intents.
+1. The Roblox layer: showing a scene, input to intents.
+2. `UI.init` and its fragments and dialogs, once the other lanes have theirs in.
 
-The others start from `lane/ui-11-displays`, whose history stays as it is: `arc` takes `BaseDialog` and the general
-dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap fragments, `defense`
-the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as `Screens.spec` proves
-the displays: a `Case` in `VectorsUiScreens.java` and one in a spec, played by `tests/screens.luau`.
+`arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
+fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as
+`Screens.spec` proves the displays: a `Case` in `VectorsUiScreens.java` and one in a spec, played by `tests/screens.luau`.
 
 ## Needs
 
@@ -186,5 +220,7 @@ the displays: a `Case` in `VectorsUiScreens.java` and one in a spec, played by `
 
 ## Open problems
 
+- When the shared recorder (`VectorsUiScreens.java`, `VectorsUiStyles.java`) writes something else than before, run all of
+  `tools/extract/run.sh` and commit each file that changes: `arc`, `defense`, `units` and `power` record with it too.
 - `JsonReader`'s private `isWhitespace` takes U+2007 and misses U+205F, unlike Java's. `Character.isWhitespace` (now
   held to Java for every char) can replace it: the `arc` lane's file.

@@ -1,13 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ConsumeGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats, the output liquid's bar slot and ConsumeGeneratorBuild; no bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: init puts the dumped consumers back in their classes.
 
 -- A generator that just takes in certain items or liquids: each item burns for itemDuration
 -- ticks, and an output liquid, if any, is produced as it runs.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: the output liquid's bar is stored by Block's addLiquidBar, its contents error,
---     as every bar's do.
 -- init reads its consumers (the item and liquid filters) before Block's init runs, so it first
 -- puts each dumped consumer back in its class (Block.convertConsumers), as BaseTurret's init
 -- does for its coolant lookup, and the dumped multipliers back in their map, as Drill's does.

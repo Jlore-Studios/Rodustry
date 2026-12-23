@@ -90,11 +90,11 @@ public class VectorsUiStyles{
         }
         @Override public boolean has(String name){
             make(name);
-            return super.has(name);
+            return !absent.contains(name) && super.has(name);
         }
         @Override public AtlasRegion find(String name){
             make(name);
-            return super.find(name);
+            return absent.contains(name) ? error : super.find(name);
         }
     }
 

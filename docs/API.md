@@ -3,19 +3,135 @@
 `src/api` is the only module code outside this repository may require. Rodustry-Official, the private game, reaches
 the port through it and nowhere else, and never writes to a table it returns (tables it hands out are frozen).
 
-It is built in milestone M15 ([PLAN.md](PLAN.md)). What it will offer:
+It is built in milestone M15 ([PLAN.md](PLAN.md)), slice by slice. Below is what it has today, then what is to come.
 
-- Worlds: create, load and save a world, and step it.
-- Intents: apply a player's intent (validated, or rejected with a reason).
-- Snapshots: per player, as a buffer codec with deltas, respecting fog of war.
-- Events: a round result (placements, hexes held, wave reached), a player joining and leaving.
-- Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.
-- Content filter: which planets' content a world allows.
-- Rule presets: Hex PvP, Tower Defense and the standard modes.
-- Schematics: encode and decode Mindustry schematic strings.
+```lua
+local Rodustry = require("path/to/src/api")
 
-## Today
+local world = Rodustry.createWorld({
+	map = {
+		width = 100, height = 100, floor = "stone",
+		ground = { { x = 20, y = 20, x2 = 24, y2 = 24, overlay = "ore-copper" }, { x = 90, y = 90, overlay = "spawn" } },
+		blocks = { { block = "core-shard", x = 10, y = 10 } },
+	},
+	mode = "survival",
+	rules = { waveSpacing = 3600, loadout = { copper = 500 } },
+	planets = { "serpulo" },
+	seed = 42,
+})
+world:step(60) -- a second
+for _, event in world:events() do print(event.type, event.tick) end
+world:close()
+```
+
+## The module
 
 | Field | What it is |
 |---|---|
 | `upstream` | The pinned upstream versions (`src/core/Upstream.luau`): `MINDUSTRY_TAG`, `MINDUSTRY_COMMIT`, `ARC_COMMIT` and their repos. |
+| `createWorld(options)` | Makes a world and starts its game. An option that can't be is an error that says which and why, and leaves nothing behind. |
+
+A Luau VM holds one world at a time, because the port keeps its game in statics, as upstream does. Close one before you
+create the next. The first takes a second or two, for the content; the others only as long as their map (0.07 s for 100 by 100).
+
+## Options
+
+- `map`: positions are tiles, from 0, and names are upstream's (`"core-shard"`).
+  - `width` and `height`: 1 to 800, the longest side upstream's editor makes.
+  - `floor`: the floor everywhere (`"stone"`).
+  - `ground`: a list of `{ x, y, x2?, y2?, floor?, overlay? }`, a tile or a rectangle each. An ore and the enemies' `"spawn"`
+    are overlays.
+  - `blocks`: a list of `{ block, x, y, rotation?, team? }`, put down in order. `rotation` is 0 to 3, from the right,
+    counterclockwise. `team` is `"sharded"` unless said. A block that sticks out of the map is refused.
+- `mode`: upstream's `Gamemode`, `"survival"` (the default), `"sandbox"`, `"attack"` or `"pvp"`.
+- `rules`: fields of upstream's `Rules`, set after the mode's: numbers, booleans and strings, `defaultTeam` and `waveTeam` by
+  name, and `loadout`, amounts by item. The waves are upstream's default ones.
+- `planets`: the planets whose content the world allows. Blocks and units that none of them has are banned: nobody can build
+  or make one. What the map itself puts down isn't checked. Every planet's content if nil.
+- `seed`: a whole number, 0 to 4294967295 (1). The same seed, options and steps give the same game.
+
+## A world
+
+It is a frozen handle that holds nothing. What its methods return is frozen too, all the way down.
+
+| Method | What it does |
+|---|---|
+| `step(ticks?)` | Runs that many updates (1). Sixty are a second. |
+| `join(options)`, `leave(id)`, `players()` | Lets a player in or out, and lists those who play. |
+| `apply(id, intent)` | Does what a player asks, or says why not. |
+| `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, and `teams`, those with a core. |
+| `events()` | What happened since the last call, in order. |
+| `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
+| `isClosed()`, `close()` | Ends the world. Every other method errors from then on. |
+
+Events have a `type` and the `tick` they came in:
+
+- `wave`: a wave came. `wave` is the number of the next one, as upstream counts.
+- `teamOut`: `team` lost its last core.
+- `joined`: `player` (the host's id) is in, on `team`.
+- `left`: `player` is out, with the `reason`: `"left"`, or why they were kicked.
+- `chat`: what `player` wrote, as they wrote it. `text` isn't filtered: filter it before anyone sees it.
+- `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
+  teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
+  went in the same tick share a place. The world can still be stepped.
+
+## Players
+
+`world:join({ id, name, team?, color?, admin?, mobile?, locale? })` returns `true`, or `false` and why. `id` is the host's
+own name for the player, a user id say, and every other method takes it. `color` is `"rrggbb"`. The mode picks the team
+unless `team` does. A player on `"derelict"`, or whom no team can take, watches. The reasons are upstream's `KickReason`s
+(`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say.
+
+`world:players()` lists `{ id, name, team, admin, unit?, x, y }` in the order they joined. `unit` is the id of the unit they
+are, `nil` while they have none.
+
+A `"pvp"` world waits, `paused`, until two teams have players, as upstream's server does. The rule `pvpAutoPause = false`
+turns that off.
+
+## Intents
+
+`world:apply(id, intent)` does what a player asks, between two steps, and returns `true`, or `false` and why. Nothing in an
+intent is trusted: each field is checked before the game sees it, and then the game's own rules apply (range, team, rate
+limits). An intent never raises an error, whatever is in it. `true` means the server took it. Units in a list that the player
+may not command are passed over.
+
+An intent is a table with a `type` and that type's fields. They are the calls that upstream's client sends its server, with
+the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its id, and content its name. Positions such as
+`target`, `posTarget` and `pointerX` are in world units, 8 to a tile. A field with `?` may be left out.
+
+| `type` | Fields |
+|---|---|
+| `clientSnapshot` | What the player does now, all of it: what is left out ends. `x?`, `y?`, `xVelocity?`, `yVelocity?`, `rotation?`, `baseRotation?` (where they are now if left out), `pointerX?`, `pointerY?`, `shooting?`, `boosting?`, `chatting?`, `mining?` (a tile), `plans?`, `building?` (true if there are plans), `selectedBlock?`, `selectedRotation?`, `viewX?`, `viewY?`, `viewWidth?`, `viewHeight?` |
+| `tileConfig` | `build`, `value?` |
+| `rotateBlock` | `build`, `direction` (true is counterclockwise) |
+| `tileTap` | `tile` |
+| `requestItem` | `build`, `item`, `amount` |
+| `transferInventory` | `build` |
+| `dropItem` | `angle` |
+| `commandUnits` | `unitIds`, one of `buildTarget`, `unitTarget` and `posTarget`, `queueCommand?` |
+| `setUnitCommand` | `unitIds`, `command` |
+| `setUnitStance` | `unitIds`, `stance`, `enable?` (true) |
+| `commandBuilding` | `buildings` (tiles), `target` |
+| `unitControl`, `buildingControlSelect` | `unit`, or `build`: becomes it |
+| `unitClear` | Back to the core's unit. |
+| `requestUnitPayload`, `requestBuildPayload` | `target`, or `build`: picks it up |
+| `requestDropPayload` | `x`, `y` |
+| `deletePlans` | `positions` (tiles) |
+| `pingLocation` | `x`, `y`, `text?` |
+| `sendChatMessage` | `message`. One that starts with `/` is a command (`/help`). |
+
+- A plan is `{ x, y, block, rotation?, config? }` or `{ x, y, breaking = true }`, up to 20 of them. Send them again with each
+  `clientSnapshot` until they are done.
+- A `value` or `config` is a text, a whole number, a boolean, nothing, or one of `{ item = "sand" }`, `{ liquid }`, `{ block }`,
+  `{ unit }` (a type), `{ command }`, `{ point = { x, y } }`, `{ points = { { x, y }, ... } }` and `{ bytes = buffer }`.
+- Send a `clientSnapshot` a few times a second. How far a player may go in one depends on the time since the last, as
+  upstream checks it.
+
+## To come
+
+- Loading and saving a world, and maps from Mindustry's files (the saves lanes' `SaveIO`).
+- Menus and text inputs that world processors open for a player, and a player's plans shown to their team.
+- Snapshots: per player, as a buffer codec with deltas, respecting fog of war.
+- Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.
+- The Hex PvP and Tower Defense presets, and the hexes each team holds in a round's result.
+- Schematics: encode and decode Mindustry schematic strings.

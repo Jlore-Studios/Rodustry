@@ -35,6 +35,7 @@
 --     "scissor"      ScissorStack's: what follows is cut to x, y, width, height, in pixels of what is drawn into, or to
 --                    nothing without them.
 --     "points"       ParticleRenderer's dots, whose header says what is in vertices.
+--     "clear"        fills what is drawn into, the screen or a buffer, with the color clear: a logic display's.
 --     "lightBegin", "lightEnd"  LightRenderer's.
 --
 -- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So

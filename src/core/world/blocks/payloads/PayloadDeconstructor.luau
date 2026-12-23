@@ -1,17 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadDeconstructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field progress is progressField.
 
 -- Takes a payload apart for its requirements, at deconstructSpeed, up to
 -- maxPayloadSize across: the items it recovers pile up (itemBuffer lets a
 -- payload too rich for the remaining space come in anyway) and are dumped
 -- dumpRate at a time.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - UI: the progress bar's contents.
 local Angles = require("../../../arc/math/Angles")
+local Bar = require("../../../ui/Bar")
 local BuildPayload = require("./BuildPayload")
 local Color = require("../../../arc/graphics/Color")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Fx = require("../../../content/Fx")
@@ -27,6 +26,7 @@ local Payload = require("./Payload")
 local PayloadBlock = require("./PayloadBlock")
 local Puddles = require("../../../entities/Puddles")
 local Rules = require("../../../game/Rules")
+local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
 local UnitPayload = require("./UnitPayload")
 local Vars = require("../../../Vars")
@@ -37,10 +37,6 @@ local PayloadDeconstructor = setmetatable({}, PayloadBlock)
 PayloadDeconstructor.__index = PayloadDeconstructor
 
 export type PayloadDeconstructor = any
-
-local function notPorted(what: string): never
-	error(`PayloadDeconstructor: not yet ported ({what})`, 3)
-end
 
 function PayloadDeconstructor.construct(self: PayloadDeconstructor, name: string)
 	PayloadBlock.construct(self, name)
@@ -77,8 +73,14 @@ end
 function PayloadDeconstructor.setBars(self: PayloadDeconstructor)
 	PayloadBlock.setBars(self)
 
-	self:addBar("progress", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("progress", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.progress", { Strings.autoFixed(f32(e.progressField * 100), 0) })
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return e.progressField
+		end)
 	end)
 end
 

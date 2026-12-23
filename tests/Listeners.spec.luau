@@ -80,7 +80,8 @@ return {
 	end,
 
 	["a parity run and a power replay leave no listeners"] = function()
-		-- Each makes the content first, and Vars.init's own listeners stay, as they do for every spec.
+		-- The replay makes the content first, and Vars.init's own listeners stay, as they do for every spec. A parity run
+		-- is a host's, which leaves none, not even the first, which launches it.
 		local function makeContent()
 			Vars.init()
 			Vars.content:createBaseContent()
@@ -95,11 +96,11 @@ return {
 			sample = 1,
 			metrics = { "wave" },
 		}
-		for _, more in { content, 0 } do
+		for _ = 1, 2 do
 			local count = left(function()
 				lib.run("s", scenario)
 			end)
-			assert.equal(count, more, "lib.run")
+			assert.equal(count, 0, "lib.run")
 		end
 		assert.equal(left(powerreplay.launch), content, "powerreplay.launch")
 		local count = left(function()

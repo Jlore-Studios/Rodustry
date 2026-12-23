@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The port's globals that specs of one process share: the fields of Vars and Core, Events' listeners, the length of a
--- frame (Time.delta, and the provider updateGlobal() takes it from), the entities in Groups, and the statics of other
+-- frame (Time.delta, and the provider updateGlobal() takes it from), the date (Time.setMillis), the entities in Groups, and the statics of other
 -- modules that have leaked from one spec into another (STATICS: add the next one there). The runner (tests/run.luau) compares them before
 -- and after each spec, and tests/keep.luau puts them back after a test.
 --
@@ -88,6 +88,7 @@ export type Snapshot = {
 	entries: { Entry },
 	delta: number,
 	provider: () -> number,
+	date: number,
 	statics: { any },
 	-- how many entities each group holds
 	groups: { [string]: number },
@@ -105,6 +106,7 @@ globals.MADE_BY_INIT = {
 	"bases",
 	"content",
 	"customMapDirectory",
+	"emptyMap",
 	"logicVars",
 	"mapPreviewDirectory",
 	"maps",
@@ -141,6 +143,16 @@ local function setDeltaProvider(impl: () -> number)
 end
 (Time :: any).setDeltaProvider = setDeltaProvider
 
+-- How far setMillis() has moved the date from where Time had it as it loaded, in milliseconds.
+local dateMoved = 0
+local rawSetMillis = Time.setMillis
+
+local function setMillis(millis: number)
+	dateMoved += millis - Time.millis()
+	rawSetMillis(millis)
+end
+(Time :: any).setMillis = setMillis
+
 local function eventName(class: any): string
 	for name, value in EventType :: any do
 		if rawequal(value, class) then
@@ -172,6 +184,7 @@ function globals.snapshot(): Snapshot
 		entries = table.clone(entries),
 		delta = Time.delta,
 		provider = provider,
+		date = dateMoved,
 		statics = statics,
 		groups = groupSizes(),
 	}
@@ -214,6 +227,10 @@ function globals.changes(before: Snapshot): { string }
 		table.insert(out, `Time's delta provider gives {step}, and gave {stepWas}`)
 	end
 
+	if dateMoved ~= before.date then
+		table.insert(out, `Time's date is moved by {dateMoved - before.date} ms (Time.setMillis)`)
+	end
+
 	for i, static in STATICS do
 		local value = static.module[static.field]
 		if value ~= before.statics[i] then
@@ -253,10 +270,13 @@ function globals.changes(before: Snapshot): { string }
 end
 
 -- Puts back what a spec has no other way to: the listeners, in their order, with those that stay after them, the length
--- of a frame and the statics. The groups are emptied if one holds more than it did.
+-- of a frame, the date and the statics. The groups are emptied if one holds more than it did.
 function globals.restoreHidden(before: Snapshot)
 	setDeltaProvider(before.provider)
 	Time.delta = before.delta
+	if dateMoved ~= before.date then
+		setMillis(Time.millis() + before.date - dateMoved)
+	end
 	for i, static in STATICS do
 		static.module[static.field] = before.statics[i]
 	end
