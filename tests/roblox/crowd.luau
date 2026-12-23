@@ -168,10 +168,10 @@ local function furnish(self: Crowd)
 	server.services.Players.PlayerRemoving = event(self)
 	it.remotes.Intents.OnServerEvent = event(self)
 	local Plain = server.load("roblox/shared/Plain")
-	local fire = it.remotes.Intents.OnServerEvent.fire
+	local pass = it.remotes.Intents.OnServerEvent.fire
 	function it.remotes.Intents.OnServerEvent.fire(signal: any, player: any, intent: any, ...: any)
 		local began = os.clock()
-		fire(signal, player, intent, ...)
+		pass(signal, player, intent, ...)
 		local took = os.clock() - began
 		self.took.intents += took
 		local decoded = if type(intent) == "buffer" then Plain.decode(intent) else nil
