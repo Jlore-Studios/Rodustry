@@ -96,7 +96,6 @@ local WRITTEN = {
 
 local screen: any, info: any
 local file, saved = -1, 0
-local hiding = false
 
 -- A map, a picture, what is neither, one that's too wide and one that's too high.
 local FILES = { "a.msav", "b.png", "c.msav", "wide.png", "high.png" }
