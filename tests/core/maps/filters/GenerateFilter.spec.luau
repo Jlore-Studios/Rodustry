@@ -379,4 +379,20 @@ spec["what the filters can't do yet says so"] = function()
 	end, "not yet ported (UI)")
 end
 
+spec["an input, a slider and LogicFilter's limit start as Java's"] = function()
+	withContent()
+	local input = GenerateFilter.GenerateInput.new() :: any
+	for _, name in { "x", "y", "width", "height", "packedHi", "packedLo" } do
+		assert.equal(input[name], 0, name)
+	end
+	local slider = FilterOption.SliderOption.new("scl", function(): number
+		return 1
+	end, function() end, 0, 1)
+	assert.equal(slider.displayField, true)
+	slider.displayField = false
+	assert.equal(slider:display(), slider)
+	assert.equal(slider.displayField, true)
+	assert.equal(classes.LogicFilter.maxInstructionsExecution, 6250000)
+end
+
 return spec

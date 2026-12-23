@@ -13,7 +13,7 @@
 --   (src/core/java/Long.luau). sign(boolean) is signBool. The double overloads of clamp() and zero() are the float
 --   ones, since Luau has one number type. arrive(Position, ...) is arrivePosition(). Overloads by arity are optional
 --   arguments.
--- - randomSeed() and its kin take the seed as a number, an integer within 2^53 of zero. randomSeedLong takes any long.
+-- - randomSeed() and its kin take the seed as a number, an integer within 2^53 of zero: upstream passes ints.
 -- - The sine table is a buffer of 32-bit floats, as Java's float[] holds them, read at 0-based indices.
 -- - signs, zeroOne and booleans are Luau arrays: Java's signs[i] is signs[i + 1].
 -- - rand starts as Java's new Rand(0) would (Rand.luau says why). Whatever depends on it seeds it from world state.
@@ -379,12 +379,6 @@ function Mathf.randomSeed(seed: number, a: number?, b: number?): number
 	if a ~= nil then
 		return f32(seedr:nextFloat() * a)
 	end
-	return seedr:nextFloat()
-end
-
--- randomSeed(seed) for any long seed, as hi, lo.
-function Mathf.randomSeedLong(hi: number, lo: number): number
-	seedr:setSeedLong(Long.mul(hi, lo, 0, 99999))
 	return seedr:nextFloat()
 end
 
