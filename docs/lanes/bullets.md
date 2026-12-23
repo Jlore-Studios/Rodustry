@@ -16,11 +16,13 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   (`create`, `update`, `hit`, frags, homing, splash), `MultiBulletType`, `Lightning`, and what a bullet does along a line in
   `Damage`. Random bullet types are shot at random worlds and stepped, and every bullet, unit, building and the random
   source are compared to the bit after each step (`bullets-flight`, `bullets-lines`).
+- **Slice 4, `lane/bullets-04-kinds`** (contains slice 3): what each kind of bullet does. 17 kinds are shot at random
+  worlds with random fields, and the effects they ask for are logged on both sides, so where and in what order each one
+  shows is compared too (`bullets-kinds`). Its first row holds what every kind's constructor sets.
 
 ## Next
 
-1. `lane/bullets-04-kinds`: what each kind of bullet does (Artillery, Emp, Laser, Liquid, Rail and the rest).
-2. Drawing: `Draw`, `Fill`, `Lines`, `Drawf` and `Trail` are in, so every `draw` here can be ported.
+1. Drawing: `Draw`, `Fill`, `Lines`, `Drawf` and `Trail` are in, so every `draw` here can be ported.
 
 ## Needs
 
@@ -51,6 +53,8 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 - `init()` and `init(bullet)`, `hit(b)` and `hit(b, x, y, frags)` are one method each. An override takes the optional
   arguments too. Upstream's `removed(bullet)` is `onRemoved`.
 - `Lightning.resetSeed()` is the port's own, so a spec can start its lightning where Java's vectors did.
+- A `MassDriverBolt` with frags or a splash never ends in upstream: `hit` calls `despawned`, which hits again. No bolt has
+  either, and the port keeps it so.
 - What the base game has no liquid, block or unit for (a liquid with particles) is tested on a changed one, put back after.
 
 ## Mutants that change nothing
