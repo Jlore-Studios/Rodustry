@@ -134,7 +134,8 @@ public class VectorsArcSchematicsDialog{
 
     static Play schematics() throws Exception{
         Play c = newGame();
-        Fi root = new Fi("/tmp/abcMaps/schematics");
+        // a folder no other class uses, since several run at once
+        Fi root = new Fi("/tmp/abcSchematics/schematics");
         if(root.parent().exists()) throw new IllegalStateException(root.parent() + " exists");
         folder = root.parent();
         Fi from = root.parent().child("from");

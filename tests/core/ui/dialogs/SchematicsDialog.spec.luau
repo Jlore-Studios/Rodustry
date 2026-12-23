@@ -144,7 +144,7 @@ return keep({}, {
 		savedialogs.content()
 		local system = FileSystem.current
 		FileSystem.current = FileSystem.memory()
-		local root = Fi.new("/tmp/abcMaps/schematics")
+		local root = Fi.new("/tmp/abcSchematics/schematics")
 		local from = root:parent():child("from")
 		Schematics.write(schematic("cab bca", 2, 2, { "Abc", "bca" }, { Blocks.conveyor }), from:child("a.msch"))
 		Schematics.write(schematic("aaa", 1, 1, {}, { Blocks.router }), from:child("b.msch"))

@@ -58,6 +58,8 @@ images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java`
 - **arc-17, `SchematicsDialog`.** Whole, with `SchematicImage`, a schematic's picture as an element
   (`SchematicsDialog.SchematicImage.new(schematic)`), and `SchematicInfoDialog`, whose `show(schem)` is `showSchematic`.
   `UI.init` makes every dialog now but `DiscordDialog`, which is left out.
+  - Several recorders run at once, each in a JVM of its own: one that needs a fixed folder in `/tmp` takes one that no
+    other class uses.
   - A text field drops what its font has no letter for, so a recorder that types one gives its font that letter first.
 
 Decisions other lanes meet:
