@@ -23,6 +23,7 @@ local InputHandler: any = require("../../../src/core/input/InputHandler")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local MockInput = require("../../../src/core/arc/mock/MockInput")
 local Num = require("../../../src/core/java/Num")
+local Planets: any = require("../../../src/core/content/Planets")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Position = require("../../../src/core/arc/math/geom/Position")
 local Rand = require("../../../src/core/arc/math/Rand")
@@ -69,11 +70,11 @@ local PLACED = {
 	"conveyor", "conveyor", "titanium-conveyor", "junction", "router", "sorter", "bridge-conveyor", "conduit",
 	"pulse-conduit", "copper-wall", "copper-wall-large", "thorium-wall-large", "duo", "mender", "power-node",
 	"power-node-large", "duct", "duct-bridge", "plastanium-conveyor", "bridge-conduit", "phase-conveyor", "container",
-	"ground-factory", "mechanical-drill", "illuminator", "item-source", "beam-node", "surge-tower", "payload-conveyor",
+	"ground-factory", "mechanical-drill", "illuminator", "item-source", "tile-logic-display", "beam-node", "surge-tower", "payload-conveyor",
 	"armored-conveyor",
 }
 local UNIT_TYPES = { "dagger", "nova", "mega", "quad", "flare", "poly", "alpha", "horizon", "mace" }
-local PLAYER_TYPES = { "alpha", "poly", "mega", "nova", "quad", "dagger", "beta", "gamma" }
+local PLAYER_TYPES = { "alpha", "poly", "mega", "nova", "quad", "dagger", "beta", "gamma", "crawler" }
 local DELTAS = { 1, 1, 0.5, 1.75, 3, 5, 40 }
 
 type Log = { hash: number, rows: number, kept: { [number]: any }, bad: string? }
@@ -341,6 +342,7 @@ end
 
 local function makeCase(rand: any)
 	Groups.clear()
+	Vars.state:set(State.playing)
 	Vars.state.teams = Teams.new()
 	Vars.state.rules = Rules.new()
 	local rules = Vars.state.rules
@@ -348,6 +350,11 @@ local function makeCase(rand: any)
 	rules.itemDepositCooldown = rand:random(2)
 	rules.derelictRepair = not one(rand, 5)
 	rules.editor = one(rand, 12)
+	-- a small world, which the default radius of a core would close to the other team
+	rules.enemyCoreBuildRadius = rand:random(80)
+	if one(rand, 1) then
+		rules.planet = Planets.sun -- where every planet's blocks can be built
+	end
 	rules.possessionAllowed = not one(rand, 5)
 	Vars.world:loadGenerator(W, H, function(tiles: any)
 		for y = 0, H - 1 do
@@ -407,7 +414,11 @@ local function makeCase(rand: any)
 
 	units = {}
 	for i = 0, 8 do
-		local type = Vars.content:unit(pick(rand, if i == 0 then PLAYER_TYPES else UNIT_TYPES))
+		local type = Vars.content:unit(
+			if i == 1
+				then (if one(rand, 1) then "mega" else "quad")
+				else pick(rand, if i == 0 then PLAYER_TYPES else UNIT_TYPES)
+		)
 		local unit = type:create(if i < 6 then Team.sharded else Team.crux)
 		unit.id = FIRST + i
 		local x = rand:random(W * 8)
@@ -668,8 +679,10 @@ operations[9] = function(rand: any)
 		local block = blockOf(rand, PLACED)
 		local queue = player.of.plans
 		local ignore = if queue.size > 0 and one(rand, 1) then queue:get(rand:randomInt(queue.size - 1)) else nil
-		if ignore ~= nil and one(rand, 1) then
-			x, y = ignore.x, ignore.y
+		if queue.size > 0 and one(rand, 1) then
+			local near = if ignore ~= nil and one(rand, 1) then ignore else queue:get(rand:randomInt(queue.size - 1))
+			x = near.x + rand:randomInt(-2, 2)
+			y = near.y + rand:randomInt(-2, 2)
 		elseif one(rand, 3) then
 			local on = chosen(rand)
 			x, y = on.tile.x, on.tile.y
@@ -874,6 +887,9 @@ operations[26] = function(rand: any)
 end
 
 local function payloads(rand: any, op: number)
+	if not one(rand, 3) then
+		player.of = units[2] -- which carries payloads
+	end
 	if player.of.components.PayloadComp then
 		local near = chosen(rand)
 		if near:isValid() and one(rand, 1) then
@@ -930,6 +946,11 @@ operations[30] = function(rand: any)
 	handler:panCamera(Tmp.v6:set(x, rand:random(200)))
 	handler.logicCutscene = false
 	handler.logicHideHud = one(rand, 1)
+	if one(rand, 1) then
+		player.shooting = true
+		Events.fire(EventType.UnitDestroyEvent.new(units[if one(rand, 2) then 4 else 1]))
+		row(RESULT, bits(player.shooting))
+	end
 	if one(rand, 5) then
 		handler:reset()
 	end
@@ -960,19 +981,62 @@ local function changes(rand: any)
 end
 operations[31], operations[32] = changes, changes
 
+local function startLog(want: any)
+	log = { hash = 0x811c9dc5, rows = 0, kept = {}, bad = nil }
+	for _, kept in want.kept do
+		log.kept[kept[1]] = kept
+	end
+end
+
+local function endLog(want: any): string?
+	if log.bad == nil and (log.rows ~= want.rows or log.hash ~= bit32.band(want.hash, 0xffffffff)) then
+		return `{log.rows} rows of {want.rows}, and the hash differs after the last one kept`
+	end
+	return log.bad
+end
+
+-- What a new handler has.
+local function fresh()
+	row(
+		RESULT,
+		bits(handler.logicHideHud),
+		bits(handler.logicCamPan.x),
+		bits(handler.logicCamSpeed),
+		bits(handler.itemDepositCooldown),
+		bits(handler.isBuilding),
+		bits(handler.buildWasAutoPaused),
+		bits(handler.commandMode),
+		bits(handler.commandRect),
+		bits(handler.tappedOne),
+		bits(handler.commandRectX),
+		bits(handler.commandRectY),
+		#InputHandler.controlGroupBindings,
+		bits(handler.lastSchematic == nil),
+		bits(handler.detector == nil),
+		bits(handler.uiGroup == nil),
+		bits(handler.overrideLineRotation),
+		handler.rotation,
+		bits(handler.droppingItem),
+		bits(handler.logicCutscene),
+		bits(handler.logicCutsceneZoom),
+		bits(handler.wasShooting),
+		bits(handler.recentRespawnTimer),
+		handler.line.rotation,
+		bits(handler.line.last),
+		bits(handler.bplan.block == nil)
+	)
+end
+
 local function runCase(case: any, ops: number): string?
 	local rand = Rand.new(case.seed)
-	log = { hash = 0x811c9dc5, rows = 0, kept = {}, bad = nil }
+	startLog({ kept = {} })
 	Time.clear()
 	Time.setInternalTime(1000)
 	Time.time = 1000
 	Mathf.rand:setSeed(case.seed + 2)
 	makeCase(rand)
 	clearHandler(rand)
-	log = { hash = 0x811c9dc5, rows = 0, kept = {}, bad = nil }
-	for _, kept in case.log.kept do
-		log.kept[kept[1]] = kept
-	end
+	startLog(case.log)
 	Mathf.rand:setSeed(case.seed + 1)
 	for i = 0, ops - 1 do
 		aim(rand)
@@ -990,10 +1054,7 @@ local function runCase(case: any, ops: number): string?
 	end
 	row(LAST, Mathf.rand:nextInt(), rand:nextInt())
 	Time.clear()
-	if log.bad == nil and (log.rows ~= case.log.rows or log.hash ~= bit32.band(case.log.hash, 0xffffffff)) then
-		return `{log.rows} rows of {case.log.rows}, and the hash differs after the last one kept`
-	end
-	return log.bad
+	return endLog(case.log)
 end
 
 -- Runs fn with a game that has a player, a pointer and a handler, and puts everything back.
@@ -1110,6 +1171,11 @@ return {
 		withGame(function()
 			local data = json.decode(fs.readFile("data/upstream/vectors/ai-input.json"))
 			assert.equal({ data.w, data.h, #data.cases }, { W, H, 120 })
+			startLog(data.fresh)
+			fresh()
+			assert.equal(endLog(data.fresh), nil, "a new handler")
+			-- no ore is, upstream
+			Vars.content:block("ore-copper").playerUnmineable = true
 			local wrong = {}
 			for _, case in data.cases do
 				local bad = runCase(case, data.ops)

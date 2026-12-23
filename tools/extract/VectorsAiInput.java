@@ -316,10 +316,10 @@ public class VectorsAiInput{
     static final String[] placed = {
         "conveyor", "conveyor", "titanium-conveyor", "junction", "router", "sorter", "bridge-conveyor", "conduit", "pulse-conduit", "copper-wall", "copper-wall-large", "thorium-wall-large", "duo", "mender",
         "power-node", "power-node-large", "duct", "duct-bridge", "plastanium-conveyor", "bridge-conduit", "phase-conveyor", "container", "ground-factory", "mechanical-drill", "illuminator", "item-source",
-        "beam-node", "surge-tower", "payload-conveyor", "armored-conveyor"
+        "tile-logic-display", "beam-node", "surge-tower", "payload-conveyor", "armored-conveyor"
     };
     static final String[] unitTypes = {"dagger", "nova", "mega", "quad", "flare", "poly", "alpha", "horizon", "mace"};
-    static final String[] playerTypes = {"alpha", "poly", "mega", "nova", "quad", "dagger", "beta", "gamma"};
+    static final String[] playerTypes = {"alpha", "poly", "mega", "nova", "quad", "dagger", "beta", "gamma", "crawler"};
     static final float[] deltas = {1f, 1f, 0.5f, 1.75f, 3f, 5f, 40f};
 
     static <T> T pick(Rand rand, T[] from){ return from[rand.random(from.length - 1)]; }
@@ -362,12 +362,16 @@ public class VectorsAiInput{
 
     static void makeCase(Rand rand){
         Groups.clear();
+        Vars.state.set(State.playing);
         Vars.state.teams = new Teams();
         Vars.state.rules = new Rules();
         Vars.state.rules.placeRangeCheck = one(rand, 4);
         Vars.state.rules.itemDepositCooldown = rand.random(2f);
         Vars.state.rules.derelictRepair = !one(rand, 5);
         Vars.state.rules.editor = one(rand, 12);
+        // a small world, which the default radius of a core would close to the other team
+        Vars.state.rules.enemyCoreBuildRadius = rand.random(80f);
+        if(one(rand, 1)) Vars.state.rules.planet = Planets.sun; // where every planet's blocks can be built
         Vars.state.rules.possessionAllowed = !one(rand, 5);
         Vars.world.loadGenerator(W, H, tiles -> {
             for(int y = 0; y < H; y++){
@@ -406,7 +410,7 @@ public class VectorsAiInput{
 
         units = new Unit[9];
         for(int i = 0; i < units.length; i++){
-            UnitType type = Vars.content.unit(pick(rand, i == 0 ? playerTypes : unitTypes));
+            UnitType type = Vars.content.unit(i == 1 ? (one(rand, 1) ? "mega" : "quad") : pick(rand, i == 0 ? playerTypes : unitTypes));
             Unit unit = type.create(i == 0 ? Team.sharded : i < 6 ? Team.sharded : Team.crux);
             unit.id = FIRST + i;
             unit.set(rand.random(W * 8f), rand.random(H * 8f));
@@ -570,9 +574,10 @@ public class VectorsAiInput{
                     int x = x(rand), y = y(rand), rotation = rand.random(3);
                     Block block = block(rand, placed);
                     BuildPlan ignore = player.of.plans.size > 0 && one(rand, 1) ? player.of.plans.get(rand.random(player.of.plans.size - 1)) : null;
-                    if(ignore != null && one(rand, 1)){
-                        x = ignore.x;
-                        y = ignore.y;
+                    if(player.of.plans.size > 0 && one(rand, 1)){
+                        BuildPlan near = ignore != null && one(rand, 1) ? ignore : player.of.plans.get(rand.random(player.of.plans.size - 1));
+                        x = near.x + rand.random(-2, 2);
+                        y = near.y + rand.random(-2, 2);
                     }else if(one(rand, 3)){
                         Building on = builds.get(rand.random(builds.size - 1));
                         x = on.tile.x;
@@ -692,6 +697,7 @@ public class VectorsAiInput{
                 for(Building b : handler.selectedCommandBuildings(x, y, rand.range(100f), rand.range(100f))) log.row(FOUND, 9, b.pos());
             }
             case 27, 28 -> {
+                if(!one(rand, 3)) player.of = units[1]; // which carries payloads
                 if(player.of instanceof Payloadc pay){
                     Building near = builds.get(rand.random(builds.size - 1));
                     if(near.isValid() && one(rand, 1)) player.of.set(near.x, near.y);
@@ -724,6 +730,11 @@ public class VectorsAiInput{
                 handler.panCamera(Tmp.v6.set(rand.random(200f), rand.random(200f)));
                 handler.logicCutscene = false;
                 handler.logicHideHud = one(rand, 1);
+                if(one(rand, 1)){
+                    player.shooting = true;
+                    Events.fire(new UnitDestroyEvent(units[one(rand, 2) ? 3 : 0]));
+                    log.row(RESULT, player.shooting);
+                }
                 if(one(rand, 5)) handler.reset();
             }
             case 31, 32 -> {
@@ -798,6 +809,16 @@ public class VectorsAiInput{
         Events.run(Trigger.unitCommandChange, () -> log.row(EVENT, 2));
         Events.on(UnitControlEvent.class, e -> log.row(EVENT, 3, code(e.unit)));
 
+        // no ore is, upstream
+        Blocks.oreCopper.playerUnmineable = true;
+        // what a new handler has
+        log = new Log();
+        log.row(RESULT, handler.logicHideHud, handler.logicCamPan.x, handler.logicCamSpeed, handler.itemDepositCooldown, handler.isBuilding, handler.buildWasAutoPaused, handler.commandMode, handler.commandRect,
+            handler.tappedOne, handler.commandRectX, handler.commandRectY, handler.controlGroups.length, handler.lastSchematic == null, handler.detector == null, handler.uiGroup == null, handler.overrideLineRotation,
+            handler.rotation, handler.droppingItem, handler.logicCutscene, handler.logicCutsceneZoom, handler.wasShooting, handler.recentRespawnTimer, (Integer)get(get(handler, "line"), "rotation"),
+            (Boolean)get(get(handler, "line"), "last"), handler.bplan.block == null);
+        String fresh = log.json();
+
         List<String> cases = new ArrayList<>();
         for(int number = 0; number < CASES; number++){
             int caseSeed = seed + number;
@@ -823,6 +844,6 @@ public class VectorsAiInput{
             Time.clear();
             cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + "}");
         }
-        return "{\"w\": " + W + ", \"h\": " + H + ", \"ops\": " + OPS + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+        return "{\"w\": " + W + ", \"h\": " + H + ", \"ops\": " + OPS + ", \"fresh\": " + fresh + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
     }
 }
