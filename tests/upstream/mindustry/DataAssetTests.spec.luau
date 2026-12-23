@@ -9,6 +9,7 @@ local Class = require("../../../src/core/java/Class")
 local ContentAsset = require("../../../src/core/mod/data/ContentAsset")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Seq = require("../../../src/core/arc/struct/Seq")
+local TankUnit = require("../../../src/core/entities/TankUnit") :: any
 local Team = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars") :: any
 
@@ -71,10 +72,7 @@ weapons: [
 		local it = find(ContentType.unit, "testunit")
 
 		assert.truthy(it)
-		-- Upstream: assertTrue(it.create(Team.sharded) instanceof TankUnit). It waits for UnitType.create (the units lane).
-		assert.errors(function()
-			it:create(Team.sharded)
-		end, "UnitType: not yet ported")
+		assert.equal(getmetatable(it:create(Team.sharded)) :: any, TankUnit)
 		assert.equal(it.localizedName, "Test Unit")
 		assert.equal(it.weapons.size, 2)
 		local bullet = it.weapons:get(0).bullet

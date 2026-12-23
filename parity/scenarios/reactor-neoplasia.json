@@ -1,6 +1,5 @@
 {
   "about": "A neoplasia reactor that gives heat and power until the neoplasm it makes fills it.",
-  "pending": "the world's tiles and buildings (world), power (power), consumers (liquids), heat (production), damage and puddles (bullets)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

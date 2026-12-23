@@ -16,7 +16,8 @@
 --   true (as Poolable does) and defines write(json) and read(json, jsonData). Serializers are tables with write(json,
 --   object, knownType) and read(json, jsonData, type).
 -- - Where the known type doesn't say a string's or a boolean's class, Java writes { class, value }, and so does this. A
---   number writes bare there: Luau can't tell an Integer from a Float. It reads back as the same number.
+--   number that a float holds writes bare there, since Luau can't tell an Integer from a Float: it reads back as the
+--   same number. A whole one that a float doesn't hold is an Integer or a Long, and writes its class.
 -- - A Java array is a Luau array, whose element type Luau can't tell: elementType, or the known type's component, is
 --   what it writes its elements by, and an untyped array of strings alone is a String[]. The java.util collections
 --   aren't ported, so a Collection reads as a Seq.
@@ -507,6 +508,16 @@ local function writeNumber(writer: any, value: number, known: any)
 	end
 end
 
+-- Writes a whole number no float holds where nothing tells its class: with it, as Java does, or it would read as a
+-- float. A fraction can't be: Java writes a Double's class too, but resolveClass refuses to read it.
+local function writeBoxed(json: Json, value: number)
+	local isInt = value >= -2 ^ 31 and value < 2 ^ 31
+	local class = Class.forName(if isInt then "java.lang.Integer" else "java.lang.Long")
+	json:writeObjectStart(class, nil)
+	json:writeValueNamed("value", value, class)
+	json:writeObjectEnd()
+end
+
 -- Java's writeValue(Object, Class, Class): the value, writing its class when it differs from the known type. A nil
 -- known type is Java's null: the value's class is always written. writeValue(value) alone is Java's writeValue(Object),
 -- whose known type is the value's own class; told apart by the arguments given.
@@ -525,7 +536,10 @@ function Json.writeValue(self: Json, value: any, ...: any)
 			or (known ~= nil and (known:primitiveName() ~= nil or known == STRING))
 			or valueType == "number"
 		then
-			if valueType == "number" then
+			local told = select("#", ...) == 0 or (known ~= nil and known:primitiveName() ~= nil)
+			if valueType == "number" and not told and Num.f32(value) ~= value and value % 1 == 0 then
+				writeBoxed(self, value)
+			elseif valueType == "number" then
 				writeNumber(writer, value, known)
 			else
 				writer:value(value)

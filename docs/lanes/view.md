@@ -21,7 +21,7 @@ See [LANES.md](../LANES.md).
 
 ## Done
 
-1. `lane/view-01-g2d`: Draw, Fill, Lines, Batch, TextureRegion, TextureAtlas (partial: no pixmaps or drawables), Camera, Texture (a name and a size), Blending, `Core` (partial: the statics drawing reads), and DrawList.
+1. `lane/view-01-g2d`: Draw, Fill, Lines, Batch, TextureRegion, TextureAtlas (partial: no drawables), Camera, Texture (a name and a size), Blending, `Core` (partial: the statics drawing reads), and DrawList.
    Mutants that survive are initial values that every caller sets first, and FloatSeq capacities.
 
 2. `lane/view-02-effects`: every content effect's renderer, `Effect` (creating, rendering, shakes, dust, the listener),
@@ -44,6 +44,19 @@ See [LANES.md](../LANES.md).
    upstream. `BuildingDraws.spec` holds them to Java's over 90 buildings.
    `VectorsView`'s Recorder also lists which draws had a shader (`shaded`).
 
+6. `lane/view-06-blocks`: the defense blocks but the turrets, the power blocks and a block under construction draw, and
+   `Block.drawPotentialLinks` and `findPlan` work. `WorldDraws.spec` holds them to Java's over ten small worlds: each
+   building in one to three random states, placing each block, and a node's links among plans. `EnvironmentMaps.spec` is a
+   second check on the floors, walls and overlays, over 22 maps. It found that a draw list couldn't take a smooth colored
+   floor's quad, whose corners have no mix color. The text a target dummy and a thermal generator end with waits for fonts.
+   Long lists (a dashed circle is hundreds of lines) are written as their length and every 13th draw (`sampled`).
+
+7. `lane/view-07-pixmaps`: `Pixmap`, `Pixmaps`, `PixmapRegion`, `PixmapIO` (PNGs), `PixmapPacker`, `MultiPacker`,
+   `createIcons` of all but units and the build tower, and the canvas's drawing. A `Texture` made of a pixmap has its
+   pixels in `image`, a new `Pixmap` at each change, and `DrawList.image(i)` is what a draw showed. `Pixmap.spec` replays
+   some 1,300 cases, `PixmapPacker.spec` whole pages, and `CreateIcons.spec` every icon the content makes, on made-up
+   pixels (`tests/images.luau`): the vectors hold only sizes and CRCs.
+
 ## The sprites
 
 - `sh tools/sprites/run.sh` runs upstream's sprite generator and packer in `upstream/`, then writes
@@ -59,25 +72,37 @@ See [LANES.md](../LANES.md).
 
 ## Next
 
-Each block lane draws its own blocks (`load`, `icons`, `drawPlace`, `draw`), as `payloads` and `production` have done.
-`BlockRegions.spec` counts the blocks that still wait for that (its `waiting`).
+The other lanes draw their own blocks (`load`, `icons`, `drawPlace`, `draw`). `BlockRegions.spec` counts the blocks that
+still wait for that (its `waiting`). The renderers in `graphics/` and `core/Renderer` are the `pathfinding` lane's now, and
+sounds and music the `systems` lane's.
 
-1. `FloorRenderer` and `BlockRenderer`: a floor chunk and a chunk of cached blocks are each a draw list of their own, which
-   the frame's list says to draw, so a host bakes or keeps one until it is made anew. A frame buffer is two steps of the
-   list. Upstream's `CacheBatch` ignores layers, blending and mix colors, and so should the port's.
-   They need `production`'s slice 4 (#113), which draws the floors and walls. The branch `lane/view-05-environment` has a
-   second check on those to bring in: `environmentdraws.json`, 22 maps of every floor, overlay and wall. It found
-   `RemoveOre` and `RemoveWall` drawing a plan without an alpha wrong, and `WobbleProp`'s `0.4f` kept as a double.
-2. The other renderers in `graphics/`, and `core/Renderer`. A view must not move the simulation's random numbers.
-   Upstream's drawing code uses the shared `Mathf.rand` in places (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so
-   the renderer should put a state of its own in it while it draws.
-3. `Pixmap` (`arc` waits for it), sounds and music, then `graphics/g3d`.
+Each blocks folder's own lane draws its blocks. In order:
+
+1. Fonts (`Font`, `GlyphLayout`, `FontCache`, `ui/Fonts`), which `drawPlaceText`, `Drawf.text` and the world's labels
+   wait for.
+2. The last classes in `mindustry/graphics` that `lane/pathfinding-06-renderers` doesn't have.
+3. What is left of `arc/graphics`, with `graphics/g3d`.
+
+## For the renderers
+
+- A chunk of floor, or of cached blocks, can be a draw list of its own, which a `CALL` step of the frame's list draws, so a
+  host bakes it and keeps it until it is made anew. A frame buffer's begin, end, clear and blit can be such steps too.
+- Upstream's `CacheBatch` ignores layers, blending and mix colors. The floor's batch grows each sprite by 0.04 where
+  `growSprites` is set.
+- **A gap in `DrawList`:** upstream hands the batch's matrices to Gl as it flushes, so code that changes the projection in
+  place (`Draw.proj():setOrtho`, `Draw.proj(x, y, w, h)`) needs no call. The list only notes a matrix that is set. The next
+  draw could compare them and note a change.
+- A view must not move the simulation's random numbers. Upstream's drawing uses the shared `Mathf.rand` in places
+  (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so the renderer should put a state of its own in it while it draws.
+- `core/Renderer.luau` holds only the lasers' and bridges' opacities, the same as in the `distribution` lane's branch.
+- To hold a renderer to Java's: put a `Recorder` in its `batch` field, as `VectorsView.renderer` makes one without its
+  constructor.
 
 ## Needs
 
 - `entities`: `Decal`, for `Effect.decal` with a renderer.
 - `bullets`: `FireComp`'s regions, for `Fx.fireRemove`.
-- `units`: `UnitType.drawSoftShadow`, for `Fx.payloadDriver`'s thrown units, and units themselves (`Fx.spec` has stand-ins).
+- `units`: `UnitType.createIcons` (all it calls is there now), and `UnitType.drawSoftShadow`, for `Fx.payloadDriver`'s thrown units, and units themselves (`Fx.spec` has stand-ins).
 - `ui`: `Icon` and fonts, for `Fx.unitCapKill`, `Fx.unitEnvKill` and `Drawf.text`.
 - `arc`: the rest of `Core`'s statics (`app`, `files`, `assets`, `bundle`), and `arc.scene.style` for
   `TextureAtlas.drawable`.

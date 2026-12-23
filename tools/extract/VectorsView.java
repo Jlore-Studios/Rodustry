@@ -14,6 +14,7 @@ package rodustry;
 import arc.*;
 import arc.backend.headless.*;
 import arc.files.*;
+import arc.func.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
@@ -40,6 +41,7 @@ import mindustry.world.blocks.defense.turrets.*;
 import mindustry.world.blocks.heat.*;
 import mindustry.world.blocks.payloads.*;
 import mindustry.world.blocks.units.UnitAssembler.*;
+import mindustry.world.blocks.environment.*;
 import mindustry.world.draw.*;
 import org.junit.jupiter.api.*;
 
@@ -87,6 +89,16 @@ public class VectorsView{
             save(dir, "blockmethods", blockMethods());
             rand = new Rand(19);
             save(dir, "buildingdraws", buildingDraws());
+            rand = new Rand(23);
+            save(dir, "worlddraws", worldDraws());
+            rand = new Rand(17);
+            save(dir, "environmentdraws", environmentDraws());
+            rand = new Rand(29);
+            save(dir, "pixmaps", pixmaps());
+            save(dir, "pngs", pngs());
+            save(dir, "packers", packers());
+            save(dir, "icons", contentIcons());
+            save(dir, "canvases", canvases());
         });
     }
 
@@ -172,6 +184,14 @@ public class VectorsView{
     }
 
     static void quads(Seq<String> out, Texture texture, float[] v, int offset, int count, float z, Blending blending){
+        // A colored floor's: a quad of a cached floor's, whose corners have no mix color.
+        if(count == 20){
+            float[] full = new float[24];
+            for(int c = 0; c < 4; c++) System.arraycopy(v, offset + c * 5, full, c * 6, 5);
+            v = full;
+            offset = 0;
+            count = 24;
+        }
         for(int i = offset; i < offset + count; i += 24){
             StringBuilder s = new StringBuilder("[\"q\", \"" + texture + "\", " + full(z) + ", " + blend(blending) + ", " + bits(v[i + 5]));
             for(int c = i; c < i + 24; c += 6){
@@ -1900,7 +1920,7 @@ public class VectorsView{
             int tilePos = b.tile.pos();
             StringJoiner drawn = new StringJoiner(",\n", "{", "}"), layers = new StringJoiner(", ", "[", "]");
             Object[][] methods = {
-                {"draw", (Job)b::draw}, {"drawCached", (Job)b::drawCached}, {"payloadDraw", (Job)b::payloadDraw}, {"drawTeamTop", (Job)b::drawTeamTop},
+                {"draw", (Job)b::draw}, {"drawCached", b instanceof TargetDummy.TargetDummyBuild ? untilText(b::drawCached) : (Job)b::drawCached}, {"payloadDraw", (Job)b::payloadDraw}, {"drawTeamTop", (Job)b::drawTeamTop},
                 {"drawTeam", (Job)b::drawTeam}, {"drawCracks", (Job)b::drawCracks}, {"drawStatus", (Job)b::drawStatus}, {"drawConfigure", (Job)b::drawConfigure},
                 {"drawItemSelection", (Job)() -> b.drawItemSelection(selection)},
                 {"drawLight", (Job)() -> { b.drawLight(); lights(); }},
@@ -1994,5 +2014,939 @@ public class VectorsView{
         }
         Draw.z(layer);
         return "{\"items\": " + items + ",\n\"buildings\": " + cases + ",\n\"shadows\": " + shadows + ",\n\"constructs\": " + constructs + "}\n";
+    }
+
+    static void region(String name, int size){
+        Core.atlas.addRegion(name, new Tex(name, size, size), 0, 0, size, size);
+    }
+
+    /** Blocks for what no block of the game uses: big tiles, packed squares, colors that blend and a bush that spreads. */
+    static void environmentBlocks(Seq<Block> floors, Seq<Block> walls){
+        for(int i = 1; i <= 2; i++) region("vectors-tiling-tile" + i, 128);
+        region("vectors-tiling-edge", 96);
+        for(String name : new String[]{"vectors-tiled", "vectors-tiledwall"}){
+            region(name + "1", 32);
+            region(name + "2", 32);
+            region(name + "-2", 64);
+            region(name + "-3-0", 96);
+            region(name + "-3-1", 96);
+        }
+        region("vectors-tiledwall", 32);
+        for(int i = 0; i < 47; i++) region("vectors-smooth-" + i, 32);
+        region("vectors-smooth", 32);
+        region("vectors-bush", 48);
+        region("vectors-bush-bot", 40);
+        region("vectors-bush-center", 32);
+        Floor tiling = new Floor("vectors-tiling");
+        tiling.tilingVariants = 2;
+        ColoredFloor smooth = new ColoredFloor("vectors-smooth");
+        smooth.autotile = true;
+        SeaBush bush = new SeaBush("vectors-bush");
+        bush.lobesMin = 3;
+        bush.lobesMax = 9;
+        bush.spread = 25f;
+        Vars.headless = false;
+        for(Block block : new Block[]{tiling, new TiledFloor("vectors-tiled", 2, 3), smooth, new TiledWall("vectors-tiledwall", 2, 3), bush}){
+            block.init();
+            block.load();
+            (block instanceof Floor ? floors : walls).add(block);
+        }
+        Vars.headless = true;
+    }
+
+    /** What the floors, the overlays, the walls and the props draw over small maps, and what a vent makes. */
+    static String environmentDraws() throws Exception{
+        Time.globalTime = 37.5f;
+        float layer = Draw.z();
+        Seq<Block> floors = new Seq<>(), overlays = new Seq<>(), walls = new Seq<>();
+        for(Block block : Vars.content.blocks()){
+            if(!block.getClass().getName().startsWith("mindustry.world.blocks.environment.") && !(block.getClass().getSuperclass().getName().startsWith("mindustry.world.blocks.environment."))) continue;
+            if(block instanceof AirBlock) continue;
+            (block instanceof OverlayFloor ? overlays : block instanceof Floor ? floors : walls).add(block);
+        }
+        environmentBlocks(floors, walls);
+        for(Liquid liquid : Vars.content.liquids()) liquid.loadIcon();
+        StringJoiner icons = new StringJoiner(", ", "{", "}");
+        // While it generates, the tiles tell no one of their changes.
+        set(Vars.world, "generating", true);
+        for(Block block : floors) icons.add("\"" + block.name + "\": " + regionValue(block.getDisplayIcon(new Tile(0, 0, block, Blocks.air, Blocks.air))));
+        int size = 8, floorAt = 0, overlayAt = 0, wallAt = 0;
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int map = 0; floorAt < floors.size || overlayAt < overlays.size || wallAt < walls.size; map++){
+            Block[] used = new Block[10];
+            used[0] = Blocks.air;
+            for(int i = 1; i <= 4; i++) used[i] = floors.get(floorAt++ % floors.size);
+            for(int i = 5; i <= 6; i++) used[i] = overlays.get(overlayAt++ % overlays.size);
+            for(int i = 7; i <= 9; i++) used[i] = walls.get(wallAt++ % walls.size);
+            int[][] cells = new int[size * size][];
+            for(int x = 0; x < size; x += 2) for(int y = 0; y < size; y += 2){
+                int floor = rand.random(1, 4), wall = rand.chance(0.6) ? rand.random(7, 9) : 0;
+                for(int i = 0; i < 4; i++){
+                    int color = (rand.random(0, 0xffffff) << 8) | (rand.chance(0.5) ? 0xff : rand.random(0, 2));
+                    cells[(x + i % 2) * size + y + i / 2] = new int[]{rand.chance(0.25) ? rand.random(1, 4) : floor, rand.chance(0.3) ? rand.random(5, 6) : 0,
+                        rand.chance(0.15) ? 0 : wall, (byte)rand.random(0, 255), (byte)rand.random(0, 255), color};
+                }
+            }
+            // A vent is three by three.
+            for(int i = 1; i <= 4; i++){
+                if(!(used[i] instanceof SteamVent)) continue;
+                int x = rand.random(0, size - 3), y = rand.random(0, size - 3);
+                for(int k = 0; k < 9; k++){
+                    cells[(x + k % 3) * size + y + k / 3][0] = i;
+                    if(k == 4) cells[(x + 1) * size + y + 1][2] = 0;
+                }
+            }
+            Vars.world.tiles = new Tiles(size, size);
+            StringJoiner tiles = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < cells.length; i++){
+                int[] c = cells[i];
+                Tile tile = new Tile(i / size, i % size, used[c[0]], used[c[1]], used[c[2]]);
+                tile.data = (byte)c[3];
+                tile.overlayData = (byte)c[4];
+                tile.extraData = c[5];
+                Vars.world.tiles.set(i / size, i % size, tile);
+                tiles.add("[" + c[0] + ", " + c[1] + ", " + c[2] + ", " + c[3] + ", " + c[4] + ", " + c[5] + "]");
+            }
+            Vars.world.floorChanges = Vars.world.tileChanges = map + 1;
+            Time.time = rand.random(0f, 2000f);
+            Time.delta = rand.random(0.5f, 2f);
+            Draw.reset();
+            StringJoiner drawn = new StringJoiner(",\n", "[", "]"), vents = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < cells.length; i++){
+                Tile tile = Vars.world.tiles.get(i / size, i % size);
+                int cache = rand.random(CacheLayer.all.length - 1);
+                Draw.z(30f);
+                drawn.add("[" + cache + ", " + drawn(() -> tile.floor().drawBase(tile)) + ", " + drawn(() -> tile.block().drawBase(tile)) + ", " + drawn(() -> tile.floor().drawNonLayer(tile, CacheLayer.all[cache])) + "]");
+                if(!tile.floor().updateRender(tile)) continue;
+                Groups.clear();
+                Vars.headless = false;
+                Floor.UpdateRenderState state = new Floor.UpdateRenderState(tile, tile.floor());
+                for(int k = 0; k < 40; k++) tile.floor().renderUpdate(state);
+                Vars.headless = true;
+                vents.add("{\"tile\": " + i + ", \"data\": " + f(state.data) + ", \"made\": " + entities() + "}");
+                Groups.clear();
+            }
+            StringJoiner names = new StringJoiner(", ", "[", "]");
+            for(Block block : used) names.add("\"" + block.name + "\"");
+            out.add("{\"names\": " + names + ", \"time\": " + f(Time.time) + ", \"delta\": " + f(Time.delta) + ",\n\"tiles\": " + tiles + ",\n\"drawn\": " + drawn + ",\n\"vents\": " + vents + "}");
+        }
+        set(Vars.world, "generating", false);
+        Draw.reset();
+        StringJoiner plans = new StringJoiner(",\n", "[\n", "\n]");
+        for(String name : new String[]{"colored-floor", "colored-wall", "character-overlay", "rune-overlay", "remove-ore", "remove-wall"}){
+            Block block = Vars.content.block(name);
+            for(int i = 0; i < 4; i++){
+                BuildPlan plan = new BuildPlan(rand.random(-9, 9), rand.random(-9, 9), rand.random(0, 3), block, i == 0 ? null : (Object)rand.random(-100000, 100000));
+                plan.animScale = rand.random(0.2f, 1f);
+                Draw.z(30f);
+                plans.add("{\"name\": \"" + name + "\", \"plan\": [" + plan.x + ", " + plan.y + ", " + plan.rotation + ", " + f(plan.animScale) + ", " + plan.config + "], \"drawn\": " + drawn(() -> {
+                    block.drawPlan(plan, new Seq<BuildPlan>(), true);
+                    block.drawPlan(plan, new Seq<BuildPlan>(), false, 0.5f);
+                }) + "}");
+                Draw.reset();
+            }
+        }
+        Draw.z(layer);
+        return "{\"maps\": " + out + ",\n\"plans\": " + plans + ",\n\"icons\": " + icons + ", \"air\": " + regionValue(Blocks.air.variantRegions()) + "}\n";
+    }
+
+    /** The defense blocks but the turrets, and the power blocks: what the blocks of worldDraws are. */
+    static boolean shown(Block block){
+        for(Class<?> c = block.getClass(); c != Object.class; c = c.getSuperclass()){
+            if(c == Block.class) return false;
+            String in = c.getPackageName();
+            if(c == BuildTurret.class || in.endsWith("defense.turrets")) return false;
+            if(in.endsWith("blocks.defense") || in.endsWith("blocks.power")) return true;
+        }
+        return false;
+    }
+
+    /** Whether size by size tiles around a tile are free, for Block.offset's way of centering. */
+    static boolean free(int x, int y, int size){
+        int offset = (size - 1) / 2;
+        for(int dx = 0; dx < size; dx++){
+            for(int dy = 0; dy < size; dy++){
+                Tile tile = Vars.world.tile(x + dx - offset, y + dy - offset);
+                if(tile == null || tile.build != null) return false;
+            }
+        }
+        return true;
+    }
+
+    /** Gives the fields of a building's own classes random values, and returns them. */
+    static String randomFields(Building b) throws Exception{
+        StringJoiner fields = new StringJoiner(", ", "{", "}");
+        for(Class<?> c = b.getClass(); c != Building.class; c = c.getSuperclass()){
+            for(Field field : c.getDeclaredFields()){
+                if(Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) continue;
+                field.setAccessible(true);
+                String name = field.getName(), lower = name.toLowerCase();
+                if(field.getType() == float.class){
+                    float value = lower.contains("total") || lower.contains("time") ? rand.random(0f, 900f)
+                        : name.equals("buildup") ? (rand.chance(0.3) ? 0f : rand.random(0f, 800f))
+                        : name.equals("dummySize") ? rand.random(4f, 40f)
+                        : name.equals("smoothRadius") ? rand.random(0f, 200f)
+                        : name.equals("smoothTime") ? rand.random(0.2f, 4f)
+                        : name.equals("flash") ? rand.random(0f, 90f)
+                        : rand.chance(0.12) ? 0f : rand.random(0f, 1.1f);
+                    field.setFloat(b, value);
+                    fields.add("\"" + name + "\": " + full(value));
+                }else if(field.getType() == boolean.class){
+                    boolean value = rand.chance(name.equals("broken") ? 0.2 : 0.5);
+                    field.setBoolean(b, value);
+                    fields.add("\"" + name + "\": " + value);
+                }else if(field.getType() == float[].class && field.get(b) instanceof float[] values){
+                    for(int i = 0; i < values.length; i++) values[i] = rand.chance(0.3) ? 0f : rand.random(0f, 20f);
+                    fields.add("\"" + name + "\": " + floats(values));
+                }else if(name.equals("color") && field.getType() == int.class){
+                    field.setInt(b, color().rgba());
+                    fields.add("\"" + name + "\": " + field.getInt(b));
+                }
+            }
+        }
+        return fields.toString();
+    }
+
+    /** Runs a method that ends with text, which has no font here: what it drew before that. */
+    static Job untilText(Job job){
+        return () -> {
+            try{
+                job.run();
+            }catch(NullPointerException e){
+                if(!e.getStackTrace()[0].getMethodName().equals("text") && !e.getStackTrace()[0].getMethodName().equals("drawPlaceText")) throw e;
+            }
+        };
+    }
+
+    /** What the defense and power blocks draw, in worlds where the nodes have links and the projectors have targets. */
+    static String worldDraws() throws Exception{
+        float layer = Draw.z();
+        Seq<Block> all = Vars.content.blocks().select(VectorsView::shown);
+        // More to link, reach and stand in the way, whose drawing isn't these cases'.
+        Seq<Block> others = Seq.with(Blocks.graphitePress, Blocks.siliconSmelter, Blocks.plastaniumWall, Blocks.container, Blocks.router, Blocks.battery, Blocks.powerNode, Blocks.beamNode, Blocks.mender);
+        Seq<Block> nodes = Seq.with(Blocks.powerNode, Blocks.powerNodeLarge, Blocks.surgeTower, Blocks.beamNode, Blocks.beamTower, Blocks.beamLink, Blocks.diode);
+        Seq<Block> varied = all.select(b -> !(b instanceof Wall) || b instanceof ShieldWall);
+        // The ones that show something of their own as they are placed.
+        Seq<Block> placers = all.select(b -> {
+            try{
+                return b.getClass().getMethod("drawPlace", int.class, int.class, int.class, boolean.class).getDeclaringClass() != Block.class && !(b instanceof mindustry.world.blocks.power.ThermalGenerator);
+            }catch(NoSuchMethodException e){
+                throw new RuntimeException(e);
+            }
+        });
+        Seq<Block> beams = Seq.with(Blocks.beamNode, Blocks.beamNode, Blocks.beamTower);
+        Seq<Block> built = Vars.content.blocks().select(b -> b.synthetic() && !(b instanceof mindustry.world.blocks.ConstructBlock) && (shown(b) || b instanceof mindustry.world.blocks.production.BeamDrill || b instanceof mindustry.world.blocks.production.WallCrafter || b instanceof mindustry.world.blocks.production.GenericCrafter));
+        Player player = Player.create();
+        Vars.player = player;
+        Shaders.BlockBuildShader building = Shaders.blockbuild = (Shaders.BlockBuildShader)unsafe(Shaders.BlockBuildShader.class);
+        ObjectMap<String, String> texts = ObjectMap.of("bar.dps", "{0} a second", "bar.damagetimetotal", "{0} in {1}", "bar.hits", "{0} hits");
+        I18NBundle bundle = Core.bundle;
+        Core.bundle = I18NBundle.createEmptyBundle();
+        Core.bundle.setProperties(texts);
+        float opacity = Renderer.laserOpacity;
+        // Its own shape again: the shield effects' cases gave it another.
+        ForceProjector projector = (ForceProjector)Blocks.forceProjector;
+        projector.sides = 6;
+        projector.shieldRotation = 0f;
+        StringJoiner worlds = new StringJoiner(",\n", "[\n", "\n]");
+        int next = 0, placing = 0;
+        for(int w = 0; w < 10; w++){
+            Groups.clear();
+            field(mindustry.world.blocks.power.PowerNode.class, "maxRange").setFloat(null, 0f);
+            Tiles tiles = Vars.world.resize(36, 36);
+            Vars.world.beginMapLoad();
+            tiles.fill();
+            for(Tile tile : tiles) tile.setFloor(Blocks.stone.asFloor());
+            Vars.world.endMapLoad();
+            set(player, "team", w % 5 == 4 ? Team.crux : Team.sharded);
+            StringJoiner puts = new StringJoiner(", ", "[", "]"), links = new StringJoiner(", ", "[", "]");
+            Seq<Building> placed = new Seq<>();
+            for(int i = 0; i < 34; i++){
+                Block block = i < 12 ? all.get(next++ % all.size) : i < 19 ? pick(w % 4 == 1 ? beams : nodes) : i < 24 ? pick(varied) : i < 26 ? mindustry.world.blocks.ConstructBlock.get(rand.random(1, 4)) : pick(others);
+                for(int attempt = 0; attempt < 60; attempt++){
+                    int x = rand.random(3, 32), y = rand.random(3, 32);
+                    if(!free(x, y, block.size)) continue;
+                    Team team = rand.chance(0.85) ? Team.sharded : rand.chance(0.6) ? Team.crux : Team.derelict;
+                    int rotation = rand.random(0, 3);
+                    Vars.world.tile(x, y).setBlock(block, team, rotation);
+                    puts.add("[\"" + block.name + "\", " + x + ", " + y + ", " + team.id + ", " + rotation + "]");
+                    placed.add(Vars.world.build(x, y));
+                    break;
+                }
+            }
+            for(Building b : placed){
+                if(!(b.block instanceof mindustry.world.blocks.power.PowerNode node)) continue;
+                Seq<Building> found = new Seq<>();
+                Method potential = mindustry.world.blocks.power.PowerNode.class.getDeclaredMethod("getPotentialLinks", Tile.class, Team.class, Cons.class);
+                potential.setAccessible(true);
+                potential.invoke(node, b.tile, b.team, (Cons<Building>)other -> { if(rand.chance(0.7)) found.add(other); });
+                // These link only by hand, however far apart they are.
+                if(!node.autolink && b.power.links.isEmpty()){
+                    Building other = placed.find(o -> o != b && o.block == b.block && o.power.links.isEmpty() && node.linkValid(b, o));
+                    if(other != null) found.add(other);
+                }
+                for(Building other : found){
+                    b.configureAny(other.pos());
+                    links.add("[" + b.tile.x + ", " + b.tile.y + ", " + other.pos() + "]");
+                }
+            }
+            StringJoiner ids = new StringJoiner(", ", "[", "]"), graphs = new StringJoiner(", ", "[", "]");
+            int[] order = new int[placed.size];
+            for(int i = 0; i < order.length; i++) order[i] = 1000 + i;
+            for(int i = order.length - 1; i > 0; i--){
+                int j = rand.random(0, i), was = order[i];
+                order[i] = order[j];
+                order[j] = was;
+            }
+            for(int i = 0; i < placed.size; i++){
+                Building b = placed.get(i);
+                b.id = order[i];
+                b.wasVisible = rand.chance(0.9);
+                ids.add("[" + b.id + ", " + b.wasVisible + "]");
+                if(b instanceof mindustry.world.blocks.power.BeamNode.BeamNodeBuild node) node.updateDirections();
+                if(b instanceof RegenProjector.RegenProjectorBuild regen) regen.updateTargets();
+                float produced = b.power == null ? 0f : rand.chance(0.15) ? 0f : rand.random(1f, 10f), needed = rand.chance(0.15) ? 0f : rand.random(1f, 10f);
+                if(b.power != null){
+                    set(b.power.graph, "lastPowerProduced", produced);
+                    set(b.power.graph, "lastPowerNeeded", needed);
+                }
+                graphs.add("[" + full(produced) + ", " + full(needed) + "]");
+            }
+            StringJoiner cases = new StringJoiner(",\n", "[\n", "\n]");
+            for(int at = 0; at < placed.size * 3; at++){
+                // Each in one state, then those with something to show in two more, of which only what depends on it is kept.
+                int i = at % placed.size;
+                boolean again = at >= placed.size;
+                Building b = placed.get(i);
+                boolean construct = b instanceof mindustry.world.blocks.ConstructBlock.ConstructBuild;
+                if(!construct && !shown(b.block) || again && b.block instanceof Wall && !(b.block instanceof ShieldWall)) continue;
+                StringBuilder out = new StringBuilder("{\"at\": " + i + ", \"block\": \"" + b.block.name + "\"");
+                out.append(", \"fields\": ").append(randomFields(b));
+                b.efficiency = rand.random(0f, 1f);
+                b.health = b.maxHealth * rand.random(0.1f, 1f);
+                b.visualLiquid = 0f;
+                out.append(", \"efficiency\": ").append(full(b.efficiency)).append(", \"health\": ").append(full(b.health));
+                if(b.power != null){
+                    b.power.status = rand.chance(0.2) ? 0f : rand.random(0f, 1f);
+                    out.append(", \"status\": ").append(full(b.power.status));
+                }
+                if(b.liquids != null){
+                    Liquid liquid = pick2(Liquids.water, Liquids.cryofluid, Liquids.slag);
+                    b.liquids.clear();
+                    b.liquids.add(liquid, rand.random(0.1f, b.block.liquidCapacity));
+                    out.append(", \"liquid\": [\"").append(liquid.name).append("\", ").append(full(b.liquids.get(liquid))).append("]");
+                }
+                if(b instanceof mindustry.world.blocks.ConstructBlock.ConstructBuild c){
+                    // Now and then one of which only some regions turn.
+                    boolean turned = rand.chance(0.4);
+                    c.current = rand.chance(0.05) ? Blocks.air : pick(built.select(block -> block.size == b.block.size && (!turned || block.regionRotated1 != -1 || !built.contains(o -> o.size == b.block.size && o.regionRotated1 != -1))));
+                    c.previous = rand.chance(0.3) ? Blocks.air : rand.chance(0.2) ? c.current : pick(built.select(block -> block.size <= b.block.size));
+                    out.append(", \"current\": \"").append(c.current.name).append("\", \"previous\": \"").append(c.previous.name).append("\"");
+                }
+                if(b instanceof TargetDummy.TargetDummyBuild dummy){
+                    dummy.unit = ((TargetDummy)b.block).unitType.create(b.team);
+                    dummy.unit.set(b.x + rand.random(-30f, 30f), b.y + rand.random(-30f, 30f));
+                    dummy.unit.elevation = rand.random(0f, 1f);
+                    dummy.hitsDisplay = rand.random(0, 2000);
+                    if(rand.chance(0.3)) dummy.time = 0f;
+                    out.append(", \"unit\": [").append(full(dummy.unit.x)).append(", ").append(full(dummy.unit.y)).append(", ").append(full(dummy.unit.elevation)).append("], \"hitsDisplay\": ").append(dummy.hitsDisplay);
+                    out.append(", \"time\": ").append(full(dummy.time)).append(", \"texts\": [\"").append(dummy.displayDPS(true)).append("\", \"").append(dummy.displayDPS(false)).append("\", \"");
+                    out.append(dummy.displayTotal()).append("\", \"").append(dummy.displayHits()).append("\"]");
+                }
+                Time.delta = rand.random(0.5f, 2f);
+                Time.time = rand.random(0f, 2000f);
+                Lod.alpha2 = rand.chance(0.6) ? 1f : rand.random(1f);
+                Lod.l2 = rand.chance(0.85);
+                Renderer.laserOpacity = rand.chance(0.12) ? 0f : rand.random(0.1f, 1f);
+                Vars.renderer.animateShields = rand.chance(0.5);
+                boolean paused = rand.chance(0.4);
+                Vars.state.set(paused ? GameState.State.paused : GameState.State.playing);
+                out.append(", \"delta\": ").append(full(Time.delta)).append(", \"now\": ").append(full(Time.time)).append(", \"alpha2\": ").append(full(Lod.alpha2)).append(", \"l2\": ").append(Lod.l2);
+                out.append(", \"opacity\": ").append(full(Renderer.laserOpacity)).append(", \"animate\": ").append(Vars.renderer.animateShields).append(", \"paused\": ").append(paused);
+                StringJoiner drawn = new StringJoiner(",\n", "{", "}"), layers = new StringJoiner(", ", "[", "]");
+                Object[][] methods = {
+                    {"draw", b instanceof TargetDummy.TargetDummyBuild ? untilText(b::draw) : construct ? (Job)() -> {
+                        Draw.shader(building);
+                        b.draw();
+                        Draw.shader();
+                    } : (Job)b::draw}, {"drawCached", b instanceof TargetDummy.TargetDummyBuild ? untilText(b::drawCached) : (Job)b::drawCached},
+                    {"drawSelect", (Job)b::drawSelect}, {"drawConfigure", (Job)b::drawConfigure}, {"drawLight", (Job)b::drawLight},
+                };
+                for(Object[] method : methods){
+                    if((construct || again) && !method[0].equals("draw") && !(again && !construct && !method[0].equals("drawCached") && !method[0].equals("drawConfigure"))) continue;
+                    // draw and drawCached are the same unless a class says otherwise.
+                    Draw.reset();
+                    Draw.z(30f);
+                    drawn.add("\"" + method[0] + "\": " + sampled((Job)method[1]));
+                    layers.add(full(Draw.z()));
+                }
+                Draw.reset();
+                StringJoiner after = new StringJoiner(", ", "{", "}");
+                for(String name : new String[]{"hit", "flash", "smoothLight"}){
+                    if(get(b, name) instanceof Float value) after.add("\"" + name + "\": " + full(value));
+                }
+                cases.add(out + ", \"layers\": " + layers + ", \"after\": " + after + ",\n\"drawn\": " + drawn + "}");
+            }
+            // Placing each of the blocks, and some that only look for a node, over what is there.
+            StringJoiner places = new StringJoiner(",\n", "[\n", "\n]");
+            Lod.alpha2 = 1f;
+            Lod.l2 = true;
+            for(int i = 0; i < 14; i++){
+                Block block = i == 0 && w % 2 == 0 ? Blocks.thermalGenerator : i == 1 ? Blocks.beamTower : i < 4 ? pick(nodes) : i < 11 ? placers.get(placing++ % placers.size) : pick(others);
+                // A map's edge, and past it, now and then.
+                int x = rand.random(rand.chance(0.1) ? -3 : 2, 35), y = rand.random(2, 35), rotation = rand.random(0, 3);
+                boolean valid = rand.chance(0.7);
+                Time.time = rand.random(0f, 2000f);
+                Renderer.laserOpacity = rand.random(0.1f, 1f);
+                Draw.reset();
+                Draw.z(30f);
+                String drawn = sampled(block instanceof mindustry.world.blocks.power.ThermalGenerator ? untilText(() -> block.drawPlace(x, y, rotation, valid)) : () -> block.drawPlace(x, y, rotation, valid));
+                places.add("{\"block\": \"" + block.name + "\", \"x\": " + x + ", \"y\": " + y + ", \"rotation\": " + rotation + ", \"valid\": " + valid + ", \"now\": " + full(Time.time)
+                    + ", \"opacity\": " + full(Renderer.laserOpacity) + ", \"drawn\": " + drawn + "}");
+            }
+            // A node's links among plans.
+            StringJoiner plans = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 0; i < 3; i++){
+                Seq<BuildPlan> list = new Seq<>();
+                StringJoiner told = new StringJoiner(", ", "[", "]");
+                for(int j = 0; j < 9; j++){
+                    Block block = rand.chance(0.6) ? pick(nodes) : pick(others);
+                    BuildPlan plan = new BuildPlan(rand.random(0, 9), rand.random(0, 9), 0, block);
+                    Point2[] points = new Point2[rand.random(0, 5)];
+                    StringJoiner to = new StringJoiner(", ", "[", "]");
+                    for(int k = 0; k < points.length; k++){
+                        points[k] = new Point2(rand.random(-6, 6), rand.random(-6, 6));
+                        to.add("[" + points[k].x + ", " + points[k].y + "]");
+                    }
+                    boolean node = block instanceof mindustry.world.blocks.power.PowerNode;
+                    if(node) plan.config = points;
+                    list.add(plan);
+                    told.add("[\"" + block.name + "\", " + plan.x + ", " + plan.y + ", " + (node ? to : "null") + "]");
+                }
+                Time.time = rand.random(0f, 2000f);
+                Eachable<BuildPlan> query = new mindustry.input.InputHandler.QueryEachable(null, list);
+                Draw.reset();
+                Draw.z(30f);
+                String drawn = sampled(() -> {
+                    for(BuildPlan plan : list) plan.block.drawPlanConfigTop(plan, query);
+                });
+                plans.add("{\"now\": " + full(Time.time) + ", \"opacity\": " + full(Renderer.laserOpacity) + ", \"plans\": " + told + ", \"drawn\": " + drawn + "}");
+            }
+            worlds.add("{\"team\": " + player.team().id + ", \"puts\": " + puts + ", \"links\": " + links + ", \"ids\": " + ids + ", \"graphs\": " + graphs + ",\n\"cases\": " + cases + ",\n\"places\": " + places + ",\n\"plans\": " + plans + "}");
+        }
+        Renderer.laserOpacity = opacity;
+        Vars.renderer.animateShields = false;
+        Vars.state.set(GameState.State.menu);
+        Vars.player = null;
+        Core.bundle = bundle;
+        Lod.alpha2 = 1f;
+        Lod.l2 = true;
+        Time.delta = 1f;
+        Draw.reset();
+        Draw.z(layer);
+        return "{\"worlds\": " + worlds + "}\n";
+    }
+
+    /** What a job draws, its lights last, and of a long list (a dashed circle is hundreds of lines) how many there are and every 13th. */
+    static String sampled(Job job) throws Exception{
+        Seq<String> out = ((Recorder)Core.batch).out;
+        out.clear();
+        brief = true;
+        try{
+            job.run();
+            lights();
+        }finally{
+            brief = false;
+        }
+        int count = out.size;
+        if(count <= 40) return take();
+        StringJoiner some = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < count; i += 13) some.add(out.get(i));
+        out.clear();
+        return "{\"count\": " + count + ", \"every\": 13, \"some\": " + some + "}";
+    }
+
+    static Liquid pick2(Liquid... from){
+        return from[rand.random(from.length - 1)];
+    }
+
+    // Images. The specs make the same ones (tests/images.luau), so a vector holds an image as its size and seed, and a
+    // result as its size and the CRC-32 of its pixels.
+
+    /** Noise, a quarter of it clear and a quarter opaque, from a seed. Kind 1 is in blocks of 3 pixels, clear or of one color. */
+    static Pixmap image(int width, int height, int seed, int kind){
+        Pixmap out = new Pixmap(width, height);
+        long s = seed + 1;
+        for(int y = 0; y < height; y++){
+            for(int x = 0; x < width; x++){
+                s = s * 16807L % 2147483647L;
+                int high = (int)(s % 65536);
+                s = s * 16807L % 2147483647L;
+                int low = (int)(s % 65536);
+                int color = high << 16 | low;
+                if(kind == 1){
+                    color = (x / 3 * 5 + y / 3 * 3 + seed) % 4 < 2 ? 0 : (color & 0xffffff00) | 0xff;
+                }else if((low >> 8) % 4 == 0){
+                    color &= 0xffffff00;
+                }else if((low >> 8) % 4 == 1){
+                    color |= 0xff;
+                }
+                out.setRaw(x, y, color);
+            }
+        }
+        return out;
+    }
+
+    static String crc(byte[] bytes){
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(bytes);
+        return Long.toString(crc.getValue());
+    }
+
+    static byte[] bytes(Pixmap pixmap){
+        byte[] bytes = new byte[pixmap.width * pixmap.height * 4];
+        for(int i = 0; i < bytes.length; i++) bytes[i] = pixmap.pixels.get(i);
+        return bytes;
+    }
+
+    static String result(Pixmap pixmap){
+        return pixmap.width + ", " + pixmap.height + ", " + crc(bytes(pixmap));
+    }
+
+    interface PixmapJob{
+        Object run(Pixmap to, Pixmap from, int[] a);
+    }
+
+    /** One line a case: the operation, the two images' sizes, seeds and kinds, the arguments, and what comes out. */
+    static void pixmapCase(StringJoiner out, String name, int[] a, PixmapJob job){
+        int w = rand.random(1, 24), h = rand.random(1, 24), seed = rand.random(0, 9999), kind = rand.random(0, 1);
+        int fw = rand.random(1, 24), fh = rand.random(1, 24), fseed = rand.random(0, 9999), fkind = rand.random(0, 1);
+        Pixmap to = image(w, h, seed, kind), from = image(fw, fh, fseed, fkind);
+        String result;
+        try{
+            Object made = job.run(to, from, a);
+            result = made == null ? result(to) : made instanceof Pixmap p ? result(p) : "\"" + made + "\"";
+        }catch(IndexOutOfBoundsException e){
+            result = "\"out of bounds\"";
+        }
+        out.add("[\"" + name + "\", " + w + ", " + h + ", " + seed + ", " + kind + ", " + fw + ", " + fh + ", " + fseed + ", " + fkind + ", "
+            + java.util.Arrays.toString(a) + ", " + result + "]");
+    }
+
+    static int[] ints(int count, int from, int to){
+        int[] out = new int[count];
+        for(int i = 0; i < count; i++) out[i] = rand.random(from, to);
+        return out;
+    }
+
+    static final Color outlineColor = new Color(0x404049ff);
+
+    static String pixmaps(){
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int n = 0; n < 40; n++){
+            boolean on = rand.chance(0.5), blend = rand.chance(0.5);
+            int bit = on ? 1 : 0, bit2 = blend ? 1 : 0;
+            int color = rand.nextInt();
+            int[] at = ints(2, -12, 24);
+            pixmapCase(out, "draw", new int[0], (to, from, a) -> { to.draw(from); return null; });
+            pixmapCase(out, "drawBlend", new int[]{bit}, (to, from, a) -> { to.draw(from, on); return null; });
+            pixmapCase(out, "drawAt", at, (to, from, a) -> { to.draw(from, a[0], a[1]); return null; });
+            pixmapCase(out, "drawAtBlend", new int[]{at[0], at[1], bit}, (to, from, a) -> { to.draw(from, a[0], a[1], on); return null; });
+            int[] size = {rand.random(-8, 20), rand.random(-8, 20), rand.random(0, 30), rand.random(0, 30), bit};
+            pixmapCase(out, "drawSize", java.util.Arrays.copyOf(size, 4), (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3]); return null; });
+            pixmapCase(out, "drawSizeFilter", size, (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3], on); return null; });
+            int[] part = {rand.random(-8, 20), rand.random(-8, 20), rand.random(-3, 10), rand.random(-3, 10), rand.random(0, 20), rand.random(0, 20)};
+            pixmapCase(out, "drawPart", part, (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3], a[4], a[5]); return null; });
+            int[] all = {rand.random(-3, 10), rand.random(-3, 10), rand.random(0, 20), rand.random(0, 20), rand.random(-8, 20), rand.random(-8, 20), rand.random(0, 30), rand.random(0, 30), bit, bit2};
+            pixmapCase(out, "drawAll", java.util.Arrays.copyOf(all, 8), (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]); return null; });
+            pixmapCase(out, "drawAllFilter", java.util.Arrays.copyOf(all, 9), (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], on); return null; });
+            pixmapCase(out, "drawAllBlend", all, (to, from, a) -> { to.draw(from, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], on, blend); return null; });
+            pixmapCase(out, "drawSelf", all, (to, from, a) -> { to.draw(to, a[0], a[1], a[2], a[3], a[4], a[5], a[2], a[3], on, blend); return null; });
+            // A region of the image, inside it.
+            int[] region = {rand.random(0, 5), rand.random(0, 5), rand.random(1, 8), rand.random(1, 8), at[0], at[1], rand.random(0, 9), rand.random(0, 9), rand.random(0, 9), rand.random(0, 9), rand.random(0, 9), rand.random(0, 9), bit};
+            pixmapCase(out, "region", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3])); return null; });
+            pixmapCase(out, "regionBlend", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3]), on); return null; });
+            pixmapCase(out, "regionAt", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3]), a[4], a[5]); return null; });
+            pixmapCase(out, "regionSize", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3]), a[4], a[5], a[6], a[7]); return null; });
+            pixmapCase(out, "regionPart", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3]), a[4], a[5], a[6], a[7], a[8], a[9]); return null; });
+            pixmapCase(out, "regionAll", region, (to, from, a) -> { to.draw(new PixmapRegion(from, a[0], a[1], a[2], a[3]), a[6], a[7], a[8], a[9], a[4], a[5], a[10], a[11]); return null; });
+            pixmapCase(out, "regionCrop", region, (to, from, a) -> new PixmapRegion(from, a[0], a[1], a[2], a[3]).crop());
+            pixmapCase(out, "regionCropPart", region, (to, from, a) -> new PixmapRegion(from, a[0], a[1], a[2], a[3]).crop(a[6], a[7], a[8], a[9]));
+            pixmapCase(out, "regionGet", region, (to, from, a) -> {
+                PixmapRegion r = new PixmapRegion(from, a[0], a[1], a[2], a[3]);
+                Color c = new Color();
+                int got = r.get(a[6], a[7], c);
+                return r.get(a[6], a[7]) + " " + r.getA(a[6], a[7]) + " " + r.getRaw(0, 0) + " " + got + " " + c.rgba();
+            });
+            int[] shape = {rand.random(-8, 26), rand.random(-8, 26), rand.random(-3, 20), rand.random(-3, 20), color};
+            pixmapCase(out, "drawLine", new int[]{shape[0], shape[1], rand.random(-8, 26), rand.random(-8, 26), color}, (to, from, a) -> { to.drawLine(a[0], a[1], a[2], a[3], a[4]); return null; });
+            pixmapCase(out, "drawRect", shape, (to, from, a) -> { to.drawRect(a[0], a[1], a[2], a[3], a[4]); return null; });
+            pixmapCase(out, "fillRect", shape, (to, from, a) -> { to.fillRect(a[0], a[1], a[2], a[3], a[4]); return null; });
+            int[] circle = {shape[0], shape[1], rand.random(0, 12), color};
+            pixmapCase(out, "drawCircle", circle, (to, from, a) -> { to.drawCircle(a[0], a[1], a[2], a[3]); return null; });
+            pixmapCase(out, "fillCircle", circle, (to, from, a) -> { to.fillCircle(a[0], a[1], a[2], a[3]); return null; });
+            pixmapCase(out, "read", at, (to, from, a) -> to.get(a[0], a[1]) + " " + to.getClamp(a[0], a[1]) + " " + to.getA(a[0], a[1]) + " " + to.empty(a[0], a[1]) + " " + to.in(a[0], a[1]) + " " + to);
+            pixmapCase(out, "blend", new int[]{color, rand.nextInt()}, (to, from, a) -> Pixmap.blend(a[0], a[1]) + " " + Pixmap.empty(a[0]) + " " + Pixmaps.empty(a[1]));
+            if(n >= 12) continue;
+            pixmapCase(out, "set", new int[]{at[0], at[1], color}, (to, from, a) -> { to.set(a[0], a[1], a[2]); to.set(a[1], a[0], new Color(a[2])); return null; });
+            pixmapCase(out, "fill", new int[]{color}, (to, from, a) -> { to.fill(a[0]); return null; });
+            pixmapCase(out, "replace", new int[]{color}, (to, from, a) -> { to.replace(c -> (c & 1) == 0 ? c ^ a[0] : c); return null; });
+            pixmapCase(out, "crop", part, (to, from, a) -> to.crop(a[2], a[3], a[4] + 1, a[5] + 1));
+            pixmapCase(out, "flipX", new int[0], (to, from, a) -> to.flipX());
+            pixmapCase(out, "flipY", new int[0], (to, from, a) -> to.flipY());
+            pixmapCase(out, "flip", new int[0], (to, from, a) -> { Pixmaps.flip(to); return null; });
+            pixmapCase(out, "outline", new int[]{color, rand.random(0, 4)}, (to, from, a) -> to.outline(a[0], a[1]));
+            pixmapCase(out, "outlineRegion", new int[]{rand.random(0, 5), rand.random(0, 3)}, (to, from, a) -> Pixmaps.outline(new PixmapRegion(to), outlineColor, a[0], a[1]));
+            pixmapCase(out, "outlineOne", new int[0], (to, from, a) -> Pixmaps.outline(to, outlineColor));
+            pixmapCase(out, "median", new int[]{rand.random(1, 3), rand.random(0, 10)}, (to, from, a) -> Pixmaps.median(to, a[0], a[1] / 10.0));
+            pixmapCase(out, "scale", new int[]{rand.random(1, 30), rand.random(1, 30), bit}, (to, from, a) -> Pixmaps.scale(to, a[0], a[1], on));
+            pixmapCase(out, "scaleBy", new int[]{rand.random(1, 30)}, (to, from, a) -> Pixmaps.scale(to, a[0] / 10f));
+            pixmapCase(out, "scaleByTwo", new int[]{rand.random(1, 30), rand.random(1, 30)}, (to, from, a) -> Pixmaps.scale(to, a[0] / 10f, a[1] / 10f));
+            pixmapCase(out, "zoom", new int[]{rand.random(1, 4)}, (to, from, a) -> Pixmaps.zoom(to, a[0]));
+            pixmapCase(out, "resize", new int[]{rand.random(1, 30), rand.random(1, 30)}, (to, from, a) -> Pixmaps.resize(to, a[0], a[1]));
+            pixmapCase(out, "resizeColor", new int[]{rand.random(1, 30), rand.random(1, 30), color}, (to, from, a) -> Pixmaps.resize(to, a[0], a[1], a[2]));
+            pixmapCase(out, "cropPart", part, (to, from, a) -> Pixmaps.crop(to, a[2], a[3], a[4] + 1, a[5] + 1));
+            pixmapCase(out, "rotate", new int[]{rand.random(-720, 720)}, (to, from, a) -> Pixmaps.rotate(to, a[0] / 2f));
+            pixmapCase(out, "huePixmap", new int[]{rand.random(1, 30), rand.random(1, 6)}, (to, from, a) -> Pixmaps.huePixmap(a[0], a[1]));
+            pixmapCase(out, "bleed", new int[0], (to, from, a) -> Pixmaps.bleed(to));
+            pixmapCase(out, "bleedTimes", new int[]{rand.random(0, 5)}, (to, from, a) -> Pixmaps.bleed(to, a[0]));
+            pixmapCase(out, "antialias", new int[0], (to, from, a) -> { Pixmaps.antialias(to); return null; });
+            pixmapCase(out, "mix", new int[]{rand.random(0, 10)}, (to, from, a) -> Pixmaps.blend(new PixmapRegion(to), new PixmapRegion(image(to.width, to.height, 77, 0)), a[0] / 10f));
+        }
+        return out + "\n";
+    }
+
+    // PNGs, in hex: those upstream writes, and one of each kind upstream reads, each row with a filter of its own.
+
+    static String hex(byte[] bytes){
+        StringBuilder out = new StringBuilder();
+        for(byte b : bytes) out.append(Character.forDigit(b >> 4 & 15, 16)).append(Character.forDigit(b & 15, 16));
+        return out.toString();
+    }
+
+    static void chunk(java.io.DataOutputStream out, String type, byte[] data) throws Exception{
+        java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+        body.write(type.getBytes(StandardCharsets.US_ASCII));
+        body.write(data);
+        out.writeInt(data.length);
+        out.write(body.toByteArray());
+        out.writeInt((int)Long.parseLong(crc(body.toByteArray())));
+    }
+
+    /** A PNG of noise. color is PNG's color type: 2 for RGB, 3 for a palette, 6 for RGBA. */
+    static byte[] png(int width, int height, int color, int depth, int alphas, int filter, boolean split) throws Exception{
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream out = new java.io.DataOutputStream(bytes);
+        out.write(new byte[]{(byte)137, 80, 78, 71, 13, 10, 26, 10});
+        java.io.ByteArrayOutputStream head = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream header = new java.io.DataOutputStream(head);
+        header.writeInt(width);
+        header.writeInt(height);
+        header.write(new byte[]{(byte)depth, (byte)color, 0, 0, 0});
+        chunk(out, "IHDR", head.toByteArray());
+        chunk(out, "tEXt", "Comment\0nothing".getBytes(StandardCharsets.US_ASCII));
+        int colors = 1 << depth;
+        if(color == 3){
+            byte[] palette = new byte[colors * 3], clear = new byte[alphas];
+            for(int i = 0; i < palette.length; i++) palette[i] = (byte)rand.random(0, 255);
+            for(int i = 0; i < alphas; i++) clear[i] = (byte)rand.random(0, 255);
+            chunk(out, "PLTE", palette);
+            if(alphas > 0) chunk(out, "tRNS", clear);
+        }
+        int channels = color == 2 ? 3 : color == 6 ? 4 : 1;
+        int line = (width * channels * depth + 7) / 8;
+        java.io.ByteArrayOutputStream rows = new java.io.ByteArrayOutputStream();
+        for(int y = 0; y < height; y++){
+            rows.write(filter < 0 ? y % 5 : filter);
+            for(int x = 0; x < line; x++) rows.write(rand.random(0, 255));
+        }
+        java.io.ByteArrayOutputStream packed = new java.io.ByteArrayOutputStream();
+        try(java.util.zip.DeflaterOutputStream deflater = new java.util.zip.DeflaterOutputStream(packed)){
+            deflater.write(rows.toByteArray());
+        }
+        byte[] data = packed.toByteArray();
+        int half = split ? data.length / 2 : data.length;
+        chunk(out, "IDAT", java.util.Arrays.copyOf(data, half));
+        if(split) chunk(out, "IDAT", java.util.Arrays.copyOfRange(data, half, data.length));
+        chunk(out, "IEND", new byte[0]);
+        return bytes.toByteArray();
+    }
+
+    static String pngs() throws Exception{
+        StringJoiner written = new StringJoiner(",\n", "[\n", "]");
+        for(int n = 0; n < 8; n++){
+            int w = rand.random(1, 20), h = rand.random(1, 20), seed = rand.random(0, 9999), kind = n % 2;
+            byte[] png = PixmapIO.writePngBytes(image(w, h, seed, kind));
+            // What it holds, since how small deflate makes it is up to the library.
+            java.io.DataInputStream in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(png));
+            byte[] signature = new byte[8];
+            in.readFully(signature);
+            StringJoiner chunks = new StringJoiner(", ", "[", "]");
+            while(in.available() > 0){
+                byte[] type = new byte[4], data = new byte[in.readInt()];
+                in.readFully(type);
+                in.readFully(data);
+                in.readInt();
+                String name = new String(type, StandardCharsets.US_ASCII);
+                if(name.equals("IDAT")) data = new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(data)).readAllBytes();
+                chunks.add("[\"" + name + "\", " + data.length + ", " + crc(data) + "]");
+            }
+            written.add("[" + w + ", " + h + ", " + seed + ", " + kind + ", \"" + hex(signature) + "\", " + chunks + "]");
+        }
+        StringJoiner read = new StringJoiner(",\n", "[\n", "]");
+        int[][] kinds = {{2, 8, 0}, {6, 8, 0}, {3, 8, 0}, {3, 8, 200}, {3, 8, 256}, {3, 4, 0}, {3, 4, 9}, {3, 4, 16}};
+        for(int[] kind : kinds){
+            for(int n = -1; n < 6; n++){
+                byte[] png = png(rand.random(1, 17), n < 0 ? 12 : rand.random(1, 6), kind[0], kind[1], kind[2], n, rand.chance(0.5));
+                String result;
+                try{
+                    result = result(PixmapIO.readPNG(png));
+                }catch(Exception e){
+                    result = "\"error\"";
+                }
+                read.add("[\"" + hex(png) + "\", " + result + "]");
+            }
+        }
+        for(int[] kind : new int[][]{{2, 16, 0}, {6, 16, 0}, {3, 2, 0}, {0, 8, 0}}){
+            byte[] png = png(3, 3, kind[0], kind[1], kind[2], 0, false);
+            String result;
+            try{
+                result = result(PixmapIO.readPNG(png));
+            }catch(Exception e){
+                result = "\"error\"";
+            }
+            read.add("[\"" + hex(png) + "\", " + result + "]");
+        }
+        return "{\"written\": " + written + ",\n\"read\": " + read + "}\n";
+    }
+
+    static String numbers(int[] list){
+        return list == null ? "null" : java.util.Arrays.toString(list);
+    }
+
+    static String packed(PixmapPacker packer){
+        StringJoiner pages = new StringJoiner(", ", "[", "]");
+        for(PixmapPacker.Page page : packer.getPages()){
+            StringJoiner rects = new StringJoiner(", ", "[", "]");
+            for(ObjectMap.Entry<String, PixmapPacker.PixmapPackerRect> e : page.getRects()){
+                PixmapPacker.PixmapPackerRect r = e.value;
+                rects.add("[\"" + e.key + "\", " + (int)r.x + ", " + (int)r.y + ", " + (int)r.width + ", " + (int)r.height + ", " + numbers(r.splits) + ", " + numbers(r.pads) + "]");
+            }
+            pages.add("{\"image\": [" + result(page.getPixmap()) + "], \"rects\": " + rects + "}");
+        }
+        return pages.toString();
+    }
+
+    /** An image with a border of a pixel that says how it splits and what it pads. */
+    static Pixmap ninePatch(int width, int height, int seed, int[] marks){
+        Pixmap out = image(width, height, seed, 0);
+        for(int x = 0; x < width; x++){
+            out.setRaw(x, 0, x >= marks[0] && x < marks[1] ? 0x000000ff : 0);
+            out.setRaw(x, height - 1, x >= marks[2] && x < marks[3] ? 0x000000ff : 0);
+        }
+        for(int y = 0; y < height; y++){
+            out.setRaw(0, y, y >= marks[4] && y < marks[5] ? 0x000000ff : 0);
+            out.setRaw(width - 1, y, y >= marks[6] && y < marks[7] ? 0x000000ff : 0);
+        }
+        return out;
+    }
+
+    static String packers(){
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int n = 0; n < 16; n++){
+            boolean skyline = n % 2 == 1, border = n / 2 % 2 == 1;
+            int padding = border ? rand.random(1, 3) : rand.random(0, 2), size = n < 8 ? 64 : 100;
+            PixmapPacker packer = new PixmapPacker(size, size + 10, padding, border, skyline ? new PixmapPacker.SkylineStrategy() : new PixmapPacker.GuillotineStrategy());
+            StringJoiner steps = new StringJoiner(", ", "[", "]");
+            Seq<PixmapRegion> sorted = new Seq<>();
+            for(int i = 0; i < 40; i++){
+                int kind = rand.random(0, 9);
+                int w = rand.random(3, i % 9 == 0 ? 50 : 20), h = rand.random(3, i % 7 == 0 ? 50 : 20), seed = rand.random(0, 9999);
+                // Some names come twice, with the size they had or another.
+                String name = "r" + rand.random(0, 25);
+                if(kind == 0){
+                    Rect old = packer.getRect(name);
+                    if(old != null){
+                        w = (int)old.width;
+                        h = (int)old.height;
+                    }
+                }
+                if(kind == 1){
+                    packer.pack(name, w, h);
+                    steps.add("[1, \"" + name + "\", " + w + ", " + h + "]");
+                }else if(kind == 2){
+                    int[] marks = rand.chance(0.2) ? new int[8] : new int[]{rand.random(1, w / 2), rand.random(w / 2, w - 1), rand.random(1, w / 2), rand.random(w / 2, w - 1), rand.random(1, h / 2), rand.random(h / 2, h - 1), rand.random(1, h / 2), rand.random(h / 2, h - 1)};
+                    if(rand.chance(0.2)) marks[2] = marks[3] = 0;
+                    if(rand.chance(0.2)) marks[6] = marks[7] = 0;
+                    String error = "null";
+                    try{
+                        packer.pack(name + ".9", ninePatch(w, h, seed, marks));
+                    }catch(RuntimeException e){
+                        error = "\"" + e.getMessage() + "\"";
+                    }
+                    steps.add("[2, \"" + name + ".9\", " + w + ", " + h + ", " + seed + ", " + numbers(marks) + ", " + error + "]");
+                }else if(kind == 3){
+                    packer.pack(name, new PixmapRegion(image(w + 4, h + 4, seed, 1), 1, 2, w, h), new int[]{1, 2, 3, 4}, new int[]{5, 6, 7, 8});
+                    steps.add("[3, \"" + name + "\", " + w + ", " + h + ", " + seed + "]");
+                }else if(kind == 4){
+                    packer.pack(image(w, h, seed, 1));
+                    steps.add("[4, null, " + w + ", " + h + ", " + seed + "]");
+                }else{
+                    packer.pack(name, image(w, h, seed, 1));
+                    steps.add("[5, \"" + name + "\", " + w + ", " + h + ", " + seed + "]");
+                }
+                sorted.add(new PixmapRegion(packer.getPages().first().image, 0, 0, w, h));
+            }
+            packer.sort(sorted);
+            StringJoiner order = new StringJoiner(", ", "[", "]");
+            for(PixmapRegion r : sorted) order.add(r.width + ", " + r.height);
+            StringJoiner found = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < 26; i++){
+                PixmapRegion r = packer.getRegion("r" + i);
+                found.add(packer.getPageIndex("r" + i) + (r == null ? ", null" : ", [" + r.x + ", " + r.y + ", " + r.width + ", " + r.height + "]"));
+            }
+            out.add("{\"skyline\": " + skyline + ", \"border\": " + border + ", \"padding\": " + padding + ", \"size\": " + size + ",\n\"steps\": " + steps
+                + ",\n\"pages\": " + packed(packer) + ",\n\"order\": " + order + ",\n\"found\": " + found + "}");
+        }
+        return out + "\n";
+    }
+
+    /** A seed for a sprite's pixels, from its name. */
+    static int seed(String name){
+        int seed = 0;
+        for(int i = 0; i < name.length(); i++) seed = (seed * 31 + name.charAt(i)) % 9973;
+        return seed;
+    }
+
+    /** What createIcons gives the packer, for all the content but the units, with sprites of the real sizes full of blocks of noise. */
+    static String contentIcons() throws Exception{
+        sprites();
+        ObjectMap<String, Pixmap> images = new ObjectMap<>();
+        for(TextureAtlas.AtlasRegion region : Core.atlas.getRegions()){
+            Texture texture = region.texture;
+            region.pixmapRegion = new PixmapRegion(images.get(texture.toString(), () -> image(texture.width, texture.height, seed(texture.toString()), 1)), region.getX(), region.getY(), region.width, region.height);
+        }
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        ContentType[] types = {ContentType.item, ContentType.liquid, ContentType.status, ContentType.sector, ContentType.block};
+        // All of them first: a shallow liquid takes its icons from other floors' regions.
+        for(ContentType type : types){
+            for(Content c : Vars.content.getBy(type)){
+                // The icons it made of an earlier atlas's regions.
+                if(c instanceof Block block) block.resetGeneratedIcons();
+                ((UnlockableContent)c).loadIcon();
+                c.load();
+            }
+        }
+        // An item with frames, which find an ore's three sprites.
+        Item animated = new Item("ore-copper");
+        animated.frames = 3;
+        animated.transitionFrames = 2;
+        for(ContentType type : types){
+            for(Content c : Vars.content.getBy(type)){
+                UnlockableContent content = (UnlockableContent)c;
+                if(content.name.startsWith("vectors-")) continue;
+                StringJoiner added = new StringJoiner(", ", "[", "]");
+                ObjectSet<String> names = new ObjectSet<>();
+                MultiPacker packer = new MultiPacker(false){
+                    @Override
+                    public boolean has(String name){
+                        return names.contains(name);
+                    }
+
+                    @Override
+                    public void add(PageType page, String name, PixmapRegion region, int[] splits, int[] pads){
+                        names.add(name);
+                        added.add("[\"" + page + "\", \"" + name + "\", " + result(region.crop()) + "]");
+                    }
+                };
+                content.createIcons(packer);
+                String more = "";
+                if(content instanceof Block block){
+                    more = ", " + block.mapColor.rgba();
+                    if(block.teamRegion != null && block.teamRegion.found()){
+                        StringJoiner teams = new StringJoiner(", ", "[", "]");
+                        for(int i = 0; i < 8; i++) teams.add(regionValue(block.teamRegions[i]));
+                        more += ", " + teams;
+                    }
+                }
+                out.add("[\"" + type + "\", \"" + content.name + "\", " + added + more + "]");
+            }
+        }
+        return out + "\n";
+    }
+
+    /** A canvas's texture, by what it shows: the CRC-32 of its pixels. */
+    static final class Shown extends Texture{
+        String shows = "";
+
+        @Override
+        public void draw(Pixmap pixmap){
+            width = pixmap.width;
+            height = pixmap.height;
+            shows = crc(bytes(pixmap));
+        }
+
+        @Override
+        public boolean isDisposed(){
+            return false;
+        }
+
+        @Override
+        public String toString(){
+            return shows;
+        }
+    }
+
+    static String canvases() throws Exception{
+        float layer = Draw.z();
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int w = 0; w < 6; w++){
+            Groups.clear();
+            Tiles tiles = Vars.world.resize(20, 20);
+            Vars.world.beginMapLoad();
+            tiles.fill();
+            for(Tile tile : tiles) tile.setFloor(Blocks.stone.asFloor());
+            Vars.world.endMapLoad();
+            Block block = w % 2 == 0 ? Blocks.canvas : Blocks.largeCanvas;
+            mindustry.world.blocks.logic.CanvasBlock canvas = (mindustry.world.blocks.logic.CanvasBlock)block;
+            StringJoiner puts = new StringJoiner(", ", "[", "]");
+            Seq<BuildPlan> list = new Seq<>();
+            for(int i = 0; i < 60; i++){
+                // On a grid, so that many are side by side, and some a tile off it.
+                int x = 3 + rand.random(0, 4) * block.size + (rand.chance(0.1) ? 1 : 0), y = 3 + rand.random(0, 4) * block.size;
+                if(x > 17 || y > 17 || !free(x, y, block.size)) continue;
+                Vars.world.tile(x, y).setBlock(block, Team.sharded, 0);
+                mindustry.world.blocks.logic.CanvasBlock.CanvasBuild b = (mindustry.world.blocks.logic.CanvasBlock.CanvasBuild)Vars.world.build(x, y);
+                byte[] data = new byte[b.data.length];
+                for(int n = 0; n < data.length; n++) data[n] = (byte)rand.random(0, 255);
+                b.configureAny(data);
+                set(b, "texture", new Shown());
+                set(b, "invalidated", true);
+                puts.add("[" + x + ", " + y + ", \"" + hex(data) + "\", \"" + hex(b.packPixmap(canvas.makePixmap(data, new Pixmap(canvas.canvasSize, canvas.canvasSize)))) + "\"]");
+                BuildPlan plan = new BuildPlan(x, y, 0, block, rand.chance(0.1) ? null : data);
+                plan.worldContext = rand.chance(0.15);
+                list.add(plan);
+            }
+            Draw.reset();
+            Draw.z(30f);
+            boolean displays = Vars.renderer.drawDisplays = w < 4;
+            // A server makes no textures.
+            Vars.headless = false;
+            String buildings = drawn(() -> {
+                for(BuildPlan plan : list) Vars.world.build(plan.x, plan.y).draw();
+            });
+            field(mindustry.world.blocks.logic.CanvasBlock.class, "previewTexture").set(canvas, new Shown());
+            Eachable<BuildPlan> query = new mindustry.input.InputHandler.QueryEachable(null, list);
+            StringJoiner plans = new StringJoiner(", ", "[", "]");
+            for(BuildPlan plan : list) plans.add("[" + (plan.config != null) + ", " + plan.worldContext + "]");
+            String planned = drawn(() -> {
+                for(BuildPlan plan : list) block.drawPlanRegion(plan, query);
+            });
+            Vars.headless = true;
+            out.add("{\"block\": \"" + block.name + "\", \"displays\": " + displays + ", \"puts\": " + puts + ",\n\"buildings\": " + buildings + ",\n\"plans\": " + plans + ",\n\"planned\": " + planned + "}");
+        }
+        Draw.reset();
+        Draw.z(layer);
+        return out + "\n";
     }
 }

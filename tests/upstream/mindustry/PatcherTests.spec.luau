@@ -10,6 +10,8 @@ local BlockFlag = require("../../../src/core/world/meta/BlockFlag") :: any
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Class = require("../../../src/core/java/Class")
 local Items = require("../../../src/core/content/Items") :: any
+local LegsUnit = require("../../../src/core/entities/LegsUnit") :: any
+local MechUnit = require("../../../src/core/entities/MechUnit") :: any
 local PatchAsset = require("../../../src/core/mod/data/PatchAsset")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Stat = require("../../../src/core/world/meta/Stat") :: any
@@ -330,17 +332,11 @@ unit.dagger.type: legs
 ]])
 
 		assert.equal(warnings(), 0)
-		-- Upstream: assertInstanceOf(LegsUnit.class, UnitTypes.dagger.constructor.get()), then MechUnit after the reset.
-		-- The unit classes aren't ported yet (the entities and units lanes): each error names the class it would make.
-		assert.errors(function()
-			UnitTypes.dagger.constructor()
-		end, "not yet ported (mindustry.gen.LegsUnit)")
+		assert.equal(getmetatable(UnitTypes.dagger.constructor()) :: any, LegsUnit)
 
 		patches.reset()
 
-		assert.errors(function()
-			UnitTypes.dagger.constructor()
-		end, "UnitType: not yet ported (units (M9))")
+		assert.equal(getmetatable(UnitTypes.dagger.constructor()) :: any, MechUnit)
 	end,
 
 	cannotPatch = function()

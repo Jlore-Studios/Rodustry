@@ -1,13 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/ShallowLiquid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no icons.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: constructors are construct(self, name) and new.
 
 -- A shallow liquid over a floor (sand water): set(liquid, floor) takes the liquid's properties and the floor's
 -- variants.
---
--- Partial (port/status.json): createIcons (rendering) errors "not yet ported".
 local Floor = require("./Floor")
+local MultiPacker = require("../../../graphics/MultiPacker")
 local Num = require("../../../java/Num")
+local Pixmap = require("../../../arc/graphics/Pixmap")
 
 local ShallowLiquid = setmetatable({}, Floor)
 ShallowLiquid.__index = ShallowLiquid
@@ -39,8 +39,27 @@ function ShallowLiquid.set(self: ShallowLiquid, liquid: any, floor: any)
 	self.shallow = true
 end
 
-function ShallowLiquid.createIcons(_self: ShallowLiquid, _packer: any)
-	error("ShallowLiquid: not yet ported (rendering)", 2)
+function ShallowLiquid.createIcons(self: ShallowLiquid, packer: any)
+	-- TODO might not be necessary at all, but I am not sure yet
+	-- super.createIcons(packer);
+
+	if self.liquidBase ~= nil and self.floorBase ~= nil then
+		local overlay = packer:get(self.liquidBase.region)
+		local alpha = Num.toInt(Num.f32(self.liquidOpacity * 255))
+		for index, region in self.floorBase:getVariantRegions() do
+			local res = packer:get(region):crop()
+			for x = 0, res.width - 1 do
+				for y = 0, res.height - 1 do
+					local color = bit32.bor(bit32.band(overlay:getRaw(x, y), 0xffffff00), alpha)
+					res:setRaw(x, y, Pixmap.blend(color, res:getRaw(x, y)))
+				end
+			end
+
+			packer:add(MultiPacker.PageType.environment, self.name .. index, res)
+
+			res:dispose()
+		end
+	end
 end
 
 return ShallowLiquid

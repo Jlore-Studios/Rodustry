@@ -16,9 +16,11 @@
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Fx = require("../content/Fx")
+local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
+local Pal = require("../graphics/Pal")
 local Stat = require("../world/meta/Stat")
 local StatUnit = require("../world/meta/StatUnit")
 local Time = require("../arc/util/Time")
@@ -295,8 +297,12 @@ function StatusEffect.applied(self: StatusEffect, unit: any, _duration: number, 
 	end
 end
 
-function StatusEffect.createIcons(_self: StatusEffect, _packer: any)
-	notPorted("rendering")
+function StatusEffect.createIcons(self: StatusEffect, packer: any)
+	UnlockableContent.createIcons(self, packer)
+
+	if self.outline then
+		self:makeOutline(MultiPacker.PageType.ui, packer, self.uiIcon, false, Pal.gray, 3)
+	end
 end
 
 function StatusEffect.toString(self: StatusEffect): string

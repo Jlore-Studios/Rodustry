@@ -4,7 +4,7 @@
 
 -- A prop that wobbles in the wind.
 --
--- Partial (port/status.json): the break sound, Sounds.plantBreak, is nil: sounds aren't ported.
+-- Partial (port/status.json): the break sound, Sounds.plantBreak, is nil until Sounds is ported.
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")

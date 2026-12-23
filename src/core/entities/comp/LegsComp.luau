@@ -1,0 +1,300 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/LegsComp.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no steps or leg explosions on a client.
+
+-- A unit on many legs: each foot stays where it stands while the body moves, until its group steps.
+--
+--   - resetLegs() and resetLegs(legLength) are one method. The arrays legs and Java's index i keep their meaning, i
+--     from 0: legs[i + 1] is Java's legs[i].
+--   - Partial (port/status.json): the effects of a step and of a destroyed leg, which only a client's player sees, are
+--     not yet ported. A server (Vars.headless) has none.
+local Angles = require("../../arc/math/Angles")
+local EntityCollisions = require("../EntityCollisions")
+local HitboxComp = require("./HitboxComp")
+local InverseKinematics = require("../../graphics/InverseKinematics")
+local Leg = require("../Leg")
+local Mathf = require("../../arc/math/Mathf")
+local Num = require("../../java/Num")
+local PosComp = require("./PosComp")
+local RotComp = require("./RotComp")
+local Rules = require("../../game/Rules")
+local Time = require("../../arc/util/Time")
+local Tmp = require("../../arc/util/Tmp")
+local UnitComp = require("./UnitComp")
+local Vec2 = require("../../arc/math/geom/Vec2")
+local lazy = require("../../java/lazy")
+
+local damage = lazy(function(): any
+	return (require :: any)("../Damage")
+end)
+local constructBlock = lazy(function(): any
+	return (require :: any)("../../world/blocks/ConstructBlock")
+end)
+
+local f32 = Num.f32
+
+local straightVec = Vec2.new()
+
+local LegsComp = {}
+
+export type Fields = {
+	legs: { Leg.Leg },
+	totalLength: number,
+	moveSpace: number,
+	baseRotation: number,
+	lastDeepFloor: any,
+	curMoveOffset: any,
+}
+
+LegsComp.fields = {
+	totalLength = 0,
+	moveSpace = 0,
+	baseRotation = 0,
+}
+
+LegsComp.component = {
+	name = "LegsComp",
+	depends = { PosComp, RotComp, HitboxComp, UnitComp } :: { any },
+	nulls = { "lastDeepFloor" },
+	fresh = {
+		{
+			name = "legs",
+			make = function(): any
+				return {}
+			end,
+		},
+		{
+			name = "curMoveOffset",
+			make = function(): any
+				return Vec2.new()
+			end,
+		},
+	},
+	replace = { solidity = true, drownFloor = true },
+	priority = { destroy = -1 },
+}
+
+local function notPorted(what: string): never
+	error(`LegsComp: not yet ported ({what})`, 3)
+end
+
+local vars = lazy(function(): any
+	return (require :: any)("../../Vars")
+end)
+
+function LegsComp.solidity(entity: any): ((number, number) -> boolean)?
+	if entity:ignoreSolids() then
+		return nil
+	end
+	return if entity.type.allowLegStep then EntityCollisions.legsSolid else EntityCollisions.solid
+end
+
+function LegsComp.drownFloor(entity: any): any
+	return entity.lastDeepFloor
+end
+
+function LegsComp.add(entity: any)
+	entity:resetLegs()
+end
+
+function LegsComp.unloaded(entity: any)
+	entity:resetLegs(1)
+end
+
+function LegsComp.destroy(entity: any)
+	if not entity:isAdded() or vars().headless then
+		return
+	end
+	notPorted("Fx.legDestroy")
+end
+
+function LegsComp.resetLegs(entity: any, length: number?)
+	local type = entity.type
+	local legLength = if length == nil then type.legLength else length
+	local count = type.legCount
+
+	-- a new array of Java's length: legAngle reads that, not how many are filled
+	entity.legs = table.create(count)
+	for i = 1, count do
+		entity.legs[i] = Leg.new()
+	end
+
+	if type.lockLegBase then
+		entity.baseRotation = entity.rotation
+	end
+
+	for i = 0, count - 1 do
+		local l = entity.legs[i + 1]
+
+		local dstRot = entity:legAngle(i)
+		local baseOffset = entity:legOffset(Tmp.v5, i):add(entity.x, entity.y)
+
+		l.joint:trns(dstRot, f32(legLength / 2)):add(baseOffset)
+		l.base:trns(dstRot, legLength):add(baseOffset)
+	end
+	entity.totalLength = Mathf.random(100)
+end
+
+function LegsComp.update(entity: any)
+	local Vars = vars()
+	local type = entity.type
+	local deltaX, deltaY = entity.deltaX, entity.deltaY
+	if Mathf.dst(deltaX, deltaY) > f32(0.001) then
+		entity.baseRotation = Angles.moveToward(entity.baseRotation, Mathf.angle(deltaX, deltaY), type.rotateSpeed)
+	end
+
+	if type.lockLegBase then
+		entity.baseRotation = entity.rotation
+	end
+
+	local legLength = type.legLength
+
+	--set up initial leg positions
+	if #entity.legs ~= type.legCount then
+		entity:resetLegs()
+	end
+
+	local legs = entity.legs
+	local count = #legs
+	local half = Num.idiv(count, 2)
+	local moveSpeed = type.legSpeed
+	local div = math.max(Num.idiv(count, type.legGroupSize), 2)
+	entity.moveSpace = f32(f32(f32(legLength / f32(1.6)) / f32(div / 2)) * type.legMoveSpace)
+	--TODO should move legs even when still, based on speed. also, to prevent "slipping", make sure legs move when they are
+	--too far from their destination
+	entity.totalLength = f32(
+		entity.totalLength
+			+ (
+				if type.legContinuousMove
+					then f32(f32(type.speed * entity.speedMultiplier) * Time.delta)
+					else Mathf.dst(deltaX, deltaY)
+			)
+	)
+
+	local trns = f32(f32(entity.moveSpace * f32(0.85)) * type.legForwardScl)
+
+	--rotation + offset vector
+	local moving = entity:moving()
+	local moveOffset = if not moving then Tmp.v4:setZero() else Tmp.v4:trns(Angles.angle(deltaX, deltaY), trns)
+	--make it smooth, not jumpy
+	moveOffset = entity.curMoveOffset:lerpDelta(moveOffset, f32(0.1))
+
+	entity.lastDeepFloor = nil
+	local deeps = 0
+
+	local minLength, maxLength = f32(type.legMinLength * legLength), f32(type.legMaxLength * legLength)
+
+	for i = 0, count - 1 do
+		local dstRot = entity:legAngle(i)
+		local baseOffset = entity:legOffset(Tmp.v5, i):add(entity.x, entity.y)
+		local l = legs[i + 1]
+
+		--TODO is limiting twice necessary?
+		l.joint:sub(baseOffset):clampLength(f32(minLength / 2), f32(maxLength / 2)):add(baseOffset)
+		l.base:sub(baseOffset):clampLength(minLength, maxLength):add(baseOffset)
+
+		local stageF = f32(f32(entity.totalLength + f32(i * type.legPairOffset)) / entity.moveSpace)
+		local stage = Num.toInt(stageF)
+		local group = Num.imod(stage, div)
+		local move = i % div == group
+		local side = i < half
+		--back legs have reversed directions
+		local backLeg = math.abs(i + 0.5 - count / 2) <= f32(0.501)
+		if backLeg and type.flipBackLegs then
+			side = not side
+		end
+		if type.flipLegSide then
+			side = not side
+		end
+
+		l.moving = move
+		l.stage = if moving then math.fmod(stageF, 1) else Mathf.lerpDelta(l.stage, 0, f32(0.1))
+
+		local tile = Vars.world:tileWorld(l.base.x, l.base.y)
+
+		if tile ~= nil and tile:isDeep() then
+			deeps += 1
+			entity.lastDeepFloor = tile:floor()
+		end
+
+		if l.group ~= group then
+			--create effect when transitioning to a group it can't move in
+			if not move and (moving or not type.legContinuousMove) and i % div == l.group then
+				if not Vars.headless and Vars.player ~= nil and not entity:inFogTo(Vars.player.team) then
+					notPorted("steps")
+				end
+
+				if type.legSplashDamage > 0 and not entity.disarmed then
+					local Damage = damage()
+					local splash = f32(type.legSplashDamage * Rules.unitDamage(Vars.state.rules, entity.team))
+					Damage.damage(entity.team, l.base.x, l.base.y, type.legSplashRange, splash, false, true)
+
+					if tile ~= nil and tile:block().unitMoveBreakable then
+						local ConstructBlock = constructBlock()
+						ConstructBlock.deconstructFinish(tile, tile:block(), entity)
+					end
+				end
+			end
+
+			l.group = group
+		end
+
+		--leg destination
+		local legDest = Tmp.v1:trns(dstRot, f32(legLength * type.legLengthScl)):add(baseOffset):add(moveOffset)
+		--join destination
+		local jointDest = Tmp.v2
+		local segment = f32(legLength / 2)
+		InverseKinematics.solve(segment, segment, Tmp.v6:set(l.base):sub(baseOffset), side, jointDest)
+		jointDest:add(baseOffset)
+		Tmp.v6:set(baseOffset):lerp(l.base, 0.5)
+
+		if move then
+			local moveFract = math.fmod(stageF, 1)
+
+			l.base:lerpDelta(legDest, moveFract)
+			l.joint:lerpDelta(jointDest, f32(moveFract / 2))
+		end
+
+		l.joint:lerpDelta(jointDest, f32(moveSpeed / 4))
+
+		--limit again after updating
+		l.joint:sub(baseOffset):clampLength(f32(minLength / 2), f32(maxLength / 2)):add(baseOffset)
+		l.base:sub(baseOffset):clampLength(minLength, maxLength):add(baseOffset)
+	end
+
+	--when at least 1 leg is touching land, it can't drown
+	if deeps ~= count or not entity:floorOn():isDeep() then
+		entity.lastDeepFloor = nil
+	end
+end
+
+function LegsComp.legOffset(entity: any, out: any, index: number): any
+	local type = entity.type
+	out:trns(entity:defaultLegAngle(index), type.legBaseOffset)
+
+	if type.legStraightness > 0 then
+		straightVec:trns(f32(entity:defaultLegAngle(index) - entity.baseRotation), type.legBaseOffset)
+		straightVec.y = f32(f32(Mathf.sign(straightVec.y) * type.legBaseOffset) * type.legStraightLength)
+		straightVec:rotate(entity.baseRotation)
+		out:lerp(straightVec, type.baseLegStraightness)
+	end
+
+	return out
+end
+
+-- @return outwards facing angle of leg at the specified index.
+function LegsComp.legAngle(entity: any, index: number): number
+	local straightness = entity.type.legStraightness
+	if straightness > 0 then
+		local side = if index >= Num.idiv(#entity.legs, 2) then -90 else 90
+		return Mathf.slerp(entity:defaultLegAngle(index), f32(side + entity.baseRotation), straightness)
+	end
+	return entity:defaultLegAngle(index)
+end
+
+function LegsComp.defaultLegAngle(entity: any, index: number): number
+	local step = f32(360 / #entity.legs)
+	return f32(f32(entity.baseRotation + f32(step * index)) + f32(step / 2))
+end
+
+return LegsComp

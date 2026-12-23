@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- TechTree (src/core/content/TechTree.luau): the builders over a small tree, the node's data and wiring, and its
--- objectives, and the settings, bundle and icon paths erroring.
+-- objectives, and the settings and icon paths erroring. TechTrees.spec has the game's own trees.
 
 local assert = require("../../assert")
 local Item = require("../../../src/core/type/Item")
@@ -101,6 +101,8 @@ local tests: { [string]: () -> () } = {
 		parent.researchCostMultipliers = mults
 		local child = TechNode.new(parent, lead, { ItemStack.new(lead, 10) })
 		assert.equal(child.requirements[1].amount, 20)
+		-- An item the map hasn't got costs what it does.
+		assert.equal(TechNode.new(parent, lead, { ItemStack.new(copper, 7) }).requirements[1].amount, 7)
 		-- The caller's stacks are untouched: the node copies them first.
 		assert.truthy(parent.requirements ~= child.requirements)
 	end,
@@ -193,17 +195,25 @@ local tests: { [string]: () -> () } = {
 		assert.equal(produced.objectives.size, 1)
 		assert.truthy(getmetatable(produced.objectives:get(0)) == Objectives.Produce)
 		assert.truthy(rawequal(produced.objectives:get(0).content, copper))
+
+		-- With objectives of its own, those come first, and its children are made too.
+		produced = TechTree.nodeProduce(copper, Seq.with(mine), function()
+			child = TechTree.node(lead)
+		end)
+		assert.equal(produced.objectives.size, 2)
+		assert.truthy(rawequal(produced.objectives:get(0), mine))
+		assert.truthy(getmetatable(produced.objectives:get(1)) == Objectives.Produce)
+		assert.truthy(child.parent == produced)
 	end,
 
-	["localizedName and the icon need the bundle and rendering"] = function()
+	["a node's icon is its own, and its content's needs rendering"] = function()
 		local copper = items()
 		local node = TechTree.node(copper)
 		assert.errors(function()
-			node:localizedName()
-		end, "bundle")
-		assert.errors(function()
 			node:getIcon()
 		end, "rendering")
+		node.icon = "an icon"
+		assert.equal(node:getIcon(), "an icon")
 	end,
 
 	["a detached node skips the content wiring"] = function()
