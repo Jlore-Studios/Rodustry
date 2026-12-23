@@ -50,6 +50,33 @@ differ, so take them as a guide to size, not as a promise.
    - The profiler finds out what it costs itself and takes that off. Before, that was twice the tick, and it hid what was slow.
    - `lune run bench allocations <name>`: `serpulo` makes about 100 KB of garbage a tick. Garbage isn't what is slow.
 
+4. `lane/bench-06-clients`: what clients cost, and a join in about half the time.
+   - `lune run bench clients`: four clients join late, and it prints how long the server stands still for each, what snapshots
+     take, and what goes over the wire to one of them, by call. `lune run bench joins <name>` is a join's profile.
+   - A join wrote the whole world while everybody waited. Its bytes are the same as before; the numbers are below.
+     The streams and the save writer say `--!native`, `DeflaterOutputStream` writes a byte without a buffer for it,
+     `SaveVersion.writeMap` reads the ids of its tiles without calls, and `Zlib` compares four bytes at a time.
+   - Tried and left out, because `compare`'s way of measuring showed no gain: hash chains in buffers, chunks without closures,
+     `moduleBitmask` without `Integer`.
+   - The loader fails for a missing module in Lune's words. `java/Class` looks for modules by that message, so a client's join
+     broke in the bench, and only there.
+
+## What clients cost
+
+`lune run bench clients`, four clients who join late:
+
+| Scenario | a join, before | now | bytes of the world | `NetServer.sync` a tick | to each client |
+|---|---|---|---|---|---|
+| `serpulo` | @S0 ms | @S1 ms | 69 KB | 0.7 ms | 159 KB/s |
+| `hex` | @H0 ms | @H1 ms | 54 KB | 0.5 ms | 105 KB/s |
+| `tower` | | @T1 ms | 10 KB | 0.1 ms | 20 KB/s |
+
+- **A join is still too long**: a server misses @HM ticks in `hex` for each. What is left is mostly deflate (about 45 ms of
+  300 KB) and the buildings. It could only go away by spreading it over ticks, and the world must not change meanwhile.
+- **Snapshots are cheap to make and dear to send.** Roblox's documentation once gave 50 KB/s for each player as a limit and no
+  longer gives any number. If that is still about right, `hex` sends two times and `serpulo` three times too much.
+  Nine tenths of it is `entitySnapshot`.
+
 ## Who makes what faster
 
 docs/LANES.md has the split, by files: `pathfinding` the path threads, `maps` the entities and Arc's structs and math,
@@ -154,8 +181,7 @@ close to what a tick really spends. Whose a function is follows from its folder 
 
 ## Next
 
-1. A bench of a server whose players have clients (`join({ client = true })`): the three scenarios' players have none, so what
-   snapshots and packets cost isn't measured.
+1. A join's other half: `BuildingComp.writeBase`, `Writes` and `DataOutputStream`, by `lune run bench joins serpulo`.
 2. `BuildingComp` and `core/World`, as long as the lists above have them.
 
 ## For the other lanes
@@ -179,6 +205,12 @@ close to what a tick really spends. Whose a function is follows from its folder 
   146,000, `Mathf` 66,000 and 36,000 (with 18,000 and 8,000 each of `Num.min` and `Num.max`), `Vec2` 32,000 and 25,000,
   `QuadTree` 20,000 and 19,000, `UnitComp` 11,000 and 8,000, `Weapon` 9,000 and 7,000, `Angles` and `PhysicsProcess` 8,000 each.
   This lane does it in `BuildingComp`, `Conveyor` and the other blocks.
+- `api`, on deltas in snapshots: between two snapshots, 82% of a unit's bytes stay as they were (records of about 100 bytes; 83% in
+  `hex`), and 75% of a player's. Sending only the bytes that changed, with a bit for each byte that says which, would take
+  30% of the bytes. That is an estimate from comparing `writeSync`'s bytes with those of the snapshot before, 12 ticks apart. It
+  takes no account of lost packets, which need a base that the client has confirmed.
+- `server` and `bullets`: a join stops the game for everybody (the table above). When a round starts and many join at once, let
+  them in one a tick, or before the round. Don't let 16 in within one tick.
 - `api`: `Status.buildings` leaves out what doesn't update (walls) and conveyors that sleep: `serpulo` has 6,592 buildings
   and it says about 4,600. docs/API.md could say so.
 

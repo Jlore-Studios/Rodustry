@@ -15,6 +15,8 @@ lune run bench hex --runs 3         # one of them, the run in the middle of thre
 lune run bench save                 # writes the baseline, from three runs each
 lune run bench profile hex          # where its time goes, by function, without what the profiler itself costs
 lune run bench allocations hex      # what makes garbage, by function
+lune run bench clients              # what clients cost: how long a late join stops the server, and the KB/s each is sent
+lune run bench joins hex            # where the time of a late join goes, by function
 lune run bench compare ../before    # this checkout against another, such as a git worktree of the code before a change
 ```
 
