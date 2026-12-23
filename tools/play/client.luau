@@ -16,6 +16,7 @@
 --   down(), up()              its left button, where it is
 --   drag(x, y, x2, y2)        with the button held
 --   right(x, y)               a click with the right button
+--   scroll(n)                 the wheel, n turns away from the player, or toward them if n is below 0
 --   key(name)                 a key pressed and let go: Enum.KeyCode's name of it
 --   hold(name, n)             a key held for n ticks
 --   tap(x, y)                 a finger
@@ -24,6 +25,7 @@
 --   say(text)                 a click, or a tap, on the button with that text
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   kept                      a table for what the next script, with "-", is to have
 --   shot(name)                a picture of now, beside the one of the end: picture-name.png
 --   longest(n)                prints the n longest stretches without a break since it was last called, and where each began
 --                             and ended: Roblox ends a script that goes on for ten seconds, and shows nothing meanwhile
@@ -58,6 +60,14 @@ local phone = process.env.PHONE ~= nil
 
 local player = players.setup()
 local world = player.world
+if not phone then
+	-- A computer's window has Roblox's bar on top, and nothing at its other edges.
+	world.services.GuiService = {
+		GetGuiInset = function(): (any, any)
+			return roblox.Vector2.new(0, 36), roblox.Vector2.zero
+		end,
+	}
+end
 
 -- What tools/upload would put on Roblox, whose ids are here the pictures' numbers.
 local host = {
@@ -315,6 +325,13 @@ local function right(x: number, y: number)
 	button("MouseButton2", false)
 end
 
+local function scroll(turns: number)
+	for _ = 1, math.abs(turns) do
+		uis.InputChanged:fire(players.event("MouseWheel", nil, 0, 0, math.sign(turns)), false)
+		play(1)
+	end
+end
+
 local function hold(name: string, count: number)
 	uis.InputBegan:fire(players.event("Keyboard", name), false)
 	play(count)
@@ -461,12 +478,15 @@ end
 local function part(object: any): any
 	local frame, size = object.CFrame, object.Size
 	local wedge = object.ClassName == "WedgePart"
-	local along = if wedge then frame.LookVector else frame.RightVector
+	-- A wedge's right angle is at its back, at the bottom (PartBackend's lying).
+	local along = if wedge then -frame.LookVector else frame.RightVector
+	local up = frame.UpVector
 	local of: any = {
 		wedge = wedge,
 		at = { frame.X, frame.Y, frame.Z },
 		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
 		along = { along.X, along.Z },
+		flipped = wedge and along.X * up.Z - along.Z * up.X > 0,
 	}
 	local decal, surface = object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
 	if decal ~= nil then
@@ -527,8 +547,9 @@ if not alone then
 	play(60)
 end
 
--- What a script sets, the next one has.
+-- kept is what a script leaves for the next one, which has its own globals.
 local environment: any = {
+	kept = {},
 	Vars = Vars,
 	Core = Core,
 	Icon = Icon,
@@ -544,6 +565,7 @@ local environment: any = {
 	up = up,
 	drag = drag,
 	right = right,
+	scroll = scroll,
 	key = key,
 	hold = hold,
 	tap = tap,

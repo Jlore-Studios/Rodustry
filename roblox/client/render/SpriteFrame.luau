@@ -13,6 +13,7 @@
 --   - A buffer as large as the screen isn't one: what is drawn into it shows at once, as faint as the shader that would
 --     have shown it makes it (fades).
 --   - A stencil cuts to the box around its mask, whatever the mask's shape, as a scissor does.
+--   - A repeating texture that is turned doesn't repeat.
 --   - The steps it doesn't know (blit, points, meshes, bloom) go to onStep, which a renderer may handle.
 --
 -- A list that is kept (a "list" step) has a SpriteFrame of its own, which is shown once and then left alone until the
@@ -1011,6 +1012,85 @@ function SpriteFrame.hide(self: SpriteFrame)
 	end
 end
 
+-- How far past a texture's edge still is its edge, in texture coordinates.
+local EDGE = 1e-3
+
+local function isRepeat(wrap: any): boolean
+	return wrap ~= nil and wrap.name == "repeat"
+end
+
+-- Whether a texture repeats, and is asked for past its edge.
+local function repeats(texture: any, u: number, v: number, u2: number, v2: number): boolean
+	return texture ~= nil
+		and (isRepeat(texture.uWrap) or isRepeat(texture.vWrap))
+		and (
+			math.min(u, u2) < -EDGE
+			or math.max(u, u2) > 1 + EDGE
+			or math.min(v, v2) < -EDGE
+			or math.max(v, v2) > 1 + EDGE
+		)
+end
+
+-- Along one side of a repeating sprite, from low to high in the list's units, which shows the texture from a to b: where
+-- the copies of the texture start and end, and which part each shows, four numbers a copy. A copy that ends outside what
+-- is seen (from first to last) is whole, so that it stays the same one as the texture scrolls.
+local function copies(low: number, high: number, a: number, b: number, first: number, last: number): { number }
+	local from, to = math.min(a, b), math.max(a, b)
+	local out: { number } = {}
+	local unit = (high - low) / (b - a)
+	local near = (last - first) * EDGE
+	for n = math.floor(from + EDGE), math.ceil(to - EDGE) - 1 do
+		local start, stop = n, n + 1
+		-- Where it is cut: at the end that a is at, or b.
+		if start < from and (if a < b then low > first + near else high < last - near) then
+			start = from
+		end
+		if stop > to and (if a < b then high < last - near else low > first + near) then
+			stop = to
+		end
+		local x, x2 = low + (start - a) * unit, low + (stop - a) * unit
+		table.insert(out, math.min(x, x2))
+		table.insert(out, math.max(x, x2))
+		table.insert(out, start - n)
+		table.insert(out, stop - n)
+	end
+	return out
+end
+
+-- A sprite of a repeating texture, which an image isn't: a sprite for each time the texture shows. u is at its left and v
+-- at its top.
+local function repeated(
+	self: SpriteFrame,
+	texture: any,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
+	color: number,
+	alpha: number
+)
+	local box = self.box
+	local level = self.levels:place(x, y, width, height, 0)
+	local columns = copies(x - width / 2, x + width / 2, u, u2, box[1], box[3])
+	local rows = copies(y - height / 2, y + height / 2, v2, v, box[2], box[4])
+	for i = 1, #columns, 4 do
+		local left, right = columns[i], columns[i + 1]
+		for j = 1, #rows, 4 do
+			local bottom, top = rows[j], rows[j + 1]
+			local pool = imagePool(self, nameOf(texture), columns[i + 2], rows[j + 2], columns[i + 3], rows[j + 3])
+			local any_, atX, atY, wide, tall =
+				clipped(self, "image", (left + right) / 2, (bottom + top) / 2, right - left, top - bottom, 0)
+			if any_ then
+				show(self, pool, atX, atY, level, 0, wide, tall, u2 < u, v2 < v, color, alpha)
+			end
+		end
+	end
+end
+
 function SpriteFrame.draw(
 	self: SpriteFrame,
 	list: any,
@@ -1105,6 +1185,17 @@ function SpriteFrame.draw(
 			rotation %= 360
 			if images ~= nil and texture ~= nil and (texture.name == "framebuffer" or list:image(i) ~= nil) then
 				self:object(images, list, i, x, y, width, height, rotation, flipX, flipY, color, alpha)
+				continue
+			end
+			if rotation == 0 and u ~= u2 and v ~= v2 and repeats(texture, u, v, u2, v2) then
+				-- Turned around where its size is negative, so that u is at the left and v at the top.
+				if width < 0 then
+					u, u2 = u2, u
+				end
+				if height < 0 then
+					v, v2 = v2, v
+				end
+				repeated(self, texture, x, y, math.abs(width), math.abs(height), u, v, u2, v2, color, alpha)
 				continue
 			end
 			local shown = shownOf(self, texture, u, v, u2, v2)

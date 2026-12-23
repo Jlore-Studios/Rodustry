@@ -113,10 +113,11 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
           context.textBaseline = 'middle';
           context.fillText(part.text, 0, 0);
         } else if (part.wedge) {
+          const low = part.flipped ? -height / 2 : height / 2;
           context.beginPath();
-          context.moveTo(-width / 2, height / 2);
-          context.lineTo(width / 2, height / 2);
-          context.lineTo(width / 2, -height / 2);
+          context.moveTo(-width / 2, low);
+          context.lineTo(width / 2, low);
+          context.lineTo(width / 2, -low);
           context.fill();
         } else {
           context.fillRect(-width / 2, -height / 2, width, height);

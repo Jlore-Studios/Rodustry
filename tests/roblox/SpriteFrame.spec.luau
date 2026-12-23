@@ -18,6 +18,7 @@ local Lines = require("../../src/core/arc/graphics/g2d/Lines")
 local Rand = require("../../src/core/arc/math/Rand")
 local Shapes = require("../../roblox/client/render/Shapes")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
+local Texture = require("../../src/core/arc/graphics/Texture")
 local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion")
 
 local function frame(list: any, sprites: any, draw: () -> (), far: number?)
@@ -82,6 +83,70 @@ return {
 		assert.equal(Shapes.rect(0, 0, 3, 10, 13, 10, 10, 0), nil)
 		assert.equal(Shapes.rect(0, 0, 0, 10, 0, 10, 0, 0), nil)
 		assert.equal(Shapes.rect(0, 0, 0, 0, 10, 0, 10, 0), nil)
+	end,
+
+	["a texture that repeats shows whole copies side by side"] = function()
+		local list, sprites, backend = setup()
+		local noise = Texture.new(128, 128)
+		noise.name = "noise"
+		local region = TextureRegion.new(noise)
+		-- What shows of a texture 100 wide, over a view that it covers, scrolled so far.
+		local function drawAt(u: number, v: number, width: number, height: number): { any }
+			frame(list, sprites, function()
+				region:set(u, v, u + 0.8, v + 0.8)
+				Draw.rect(region, 0, 0, width, height)
+			end, 40)
+			local seen = backend.visible()
+			table.sort(seen, function(a: any, b: any): boolean
+				return if a.x ~= b.x then a.x < b.x else a.y < b.y
+			end)
+			return seen
+		end
+		noise:setWrap(Texture.TextureWrap["repeat"])
+		-- Its left is 0.5 into the texture, and its top 0.7.
+		local seen = drawAt(3.5, -0.3, 80, 80)
+		assert.equal(#seen, 4)
+		for i, at in { { -40, -40 }, { -40, 60 }, { 60, -40 }, { 60, 60 } } do
+			local sprite = seen[i]
+			assert.near(sprite.x, at[1], 1e-4)
+			assert.near(sprite.y, at[2], 1e-4)
+			assert.near(sprite.width, 100, 1e-4)
+			assert.near(sprite.height, 100, 1e-4)
+			assert.equal(sprite.look.u, 0)
+			assert.equal(sprite.look.u2, 1)
+			assert.equal(sprite.look.v, 0)
+			assert.equal(sprite.look.v2, 1)
+			assert.equal(sprite.flipX or sprite.flipY, false)
+			assert.equal(sprite.level, seen[1].level)
+		end
+		-- As it scrolls, the same ones move.
+		local created = backend.calls.create
+		for n = 1, 50 do
+			assert.equal(#drawAt(3.5 + n * 0.001, -0.3 - n * 0.001, 80, 80), 4)
+		end
+		assert.equal(backend.calls.create, created)
+
+		-- Upside down, as the weather draws it: 0.7 is at the bottom.
+		seen = drawAt(3.5, -0.3, 80, -80)
+		assert.near(seen[1].y, -60, 1e-4)
+		assert.near(seen[2].y, 40, 1e-4)
+		assert.equal(seen[1].flipY, true)
+		assert.equal(seen[1].flipX, false)
+
+		-- One that ends in the view is cut there.
+		seen = drawAt(3.5, 0.1, 40, 40)
+		assert.equal(#seen, 2)
+		assert.near(seen[1].x, -7.5, 1e-4)
+		assert.near(seen[1].width, 25, 1e-4)
+		assert.near(seen[1].look.u, 0.5, 1e-4)
+		assert.near(seen[1].look.u2, 1, 1e-4)
+		assert.near(seen[2].x, 12.5, 1e-4)
+		assert.near(seen[2].width, 15, 1e-4)
+		assert.near(seen[2].look.u, 0, 1e-4)
+		assert.near(seen[2].look.u2, 0.3, 1e-4)
+		assert.near(seen[2].look.v, 0.1, 1e-4)
+		assert.near(seen[2].look.v2, 0.9, 1e-4)
+		cleanup()
 	end,
 
 	["right triangles cover exactly their triangle"] = function()
