@@ -163,6 +163,8 @@ public class VectorsEditorLocales{
         s.addAll("icon", 15, "act", 0.5, "choice", 1).addAll(gone).addAll("draw", 0, "icon", 1, "act", 0.1, "draw", 0, "write", 103, "tell", 0);
         for(int width : new int[]{750, 910, 1300, 800}) s.addAll("size", width, "act", 0.1, "draw", 0);
         s.addAll("long", 0, "back", 0).addAll(gone).addAll("draw", 0, "long", 0, "tell", 0);
+        // the icons' columns, of which there are twenty at most
+        s.addAll("size", 1600, "act", 0.1, "icon", 15, "act", 0.5, "choice", 2).addAll(gone).addAll("draw", 0, "long", 0);
         c.steps = s.toArray(Object.class);
         return c;
     }
