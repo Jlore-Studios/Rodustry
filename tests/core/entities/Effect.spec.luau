@@ -414,18 +414,21 @@ return {
 		end)
 	end,
 
-	["wrap draws the effect in another color, turned"] = function()
-		local seen = {}
-		local e = Effect.new(10, function(c)
-			table.insert(seen, { c.color, c.rotation })
-		end)
+	["wrap creates the effect in another color, turned"] = function()
+		local e = Effect.new(10)
 		local wrapped = e:wrap(Color.red, 90)
-		local box = Effect.EffectContainer.new()
-		box:set(1, Color.white, 1, 10, 5, 0, 0, nil)
 		assert.equal(wrapped.effect, e)
-		assert.equal(wrapped.color, Color.red)
-		assert.equal(wrapped.rotation, 90)
-		assert.equal(e:wrap(Color.red).rotation, 0)
+		local heard: { any } = {}
+		Effect.listener = {
+			create = function(effect: any, x: number, y: number, rotation: number, color: any, data: any)
+				table.insert(heard, { effect, x, y, rotation, color, data } :: { any })
+			end,
+		}
+		wrapped:at(1, 2, 45, Color.blue, "data")
+		e:wrap(Color.red):at(1, 2, 45)
+		Effect.listener = nil
+		-- The wrapper is heard only through its effect.
+		assert.equal(heard, { { e, 1, 2, 90, Color.red, "data" } :: { any }, { e, 1, 2, 0, Color.red } })
 	end,
 
 	["the container sets, reads back, chains and scales"] = function()

@@ -526,7 +526,7 @@ function renderers.sparkExplosion(e: any)
 	local circleRad = 6 + e:finpow() * e.rotation
 	Lines.circle(e.x, e.y, circleRad)
 	rand:setSeed(e.id)
-	for i = 0, 15 do
+	for _ = 0, 15 do
 		local angle = rand:random(360)
 		local lenRand = rand:random(0.5, 1)
 		Lines.lineAngle(
@@ -545,7 +545,7 @@ function renderers.titanExplosion(e: any)
 	local circleRad = 6 + e:finpow() * 60
 	Lines.circle(e.x, e.y, circleRad)
 	rand:setSeed(e.id)
-	for i = 0, 15 do
+	for _ = 0, 15 do
 		local angle = rand:random(360)
 		local lenRand = rand:random(0.5, 1)
 		Lines.lineAngle(e.x, e.y, angle, e:foutpow() * 50 * rand:random(1, 0.6) + 2, e:finpow() * 70 * lenRand + 6)
@@ -558,7 +558,7 @@ function renderers.titanExplosionLarge(e: any)
 	local circleRad = 6 + e:finpow() * 110
 	Lines.circle(e.x, e.y, circleRad)
 	rand:setSeed(e.id)
-	for i = 0, 20 do
+	for _ = 0, 20 do
 		local angle = rand:random(360)
 		local lenRand = rand:random(0.5, 1)
 		Lines.lineAngle(e.x, e.y, angle, e:foutpow() * 50 * rand:random(1, 0.6) + 2, e:finpow() * 100 * lenRand + 6)
@@ -571,7 +571,7 @@ function renderers.titanExplosionSmall(e: any)
 	local circleRad = 6 + e:finpow() * 45
 	Lines.circle(e.x, e.y, circleRad)
 	rand:setSeed(e.id)
-	for i = 0, 11 do
+	for _ = 0, 11 do
 		local angle = rand:random(360)
 		local lenRand = rand:random(0.5, 1)
 		Lines.lineAngle(e.x, e.y, angle, e:foutpow() * 50 * rand:random(1, 0.6) + 2, e:finpow() * 50 * lenRand + 6)
@@ -584,7 +584,7 @@ function renderers.titanExplosionFrag(e: any)
 	local circleRad = 6 + e:finpow() * 20
 	Lines.circle(e.x, e.y, circleRad)
 	rand:setSeed(e.id)
-	for i = 0, 7 do
+	for _ = 0, 7 do
 		local angle = rand:random(360)
 		local lenRand = rand:random(0.5, 1)
 		Tmp.v1:trns(angle, circleRad)
@@ -613,7 +613,7 @@ function renderers.titanSmoke(b: any)
 				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				22 * intensity,
-				function(x: number, y: number, fin: number, out: number)
+				function(x: number, y: number, _fin: number, _out: number)
 					local fout = e:foutInterp(Interp.pow5Out) * rand:random(0.5, 1)
 					local rad = fout * ((2 + intensity) * 2.35)
 					Fill.circle(e.x + x, e.y + y, rad)
@@ -637,7 +637,7 @@ function renderers.titanSmokeLarge(b: any)
 				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				26 * intensity,
-				function(x: number, y: number, fin: number, out: number)
+				function(x: number, y: number, _fin: number, _out: number)
 					local fout = e:foutInterp(Interp.pow5Out) * rand:random(0.5, 1)
 					local rad = fout * ((2 + intensity) * 2.35)
 					Fill.circle(e.x + x, e.y + y, rad)
@@ -661,7 +661,7 @@ function renderers.titanSmokeSmall(b: any)
 				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				18 * intensity,
-				function(x: number, y: number, fin: number, out: number)
+				function(x: number, y: number, _fin: number, _out: number)
 					local fout = e:foutInterp(Interp.pow5Out) * rand:random(0.5, 1)
 					local rad = fout * ((2 + intensity) * 2.35)
 					Fill.circle(e.x + x, e.y + y, rad)
@@ -679,13 +679,13 @@ function renderers.coreExplosion(e: any)
 	Lines.circle(e.x, e.y, circleRad)
 	Lines.stroke(e:fout() * 2.5)
 	rand:setSeed(e.id)
-	for i = 0, 29 do
+	for _ = 0, 29 do
 		local angle = rand:random(360)
 		local lenRand = rand:random(0.5, 1)
 		Lines.lineAngle(e.x, e.y, angle, e:foutpow() * 50 * rand:random(1, 0.6) + 2, e:finpow() * 100 * lenRand + 6)
 	end
 	Lines.stroke(e:fout() * 2)
-	for i = 0, 29 do
+	for _ = 0, 29 do
 		local angle = rand:random(360)
 		local lenRand = rand:random(0.5, 1)
 		local speed = rand:random(1, 0.6)
@@ -718,7 +718,7 @@ function renderers.missileTrailSmoke(b: any)
 				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				13 * intensity,
-				function(x: number, y: number, fin: number, out: number)
+				function(x: number, y: number, _fin: number, _out: number)
 					local fout = e:foutInterp(Interp.pow5Out) * rand:random(0.5, 1)
 					local rad = fout * ((2 + intensity) * 2.35)
 					Fill.circle(e.x + x, e.y + y, rad)
@@ -742,7 +742,7 @@ function renderers.missileTrailSmokeSmall(b: any)
 				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				13 * intensity,
-				function(x: number, y: number, fin: number, out: number)
+				function(x: number, y: number, _fin: number, _out: number)
 					local fout = e:foutInterp(Interp.pow5Out) * rand:random(0.5, 1)
 					local rad = fout * ((2 + intensity) * 2.35)
 					Fill.circle(e.x + x, e.y + y, rad)
@@ -766,7 +766,7 @@ function renderers.neoplasmSplat(b: any)
 				e:finInterp(Interp.pow10Out),
 				Num.toInt(5 * intensity),
 				22 * intensity,
-				function(x: number, y: number, fin: number, out: number)
+				function(x: number, y: number, _fin: number, _out: number)
 					local fout = e:foutInterp(Interp.pow5Out) * rand:random(0.5, 1)
 					local rad = fout * ((2 + intensity) * 1.35)
 					Fill.circle(e.x + x, e.y + y, rad)
@@ -783,7 +783,7 @@ function renderers.scatheExplosion(e: any)
 	local circleRad = 6 + e:finpow() * 60
 	Lines.circle(e.x, e.y, circleRad)
 	rand:setSeed(e.id)
-	for i = 0, 15 do
+	for _ = 0, 15 do
 		local angle = rand:random(360)
 		local lenRand = rand:random(0.5, 1)
 		Tmp.v1:trns(angle, circleRad)
@@ -805,7 +805,7 @@ function renderers.scatheExplosionSmall(e: any)
 	local circleRad = 6 + e:finpow() * 40
 	Lines.circle(e.x, e.y, circleRad)
 	rand:setSeed(e.id)
-	for i = 0, 15 do
+	for _ = 0, 15 do
 		local angle = rand:random(360)
 		local lenRand = rand:random(0.5, 1)
 		Tmp.v1:trns(angle, circleRad)
@@ -899,7 +899,7 @@ end
 
 function renderers.greenCloud(e: any)
 	Draw.color(Pal.heal)
-	Angles.randLenVectorsParticle(e.id, e:fin(), 7, 9, function(x: number, y: number, fin: number, fout: number)
+	Angles.randLenVectorsParticle(e.id, e:fin(), 7, 9, function(x: number, y: number, _fin: number, fout: number)
 		Fill.circle(e.x + x, e.y + y, 5 * fout)
 	end)
 end
@@ -944,7 +944,7 @@ function renderers.disperseTrail(e: any)
 	Draw.color(Color.white, e.color, e:fin())
 	Lines.stroke(0.6 + e:fout() * 1.7)
 	rand:setSeed(e.id)
-	for i = 0, 1 do
+	for _ = 0, 1 do
 		local rot = e.rotation + rand:range(15) + 180
 		v:trns(rot, rand:random(e:fin() * 27))
 		Lines.lineAngle(e.x + v.x, e.y + v.y, rot, e:fout() * rand:random(2, 7) + 1.5)
@@ -1351,7 +1351,7 @@ end
 function renderers.bulletSparkSmokeTrailSmall(e: any)
 	Draw.color(e.color)
 	rand:setSeed(e.id)
-	for i = 0, 2 do
+	for _ = 0, 2 do
 		local len = rand:random(0.3, 0.8)
 		local angle = rand:random(360)
 		Tmp.v1:trns(angle, e:fin() * 10 * len)
@@ -1489,7 +1489,7 @@ end
 function renderers.drillSteam(e: any)
 	local length = 3 + e:finpow() * 20
 	rand:setSeed(e.id)
-	for i = 0, 12 do
+	for _ = 0, 12 do
 		v:trns(rand:random(360), rand:random(length))
 		local sizer = rand:random(1.3, 3.7)
 		e:scaled(e.lifetime * rand:random(0.5, 1), function(b: any)
@@ -1683,7 +1683,7 @@ function renderers.dynamicExplosion(b: any)
 				e:finInterp(Interp.pow10Out),
 				Num.toInt(3 * intensity),
 				14 * intensity,
-				function(x: number, y: number, fin: number, out: number)
+				function(x: number, y: number, _fin: number, _out: number)
 					local fout = e:foutInterp(Interp.pow5Out) * rand:random(0.5, 1)
 					Fill.circle(e.x + x, e.y + y, fout * ((2 + intensity) * 1.8))
 				end
@@ -1704,7 +1704,7 @@ function renderers.dynamicExplosion(b: any)
 			e:finpow() + 0.001,
 			Num.toInt(9 * intensity),
 			40 * intensity,
-			function(x: number, y: number, fin: number, out: number)
+			function(x: number, y: number, _fin: number, out: number)
 				Lines.lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), 1 + out * 4 * (3 + intensity))
 				Drawf.light(e.x + x, e.y + y, (out * 4 * (3 + intensity)) * 3.5, Draw.getColor(), 0.8)
 			end
@@ -1728,7 +1728,7 @@ function renderers.reactorExplosion(b: any)
 				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				22 * intensity,
-				function(x: number, y: number, fin: number, out: number)
+				function(x: number, y: number, _fin: number, _out: number)
 					local fout = e:foutInterp(Interp.pow5Out) * rand:random(0.5, 1)
 					local rad = fout * ((2 + intensity) * 2.35)
 					Fill.circle(e.x + x, e.y + y, rad)
@@ -1752,7 +1752,7 @@ function renderers.reactorExplosion(b: any)
 			e:finpow() + 0.001,
 			Num.toInt(8 * intensity),
 			28 * intensity,
-			function(x: number, y: number, fin: number, out: number)
+			function(x: number, y: number, _fin: number, out: number)
 				Lines.lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), 1 + out * 4 * (4 + intensity))
 				Drawf.light(e.x + x, e.y + y, (out * 4 * (3 + intensity)) * 3.5, Draw.getColor(), 0.8)
 			end
@@ -1776,7 +1776,7 @@ function renderers.impactReactorExplosion(b: any)
 				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.8 * intensity),
 				25 * intensity,
-				function(x: number, y: number, fin: number, out: number)
+				function(x: number, y: number, _fin: number, _out: number)
 					local fout = e:foutInterp(Interp.pow5Out) * rand:random(0.5, 1)
 					local rad = fout * ((2 + intensity) * 2.35)
 					Fill.circle(e.x + x, e.y + y, rad)
@@ -1800,7 +1800,7 @@ function renderers.impactReactorExplosion(b: any)
 			e:finpow() + 0.001,
 			Num.toInt(8 * intensity),
 			30 * intensity,
-			function(x: number, y: number, fin: number, out: number)
+			function(x: number, y: number, _fin: number, out: number)
 				Lines.lineAngle(e.x + x, e.y + y, Mathf.angle(x, y), 1 + out * 4 * (4 + intensity))
 				Drawf.light(e.x + x, e.y + y, (out * 4 * (3 + intensity)) * 3.5, Draw.getColor(), 0.8)
 			end
@@ -1930,7 +1930,7 @@ function renderers.shootQuellPulse(e: any)
 	local circleRad = e:finpow() * 28
 	Lines.circle(e.x, e.y, circleRad)
 	Lines.stroke(e:foutInterp(Interp.smooth) * 3)
-	for i = 0, 8 do
+	for _ = 0, 8 do
 		local angle = rand:random(360)
 		local lenRand = rand:random(0.5, 1.2)
 		Tmp.v1:trns(angle, circleRad)
@@ -1993,7 +1993,7 @@ end
 function renderers.shootSmokeSquare(e: any)
 	Draw.color(Color.white, e.color, e:fin())
 	rand:setSeed(e.id)
-	for i = 0, 5 do
+	for _ = 0, 5 do
 		local rot = e.rotation + rand:range(22)
 		v:trns(rot, rand:random(e:finpow() * 21))
 		Fill.poly(e.x + v.x, e.y + v.y, 4, e:fout() * 2 + 0.2, rand:random(360))
@@ -2003,7 +2003,7 @@ end
 function renderers.shootSmokeSquareSparse(e: any)
 	Draw.color(Color.white, e.color, e:fin())
 	rand:setSeed(e.id)
-	for i = 0, 1 do
+	for _ = 0, 1 do
 		local rot = e.rotation + rand:range(30)
 		v:trns(rot, rand:random(e:finpow() * 27))
 		Fill.poly(e.x + v.x, e.y + v.y, 4, e:fout() * 3.8 + 0.2, rand:random(360))
@@ -2013,7 +2013,7 @@ end
 function renderers.shootSmokeSquareBig(e: any)
 	Draw.color(Color.white, e.color, e:fin())
 	rand:setSeed(e.id)
-	for i = 0, 12 do
+	for _ = 0, 12 do
 		local rot = e.rotation + rand:range(26)
 		v:trns(rot, rand:random(e:finpow() * 30))
 		Fill.poly(e.x + v.x, e.y + v.y, 4, e:fout() * 4 + 0.2, rand:random(360))
@@ -2022,7 +2022,7 @@ end
 
 function renderers.shootSmokeTitan(e: any)
 	rand:setSeed(e.id)
-	for i = 0, 12 do
+	for _ = 0, 12 do
 		v:trns(f32(e.rotation + rand:range(30)), rand:random(e:finpow() * 40))
 		e:scaled(e.lifetime * rand:random(0.3, 1), function(b: any)
 			Draw.color(e.color, Pal.lightishGray, b:fin())
@@ -2033,7 +2033,7 @@ end
 
 function renderers.shootSmokeSmite(e: any)
 	rand:setSeed(e.id)
-	for i = 0, 12 do
+	for _ = 0, 12 do
 		local a = e.rotation + rand:range(30)
 		v:trns(a, rand:random(e:finpow() * 50))
 		e:scaled(e.lifetime * rand:random(0.3, 1), function(b: any)
@@ -2048,7 +2048,7 @@ function renderers.shootSmokeMissile(e: any)
 	Draw.color(Pal.redLight)
 	Draw.alpha(0.5)
 	rand:setSeed(e.id)
-	for i = 0, 34 do
+	for _ = 0, 34 do
 		v:trns(f32(f32(e.rotation + 180) + rand:range(21)), rand:random(e:finpow() * 90))
 			:add(rand:range(3), rand:range(3))
 		e:scaled(e.lifetime * rand:random(0.2, 1), function(b: any)
@@ -2061,7 +2061,7 @@ function renderers.shootSmokeMissileColor(e: any)
 	Draw.color(e.color)
 	Draw.alpha(0.5)
 	rand:setSeed(e.id)
-	for i = 0, 34 do
+	for _ = 0, 34 do
 		v:trns(f32(f32(e.rotation + 180) + rand:range(21)), rand:random(e:finpow() * 90))
 			:add(rand:range(3), rand:range(3))
 		e:scaled(e.lifetime * rand:random(0.2, 1), function(b: any)
@@ -2100,7 +2100,7 @@ function renderers.surgeCruciSmoke(e: any)
 	Draw.color(Pal.slagOrange)
 	Draw.alpha(0.6)
 	rand:setSeed(e.id)
-	for i = 0, 2 do
+	for _ = 0, 2 do
 		local len = rand:random(6)
 		local rot = rand:range(40) + e.rotation
 		e:scaled(e.lifetime * rand:random(0.3, 1), function(b: any)
@@ -2114,7 +2114,7 @@ function renderers.neoplasiaSmoke(e: any)
 	Draw.color(Pal.neoplasmMid)
 	Draw.alpha(0.6)
 	rand:setSeed(e.id)
-	for i = 0, 5 do
+	for _ = 0, 5 do
 		local len = rand:random(10)
 		local rot = rand:range(120) + e.rotation
 		e:scaled(e.lifetime * rand:random(0.3, 1), function(b: any)
@@ -2127,7 +2127,7 @@ end
 function renderers.heatReactorSmoke(e: any)
 	Draw.color(Color.gray)
 	rand:setSeed(e.id)
-	for i = 0, 4 do
+	for _ = 0, 4 do
 		local len = rand:random(6)
 		local rot = rand:range(50) + e.rotation
 		e:scaled(e.lifetime * rand:random(0.3, 1), function(b: any)
@@ -2166,7 +2166,7 @@ function renderers.randLifeSpark(e: any)
 	Draw.color(Color.white, e.color, e:fin())
 	Lines.stroke(e:fout() * 1.5 + 0.5)
 	rand:setSeed(e.id)
-	for i = 0, 14 do
+	for _ = 0, 14 do
 		local ang = e.rotation + rand:range(9)
 		local len = rand:random(90 * e:finpow())
 		e:scaled(e.lifetime * rand:random(0.5, 1), function(p: any)
@@ -2181,7 +2181,7 @@ function renderers.shootPayloadDriver(e: any)
 	Lines.stroke(0.5 + 0.5 * e:fout())
 	local spread = 9
 	rand:setSeed(e.id)
-	for i = 0, 19 do
+	for _ = 0, 19 do
 		local ang = e.rotation + rand:range(17)
 		v:trns(ang, rand:random(e:fin() * 55))
 		Lines.lineAngle(
@@ -2418,7 +2418,7 @@ function renderers.redgeneratespark(e: any)
 	Draw.color(Pal.redSpark)
 	Draw.alpha(e:fslope())
 	rand:setSeed(e.id)
-	for i = 0, 1 do
+	for _ = 0, 1 do
 		v:trns(rand:random(360), rand:random(e:finpow() * 9)):add(e.x, e.y)
 		Fill.circle(v.x, v.y, rand:random(1.4, 2.4))
 	end
@@ -2428,7 +2428,7 @@ function renderers.turbinegenerate(e: any)
 	Draw.color(Pal.vent)
 	Draw.alpha(e:fslope() * 0.8)
 	rand:setSeed(e.id)
-	for i = 0, 2 do
+	for _ = 0, 2 do
 		v:trns(rand:random(360), rand:random(e:finpow() * 14)):add(e.x, e.y)
 		Fill.circle(v.x, v.y, rand:random(1.4, 3.4))
 	end
@@ -2522,7 +2522,7 @@ end
 function renderers.artilleryTrailSmoke(e: any)
 	Draw.color(e.color)
 	rand:setSeed(e.id)
-	for i = 0, 12 do
+	for _ = 0, 12 do
 		local fin = e:fin() / rand:random(0.5, 1)
 		local fout = 1 - fin
 		local angle = rand:random(360)
@@ -2551,7 +2551,7 @@ function renderers.smeltsmoke(e: any)
 end
 
 function renderers.coalSmeltsmoke(e: any)
-	Angles.randLenVectorsParticle(e.id, 0.2 + e:fin(), 4, 6.3, function(x: number, y: number, fin: number, out: number)
+	Angles.randLenVectorsParticle(e.id, 0.2 + e:fin(), 4, 6.3, function(x: number, y: number, _fin: number, out: number)
 		Draw.color(Color.darkGray, Pal.coalBlack, e:finpowdown())
 		Fill.circle(e.x + x, e.y + y, out * 2 + 0.35)
 	end)
@@ -2968,8 +2968,8 @@ function renderers.debugLine(e: any)
 		Lines.line(vec[1].x, vec[1].y, vec[2].x, vec[2].y)
 	else
 		Lines.beginLine()
-		for _, v in vec do
-			Lines.linePoint(v.x, v.y)
+		for _, point in vec do
+			Lines.linePoint(point.x, point.y)
 		end
 		Lines.endLine()
 	end

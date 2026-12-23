@@ -8,9 +8,12 @@
 local Core = require("../../arc/Core")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Effect = require("../Effect")
+local Num = require("../../java/Num")
 local Texture = require("../../arc/graphics/Texture")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
+
+local f32 = Num.f32
 
 local NoiseEffect = setmetatable({}, Effect)
 NoiseEffect.__index = NoiseEffect
@@ -25,16 +28,16 @@ function NoiseEffect.new(): NoiseEffect
 	self.noisePath = "sprites/distortAlpha.png"
 	self.color = nil
 	self.noiseScl = 1000
-	self.opacity = 0.3
-	self.baseSpeed = 0.4
+	self.opacity = f32(0.3)
+	self.baseSpeed = f32(0.4)
 	self.intensity = 1
 	self.windX = 1
 	self.windY = 0
 	self.layers = 4
-	self.layerSpeedMul = -1.3
-	self.layerAlphaMul = 0.7
-	self.layerSclMul = 0.8
-	self.layerColorMul = 0.9
+	self.layerSpeedMul = f32(-1.3)
+	self.layerAlphaMul = f32(0.7)
+	self.layerSclMul = f32(0.8)
+	self.layerColorMul = f32(0.9)
 	self.tex = nil
 	return self
 end
@@ -89,18 +92,18 @@ function NoiseEffect.drawNoiseLayers(
 		NoiseEffect.drawNoise(
 			noise,
 			col,
-			noisescl * sscl,
-			salpha * opacity,
-			sspeed * baseSpeed,
+			f32(noisescl * sscl),
+			f32(salpha * opacity),
+			f32(sspeed * baseSpeed),
 			intensity,
 			vwindx,
 			vwindy,
 			offset
 		)
-		sspeed *= layerSpeedM
-		salpha *= layerAlphaM
-		sscl *= layerSclM
-		offset += 0.29
+		sspeed = f32(sspeed * layerSpeedM)
+		salpha = f32(salpha * layerAlphaM)
+		sscl = f32(sscl * layerSclM)
+		offset = f32(offset + f32(0.29))
 		col:mul(layerColorM)
 	end
 end
@@ -118,20 +121,21 @@ function NoiseEffect.drawNoise(
 )
 	Draw.alpha(opacity)
 	Draw.tint(color)
-	local speed = baseSpeed * intensity
-	local windx = vwindx * speed
-	local windy = vwindy * speed
-	local scale = 1 / noisescl
-	local scroll = Time.time * scale + offset
+	-- Each layer can be many times as fast as the last, so the scroll's float rounding shows.
+	local speed = f32(baseSpeed * intensity)
+	local windx = f32(vwindx * speed)
+	local windy = f32(vwindy * speed)
+	local scale = f32(1 / noisescl)
+	local scroll = f32(f32(Time.time * scale) + offset)
 	Tmp.tr1.texture = noise
 	Core.camera:bounds(Tmp.r1)
 	Tmp.tr1:set(
-		Tmp.r1.x * scale,
-		Tmp.r1.y * scale,
-		(Tmp.r1.x + Tmp.r1.width) * scale,
-		(Tmp.r1.y + Tmp.r1.height) * scale
+		f32(Tmp.r1.x * scale),
+		f32(Tmp.r1.y * scale),
+		f32(f32(Tmp.r1.x + Tmp.r1.width) * scale),
+		f32(f32(Tmp.r1.y + Tmp.r1.height) * scale)
 	)
-	Tmp.tr1:scroll(-windx * scroll, -windy * scroll)
+	Tmp.tr1:scroll(f32(-windx * scroll), f32(-windy * scroll))
 	Draw.rect(Tmp.tr1, Core.camera.position.x, Core.camera.position.y, Core.camera.width, -Core.camera.height)
 end
 

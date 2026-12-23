@@ -3,7 +3,6 @@
 -- Draw, Fill and Lines (src/core/arc/graphics/g2d) against what upstream's drew: every overload, from random states, by
 -- g2d.json (tools/extract/VectorsView.java). What the vectors can't show has cases of its own below.
 local assert = require("../../../../assert")
-local Circle = require("../../../../../src/core/arc/math/geom/Circle")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local Core = require("../../../../../src/core/arc/Core")
 local Draw = require("../../../../../src/core/arc/graphics/g2d/Draw")
@@ -17,12 +16,9 @@ local Lines = require("../../../../../src/core/arc/graphics/g2d/Lines")
 local Mat = require("../../../../../src/core/arc/math/Mat")
 local Num = require("../../../../../src/core/java/Num")
 local Polygon = require("../../../../../src/core/arc/math/geom/Polygon")
-local Rect = require("../../../../../src/core/arc/math/geom/Rect")
 local Texture = require("../../../../../src/core/arc/graphics/Texture")
 local Tmp = require("../../../../../src/core/arc/util/Tmp")
 local Vec2 = require("../../../../../src/core/arc/math/geom/Vec2")
-
-local f32 = Num.f32
 
 local vectors = json.decode(require("@lune/fs").readFile("data/upstream/vectors/g2d.json"))
 
