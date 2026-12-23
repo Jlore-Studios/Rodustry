@@ -11,7 +11,7 @@
 --     and nothing outside this module reads it. The private statics (valueWindow, refreshPeriod, returnf) are
 --     module locals.
 --   - Java's Math.min and Math.max of floats are Num.min and Num.max.
---   - prepare ends with Sector.saveInfo, which errors in Sector until JsonIO can write a sector's info.
+--   - prepare ends with the planet's generator, whose absence a headless game ignores until the maps lane has them.
 local Blocks = require("../content/Blocks")
 local BlockFlag = require("../world/meta/BlockFlag")
 local Interval = require("../arc/util/Interval")
@@ -331,8 +331,15 @@ function SectorInfo.prepare(self: SectorInfo, sector: any)
 
 	sector:saveInfo()
 
-	if sector.planet.generator ~= nil then
-		sector.planet.generator:beforeSaveWrite(sector)
+	-- Until the maps lane's planet generators are in, the content has a table in each one's place that only names its class
+	-- (Logic's tellGenerator): all that any of them does here is redraw the planet, which a headless game doesn't.
+	local generator = sector.planet.generator
+	if generator ~= nil then
+		if generator.beforeSaveWrite ~= nil then
+			generator:beforeSaveWrite(sector)
+		elseif not Vars.headless then
+			error("SectorInfo: not yet ported (the planets' generators)", 2)
+		end
 	end
 end
 

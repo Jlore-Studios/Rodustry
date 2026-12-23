@@ -10,7 +10,7 @@
 --   - It loads from and saves to Core.settings, which the host makes: make a Universe after it, as Vars.init does.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Sector.saveInfo errors in its own module until it is ported.
+--   - A planet generator the content dump describes, whose class isn't ported: getLastLoadout needs its default loadout.
 local Core = require("../arc/Core")
 local EventType = require("./EventType")
 local Events = require("../arc/Events")
