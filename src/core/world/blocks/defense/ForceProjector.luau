@@ -32,6 +32,7 @@ local Intersector = require("../../../arc/math/geom/Intersector")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -104,8 +105,8 @@ function ForceProjector.construct(self: ForceProjector, name: string)
 	self.coolantConsumption = f32(0.1)
 	self.consumeCoolant = true
 	self.crashDamageMultiplier = 2
-	self.breakSound = nil -- Sounds.shieldBreak (sounds aren't ported)
-	self.hitSound = nil -- Sounds.shieldHit (sounds aren't ported)
+	self.breakSound = Sounds.shieldBreak
+	self.hitSound = Sounds.shieldHit
 	self.hitSoundVolume = f32(0.12)
 	self.absorbEffect = Fx.absorb
 	self.shieldBreakEffect = Fx.shieldBreak
@@ -123,7 +124,7 @@ function ForceProjector.construct(self: ForceProjector, name: string)
 	self.hasLiquids = true
 	self.hasItems = true
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
-	self.ambientSound = nil -- Sounds.loopShield (sounds aren't ported)
+	self.ambientSound = Sounds.loopShield
 	self.ambientSoundVolume = f32(0.1)
 	self.flags = EnumSet.of(BlockFlag.shield)
 

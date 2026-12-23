@@ -25,6 +25,7 @@ local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
@@ -66,7 +67,7 @@ function ImpactReactor.construct(self: ImpactReactor, name: string)
 	self.explosionDamage = 1900 * 4
 	self.explosionMinWarmup = f32(0.3)
 	self.explodeEffect = Fx.impactReactorExplosion
-	self.explodeSound = nil -- Sounds.explosionReactor2 (sounds aren't ported)
+	self.explodeSound = Sounds.explosionReactor2
 end
 
 function ImpactReactor.new(name: string): ImpactReactor

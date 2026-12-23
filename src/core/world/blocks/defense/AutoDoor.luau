@@ -15,6 +15,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Rect = require("../../../arc/math/geom/Rect")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Vars = require("../../../Vars")
 local Wall = require("./Wall")
 
@@ -49,7 +50,7 @@ function AutoDoor.construct(self: AutoDoor, name: string)
 	self.checkInterval = 20
 	self.openfx = Fx.dooropen
 	self.closefx = Fx.doorclose
-	self.doorSound = nil -- Sounds.door (sounds aren't ported)
+	self.doorSound = Sounds.door
 	self.openRegion = nil
 	self.triggerMargin = 12
 

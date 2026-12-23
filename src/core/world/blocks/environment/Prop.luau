@@ -11,6 +11,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
+local Sounds = require("../../../gen/Sounds")
 
 local Prop = setmetatable({}, Block)
 Prop.__index = Prop
@@ -26,7 +27,7 @@ function Prop.construct(self: Prop, name: string)
 	self.instantDeconstruct = true
 	self.unitMoveBreakable = true
 	self.breakEffect = Fx.breakProp
-	self.breakSound = nil -- Sounds.rockBreak
+	self.breakSound = Sounds.rockBreak
 end
 
 function Prop.new(name: string): Prop

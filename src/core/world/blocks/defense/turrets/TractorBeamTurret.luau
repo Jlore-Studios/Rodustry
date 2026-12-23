@@ -18,6 +18,7 @@ local BaseTurret = require("./BaseTurret")
 local Color = require("../../../../arc/graphics/Color")
 local Env = require("../../../meta/Env")
 local Num = require("../../../../java/Num")
+local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
 local StatValues = require("../../../meta/StatValues")
@@ -50,7 +51,7 @@ function TractorBeamTurret.construct(self: TractorBeamTurret, name: string)
 	self.statusDuration = 300
 	self.statusChance = 1
 
-	self.shootSound = nil -- Sounds.beamParallax (sounds aren't ported)
+	self.shootSound = Sounds.beamParallax
 	self.shootSoundVolume = f32(0.9)
 
 	self.baseRegion = nil

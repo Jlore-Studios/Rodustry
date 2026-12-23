@@ -26,6 +26,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Point2 = require("../../../arc/math/geom/Point2")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
@@ -81,7 +82,7 @@ function StackConveyor.construct(self: StackConveyor, name: string)
 	self.drawCached = true
 	self.buildingCacheLayer = BuildingCacheLayer.under
 
-	self.ambientSound = nil -- Sounds.loopConveyor (sounds aren't ported)
+	self.ambientSound = Sounds.loopConveyor
 	self.ambientSoundVolume = f32(0.004)
 end
 

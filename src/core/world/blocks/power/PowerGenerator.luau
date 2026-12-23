@@ -24,6 +24,7 @@ local Geometry = require("../../../arc/math/geom/Geometry")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerDistributor = require("./PowerDistributor")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Team = require("../../../game/Team")
@@ -52,7 +53,7 @@ function PowerGenerator.construct(self: PowerGenerator, name: string)
 	self.explosionRadius = 12
 	self.explosionDamage = 0
 	self.explodeEffect = Fx.none
-	self.explodeSound = nil -- Sounds.none (sounds aren't ported)
+	self.explodeSound = Sounds.none
 
 	self.explosionPuddles = 10
 	self.explosionPuddleRange = f32(Vars.tilesize * 2)

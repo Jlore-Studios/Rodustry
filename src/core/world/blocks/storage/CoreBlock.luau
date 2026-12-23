@@ -43,6 +43,7 @@ local ItemStack = require("../../../type/ItemStack")
 local LaunchAnimator = require("../LaunchAnimator")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StorageBlock = require("./StorageBlock")
 local TargetPriority = require("../../../entities/TargetPriority")
@@ -94,8 +95,8 @@ function CoreBlock.construct(self: CoreBlock, name: string)
 	self.landMusic = nil -- Musics.land (music isn't ported)
 	self.launchSoundVolume = 1
 	self.landSoundVolume = 1
-	self.launchSound = nil -- Sounds.coreLaunch (sounds aren't ported)
-	self.landSound = nil -- Sounds.coreLand (sounds aren't ported)
+	self.launchSound = Sounds.coreLaunch
+	self.landSound = Sounds.coreLand
 	self.launchEffect = Fx.launch
 
 	self.landZoomInterp = Interp.pow3
@@ -122,7 +123,7 @@ function CoreBlock.construct(self: CoreBlock, name: string)
 
 	--support everything
 	self.replaceable = false
-	self.destroySound = nil -- Sounds.explosionCore (sounds aren't ported)
+	self.destroySound = Sounds.explosionCore
 	self.destroySoundVolume = f32(1.6)
 end
 

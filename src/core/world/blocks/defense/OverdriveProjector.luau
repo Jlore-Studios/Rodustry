@@ -16,6 +16,7 @@ local ConsumeItems = require("../../consumers/ConsumeItems")
 local Env = require("../../meta/Env")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -64,7 +65,7 @@ function OverdriveProjector.construct(self: OverdriveProjector, name: string)
 	self.emitLight = true
 	self.lightRadius = 50
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
-	self.ambientSound = nil -- Sounds.loopCircuit (sounds aren't ported)
+	self.ambientSound = Sounds.loopCircuit
 	self.ambientSoundVolume = f32(0.13)
 end
 

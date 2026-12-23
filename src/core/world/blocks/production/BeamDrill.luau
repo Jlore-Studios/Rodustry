@@ -41,6 +41,7 @@ local Pal = require("../../../graphics/Pal")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Rand = require("../../../arc/math/Rand")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StaticWall = require("../environment/StaticWall")
 local StatUnit = require("../../meta/StatUnit")
@@ -131,7 +132,7 @@ function BeamDrill.construct(self: BeamDrill, name: string)
 	self.regionRotated1 = 1
 	self.ignoreLineRotation = true
 	self.ambientSoundVolume = f32(0.05)
-	self.ambientSound = nil -- Sounds.loopMineBeam (sounds aren't ported)
+	self.ambientSound = Sounds.loopMineBeam
 
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
 	self.flags = EnumSet.of(BlockFlag.drill)

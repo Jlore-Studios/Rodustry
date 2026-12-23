@@ -27,6 +27,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local StatusEffects = require("../../../content/StatusEffects")
 local TileBitmask = require("../TileBitmask")
 local Vars = require("../../../Vars")
@@ -57,7 +58,7 @@ function Floor.construct(self: Floor, name: string, variants: number?)
 	-- Effect when walking on this floor.
 	self.walkEffect = Fx.none
 	-- Sound made when walking.
-	self.walkSound = nil -- Sounds.none (sounds aren't ported)
+	self.walkSound = Sounds.none
 	-- Volume of sound made when walking.
 	self.walkSoundVolume = f32(0.1)
 	self.walkSoundPitchMin = f32(0.8)

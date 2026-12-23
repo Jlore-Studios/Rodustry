@@ -32,6 +32,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TypeIO = require("../../../io/TypeIO")
@@ -60,14 +61,14 @@ function Reconstructor.construct(self: Reconstructor, name: string)
 	self.upgrades = Seq.new()
 	self.capacities = {}
 
-	self.createSound = nil -- Sounds.unitCreate (sounds aren't ported)
+	self.createSound = Sounds.unitCreate
 	self.createSoundVolume = 1
 	self.showAllCommands = true
 
 	self.regionRotated1 = 1
 	self.regionRotated2 = 2
 	self.commandable = true
-	self.ambientSound = nil -- Sounds.loopUnitBuilding (sounds aren't ported)
+	self.ambientSound = Sounds.loopUnitBuilding
 	self.configurable = true
 	self:config(UnitCommand, function(build: any, command: any)
 		build.command = command

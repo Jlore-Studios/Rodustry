@@ -20,6 +20,7 @@ local ContinuousTurret = require("./ContinuousTurret")
 local Fx = require("../../../../content/Fx")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
+local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
@@ -48,8 +49,8 @@ function ContinuousLiquidTurret.construct(self: ContinuousLiquidTurret, name: st
 	self.ammoTypes = ObjectMap.new()
 	self.liquidConsumed = f32(1 / 60)
 	self.hasLiquids = true
-	self.loopSound = nil -- Sounds.loopMineBeam (sounds aren't ported)
-	self.shootSound = nil -- Sounds.none (sounds aren't ported)
+	self.loopSound = Sounds.loopMineBeam
+	self.shootSound = Sounds.none
 	self.smokeEffect = Fx.none
 	self.shootEffect = Fx.none
 end

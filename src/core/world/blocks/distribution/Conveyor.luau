@@ -29,6 +29,7 @@ local Junction = require("./Junction")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
@@ -72,7 +73,7 @@ function Conveyor.construct(self: Conveyor, name: string)
 	self.conveyorPlacement = true
 	self.underBullets = true
 
-	self.ambientSound = nil -- Sounds.loopConveyor (sounds aren't ported)
+	self.ambientSound = Sounds.loopConveyor
 	self.ambientSoundVolume = f32(0.0022)
 	self.unloadable = false
 	self.noUpdateDisabled = false

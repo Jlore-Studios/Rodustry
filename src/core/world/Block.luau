@@ -89,6 +89,7 @@ local UnlockableContent = require("../ctype/UnlockableContent")
 local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
 local Attributes = require("./blocks/Attributes")
+local Sounds = require("../gen/Sounds")
 
 local f32 = Num.f32
 local idiv = Num.idiv
@@ -435,7 +436,7 @@ function Block.construct(self: Block, name: string)
 	-- Whether the block can be tapped and selected to configure.
 	self.configurable = false
 	-- Sound played when this block is configured.
-	self.configureSound = nil -- Sounds.click (sounds aren't ported)
+	self.configureSound = Sounds.click
 	-- If true, this block does not have pointConfig with a transform called on map resize.
 	self.ignoreResizeConfig = false
 	-- If true, this building can be selected like a unit when commanding.
@@ -505,11 +506,11 @@ function Block.construct(self: Block, name: string)
 	-- Should the sound made when this block is deconstructed change in pitch.
 	self.breakPitchChange = true
 	-- Sound made when this block is built.
-	self.placeSound = nil -- Sounds.unset
+	self.placeSound = Sounds.unset
 	-- Sound made when this block is deconstructed.
-	self.breakSound = nil -- Sounds.unset
+	self.breakSound = Sounds.unset
 	-- Sounds made when this block is destroyed.
-	self.destroySound = nil -- Sounds.unset
+	self.destroySound = Sounds.unset
 	-- Volume of destruction sound.
 	self.destroySoundVolume = 1
 	-- Range of destroy sound.
@@ -530,7 +531,7 @@ function Block.construct(self: Block, name: string)
 	self.fogRadius = -1
 
 	-- The sound that this block makes while idle. Uses one sound loop for all blocks.
-	self.ambientSound = nil -- Sounds.none
+	self.ambientSound = Sounds.none
 	-- Idle sound base volume.
 	self.ambientSoundVolume = f32(0.05)
 

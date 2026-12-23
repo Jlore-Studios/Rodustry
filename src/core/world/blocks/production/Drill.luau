@@ -42,6 +42,7 @@ local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
 local ObjectIntMap = require("../../../arc/struct/ObjectIntMap")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -138,7 +139,7 @@ function Drill.construct(self: Drill, name: string)
 	self.group = BlockGroup.drills
 	self.hasLiquids = true
 	self.hasItems = true
-	self.ambientSound = nil -- Sounds.loopDrill (sounds aren't ported)
+	self.ambientSound = Sounds.loopDrill
 	self.ambientSoundVolume = f32(0.019)
 	--drills work in space I guess
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))

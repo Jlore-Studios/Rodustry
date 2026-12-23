@@ -15,6 +15,7 @@ local Color = require("../../../../arc/graphics/Color")
 local Fx = require("../../../../content/Fx")
 local Num = require("../../../../java/Num")
 local ReloadTurret = require("./ReloadTurret")
+local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
 
@@ -38,7 +39,7 @@ function PointDefenseTurret.construct(self: PointDefenseTurret, name: string)
 	self.hitEffect = Fx.pointHit
 	self.shootEffect = Fx.sparkShoot
 
-	self.shootSound = nil -- Sounds.shootSegment (sounds aren't ported)
+	self.shootSound = Sounds.shootSegment
 
 	self.shootCone = 5
 	self.bulletDamage = 10

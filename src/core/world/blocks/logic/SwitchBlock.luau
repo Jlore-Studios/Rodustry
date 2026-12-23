@@ -18,6 +18,7 @@ local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Env = require("../../meta/Env")
+local Sounds = require("../../../gen/Sounds")
 local Vars = require("../../../Vars")
 
 local SwitchBlock = setmetatable({}, Block)
@@ -27,7 +28,7 @@ export type SwitchBlock = any
 
 function SwitchBlock.construct(self: SwitchBlock, name: string)
 	Block.construct(self, name)
-	self.clickSound = nil -- Sounds.click (sounds aren't ported)
+	self.clickSound = Sounds.click
 
 	self.onRegion = nil
 
@@ -35,7 +36,7 @@ function SwitchBlock.construct(self: SwitchBlock, name: string)
 	self.update = true
 	self.drawDisabled = false
 	self.autoResetEnabled = false
-	self.configureSound = nil -- Sounds.none (sounds aren't ported)
+	self.configureSound = Sounds.none
 	self.group = BlockGroup.logic
 	self.envEnabled = Env.any
 

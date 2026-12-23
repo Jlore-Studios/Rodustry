@@ -32,6 +32,7 @@ local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Sounds = require("../../../gen/Sounds")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
@@ -60,9 +61,9 @@ function Accelerator.construct(self: Accelerator, name: string)
 
 	self.lightningSound = nil -- a RandomSound of the accelerator lightning sounds (sounds aren't ported)
 	self.lightningSoundVolume = f32(0.85)
-	self.chargeSound = nil -- Sounds.acceleratorCharge (sounds aren't ported)
-	self.launchSound = nil -- Sounds.acceleratorLaunch (sounds aren't ported)
-	self.constructSound = nil -- Sounds.acceleratorConstruct (sounds aren't ported)
+	self.chargeSound = Sounds.acceleratorCharge
+	self.launchSound = Sounds.acceleratorLaunch
+	self.constructSound = Sounds.acceleratorConstruct
 	self.launchDuration = 120
 	self.chargeDuration = 220
 	self.buildDuration = 120

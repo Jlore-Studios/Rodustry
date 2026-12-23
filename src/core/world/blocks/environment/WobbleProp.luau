@@ -9,6 +9,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Prop = require("./Prop")
+local Sounds = require("../../../gen/Sounds")
 local Time = require("../../../arc/util/Time")
 
 local f32 = Num.f32
@@ -25,7 +26,7 @@ function WobbleProp.construct(self: WobbleProp, name: string)
 	self.wtscl = 1
 	self.wmag2 = 1
 
-	self.breakSound = nil -- Sounds.plantBreak
+	self.breakSound = Sounds.plantBreak
 end
 
 function WobbleProp.new(name: string): WobbleProp

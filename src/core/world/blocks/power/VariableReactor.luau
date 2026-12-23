@@ -22,6 +22,7 @@ local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Time = require("../../../arc/util/Time")
@@ -62,7 +63,7 @@ function VariableReactor.construct(self: VariableReactor, name: string)
 	self.explosionRadius = 16
 	self.explosionDamage = 1500
 	self.explodeEffect = nil -- new MultiEffect(Fx.bigShockwave, new WrapEffect(Fx.titanSmoke, ...)) (Effect's subclasses aren't ported)
-	self.explodeSound = nil -- Sounds.explosionReactor2 (sounds aren't ported)
+	self.explodeSound = Sounds.explosionReactor2
 
 	self.explosionPuddles = 70
 	self.explosionPuddleRange = f32(Vars.tilesize * 6)

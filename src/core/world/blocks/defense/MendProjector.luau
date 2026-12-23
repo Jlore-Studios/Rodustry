@@ -21,6 +21,7 @@ local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -59,7 +60,7 @@ function MendProjector.construct(self: MendProjector, name: string)
 	self.phaseBoost = 12
 	self.phaseRangeBoost = 50
 	self.useTime = 400
-	self.mendSound = nil -- Sounds.healWave (sounds aren't ported)
+	self.mendSound = Sounds.healWave
 	self.mendSoundVolume = f32(0.5)
 
 	self.any = false

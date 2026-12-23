@@ -8,6 +8,7 @@ local Fx = require("../../../content/Fx")
 local Layer = require("../../../graphics/Layer")
 local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
+local Sounds = require("../../../gen/Sounds")
 
 local f32 = Num.f32
 
@@ -19,7 +20,7 @@ export type PayloadVoid = any
 function PayloadVoid.construct(self: PayloadVoid, name: string)
 	PayloadBlock.construct(self, name)
 	self.incinerateEffect = Fx.blastExplosion
-	self.incinerateSound = nil -- Sounds.unitExplode1 (sounds aren't ported)
+	self.incinerateSound = Sounds.unitExplode1
 
 	self.outputsPayload = false
 	self.acceptsPayload = true

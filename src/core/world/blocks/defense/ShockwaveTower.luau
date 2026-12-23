@@ -20,6 +20,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Time = require("../../../arc/util/Time")
@@ -53,7 +54,7 @@ function ShockwaveTower.construct(self: ShockwaveTower, name: string)
 	self.shake = 2
 	--checking for bullets every frame is costly, so only do it at intervals even when ready.
 	self.checkInterval = 8
-	self.shootSound = nil -- Sounds.shockwaveTower (sounds aren't ported)
+	self.shootSound = Sounds.shockwaveTower
 	self.waveColor = Pal.accent
 	self.heatColor = Pal.turretHeat
 	self.shapeColor = Color.valueOf("f29c83")

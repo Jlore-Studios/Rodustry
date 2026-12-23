@@ -26,6 +26,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -83,7 +84,7 @@ function RegenProjector.construct(self: RegenProjector, name: string)
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
 	self.rotateDraw = false
 	self.flags = EnumSet.of(BlockFlag.blockRepair)
-	self.ambientSound = nil -- Sounds.loopRegen (sounds aren't ported)
+	self.ambientSound = Sounds.loopRegen
 	self.ambientSoundVolume = f32(0.45)
 end
 

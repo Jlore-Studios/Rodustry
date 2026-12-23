@@ -45,6 +45,7 @@ local PayloadBlock = require("../payloads/PayloadBlock")
 local PayloadSeq = require("../../../type/PayloadSeq")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local Structs = require("../../../arc/util/Structs")
 local Tile = require("../../Tile")
@@ -110,7 +111,7 @@ function UnitAssembler.construct(self: UnitAssembler, name: string)
 
 	self.plans = Seq.new(4)
 
-	self.createSound = nil -- Sounds.unitCreateBig (sounds aren't ported)
+	self.createSound = Sounds.unitCreateBig
 	self.createSoundVolume = 1
 
 	self.consPayload = nil
@@ -128,7 +129,7 @@ function UnitAssembler.construct(self: UnitAssembler, name: string)
 	self.group = BlockGroup.units
 	self.commandable = true
 	self.quickRotate = false
-	self.ambientSound = nil -- Sounds.loopUnitBuilding (sounds aren't ported)
+	self.ambientSound = Sounds.loopUnitBuilding
 	self.ambientSoundVolume = f32(0.13)
 end
 

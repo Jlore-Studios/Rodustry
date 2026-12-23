@@ -32,6 +32,7 @@ local Pal = require("../../../graphics/Pal")
 local Rand = require("../../../arc/math/Rand")
 local RotBlock = require("../RotBlock")
 local Sized = require("../../../entities/Sized")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -94,7 +95,7 @@ function RepairTurret.construct(self: RepairTurret, name: string)
 	self.group = BlockGroup.projectors
 
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
-	self.ambientSound = nil -- Sounds.beamHeal (sounds aren't ported)
+	self.ambientSound = Sounds.beamHeal
 	self.ambientSoundVolume = 1
 end
 

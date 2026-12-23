@@ -17,6 +17,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Queue = require("../../../arc/struct/Queue")
 local Rect = require("../../../arc/math/geom/Rect")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Vars = require("../../../Vars")
 local Wall = require("./Wall")
 
@@ -49,7 +50,7 @@ function Door.construct(self: Door, name: string)
 	self.timers += 1
 	self.openfx = Fx.dooropen
 	self.closefx = Fx.doorclose
-	self.doorSound = nil -- Sounds.door (sounds aren't ported)
+	self.doorSound = Sounds.door
 	self.chainEffect = false
 	self.openRegion = nil
 

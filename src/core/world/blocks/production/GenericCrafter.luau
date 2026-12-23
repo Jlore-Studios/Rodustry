@@ -26,6 +26,7 @@ local Geometry = require("../../../arc/math/geom/Geometry")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -77,7 +78,7 @@ function GenericCrafter.construct(self: GenericCrafter, name: string)
 	self.update = true
 	self.solid = true
 	self.hasItems = true
-	self.ambientSound = nil -- Sounds.loopMachine (sounds aren't ported)
+	self.ambientSound = Sounds.loopMachine
 	self.sync = true
 	self.ambientSoundVolume = f32(0.03)
 	self.flags = EnumSet.of(BlockFlag.factory)

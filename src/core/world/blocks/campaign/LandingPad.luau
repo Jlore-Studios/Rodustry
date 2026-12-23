@@ -40,6 +40,7 @@ local Num = require("../../../java/Num")
 local ObjectMap = require("../../../arc/struct/ObjectMap")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Team = require("../../../game/Team")
@@ -86,7 +87,7 @@ function LandingPad.construct(self: LandingPad, name: string)
 
 	self.landSoundVolume = f32(0.75)
 	--impact timing must be exactly equal to arrivalDuration
-	self.landSound = nil -- Sounds.padLand (sounds aren't ported)
+	self.landSound = Sounds.padLand
 
 	self.hasItems = true
 	self.hasLiquids = true

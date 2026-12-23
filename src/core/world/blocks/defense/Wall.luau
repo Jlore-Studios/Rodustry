@@ -17,6 +17,7 @@ local Geometry = require("../../../arc/math/geom/Geometry")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
@@ -45,13 +46,13 @@ function Wall.construct(self: Wall, name: string)
 	self.lightningDamage = 20
 	self.lightningLength = 17
 	self.lightningColor = Pal.surge
-	self.lightningSound = nil -- Sounds.shootArc (sounds aren't ported)
+	self.lightningSound = Sounds.shootArc
 
 	-- Bullet deflection chance. -1 to disable
 	self.chanceDeflect = f32(-1)
 	self.flashHit = false
 	self.flashColor = Color.white
-	self.deflectSound = nil -- Sounds.none (sounds aren't ported)
+	self.deflectSound = Sounds.none
 	-- If true, this block uses autotiling; variants are not supported.
 	self.autotile = false
 

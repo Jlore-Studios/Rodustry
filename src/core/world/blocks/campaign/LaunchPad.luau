@@ -36,6 +36,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TeamComp = require("../../../entities/comp/TeamComp")
@@ -59,7 +60,7 @@ function LaunchPad.construct(self: LaunchPad, name: string)
 	-- Time between launches.
 	self.launchTime = 1
 	self.launchSoundPitchRand = f32(0.1)
-	self.launchSound = nil -- Sounds.padLaunch (sounds aren't ported)
+	self.launchSound = Sounds.padLaunch
 
 	self.lightRegion = nil
 	self.podRegion = nil

@@ -28,6 +28,7 @@ local Interp = require("../../../arc/math/Interp")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -62,7 +63,7 @@ function BurstDrill.construct(self: BurstDrill, name: string)
 	self.baseArrowColor = Color.valueOf("6e7080")
 	self.glowColor = self.arrowColor:cpy()
 
-	self.drillSound = nil -- Sounds.drillImpact (sounds aren't ported)
+	self.drillSound = Sounds.drillImpact
 	self.drillSoundVolume = f32(0.6)
 	self.drillSoundPitchRand = f32(0.1)
 
@@ -72,7 +73,7 @@ function BurstDrill.construct(self: BurstDrill, name: string)
 	self.drillEffectRnd = 0
 	self.drillEffect = Fx.shockwave
 	self.ambientSoundVolume = f32(0.18)
-	self.ambientSound = nil -- Sounds.drillCharge (sounds aren't ported)
+	self.ambientSound = Sounds.drillCharge
 end
 
 function BurstDrill.new(name: string): BurstDrill

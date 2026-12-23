@@ -10,6 +10,7 @@ local Env = require("../../meta/Env")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local SolidPump = require("./SolidPump")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 
@@ -25,7 +26,7 @@ function Fracker.construct(self: Fracker, name: string)
 	self.itemUseTime = f32(100)
 
 	self.hasItems = true
-	self.ambientSound = nil -- Sounds.loopDrill (sounds aren't ported)
+	self.ambientSound = Sounds.loopDrill
 	self.ambientSoundVolume = f32(0.03)
 	self.envRequired = Num.int32(bit32.bor(self.envRequired, Env.groundOil))
 end
