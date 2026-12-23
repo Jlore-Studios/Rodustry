@@ -47,7 +47,10 @@ end
 local function near(unit: any): boolean
 	-- As EntityGroup.draw asks.
 	local x, y, half = unit.x, unit.y, unit:clipSize() / 2
-	return x + half > view.x and x - half < view.x + view.width and y + half > view.y and y - half < view.y + view.height
+	return x + half > view.x
+		and x - half < view.x + view.width
+		and y + half > view.y
+		and y - half < view.y + view.height
 end
 
 -- The loops that UnitComp.update plays. SoundControl fades one that isn't asked for in each frame.
