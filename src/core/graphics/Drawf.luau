@@ -10,11 +10,11 @@
 --   - text() with nothing is the one that sets the text layer.
 --   - Vars.renderer is nil in a game without a view, where light does nothing, as it does upstream.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": text drawn with a font (Fonts) and checkBleed
--- (Pixmaps).
+-- Partial (port/status.json), each missing path erroring "not yet ported": text drawn with a font (Fonts).
 local Angles = require("../arc/math/Angles")
 local Blending = require("../arc/graphics/Blending")
 local Color = require("../arc/graphics/Color")
+local Core = require("../arc/Core")
 local Draw = require("../arc/graphics/g2d/Draw")
 local Fill = require("../arc/graphics/g2d/Fill")
 local FloatSeq = require("../arc/struct/FloatSeq")
@@ -25,6 +25,7 @@ local Lod = require("./Lod")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Pal = require("./Pal")
+local Pixmaps = require("../arc/graphics/Pixmaps")
 local Shaders = require("./Shaders")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
@@ -65,8 +66,10 @@ function Drawf.text(...: any): number
 end
 
 -- Bleeds a mod pixmap if linear filtering is enabled.
-function Drawf.checkBleed(_pixmap: any)
-	notPorted("Pixmaps")
+function Drawf.checkBleed(pixmap: any)
+	if Core.settings:getBool("linear", true) then
+		Pixmaps.bleed(pixmap)
+	end
 end
 
 function Drawf.underwater(run: () -> ())

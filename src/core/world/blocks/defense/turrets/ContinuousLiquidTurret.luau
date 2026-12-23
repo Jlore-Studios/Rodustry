@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/ContinuousLiquidTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: all of it but the sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A continuous turret fed liquids, each accepted liquid firing its own beam, the held
 -- liquid draining steadily while it fires. init adds the liquid filter consumer that
@@ -11,13 +11,13 @@
 -- The translation: ammo takes its liquid, bullet pairs as one Luau array, as a Java
 -- varargs parameter does (CLAUDE.md rule 3), and init first puts a dumped ammoTypes back
 -- in its ObjectMap (adoptAmmoTypes, port-only, as ItemTurret's does).
--- The loop and shoot sounds are nil, as every block's are.
 local ConsumeLiquidFilter = require("../../../consumers/ConsumeLiquidFilter")
 local ContinuousTurret = require("./ContinuousTurret")
 local Fx = require("../../../../content/Fx")
 local LAccess = require("../../../../logic/LAccess")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
+local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
@@ -46,8 +46,8 @@ function ContinuousLiquidTurret.construct(self: ContinuousLiquidTurret, name: st
 	self.ammoTypes = ObjectMap.new()
 	self.liquidConsumed = f32(1 / 60)
 	self.hasLiquids = true
-	self.loopSound = nil -- Sounds.loopMineBeam (sounds aren't ported)
-	self.shootSound = nil -- Sounds.none (sounds aren't ported)
+	self.loopSound = Sounds.loopMineBeam
+	self.shootSound = Sounds.none
 	self.smokeEffect = Fx.none
 	self.shootEffect = Fx.none
 end

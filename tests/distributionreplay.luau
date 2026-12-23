@@ -19,8 +19,8 @@ local DataOutputStream = require("../src/core/java/DataOutputStream")
 local distributiondraws = require("./distributiondraws")
 local DuctJunction = require("../src/core/world/blocks/distribution/DuctJunction")
 local EntityGroup = require("../src/core/entities/EntityGroup")
-local Events = require("../src/core/arc/Events")
 local EventType: any = require("../src/core/game/EventType")
+local Events = require("../src/core/arc/Events")
 local Fx = require("../src/core/content/Fx")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
@@ -115,7 +115,10 @@ local function launch()
 		end)
 		Vars.world = ownWorld
 		Vars.content:createBaseContent()
-		logic = Logic.new()
+		-- What a Logic listens for stops at once: only its own methods are wanted, and its listeners would outlive the spec.
+		Events.collect(function()
+			logic = Logic.new()
+		end)()
 		Vars.content:init()
 		local _, registered = listeners.capture(function()
 			indexer = BlockIndexer.new()
@@ -336,7 +339,7 @@ local function look(clock: any, out: { any }, body: () -> ())
 		shakeTime = math.max(shakeTime, duration)
 	end
 	local camera, wasRenderer, playDestroySound = Core.camera, Vars.renderer, Building.playDestroySound
-	-- The sounds aren't ported. Upstream's draws a pitch, too.
+	-- Notes the sound in place of playing it. Upstream's draws a pitch, too.
 	Building.playDestroySound = function(b: any)
 		local died = b.block
 		local pitch = Mathf.random(died.destroyPitchMin, died.destroyPitchMax)

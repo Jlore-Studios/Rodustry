@@ -1,6 +1,5 @@
 {
   "about": "A wave on water that puts fires out and wets units, and a tsunami on slag that burns them.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), liquids (liquids)",
   "map": {"width": 36, "height": 28, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

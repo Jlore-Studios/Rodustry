@@ -24,7 +24,7 @@ local Obj = require("../../../../src/core/java/Obj")
 local Seq = require("../../../../src/core/arc/struct/Seq")
 local Sound = require("../../../../src/core/arc/audio/Sound")
 local SynchronousAssetLoader = require("../../../../src/core/arc/assets/loaders/SynchronousAssetLoader")
-local Texture = require("../../../../src/core/arc/graphics/Texture")
+local TextureRegion = require("../../../../src/core/arc/graphics/g2d/TextureRegion")
 local Throwable = require("../../../../src/core/java/Throwable")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/assets.json"))
@@ -454,7 +454,7 @@ tests["a cleared manager loads again, and a disposed one can't"] = function()
 	end)
 end
 
-tests["the default loaders load bundles, and the view's types have none yet"] = function()
+tests["the default loaders load bundles, and a type without one errors"] = function()
 	withFiles(function()
 		local folder = Fi.tempDirectory("bundles")
 		folder:child("bundle.properties"):writeString("name = root\nother = {0}!")
@@ -477,9 +477,9 @@ tests["the default loaders load bundles, and the view's types have none yet"] = 
 		assert.equal(m:get("bundle"):get("name"), "franÃ§ais")
 		folder:deleteDirectory()
 
-		local ok, e = pcall(m.load, m, "a.png", Texture)
+		local ok, e = pcall(m.load, m, "a.png", TextureRegion)
 		assert.equal(ok, false)
-		assert.equal(e, "ArcRuntimeException: No loader for type: Texture")
+		assert.equal(e, "ArcRuntimeException: No loader for type: TextureRegion")
 	end)
 end
 

@@ -25,6 +25,7 @@ local Pal = require("../../../../../src/core/graphics/Pal")
 local Planets = require("../../../../../src/core/content/Planets")
 local ShieldWall = require("../../../../../src/core/world/blocks/defense/ShieldWall")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
+local Team = require("../../../../../src/core/game/Team")
 local Texture = require("../../../../../src/core/arc/graphics/Texture")
 local Thruster = require("../../../../../src/core/world/blocks/defense/Thruster")
 local TileBitmask = require("../../../../../src/core/world/blocks/TileBitmask")
@@ -162,6 +163,26 @@ return {
 		assert.equal(door:getPlanRegion({ config = false }, nil), "base")
 		assert.equal(door:getPlanRegion({}, nil), "base")
 		assert.equal(Door.doorQueue.size, 0)
+	end,
+
+	["a door shows a hand to those who may open it"] = function()
+		build()
+		local door = Blocks.door
+		local player = Vars.player
+		local cursors = {}
+		for _, own in { Team.sharded, Team.derelict, Team.crux } do
+			local built = door:newBuilding():create(door, own)
+			for _, team in { Team.sharded, Team.crux, Team.derelict } do
+				Vars.player = {
+					team = function()
+						return team
+					end,
+				} :: any
+				table.insert(cursors, built:getCursor():toString())
+			end
+		end
+		Vars.player = player
+		assert.equal(cursors, { "hand", "arrow", "arrow", "hand", "hand", "hand", "arrow", "hand", "arrow" })
 	end,
 
 	["AutoDoor passes its team, checks the ground, and its remote opens only its own"] = function()

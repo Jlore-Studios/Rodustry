@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/Strings.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: all but lowercasing a capital sigma (U+03A3).
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: a string is read as Java's UTF-16 units; overloads get names.
 --
 -- Arc's string utilities: the number parsers, which never throw on bad text; the text helpers (stripColors, format,
 -- join, the case converters, levenshtein, fixed and its kin, sanitizeFilename, sanitizeVersion and the rest); the
@@ -32,9 +32,8 @@
 --   are exact, and parseDouble rounds where Java's long-to-double conversions do. fixed, autoFixed and
 --   biasedLevenshtein round each float step as Java's do.
 -- - matches and biasedLevenshtein lowercase whole strings as Java's String.toLowerCase does in a locale without
---   Turkish or Lithuanian rules (Locale.ROOT, en): by code point, and U+0130 as "i" and U+0307. Java lowercases a
---   capital sigma by its place in a word, which takes Java's word BreakIterator: that is not yet ported, so lowercasing
---   text with one errors.
+--   Turkish or Lithuanian rules (Locale.ROOT, en): by code point, U+0130 as "i" and U+0307, and a capital
+--   sigma by its place in a word (src/core/java/WordBreak.luau).
 -- - count(str, "") and replace(builder, "", replace) loop forever in Java; here they error. undeflate errors on a
 --   stream that stops short, where Java's would wait for more forever.
 local Character = require("../../java/Character")
@@ -46,6 +45,7 @@ local Mathf = require("../math/Mathf")
 local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
 local Seq = require("../struct/Seq")
+local WordBreak = require("../../java/WordBreak")
 local Throwable = require("../../java/Throwable")
 local Zlib = require("../../java/Zlib")
 
@@ -188,23 +188,27 @@ end
 local CHAR_DOTTED_CAPITAL_I, CHAR_CAPITAL_SIGMA = 0x130, 0x3a3
 
 -- Java's String.toLowerCase, in a locale without Turkish or Lithuanian rules (Locale.ROOT, en): each code point's
--- lowercase, and U+0130 as "i" and U+0307.
+-- lowercase, U+0130 as "i" and U+0307, and a capital sigma as a final one at the end of a word.
 local function toLowerCase(units: { number }): { number }
-	local out = table.create(#units)
+	local points = table.create(#units)
 	local i = 1
 	while i <= #units do
 		local cp = units[i]
-		local size = 1
 		local low = units[i + 1]
 		if cp >= 0xd800 and cp < 0xdc00 and low and low >= 0xdc00 and low < 0xe000 then
 			cp = 0x10000 + (cp - 0xd800) * 0x400 + low - 0xdc00
-			size = 2
+			i += 1
 		end
+		table.insert(points, cp)
+		i += 1
+	end
+	local out = table.create(#units)
+	for at, cp in points do
 		if cp == CHAR_DOTTED_CAPITAL_I then
 			table.insert(out, 0x69)
 			table.insert(out, 0x307)
 		elseif cp == CHAR_CAPITAL_SIGMA then
-			error("Not yet ported: lowercasing a capital sigma, which Java does by its place in a word", 3)
+			table.insert(out, if WordBreak.endsWord(points, at) then 0x3c2 else 0x3c3)
 		else
 			local lower = Character.toLowerCase(cp)
 			if lower >= 0x10000 then
@@ -215,7 +219,6 @@ local function toLowerCase(units: { number }): { number }
 				table.insert(out, lower)
 			end
 		end
-		i += size
 	end
 	return out
 end
