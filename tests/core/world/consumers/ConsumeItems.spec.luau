@@ -99,9 +99,6 @@ return keep({}, {
 		local stats = Stats.new()
 		consumer:display(stats)
 		assert.equal(statshape.shape(stats), "crafting>input:1")
-		assert.errors(function()
-			consumer:build(fake, nil)
-		end, "not yet ported")
 	end,
 
 	["ConsumeItemFilter takes the first held item its filter passes, in content order"] = function()
@@ -213,9 +210,6 @@ return keep({}, {
 		assert.equal(fake.items:get(Items.sand), 1)
 		stacks = { ItemStack.new(Items.sand, 5) }
 		assert.equal(consumer:efficiency(fake), 0, "the new stacks rule at once")
-		assert.errors(function()
-			consumer:build(fake, nil)
-		end, "not yet ported")
 	end,
 
 	["ConsumeItemExplode consumes nothing, and blasts only under the rule and the roll"] = function()

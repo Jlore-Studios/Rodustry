@@ -548,6 +548,20 @@ return modegames.games({
 		assert.equal(mode.elapsed, 0)
 	end,
 
+	["a player's team, while they are in"] = function(logic)
+		local mode, p = started(logic, { "Ann", "Bob", "Cat" })
+		assert.equal(mode:teamOf(p[1]), p[1].team)
+		assert.equal(mode:teamOf(player("Dee")), Team.derelict, "never here")
+		local bobs = p[2].team
+		destroy(mode, held(mode, bobs)[1], p[1].team)
+		frames(logic, 1)
+		assert.equal(mode:teamOf(p[2]), Team.derelict, "out")
+		-- One who comes back is someone new, also after the round.
+		mode.running = false
+		mode:leave(p[1])
+		assert.equal(mode:teamOf(player("Ann")), Team.derelict)
+	end,
+
 	["a stopped mode leaves the game alone"] = function(logic)
 		local mode, players = started(logic, { "a", "b" })
 		mode:stop()

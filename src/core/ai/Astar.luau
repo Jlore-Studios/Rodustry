@@ -38,8 +38,12 @@ local costs: buffer? = nil
 local rotations: buffer? = nil
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
+local varsModule: any = nil
 local function world(): any
-	return (require :: any)("../Vars").world
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule.world
 end
 
 local function search(
