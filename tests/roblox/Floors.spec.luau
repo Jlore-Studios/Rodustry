@@ -1,0 +1,199 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Which chunks of the floor are baked, when, and where their images lie (roblox/client/render/Floors), with bakers that
+-- note what they are told. FloorBaker's own spec is PartBackend.spec's.
+local assert = require("../assert")
+local Floors = require("../../roblox/client/render/Floors")
+
+local WALLS = { id = 2 }
+local LAYERS = { { id = 0 }, { id = 1 }, WALLS }
+
+local function newBaker(): any
+	local baker: any = { lists = {}, levels = {}, baked = 0, dropped = 0, ok = true, lost = false }
+	local function key(chunk: any): string
+		return `{chunk.x} {chunk.y}`
+	end
+	function baker.bake(_self: any, chunk: any, lists: { any }, pause: (() -> ())?): (boolean, boolean)
+		if pause ~= nil then
+			pause()
+		end
+		baker.baked += 1
+		if baker.fails then
+			error("broken")
+		end
+		if baker.ok then
+			baker.lists[key(chunk)] = table.clone(lists)
+		end
+		return baker.ok, baker.lost
+	end
+	function baker.place(_self: any, chunk: any, level: number)
+		baker.levels[key(chunk)] = level
+	end
+	function baker.drop(_self: any, chunk: any)
+		baker.dropped += 1
+		baker.lists[key(chunk)] = nil
+	end
+	return baker
+end
+
+-- A chunk as FloorRenderer caches it: a step for each layer that has something.
+local function newChunk(x: number, y: number, names: { [number]: string }): { any }
+	local chunk: { any } = { false, false, false }
+	for i, name in names do
+		chunk[i] = { name = "list", list = name, chunk = chunk, x = x, y = y, layer = LAYERS[i] }
+	end
+	return chunk
+end
+
+local function setup(pause: (() -> ())?): (any, any, any, { number })
+	local ground, walls = newBaker(), newBaker()
+	local size = { 60, 60 }
+	local floors = Floors.new(ground, walls, {
+		walls = WALLS,
+		size = function(): (number, number)
+			return size[1], size[2]
+		end,
+		limit = 2,
+		pause = pause,
+	})
+	return floors, ground, walls, size
+end
+
+-- A frame that sees chunks, each layer of them at 10 times its number, in chunks from x to x2 across the first row.
+local function see(floors: any, chunks: { { any } }, x: number, x2: number): boolean
+	local all = true
+	for i = 1, 3 do
+		for _, chunk in chunks do
+			if chunk[i] then
+				all = floors:see(chunk[i], i * 10) and all
+			end
+		end
+	end
+	floors:finish(x * 240 + 1, 1, x2 * 240 + 230, 200)
+	return all
+end
+
+return {
+	["a chunk is baked once for all of its layers, its walls apart, and again when one is another"] = function()
+		local floors, ground, walls = setup()
+		local chunk = newChunk(0, 0, { "sand", "water", "rock" })
+		assert.equal(see(floors, { chunk }, 0, 0), true)
+		assert.equal(ground.lists["0 0"], { "sand", "water" })
+		assert.equal(walls.lists["0 0"], { "rock" })
+		assert.equal(ground.levels["0 0"], 10)
+		assert.equal(walls.levels["0 0"], 30)
+		see(floors, { chunk }, 0, 0)
+		see(floors, { chunk }, 0, 0)
+		assert.equal(ground.baked, 1)
+		-- FloorRenderer makes a layer anew, in the same table, and takes the walls away.
+		chunk[2] = { name = "list", list = "ice", chunk = chunk, x = 0, y = 0, layer = LAYERS[2] }
+		chunk[3] = false
+		see(floors, { chunk }, 0, 0)
+		assert.equal(ground.lists["0 0"], { "sand", "ice" })
+		assert.equal(walls.lists["0 0"], nil)
+		assert.equal(ground.baked, 2)
+		see(floors, { chunk }, 0, 0)
+		assert.equal(ground.baked, 2)
+	end,
+
+	["one chunk a frame, and those off the screen go when there are too many"] = function()
+		local floors, ground = setup()
+		local size = { 120, 30 }
+		floors.options.size = function(): (number, number)
+			return size[1], size[2]
+		end
+		local chunks = {}
+		for x = 0, 3 do
+			chunks[x + 1] = newChunk(x, 0, { `floor {x}` })
+		end
+		see(floors, { chunks[1], chunks[2] }, 0, 1)
+		assert.equal(ground.baked, 1)
+		see(floors, { chunks[1], chunks[2] }, 0, 1)
+		assert.equal(ground.baked, 2)
+		for _ = 1, 3 do
+			see(floors, { chunks[3], chunks[4] }, 2, 3)
+		end
+		assert.equal(ground.lists, { ["2 0"] = { "floor 2" }, ["3 0"] = { "floor 3" } })
+		-- Back at the first, which has to be baked again.
+		see(floors, { chunks[1] }, 0, 0)
+		assert.equal(ground.lists["0 0"], { "floor 0" })
+		-- Another map.
+		size[1] = 90
+		floors:finish(0, 0, 1, 1)
+		assert.equal(ground.lists, {})
+		see(floors, { chunks[1] }, 0, 0)
+		assert.equal(ground.lists, { ["0 0"] = { "floor 0" } })
+		floors:forget()
+		assert.equal(ground.lists, {})
+		see(floors, { chunks[1] }, 0, 0)
+		assert.equal(ground.lists, { ["0 0"] = { "floor 0" } })
+	end,
+
+	["a chunk that can't be baked is shown as sprites, until it is another"] = function()
+		local floors, ground, walls = setup()
+		local chunk = newChunk(0, 0, { [1] = "sand", [3] = "rock" })
+		walls.lost = true
+		assert.equal(see(floors, { chunk }, 0, 0), true)
+		assert.equal(see(floors, { chunk }, 0, 0), false)
+		assert.equal(ground.lists, {})
+		assert.equal(walls.lists, {})
+		assert.equal(ground.baked, 1)
+		walls.lost = false
+		chunk[1] = { name = "list", list = "grass", chunk = chunk, x = 0, y = 0, layer = LAYERS[1] }
+		see(floors, { chunk }, 0, 0)
+		assert.equal(see(floors, { chunk }, 0, 0), true)
+		assert.equal(ground.lists["0 0"], { "grass" })
+		-- No memory for it.
+		ground.ok = false
+		chunk[1] = { name = "list", list = "snow", chunk = chunk, x = 0, y = 0, layer = LAYERS[1] }
+		see(floors, { chunk }, 0, 0)
+		assert.equal(see(floors, { chunk }, 0, 0), false)
+		-- An error isn't kept quiet, and doesn't stop the others.
+		ground.fails = true
+		chunk[1] = { name = "list", list = "mud", chunk = chunk, x = 0, y = 0, layer = LAYERS[1] }
+		assert.errors(function()
+			see(floors, { chunk }, 0, 0)
+		end, "broken")
+		ground.fails, ground.ok = false, true
+		assert.equal(see(floors, { chunk }, 0, 0), false)
+		local other = newChunk(1, 0, { "sand" })
+		see(floors, { other }, 1, 1)
+		assert.equal(ground.lists["1 0"], { "sand" })
+	end,
+
+	["an image lies as low as the lowest of its layers, and one with only walls has no floor"] = function()
+		local floors, ground, walls = setup()
+		local chunk, only = newChunk(1, 0, { "sand", "water" }), newChunk(0, 1, { [3] = "rock" })
+		for frame = 1, 3 do
+			floors:see(chunk[1], 3 + frame)
+			floors:see(chunk[2], 8 + frame)
+			floors:see(only[3], 20 + frame)
+			floors:finish(1, 1, 470, 470)
+			assert.equal(ground.levels["1 0"], 3 + frame)
+			assert.equal(walls.levels["0 1"], 20 + frame)
+		end
+		assert.equal(ground.lists, { ["1 0"] = { "sand", "water" } })
+		assert.equal(walls.lists, { ["0 1"] = { "rock" } })
+		assert.equal(ground.baked, 1)
+	end,
+
+	["a bake can take frames, and a map that goes meanwhile takes its image along"] = function()
+		local waiting: thread? = nil
+		local floors, ground, _, size = setup(function()
+			waiting = coroutine.running()
+			coroutine.yield()
+		end)
+		local a, b = newChunk(0, 0, { "a" }), newChunk(1, 0, { "b" })
+		see(floors, { a, b }, 0, 1)
+		see(floors, { a, b }, 0, 1)
+		assert.equal(ground.baked, 0)
+		coroutine.resume(waiting :: thread)
+		assert.equal(ground.baked, 1)
+		see(floors, { a, b }, 0, 1)
+		size[1] = 90
+		see(floors, { a, b }, 0, 1)
+		coroutine.resume(waiting :: thread)
+		assert.equal(ground.baked, 2)
+		assert.equal(ground.lists, {})
+	end,
+}

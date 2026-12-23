@@ -48,8 +48,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 - The six blocks with an item picker call `ItemSelection` with Java's arguments (`Pickers.spec`).
 - What still says it isn't ported is `CoreBlock`'s, in Next.
 
-`lane/distribution-07-planets` (on `train/1223-0600`, with `lane/maps-03-planets` and `lane/maps-04-g3d` merged in, and
-then `train/1223-0730`): the maps lane's open work, which the coordinator asked this lane to take over.
+`lane/distribution-07-planets` (on slice 6, with `lane/maps-03-planets` and `lane/maps-04-g3d` merged in): the maps lane's open work, which the coordinator asked this lane to take over.
 
 - **The maps lane is awake again.** It pushed `80dec15f` to `lane/maps-04-g3d` at 05:51 UTC, which is merged here, and
   `lane/maps-05-planet-drawing` since, which is built on this branch's merge of both. It has `graphics/g3d` and what
@@ -92,7 +91,6 @@ then `train/1223-0730`): the maps lane's open work, which the coordinator asked 
    bar, the unit stat's table and `beginLaunch`'s fade. `lane/distribution-08-core-ui` starts on them.
 2. Replay the pickers against Java's elements, as `VectorsPayloads.java`'s `MenuScenario` does its own blocks'.
 3. A router that a player controls: `RouterBuild`'s aim, now that `Player` is in.
-
 4. `AsteroidGenerator` past its core: its background is a `PlanetParams` (`lane/maps-05-planet-drawing`). The rest of
    its `generate` is in its Java file's last ten lines.
 5. `FileMapGenerator.load`, `named` and `new(preset)`: SaveIO, `Maps.loadInternalMap`, `Vars.emptyMap`, and

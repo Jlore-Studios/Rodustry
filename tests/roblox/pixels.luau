@@ -1,0 +1,128 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- An AssetService whose EditableImages hold their pixels, for the specs of what is made as the game runs. A rectangle
+-- fills the pixels whose centers it covers. Triangles and images are only counted, with what they were given.
+--
+--   local service = pixels.service()
+--   service.images                  the images made that are not destroyed
+--   service.locked[uri] = true      an image that can't be read
+--   service.memory = 3              how many more images there is memory for: any number, if nil
+--   pixels.at(image, x, y)          a pixel's red, green, blue and alpha, from 0 to 255, from 0 at the top left
+local assert = require("../assert")
+local roblox: any = require("@lune/roblox")
+
+local pixels = {}
+
+local Vector2 = roblox.Vector2
+
+function pixels.at(image: any, x: number, y: number): (number, number, number, number)
+	local at = (y * image.Size.X + x) * 4
+	return buffer.readu8(image.data, at),
+		buffer.readu8(image.data, at + 1),
+		buffer.readu8(image.data, at + 2),
+		buffer.readu8(image.data, at + 3)
+end
+
+local function newImage(service: any, size: any): any
+	local image: any = { Size = size, data = buffer.create(size.X * size.Y * 4), writes = 0, written = 0, drawn = {} }
+	service.images[image] = true
+	service.made += 1
+
+	local function alive()
+		assert.truthy(service.images[image], "the image is destroyed")
+	end
+	function image.WritePixelsBuffer(_self: any, at: any, box: any, data: buffer)
+		alive()
+		assert.equal(buffer.len(data), box.X * box.Y * 4)
+		assert.truthy(at.X >= 0 and at.Y >= 0 and at.X + box.X <= size.X and at.Y + box.Y <= size.Y, "off the image")
+		for y = 0, box.Y - 1 do
+			buffer.copy(image.data, ((at.Y + y) * size.X + at.X) * 4, data, y * box.X * 4, box.X * 4)
+		end
+		image.writes += 1
+		image.written += box.X * box.Y
+	end
+	function image.ReadPixelsBuffer(_self: any, at: any, box: any): buffer
+		alive()
+		local data = buffer.create(box.X * box.Y * 4)
+		for y = 0, box.Y - 1 do
+			buffer.copy(data, y * box.X * 4, image.data, ((at.Y + y) * size.X + at.X) * 4, box.X * 4)
+		end
+		return data
+	end
+	function image.DrawRectangle(_self: any, at: any, box: any, color: any, transparency: number, how: any)
+		alive()
+		table.insert(image.drawn, { "rectangle", at, box, color, transparency })
+		local over = how == roblox.Enum.ImageCombineType.Overwrite
+		if over and transparency == 1 and at == Vector2.zero and box == size and color == roblox.Color3.new() then
+			buffer.fill(image.data, 0, 0)
+			return
+		end
+		for y = math.max(0, math.ceil(at.Y - 0.5)), math.min(size.Y, math.ceil(at.Y + box.Y - 0.5)) - 1 do
+			for x = math.max(0, math.ceil(at.X - 0.5)), math.min(size.X, math.ceil(at.X + box.X - 0.5)) - 1 do
+				local i = (y * size.X + x) * 4
+				local alpha = 1 - transparency
+				if over then
+					buffer.writeu8(image.data, i, math.round(color.R * 255))
+					buffer.writeu8(image.data, i + 1, math.round(color.G * 255))
+					buffer.writeu8(image.data, i + 2, math.round(color.B * 255))
+					buffer.writeu8(image.data, i + 3, math.round(alpha * 255))
+				elseif alpha > 0 then
+					local before = buffer.readu8(image.data, i + 3) / 255
+					local after = alpha + before * (1 - alpha)
+					for n, value in { color.R, color.G, color.B } do
+						local old = buffer.readu8(image.data, i + n - 1) / 255
+						local new = (value * alpha + old * before * (1 - alpha)) / after
+						buffer.writeu8(image.data, i + n - 1, math.round(new * 255))
+					end
+					buffer.writeu8(image.data, i + 3, math.round(after * 255))
+				end
+			end
+		end
+	end
+	function image.DrawTriangle(_self: any, a: any, b: any, c: any, color: any, transparency: number)
+		alive()
+		table.insert(image.drawn, { "triangle", a, b, c, color, transparency })
+	end
+	function image.DrawImageTransformed(_self: any, at: any, scale: any, turn: number, source: any)
+		alive()
+		assert.truthy(service.images[source], "the source is destroyed")
+		table.insert(image.drawn, { "image", at, scale, turn, source })
+	end
+	function image.Destroy()
+		alive()
+		service.images[image] = nil
+	end
+	return image
+end
+
+function pixels.service(): any
+	local service: any = { images = {}, made = 0, locked = {}, memory = nil, read = {} }
+	function service.CreateEditableImage(_self: any, options: any): any
+		if service.memory ~= nil then
+			if service.memory == 0 then
+				return nil
+			end
+			service.memory -= 1
+		end
+		assert.truthy(options.Size.X <= 1024 and options.Size.Y <= 1024, "an image has 1024 pixels a side at most")
+		return newImage(service, options.Size)
+	end
+	function service.CreateEditableImageAsync(_self: any, content: any): any
+		table.insert(service.read, content.Uri)
+		if service.locked[content.Uri] then
+			error("no access")
+		end
+		return newImage(service, Vector2.new(32, 32))
+	end
+	-- How many images there are.
+	function service.count(): number
+		local count = 0
+		for _ in service.images do
+			count += 1
+		end
+		return count
+	end
+	return service
+end
+
+return pixels

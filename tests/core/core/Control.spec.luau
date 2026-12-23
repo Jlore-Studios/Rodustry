@@ -31,6 +31,7 @@ local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local PowerNode: any = require("../../../src/core/world/blocks/power/PowerNode")
 local Remote: any = require("../../../src/core/gen/Remote")
 local Rules = require("../../../src/core/game/Rules") :: any
+local SaveIO = require("../../../src/core/io/SaveIO") :: any
 local SectorInfo = require("../../../src/core/game/SectorInfo") :: any
 local SectorPresets: any = require("../../../src/core/content/SectorPresets")
 local Seq = require("../../../src/core/arc/struct/Seq")
@@ -274,6 +275,9 @@ local function newSaves(): any
 	local saves: any = {}
 	saves.load = sayer("saves load")
 	saves.update = sayer("saves update")
+	function saves.addSave(_: any, name: string)
+		say("saves add", name)
+	end
 	function saves.resetSave(self: any)
 		say("saves reset")
 		self.now = nil
@@ -450,6 +454,8 @@ local function game()
 		end,
 	}
 	Core.assets = {
+		-- For the saves' pictures (Saves), which nothing asks for here.
+		setLoader = function() end,
 		update = function()
 			say("assets update")
 			if now.assetsFail then
@@ -1056,9 +1062,6 @@ tests["what isn't ported errors until a host has it"] = function()
 		local function without(what: string, run: () -> ())
 			assert.errors(run, `not yet ported ({what})`)
 		end
-		without("Saves", function()
-			made:update()
-		end)
 		made.saves = newSaves()
 		without("DesktopInput", function()
 			made:update()
@@ -1081,9 +1084,28 @@ tests["what isn't ported errors until a host has it"] = function()
 		made.saves.now.auto = true
 		made:dispose()
 		Vars.state.state = State.playing
-		without("SaveIO", function()
+		Vars.control = made
+		local save, file, failed = SaveIO.save, {}, false
+		made.saves.now.file = file
+		SaveIO.save = function(to: any)
+			assert.equal(rawequal(to, file), true)
+			say("saved")
+			if failed then
+				error("no room")
+			end
+		end
+		said = {}
+		-- One that can't be is logged, and the rest goes on.
+		for _, fails in { false, true } do
+			failed = fails
 			made:dispose()
-		end)
+		end
+		SaveIO.save = save
+		local count = 0
+		for _, what in said do
+			count += if what[1] == "saved" then 1 else 0
+		end
+		assert.equal(count, 2)
 		Vars.state.gameOver = true
 		made:dispose()
 		Vars.state.gameOver = false
@@ -1095,9 +1117,22 @@ tests["what isn't ported errors until a host has it"] = function()
 		Core.settings:put("savecreate", true)
 		now.invalidMap = false
 		worlds = { { {}, {}, {} } }
-		without("a new save's name", function()
-			made:playMap(newChart(0), rules)
-		end)
+		local chart = newChart(0)
+		function chart.name(): string
+			return "a map"
+		end
+		local millis = Time.millis()
+		Time.setMillis(1709210096000)
+		said = {}
+		made:playMap(chart, rules)
+		Time.setMillis(millis)
+		local added = {}
+		for _, what in said do
+			if what[1] == "saves add" then
+				table.insert(added, what[2])
+			end
+		end
+		assert.equal(added, { "a map Feb 29 12:34" })
 	end)
 end
 
