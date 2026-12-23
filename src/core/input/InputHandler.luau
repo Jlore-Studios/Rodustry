@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/input/InputHandler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the remote methods and QueryEachable.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but its drawing, its place in the scene and saving a schematic.
 
 -- A player's input: what they place, configure and command. The remote methods are what a player, a processor or the AI
 -- asks of the game; gen/Call runs them.
@@ -13,8 +13,14 @@
 -- - A rejected config's undo is the packet gen/Call describes: the method's name, and the arguments by theirs.
 -- - QueryEachable's fallback is varargs in Java, and an array here. Its two finds are one, told apart by whether a size
 --   comes before the check.
+-- - A handler is a class: DesktopInput's and MobileInput's metatable is InputHandler, and they call construct(self).
+-- - Renames: the field allPlans is allPlansField. removeSelection(x1, y1, x2, y2, maxLength) keeps its name, and the one
+--   with a boolean flush is removeSelectionBool. tryStopMine(Tile), whose tile can be null, is tryStopMineTile.
+-- - controlGroups is from 1, and has nil where Java's array has null.
 --
--- Not yet ported: the handler itself, which a client has, and what a client does as a unit goes into a building.
+-- Not yet ported: the drawing; add and remove, the handler's place in the scene; showSchematicSave; and what a client
+-- does as a unit goes into a building. inv, config and planConfig are the ui's fragments, which aren't ported: until
+-- one is set, using it errors.
 local Administration = require("../net/Administration")
 local Call = require("../gen/Call")
 local Color = require("../arc/graphics/Color")
@@ -43,6 +49,26 @@ local ValidateException = require("../net/ValidateException")
 local Vars = require("../Vars")
 local Vec2 = require("../arc/math/geom/Vec2")
 local BuildVisibility = require("../world/meta/BuildVisibility")
+local AIController = require("../entities/units/AIController")
+local Angles = require("../arc/math/Angles")
+local Binding = require("./Binding")
+local Build = require("../world/Build")
+local BuildPlan = require("../entities/units/BuildPlan")
+local ChainedBuilding = require("../world/blocks/distribution/ChainedBuilding")
+local ConstructBlock = require("../world/blocks/ConstructBlock")
+local ControlBlock = require("../world/blocks/ControlBlock")
+local Core = require("../arc/Core")
+local IntSeq = require("../arc/struct/IntSeq")
+local IntSet = require("../arc/struct/IntSet")
+local Interval = require("../arc/util/Interval")
+local Placement = require("./Placement")
+local QuadTree = require("../arc/math/geom/QuadTree")
+local Queue = require("../arc/struct/Queue")
+local Rect = require("../arc/math/geom/Rect")
+local Team = require("../game/Team")
+local Tile = require("../world/Tile")
+local UnitTypes = require("../content/UnitTypes")
+local World = require("../core/World")
 
 local ActionType = Administration.ActionType
 local f32 = Num.f32
@@ -51,7 +77,10 @@ local itemTransferRange, maxPingTextLength = Vars.itemTransferRange, Vars.maxPin
 -- Player.deathDelay
 local deathDelay = 60
 
-local InputHandler = {}
+local playerSelectRange = if Vars.mobile then 17 else 11
+
+local InputHandler: any = {}
+InputHandler.__index = InputHandler
 
 -- not sure where else to put this - maps unique commands based on position to a list of units that will be turned into a
 -- unit group
@@ -59,6 +88,27 @@ local queuedCommands = ObjectMap.new()
 InputHandler.queuedCommands = queuedCommands
 
 local stancesOut = Seq.new()
+local removedPlans = IntSeq.new()
+local intSet = IntSet.new()
+-- Maximum line length.
+local maxLength = 100
+InputHandler.maxLength = maxLength
+local r1, r2 = Rect.new(), Rect.new()
+local tmpUnits = Seq.new(false)
+local tmpBuildings = Seq.new(false)
+local controlGroupBindings: { any } = {
+	Binding.blockSelect01,
+	Binding.blockSelect02,
+	Binding.blockSelect03,
+	Binding.blockSelect04,
+	Binding.blockSelect05,
+	Binding.blockSelect06,
+	Binding.blockSelect07,
+	Binding.blockSelect08,
+	Binding.blockSelect09,
+	Binding.blockSelect10,
+}
+InputHandler.controlGroupBindings = controlGroupBindings
 
 local function is(x: any, name: string): boolean
 	return EntityProcess.is(x, name)
@@ -75,6 +125,108 @@ end
 
 local function invalid(player: any, text: string): never
 	error(ValidateException.new(player, text), 0)
+end
+
+local QueryEachable = {}
+QueryEachable.__index = QueryEachable
+InputHandler.QueryEachable = QueryEachable
+
+export type QueryEachable = typeof(setmetatable({} :: { tree: any, fallback: { any }, handler: any? }, QueryEachable))
+
+-- A fragment of the ui's that isn't ported.
+local function missing(name: string): any
+	return setmetatable({}, {
+		__index = function(): any
+			return notPorted(name)
+		end,
+	})
+end
+
+function InputHandler.construct(self: any)
+	-- If true, there is a cutscene currently occurring in logic.
+	self.logicCutscene = false
+	self.logicHideHud = false
+	self.logicCamPan = Vec2.new()
+	self.logicCamSpeed = f32(0.1)
+	self.logicCutsceneZoom = -1
+
+	-- If any of these functions return true, input is locked.
+	self.inputLocks = Seq.with(function(): boolean
+		return Vars.renderer:isCutscene()
+	end, function(): boolean
+		return self.logicCutscene
+	end)
+	self.controlInterval = Interval.new()
+	self.block = nil
+	self.overrideLineRotation = false
+	self.rotation = 1
+	self.droppingItem = false
+	self.itemDepositCooldown = 0
+	self.uiGroup = nil
+	self.isBuilding, self.buildWasAutoPaused, self.wasShooting = true, false, false
+	self.controlledType = nil
+	self.recentRespawnTimer = 0
+
+	self.lastSchematic = nil
+	self.detector = nil
+	self.line = { x = 0, y = 0, rotation = 0, last = false }
+	self.resultplan = nil
+	self.bplan = BuildPlan.new()
+	self.linePlans = Seq.new()
+	self.selectPlans = Seq.new()
+	self.lastPlans = Queue.new()
+	self.lastUnit = nil
+	self.spectating = nil
+
+	--for RTS controls
+	self.selectedUnits = Seq.new()
+	self.commandBuildings = Seq.new(false)
+	self.commandMode = false
+	self.commandRect = false
+	self.tappedOne = false
+	self.commandRectX, self.commandRectY = 0, 0
+	-- Groups of units saved to different hotkeys
+	self.controlGroups = {}
+
+	self.plansOut = Seq.new()
+	self.playerPlanTree = QuadTree.new(Rect.new())
+	self.selectPlanTree = QuadTree.new(Rect.new())
+
+	self.inv = missing("BlockInventoryFragment")
+	self.config = missing("BlockConfigFragment")
+	self.planConfig = missing("PlanConfigFragment")
+
+	self.overlappingPlan = nil
+	self.overlappingPlayer = nil
+
+	self:createPlanLists()
+
+	Events.on(EventType.UnitDestroyEvent, function(e: any)
+		if
+			e.unit ~= nil
+			and e.unit:isPlayer()
+			and e.unit:getPlayer():isLocal()
+			and e.unit.type.weapons:containsBoolf(function(w: any): boolean
+				return w.bullet.killShooter
+			end)
+		then
+			Vars.player.shooting = false
+		end
+	end)
+
+	Events.on(EventType.WorldLoadEvent, function()
+		self:initQuadtrees()
+	end)
+
+	Events.on(EventType.ResetEvent, function()
+		self:reset()
+	end)
+end
+
+function InputHandler.initQuadtrees(self: any)
+	self.playerPlanTree = QuadTree.new(Rect.new(0, 0, Vars.world:unitWidth(), Vars.world:unitHeight()))
+	self.selectPlanTree = QuadTree.new(Rect.new(0, 0, Vars.world:unitWidth(), Vars.world:unitHeight()))
+	self:createPlanLists()
 end
 
 --methods to override
@@ -971,16 +1123,1306 @@ function InputHandler.unitClear(player: any?)
 	player.deathTimer = deathDelay + 1 --for instant respawn
 end
 
+function InputHandler.createPlanLists(self: any)
+	local all: any = QueryEachable.new(self.playerPlanTree, { self.linePlans })
+	all.handler = self
+	self.allPlansField = all
+	self.allSelectLines = QueryEachable.new(nil, { self.selectPlans, self.linePlans })
+	self.allRenderPlansConfig = QueryEachable.new(self.playerPlanTree, { self.selectPlans })
+end
+
+function InputHandler.updateSelectQuadtree(self: any)
+	self.selectPlanTree:fill(self.selectPlans)
+end
+
+-- Adds an input lock; if this function returns true, input is locked. Used for mod 'cutscenes' or custom camera panning.
+function InputHandler.addLock(self: any, lock: () -> boolean)
+	self.inputLocks:add(lock)
+end
+
+-- Returns whether most input is locked, for 'cutscenes'
+function InputHandler.locked(self: any): boolean
+	return self.inputLocks:containsBoolf(function(lock: any): boolean
+		return lock()
+	end)
+end
+
+function InputHandler.allPlans(self: any): any
+	return self.allPlansField
+end
+
+function InputHandler.isUsingSchematic(self: any): boolean
+	return not self.selectPlans:isEmpty()
+end
+
+function InputHandler.spectate(self: any, unit: any)
+	self.spectating = unit
+	Core.camera.position:set(unit)
+end
+
+function InputHandler.reset(self: any)
+	self.logicCutscene = false
+	self.logicHideHud = false
+	self.commandBuildings:clear()
+	self.selectedUnits:clear()
+	self.itemDepositCooldown = 0
+	table.clear(self.controlGroups)
+	self.lastUnit = nil
+	self.lastPlans:clear()
+	Vars.player.shooting = false
+	Vars.player.pingTime = 0
+end
+
+function InputHandler.getSyncedPlans(self: any, out: any)
+	for _, plan in self.lastPlans do
+		if not plan.breaking then
+			out:add(plan)
+		end
+	end
+end
+
+function InputHandler.update(self: any)
+	local player = Vars.player
+	if self.spectating ~= nil and (not self.spectating:isValid() or self.spectating.team ~= player.team) then
+		self.spectating = nil
+	end
+
+	if self.logicCutscene and not Vars.renderer:isCutscene() then
+		Core.camera.position:lerpDelta(self.logicCamPan, self.logicCamSpeed)
+	else
+		self.logicCutsceneZoom = -1
+	end
+
+	self.itemDepositCooldown = f32(self.itemDepositCooldown - f32(Time.delta / 60))
+
+	self.commandBuildings:removeAll(function(b: any): boolean
+		return not b:isValid() or not b:isCommandable() or b.team ~= player.team
+	end)
+
+	if not self.commandMode then
+		self.commandRect = false
+	end
+
+	local lastPlans = self.lastPlans
+	if player:isBuilder() then
+		local playerPlans = player:unit().plans
+		if player:unit() ~= self.lastUnit and playerPlans.size <= 1 then
+			playerPlans:ensureCapacity(lastPlans.size)
+			for _, plan in lastPlans do
+				playerPlans:addLast(plan)
+			end
+		end
+		if
+			lastPlans.size ~= playerPlans.size
+			or (lastPlans.size > 0 and playerPlans.size > 0 and lastPlans:first() ~= playerPlans:first())
+		then
+			lastPlans:clear()
+			for _, plan in playerPlans do
+				lastPlans:addLast(plan)
+			end
+		end
+	end
+
+	self.lastUnit = player:unit()
+
+	self.playerPlanTree:clear()
+	if not player:dead() then
+		player:unit().plans:each(function(plan: any)
+			self.playerPlanTree:insert(plan)
+		end)
+	end
+
+	player.typing = Vars.ui.chatfrag:shown()
+
+	if player:dead() then
+		self.droppingItem = false
+	end
+
+	if player:isBuilder() then
+		player:unit().updateBuilding = self.isBuilding
+	end
+
+	--you don't want selected blocks while locked, looks weird
+	if self:locked() then
+		self.block = nil
+	end
+
+	player.selectedBlock = self.block
+	player.selectedRotation = self.rotation
+
+	self.wasShooting = player.shooting
+
+	--only reset the controlled type and control a unit after the timer runs out
+	--essentially, this means the client waits for ~1 second after controlling something before trying to control something
+	--else automatically
+	if not player:dead() then
+		self.recentRespawnTimer = f32(self.recentRespawnTimer - f32(Time.delta / 70))
+		if self.recentRespawnTimer <= 0 and player.justSwitchFrom ~= player:unit() then
+			self.controlledType = player:unit().type
+		end
+	end
+
+	if self.controlledType ~= nil and player:dead() and self.controlledType.playerControllable then
+		local unit = Units.closest(player.team, player.x, player.y, function(u: any): boolean
+			return not u:isPlayer() and u.type == self.controlledType and u:playerControllable() and not u.dead
+		end)
+
+		if unit ~= nil then
+			--only trying controlling once a second to prevent packet spam
+			if not Vars.net:client() or self.controlInterval:get(0, 70) then
+				self.recentRespawnTimer = 1
+				Call.unitControl(player, unit)
+			end
+		end
+	end
+end
+
+function InputHandler.checkUnit(self: any)
+	local player = Vars.player
+	if self.controlledType ~= nil and self.controlledType.playerControllable then
+		local unit = Units.closest(player.team, player.x, player.y, function(u: any): boolean
+			return not u:isPlayer() and u.type == self.controlledType and not u.dead
+		end)
+		if unit == nil and self.controlledType == UnitTypes.block then
+			local cont = Vars.world:buildWorld(player.x, player.y)
+			unit = if cont ~= nil and cont[ControlBlock] and cont:canControl() then cont:unit() else nil
+		end
+
+		if unit ~= nil then
+			if Vars.net:client() then
+				Call.unitControl(player, unit)
+			else
+				unit:setController(player)
+			end
+		end
+	end
+end
+
+function InputHandler.tryPickupPayload(_self: any)
+	local player = Vars.player
+	local unit = player:unit()
+	if not is(unit, "PayloadComp") then
+		return
+	end
+
+	local target = Units.closest(player.team, unit.x, unit.y, f32(unit.type.hitSize * 2), function(u: any): boolean
+		return u:isAI() and u:isGrounded() and unit:canPickup(u) and u:within(unit, f32(u.hitSize + unit.hitSize))
+	end)
+	if target ~= nil then
+		Call.requestUnitPayload(player, target)
+	else
+		local build = Vars.world:buildWorld(unit.x, unit.y)
+		if build == nil then
+			return
+		end
+		local current = build:getPayload()
+
+		if
+			Vars.state.teams:canInteract(unit.team, build.team)
+			and (
+				(current ~= nil and unit:canPickupPayload(current))
+				or (
+					build.block.buildVisibility ~= BuildVisibility.hidden
+					and build:canPickup()
+					and unit:canPickup(build)
+				)
+			)
+		then
+			Call.requestBuildPayload(player, build)
+		end
+	end
+end
+
+function InputHandler.tryDropPayload(_self: any)
+	local player = Vars.player
+	local unit = player:unit()
+	if not is(unit, "PayloadComp") or not unit:canDropPayload() then
+		return
+	end
+
+	Call.requestDropPayload(player, player.x, player.y)
+end
+
+function InputHandler.getMouseX(_self: any): number
+	return Core.input:mouseX()
+end
+
+function InputHandler.getMouseY(_self: any): number
+	return Core.input:mouseY()
+end
+
+function InputHandler.buildPlacementUI(_self: any, _table: any) end
+
+function InputHandler.buildUI(_self: any, _group: any) end
+
+function InputHandler.updateState(self: any)
+	if Vars.state:isMenu() then
+		self.controlledType = nil
+		self.logicCutscene = false
+		self.config:forceHide()
+		self.commandMode, self.commandRect = false, false
+	end
+end
+
+--TODO when shift is held? ctrl?
+function InputHandler.multiUnitSelect(_self: any): boolean
+	return false
+end
+
+function InputHandler.selectUnitsRect(self: any)
+	if self.commandMode and self.commandRect then
+		if not self.tappedOne then
+			local x, y = self.commandRectX, self.commandRectY
+			local units =
+				self:selectedCommandUnits(x, y, f32(Core.input:mouseWorldX() - x), f32(Core.input:mouseWorldY() - y))
+			if self:multiUnitSelect() then
+				--tiny brain method of unique addition
+				self.selectedUnits:removeAll(units)
+			else
+				--nothing selected, clear units
+				self.selectedUnits:clear()
+			end
+			self.commandBuildings:clear()
+
+			self.selectedUnits:addAll(units)
+			if self.selectedUnits:isEmpty() then
+				self.commandBuildings:addAll(
+					self:selectedCommandBuildings(
+						x,
+						y,
+						f32(Core.input:mouseWorldX() - x),
+						f32(Core.input:mouseWorldY() - y)
+					)
+				)
+			end
+			Events.fire(EventType.Trigger.unitCommandChange)
+		end
+		self.commandRect = false
+	end
+end
+
+function InputHandler.selectTypedUnits(self: any)
+	if self.commandMode then
+		local unit = self:selectedCommandUnit(Core.input:mouseWorldX(), Core.input:mouseWorldY())
+		if unit ~= nil then
+			self.selectedUnits:clear()
+			local r = Core.camera:bounds(Tmp.r1)
+			self.selectedUnits:addAll(self:selectedCommandUnits(r.x, r.y, r.width, r.height, function(u: any): boolean
+				return u.type == unit.type
+			end))
+			Events.fire(EventType.Trigger.unitCommandChange)
+		end
+	end
+end
+
+function InputHandler.tapCommandUnit(self: any)
+	if self.commandMode then
+		local unit = self:selectedCommandUnit(Core.input:mouseWorldX(), Core.input:mouseWorldY())
+		local build = Vars.world:buildWorld(Core.input:mouseWorldX(), Core.input:mouseWorldY())
+		if unit ~= nil then
+			if not self.selectedUnits:contains(unit) then
+				self.selectedUnits:add(unit)
+			else
+				self.selectedUnits:remove(unit)
+			end
+			self.commandBuildings:clear()
+		else
+			--deselect
+			self.selectedUnits:clear()
+
+			if build ~= nil and build.team == Vars.player.team and build:isCommandable() then
+				if self.commandBuildings:contains(build) then
+					self.commandBuildings:remove(build)
+				else
+					self.commandBuildings:add(build)
+				end
+			else
+				self.commandBuildings:clear()
+			end
+		end
+		Events.fire(EventType.Trigger.unitCommandChange)
+	end
+end
+
+function InputHandler.commandTap(self: any, screenX: number, screenY: number, queue: boolean?)
+	if self.commandMode then
+		--right click: move to position
+
+		--move to location - TODO right click instead?
+		local player = Vars.player
+		local target = Core.input:mouseWorld(screenX, screenY):cpy()
+
+		if self.selectedUnits.size > 0 then
+			local attackBuild = Vars.world:buildWorld(target.x, target.y)
+			local attackUnit = nil
+
+			if attackBuild == nil or attackBuild.team == player.team then
+				attackBuild = nil
+				attackUnit = self:selectedEnemyUnit(target.x, target.y)
+			end
+
+			local ids: { number } = table.create(self.selectedUnits.size)
+			for i, unit in self.selectedUnits do
+				ids[i + 1] = unit.id
+			end
+
+			local maxChunkSize = 200
+
+			if #ids > maxChunkSize then
+				for i = 0, #ids - 1, maxChunkSize do
+					local data = table.move(ids, i + 1, math.min(i + maxChunkSize, #ids), 1, {})
+					Call.commandUnits(
+						player,
+						data,
+						attackBuild,
+						attackUnit,
+						target,
+						queue == true,
+						i + maxChunkSize >= #ids
+					)
+				end
+			else
+				Call.commandUnits(player, ids, attackBuild, attackUnit, target, queue == true, true)
+			end
+		end
+
+		if self.commandBuildings.size > 0 then
+			Call.commandBuilding(
+				player,
+				self.commandBuildings
+					:mapInt(function(b: any): number
+						return b:pos()
+					end)
+					:toArray(),
+				target
+			)
+		end
+	end
+end
+
+function InputHandler.drawBottom(_self: any) end
+
+function InputHandler.drawTop(_self: any) end
+
+function InputHandler.drawOverSelect(_self: any) end
+
+function InputHandler.planMatches(_self: any, plan: any): boolean
+	local tile = Vars.world:tile(plan.x, plan.y)
+	return tile ~= nil
+		and AIController.isBuild(tile.build, ConstructBlock, "ConstructBuild")
+		and tile.build.current == plan.block
+end
+
+-- Upstream's is abstract: DesktopInput and MobileInput have one each. checkHidden is true when it isn't passed.
+function InputHandler.useSchematic(_self: any, _schem: any, _checkHidden: boolean?)
+	error("useSchematic is abstract", 2)
+end
+
+function InputHandler.rotatePlans(self: any, plans: any, direction: number)
+	local ox, oy = self:schemOriginX(), self:schemOriginY()
+
+	plans:each(function(plan: any)
+		if plan.breaking then
+			return
+		end
+
+		local off = if plan.block.size % 2 == 0 then -0.5 else 0
+
+		plan:pointConfig(function(p: any)
+			local cx, cy = f32(p.x + off), f32(p.y + off)
+			local lx = cx
+
+			if direction >= 0 then
+				cx = -cy
+				cy = lx
+			else
+				cx = cy
+				cy = -lx
+			end
+			p:set(Mathf.floor(f32(cx - off)), Mathf.floor(f32(cy - off)))
+		end)
+
+		--rotate actual plan, centered on its multiblock position
+		local offset = plan.block.offset
+		local wx, wy = f32((plan.x - ox) * tilesize + offset), f32((plan.y - oy) * tilesize + offset)
+		local x = wx
+		if direction >= 0 then
+			wx = -wy
+			wy = x
+		else
+			wx = wy
+			wy = -x
+		end
+		plan.x = World.toTile(f32(wx - offset)) + ox
+		plan.y = World.toTile(f32(wy - offset)) + oy
+		plan.rotation = plan.block:planRotation(Mathf.modInt(plan.rotation + direction, 4))
+	end)
+end
+
+function InputHandler.flipPlans(self: any, plans: any, x: boolean)
+	local origin = (if x then self:schemOriginX() else self:schemOriginY()) * tilesize
+
+	plans:each(function(plan: any)
+		if plan.breaking then
+			return
+		end
+
+		local offset = plan.block.offset
+		local value = f32(-f32((if x then plan.x else plan.y) * tilesize - origin + offset) + origin)
+
+		if x then
+			plan.x = Num.toInt(f32(f32(value - offset) / tilesize))
+		else
+			plan.y = Num.toInt(f32(f32(value - offset) / tilesize))
+		end
+
+		plan:pointConfig(function(p: any)
+			if x then
+				if plan.block.size % 2 == 0 then
+					p.x -= 1
+				end
+				p.x = -p.x
+			else
+				if plan.block.size % 2 == 0 then
+					p.y -= 1
+				end
+				p.y = -p.y
+			end
+		end)
+
+		--flip rotation
+		plan.block:flipRotation(plan, x)
+	end)
+end
+
+function InputHandler.schemOriginX(self: any): number
+	return self:rawTileX()
+end
+
+function InputHandler.schemOriginY(self: any): number
+	return self:rawTileY()
+end
+
+-- Returns the selection plan that overlaps this position, or nil.
+function InputHandler.getPlan(self: any, x: number, y: number, size_: number?, skip: any?): any?
+	local size = if size_ == nil then 1 else size_
+	local offset = (size + 1) % 2 * tilesize / 2
+	r2:setSize(tilesize * size)
+	r2:setCenter(x * tilesize + offset, y * tilesize + offset)
+	self.resultplan = nil
+
+	local function test(plan: any): boolean
+		if plan == skip then
+			return false
+		end
+		local other = plan:tile()
+
+		if other == nil then
+			return false
+		end
+
+		local block = if not plan.breaking then plan.block else other:block()
+		r1:setSize(block.size * tilesize)
+		r1:setCenter(f32(other:worldx() + block.offset), f32(other:worldy() + block.offset))
+
+		return r2:overlaps(r1)
+	end
+
+	if not Vars.player:dead() then
+		for _, plan in Vars.player:unit().plans do
+			if test(plan) then
+				return plan
+			end
+		end
+	end
+
+	return self.selectPlans:find(test)
+end
+
+function InputHandler.flushSelectPlans(self: any, plans: any)
+	local selectPlans = self.selectPlans
+	for _, plan in plans do
+		if plan.block ~= nil and self:validPlace(plan.x, plan.y, plan.block, plan.rotation, nil, true) then
+			local other = self:getPlan(plan.x, plan.y, plan.block.size, nil)
+			if other == nil then
+				selectPlans:add(plan:copy())
+			elseif
+				not other.breaking
+				and other.x == plan.x
+				and other.y == plan.y
+				and other.block.size == plan.block.size
+			then
+				selectPlans:remove(other)
+				selectPlans:add(plan:copy())
+			end
+		end
+	end
+end
+
+local function flushPlan(self: any, plan: any, tail: boolean?)
+	if plan.block ~= nil and self:validPlace(plan.x, plan.y, plan.block, plan.rotation, nil, true) then
+		local copy = plan:copy()
+		plan.block:onNewPlan(copy)
+		Vars.player:unit():addBuild(copy, tail)
+		self.playerPlanTree:insert(copy)
+	end
+end
+
+function InputHandler.flushPlansReverse(self: any, plans: any)
+	--reversed iteration.
+	for i = plans.size - 1, 0, -1 do
+		flushPlan(self, plans:get(i), false)
+	end
+end
+
+function InputHandler.flushPlans(self: any, plans: any)
+	for _, plan in plans do
+		flushPlan(self, plan)
+	end
+end
+
+-- Remove everything from the queue in a selection.
+function InputHandler.removeSelection(self: any, x1: number, y1: number, x2: number, y2: number, length: number?)
+	self:removeSelectionBool(x1, y1, x2, y2, false, length)
+end
+
+local function removeOverlapping(it: any)
+	while it:hasNext() do
+		local plan = it:next()
+		if not plan.breaking and plan:bounds(Tmp.r2):overlaps(Tmp.r1) then
+			it:remove()
+		end
+	end
+end
+
+-- Remove everything from the queue in a selection.
+function InputHandler.removeSelectionBool(
+	self: any,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	flush: boolean,
+	length: number?
+)
+	local player = Vars.player
+	local result =
+		Placement.normalizeArea(x1, y1, x2, y2, self.rotation, false, if length == nil then maxLength else length)
+	for x = 0, math.abs(result.x2 - result.x) do
+		for y = 0, math.abs(result.y2 - result.y) do
+			local wx = x1 + x * Mathf.sign(x2 - x1)
+			local wy = y1 + y * Mathf.sign(y2 - y1)
+
+			local tile = Vars.world:tileBuilding(wx, wy)
+
+			if tile == nil then
+				continue
+			end
+
+			if not flush then
+				self:tryBreakBlock(wx, wy)
+			elseif
+				self:validBreak(tile.x, tile.y)
+				and not self.selectPlans:containsBoolf(function(r: any): boolean
+					return r:tile() ~= nil and r:tile() == tile
+				end)
+			then
+				self.selectPlans:add(BuildPlan.new(tile.x, tile.y))
+			end
+		end
+	end
+
+	--remove build plans
+	Tmp.r1:set(
+		result.x * tilesize,
+		result.y * tilesize,
+		(result.x2 - result.x) * tilesize,
+		(result.y2 - result.y) * tilesize
+	)
+
+	if not player:dead() then
+		removeOverlapping(player:unit().plans:iterator())
+
+		--don't remove plans on desktop, where flushing is false
+		if flush then
+			removeOverlapping(self.selectPlans:iterator())
+		end
+	end
+
+	removedPlans:clear()
+
+	--remove blocks to rebuild
+	local broken = player.team:data().plans:iterator()
+	while broken:hasNext() do
+		local plan = broken:next()
+		if plan.block:bounds(plan.x, plan.y, Tmp.r2):overlaps(Tmp.r1) then
+			removedPlans:add(Point2.pack(plan.x, plan.y))
+			plan.removed = true
+			broken:remove()
+		end
+	end
+
+	--TODO array may be too large?
+	if removedPlans.size > 0 and Vars.net:active() then
+		Call.deletePlans(player, removedPlans:toArray())
+	end
+end
+
+-- With two arguments, the line goes to the mouse's tile.
+function InputHandler.updateLine(self: any, x1: number, y1: number, x2_: number?, y2_: number?)
+	local x2 = if x2_ == nil then self:tileX(self:getMouseX()) else x2_
+	local y2 = if y2_ == nil then self:tileY(self:getMouseY()) else y2_
+	local linePlans = self.linePlans
+	linePlans:clear()
+	self:iterateLine(x1, y1, x2, y2, function(l: any)
+		self.rotation = l.rotation
+		local plan = BuildPlan.new(l.x, l.y, l.rotation, self.block, self.block:nextConfig())
+		plan.animScale = 1
+		linePlans:add(plan)
+	end)
+
+	if Core.settings:getBool("blockreplace") then
+		linePlans:each(function(plan: any)
+			local replace = plan.block:getReplacement(plan, linePlans)
+			if replace:unlockedNow() then
+				plan.block = replace
+			end
+		end)
+
+		self.block:handlePlacementLine(linePlans)
+	end
+end
+
+function InputHandler.checkConfigTap(self: any): boolean
+	return self.config:isShown()
+		and self.config:getSelected():onConfigureTapped(Core.input:mouseWorldX(), Core.input:mouseWorldY())
+end
+
+-- Handles tile tap events that are not platform specific.
+function InputHandler.tileTapped(self: any, build: any?): boolean
+	local config, inv, player = self.config, self.inv, Vars.player
+	self.planConfig:hide()
+	if build == nil then
+		inv:hide()
+		config:hideConfig()
+		self.commandBuildings:clear()
+		return false
+	end
+	local consumed, showedInventory = false, false
+
+	--select building for commanding
+	if build:isCommandable() and self.commandMode then
+		--TODO handled in tap.
+		consumed = true
+	elseif build.block.configurable and build:interactable(player.team) then --check if tapped block is configurable
+		consumed = true
+		if
+			(not config:isShown() and build:shouldShowConfigure(player)) --if the config fragment is hidden, show
+			--alternatively, the current selected block can 'agree' to switch config tiles
+			or (
+				config:isShown()
+				and config:getSelected():onConfigureBuildTapped(build)
+				and build:shouldShowConfigure(player)
+			)
+		then
+			if build.block.configureSound ~= nil then
+				build.block.configureSound:at(build.x, build.y, 1, 1, Vars.control.sound.uiBus)
+			end
+			config:showConfig(build)
+		end
+		--otherwise...
+	elseif not config:hasConfigMouse() then --make sure a configuration fragment isn't on the cursor
+		--then, if it's shown and the current block 'agrees' to hide, hide it.
+		if config:isShown() and config:getSelected():onConfigureBuildTapped(build) then
+			consumed = true
+			config:hideConfig()
+		end
+
+		if config:isShown() then
+			consumed = true
+		end
+	end
+
+	--call tapped event
+	if not consumed and build:interactable(player.team) then
+		build:tapped()
+	end
+
+	--consume tap event if necessary
+	if build:interactable(player.team) and build.block.consumesTap then
+		consumed = true
+	elseif
+		build:interactable(player.team)
+		and build.block:synthetic()
+		and (not consumed or build.block.allowConfigInventory)
+	then
+		if build.block.hasItems and build.items:total() > 0 then
+			inv:showFor(build)
+			consumed = true
+			showedInventory = true
+		end
+	end
+
+	if not showedInventory then
+		inv:hide()
+	end
+
+	return consumed
+end
+
+-- Tries to select the player to drop off items, returns true if successful.
+function InputHandler.tryTapPlayer(self: any, x: number, y: number): boolean
+	if self:canTapPlayer(x, y) then
+		self.droppingItem = true
+		return true
+	end
+	return false
+end
+
+function InputHandler.canTapPlayer(self: any, x: number, y: number): boolean
+	local player = Vars.player
+	return player:within(x, y, playerSelectRange)
+		and not player:dead()
+		and player:unit().stack.amount > 0
+		and self.block == nil
+end
+
+-- Tries to begin mining a tile, returns true if successful.
+function InputHandler.tryBeginMine(self: any, tile: any): boolean
+	if not Vars.player:dead() and self:canMine(tile) then
+		Vars.player:unit().mineTile = tile
+		return true
+	end
+	return false
+end
+
+-- Tries to stop mining, returns true if mining was stopped.
+function InputHandler.tryStopMine(_self: any): boolean
+	if not Vars.player:dead() and Vars.player:unit():mining() then
+		Vars.player:unit().mineTile = nil
+		return true
+	end
+	return false
+end
+
+function InputHandler.tryStopMineTile(_self: any, tile: any?): boolean
+	if not Vars.player:dead() and Vars.player:unit().mineTile == tile then
+		Vars.player:unit().mineTile = nil
+		return true
+	end
+	return false
+end
+
+function InputHandler.tryRepairDerelict(self: any, selected: any?): boolean
+	if selected ~= nil and self:canRepairDerelict(selected) then
+		local build = selected.build
+		Vars.player
+			:unit()
+			:addBuild(BuildPlan.new(build:tileX(), build:tileY(), build.rotation, selected:block(), build:config()))
+		return true
+	end
+	return false
+end
+
+function InputHandler.canRepairDerelict(_self: any, tile: any?): boolean
+	local player = Vars.player
+	return tile ~= nil
+		and tile.build ~= nil
+		and not player:dead()
+		and not Vars.state.rules.editor
+		and player.team ~= Team.derelict
+		and tile.build.team == Team.derelict
+		and tile.build.block:unlockedNowHost()
+		and Build.validPlace(tile:block(), player.team, tile.build:tileX(), tile.build:tileY(), tile.build.rotation)
+end
+
+function InputHandler.canMine(_self: any, tile: any): boolean
+	local player = Vars.player
+	return not Core.scene:hasMouse()
+		and not player:dead()
+		and player:unit():validMine(tile)
+		and player:unit():acceptsItem(player:unit():getMineResult(tile))
+		and not ((not Core.settings:getBool("doubletapmine") and tile:floor().playerUnmineable) and tile:overlay().itemDrop == nil)
+		and not (
+			(not Core.settings:getBool("doubletapmine") and tile:overlay().playerUnmineable)
+			and tile:overlay().itemDrop ~= nil
+		)
+end
+
+-- Returns the tile at the specified MOUSE coordinates.
+function InputHandler.tileAt(self: any, x: number, y: number): any?
+	return Vars.world:tile(self:tileX(x), self:tileY(y))
+end
+
+function InputHandler.rawTileX(_self: any): number
+	return World.toTile(Core.input:mouseWorld().x)
+end
+
+function InputHandler.rawTileY(_self: any): number
+	return World.toTile(Core.input:mouseWorld().y)
+end
+
+function InputHandler.tileX(self: any, cursorX: number): number
+	local vec = Core.input:mouseWorld(cursorX, 0)
+	if self:selectedBlock() then
+		vec:sub(self.block.offset, self.block.offset)
+	end
+	return World.toTile(vec.x)
+end
+
+function InputHandler.tileY(self: any, cursorY: number): number
+	local vec = Core.input:mouseWorld(0, cursorY)
+	if self:selectedBlock() then
+		vec:sub(self.block.offset, self.block.offset)
+	end
+	return World.toTile(vec.y)
+end
+
+-- Forces the camera to a position and enables panning on desktop.
+function InputHandler.panCamera(self: any, position: any)
+	if not self:locked() then
+		Core.camera.position:set(position)
+	end
+end
+
+function InputHandler.selectedBlock(self: any): boolean
+	return self:isPlacing()
+end
+
+function InputHandler.isPlacing(self: any): boolean
+	return self.block ~= nil
+end
+
+function InputHandler.isBreaking(_self: any): boolean
+	return false
+end
+
+function InputHandler.isRebuildSelecting(_self: any): boolean
+	return Core.input:keyDown(Binding.rebuildSelect)
+end
+
+function InputHandler.mouseAngle(self: any, x: number, y: number): number
+	return Core.input:mouseWorld(self:getMouseX(), self:getMouseY()):sub(x, y):angle()
+end
+
+function InputHandler.selectedUnit(_self: any): any?
+	local player = Vars.player
+	local unit = Units.closest(
+		player.team,
+		Core.input:mouseWorld().x,
+		Core.input:mouseWorld().y,
+		40,
+		function(u: any): boolean
+			return u:isAI() and u:playerControllable()
+		end
+	)
+	if unit ~= nil then
+		unit:hitbox(Tmp.r1)
+		Tmp.r1:grow(6)
+		if Tmp.r1:contains(Core.input:mouseWorld()) then
+			return unit
+		end
+	end
+
+	local cont = Vars.world:buildWorld(Core.input:mouseWorld().x, Core.input:mouseWorld().y)
+	if
+		cont ~= nil
+		and cont[ControlBlock]
+		and cont:canControl()
+		and cont.team == player.team
+		and cont:unit() ~= player:unit()
+		and cont:unit():isAI()
+	then
+		return cont:unit()
+	end
+
+	return nil
+end
+
+function InputHandler.selectedControlBuild(_self: any): any?
+	local player = Vars.player
+	local build = Vars.world:buildWorld(Core.input:mouseWorld().x, Core.input:mouseWorld().y)
+	if build ~= nil and not player:dead() and build:canControlSelect(player:unit()) and build.team == player.team then
+		return build
+	end
+	return nil
+end
+
+-- The nearer of two units to a point, by their edges: what Java's min(filter, u -> u.dst(x, y) - u.hitSize / 2f) goes by.
+local function nearest(units: any, filter: (any) -> boolean, x: number, y: number): any?
+	return units:minFloatf(filter, function(u: any): number
+		return f32(u:dst(x, y) - f32(u.hitSize / 2))
+	end)
+end
+
+function InputHandler.selectedCommandUnit(_self: any, x: number, y: number): any?
+	local tree = Vars.player.team:data():tree()
+	tmpUnits:clear()
+	local rad = 4
+	tree:intersect(f32(x - rad / 2), f32(y - rad / 2), rad, rad, tmpUnits)
+	return nearest(tmpUnits, function(u: any): boolean
+		return u:isCommandable()
+	end, x, y)
+end
+
+function InputHandler.selectedEnemyUnit(_self: any, x: number, y: number): any?
+	local player = Vars.player
+	tmpUnits:clear()
+	local rad = 4
+
+	for _, data in Vars.state.teams.present do
+		if data.team ~= player.team then
+			data:tree():intersect(f32(x - rad / 2), f32(y - rad / 2), rad, rad, tmpUnits)
+		end
+	end
+
+	return nearest(tmpUnits, function(u: any): boolean
+		return not u:inFogTo(player.team)
+	end, x, y)
+end
+
+local function selection(x: number, y: number, w: number, h: number): any
+	local rad = 4
+	return Tmp.r1:set(f32(x - rad / 2), f32(y - rad / 2), f32(rad * 2 + w), f32(rad * 2 + h)):normalize()
+end
+
+function InputHandler.selectedCommandBuildings(_self: any, x: number, y: number, w: number, h: number): any
+	local tree = Vars.player.team:data().buildingTree
+	tmpBuildings:clear()
+	if tree == nil then
+		return tmpBuildings
+	end
+	tree:intersect(selection(x, y, w, h), function(b: any)
+		if b:isCommandable() then
+			tmpBuildings:add(b)
+		end
+	end)
+	return tmpBuildings
+end
+
+function InputHandler.selectedCommandUnits(
+	_self: any,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	predicate: ((any) -> boolean)?
+): any
+	local tree = Vars.player.team:data():tree()
+	tmpUnits:clear()
+	tree:intersect(selection(x, y, w, h), tmpUnits)
+	tmpUnits:removeAll(function(u: any): boolean
+		return not u:isCommandable() or not (predicate == nil or predicate(u))
+	end)
+	return tmpUnits
+end
+
+function InputHandler.canShoot(self: any): boolean
+	local player = Vars.player
+	return self.block == nil
+		and not self:onConfigurable()
+		and not self:isDroppingItem()
+		and not player:unit():activelyBuilding()
+		and not (is(player:unit(), "MechComp") and player:unit():isFlying())
+		and not player:unit():mining()
+		and not self.commandMode
+end
+
+function InputHandler.onConfigurable(_self: any): boolean
+	return false
+end
+
+function InputHandler.isDroppingItem(self: any): boolean
+	return self.droppingItem
+end
+
+function InputHandler.canDropItem(self: any): boolean
+	return self.droppingItem and not self:canTapPlayer(Core.input:mouseWorldX(), Core.input:mouseWorldY())
+end
+
+function InputHandler.tryDropItems(self: any, build: any?, x: number, y: number)
+	local player = Vars.player
+	if player:dead() then
+		return
+	end
+
+	if not self.droppingItem or player:unit().stack.amount <= 0 or self:canTapPlayer(x, y) or Vars.state:isPaused() then
+		self.droppingItem = false
+		return
+	end
+
+	self.droppingItem = false
+
+	local stack = player:unit().stack
+
+	if
+		build ~= nil
+		and build:acceptStack(stack.item, stack.amount, player:unit()) > 0
+		and build:interactable(player.team)
+		and build.block.hasItems
+		and player:unit().stack.amount > 0
+	then
+		if build:allowDeposit() and self:canDepositItem(build) then
+			Call.transferInventory(player, build)
+			self.itemDepositCooldown = Vars.state.rules.itemDepositCooldown
+		end
+	else
+		Call.dropItem(player:angleTo(x, y))
+	end
+end
+
+function InputHandler.canDepositItem(self: any, build: any): boolean
+	--takes advantage of itemDepositCooldown being able to be negative, allows the cooldown to be different for each building
+	if build.block.depositCooldown >= 0 then
+		return f32(self.itemDepositCooldown - Vars.state.rules.itemDepositCooldown) <= -build.block.depositCooldown
+	end
+	return self.itemDepositCooldown <= 0
+end
+
+function InputHandler.rebuildArea(self: any, x1: number, y1: number, x2: number, y2: number)
+	local player = Vars.player
+	local result = Placement.normalizeArea(x1, y1, x2, y2, self.rotation, false, 999999999)
+	Tmp.r1:set(
+		result.x * tilesize,
+		result.y * tilesize,
+		(result.x2 - result.x) * tilesize,
+		(result.y2 - result.y) * tilesize
+	)
+
+	local broken = player.team:data().plans:iterator()
+	while broken:hasNext() do
+		local plan = broken:next()
+		if plan.block:bounds(plan.x, plan.y, Tmp.r2):overlaps(Tmp.r1) then
+			player:unit():addBuild(BuildPlan.new(plan.x, plan.y, plan.rotation, plan.block, plan.config))
+		end
+	end
+
+	intSet:clear()
+	-- Java's loop reads the shared result each time
+	local x = result.x
+	while x <= result.x2 do
+		local y = result.y
+		while y <= result.y2 do
+			local tile = Vars.world:tileBuilding(x, y)
+
+			if tile ~= nil and tile.build ~= nil and intSet:add(tile:pos()) then
+				self:tryRepairDerelict(tile)
+			end
+			y += 1
+		end
+		x += 1
+	end
+end
+
+function InputHandler.tryBreakBlock(self: any, x: number, y: number)
+	if self:validBreak(x, y) then
+		self:breakBlock(x, y)
+	end
+end
+
+function InputHandler.validPlace(
+	self: any,
+	x: number,
+	y: number,
+	type_: any,
+	rotation: number,
+	ignore: any?,
+	ignoreUnits: boolean?
+): boolean
+	local player = Vars.player
+	if
+		not (
+			if ignoreUnits
+				then Build.validPlaceIgnoreUnits(type_, player.team, x, y, rotation, true, true)
+				else Build.validPlace(type_, player.team, x, y, rotation)
+		)
+	then
+		return false
+	end
+
+	if player:isBuilder() and player:unit().plans.size > 0 then
+		Tmp.r1:setCentered(f32(x * tilesize + type_.offset), f32(y * tilesize + type_.offset), type_.size * tilesize)
+		self.plansOut:clear()
+		self.playerPlanTree:intersect(Tmp.r1, self.plansOut)
+
+		local s = type_.size * tilesize
+
+		return self.playerPlanTree:find(
+			f32(f32(x * tilesize + type_.offset) - s / 2),
+			f32(f32(y * tilesize + type_.offset) - s / 2),
+			s,
+			s,
+			function(plan: any): boolean
+				return plan ~= ignore
+					and not plan.breaking
+					and not (type_:canReplace(plan.block) and plan.x == x and plan.y == y)
+			end
+		) == nil
+	end
+
+	return true
+end
+
+function InputHandler.validBreak(_self: any, x: number, y: number): boolean
+	return Build.validBreak(Vars.player.team, x, y)
+end
+
+function InputHandler.breakBlock(_self: any, x: number, y: number)
+	if not Vars.player:isBuilder() then
+		return
+	end
+
+	local tile = Vars.world:tile(x, y)
+	if tile ~= nil and tile.build ~= nil then
+		tile = tile.build.tile
+	end
+	Vars.player:unit():addBuild(BuildPlan.new(tile.x, tile.y))
+end
+
+function InputHandler.iterateLine(
+	self: any,
+	startX: number,
+	startY: number,
+	endX: number,
+	endY: number,
+	cons: (any) -> ()
+)
+	local points: any
+	local block = self.block
+	local mobile = Vars.mobile
+	local diagonal = Core.input:keyDown(Binding.diagonalPlacement)
+
+	if Core.settings:getBool("swapdiagonal") and mobile then
+		diagonal = not diagonal
+	end
+
+	if block ~= nil and block.swapDiagonalPlacement then
+		diagonal = not diagonal
+	end
+
+	local endRotation = -1
+	local start = Vars.world:build(startX, startY)
+	local end_ = Vars.world:build(endX, endY)
+	local endChained = end_ ~= nil and end_[ChainedBuilding] == true
+	if diagonal and (block == nil or block.allowDiagonal) then
+		if
+			block ~= nil
+			and start ~= nil
+			and start[ChainedBuilding]
+			and endChained
+			and block:canReplace(end_.block)
+			and block:canReplace(start.block)
+		then
+			points = Placement.upgradeLine(startX, startY, endX, endY)
+		else
+			points = Placement.pathfindLine(block ~= nil and block.conveyorPlacement, startX, startY, endX, endY)
+		end
+	elseif block ~= nil and block.allowRectanglePlacement then
+		points = Placement.normalizeRectangle(startX, startY, endX, endY, block.size)
+	else
+		points = Placement.normalizeLine(startX, startY, endX, endY)
+	end
+	if points.size > 1 and endChained then
+		local secondToLast = points:get(points.size - 2)
+		local build = Vars.world:build(secondToLast.x, secondToLast.y)
+		if not (build ~= nil and build[ChainedBuilding]) then
+			endRotation = end_.rotation
+		end
+	end
+
+	if block ~= nil then
+		block:changePlacementPath(points, self.rotation, diagonal)
+	end
+
+	local angle = Angles.angle(startX, startY, endX, endY)
+	local baseRotation = self.rotation
+	if not self.overrideLineRotation or diagonal then
+		baseRotation = if startX == endX and startY == endY
+			then self.rotation
+			else Num.toInt(f32(f32(angle + 45) / 90)) % 4
+	end
+
+	Tmp.r3:set(-1, -1, 0, 0)
+
+	local line = self.line
+	local i = 0
+	while i < points.size do
+		local point = points:get(i)
+
+		if
+			block ~= nil
+			and Tmp.r2
+				:setSize(block.size * tilesize)
+				:setCenter(f32(point.x * tilesize + block.offset), f32(point.y * tilesize + block.offset))
+				:overlaps(Tmp.r3)
+		then
+			i += 1
+			continue
+		end
+
+		local next_ = if i == points.size - 1 then nil else points:get(i + 1)
+		line.x = point.x
+		line.y = point.y
+		if
+			(not self.overrideLineRotation or diagonal)
+			and not (block ~= nil and block.ignoreLineRotation and not mobile)
+		then
+			local result = baseRotation
+			if next_ ~= nil then
+				result = Tile.relativeToInt(point.x, point.y, next_.x, next_.y)
+			elseif endRotation ~= -1 then
+				result = endRotation
+			elseif block.conveyorPlacement and i > 0 then
+				local prev = points:get(i - 1)
+				result = Tile.relativeToInt(prev.x, prev.y, point.x, point.y)
+			end
+			if result ~= -1 then
+				line.rotation = result
+			end
+		else
+			line.rotation = self.rotation
+		end
+		line.last = next_ == nil
+		cons(line)
+
+		Tmp.r3
+			:setSize(block.size * tilesize)
+			:setCenter(f32(point.x * tilesize + block.offset), f32(point.y * tilesize + block.offset))
+		i += 1
+	end
+end
+
+for _, name in
+	{
+		"add",
+		"drawArrow",
+		"drawBreakSelection",
+		"drawBreaking",
+		"drawBuildPlans",
+		"drawCommand",
+		"drawCommanded",
+		"drawCommandedTargets",
+		"drawOtherBuildPlans",
+		"drawOverPlan",
+		"drawOverlapCheck",
+		"drawPlan",
+		"drawRebuildSelection",
+		"drawSelected",
+		"drawSelection",
+		"drawUnitSelection",
+		"remove",
+		"showSchematicSave",
+	}
+do
+	InputHandler[name] = function()
+		notPorted(name)
+	end
+end
+
 -- In the interest of preserving compatibility, this implementation replaces Eachable with its own methods, and requires
 -- blocks to cast it to use it properly. It's a massive hack.
-local QueryEachable = {}
-QueryEachable.__index = QueryEachable
-InputHandler.QueryEachable = QueryEachable
-
-export type QueryEachable = typeof(setmetatable({} :: { tree: any, fallback: { any } }, QueryEachable))
-
 function QueryEachable.new(tree: any, fallback: { any }): QueryEachable
-	return setmetatable({ tree = tree, fallback = fallback }, QueryEachable)
+	return setmetatable({ tree = tree, fallback = fallback, handler = nil :: any? }, QueryEachable)
 end
 
 --you're not supposed to use this method anymore
@@ -1008,6 +2450,16 @@ function QueryEachable.find(self: QueryEachable, x: number, y: number, a: any, b
 		if result ~= nil then
 			return result
 		end
+	end
+	-- allPlans' override: the selection's tree, as the handler has it now
+	if self.handler ~= nil then
+		return self.handler.selectPlanTree:find(
+			x * tilesize - tilesize / 2 * size,
+			y * tilesize - tilesize / 2 * size,
+			size * tilesize,
+			size * tilesize,
+			check
+		)
 	end
 	return nil
 end
