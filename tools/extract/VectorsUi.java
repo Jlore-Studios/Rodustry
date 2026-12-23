@@ -1058,13 +1058,38 @@ public class VectorsUi{
             for(int i = 0; i < (m == 8 ? 16 : 120); i++){
                 String did;
                 int choice = i < 8 ? 9 : rand.nextInt(30);
-                if(choice == 0 || choice == 1){
+                // Two nodes, linked, in a map that is then resized; and walls with data, which a resize clears.
+                boolean node = m < 4 && (i == 8 || i == 9);
+                if(m < 4 && i == 10) choice = 7;
+                boolean resize = m < 4 && i == 12;
+                if(m < 4 && i == 11){
+                    StringJoiner walls = list();
+                    for(int y = 2; y < 7; y++){
+                        Tile tile = Vars.world.tile(5, y);
+                        tile.setBlock(Vars.content.block("stone-wall"));
+                        tile.data = (byte)(1 + rand.nextInt(4));
+                        walls.add("[5, " + y + ", " + tile.data + "]");
+                    }
+                    did = "[\"dark\", " + walls + "]";
+                }else if(node){
+                    editor.drawBlock = Vars.content.block("power-node");
+                    editor.drawTeam = Team.sharded;
+                    editor.rotation = 0;
+                    editor.brushSize = 1f;
+                    var tool = mindustry.editor.EditorTool.pencil;
+                    tool.mode = -1;
+                    int x = i == 8 ? 4 : 7, y = i == 8 ? 4 : 5;
+                    did = "[\"tool\", \"pencil\", -1, \"power-node\", " + editor.drawTeam.id + ", 0, " + bits(1f) + ", " + x + ", " + y + ", 0, 0, true]";
+                    tool.touched(x, y);
+                    tool.touchedLine(x, y, 0, 0);
+                    editor.flushOp();
+                }else if(choice == 0 || choice == 1){
                     editor.undo();
                     did = "[\"undo\"]";
                 }else if(choice == 2){
                     editor.redo();
                     did = "[\"redo\"]";
-                }else if(choice == 3 && rand.nextInt(3) == 0){
+                }else if(resize || choice == 3 && rand.nextInt(3) == 0){
                     int w = editor.width() + rand.nextInt(7) - 3, h = editor.height() + rand.nextInt(7) - 3, sx = rand.nextInt(5) - 2, sy = rand.nextInt(5) - 2;
                     editor.resize(w, h, sx, sy);
                     did = "[\"resize\", " + w + ", " + h + ", " + sx + ", " + sy + "]";
@@ -1081,11 +1106,12 @@ public class VectorsUi{
                 }else if(choice == 7){
                     // Links two of the nodes, or two of the large ones.
                     Seq<Building> found = new Seq<>();
-                    String name = rand.nextBoolean() ? "power-node" : "power-node-large";
+                    String name = m < 4 && i == 10 || rand.nextBoolean() ? "power-node" : "power-node-large";
                     for(Tile tile : Vars.world.tiles) if(tile.build != null && tile.isCenter() && tile.block().name.equals(name)) found.add(tile.build);
                     did = "[\"none\"]";
                     if(found.size > 1){
-                        Building a = found.get(rand.nextInt(found.size)), b = found.get(rand.nextInt(found.size));
+                        int from = rand.nextInt(found.size);
+                        Building a = found.get(from), b = found.get(i == 10 ? (from + 1) % found.size : rand.nextInt(found.size));
                         did = "[\"link\", " + a.tile.x + ", " + a.tile.y + ", " + b.tile.x + ", " + b.tile.y + "]";
                         a.configureAny(b.pos());
                     }
@@ -1103,6 +1129,13 @@ public class VectorsUi{
                     editor.rotation = rand.nextInt(4);
                     editor.brushSize = mindustry.editor.MapEditor.brushSizes[rand.nextInt(m == 8 ? 9 : 5)];
                     int x = rand.nextInt(editor.width() + 2) - 1, y = rand.nextInt(editor.height() + 2) - 1, x2 = rand.nextInt(editor.width()), y2 = rand.nextInt(editor.height());
+                    if(m == 8){
+                        // Around where its chunks meet.
+                        x = 50 + rand.nextInt(20);
+                        y = 52 + rand.nextInt(12);
+                        editor.brushSize = mindustry.editor.MapEditor.brushSizes[5 + rand.nextInt(4)];
+                        if(i % 2 == 0) editor.drawBlock = Vars.content.block(i % 4 == 0 ? "boulder" : "battery");
+                    }
                     did = "[\"tool\", " + string(tool.name()) + ", " + tool.mode + ", " + string(editor.drawBlock.name) + ", " + editor.drawTeam.id + ", " + editor.rotation + ", "
                         + bits(editor.brushSize) + ", " + x + ", " + y + ", " + x2 + ", " + y2 + "]";
                     tool.touched(x, y);
