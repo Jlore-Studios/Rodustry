@@ -4,6 +4,7 @@
 -- ask. Damage.spec replays Java's searches over random worlds.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local bullets = require("../../bullets")
 local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
@@ -20,7 +21,7 @@ local function fails(run: () -> (), what: string)
 	assert.truthy(not ok and string.find(tostring(err), what, 1, true) ~= nil, tostring(err))
 end
 
-return {
+return keep({}, {
 	["the unit cap is Java's"] = bullets.headless(function()
 		local dagger = Vars.content:unit("dagger")
 		for i, row in bullets.vectors("caps") do
@@ -232,4 +233,4 @@ return {
 		-- something that is neither
 		assert.truthy(not Units.isHittable({}, true, true))
 	end),
-}
+})

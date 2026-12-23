@@ -4,6 +4,7 @@
 -- objectives, and the settings, bundle and icon paths erroring.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local Item = require("../../../src/core/type/Item")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local ObjectFloatMap = require("../../../src/core/arc/struct/ObjectFloatMap")
@@ -15,16 +16,19 @@ local Vars = require("../../../src/core/Vars")
 
 local TechNode = TechTree.TechNode
 
--- Fresh items, so each test owns its content.
+-- Fresh items and an empty tree, so each test owns its content and no node of one stays in the game's tree.
 local function items(): (any, any, any)
 	Vars.init()
+	for _, list: any in { TechTree.all, TechTree.roots } do
+		list.items, list.size = {}, 0
+	end
 	local copper = Item.new("copper")
 	local lead = Item.new("lead")
 	local thorium = Item.new("thorium")
 	return copper, lead, thorium
 end
 
-return {
+return keep({ TechTree.all, TechTree.roots }, {
 	["nodeRoot makes a root, and node nests under the context"] = function()
 		local copper, lead, thorium = items()
 		local root: any
@@ -215,4 +219,4 @@ return {
 		assert.equal(#node.finishedRequirements, 0)
 		assert.truthy(TechTree.all:contains(node))
 	end,
-}
+})

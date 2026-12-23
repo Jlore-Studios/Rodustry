@@ -1,0 +1,120 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- tests/globals.luau, which the runner holds every spec to, and what it lets a spec leave behind.
+local Core = require("../src/core/arc/Core")
+local EventType = require("../src/core/game/EventType")
+local Events = require("../src/core/arc/Events")
+local Vars = require("../src/core/Vars")
+local World = require("../src/core/core/World")
+local assert = require("./assert")
+local globals = require("./globals")
+local keep = require("./keep")
+
+local function has(changes: { string }, text: string): boolean
+	for _, change in changes do
+		if string.find(change, text, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+return keep({ Vars, Core }, {
+	["a field set, replaced or cleared is named, and put back"] = function()
+		Vars.player = "before" :: any
+		Core.camera = { "before" }
+		local camera = Core.camera
+		local before = globals.snapshot()
+		assert.equal(globals.changes(before), {})
+		Vars.headless = not Vars.headless
+		Vars.player = nil
+		Core.camera = { "after" }
+		(Vars :: any).noSuchField = 1
+		assert.equal(globals.changes(before), {
+			"Core.camera is another one, and was a table",
+			`Vars.headless is {Vars.headless}, and was {not Vars.headless}`,
+			"Vars.noSuchField is 1, and was nil",
+			"Vars.player is nil, and was before",
+		})
+		globals.restore(before)
+		assert.equal(globals.changes(before), {})
+		assert.truthy(rawequal(Core.camera, camera))
+		assert.equal((Vars :: any).noSuchField, nil)
+	end,
+
+	["Vars.init changes the fields it is allowed to, all of them, and nothing else"] = function()
+		local was = table.clone(Vars) :: any
+		-- Made on the first call only.
+		Vars.assetCacheDirectory = nil
+		was.assetCacheDirectory = nil
+		local before = globals.snapshot()
+		Vars.init()
+		local changed: { string } = {}
+		for field, value in Vars :: any do
+			if not rawequal(was[field], value) then
+				table.insert(changed, field)
+			end
+		end
+		table.sort(changed)
+		assert.equal(changed, globals.MADE_BY_INIT)
+		assert.equal(globals.changes(before), {})
+	end,
+
+	["a listener left or gone is named with the line that added it, and put back in its place"] = function()
+		local heard: { string } = {}
+		local class = EventType.PlayEvent
+		local function first()
+			table.insert(heard, "first")
+		end
+		Events.on(class, first)
+		Events.on(class, function()
+			table.insert(heard, "second")
+		end)
+		local before = globals.snapshot()
+
+		Events.run(EventType.Trigger.shock, function() end)
+		assert.equal(#globals.changes(before), 1)
+		assert.truthy(has(globals.changes(before), "a listener of Trigger.shock is left, added at tests/Globals.spec:"))
+		Events.remove(class, first)
+		assert.truthy(has(globals.changes(before), "a listener of PlayEvent is gone, added at tests/Globals.spec:"))
+		globals.restore(before)
+		assert.equal(globals.changes(before), {})
+		Events.fireAs(class, {})
+		assert.equal(heard, { "first", "second" })
+
+		Events.clear()
+		assert.truthy(has(globals.changes(before), "a listener of PlayEvent is gone"))
+		globals.restore(before)
+		assert.equal(globals.changes(before), {})
+	end,
+
+	["a world left behind is named by its constructor's listeners, and collect's are taken back"] = function()
+		local before = globals.snapshot()
+		local drop = Events.collect(function()
+			World.new()
+		end)
+		assert.equal(#globals.changes(before), 3)
+		assert.truthy(
+			has(globals.changes(before), "a listener of WorldLoadEvent is left, added at src/core/core/World:")
+		)
+		drop()
+		assert.equal(globals.changes(before), {})
+	end,
+
+	["keep drops a test's listeners, however it ends"] = function()
+		local before = globals.snapshot()
+		local tests = keep({}, {
+			passes = function()
+				World.new()
+			end,
+			fails = function()
+				World.new()
+				error("the test's own error", 0)
+			end,
+		})
+		tests.passes()
+		assert.equal(globals.changes(before), {})
+		assert.errors(tests.fails, "the test's own error")
+		assert.equal(globals.changes(before), {})
+	end,
+})

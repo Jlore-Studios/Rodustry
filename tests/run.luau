@@ -12,7 +12,9 @@
 -- any test fails, which is what CI's `test` job reads.
 --
 -- Specs share the port's globals (Vars, Mathf.rand, ...) with the others in their process, so a spec sets up what it
--- reads. One that passes only beside certain others is a broken spec, whichever way they are split.
+-- reads. One that passes only beside certain others is a broken spec, whichever way they are split. So a spec that
+-- leaves a field of Vars or Core, or a listener of Events, changed fails here, by name, and the change is undone for the
+-- specs after it. tests/keep.luau puts such things back; tests/globals.luau says what may stay.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -118,16 +120,30 @@ if parts > 1 then
 	specs = mine
 end
 
+local globals = require("./globals")
+
 local passed, failed = 0, 0
 local times: { { spec: string, seconds: number } } = {}
 for _, spec in specs do
 	local started = os.clock()
+	local before = globals.snapshot()
+	-- What the spec has changed so far, and the test that did.
+	local since: { [string]: string } = {}
+	local function check(what: string): { string }
+		local changes = globals.changes(before)
+		for _, change in changes do
+			since[change] = since[change] or what
+		end
+		return changes
+	end
 	local ok, tests = pcall(require, `./{spec}`)
 	if not ok then
 		failed += 1
 		print(`FAIL {spec}: could not load\n    {tests}`)
+		globals.restore(before)
 		continue
 	end
+	check("loading the spec")
 	local names: { string } = {}
 	for testName in tests :: { [string]: () -> () } do
 		table.insert(names, testName)
@@ -141,6 +157,16 @@ for _, spec in specs do
 			failed += 1
 			print(`FAIL {spec}: {testName}\n    {err}`)
 		end
+		check(`"{testName}"`)
+	end
+	local left = check("the end")
+	if #left > 0 then
+		failed += 1
+		print(`FAIL {spec}: leaves the globals changed for the specs after it (see tests/keep.luau)`)
+		for _, change in left do
+			print(`    {change} (since {since[change]})`)
+		end
+		globals.restore(before)
 	end
 	table.insert(times, { spec = spec, seconds = os.clock() - started })
 end

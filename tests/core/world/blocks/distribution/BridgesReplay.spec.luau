@@ -6,8 +6,12 @@
 -- the bit (tests/distributionreplay.luau).
 
 local replay = require("../../../../distributionreplay")
+local keep = require("../../../../keep")
 
-return replay.spec("distributionbridges", {
-	-- MassDriverBuild.fire: BulletType.create (bullets).
-	["mass drivers"] = "BulletType: not yet ported",
-})
+return keep(
+	{},
+	replay.spec("distributionbridges", {
+		-- MassDriverBuild.fire: BulletType.create (bullets).
+		["mass drivers"] = "BulletType: not yet ported",
+	})
+)

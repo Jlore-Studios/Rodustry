@@ -38,6 +38,7 @@ local Vec2 = require("../src/core/arc/math/geom/Vec2")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
 local longhex = require("./longhex")
+local latest = require("./latest")
 
 local replay = {}
 
@@ -81,26 +82,28 @@ local function toBits(value: number): number
 end
 
 local logic: any = nil
-local launched: { content: any, world: any } = { content = nil, world = nil }
+local launched: any = nil
 
 -- The launch: the content and one Logic, as the Java harness's setup makes them. Once for a spec's scenarios, and again
 -- where a spec before this one in its process made Vars anew.
 local function launch()
 	Vars.headless = true
-	if logic == nil or Vars.content ~= launched.content then
+	if Vars.content ~= launched or not latest(launched) then
 		Vars.init()
 		Vars.world = World.new()
 		Vars.content:createBaseContent()
 		logic = Logic.new()
 		Vars.content:init()
-		launched.content, launched.world = Vars.content, Vars.world
+		launched = Vars.content
 	end
-	Vars.world = launched.world
+	-- A world for each test, as what it listens with goes with the test (tests/keep.luau).
+	Vars.world = World.new()
 end
 
 -- Runs a test in the launched game and leaves none of it to the next spec in its process but the content.
 local function launchedFor<T...>(test: () -> T...): T...
 	local headless, world, settings, indexer = Vars.headless, Vars.world, Core.settings, Vars.indexer
+	local emptyTile = Vars.emptyTile
 	launch()
 	Core.settings = Settings.new()
 	-- The indexer listens for good, as nothing in Java makes a second one: what it adds here is taken away after.
@@ -117,6 +120,7 @@ local function launchedFor<T...>(test: () -> T...): T...
 		Events.remove(added[1], added[2])
 	end
 	Vars.headless, Vars.world, Core.settings, Vars.indexer = headless, world, settings, indexer
+	Vars.emptyTile = emptyTile
 	Groups.clear()
 	if not results[1] then
 		error(results[2], 0)

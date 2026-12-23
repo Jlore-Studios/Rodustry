@@ -4,6 +4,7 @@
 -- queries over stub cores included; every path that needs the units, the world, net, AI or the groups errors.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local IntIntMap = require("../../../src/core/arc/struct/IntIntMap")
 local Num = require("../../../src/core/java/Num")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
@@ -59,7 +60,7 @@ local function unit(flying: boolean, x: number, y: number): any
 	}
 end
 
-return {
+return keep({}, {
 	["new starts with the wave team, and get makes data on demand"] = function()
 		loadBase()
 		local teams: any = Teams.new()
@@ -303,4 +304,4 @@ return {
 		assert.truthy(IntIntMap ~= nil)
 		assert.truthy(ObjectMap ~= nil)
 	end,
-}
+})

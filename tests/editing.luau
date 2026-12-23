@@ -6,9 +6,11 @@ local EditorTool = require("../src/core/editor/EditorTool")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local Num = require("../src/core/java/Num")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
+local latest = require("./latest")
 
 local editing = {}
 
@@ -89,7 +91,7 @@ local content: any = nil
 -- Runs fn with content, an empty world and a renderer that notes what it is told, in the menu, as the editor runs.
 function editing.within(fn: () -> ())
 	-- Made once for all the maps, unless another spec has made its own since.
-	if content == nil or Vars.content ~= content then
+	if Vars.content ~= content or not latest(content) then
 		Vars.init()
 		content = Vars.content
 		content:createBaseContent()
@@ -98,7 +100,8 @@ function editing.within(fn: () -> ())
 	for _, name in { "colored-floor", "colored-wall" } do
 		content:block(name).lastConfig = -1
 	end
-	local world, headless = Vars.world, Vars.headless
+	-- Each power node that joins a world raises maxRange.
+	local world, headless, maxRange = Vars.world, Vars.headless, PowerNode.maxRange
 	Vars.world = World.new()
 	Vars.headless = false
 	Vars.renderer = renderer
@@ -111,6 +114,7 @@ function editing.within(fn: () -> ())
 	local ok, err = pcall(fn)
 	Groups.clear()
 	Vars.world, Vars.headless, Vars.renderer, Vars.editor = world, headless, nil, nil
+	PowerNode.maxRange = maxRange
 	for _, tool in EditorTool.all do
 		tool.mode = -1
 	end

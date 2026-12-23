@@ -6,6 +6,7 @@
 -- their cause. Fake walls stand in for content; one group uses the real air.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local Block = require("../../../src/core/world/Block")
 local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
@@ -67,7 +68,7 @@ local function darkWorld(size: number, holeX: number?, holeY: number?): any
 	return world
 end
 
-return {
+return keep({}, {
 	["new starts empty, with the counters Java's constructor leaves"] = function()
 		withContent()
 		local world = World.new()
@@ -428,4 +429,4 @@ return {
 			world:filterContext({})
 		end, "World: not yet ported (Map)")
 	end,
-}
+})

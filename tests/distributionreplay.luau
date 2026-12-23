@@ -38,6 +38,7 @@ local check = require("./assert")
 local fs = require("@lune/fs")
 local json = require("../tools/json")
 local longhex = require("./longhex")
+local latest = require("./latest")
 
 local replay = {}
 
@@ -69,24 +70,23 @@ local function toBits(value: number): number
 end
 
 local logic: any = nil
--- The replay's own world, and the content it was launched with: another spec in the process may replace that.
-local ownWorld: any = nil
+-- The content it was launched with: another spec in the process may replace that.
 local launched: any = nil
 local junction: any = nil
 
 -- The launch: the content and one Logic, as the Java harness's setup makes them.
 local function launch()
-	if logic == nil or Vars.content ~= launched then
+	if Vars.content ~= launched or not latest(launched) then
 		Vars.init()
-		ownWorld = World.new()
-		Vars.world = ownWorld
+		Vars.world = World.new()
 		Vars.content:createBaseContent()
 		logic = Logic.new()
 		Vars.content:init()
 		launched = Vars.content
 		junction = nil
 	end
-	Vars.world = ownWorld
+	-- A world for each test, as what it listens with goes with the test (tests/keep.luau).
+	Vars.world = World.new()
 end
 
 -- The duct junction: no upstream block is one, so the harness and the replay each make one. A content loader of its own

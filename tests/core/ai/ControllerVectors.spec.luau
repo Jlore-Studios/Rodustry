@@ -12,6 +12,7 @@
 -- its calls or answers from the draw, by the rules Java's file has. The spec's Units and Call do as upstream's do, over
 -- the same quadtrees. A prediction is the target's own position here, since nothing in a case counts as moving.
 local assert = require("../../assert")
+local keep = require("../../keep")
 local fs = require("@lune/fs")
 local json = require("../../../tools/json")
 local AIController = require("../../../src/core/entities/units/AIController")
@@ -1927,7 +1928,7 @@ local function read(name: string): any
 	return json.decode(fs.readFile(`data/upstream/vectors/ai-{name}.json`))
 end
 
-return {
+return keep({}, {
 	["every controller does to its unit what Java's does"] = function()
 		withGame(function()
 			local data = read("controllers")
@@ -1962,4 +1963,4 @@ return {
 			end
 		end)
 	end,
-}
+})

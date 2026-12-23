@@ -7,6 +7,7 @@
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local payloadreplay = require("../../../../payloadreplay")
+local keep = require("../../../../keep")
 
 local scenarios: { any } =
 	json.decode(fs.readFile("data/upstream/vectors/unitblocks.json"), { null = "null" }).scenarios
@@ -33,4 +34,4 @@ for _, scenario in scenarios do
 		end
 	end
 end
-return tests
+return keep({}, tests)

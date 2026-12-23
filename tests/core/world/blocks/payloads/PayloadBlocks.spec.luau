@@ -482,7 +482,6 @@ return keep({ Vars }, {
 			assert.equal(#calls, before)
 		end)
 		Units.count = count
-		Events.clear()
 		if not ok then
 			error(err, 0)
 		end

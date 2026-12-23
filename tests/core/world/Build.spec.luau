@@ -9,6 +9,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
+local keep = require("../../keep")
 local json = require("../../../tools/json")
 local Build = require("../../../src/core/world/Build")
 local Events = require("../../../src/core/arc/Events")
@@ -153,7 +154,7 @@ local function caseByName(name: string): any
 	error(`no case {name}`)
 end
 
-return {
+return keep({}, {
 	["every Java answer replays: placement, breaking, contacts and darkness, by bits"] = function()
 		for _, case in vectors.cases do
 			runCase(case, function(world: any)
@@ -386,4 +387,4 @@ return {
 		assert.truthy(rawequal(rotate.build, build))
 		assert.equal(rotate.previous, 3)
 	end,
-}
+})

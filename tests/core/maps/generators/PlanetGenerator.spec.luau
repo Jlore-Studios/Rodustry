@@ -6,6 +6,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local json = require("../../../../tools/json")
 local maptiles = require("../../../maptiles")
 local BlankPlanetGenerator = require("../../../../src/core/maps/generators/BlankPlanetGenerator")
@@ -323,4 +324,4 @@ spec["HexMesher's defaults, BlankPlanetGenerator's loadout, and Loadouts"] = fun
 	end, "not yet ported")
 end
 
-return maptiles.spec(spec)
+return keep({}, maptiles.spec(spec))

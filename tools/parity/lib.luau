@@ -10,6 +10,7 @@
 local fs = require("@lune/fs")
 local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
+local Events = require("../../src/core/arc/Events")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
 local PathClock = require("../../src/core/ai/PathClock")
@@ -116,9 +117,6 @@ local logic: Logic.Logic? = nil
 -- The content the last launch made: another user of the port in this process may have replaced it since, in Vars or in
 -- the static fields (Blocks.air).
 local launched: any = nil
--- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
--- specs, start without one.
-local ownWorld: any = nil
 
 -- ParityRun.launch(): Mindustry's own start, once per process.
 local function launch(): Logic.Logic
@@ -126,7 +124,6 @@ local function launch(): Logic.Logic
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
-		ownWorld = World.new()
 		launched = Vars.content
 		logic = Logic.new()
 	end
@@ -734,9 +731,14 @@ function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
 	local before, steps = Vars.world, PathClock.maxSteps
-	Vars.world = ownWorld
+	-- The scenario's world. It listens to events and is Vars.world only while the scenario runs: other users of the port
+	-- in this process, the specs, start without one.
+	local dropWorld = Events.collect(function()
+		Vars.world = World.new()
+	end)
 	local ok, result = pcall(play, current, name, scenario)
 	Vars.world = before
+	dropWorld()
 	PathClock.maxSteps = steps
 	if not ok then
 		error(result, 0)

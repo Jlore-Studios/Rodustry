@@ -4,6 +4,7 @@
 -- which of them each kind of area damage reaches, in what order and by how much, and what each search finds.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local bullets = require("../../bullets")
 local BlockFlag = require("../../../src/core/world/meta/BlockFlag")
 local Bullets = require("../../../src/core/content/Bullets")
@@ -176,7 +177,7 @@ end
 
 local listening = false
 
-return {
+return keep({}, {
 	["random worlds are damaged and searched as Java's are"] = bullets.headless(function()
 		if not listening then
 			listening = true
@@ -511,4 +512,4 @@ return {
 		Vars.indexer = nil
 		assert.truthy(ok, err)
 	end),
-}
+})

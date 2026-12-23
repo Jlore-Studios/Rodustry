@@ -4,6 +4,7 @@
 -- worlds of processors, memory, messages, displays, switches and canvases, changed a step at a time, with all that each
 -- building holds after every step, and the bytes it saves.
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local json = require("../../../../../tools/json")
 local Building: any = require("../../../../../src/core/entities/Building")
 local ByteArrayInputStream = require("../../../../../src/core/java/ByteArrayInputStream")
@@ -17,6 +18,7 @@ local LAccess = require("../../../../../src/core/logic/LAccess")
 local LExecutor = require("../../../../../src/core/logic/LExecutor")
 local Logic = require("../../../../../src/core/core/Logic")
 local LogicBlock = require("../../../../../src/core/world/blocks/logic/LogicBlock")
+local Groups = require("../../../../../src/core/gen/Groups")
 local LogicDisplay = require("../../../../../src/core/world/blocks/logic/LogicDisplay")
 local LVar = require("../../../../../src/core/logic/LVar")
 local MemoryBlock = require("../../../../../src/core/world/blocks/logic/MemoryBlock")
@@ -459,6 +461,8 @@ for name, case in cases do
 			Vars[key] = was
 		end
 		Time.delta = delta
+		-- The buildings first: a display's removal takes it out of the list.
+		Groups.clear()
 		LogicDisplay.displays:clear()
 		if not ok then
 			error(err, 0)
@@ -466,4 +470,4 @@ for name, case in cases do
 	end
 end
 
-return cases
+return keep({}, cases)

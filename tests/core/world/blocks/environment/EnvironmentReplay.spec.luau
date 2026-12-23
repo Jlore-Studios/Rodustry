@@ -15,6 +15,7 @@ local TiledFloor = require("../../../../../src/core/world/blocks/environment/Til
 local Vars: any = require("../../../../../src/core/Vars")
 local World = require("../../../../../src/core/core/World")
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local json = require("../../../../../tools/json")
 local replay = require("../../../../productionreplay")
 local fs = require("@lune/fs")
@@ -72,7 +73,7 @@ local function sameBits(got: number, want: number, label: string)
 	assert.equal(Num.floatToRawIntBits(got) % 4294967296, want, label)
 end
 
-return {
+return keep({}, {
 	["every block answers about every tile as Java's does"] = function()
 		withMap(function(tiles)
 			for i, tile in tiles do
@@ -266,4 +267,4 @@ return {
 			end, "TiledFloor: not yet ported (rendering)")
 		end)
 	end,
-}
+})
