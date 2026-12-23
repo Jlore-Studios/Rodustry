@@ -37,6 +37,17 @@ local function canvasModule(): any
 	return (require :: any)("./LCanvas")
 end
 
+LStatement.aligns = table.freeze({
+	"topLeft",
+	"top",
+	"topRight",
+	"left",
+	"center",
+	"right",
+	"bottomLeft",
+	"bottom",
+	"bottomRight",
+})
 LStatement.nameToAlign = ObjectMap.of(
 	"center",
 	Align.center,
@@ -105,7 +116,7 @@ end
 --protected methods are only for internal UI layout utilities
 
 function LStatement.param(self: LStatement, label: any)
-	local text = LStatement.name(self) .. "." .. Strings.trim(label:get():getText())
+	local text = LStatement.name(self) .. "." .. (string.match(label:get():getText(), "^%s*(.-)%s*$") :: string)
 	canvasModule().tooltip(label, text)
 end
 
@@ -223,31 +234,29 @@ local enumNames: { [any]: string }? = nil
 
 -- Java's value.getClass().getSimpleName().toLowerCase() of an enum's constant.
 function LStatement.enumName(value: any): string
-	local names = enumNames
-	if names == nil then
-		names = {} :: { [any]: string }
+	local names: { [any]: string } = enumNames or {}
+	if enumNames == nil then
 		local lazy: any = require
-		for name, enum in
-			{
-				blockflag = lazy("../world/meta/BlockFlag"),
-				conditionop = lazy("./ConditionOp"),
-				contenttype = lazy("../ctype/ContentType"),
-				cutsceneaction = lazy("./CutsceneAction"),
-				fetchtype = lazy("./FetchType"),
-				graphicstype = lazy("../world/blocks/logic/LogicDisplay").GraphicsType,
-				laccess = lazy("./LAccess"),
-				llocate = lazy("./LLocate"),
-				lmarkercontrol = lazy("./LMarkerControl"),
-				logicop = lazy("./LogicOp"),
-				logicrule = lazy("./LogicRule"),
-				lunitcontrol = lazy("./LUnitControl"),
-				messagetype = lazy("./MessageType"),
-				radarsort = lazy("./RadarSort"),
-				radartarget = lazy("./RadarTarget"),
-				tilelayer = lazy("./TileLayer"),
-				querytype = { all = lazy("./QueryType").queryable },
-			}
-		do
+		local enums: { [string]: any } = {
+			blockflag = lazy("../world/meta/BlockFlag"),
+			conditionop = lazy("./ConditionOp"),
+			contenttype = lazy("../ctype/ContentType"),
+			cutsceneaction = lazy("./CutsceneAction"),
+			fetchtype = lazy("./FetchType"),
+			graphicstype = lazy("../world/blocks/logic/LogicDisplay").GraphicsType,
+			laccess = lazy("./LAccess"),
+			llocate = lazy("./LLocate"),
+			lmarkercontrol = lazy("./LMarkerControl"),
+			logicop = lazy("./LogicOp"),
+			logicrule = lazy("./LogicRule"),
+			lunitcontrol = lazy("./LUnitControl"),
+			messagetype = lazy("./MessageType"),
+			radarsort = lazy("./RadarSort"),
+			radartarget = lazy("./RadarTarget"),
+			tilelayer = lazy("./TileLayer"),
+			querytype = { all = lazy("./QueryType").queryable },
+		}
+		for name, enum in enums do
 			for _, constant in enum.all do
 				names[constant] = name
 			end
@@ -352,14 +361,10 @@ function LStatement.showSelect(
 
 		for i, p in values do
 			local isEnum = type(p) ~= "string"
-			local cell = t:textButton(
-				if isEnum then LStatement.bundleEnum(p) else bundle(p),
-				"logicTogglet",
-				function()
-					getter(p)
-					hide()
-				end
-			)
+			local cell = t:textButton(if isEnum then LStatement.bundleEnum(p) else bundle(p), "logicTogglet", function()
+				getter(p)
+				hide()
+			end)
 			if isEnum then
 				canvasModule().tooltipEnum(cell, p)
 			end

@@ -49,8 +49,9 @@ function Element.construct(self: any, kind: string): any
 	self.style = nil
 	-- True while the element is part of a scene, as every element under a canvas is.
 	self.scene = false
-	-- Listeners for a click, in the order they were added.
+	-- Listeners for a click, in the order they were added, and for the touch that begins one.
 	self.clicks = {}
+	self.taps = {}
 	return self
 end
 
@@ -100,13 +101,21 @@ function Element.clicked(self: any, listener: () -> ())
 	table.insert(self.clicks, listener)
 end
 
+-- A touch that begins a click. Unlike a click, a button that is disabled has it too.
+function Element.tapped(self: any, listener: () -> ())
+	table.insert(self.taps, listener)
+end
+
 function Element.isDisabled(_self: any): boolean
 	return false
 end
 
 -- A player's click.
 function Element.click(self: any)
-	for _, listener in table.clone(self.clicks) do
+	for _, listener: any in table.clone(self.taps) do
+		listener()
+	end
+	for _, listener: any in table.clone(self.clicks) do
 		if not self:isDisabled() then
 			listener()
 		end
@@ -634,10 +643,9 @@ end
 
 -- A click toggles the button first: one that is checked in a group stays so, and then nothing changed.
 function Button.click(self: any)
-	if self:isDisabled() then
-		return
+	if not self:isDisabled() then
+		self:setChecked(not self.isChecked, true)
 	end
-	self:setChecked(not self.isChecked, true)
 	Element.click(self)
 end
 
@@ -665,14 +673,7 @@ function Table.textButton(self: any, text: string, style: string, listener: () -
 end
 
 -- button(String, Drawable, style, imagesize, listener): a TextButton with an icon before its text.
-function Table.textButtonIcon(
-	self: any,
-	text: string,
-	icon: any,
-	style: string,
-	size: number,
-	listener: () -> ()
-): any
+function Table.textButtonIcon(self: any, text: string, icon: any, style: string, size: number, listener: () -> ()): any
 	local button = EditorUi.newTextButton(shown(text), style, listener)
 	button.changes, button.clicks = {}, { listener }
 	button.icon = icon
