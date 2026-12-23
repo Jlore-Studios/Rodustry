@@ -18,7 +18,9 @@
 //   shared instances               {"$static": "<class>.<field>"}: an object (not content, an effect, a color, an enum,
 //                                  a collection or an array) that a public static field of its own class or a
 //                                  superclass holds, by identity: BuildVisibility.shown, CacheLayer.normal
-//   textures, sounds, fonts, UI    {"$asset": "<class>"}: rendering state, not ported as data (a Blending is $static)
+//   sounds and music               {"$static": "mindustry.gen.Sounds.<name>"} or mindustry.gen.Musics', and a RandomSound
+//                                  {"$class": "arc.audio.RandomSound", "sounds": [...]}
+//   textures, fonts, UI            {"$asset": "<class>"}: rendering state, not ported as data (a Blending is $static)
 //   lambdas                        {"$lambda": "<class that declares it>"}: behavior, ported by hand. An Interp or a
 //                                  part's PartProgress that upstream names also has "$fn", which function it is: the
 //                                  constant's name ("slope", "warmup"), or a list of the method that made it and what
@@ -286,6 +288,26 @@ public class ContentDump{
         }).get(v);
     }
 
+    /** Every sound's and piece of music's field, by identity. */
+    static final IdentityHashMap<Object, String> AUDIO = new IdentityHashMap<>();
+
+    /** The field of Sounds or Musics that holds v, as "Class.field", or null. */
+    static String audioName(Object v){
+        if(AUDIO.isEmpty()){
+            for(Class<?> holder : new Class<?>[]{mindustry.gen.Sounds.class, mindustry.gen.Musics.class}){
+                for(Field f : holder.getDeclaredFields()){
+                    if(!Modifier.isStatic(f.getModifiers()) || !Modifier.isPublic(f.getModifiers())) continue;
+                    try{
+                        AUDIO.put(f.get(null), holder.getName() + "." + f.getName());
+                    }catch(IllegalAccessException e){
+                        throw new IllegalStateException(e);
+                    }
+                }
+            }
+        }
+        return AUDIO.get(v);
+    }
+
     static boolean isLambda(Class<?> c){
         return c.isSynthetic() || c.getName().contains("$$Lambda") || c.isHidden();
     }
@@ -387,6 +409,12 @@ public class ContentDump{
                         .append(", ").append(Float.toString(col.b)).append(", ").append(Float.toString(col.a)).append(']');
                 }
                 out.append('}');
+            }else if(v instanceof arc.audio.RandomSound s){
+                out.append("{\"$class\": \"arc.audio.RandomSound\", \"sounds\": ");
+                value(s.sounds, path + ".sounds", depth + 1);
+                out.append('}');
+            }else if(audioName(v) != null){
+                out.append("{\"$static\": ").append(quote(audioName(v))).append('}');
             }else if(isAsset(c)){
                 out.append("{\"$asset\": ").append(quote(c.getName())).append('}');
             }else if(isLambda(c)){

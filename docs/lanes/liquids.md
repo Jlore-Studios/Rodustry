@@ -65,6 +65,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   - The worlds hold no turret: one makes its `BlockUnit` as it is built, which waits for the units lane.
 - Slice 7 (`lane/liquids-07-loadouts`): `Schematics.placeLaunchLoadout`, on the game lane's `Universe`. `Schematics.spec`
   replays `liquids-loadouts.json`: 120 steps of what a universe remembers to launch, and of launching it into worlds.
+  None of 17 mutants survives. The planets' generators there are stand-ins with upstream's default loadouts.
 - Slice 8 (`lane/liquids-08-control`): `core/Control`, the state of `core/Renderer` that isn't drawing (the camera's scale
   and shake, a core's landing and launch, what it reads of the settings), and what planets and sectors keep in the settings.
   - `Control.spec` replays `liquids-control.json`: ten lives of a control, 1,100 steps, with stand-ins on both sides for the

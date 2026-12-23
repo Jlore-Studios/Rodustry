@@ -1,6 +1,5 @@
 {
   "about": "A mega on repair that heals walls, runs home from an enemy when all is whole, and holds when told to.",
-  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
   "map": {"width": 40, "height": 30, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

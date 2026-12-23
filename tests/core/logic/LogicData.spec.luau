@@ -13,5 +13,6 @@ return {
 		end
 		assert.equal(fs.readFile(logicData.LOGIC_IDS), logicData.logicIds())
 		assert.equal(fs.readFile(logicData.ICONC), logicData.iconc())
+		assert.equal(fs.readFile(logicData.SOUNDS), logicData.sounds())
 	end,
 }

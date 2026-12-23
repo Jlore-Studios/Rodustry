@@ -11,8 +11,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - A planet generator the content dump describes, whose class isn't ported: getLastLoadout needs its default loadout.
---   - Call.setRules, which tells a server's clients of an invasion.
---   - Sector.saveInfo and the planets' angles error in their own modules until they are ported.
+--   - Sector.saveInfo errors in its own module until it is ported.
 local Core = require("../arc/Core")
 local EventType = require("./EventType")
 local Events = require("../arc/Events")
@@ -332,7 +331,7 @@ function Universe.runTurn(self: Universe)
 							planet.campaignRules:apply(planet, state.rules)
 							-- update rules in multiplayer
 							if net:server() then
-								notPorted("Call.setRules")
+								(require :: any)("../gen/Call").setRules(state.rules)
 							end
 						else
 							info.winWave = waveMax

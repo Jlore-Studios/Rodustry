@@ -69,6 +69,9 @@ Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
 
+-- max GL texture size
+Vars.maxTextureSize = 2048
+
 -- Whether the application is running on a mobile device, and on Android. Upstream's Vars.init() asks Core.app; false
 -- until a host with touch controls says so.
 Vars.mobile = false
@@ -142,7 +145,8 @@ Vars.logic = nil :: any
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
 
--- The client's input, saves and sound (upstream's Control). Upstream's launcher makes it on a client; nil until then.
+-- The client's input, saves and sound (upstream's Control). Upstream's launcher makes it on a client; nil until then, and
+-- no sound loops while it is.
 Vars.control = nil :: any
 
 -- The client's user interface. Upstream's launcher fills it in on a client; it stays nil here (the pure core

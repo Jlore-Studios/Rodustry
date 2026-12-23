@@ -1,6 +1,5 @@
 {
   "about": "A target dummy that is shot, and what it measures.",
-  "pending": "the world's tiles and buildings (world), blocks (defense), damage and bullets (bullets), units (units, ai), turrets (defense)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
