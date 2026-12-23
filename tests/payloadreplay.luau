@@ -200,12 +200,13 @@ end
 
 -- Teams.updateTeamStats, line by line, until the game lane's port of it lands.
 local function updateTeamStats()
-	local teams = Vars.state.teams
+	local teams, rules = Vars.state.teams, Vars.state.rules
 	teams.present:clear()
 	teams.bosses:clear()
 
+	-- The teams' data by Teams.get: Team.data and TeamData.active look the game up for each of 256 teams.
 	for _, team in Team.all do
-		local data = team:data()
+		local data = teams:get(team)
 		data.presentFlag = data.buildings.size > 0
 		data.unitCount = 0
 		data.units:clear()
@@ -264,8 +265,8 @@ local function updateTeamStats()
 	end
 
 	for _, team in Team.all do
-		local data = team:data()
-		if data.presentFlag or data:active() then
+		local data = teams:get(team)
+		if data.presentFlag or (rules.waves and team == rules.waveTeam) or data.cores.size > 0 then
 			teams.present:add(data)
 		end
 	end
