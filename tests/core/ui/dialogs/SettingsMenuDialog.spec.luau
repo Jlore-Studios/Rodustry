@@ -197,7 +197,7 @@ end
 
 -- Turns a phone's keyboard on and off, and makes the settings of a phone that has it on. Each gets the input it asks for.
 local function keyboards()
-	local control, input, platform = Vars.control, (Core :: any).input, Vars.platform
+	local control, input, host = Vars.control, (Core :: any).input, Vars.platform
 	local given: { any } = {}
 	Vars.control = {
 		setInput = function(_: any, new: any)
@@ -211,7 +211,7 @@ local function keyboards()
 	}, { __index = input })
 	Vars.platform = setmetatable({
 		beginForceLandscape = function() end,
-	}, { __index = platform })
+	}, { __index = host })
 	local ok, thrown = pcall(function()
 		for _, setting in SettingsMenuDialog.new().game:getSettings() do
 			if setting.name == "keyboard" then
@@ -224,7 +224,7 @@ local function keyboards()
 		SettingsMenuDialog.new()
 	end);
 	(Core :: any).settings:remove("keyboard")
-	Vars.control, (Core :: any).input, Vars.platform = control, input, platform
+	Vars.control, (Core :: any).input, Vars.platform = control, input, host
 	if not ok then
 		error(thrown, 0)
 	end
