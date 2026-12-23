@@ -7,10 +7,12 @@ local assert = require("../../assert")
 local fs = require("@lune/fs")
 local json = require("../../../tools/json")
 local pathworlds = require("../../pathworlds")
+local Blocks = require("../../../src/core/content/Blocks") :: any
 local BlockFlag = require("../../../src/core/world/meta/BlockFlag")
 local BlockIndexer = require("../../../src/core/ai/BlockIndexer")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
+local QuadTree = require("../../../src/core/arc/math/geom/QuadTree") :: any
 local Rand = require("../../../src/core/arc/math/Rand")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
 local Seq = require("../../../src/core/arc/struct/Seq")
@@ -249,6 +251,105 @@ return pathworlds.tests({
 		assert.equal(indexer:findClosestWallOre(core, beryllium), wall)
 		assert.equal(indexer:eachBlock(nil, Rect.new(0, 0, 100, 100), any, any), false, "no null teams with a Rect")
 		assert.equal(indexer:eachBlock(Team.get(9), 0, 0, 100, any, any), false, "a team with nothing")
+	end,
+
+	["a team's tree is walked when a search reaches one of its buildings, and only then"] = function()
+		pathworlds.load(worlds[1])
+		pathworlds.loaded()
+		local indexer = Vars.indexer
+		local rect = Rect.new()
+		local walks = 0
+		local function any(): boolean
+			return true
+		end
+		-- Counts how often a tree is walked. Its nodes are trees of their own, so this is the whole one's.
+		local function watch(tree: any)
+			function tree.intersect(self: any, ...: any)
+				walks += 1
+				return QuadTree.intersect(self, ...)
+			end
+		end
+		local function edges(tree: any): (number, number, number, number)
+			local all = Seq.new()
+			tree:getObjects(all)
+			local left, bottom, right, top = math.huge, math.huge, -math.huge, -math.huge
+			for _, b in all do
+				b:hitbox(rect)
+				left, bottom = math.min(left, rect.x), math.min(bottom, rect.y)
+				right, top = math.max(right, rect.x + rect.width), math.max(top, rect.y + rect.height)
+			end
+			return left, bottom, right, top
+		end
+		local function searched(x: number, y: number, team: any): number
+			walks = 0
+			local found = indexer:findTile(team, x, y, 16, any)
+			local once = walks
+			local all, plain = Seq.new(), Seq.new()
+			indexer:allBuildings(x, y, 16, function(b: any)
+				all:add(b)
+			end)
+			-- without the reaches, every tree is walked, and the answers are the same
+			local reaches = indexer.reaches
+			indexer.reaches = {}
+			walks = 0
+			assert.equal(indexer:findTile(team, x, y, 16, any), found)
+			assert.equal(walks, 1)
+			indexer:allBuildings(x, y, 16, function(b: any)
+				plain:add(b)
+			end)
+			indexer.reaches = reaches
+			assert.equal(builds(all), builds(plain))
+			return once
+		end
+		local function around(team: any)
+			local left, bottom, right, top = edges(team:data().buildingTree)
+			local x, y = (left + right) / 2, (bottom + top) / 2
+			assert.equal(searched(x, y, team), 1)
+			for _, side in
+				{ { left - 16, y, 1, 0 }, { right + 16, y, -1, 0 }, { x, bottom - 16, 0, 1 }, { x, top + 16, 0, -1 } }
+			do
+				assert.equal(searched(side[1], side[2], team), 0, "just out of reach")
+				assert.equal(searched(side[1] + side[3], side[2] + side[4], team), 1, "just in it")
+			end
+		end
+
+		local teams = 0
+		for _, team in indexer.activeTeams do
+			watch(team:data().buildingTree)
+			around(team)
+			teams += 1
+		end
+		assert.truthy(teams > 1)
+		-- allBuildings asks each team, and walks the trees of those it reaches
+		walks = 0
+		indexer:allBuildings(-500, -500, 16, any)
+		assert.equal(walks, 0)
+
+		-- one more building widens its team's reach
+		local core = Vars.world:tile(5, 6).build
+		local tree = core.team:data().buildingTree
+		local _, _, right = edges(tree)
+		local far = nil
+		for _, tile in Vars.world.tiles do
+			if tile.build == nil and tile.x * 8 > right + 16 and tile:block() == Blocks.air then
+				far = tile
+			end
+		end
+		assert.truthy(far ~= nil)
+		far:setBlock(Blocks.copperWall, core.team)
+		around(core.team)
+		-- a tree that something else filled is always walked, and so is one that it adds to
+		local other = QuadTree.new(tree.bounds)
+		other:insert(core)
+		watch(other)
+		core.team:data().buildingTree = other
+		assert.equal(searched(-500, -500, core.team), 1)
+		far:setBlock(Blocks.air)
+		far:setBlock(Blocks.copperWall, core.team)
+		assert.equal(searched(-500, -500, core.team), 1)
+		-- and a world that's loaded begins again
+		Events.fire(EventType.WorldLoadEvent.new())
+		around(core.team)
 	end,
 
 	["an enemy's building isn't found until its team has discovered it"] = function()
