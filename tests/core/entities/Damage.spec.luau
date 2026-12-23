@@ -414,6 +414,22 @@ return {
 		assert.equal({ explode(0, 3), fires }, { 1, 0 })
 	end),
 
+	["damage to tiles reaches no further than a hundred of them"] = bullets.headless(function()
+		bullets.emptyWorld(8, 8)
+		local wall = bullets.addBuild(Vars.content:block("copper-wall"), Team.crux, 6, 1, 1e6)
+		bullets.updateTeams()
+		local function hit(radius: number): number
+			wall.health = 1e6
+			Damage.tileDamage(Team.sharded, 1, 1, radius, 5000)
+			Time.update()
+			return 1e6 - wall.health
+		end
+		local most = hit(100)
+		assert.truthy(most > 0 and hit(99) < most)
+		assert.equal(hit(150), most)
+		assert.equal(hit(1000), most)
+	end),
+
 	["an explosion shows what Java's does"] = bullets.headless(function()
 		bullets.emptyWorld(4, 4)
 		local FX = { "dynamicExplosion", "shockwave", "bigShockwave", "blockExplosionSmoke", "massiveExplosion" }

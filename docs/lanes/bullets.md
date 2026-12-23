@@ -12,11 +12,15 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   Units, Damage (all but what a bullet does along a line), Fires, Puddles, their comps and entities, CellLiquid's spread,
   `Liquid.willBoil` and `TeamData.tree()`. Random worlds of units and buildings are damaged and searched, and random
   liquids poured and fires lit, with everything compared to the bit after each step.
+- **Slice 3, `lane/bullets-03-bullets`** (contains slice 2): BulletComp and the Bullet entity, `BulletType`'s runtime
+  (`create`, `update`, `hit`, frags, homing, splash), `MultiBulletType`, `Lightning`, and what a bullet does along a line in
+  `Damage`. Random bullet types are shot at random worlds and stepped, and every bullet, unit, building and the random
+  source are compared to the bit after each step (`bullets-flight`, `bullets-lines`).
 
 ## Next
 
-1. `lane/bullets-03-bullets`: BulletComp, the Bullet entity, BulletType's runtime (create, update, hit, frags, homing), Lightning.
-2. The bullet subclasses' behavior and `content/Bullets`.
+1. `lane/bullets-04-kinds`: what each kind of bullet does (Artillery, Emp, Laser, Liquid, Rail and the rest).
+2. Drawing: `Draw`, `Fill`, `Lines`, `Drawf` and `Trail` are in, so every `draw` here can be ported.
 
 ## Needs
 
@@ -27,6 +31,7 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   pred, cons)`, and error as not yet ported while it is nil.
 - `world`: a building's `damageTeam`, `damageBullet`, `puddleOn`, `applyHealSuppression`, `wasRecentlyHealed`; and a tile's
   `nearby` and `getFlammability` with a building on it. The specs give their stand-ins these.
+- `units` and `ai`: `UnitType.create` and `spawn`, and `MissileAI`, for a bullet that is a unit (`spawnUnit`, `despawnUnit`).
 - `units`: `UnitType.init` sets `allowLegStep` from an example unit; the specs set it on atrax.
 - whoever ports `Core.app`: `Units.unitCapDeath` and `unitEnvDeath` post to it.
 
@@ -41,6 +46,11 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   still takes about 0.2 ms, so one on a path that runs each tick is most of that path's time: keeping `Team`'s made a spec
   that steps worlds several times faster.
 - `Damage.dynamicExplosion`'s overloads are told apart by whether the argument after `damage` is a boolean.
+- `BulletType.create` is one method for upstream's nine: it tells them apart by how many arguments a call passes, so a call
+  passes a trailing nil where Java's passes a null. The longest is `createFull`, which is what `MultiBulletType` overrides.
+- `init()` and `init(bullet)`, `hit(b)` and `hit(b, x, y, frags)` are one method each. An override takes the optional
+  arguments too. Upstream's `removed(bullet)` is `onRemoved`.
+- `Lightning.resetSeed()` is the port's own, so a spec can start its lightning where Java's vectors did.
 - What the base game has no liquid, block or unit for (a liquid with particles) is tested on a changed one, put back after.
 
 ## Mutants that change nothing
@@ -54,6 +64,10 @@ exact). `ShieldComp`: `shieldAlpha < 0` at 0, and the shield's comparison when i
 product by a power of 2. `Fires`, `Puddles`, `FireComp`, `PuddleComp`: `>` or `>=` at a threshold no liquid sits on, and
 roundings of a half or an eighth. `Damage`: `>` or `<=` where both sides give the same number, and roundings of a half or
 a quarter.
+
+`Units`: roundings of a search's rectangle, which only has to be big enough, and `cdist` and `cpriority` before the first
+unit is found. `Damage.tileDamage`: the clamp of a tile a hundred outside the world, and a step's direction when it doesn't
+step.
 
 ## In a cloud container
 
