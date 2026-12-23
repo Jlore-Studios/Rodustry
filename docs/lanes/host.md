@@ -40,6 +40,15 @@ here after 15 seconds, the loading screen's button brings them back.
 - **`client/MenuKey`** puts a button for the menu over the box with the waves at a computer, with its key, Backspace. It goes into
   the hud from outside, so the ported `HudFragment` stays upstream's.
 
+### Units that jumped
+
+An entity goes from one snapshot's state to the next in the time that was between their arrivals, as upstream has it. But Roblox
+often hands two snapshots to the same frame, or to two in a row. In the first case the entity jumped to where the second has it,
+and in the second it ran past that by as much again, which showed on flares: up to 50 units in a frame. The server now says how
+often it sends them (the attribute `Interval` of the remote value `About`), and the client takes no less than that for the way
+(`EntityIO.leastSpacing`). `HostNet.spec` plays snapshots that come late, in pairs and by turns: a flare of 3 units a frame went
+up to 69 in one, and now goes 6 at most, never back.
+
 ### A world takes seconds to make
 
 Roblox stops a script for good that runs some ten seconds without a pause, and no `pcall` catches that. A busy computer in Studio
@@ -64,6 +73,11 @@ took 12.6 seconds from `start` to the first world, and ten for a campaign's sect
 - **What a place may save is whole.** `save` and `saveCampaign` don't wait: a place writes what it gets over the save it has.
   While the gate is closed `save` gives nil, and `saveCampaign` the state that `Campaign` took last. A launch that errors
   halfway, or whose thread was stopped, counts as a world that failed (`unmade`), so nobody plays or saves what it left.
+- **A campaign that a place gives by `nextRound` is the server's own from the moment that the old world is gone**
+  (`Campaign.begins`), with its state, planets and seed, so what `saveCampaign` answers is never the one before. That one is
+  remembered (`before`) until the new one's world is there (`begun`), and is the server's own again if it can't be (`back`). The
+  given table is copied, and the copy's state is kept the newest: a later world that can't be goes back to that, not to what the
+  place gave.
 - **If no world can be made any more**, the next tick errors, which stops the `Runner` and tells the place (`failed`).
 - `tests/api/Rests.spec` holds every stretch between two rests to 300,000 runs of a loop's body, counted by `tests/steps.luau`.
   Before, Hex PvP's map was one of 7.7 million, 2.9 seconds in Studio. A campaign isn't in it yet: its longest are 740,000, as
@@ -125,6 +139,9 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
    left change a line's look at most.
 
 5. `lane/host-07-start`: "A world takes seconds to make", above.
+7. `lane/host-09-given`: a campaign given by `nextRound`, there too. Six faults put into `Campaign` by hand, each found by a
+   spec by now. A store is taken away in the specs with `store = false`: they said nil, which a table can't hold, and had one.
+6. `lane/host-08-flares`: "Units that jumped", above.
 
 ## Needs a person
 

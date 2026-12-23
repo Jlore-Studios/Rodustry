@@ -291,7 +291,9 @@ return {
 
 		-- What the server says of itself, once it has.
 		assert.equal(mine:about(), nil)
-		link:about(bytes(40, 6))
+		assert.equal(mine:interval(), 0)
+		link:about(bytes(40, 6), 250)
+		assert.equal(mine:interval(), 250)
 		assert.equal(mine:making(), false)
 		link:making(true)
 		assert.equal(mine:making(), true)

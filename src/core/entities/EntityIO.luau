@@ -10,6 +10,10 @@
 -- Java times the moves by the clock (Time.millis()). The core reads no clock (CLAUDE.md, rule 2), so millis() is the
 -- game's own time, which passes while a game is paused too. It starts at 1, since Java takes 0 for "never updated".
 --
+-- leastSpacing is not upstream's: the fewest milliseconds that a client takes for the way from one state to the next. A
+-- host sets it to what the server has between two snapshots. Upstream takes the time between their arrivals, so of two that
+-- come at once an entity jumps to the second, and of two that come close together it goes past it by as much again.
+--
 -- Java generates read, write, readSync and writeSync as source. Here each entity's saved fields, revision by revision, are
 -- gen/EntityRevisions.luau's, and a revision becomes a list of steps when it is first read or written. A step knows how
 -- its field's Java type goes through a stream, as io() in the Java file does: a primitive by its own method, content by its
@@ -185,6 +189,8 @@ local function stepsOf(
 	return steps
 end
 
+EntityIO.leastSpacing = 0
+
 function EntityIO.millis(): number
 	return 1 + math.floor(Time.globalTime * 1000 / 60)
 end
@@ -272,7 +278,7 @@ function EntityIO.define(class: any, entity: Fields)
 
 	function class.readSync(self: any, read: any)
 		if self.lastUpdated ~= 0 then
-			self.updateSpacing = EntityIO.millis() - self.lastUpdated
+			self.updateSpacing = math.max(EntityIO.millis() - self.lastUpdated, EntityIO.leastSpacing)
 		end
 		self.lastUpdated = EntityIO.millis()
 		local islocal = self:isLocal()

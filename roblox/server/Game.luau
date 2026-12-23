@@ -125,6 +125,9 @@ export type Options = {
 	isAdmin: ((player: Player) -> boolean)?,
 	-- Whose a round's campaign is (docs/API.md, "The campaign"). Nobody's, if nil.
 	isOwner: ((player: Player) -> boolean)?,
+	-- A Campaign, or nil. It hears what each round's world is made of: as the one before is gone, as it is there, and that it
+	-- couldn't be, so that the last one is made again.
+	campaign: any,
 	-- Whether a player may enter, and if not, why, for them to read. Everyone may, if nil.
 	mayEnter: ((player: Player) -> (boolean, string?))?,
 	-- Hears a player whose client says that they are done here. They are out of the world then.
@@ -337,7 +340,7 @@ end
 
 local function tell(self: Game)
 	self.told = 0
-	self.options.link:about(self:about())
+	self.options.link:about(self:about(), Config.snapshotInterval:num())
 end
 
 -- A world that stands still has no time, but whoever was kicked from it waits for theirs to be up. So the date moves on by
@@ -531,6 +534,9 @@ end
 -- Has the game go on with a world that was just made.
 local function open(self: Game, given: Given, world: any)
 	self.world, self.given = world, given
+	if self.options.campaign ~= nil then
+		self.options.campaign:begun(given.options)
+	end
 	local options, name = given.options, given.name
 	self.campaign = options.campaign ~= nil
 	self.first = self.campaign
@@ -561,12 +567,15 @@ function Game.begin(self: Game)
 	if self.closed or not ready(self) then
 		return
 	end
-	local given = self.coming :: Given
+	local given, campaign = self.coming :: Given, self.options.campaign
 	self.coming = nil
 	if self.world ~= nil and not self.world:isClosed() then
 		keepDate(self, 0)
 		rememberKicked(self)
 		self.world:close()
+	end
+	if campaign ~= nil then
+		campaign:begins(given.options)
 	end
 	self.round += 1
 	self.age, self.left, self.broken = 0, nil, false
@@ -592,6 +601,9 @@ function Game.begin(self: Game)
 			local last = self.given
 			if last == nil then
 				error(made, 0)
+			end
+			if campaign ~= nil then
+				campaign:back()
 			end
 			warn(`Rodustry: round {self.round} can't be what the place says, and is as the last one was: {made}`)
 			given, made = last, Game.make(last.options)
