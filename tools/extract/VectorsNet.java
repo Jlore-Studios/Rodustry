@@ -5,13 +5,36 @@
 // net-regex.json is java.util.regex's work, for tests/core/java/Pattern.spec.luau: [[regex, flags, result], ...]. The
 // result is the message of the PatternSyntaxException, or [[text, matches(), [[group 0, group 1, ...], ...]], ...], the
 // groups of each find(). The last ones are random: parts strung together, so many are broken.
+//
+// net-admin.json is Administration's and NetConnection.kick's work, for tests/core/net/Administration.spec.luau:
+//   "players": [[uuid, usid, ip, name, admin], ...], the last one the local player, without a connection,
+//   "configs": [[name, key, description, default, isNum, isBool, isString], ...] on a headless server,
+//   "runs": [[config changes, steps], ...], each on a new server. A step is [operation, its arguments, its result, what
+//     happened: packets, closed connections and events], and every so often the state after it (state()). Times are
+//     in tenths of a second from now, 0 for never. A step [wait, ms] stands for time that passes.
+//   "saved": what forceSave() leaves in the settings, in hex, and the state it was. ip-kicks has a java.lang.Long's class
+//     written with each time, which the port leaves out.
+//   "lower": [[text, toLowerCase(), trim()], ...].
 package rodustry;
 
+import arc.*;
+import arc.struct.*;
+import arc.util.*;
+import mindustry.*;
+import mindustry.core.*;
+import mindustry.game.EventType.*;
+import mindustry.gen.*;
+import mindustry.net.*;
+import mindustry.net.Administration.*;
+import mindustry.net.Packets.*;
 import org.junit.jupiter.api.*;
 
+import java.lang.reflect.*;
 import java.nio.charset.*;
 import java.nio.file.*;
+import java.nio.file.Files;
 import java.util.*;
+import java.util.Random;
 import java.util.regex.*;
 
 public class VectorsNet{
@@ -24,6 +47,7 @@ public class VectorsNet{
         dir = Paths.get(out, "vectors");
         Files.createDirectories(dir);
         save("regex", regex());
+        save("admin", admin());
     }
 
     static void save(String name, String text) throws Exception{
@@ -112,5 +136,314 @@ public class VectorsNet{
             results.add("[" + quote(text) + ", " + pattern.matcher(text).matches() + ", [" + String.join(", ", finds) + "]]");
         }
         return start + "[" + String.join(", ", results) + "]]";
+    }
+
+    // Administration -----------------------------------------------------------------------------------------------
+
+    static String json(Object value){
+        if(value instanceof String s) return quote(s);
+        if(value instanceof Object[] a) return json(Arrays.asList(a));
+        if(value instanceof Iterable<?> i){
+            StringJoiner joiner = new StringJoiner(", ", "[", "]");
+            for(Object o : i) joiner.add(json(o));
+            return joiner.toString();
+        }
+        return String.valueOf(value);
+    }
+
+    static Object[] row(Object... values){
+        return values;
+    }
+
+    static final String[][] PEOPLE = {{"uuidA", "usidA", "10.0.0.1", "[red]Bob"}, {"uuidB", "usidB", "10.0.0.2", "Ann"}, {"uuidC", "usidC", "10.0.1.3", "[#00ff00]Cleo[]"}, {"uuidD", "usidD", "192.168.0.4", "admin"}, {"[LOCAL]", "[LOCAL]", "localhost", "Me"}};
+    static final String[] IDS = {"uuidA", "uuidB", "uuidC", "uuidD", "uuidE", "uuidF", "bob"};
+    static final String[] USIDS = {"usidA", "usidB", "usidC", "usidD", "other"};
+    static final String[] IPS = {"10.0.0.1", "10.0.0.2", "10.0.1.3", "192.168.0.4", "192.168.0.40", "8.8.8.8"};
+    static final String[] SUBNETS = {"10.0.0", "192.168.0.4", "8.", "10.0.1.3"};
+    static final String[] NAMES = {"[red]Bob", "Ann", "[#00ff00]Cleo[]", "admin", "ANN", " [royal]Ann[] ", "[[x]", "\u039f\u0394\u03a5\u03a3\u03a3\u0395\u03a5\u03a3", "\u00c9lan", "bob", "Bobby", "uuidB"};
+    static final String[] SEARCHES = {"bob", "Bob", "ann", "ANN", "cleo", "[", "x", "\u03bf\u03b4\u03c5\u03c3\u03c3\u03b5\u03c5\u03c2", "\u00e9", "10.0.0.1", "uuidA", "", "nobody"};
+    static final String[] REGEX_BANS = {"^admin$", "b+", "[\u0391-\u03a9]{3,}", "(", "\\[#?\\w+\\]ann", "x$"};
+    static final String[] TEXTS_SAID = {"hi", "hi", "hello", "gg"};
+
+    static List<String> happened = new ArrayList<>();
+
+    static class Connection extends NetConnection{
+        Connection(String address){
+            super(address);
+        }
+
+        @Override
+        public void send(Object object, boolean reliable){
+            try{
+                String name = object.getClass().getSimpleName().replaceAll("CallPacket\\d*$", "");
+                StringBuilder b = new StringBuilder(uuid + (reliable ? " gets " : " may get ") + name);
+                for(Field f : object.getClass().getFields()){
+                    if(Modifier.isStatic(f.getModifiers()) || f.get(object) == null) continue;
+                    Object value = f.get(object);
+                    b.append(" ").append(f.getName()).append("=").append(value instanceof Enum<?> e ? e.name() : value.toString());
+                }
+                happened.add(b.toString());
+            }catch(ReflectiveOperationException e){
+                throw new RuntimeException(e);
+            }
+        }
+
+        @Override
+        public void close(){
+            happened.add(uuid + " closes");
+        }
+    }
+
+    static long last;
+
+    static long moved(long time, long by){
+        return time == 0 ? 0 : time + by;
+    }
+
+    /** Makes the time since the last call ms, for all that remembers when it was, whatever Java took. */
+    static void pass(long ms) throws Exception{
+        long now = Time.millis(), by = now - last - ms;
+        last = now;
+        Administration admins = Vars.netServer.admins;
+        for(PlayerInfo info : admins.playerInfo.values()){
+            info.lastKicked = moved(info.lastKicked, by);
+            info.lastMessageTime = moved(info.lastMessageTime, by);
+            info.rate.lastTime = moved(info.rate.lastTime, by);
+        }
+        for(String ip : admins.kickedIPs.keys().toSeq()) admins.kickedIPs.put(ip, moved(admins.kickedIPs.get(ip), by));
+        ObjectMap<String, ?> encountered = Reflect.get(Administration.class, admins, "encounteredIDsForIp");
+        for(Object info : encountered.values()) Reflect.set(info, "initialTime", moved(Reflect.<Long>get(info, "initialTime"), by));
+        Time.time += ms / 1000f * 60f;
+    }
+
+    static long relative(long time){
+        return time == 0 ? 0 : Math.round((time - last) / 100.0);
+    }
+
+    static Object[] infos(Iterable<PlayerInfo> all){
+        List<Object> ids = new ArrayList<>();
+        for(PlayerInfo info : all) ids.add(info.id);
+        return ids.toArray();
+    }
+
+    static Object[] state(){
+        Administration a = Vars.netServer.admins;
+        List<Object> players = new ArrayList<>(), kicked = new ArrayList<>();
+        for(PlayerInfo i : a.playerInfo.values()) players.add(row(i.id, i.lastName, i.plainLastName(), i.lastIP, i.ips, i.names, i.adminUsid == null ? "null" : i.adminUsid, i.timesKicked, i.timesJoined, i.banned, i.admin, relative(i.lastKicked), relative(i.lastMessageTime), i.lastSentMessage == null ? "null" : i.lastSentMessage, i.messageInfractions, i.rate.occurences, relative(i.rate.lastTime)));
+        for(var e : a.kickedIPs) kicked.add(row(e.key, relative(e.value)));
+        return row(players, kicked, a.bannedIPs, a.whitelist, a.subnetBans, a.bannedNames.map(Pattern::pattern));
+    }
+
+    static <T> T pick(Random random, T[] from){
+        return from[random.nextInt(from.length)];
+    }
+
+    static final String[] OPS = {"join", "join", "join", "banPlayer", "banPlayerIP", "banPlayerID", "unbanPlayerIP", "unbanPlayerID", "adminPlayer", "unAdminPlayer", "whitelist", "unwhitelist", "isWhitelisted", "isAdmin", "isIPBanned", "isIDBanned",
+        "isSubnetBanned", "addSubnetBan", "removeSubnetBan", "addNameBan", "isNameBanned", "isNameBanned", "findByName", "searchNames", "searchNames", "findByIPs", "findByIP", "getInfoOptional", "getAdmins", "getBanned", "getWhitelisted", "checkUuidChanges", "checkUuidChanges",
+        "handleKicked", "getKickTime", "blacklistDos", "unBlacklistDos", "isDosBlacklisted", "setPlayerLimit", "getPlayerLimit", "chat", "chat", "chat", "chat", "chat", "action", "action", "action", "action", "kick", "kick", "back", "back", "wait", "wait", "wait", "restart"};
+
+    static Object[] arguments(String op, Random r){
+        return switch(op){
+            case "join" -> row(pick(r, IDS), pick(r, IPS), pick(r, NAMES));
+            case "banPlayer", "banPlayerID", "unbanPlayerID", "unAdminPlayer", "whitelist", "unwhitelist", "isIDBanned", "getInfoOptional" -> row(pick(r, IDS));
+            case "banPlayerIP", "unbanPlayerIP", "isIPBanned", "isSubnetBanned", "findByIPs", "findByIP", "blacklistDos", "unBlacklistDos", "isDosBlacklisted" -> row(pick(r, IPS));
+            case "adminPlayer", "isWhitelisted", "isAdmin" -> row(pick(r, IDS), pick(r, USIDS));
+            case "addSubnetBan", "removeSubnetBan" -> row(pick(r, SUBNETS));
+            case "addNameBan" -> row(pick(r, REGEX_BANS));
+            case "isNameBanned" -> row(pick(r, NAMES));
+            case "findByName", "searchNames" -> row(r.nextBoolean() ? pick(r, SEARCHES) : pick(r, NAMES));
+            case "checkUuidChanges" -> row(pick(r, IPS), "id" + r.nextInt(8));
+            case "handleKicked" -> row(pick(r, IDS), pick(r, IPS), r.nextInt(5) * 5000);
+            case "getKickTime" -> row(pick(r, IDS), pick(r, IPS));
+            case "setPlayerLimit" -> row(r.nextInt(40));
+            case "chat" -> row(r.nextInt(5), pick(r, TEXTS_SAID));
+            case "action" -> row(r.nextInt(5), pick(r, ActionType.values()).name(), 1 + r.nextInt(4));
+            case "kick" -> row(r.nextInt(4), r.nextInt(4) == 0 ? "" : r.nextInt(3) == 0 ? "Because\nof that" : pick(r, KickReason.all).name(), r.nextInt(3) == 0 ? r.nextInt(3) * 10000 : -1);
+            case "back" -> row(r.nextInt(4));
+            case "wait" -> row(new Object[]{100, 700, 1300, 1700, 3100, 11000, 3700000}[r.nextInt(7)]);
+            default -> row();
+        };
+    }
+
+    static Player[] players = new Player[PEOPLE.length];
+
+    static Object run(String op, Object[] a) throws Exception{
+        Administration admins = Vars.netServer.admins;
+        String s = a.length > 0 && a[0] instanceof String t ? t : null, u = a.length > 1 && a[1] instanceof String t ? t : null;
+        switch(op){
+            case "join" -> admins.updatePlayerJoined(s, u, (String)a[2]);
+            case "banPlayer" -> { return admins.banPlayer(s); }
+            case "banPlayerIP" -> { return admins.banPlayerIP(s); }
+            case "banPlayerID" -> { return admins.banPlayerID(s); }
+            case "unbanPlayerIP" -> { return admins.unbanPlayerIP(s); }
+            case "unbanPlayerID" -> { return admins.unbanPlayerID(s); }
+            case "adminPlayer" -> { return admins.adminPlayer(s, u); }
+            case "unAdminPlayer" -> { return admins.unAdminPlayer(s); }
+            case "whitelist" -> { return admins.whitelist(s); }
+            case "unwhitelist" -> { return admins.unwhitelist(s); }
+            case "isWhitelisted" -> { return admins.isWhitelisted(s, u); }
+            case "isAdmin" -> { return admins.isAdmin(s, u); }
+            case "isIPBanned" -> { return admins.isIPBanned(s); }
+            case "isIDBanned" -> { return admins.isIDBanned(s); }
+            case "isSubnetBanned" -> { return admins.isSubnetBanned(s); }
+            case "addSubnetBan" -> admins.addSubnetBan(s);
+            case "removeSubnetBan" -> admins.removeSubnetBan(s);
+            case "addNameBan" -> {
+                try{
+                    admins.addNameBan(s);
+                }catch(PatternSyntaxException e){
+                    return e.getMessage();
+                }
+            }
+            case "isNameBanned" -> { return admins.isNameBanned(s); }
+            case "findByName" -> { return infos(admins.findByName(s)); }
+            case "searchNames" -> { return infos(admins.searchNames(s)); }
+            case "findByIPs" -> { return infos(admins.findByIPs(s)); }
+            case "findByIP" -> { return admins.findByIP(s) == null ? "none" : admins.findByIP(s).id; }
+            case "getInfoOptional" -> { return admins.getInfoOptional(s) != null; }
+            case "getAdmins" -> { return infos(admins.getAdmins()); }
+            case "getBanned" -> { return infos(admins.getBanned()); }
+            case "getWhitelisted" -> { return infos(admins.getWhitelisted()); }
+            case "checkUuidChanges" -> { return admins.checkUuidChanges(s, u); }
+            case "handleKicked" -> admins.handleKicked(s, u, (Integer)a[2]);
+            case "getKickTime" -> { return relative(admins.getKickTime(s, u)); }
+            case "blacklistDos" -> admins.blacklistDos(s);
+            case "unBlacklistDos" -> admins.unBlacklistDos(s);
+            case "isDosBlacklisted" -> { return admins.isDosBlacklisted(s); }
+            case "setPlayerLimit" -> admins.setPlayerLimit((Integer)a[0]);
+            case "getPlayerLimit" -> { return admins.getPlayerLimit(); }
+            case "chat" -> {
+                String said = admins.filterMessage(players[(Integer)a[0]], u);
+                return said == null ? "nothing" : said;
+            }
+            case "action" -> {
+                Player player = players[(Integer)a[0]];
+                List<Object> allowed = new ArrayList<>();
+                for(int i = 0; i < (Integer)a[2]; i++) allowed.add(admins.allowAction(player, ActionType.valueOf(u), action -> action.itemAmount++));
+                return allowed;
+            }
+            case "kick" -> {
+                NetConnection con = players[(Integer)a[0]].con;
+                int duration = (Integer)a[2];
+                KickReason reason = u.isEmpty() || u.contains(" ") ? null : KickReason.valueOf(u);
+                if(u.isEmpty()) con.kick();
+                else if(reason != null && duration < 0) con.kick(reason);
+                else if(reason != null) con.kick(reason, duration);
+                else if(duration < 0) con.kick(u);
+                else con.kick(u, duration);
+                return con.kicked;
+            }
+            case "back" -> players[(Integer)a[0]].con.kicked = false;
+            case "wait" -> pass((Integer)a[0]);
+            case "restart" -> {
+                admins.forceSave();
+                Vars.netServer.admins = new Administration();
+            }
+        }
+        return true;
+    }
+
+    static final Object[][][] CONFIGS = {{}, {{"messageRateLimit", 3}, {"interactRateLimit", 3}, {"interactRateKick", 6}, {"uuidChangeLimit", 3}, {"whitelist", true}}, {{"messageRateLimit", 2}, {"messageSpamKick", 0}, {"interactRateLimit", 2}, {"interactRateWindow", 2}, {"uuidChangeLimit", 1}, {"uuidChangeTimePeriod", 1}}, {{"antiSpam", false}, {"whitelist", true}, {"uuidChangeLimit", 2}, {"uuidChangeTimePeriod", 1}}};
+
+    static String admin() throws Throwable{
+        String[] result = {null};
+        Throwable[] error = {null};
+        ApplicationCore core = new ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    Core.settings.setDataDirectory(new arc.files.Fi(Files.createTempDirectory("rodustry-net").toFile()));
+                    Vars.headless = true;
+                    List<NetConnection> connections = new ArrayList<>();
+                    Vars.net = new Net(new Net.NetProvider(){
+                        public void connectClient(String ip, int port, Runnable success){}
+                        public void sendClient(Object object, boolean reliable){}
+                        public void disconnectClient(){}
+                        public void discoverServers(arc.func.Cons<Host> callback, Runnable done){}
+                        public void pingHost(String address, int port, arc.func.Cons<Host> valid, arc.func.Cons<Exception> failed){}
+                        public void hostServer(int port){}
+                        public Iterable<? extends NetConnection> getConnections(){ return connections; }
+                        public void closeServer(){}
+                    });
+                    Vars.platform = new Platform(){};
+                    Vars.tree = new FileTree();
+                    Vars.init();
+                    Vars.net.host(1);
+                    result[0] = administration();
+                }catch(Throwable t){
+                    error[0] = t;
+                }
+            }
+        };
+        new arc.backend.headless.HeadlessApplication(core, t -> error[0] = t);
+        while(result[0] == null && error[0] == null) Thread.sleep(10);
+        if(error[0] != null) throw error[0];
+        return result[0];
+    }
+
+    static String administration() throws Exception{
+        List<Object> configs = new ArrayList<>(), runs = new ArrayList<>(), people = new ArrayList<>(), lower = new ArrayList<>();
+        for(String text : new String[]{"ABC", "\u0130x", "\u03a3", "A\u03a3", "\u03a3A", "A\u03a3A", "A\u03a3 B", "A'\u03a3.", "A\u03a3.B", "\u00c9\u0410\u0416", "  a b\t\n", "\u00a0x\u00a0", "", "   ", "\ud801\udc00"}) lower.add(row(text, text.toLowerCase(Locale.ROOT), text.trim()));
+
+        Events.on(PlayerIpBanEvent.class, e -> happened.add("PlayerIpBanEvent " + e.ip));
+        Events.on(PlayerIpUnbanEvent.class, e -> happened.add("PlayerIpUnbanEvent " + e.ip));
+        Events.on(PlayerBanEvent.class, e -> happened.add("PlayerBanEvent " + e.uuid + " " + (e.player == null ? "none" : e.player.name)));
+        Events.on(PlayerUnbanEvent.class, e -> happened.add("PlayerUnbanEvent " + e.uuid + " " + (e.player == null ? "none" : e.player.name)));
+
+        for(int r = 0; r < CONFIGS.length * 2; r++){
+            Core.settings.clear();
+            Vars.netServer = new NetServer();
+            Groups.clear();
+            if(r == 0) for(Config c : Config.all) configs.add(row(c.name, c.key, c.description, c.defaultValue, c.isNum(), c.isBool(), c.isString()));
+            for(int i = 0; i < PEOPLE.length; i++){
+                Player player = players[i] = Player.create();
+                player.name = PEOPLE[i][3];
+                player.admin = i == 3;
+                if(r == 0) people.add(row(PEOPLE[i][0], PEOPLE[i][1], PEOPLE[i][2], PEOPLE[i][3], player.admin));
+                if(i == 4){
+                    Vars.player = player;
+                    continue;
+                }
+                player.con = new Connection(PEOPLE[i][2]);
+                player.con.uuid = PEOPLE[i][0];
+                player.con.usid = PEOPLE[i][1];
+                player.add();
+            }
+            Object[][] settings = CONFIGS[r % CONFIGS.length];
+            for(Object[] setting : settings) Config.all.find(c -> c.name.equals(setting[0])).set(setting[1]);
+            Random random = new Random(100 + r);
+            List<Object> steps = new ArrayList<>();
+            last = Time.millis();
+            for(int i = 0; i < 400; i++){
+                String op = pick(random, OPS);
+                Object[] arguments = arguments(op, random);
+                pass(0);
+                happened.clear();
+                Object value = run(op, arguments);
+                List<Object> step = new ArrayList<>(Arrays.asList(row(op, arguments, value, new ArrayList<>(happened))));
+                if(i % 20 == 19) step.add(state());
+                steps.add(step);
+            }
+            runs.add(row(settings, steps));
+        }
+
+        Core.settings.clear();
+        Administration saved = Vars.netServer.admins = new Administration();
+        saved.updatePlayerJoined("uuidA", "10.0.0.1", "[red]Bob");
+        saved.updatePlayerJoined("uuidA", "10.0.0.2", "\u00c9lan");
+        saved.adminPlayer("uuidA", "usidA");
+        saved.banPlayerIP("10.0.0.2");
+        saved.getInfo("uuidB").lastKicked = 1766000000123L;
+        saved.getInfo("uuidB").timesKicked = 40000;
+        saved.whitelist("uuidA");
+        saved.addSubnetBan("8.8");
+        saved.addNameBan("^a.*\\d$");
+        saved.kickedIPs.put("10.0.0.1", 1766000000456L);
+        saved.forceSave();
+        List<Object> keys = new ArrayList<>();
+        for(String key : new String[]{"player-data", "ip-kicks", "ip-bans", "whitelist-ids", "banned-subnets", "banned-names"}) keys.add(row(key, HexFormat.of().formatHex(Core.settings.getBytes(key))));
+        last = 0;
+        Object state = state();
+        return "{\n\"players\": " + json(people) + ",\n\"lower\": " + json(lower) + ",\n\"configs\": " + json(configs) + ",\n\"saved\": " + json(row(keys, state)) + ",\n\"runs\": [\n" + String.join(",\n", runs.stream().map(run -> "[" + json(((Object[])run)[0]) + ", [\n" + String.join(",\n", ((List<?>)((Object[])run)[1]).stream().map(VectorsNet::json).toList()) + "\n]]").toList()) + "\n]\n}\n";
     }
 }
