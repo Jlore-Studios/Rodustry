@@ -1,6 +1,5 @@
 {
   "about": "An armored conveyor takes items from the conveyor behind it, and refuses the source at its side until a conveyor stands there.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

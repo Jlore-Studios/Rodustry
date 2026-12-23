@@ -15,21 +15,26 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   harness's `Draws` records what upstream draws (`payloaddraws.json`, `unitdraws.json`, `campaigndraws.json`), and
   `tests/blockdraws.luau` replays it on the port's buildings. `PayloadRevisions.spec` reads every older save revision of
   the 41 blocks as Java does (`payloadrevisions.json`).
+- Slice 4, `lane/payloads-04-parity` (contains slice 3 and `lane/power-03-meta`, for `Logic.updateEntities`): the parity
+  scenarios that pass once those meet: `accelerator`, `landing-pad`, `launch-pads`, `payload-constructor` and 30 of other
+  lanes'. In a trial with `lane/defense-01-buildings` and `lane/liquids-02-buildings` too, `payload-loaders` and
+  `payload-mass-driver` passed as well.
 
 ## Next
 
 1. When units can be created (`UnitType.create` is on `lane/units-05-unittype`, `EntityMapping` nowhere yet): take each
-   scenario out of `WAITING` in `UnitBuildings.spec` and out of `UnitSaves.spec`, and fix what then differs. Take
-   "pending" off the parity scenarios that pass (`lune run tools/parity settle payload-conveyors`, and the other payload,
-   unit and launch names).
+   scenario out of `WAITING` in `UnitBuildings.spec` and out of `UnitSaves.spec`, and fix what then differs. The parity
+   scenarios `payload-conveyors`, `payload-deconstructor`, `payload-exit`, `unit-*`, `reconstructors` and `repair-blocks`
+   wait for the same.
 2. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
 
 ## Needs
 
 - `entities` and `units`: `UnitType.create` and `gen.EntityMapping`, for the factories, reconstructors, cargo loader,
   repair and assembler worlds, and `Payload.read` of a unit.
-- `defense`: `WallBuild` (on its branch), for the assembler world. With it, the world runs to its first drone.
-- `world`: `Logic.updateEntities`, for the parity scenarios. `BuildingComp.onDestroyed`, for a payload that dies.
+- `defense`: `WallBuild` (on its branch), for the assembler world, which runs to its first drone with it, and
+  `payload-mass-driver`. `liquids`: `LiquidRouterBuild` (on its branch), for `payload-loaders`.
+- `world`: `BuildingComp.onDestroyed`, for a payload that dies.
 - `world`: `BuildingComp`'s `draw`, `drawTeamTop`, `payloadDraw`, `drawSelect` and `drawItemSelection`. `STANDINS` in
   `tests/blockdraws.luau` takes their place, each only while `BuildingComp.clientOnly` names it.
 - `view`: `Drawf.construct` (the build shader), for a factory's, reconstructor's and cargo loader's unit in the making;
