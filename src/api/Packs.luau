@@ -57,6 +57,7 @@ export type Info = {
 -- A pack in a world.
 export type Loaded = {
 	name: string,
+	planets: { string }?,
 	-- what there is of it now
 	content: { Piece },
 	sprites: { [string]: Sprite },
@@ -261,7 +262,7 @@ local function warningsOf(asset: any): { string }
 			line = string.gsub(line, color, "")
 		end
 		line = string.gsub(string.gsub(line, "\1", "["), "%s*\n%s*", " ")
-		table.insert(out, (string.match(line, "^%s*(.-)%s*$")))
+		table.insert(out, string.match(line, "^%s*(.-)%s*$") or line)
 	end
 	return out
 end
@@ -278,6 +279,7 @@ local function told(all: { Pack }): { Loaded }
 		end
 		out[i] = table.freeze({
 			name = pack.info.name,
+			planets = pack.info.planets,
 			content = pack.info.content,
 			sprites = pack.info.sprites,
 			warnings = table.freeze(warnings),

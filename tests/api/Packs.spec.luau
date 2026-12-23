@@ -6,6 +6,7 @@ local Api = require("../../src/api")
 local Blocks = require("../../src/core/content/Blocks") :: any
 local ByteArrayInputStream = require("../../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream")
+local ContentType = require("../../src/core/ctype/ContentType") :: any
 local Core = require("../../src/core/arc/Core")
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
@@ -13,8 +14,10 @@ local Items = require("../../src/core/content/Items") :: any
 local Log = require("../../src/core/arc/util/Log")
 local NetClient = require("../../src/core/core/NetClient") :: any
 local NetworkIO = require("../../src/core/net/NetworkIO")
+local PackSprites = require("../../src/view/PackSprites")
 local Packs = require("../../src/api/Packs")
 local Player = require("../../src/core/entities/Player") :: any
+local Sprites = require("../../src/view/Sprites")
 local Vars = require("../../src/core/Vars") :: any
 local assert = require("../assert")
 local keep = require("../keep")
@@ -283,15 +286,42 @@ return keep({ Core, Vars }, {
 		assert.equal(Vars.content:item("dp-tin"), nil)
 		Vars.netClient = NetClient.new()
 		Vars.player = Player.create()
-		NetworkIO.loadWorld(ByteArrayInputStream.new(bytes:toByteArray()))
+		local ok, err = pcall(NetworkIO.loadWorld, ByteArrayInputStream.new(bytes:toByteArray()))
+		-- The host keeps its globals for the next world.
+		Vars.player, Vars.netClient = nil, nil
+		assert.truthy(ok, tostring(err))
 		local tin = Vars.content:item("dp-tin")
 		assert.equal(tin.hardness, 2)
 		assert.equal(Blocks.duo.health, 321)
 		assert.equal(Vars.world:build(20, 20).block, Vars.content:block("dp-tin-wall"))
 		local amount = Vars.world:build(10, 10).items:get(tin)
-		-- The host keeps its globals for the next world.
-		Vars.player, Vars.netClient = nil, nil
 		assert.equal(amount, 90)
+	end),
+
+	["a client's content has the sprites it was sent, before or after it loads"] = closing(function()
+		local world = create(using({ TIN }))
+		Core.atlas = Sprites.atlas()
+		-- the server didn't let this player have the wall's
+		local sent = { ["dp-tin"] = world:packs()[1].sprites["dp-tin"] }
+		local function shown(): { any }
+			local tin, wall = Vars.content:item("dp-tin"), Vars.content:block("dp-tin-wall")
+			return { tin.uiIcon.name, tin.uiIcon.texture.name, tin.uiIcon.width, wall.region:found() }
+		end
+		local drop = PackSprites.add(Core.atlas, sent)
+		assert.equal(shown(), { "dp-tin", "dp-tin", 32, false })
+		drop()
+		assert.equal(Vars.content:item("dp-tin").uiIcon:found(), false)
+
+		drop = PackSprites.add(Core.atlas, sent)
+		Vars.headless = false
+		local ok, err = pcall(function()
+			Vars.state.data:unload()
+			Packs.load({ TIN })
+		end)
+		Vars.headless = true
+		assert.truthy(ok, tostring(err))
+		assert.equal(shown(), { "dp-tin", "dp-tin", 32, false })
+		drop()
 	end),
 
 	["a pack is read without a world"] = closing(function()
@@ -323,7 +353,7 @@ return keep({ Core, Vars }, {
 		refuses({ 3 }, "pack 1: it is a JSON text")
 		refuses({ TIN, TIN }, 'two packs are "tin"')
 		shape("[1]", "a pack is an object")
-		shape('{"name": "x", "content": [}', "it is no JSON: ")
+		shape('{"name": "x", "content": [}', "it is no JSON: Found a punctuator")
 		shape("\xff", "it is no UTF-8")
 		shape("{}", 'a pack has a name of up to 50 letters, digits, "-" and "_"')
 		for _, name in { '""', '"a b"', '"-a"', '"é"', "3", `"{string.rep("a", 51)}"`, '"../a"' } do
@@ -396,6 +426,7 @@ return keep({ Core, Vars }, {
 			assert.truthy(made, tostring(world))
 			assert.equal(world:packs()[1].warnings, { "patch 1: Unknown field 'nonsense' for class 'Item'" })
 			assert.equal(logged, 0, "it is told once")
+			assert.equal(Log.level, Log.LogLevel.warn)
 			assert.equal(Items.copper.cost, 5)
 		end
 	),
@@ -426,6 +457,44 @@ return keep({ Core, Vars }, {
 		refuses({ list("content", "{}", 1001) }, "pack 1: content has 1001 entries, and 1000 are the most")
 		refuses({ list("patches", "{}", 1001) }, "pack 1: patches has 1001 entries, and 1000 are the most")
 		assert.equal(((Api.readPack(list("patches", "{}", 1000))) :: any).patches, 1000)
-		assert.equal(Packs.MAX_IDS, 32767)
+
+		-- the most of each is still let in
+		assert.equal(#(Api.readPack(long("a", 1000000)) :: any).content, 0)
+		create(using({ long("a", 500000), long("b", 500000) })):close()
+		local full = `\{"name": "{string.rep("a", 50)}", "sprites": \{"{string.rep("b", 100)}": `
+			.. `\{"image": "{string.rep("c", 200)}", "width": 2000, "height": 1}}}`
+		assert.truthy(Api.readPack(full) ~= nil)
+		for _, larger in
+			{
+				{ string.rep("b", 100), string.rep("b", 101), "has a name that no sprite can have" },
+				{ string.rep("c", 200), string.rep("c", 201), "has an image, a text of up to 200 bytes" },
+				{ '"width": 2000', '"width": "2"', "width is a whole number from 1 to 2000" },
+				{ '"width": 2000, ', "", "width is a whole number from 1 to 2000" },
+				{ '"width": 2000', '"width": 1.5', "width is a whole number from 1 to 2000" },
+			}
+		do
+			local info, why = Api.readPack((string.gsub(full, larger[1], larger[2])))
+			assert.equal(info, nil)
+			assert.truthy(string.find(why :: string, larger[3], 1, true) ~= nil, why)
+		end
+
+		-- A type of bullet is content too, and a pack can have many. Here the game is made to have them, which is faster.
+		local world = create(with({}))
+		local bullets = Vars.content:getBy(ContentType.bullet)
+		world:close()
+		local size, one = bullets.size, bullets:first()
+		local gun = content('{"type": "flying", "weapons": [{"bullet": {}}]}', "unit")
+		for _ = size, 32766 - 1 do
+			bullets:add(one)
+		end
+		local ok, err = pcall(function()
+			create(using({ gun })):close()
+		end)
+		bullets:add(one)
+		local refused, why = pcall(create, using({ gun }))
+		bullets:truncate(size)
+		assert.truthy(ok, tostring(err))
+		assert.equal(refused, false)
+		assert.equal(why, "World: the packs bring bullets to 32768, and 32767 are the most")
 	end),
 })

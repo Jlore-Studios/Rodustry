@@ -112,20 +112,64 @@ See [LANES.md](../LANES.md).
   - A module that listens as it loads (`Mods` now does) must be in `api/Host`'s list, and a spec's `Events.clear()` gives
     such listeners back (`tests/globals.luau`).
 
+- **Slice 11, the mods' dialogs** (`lane/mod-11-mod-browser`): `ModsDialog`, `ModBrowserDialog`, all of `ModListing`, and nulls
+  in arrays:
+  - `tools/extract/VectorsModBrowser.java` runs upstream's own dialogs with a made-up GitHub (`mods-browser.json`): whole
+    trees, drawing, requests, toasts and what is imported. `ModsDialog.spec` plays the same cases.
+  - A Luau array that holds a Java array with nulls has `n`, its length (as `table.pack`). One without `n` has none.
+    `UnitType.targetFlags` is the only one of upstream's content. `DataPatcher` reads and writes them (`lengthOf`,
+    `setAt`), and `ContentData`, `FlyingAI` and the content check know them.
+
+- **Slice 12, content packs of the API** (`lane/mod-12-packs`): `src/api/Packs`, `src/view/PackSprites` and
+  [API.md](../API.md)'s "Packs":
+  - A pack is a JSON text and not a Luau table: patches are done in order and content is numbered in order, and `pairs()` has
+    none. So a pack gives the same game on every machine.
+  - It becomes upstream's own data assets (`ContentAsset`, `PatchAsset`), which `NetworkIO` already sends with a world and
+    a save already keeps. Nothing new goes over the wire.
+  - Upstream loads a map whose assets have errors and lists them. `createWorld` refuses, since there is no editor to show
+    them in. What upstream only warns of, `world:packs()` tells.
+  - The planets are checked twice: a pack for other planets isn't loaded, and upstream drops a patch whose
+    `requiredPlanets` lacks the rules' planet. For that the option `planets` now sets `rules.planet`: the one planet, or
+    the sun for several, as upstream's rules dialog does for all of them.
+
 ## Next
 
-1. `ModsDialog`, `ModBrowserDialog` and `ModListing.getMatchingRelease`. Entities has the network's dialogs.
-2. `NetworkIO.writeWorld` and `loadWorld`, now that `SaveIO` is there.
-3. `DataPatcher`: a null in an array.
-4. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
+1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
    from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
    bolt.
 
+## For api
+
+What slice 12 changed in `src/api`:
+
+- `Packs.luau` is new. `init.luau` has `readPack` and the types `PackInfo`, `Pack` and `Sprite`.
+- `World.luau`: the option `packs`, the method `packs()`, and in `start` the packs load right after `host:reset`, before
+  the rules are set, with `rules.planet` set before them. `allowPlanets` takes planets, not names.
+- `Host.leave` unloads `Vars.state.data`, or the content would keep a pack's changes after the world.
+- To join it with `lane/api-14-presets`: `startMap` takes all of the above. A mode's rounds need more, since each one
+  begins with `logic:reset()`, which unloads the packs: call `Packs.load(options.packs)` again after it, before the mode
+  makes its map. `Packs.load` makes new assets each time, so that is all. Until then refuse `packs` for those modes, as
+  `map` and `planets` are.
+
+## For the server (bullets)
+
+To have a pack in a world, on `lane/server-04-packs`:
+
+- `Rounds` returns `packs = { text, ... }` with a round's options. Where the texts come from is the place's to say: a
+  `StringValue` or a ModuleScript that returns one. `Rodustry.readPack(text)` checks one as the server starts, so that a bad
+  pack is left out there and doesn't stop a round.
+- What `world:packs()` lists fits `server/Packs`' `Pack` as it is (`name`, `planets`, `sprites`), so its list can go behind
+  the same remote, for as long as the world lasts. It holds only what the world's planets allow. Give `ContentFilter.new()`
+  a new start in a world with packs: it lists the content's names once, and `dp-` ones come and go.
+- On the client, `PackSprites.add(Core.atlas, pack.sprites)` beside `assets:add(pack.sprites)`, and the function it returns
+  as the world goes. The content finds its sprites even if they come after the world.
+- A pack's texts (`localizedName`, `description`) are the place's own. If players may write packs, those go through
+  `Texts` before `createWorld`, since the world's bytes go to everyone.
+
 ## Needs
 
-- For the parser, from the maps lane: `Mat3D` and `MatMesh` (a planet's mesh with a placement), `AsteroidGenerator` and
-  `FileMapGenerator`. They are on `lane/maps-05` to `07` and in no train yet. The generators are found by their module's
-  path, so only the mesh needs a change here (`notPorted("Mat3D")`), and `ContentParser.spec`'s `PENDING`.
+- For `Http`, from the entities lane: Java's `getContentLength()` is -1 for a length over the largest int, or one that isn't
+  decimal digits. The port's `tonumber(length) or -1` takes `0x10` and `1e3`.
 
 - For `GameService`, from the maps lane: a preset's `Sector.info` is the content dump's table and not a whole `SectorInfo` (its `production` is
   no `ObjectMap`), which `Planet.init` could make it.
