@@ -8,6 +8,7 @@
 -- renderer's cutscene and the three fragments are probes, as they are in Java.
 
 local fs = require("@lune/fs")
+local keep = require("../../keep")
 local Administration = require("../../../src/core/net/Administration")
 local Binding = require("../../../src/core/input/Binding")
 local Block: any = require("../../../src/core/world/Block")
@@ -40,6 +41,7 @@ local UnitTypes = require("../../../src/core/content/UnitTypes")
 local Vars: any = require("../../../src/core/Vars")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
+local JavaArray = require("../../../src/core/java/JavaArray")
 
 local f32 = Num.f32
 local State = GameState.State
@@ -174,7 +176,7 @@ local function setting(v: any): number
 		return if v then -3 else -2
 	elseif getmetatable(v) == Point2 then
 		return int32(bit32.bxor(Point2.pack(v.x, v.y) % 0x100000000, 0x5000000))
-	elseif getmetatable(v) == nil then
+	elseif JavaArray.kind(v) == "Point2" then
 		local hash = 7
 		for _, p in v do
 			hash = int32(hash * 31 + Point2.pack(p.x, p.y))
@@ -1077,10 +1079,6 @@ end
 
 -- Runs fn with a game that has a player, a pointer and a handler, and puts everything back.
 local function withGame(fn: () -> ())
-	local before = {}
-	for _, name in { "graphics", "input", "scene", "camera", "settings" } do
-		before[name] = Core[name]
-	end
 	local realNet = Vars.net
 	Vars.headless = true
 	Core.settings = Settings.new()
@@ -1170,21 +1168,14 @@ local function withGame(fn: () -> ())
 	end)
 
 	Team.__call = nil
-	Groups.clear()
+	Groups.clear() -- while the world the units leave is still there
 	Time.clear()
-	for _, name in { "graphics", "input", "scene", "camera", "settings" } do
-		Core[name] = before[name]
-	end
-	Vars.net = realNet
-	Vars.renderer, Vars.ui, Vars.player, Vars.control, Vars.netServer = nil, nil, nil, nil, nil
-	Vars.headless = false
-	Vars.init()
 	if not ok then
 		error(problem, 0)
 	end
 end
 
-return {
+return keep({ Core, Vars }, {
 	["a handler places, plans, taps, mines, drops and commands as Java's does"] = function()
 		withGame(function()
 			local data = json.decode(fs.readFile("data/upstream/vectors/ai-input.json"))
@@ -1208,4 +1199,4 @@ return {
 			)
 		end)
 	end,
-}
+})

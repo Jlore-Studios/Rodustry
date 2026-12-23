@@ -6,6 +6,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local json = require("../../../../tools/json")
 local maptiles = require("../../../maptiles")
 local BlankPlanetGenerator = require("../../../../src/core/maps/generators/BlankPlanetGenerator")
@@ -317,10 +318,9 @@ spec["HexMesher's defaults, BlankPlanetGenerator's loadout, and Loadouts"] = fun
 	end
 	local blank = BlankPlanetGenerator.new() :: any
 	assert.equal(getmetatable(blank), BlankPlanetGenerator)
+	-- Schematics.spec holds what the loadouts are to Java.
+	assert.truthy(Loadouts.basicShard ~= nil)
 	assert.equal(blank.defaultLoadout, Loadouts.basicShard)
-	assert.errors(function()
-		Loadouts.load()
-	end, "not yet ported")
 end
 
-return maptiles.spec(spec)
+return keep({}, maptiles.spec(spec))

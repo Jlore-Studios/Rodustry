@@ -710,7 +710,7 @@ end
 
 function Block.drawPotentialLinks(self: Block, x: number, y: number)
 	if (self.consumesPower or self.outputsPower) and self.hasPower and self.connectedPower then
-		local tile = Vars.world:tile(x, y)
+		local tile = world():tile(x, y)
 		if tile ~= nil then
 			-- On first use: the nodes are blocks.
 			local PowerNode = (require :: any)("./blocks/power/PowerNode")

@@ -4,6 +4,7 @@
 -- the tiles an AI team's ground units mark, frame by frame, with its two buffers. Then AsyncCore, which runs it.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local entities = require("../../entities")
 local AsyncCore = require("../../../src/core/async/AsyncCore")
 local AsyncProcess = require("../../../src/core/async/AsyncProcess")
@@ -50,7 +51,7 @@ local function withTeam(run: (any) -> ())
 	end
 end
 
-return {
+return keep({}, {
 	["marks the tiles Java marks"] = function()
 		withTeam(function(data: any)
 			local avoidance = AvoidanceProcess.new()
@@ -143,4 +144,4 @@ return {
 		end)
 		Vars.unitPhysics, Vars.avoidance = before[1], before[2]
 	end,
-}
+})

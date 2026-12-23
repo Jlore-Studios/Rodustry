@@ -24,6 +24,17 @@ Vars.tilesize = 8
 
 -- The size an item is drawn at on a belt. Java's constant 5.
 Vars.itemSize = 5
+-- Maximum extra padding around deployment schematics. Java's constant 5.
+Vars.maxLoadoutSchematicPad = 5
+
+-- Maximum schematic size.
+Vars.maxSchematicSize = 64
+
+-- All schematic base64 starts with this string.
+Vars.schematicBaseStart = "bXNjaA"
+
+-- schematic file extension
+Vars.schematicExtension = "msch"
 
 -- The largest a block can be, in tiles: the construct blocks run from 1 to this. Java's constant 16.
 Vars.maxBlockSize = 16
@@ -149,6 +160,17 @@ Vars.assetCache = nil :: any
 Vars.port = 6567
 -- Maximum distance between mine and core that supports automatic transferring.
 Vars.mineTransferRange = 220
+-- Where schematics and the workshop's temporary files are kept. Null in upstream until init() runs, from its data
+-- directory; a host sets them here.
+Vars.schematicDirectory = nil :: any
+Vars.tmpDirectory = nil :: any
+
+-- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
+Vars.schematics = nil :: any
+
+-- What finds the workshop's content, and the mods. Nil until a host has them.
+Vars.platform = nil :: any
+Vars.mods = nil :: any
 
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000
@@ -186,7 +208,6 @@ end
 -- The rest of upstream's Vars.init(): the world and what listens for its events, made in upstream's order. It is apart
 -- since most users of the content alone need no world. The last call's objects stop listening.
 -- The universe reads its time from the settings, so it is made only where the host has made those.
--- Not yet ported: the unit pathfinder.
 function Vars.initWorld()
 	if dropWorld ~= nil then
 		dropWorld()

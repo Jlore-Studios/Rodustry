@@ -11,6 +11,7 @@
 -- The units and buildings are probes: what isn't ported yet (UnitComp) or stands apart (the indexer, the pathfinders) logs
 -- its calls or answers from the draw, by the rules Java's file has.
 local assert = require("../../assert")
+local keep = require("../../keep")
 local fs = require("@lune/fs")
 local json = require("../../../tools/json")
 local Angles = require("../../../src/core/arc/math/Angles")
@@ -2216,14 +2217,15 @@ local function withGame(body: () -> ())
 	local before = {}
 	local wide, high = Pathfinder.wwidth, Pathfinder.wheight
 	local realPlayers, realUnits = Groups.player, Groups.unit
+	-- Made before the classes are replaced: the modules it loads take their parent classes for good.
+	Vars.init()
+	Vars.content:createBaseContent()
+	Vars.content:init()
 	for i, class in classes do
 		before[i] = rawget(class[1], class[2])
 		rawset(class[1], class[2], class[3])
 	end
 	local ok, err = pcall(function()
-		Vars.init()
-		Vars.content:createBaseContent()
-		Vars.content:init()
 		Vars.world = World.new()
 		body()
 	end)
@@ -2265,7 +2267,7 @@ local function read(name: string): any
 	return json.decode(fs.readFile(`data/upstream/vectors/ai-{name}.json`))
 end
 
-return {
+return keep({}, {
 	["every controller does to its unit what Java's does"] = function()
 		withGame(function()
 			local data = read("controllers")
@@ -2350,4 +2352,4 @@ return {
 			)
 		end)
 	end,
-}
+})
