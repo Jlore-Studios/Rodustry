@@ -306,7 +306,7 @@ end
 
 -- Draws a sprite of an image into the buffer, whose corners are at these pixels: its bottom left, its top left and its
 -- top right.
-local function image(
+local function drawImage(
 	self: Images,
 	target: Target,
 	list: any,
@@ -430,7 +430,7 @@ function Images.draw(self: Images, list: any, i: number)
 		packed = list:color(i)
 		if whole then
 			flush(self)
-			image(self, target, list, i, x1, y1, x2, y2, x3, y3)
+			drawImage(self, target, list, i, x1, y1, x2, y2, x3, y3)
 			return
 		end
 	else

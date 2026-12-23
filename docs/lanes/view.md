@@ -97,8 +97,8 @@ See [LANES.md](../LANES.md).
   blending. It is drawn every other frame, and costs up to 3 ms more with every light of `tools/frame` on. A light is a
   round glow, by a formula within 0.04 of `circle-shadow`'s alpha, whatever region it has.
 - **The interface** (`Screen`) shares the stage's `images`, for the menu's shadows and the minimap. The menu's floor and
-  walls are kept lists without a place in the world, so they are cut to the screen and stay: 36 ms once for all of it on a
-  1080p screen before the cut, then 0.3 ms a frame.
+  walls are kept lists without a place in the world, so they are cut to the screen and stay: 5,727 labels at 1920 by 1080,
+  made once in 21 ms (10,839 in 36 ms uncut), and then a frame of the menu takes 0.3 ms.
 - **Sounds:** `src/view/SoundEngine` sets the functions of `arc/audio/Soloud`: voices, buses, fades, limits and
   priorities. `roblox/client/audio/Speakers` plays each voice on a `Sound`. `SoundPack` says which sounds there are.
   - Upstream's may not be shipped (LICENSES.md), so the pack is empty and the game silent. Whoever owns the place uploads
@@ -170,11 +170,12 @@ See [LANES.md](../LANES.md).
 `arc/graphics`, `graphics/` but for the classes below, `content/Fx`, `entities/effect`, `entities/part`, `world/draw` and
 `audio/` are done. Left:
 
-1. What waited for drawing in other folders and still stops: the units' dust, trails and shadows (`MechComp`, `TankComp`,
-   `WaterMoveComp`, `UnderwaterMoveComp`), a builder's drawing (`BuilderComp`), a player's name (`PlayerComp`), the texts of
-   the logic and message blocks, `TechTree`'s icons, a schematic's picture. Look at each owner's
-   newest branch first: some are done there.
-2. On Roblox, only Studio can show: that an image drawn into another turns clockwise in degrees, that a sound around a fixed
+1. What waited for drawing in other folders is done, or changed on a branch of its owner's: the logic and message blocks'
+   texts (`lane/systems-09-logic-text`), `Tile` (`lane/world-08-displays`), `EditorRenderer` (`lane/defense-14-editor`),
+   a schematic's picture and `Renderer`'s minimap (`lane/ui-19-launcher`).
+2. Steps that no host shows yet: planets (meshes in a frame buffer, `graphics/g3d`), and a frame buffer's pixels read back
+   (`ScreenUtils`: a map's screenshot, a schematic's preview as a file).
+3. On Roblox, only Studio can show: that an image drawn into another turns clockwise in degrees, that a sound around a fixed
    listener pans, and which tones an equalizer's bands hold. Roblox's docs say none of it.
 
 `ParticleRenderer`'s "points" have no host: nothing upstream uses them.

@@ -61,7 +61,7 @@ local function setup(images: boolean, rules: { [string]: any }?): Shown
 	function self.frame(x: number, y: number, scale: number?): any
 		busyworld.frame(self.busy, x, y, scale or 4)
 		self.moved = 0
-		local seen = self.view:show(self.busy.list, WIDTH, HEIGHT)
+		local seen = self.view:show(self.busy.list, WIDTH)
 		self.busy.list:begin()
 		return seen
 	end

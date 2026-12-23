@@ -111,7 +111,7 @@ function Stage.game(self: Stage)
 	if Vars.state:isMenu() then
 		view:hide(list)
 	else
-		local seen = view:show(list, Core.graphics:getWidth(), Core.graphics:getHeight())
+		local seen = view:show(list, Core.graphics:getWidth())
 		if seen ~= nil then
 			self.rig:look(seen.x, seen.y, seen.height)
 		end

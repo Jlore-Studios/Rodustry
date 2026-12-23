@@ -5,7 +5,7 @@
 -- (Images), and the rest as sprites (SpriteFrame).
 --
 --   local view = WorldView.new(assets, parent)
---   local seen = view:show(list, width, height)     the finished list, and the screen's size in pixels
+--   local seen = view:show(list, width)             the finished list, and the screen's width in pixels
 --   list:begin()                                    at once: a world that loads draws before the next frame does
 --   view:hide(list)                                 in a menu, in place of show
 --
@@ -162,8 +162,8 @@ local function seenBy(list: any): Box?
 	return { x = -val[7] * width / 2, y = -val[8] * height / 2, width = width, height = height }
 end
 
--- Shows a finished list on a screen of so many pixels. Returns the box it sees, or nil if it has no camera.
-function WorldView.show(self: WorldView, list: any, width: number, height: number): Box?
+-- Shows a finished list on a screen so many pixels wide. Returns the box it sees, or nil if it has no camera.
+function WorldView.show(self: WorldView, list: any, width: number): Box?
 	if self.version ~= self.assets.version then
 		-- What was made without an image may have one now.
 		self.version = self.assets.version
