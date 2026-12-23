@@ -28,14 +28,13 @@ Decisions, each also in its module's header:
 
 ## Next
 
+- `control` and `radar` on real buildings, now that `world` has landed theirs: vectors, in the next slice.
 - The instructions under Needs, as their pieces land. `WAITS` in Logic.spec.luau lists the programs that stop at
   one: Java's answer is already recorded, and the spec fails once the piece lands, to say the entry can go.
 
 ## Needs
 
-- `world`: Tile's setters (`setNet`, `setFloorNet`, `setOverlayNet`) for `setblock`. Building's `within`, `sense`,
-  `control`, `damage`, `configure`, `deselect` and proximity: the logic buildings call them, LogicBuilds.spec lends what
-  is missing until they land, and `control` and `radar` wait for them.
+- `distribution`: RouterBuild. LogicBuilds.spec links to routers, with a bare `Building` for each until it lands.
 - `game`: TeamData's unit tree for `query`, MapMarkers for `setmarker` and `makemarker`.
 - `pathfinding`: WaveSpawner for `spawnwave`.
 - `mod`: MapLocales for `localeprint`.
