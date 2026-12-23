@@ -1,6 +1,11 @@
 // Rodustry: original file (GPL-3.0).
-// The renderers' test vectors: voronoi.json, which borders Voronoi finds between points, and what upstream's FloorRenderer and BlockRenderer put on the screen, frame by frame, over
-// small worlds that change, written to RODUSTRY_OUT/vectors/renderers.json (tests/core/graphics/Renderers.spec.luau).
+// The renderers' test vectors, written to RODUSTRY_OUT/vectors:
+//   renderers.json      what FloorRenderer and BlockRenderer put on the screen, frame by frame, over worlds that change
+//   voronoi.json        which borders Voronoi finds between points
+//   fogrenderer.json    what FogRenderer puts on the screen and in its buffers
+//   envrenderers.json   what EnvRenderers draw, at many times
+//   particles.json      what ParticleRenderer makes of its particles
+// tests/core/graphics has a spec for each.
 //
 // Upstream's own renderers run, on an OpenGL that does nothing but note what it is told: Gl's calls go through an
 // interface, so one that answers as a driver would (a shader compiles, a buffer has a number) is enough. A frame is what
@@ -10,7 +15,9 @@
 //   ["proj", x scale, y scale, x, y]   the projection of the sprites after it, when it isn't the one before
 //   ["floor", chunk x, chunk y, layer] a chunk's layer of the floor
 //   ["blocks", chunk x, chunk y, cache layer, z] a chunk of cached blocks
-//   ["blit", texture, shader]
+//   ["blit", texture, shader]          with a blending after it, if Gl was given another than the normal one
+//   ["scissor", x, y, width, height]   what is drawn from here on is cut to it, or ["scissor"], to nothing
+//   ["p", x, y, abgr, z]               one white pixel
 //   ["r" ...] and ["q" ...]            VectorsView's sprites and quads; one with a shader is ["shaded", shader, it]
 // A frame's "lists" say what is in the chunks it draws that it hasn't said yet, or that changed: the names of all sprites,
 // by their numbers in "names", and the corners of some, read back from the meshes. The floor's are packed to 16 bits, so
@@ -38,8 +45,10 @@ import mindustry.game.Teams.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.input.*;
+import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.environment.*;
+import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
 import java.lang.reflect.*;
@@ -77,6 +86,15 @@ public class VectorsRenderers{
                 gl();
                 save(dir, "renderers", renderers());
                 save(dir, "voronoi", voronoi());
+                save(dir, "fogrenderer", fogRenderer());
+                Graphics graphics = Core.graphics;
+                Core.graphics = new arc.mock.MockGraphics(){
+                    @Override public int getWidth(){ return 640; }
+                    @Override public int getHeight(){ return 400; }
+                };
+                save(dir, "envrenderers", envRenderers());
+                save(dir, "particles", particles());
+                Core.graphics = graphics;
             });
         }finally{
             Core.gl = before;
@@ -125,7 +143,13 @@ public class VectorsRenderers{
 
     // OpenGL, as far as it is asked.
 
-    static int ids, unit, boundFrame, boundArray, program, clearColor;
+    static int ids, unit, boundFrame, boundArray, program, clearColor, blendTo = GL20.GL_ONE_MINUS_SRC_ALPHA;
+    static boolean scissor;
+    static float uniform;
+    /** How many points were drawn last. */
+    static int dots;
+    /** The frame buffers of what is drawn now, by name. */
+    static final ObjectMap<String, FrameBuffer> buffers = new ObjectMap<>();
     static final IntMap<Integer> boundTextures = new IntMap<>();
 
     static void gl(){
@@ -147,8 +171,24 @@ public class VectorsRenderers{
                 // A Tex has no target, and Gl keeps no count of it.
                 case "glBindTexture" -> { if((int)args[0] == GL20.GL_TEXTURE_2D) boundTextures.put(unit, (int)args[1]); }
                 case "glUseProgram" -> program = (int)args[0];
+                case "glUniform1f" -> uniform = (float)args[1];
+                case "glBlendFuncSeparate" -> blendTo = (int)args[1];
+                case "glEnable" -> { if((int)args[0] == GL20.GL_SCISSOR_TEST) scissor = true; }
+                case "glDisable" -> {
+                    if((int)args[0] == GL20.GL_SCISSOR_TEST){
+                        scissor = false;
+                        events.add("[\"scissor\"]");
+                    }
+                }
+                case "glScissor" -> {
+                    if(!scissor) throw new IllegalStateException("a scissor that does nothing");
+                    events.add("[\"scissor\", " + args[0] + ", " + args[1] + ", " + args[2] + ", " + args[3] + "]");
+                }
                 case "glDrawElements" -> drew((int)args[1], args[3] instanceof Integer at ? at : 0);
-                case "glDrawArrays" -> drew((int)args[2], (int)args[1]);
+                case "glDrawArrays" -> {
+                    if((int)args[0] == GL20.GL_POINTS) dots = (int)args[2];
+                    else drew((int)args[2], (int)args[1]);
+                }
             }
             Class<?> type = method.getReturnType();
             if(type == int.class) return name.startsWith("glGen") || name.startsWith("glCreate") ? ++ids : 0;
@@ -175,9 +215,15 @@ public class VectorsRenderers{
         return name.equals("effect") ? renderer.effectBuffer : (FrameBuffer)read(blocks, BlockRenderer.class, name);
     }
 
+    static ObjectMap<String, FrameBuffer> targets(){
+        ObjectMap<String, FrameBuffer> all = buffers.copy();
+        for(String name : new String[]{"shadows", "dark", "effect"}) all.put(name, buffer(name));
+        return all;
+    }
+
     static String target(){
         if(boundFrame == 0) return "screen";
-        for(String name : new String[]{"shadows", "dark", "effect"}) if(frame(buffer(name)) == boundFrame) return name;
+        for(var entry : targets()) if(frame(entry.value) == boundFrame) return entry.key;
         throw new IllegalStateException("an unknown frame buffer");
     }
 
@@ -222,11 +268,14 @@ public class VectorsRenderers{
             }
             return;
         }
-        events.add("[\"blit\", \"" + textureName(boundTextures.get(0)) + "\", \"" + programName() + "\"]");
+        String shader = programName();
+        // One with no texture of its own: what is bound is whatever came last.
+        String texture = shader.equals("caustics") ? "none" : textureName(boundTextures.get(0));
+        events.add("[\"blit\", \"" + texture + "\", \"" + shader + "\"" + (blendTo == GL20.GL_ONE ? ", \"additive\"" : "") + "]");
     }
 
     static String textureName(int handle){
-        for(String name : new String[]{"shadows", "dark", "effect"}) if(buffer(name).getTexture().getTextureObjectHandle() == handle) return name;
+        for(var entry : targets()) if(entry.value.getTexture().getTextureObjectHandle() == handle) return entry.key;
         throw new IllegalStateException("an unknown texture");
     }
 
@@ -431,14 +480,18 @@ public class VectorsRenderers{
         }
     }
 
+    static Object fogData() throws Exception{
+        Constructor<?> make = Class.forName("mindustry.game.FogControl$FogData").getDeclaredConstructor();
+        make.setAccessible(true);
+        return make.newInstance();
+    }
+
     /** Whoever looks, and isn't the computer, sees what is at fogX or to the right of it. */
     static void fog(int width, int height) throws Exception{
         field(FogControl.class, "ww").setInt(null, width);
         field(FogControl.class, "wh").setInt(null, height);
-        Class<?> type = Class.forName("mindustry.game.FogControl$FogData");
-        Constructor<?> make = type.getDeclaredConstructor();
-        make.setAccessible(true);
-        Object data = make.newInstance();
+        Object data = fogData();
+        Class<?> type = data.getClass();
         Bits seen = (Bits)read(data, type, "read");
         for(int x = fogX; x < width; x++) for(int y = 0; y < height; y++) seen.set(x + y * width);
         Object all = java.lang.reflect.Array.newInstance(type, 256);
@@ -965,5 +1018,217 @@ public class VectorsRenderers{
 
     static String json(String[] list){
         return "[\"" + String.join("\", \"", list) + "\"]";
+    }
+
+    // FogRenderer.
+
+    /** Which tiles were discovered, by a rule both sides know: derelict has none. */
+    static void discovered(int width, int height, int seed) throws Exception{
+        fog(width, height);
+        Object all = read(Vars.fogControl, FogControl.class, "fog");
+        for(Team team : new Team[]{Team.sharded, Team.crux}){
+            // fog() gives every team the same one.
+            Object data = fogData();
+            Bits bits = (Bits)read(data, data.getClass(), "staticData");
+            for(int i = 0; i < width * height; i++) if((i * 7 + seed + team.id * 3) % 11 < 3) bits.set(i);
+            java.lang.reflect.Array.set(all, team.id, data);
+        }
+        java.lang.reflect.Array.set(all, Team.derelict.id, null);
+    }
+
+    static String fogRenderer() throws Exception{
+        Rand rand = new Rand(77);
+        Vars.fogControl = (FogControl)unsafe(FogControl.class);
+        Vars.player = Player.create();
+        FogRenderer fog = new FogRenderer();
+        buffers.put("static", (FrameBuffer)read(fog, FogRenderer.class, "staticFog"));
+        buffers.put("dynamic", (FrameBuffer)read(fog, FogRenderer.class, "dynamicFog"));
+        Rules rules = Vars.state.rules;
+        String[] names = {"radar", "duo", "core-shard", "router", "ripple", "copper-wall", "lancer"};
+        UnitType[] types = {UnitTypes.dagger, UnitTypes.flare, UnitTypes.fortress};
+        int[][] sizes = {{30, 24}, {30, 24}, {17, 40}, {50, 21}};
+        StringJoiner worlds = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(int w = 0; w < sizes.length; w++){
+            int width = sizes[w][0], height = sizes[w][1];
+            Groups.clear();
+            // Without them the unmoved world before this one would not be left.
+            rules.fog = false;
+            Vars.world.resize(width, height);
+            Vars.world.beginMapLoad();
+            Vars.world.tiles.fill();
+            for(Tile tile : Vars.world.tiles) tile.setFloor(block("stone").asFloor());
+            for(var data : Vars.state.teams.getActive()) data.units.clear();
+            Vars.world.endMapLoad();
+            StringJoiner puts = new StringJoiner(", ", "[", "]"), units = new StringJoiner(", ", "[", "]"), frames = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 0; i < 14; i++){
+                int x = rand.random(3, width - 4), y = rand.random(3, height - 4);
+                if(!free(x, y, 3) || Vars.world.tile(x, y).block() != Blocks.air) continue;
+                puts.add(put(x, y, block(names[i % names.length]), i % 3 == 2 ? Team.crux : Team.sharded, 0));
+            }
+            for(int i = 0; i < 7; i++){
+                UnitType type = types[i % types.length];
+                Unit unit = type.create(i % 3 == 1 ? Team.crux : Team.sharded);
+                unit.set(rand.random(0f, width * 8f), rand.random(0f, height * 8f));
+                unit.team.data().units.add(unit);
+                units.add("[\"" + type.name + "\", " + unit.team.id + ", " + full(unit.x) + ", " + full(unit.y) + "]");
+            }
+            rules.staticFog = w != 1;
+            Arrays.fill(((Noted)Core.batch).noted, 0f);
+            for(int f = 0; f < 10; f++){
+                // The world before this one was as large, and none has seen anything new.
+                Team team = f == 6 ? Team.derelict : f == 3 || f == 4 ? Team.crux : Team.sharded;
+                set(Vars.player, "team", team);
+                discovered(width, height, f);
+                if(f == 5) rules.staticFog = !rules.staticFog;
+                if(f == 7) rules.staticFog = w != 1;
+                float alpha = f == 0 ? Float.NaN : f % 2 == 0 ? 0.25f : 0.75f;
+                rules.dynamicColor.set(0.1f, 0.2f, 0.3f, 1f).a = alpha;
+                rules.staticColor.set(0.3f, 0f, 0.1f, 0.5f);
+                Core.camera.position.set(rand.random(0f, width * 8f), rand.random(0f, height * 8f));
+                Core.camera.resize(rand.random(60f, 300f), rand.random(60f, 200f));
+                Core.camera.update();
+                StringJoiner told = new StringJoiner(", ", "[", "]");
+                for(int i = 0; i < (f % 3 == 2 || f == 9 && w % 2 == 0 ? 0 : 4); i++){
+                    // Some at a building of an even size, some at the edge or off it.
+                    Building at = i < 2 ? Groups.build.find(b -> b.block.size == 2) : null;
+                    int x = at != null ? at.tile.x + i : rand.random(0, width + 2), y = at != null ? at.tile.y : rand.random(0, height + 2), radius = rand.random(1, 30);
+                    fog.handleEvent(FogEvent.get(x, y, radius, team.id));
+                    told.add("" + x).add("" + y).add("" + radius);
+                }
+                // Another size without another world.
+                if(f == 9) Vars.world.tiles = new Tiles(width + 3, height + 2);
+                events.clear();
+                Draw.reset();
+                Draw.z(0f);
+                Draw.color(0.5f, 0.25f, 1f, 0.5f);
+                Draw.proj(Core.camera);
+                fog.drawFog();
+                frames.add("{\"team\": " + team.id + ", \"static\": " + rules.staticFog + ", \"alpha\": " + (Float.isNaN(alpha) ? "\"NaN\"" : full(alpha)) + ", \"camera\": [" + full(Core.camera.position.x) + ", " + full(Core.camera.position.y) + ", "
+                    + full(Core.camera.width) + ", " + full(Core.camera.height) + "], \"events\": " + told + ",\n\"filters\": [\"" + fog.getStaticTexture().getMagFilter() + "\", \"" + fog.getDynamicTexture().getMagFilter() + "\"], \"drawn\": " + take(events) + "}");
+            }
+            worlds.add("{\"width\": " + width + ", \"height\": " + height + ", \"puts\": " + puts + ", \"units\": " + units + ",\n\"frames\": " + frames + "}");
+        }
+        for(var data : Vars.state.teams.getActive()) data.units.clear();
+        Groups.clear();
+        buffers.clear();
+        rules.staticFog = false;
+        Vars.player = null;
+        Vars.fogControl = null;
+        return worlds.toString();
+    }
+
+    // EnvRenderers.
+
+    /** Assets that are there once they are asked for. */
+    public static class Assets extends AssetManager{
+        final Seq<String> asked = new Seq<>();
+        final ObjectMap<String, Texture> textures = new ObjectMap<>();
+        final Seq<Runnable> loaded = new Seq<>();
+
+        Assets(){
+            super(Vars.tree);
+        }
+
+        @Override
+        public synchronized <T> AssetDescriptor<T> load(String name, Class<T> type, AssetLoaderParameters<T> parameters){
+            var p = (arc.assets.loaders.TextureLoader.TextureParameter)(Object)parameters;
+            asked.add("[\"" + name + "\"" + (p == null ? "" : ", \"" + p.minFilter + "\", \"" + p.magFilter + "\", \"" + p.wrapU + "\", \"" + p.wrapV + "\", " + p.genMipMaps) + "]");
+            int size = name.equals("sprites/rays.png") ? 512 : 128;
+            Texture texture = new VectorsView.Tex(name, size, size);
+            textures.put(name, texture);
+            AssetDescriptor<T> descriptor = new AssetDescriptor<>(name, type, parameters);
+            loaded.add(() -> descriptor.loaded.get((T)texture));
+            return descriptor;
+        }
+
+        @Override
+        public synchronized <T> AssetDescriptor<T> load(String name, Class<T> type){
+            return load(name, type, null);
+        }
+
+        @Override
+        public synchronized <T> T get(String name, Class<T> type){
+            return (T)textures.get(name);
+        }
+    }
+
+    static String envRenderers() throws Exception{
+        Rand rand = new Rand(78);
+        Assets assets = new Assets();
+        AssetManager before = Core.assets;
+        Core.assets = assets;
+        set(renderer, "envRenderers", new Seq<>());
+        // What drifting particles ask: how much of the world the screen can show.
+        renderer.minZoomInGame = 0.5f;
+        Vars.control = (Control)unsafe(Control.class);
+        Vars.control.input = (InputHandler)unsafe(Input.class);
+        EnvRenderers.init();
+        StringJoiner filters = new StringJoiner(", ", "[", "]"), frames = new StringJoiner(",\n", "[\n", "\n]"), masks = new StringJoiner(", ", "[", "]");
+        for(Runnable run : assets.loaded) run.run();
+        for(String name : new String[]{"sprites/rays.png", "sprites/distortAlpha.png"}) filters.add("\"" + assets.textures.get(name).getMagFilter() + "\"");
+        for(var env : renderer.envRenderers) masks.add("" + env.env);
+        for(int f = 0; f < 16; f++){
+            int width = rand.random(30, 200), height = rand.random(30, 200);
+            Vars.world.tiles = new Tiles(width, height);
+            Time.time = f == 0 ? 0f : rand.random(0f, f < 10 ? 5000f : 900000f);
+            Vars.state.rules.fog = f % 2 == 1;
+            Core.camera.position.set(rand.random(0f, width * 8f), rand.random(-200f, height * 8f));
+            Core.camera.resize(rand.random(100f, 700f), rand.random(100f, 500f));
+            Core.camera.update();
+            StringJoiner drawn = new StringJoiner(",\n", "[", "]");
+            for(var env : renderer.envRenderers){
+                events.clear();
+                Arrays.fill(((Noted)Core.batch).noted, 0f);
+                Draw.reset();
+                Draw.blend();
+                Draw.z(0f);
+                Draw.proj(Core.camera);
+                env.renderer.run();
+                // How it leaves the batch.
+                Fill.rect(10f, 20f, 30f, 40f);
+                drawn.add(take(events));
+            }
+            frames.add("{\"width\": " + width + ", \"height\": " + height + ", \"time\": " + full(Time.time) + ", \"fog\": " + Vars.state.rules.fog + ", \"camera\": [" + full(Core.camera.position.x) + ", " + full(Core.camera.position.y) + ", "
+                + full(Core.camera.width) + ", " + full(Core.camera.height) + "], \"drawn\": " + drawn + "}");
+        }
+        Core.assets = before;
+        String minScale = full(renderer.minScale());
+        Vars.control = null;
+        return "{\"minScale\": " + minScale + ", \"asked\": [" + assets.asked.toString(", ") + "], \"filters\": " + filters + ", \"masks\": " + masks + ", \"frames\": " + frames + "}\n";
+    }
+
+    // ParticleRenderer.
+
+    static String particles() throws Exception{
+        StringJoiner runs = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(int run = 0; run < 3; run++){
+            // The last has more particles than fit in a frame, and then more than fit at all.
+            Rand rand = new Rand(90 + run);
+            ParticleRenderer particles = new ParticleRenderer();
+            StringJoiner frames = new StringJoiner(",\n", "[\n", "\n]");
+            for(int f = 0; f < (run == 2 ? 9 : 40); f++){
+                Core.camera.position.set(rand.random(0f, 400f), rand.random(0f, 400f));
+                Core.camera.resize(rand.random(100f, 300f), rand.random(100f, 300f));
+                Core.camera.update();
+                Time.delta = run == 1 ? rand.random(0f, 30f) : 1f;
+                Vars.state.set(f % 9 == 7 ? GameState.State.paused : GameState.State.playing);
+                for(int i = 0; i < (run == 2 ? 26000 : f % 5); i++){
+                    float x = Core.camera.position.x + rand.range(run == 2 ? 100f : 240f), y = Core.camera.position.y + rand.range(run == 2 ? 100f : 240f);
+                    particles.add(x, y, run == 0 ? rand.random(1, 40) : rand.random(1f, run == 2 ? 200f : 40f), rand.range(3f), rand.range(3f), rand.random(0f, 20f), rand.random(0f, 20f), Tmp.c1.rgba8888(rand.nextInt()).toFloatBits());
+                }
+                dots = -1;
+                particles.updateAndRender();
+                java.util.concurrent.Future<?> task = (java.util.concurrent.Future<?>)read(particles, ParticleRenderer.class, "asyncTask");
+                if(task != null) task.get();
+                FloatBuffer from = ((Mesh)read(particles, ParticleRenderer.class, "mesh")).getVerticesBuffer();
+                StringJoiner some = new StringJoiner(", ", "[", "]");
+                int size = dots * 4, sum = 0;
+                for(int i = 0; i < size; i++) sum = sum * 31 + Float.floatToRawIntBits(from.get(i));
+                for(int i = 0; i < Math.min(size, 24); i++) some.add(bits(from.get(i)));
+                frames.add("[" + particles.count() + ", " + dots + ", " + Integer.toUnsignedString(sum) + ", " + full(uniform) + ", " + some + "]");
+            }
+            runs.add(frames.toString());
+        }
+        return runs.toString();
     }
 }

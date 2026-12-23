@@ -31,6 +31,9 @@
 --                    disposed says it is out of use.
 --     "bufferBegin"  what follows, to "bufferEnd", goes into buffer (FrameBuffer), which is first filled with the color
 --                    clear if there is one. "bufferEnd" goes back to what was drawn into before.
+--     "scissor"      ScissorStack's: what follows is cut to x, y, width, height, in pixels of what is drawn into, or to
+--                    nothing without them.
+--     "points"       ParticleRenderer's dots, whose header says what is in vertices.
 --     "lightBegin", "lightEnd"  LightRenderer's.
 --
 -- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So

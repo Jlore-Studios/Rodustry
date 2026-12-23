@@ -26,11 +26,13 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - Slice 7 (`lane/pathfinding-07-schematics`, on slice 6 and merge train 1223-0535): `BaseRegistry` and `BaseBuilderAI`
   on the port's own `Schematics` and `UnitType.create`, with the game's own files of the base parts, each read as Java
   reads it. The rest of `ItemUnitStance`. In `ai/`, only `ControlPathfinder`'s debug overlay is left of this lane's.
+- Slice 8 (`lane/pathfinding-08-fog`, on slice 7): `FogRenderer`, `EnvRenderers` and `ParticleRenderer`, each held to
+  Java's step by step. `tests/frames.luau` is the comparison all the renderers' specs share.
 
 ## Next
 
-1. The rest of the renderers, a slice or two: `EnvRenderers` and `ParticleRenderer`, `FogRenderer`, `MinimapRenderer`,
-   `MenuRenderer`, `LoadRenderer`, `OverlayRenderer`, `core/Renderer`.
+1. The rest of the renderers, a slice or two: `MinimapRenderer`, `MenuRenderer`, `LoadRenderer`,
+   `OverlayRenderer`, `core/Renderer`.
 2. A parity scenario with a wave walking to a core.
 
 ## Decisions
@@ -43,6 +45,8 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   `FrameBuffer`'s the two steps that draw into a buffer.
 - **The environment's page.** Upstream draws an error in place of a floor sprite that isn't on the atlas's page for the
   environment. `Texture.page` says which sprites are: `tools/sprites` marks them in `SpriteData` with an `@`.
+- **Particles are never culled.** `ParticleRenderer.add` means to leave out what is off the screen, but upstream centers
+  the box it asks on the particle. The port keeps that.
 - **What the renderers' mutation check leaves.** Checks that save work and change nothing (clearing `dirtyChunks`, which
   a chunk's `dirty` guards too), or that a caller has made already; `updateRender` of an overlay, which no upstream
   overlay has; the least `brokenFade` that draws; and in `Voronoi`, ties that need two vertices at one height.
