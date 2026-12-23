@@ -47,6 +47,8 @@ export type World = {
 	workspace: any,
 	warnings: { string },
 	contents: { [any]: any },
+	-- What else is in ReplicatedStorage, by name.
+	replicated: { [string]: any },
 	-- Instances that Lune lacks a part of (a TextBox has no events there): what makes the test's own, by class.
 	makers: { [string]: () -> any },
 	load: (path: string) -> any,
@@ -59,10 +61,14 @@ function host.new(): World
 	world.workspace = {}
 	world.contents = {}
 	world.makers = {}
+	world.replicated = {}
 	local objects = 0
 	world.services = {
 		ReplicatedStorage = {
 			WaitForChild = function(_self: any, name: string): any
+				if world.replicated[name] ~= nil then
+					return world.replicated[name]
+				end
 				return node(ROOTS[name] or error(`ReplicatedStorage has no {name}`))
 			end,
 		},

@@ -202,6 +202,12 @@ function HexPvp.playing(self: HexPvp, team: any): boolean
 	return false
 end
 
+-- A player's team now: their own while they are in, and derelict otherwise.
+function HexPvp.teamOf(self: HexPvp, player: any): any
+	local entry = self:entryOf(player:uuid())
+	return if entry ~= nil and entry.player == player and entry.fell == nil then entry.team else Team.derelict
+end
+
 -- A player connects. Returns their team: one of their own with a hex, or derelict, which spectates.
 function HexPvp.join(self: HexPvp, player: any): any
 	if table.find(self.players, player) ~= nil then

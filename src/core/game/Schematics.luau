@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Schematics.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the previews, which need rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but a preview as a file, which reads pixels.
 
 -- Handles schematics.
 --
@@ -15,8 +15,7 @@
 -- - Without a Vars.platform or a Vars.mods, which a host makes, there is no workshop and there are no mods to load from.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
--- - Rendering: a preview (savePreview, getPreview, getBuffer) is drawn into a FrameBuffer. The constructor's error
---   texture and load's shadow buffer are only for those.
+-- - savePreview reads the pixels of a FrameBuffer (ScreenUtils), which are the host's.
 local Base64Coder = require("../arc/util/serialization/Base64Coder")
 local Blocks: any = require("../content/Blocks")
 local Build = require("../world/Build")
@@ -32,7 +31,14 @@ local CoreBlock = require("../world/blocks/storage/CoreBlock")
 local DataInputStream = require("../java/DataInputStream")
 local DataOutputStream = require("../java/DataOutputStream")
 local DeflaterOutputStream = require("../java/DeflaterOutputStream")
+local Draw: any = require("../arc/graphics/g2d/Draw")
+local Color = require("../arc/graphics/Color")
+local Core = require("../arc/Core")
+local Events = require("../arc/Events")
+local EventType: any = require("../game/EventType")
 local Fi = require("../arc/files/Fi")
+local Fill = require("../arc/graphics/g2d/Fill")
+local FrameBuffer = require("../arc/graphics/gl/FrameBuffer")
 local InflaterInputStream = require("../java/InflaterInputStream")
 local IntMap = require("../arc/struct/IntMap")
 local IntSet = require("../arc/struct/IntSet")
@@ -51,6 +57,8 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
+local ObjectSet = require("../arc/struct/ObjectSet")
+local OrderedMap = require("../arc/struct/OrderedMap")
 local OrderedSet = require("../arc/struct/OrderedSet")
 local Placement = require("../input/Placement")
 local Point2 = require("../arc/math/geom/Point2")
@@ -63,7 +71,10 @@ local Sorter = require("../world/blocks/distribution/Sorter")
 local Strings = require("../arc/util/Strings")
 local StringMap = require("../arc/struct/StringMap")
 local Structs = require("../arc/util/Structs")
+local Texture = require("../arc/graphics/Texture")
 local Throwable = require("../java/Throwable")
+local Time = require("../arc/util/Time")
+local Tmp = require("../arc/util/Tmp")
 local TypeIO = require("../io/TypeIO")
 local Unloader = require("../world/blocks/storage/Unloader")
 local Vars: any = require("../Vars")
@@ -83,6 +94,10 @@ local header = { string.byte("msch", 1, 4) }
 local version = 1
 local limitSchematicSize = true
 
+local padding = 2
+local maxPreviewsMobile = 32
+local resolution = 32
+
 local STRING_ARRAY = Class.forName("[Ljava.lang.String;")
 
 export type Schematics = typeof(setmetatable(
@@ -91,6 +106,11 @@ export type Schematics = typeof(setmetatable(
 		allField: any,
 		loadouts: any,
 		defaultLoadouts: any,
+		previews: any,
+		errored: any,
+		shadowBuffer: any,
+		errorTexture: any,
+		lastClearTime: number,
 	},
 	Schematics
 ))
@@ -118,12 +138,21 @@ local function isMappable(x: any): boolean
 end
 
 function Schematics.new(): Schematics
-	return setmetatable({
+	local self: any = setmetatable({
 		out = ByteArrayOutputStream.new(1024),
 		allField = Seq.new(),
+		previews = OrderedMap.new(),
+		errored = ObjectSet.new(),
 		loadouts = ObjectMap.new(),
 		defaultLoadouts = ObjectMap.new(),
+		shadowBuffer = nil,
+		errorTexture = nil,
+		lastClearTime = 0,
 	}, Schematics)
+	Events.on(EventType.ClientLoadEvent, function(_: any)
+		self.errorTexture = Texture.new("sprites/error.png")
+	end)
+	return self
 end
 
 function Schematics.loadSync(self: Schematics)
@@ -239,9 +268,26 @@ function Schematics.load(self: Schematics)
 	end
 
 	self.allField:sort()
+
+	if self.shadowBuffer == nil and not Vars.headless then
+		Core.app:post(function()
+			local size = Vars.maxSchematicSize + padding + 8
+			self.shadowBuffer = FrameBuffer.new(size, size)
+		end)
+	end
+end
+
+-- Disposes and removes the preview of a schematic, if it has one.
+local function dropPreview(self: Schematics, schematic: any)
+	if self.previews:containsKey(schematic) then
+		self.previews:get(schematic):dispose()
+		self.previews:remove(schematic)
+	end
 end
 
 function Schematics.overwrite(self: Schematics, target: any, newSchematic: any)
+	dropPreview(self, target)
+
 	target.tiles:clear()
 	target.tiles:addAll(newSchematic.tiles)
 	target.width = newSchematic.width
@@ -282,21 +328,138 @@ function Schematics.saveChanges(self: Schematics, s: any)
 	self.allField:sort()
 end
 
-function Schematics.savePreview(_self: Schematics, _schematic: any, _file: any)
-	notPorted("rendering")
+function Schematics.savePreview(self: Schematics, schematic: any, _file: any)
+	self:getBuffer(schematic)
+	notPorted("a buffer's pixels")
 end
 
-function Schematics.getPreview(_self: Schematics, _schematic: any): any
-	return notPorted("rendering")
+function Schematics.getPreview(self: Schematics, schematic: any): any
+	if self.errored:contains(schematic) then
+		return self.errorTexture
+	end
+
+	local ok, result = pcall(function(): any
+		return self:getBuffer(schematic):getTexture()
+	end)
+	if ok then
+		return result
+	end
+	Log.err("Failed to get preview for schematic '@' (@)", { schematic:name(), schematic.file })
+	Log.errThrowable(Throwable.of(result))
+	self.errored:add(schematic)
+	return self.errorTexture
 end
 
--- Whether a preview has been drawn: none has.
-function Schematics.hasPreview(_self: Schematics, _schematic: any): boolean
-	return false
+function Schematics.hasPreview(self: Schematics, schematic: any): boolean
+	return self.previews:containsKey(schematic)
 end
 
-function Schematics.getBuffer(_self: Schematics, _schematic: any): any
-	return notPorted("rendering")
+-- fake tile to return for previews to work properly
+local function previewTile(plan: any): any
+	local emptyTile = Vars.emptyTile
+	emptyTile.x = Num.int16(plan.x)
+	emptyTile.y = Num.int16(plan.y)
+	return emptyTile
+end
+
+function Schematics.getBuffer(self: Schematics, schematic: any): any
+	local previews = self.previews
+	-- dispose unneeded previews to prevent memory outage errors.
+	-- only runs every 2 seconds
+	if Vars.mobile and Time.timeSinceMillis(self.lastClearTime) > 1000 * 2 and previews.size > maxPreviewsMobile then
+		local keys = previews:orderedKeys():copy()
+		local i = 0
+		-- As upstream's does, this counts against a size that shrinks.
+		while i < previews.size - maxPreviewsMobile do
+			-- dispose and remove unneeded previews
+			previews:remove(keys:get(i)):dispose()
+			i += 1
+		end
+		-- update last clear time
+		self.lastClearTime = Time.millis()
+	end
+
+	if not previews:containsKey(schematic) then
+		local tilesize = Vars.tilesize
+		Draw.blend()
+		Draw.reset()
+		Tmp.m1:set(Draw.proj())
+		Tmp.m2:set(Draw.trans())
+		local buffer =
+			FrameBuffer.new((schematic.width + padding) * resolution, (schematic.height + padding) * resolution)
+		local shadowBuffer = self.shadowBuffer
+
+		shadowBuffer:begin(Color.clear)
+
+		-- Upstream changes the batch's matrix where it stands. Here it is set again, so that a draw list hears of it.
+		Draw.trans(Draw.trans():idt())
+		Draw.proj(0, 0, shadowBuffer:getWidth(), shadowBuffer:getHeight())
+
+		Draw.color()
+		schematic.tiles:each(function(t: any)
+			local size = t.block.size
+			local offsetx = idiv(-(size - 1), 2)
+			local offsety = idiv(-(size - 1), 2)
+			for dx = 0, size - 1 do
+				for dy = 0, size - 1 do
+					local wx = t.x + dx + offsetx
+					local wy = t.y + dy + offsety
+					Fill.square(padding / 2 + wx + 0.5, padding / 2 + wy + 0.5, 0.5)
+				end
+			end
+		end)
+
+		shadowBuffer:end_()
+
+		buffer:begin(Color.clear)
+
+		Draw.proj(0, buffer:getHeight(), buffer:getWidth(), -buffer:getHeight())
+
+		Tmp.tr1:set(shadowBuffer:getTexture(), 0, 0, schematic.width + padding, schematic.height + padding)
+		Draw.color(0, 0, 0, 1)
+		Draw.rect(Tmp.tr1, buffer:getWidth() / 2, buffer:getHeight() / 2, buffer:getWidth(), -buffer:getHeight())
+		Draw.color()
+
+		local plans = schematic.tiles:map(function(t: any): any
+			local plan: any = BuildPlan.new(t.x, t.y, t.rotation, t.block, t.config)
+			plan.tile = previewTile
+			return plan
+		end)
+
+		Draw.flush()
+		-- scale each plan to fit schematic
+		local scale = idiv(resolution, tilesize)
+		Draw.trans(Draw.trans():scale(scale, scale):translate(tilesize * 1.5, tilesize * 1.5))
+
+		local eachPlans = (require :: any)("../input/InputHandler").QueryEachable.new(nil, { plans })
+
+		-- draw plans
+		plans:each(function(req: any)
+			req.animScale = 1
+			req.worldContext = false
+			req.block:drawPlanRegion(req, eachPlans)
+		end)
+
+		plans:each(function(req: any)
+			req.block:drawPlanConfigTop(req, eachPlans)
+		end)
+
+		-- reset state
+		Vars.emptyTile.x = 0
+		Vars.emptyTile.y = 0
+
+		Draw.flush()
+		Draw.trans(Draw.trans():idt())
+
+		buffer:end_()
+
+		Draw.proj(Tmp.m1)
+		Draw.trans(Tmp.m2)
+
+		previews:put(schematic, buffer)
+	end
+
+	return previews:get(schematic)
 end
 
 -- Creates an array of build plans from a schematic's data, centered on the provided x,y coordinates.
@@ -381,6 +544,8 @@ function Schematics.remove(self: Schematics, s: any)
 	if s.file ~= nil then
 		s.file:delete()
 	end
+
+	dropPreview(self, s)
 	self.allField:sort()
 end
 

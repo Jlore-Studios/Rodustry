@@ -7,6 +7,7 @@
 local fs = require("@lune/fs")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
+local keep = require("../../keep")
 local listeners = require("../../../tools/listeners")
 local Base64Coder = require("../../../src/core/arc/util/serialization/Base64Coder")
 local Blocks: any = require("../../../src/core/content/Blocks")
@@ -218,7 +219,7 @@ local function fill(placements: { any })
 	end
 end
 
-return {
+return keep({ Core, Vars }, {
 	["the loadouts are upstream's, and are written as it writes them"] = function()
 		game(function()
 			local made = { Loadouts.basicShard, Loadouts.basicFoundation, Loadouts.basicNucleus, Loadouts.basicBastion }
@@ -758,26 +759,4 @@ return {
 			listeners.remove(listening)
 		end)
 	end,
-
-	["previews error as not yet ported"] = function()
-		game(function()
-			local s = Loadouts.basicShard
-			for _, run in
-				{
-					function()
-						Vars.schematics:getPreview(s)
-					end,
-					function()
-						Vars.schematics:getBuffer(s)
-					end,
-					function()
-						s:createSteamPreview("1")
-					end,
-				}
-			do
-				assert.errors(run, "not yet ported")
-			end
-			assert.equal(Vars.schematics:hasPreview(s), false)
-		end)
-	end,
-}
+})

@@ -51,8 +51,10 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      every command's name and colors.
    - The same file has the handler's place in the scene: `add` and `remove` with and without a scene, with a second
      handler, and what reaches the handler from presses, drags and two fingers.
-   - Not ported, and an error by name: `drawSelection`'s text (`Fonts`), the icons of a looping payload order (`Icon`), and
-     `showSchematicSave`.
+7. **What waited for the ui's `Fonts` and `Icon`** (`lane/ai-07-text`): `drawSelection`'s text, the icons of a looping
+   payload order, `showSchematicSave`, and `getIcon` of `UnitCommand` and `UnitStance`, which are whole now. Their keybinds
+   are `Binding`'s: `ContentData` swaps them in for the dump's once there are settings. In `InputHandler` only the three
+   fragments it makes are missing.
 
 ## Decisions
 
@@ -84,17 +86,15 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 The coordinator gave this lane all of `mindustry/input` but `Placement` and `PlaceMode`, which ui ported.
 
-7. `showSchematicSave`, once the ui lane has its dialog.
 8. `DesktopInput` and `MobileInput`, as far as they can be tested without a screen.
-9. `UnitCommand.getIcon` and `UnitStance.getIcon`, once `Icon` lands. The ui lane has it, held to Java, with `Fonts`
-   (`lane/ui-10-styles`), so this lane writes none. `lane/view-08-fonts` has a second `Icon` and `Fonts`.
 
 When entities' real `Player` lands (`lane/entities-06-player`, #175), `player.unit` is a field and there is no
 `player:unit()`. `InputHandler` and both specs' players have to follow, in whichever of the two merges second.
 
 ## Needs
 
-- **ui:** `Fonts`, for the sizes `drawSelection` writes.
+- **world:** `Block.drawPlaceText`, the label over another player's plan, still errors. `Fonts` is there for it now.
+- **net:** `Vars.netClient`, which a client's `unitEnteredPayload` calls.
 - **ui:** the three block fragments (`BlockInventoryFragment`, `BlockConfigFragment`, `PlanConfigFragment`).
 - **world:** `ConstructBuild.tapped` is ported here, since a tap on a site reaches it. `getCursor` is still that lane's.
 - **pathfinding:** `Vars.init` making `Vars.pathfinder`, `Vars.controlPath`, `Vars.spawner` and `Vars.indexer`.
