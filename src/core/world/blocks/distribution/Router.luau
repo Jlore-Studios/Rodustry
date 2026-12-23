@@ -11,7 +11,7 @@
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Blocks = require("../../../content/Blocks")
-local Building = require("../../../entities/Building")
+local Building: any = require("../../../entities/Building")
 local ControlBlock = require("../ControlBlock")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")

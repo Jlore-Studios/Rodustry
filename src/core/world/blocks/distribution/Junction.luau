@@ -12,7 +12,7 @@
 --   - UI: the text of setStats' item capacity.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
-local Building = require("../../../entities/Building")
+local Building: any = require("../../../entities/Building")
 local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")

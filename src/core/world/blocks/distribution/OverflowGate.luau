@@ -7,7 +7,7 @@
 -- holds nothing and never updates.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
-local Building = require("../../../entities/Building")
+local Building: any = require("../../../entities/Building")
 local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
 local Integer = require("../../../java/Integer")
 local Mathf = require("../../../arc/math/Mathf")

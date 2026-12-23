@@ -12,7 +12,7 @@
 --   - Saves: the building's write and read go through TypeIO.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
-local Building = require("../../../entities/Building")
+local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local Env = require("../../meta/Env")
 local Num = require("../../../java/Num")

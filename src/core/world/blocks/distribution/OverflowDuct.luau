@@ -10,7 +10,7 @@
 --     icons hands them back unset, as DirectionBridge's does.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
-local Building = require("../../../entities/Building")
+local Building: any = require("../../../entities/Building")
 local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
 local Mathf = require("../../../arc/math/Mathf")

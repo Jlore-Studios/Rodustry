@@ -16,7 +16,7 @@
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
-local Building = require("../../../entities/Building")
+local Building: any = require("../../../entities/Building")
 local BuildingCacheLayer = require("../../../graphics/BuildingCacheLayer")
 local Conveyor = require("./Conveyor")
 local Fx = require("../../../content/Fx")
