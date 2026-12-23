@@ -76,12 +76,65 @@ function FloorBaker.new(
 	}, FloorBaker)
 end
 
-local function newImage(width: number, height: number): EditableImage?
+function FloorBaker.newImage(width: number, height: number): EditableImage?
 	-- With no memory left for it, Roblox gives none.
 	local ok, image = pcall(function()
 		return AssetService:CreateEditableImage({ Size = Vector2.new(width, height) })
 	end)
 	return if ok then image else nil
+end
+
+-- Draws finished draw lists into an image, one over the other, over what it had. Its top left is at (left, top) of the
+-- world, and sharp is how many of its pixels go to a unit. Yields when it meets a sprite for the first time, and calls
+-- pause now and then. Returns whether some sprite has an image that can't be read.
+function FloorBaker.paint(
+	image: EditableImage,
+	lists: { any },
+	left: number,
+	top: number,
+	sharp: number,
+	assets: Assets.Assets,
+	sources: Sources.Sources,
+	pause: (() -> ())?
+): boolean
+	local lost, drawn = false, 0
+	image:DrawRectangle(Vector2.zero, image.Size, Color3.new(), 1, Enum.ImageCombineType.Overwrite)
+	-- Upstream's Blending.normal. Roblox's AlphaBlend would leave holes in the floor under each half clear pixel.
+	local how = { CombineType = Enum.ImageCombineType.BlendSourceOver, SamplingMode = Enum.ResamplerMode.Pixelated }
+	for _, list in lists do
+		for i = 0, list.count - 1 do
+			local texture = if list:kind(i) == list.SPRITE then list:source(i) else nil
+			if texture == nil then
+				continue
+			end
+			local u, v, u2, v2 = list:uv(i)
+			local x, y, width, height, rotation = list:rect(i)
+			if width < 0 then
+				width, u, u2 = -width, u2, u
+			end
+			if height < 0 then
+				height, v, v2 = -height, v2, v
+			end
+			local source = sources:get(texture.name, u, v, u2, v2)
+			if source == nil then
+				lost = lost or assets:get(texture.name) ~= nil
+				continue
+			end
+			-- The image's y goes down, so a counterclockwise turn is a negative one.
+			image:DrawImageTransformed(
+				Vector2.new((x - left) * sharp, (top - y) * sharp),
+				Vector2.new(width * sharp / source.Size.X, height * sharp / source.Size.Y),
+				-rotation,
+				source,
+				how
+			)
+			drawn += 1
+			if pause ~= nil and drawn % AT_ONCE == 0 then
+				pause()
+			end
+		end
+	end
+	return lost
 end
 
 -- A canvas to draw into, or nil if there is no memory for one. Waits for one that is about to be given back, if there are
@@ -93,7 +146,7 @@ local function take(self: FloorBaker, pixels: number, pause: (() -> ())?): Edita
 	end
 	local image = table.remove(canvases.free)
 	if image == nil then
-		image = newImage(pixels, pixels)
+		image = FloorBaker.newImage(pixels, pixels)
 		if image ~= nil then
 			canvases.count += 1
 		end
@@ -165,43 +218,7 @@ function FloorBaker.bake(
 	if image == nil then
 		return false, false
 	end
-	local lost, drawn = false, 0
-	image:DrawRectangle(Vector2.zero, Vector2.new(pixels, pixels), Color3.new(), 1, Enum.ImageCombineType.Overwrite)
-	-- Upstream's Blending.normal. Roblox's AlphaBlend would leave holes in the floor under each half clear pixel.
-	local how = { CombineType = Enum.ImageCombineType.BlendSourceOver, SamplingMode = Enum.ResamplerMode.Pixelated }
-	for _, list in lists do
-		for i = 0, list.count - 1 do
-			local texture = if list:kind(i) == list.SPRITE then list:source(i) else nil
-			if texture == nil then
-				continue
-			end
-			local u, v, u2, v2 = list:uv(i)
-			local x, y, width, height, rotation = list:rect(i)
-			if width < 0 then
-				width, u, u2 = -width, u2, u
-			end
-			if height < 0 then
-				height, v, v2 = -height, v2, v
-			end
-			local source = self.sources:get(texture.name, u, v, u2, v2)
-			if source == nil then
-				lost = lost or self.assets:get(texture.name) ~= nil
-				continue
-			end
-			-- The image's y goes down, so a counterclockwise turn is a negative one.
-			image:DrawImageTransformed(
-				Vector2.new((x - left) * PIXELS_PER_UNIT, (top - y) * PIXELS_PER_UNIT),
-				Vector2.new(width * PIXELS_PER_UNIT / source.Size.X, height * PIXELS_PER_UNIT / source.Size.Y),
-				-rotation,
-				source,
-				how
-			)
-			drawn += 1
-			if pause ~= nil and drawn % AT_ONCE == 0 then
-				pause()
-			end
-		end
-	end
+	local lost = FloorBaker.paint(image, lists, left, top, PIXELS_PER_UNIT, self.assets, self.sources, pause)
 
 	local floor = self.floors[chunk]
 	if floor ~= nil then
