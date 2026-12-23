@@ -37,10 +37,10 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 
 `lane/distribution-06-proofs` (on top of `train/1223-0930`):
 
-- `MixedReplay.spec` replays 19 more worlds, `distributionmixed.json`. Thirteen are the lane's blocks thrown together at
+- `MixedReplay.spec` replays 20 more worlds, `distributionmixed.json`. Thirteen are the lane's blocks thrown together at
   random (`jumble`), run while they are set, filled, boosted, switched off and torn down. A `plain` world logs no draws,
   only the random numbers' state after each step, so it stays small. The rest are units that ride belts, a router's own
-  unit, what a plan becomes among others, the bridges' links and reaches, cores set down and upgraded, and "what was
+  unit, what a plan becomes among others, the bridges' links and reaches, cores set down and upgraded, each older format a save may hold ("old saves"), and "what was
   left", a row for each gap the mutants showed.
 - `Junction`, `Router`, `MassDriver`, `Sorter`, `DuctRouter`, `Unloader`, `DirectionalUnloader`, `ItemSource` and
   `LiquidSource` are whole. A driver makes its own bolt, as Java's field does: `ContentData` drops the one its

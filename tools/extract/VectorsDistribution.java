@@ -1290,6 +1290,27 @@ public class VectorsDistribution{
         }
 
         /** Each building's bytes read into a new building of its block and written again. */
+        /** What a building becomes from an older save: its bytes, and then made-up ones, read as each earlier revision. */
+        void readOld(){
+            StringJoiner builds = new StringJoiner(",\n", "[", "]");
+            for(Building b : all()) for(int revision = 0; revision < b.version(); revision++){
+                ByteArrayOutputStream stream = new ByteArrayOutputStream();
+                b.writeAll(new Writes(new DataOutputStream(stream)));
+                for(int i = 0; i < 9000; i++) stream.write(i * i * 7 + i * 3 & 0x3f);
+                Building other = b.block.newBuilding().create(b.block, b.team);
+                other.tile = b.tile;
+                String read;
+                try{
+                    other.readAll(new Reads(new DataInputStream(new ByteArrayInputStream(stream.toByteArray()))), (byte)revision);
+                    read = bytes(other);
+                }catch(RuntimeException e){
+                    read = "fails";
+                }
+                builds.add("[" + b.tile.x + ", " + b.tile.y + ", " + revision + ", " + quote(read) + "]");
+            }
+            op("readOld", "\"out\": " + builds);
+        }
+
         void reread(){
             StringJoiner builds = new StringJoiner(", ", "[", "]");
             for(Building b : all()){
@@ -2128,6 +2149,7 @@ public class VectorsDistribution{
         out.add(helpers());
         out.add(cored());
         out.add(left());
+        out.add(oldSaves());
         String[] liquids = {"bridge-conduit", "bridge-conduit", "phase-conduit", "phase-conduit", "reinforced-bridge-conduit", "liquid-source", "liquid-source", "liquid-router", "liquid-void", "conduit"};
         for(int i = 0; i < 3; i++) out.add(jumble("belts " + i, 100 + i, 13, 64, belts));
         for(int i = 0; i < 3; i++) out.add(jumble("ducts " + i, 200 + i, 13, 64, ducts));
@@ -2169,6 +2191,29 @@ public class VectorsDistribution{
         s.ride(36, 12, "dagger", 1f, 2f);
         s.being(36, 12);
         s.being(36, 16);
+        s.reread();
+        return s.end();
+    }
+
+    /** Every block that has written itself another way before, empty and with things in it. */
+    static String oldSaves() throws Exception{
+        Scenario s = start("old saves", 60, 24);
+        s.cheat(Team.sharded);
+        s.plain = true;
+        String[] names = {"conveyor", "titanium-conveyor", "duct", "junction", "duct-router", "bridge-conveyor", "phase-conveyor", "bridge-conduit", "overflow-gate", "underflow-gate", "sorter", "inverted-sorter", "unloader", "liquid-source", "core-shard"};
+        for(int i = 0; i < names.length; i++) for(int j = 0; j < 3; j++){
+            int x = 3 + i * 3 + (i == names.length - 1 ? 2 : 0), y = 3 + j * 6;
+            s.place(names[i], x, y, block(names[i]).rotate ? j + 1 : 0);
+            if(j == 0) continue;
+            if(names[i].contains("sorter") || names[i].equals("unloader") || names[i].equals("duct-router")) s.config(x, y, content.item(j * 3));
+            if(names[i].equals("liquid-source")) s.config(x, y, content.liquid(j));
+            if(names[i].contains("bridge") || names[i].equals("phase-conveyor")) s.config(x, y, new Point2(0, j));
+            if(names[i].contains("conveyor") && !names[i].contains("bridge") && !names[i].startsWith("phase")) s.stack(x, y, "coal", 1 + j);
+            else if(block(names[i]).hasItems) s.items(x, y, "sand", j);
+        }
+        s.readOld();
+        s.step(3, 3, 1f);
+        s.readOld();
         s.reread();
         return s.end();
     }
