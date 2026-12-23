@@ -173,8 +173,7 @@ function UnitPayload.drawShadow(self: UnitPayload, alpha: number)
 		return
 	end
 
-	-- A unit type's own drawSoftShadow is a boolean, which hides the method.
-	unitTypes().drawSoftShadow(self.unit.type, self.unit, alpha)
+	self.unit.type:drawUnitSoftShadow(self.unit, alpha)
 end
 
 function UnitPayload.draw(self: UnitPayload)

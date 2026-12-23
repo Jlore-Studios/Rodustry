@@ -67,6 +67,15 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      white), or the value waits for `Shaders`.
    - Left: an armor plate's shine and a unit being spawned need `Shaders.armor` and `Shaders.build` (the view lane's);
      both error once everything before them is drawn.
+8. **`lane/units-08-body`: `UnitType` draws its units.** load, getRegionsToOutline and every draw method: body, cell,
+   outline, weapons, shield, shadows, items, trail, engines, light, legs, mech, tank and crawl, a unit as a payload, and
+   `dummy`'s own body. The dumped engines get their `UnitEngine` class in init.
+   - Proof: `UnitBodies.spec`. 350 units of all 70 types, with random state and random drawing fields, each against what
+     upstream told its batch for the same unit, and the regions that each type loads and outlines.
+   - Mutation check: 594 of 618 mutants fail the spec. The 24 left change nothing: a sign is divided by where it is
+     multiplied, a texture's scale is 1, a clamp or a reset already gives the value, a half turn of the dummy's spinning
+     sprite is the same sprite, or upstream passes `Tmp.c1` to a `Draw.color` that mixes into it.
+   - Left: createIcons, and the count of items a local player's unit carries, which needs `Fonts.outline`. Both error.
 
 ## Decisions
 
@@ -95,14 +104,13 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-8. `lane/units-08-body`: `UnitType`'s own drawing. The Luau is written, and 350 units of every type draw as Java's do.
 9. The abilities' bars and stats, `Weapon.addStats`' rows and `UnitType.display`, on the ui lane's tables. `createIcons`,
    once something packs the atlas's images.
 
 ## Needs
 
-- **view:** `Shaders.armor`, and `Drawf.construct`'s `Shaders.build`. `Effect.at` and `Effect.shake` on a client.
-  Headless they do nothing, as Java's do.
+- **view:** `Shaders.armor`, and `Drawf.construct`'s `Shaders.build`. `Fonts.outline`, for the count of items a local
+  player's unit carries. `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
 - **systems:** `Logic.updateWeather` and the weather part of `play` can use `Weather` now: `Weather.createWeather`,
   `isActive`, and `Groups.weather` for the environment's attributes.
 
@@ -112,3 +120,5 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   Making a Puddle draws twice.
 - `EntityGroup.intersect` finds nothing while the group is empty, whatever its tree holds. A vector that fills only
   `Groups.bullet`'s tree agrees with Java while testing nothing; the mutants showed it. Keep one entity in the group.
+- In a second worktree, exclude the symlink to `upstream/` as `/upstream`. Without the slash git also ignores new files
+  under `data/upstream` and `tests/upstream`, and a spec passes only where its vectors were written.
