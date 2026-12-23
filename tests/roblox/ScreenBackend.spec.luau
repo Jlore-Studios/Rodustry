@@ -344,13 +344,13 @@ local tests = {
 
 	["an icon in a font with a border has one"] = function()
 		local backend, _, gui = setup()
-		local look = glyph(
+		local icon = glyph(
 			1,
 			font({ borderWidth = 2, borderColor = Color.new(0.5, 0.5, 0.5, 1) }, function(): string?
 				return "icon-font/ok"
 			end)
 		)
-		local sprite = backend:create(look)
+		local sprite = backend:create(icon)
 		backend:setSize(sprite, 20, 30)
 		backend:setColor(sprite, 1, 0, 0.5, 0.5)
 		put(backend, sprite, 10, 15, 3)
