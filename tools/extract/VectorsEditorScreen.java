@@ -76,8 +76,8 @@ public class VectorsEditorScreen{
     }
 
     static class SomePlatform implements Platform{
-        @Override public void publish(Publishable map){ told.append("publish ").append(((Map)map).name()).append(' '); }
-        @Override public void viewListing(Publishable map){ told.append("listing ").append(((Map)map).name()).append(' '); }
+        @Override public void publish(Publishable map){ told.append("publish ").append(((Map)map).name()).append(((Map)map).workshop).append(' '); }
+        @Override public void viewListing(Publishable map){ told.append("listing ").append(((Map)map).name()).append(((Map)map).workshop).append(' '); }
         @Override public void viewListingID(String id){ told.append("listed ").append(id).append(' '); }
         // the one that showing the editor asks for comes when a timer says so
         @Override public void updateRPC(){ if(Structs.contains(Thread.currentThread().getStackTrace(), f -> f.getMethodName().equals("hide"))) told.append("rpc "); }

@@ -10,6 +10,7 @@ local entities = require("../../entities")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
 local scenes = require("../../scenes")
+local Actions = require("../../../src/core/arc/scene/actions/Actions") :: any
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Color = require("../../../src/core/arc/graphics/Color")
 local Control = require("../../../src/core/core/Control") :: any
@@ -474,10 +475,10 @@ local function hosts()
 
 	Vars.platform = {
 		publish = function(_self: any, map: any)
-			tell("publish", map:name())
+			tell("publish", `{map:name()}{map.workshop}`)
 		end,
 		viewListing = function(_self: any, map: any)
-			tell("listing", map:name())
+			tell("listing", `{map:name()}{map.workshop}`)
 		end,
 		viewListingID = function(_self: any, id: string)
 			tell("listed", id)
@@ -756,6 +757,21 @@ return keep({ Core, Vars, Version }, {
 			press("editor.import")
 			press("editor.importimage")
 			assert.equal({ freed, picture:isDisposed() }, { false, true })
+			-- what can't be read is logged too
+			local logged = 0
+			function Log.logger()
+				logged += 1
+			end
+			screen:beginEditMap(Fi.new(FILES[3]))
+			assert.equal(logged, 1)
+			for _ = 1, 3 do
+				Core.scene:act(1)
+			end
+			file = 2
+			screen.menu:show()
+			press("editor.import")
+			press("editor.importimage")
+			assert.equal(logged, 2)
 			-- and the one that's written
 			for _ = 1, 3 do
 				Core.scene:act(1)
@@ -775,6 +791,24 @@ return keep({ Core, Vars, Version }, {
 			press("editor.export")
 			press("editor.exportimage")
 			assert.equal({ freed, written:isDisposed() }, { false, true })
+			-- Dialog's own show and hide, with an action
+			screen:hide(nil)
+			assert.equal(screen:isShown(), false)
+			local acted = 0
+			local function action(): any
+				return Actions.run(function()
+					acted += 1
+				end)
+			end
+			screen:show(Core.scene, action())
+			Core.scene:act(1)
+			assert.equal({ acted, screen:isShown() }, { 1, true })
+			screen:hide(action())
+			-- a sequence begins one action a frame
+			for _ = 1, 3 do
+				Core.scene:act(1)
+			end
+			assert.equal({ acted, screen:isShown() }, { 2, false })
 		end)
 	end,
 	["a map is saved and playtested as in Java"] = function()
