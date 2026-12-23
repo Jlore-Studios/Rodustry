@@ -123,8 +123,8 @@ function Files.checkBases(rules: any)
 	for _, data in Vars.state.teams:getActive() do
 		if data:hasCore() and rules.teams:get(data.team).buildAi then
 			fail(
-				`the team {data.team.name} builds its own bases, and there are no base parts here: serve the game's files `
-					.. "basepartnames and baseparts/, or make it a world with the rule "
+				`the team {data.team.name} builds its own bases, and there are no base parts here: give the game's files `
+					.. "basepartnames and baseparts/ to useFiles, or make it a world with the rule "
 					.. `teams = \{ {data.team.name} = \{ buildAi = false } }`
 			)
 		end

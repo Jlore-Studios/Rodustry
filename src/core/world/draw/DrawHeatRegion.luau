@@ -13,8 +13,14 @@ local DrawBlock = require("./DrawBlock")
 local Layer = require("../../graphics/Layer")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local lazy = require("../../java/lazy")
 
 local f32 = Num.f32
+
+-- HeatCrafter needs this folder, so it loads on the first draw (CLAUDE.md, rule 3).
+local HeatCrafter = lazy(function(): any
+	return (require :: any)("../blocks/production/HeatCrafter")
+end)
 
 local DrawHeatRegion = setmetatable({}, DrawBlock)
 DrawHeatRegion.__index = DrawHeatRegion
@@ -45,9 +51,8 @@ function DrawHeatRegion.new(arg: any?): DrawHeatRegion
 end
 
 function DrawHeatRegion.draw(self: DrawHeatRegion, build: any)
-	local HeatCrafter = (require :: any)("../blocks/production/HeatCrafter")
 	Draw.z(Layer.blockAdditive)
-	if Building.instanceOf(build, HeatCrafter.HeatCrafterBuild) and build.heat > 0 then
+	if Building.instanceOf(build, HeatCrafter().HeatCrafterBuild) and build.heat > 0 then
 		local hc = build
 		local z = Draw.z()
 		if self.layer > 0 then

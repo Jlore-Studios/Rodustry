@@ -4,6 +4,7 @@
 -- frame at a time. Whatever steps a world steps it through here: the API's worlds, and the parity harness.
 --
 --   local host = Host.launch()     loads the content and makes the empty game, as the server does when it starts
+--   Host.launch(Settings.new())    the same, with settings that last: they are in the files, as a campaign needs them
 --   host:reset(seed)               an empty game, the same every time for the same seed
 --   host:frame()                   one frame: the posted tasks, the clock, the async processes, the logic
 --   host:leave(), host:enter()     steps out of the port's globals, and back in
@@ -22,6 +23,7 @@ local Blocks = require("../core/content/Blocks")
 local Colors = require("../core/arc/graphics/Colors")
 local Connections = require("./Connections")
 local Core = require("../core/arc/Core")
+local Effect = require("../core/entities/Effect")
 local EntityGroup = require("../core/entities/EntityGroup")
 local Events = require("../core/arc/Events")
 local Fonts = require("../core/ui/Fonts")
@@ -84,6 +86,8 @@ export type Host = typeof(setmetatable(
 		closed: boolean,
 		-- PowerNode.maxRange before any node was built
 		maxRange: number,
+		-- How many effects the game has without a pack's.
+		effects: number,
 	},
 	Host
 ))
@@ -161,7 +165,7 @@ function Host.current(): Host?
 end
 
 -- Starts the game with its content loaded, in the menu state and with no map. The new host is in.
-function Host.launch(): Host
+function Host.launch(store: any?): Host
 	checkFree(2)
 	local outside = take()
 	-- Upstream's server writes who comes and what they say to its console. A host hears of that by events.
@@ -170,7 +174,7 @@ function Host.launch(): Host
 	local launcher = ServerLauncher.new(connections)
 	local app: any
 	local ok, drop, listen = pcall(Events.collect, function()
-		app = HeadlessApplication.new(launcher)
+		app = HeadlessApplication.new(launcher, store)
 		app:init()
 	end)
 	if not ok then
@@ -187,6 +191,7 @@ function Host.launch(): Host
 		listen = listen :: any,
 		closed = false,
 		maxRange = PowerNode.maxRange,
+		effects = #Effect.all,
 	}, Host)
 	current = host
 	return host
@@ -196,6 +201,14 @@ end
 -- Such a host can't run any more: launch a new one.
 function Host.isStale(self: Host): boolean
 	return not rawequal(self.content:block("air"), Blocks.air)
+end
+
+-- A pack's effects end with its game. Upstream never forgets one, so there the next game's effects get other ids on a
+-- machine that has played a pack than on one that hasn't, and TypeIO sends an effect as its id.
+local function dropEffects(host: Host)
+	for i = #Effect.all, host.effects + 1, -1 do
+		Effect.all[i] = nil
+	end
 end
 
 local function checkIn(host: Host)
@@ -211,6 +224,7 @@ function Host.reset(self: Host, seed: number)
 	self.connections:closeServer()
 	Vars.net:disconnect()
 	self.logic:reset()
+	dropEffects(self)
 	-- What was posted for a next frame that never came.
 	self.app.runnables:run()
 	-- A pooled entity draws its random fields when it's made and when it's freed, so none carries over, nor waits to be
@@ -224,7 +238,8 @@ function Host.reset(self: Host, seed: number)
 	Time.setInternalTime(0)
 	Time.nextMinute()
 	Time.setDeltaProvider(aTick)
-	-- What the server and the universe know from before: who was kicked, how long it has all lasted.
+	-- What the server and the universe know from before: who was kicked, how long it has all lasted. A campaign with
+	-- settings that last is gone too, so one that goes on isn't reset.
 	Core.settings:clear()
 	Vars.netServer = NetServer.new()
 	local universe: any = Vars.universe
@@ -246,6 +261,7 @@ function Host.leave(self: Host)
 	checkIn(self)
 	-- What a map or a pack changed of the content, which outlives the game.
 	Vars.state.data:unload()
+	dropEffects(self)
 	Groups.clear()
 	Time.clear()
 	self.drop()

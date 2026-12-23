@@ -100,7 +100,7 @@ return keep({ Core, FileSystem }, {
 		local ana, bo = {}, {}
 		assert.equal(text(remote.OnServerInvoke(ana, "bundles/bundle_de.properties")), "a = b")
 		assert.equal(text(Files.read("maps/a.msav")), "x")
-		for _, bad in { "maps/a.msav", "bundles/../locales", "bundles", 5, {} } :: { any } do
+		for _, bad in { "bundles/../locales", "bundles", 5, {} } :: { any } do
 			assert.equal(remote.OnServerInvoke(ana, bad), nil)
 		end
 		assert.equal(remote.OnServerInvoke(ana, nil), nil)
@@ -117,14 +117,65 @@ return keep({ Core, FileSystem }, {
 		assert.equal(text(remote.OnServerInvoke(ana, "locales")), "de")
 	end,
 
+	["the server lists what a client may ask for, and hands out whole folders"] = function()
+		local world = host.new()
+		local storage = roblox.Instance.new("Folder")
+		local folder = folderOf({
+			["baseparts/a b-c.msch"] = "part",
+			["maps/default/maze.msav"] = "maze",
+			["maps/serpulo/frozenForest.msav"] = "forest",
+			["maps/default/notes.txt"] = "no map",
+			["previews/maze_v2.png"] = "picture",
+			locales = "en",
+			secret = "x",
+		})
+		folder.Name = "RodustryFiles"
+		folder.Parent = storage
+		world.services.ServerStorage = storage
+		world.services.Players = { PlayerRemoving = host.signal() }
+		local remote: any = {}
+		world.makers.RemoteFunction = function()
+			return remote
+		end
+		world.load("roblox/server/Files").serve(function()
+			return 0
+		end)
+		local ana = {}
+		for _ = 1, 2 do
+			assert.equal(
+				text(remote.OnServerInvoke(ana, "*")),
+				"baseparts/a b-c.msch\nlocales\nmaps/default/maze.msav\nmaps/serpulo/frozenForest.msav\npreviews/maze_v2.png"
+			)
+		end
+		local function all(path: string): { [string]: string? }
+			local out = {}
+			for name, bytes in remote.OnServerInvoke(ana, path) do
+				out[name] = text(bytes)
+			end
+			return out
+		end
+		assert.equal(all("maps/default/"), { ["maps/default/maze.msav"] = "maze" })
+		assert.equal(all("baseparts/"), { ["baseparts/a b-c.msch"] = "part" })
+		assert.equal(all("previews/"), { ["previews/maze_v2.png"] = "picture" })
+		assert.equal(text(remote.OnServerInvoke(ana, "maps/serpulo/frozenForest.msav")), "forest")
+		for _, bad in { "maps/", "maps/serpulo/", "bundles/", "secret", "maps/default/notes.txt" } do
+			assert.equal(remote.OnServerInvoke(ana, bad), nil)
+		end
+	end,
+
 	["a client asks for a file once"] = function()
 		local world = host.new()
 		local asked, down = {}, true
+		local maze = buffer.fromstring("maze")
 		world.replicated.RodustryFiles = {
-			InvokeServer = function(_self: any, path: string): buffer?
+			InvokeServer = function(_self: any, path: string): any
 				table.insert(asked, path)
 				if down then
 					error("no answer")
+				elseif path == "*" then
+					return buffer.fromstring("locales\nmaps/default/maze.msav")
+				elseif path == "maps/default/" then
+					return { ["maps/default/maze.msav"] = maze }
 				end
 				return if path == "locales" then buffer.fromstring("en") else nil
 			end,
@@ -132,23 +183,59 @@ return keep({ Core, FileSystem }, {
 		local files = world.load("roblox/client/Files").new()
 		local resource = files.resource
 		assert.equal(resource("locales"), nil)
-		assert.equal(#world.warnings, 1)
+		assert.equal(files.has("locales"), false)
+		assert.equal(files.folder("previews/"), {})
+		assert.equal(#world.warnings, 3)
 		down = false
 		for _ = 1, 3 do
 			assert.equal(text(resource("locales")), "en")
 			assert.equal(resource("contributors"), nil)
 			assert.equal(resource("cursors/hand.png"), nil)
 		end
-		assert.equal(asked, { "locales", "locales", "contributors" })
-		-- Once the game runs, nothing waits for the server.
-		files.close()
-		assert.equal(
-			{ asked[4], asked[5], asked[6] },
-			{ "logicids.dat", "sprites/block_colors.png", "sprites/error.png" }
+		assert.equal(asked, { "locales", "*", "previews/", "locales", "contributors" })
+
+		-- Whether a file is there is known without it, and a folder's files come together.
+		table.clear(asked)
+		assert.equal(files.has("maps/default/maze.msav"), true)
+		assert.equal(files.has("maps/default/fork.msav"), false)
+		assert.equal(files.has("cursors/hand.png"), false)
+		assert.equal(asked, { "*" })
+		assert.equal(text(resource("maps/default/maze.msav")), "maze")
+		assert.equal(resource("maps/default/fork.msav"), nil)
+		assert.equal(asked, { "*", "maps/default/" })
+	end,
+
+	["the game's files are there before they have come"] = function()
+		local world = host.new()
+		local read = {}
+		local function has(path: string): boolean
+			return path == "maps/a.msav"
+		end
+		local pack = world.load("roblox/client/audio/SoundPack").new({})
+		local HostFiles = world.load("roblox/client/host/HostFiles")
+		local own = HostFiles.new(
+			nil,
+			pack:files(function(path: string): buffer?
+				table.insert(read, path)
+				return if path == "maps/a.msav" then buffer.fromstring("a") else nil
+			end, has)
 		)
-		assert.equal(resource("bundles/bundle.properties"), nil)
-		assert.equal(text(resource("locales")), "en")
-		assert.equal(#asked, 6)
+		own:use()
+		assert.equal(Core.files:internal("maps/a.msav"):exists(), true)
+		assert.equal(Core.files:internal("maps/b.msav"):exists(), false)
+		assert.equal(Core.files:internal("sounds/ui/uiButton.ogg"):exists(), true)
+		assert.equal(#read, 0)
+		assert.equal(Core.files:internal("maps/a.msav"):readString(), "a")
+		-- Without `has`, the file itself says.
+		local _, there = pack:files(function(path: string): buffer?
+			return if path == "x" then buffer.create(0) else nil
+		end)
+		assert.equal({ there("x"), there("y") }, { true, false })
+
+		-- What a host puts there for the game isn't the player's to keep.
+		own:put("previews/a_v2.png", buffer.fromstring("p"))
+		assert.equal(Fi.new(HostFiles.DIRECTORY):child("previews/a_v2.png"):readString(), "p")
+		assert.equal(#own:changes(), 0)
 	end,
 
 	["what the player saves is handed out to be kept"] = function()

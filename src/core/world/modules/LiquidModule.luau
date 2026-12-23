@@ -118,7 +118,7 @@ function LiquidModule.getFlowRate(self: LiquidModule, liquid: any): number
 	if self.flow == nil or shown == nil then
 		return -1
 	end
-	return shown[liquid.id + 1] * 60
+	return f32(shown[liquid.id + 1] * 60)
 end
 
 function LiquidModule.hasFlowLiquid(self: LiquidModule, liquid: any): boolean

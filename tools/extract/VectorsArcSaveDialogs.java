@@ -249,7 +249,8 @@ public class VectorsArcSaveDialogs{
 
     static Play load() throws Exception{
         Play c = newGame();
-        Fi root = new Fi("/tmp/abcMaps/saves");
+        // a folder no other class uses, since several run at once
+        Fi root = new Fi("/tmp/abcSaved/saves");
         if(root.exists()) throw new IllegalStateException(root + " exists");
         folder = root.parent();
         VectorsArcMapDialogs.write(root.child("a.msav"), "saved", "5");

@@ -589,7 +589,7 @@ end
 
 -- @return name with a markup color prefix
 function PlayerComp.coloredName(entity: any): string
-	return `[#{string.upper(entity.color:toString())}]{entity.name}`
+	return `[#{string.upper(entity.color:toString())}]{entity.name or "null"}`
 end
 
 function PlayerComp.plainName(entity: any): string

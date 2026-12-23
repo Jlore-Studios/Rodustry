@@ -37,6 +37,7 @@ local DrawBlock = require("../world/draw/DrawBlock")
 local FloatingDecimal = require("../java/FloatingDecimal")
 local Interp: any = require("../arc/math/Interp")
 local KeyBind = require("../arc/input/KeyBind")
+local lazy = require("../java/lazy")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
@@ -1159,6 +1160,11 @@ local CONFIG_KEYS: { [string]: string } = {
 -- a require costs far more than a lookup.
 local modules: { [string]: any } = {}
 
+-- The effects, by id from 1: Java's Effect.all.
+function ContentData.effects(): { any }
+	return MODULES["mindustry.entities.Effect"]().all
+end
+
 -- The ported module for a Java class name, or nil.
 function ContentData.module(className: string): any
 	local module = modules[className]
@@ -1247,14 +1253,11 @@ end
 -- What finish has yet to fill: each entry with the object made for it, in the order made.
 local building: { { entry: Entry, object: any } } = {}
 
--- The effects (Fx), by id from 1, and the tech nodes (TechTree.all), by index from 1.
-local effects: { any } = {}
+-- The tech nodes (TechTree.all), by index from 1.
 local techNodes: { any } = {}
 
--- How many of `effects` are Fx's own, and how many an init has since made (a unit's tread effect): finish ends
--- a load, so the made ones start over with each build.
+-- How many effects the dump has: Fx's own, and the ones the base content's constructors make.
 local baseEffectCount = 0
-local createdEffects = 0
 
 -- Every object a holder's static field names, by "Holder.field".
 local fields: { [string]: any } = {}
@@ -1547,7 +1550,7 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 	elseif value["$double"] ~= nil then
 		return FloatingDecimal.parseDouble(value["$double"])
 	elseif value["$effect"] ~= nil then
-		local effect = effects[value["$effect"] + 1]
+		local effect = ContentData.effects()[value["$effect"] + 1]
 		if effect == nil then
 			error(`ContentData: no effect {value["$effect"]} at {path}`, 0)
 		end
@@ -1728,7 +1731,12 @@ function ContentData.finish()
 		local object, entry = built.object, built.entry
 		-- The dump was made without texts, so a localized name in it is the content's own. The constructor's is the bundle's.
 		local localized = object.localizedName
+		-- It was made without settings too, so nothing in it is unlocked. The constructor read what is.
+		local unlocked = object.unlocked
 		fill(object, entry, "", {})
+		if unlocked ~= nil then
+			object.unlocked = unlocked
+		end
 		if localized ~= nil and entry.localizedName ~= nil then
 			if entry.localizedName == entry.name then
 				object.localizedName = localized
@@ -1752,38 +1760,25 @@ function ContentData.finish()
 			node:setupRequirements(node.requirements)
 		end
 	end
-	-- A new build's inits make their effects again, after Fx's: drop the last build's (registerCreatedEffect).
+	-- What this build's constructors made is in the dump, so each block has that one now. What an init or a pack makes
+	-- joins the list after the dump's, as in Java: the last build's go.
+	local effects = ContentData.effects()
 	for i = #effects, baseEffectCount + 1, -1 do
 		effects[i] = nil
-	end
-	createdEffects = 0
-end
-
--- An effect an init makes (UnitType's tread effect) joins the content effects after Fx's, as Java's single
--- Effect.all holds it there: registerCreatedEffect gives it the next id of this build and that slot. finish,
--- which runs before the inits of each build, clears the last build's again. As with Fx's own (loadEffects), a
--- content effect is data here, so it leaves Effect.all - the entity pool's registry - as it was.
-function ContentData.registerCreatedEffect(effect: any)
-	createdEffects += 1
-	effect.id = baseEffectCount + createdEffects - 1
-	effects[effect.id + 1] = effect
-	local Effect = MODULES["mindustry.entities.Effect"]()
-	if Effect.all[#Effect.all] == effect then
-		Effect.all[#Effect.all] = nil
 	end
 end
 
 -- The classes that make effects of their own, by the lambda that renders one, as the dump names it: the ones in
 -- UnitTypes' weapons, and PayloadMassDriver's transferEffect.
 local RENDERER_HOLDERS: { [string]: () -> any } = {
-	["mindustry.world.blocks.payloads.PayloadMassDriver"] = function()
+	["mindustry.world.blocks.payloads.PayloadMassDriver"] = lazy(function()
 		return (require :: any)("../world/blocks/payloads/PayloadMassDriver")
-	end,
+	end),
 }
 for _, lambda in { "$32$1$1", "$35$1$1", "$40$1$1", "$44$1$1", "$45$2$1", "$46$2$4" } do
-	RENDERER_HOLDERS["mindustry.content.UnitTypes" .. lambda] = function()
+	RENDERER_HOLDERS["mindustry.content.UnitTypes" .. lambda] = lazy(function()
 		return (require :: any)("./UnitTypes")
-	end
+	end)
 end
 
 -- Builds the effects, Fx's static fields, into the holder: Fx's static initializer. Effects aren't content and refer
@@ -1793,7 +1788,9 @@ function ContentData.loadEffects(holder: { [string]: any })
 	-- An anonymous class that only sets fields is its superclass. The fill below sets every value the dump has, so new
 	-- takes nothing.
 	local Effect = MODULES["mindustry.entities.Effect"]()
-	local first = #Effect.all
+	-- Fx's class loads before anything makes an effect: what a spec made without it goes.
+	local effects = Effect.all
+	table.clear(effects)
 	local made = {}
 	for i, entry in data.entries do
 		if entry.id ~= i - 1 then
@@ -1827,11 +1824,6 @@ function ContentData.loadEffects(holder: { [string]: any })
 			end
 		end
 	end
-	-- Effect.new registers each in Effect.all, Java's static all, which the entity pool owns: the base effects are
-	-- data (Fx's fields, the $effect references), so leave the registry as it was.
-	for i = #Effect.all, first + 1, -1 do
-		Effect.all[i] = nil
-	end
 end
 
 -- The object a holder's static field names ("Blocks.scrapWall"), as the last load made it.
@@ -1842,11 +1834,6 @@ end
 -- The tech nodes, TechTree.all's, by index from 1, as the last load made them.
 function ContentData.techNodes(): { any }
 	return techNodes
-end
-
--- The effects, by id from 1.
-function ContentData.effects(): { any }
-	return effects
 end
 
 -- The dump's entries of a type: the constructed values, for the content check.

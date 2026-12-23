@@ -22,6 +22,8 @@ export type Place = {
 	remotes: { [string]: any },
 	loose: { buffer },
 	machine: (name: string, shown: string?, id: number?) -> Machine,
+	-- Nothing reaches this player's machine any more.
+	gone: (player: any) -> (),
 }
 
 local ids = 100
@@ -113,6 +115,9 @@ function place.new(): Place
 			end,
 		})
 		return machine
+	end
+	function self.gone(player: any)
+		machines[player] = nil
 	end
 	return self
 end

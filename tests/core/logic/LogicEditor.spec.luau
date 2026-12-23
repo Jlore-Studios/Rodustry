@@ -762,9 +762,15 @@ return {
 			message = text
 		end
 
-		local t = EditorUi.Table.new()
-		build:buildConfiguration(t)
-		t.cells[1].element:click()
+		-- what a processor asks of the config's table (SecondReadingUi.spec.luau holds that to Java's): its one button
+		local open: () -> ()
+		build:buildConfiguration({
+			button = function(_self: any, _icon: any, _style: any, clicked: () -> ()): any
+				open = clicked
+				return { size = function() end }
+			end,
+		})
+		open()
 		local dialog = Vars.ui.logic
 		assert.truthy(dialog:isShown())
 		assert.equal(dialog.canvas:save(), "set x 1\n")

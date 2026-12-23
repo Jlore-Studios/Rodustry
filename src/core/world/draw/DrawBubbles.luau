@@ -53,7 +53,7 @@ function DrawBubbles.draw(self: DrawBubbles, build: any)
 		local x = DrawBlock.rand:range(self.spread)
 		local y = DrawBlock.rand:range(self.spread)
 		local life = 1
-			- (math.fmod((f32(Time.time / self.timeScl) + DrawBlock.rand:random(self.recurrence)), self.recurrence))
+			- (math.fmod(f32(f32(Time.time / self.timeScl) + DrawBlock.rand:random(self.recurrence)), self.recurrence))
 		if life > 0 then
 			local rad = (1 - life) * self.radius
 			if self.fill then

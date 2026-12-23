@@ -12,6 +12,7 @@ local parity = require("../../../tools/content/parity")
 local lib = require("../../../tools/content/lib")
 local fs = require("@lune/fs")
 local Class = require("../../../src/core/java/Class")
+local ContentLoader = require("../../../src/core/core/ContentLoader")
 local ContentParser = require("../../../src/core/mod/ContentParser")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Core = require("../../../src/core/arc/Core")
@@ -81,6 +82,64 @@ local function techOf(content: any): any
 	}
 end
 
+-- The classes of the unit a type's constructor makes, of its controller for one, and of its AI.
+local function makesOf(type: any): { string }
+	local unit = type.constructor()
+	local out = {}
+	for i, made in { unit, type.controller(unit), type.aiController() } do
+		out[i] = (Class.of(made) :: any).name
+	end
+	return out
+end
+
+-- Where a differs from b, or nil. Functions are taken as equal, and content by its identity.
+local function difference(a: any, b: any, path: string, seen: { [any]: any }): string?
+	if a == b or (a ~= a and b ~= b) or (type(a) == "function" and type(b) == "function") then
+		return nil
+	elseif type(a) ~= "table" or type(b) ~= "table" or getmetatable(a) ~= getmetatable(b) then
+		return `{path} is {tostring(a)}, not {tostring(b)}`
+	elseif seen[a] ~= nil then
+		return nil
+	end
+	seen[a] = b
+	for _, side in { a, b } do
+		for key in side do
+			local why = difference(rawget(a, key), rawget(b, key), `{path}.{tostring(key)}`, seen)
+			if why ~= nil then
+				return why
+			end
+		end
+	end
+	return nil
+end
+
+-- Fields Java's side of the comparison leaves out (VectorsMod's SKIPPED).
+local SKIPPED = { minfo = true, techNode = true, techNodes = true, id = true }
+
+-- Every field a pack's content has otherwise than its constructor alone leaves it. Java lists the ones it changes: any
+-- other is a change of the port's own.
+local function changed(content: any): { [string]: string }
+	local kind: any = Class.of(content)
+	local take = kind.data.make or ""
+	local out: { [string]: string } = {}
+	if take == "" then
+		return out
+	end
+	local old = Vars.content
+	Vars.content = ContentLoader.new()
+	local ok, made: any = pcall(kind.newInstance, kind, if string.find(take, "s", 1, true) then content.name else nil)
+	Vars.content = old
+	assert.truthy(ok, tostring(made))
+	for _, side in { content, made } do
+		for key in side do
+			if not SKIPPED[key] and out[key] == nil then
+				out[key] = difference(rawget(content, key), rawget(made, key), "", { [content] = made }) :: any
+			end
+		end
+	end
+	return out
+end
+
 local function run(pack: any, decoded: any, problems: { string })
 	local function same(actual: any, expected: any, what: string)
 		local ok, why = pcall(assert.equal, actual, expected, what)
@@ -133,8 +192,19 @@ local function run(pack: any, decoded: any, problems: { string })
 		local source = content.minfo.sourceFile
 		same(if source ~= nil then source:name() else nil, expected.file, `{ref}'s file`)
 		same(techOf(content), expected.tech, `{ref}'s tech node`)
+		if string.find(ref, "/pack-", 1, true) and not string.find(ref, "^bullet") then
+			for key, why in changed(content) do
+				if expected.fields[key] == nil then
+					table.insert(problems, `{ref}.{key} changed, as in Java it doesn't: {why}`)
+				end
+			end
+		end
+		if expected.makes ~= nil then
+			same(makesOf(content), expected.makes, `what {ref}'s constructor and controllers make`)
+		end
 		for key, value in decoded.results[i].fields do
-			local why = parity.compare(value, content[key])
+			-- The packs are read before any init.
+			local why = parity.compare(value, content[key], true)
 			if why ~= nil then
 				table.insert(problems, `{ref}.{key}{why}`)
 			end

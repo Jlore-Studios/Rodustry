@@ -12,10 +12,17 @@ local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local GameState = require("../../../src/core/core/GameState")
+local IntFloatMap = require("../../../src/core/arc/struct/IntFloatMap")
+local IntIntMap = require("../../../src/core/arc/struct/IntIntMap")
+local IntSeq = require("../../../src/core/arc/struct/IntSeq")
+local LongSeq = require("../../../src/core/arc/struct/LongSeq")
 local Num = require("../../../src/core/java/Num")
 local PathClock = require("../../../src/core/ai/PathClock")
 local Pathfinder = require("../../../src/core/ai/Pathfinder")
+local PathfindQueue = require("../../../src/core/ai/PathfindQueue")
+local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Position = require("../../../src/core/arc/math/geom/Position")
+local Rand = require("../../../src/core/arc/math/Rand")
 local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
@@ -26,6 +33,7 @@ local costs: any = json.decode(fs.readFile("data/upstream/vectors/pathcosts.json
 
 local Trigger = EventType.Trigger
 local FieldIndex, IntraEdge = ControlPathfinder.FieldIndex, ControlPathfinder.IntraEdge
+local NodeIndex = ControlPathfinder.NodeIndex
 
 local function float(bits: number): number
 	return Num.intBitsToFloat(Num.int32(bits))
@@ -212,8 +220,12 @@ local function tick(update: (() -> ())?)
 	Events.fire(Trigger.afterGameUpdate)
 end
 
-local function walk(w: any)
+-- prepare(path) comes before anything asks the pathfinder for a cluster.
+local function walk(w: any, prepare: ((path: any) -> ())?)
 	local path = load(w)
+	if prepare ~= nil then
+		prepare(path)
+	end
 	for cost = 0, 3 do
 		for team = 1, 2 do
 			for i = 0, path.cwidth * path.cheight - 1 do
@@ -316,7 +328,211 @@ local function walk(w: any)
 	sameClusters(clusters(path), w.clustersAfter, `{w.name}, after`)
 end
 
+-- Upstream's clusterAstar (Mindustry's ControlPathfinder.java at v160.8, GPL-3.0, Anuke and contributors) line by line,
+-- on its maps and its queue. The port's own, on buffers, is held to it. Returns the way, and the costs and cameFrom of
+-- every node it reached.
+local function upstreamSearch(path: any, team: number, cost: number, first: number, last: number): (any, any, any)
+	local sides = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
+	local costTo, cameFrom, frontier = IntFloatMap.new(), IntIntMap.new(), PathfindQueue.new()
+	if first == last then
+		return IntSeq.with(first), costTo, cameFrom
+	end
+	cameFrom:put(first, first)
+	costTo:put(first, 0)
+	frontier:add(first, 0)
+
+	local function place(node: number): (number, number)
+		local cluster, dir, portal = NodeIndex.cluster(node), NodeIndex.dir(node), NodeIndex.portal(node)
+		local at = Vec2.new()
+		local cx, cy = cluster % path.cwidth, cluster // path.cwidth
+		path:portalToVec(path:getCreateClusterAt(team, cost, cluster), cx, cy, dir, portal, at)
+		return at.x / 8, at.y / 8
+	end
+	local function checkEdges(current: number, cx: number, cy: number, connections: any)
+		for i = 0, connections.size - 1 do
+			local hi, lo = connections:get(i)
+			local next_ = path:makeNodeIndex(cx, cy, IntraEdge.dir(hi, lo), IntraEdge.portal(hi, lo))
+			local newCost = Num.f32(costTo:get(current) + IntraEdge.cost(hi, lo))
+			if newCost < costTo:get(next_, math.huge) then
+				costTo:put(next_, newCost)
+				local x1, y1 = place(next_)
+				local x2, y2 = place(last)
+				frontier:add(next_, Num.f32(newCost + Num.f32(math.abs(x1 - x2) + math.abs(y1 - y2))))
+				cameFrom:put(next_, current)
+			end
+		end
+	end
+
+	while frontier.size > 0 do
+		local current = frontier:poll()
+		if current == last then
+			local result = IntSeq.new()
+			while current ~= first do
+				result:add(current)
+				current = cameFrom:get(current)
+			end
+			result:reverse()
+			return result, costTo, cameFrom
+		end
+		local cluster, dir, portal = NodeIndex.cluster(current), NodeIndex.dir(current), NodeIndex.portal(current)
+		local cx, cy = cluster % path.cwidth, cluster // path.cwidth
+		if cy >= path.cheight then
+			continue
+		end
+		local inner = path:getCreateClusterAt(team, cost, cluster).portalConnections[dir + 1]
+		if inner ~= nil and inner[portal + 1] ~= nil then
+			checkEdges(current, cx, cy, inner[portal + 1])
+		end
+		cx += sides[dir + 1][1]
+		cy += sides[dir + 1][2]
+		if cx >= 0 and cy >= 0 and cx < path.cwidth and cy < path.cheight then
+			local outer = path:getCreateCluster(team, cost, cx, cy).portalConnections[(dir + 2) % 4 + 1]
+			if outer ~= nil and outer[portal + 1] ~= nil then
+				checkEdges(current, cx, cy, outer[portal + 1])
+			end
+		end
+	end
+	return nil, costTo, cameFrom
+end
+
+-- Upstream's innerAstar the same way.
+local function upstreamInner(cost: any, box: { number }, first: number, goal: number, rect: { number }): number
+	local wwidth = Pathfinder.wwidth
+	local tiles = Vars.pathfinder.tiles
+	local costTo, frontier = IntFloatMap.new(), PathfindQueue.new()
+	costTo:put(first, 0)
+	frontier:add(first, 0)
+	local x1, x2 = math.min(rect[1], rect[3]), math.max(rect[1], rect[3])
+	local y1, y2 = math.min(rect[2], rect[4]), math.max(rect[2], rect[4])
+
+	while frontier.size > 0 do
+		local current = frontier:poll()
+		local cx, cy = Num.imod(current, wwidth), Num.idiv(current, wwidth)
+		if (cx >= x1 and cy >= y1 and cx <= x2 and cy <= y2) or current == goal then
+			return costTo:get(current)
+		end
+		for _, step in { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } } do
+			local x, y = cx + step[1], cy + step[2]
+			local next_ = x + wwidth * y
+			if x > box[3] or y > box[4] or x < box[1] or y < box[2] then
+				continue
+			end
+			local add = cost(1, buffer.readi32(tiles, next_ * 4))
+			if add < 0 then
+				continue
+			end
+			local newCost = Num.f32(costTo:get(current) + add)
+			if newCost < costTo:get(next_, math.huge) then
+				costTo:put(next_, newCost)
+				local left = math.abs(x - goal % wwidth) + math.abs(y - goal // wwidth)
+				frontier:add(next_, Num.f32(newCost + left))
+			end
+		end
+	end
+	return -1
+end
+
+-- What clusterAstar knows of the nodes its last search reached, by node: { cost, the node it came from }.
+local function reached(path: any): { [number]: { number } }
+	local out = {}
+	local portals = 8
+	local function node(slot: number): number
+		return NodeIndex.get(slot // (4 * portals), slot // portals % 4, slot % portals)
+	end
+	for slot = 0, path.cwidth * path.cheight * 4 * portals - 1 do
+		if buffer.readf32(path.nodeCosts, slot * 4) < 1e38 then
+			out[node(slot)] =
+				{ buffer.readf32(path.nodeCosts, slot * 4), node(buffer.readi32(path.nodeFrom, slot * 4)) }
+		end
+	end
+	return out
+end
+
+-- One search by both, on clusters of their own or the same ones. Returns upstream's way.
+local function sameSearch(path: any, upstream: any, cost: number, first: number, last: number, at: string): any
+	local want, costTo, cameFrom = upstreamSearch(upstream, 1, cost, first, last)
+	local got = path:clusterAstar({ resultPath = IntSeq.new(), team = 1 }, cost, first, last)
+	assert.equal(ints(got), ints(want), at)
+	if first ~= last then
+		local nodes = 0
+		for node, knows in reached(path) do
+			nodes += 1
+			if knows[1] ~= costTo:get(node, -1) or knows[2] ~= cameFrom:get(node, -1) then
+				assert.equal(knows, { costTo:get(node, -1), cameFrom:get(node, -1) }, `{at}, node {node}`)
+			end
+		end
+		assert.equal(nodes, costTo.size, `{at}, the nodes it reached`)
+	end
+	return want
+end
+
 return tests({
+	["a search takes upstream's own steps, over large random worlds that change unseen"] = function()
+		local found, lost = 0, 0
+		for seed = 1, 6 do
+			local rand = Rand.new(seed)
+			-- The last two are small, where a search comes back to a node after it made a cluster beside it.
+			local small = seed > 4
+			local w, h = if small then 40 else 70 + seed * 3, if small then 36 else 59 + seed
+			local world: any = {
+				w = w,
+				h = h,
+				floors = { "stone", "deep-water", "shallow-water" },
+				floor = {},
+				wall = {},
+				wallBlock = "stone-wall",
+				spawns = {},
+				builds = {},
+			}
+			local density = if small then 0.3 else 0.12 + seed * 0.07
+			for i = 1, w * h do
+				world.floor[i] = if rand:nextFloat() < 0.9 then 0 else rand:randomInt(1, 2)
+				world.wall[i] = if rand:nextFloat() < density then 1 else 0
+			end
+			-- Each makes its own clusters, as its searches reach them.
+			local path, upstream = load(world), ControlPathfinder.new()
+			for n = 1, if small then 300 else 30 do
+				if n % 2 == 0 or small then
+					path, upstream = ControlPathfinder.new(), ControlPathfinder.new()
+				end
+				local cost = if n % 5 == 0 then 1 else 0
+				local ends = {}
+				while #ends < 2 do
+					local cx, cy = rand:randomInt(0, path.cwidth - 1), rand:randomInt(0, path.cheight - 1)
+					local dir = rand:randomInt(0, 1)
+					local portals = path:getCreateCluster(1, cost, cx, cy).portals[dir + 1]
+					upstream:getCreateCluster(1, cost, cx, cy)
+					if portals ~= nil and portals.size > 0 then
+						table.insert(ends, path:makeNodeIndex(cx, cy, dir, rand:randomInt(0, portals.size - 1)))
+					end
+				end
+				for _ = 1, if small then 5 else 0 do
+					local i = rand:randomInt(0, path.cwidth * path.cheight - 1)
+					path:getCreateClusterAt(1, cost, i)
+					upstream:getCreateClusterAt(1, cost, i)
+				end
+				-- No pass comes, so what the search makes sees other tiles than the ends' clusters did.
+				for _ = 1, if small then 500 else 1500 do
+					local tile = Vars.world:tile(rand:randomInt(0, w - 1), rand:randomInt(0, h - 1))
+					tile:setBlock(Vars.content:block(if rand:nextFloat() < density then "stone-wall" else "air"))
+				end
+				local want = sameSearch(path, upstream, cost, ends[1], ends[2], `world {seed}, search {n}`)
+				for i = 0, path.cwidth * path.cheight - 1 do
+					local made = path:getClusterAt(1, cost, i) ~= nil
+					if made ~= (upstream:getClusterAt(1, cost, i) ~= nil) then
+						error(`world {seed}, search {n}: cluster {i} made by one search only`)
+					end
+				end
+				if want == nil then
+					lost += 1
+				else
+					found += 1
+				end
+			end
+		end
+		assert.truthy(found > 60 and lost > 5, `{found} found, {lost} not`)
+	end,
+
 	["the costs match Java's"] = function()
 		for i, tile in costs do
 			for _, case in tile.costs do
@@ -342,6 +558,222 @@ return tests({
 
 	["units find and follow Java's paths over the river world"] = function()
 		walk(worlds[4])
+	end,
+
+	["a search inside a cluster takes upstream's own steps, from any tile in it or beside it"] = function()
+		local found, lost, outside = 0, 0, 0
+		for seed = 1, 5 do
+			local rand = Rand.new(seed)
+			local w, h = 24 + seed * 5, 45 - seed * 3
+			local world: any = {
+				w = w,
+				h = h,
+				floors = { "stone", "deep-water", "shallow-water", "tar", "slag" },
+				floor = {},
+				wall = {},
+				wallBlock = "stone-wall",
+				spawns = {},
+				builds = {},
+			}
+			for i = 1, w * h do
+				world.floor[i] = if rand:nextFloat() < 0.7 then 0 else rand:randomInt(1, 4)
+				world.wall[i] = if rand:nextFloat() < 0.08 * seed - 0.05 then 1 else 0
+			end
+			local path = load(world)
+			-- Room for one tile: the queue has to grow.
+			path.innerQueue, path.innerWeights = buffer.create(4), buffer.create(4)
+			-- A crux wall costs a million. The first world is full of them: a sum of 17 isn't exact as a float.
+			for _ = 1, if seed == 1 then 3000 else 40 do
+				Vars.world
+					:tile(rand:randomInt(0, w - 1), rand:randomInt(0, h - 1))
+					:setBlock(Vars.content:block("copper-wall"), Team.crux)
+			end
+			for n = 1, 160 do
+				local cost = ControlPathfinder.costTypes:get(n % 4)
+				local minX = rand:randomInt(0, path.cwidth - 1) * 12
+				local minY = rand:randomInt(0, path.cheight - 1) * 12
+				local box = { minX, minY, math.min(minX + 11, w - 1), math.min(minY + 11, h - 1) }
+				path:loadCluster(1, cost, box[1], box[2], box[3], box[4])
+				for _ = 1, 4 do
+					local out = if rand:nextFloat() < 0.25 then 2 else 0
+					local x, y = rand:randomInt(minX - out, box[3] + out), rand:randomInt(minY - out, box[4] + out)
+					local first = x + y * w
+					-- A portal on one of the four sides.
+					local side = rand:randomInt(0, 3)
+					local across = side % 2 == 1
+					local from = if across then minX else minY
+					local to = if across then box[3] else box[4]
+					local a = rand:randomInt(from, to)
+					local b = rand:randomInt(a, to)
+					local at = ({ box[3], box[4], minX, minY })[side + 1]
+					local rect = if across then { b, at, a, at } else { at, b, at, a }
+					local goal = if across then (a + b) // 2 + at * w else at + (a + b) // 2 * w
+
+					local want = upstreamInner(cost, box, first, goal, rect)
+					local got = path:innerAstar(minX, minY, first, goal, rect[1], rect[2], rect[3], rect[4])
+					assert.equal(got, want, `world {seed}, search {n}, from {x}, {y}`)
+					if x < minX or y < minY or x > box[3] or y > box[4] then
+						outside += 1
+					end
+					if want == -1 then
+						lost += 1
+					else
+						found += 1
+					end
+				end
+			end
+			assert.truthy(buffer.len(path.innerQueue) >= 64, "the queue grew")
+			assert.equal(buffer.len(path.innerWeights), buffer.len(path.innerQueue))
+		end
+		assert.truthy(found > 1000 and lost > 100 and outside > 100, `{found} found, {lost} not, {outside} outside`)
+	end,
+
+	["a search breaks ties as upstream does, over clusters where many ways cost the same"] = function()
+		local world: any = {
+			w = 96,
+			h = 96,
+			floors = { "stone" },
+			floor = table.create(96 * 96, 0),
+			wall = {},
+			wallBlock = "stone-wall",
+			spawns = {},
+			builds = {},
+		}
+		local path = load(world)
+		local rand = Rand.new(1)
+		local side = path.cwidth
+		for n = 1, 150 do
+			-- Two portals on every side between two clusters, and an edge both ways between any two portals of a cluster. The
+			-- portals are 6 tiles apart and an edge costs 12, a cluster's width, or 18: ways often tie.
+			local made: { any } = {}
+			for i = 0, side * side - 1 do
+				local cx, cy = i % side, i // side
+				local portals = {}
+				for dir, inside in { cx < side - 1, cy < side - 1, cx > 0, cy > 0 } do
+					if inside then
+						portals[dir] = IntSeq.with(Point2.pack(6, 0), Point2.pack(11, 7))
+					end
+				end
+				local connections: { any } = {}
+				for dir in portals do
+					connections[dir] = { LongSeq.new(), LongSeq.new() }
+				end
+				for a = 0, 7 do
+					for b = a + 1, 7 do
+						local from, to = connections[a // 2 + 1], connections[b // 2 + 1]
+						if from ~= nil and to ~= nil then
+							-- Past 2^24 a sum of costs is rounded, and can come out as one that is there already.
+							local cost = if n > 120 then 5000000 + rand:randomInt(0, 2) else rand:randomInt(2, 3) * 6
+							from[a % 2 + 1]:add(IntraEdge.get(b // 2, b % 2, cost))
+							to[b % 2 + 1]:add(IntraEdge.get(a // 2, a % 2, cost))
+						end
+					end
+				end
+				made[i + 1] = { portals = portals, portalConnections = connections }
+			end
+			path.clusters = { [2] = { made } }
+			local ends = {}
+			for k = 1, 2 do
+				local cx, cy = rand:randomInt(0, side - 2), rand:randomInt(0, side - 2)
+				ends[k] = path:makeNodeIndex(cx, cy, rand:randomInt(0, 1), rand:randomInt(0, 1))
+			end
+			sameSearch(path, path, 0, ends[1], ends[2], `search {n}`)
+		end
+	end,
+
+	["a search whose frontier outgrows its buffers finds the same way"] = function()
+		local pathfinder: any
+		walk(worlds[1], function(path)
+			pathfinder = path
+			path.heapSlots, path.heapWeights = buffer.create(4), buffer.create(4)
+		end)
+		assert.truthy(buffer.len(pathfinder.heapSlots) >= 16, "it grew")
+		assert.equal(buffer.len(pathfinder.heapWeights), buffer.len(pathfinder.heapSlots))
+	end,
+
+	["units a pass sends the same way share a search, until a cluster is calculated"] = function()
+		local world: any = {
+			w = 96,
+			h = 96,
+			floors = { "stone" },
+			floor = table.create(96 * 96, 0),
+			wall = {},
+			wallBlock = "stone-wall",
+			spawns = {},
+			builds = {},
+		}
+		-- A wall between the units and where they go, with a gap at its end: a unit with nothing in between asks for no way.
+		for i = 1, 96 * 96 do
+			world.wall[i] = if (i - 1) % 96 == 60 and i <= 92 * 96 then 1 else 0
+		end
+		local path = load(world)
+		local searches = 0
+		path.clusterAstar = function(...)
+			searches += 1
+			return ControlPathfinder.clusterAstar(...)
+		end
+		-- Units at tiles 2, 2 and so on, to a tile each; how many searches their pass made.
+		local function send(
+			units: { { x: number, y: number, tx: number, ty: number, cost: number?, team: number? } }
+		): any
+			searches = 0
+			local requests = {}
+			for i, u in units do
+				local unit = newUnit(worlds[1].units[1])
+				unit.x, unit.y, unit.team = u.x * 8, u.y * 8, Team.get(u.team or 1)
+				unit.type.pathCostId = u.cost or 0
+				unit.type.pathCost = ControlPathfinder.costTypes:get(u.cost or 0)
+				path:getPathPosition(unit, Vec2.new(u.tx * 8, u.ty * 8))
+				requests[i] = path.unitRequests:get(unit)
+			end
+			path:run()
+			return requests
+		end
+		for i = 0, path.cwidth * path.cheight - 1 do
+			for cost = 0, 1 do
+				for team = 1, 2 do
+					path:getCreateClusterAt(team, cost, i)
+				end
+			end
+		end
+
+		local here = { x = 2, y = 2, tx = 90, ty = 88 }
+		local requests = send({ here, here, { x = 3, y = 2, tx = 90, ty = 88 } })
+		assert.equal(searches, 1)
+		assert.truthy(requests[1].resultPath.size > 5, "a way of several nodes")
+		for i = 2, 3 do
+			assert.equal(ints(requests[i].resultPath), ints(requests[1].resultPath))
+			assert.truthy(requests[i].resultPath ~= requests[1].resultPath, "each has a list of its own")
+		end
+
+		-- The next pass searches again. Another start, goal, cost or team is another search.
+		send({
+			here,
+			{ x = 40, y = 2, tx = 90, ty = 88 },
+			{ x = 2, y = 2, tx = 90, ty = 40 },
+			{ x = 2, y = 2, tx = 90, ty = 88, cost = 1 },
+			{ x = 2, y = 2, tx = 90, ty = 88, team = 2 },
+			here,
+		})
+		assert.equal(searches, 5)
+
+		-- A third team's unit has clusters made, so what was found before it is asked again.
+		send({ here, { x = 2, y = 2, tx = 90, ty = 88, team = 3 }, here, here })
+		assert.equal(searches, 3)
+
+		-- No way there is an answer too.
+		for i = 50, 82 do
+			for _, at in { { i, 50 }, { i, 82 }, { 50, i }, { 82, i } } do
+				Vars.world:tile(at[1], at[2]):setBlock(Vars.content:block("stone-wall"))
+			end
+		end
+		path:run()
+		local shut = { x = 2, y = 2, tx = 66, ty = 66 }
+		requests = send({ shut, shut, shut })
+		assert.equal(searches, 1)
+		for i = 1, 3 do
+			assert.equal(requests[i].notFound, true, `unit {i}`)
+		end
 	end,
 
 	["a unit whose way ends beside a wall stays on the tile, and one can start at tile 0"] = function()
@@ -537,8 +969,6 @@ return tests({
 	["a portal's place is the middle of the edge it is in"] = function()
 		local path = load(worlds[1])
 		local cluster = { portals = { nil, nil, nil, nil } } :: any
-		local IntSeq = require("../../../src/core/arc/struct/IntSeq")
-		local Point2 = require("../../../src/core/arc/math/geom/Point2")
 		for d = 1, 4 do
 			cluster.portals[d] = IntSeq.with(Point2.pack(9, 9), Point2.pack(6, 3))
 		end

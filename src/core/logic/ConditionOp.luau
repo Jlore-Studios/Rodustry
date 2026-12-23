@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/ConditionOp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: plain-table constants, each with its functions; test takes the constant first.
 
@@ -18,6 +19,16 @@ export type ConditionOp = {
 local all: { ConditionOp } = {}
 local ConditionOp: { [string]: any } = {}
 
+-- LVar.num, inlined here.
+local function num(v: any): number
+	if v.isobj then
+		return if v.objval ~= nil then 1 else 0
+	end
+	local value = v.numval
+	-- NaN - NaN and inf - inf are NaN.
+	return if value - value == 0 then value else 0
+end
+
 -- op:test(va, vb): whether the condition holds for two variables.
 local function test(self: ConditionOp, va: any, vb: any): boolean
 	if self == ConditionOp.strictEqual then
@@ -26,9 +37,9 @@ local function test(self: ConditionOp, va: any, vb: any): boolean
 	end
 	if self.objFunction ~= nil and va.isobj and vb.isobj then
 		--use object function if both are objects
-		return self.objFunction(va:obj(), vb:obj())
+		return self.objFunction(va.objval, vb.objval)
 	end
-	return self.numFunction(va:num(), vb:num())
+	return self.numFunction(num(va), num(vb))
 end
 
 local function add(name: string, symbol: string, fn: (number, number) -> boolean, objFn: ((any, any) -> boolean)?)

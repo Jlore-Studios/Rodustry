@@ -71,11 +71,14 @@ export type Player = {
 	sent: { { [string]: any } },
 	hear: ((intent: { [string]: any }) -> ())?,
 	remotes: { [string]: any },
+	about: { Value: string },
 	-- The files kept from the last visit, whether what changes is kept, and the changes, as the client sent them.
 	kept: { [string]: buffer },
 	saving: boolean,
 	changes: { buffer },
 	packs: { [string]: any },
+	-- Why they were sent out of the place, if they were.
+	kicked: string?,
 }
 
 -- Roblox with a window of 200 by 100, whose top bar takes 10.
@@ -112,8 +115,25 @@ function players.setup(): Player
 	-- The server's answers, player.files, and what was asked for.
 	player.files, player.asked = {}, {}
 	world.replicated.RodustryFiles = {
-		InvokeServer = function(_self: any, path: string): buffer?
+		InvokeServer = function(_self: any, path: string): any
 			table.insert(player.asked, path)
+			-- As server/Files answers: all the names, a folder, or a file.
+			if path == "*" then
+				local names = {}
+				for name in player.files do
+					table.insert(names, name)
+				end
+				table.sort(names)
+				return buffer.fromstring(table.concat(names, "\n"))
+			elseif string.sub(path, -1) == "/" then
+				local folder = {}
+				for name, text in player.files do
+					if string.sub(name, 1, #path) == path then
+						folder[name] = buffer.fromstring(text)
+					end
+				end
+				return folder
+			end
 			local text = player.files[path]
 			return if text ~= nil then buffer.fromstring(text) else nil
 		end,
@@ -141,7 +161,7 @@ function players.setup(): Player
 		end,
 	}
 	-- The remotes of the game: what the client sent, and what the server's do as they fire.
-	player.sent, player.remotes = {}, {}
+	player.sent, player.remotes, player.about = {}, {}, { Value = "" }
 	for _, name in { "Events", "Packets", "Snapshots" } do
 		player.remotes[name] = host.signal()
 	end
@@ -160,6 +180,8 @@ function players.setup(): Player
 		for name, signal in player.remotes do
 			ends[name] = { OnClientEvent = signal }
 		end
+		-- What the server says of itself, once it has.
+		ends.About = player.about
 		return ends
 	end
 	-- The files the player kept, unless the server can't say, and the changes to them.

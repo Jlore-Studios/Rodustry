@@ -30,7 +30,9 @@ local DataOutputStream = require("../../../../../src/core/java/DataOutputStream"
 local Env = require("../../../../../src/core/world/meta/Env")
 local Events = require("../../../../../src/core/arc/Events")
 local EventType = require("../../../../../src/core/game/EventType")
+local Effect = require("../../../../../src/core/entities/Effect")
 local Fx = require("../../../../../src/core/content/Fx")
+local Layer = require("../../../../../src/core/graphics/Layer")
 local Groups = require("../../../../../src/core/gen/Groups")
 local Interp = require("../../../../../src/core/arc/math/Interp")
 local ItemStack = require("../../../../../src/core/type/ItemStack")
@@ -933,7 +935,10 @@ return keep({ Vars }, {
 		assert.equal(sounds.name(driver.shootSound), "massdriver")
 		assert.equal(driver.shootSoundVolume, f32(0.7))
 		assert.equal(driver.shake, 3)
-		assert.equal(driver.transferEffect, nil, "a hand-made driver waits for the dump's effect")
+		assert.equal(driver.transferEffect.lifetime, 11, "an effect of its own")
+		assert.equal(driver.transferEffect.clip, 600)
+		assert.equal(driver.transferEffect.layer, Layer.flyingUnitLow - 1)
+		assert.truthy(rawequal(Effect.get(driver.transferEffect.id), driver.transferEffect))
 		assert.truthy(rawequal(driver.group, BlockGroup.units))
 		assert.equal(driver.outlineIcon, true)
 		assert.equal(driver.regionRotated1, 1)
@@ -1126,7 +1131,7 @@ return keep({ Vars }, {
 		local contentMaker = content:block("constructor") :: any
 		assert.truthy(ConsumeItemDynamic.instanceOf(contentMaker.consumers[1]), "its consumer has its class")
 		local contentDriver = content:block("payload-mass-driver") :: any
-		assert.truthy(contentDriver.transferEffect ~= nil, "the dump's effect fills the hand-made nil")
+		assert.truthy(contentDriver.transferEffect ~= nil, "it has the dump's effect")
 		assert.truthy(rawequal(contentDriver.transferEffect, ContentData.effects()[356]))
 
 		local names = {

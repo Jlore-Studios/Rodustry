@@ -24,7 +24,7 @@
 --     (docs/PLAN.md, M14). It sees every effect created, wherever the camera is. What an effect draws from Mathf's
 --     generator only when it is seen (a decal's sprite) comes from a generator of its own, so listening never changes
 --     the world. A client that plays an event calls create on the same effect.
---   - The content effects are ContentData's, by id, and Effect.all has the ones made outside it. get reads both.
+--   - Effect.all has the dump's effects first (ContentData.loadEffects), then those the units' inits and packs make.
 local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
 local Core = require("../arc/Core")
@@ -32,6 +32,7 @@ local Draw = require("../arc/graphics/g2d/Draw")
 local Layer = require("../graphics/Layer")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local lazy = require("../java/lazy")
 local Pal = require("../graphics/Pal")
 local Rand = require("../arc/math/Rand")
 local Scaled = require("../arc/math/Scaled")
@@ -140,9 +141,17 @@ local function ContentData(): any
 end
 
 -- Decal needs the entities, which need the content.
-local function Decal(): any
+local Decal = lazy(function(): any
 	return (require :: any)("./Decal")
-end
+end)
+
+local EntityProcess = lazy(function(): any
+	return (require :: any)("./EntityProcess")
+end)
+
+local EffectState = lazy(function(): any
+	return (require :: any)("./EffectState")
+end)
 
 local function headless(): boolean
 	return Vars().headless or Vars().renderer == nil
@@ -207,15 +216,14 @@ function Effect.create(self: Effect, x: number, y: number, rotation: number, col
 end
 
 function Effect.add(self: Effect, x: number, y: number, rotation: number, color: any, data: any)
-	local EntityProcess = (require :: any)("./EntityProcess")
-	local entity = (require :: any)("./EffectState").create()
+	local entity = EffectState().create()
 	entity.effect = self
 	entity.rotation = f32(self.baseRotation + rotation)
 	entity.data = data
 	entity.lifetime = self.lifetime
 	entity:set(x, y)
 	entity.color:set(color)
-	if self.followParent and EntityProcess.is(data, "PosComp") then
+	if self.followParent and EntityProcess().is(data, "PosComp") then
 		entity.parent = data
 		entity.rotWithParent = self.rotWithParent
 	end
@@ -250,8 +258,7 @@ function Effect.renderContainer(self: Effect, e: any)
 end
 
 function Effect.get(id: number): any?
-	local content = ContentData().effects()
-	local all = if #content > 0 then content else Effect.all
+	local all = Effect.all
 	if id >= #all or id < 0 then
 		return nil
 	end

@@ -189,6 +189,7 @@ public class VectorsAiDesktop{
         c.ops.put("gone", v -> player.gone = v > 0);
         c.ops.put("console", v -> console.open = v > 0);
         c.ops.put("editor", v -> Vars.state.rules.editor = v > 0);
+        c.ops.put("swap", v -> Core.settings.put("swapdiagonal", v > 0));
         c.ops.put("shown", v -> Core.settings.put("editor-blocks-shown", v > 0));
         c.ops.put("hide", v -> on.logicHideHud = v > 0);
         c.ops.put("margin", v -> Core.scene.marginBottom = v);
@@ -236,7 +237,7 @@ public class VectorsAiDesktop{
         Case c = touching();
         c.build = root -> root.table(t -> touch.buildPlacementUI(t)).size(400, 100);
         int BREAK = 3, DIAGONAL = 5, ROTATE = 7, OK = 9;
-        c.steps = steps("say", 0, "act", 0.1, "draw", 0, click(BREAK), click(BREAK), "block", 1, click(BREAK), click(BREAK), click(DIAGONAL), click(DIAGONAL),
+        c.steps = steps("say", 0, "act", 0.1, "draw", 0, click(BREAK), click(BREAK), "block", 1, click(BREAK), click(BREAK), click(DIAGONAL), click(DIAGONAL), "swap", 1, "act", 0.1, "draw", 0, "swap", 0, "act", 0.1, "draw", 0,
             // a block that doesn't rotate, one that does, and none
             click(ROTATE), "rebuild", 1, click(ROTATE), "block", 2, click(ROTATE), click(ROTATE), click(ROTATE), click(ROTATE), "schematic", 1, "act", 0.1, "draw", 0, "block", 0, "act", 0.1, "draw", 0,
             click(OK), click(OK), "schematic", 0, "rebuild", 1, "act", 0.1, "draw", 0, "rebuild", 0, "act", 0.1, "draw", 0,

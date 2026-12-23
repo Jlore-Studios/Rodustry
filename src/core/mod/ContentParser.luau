@@ -121,18 +121,16 @@ end
 -- What Java's split("/") gives: no empty strings at the end.
 local function split(text: string): { string }
 	local parts = string.split(text, "/")
-	while #parts > 1 and parts[#parts] == "" do
+	while parts[#parts] == "" do
 		parts[#parts] = nil
 	end
 	return parts
 end
 
-local function second(parts: { string }): string
-	return parts[2]
-		or raise(
-			"java.lang.ArrayIndexOutOfBoundsException",
-			`Index 1 out of bounds for length {if #parts == 1 and parts[1] == "" then 0 else #parts}`
-		)
+-- parts[i], from 0.
+local function part(parts: { string }, i: number): string
+	return parts[i + 1]
+		or raise("java.lang.ArrayIndexOutOfBoundsException", `Index {i} out of bounds for length {#parts}`)
 end
 
 local function each(value: JsonData): () -> JsonData
@@ -442,13 +440,15 @@ local function internalRead(self: ContentParser, type: any, elementType: any, js
 	if type == nil then
 		return Json.readValueKeyed(self.parser, type, elementType, jsonData, keyType)
 	end
+	local parse = self.classParsers:get(type)
 	if jsonData == nil then
+		-- Java's name for it: a class parser's parameter, or this method's.
 		raise(
 			"java.lang.NullPointerException",
-			'Cannot invoke "arc.util.serialization.JsonValue.isString()" because "jsonData" is null'
+			'Cannot invoke "arc.util.serialization.JsonValue.isString()" because '
+				.. `"{if parse ~= nil then "data" else "jsonData"}" is null`
 		)
 	end
-	local parse = self.classParsers:get(type)
 	if parse ~= nil then
 		return parse(self, type, jsonData)
 	end
@@ -477,15 +477,15 @@ local function internalRead(self: ContentParser, type: any, elementType: any, js
 		local parts = split(text)
 		if type == ITEM_STACK then
 			-- "item/amount" syntax
-			return self.parser:fromJson(type, `\{item: {parts[1]}, amount: {second(parts)}}`)
+			return self.parser:fromJson(type, `\{item: {part(parts, 0)}, amount: {part(parts, 1)}}`)
 		elseif type == PAYLOAD_STACK then
 			-- "payloaditem/amount" syntax
-			local number = Strings.parseInt(second(parts), 1)
+			local number = Strings.parseInt(part(parts, 1), 1)
 			local cont = Vars.content:unit(parts[1]) or Vars.content:block(parts[1])
 			return PAYLOAD_STACK:module().new(cont or port("content.Blocks").router, number)
 		elseif type == LIQUID_STACK or type == CONSUME_LIQUID then
 			-- "liquid/amount" syntax
-			return self.parser:fromJson(type, `\{liquid: {parts[1]}, amount: {second(parts)}}`)
+			return self.parser:fromJson(type, `\{liquid: {part(parts, 0)}, amount: {part(parts, 1)}}`)
 		end
 	end
 
@@ -736,9 +736,10 @@ parsers[ContentType.unit] = function(self, mod, name, value)
 		if typeVal ~= nil and not typeVal:isString() then
 			runtime(`Unit '{name}' has an incorrect type. Types must be strings.`)
 		end
-		-- Without a type Java leaves what UnitType's constructor sets: UnitEntity::create for a name EntityMapping
-		-- doesn't have, as a pack's never is.
-		unit.constructor = self:unitType(typeVal)
+		-- A template can set a constructor of its own, as MissileUnitType does.
+		if unit.constructor == nil or typeVal ~= nil then
+			unit.constructor = self:unitType(typeVal)
+		end
 	else
 		unit = self:locate(ContentType.unit, name)
 	end
@@ -1692,7 +1693,7 @@ function ContentParser.resolve(self: ContentParser, base: string?, def: any?, wa
 		return def
 	end
 	if base == nil then
-		return raise("java.lang.NullPointerException", "base is null")
+		return raise("java.lang.NullPointerException", 'Cannot invoke "String.isEmpty()" because "base" is null')
 	end
 
 	-- return mapped class if found in the global map

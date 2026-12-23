@@ -8,8 +8,10 @@ local Frames = {}
 
 -- The most bytes of the stream one event takes. Roblox gives no limit for a RemoteEvent.
 Frames.CHUNK = 60000
--- Roblox drops an unreliable event over 1,000 bytes, its other arguments included.
-Frames.BUNDLE = 900
+-- Roblox drops an unreliable event over 1,000 bytes, its other arguments included: the session's number, and a few bytes
+-- that say what each argument is. Most of the world's snapshots are 800 to 900 bytes and one in ten is longer, up to some
+-- 970: less room here would send those on the stream, where they come late and set back what newer ones moved.
+Frames.BUNDLE = 960
 
 local LONG, SHORT = 4, 2
 

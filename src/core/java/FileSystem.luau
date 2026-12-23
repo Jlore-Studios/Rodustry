@@ -26,6 +26,8 @@ export type FileSystem = {
 	-- The bytes of a file on the classpath, what Java's getResourceAsStream("/" + path) reads: a host's own assets. Nil
 	-- if there is none.
 	resource: (path: string) -> buffer?,
+	-- Whether there is such a file, for a host whose resources take long to come. Without it, resource says.
+	hasResource: ((path: string) -> boolean)?,
 	-- Where a relative path starts (the property user.dir), and where temporary files go (java.io.tmpdir).
 	workingDirectory: string,
 	temporaryDirectory: string,
