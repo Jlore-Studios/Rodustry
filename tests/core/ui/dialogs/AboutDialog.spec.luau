@@ -9,6 +9,7 @@ local Events = require("../../../../src/core/arc/Events")
 local Fi = require("../../../../src/core/arc/files/Fi")
 local ImageButton = require("../../../../src/core/arc/scene/ui/ImageButton")
 local MockFiles = require("../../../../src/core/arc/mock/MockFiles")
+local TextButton = require("../../../../src/core/arc/scene/ui/TextButton")
 local Vars = require("../../../../src/core/Vars")
 
 return {
@@ -42,6 +43,9 @@ return {
 				Vars.steam = v > 0
 			end,
 			done = function() end,
+			button = function(v)
+				dialogs.nth(TextButton, v):fireClick()
+			end,
 			credits = function()
 				dialogs.all[1]:showCredits()
 			end,
