@@ -23,6 +23,14 @@ local StatusComp = require("./StatusComp")
 local Team = require("../../game/Team")
 local TeamComp = require("./TeamComp")
 local Time = require("../../arc/util/Time")
+local lazy = require("../../java/lazy")
+
+local constructBlock = lazy(function(): any
+	return (require :: any)("../../world/blocks/ConstructBlock")
+end)
+local blocks = lazy(function(): any
+	return (require :: any)("../../content/Blocks")
+end)
 
 local f32 = Num.f32
 local MAX_VALUE = 3.4028234663852886e38
@@ -63,22 +71,16 @@ local function notPorted(what: string): never
 	error(`BuilderComp: not yet ported ({what})`, 3)
 end
 
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
-end
+end)
 
 -- Java's `build instanceof ConstructBuild`.
 local function isConstructBuild(build: any): boolean
 	if build == nil then
 		return false
 	end
-	local ConstructBlock = (require :: any)("../../world/blocks/ConstructBlock")
-	if ConstructBlock.ConstructBuild ~= nil then
-		return Building.instanceOf(build, ConstructBlock.ConstructBuild)
-	elseif ConstructBlock.instanceOf(build.block) then
-		return notPorted("ConstructBuild")
-	end
-	return false
+	return Building.instanceOf(build, constructBlock().ConstructBuild)
 end
 
 -- Whether the core has less than needed(stack) of an item the block takes. nil needs nothing.
@@ -111,7 +113,7 @@ function BuilderComp.validatePlans(entity: any)
 	local plans = entity.plans
 	if plans.size > 0 then
 		local world = vars().world
-		local air = (require :: any)("../../content/Blocks").air
+		local air = blocks().air
 		local it = plans:iterator()
 		while it:hasNext() do
 			local plan = it:next()
@@ -339,8 +341,7 @@ function BuilderComp.updateBuildLogic(entity: any)
 		if current.breaking then
 			construct:deconstruct(entity, core, bs)
 		elseif allowBuildCurrent then --only allow building unlocked blocks
-			-- construct(Unit, CoreBuild, float, Object): construct alone is what sets up a building's fields.
-			construct:constructWith(entity, core, bs, current.config)
+			construct:constructUnit(entity, core, bs, current.config)
 		end
 
 		current.stuck = Mathf.equal(current.progress, construct.progressField)

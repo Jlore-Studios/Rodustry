@@ -15,6 +15,11 @@ local RotComp = require("./RotComp")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
 local UnitComp = require("./UnitComp")
+local lazy = require("../../java/lazy")
+
+local commandAI = lazy(function(): any
+	return (require :: any)("../../ai/types/CommandAI")
+end)
 
 local f32 = Num.f32
 
@@ -123,7 +128,7 @@ function SegmentComp.collisionLayer(entity: any): number
 end
 
 function SegmentComp.isCommandable(entity: any): boolean
-	local CommandAI = (require :: any)("../../ai/types/CommandAI")
+	local CommandAI = commandAI()
 	return entity.parentSegment == nil and CommandAI.instanceOf(entity.controller)
 end
 

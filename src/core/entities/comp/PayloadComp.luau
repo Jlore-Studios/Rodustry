@@ -23,6 +23,17 @@ local Seq = require("../../arc/struct/Seq")
 local Tmp = require("../../arc/util/Tmp")
 local UnitComp = require("./UnitComp")
 local UnitPayload = require("../../world/blocks/payloads/UnitPayload")
+local lazy = require("../../java/lazy")
+
+local worldClass = lazy(function(): any
+	return (require :: any)("../../core/World")
+end)
+local powerGraph = lazy(function(): any
+	return (require :: any)("../../world/blocks/power/PowerGraph")
+end)
+local units = lazy(function(): any
+	return (require :: any)("../Units")
+end)
 
 local f32 = Num.f32
 -- Vars.tilesize
@@ -51,12 +62,12 @@ PayloadComp.component = {
 	nulls = { "payloadPower" },
 }
 
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
-end
+end)
 
 local function toTile(coord: number): number
-	return (require :: any)("../../core/World").toTile(coord)
+	return worldClass().toTile(coord)
 end
 
 -- clears the removed state of a client's unit so it can be synced
@@ -80,7 +91,7 @@ function PayloadComp.update(entity: any)
 	for _, pay in payloads do
 		if BuildPayload.instanceOf(pay) and pay.build.power ~= nil then
 			if entity.payloadPower == nil then
-				entity.payloadPower = (require :: any)("../../world/blocks/power/PowerGraph").new(false)
+				entity.payloadPower = powerGraph().new(false)
 			end
 
 			pay.build.power.graph = nil
@@ -227,7 +238,7 @@ local function canStand(entity: any, u: any): boolean
 	if not u:canPass(toTile(f32(entity.x + Tmp.v1.x)), toTile(f32(entity.y + Tmp.v1.y))) then
 		return false
 	end
-	local Units = (require :: any)("../Units")
+	local Units = units()
 	return Units.count(entity.x, entity.y, u:physicSize(), function(o: any): boolean
 		return o:isGrounded() and o.hitSize > 14
 	end) <= 1

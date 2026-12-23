@@ -14,6 +14,11 @@ local RotComp = require("./RotComp")
 local Rules = require("../../game/Rules")
 local Time = require("../../arc/util/Time")
 local UnitComp = require("./UnitComp")
+local lazy = require("../../java/lazy")
+
+local blocks = lazy(function(): any
+	return (require :: any)("../../content/Blocks")
+end)
 
 local f32 = Num.f32
 -- Vars.tilesize
@@ -49,16 +54,16 @@ CrawlComp.component = {
 	replace = { solidity = true, floorSpeedMultiplier = true, drownFloor = true },
 }
 
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
-end
+end)
 
 function CrawlComp.solidity(entity: any): ((number, number) -> boolean)?
 	return if entity:ignoreSolids() then nil else EntityCollisions.legsSolid
 end
 
 function CrawlComp.floorSpeedMultiplier(entity: any): number
-	local on = if entity:isFlying() then ((require :: any)("../../content/Blocks")).air:asFloor() else entity:floorOn()
+	local on = if entity:isFlying() then blocks().air:asFloor() else entity:floorOn()
 	--TODO take into account extra blocks
 	local floor = f32((if on:isDeep() then f32(0.45) else on.speedMultiplier) ^ entity.type.floorMultiplier)
 	return f32(f32(floor * entity.speedMultiplier) * entity.lastCrawlSlowdown)

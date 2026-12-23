@@ -3,7 +3,9 @@
 -- Vars.init() and initWorld() (src/core/Vars.luau): a process can hold one game after another, and an earlier game's
 -- world must not hear a later one's events.
 
+local Core: any = require("../../src/core/arc/Core")
 local Items = require("../../src/core/content/Items")
+local Settings: any = require("../../src/core/arc/Settings")
 local Team = require("../../src/core/game/Team")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
@@ -40,7 +42,7 @@ return {
 		assert.equal(Vars.indexer:hasOre(Items.copper), true)
 		assert.equal(first.floorMap, nil, "the first game's indexer heard of no world")
 		assert.equal(Vars.indexer:isBlockPresent(router), false)
-		assert.truthy(Vars.spawner ~= nil and Vars.pathfinder ~= nil)
+		assert.truthy(Vars.spawner ~= nil and Vars.pathfinder ~= nil and Vars.fogControl ~= nil)
 		-- Loading a world makes a new unit pathfinder, once, and it alone hears of a changed tile.
 		local loaded = Vars.controlPath
 		assert.truthy(not rawequal(path, loaded))
@@ -48,9 +50,19 @@ return {
 		Vars.world:tile(3, 3):setBlock(content:block("stone-wall"), Team.derelict)
 		assert.truthy(loaded.queue:size() > 0)
 		assert.equal({ path.queue:size(), firstPath.queue:size() }, { 0, 0 })
+		assert.equal(Vars.universe, nil, "there are no settings to read its time from")
 		assert.equal(Team.sharded:data().buildings.size, 0)
 		Vars.headless = false
 		Vars.init()
 		assert.equal(Vars.pathfinder, nil)
+		assert.equal(Vars.fogControl, nil)
+
+		local settings = Core.settings
+		Core.settings = Settings.new()
+		Vars.initWorld()
+		assert.equal(Vars.universe:seconds(), 0)
+		Core.settings = settings
+		Vars.init()
+		assert.equal(Vars.universe, nil)
 	end,
 }

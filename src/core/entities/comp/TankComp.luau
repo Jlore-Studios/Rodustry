@@ -15,6 +15,14 @@ local PosComp = require("./PosComp")
 local Rules = require("../../game/Rules")
 local Time = require("../../arc/util/Time")
 local UnitComp = require("./UnitComp")
+local lazy = require("../../java/lazy")
+
+local constructBlock = lazy(function(): any
+	return (require :: any)("../../world/blocks/ConstructBlock")
+end)
+local blocks = lazy(function(): any
+	return (require :: any)("../../content/Blocks")
+end)
 
 local f32 = Num.f32
 -- Vars.tilesize
@@ -44,9 +52,9 @@ TankComp.component = {
 	replace = { floorSpeedMultiplier = true, drownFloor = true },
 }
 
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
-end
+end)
 
 function TankComp.update(entity: any)
 	local Vars = vars()
@@ -106,7 +114,7 @@ function TankComp.update(entity: any)
 					local pace = f32(f32(f32(entity.speedMultiplier - 1) / 5) + 1)
 					t.build:damageTeam(team, f32(crush * pace))
 				elseif t:block().unitMoveBreakable then
-					local ConstructBlock = (require :: any)("../../world/blocks/ConstructBlock")
+					local ConstructBlock = constructBlock()
 					ConstructBlock.deconstructFinish(t, t:block(), entity)
 				end
 			end
@@ -129,9 +137,7 @@ end
 
 function TankComp.floorSpeedMultiplier(entity: any): number
 	local type = entity.type
-	local on = if entity:isFlying() or type.hovering
-		then ((require :: any)("../../content/Blocks")).air:asFloor()
-		else entity:floorOn()
+	local on = if entity:isFlying() or type.hovering then blocks().air:asFloor() else entity:floorOn()
 	--TODO take into account extra blocks
 	return f32(f32(f32(on.speedMultiplier ^ type.floorMultiplier) * entity.speedMultiplier) * entity.lastSlowdown)
 end

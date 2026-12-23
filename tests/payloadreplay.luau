@@ -175,7 +175,7 @@ local function named(kind: any, name: string): any
 	return assert(Vars.content:getByName(kind, name), `no {kind.name} {name}`)
 end
 
-local function written(of: any, method: string): string
+local function bytesFrom(of: any, method: string): string
 	local stream = ByteArrayOutputStream.new()
 	of[method](of, Writes.new(DataOutputStream.new(stream)))
 	return longhex.bytesToHex(stream:toByteArray())
@@ -184,9 +184,9 @@ end
 -- A building's save bytes, with what an assembler was given sorted, as the log has it: Java writes it in the order of a
 -- map whose keys have Object's hash code (VectorsPayloads' bytes).
 local function hexOf(build: any): string
-	local hex = written(build, "writeAll")
+	local hex = bytesFrom(build, "writeAll")
 	if PayloadSeq.instanceOf(build.blocks) then
-		local blocks = written(build.blocks, "write")
+		local blocks = bytesFrom(build.blocks, "write")
 		local entries = {}
 		for i = 5, #blocks, 14 do
 			table.insert(entries, string.sub(blocks, i, i + 13))

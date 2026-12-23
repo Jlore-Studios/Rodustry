@@ -66,9 +66,12 @@ return {
 			assert.equal(TeamComp.cheating(entity), true, "the team rule decides")
 
 			assert.equal(TeamComp.inFogTo(entity, Team.sharded), false, "one's own team is never fogged")
-			assert.errors(function()
-				TeamComp.inFogTo(entity, Team.crux)
-			end, "not yet ported (fogControl)")
+			local fogControl = Vars.fogControl
+			Vars.fogControl = nil
+			local ok, err = pcall(TeamComp.inFogTo, entity, Team.crux)
+			Vars.fogControl = fogControl
+			assert.equal(ok, false)
+			assert.truthy(string.find(tostring(err), "not yet ported (fogControl)", 1, true))
 		end)
 	end,
 }

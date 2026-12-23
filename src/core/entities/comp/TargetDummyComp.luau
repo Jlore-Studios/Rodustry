@@ -28,9 +28,6 @@ end
 
 function TargetDummyComp.rawDamage(entity: any, amount: number)
 	local TargetDummy = (require :: any)("../../world/blocks/defense/TargetDummy")
-	if TargetDummy.TargetDummyBuild == nil then
-		error("TargetDummyComp: not yet ported (TargetDummyBuild)", 2)
-	end
 	local building = entity.building
 	if building ~= nil and Building.instanceOf(building, TargetDummy.TargetDummyBuild) then
 		building:dummyHit(amount)
