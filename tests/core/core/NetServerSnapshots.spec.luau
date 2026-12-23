@@ -268,22 +268,16 @@ end
 
 local tests: { [string]: () -> () } = {}
 
-for r = 1, 8 do
-	tests[`run {r} of a client's snapshots does as Java's`] = function()
+-- A test on a server that has just begun, with a unit's own clock the same as the server's, as it is in Java.
+local function test(run: () -> ()): () -> ()
+	return function()
 		local millis = EntityIO.millis
 		-- the date, as what the game's own time is short of it
 		local date = Time.millis() - millis()
-		-- a unit's own clock says the same as the server's here, as it does in Java
 		EntityIO.millis = Time.millis
 		local ok, err = pcall(function()
 			setup()
-			for i, step in vectors()[r] do
-				local at = `step {i}, {step[1]}`
-				table.clear(happened)
-				ops[step[1]](step[2])
-				assert.equal(happened, step[3], at)
-				assert.equal(state(), step[4], at)
-			end
+			run()
 		end)
 		-- while there is still content for units to leave their teams' counts of
 		Groups.clear()
@@ -295,5 +289,103 @@ for r = 1, 8 do
 		end
 	end
 end
+
+for r = 1, 8 do
+	tests[`run {r} of a client's snapshots does as Java's`] = test(function()
+		for i, step in vectors()[r] do
+			local at = `step {i}, {step[1]}`
+			table.clear(happened)
+			ops[step[1]](step[2])
+			assert.equal(happened, step[3], at)
+			assert.equal(state(), step[4], at)
+		end
+	end)
+end
+
+-- What the runs can't show, since the extractor sets the time of the last snapshot before each.
+tests["a first snapshot counts as 16 ms, and each is timed from the last"] = test(function()
+	ops.unit({ "poly", 0, 0, false })
+	local con = mover.con
+	local limit = moved:speed() * 60 * 1.1
+	local function says(x: number, plans: any)
+		-- nothing but where it is, 1000 away
+		NetServer.clientSnapshot(
+			mover,
+			0,
+			moved.id,
+			false,
+			x,
+			0,
+			5,
+			6,
+			0,
+			0,
+			0,
+			0,
+			nil,
+			false,
+			false,
+			false,
+			false,
+			nil,
+			0,
+			plans,
+			0,
+			0,
+			0,
+			0
+		)
+	end
+	says(1000)
+	assert.near(moved.x, limit * 0.016, 0.0001)
+	assert.equal(con.lastReceivedClientTime, now)
+	local before = moved.x
+	Time.setMillis(now + 100)
+	says(1000)
+	assert.near(moved.x - before, limit * 0.1, 0.0001)
+	assert.equal(con.lastReceivedClientTime, now + 100)
+end)
+
+tests["a client's aim lets go of a target, and a plan is asked about with its config"] = test(function()
+	ops.unit({ "poly", 0, 0, false })
+	local configs: { any } = {}
+	Vars.netServer.admins:addActionFilter(function(action: any): boolean
+		table.insert(configs, action.config)
+		return true
+	end)
+	moved.mounts[1].target = moved
+	local plan = BuildPlan.new(9, 10, 0, Blocks.router, "a config")
+	local plans = Queue.new()
+	plans:addLast(plan)
+	NetServer.clientSnapshot(
+		mover,
+		0,
+		moved.id,
+		false,
+		0,
+		0,
+		5,
+		6,
+		0,
+		0,
+		0,
+		0,
+		nil,
+		false,
+		false,
+		false,
+		true,
+		nil,
+		0,
+		plans,
+		0,
+		0,
+		0,
+		0
+	)
+	assert.equal(moved.mounts[1].target, nil)
+	assert.equal(configs, { "a config" })
+	assert.truthy(moved.plans:first() == plan)
+end)
 
 return keep({ Core, Vars }, tests)

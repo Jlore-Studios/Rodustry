@@ -74,7 +74,7 @@ See [LANES.md](../LANES.md).
     sectors. An achievement that only comes of several things in a row has a scene in `aScene`.
   - `PerfCounter.nanos` is for a host to put a clock in. The core has none, so a counter reads 0 until then.
 
-- **Slice 8, the client** (`lane/mod-08-client`): all of `NetClient` but named music, and `NetServer.clientSnapshot`.
+- **Slice 8, the client** (`lane/mod-08-client`): all of `NetClient`, `NetServer.clientSnapshot` and `Net.showError`.
   - `tools/extract/VectorsClient.java` runs 12 random scripts of 300 steps on Java's own `NetClient`, whose interface,
     connection and input only write down what they are asked (`net-client.json`), and 8 of 250 on what a server makes of
     a client's snapshots, with real units on a real world (`net-client-snapshots.json`). To add an operation, add it to
@@ -90,7 +90,7 @@ See [LANES.md](../LANES.md).
 1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
    from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
    bolt.
-2. `NetClient.playMusic`, once `SoundControl` (systems lane) is on main. `Control`, whose rules start and leave a sector.
+2. `Control`, whose rules start and leave a sector.
 3. `NetworkIO.writeWorld` and `loadWorld`, once `SaveIO` is.
 
 ## Needs
