@@ -1,0 +1,258 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The client's world on Roblox: a game with a base and units (busyworld.luau), drawn by the port's own renderer, on
+-- parts and images as Roblox has them (host.luau, pixels.luau).
+local assert = require("../assert")
+local busyworld = require("./busyworld")
+local host = require("./host")
+local keep = require("../keep")
+local pixels = require("./pixels")
+local roblox: any = require("@lune/roblox")
+local Assets = require("../../roblox/client/render/Assets")
+local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
+local Space = require("../../roblox/shared/Space")
+local Core = require("../../src/core/arc/Core") :: any
+local Vars = require("../../src/core/Vars") :: any
+
+local WIDTH, HEIGHT = 1280, 720
+
+type Shown = {
+	busy: busyworld.Busy,
+	view: any,
+	folder: any,
+	service: any,
+	host: any,
+	assets: any,
+	-- How many parts the last frame moved.
+	moved: number,
+	frame: (x: number, y: number, scale: number?) -> any,
+	parts: () -> { any },
+	-- The parts whose decal shows an image.
+	showing: (image: any) -> { any },
+	close: () -> (),
+}
+
+-- Every sprite has an image, if images is true.
+local function setup(images: boolean, rules: { [string]: any }?): Shown
+	local world = host.new()
+	local self: any = { host = world, service = pixels.service(), moved = 0 }
+	world.services.AssetService = self.service
+	world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
+		self.moved += #parts
+		for i, part in parts do
+			part.CFrame = frames[i]
+		end
+	end
+	self.folder = roblox.Instance.new("Folder")
+	self.assets = Assets.new()
+	if images then
+		self.assets.assets = setmetatable({}, {
+			__index = function(_self: any, name: any): any
+				return { image = `rbxassetid://{name}`, width = 32, height = 32 }
+			end,
+		})
+	end
+	self.busy = busyworld.new(4, WIDTH, HEIGHT, rules)
+	self.view = world.load("roblox/client/render/WorldView").new(self.assets, self.folder)
+	function self.frame(x: number, y: number, scale: number?): any
+		busyworld.frame(self.busy, x, y, scale or 4)
+		self.moved = 0
+		local seen = self.view:show(self.busy.list, WIDTH, HEIGHT)
+		self.busy.list:begin()
+		return seen
+	end
+	function self.parts(): { any }
+		return self.folder:FindFirstChild("Sprites"):GetChildren()
+	end
+	function self.showing(image: any): { any }
+		local out = {}
+		local content = world.contents[image]
+		for _, part in self.folder:GetDescendants() do
+			local decal = if part:IsA("BasePart") then part:FindFirstChildOfClass("Decal") else nil
+			if decal ~= nil and content ~= nil and decal.TextureContent == content and part.CFrame.Y > 0 then
+				table.insert(out, part)
+			end
+		end
+		return out
+	end
+	function self.close()
+		self.busy.close()
+	end
+	return self
+end
+
+-- The image of one of the renderer's buffers.
+local function imageOf(shown: Shown, frameBuffer: any): any
+	return shown.view.images:find(frameBuffer:getTexture())
+end
+
+local function floors(shown: Shown): number
+	local count = 0
+	for _, child in shown.folder:GetChildren() do
+		if child.Name == "Floor" then
+			count += #child:GetChildren()
+		end
+	end
+	return count
+end
+
+-- The asset a part's decal shows, or "" for none. Lune has no value for one that wasn't set.
+local function textureOf(part: any): string
+	local decal = part:FindFirstChildOfClass("Decal")
+	if decal == nil then
+		return ""
+	end
+	local ok, texture = pcall(function()
+		return decal.Texture
+	end)
+	return if ok then texture else ""
+end
+
+local function with(images: boolean, rules: { [string]: any }?, run: (shown: Shown) -> ())
+	local shown = setup(images, rules)
+	local ok, err = pcall(run, shown)
+	shown.close()
+	if not ok then
+		error(err, 0)
+	end
+end
+
+local tests = {
+	["a world that stands still is made once, and its floor is baked a chunk a frame"] = function()
+		with(true, nil, function(shown)
+			local seen = shown.frame(240, 200)
+			assert.near(seen.x, 240, 1e-3)
+			assert.near(seen.y, 200, 1e-3)
+			assert.near(seen.width, 320, 1e-3)
+			assert.near(seen.height, 180, 1e-3)
+			assert.equal(shown.moved, #shown.parts())
+			assert.truthy(shown.moved > 100)
+			assert.equal(floors(shown), 1)
+			shown.frame(240, 200)
+			assert.equal(floors(shown), 2)
+			for _ = 1, 4 do
+				shown.frame(240, 200)
+			end
+			-- 320 by 180 around there reaches four chunks of 240.
+			assert.equal(floors(shown), 4)
+			local parts = shown.parts()
+			for _ = 1, 3 do
+				shown.frame(240, 200)
+				assert.equal(shown.moved, 0)
+			end
+			assert.equal(#shown.parts(), #parts)
+			-- No sprite of the floor is left: each lies in a chunk's image, where the world has it.
+			for _, part in parts do
+				if part.CFrame.Y > 0 then
+					assert.equal(string.find(textureOf(part), "grass", 1, true), nil)
+				end
+			end
+			-- The camera's next place has most of it, and only what is new is made.
+			shown.frame(248, 200)
+			assert.truthy(shown.moved < #parts / 2, tostring(shown.moved))
+			assert.equal(#shown.host.warnings, 0)
+		end)
+	end,
+
+	["shadows and darkness are images of the map, a pixel to a tile"] = function()
+		with(false, nil, function(shown)
+			shown.frame(240, 200)
+			local world, blocks = Vars.world, shown.busy.renderer.blocks
+			local shadows, dark = imageOf(shown, blocks.shadows), imageOf(shown, blocks.dark)
+			-- As a color is packed: rounded down.
+			local shade = 255 - math.floor(BlockRenderer.blendShadowColor.r * 255)
+			local shaded, darkened = 0, 0
+			for x = 0, world:width() - 1 do
+				for y = 0, world:height() - 1 do
+					local tile = world:tile(x, y)
+					local _, _, _, alpha = pixels.at(shadows, x, world:height() - 1 - y)
+					local want = if tile:block():displayShadow(tile) then shade else 0
+					if alpha ~= want then
+						error(`the shadow at {x}, {y} is {alpha}, not {want}`)
+					end
+					shaded += if want > 0 then 1 else 0
+					_, _, _, alpha = pixels.at(dark, x, world:height() - 1 - y)
+					local darkness = world:getDarkness(x, y)
+					if (alpha > 0) ~= (darkness > 0) then
+						error(`the darkness at {x}, {y} is {alpha}, and the world's is {darkness}`)
+					end
+					darkened += if darkness > 0 then 1 else 0
+				end
+			end
+			assert.truthy(shaded > 200 and darkened > 200, `{shaded} {darkened}`)
+			for name, image in { shadows = shadows, dark = dark } do
+				local on = shown.showing(image)
+				assert.equal(#on, 1, name)
+				local part = on[1]
+				local size = world:width() * 8
+				assert.near(part.Size.X, size * Space.STUDS_PER_UNIT, 1e-3, name)
+				local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+				-- A tile's middle is where it is, so the map starts half a tile before 0.
+				assert.near(x, size / 2 - 4, 1e-2, name)
+				assert.near(y, size / 2 - 4, 1e-2, name)
+				assert.near(part:FindFirstChildOfClass("Decal").Color3.R, 0, 1e-6, name)
+			end
+			assert.truthy(shown.showing(dark)[1].CFrame.Y > shown.showing(shadows)[1].CFrame.Y)
+
+			-- A wall goes: its rows of the shadow are written again, and little moves.
+			shown.frame(240, 200)
+			local written = shadows.written
+			world:tile(27, 52):setAir()
+			shown.frame(240, 200)
+			assert.equal(select(4, pixels.at(shadows, 27, world:height() - 1 - 52)), 0)
+			assert.truthy(shadows.written - written <= 3 * world:width(), tostring(shadows.written - written))
+		end)
+	end,
+
+	["the fog is an image in the rules' color, clear where the team sees"] = function()
+		with(false, { waveTimer = false, fog = true, staticFog = true }, function(shown)
+			for _ = 1, 5 do
+				busyworld.step(shown.busy)
+			end
+			shown.frame(240, 360)
+			local world, fog = Vars.world, shown.busy.renderer.fog
+			local seen = imageOf(shown, fog.dynamicFog)
+			local core = Vars.player.team:core()
+			assert.equal(select(4, pixels.at(seen, core.tile.x, world:height() - 1 - core.tile.y)), 0)
+			assert.equal(select(4, pixels.at(seen, 88, 1)), 255)
+			local on = shown.showing(seen)
+			assert.equal(#on, 1)
+			local color = Vars.state.rules.dynamicColor
+			local decal = on[1]:FindFirstChildOfClass("Decal")
+			assert.near(decal.Color3.B, color.b, 0.01)
+			assert.near(decal.Transparency, 1 - math.max(0.5, color.a), 0.01)
+			-- It is drawn again now and then, not each frame.
+			local writes = seen.writes
+			for _ = 1, 12 do
+				shown.frame(240, 360)
+			end
+			assert.equal(seen.writes - writes, 2)
+		end)
+	end,
+
+	["images that come later take the place of plain rectangles, and a menu shows nothing"] = function()
+		with(false, nil, function(shown)
+			shown.frame(240, 200)
+			local before = #shown.parts()
+			for _, part in shown.parts() do
+				assert.equal(textureOf(part), "", "nothing has an image yet")
+			end
+			shown.assets:add({ conveyor = { image = "rbxassetid://5", width = 32, height = 32 } })
+			shown.assets:add({ ["mechanical-drill"] = { image = "rbxassetid://6", width = 64, height = 64 } })
+			shown.frame(240, 200)
+			assert.equal(#shown.parts(), before)
+			local drills = 0
+			for _, part in shown.parts() do
+				drills += if textureOf(part) == "rbxassetid://6" then 1 else 0
+			end
+			assert.truthy(drills >= 10, tostring(drills))
+			shown.view:hide()
+			assert.equal(#shown.parts(), 0)
+			assert.equal(floors(shown), 0)
+			shown.frame(240, 200)
+			assert.equal(#shown.parts(), before)
+		end)
+	end,
+}
+
+return keep({ Core, Vars }, tests)

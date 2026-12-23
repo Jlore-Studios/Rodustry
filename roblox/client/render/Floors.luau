@@ -79,18 +79,23 @@ local function drop(self: Floors, chunk: ChunkGrid.Chunk)
 end
 
 -- Another map has other chunks.
-local function resize(self: Floors)
+local function resize(self: any)
 	local wide, high = self.options.size()
 	if wide == self.wide and high == self.high then
 		return
 	end
 	self.wide, self.high = wide, high
+	self:forget()
+end
+
+-- Drops every chunk's images: they are baked again as they are seen.
+function Floors.forget(self: Floors)
 	local old = self.records
 	self.records = {}
 	for chunk in old do
 		drop(self, chunk)
 	end
-	self.grid = ChunkGrid.new(wide, high, self.options.limit)
+	self.grid = ChunkGrid.new(self.wide, self.high, self.options.limit)
 end
 
 -- A step of the frame's list draws a chunk's layer, at a level. False if it isn't shown by an image.

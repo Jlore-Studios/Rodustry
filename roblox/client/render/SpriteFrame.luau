@@ -1053,6 +1053,12 @@ function SpriteFrame.destroy(self: SpriteFrame)
 	end
 	table.clear(self.pools)
 	table.clear(self.order)
+	table.clear(self.shown)
+	for _, kept in self.kept do
+		kept.frame:destroy()
+	end
+	table.clear(self.kept)
+	table.clear(self.keptOrder)
 end
 
 return SpriteFrame
