@@ -68,7 +68,7 @@ local tests = {
 		end
 		local version = table.clone(Version)
 		local ok, err = xpcall(function()
-			world.load("roblox/server/init.server")
+			world.load("roblox/demo/server.server")
 			-- The version that the client's launcher names.
 			assert.equal({ Version.type, Version.build }, { "Rodustry", 160 } :: any)
 			assert.equal(#threads, 1)

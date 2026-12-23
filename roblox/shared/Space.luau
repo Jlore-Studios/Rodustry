@@ -1,17 +1,23 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Where the game's flat world lies in Roblox's: a tile (8 world units) is 4 studs, the world's x is X, and its y is -Z,
+-- Where the game's flat world lies in Roblox's: a tile (8 world units) is 0.4 studs, the world's x is X, and its y is -Z,
 -- so that north is up for a camera that looks down with its top toward -Z. A sprite's layer becomes a height (Y).
+--
+-- Roblox doesn't draw what is far from the camera, and how far that is goes by the player's graphics quality: at the
+-- lowest, on a weak phone and in anyone's first half minute, it was between 400 and 500 studs in Studio (2026-12-23). So
+-- the camera stays within 400 of all it sees, and the world is as small as that takes on the largest screens.
 local Space = {}
 
-Space.STUDS_PER_UNIT = 0.5
+Space.STUDS_PER_UNIT = 0.05
 
--- How far one level (Levels) is above the next, in studs.
-Space.LEVEL_HEIGHT = 0.1
+-- How far one level (Levels) is above the next, in studs. Roblox lifts a decal over a clear part of the same height, and a
+-- SurfaceGui over both: at 0.02 one still showed through a part a level higher, and at 0.03 none did.
+Space.LEVEL_HEIGHT = 0.03
 
--- The camera looks straight down through the narrowest field of view Roblox has, from far above: as near to upstream's
--- orthographic camera as it gets.
-Space.FIELD_OF_VIEW = 1
+-- The camera looks straight down from as high as it may, which is as near to upstream's orthographic camera as it gets,
+-- and its field of view goes with the zoom. Roblox's narrowest is 1 degree: to see less than that, it comes down.
+Space.HIGHEST = 400
+Space.NARROWEST = 1
 
 -- World units to studs: X and Z.
 function Space.toStuds(x: number, y: number): (number, number)
@@ -23,9 +29,12 @@ function Space.toWorld(studsX: number, studsZ: number): (number, number)
 	return studsX / Space.STUDS_PER_UNIT, -studsZ / Space.STUDS_PER_UNIT
 end
 
--- How high above the ground, in studs, the camera sees viewHeight world units from the screen's top to its bottom.
-function Space.cameraHeight(viewHeight: number): number
-	return viewHeight * Space.STUDS_PER_UNIT / 2 / math.tan(math.rad(Space.FIELD_OF_VIEW) / 2)
+-- How high above the ground, in studs, and through which field of view, in degrees, the camera sees viewHeight world units
+-- from the screen's top to its bottom.
+function Space.camera(viewHeight: number): (number, number)
+	local half = viewHeight * Space.STUDS_PER_UNIT / 2
+	local height = math.min(Space.HIGHEST, half / math.tan(math.rad(Space.NARROWEST) / 2))
+	return height, math.deg(2 * math.atan(half / height))
 end
 
 -- The world position under a point on the screen, for a camera at (cameraX, cameraY) that sees viewWidth by viewHeight.

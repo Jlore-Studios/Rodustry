@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The demo place's server for tools/play (run.sh starts it): `lune run tools/play/server <port>`. Environment: MODE and
--- MAPS say what it plays, as ServerStorage's attributes do in the place (roblox/server/Playlist), and ADMINS who may use
+-- The demo place's server for tools/play (run.sh starts it), roblox/server as a place starts it, but for the players' files,
+-- which it doesn't keep: `lune run tools/play/server <port>`. Environment: MODE and MAPS say what it plays, as
+-- ServerStorage's attributes do in the place (roblox/server/Playlist), and ADMINS who may use
 -- the game's admin tools, names with commas between them. MODE=campaign is a campaign (docs/API.md, "The campaign") on the
 -- planets that PLANETS names, or "serpulo", and OWNERS are whose it is.
 --
@@ -16,22 +17,24 @@
 --                player the others' answers ("done"), for the others what their script is ("run").
 --   POST /run    { to = name, code = Luau }: for that player's client to run.
 --   POST /bye    a player leaves the place.
---   POST /eval   Luau, which it runs with Vars, Call, Groups, Team, place and game (roblox/server/Game) at hand, and
+--   POST /eval   Luau, which it runs with Vars, Call, Groups, Team, place, started (what Server.start returned) and game
+--                (roblox/server/Game) at hand, and
 --                module(path) as client.luau has it. Answers with what that returns. What it puts in the table `kept` is
 --                there for the next one.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
 local process = require("@lune/process") :: any
+local roblox: any = require("@lune/roblox")
 local task = require("@lune/task")
 
 local Call = require("../../src/core/gen/Call") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
+local host = require("../../tests/roblox/host")
 local owning = require("../../tests/roblox/owning")
 local place = require("../../tests/roblox/place")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
-local Version = require("../../src/core/core/Version") :: any
 
 local ASSETS = "upstream/mindustry/core/assets/"
 
@@ -63,43 +66,42 @@ for _, name in { "Events", "Packets", "Snapshots" } do
 	end
 end
 
-local game_: any
-local texts = server
-	.load("roblox/server/Texts")
-	.new(server.load("roblox/server/TextFilter").new(), it.clock, function(...: any)
-		game_:refuse(...)
-	end)
-local link = server.load("roblox/server/Link").new(function(player: any, intent: buffer)
-	game_:take(player, intent)
-end, it.clock)
-Version.init(Version.RODUSTRY)
+local heartbeat = host.signal()
+server.services.RunService = { Heartbeat = heartbeat }
+server.services.ServerStorage = roblox.Instance.new("Folder")
+-- Asked for as the server loads, and used by nothing: the place keeps no files.
+server.services.DataStoreService = {}
+server.os = setmetatable({ clock = it.clock }, { __index = os })
+server.date = os.time() * 1000
+-- What waits is the loop that saves the players' files, which has none here.
+server.task.wait = coroutine.yield
+function server.game.BindToClose() end
+function server.makers.RemoteEvent(): any
+	return { OnServerEvent = host.signal() }
+end
 local admins = string.split(process.env.ADMINS or "", ",")
 local read = function(path: string): buffer?
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
-require("../../src/core/java/FileSystem").current.resource = read
-local rounds: any
-if process.env.MODE == "campaign" then
-	local planets = string.split(process.env.PLANETS or "serpulo", ",")
-	rounds = function(): any
-		return { campaign = {}, planets = planets, seed = 1 }
-	end
+server.load("roblox/server/Files").read = read
+local campaign = process.env.MODE == "campaign"
+if campaign then
 	owning(server, string.split(process.env.OWNERS or "", ","))
-else
-	rounds =
-		server.load("roblox/server/Playlist").new({ mode = process.env.MODE, maps = process.env.MAPS, read = read })
 end
-game_ = server.load("roblox/server/Game").new({
-	link = link,
-	texts = texts,
-	clock = it.clock,
-	rounds = rounds,
+local Server = server.load("roblox/server")
+local started = Server.start({
+	rounds = if campaign
+		then function(): any
+			return { campaign = {}, planets = string.split(process.env.PLANETS or "serpulo", ","), seed = 1 }
+		end
+		else Server.playlist({ mode = process.env.MODE, maps = process.env.MAPS }),
 	name = "Rodustry",
 	most = 12,
 	isAdmin = function(player: any): boolean
 		return table.find(admins, player.DisplayName) ~= nil
 	end,
 })
+local game_ = started.game
 
 local environment = {
 	Vars = Vars,
@@ -107,6 +109,7 @@ local environment = {
 	Groups = Groups,
 	Team = Team,
 	place = it,
+	started = started,
 	game = game_,
 	kept = {},
 	module = function(path: string): any
@@ -133,10 +136,11 @@ local function tick()
 		return
 	end
 	it.now += 1 / 60
-	local ok, problem = xpcall(game_.tick, debug.traceback, game_)
+	heartbeat:fire(1 / 60)
+	local problem = started.runner.failure
 	for name, thread in asked do
 		seats[name].waiting = nil
-		task.spawn(thread, if ok then nil else problem)
+		task.spawn(thread, problem)
 	end
 end
 
@@ -213,7 +217,7 @@ asks["/bye"] = function(name, _body)
 	local seat = seats[name]
 	if seat ~= nil then
 		seats[name] = nil
-		game_:remove(seat.player)
+		server.services.Players.PlayerRemoving:fire(seat.player)
 		tick()
 	end
 	return nil

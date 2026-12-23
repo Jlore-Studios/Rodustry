@@ -79,7 +79,7 @@ getPacks()
 local files = Files.new()
 -- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
 local sounds = SoundPack.new()
-local kept, saving = Kept.get()
+local kept, saving, keepsNone = Kept.get()
 local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
 for name, bytes in files.folder("previews/") do
 	own:put(name, bytes)
@@ -89,7 +89,7 @@ local app = HostApplication.new(playerGui, stage.assets, own)
 app.graphics.images = stage.images
 if saving then
 	app.keep = Kept.keep
-else
+elseif not keepsNone then
 	Notices.notSaving()
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)

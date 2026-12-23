@@ -1026,11 +1026,19 @@ function World.packets(self: World, player: string): { Sent }
 	return table.freeze(open(self).host.connections:take(player))
 end
 
--- Takes a player out, if they are there.
-function World.leave(self: World, player: string)
+-- Takes a player out, if they are there. With a reason, a text, their client is told it as upstream's server tells whom it
+-- kicks, and it is the event's. They may be back at once.
+function World.leave(self: World, player: string, reason: string?)
 	local con = open(self).host.connections:find(player)
+	if reason ~= nil and (type(reason) ~= "string" or utf8.len(reason) == nil) then
+		fail("the reason is a text")
+	end
 	if con ~= nil then
+		con.refusal = reason
 		con:disconnect("left")
+		if reason ~= nil then
+			con:send({ call = "kick", reason = reason }, true)
+		end
 	end
 end
 

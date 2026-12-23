@@ -42,9 +42,14 @@ local function answers(): { [string]: any }
 	return out
 end
 
--- From here on they are the game's files, on the server and for clients. clock gives the time in seconds.
-function Files.serve(clock: () -> number)
+-- From here on they are the game's files on the server.
+function Files.use()
 	FileSystem.current.resource = Files.read
+end
+
+-- And for clients too. clock gives the time in seconds.
+function Files.serve(clock: () -> number)
+	Files.use()
 	local asks = RateLimit.new(Files.ASKS, 1)
 	local made: { [string]: any }? = nil
 	local remote = Instance.new("RemoteFunction")

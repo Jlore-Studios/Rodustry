@@ -508,7 +508,7 @@ local tests = {
 			local x, y = Space.toWorld(camera.CFrame.X, camera.CFrame.Z)
 			assert.near(x, 243, 1e-2)
 			assert.near(y, 198, 1e-2)
-			assert.near(camera.CFrame.Y, Space.cameraHeight(180), 0.1)
+			assert.near(camera.CFrame.Y, (Space.camera(180)), 0.1)
 			local sprites = folder:FindFirstChild("Sprites")
 			assert.truthy(#sprites:GetChildren() > 100)
 			local shadows = stage.view.images:find(renderer.blocks.shadows:getTexture())
@@ -522,8 +522,8 @@ local tests = {
 			Vars.state:set(state)
 			stage:game()
 			assert.truthy(#sprites:GetChildren() > 100)
-			-- Its sprites, and the floor's two folders.
-			assert.equal(#folder:GetChildren(), 3)
+			-- Its sprites, the floor's two folders, and the black below.
+			assert.equal(#folder:GetChildren(), 4)
 		end)
 	end,
 
