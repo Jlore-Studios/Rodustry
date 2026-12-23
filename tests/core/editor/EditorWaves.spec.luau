@@ -149,11 +149,11 @@ return {
 					difficulty = difficulty or asked
 					return generate(asked, ...)
 				end
-				local clicked, e =
+				local clicked, why =
 					pcall(waves.buttons:getChildren():get(2).fireClick, waves.buttons:getChildren():get(2))
 				Waves.generate = generate
 				if not clicked then
-					error(e, 0)
+					error(why, 0)
 				end
 				assert.equal(difficulty, Num.f32(0.1))
 				tell(before.size, waves.groups ~= before and waves.groups.size > 3)
