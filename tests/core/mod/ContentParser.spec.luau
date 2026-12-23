@@ -22,6 +22,7 @@ local Num = require("../../../src/core/java/Num")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local TechTree = require("../../../src/core/content/TechTree") :: any
 local Throwable = require("../../../src/core/java/Throwable")
+local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars") :: any
 
 local PATH = "data/upstream/vectors/mod-parser.json"
@@ -30,8 +31,6 @@ local PROGRESS_PATH = "data/upstream/vectors/mod-progress.json"
 -- The mismatches that wait for something another lane hasn't ported yet: by pack, a text in each. Every one must still be
 -- there, and nothing else, so when it is ported this fails: take it out.
 local PENDING: { [string]: { string } } = {
-	-- type/Weather makes no attrs yet (the units lane).
-	weather = { "weather/pack-hail.attrs", "weather/pack-attrs.attrs" },
 	-- MassDriver makes no bolt yet (its header says why), so the ids after it are one less.
 	driver = { "block/pack-thrower.bullet", "bullet#203 is made" },
 	-- SpawnGroup.read (the game and saves lanes).
@@ -206,6 +205,8 @@ tests["a part's progress is what Java's is, for each operation"] = function()
 	local f32 = Num.f32
 	Vars.init()
 	Vars.content:createBaseContent()
+	-- sin and absin read the time, 0 in the vectors' run.
+	Time.time = 0
 	local reader = ContentParser.new():getJson()
 	local type = Class.forName("mindustry.entities.part.DrawPart$PartProgress")
 	for _, case in json.decode(fs.readFile(PROGRESS_PATH)) do

@@ -299,6 +299,7 @@ return {
 
 	["what other lanes own isn't ported"] = function()
 		build()
+		local world = Vars.world
 		Vars.world = World.new()
 		Vars.world:resize(4, 4)
 		for i = 0, 15 do
@@ -369,6 +370,7 @@ return {
 		assert.errors(function()
 			ForceFieldAbility.new():displayBars(nil, nil)
 		end, "not yet ported (the UI bars)")
+		Vars.world = world
 	end,
 
 	["a client's MoveEffect makes effects, and a server's does nothing"] = function()
