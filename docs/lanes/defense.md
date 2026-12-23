@@ -41,13 +41,16 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
   their shader, and the second level of detail fading and gone. It runs with `VectorsDefense.java`,
   `VectorsPayloads.java` and `VectorsView.java`, whose classes it uses.
 
+`lane/defense-06-cursor`: a door's cursor. The blocks no longer guard against a world without `Vars.indexer` or
+`Vars.fogControl`, since `Vars.initWorld` makes both.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
   draws for it is still drawn.
 - `RegenProjector` keeps the last update's id as two halves, since upstream's is a `long`.
 - A block is `tested` with its sounds nil, since its code plays one that is there. What still errors is said in the header:
-  bars (UI), a door's cursor, looping sounds, and the target dummy's text (fonts).
+  bars and tables (UI), looping sounds, and the target dummy's text (fonts).
 - Drawing is in doubles, but for a layer, which is rounded at each step (`Draw`'s header).
 - `PayloadAmmoTurret` fires its payloads in the order of a Java map keyed by address, so a run's order is its own. The
   vectors set the order on both sides.
@@ -58,23 +61,21 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
 
 ## Next
 
-1. `lane/defense-05-worlds`: turrets and the rest in whole worlds, against Java. It merges the game lane's `Logic`.
-2. The bars, a door's cursor and the target dummy's settings, once the UI is there.
+`turret-scathe` agrees with Java once `lane/bullets-06-units` meets train 16: `lune run tools/parity settle` then takes its
+`pending` off, and `ai-follow`'s. `lane/defense-05-worlds` was a harness of the lane's own for this. Other lanes' versions
+of the same are in, so it's superseded and has no pull request.
 
 ## Needs
 
-- bullets: a bullet that is a unit (`BulletType.create`'s `spawnUnit`), for `turret-scathe`.
+- bullets: `lane/bullets-06-units`, for `turret-scathe`.
 - ui: `Bar`, for the bars of `BaseTurret`, `Turret`, `ItemTurret`, `PayloadAmmoTurret`, `ForceProjector`,
-  `OverdriveProjector` and `TargetDummy`.
-- arc: fonts, for `Drawf.text`.
+  `OverdriveProjector` and `TargetDummy`, and `Styles` and the scene's fields, for `ForceProjector`'s coolant table and
+  `TargetDummy`'s settings.
+- view: `Fonts`, for `Drawf.text`.
+- systems: `SoundLoop`, for the sounds of `Turret` and `TractorBeamTurret` (`lane/systems-05-sounds` puts them in).
 
 ## Open problems
 
 None known. Mutating the building code leaves survivors only where the change can't show (`>` for `>=` on a random
 float, a parent constructor that does nothing yet), in how often some effects show, and in what only a client does.
 In the drawing: a color set again to what it is, and an alpha past 1, which `Draw` clamps.
-
-## Running the tests in a cloud container
-
-`lune run tests/run --jobs 4` keeps four processes that each grow past 3 GB, and the container kills one. Run each spec
-in a process of its own, four at a time (`lune run tests/run <name>` under `xargs -P 4`).

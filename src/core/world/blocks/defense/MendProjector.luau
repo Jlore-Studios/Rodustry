@@ -37,19 +37,6 @@ MendProjector.__index = MendProjector
 
 export type MendProjector = any
 
-local function notPorted(what: string): never
-	error(`MendProjector: not yet ported ({what})`, 3)
-end
-
--- The block indexer, which a game with a world has.
-local function indexer(): any
-	local found: any = Vars.indexer
-	if found == nil then
-		return notPorted("Vars.indexer")
-	end
-	return found
-end
-
 function MendProjector.construct(self: MendProjector, name: string)
 	Block.construct(self, name)
 	self.timerUse = self.timers
@@ -130,7 +117,7 @@ function MendProjector.drawPlace(self: MendProjector, x: number, y: number, rota
 	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
 	Drawf.dashCircle(cx, cy, self.range, self.baseColor)
 
-	indexer():eachBlock(Vars.player:team(), cx, cy, self.range, always, function(other: any)
+	Vars.indexer:eachBlock(Vars.player:team(), cx, cy, self.range, always, function(other: any)
 		Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 end
@@ -173,7 +160,7 @@ function MendBuild.updateTile(self: any)
 
 		block.any = false
 
-		indexer():eachBlock(self, realRange, function(b: any): boolean
+		Vars.indexer:eachBlock(self, realRange, function(b: any): boolean
 			return b:damaged() and not b:isHealSuppressed()
 		end, function(other: any)
 			local percent = f32(block.healPercent + f32(self.phaseHeat * block.phaseBoost))
@@ -200,7 +187,7 @@ function MendBuild.drawSelect(self: any)
 	local block = self.block
 	local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
 
-	indexer():eachBlock(self, realRange, always, function(other: any)
+	Vars.indexer:eachBlock(self, realRange, always, function(other: any)
 		Drawf.selected(other, Tmp.c1:set(block.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 

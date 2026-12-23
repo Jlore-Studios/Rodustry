@@ -45,19 +45,6 @@ RegenProjector.mendMap = IntFloatMap.new()
 RegenProjector.lastUpdateFrameHi = 4294967295
 RegenProjector.lastUpdateFrameLo = 4294967295
 
-local function notPorted(what: string): never
-	error(`RegenProjector: not yet ported ({what})`, 3)
-end
-
--- The block indexer, which a game with a world has.
-local function indexer(): any
-	local found: any = Vars.indexer
-	if found == nil then
-		return notPorted("Vars.indexer")
-	end
-	return found
-end
-
 function RegenProjector.construct(self: RegenProjector, name: string)
 	Block.construct(self, name)
 	self.range = 14
@@ -176,7 +163,7 @@ function RegenProjectorBuild.updateTargets(self: any)
 	local targets = self.targets
 	targets:clear()
 	RegenProjector.taken:clear()
-	indexer():eachBlock(
+	Vars.indexer:eachBlock(
 		self.team,
 		Tmp.r1:setCentered(self.x, self.y, self.block.range * Vars.tilesize),
 		function(_b: any): boolean
