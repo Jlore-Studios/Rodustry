@@ -12,7 +12,7 @@
 --   - A turned sprite at a scissor's edge isn't cut: it shows if its middle is inside.
 --   - Without lights (Options), lights don't light: the dark is one rectangle in lightEnd's ambient color.
 --   - A buffer as large as the screen isn't one: what is drawn into it shows at once, as faint as the shader that would
---     have shown it makes it (fades).
+--     have shown it makes it (fades). With an edge around it (edges), its plain shapes are as one (Shields).
 --   - A stencil cuts to the box around its mask, whatever the mask's shape, as a scissor does.
 --   - A texture that repeats, and is asked for with more or less than one of it, is one image that repeats, and each sprite
 --     hears which part of that it shows. Where it is upside down or mirrored, each image is upright, in its place. One
@@ -25,6 +25,7 @@
 local Backend = require("./Backend")
 local Levels = require("./Levels")
 local Shapes = require("./Shapes")
+local Shields = require("./Shields")
 
 local SpriteFrame = {}
 SpriteFrame.__index = SpriteFrame
@@ -83,6 +84,8 @@ export type Options = {
 	background: Background?,
 	-- How much of the alpha of what is drawn into a buffer as large as the screen each shader leaves.
 	fades: { [any]: number }?,
+	-- How wide the edge is that a shader draws around that, in the screen's pixels.
+	edges: { [any]: number }?,
 }
 
 -- Background.luau's side of this.
@@ -223,6 +226,9 @@ export type SpriteFrame = typeof(setmetatable(
 		mode: Mode,
 		modes: { Mode },
 		fade: number,
+		-- The width of the edge around what is drawn now, in the list's units, or 0, and the shapes that get it.
+		edge: number,
+		shields: Shields.Shields,
 		-- The scissor now, in the list's units: left, bottom, right, top.
 		scissored: boolean,
 		-- Whether a stencil is on, the box around what its mask has so far, and the scissor that was there before it, or none.
@@ -276,6 +282,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		mode = "screen" :: Mode,
 		modes = {},
 		fade = 1,
+		edge = 0,
+		shields = Shields.new(),
 		scissored = false,
 		masked = false,
 		mask = { 0, 0, 0, 0 },
@@ -774,18 +782,20 @@ local function keep(self: SpriteFrame, given: any)
 	levels:reach(kept.top)
 end
 
--- The alpha left of what is drawn into a buffer from command i on, by the shader that shows it after.
-local function fadeOf(self: SpriteFrame, list: any, i: number, target: any): number
-	local fades = self.options.fades
+-- The alpha left of what is drawn into a buffer from command i on, by the shader that shows it after, and the width of
+-- the edge it gets, in pixels.
+local function fadeOf(self: SpriteFrame, list: any, i: number, target: any): (number, number)
+	local fades, edges = self.options.fades, self.options.edges
 	if fades == nil then
-		return 1
+		return 1, 0
 	end
 	for n = i + 1, list.count - 1 do
 		if list:kind(n) == list.BLIT and list:source(n).texture == target:getTexture() then
-			return fades[list:source(n).shader] or 1
+			local shader = list:source(n).shader
+			return fades[shader] or 1, if edges ~= nil then edges[shader] or 0 else 0
 		end
 	end
-	return 1
+	return 1, 0
 end
 
 local function ambient(self: SpriteFrame, color: any, left: number, bottom: number, right: number, top: number)
@@ -946,8 +956,52 @@ local function step(
 	end
 end
 
+-- Shows the plain shapes that were drawn into the buffer that ends, as one, and the edge around them.
+local function shield(self: SpriteFrame)
+	local width, fade, triangles = self.edge, self.fade, self.triangles
+	self.edge = 0
+	self.shields:fill(function(points: { number }, color: number)
+		local x1, y1, x2, y2, x3, y3, x4, y4 = table.unpack(points)
+		local rect = if #points == 8 then Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4) else nil
+		if rect ~= nil then
+			local shown, x, y, wide, high =
+				clipped(self, "rect", rect.x, rect.y, rect.width, rect.height, rect.rotation % 360)
+			if shown then
+				local level = self.levels:place(x, y, wide, high, rect.rotation)
+				local pool = imagePool(self, "white", 0, 0, 1, 1)
+				show(self, pool, x, y, level, rect.rotation % 360, wide, high, false, false, color, fade)
+			end
+			return
+		end
+		table.clear(triangles)
+		local left, right, bottom, top = x1, x1, y1, y1
+		for i = 3, #points, 2 do
+			left, right = math.min(left, points[i]), math.max(right, points[i])
+			bottom, top = math.min(bottom, points[i + 1]), math.max(top, points[i + 1])
+			if i >= 5 then
+				Shapes.triangle(triangles, x1, y1, points[i - 2], points[i - 1], points[i], points[i + 1])
+			end
+		end
+		local level = self.levels:place((left + right) / 2, (bottom + top) / 2, right - left, top - bottom, 0)
+		local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
+		for _, t in triangles do
+			if clipped(self, "triangle", t.x, t.y, t.width, t.height, t.rotation) then
+				show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, fade)
+			end
+		end
+	end)
+	self.shields:draw(width, function(x: number, y: number, length: number, rotation: number, color: number)
+		local shown, cx, cy, long, high = clipped(self, "rect", x, y, length, width, rotation)
+		if shown then
+			local level = self.levels:place(cx, cy, long, high, rotation)
+			local pool = imagePool(self, "white", 0, 0, 1, 1)
+			show(self, pool, cx, cy, level, rotation % 360, long, high, false, false, color, 1)
+		end
+	end)
+end
+
 -- Heeds a step that says what is drawn into. True if that is all there is to it.
-local function target(self: SpriteFrame, list: any, i: number): boolean
+local function target(self: SpriteFrame, list: any, i: number, pixels: number): boolean
 	local source = list:source(i)
 	local name = source.name
 	if name == "bufferBegin" then
@@ -960,12 +1014,17 @@ local function target(self: SpriteFrame, list: any, i: number): boolean
 		else
 			self.mode = images:begin(source.buffer, source.clear, self.projection)
 			if self.mode == "screen" then
-				self.fade = fadeOf(self, list, i, source.buffer)
+				local wide: number
+				self.fade, wide = fadeOf(self, list, i, source.buffer)
+				self.edge = wide / pixels
+				self.shields:clear()
 			end
 		end
 	elseif name == "bufferEnd" then
 		if self.mode == "draw" then
 			(self.options.images :: Images):finish(source.buffer)
+		elseif self.mode == "screen" and self.edge > 0 then
+			shield(self)
 		end
 		self.fade = 1
 		self.mode = (table.remove(self.modes) or "screen") :: Mode
@@ -1076,7 +1135,7 @@ function SpriteFrame.buffers(self: SpriteFrame, list: any)
 		local kind = list:kind(i)
 		local name = if kind == list.CALL then list:source(i).name else nil
 		if name == "bufferBegin" or name == "bufferEnd" then
-			target(self, list, i)
+			target(self, list, i, 1)
 		else
 			if self.mode == "draw" then
 				(self.options.images :: Images):draw(list, i)
@@ -1115,7 +1174,7 @@ function SpriteFrame.draw(
 		table.move(clip, 1, 4, 1, self.clip)
 	end
 	self.runLayer = nil
-	self.mode, self.fade = "screen", 1
+	self.mode, self.fade, self.edge = "screen", 1, 0
 	table.clear(self.modes)
 	self.masked, self.before = false, nil
 	local port = self.viewport
@@ -1143,7 +1202,7 @@ function SpriteFrame.draw(
 			rest()
 		end
 		local kind = list:kind(i)
-		if kind == CALL and target(self, list, i) then
+		if kind == CALL and target(self, list, i, pixels) then
 			continue
 		elseif self.mode ~= "screen" then
 			if self.mode == "draw" then
@@ -1201,6 +1260,22 @@ function SpriteFrame.draw(
 			local shown = shownOf(self, texture, u, v, u2, v2)
 			local pool = shown.pool
 			if pool == nil then
+				continue
+			end
+			if self.edge > 0 and pool.look.kind == "rect" then
+				local cos, sin = math.cos(math.rad(rotation)) / 2, math.sin(math.rad(rotation)) / 2
+				local wx, wy, hx, hy = width * cos, width * sin, -height * sin, height * cos
+				self.shields:add(
+					x - wx - hx,
+					y - wy - hy,
+					x + wx - hx,
+					y + wy - hy,
+					x + wx + hx,
+					y + wy + hy,
+					x - wx + hx,
+					y - wy + hy,
+					color
+				)
 				continue
 			end
 			if shown.grown and not self.scissored then
@@ -1386,6 +1461,10 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	end
 
 	local plain = u1 == u3 or v1 == v3
+	if self.edge > 0 and plain then
+		self.shields:add(x1, y1, x2, y2, x3, y3, x4, y4, color)
+		return
+	end
 	local rect = Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
 	if rect == nil and plain then
 		rect = Shapes.strip(x1, y1, x2, y2, x3, y3, x4, y4)
@@ -1437,10 +1516,10 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		return
 	end
 	local level = self.levels:place(centerX, centerY, maxX - minX, maxY - minY, 0)
-	local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
+	local wedges = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
 	for _, t in triangles do
 		if clipped(self, "triangle", t.x, t.y, t.width, t.height, t.rotation) then
-			show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
+			show(self, wedges, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
 		end
 	end
 end

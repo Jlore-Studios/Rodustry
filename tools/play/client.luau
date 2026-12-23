@@ -2,9 +2,10 @@
 -- Rodustry: original file (GPL-3.0).
 -- The demo place's client for tools/play (run.sh starts it): `lune run tools/play/client <port> <script> [folder]`. It
 -- loads the game, joins the server on that port, runs the script, and prints what the log warned of. Environment: PHONE=1
--- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end goes there, for picture.js.
+-- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end,
+-- and at each photo(), goes there for picture.js.
 --
--- A script is Luau that plays. It has these at hand, besides Vars, Core and Vec2:
+-- A script is Luau that plays. It has these at hand, besides Vars, Core, Groups and Vec2:
 --
 --   play(n)                   n ticks of the server, each with a frame of the client
 --   server(code)              what the server's /eval answers
@@ -15,15 +16,18 @@
 --   right(x, y)               a click with the right button
 --   key(name)                 a key pressed and let go: Enum.KeyCode's name of it
 --   hold(name, n)             a key held for n ticks
+--   keyDown(name), keyUp(name)   its two halves, for what the mouse does meanwhile
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
 --   press(icon)               a click, or a phone's tap, on the first button with that icon (Icon's name)
 --   say(text)                 a click, or a tap, on the button with that text
+--   answer(text)              what a phone's prompt asks for, and its OK. Pictures don't show the prompt.
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
 --   texts()                   every text on the screen, a line each
 --   module(path)              a module of the game, by its path under src/core: "content/Blocks"
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
+--   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
@@ -34,6 +38,7 @@ local serde = require("@lune/serde") :: any
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder") :: any
 local clients = require("../../tests/roblox/clients")
 local Core = require("../../src/core/arc/Core") :: any
+local Groups = require("../../src/core/gen/Groups") :: any
 local Icon = require("../../src/core/gen/Icon") :: any
 local json = require("../json") :: any
 local lib = require("../upload/lib") :: any
@@ -45,7 +50,11 @@ local sounds = require("../../tests/roblox/sounds") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
+-- As Roblox measures a phone, in points.
 local WIDTH, HEIGHT = 960, 600
+if process.env.PHONE ~= nil then
+	WIDTH, HEIGHT = 844, 390
+end
 local ASSETS = "upstream/mindustry/core/assets/"
 
 local URL = `http://127.0.0.1:{process.args[1]}`
@@ -111,6 +120,11 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
 player.world.date = os.time() * 1000
+-- Roblox's top bar. A finger's place is from below it.
+local BAR = 58
+function player.world.services.GuiService.GetGuiInset(): (any, any)
+	return roblox.Vector2.new(0, BAR), roblox.Vector2.zero
+end
 if phone then
 	player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 end
@@ -309,17 +323,25 @@ local function right(x: number, y: number)
 	button("MouseButton2", false)
 end
 
+local function keyDown(name: string)
+	uis.InputBegan:fire(players.event("Keyboard", name), false)
+	play(3)
+end
+local function keyUp(name: string)
+	uis.InputEnded:fire(players.event("Keyboard", name), false)
+	play(3)
+end
 local function hold(name: string, count: number)
 	uis.InputBegan:fire(players.event("Keyboard", name), false)
 	play(count)
-	uis.InputEnded:fire(players.event("Keyboard", name), false)
-	play(3)
+	keyUp(name)
 end
 local function key(name: string)
 	hold(name, 3)
 end
 
 local function swipe(x: number, y: number, x2: number, y2: number)
+	y, y2 = y - BAR, y2 - BAR
 	local finger = players.event("Touch", nil, x, y)
 	uis.InputBegan:fire(finger, false)
 	play(3)
@@ -383,6 +405,14 @@ local function say(text: string)
 	touch(found)
 end
 
+local function answer(text: string)
+	assert(Core.input:isShowingTextInput(), "nothing asks for a text")
+	player.boxes[#player.boxes].Text = text
+	-- The last button that was made is the prompt's OK (TextPrompt).
+	player.buttons[#player.buttons].Activated:fire()
+	play(10)
+end
+
 local function pick(name: string?)
 	Vars.control.input.block = if name ~= nil then Vars.content:block(name) else nil
 end
@@ -438,61 +468,73 @@ if process.env.MENU == nil then
 	play(60)
 end
 
-luau.load(script, {
-	debugName = process.args[2],
-	environment = {
-		Vars = Vars,
-		Core = Core,
-		Icon = Icon,
-		Vec2 = Vec2,
-		player = player,
-		print = print,
-		play = play,
-		server = server,
-		at = at,
-		move = move,
-		click = click,
-		down = down,
-		up = up,
-		drag = drag,
-		right = right,
-		key = key,
-		hold = hold,
-		tap = tap,
-		swipe = swipe,
-		press = press,
-		say = say,
-		pick = pick,
-		built = built,
-		parts = parts,
-		texts = texts,
-		module = module,
-	},
-})()
-
-print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
-for _, text in world.warnings do
-	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
-	local known = false
-	for _, part_ in { "a planet has no mesh" } do
-		known = known or string.find(text, part_, 1, true) ~= nil
-	end
-	if not known then
-		print(`warned: {text}`)
+-- Writes what is on the screen, for picture.js.
+local shoot: (name: string) -> ()
+local function photo(name: string)
+	if out ~= nil then
+		shoot(`-{name}`)
 	end
 end
 
-if out == nil then
-	return
+local function run()
+	luau.load(script, {
+		debugName = process.args[2],
+		environment = {
+			Vars = Vars,
+			Core = Core,
+			Groups = Groups,
+			Icon = Icon,
+			Vec2 = Vec2,
+			player = player,
+			print = print,
+			play = play,
+			server = server,
+			at = at,
+			move = move,
+			click = click,
+			down = down,
+			up = up,
+			drag = drag,
+			right = right,
+			key = key,
+			hold = hold,
+			keyDown = keyDown,
+			keyUp = keyUp,
+			tap = tap,
+			swipe = swipe,
+			press = press,
+			say = say,
+			answer = answer,
+			pick = pick,
+			built = built,
+			parts = parts,
+			texts = texts,
+			module = module,
+			photo = photo,
+		},
+	})()
+end
+
+local function report()
+	print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
+	for _, text in world.warnings do
+		-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
+		local known = false
+		for _, part_ in { "a planet has no mesh" } do
+			known = known or string.find(text, part_, 1, true) ~= nil
+		end
+		if not known then
+			print(`warned: {text}`)
+		end
+	end
 end
 
 local function color(of: any): { number }
 	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
 end
-for image, content in world.contents do
-	contents[content.Uri] = image
-end
 local pictures: { [string]: any } = {}
+-- What the files of the picture that is being written begin with.
+local prefix = ""
 local function read(object: any, property: string): string?
 	-- Lune can refuse to give the property, when what it was given last is a content.
 	local ok, uri: any = pcall(function(): string
@@ -506,7 +548,7 @@ local function read(object: any, property: string): string?
 		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
 		-- One that is painted has nothing else.
 		if image.painted == nil then
-			picture.file = `{string.gsub(uri, ":", "")}.rgba`
+			picture.file = `{prefix}{string.gsub(uri, ":", "")}.rgba`
 			fs.writeFile(`{out}/{picture.file}`, image.data)
 		end
 		pictures[uri] = picture
@@ -547,12 +589,15 @@ end
 local function part(object: any): any
 	local frame, size = object.CFrame, object.Size
 	local wedge = object.ClassName == "WedgePart"
-	local along = if wedge then frame.LookVector else frame.RightVector
+	-- A wedge is as high as it gets at its back, and has no height at its front.
+	local along = if wedge then -frame.LookVector else frame.RightVector
 	local of: any = {
 		wedge = wedge,
 		at = { frame.X, frame.Y, frame.Z },
 		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
 		along = { along.X, along.Z },
+		-- Whether its top is on the left of that.
+		turned = wedge and along.X * frame.UpVector.Z - along.Z * frame.UpVector.X > 0,
 	}
 	local texture = object:FindFirstChildOfClass("Texture")
 	local decal, surface = texture or object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
@@ -582,14 +627,26 @@ local function part(object: any): any
 	return of
 end
 
-local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
-local camera = player.camera.CFrame
--- The menu has no world, and so no camera over it.
-shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
-for _, object in folder:GetDescendants() do
-	-- What isn't used now waits far below.
-	if object:IsA("BasePart") and object.CFrame.Y > -5000 then
-		table.insert(shown.parts, part(object))
+function shoot(name: string)
+	for image, content in world.contents do
+		contents[content.Uri] = image
 	end
+	pictures, prefix = {}, `shown{name}-`
+	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+	local camera = player.camera.CFrame
+	-- The menu has no world, and so no camera over it.
+	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
+	for _, object in folder:GetDescendants() do
+		-- What isn't used now waits far below.
+		if object:IsA("BasePart") and object.CFrame.Y > -5000 then
+			table.insert(shown.parts, part(object))
+		end
+	end
+	fs.writeFile(`{out}/shown{name}.json`, serde.encode("json", shown))
 end
-fs.writeFile(`{out}/shown.json`, serde.encode("json", shown))
+
+run()
+report()
+if out ~= nil then
+	shoot("")
+end

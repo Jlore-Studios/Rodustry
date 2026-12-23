@@ -165,7 +165,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   It shows its texture on the nearest rectangle, so it moves and turns, but doesn't bend.
 - Fixed in `Images`: a laser in a schematic's preview was a white bar. A textured quad that is about a rectangle draws its
   image into a buffer now. One that is far from it is a plain shape still.
-- Found here too, and fixed by `lane/liquids-14-repeat` first (this slice has it merged in): textures that repeat, the
+- Found here too, and fixed by `lane/liquids-14-repeat` first: textures that repeat, the
   white speck for a shadow in a preview, and tints on what is drawn into an image.
 - `tools/play`: `texts()` and `module(path)` in a script, `Call` in `server(code)`, and `say` finds a button by a label
   in it.
