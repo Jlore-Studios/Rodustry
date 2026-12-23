@@ -112,6 +112,14 @@ font can't show.
 - What stays alive: clearing what's clear already, a focus or an origin set again to what it is, a default for a text that
   the field's check has refused, and limits that no map or tool reaches.
 
+`lane/defense-16-speed`: `BlockIndexer` and `Teams.updateTeamStats` take less of a tick, and the worlds end in the same
+hashes.
+
+- A turret or a unit that looks for an enemy's building asks every team's tree. Each tree has its reach now, the edges of all
+  that was put in it, and one that's out of reach isn't walked. A reach only grows until its tree is empty again.
+- `updateTeamStats` goes over all 256 teams twice. It reads each one's data once and clears only what holds something.
+- `BlockIndexer.spec` counts the walks, and compares each search with one without reaches.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
@@ -128,7 +136,14 @@ font can't show.
 
 ## Next
 
-M17 for `BlockIndexer` and `Teams.updateTeamStats` (`lane/defense-16-speed`).
+Nothing that this lane knows of.
+
+## For other lanes
+
+- `bench`: the coordinator gave this lane `BlockIndexer` and `Teams`, which `docs/lanes/bench.md` still lists as yours.
+- `maps`: more than half of what `updateTeamStats` still takes is `QuadTree.insert`, once a tick for each unit. It could go
+  down the tree in a loop with the hitbox computed once and `getFittingChild` in place, with the same nodes in the same
+  order. `fill` can't take its place, since it would order a node's objects differently.
 
 ## Needs
 
