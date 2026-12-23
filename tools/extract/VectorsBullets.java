@@ -1604,6 +1604,13 @@ public class VectorsBullets{
                 else if(value instanceof Effect x) values.add(row("e", name, x.id));
                 else if(value instanceof StatusEffect x) values.add(row("status", name, x.name));
                 else if(value instanceof arc.graphics.Color x) values.add(row("c", name, x.rgba8888()));
+                else if(value instanceof Liquid x) values.add(row("liquid", name, x.name));
+                else if(value instanceof Interp x) values.add(row("interp", name, new Raw(row(x.apply(0.15f), x.apply(0.4f), x.apply(0.85f)))));
+                else if(value instanceof arc.graphics.Color[] x){
+                    List<Object> colors = new ArrayList<>();
+                    for(arc.graphics.Color color : x) colors.add(color.rgba8888());
+                    values.add(row("colors", name, new Raw(row(colors.toArray()))));
+                }
                 else if(value == null) values.add(row("null", name, 0));
             }
             out.add(row(type.getSimpleName(), new Raw("[" + String.join(",", values) + "]")));

@@ -553,6 +553,16 @@ return {
 					assert.equal(has.name, value, where)
 				elseif what == "c" then
 					assert.equal(Num.int32(has:rgba()), value, where)
+				elseif what == "liquid" then
+					assert.equal(has.name, value, where)
+				elseif what == "interp" then
+					assert.equal({ bits(has(f32(0.15))), bits(has(f32(0.4))), bits(has(f32(0.85))) }, value, where)
+				elseif what == "colors" then
+					local colors: { number } = {}
+					for i, color in has do
+						colors[i] = Num.int32(color:rgba())
+					end
+					assert.equal(colors, value, where)
 				else
 					assert.equal(has, value, where)
 				end
