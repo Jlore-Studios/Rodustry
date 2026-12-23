@@ -9,8 +9,7 @@
 -- leaves heatRegion at its default. shootSound (Sounds.shootArc) isn't ported (LICENSES.md): the field
 -- stays nil, which the content check skips.
 --
--- The bullet is made with BulletType.create in its longest form, which Java's shorter ones all call. It and Lightning
--- are other lanes', and error until they land (entities/units/Needs).
+-- The bullet is made with BulletType.create in its longest form, which Java's shorter ones all call.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": draw (the atlas)
 -- and addStats (Ability's, which errors the same way).

@@ -348,19 +348,15 @@ return keep({ Vars }, {
 		bullet.length = 0
 		bullet.shootEffect = lightning.shootEffect
 		bullet.bullet = BulletType.new(1, 1)
-		local cases: { { any } } = {
-			{ lightning, "Lightning.create" },
-		}
-		for _, case in cases do
-			assert.errors(function()
-				case[1]:update(unit)
-			end, `not yet ported ({case[2]})`)
-		end
-		Time.delta = delta
-		-- the bullets lane's: the ability shoots its bullet
+		-- the bullets lane's: the ability shoots its bullet, or its lightning's, one for each two of its length
 		Groups.clear()
 		bullet:update(unit)
 		assert.equal(Groups.bullet:size(), 1)
+		Groups.clear()
+		lightning.length = 7
+		lightning:update(unit)
+		assert.equal(Groups.bullet:size(), 3)
+		Time.delta = delta
 		Groups.clear()
 		Vars.world = world
 		assert.errors(function()
