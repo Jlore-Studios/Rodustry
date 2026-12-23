@@ -4,7 +4,9 @@
 -- programs that find and command units, move items and payloads, plan buildings, damage, spawn, shoot, start waves and
 -- draw markers, each with every unit, building, bullet and marker it left, and the random numbers it drew.
 local assert = require("../../assert")
+local keep = require("../../keep")
 local Call = require("../../../src/core/gen/Call")
+local ControlPathfinder: any = require("../../../src/core/ai/ControlPathfinder")
 local EntityProcess = require("../../../src/core/entities/EntityProcess")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
@@ -519,6 +521,8 @@ for _, site in vectors.sites do
 		local ok, err = pcall(runSite, site)
 		Groups.clear()
 		Events.fire(EventType.ResetEvent.new())
+		-- Its listeners are static, and keep takes them off.
+		ControlPathfinder.initialized = false
 		for key in table.clone(Vars) do
 			Vars[key] = vars[key]
 		end
@@ -534,4 +538,4 @@ for _, site in vectors.sites do
 	end
 end
 
-return cases
+return keep({}, cases)

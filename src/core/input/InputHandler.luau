@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/input/InputHandler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the remote methods, for a game that isn't hosted, and QueryEachable.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the remote methods and QueryEachable.
 
 -- A player's input: what they place, configure and command. The remote methods are what a player, a processor or the AI
 -- asks of the game; gen/Call runs them.
@@ -10,12 +10,13 @@
 -- - The player's getters that share a field's name are the entities' (docs/ENTITY_COMPONENTS.md): player.team and
 --   unit.team are fields, player:unit() and player:dead() methods, and player.unit(unit) is player:setUnit(unit).
 -- - Sounds are nil (LICENSES.md) and play nothing, but the pitch Java draws for one is still drawn.
--- - What a hosted game rejects throws upstream's ValidateException. Here it is an error with its text.
+-- - What a hosted game rejects throws upstream's ValidateException, an error whose value is one.
+-- - A rejected config's undo is the packet gen/Call describes: the method's name, and the arguments by theirs.
 -- - QueryEachable's fallback is varargs in Java, and an array here. Its two finds are one, told apart by whether a size
 --   comes before the check.
 --
--- Not yet ported: the handler itself, which a client has; and on a server, Administration's allowAction, which every
--- request of a remote player goes through.
+-- Not yet ported: the handler itself, which a client has, and what a client does as a unit goes into a building.
+local Administration = require("../net/Administration")
 local Call = require("../gen/Call")
 local Color = require("../arc/graphics/Color")
 local CommandAI = require("../ai/types/CommandAI")
@@ -38,10 +39,12 @@ local UnitGroup = require("../ai/UnitGroup")
 local UnitPayload = require("../world/blocks/payloads/UnitPayload")
 local UnitStance = require("../ai/UnitStance")
 local Units = require("../entities/Units")
+local ValidateException = require("../net/ValidateException")
 local Vars = require("../Vars")
 local Vec2 = require("../arc/math/geom/Vec2")
 local BuildVisibility = require("../world/meta/BuildVisibility")
 
+local ActionType = Administration.ActionType
 local f32 = Num.f32
 local tilesize = Vars.tilesize
 local itemTransferRange, maxPingTextLength = Vars.itemTransferRange, Vars.maxPingTextLength
@@ -65,14 +68,13 @@ local function notPorted(what: string): never
 	error(`InputHandler: not yet ported ({what})`, 3)
 end
 
--- netServer.admins.allowAction(player, type, ...)
-local function allowAction(_type: string): boolean
-	return notPorted("netServer.admins")
+-- netServer.admins.allowAction(player, type, setter) and allowAction(player, type, tile, setter)
+local function allowAction(player: any, type_: any, ...: any): boolean
+	return Vars.netServer.admins:allowAction(player, type_, ...)
 end
 
--- throw new ValidateException(player, text)
-local function invalid(text: string): never
-	error(`ValidateException: {text}`, 3)
+local function invalid(player: any, text: string): never
+	error(ValidateException.new(player, text), 0)
 end
 
 --methods to override
@@ -197,8 +199,13 @@ function InputHandler.transferItemTo(unit: any?, item: any?, amount: number, x: 
 end
 
 function InputHandler.deletePlans(player: any?, positions: { number })
-	if Vars.net:server() and not allowAction("removePlanned") then
-		invalid("Player cannot remove plans.")
+	if
+		Vars.net:server()
+		and not allowAction(player, ActionType.removePlanned, function(action)
+			action.plans = positions
+		end)
+	then
+		invalid(player, "Player cannot remove plans.")
 	end
 
 	if player == nil then
@@ -221,8 +228,15 @@ function InputHandler.deletePlans(player: any?, positions: { number })
 end
 
 function InputHandler.pingLocation(player: any?, x: number, y: number, text: string?)
-	if Vars.net:server() and not allowAction("pingLocation") then
-		invalid("Player was not allowed to ping a location.")
+	if
+		Vars.net:server()
+		and not allowAction(player, ActionType.pingLocation, function(action)
+			action.pingX = x
+			action.pingY = y
+			action.pingText = text
+		end)
+	then
+		invalid(player, "Player was not allowed to ping a location.")
 	end
 
 	if player ~= nil and Vars.player ~= nil and player.team == Vars.player.team then
@@ -256,8 +270,13 @@ function InputHandler.commandUnits(
 		return
 	end
 
-	if Vars.net:server() and not allowAction("commandUnits") then
-		invalid("Player cannot command units.")
+	if
+		Vars.net:server()
+		and not allowAction(player, ActionType.commandUnits, function(action)
+			action.unitIDs = unitIds
+		end)
+	then
+		invalid(player, "Player cannot command units.")
 	end
 
 	local teamTarget: any = if buildTarget == nil then unitTarget else buildTarget
@@ -362,8 +381,14 @@ function InputHandler.setUnitCommand(player: any?, unitIds: { number }?, command
 		return
 	end
 
-	if Vars.net:server() and not allowAction("commandUnits") then
-		invalid("Player cannot command units.")
+	if
+		Vars.net:server()
+		and not allowAction(player, ActionType.commandUnits, function(action)
+			action.unitIDs = unitIds
+			action.unitCommand = command
+		end)
+	then
+		invalid(player, "Player cannot command units.")
 	end
 
 	for _, id in unitIds do
@@ -408,8 +433,13 @@ function InputHandler.setUnitStance(player: any?, unitIds: { number }?, stance: 
 		return
 	end
 
-	if Vars.net:server() and not allowAction("commandUnits") then
-		invalid("Player cannot command units.")
+	if
+		Vars.net:server()
+		and not allowAction(player, ActionType.commandUnits, function(action)
+			action.unitIDs = unitIds
+		end)
+	then
+		invalid(player, "Player cannot command units.")
 	end
 
 	for _, id in unitIds do
@@ -432,8 +462,13 @@ function InputHandler.commandBuilding(player: any?, buildings: { number }, targe
 		return
 	end
 
-	if Vars.net:server() and not allowAction("commandBuilding") then
-		invalid("Player cannot command buildings.")
+	if
+		Vars.net:server()
+		and not allowAction(player, ActionType.commandBuilding, function(action)
+			action.buildingPositions = buildings
+		end)
+	then
+		invalid(player, "Player cannot command buildings.")
 	end
 
 	for _, pos in buildings do
@@ -466,8 +501,17 @@ function InputHandler.requestItem(player: any?, build: any?, item: any, amount: 
 		return
 	end
 
-	if Vars.net:server() and (not Units.canInteract(player, build) or not allowAction("withdrawItem")) then
-		invalid("Player cannot request items.")
+	if
+		Vars.net:server()
+		and (
+			not Units.canInteract(player, build)
+			or not allowAction(player, ActionType.withdrawItem, build.tile, function(action)
+				action.item = item
+				action.itemAmount = amount
+			end)
+		)
+	then
+		invalid(player, "Player cannot request items.")
 	end
 
 	Call.takeItems(build, item, math.min(player:unit():maxAccepted(item), amount), player:unit())
@@ -486,12 +530,23 @@ function InputHandler.transferInventory(player: any?, build: any?)
 		return
 	end
 
-	-- Upstream also holds a remote player to itemDepositRate here, before it asks allowAction.
 	if
 		Vars.net:server()
-		and (player:unit().stack.amount <= 0 or not Units.canInteract(player, build) or not allowAction("depositItem"))
+		and (
+			player:unit().stack.amount <= 0
+			or not Units.canInteract(player, build)
+			--to avoid rejecting deposit packets that happen to overlap due to packet speed differences, the actual cap is double the cooldown with 2 deposits.
+			or (not player:isLocal() and not player.itemDepositRate:allow(
+				Num.toInt(f32(f32(Vars.state.rules.itemDepositCooldown * 1000) * 2)),
+				2
+			))
+			or not allowAction(player, ActionType.depositItem, build.tile, function(action)
+				action.itemAmount = player:unit().stack.amount
+				action.item = player:unit():item()
+			end)
+		)
 	then
-		invalid("Player cannot transfer an item.")
+		invalid(player, "Player cannot transfer an item.")
 	end
 
 	local unit = player:unit()
@@ -537,8 +592,13 @@ function InputHandler.requestBuildPayload(player: any?, build: any?)
 		return
 	end
 
-	if Vars.net:server() and not allowAction("pickupBlock") then
-		invalid("Player cannot pick up a block.")
+	if
+		Vars.net:server()
+		and not allowAction(player, ActionType.pickupBlock, build.tile, function(action)
+			action.unit = unit
+		end)
+	then
+		invalid(player, "Player cannot pick up a block.")
 	end
 
 	if Vars.state.teams:canInteract(unit.team, build.team) then
@@ -610,8 +670,13 @@ function InputHandler.requestDropPayload(player: any?, x: number, y: number)
 		return
 	end
 
-	if Vars.net:server() and not allowAction("dropPayload") then
-		invalid("Player cannot drop a payload.")
+	if
+		Vars.net:server()
+		and not allowAction(player, ActionType.dropPayload, player:unit():tileOn(), function(action)
+			action.payload = pay.payloads:peek()
+		end)
+	then
+		invalid(player, "Player cannot drop a payload.")
 	end
 
 	--apply margin of error
@@ -664,7 +729,7 @@ function InputHandler.dropItem(player: any?, angle: number)
 	end
 
 	if Vars.net:server() and player:unit().stack.amount <= 0 then
-		invalid("Player cannot drop an item.")
+		invalid(player, "Player cannot drop an item.")
 	end
 
 	local unit = player:unit()
@@ -677,8 +742,16 @@ function InputHandler.rotateBlock(player: any?, build: any?, direction: boolean)
 		return
 	end
 
-	if Vars.net:server() and (not Units.canInteract(player, build) or not allowAction("rotate")) then
-		invalid("Player cannot rotate a block.")
+	if
+		Vars.net:server()
+		and (
+			not Units.canInteract(player, build)
+			or not allowAction(player, ActionType.rotate, build.tile, function(action)
+				action.rotation = Mathf.modInt(build.rotation + Mathf.signBool(direction), 4)
+			end)
+		)
+	then
+		invalid(player, "Player cannot rotate a block.")
 	end
 
 	if player ~= nil then
@@ -696,17 +769,33 @@ function InputHandler.rotateBlock(player: any?, build: any?, direction: boolean)
 	Events.fire(EventType.BuildRotateEvent.new(build, if player == nil then nil else player:unit(), previous))
 end
 
-function InputHandler.tileConfig(player: any?, build: any?, value: any?)
+function InputHandler.tileConfig(player: any, build: any?, value: any?)
 	if build == nil and Vars.net:server() then
-		invalid("building is null")
+		invalid(player, "building is null")
 	end
 	if build == nil then
 		return
 	end
 
-	-- A server also undoes the config on the client whose request it rejects.
-	if Vars.net:server() and (not Units.canInteract(player, build) or not allowAction("configure")) then
-		notPorted("netServer")
+	if
+		Vars.net:server()
+		and (
+			not Units.canInteract(player, build)
+			or not allowAction(player, ActionType.configure, build.tile, function(action)
+				action.config = value
+			end)
+		)
+	then
+		if player.con ~= nil then
+			--undo the config on the client
+			player.con:send({ call = "tileConfig", player = player, build = build, value = build:config() }, true)
+		end
+
+		if not player:isLocal() then
+			invalid(player, "Player cannot configure a tile.")
+		else
+			return
+		end
 	end
 	if player ~= nil then
 		build:updateLastAccess(player)
@@ -733,9 +822,14 @@ function InputHandler.buildingControlSelect(player: any?, build: any?)
 	--make sure player is allowed to control the building
 	if
 		Vars.net:server()
-		and ((not Vars.state.rules.possessionAllowed and player:bestCore() ~= build) or not allowAction("buildSelect"))
+		and (
+			(not Vars.state.rules.possessionAllowed and player:bestCore() ~= build)
+			or not allowAction(player, ActionType.buildSelect, function(action)
+				action.tile = build.tile
+			end)
+		)
 	then
-		invalid("Player cannot control a building.")
+		invalid(player, "Player cannot control a building.")
 	end
 
 	if player.team == build.team and build:canControlSelect(player:unit()) then
@@ -766,8 +860,16 @@ function InputHandler.unitControl(player: any?, unit: any?)
 	end
 
 	--make sure player is allowed to control the unit
-	if Vars.net:server() and (not Vars.state.rules.possessionAllowed or not allowAction("control")) then
-		invalid("Player cannot control a unit.")
+	if
+		Vars.net:server()
+		and (
+			not Vars.state.rules.possessionAllowed
+			or not allowAction(player, ActionType.control, function(action)
+				action.unit = unit
+			end)
+		)
+	then
+		invalid(player, "Player cannot control a unit.")
 	end
 
 	--clear player unit when they possess a core
@@ -806,7 +908,7 @@ function InputHandler.unitControl(player: any?, unit: any?)
 		end
 	elseif Vars.net:server() then
 		--reject forwarding the packet if the unit was dead, AI or team
-		invalid("Player attempted to control invalid unit.")
+		invalid(player, "Player attempted to control invalid unit.")
 	end
 
 	Events.fire(EventType.UnitControlEvent.new(player, unit))
@@ -818,8 +920,8 @@ function InputHandler.unitClear(player: any?)
 	end
 
 	--make sure player is allowed to control the building
-	if Vars.net:server() and not allowAction("respawn") then
-		invalid("Player cannot respawn.")
+	if Vars.net:server() and not allowAction(player, ActionType.respawn, function(_action) end) then
+		invalid(player, "Player cannot respawn.")
 	end
 
 	if not player:dead() and not player:unit().spawnedByCore then
