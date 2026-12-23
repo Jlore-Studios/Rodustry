@@ -19,6 +19,7 @@ local Log = require("../../../src/core/arc/util/Log") :: any
 local Net = require("../../../src/core/net/Net")
 local Num = require("../../../src/core/java/Num")
 local Packets = require("../../../src/core/net/Packets")
+local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings")
 local Time = require("../../../src/core/arc/util/Time") :: any
 local Vars = require("../../../src/core/Vars") :: any
@@ -335,6 +336,123 @@ tests["forceSave writes only what changed"] = function()
 	admins:getInfo("uuid")
 	admins:forceSave()
 	assert.truthy(Core.settings:has("player-data"))
+end
+
+tests["each change to the players is written by the next forceSave"] = function()
+	server()
+	local admins = Vars.netServer.admins
+	local changes: { { any } } = {
+		{ "updatePlayerJoined", "new", "1.1.1.1", "Bob" },
+		{ "addSubnetBan", "10.0" },
+		{ "removeSubnetBan", "10.0" },
+		{ "banPlayerIP", "1.1.1.1" },
+		{ "unbanPlayerIP", "1.1.1.1" },
+		{ "banPlayerID", "a" },
+		{ "unbanPlayerID", "a" },
+		{ "adminPlayer", "a", "usid" },
+		{ "unAdminPlayer", "a" },
+		{ "whitelist", "a" },
+		{ "unwhitelist", "a" },
+		{ "addNameBan", "b+" },
+	}
+	admins:getInfo("a")
+	for _, change in changes do
+		admins:forceSave()
+		for _, key in { "player-data", "ip-kicks", "ip-bans", "whitelist-ids", "banned-subnets" } do
+			Core.settings:remove(key)
+		end
+		admins[change[1]](admins, table.unpack(change, 2))
+		admins:forceSave()
+		assert.truthy(Core.settings:has("player-data"), change[1])
+		Core.settings:remove("player-data")
+		admins:forceSave()
+		assert.truthy(not Core.settings:has("player-data"), "nothing changed since")
+	end
+end
+
+tests["a saved name ban that is no regex is left out, and one Pattern can't take yet errors"] = function()
+	server()
+	Core.settings:putJson("banned-names", "java.lang.String", Seq.with("(", "b+"))
+	local admins: any = Administration.new()
+	assert.equal(admins.bannedNames.size, 1)
+	assert.truthy(admins:isNameBanned("Bob"))
+	Core.settings:putJson("banned-names", "java.lang.String", Seq.with("\\p{L}"))
+	assert.errors(function()
+		Administration.new()
+	end, "not yet ported")
+end
+
+tests["a limit ends on its millisecond"] = function()
+	server()
+	Config.messageRateLimit:set(3)
+	local admins = Vars.netServer.admins
+	local happened: { string } = {}
+	local player = players.player(1, "Bob", players.connection("1.1.1.1", happened))
+	assert.equal(admins:filterMessage(player, "a"), "a")
+	Time.setMillis(NOW + 2999)
+	assert.equal(admins:filterMessage(player, "b"), nil)
+	assert.equal(player:getInfo().messageInfractions, 1)
+	Time.setMillis(NOW + 3000)
+	assert.equal(admins:filterMessage(player, "b"), "b")
+	Time.setMillis(NOW + 3000 + 9999)
+	assert.equal(admins:filterMessage(player, "b"), nil)
+	Time.setMillis(NOW + 3000 + 10000)
+	assert.equal(admins:filterMessage(player, "b"), "b")
+	-- With no limit, a clock that went back doesn't hold a message.
+	Config.messageRateLimit:set(0)
+	Time.setMillis(NOW)
+	assert.equal(admins:filterMessage(player, "c"), "c")
+
+	Time.setMillis(NOW)
+	Config.uuidChangeLimit:set(2)
+	assert.truthy(not admins:checkUuidChanges("1.1.1.1", "a"))
+	assert.truthy(not admins:checkUuidChanges("1.1.1.1", "b"))
+	Time.setMillis(NOW + 1000 * 60 * 60 * Config.uuidChangeTimePeriod:num())
+	assert.truthy(admins:checkUuidChanges("1.1.1.1", "c"), "the period's last")
+	Time.setMillis(Time.millis() + 1)
+	assert.truthy(not admins:checkUuidChanges("1.1.1.1", "d"), "a new period")
+end
+
+tests["an action given back to its pool keeps only what upstream's reset leaves"] = function()
+	local action: any = Administration.PlayerAction.new()
+	local type_ = Administration.ActionType.command
+	assert.truthy(rawequal(action:setUnit("player", type_, "unit"), action))
+	assert.equal(
+		{ action.player, action.type == type_, action.unit, action.tile },
+		{ "player", true, "unit" } :: { any }
+	)
+	assert.truthy(rawequal(action:set("other", type_, "tile"), action))
+	assert.equal({ action.player, action.type == type_, action.tile }, { "other", true, "tile" } :: { any })
+	for _, key in { "item", "itemAmount", "config", "block", "plans", "payload", "unitIDs", "pingText" } do
+		action[key] = 1
+	end
+	action:reset()
+	local left = {}
+	for key, value in action do
+		if value ~= 0 then
+			table.insert(left, key)
+		end
+	end
+	table.sort(left)
+	assert.equal(left, { "payload", "pingText", "unitIDs" })
+end
+
+tests["a new connection has said nothing yet"] = function()
+	server()
+	local con = players.connection("1.1.1.1", {})
+	assert.equal({ con.address, con.uuid, con.usid }, { "1.1.1.1", "AAAAAAAA", "AAAAAAAA" })
+	for _, key in { "mobile", "modclient", "kicked", "hasConnected", "hasBegunConnecting", "determiningAssets" } do
+		assert.equal(con[key], false, key)
+	end
+	assert.equal({ con.receivingAssets, con.hasDisconnected }, { false, false })
+	assert.equal({ con.connectTime, con.lastReceivedClientSnapshot, con.lastReceivedClientTime }, { NOW, -1, 0 })
+	assert.equal({ con.viewWidth, con.viewHeight, con.viewX, con.viewY }, { 0, 0, 0, 0 })
+	assert.equal(
+		{ con.rejectedRequests.size, con.localEntities.size, con.localEntities.ordered },
+		{ 0, 0, false } :: { any }
+	)
+	assert.truthy(con.chatRate:allow(1000, 1) and not con.chatRate:allow(1000, 1))
+	assert.truthy(con.packetRate:allow(1000, 1) and con:isConnected())
 end
 
 tests["text goes to lower case and is trimmed as Java does"] = function()

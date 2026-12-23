@@ -287,17 +287,17 @@ function JavaString.toLowerCase(s: string): string
 	for _, ch in utf8.codes(s) do
 		table.insert(chars, ch)
 	end
-	local out = {}
+	local lower = {}
 	for i, ch in chars do
 		if ch == 0x130 then
-			out[i] = "i\u{307}"
+			lower[i] = "i" .. utf8.char(0x307) -- a dot above, on its own
 		elseif ch == CAPITAL_SIGMA then
-			out[i] = utf8.char(if endsWord(chars, i) then FINAL_SIGMA else SMALL_SIGMA)
+			lower[i] = utf8.char(if endsWord(chars, i) then FINAL_SIGMA else SMALL_SIGMA)
 		else
-			out[i] = utf8.char(Character.toLowerCase(ch))
+			lower[i] = utf8.char(Character.toLowerCase(ch))
 		end
 	end
-	return table.concat(out)
+	return table.concat(lower)
 end
 
 return table.freeze(JavaString)
