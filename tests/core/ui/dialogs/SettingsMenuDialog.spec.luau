@@ -443,7 +443,13 @@ return keep({}, {
 				sectors = function(v)
 					local a, b = serpulo.sectors:get(3), erekir.sectors:get(1)
 					if v > 0 then
-						saves.slots = Seq.with(saves.slot(a, "a"), saves.slot(b, "b"), saves.slot(nil, "c"))
+						saves.slots = Seq.with(
+							saves.slot(a, "a"),
+							saves.slot(b, "b"),
+							saves.slot(nil, "c"),
+							saves.slot(serpulo.sectors:get(5), "d"),
+							saves.slot(erekir.sectors:get(6), "e")
+						)
 						a.save, b.save = saves.slots:get(0), saves.slots:get(1)
 						a.info.name, b.info.name = "abc", "abc"
 					end

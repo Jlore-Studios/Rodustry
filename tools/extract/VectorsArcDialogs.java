@@ -671,7 +671,7 @@ public class VectorsArcDialogs{
         c.ops.put("sectors", v -> {
             Sector a = serpulo.sectors.get(3), b = erekir.sectors.get(1);
             if(v > 0){
-                saves.slots = Seq.with(saves.slot(a, "a"), saves.slot(b, "b"), saves.slot(null, "c"));
+                saves.slots = Seq.with(saves.slot(a, "a"), saves.slot(b, "b"), saves.slot(null, "c"), saves.slot(serpulo.sectors.get(5), "d"), saves.slot(erekir.sectors.get(6), "e"));
                 a.save = saves.slots.get(0);
                 b.save = saves.slots.get(1);
                 a.info.name = b.info.name = "abc";
