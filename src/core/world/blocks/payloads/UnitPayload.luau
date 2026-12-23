@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/UnitPayload.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the payload reads, its save bytes and the overlay flag; no dump or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
 
 -- A unit carried as a payload: the unit itself, out of the world, with this
 -- payload's reads (its type, hit size, cost and build time) read off it.
@@ -11,13 +11,20 @@
 -- Payload's defaults it doesn't define are copied in below.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - dump past its dead-type guard: Units, the world and the net client it
---     asks come with the units (M9).
+--   - dump past its dead-type guard, until Units is there (bullets' lane).
 --   - Drawing: draw and drawShadow past their dead-type guards. Icon regions
 --     stay nil, as every block's do, so the overlay only ever sets its timer.
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
+local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
 local Payload = require("./Payload")
 local Position = require("../../../arc/math/geom/Position")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
+local World = require("../../../core/World")
+
+local f32 = Num.f32
 
 local UnitPayload = {}
 UnitPayload.__index = UnitPayload
@@ -28,6 +35,11 @@ UnitPayload.overlayDuration = 40
 
 local function notPorted(what: string): never
 	error(`UnitPayload: not yet ported ({what})`, 3)
+end
+
+-- Units is the bullets lane's, and not here yet.
+local function units(): any
+	return (require :: any)("../../../entities/Units")
 end
 
 function UnitPayload.new(unit: any): UnitPayload
@@ -100,12 +112,56 @@ function UnitPayload.size(self: UnitPayload): number
 end
 
 function UnitPayload.dump(self: UnitPayload): boolean
+	local unit = self.unit
 	--TODO should not happen
-	if self.unit.type == nil then
+	if unit.type == nil then
 		return true
 	end
 
-	return notPorted("Units")
+	local Units = units()
+	if not Units.canCreate(unit.team, unit.type) then
+		self.overlayTime = 1
+		self.overlayRegion = nil
+		return false
+	end
+
+	--check if unit can be dumped here
+	local solid = unit:solidity()
+	if solid ~= nil then
+		Tmp.v1:trns(unit.rotation, 1)
+
+		local tx, ty = World.toTile(f32(unit.x + Tmp.v1.x)), World.toTile(f32(unit.y + Tmp.v1.y))
+
+		--cannot dump on solid blocks
+		if solid(tx, ty) then
+			return false
+		end
+	end
+
+	--cannot dump when there's a lot of overlap going on
+	if
+		not unit.type.flying
+		and Units.count(unit.x, unit.y, f32(unit:physicSize() * f32(1.05)), function(o: any): boolean
+				return o:isGrounded() and o.type.allowLegStep == unit.type.allowLegStep
+			end)
+			> 0
+	then
+		return false
+	end
+
+	--no client dumping
+	if Vars.net:client() then
+		return true
+	end
+
+	--prevents stacking
+	unit.vel:add(Mathf.range(f32(0.5)), Mathf.range(f32(0.5)))
+	unit:add()
+	unit:unloaded()
+	Events.fire(EventType.UnitUnloadEvent.new(unit))
+	Units.notifyUnitSpawn(unit)
+
+	return true
 end
 
 function UnitPayload.drawShadow(self: UnitPayload, _alpha: number)

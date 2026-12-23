@@ -28,6 +28,7 @@ local ItemStack = require("../../../../../src/core/type/ItemStack")
 local Items = require("../../../../../src/core/content/Items")
 local LandingPad = require("../../../../../src/core/world/blocks/campaign/LandingPad")
 local LaunchAnimator = require("../../../../../src/core/world/blocks/LaunchAnimator")
+local EntityProcess = require("../../../../../src/core/entities/EntityProcess")
 local LaunchPad = require("../../../../../src/core/world/blocks/campaign/LaunchPad")
 local Liquids = require("../../../../../src/core/content/Liquids")
 local Num = require("../../../../../src/core/java/Num")
@@ -104,6 +105,36 @@ return {
 		assert.equal(pad.barMap:containsKey("health"), true)
 		assert.equal(pad.barMap:containsKey("items"), true)
 		assert.equal(pad.barMap:containsKey("progress"), true)
+	end,
+
+	["LaunchPayload is assembled as Java's is"] = function()
+		local LaunchPayload = LaunchPad.LaunchPayload
+		local declared = json.decode(fs.readFile("data/entities/comps.json")).comps.LaunchPayloadComp
+		for _, method in declared.methods do
+			assert.equal(type(LaunchPad.LaunchPayloadComp[method.name]), "function", method.name)
+		end
+		assert.equal(LaunchPad.LaunchPayloadComp.component.base, declared.base)
+
+		local generated
+		for _, class in json.decode(fs.readFile("data/entities/classes.json")) do
+			if class.name == "LaunchPayload" then
+				generated = class
+			end
+		end
+		local pod = LaunchPayload.create()
+		assert.equal(pod:classId(), generated.classId)
+		assert.equal(
+			table.concat(EntityProcess.groupsOf({ LaunchPad.LaunchPayloadComp }), " "),
+			table.concat(generated.groups, " ")
+		)
+		-- Each pod has its own items and its own timer.
+		pod.stacks:add("itemish")
+		assert.equal(LaunchPayload.create().stacks.size, 0)
+		-- At the start it is where it was put, however it will drift.
+		pod.lifetime = 120
+		pod:set(40, 56)
+		assert.equal(pod:cx(), 40)
+		assert.equal(pod:cy(), 56)
 	end,
 
 	["LandingPad has upstream's defaults, reset statics and remote guard"] = function()

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LaunchPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the pod, rendering and the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI; the pod's comp and entity are LaunchPad's fields.
 
 -- A pad that launches a full hold of items to the sector's chosen
 -- destination: it takes items until its hold is full, waits out its
@@ -8,23 +8,31 @@
 -- once takes acceptMultipleItems.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - LaunchPayload, the pod the items fly off in (its comp is nested in this file upstream), waits for the entity
---     assembler (entities' lane). The launch sound is nil, as every block's is.
---   - Rendering: draw and the regions. UI: the bars' contents, getCursor, display, buildConfiguration.
+--   - Rendering: draw, the pod's draw and the regions. The launch sound is nil, as every block's is. UI: the bars' contents, getCursor, display, buildConfiguration.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local DrawComp = require("../../../entities/comp/DrawComp")
 local Effect = require("../../../entities/Effect")
+local EntityProcess = require("../../../entities/EntityProcess")
 local EnumSet = require("../../../arc/struct/EnumSet")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
+local Interp = require("../../../arc/math/Interp")
+local Interval = require("../../../arc/util/Interval")
+local ItemSeq = require("../../../type/ItemSeq")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local TeamComp = require("../../../entities/comp/TeamComp")
+local TimedComp = require("../../../entities/comp/TimedComp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -144,8 +152,7 @@ function LaunchPadBuild.updateTile(self: LaunchPadBuild)
 		self:consume()
 		-- launchSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
 		Mathf.range(block.launchSoundPitchRand)
-		local LaunchPayload = (require :: any)("../../../entities/LaunchPayload")
-		local entity = LaunchPayload.create()
+		local entity = LaunchPad.LaunchPayload.create()
 		self.items:each(function(item: any, amount: number)
 			entity.stacks:add(ItemStack.new(item, amount))
 		end)
@@ -191,6 +198,88 @@ function LaunchPadBuild.read(self: LaunchPadBuild, read: any, revision: number)
 		self.launchCounter = read:f()
 	end
 end
+
+-- LaunchPayloadComp: the pod, which takes its items to the sector's destination once it is out of sight.
+local LaunchPayloadComp = {}
+LaunchPad.LaunchPayloadComp = LaunchPayloadComp
+
+LaunchPayloadComp.fields = {}
+
+LaunchPayloadComp.component = {
+	name = "LaunchPayloadComp",
+	depends = { DrawComp, TimedComp, TeamComp } :: { any },
+	base = true,
+	fresh = {
+		{
+			name = "stacks",
+			make = function(): any
+				return Seq.new()
+			end,
+		},
+		{
+			name = "in",
+			make = function(): any
+				return Interval.new()
+			end,
+		},
+	},
+}
+
+function LaunchPayloadComp.draw(_entity: any)
+	notPorted("rendering")
+end
+
+function LaunchPayloadComp.cx(entity: any): number
+	return f32(
+		entity.x + f32(entity:finInterp(Interp.pow2In) * f32(12 + Mathf.randomSeedRange(Num.int32(entity.id + 3), 4)))
+	)
+end
+
+function LaunchPayloadComp.cy(entity: any): number
+	return f32(
+		entity.y + f32(entity:finInterp(Interp.pow5In) * f32(100 + Mathf.randomSeedRange(Num.int32(entity.id + 2), 30)))
+	)
+end
+
+function LaunchPayloadComp.update(entity: any)
+	local r = 3
+	if entity["in"]:get(f32(4 - f32(entity:fin() * 2))) then
+		Fx.rocketSmoke:at(f32(entity:cx() + Mathf.range(r)), f32(entity:cy() + Mathf.range(r)), entity:fin())
+	end
+end
+
+function LaunchPayloadComp.remove(entity: any)
+	local state = Vars.state
+	if not state:isCampaign() or Vars.net:client() then
+		return
+	end
+
+	local destsec = state.rules.sector.info.destination
+
+	--actually launch the items upon removal
+	if entity.team == state.rules.defaultTeam and destsec ~= nil and destsec ~= state.rules.sector then
+		local dest = ItemSeq.new()
+
+		for _, stack in entity.stacks do
+			dest:add(stack)
+
+			--update export statistics
+			state.rules.sector.info:handleItemExport(stack)
+			Events.fire(EventType.LaunchItemEvent.new(stack))
+		end
+
+		if state:getPlanet().campaignRules.legacyLaunchPads then
+			destsec:addItems(dest)
+		end
+	end
+end
+
+-- mindustry.gen.LaunchPayload.
+LaunchPad.LaunchPayload = EntityProcess.define({
+	name = "LaunchPayload",
+	value = { LaunchPayloadComp },
+	classId = 15,
+})
 
 -- Whether x is a LaunchPad: its class, or a superclass of its class, is LaunchPad.
 function LaunchPad.instanceOf(x: any): boolean
