@@ -325,6 +325,7 @@ local function start(self: Launcher)
 	Core.scene:find("discord"):remove()
 	Vars.ui.host.show = Notices.cantHost
 	Vars.ui.mods.show = Notices.noMods
+	Vars.mods.getScripts = Notices.scripts
 	Notices.about(Vars.ui.about)
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())

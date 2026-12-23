@@ -22,6 +22,10 @@ return function(): any
 		count("flip")
 		sprite.flipX, sprite.flipY = x, y
 	end
+	function backend.setPart(_self: any, sprite: any, u: number, v: number, u2: number, v2: number)
+		count("part")
+		sprite.u, sprite.v, sprite.u2, sprite.v2 = u, v, u2, v2
+	end
 	function backend.setColor(_self: any, sprite: any, r: number, g: number, b: number, a: number)
 		count("color")
 		sprite.r, sprite.g, sprite.b, sprite.a = r, g, b, a

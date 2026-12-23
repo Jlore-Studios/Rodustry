@@ -5,9 +5,11 @@
 #
 #   sh tools/play/run.sh tools/play/wave.txt [picture.png]
 #
-# client.luau says what a script has at hand. PHONE=small, large or tablet plays with fingers, and MENU=1 begins in the main menu. A tick takes about 15 ms, so a minute of the
-# game a minute. The picture is of the end, about as Roblox would show it, and of each moment a script asks for. On a
-# phone it has Roblox's own buttons and the notch, in gray. A script that fails still leaves its pictures.
+# client.luau says what a script has at hand. PHONE=1 plays with fingers (small, large and tablet are other sizes), and
+# MENU=1 begins in the main menu. A tick takes about 15 ms, so a minute of the game a minute. The picture is of the end,
+# about as Roblox would show it; on a phone it has Roblox's own buttons and the notch, in gray. photo("name") in a script
+# makes picture-name.png too, of that moment, and those are kept when the script fails. Several can play at once. What a
+# run writes is gone after it, but in a folder that WORK names.
 #
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.
@@ -15,14 +17,14 @@ set -eu
 script=$(realpath "$1")
 picture=${2:+$(realpath -m "$2")}
 cd "$(dirname "$0")/../.."
-# Several can play at once.
-work=build/play/$$
+work=${WORK:-build/play/$$}
 mkdir -p "$work"
+rm -f "$work"/shown* "$work"/shots.json
 port=$((20000 + $$ % 20000))
 : >"$work/server.txt"
 lune run tools/play/server "$port" >"$work/server.txt" 2>&1 &
 server=$!
-trap 'kill "$server" 2>/dev/null || true; rm -rf "$work"' EXIT
+trap 'kill "$server" 2>/dev/null || true; [ -n "${WORK:-}" ] || rm -rf "$work"' EXIT
 until grep -q ready "$work/server.txt"; do
 	if ! kill -0 "$server" 2>/dev/null; then
 		cat "$work/server.txt" >&2

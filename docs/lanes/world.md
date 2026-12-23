@@ -86,7 +86,8 @@ Played by touch in the play tool at 667 by 375 (an iPhone SE's), 851 by 392 with
 
 - The window left out what is beside a phone's notch, and touches and the view disagreed there. It is the whole screen
   now, and what isn't free is the scene's margins (`HostGraphics.measure`).
-- The interface was a third too large. Upstream's phones have about 0.75 points to a unit: `HostGraphics.PHONE_SCALE`.
+- The interface was a third too large. Lane `ui` found it too, and its `HostGraphics.phoneScale` stays; it goes by the
+  insets measured here, so a phone's bottom edge counts.
 - A prompt's buttons lay under the phone's keyboard (`TextPrompt`).
 - Dialogs taller than what Roblox's bar leaves ran over their title and buttons: the map editor and its menu, the
   campaign's choice, a map's page, the color picker. What doesn't fit scrolls now (`roblox/client/Fitting`).

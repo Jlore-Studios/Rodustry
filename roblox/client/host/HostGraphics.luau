@@ -1,8 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Core.graphics on Roblox: the window's size, the frames' times, and the cursor. A pixel is one of Roblox's, which on a
--- phone is already as large as several of the screen's, so its density is 1, and a phone's interface may be smaller than Arc lets it be
--- (PHONE_SCALE).
+-- phone is already as large as several of the screen's, so its density is 1.
 --
 -- The window is all of the screen, as the interface's ScreenGui (ScreenBackend) and what the camera renders are. It has
 -- parts that nothing to read or touch may lie in: a phone's notch and rounded corners, and Roblox's top bar. They are the
@@ -20,11 +19,6 @@ local HostGraphics = setmetatable({}, Graphics)
 HostGraphics.__index = HostGraphics
 
 export type HostGraphics = any
-
--- How large a phone draws the interface, in pixels to one of its units. Upstream's draws it in whole or half pixels of the
--- phone's own, at least one, which comes to 0.67 to 0.75 of a point or dp, as Roblox's pixels are. An iPhone SE's is 1.5
--- of its 2 pixels to a point. At 1 the menus are too large for the screen.
-HostGraphics.PHONE_SCALE = 0.75
 
 -- Roblox's own cursors, for the system's.
 local CURSORS: { [string]: string } = {
@@ -121,6 +115,16 @@ end
 
 function HostGraphics.getFramesPerSecond(self: HostGraphics): number
 	return self.fps
+end
+
+-- How large to draw the interface to a player with fingers, in pixels to one of its units. Upstream goes by the screen's
+-- density (Scl): a point of a phone, which is a pixel here, has 1.5 units. It never draws a unit smaller than a pixel, so
+-- this comes on top. Roblox's top bar takes some of the height too, so where fewer than 500 units would be left, which
+-- upstream's tallest dialogs need, they are smaller yet.
+function HostGraphics.phoneScale(self: HostGraphics): number
+	local insets = self:getSafeInsets()
+	local height = self:getHeight() - insets[3] - insets[4]
+	return math.clamp(height / 500, 0.5, 2 / 3)
 end
 
 function HostGraphics.getDensity(_self: HostGraphics): number

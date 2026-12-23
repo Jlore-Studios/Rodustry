@@ -31,7 +31,6 @@ local Core = require(arc:WaitForChild("Core")) :: any
 local Audio = require(arc:WaitForChild("audio"):WaitForChild("Audio")) :: any
 local Fi = require(arc:WaitForChild("files"):WaitForChild("Fi")) :: any
 local Settings = require(arc:WaitForChild("Settings")) :: any
-local Scl = require(arc:WaitForChild("scene"):WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Scl")) :: any
 local Seq = require(arc:WaitForChild("struct"):WaitForChild("Seq")) :: any
 local Threads = require(util:WaitForChild("Threads")) :: any
 local Time = require(util:WaitForChild("Time")) :: any
@@ -88,7 +87,6 @@ function HostApplication.new(parent: Instance, assets: Assets.Assets, files: Hos
 	Core.audio = Audio.new()
 	self.graphics = HostGraphics.new(assets)
 	Core.graphics = self.graphics
-	Scl.setLeast(HostGraphics.PHONE_SCALE)
 	local input = HostInput.new(parent)
 	input.prompt = TextPrompt.new(parent)
 	input.pasteOwn = function(): boolean

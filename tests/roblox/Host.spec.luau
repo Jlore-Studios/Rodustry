@@ -22,7 +22,6 @@ local Scene = require("../../src/core/arc/scene/Scene") :: any
 local SystemCursor = (require("../../src/core/arc/Graphics") :: any).Cursor.SystemCursor
 local TextField = require("../../src/core/arc/scene/ui/TextField") :: any
 local Threads = require("../../src/core/arc/util/Threads")
-local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
@@ -513,8 +512,8 @@ local tests = {
 			assert.equal(Core.graphics:getWidth(), 851)
 			assert.equal(Core.graphics:getHeight(), 392)
 			assert.equal(table.concat(Core.graphics:getSafeInsets(), " "), "59 59 58 21")
-			-- Upstream's interface is as large on an iPhone SE: 1.5 of its pixels to a unit, 2 to a point.
-			assert.equal(Scl.scl(48), 36)
+			-- 313 pixels are free, for 500 units.
+			assert.near(Core.graphics:phoneScale(), 0.626, 1e-9)
 			-- A finger's place is from below the top bar and beside the notch.
 			player.uis.InputBegan:fire(event("Touch", nil, 0, 0), false)
 			app:frame(1 / 60)
@@ -651,6 +650,17 @@ local tests = {
 		player.assets:add({ ["cursor/drill"] = { image = "rbxassetid://5", width = 32, height = 32 } })
 		run(player, function()
 			assert.equal(table.concat(Core.graphics:getSafeInsets(), " "), "0 3 10 4")
+			-- A phone's points have 1.5 units, or more where fewer than 500 would be left of the height.
+			local function scale(height: number): number
+				player.camera.ViewportSize = Vector2.new(800, height)
+				Core.graphics:tick(0)
+				return Core.graphics:phoneScale()
+			end
+			assert.near(scale(1024), 2 / 3, 1e-9)
+			assert.near(scale(390), 2 / 3, 1e-9)
+			assert.near(scale(314), 0.6, 1e-9)
+			-- One too small for that isn't made unreadable.
+			assert.equal(scale(200), 0.5)
 			local drill = Core.graphics:newCursorString("drill", 1)
 			Core.graphics:cursor(drill)
 			assert.equal(player.uis.MouseIcon, "rbxassetid://5")

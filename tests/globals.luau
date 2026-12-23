@@ -114,7 +114,6 @@ local StatCat = require("../src/core/world/meta/StatCat") :: any
 local Styles = require("../src/core/ui/Styles")
 local Team = require("../src/core/game/Team")
 local Tex = require("../src/core/gen/Tex")
-local Scl = require("../src/core/arc/scene/ui/layout/Scl")
 local Time = require("../src/core/arc/util/Time")
 local Tooltips = (require("../src/core/arc/scene/ui/Tooltip") :: any).Tooltips
 local Vars = require("../src/core/Vars")
@@ -474,8 +473,6 @@ function globals.restoreHidden(before: Snapshot)
 		setMillis(Time.millis() + before.date - dateMoved)
 	end
 	Obj.restoreIdentities(before.identities, before.identity)
-	-- A host's phone (HostApplication). This has the scale worked out anew too, for whatever Core.app is then.
-	Scl.setLeast(1)
 	for name, module in LOADED do
 		putFields(name, module, before.fields[name])
 	end

@@ -16,6 +16,7 @@ local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
 local sounds = require("./sounds")
+local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Threads = require("../../src/core/arc/util/Threads")
 local UI = require("../../src/core/core/UI") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -149,7 +150,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
 		local version, bytes = table.clone(Version), NetClient.randomBytes
 		local desktop, mobile = Control.DesktopInput, Control.MobileInput
-		local scale = Draw.sclField
+		local scale, product = Draw.sclField, Scl.getProduct()
 		local shown: any = { player = player, logged = {}, heard = heard }
 		Log.logger = function(_level: any, text: string)
 			table.insert(shown.logged, text)
@@ -243,6 +244,8 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads
 		Draw.sclField = scale
+		-- how large a phone's interface is
+		Scl.setProduct(product)
 		if not ok then
 			error(thrown, 0)
 		end
