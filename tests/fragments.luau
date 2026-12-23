@@ -143,7 +143,8 @@ local function whole(tree: any, last: any): any
 	return out
 end
 
-function fragments.playSteps(written: { any }, build: (any) -> (), ops: { [string]: (number) -> () })
+-- whole: whether the trees are the whole scene's, as the case's whole says.
+function fragments.playSteps(written: { any }, build: (any) -> (), ops: { [string]: (number) -> () }, whole_: boolean?)
 	local steps = table.clone(written)
 	local last: any = nil
 	for i, step in steps do
@@ -183,7 +184,7 @@ function fragments.playSteps(written: { any }, build: (any) -> (), ops: { [strin
 	end
 	Core.graphics:restoreCursor()
 	fragments.told = {}
-	screens.play(steps, build, shared, fragments.told)
+	screens.play(steps, build, shared, fragments.told, whole_)
 end
 
 return fragments

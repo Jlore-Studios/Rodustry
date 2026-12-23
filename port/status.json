@@ -555,7 +555,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/ConsoleFragment.java", "status": "tested", "luau": "src/core/ui/fragments/ConsoleFragment.luau", "tests": ["tests/core/ui/Fragments.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/FadeInFragment.java", "status": "tested", "luau": "src/core/ui/fragments/FadeInFragment.luau", "tests": ["tests/core/ui/Menus.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/HintsFragment.java", "status": "tested", "luau": "src/core/ui/fragments/HintsFragment.luau", "tests": ["tests/core/ui/fragments/HintsFragment.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/HudFragment.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/HudFragment.java", "status": "tested", "luau": "src/core/ui/fragments/HudFragment.luau", "tests": ["tests/core/ui/fragments/HudFragment.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/LoadingFragment.java", "status": "tested", "luau": "src/core/ui/fragments/LoadingFragment.luau", "tests": ["tests/core/ui/Menus.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/MenuFragment.java", "status": "tested", "luau": "src/core/ui/fragments/MenuFragment.luau", "tests": ["tests/core/ui/Fragments.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/MinimapFragment.java", "status": "tested", "luau": "src/core/ui/fragments/MinimapFragment.luau", "tests": ["tests/core/ui/fragments/MinimapFragment.spec.luau"]},
