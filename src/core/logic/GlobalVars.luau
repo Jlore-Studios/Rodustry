@@ -253,7 +253,7 @@ function GlobalVars.update(_self: GlobalVars)
 	local player = Vars.player
 	if player ~= nil then
 		varClientLocale.objval = player.locale
-		varClientUnit.objval = player:unit()
+		varClientUnit.objval = player.unit
 		varClientName.objval = player.name
 		varClientTeam.numval = player.team.id
 		varClientMobile.numval = if Vars.mobile then 1 else 0
