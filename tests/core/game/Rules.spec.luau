@@ -358,11 +358,5 @@ return {
 		assert.errors(function()
 			rules.teams:read(nil, nil)
 		end, "not yet ported")
-		assert.errors(function()
-			Gamemode.pvp:description()
-		end, "not yet ported")
-		assert.errors(function()
-			Difficulty.hard:localized()
-		end, "not yet ported")
 	end,
 }

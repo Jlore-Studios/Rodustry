@@ -84,7 +84,12 @@ function gameobjects.matches(kind: string, got: any, want: any): boolean
 	elseif kind == "float" then
 		return calls.same(got, calls.float(want))
 	elseif kind == "float[]" then
-		if #got ~= #want then
+		-- Every key counts, past a hole too.
+		local count = 0
+		for _ in got do
+			count += 1
+		end
+		if count ~= #want then
 			return false
 		end
 		for i, bits in want do

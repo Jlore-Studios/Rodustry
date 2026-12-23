@@ -105,6 +105,27 @@ return {
 		end)
 	end,
 
+	["a marker's places are floats, as Java's parameters are"] = function()
+		local third = 1 / 3
+		local rounded = calls.float(1051372203)
+		local LineMarker, TextMarker = MapObjectives.LineMarker, MapObjectives.TextMarker
+		local line = LineMarker.new(third, third, third, third, third)
+		for _, value in { line.pos.x, line.pos.y, line.endPos.x, line.endPos.y, line.stroke } do
+			assert.equal(value, rounded)
+		end
+		assert.equal(TextMarker.new("", 0, 0, third).fontSize, rounded)
+		local shape = MapObjectives.ShapeMarker.new(0, 0, third, third)
+		assert.equal({ shape.radius, shape.rotation }, { rounded, rounded })
+		local shapeText = MapObjectives.ShapeTextMarker.new("", 0, 0, third, third, third)
+		assert.equal({ shapeText.radius, shapeText.rotation, shapeText.textHeight }, { rounded, rounded, rounded })
+		local point = MapObjectives.PointMarker.new(0, 0, third, third, Color.white)
+		assert.equal({ point.radius, point.stroke }, { rounded, rounded })
+		assert.equal(MapObjectives.LightMarker.new(0, 0, third, Color.white).radius, rounded)
+		local texture = MapObjectives.TextureMarker.new("white", 0, 0, third, third)
+		assert.equal({ texture.width, texture.height }, { rounded, rounded })
+		assert.equal(MapObjectives.TimerObjective.new(nil, third).duration, rounded)
+	end,
+
 	["every control does to every marker what Java's does, and its JSON is Java's"] = function()
 		withClient(function()
 			local wrong = {}
@@ -212,6 +233,10 @@ return {
 				json:setIgnoreUnknownFields(true)
 				local marker = json:fromJson(classOf(MapObjectives[case.type]), case.json)
 				sameState(wrong, `{i}, {case.type}, {case.json}`, case.state, marker)
+				for _, texture in { "wide", "half" } do
+					marker:setTexture(texture)
+					sameState(wrong, `{i}, {case.type}, {case.json}, then {texture}`, case[texture], marker)
+				end
 			end
 			assert.none(wrong, "old JSON")
 		end)
@@ -338,6 +363,21 @@ return {
 			assert.errors(function()
 				MapMarkers.new():read(nil)
 			end, "not yet ported (JsonIO)")
+		end)
+	end,
+
+	["a text is looked up at its first drawing, unless it was set"] = function()
+		withClient(function()
+			for _, name in { "TextMarker", "ShapeTextMarker" } do
+				local marker = MapObjectives[name].new("@key", 0, 0)
+				pcall(marker.draw, marker, 1)
+				assert.equal(marker.fetchedText, "???key???", name)
+				marker:setText("@other", false)
+				pcall(marker.draw, marker, 1)
+				assert.equal(marker.fetchedText, "@other", name)
+				marker:setText("@other", true)
+				assert.equal(marker.fetchedText, "???other???", name)
+			end
 		end)
 	end,
 

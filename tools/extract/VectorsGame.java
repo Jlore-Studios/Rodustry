@@ -698,11 +698,48 @@ public class VectorsGame{
             out.add("\"made\": " + made);
 
             out.add("\"runs\": " + runs());
+            out.add("\"tree\": " + tree());
+
+            // The texts of the modes, the difficulties and the teams.
+            StringJoiner modes = new StringJoiner(", ", "[", "]"), difficulties = new StringJoiner(", ", "[", "]"), teams = new StringJoiner(", ", "[", "]");
+            for(Gamemode m : Gamemode.all) modes.add("[" + str(m.name()) + ", " + str(m.description()) + ", " + str(m.toString()) + "]");
+            for(Difficulty d : Difficulty.all) difficulties.add("[" + str(d.name()) + ", " + str(d.info()) + ", " + str(d.localized()) + "]");
+            for(int i = 0; i < 10; i++) teams.add("[" + str(Team.all[i].localized()) + ", " + str(Team.all[i].coloredName()) + "]");
+            out.add("\"modes\": " + modes);
+            out.add("\"difficulties\": " + difficulties);
+            out.add("\"teams\": " + teams);
         }finally{
             Core.bundle = bundle;
             Vars.state = state;
             Vars.world = world;
             Time.delta = 1f;
+        }
+        return out.toString();
+    }
+
+    /** The tech tree's objectives, with their content and what leads to it unlocked or not. */
+    static String tree() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        // One with a parent in the tree, a root, and one in no tree.
+        UnlockableContent[] all = {Items.lead, UnitTypes.dagger, Blocks.coreShard, Blocks.spawn};
+        for(UnlockableContent content : all) for(int i = 0; i < 4; i++){
+            var node = content.techNode;
+            UnlockableContent parent = node == null || node.parent == null ? null : node.parent.content;
+            boolean was = content.alwaysUnlocked, parentWas = parent != null && parent.alwaysUnlocked;
+            content.alwaysUnlocked = i % 2 == 1;
+            if(parent != null) parent.alwaysUnlocked = i >= 2;
+            var research = new Objectives.Research(content);
+            var produce = new Objectives.Produce(content);
+            out.add("{\"content\": [" + str(content.getContentType().name()) + ", " + str(content.name) + "], \"parent\": " + (parent == null ? "null"
+                : "[" + str(parent.getContentType().name()) + ", " + str(parent.name) + "]") + ", \"unlocked\": " + (i % 2 == 1) + ", \"parentUnlocked\": " + (i >= 2)
+                + ", \"research\": [" + research.complete() + ", " + str(research.display()) + ", " + str(research.toString()) + "]"
+                + ", \"produce\": [" + produce.complete() + ", " + str(produce.display()) + ", " + str(produce.toString()) + "]}");
+            content.alwaysUnlocked = was;
+            if(parent != null) parent.alwaysUnlocked = parentWas;
+        }
+        SectorPreset preset = SectorPresets.groundZero;
+        for(var o : new Objectives.Objective[]{new Objectives.SectorComplete(preset), new Objectives.OnSector(preset), new Objectives.OnPlanet(Planets.erekir)}){
+            out.add("{\"sector\": " + str(o.getClass().getSimpleName()) + ", \"display\": " + str(o.display()) + ", \"string\": " + str(o.toString()) + "}");
         }
         return out.toString();
     }
@@ -941,14 +978,24 @@ public class VectorsGame{
             String[] texts = {
                 "{world:true,minimap:false,light:true,radius:3}", "{world:false,minimap:true}", "{world:1.5,minimap:0,light:-4}",
                 "{world:\"true\",minimap:\"no\"}", "{textureName:plain,texture:{string:wide}}", "{texture:{content:router}}", "{texture:{}}",
-                "{textureName:gone}", "{}"
+                "{textureName:gone}", "{}",
+                "{vertices:[1,2,0,0.1,0.2,0,3,4,0,0.3,1.4,0,5,6,0,-0.5,0.6,0,7,8,0,0.7,0.8,0]}",
+                "{mapRegion:false,vertices:[1,2,0,0.1,0.2,0,3,4,0,0.3,1.4,0,5,6,0,-0.5,0.6,0,7,8,0,0.7,0.8,0]}"
             };
             for(var prov : MapObjectives.allMarkerTypes) for(String text : texts){
+                if(text.contains("vertices") && !(prov.get() instanceof MapObjectives.QuadMarker)) continue;
                 if(text.contains("exture") && !(prov.get() instanceof MapObjectives.TextureMarker) && !(prov.get() instanceof MapObjectives.QuadMarker)) continue;
                 Json json = new Json();
                 json.setIgnoreUnknownFields(true);
                 Object back = json.fromJson(prov.get().getClass(), text);
-                old.add("{\"type\": " + str(back.getClass().getSimpleName()) + ", \"json\": " + str(text) + ", \"state\": " + object(stateOf(back)) + "}");
+                String line = "{\"type\": " + str(back.getClass().getSimpleName()) + ", \"json\": " + str(text) + ", \"state\": " + object(stateOf(back));
+                // Its first texture, and another: a quad keeps its coordinates' places in them.
+                String then = "";
+                for(String texture : new String[]{"wide", "half"}){
+                    ((MapObjectives.ObjectiveMarker)back).setTexture(texture);
+                    then += ", \"" + texture + "\": " + object(stateOf(back));
+                }
+                old.add(line + then + "}");
             }
             out.add("\"old\": " + old);
             out.add("\"lists\": " + lists());
