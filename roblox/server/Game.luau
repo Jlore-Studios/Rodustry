@@ -140,6 +140,8 @@ export type Game = typeof(setmetatable(
 		world: any,
 		allowed: { string }?,
 		round: number,
+		-- How many sectors of campaigns have begun.
+		sectors: number,
 		-- What the world is made of, and what the next one is to be, if that is known already.
 		given: Given?,
 		coming: Given?,
@@ -186,6 +188,7 @@ function Game.new(options: Options): Game
 		world = nil :: any,
 		allowed = nil :: { string }?,
 		round = 0,
+		sectors = 0,
 		given = nil :: Given?,
 		coming = options.first :: Given?,
 		asked = nil :: any,
@@ -567,6 +570,7 @@ local function hear(self: Game)
 			gameOver(self, event)
 		elseif event.type == "sectorStarted" then
 			-- Another world, in a campaign: what waited was for the old one.
+			self.sectors += 1
 			for _, seat in self.seats do
 				self.options.texts:leave(seat.player)
 			end
@@ -802,14 +806,18 @@ function Game.take(self: Game, player: Player, data: buffer)
 		end
 		return
 	end
-	local session, round = seat.session, self.round
-	-- While the filter had it, they may have left, or a new round begun.
+	local session, round, sectors = seat.session, self.round, self.sectors
+	-- While the filter had it, they may have left, or a new round or another sector begun.
 	local function here(): boolean
-		return seat.inside and seat.session == session and self.round == round
+		return seat.inside and seat.session == session and self.round == round and self.sectors == sectors
 	end
 	self.options.texts:pass(player, intent, function(clean: any, waited: boolean)
 		if here() then
 			self.world:apply(seat.id, if waited then relinked(clean) else clean)
+			if (self.given :: Given).options.campaign ~= nil then
+				-- It may have been the owner, who goes to another sector.
+				hear(self)
+			end
 		end
 	end, {
 		build = function(): any

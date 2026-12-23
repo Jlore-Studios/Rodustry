@@ -120,6 +120,62 @@ return keep({ Core, Vars }, {
 		end
 	),
 
+	["a text that was filtered once its sector was left isn't for the next"] = hostcampaign.closing(function()
+		setup(function(it)
+			start(it, {})
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.beat(60)
+			Call.sectorCapture()
+			Vars.content:getByName(ContentType.sector, "frozenForest"):unlock()
+			it.beat(5)
+			local core = Vars.state.rules.defaultTeam:core()
+			core.items:set(Vars.content:item("copper"), 4000)
+			core.items:set(Vars.content:item("lead"), 4000)
+
+			local waiting: thread? = nil
+			it.server.game.options.texts.filter.hook = function(text: string): string
+				waiting = coroutine.running()
+				coroutine.yield()
+				return text
+			end
+			local pings: { any } = {}
+			local world = it.server.game.world
+			it.server.game.world = setmetatable({
+				apply = function(_self: any, id: string, intent: any): (boolean, string?)
+					if intent.type == "pingLocation" then
+						table.insert(pings, intent.text)
+						return true
+					end
+					return world:apply(id, intent)
+				end,
+			}, {
+				__index = function(_self: any, name: string): any
+					return function(_: any, ...: any): ...any
+						return world[name](world, ...)
+					end
+				end,
+			})
+			local function ping(text: string)
+				it.place.now += 100
+				coroutine.wrap(function()
+					bo.link:send({ type = "pingLocation", x = 50, y = 50, text = text })
+				end)()
+			end
+			ping("here")
+			assert.truthy(coroutine.resume(waiting :: thread))
+			assert.equal(pings, { "here" })
+			ping("over there")
+			ana.link:send({ type = "playSector", sector = "frozenForest" })
+			assert.equal(it.server:campaign().sector.preset, "frozenForest")
+			assert.truthy(coroutine.resume(waiting :: thread))
+			assert.equal(pings, { "here" })
+			-- Everyone who looks at the list of servers sees where they are now.
+			assert.equal(buffer.tostring(it.server.game:about()), buffer.tostring(bo.link:about()))
+			it.server.game.world = world
+			assert.equal(it.warnings, {})
+		end)
+	end),
+
 	["whether someone is the owner is asked as the rest is, and nobody is if it can't be known"] = hostcampaign.closing(
 		function()
 			setup(function(it)
