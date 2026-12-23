@@ -12,16 +12,23 @@ local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
 local ContentType = require("../src/core/ctype/ContentType")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
+local EntityGroup = require("../src/core/entities/EntityGroup")
+local EntityProcess = require("../src/core/entities/EntityProcess")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
 local Logic = require("../src/core/core/Logic")
 local Mathf = require("../src/core/arc/math/Mathf")
+local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local Reads = require("../src/core/arc/util/io/Reads")
+local SectorInfo = require("../src/core/game/SectorInfo")
+local Seq = require("../src/core/arc/struct/Seq")
 local Team = require("../src/core/game/Team")
 local Time = require("../src/core/arc/util/Time")
+local UnitPayload = require("../src/core/world/blocks/payloads/UnitPayload")
 local Vars = require("../src/core/Vars")
+local Vec2 = require("../src/core/arc/math/geom/Vec2")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
 local longhex = require("./longhex")
@@ -29,7 +36,7 @@ local longhex = require("./longhex")
 local replay = {}
 
 export type Op = { [string]: any }
-export type Scenario = { name: string, w: number, h: number, ops: { Op }, rand: { string } }
+export type Scenario = { name: string, w: number, h: number, id: number, ops: { Op }, rand: { string } }
 
 -- Java fields the port gives another name, for each a method takes theirs (CLAUDE.md, rule 3).
 local RENAMED: { [string]: string } = {
@@ -46,7 +53,6 @@ local INTS: { [string]: boolean } = {
 	rotation = true,
 	step = true,
 	stepAccepted = true,
-	link = true,
 	recDir = true,
 	currentPlan = true,
 	currentTier = true,
@@ -100,6 +106,11 @@ local function hexOf(build: any): string
 	return longhex.bytesToHex(stream:toByteArray())
 end
 
+-- Long.toHexString of a long's halves.
+local function hexLong(hi: number, lo: number): string
+	return if hi == 0 then string.format("%x", lo) else string.format("%x%08x", hi, lo)
+end
+
 -- A value as text that says what it is, the same from the log and from the port.
 local function show(value: any): string
 	if type(value) == "table" then
@@ -118,13 +129,15 @@ local function logged(name: string, value: any): any
 		return if value == nil then "null" else value
 	elseif type(value) == "number" then
 		return if INTS[name] then value else toBits(value)
+	elseif EntityProcess.is(value, "UnitComp") then
+		return value.id
 	elseif value.tile ~= nil and value.block ~= nil then
 		return { value.tile.x, value.tile.y }
 	elseif type(value.content) == "function" then
 		return value:content().name
 	elseif value.name ~= nil then
 		return value.name
-	elseif type(value.removeFirst) == "function" then
+	elseif type(value.removeFirst) == "function" or Seq.instanceOf(value) then
 		local out = {}
 		for i = 0, value.size - 1 do
 			table.insert(out, logged(name, value:get(i)))
@@ -149,6 +162,10 @@ local function configValue(value: any): any
 		return named(ContentType.unit, value.unit)
 	elseif value.item then
 		return named(ContentType.item, value.item)
+	elseif value.command then
+		return Vars.content:getBy(ContentType.unitCommand):find(function(command: any): boolean
+			return command.name == value.command
+		end)
 	elseif value.point then
 		return Point2.new(value.point[1], value.point[2])
 	end
@@ -159,8 +176,28 @@ local function buildAt(x: number, y: number): any
 	return assert(Vars.world:build(x, y), `no building at {x}, {y}`)
 end
 
+-- Logic.updateEntities: the order the game updates its groups in, which isn't Groups.update()'s.
+local function updateEntities()
+	Groups.updatePooling()
+	Groups.bullet:updatePhysics()
+	Groups.unit:updatePhysics()
+	Groups.player:update()
+	Groups.effect:update()
+	Groups.all:update()
+	Groups.unit:update()
+	Groups.powerGraph:update()
+	Groups.build:update()
+	Groups.bullet:update()
+	Groups.bullet:collide()
+end
+
+local function counter(stats: any, item: any): any
+	local stat = stats:get(item)
+	return if stat == nil then "null" else toBits(stat.counter)
+end
+
 -- One operation. watch holds each block's watched fields, and tick the scenario's count.
-local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: number })
+local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: number, units: boolean })
 	local function same(what: string, actual: any, expected: any)
 		local a, b = show(actual), show(expected)
 		if a ~= b then
@@ -171,6 +208,8 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 	local kind = op.op
 	if kind == "watch" then
 		watch[op.block] = op.fields
+	elseif kind == "watchUnits" then
+		clock.units = true
 	elseif kind == "rule" then
 		Vars.state.rules[op.name] = if type(op.value) == "table" then toFloat(op.value.f) else op.value
 	elseif kind == "cheat" then
@@ -217,6 +256,44 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			to:handlePayload(from, pay)
 		end
 		same(`takes {op.block}`, accepted, op.out)
+	elseif kind == "unit" then
+		local u = named(ContentType.unit, op.type):create(Team.get(op.team))
+		u:set(toFloat(op.x), toFloat(op.y))
+		u.rotation = toFloat(op.rot)
+		u.health = toFloat(op.health)
+		u:add()
+	elseif kind == "removeUnits" then
+		while Groups.unit:size() > 0 do
+			Groups.unit:index(0):remove()
+		end
+	elseif kind == "unitPayload" then
+		local to, from = buildAt(op.x, op.y), buildAt(op.sx, op.sy)
+		local pay = UnitPayload.new(named(ContentType.unit, op.type):create(to.team))
+		local accepted = to:acceptPayload(from, pay)
+		if accepted then
+			to:handlePayload(from, pay)
+		end
+		same(`takes {op.type}`, accepted, op.out)
+	elseif kind == "command" then
+		buildAt(op.x, op.y):onCommand(Vec2.new(toFloat(op.tx), toFloat(op.ty)))
+	elseif kind == "sense" then
+		local out = buffer.create(8)
+		buffer.writef64(out, 0, buildAt(op.x, op.y):sense((LAccess :: any)[op.type]))
+		same(`senses {op.type}`, hexLong(buffer.readu32(out, 4), buffer.readu32(out, 0)), op.out)
+	elseif kind == "campaign" then
+		local sectors = Planets.serpulo.sectors
+		local current = sectors:get(op.sector)
+		current.info = SectorInfo.new()
+		current.info.destination = sectors:get(op.destination)
+		current.info.destination.info = SectorInfo.new()
+		current.info.importRateCache = table.create(Vars.content:items().size, 0)
+		current.info.importRateCache[named(ContentType.item, op.item).id + 1] = toFloat(op.rate)
+		Vars.state.rules.sector = current
+	elseif kind == "sectorInfo" then
+		local info, item = Vars.state.rules.sector.info, named(ContentType.item, op.item)
+		same(`{op.item}'s timer`, toBits(info.importCooldownTimers:get(item, -1)), op.timer)
+		same(`{op.item} exported`, counter(info.export, item), op.exported)
+		same(`{op.item} imported`, counter(info.imports, item), op.imported)
 	elseif kind == "step" then
 		local delta = toFloat(op.delta)
 		Time.setDeltaProvider(function()
@@ -227,8 +304,9 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			clock.tick += 1
 			Vars.state.tick += delta
 			Vars.state.updateId += 1
+			Vars.state.teams:updateTeamStats()
 			Time.update()
-			Groups.update()
+			updateEntities()
 			if i % op.every == 0 or i == op.n then
 				local expected = op.samples[nextSample]
 				nextSample += 1
@@ -241,11 +319,27 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 					same(`{at}: order`, { b.tile.x, b.tile.y, b.block.name }, java and { java[1], java[2], java[3] })
 					local fields = watch[b.block.name] or {}
 					for f, name in fields do
-						same(`{at}: {name}`, logged(name, b[RENAMED[name] or name]), java[5][f])
+						-- A repair point's own float rotation hides the building's in Java, and is rotationField here.
+						if name == "rotation" and b.rotationField ~= nil then
+							same(`{at}: {name}`, toBits(b.rotationField), java[5][f])
+						else
+							same(`{at}: {name}`, logged(name, b[RENAMED[name] or name]), java[5][f])
+						end
 					end
 					same(`{at}: bytes`, hexOf(b), java[4])
 				end
 				same(`tick {clock.tick}: buildings`, index, #expected.builds)
+				if clock.units then
+					local units = {}
+					for _, u in Groups.unit :: any do
+						local floats = { toBits(u.x), toBits(u.y), toBits(u.rotation), toBits(u.health) }
+						table.insert(
+							units,
+							{ u.id, u.type.name, floats[1], floats[2], floats[3], floats[4], u.team.id }
+						)
+					end
+					same(`tick {clock.tick}: units`, units, expected.units)
+				end
 			end
 		end
 	elseif kind == "reread" then
@@ -273,6 +367,7 @@ function replay.run(scenario: Scenario)
 	Time.time = 0
 	Time.delta = 1
 	Mathf.rand:setSeed(20261223)
+	EntityGroup.checkNextId(scenario.id - 1)
 	local tiles = Vars.world:resize(scenario.w, scenario.h)
 	Vars.world:beginMapLoad()
 	tiles:fill()
@@ -282,7 +377,7 @@ function replay.run(scenario: Scenario)
 	Vars.world:endMapLoad()
 	Vars.state:set(GameState.State.playing)
 
-	local watch, clock = {}, { tick = 0 }
+	local watch, clock = {}, { tick = 0, units = false }
 	for i, op in scenario.ops do
 		local ok, err = xpcall(perform, function(message: any): string
 			return if type(message) == "string" and string.find(message, "^%S+:%d+: ") == nil
@@ -294,8 +389,7 @@ function replay.run(scenario: Scenario)
 		end
 	end
 	for half = 0, 1 do
-		local hi, lo = Mathf.rand:getState(half)
-		local text = if hi == 0 then string.format("%x", lo) else string.format("%x%08x", hi, lo)
+		local text = hexLong(Mathf.rand:getState(half))
 		if text ~= scenario.rand[half + 1] then
 			error(`{scenario.name}: the random numbers' state {half} is {text}, not {scenario.rand[half + 1]}`, 0)
 		end
