@@ -1,12 +1,13 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Vars.platform on Roblox: what upstream's Platform does where it has no Steam and no file chooser, but for what the
--- place has of its own. HostNet is its network, and Roblox has the player's name for the player.
+-- Vars.platform on Roblox: what upstream's Platform does where it has no Steam, but for what the place has of its own.
+-- For a file of the player's own there is a notice. HostNet is its network, and Roblox has the player's name for the player.
 --
 --   Vars.platform = HostPlatform.new(provider)     provider: HostNet
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HostNet = require("./HostNet")
+local Notices = require("../Notices")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local arc = core:WaitForChild("arc")
@@ -51,7 +52,7 @@ function HostPlatform.getWorkshopContent(_self: HostPlatform, _type: any): any
 end
 
 function HostPlatform.showFileChooser(_self: HostPlatform, _params: any)
-	error("IllegalArgumentException: Not implemented on this platform!", 0)
+	Notices.noFiles()
 end
 
 -- Upstream's do nothing either, but on Steam, Discord or a phone.

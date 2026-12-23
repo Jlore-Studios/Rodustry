@@ -314,6 +314,10 @@ local tests = {
 		assert.equal(stroke.Thickness, 4)
 		assert.equal(stroke.Color, roblox.Color3.new(0, 0, 1))
 		assert.equal(stroke.Transparency, 0.75)
+		-- Upstream has both in the glyph's own pixels (FreeTypeFontGenerator), which the batch's shader multiplies by the
+		-- text's color.
+		backend:setColor(bordered, 1, 0, 0.5, 1)
+		assert.equal(stroke.Color, roblox.Color3.new(0, 0, 0.5))
 
 		parameter = { shadowOffsetY = 2, shadowColor = Color.new(1, 0, 0, 0.5) } :: any
 		local shaded = backend:create(glyph(65, font(parameter)))
@@ -323,7 +327,10 @@ local tests = {
 		-- The shadow holds the character, and lies as far below it as the font asks, at this scale.
 		local shadow = gui:GetChildren()[2]
 		assert.equal(shadow.ZIndex, 9)
-		assert.equal(shadow.TextColor3, roblox.Color3.new(1, 0, 0))
+		assert.equal(shadow.TextColor3, roblox.Color3.new(0, 0, 0))
+		backend:setColor(shaded, 0.5, 1, 0, 0.5)
+		assert.equal(shadow.TextColor3, roblox.Color3.new(0.5, 0, 0))
+		backend:setColor(shaded, 0, 1, 0, 0.5)
 		assert.equal(shadow.TextTransparency, 0.75)
 		assert.equal(box(shadow), "0 -4 8 30")
 		local text = shadow:GetChildren()[1]
