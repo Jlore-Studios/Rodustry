@@ -306,7 +306,7 @@ return {
 		assert.equal(emp.radius, 100)
 		assert.equal(emp.timeIncrease, f32(2.5))
 		assert.equal(emp.timeDuration, 600)
-		assert.equal(emp.powerDamageScl, f32(0.2))
+		assert.equal(emp.powerDamageScl, 2)
 		assert.equal(emp.hitUnits, true)
 		assert.equal(emp.unitDamageScl, f32(0.7))
 

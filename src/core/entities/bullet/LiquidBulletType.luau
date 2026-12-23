@@ -31,6 +31,9 @@ end
 function LiquidBulletType.construct(self: LiquidBulletType, liquid: any?)
 	BulletType.construct(self, 3.5, 0)
 	self.liquid = nil
+	self.puddleSize = 6
+	self.orbSize = 3
+	self.boilTime = 5
 
 	if liquid ~= nil then
 		self.liquid = liquid
