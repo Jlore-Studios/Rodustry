@@ -62,8 +62,9 @@ function Logic.reset(_self: Logic)
 	Groups.clear()
 	Time.clear()
 	Events.fire(EventType.ResetEvent.new())
-	-- Not yet ported: world.tiles = new Tiles(0, 0) and state.data.unload().
+	-- Not yet ported: world.tiles = new Tiles(0, 0).
 
+	Vars.state.data:unload()
 	local prev = Vars.state:getState()
 	-- recreate gamestate - sets state to menu
 	Vars.state = GameState.new()
@@ -79,7 +80,10 @@ end
 
 function Logic.runWave(_self: Logic)
 	local state = Vars.state
-	-- Not yet ported: spawner.spawnEnemies(). There are no spawns yet.
+	-- A game without a world (Vars.initWorld) has nowhere to spawn them.
+	if Vars.spawner ~= nil then
+		Vars.spawner:spawnEnemies()
+	end
 	state.wave += 1
 	state.wavetime = f32(state.rules.waveSpacing * waveTimeMultiplier(state))
 

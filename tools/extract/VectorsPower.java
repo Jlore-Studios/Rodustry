@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // Test vectors for the power lane, written to RODUSTRY_OUT/vectors: buildvisibility.json is what each BuildVisibility
-// answers in every state, and powerworld.json what upstream's power blocks and graphs do in small headless worlds. A
-// replay runs each of those scenarios in the port and holds it to these numbers bit for bit.
+// answers in every state, powerdraws.json what the power blocks draw (Draws says how), and powerworld.json what
+// upstream's power blocks and graphs do in small headless worlds. A replay runs each of those scenarios in the port and holds it to these numbers bit for bit.
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsPower.java
 //
@@ -22,24 +22,31 @@ import arc.backend.headless.*;
 import arc.files.*;
 import arc.func.*;
 import arc.graphics.*;
+import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
+import arc.util.pooling.*;
+import arc.util.serialization.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.ctype.*;
 import mindustry.entities.*;
+import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.graphics.*;
+import mindustry.input.*;
 import mindustry.logic.*;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.heat.*;
 import mindustry.world.blocks.power.*;
+import mindustry.world.draw.*;
 import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
@@ -63,6 +70,8 @@ public class VectorsPower{
         Files.write(dir.resolve("powerworld.json"), scenarios().getBytes(StandardCharsets.UTF_8));
         Files.write(dir.resolve("buildvisibility.json"), visibility().getBytes(StandardCharsets.UTF_8));
         Files.write(dir.resolve("stattexts.json"), statTexts().getBytes(StandardCharsets.UTF_8));
+        // last, since it puts an atlas and a player in, and loads the blocks
+        Files.write(dir.resolve("powerdraws.json"), Draws.write().getBytes(StandardCharsets.UTF_8));
     }
 
     /** A table that keeps the text put in it, and whether each cell was set to the left. */
@@ -455,6 +464,8 @@ public class VectorsPower{
         final String name;
         boolean first = true, balance;
         int tick = 0;
+        /** What end() puts back. */
+        final Seq<Runnable> restore = new Seq<>();
         /** How often each event fired since the scenario began. */
         static final int[] fired = new int[2];
         static final EventType.Trigger[] TRIGGERS = {EventType.Trigger.impactPower, EventType.Trigger.thoriumReactorOverheat};
@@ -471,6 +482,14 @@ public class VectorsPower{
             logic.reset();
             Arrays.fill(fired, 0);
             Groups.clear();
+            // A new fire or puddle asks for random numbers that one from its pool doesn't, so the pools start empty.
+            Groups.updatePooling();
+            Fire.create();
+            Pools.get(Fire.class, null).clear();
+            Puddle.create();
+            Pools.get(Puddle.class, null).clear();
+            Bullet.create();
+            Pools.get(Bullet.class, null).clear();
             Time.clear();
             Time.setInternalTime(0);
             Time.time = 0f;
@@ -646,6 +665,19 @@ public class VectorsPower{
             op("tap", at(x, y) + ", \"x2\": " + x2 + ", \"y2\": " + y2 + ", \"out\": " + result);
         }
 
+        /** A generator's own explosion, without its building being destroyed. */
+        void explode(int x, int y){
+            sort();
+            ((PowerGenerator.GeneratorBuild)build(x, y)).onExplosion();
+            op("explode", at(x, y));
+        }
+
+        void kill(int x, int y){
+            sort();
+            build(x, y).kill();
+            op("kill", at(x, y));
+        }
+
         void enabled(int x, int y, boolean on){
             build(x, y).enabled = on;
             op("enabled", at(x, y) + ", \"value\": " + on);
@@ -688,6 +720,47 @@ public class VectorsPower{
         void color(int x, int y, double packed){
             build(x, y).control(LAccess.color, packed, 0, 0, 0);
             op("color", at(x, y) + ", \"value\": " + quote(Long.toHexString(Double.doubleToLongBits(packed))));
+        }
+
+        /** Sets a number of a block's class for the scenario, or a boolean, as 1 or 0. */
+        void blockField(String name, String field, float value) throws Exception{
+            Field f = findField(block(name).getClass(), field);
+            float before = f.getType() == boolean.class ? (f.getBoolean(block(name)) ? 1 : 0) : f.getType() == int.class ? f.getInt(block(name)) : f.getFloat(block(name));
+            restore.add(() -> setNumber(f, block(name), before));
+            setNumber(f, block(name), value);
+            op("blockField", "\"block\": " + quote(name) + ", \"field\": " + quote(field) + ", \"value\": " + bits(value));
+        }
+
+        static void setNumber(Field f, Object of, float value){
+            if(f.getType() == int.class && value != (int)value) throw new IllegalArgumentException(f.getName() + " is an int");
+            try{
+                if(f.getType() == boolean.class) f.setBoolean(of, value != 0); else if(f.getType() == int.class) f.setInt(of, (int)value); else f.setFloat(of, value);
+            }catch(IllegalAccessException e){
+                throw new RuntimeException(e);
+            }
+        }
+
+        /** Puts a block with no building down over an area, on every so many tiles. */
+        void props(String name, int x, int y, int x2, int y2, int every){
+            for(int cy = y; cy <= y2; cy += every){
+                for(int cx = x; cx <= x2; cx += every){
+                    if(world.tile(cx, cy).build == null) world.tile(cx, cy).setBlock(block(name));
+                }
+            }
+            op("props", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"x2\": " + x2 + ", \"y2\": " + y2 + ", \"every\": " + every);
+        }
+
+        /** What an explosion leaves: fires [tile, lifetime], puddles [tile, liquid, amount, accepting] and blocks with no building [tile, block]. */
+        void left(){
+            StringJoiner fires = new StringJoiner(", ", "[", "]"), puddles = new StringJoiner(", ", "[", "]"), props = new StringJoiner(", ", "[", "]");
+            for(Tile tile : world.tiles){
+                Fire fire = Fires.get(tile);
+                if(fire != null) fires.add("[" + tile.pos() + ", " + bits(fire.lifetime) + "]");
+                Puddle puddle = Puddles.get(tile);
+                if(puddle != null) puddles.add("[" + tile.pos() + ", " + quote(puddle.liquid.name) + ", " + bits(puddle.amount) + ", " + bits(puddle.accepting) + "]");
+                if(tile.build == null && tile.block() != Blocks.air) props.add("[" + tile.pos() + ", " + quote(tile.block().name) + "]");
+            }
+            op("left", "\"fires\": " + fires + ", \"puddles\": " + puddles + ", \"props\": " + props + ", \"rand\": " + rand() + bullets());
         }
 
         /** Whether one node could link to a building. */
@@ -765,9 +838,22 @@ public class VectorsPower{
                 Time.update();
                 Groups.powerGraph.update();
                 Groups.build.update();
+                Groups.bullet.update();
                 if(i % every == 0 || i == n) samples.add(sample());
             }
             op("step", "\"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
+        }
+
+        /** The bullets there are, if any: fireballs, and the lightning of a battery that dies charged. */
+        String bullets(){
+            if(Groups.bullet.isEmpty()) return "";
+            StringJoiner out = new StringJoiner(", ", ", \"bullets\": [", "]");
+            for(Bullet b : Groups.bullet){
+                StringJoiner one = new StringJoiner(", ", "[", "]").add(b.type.id + "").add(b.team.id + "");
+                for(float f : new float[]{b.x, b.y, b.vel.x, b.vel.y, b.rotation(), b.damage, b.time, b.lifetime}) one.add(bits(f));
+                out.add(one.toString());
+            }
+            return out.toString();
         }
 
         String sample() throws Exception{
@@ -798,7 +884,7 @@ public class VectorsPower{
                 listed += g.all.size;
             }
             return "{\"tick\": " + tick + ", \"builds\": " + builds + ", \"graphs\": " + graphs + ", \"updaters\": " + Groups.powerGraph.size()
-                + ", \"rand\": " + rand() + "}";
+                + ", \"rand\": " + rand() + bullets() + "}";
         }
 
         static String rand(){
@@ -886,6 +972,7 @@ public class VectorsPower{
         String end() throws Exception{
             ask();
             reread();
+            for(Runnable r : restore) r.run();
             return json + "\n], \"rand\": " + rand() + "}";
         }
     }
@@ -1583,6 +1670,876 @@ public class VectorsPower{
         s.tap(3, 3, 5, 3);
         out.add(s.end());
 
+        // Every explosion on its own, too weak to destroy anything: damage by distance and through what is in the way,
+        // fires as they spread, puddles and broken boulders.
+        for(String name : new String[]{"thorium-reactor", "flux-reactor", "neoplasia-reactor", "impact-reactor"}){
+            s = new Scenario("explosion, " + name, 60, 60);
+            s.blockField(name, "explosionDamage", 41);
+            s.floor("deep-water", 0, 0, 59, 22);
+            s.floor("sand-floor", 0, 40, 59, 59);
+            s.props("boulder", 1, 1, 58, 58, 3);
+            s.put(name, 30, 30);
+            s.put("battery-large", 36, 30);
+            s.put("battery-large", 24, 31);
+            s.put("battery", 30, 36);
+            s.put("battery", 30, 39);
+            s.put("thorium-reactor", 38, 38, 0, Team.crux);
+            s.put("battery", 34, 34);
+            s.explode(30, 30);
+            s.left();
+            s.step(1, 1, 1f);
+            s.left();
+            s.step(70, 10, 0.7f);
+            s.left();
+            s.explode(30, 30);
+            s.step(2, 1, 1f);
+            s.left();
+            out.add(s.end());
+        }
+
+        // At its least and at fields no upstream block has: fire at an even chance, over all of it at once.
+        s = new Scenario("explosion, odd", 50, 50);
+        s.blockField("solar-panel", "explosionIgnitionChance", 0.3f);
+        s.blockField("solar-panel", "explosionSpeed", 0.07f);
+        s.blockField("solar-panel", "explosionRadius", 7);
+        s.blockField("solar-panel-large", "explosionIgnitionChance", 0.5f);
+        s.rule("fire", false);
+        s.props("boulder", 5, 5, 45, 45, 2);
+        s.put("solar-panel", 20, 20);
+        s.put("solar-panel-large", 32, 32);
+        s.explode(32, 32);
+        s.step(40, 40, 1f);
+        s.rule("fire", true);
+        s.explode(20, 20);
+        for(int i = 0; i < 6; i++){
+            s.step(20, 20, 1f);
+            s.left();
+        }
+        // off the edge of the world
+        s.put("solar-panel", 1, 48);
+        s.explode(1, 48);
+        s.step(120, 120, 1f);
+        s.left();
+        out.add(s.end());
+
+        // The same chance of fire everywhere, and boulders left alone; then neither, which does nothing at all.
+        s = new Scenario("explosion, even", 50, 50);
+        s.blockField("solar-panel-large", "explosionIgnitionChance", 0.4f);
+        s.blockField("solar-panel-large", "explosionScaleIgnitionChance", 0);
+        s.blockField("solar-panel-large", "explosionBreaksProps", 0);
+        s.blockField("solar-panel", "explosionBreaksProps", 0);
+        s.props("boulder", 5, 5, 45, 45, 2);
+        s.put("solar-panel-large", 24, 24);
+        s.put("solar-panel", 34, 34);
+        s.explode(34, 34);
+        s.left();
+        s.explode(24, 24);
+        s.step(40, 40, 1f);
+        s.left();
+        out.add(s.end());
+
+        // A thorium reactor with no coolant melts down, between walls of batteries, boulders and another reactor.
+        s = new Scenario("meltdown", 70, 60);
+        s.floor("sand-floor", 0, 0, 69, 20);
+        s.props("boulder", 2, 2, 66, 56, 3);
+        s.put("thorium-reactor", 30, 30);
+        s.put("thorium-reactor", 44, 30);
+        s.put("battery", 33, 30);
+        s.put("battery-large", 25, 30);
+        s.put("battery-large", 30, 36, 0, Team.crux);
+        s.put("test-generator", 30, 27);
+        s.put("combustion-generator", 12, 30);
+        s.items(30, 30, Items.thorium, 30);
+        s.items(44, 30, Items.thorium, 11);
+        s.step(220, 40, 1f);
+        s.left();
+        s.step(120, 10, 1f);
+        s.left();
+        s.ask();
+        out.add(s.end());
+
+        // The rules an explosion reads: no reactor explosions, no fire, no damage from explosions.
+        for(int i = 0; i < 3; i++){
+            s = new Scenario("meltdown, rule " + i, 50, 50);
+            s.rule(new String[]{"reactorExplosions", "fire", "damageExplosions"}[i], false);
+            s.props("boulder", 5, 5, 45, 45, 4);
+            s.put("thorium-reactor", 25, 25);
+            s.put("battery-large", 25, 29);
+            s.put("neoplasia-reactor", 34, 25);
+            s.items(25, 25, Items.thorium, 30);
+            s.items(34, 25, Items.phaseFabric, 8);
+            s.liquid(34, 25, Liquids.arkycite, 60f);
+            s.step(300, 60, 1.3f);
+            s.left();
+            out.add(s.end());
+        }
+
+        // The fields only a mod's generator sets together: an even chance of fire, no broken boulders, puddles of oil.
+        s = new Scenario("odd explosion", 50, 50);
+        s.blockField("thorium-reactor", "explosionIgnitionChance", 0.3f);
+        s.blockField("thorium-reactor", "explosionDamage", 0f);
+        s.blockField("thorium-reactor", "explosionSpeed", 0.07f);
+        s.blockField("thorium-reactor", "explosionRadius", 7);
+        s.props("boulder", 5, 5, 45, 45, 2);
+        s.put("thorium-reactor", 25, 25);
+        s.put("battery", 29, 25);
+        s.items(25, 25, Items.thorium, 30);
+        s.step(260, 13, 1f);
+        s.left();
+        s.step(100, 20, 1f);
+        s.left();
+        out.add(s.end());
+
+        // A flux reactor with heat and no cyanogen goes unstable, over slag's own reactions with what is on the ground.
+        s = new Scenario("flux instability", 60, 60);
+        s.floor("deep-water", 0, 0, 24, 59);
+        s.props("boulder", 26, 5, 55, 55, 3);
+        s.put("flux-reactor", 30, 30);
+        s.put("battery-large", 36, 30);
+        s.put("test-heater", 30, 33);
+        s.liquid(30, 30, Liquids.cyanogen, 30f);
+        s.items(30, 33, Items.copper, 60);
+        s.step(700, 50, 1f);
+        s.left();
+        s.step(60, 10, 1f);
+        s.left();
+        s.ask();
+        out.add(s.end());
+
+        // Broken before it is warm enough, a reactor doesn't go off; warm, it does. A flux reactor goes by its heat.
+        s = new Scenario("broken", 90, 80);
+        s.put("neoplasia-reactor", 15, 20);
+        s.put("neoplasia-reactor", 55, 20);
+        s.put("flux-reactor", 15, 60);
+        s.put("flux-reactor", 55, 60);
+        s.set(15, 20, "warmup", 0.49f);
+        s.set(55, 20, "warmup", 0.5f);
+        s.set(55, 60, "heat", 1f);
+        s.kill(15, 20);
+        s.kill(15, 60);
+        s.left();
+        s.kill(55, 20);
+        s.kill(55, 60);
+        s.step(3, 1, 1f);
+        s.left();
+        out.add(s.end());
+
+        // A neoplasia reactor with nowhere to put its neoplasm fills up and bursts.
+        s = new Scenario("neoplasia", 50, 50);
+        s.props("boulder", 5, 5, 45, 45, 3);
+        s.put("neoplasia-reactor", 25, 25);
+        s.put("battery", 28, 25);
+        s.items(25, 25, Items.phaseFabric, 10);
+        s.liquid(25, 25, Liquids.arkycite, 80f);
+        s.liquid(25, 25, Liquids.water, 80f);
+        s.liquid(25, 25, Liquids.neoplasm, 70f);
+        s.step(80, 10, 1f);
+        s.left();
+        s.step(40, 10, 1f);
+        s.left();
+        s.ask();
+        out.add(s.end());
+
         return out.toString();
+    }
+
+    // Drawing, in powerdraws.json, which tests/powerdraws.luau replays: worlds as in powerworld.json, with more ops, on
+    // upstream's own sprites (the view lane's data/upstream/sprites.json). Core.batch writes down every call that reaches
+    // it, as VectorsView.java's does (tests/drawn.luau says how to read it). What a call drew is [sprites, the color, the
+    // layer and the blending it leaves, the sprites of the lights it added].
+    //
+    //   look: the lasers' opacity, how far the camera is zoomed out (Lod's alphas), the clock and its delta.
+    //   flame: a drawer with a light of its own for a block. paused: whether the game is.
+    //   seen: whether a building was seen.
+    //   draw: a method of every power building, by position, while their ids count from 1. shape: the same of one, without a tile, as a payload.
+    //   place: drawPlace, with the texts it shows, [text, x, y, valid]. links: drawPotentialLinks.
+    //   path: what changePlacementPath leaves of a line of points.
+    //   plans: drawPlanRegion, then drawPlanConfigTop, of each of a list of plans, [block, x, y, rotation, config].
+
+    static final class Tex extends Texture{
+        final String name;
+
+        Tex(String name, int width, int height){
+            this.name = name;
+            this.width = width;
+            this.height = height;
+        }
+
+        @Override
+        public boolean isDisposed(){
+            return false;
+        }
+
+        @Override
+        public String toString(){
+            return name;
+        }
+    }
+
+    static final class Recorder extends Batch{
+        final Seq<String> out = new Seq<>();
+
+        static String f(float value){
+            if(Float.isNaN(value) || Float.isInfinite(value)) return "\"" + value + "\"";
+            return Float.toString(value);
+        }
+
+        String blend(){
+            return blending == Blending.normal ? "\"normal\"" : blending == Blending.additive ? "\"additive\"" : "\"other\"";
+        }
+
+        @Override
+        protected void draw(Texture texture, float[] v, int offset, int count){
+            for(int i = offset; i < offset + count; i += 24){
+                StringBuilder s = new StringBuilder("[\"q\", \"" + texture + "\", " + f(z) + ", " + blend() + ", " + bits(v[i + 5]));
+                for(int c = i; c < i + 24; c += 6){
+                    s.append(", ").append(f(v[c])).append(", ").append(f(v[c + 1])).append(", ").append(bits(v[c + 2]))
+                        .append(", ").append(f(v[c + 3])).append(", ").append(f(v[c + 4]));
+                }
+                out.add(s.append("]").toString());
+            }
+        }
+
+        @Override
+        protected void draw(TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
+            out.add("[\"r\", \"" + region.texture + "\", " + f(x) + ", " + f(y) + ", " + f(originX) + ", " + f(originY) + ", " + f(width) + ", " + f(height)
+                + ", " + f(rotation) + ", " + bits(colorPacked) + ", " + bits(mixColorPacked) + ", " + f(z) + ", " + blend()
+                + (region.u == 0f && region.v == 0f && region.u2 == 1f && region.v2 == 1f ? "" : ", " + f(region.u) + ", " + f(region.v) + ", " + f(region.u2) + ", " + f(region.v2)) + "]");
+        }
+
+        @Override
+        protected void flush(){
+        }
+
+        /** What was drawn since the last call. */
+        String commands(){
+            String text = "[" + out.toString(", ") + "]";
+            out.clear();
+            return text;
+        }
+
+        /** What was drawn since the last call, then the color, the layer and the blending that are set. */
+        String take(){
+            String text = commands() + ", " + bits(colorPacked) + ", " + f(Draw.z()) + ", " + blend();
+            return text;
+        }
+    }
+
+    /** Notes the text that a place shows, where a font would draw it. */
+    static final class TextThermal extends ThermalGenerator{
+        final Seq<String> texts = new Seq<>();
+
+        TextThermal(){
+            super(null);
+        }
+
+        @Override
+        public float drawPlaceText(String text, int x, int y, boolean valid){
+            texts.add("[" + quote(text) + ", " + x + ", " + y + ", " + valid + "]");
+            return 0f;
+        }
+    }
+
+    static final class Draws extends Scenario{
+        static Recorder batch;
+        static LightRenderer lights;
+
+        Draws(String name, int w, int h) throws Exception{
+            super(name, w, h);
+            rule("lighting", true);
+        }
+
+        static Object unsafe(Class<?> type) throws Exception{
+            Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+            field.setAccessible(true);
+            return ((sun.misc.Unsafe)field.get(null)).allocateInstance(type);
+        }
+
+        /** Whether a block is one of this lane's. */
+        static boolean powers(Block block){
+            for(Class<?> c = block.getClass(); c != null; c = c.getSuperclass()){
+                if(c.getName().startsWith("mindustry.world.blocks.power.")) return true;
+            }
+            return false;
+        }
+
+        static void setup() throws Exception{
+            File at = new File(System.getProperty("user.dir")).getAbsoluteFile();
+            while(at != null && !new File(at, "data/upstream/sprites.json").exists()) at = at.getParentFile();
+            if(at == null) throw new IllegalStateException("no data/upstream/sprites.json above " + System.getProperty("user.dir"));
+            Core.atlas = new TextureAtlas();
+            for(JsonValue v : new JsonReader().parse(new Fi(new File(at, "data/upstream/sprites.json")))){
+                String name = v.getString(0);
+                int w = v.getInt(2), h = v.getInt(3);
+                JsonValue crop = v.size > 4 ? v.get(4) : null;
+                Tex tex = new Tex(name, w, h);
+                if(crop == null) Core.atlas.addRegion(name, tex, 0, 0, w, h);
+                else Core.atlas.addRegion(name, tex, crop.getInt(0), crop.getInt(1), crop.getInt(2), crop.getInt(3));
+            }
+            Core.atlas.setErrorRegion("error");
+            headless = false;
+            try{
+                for(Block b : content.blocks()){
+                    if(!powers(b)) continue;
+                    b.loadIcon();
+                    b.load();
+                }
+            }finally{
+                headless = true;
+            }
+            Core.batch = batch = new Recorder();
+            // a sprite's pixel is a quarter of a unit, as the client sets it
+            Draw.scl = 0.25f;
+            Core.bundle.getProperties().put("bar.efficiency", "efficiency {0}");
+            Vars.player = Player.create();
+            Vars.player.team(Team.sharded);
+            lights = (LightRenderer)unsafe(LightRenderer.class);
+            findField(LightRenderer.class, "vertices").set(lights, new float[24]);
+            findField(LightRenderer.class, "lights").set(lights, new Seq<Runnable>());
+            findField(LightRenderer.class, "circles").set(lights, new Seq<>(Class.forName("mindustry.graphics.LightRenderer$CircleLight")));
+        }
+
+        /** The renderer is only there while something draws, so that the worlds run as a server's do. */
+        static void start() throws Exception{
+            Renderer r = (Renderer)unsafe(Renderer.class);
+            findField(Renderer.class, "lights").set(r, lights);
+            r.drawLight = true;
+            r.fluidFrames = new TextureRegion[2][Liquid.animationFrames];
+            for(int i = 0; i < 2; i++) Arrays.fill(r.fluidFrames[i], Core.atlas.find(i == 0 ? "white" : "circle"));
+            renderer = r;
+            Draw.reset();
+            Draw.blend();
+            Draw.z(Layer.block);
+        }
+
+        /** What was drawn since start(), and the lights it added, as LightRenderer.draw draws them between its buffer's begin and end. */
+        @SuppressWarnings("unchecked")
+        static String take() throws Exception{
+            String drawn = batch.take();
+            Seq<Runnable> added = (Seq<Runnable>)findField(LightRenderer.class, "lights").get(lights);
+            Seq<?> circles = (Seq<?>)findField(LightRenderer.class, "circles").get(lights);
+            Field index = findField(LightRenderer.class, "circleIndex");
+            for(Runnable run : added) run.run();
+            for(int i = 0; i < index.getInt(lights); i++){
+                Object c = circles.get(i);
+                Draw.color(findField(c.getClass(), "color").getFloat(c));
+                float radius = findField(c.getClass(), "radius").getFloat(c);
+                Draw.rect(Core.atlas.find("circle-shadow"), findField(c.getClass(), "x").getFloat(c), findField(c.getClass(), "y").getFloat(c), radius * 2, radius * 2);
+            }
+            added.clear();
+            index.setInt(lights, 0);
+            renderer = null;
+            return drawn + ", " + batch.commands();
+        }
+
+        void look(float laser, float alpha1, float alpha2, float time, float delta){
+            Renderer.laserOpacity = laser;
+            Lod.alpha1 = alpha1;
+            Lod.alpha2 = alpha2;
+            Lod.l1 = alpha1 >= 1f / 255f;
+            Lod.l2 = alpha2 >= 1f / 255f;
+            Time.time = Time.globalTime = time;
+            Time.delta = delta;
+            op("look", "\"out\": [" + bits(laser) + ", " + bits(alpha1) + ", " + bits(alpha2) + ", " + bits(time) + ", " + bits(delta) + "]");
+        }
+
+        /** Gives a block a drawer that shines, which none of upstream's power blocks has. */
+        void flame(String name) throws Exception{
+            Block block = block(name);
+            Field drawer = findField(block.getClass(), "drawer");
+            Object before = drawer.get(block);
+            restore.add(() -> {
+                try{
+                    drawer.set(block, before);
+                }catch(IllegalAccessException e){
+                    throw new RuntimeException(e);
+                }
+            });
+            drawer.set(block, new DrawFlame());
+            op("flame", "\"block\": " + quote(name));
+        }
+
+        void paused(boolean on){
+            state.set(on ? GameState.State.paused : GameState.State.playing);
+            op("paused", "\"value\": " + on);
+        }
+
+        void seen(int x, int y, boolean on){
+            build(x, y).wasVisible = on;
+            op("seen", at(x, y) + ", \"value\": " + on);
+        }
+
+        static void draw(Building b, String method){
+            switch(method){
+                case "draw" -> b.draw();
+                case "drawCached" -> b.drawCached();
+                case "drawLight" -> b.drawLight();
+                case "drawSelect" -> b.drawSelect();
+                case "drawConfigure" -> b.drawConfigure();
+                default -> throw new IllegalArgumentException(method);
+            }
+        }
+
+        /**
+         * Numbers the buildings from 1 in the order they were made. A drawer takes its random numbers from a building's id,
+         * which goes on counting from whatever ran before.
+         */
+        static void number(){
+            Seq<Building> all = buildings();
+            all.sort(b -> b.id);
+            for(int i = 0; i < all.size; i++) all.get(i).id = i + 1;
+        }
+
+        void draw(String method) throws Exception{
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            Seq<Building> all = buildings();
+            int[] ids = all.mapInt(b -> b.id).toArray();
+            number();
+            for(Building b : all){
+                if(!powers(b.block)) continue;
+                start();
+                draw(b, method);
+                out.add("[" + b.pos() + ", " + take() + "]");
+            }
+            for(int i = 0; i < ids.length; i++) all.get(i).id = ids[i];
+            op("draw", "\"method\": " + quote(method) + ", \"out\": " + out);
+        }
+
+        void shape(int x, int y) throws Exception{
+            Building b = build(x, y);
+            Tile tile = b.tile;
+            b.tile = emptyTile;
+            start();
+            b.draw();
+            b.tile = tile;
+            op("shape", at(x, y) + ", \"out\": [" + take() + "]");
+        }
+
+        void place(String name, int x, int y, int rotation, boolean valid) throws Exception{
+            sort();
+            Block block = block(name);
+            TextThermal texted = null;
+            if(block instanceof ThermalGenerator){
+                texted = (TextThermal)unsafe(TextThermal.class);
+                for(Class<?> c = ThermalGenerator.class; c != Object.class; c = c.getSuperclass()){
+                    for(Field field : c.getDeclaredFields()){
+                        if(Modifier.isStatic(field.getModifiers())) continue;
+                        field.setAccessible(true);
+                        field.set(texted, field.get(block));
+                    }
+                }
+                findField(TextThermal.class, "texts").set(texted, new Seq<String>());
+                block = texted;
+            }
+            start();
+            block.drawPlace(x, y, rotation, valid);
+            op("place", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"rot\": " + rotation + ", \"valid\": " + valid + ", \"texts\": ["
+                + (texted == null ? "" : texted.texts.toString(", ")) + "], \"out\": [" + take() + "]");
+        }
+
+        void links(String name, int x, int y) throws Exception{
+            sort();
+            start();
+            block(name).drawPotentialLinks(x, y);
+            op("potentialLinks", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"out\": [" + take() + "]");
+        }
+
+        /** A line of points from one tile, each a step from the last. */
+        void path(String name, int x, int y, int dx, int dy, int count, int rotation, boolean diagonal){
+            Seq<Point2> points = new Seq<>();
+            for(int i = 0; i < count; i++) points.add(new Point2(x + dx * i, y + dy * i));
+            block(name).changePlacementPath(points, rotation, diagonal);
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(Point2 p : points) out.add("[" + p.x + ", " + p.y + "]");
+            op("path", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"dx\": " + dx + ", \"dy\": " + dy + ", \"count\": " + count
+                + ", \"rot\": " + rotation + ", \"diagonal\": " + diagonal + ", \"out\": " + out);
+        }
+
+        @SuppressWarnings("unchecked")
+        void plans(BuildPlan... all) throws Exception{
+            Seq<BuildPlan> list = Seq.with(all);
+            InputHandler.QueryEachable each = new InputHandler.QueryEachable(null, list);
+            StringJoiner written = new StringJoiner(", ", "[", "]"), out = new StringJoiner(",\n", "[\n", "\n]");
+            for(BuildPlan plan : list){
+                written.add("[" + (plan.block == null ? "null" : quote(plan.block.name)) + ", " + plan.x + ", " + plan.y + ", " + plan.rotation + ", " + value(plan.config) + "]");
+                if(plan.block == null || !powers(plan.block)){
+                    out.add("null");
+                    continue;
+                }
+                start();
+                plan.block.drawPlanRegion(plan, each);
+                String region = take();
+                start();
+                plan.block.drawPlanConfigTop(plan, each);
+                out.add("[[" + region + "], [" + take() + "]]");
+            }
+            op("plans", "\"plans\": " + written + ", \"out\": " + out);
+        }
+
+        static BuildPlan plan(String name, int x, int y, int rotation, Object config){
+            return new BuildPlan(x, y, rotation, name == null ? null : block(name), config);
+        }
+
+        static Point2[] points(int... at){
+            Point2[] out = new Point2[at.length / 2];
+            for(int i = 0; i < out.length; i++) out[i] = new Point2(at[i * 2], at[i * 2 + 1]);
+            return out;
+        }
+
+        static String write() throws Exception{
+            float scl = Draw.scl;
+            setup();
+            try{
+                StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+                worlds(out);
+                return out.toString();
+            }finally{
+                Draw.scl = scl;
+                Core.atlas = null;
+                Core.batch = null;
+                Vars.player = null;
+                renderer = null;
+                Renderer.laserOpacity = 0.5f;
+                Lod.alpha1 = Lod.alpha2 = 1f;
+                Lod.l1 = Lod.l2 = true;
+            }
+        }
+
+        static void worlds(StringJoiner out) throws Exception{
+            Draws s;
+
+            // Lasers between nodes of every size and what they power, by how well it is powered, how opaque lasers are
+            // and how far the camera is.
+            s = new Draws("node lasers", 40, 30);
+            s.put("power-node", 5, 5);
+            s.put("power-node", 10, 5);
+            s.put("power-node-large", 7, 10);
+            s.put("surge-tower", 20, 10);
+            s.put("surge-tower", 34, 20);
+            s.put("battery-large", 12, 9);
+            s.put("test-generator", 3, 8);
+            s.put("test-consumer", 9, 8);
+            s.put("power-node", 5, 20, 0, Team.crux);
+            s.put("battery", 9, 21, 0, Team.crux);
+            s.put("battery", 5, 0);
+            s.link(5, 5, 10, 5);
+            s.link(5, 5, 7, 10);
+            s.link(5, 5, 3, 8);
+            s.link(5, 5, 5, 0);
+            s.link(7, 10, 12, 9);
+            s.link(7, 10, 9, 8);
+            s.link(20, 10, 34, 20);
+            s.link(5, 20, 9, 21);
+            s.look(0.5f, 1f, 1f, 3f, 1f);
+            for(String method : new String[]{"draw", "drawCached", "drawSelect", "drawConfigure", "drawLight"}) s.draw(method);
+            s.set(3, 8, "productionEfficiency", 0.08f);
+            s.step(4, 4, 1f);
+            s.look(1f, 0.4f, 0.7f, 41.5f, 0.6f);
+            s.draw("draw");
+            s.draw("drawConfigure");
+            s.shape(5, 5);
+            s.shape(20, 10);
+            s.look(0.3f, 0f, 0f, 77f, 1f);
+            s.draw("draw");
+            s.blockField("power-node-large", "useLod", 0);
+            s.blockField("power-node-large", "powerLayer", 71.5f);
+            s.blockField("power-node", "laserScale", 0.7f);
+            s.look(0.8f, 0.2f, 0.5f, 90f, 1f);
+            s.draw("draw");
+            s.blockField("power-node", "drawRange", 0);
+            s.draw("drawSelect");
+            s.draw("drawConfigure");
+            s.look(0f, 1f, 1f, 5f, 1f);
+            s.draw("draw");
+            s.look(0.0000009f, 1f, 1f, 5f, 1f);
+            s.draw("draw");
+            s.look(0.6f, 1f, 1f, 5f, 1f);
+            s.team(5, 20, Team.derelict);
+            s.draw("draw");
+            s.draw("drawCached");
+            // what a node is linked to goes, or moves out of its reach
+            s.remove(10, 5);
+            s.blockField("surge-tower", "laserRange", 3);
+            s.blockField("surge-tower", "drawRange", 0);
+            s.draw("draw");
+            s.draw("drawConfigure");
+            // nodes with more links than they may have still show them
+            for(String name : new String[]{"power-node", "power-node-large"}) s.blockField(name, "maxNodes", 1);
+            for(int range = 0; range < 2; range++){
+                s.blockField("power-node", "drawRange", range);
+                s.blockField("power-node-large", "drawRange", range);
+                s.draw("draw");
+                s.draw("drawConfigure");
+            }
+            out.add(s.end());
+
+            // What a node or a consumer would link to where it is held.
+            s = new Draws("node places", 40, 30);
+            s.put("power-node", 5, 5);
+            s.put("power-node-large", 15, 5);
+            s.put("battery", 8, 9);
+            s.put("battery-large", 12, 12);
+            s.put("solar-panel-large", 5, 14);
+            s.put("test-generator", 17, 14);
+            s.put("plastanium-wall", 10, 8);
+            s.put("battery", 3, 9, 0, Team.crux);
+            s.put("beam-node", 25, 10);
+            s.put("beam-tower", 25, 20);
+            s.put("beam-node", 34, 10);
+            s.look(0.5f, 1f, 1f, 3f, 1f);
+            for(String name : new String[]{"power-node", "power-node-large", "surge-tower", "beam-link"}){
+                s.place(name, 9, 6, 0, true);
+                s.place(name, 12, 9, 1, false);
+                s.place(name, 30, 25, 2, true);
+                s.place(name, -1, 6, 0, false);
+            }
+            s.look(0.9f, 0.6f, 0.8f, 3f, 1f);
+            s.place("power-node", 11, 7, 0, true);
+            s.blockField("power-node-large", "autolink", 0);
+            s.place("power-node-large", 9, 6, 0, true);
+            for(String name : new String[]{"battery", "battery-large", "solar-panel", "illuminator", "test-consumer", "test-picky", "thorium-reactor", "beam-node", "diode", "copper-wall"}){
+                s.links(name, 9, 6);
+                s.links(name, 28, 10);
+                s.links(name, 25, 15);
+                s.links(name, 26, 13);
+                s.links(name, 40, 6);
+            }
+            // beside a beam node and a tower, from touching them to the end of their reach
+            for(String name : new String[]{"battery", "battery-large", "test-picky"}){
+                for(int i = 1; i <= 9; i++){
+                    s.links(name, 25 + i, 20);
+                    s.links(name, 25, 20 - i);
+                    if(i < 8) s.links(name, 34 - i, 10);
+                }
+            }
+            for(String name : new String[]{"battery", "solar-panel-large", "diode", "illuminator", "flux-reactor", "combustion-generator"}){
+                s.place(name, 9, 6, 1, true);
+                s.place(name, 28, 11, 2, false);
+            }
+            out.add(s.end());
+
+            // Beams, by what stands in their way, who is seen and which of two nodes draws.
+            s = new Draws("beams", 70, 50);
+            s.put("beam-node", 10, 10);
+            s.put("beam-node", 16, 10);
+            s.put("beam-node", 10, 16);
+            s.put("beam-tower", 25, 10);
+            s.put("beam-tower", 25, 25);
+            s.put("battery", 11, 10);
+            s.put("battery-large", 10, 5);
+            s.put("test-generator", 20, 25);
+            s.put("test-consumer", 30, 25);
+            s.put("beam-tower", 40, 10);
+            s.put("battery", 42, 10);
+            s.put("battery", 43, 11);
+            s.put("beam-tower", 40, 20);
+            s.put("beam-node", 40, 27);
+            s.put("beam-node", 47, 20);
+            s.put("beam-node", 47, 26);
+            s.put("beam-link", 55, 10);
+            s.put("beam-link", 55, 40);
+            s.put("battery", 58, 10);
+            s.link(55, 10, 55, 40);
+            s.link(55, 10, 58, 10);
+            s.put("beam-node", 10, 30, 0, Team.crux);
+            s.put("battery", 14, 30, 0, Team.crux);
+            // each a tile further from its node or its tower than the last
+            for(int i = 0; i < 4; i++){
+                s.put("beam-node", 5 + i * 12, 45);
+                s.put("battery", 6 + i * 13, 45);
+                s.put("beam-tower", 5 + i * 14, 36);
+                s.put("battery", 7 + i * 15, 36);
+            }
+            s.step(2, 2, 1f);
+            s.look(0.5f, 1f, 1f, 3f, 1f);
+            s.draw("draw");
+            for(Building b : buildings()) s.seen(b.tile.x, b.tile.y, true);
+            s.draw("draw");
+            s.seen(16, 10, false);
+            s.look(1f, 0.3f, 0.6f, 13f, 1f);
+            // a beam link glows as it warms up
+            s.set(55, 10, "warmup", 0.35f);
+            s.set(55, 40, "warmup", 0.001f);
+            s.draw("draw");
+            s.set(55, 40, "warmup", 1f);
+            s.set(20, 25, "productionEfficiency", 0.1f);
+            s.step(30, 30, 1f);
+            s.look(0.4f, 0f, 0f, 53f, 1f);
+            for(String method : new String[]{"draw", "drawCached", "drawSelect", "drawConfigure", "drawLight"}) s.draw(method);
+            s.team(10, 30, Team.derelict);
+            s.look(0.7f, 1f, 1f, 71f, 1f);
+            s.draw("draw");
+            s.blockField("beam-node", "range", 4);
+            s.blockField("beam-node", "laserWidth", 0.9f);
+            s.blockField("beam-node", "pulseMag", 0.3f);
+            s.blockField("beam-link", "glowMag", 0.25f);
+            s.draw("draw");
+            s.look(0f, 1f, 1f, 71f, 1f);
+            s.draw("draw");
+            out.add(s.end());
+
+            s = new Draws("beam places", 70, 50);
+            s.put("beam-node", 10, 10);
+            s.put("battery", 20, 10);
+            s.put("battery-large", 15, 17);
+            s.put("plastanium-wall", 15, 7);
+            s.put("battery", 15, 5);
+            s.put("power-node", 30, 14);
+            s.put("battery", 30, 18);
+            s.put("battery", 34, 10, 0, Team.crux);
+            s.put("copper-wall", 28, 10);
+            s.put("test-consumer", 25, 10);
+            for(int i = 0; i < 4; i++) s.put("battery", 16 + i * 14 + i, 30);
+            s.put("battery", 35, 45);
+            s.look(0.5f, 1f, 1f, 3f, 1f);
+            for(String name : new String[]{"beam-node", "beam-tower"}){
+                for(int[] at : new int[][]{{15, 10}, {13, 12}, {30, 10}, {0, 0}, {-2, 10}, {69, 49}, {16, 18}, {5, 30}, {21, 30}, {34, 30}, {54, 30}, {25, 45}, {35, 34}, {35, 35}, {35, 20}, {35, 21}, {35, 22}, {40, 45}, {41, 45}}) s.place(name, at[0], at[1], 0, at[0] > 13);
+            }
+            out.add(s.end());
+
+            // Every generator as it warms up, runs and overheats.
+            s = new Draws("generators", 60, 60);
+            Seq<Block> generators = content.blocks().select(b -> powers(b) && b instanceof PowerGenerator && !b.name.startsWith("test-"));
+            int[] spots = new int[generators.size * 2];
+            for(int i = 0; i < generators.size; i++){
+                int x = spots[i * 2] = 5 + i % 5 * 11, y = spots[i * 2 + 1] = 5 + i / 5 * 11;
+                Block block = generators.get(i);
+                s.put(block.name, x, y, i % 4, i % 3 == 0 ? Team.crux : Team.sharded);
+                if(block.hasLiquids){
+                    Liquid drink = block == Blocks.neoplasiaReactor ? Liquids.neoplasm : block == Blocks.fluxReactor ? Liquids.cyanogen : block == Blocks.differentialGenerator ? Liquids.cryofluid : Liquids.water;
+                    s.liquid(x, y, drink, block.liquidCapacity * 0.7f);
+                }
+            }
+            for(int at = 0; at < 4; at++){
+                s.look(0.5f, 1f - at * 0.3f, 1f - at * 0.2f, 17.25f + at * 61.5f, 0.75f + at * 0.5f);
+                for(int i = 0; i < generators.size; i++){
+                    int x = spots[i * 2], y = spots[i * 2 + 1];
+                    Building b = build(x, y);
+                    s.set(x, y, "productionEfficiency", at * 0.9f);
+                    if(b instanceof ConsumeGenerator.ConsumeGeneratorBuild){
+                        s.set(x, y, "warmup", at / 3f);
+                        s.set(x, y, "totalTime", at * 47.5f);
+                    }else if(b instanceof ImpactReactor.ImpactReactorBuild || b instanceof VariableReactor.VariableReactorBuild){
+                        s.set(x, y, "warmup", at / 3f);
+                        s.set(x, y, "totalProgress", at * 47.5f);
+                    }
+                    if(b instanceof VariableReactor.VariableReactorBuild){
+                        s.set(x, y, "heat", at * 40f);
+                        s.set(x, y, "instability", new float[]{0f, 0.01f, 0.1f, 0.8f}[at]);
+                    }
+                    if(b instanceof HeaterGenerator.HeaterGeneratorBuild) s.set(x, y, "heat", at * 15f);
+                    if(b instanceof NuclearReactor.NuclearReactorBuild) s.set(x, y, "heat", new float[]{0f, 0.46f, 0.6f, 0.97f}[at]);
+                }
+                for(String method : new String[]{"draw", "draw", "drawLight", "drawLight"}) s.draw(method);
+            }
+            // a paused game's lights hold still, but a thorium reactor's don't
+            s.paused(true);
+            s.look(0.5f, 1f, 1f, 211f, 1.5f);
+            s.draw("draw");
+            s.draw("draw");
+            s.paused(false);
+            s.draw("draw");
+            s.draw("drawSelect");
+            out.add(s.end());
+
+            // Batteries by their charge, diodes by their rotation and lights by their color.
+            s = new Draws("batteries, diodes and lights", 40, 30);
+            for(int i = 0; i < 4; i++){
+                s.put("battery", 3 + i * 4, 3, 0, i == 2 ? Team.crux : Team.sharded);
+                s.put("battery-large", 3 + i * 4, 7, i, Team.sharded);
+                s.put("diode", 3 + i * 4, 11, i, Team.sharded);
+                s.put("illuminator", 3 + i * 4, 15);
+                s.status(3 + i * 4, 3, i / 3f);
+                s.status(3 + i * 4, 7, 0.9f - i * 0.25f);
+                s.configInt(3 + i * 4, 15, new int[]{-1, 0x12345678, 0xff3300ff, 0x80c0ff00}[i]);
+                s.set(3 + i * 4, 15, "smoothTime", i * 0.9f);
+                s.set(3 + i * 4, 15, "efficiency", 1f - i * 0.3f);
+            }
+            s.look(0.5f, 1f, 1f, 3f, 1f);
+            for(String method : new String[]{"draw", "drawCached", "drawLight", "drawSelect", "drawConfigure"}) s.draw(method);
+            s.blockField("diode", "rotate", 0);
+            s.blockField("battery", "size", 2);
+            s.look(0.5f, 0.2f, 0.4f, 33f, 1f);
+            s.draw("draw");
+            for(String name : new String[]{"combustion-generator", "solar-panel", "thermal-generator"}) s.put(name, name.length(), 25);
+            s.set(20, 25, "warmup", 0.8f);
+            for(String name : new String[]{"battery", "combustion-generator", "solar-panel", "thermal-generator"}) s.flame(name);
+            s.draw("drawLight");
+            s.plans(plan("diode", 4, 5, 1, null), plan("battery", 7, 5, 2, null), plan("illuminator", 9, 5, 2, 0x336699ff));
+            for(int i = 0; i < 4; i++) s.place("illuminator", 5 + i * 7, 20 + i, i, i % 2 == 0);
+            s.place("illuminator", -4, 90, 0, false);
+            s.blockField("illuminator", "offset", 4f);
+            s.place("illuminator", 5, 7, 0, true);
+            out.add(s.end());
+
+            // What a thermal generator says it would make: over heat, in part over it, and over vents.
+            s = new Draws("thermal places", 40, 30);
+            s.floor("magmarock", 5, 5, 6, 5);
+            s.floor("hotrock", 5, 6, 10, 9);
+            s.floor("rhyolite-vent", 20, 10, 26, 16);
+            s.look(0.5f, 1f, 1f, 3f, 1f);
+            for(String name : new String[]{"thermal-generator", "turbine-condenser"}){
+                for(int[] at : new int[][]{{5, 5}, {7, 7}, {10, 9}, {15, 15}, {23, 13}, {20, 10}, {0, 0}, {-3, 4}}) s.place(name, at[0], at[1], 0, at[0] % 2 == 1);
+            }
+            s.blockField("thermal-generator", "displayEfficiencyScale", 0.37f);
+            s.place("thermal-generator", 7, 7, 1, false);
+            s.blockField("thermal-generator", "displayEfficiency", 0);
+            s.place("thermal-generator", 7, 7, 1, true);
+            out.add(s.end());
+
+            // The links of planned nodes: to nodes, to whatever has power, over a plan's whole size, and to nothing.
+            s = new Draws("node plans", 40, 30);
+            for(float time : new float[]{3f, 40f}){
+                s.look(time == 3f ? 0.5f : 0.9f, 1f, time == 3f ? 1f : 0.6f, time, 1f);
+                s.plans(
+                    plan("power-node", 5, 5, 0, points(5, 0, 0, 6, 2, 2, 8, 8, 0, 0)),
+                    plan("power-node", 10, 5, 0, points(-5, 0)),
+                    plan("power-node-large", 5, 11, 0, points(1, -6, 0, 0, 1, 1, 7, 2)),
+                    plan("battery-large", 12, 13, 1, null),
+                    plan("copper-wall", 7, 7, 0, null),
+                    plan(null, 13, 13, 0, null),
+                    plan("diode", 14, 5, 3, null),
+                    plan("surge-tower", 20, 5, 0, points(-6, 0, -7, 9, -8, 7, -9, 7, -9, 9, -7, 7, -6, 8)),
+                    plan("surge-tower", 28, 5, 0, points()),
+                    plan("power-node", 30, 9, 0, 12),
+                    plan("power-node", 30, 12, 0, null),
+                    plan("beam-link", 25, 20, 0, points(-5, -15, 3, -14, 4, -15)),
+                    plan("beam-node", 16, 18, 0, null)
+                );
+            }
+            // onto every tile of a plan three wide and one two wide, and the tiles around them
+            Seq<Point2> around = new Seq<>();
+            for(int i = -3; i <= 3; i++){
+                around.add(new Point2(-3 + i, -5), new Point2(-3, -5 + i));
+                around.add(new Point2(5 + i, -5), new Point2(5, -5 + i));
+            }
+            s.plans(plan("power-node", 13, 15, 0, around.toArray(Point2.class)), plan("battery-large", 10, 10, 0, null), plan("thermal-generator", 18, 10, 0, null));
+            out.add(s.end());
+
+            // Which of a line of tiles each block keeps when it is dragged out, over free ground and past what is built.
+            s = new Draws("paths", 80, 60);
+            s.put("copper-wall", 20, 10);
+            s.put("copper-wall-large", 24, 10);
+            s.put("battery", 31, 10);
+            s.floor("deep-water", 40, 9, 43, 12);
+            // by a game's rules, which leave out what belongs to another planet, and by the editor's
+            for(int editor = 0; editor < 2; editor++) for(String name : new String[]{"power-node", "power-node-large", "surge-tower", "beam-link", "beam-node", "beam-tower", "illuminator", "battery", "diode"}){
+                if(name.equals("power-node")) s.rule("editor", editor == 1);
+                for(boolean diagonal : new boolean[]{false, true}){
+                    s.path(name, 5, 10, 1, 0, 60, 0, diagonal);
+                    s.path(name, 50, 50, 0, -1, 45, 3, diagonal);
+                }
+                s.path(name, 10, 5, 1, 1, 45, 1, false);
+                s.path(name, 60, 20, -2, 1, 20, 2, true);
+                s.path(name, 5, 10, 1, 0, 1, 0, false);
+                s.path(name, 5, 10, 1, 0, 2, 0, false);
+                s.path(name, 5, 10, 1, 0, 0, 0, false);
+            }
+            s.blockField("illuminator", "radius", 77);
+            s.path("illuminator", 5, 10, 1, 0, 60, 0, false);
+            s.blockField("power-node", "laserRange", 2.5f);
+            s.path("power-node", 5, 10, 1, 0, 60, 0, false);
+            out.add(s.end());
+        }
     }
 }

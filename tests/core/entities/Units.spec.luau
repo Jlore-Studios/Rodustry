@@ -5,6 +5,7 @@
 
 local assert = require("../../assert")
 local bullets = require("../../bullets")
+local Core = require("../../../src/core/arc/Core")
 local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
 local Seq = require("../../../src/core/arc/struct/Seq")
@@ -12,6 +13,7 @@ local Team = require("../../../src/core/game/Team")
 local Units = require("../../../src/core/entities/Units")
 local UnitSorts = require("../../../src/core/entities/UnitSorts")
 local Vars = require("../../../src/core/Vars")
+local Vec2: any = require("../../../src/core/arc/math/geom/Vec2")
 
 local bit = bullets.bit
 
@@ -41,6 +43,84 @@ return {
 			)
 		end
 		dagger.useUnitCap = true
+	end),
+
+	["a campaign's waves have no cap, even in PvP"] = bullets.headless(function()
+		bullets.emptyWorld(3, 3)
+		local rules: any = Vars.state.rules
+		rules.waveTeam, rules.pvp, rules.unitCap, rules.unitCapVariable = Team.crux, true, 7, false
+		assert.equal({ Units.getCap(Team.crux), Units.getCap(Team.sharded) }, { 7, 7 })
+		rules.sector = {}
+		assert.equal({ Units.getCap(Team.crux), Units.getCap(Team.sharded) }, { 2147483647, 7 })
+		-- the string's infinity starts one short of it
+		rules.unitCap = 2147483646
+		assert.equal(Units.getStringCap(Team.sharded), "∞")
+		rules.unitCap = 2147483645
+		assert.equal(Units.getStringCap(Team.sharded), "2147483645")
+	end),
+
+	["of equals the first is found, and never one that can't be a target"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		local dagger = Vars.content:unit("dagger")
+		-- three as far from the middle as each other, in one leaf of the tree
+		local first = bullets.addUnit(dagger, Team.crux, 74, 64, 0, 8, 100)
+		local second = bullets.addUnit(dagger, Team.crux, 54, 64, 0, 8, 100)
+		local third = bullets.addUnit(dagger, Team.crux, 64, 74, 0, 8, 100)
+		bullets.updateTeams()
+		local function any(): boolean
+			return true
+		end
+		local function same(): number
+			return 5
+		end
+		local function searches(): { any }
+			return {
+				Units.closestEnemy(Team.sharded, 64, 64, 50, any) or false,
+				Units.bestEnemy(Team.sharded, 64, 64, 50, any, same) or false,
+				Units.closest(Team.crux, 64, 64, any) or false,
+				Units.closest(Team.crux, 64, 64, 50, any) or false,
+				Units.closest(Team.crux, 64, 64, 50, any, same) or false,
+				Units.closestOverlap(Team.crux, 64, 64, 50, any) or false,
+			}
+		end
+		for i, found in searches() do
+			assert.truthy(rawequal(found, first), `search {i}`)
+		end
+		-- a further one that comes first in priority wins, but only for an enemy
+		local flare = Vars.content:unit("flare")
+		local priority = flare.targetPriority
+		flare.targetPriority = dagger.targetPriority + 1
+		third.type = flare
+		third:set(64, 80)
+		bullets.updateTeams()
+		local found = searches()
+		assert.truthy(rawequal(found[1], third) and rawequal(found[2], third) and rawequal(found[3], first))
+		flare.targetPriority = priority
+		-- one that can't be a target
+		dagger.targetable = false
+		third:remove()
+		bullets.updateTeams()
+		found = searches()
+		assert.equal({ found[1], found[2] }, { false, false })
+		assert.truthy(rawequal(found[4], first))
+		dagger.targetable = true
+		-- or that the fog hides
+		first.inFogTo = any
+		second.inFogTo = any
+		found = searches()
+		assert.equal({ found[1], found[2] }, { false, false })
+	end),
+
+	["nearEnemy finds the other teams' units and turrets, but not the derelict's"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		bullets.addUnit(Vars.content:unit("dagger"), Team.sharded, 64, 64, 0, 8, 100)
+		local lost = bullets.addUnit(Vars.content:unit("dagger"), Team.derelict, 64, 64, 0, 8, 100)
+		bullets.updateTeams()
+		assert.equal(Units.nearEnemy(Team.sharded, 60, 60, 8, 8), false)
+		lost.team = Team.crux
+		bullets.updateTeams()
+		assert.equal(Units.nearEnemy(Team.sharded, 60, 60, 8, 8), true)
+		assert.equal(Units.nearEnemy(Team.sharded, 0, 0, 8, 8), false)
 	end),
 
 	["a building or a player that isn't there can be interacted with"] = bullets.headless(function()
@@ -173,13 +253,25 @@ return {
 		Units.unitSafeDeath(nil)
 		Units.unitCapDeath(nil)
 		Units.unitEnvDeath(nil)
-		fails(function()
-			Units.unitCapDeath(b)
-		end, "not yet ported (Core.app.post)")
-		fails(function()
-			Units.unitEnvDeath(b)
-		end, "not yet ported (Core.app.post)")
-		assert.truthy(not b.dead)
+		-- What kills a unit over the cap, or out of its environment, destroys it once the frame is over.
+		local app, posted = Core.app, {} :: { () -> () }
+		Core.app = {
+			post = function(_: any, runnable: () -> ())
+				table.insert(posted, runnable)
+			end,
+		} :: any
+		for _, death in { Units.unitCapDeath, Units.unitEnvDeath } do
+			local dying: any = unit()
+			local destroyed = 0
+			dying.destroy = function()
+				destroyed += 1
+			end
+			death(dying)
+			assert.equal({ dying.dead, #posted, destroyed }, { true, 1, 0 })
+			table.remove(posted)()
+			assert.equal(destroyed, 1)
+		end
+		Core.app = app
 		-- a local game sends nothing
 		Units.notifyUnitSpawn(b)
 		assert.equal(Units.UnitSyncContainer.new(b).unit, b)
@@ -220,6 +312,8 @@ return {
 		assert.truthy(Units.invalidateTarget(unit, Team.sharded, 0, 0))
 		assert.truthy(not Units.invalidateTarget(unit, Team.crux, 0, 0, 16.5))
 		assert.truthy(Units.invalidateTarget(unit, Team.crux, 0, 0, 16))
+		-- a place that has no size
+		assert.truthy(Units.invalidateTarget(Vec2.new(20, 0), Team.crux, 0, 0, 19.5))
 		assert.truthy(not Units.invalidateTarget(unit, wall, 100))
 		unit.dead = true
 		assert.truthy(Units.invalidateTarget(unit, Team.crux, 0, 0))

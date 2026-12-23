@@ -27,6 +27,7 @@ local ShieldWall = require("../../../../../src/core/world/blocks/defense/ShieldW
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
 local Texture = require("../../../../../src/core/arc/graphics/Texture")
 local Thruster = require("../../../../../src/core/world/blocks/defense/Thruster")
+local TileBitmask = require("../../../../../src/core/world/blocks/TileBitmask")
 local Vars = require("../../../../../src/core/Vars")
 local Wall = require("../../../../../src/core/world/blocks/defense/Wall")
 local drawn = require("../../../../drawn")
@@ -85,6 +86,25 @@ return {
 			assert.equal(wallish:icons()[1].name, "wallish1", "the first variant, where there is none without")
 			Core.atlas:addRegion("wallish", Texture.new("wallish", 32, 32), 0, 0, 32, 32)
 			assert.equal(wallish:icons()[1].name, "wallish")
+
+			-- None of the game's walls tile, so Java's have no case of it: a region by the walls around.
+			wallish.autotile, wallish.autotileRegions = true, {}
+			for i = 1, 47 do
+				wallish.autotileRegions[i] =
+					Core.atlas:addRegion(`tiled{i}`, Texture.new(`tiled{i}`, 32, 32), 0, 0, 32, 32)
+			end
+			local list = Core.batch
+			for _, bits in { 0, 7, 255 } do
+				local placed = wallish:newBuilding()
+				placed.block, placed.x, placed.y, placed.autotileBits = wallish, 24, 40, bits
+				list:begin()
+				placed:drawCached()
+				list:finish()
+				assert.equal(list.count, 1)
+				local got = drawn.command(list, 0)
+				assert.equal(got[2], `tiled{TileBitmask.values[bits + 1] + 1}`)
+				assert.equal({ got[3], got[4] }, { 24 - 16, 40 - 16 })
+			end
 		end)
 	end,
 

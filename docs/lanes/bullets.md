@@ -12,21 +12,29 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   Units, Damage (all but what a bullet does along a line), Fires, Puddles, their comps and entities, CellLiquid's spread,
   `Liquid.willBoil` and `TeamData.tree()`. Random worlds of units and buildings are damaged and searched, and random
   liquids poured and fires lit, with everything compared to the bit after each step.
+- **Slice 3, `lane/bullets-03-bullets`** (contains slice 2): BulletComp and the Bullet entity, `BulletType`'s runtime
+  (`create`, `update`, `hit`, frags, homing, splash), `MultiBulletType`, `Lightning`, and what a bullet does along a line in
+  `Damage`. Random bullet types are shot at random worlds and stepped, and every bullet, unit, building and the random
+  source are compared to the bit after each step (`bullets-flight`, `bullets-lines`).
+- **Slice 4, `lane/bullets-04-kinds`** (contains slice 3): what each kind of bullet does. 17 kinds are shot at random
+  worlds with random fields, and the effects they ask for are logged on both sides, so where and in what order each one
+  shows is compared too (`bullets-kinds`). Its first row holds what every kind's constructor sets.
+  `bullets-strikes` has one bullet on one shielded unit, and the damage and range a type says it has.
+  In whole worlds: mass drivers and `liquid-reactions`, `reactor-thorium` and `reactor-neoplasia` in `parity/` agree.
 
 ## Next
 
-1. `lane/bullets-03-bullets`: BulletComp, the Bullet entity, BulletType's runtime (create, update, hit, frags, homing), Lightning.
-2. The bullet subclasses' behavior and `content/Bullets`.
+1. Drawing: `Draw`, `Fill`, `Lines`, `Drawf` and `Trail` are in, so every `draw` here can be ported.
 
 ## Needs
 
 - `entities`: UnitComp and the unit assemblies. Until then the specs put the comps on a small test unit.
 - `view`: sounds, and a client's trails.
-- `pathfinding`: `BlockIndexer` is in, but nothing sets `Vars.indexer` yet. `Units` and `Damage` ask it for `findEnemyTile(team, x, y, range, pred)` or `(team, x, y,
-  range, priority, pred, source?)`, `getEnemy(team, flag)`, `getFlagged(team, flag)` and `eachBlock(team?, x, y, range,
-  pred, cons)`, and error as not yet ported while it is nil.
+- `world`: `lane/world-04-indexer`'s `Vars.initWorld()` makes `Vars.indexer`. Until a game calls it, what asks the indexer
+  (`findEnemyTile`, `getEnemy`, `getFlagged`, `eachBlock`, `allBuildings`) errors as not yet ported.
 - `world`: a building's `damageTeam`, `damageBullet`, `puddleOn`, `applyHealSuppression`, `wasRecentlyHealed`; and a tile's
   `nearby` and `getFlammability` with a building on it. The specs give their stand-ins these.
+- `units` and `ai`: `UnitType.create` and `spawn`, and `MissileAI`, for a bullet that is a unit (`spawnUnit`, `despawnUnit`).
 - `units`: `UnitType.init` sets `allowLegStep` from an example unit; the specs set it on atrax.
 - whoever ports `Core.app`: `Units.unitCapDeath` and `unitEnvDeath` post to it.
 
@@ -41,6 +49,13 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   still takes about 0.2 ms, so one on a path that runs each tick is most of that path's time: keeping `Team`'s made a spec
   that steps worlds several times faster.
 - `Damage.dynamicExplosion`'s overloads are told apart by whether the argument after `damage` is a boolean.
+- `BulletType.create` is one method for upstream's nine: it tells them apart by how many arguments a call passes, so a call
+  passes a trailing nil where Java's passes a null. The longest is `createFull`, which is what `MultiBulletType` overrides.
+- `init()` and `init(bullet)`, `hit(b)` and `hit(b, x, y, frags)` are one method each. An override takes the optional
+  arguments too. Upstream's `removed(bullet)` is `onRemoved`.
+- `Lightning.lastSeed` is a field of the module, so a parity run or a spec can start its lightning where Java's did.
+- A `MassDriverBolt` with frags or a splash never ends in upstream: `hit` calls `despawned`, which hits again. No bolt has
+  either, and the port keeps it so.
 - What the base game has no liquid, block or unit for (a liquid with particles) is tested on a changed one, put back after.
 
 ## Mutants that change nothing
@@ -54,6 +69,13 @@ exact). `ShieldComp`: `shieldAlpha < 0` at 0, and the shield's comparison when i
 product by a power of 2. `Fires`, `Puddles`, `FireComp`, `PuddleComp`: `>` or `>=` at a threshold no liquid sits on, and
 roundings of a half or an eighth. `Damage`: `>` or `<=` where both sides give the same number, and roundings of a half or
 a quarter.
+
+`Units`: roundings of a search's rectangle, which only has to be big enough, and `cdist` and `cpriority` before the first
+unit is found. `Damage.tileDamage`: the clamp of a tile a hundred outside the world, and a step's direction when it doesn't
+step.
+
+`BulletComp`: the logic processor's sensed values round once or twice alike, and a raycast's step when it doesn't step.
+`Damage.collideLine` and `linecast`: roundings of a segment's end.
 
 ## In a cloud container
 

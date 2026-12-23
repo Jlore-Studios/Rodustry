@@ -16,7 +16,10 @@ local Events = require("../src/core/arc/Events")
 local GameState = require("../src/core/core/GameState")
 local Groups: any = require("../src/core/gen/Groups")
 local Num = require("../src/core/java/Num")
+local PowerNode: any = require("../src/core/world/blocks/power/PowerNode")
 local Team = require("../src/core/game/Team")
+local Turret = require("../src/core/world/blocks/defense/turrets/Turret")
+local UnitTypes: any = require("../src/core/content/UnitTypes")
 local Vars = require("../src/core/Vars")
 local WaveSpawner = require("../src/core/ai/WaveSpawner")
 local World = require("../src/core/core/World")
@@ -65,8 +68,11 @@ local doors = { ["door"] = true, ["door-large"] = true, ["blast-door"] = true }
 
 -- Gives each block whose own building class isn't ported a stand-in.
 local function standIns()
+	-- A turret's own building makes itself a unit, which the units lane brings.
+	local units = pcall(UnitTypes.block.create, UnitTypes.block, Team.derelict)
 	for _, block in content:blocks() do
-		if block:hasBuilding() and not pcall(block.newBuilding, block) then
+		local missing = Turret.instanceOf(block) and not units
+		if block:hasBuilding() and (missing or not pcall(block.newBuilding, block)) then
 			block.buildClass = if CoreBlock.instanceOf(block)
 				then StandInCore
 				elseif doors[block.name] then StandInDoor
@@ -143,6 +149,8 @@ function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
 		wrapped[name] = function()
 			local before = table.clone(vars)
 			local layersBefore = table.clone(CacheLayer)
+			-- Each power node that joins a world raises maxRange.
+			local maxRange = PowerNode.maxRange
 			loadContent()
 			assign(CacheLayer, layers)
 			vars.content = content
@@ -165,6 +173,7 @@ function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
 			end
 			assign(vars, before)
 			assign(CacheLayer, layersBefore)
+			PowerNode.maxRange = maxRange
 			if not ok then
 				error(err, 0)
 			end

@@ -242,9 +242,6 @@ return {
 
 		core:setStats()
 		assert.equal(core.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			core:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
 	end,
 
 	["a core replaces smaller cores, breaks only with another left, and syncs its planets"] = function()
@@ -549,10 +546,6 @@ return {
 		unloader:setBars()
 		assert.equal(unloader.barMap:containsKey("health"), true)
 		assert.equal(unloader.barMap:containsKey("items"), false, "setBars removes it: it holds nothing")
-
-		assert.errors(function()
-			unloader:drawPlanConfig({}, nil)
-		end, "not yet ported (rendering)")
 	end,
 
 	["the unloader's setStats adds Java's entries"] = function()

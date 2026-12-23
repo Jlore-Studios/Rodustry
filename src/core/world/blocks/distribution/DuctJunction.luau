@@ -1,33 +1,31 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DuctJunction.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no load or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- The ducts' crossing: an item keeps the direction it came in on, one per side,
 -- crossing in speed ticks. No base block is one; Duct's junctionReplacement is
 -- upstream's commented-out seam for it.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: load, which would also mark the sprite square, and the building's
---     drawing. The regions stay nil.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
+local Geometry = require("../../../arc/math/geom/Geometry")
+local Layer = require("../../../graphics/Layer")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local tilesize = Vars.tilesize
 
 local DuctJunction = setmetatable({}, Block)
 DuctJunction.__index = DuctJunction
 
 export type DuctJunction = any
-
-local function notPorted(what: string): never
-	error(`DuctJunction: not yet ported ({what})`, 3)
-end
 
 -- TypeIO needs the world, which needs the blocks: it is required on first use.
 local function typeIO(): any
@@ -66,8 +64,9 @@ function DuctJunction.setStats(self: DuctJunction)
 	self.stats:remove(Stat.itemCapacity)
 end
 
-function DuctJunction.load(_self: DuctJunction)
-	notPorted("rendering")
+function DuctJunction.load(self: DuctJunction)
+	Block.load(self)
+	self.squareSprite = true
 end
 
 function DuctJunction.outputsItems(_self: DuctJunction): boolean
@@ -91,8 +90,36 @@ function DuctJunctionBuild.construct(self: any, block: any)
 	self.times = { 0, 0, 0, 0 }
 end
 
-function DuctJunctionBuild.draw(_self: any)
-	notPorted("rendering")
+function DuctJunctionBuild.draw(self: any)
+	local block, x, y = self.block, self.x, self.y
+	Draw.z(Layer.blockUnder)
+	Draw.rect(block.bottomRegion, x, y)
+
+	Draw.z(Layer.blockUnder + 0.1)
+
+	for i = 0, 3 do
+		local current = self.itemdata[i + 1]
+
+		if current ~= nil then
+			local progress = (Mathf.clamp((self.times[i + 1] + 1) / (2 - 1 / block.speed)) - 0.5) * 2
+
+			Draw.rect(
+				current.fullIcon,
+				x + Geometry.d4x(i) * tilesize / 2 * progress,
+				y + Geometry.d4y(i) * tilesize / 2 * progress,
+				Vars.itemSize,
+				Vars.itemSize
+			)
+		end
+	end
+
+	Draw.color(block.transparentColor)
+	Draw.rect(block.bottomRegion, x, y)
+	Draw.color()
+
+	Draw.z(Layer.blockUnder + 0.2)
+
+	Draw.rect(block.topRegion, x, y)
 end
 
 function DuctJunctionBuild.updateTile(self: any)

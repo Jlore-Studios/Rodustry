@@ -39,9 +39,9 @@ import mindustry.world.*;
 import mindustry.world.blocks.defense.*;
 import mindustry.world.blocks.defense.turrets.*;
 import mindustry.world.blocks.heat.*;
-import mindustry.world.blocks.environment.*;
 import mindustry.world.blocks.payloads.*;
 import mindustry.world.blocks.units.UnitAssembler.*;
+import mindustry.world.blocks.environment.*;
 import mindustry.world.draw.*;
 import org.junit.jupiter.api.*;
 
@@ -89,11 +89,10 @@ public class VectorsView{
             save(dir, "blockmethods", blockMethods());
             rand = new Rand(19);
             save(dir, "buildingdraws", buildingDraws());
-            rand = new Rand(17);
-            Time.globalTime = 37.5f;
-            save(dir, "environmentdraws", environmentDraws());
             rand = new Rand(23);
             save(dir, "worlddraws", worldDraws());
+            rand = new Rand(17);
+            save(dir, "environmentdraws", environmentDraws());
         });
     }
 
@@ -178,8 +177,8 @@ public class VectorsView{
             + (region.u == 0f && region.v == 0f && region.u2 == 1f && region.v2 == 1f ? "" : ", " + f(region.u) + ", " + f(region.v) + ", " + f(region.u2) + ", " + f(region.v2)) + "]";
     }
 
-    /** Six floats a corner, or five in 20, as the floor renderer's batch takes them: no mix color. */
     static void quads(Seq<String> out, Texture texture, float[] v, int offset, int count, float z, Blending blending){
+        // A colored floor's: a quad of a cached floor's, whose corners have no mix color.
         if(count == 20){
             float[] full = new float[24];
             for(int c = 0; c < 4; c++) System.arraycopy(v, offset + c * 5, full, c * 6, 5);
@@ -2051,6 +2050,7 @@ public class VectorsView{
 
     /** What the floors, the overlays, the walls and the props draw over small maps, and what a vent makes. */
     static String environmentDraws() throws Exception{
+        Time.globalTime = 37.5f;
         float layer = Draw.z();
         Seq<Block> floors = new Seq<>(), overlays = new Seq<>(), walls = new Seq<>();
         for(Block block : Vars.content.blocks()){
@@ -2220,7 +2220,16 @@ public class VectorsView{
         Seq<Block> others = Seq.with(Blocks.graphitePress, Blocks.siliconSmelter, Blocks.plastaniumWall, Blocks.container, Blocks.router, Blocks.battery, Blocks.powerNode, Blocks.beamNode, Blocks.mender);
         Seq<Block> nodes = Seq.with(Blocks.powerNode, Blocks.powerNodeLarge, Blocks.surgeTower, Blocks.beamNode, Blocks.beamTower, Blocks.beamLink, Blocks.diode);
         Seq<Block> varied = all.select(b -> !(b instanceof Wall) || b instanceof ShieldWall);
-        Seq<Block> built = Vars.content.blocks().select(b -> b.synthetic() && !(b instanceof mindustry.world.blocks.ConstructBlock) && (shown(b) || b.getClass().getPackageName().endsWith("blocks.production")));
+        // The ones that show something of their own as they are placed.
+        Seq<Block> placers = all.select(b -> {
+            try{
+                return b.getClass().getMethod("drawPlace", int.class, int.class, int.class, boolean.class).getDeclaringClass() != Block.class && !(b instanceof mindustry.world.blocks.power.ThermalGenerator);
+            }catch(NoSuchMethodException e){
+                throw new RuntimeException(e);
+            }
+        });
+        Seq<Block> beams = Seq.with(Blocks.beamNode, Blocks.beamNode, Blocks.beamTower);
+        Seq<Block> built = Vars.content.blocks().select(b -> b.synthetic() && !(b instanceof mindustry.world.blocks.ConstructBlock) && (shown(b) || b instanceof mindustry.world.blocks.production.BeamDrill || b instanceof mindustry.world.blocks.production.WallCrafter || b instanceof mindustry.world.blocks.production.GenericCrafter));
         Player player = Player.create();
         Vars.player = player;
         Shaders.BlockBuildShader building = Shaders.blockbuild = (Shaders.BlockBuildShader)unsafe(Shaders.BlockBuildShader.class);
@@ -2234,9 +2243,10 @@ public class VectorsView{
         projector.sides = 6;
         projector.shieldRotation = 0f;
         StringJoiner worlds = new StringJoiner(",\n", "[\n", "\n]");
-        int next = 0;
+        int next = 0, placing = 0;
         for(int w = 0; w < 10; w++){
             Groups.clear();
+            field(mindustry.world.blocks.power.PowerNode.class, "maxRange").setFloat(null, 0f);
             Tiles tiles = Vars.world.resize(36, 36);
             Vars.world.beginMapLoad();
             tiles.fill();
@@ -2246,7 +2256,7 @@ public class VectorsView{
             StringJoiner puts = new StringJoiner(", ", "[", "]"), links = new StringJoiner(", ", "[", "]");
             Seq<Building> placed = new Seq<>();
             for(int i = 0; i < 34; i++){
-                Block block = i < 12 ? all.get(next++ % all.size) : i < 19 ? pick(nodes) : i < 24 ? pick(varied) : i < 26 ? mindustry.world.blocks.ConstructBlock.get(rand.random(1, 4)) : pick(others);
+                Block block = i < 12 ? all.get(next++ % all.size) : i < 19 ? pick(w % 4 == 1 ? beams : nodes) : i < 24 ? pick(varied) : i < 26 ? mindustry.world.blocks.ConstructBlock.get(rand.random(1, 4)) : pick(others);
                 for(int attempt = 0; attempt < 60; attempt++){
                     int x = rand.random(3, 32), y = rand.random(3, 32);
                     if(!free(x, y, block.size)) continue;
@@ -2264,6 +2274,11 @@ public class VectorsView{
                 Method potential = mindustry.world.blocks.power.PowerNode.class.getDeclaredMethod("getPotentialLinks", Tile.class, Team.class, Cons.class);
                 potential.setAccessible(true);
                 potential.invoke(node, b.tile, b.team, (Cons<Building>)other -> { if(rand.chance(0.7)) found.add(other); });
+                // These link only by hand, however far apart they are.
+                if(!node.autolink && b.power.links.isEmpty()){
+                    Building other = placed.find(o -> o != b && o.block == b.block && o.power.links.isEmpty() && node.linkValid(b, o));
+                    if(other != null) found.add(other);
+                }
                 for(Building other : found){
                     b.configureAny(other.pos());
                     links.add("[" + b.tile.x + ", " + b.tile.y + ", " + other.pos() + "]");
@@ -2292,10 +2307,13 @@ public class VectorsView{
                 graphs.add("[" + full(produced) + ", " + full(needed) + "]");
             }
             StringJoiner cases = new StringJoiner(",\n", "[\n", "\n]");
-            for(int i = 0; i < placed.size; i++){
+            for(int at = 0; at < placed.size * 3; at++){
+                // Each in one state, then those with something to show in two more, of which only what depends on it is kept.
+                int i = at % placed.size;
+                boolean again = at >= placed.size;
                 Building b = placed.get(i);
                 boolean construct = b instanceof mindustry.world.blocks.ConstructBlock.ConstructBuild;
-                if(!construct && !shown(b.block)) continue;
+                if(!construct && !shown(b.block) || again && b.block instanceof Wall && !(b.block instanceof ShieldWall)) continue;
                 StringBuilder out = new StringBuilder("{\"at\": " + i + ", \"block\": \"" + b.block.name + "\"");
                 out.append(", \"fields\": ").append(randomFields(b));
                 b.efficiency = rand.random(0f, 1f);
@@ -2313,7 +2331,9 @@ public class VectorsView{
                     out.append(", \"liquid\": [\"").append(liquid.name).append("\", ").append(full(b.liquids.get(liquid))).append("]");
                 }
                 if(b instanceof mindustry.world.blocks.ConstructBlock.ConstructBuild c){
-                    c.current = rand.chance(0.05) ? Blocks.air : pick(built.select(block -> block.size == b.block.size));
+                    // Now and then one of which only some regions turn.
+                    boolean turned = rand.chance(0.4);
+                    c.current = rand.chance(0.05) ? Blocks.air : pick(built.select(block -> block.size == b.block.size && (!turned || block.regionRotated1 != -1 || !built.contains(o -> o.size == b.block.size && o.regionRotated1 != -1))));
                     c.previous = rand.chance(0.3) ? Blocks.air : rand.chance(0.2) ? c.current : pick(built.select(block -> block.size <= b.block.size));
                     out.append(", \"current\": \"").append(c.current.name).append("\", \"previous\": \"").append(c.previous.name).append("\"");
                 }
@@ -2347,7 +2367,7 @@ public class VectorsView{
                     {"drawSelect", (Job)b::drawSelect}, {"drawConfigure", (Job)b::drawConfigure}, {"drawLight", (Job)b::drawLight},
                 };
                 for(Object[] method : methods){
-                    if(construct && !method[0].equals("draw")) continue;
+                    if((construct || again) && !method[0].equals("draw") && !(again && !construct && !method[0].equals("drawCached") && !method[0].equals("drawConfigure"))) continue;
                     // draw and drawCached are the same unless a class says otherwise.
                     Draw.reset();
                     Draw.z(30f);
@@ -2366,7 +2386,7 @@ public class VectorsView{
             Lod.alpha2 = 1f;
             Lod.l2 = true;
             for(int i = 0; i < 14; i++){
-                Block block = i == 0 && w % 2 == 0 ? Blocks.thermalGenerator : i < 4 ? pick(nodes) : i < 11 ? pick(all) : pick(others);
+                Block block = i == 0 && w % 2 == 0 ? Blocks.thermalGenerator : i == 1 ? Blocks.beamTower : i < 4 ? pick(nodes) : i < 11 ? placers.get(placing++ % placers.size) : pick(others);
                 // A map's edge, and past it, now and then.
                 int x = rand.random(rand.chance(0.1) ? -3 : 2, 35), y = rand.random(2, 35), rotation = rand.random(0, 3);
                 boolean valid = rand.chance(0.7);

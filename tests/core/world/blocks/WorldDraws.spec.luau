@@ -126,11 +126,13 @@ local function buildings(list: any, scenario: any, placed: { any }, failures: { 
 	for _, case in scenario.cases do
 		local b = placed[case.at + 1]
 		state(b, case)
-		for k, name in METHODS do
+		local k = 0
+		for _, name in METHODS do
 			local want = case.drawn[name]
 			if want == nil then
 				continue
 			end
+			k += 1
 			begin(list)
 			local function run()
 				b[name](b)
@@ -306,7 +308,8 @@ for i, scenario in vectors.worlds do
 			Vars.content:init()
 			content = Vars.content
 		end
-		Vars.content = content
+		-- The longest range of the nodes placed so far, which Java starts anew for each world too.
+		Vars.content, PowerNode.maxRange = content, 0
 		run(scenario)
 	end
 end
