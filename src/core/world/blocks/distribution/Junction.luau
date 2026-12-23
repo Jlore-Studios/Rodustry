@@ -1,15 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Junction.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; the capacity stat's text waits for the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language.
 
 -- The conveyors' crossing: an item keeps its direction, buffered capacity deep
 -- per side and crossing in speed ticks.
 --
 -- The translation: Junction's public int capacity shares its name with nothing
 -- here (Conveyor's is its own module field), so it keeps it.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: the text of setStats' item capacity.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -17,6 +14,7 @@ local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
 
 local f32 = Num.f32
@@ -25,10 +23,6 @@ local Junction = setmetatable({}, Block)
 Junction.__index = Junction
 
 export type Junction = any
-
-local function notPorted(what: string): never
-	error(`Junction: not yet ported ({what})`, 3)
-end
 
 function Junction.construct(self: Junction, name: string)
 	Block.construct(self, name)
@@ -57,9 +51,8 @@ function Junction.setStats(self: Junction)
 
 	--(60f / speed * capacity) returns 13.84 which is not the actual value (non linear, depends on fps)
 	self.stats:add(Stat.itemsMoved, self.displayedSpeed, StatUnit.itemsSecond)
-	-- The value is a StatValue (a function); displaying it needs the UI tables, as every StatValue's does.
-	self.stats:add(Stat.itemCapacity, function(_table: any)
-		notPorted("UI")
+	self.stats:add(Stat.itemCapacity, function(table: any)
+		table:add(`{Strings.autoFixed(self.capacity, 2)} {StatUnit.items:localized()} {StatUnit.perSide:localized()}`)
 	end)
 end
 

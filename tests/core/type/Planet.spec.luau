@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Planet (src/core/type/Planet.luau): the data, the constructor's orbit math and grid, init's clip radius,
--- tech-tree wiring and base coverage, and the data-only methods, and which mesh is loaded when; settings, sound and
--- campaign error. What it draws, and how it answers a ray, is in tests/core/graphics/g3d/PlanetRenderer.spec.luau.
+-- tech-tree wiring and base coverage, the data-only methods, the rules it sets, and which mesh is loaded when. What it
+-- draws, and how it answers a ray, is in tests/core/graphics/g3d/PlanetRenderer.spec.luau.
 
 local assert = require("../../assert")
 local Core = require("../../../src/core/arc/Core")
