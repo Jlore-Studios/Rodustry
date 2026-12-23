@@ -11,6 +11,7 @@ marked **unclear** need an answer from a person before Rodustry ships that mater
 | Mindustry's code (`core/src`, `server`, `annotations`, `tools`, `tests`) | GPL-3.0 | `LICENSE` at the repository root (the GPL version 3 text, the repository's only license file) | Translated to Luau. Every derived file says so in its header (CLAUDE.md, rule 1), and Rodustry as a whole is GPL-3.0. |
 | Arc (`arc-core` and the extensions Mindustry uses) | Apache-2.0 | Arc's `LICENSE` | Translated where the logic needs it. Apache-2.0 code may be included in a GPL-3.0 work. |
 | Arc files with their own copyright notice (`arc/struct/TimSort.java`, `ComparableTimSort.java`, `Sort.java`, `arc/util/io/PropertiesUtils.java`, `arc/scene/ui/layout/Stack.java`, and any other whose header names another author, mostly libGDX's) | Apache-2.0, plus that notice | The file's own header | A Luau file translated from one copies that notice verbatim, under Rodustry's header. |
+| The languages' names that Java shows (`src/core/java/LocaleNames.luau`): data of the Unicode CLDR 43, as JDK 21 has it, not upstream's | Unicode's license for data files and software, which allows any use if its notice goes with the data | The JDK's `legal/java.base/cldr.md` | Copied, with the notice in the module's header. |
 
 ## Assets
 

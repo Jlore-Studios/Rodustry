@@ -1,0 +1,328 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Players whose machines run the port: what the API's worlds send them as bytes, when they are in the game, and that a
+-- client that is given nothing else has the server's game.
+
+local Api = require("../../src/api")
+local Core: any = require("../../src/core/arc/Core")
+local Events = require("../../src/core/arc/Events")
+local EventType = require("../../src/core/game/EventType")
+local Groups: any = require("../../src/core/gen/Groups")
+local Menus = require("../../src/core/ui/Menus") :: any
+local MockApplication = require("../../src/core/arc/mock/MockApplication") :: any
+local MockSettings = require("../../src/core/arc/mock/MockSettings") :: any
+local Net = require("../../src/core/net/Net")
+local NetClient = require("../../src/core/core/NetClient") :: any
+local Player = require("../../src/core/entities/Player") :: any
+local Team: any = require("../../src/core/game/Team")
+local Universe = require("../../src/core/game/Universe")
+local Vars: any = require("../../src/core/Vars")
+local assert = require("../assert")
+local keep = require("../keep")
+local savefiles = require("../savefiles")
+
+local open: { any } = {}
+
+local function closeAll()
+	for _, world in open do
+		world:close()
+	end
+	table.clear(open)
+end
+
+local function closing(fn: () -> ()): () -> ()
+	return function()
+		local ok, err = pcall(fn :: any)
+		closeAll()
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+local function create(rules: { [string]: any }?): any
+	local world = Api.createWorld({
+		map = {
+			width = 60,
+			height = 50,
+			ground = { { x = 4, y = 4, x2 = 8, y2 = 8, overlay = "ore-copper" } },
+			blocks = {
+				{ block = "core-shard", x = 10, y = 10 },
+				{ block = "core-shard", x = 50, y = 40, team = "crux" },
+				{ block = "duo", x = 14, y = 10 },
+				{ block = "router", x = 16, y = 10 },
+			},
+		},
+		rules = rules,
+		seed = 3,
+	})
+	table.insert(open, world)
+	return world
+end
+
+-- The calls among what was sent, by name, in order. A stream is its kind's name.
+local function names(sent: { any }): { string }
+	local out = {}
+	for i, one in sent do
+		local packet = Api.readPacket(one.data)
+		out[i] = packet.call or packet.kind.name
+	end
+	return out
+end
+
+local function count(sent: { any }, name: string): number
+	local n = 0
+	for _, called in names(sent) do
+		n += if called == name then 1 else 0
+	end
+	return n
+end
+
+local function types(world: any): { string }
+	local out = {}
+	for i, event in world:events() do
+		out[i] = event.type
+	end
+	return out
+end
+
+-- What a client is told of the game: the wave, each unit, and what the cores hold.
+local function seen(): any
+	local units = {}
+	for _, unit in Groups.unit do
+		-- A client's unit glides to where it was told to be.
+		if Vars.net:client() then
+			unit:snapSync()
+		end
+		table.insert(units, { unit.id, unit.type.name, unit.team.id, unit.x, unit.y, unit.health } :: { any })
+	end
+	table.sort(units, function(a: any, b: any)
+		return a[1] < b[1]
+	end)
+	local cores = {}
+	for _, team in { Team.sharded, Team.crux } do
+		local core = team:core()
+		table.insert(cores, { core.tile.x, core.tile.y, core.items:get(Vars.content:item("copper")) })
+	end
+	local state = Vars.state
+	return { units = units, cores = cores, wave = state.wave, wavetime = state.wavetime, enemies = state.enemies }
+end
+
+-- Whatever it is asked, it does nothing.
+local function silent(): any
+	return setmetatable({}, {
+		__index = function()
+			return function() end
+		end,
+	})
+end
+
+return keep({ Core, Vars }, {
+	["a player with a client is sent the world, and is in once the client says so"] = closing(function()
+		local world = create()
+		assert.equal({ world:join({ id = "a", name = "Ana", client = true }) }, { true })
+		local first = world:packets("a")
+		assert.equal(names(first), { "WorldStream" })
+		assert.truthy(first[1].reliable)
+		assert.truthy(table.isfrozen(first) and table.isfrozen(first[1]))
+		assert.equal(world:packets("a"), {})
+
+		-- Until then the world goes on without them. Upstream's server sends it all the same what goes to everyone.
+		world:step(60)
+		assert.equal(world:players(), {})
+		assert.equal(types(world), {})
+		assert.equal(count(world:packets("a"), "entitySnapshot"), 0)
+		assert.equal(
+			{ world:apply("a", { type = "sendChatMessage", message = "hi" }) },
+			{ false, "the player's client is still loading the world" } :: { any }
+		)
+
+		assert.equal({ world:apply("a", { type = "connectConfirm" }) }, { true })
+		assert.equal(types(world), { "joined" })
+		assert.equal(world:players()[1].id, "a")
+		assert.equal(
+			{ world:apply("a", { type = "connectConfirm" }) },
+			{ false, "the player is in the game already" } :: { any }
+		)
+		world:step(60)
+		local sent = world:packets("a")
+		assert.truthy(count(sent, "stateSnapshot") >= 4)
+		assert.truthy(count(sent, "entitySnapshot") >= 4)
+		for i, name in names(sent) do
+			if name == "stateSnapshot" or name == "entitySnapshot" then
+				assert.equal(sent[i].reliable, false)
+			end
+		end
+	end),
+
+	["a player without a client is in at once, and nothing is kept for them"] = closing(function()
+		local world = create()
+		world:join({ id = "a", name = "Ana" })
+		world:step(60)
+		assert.equal(world:players()[1].id, "a")
+		assert.equal(world:packets("a"), {})
+		assert.equal(world:packets("nobody"), {})
+	end),
+
+	["one packet to all is the same buffer for each, and what leaves is what is left"] = closing(function()
+		local world = create()
+		for _, id in { "a", "b" } do
+			world:join({ id = id, name = id, client = true })
+			world:apply(id, { type = "connectConfirm" })
+		end
+		world:step(40)
+		world:packets("a")
+		world:packets("b")
+		assert.equal({ world:apply("a", { type = "sendChatMessage", message = "hello" }) }, { true })
+		local a, b = world:packets("a"), world:packets("b")
+		assert.equal(names(a), { "sendMessage" })
+		assert.truthy(rawequal(a[1].data, b[1].data))
+
+		-- The last thing a kicked player hears is why.
+		for _, player in Groups.player do
+			if player.name == "a" then
+				player:kick("enough", 0)
+			end
+		end
+		world:step(1)
+		local last = world:packets("a")
+		assert.equal(count(last, "kick"), 1)
+		assert.equal(world:packets("a"), {})
+		assert.equal(#world:players(), 1)
+	end),
+
+	["a client asks for a building, and answers a menu and a question"] = closing(function()
+		local world = create()
+		world:join({ id = "a", name = "Ana", client = true })
+		world:apply("a", { type = "connectConfirm" })
+		world:step(1)
+		world:packets("a")
+		assert.equal({ world:apply("a", { type = "requestBlockSnapshot", pos = { x = 14, y = 10 } }) }, { true })
+		local sent = world:packets("a")
+		assert.equal(names(sent), { "blockSnapshot" })
+		local packet = Api.readPacket(sent[1].data)
+		packet:handled()
+		assert.equal(packet.amount, 1)
+		assert.equal(
+			{ world:apply("a", { type = "requestBlockSnapshot", pos = { x = 60, y = 10 } }) },
+			{ false, "pos is off the map" } :: { any }
+		)
+
+		local heard: { any } = {}
+		local menu = Menus.registerMenu(function(player: any, option: number)
+			table.insert(heard, { player.name, option } :: { any })
+		end)
+		local question = Menus.registerTextInput(function(player: any, text: string?)
+			table.insert(heard, { player.name, text } :: { any })
+		end)
+		assert.equal({ world:apply("a", { type = "menuChoose", menuId = menu, option = 2 }) }, { true })
+		assert.equal({ world:apply("a", { type = "textInputResult", textInputId = question, text = "é" }) }, { true })
+		assert.equal({ world:apply("a", { type = "textInputResult", textInputId = question }) }, { true })
+		assert.equal(heard, { { "Ana", 2 }, { "Ana", "é" }, { "Ana" } } :: { any })
+		Menus.menuListeners:pop()
+		Menus.textInputListeners:pop()
+	end),
+
+	["with fog, a snapshot leaves out what the player's team can't see"] = closing(function()
+		for _, fog in { false, true } do
+			local world = create({ fog = fog })
+			world:join({ id = "a", name = "Ana", client = true })
+			world:apply("a", { type = "connectConfirm" })
+			-- A core sees 48 tiles far.
+			local far = Vars.content:unit("dagger"):spawn(Team.crux, 57 * 8, 47 * 8)
+			local near = Vars.content:unit("dagger"):spawn(Team.crux, 16 * 8, 14 * 8)
+			world:step(30)
+			world:packets("a")
+			world:step(30)
+			local hidden, entities = {}, 0
+			for _, one in world:packets("a") do
+				local packet = Api.readPacket(one.data)
+				if packet.call == "hiddenSnapshot" then
+					packet:handled()
+					for i = 0, packet.ids.size - 1 do
+						hidden[packet.ids:get(i)] = true
+					end
+				elseif packet.call == "entitySnapshot" then
+					packet:handled()
+					entities = math.max(entities, packet.amount)
+				end
+			end
+			assert.equal({ hidden[far.id] == true, hidden[near.id] == true }, { fog, false })
+			assert.truthy(entities > 0)
+			closeAll()
+		end
+	end),
+
+	["a client has the server's game from its packets alone"] = function()
+		-- The server's part: what it sent up to each of a few moments, and its game then.
+		local moments: { { sent: { any }, game: any } } = {}
+		closing(function()
+			local world = create({ waveSpacing = 200, waves = true, waveTimer = true })
+			world:join({ id = "a", name = "Ana", client = true })
+			table.insert(moments, { sent = world:packets("a"), game = seen() })
+			world:apply("a", { type = "connectConfirm" })
+			Vars.content:unit("dagger"):spawn(Team.crux, 40 * 8, 30 * 8)
+			Vars.content:unit("flare"):spawn(Team.sharded, 20 * 8, 20 * 8)
+			for i = 1, 6 do
+				Team.sharded:core().items:add(Vars.content:item("copper"), i * 7)
+				-- To the tick of a snapshot: each is sent 200 ms after the last.
+				local before = Vars.netServer.snapshotSyncTime
+				repeat
+					world:step(1)
+				until Vars.netServer.snapshotSyncTime ~= before
+				table.insert(moments, { sent = world:packets("a"), game = seen() })
+			end
+		end)()
+
+		-- The client's, in a game of its own.
+		local client = savefiles.inGame({
+			client = function()
+				local confirmed, posted = 0, {}
+				Core.app = MockApplication.new()
+				Core.app.post = function(_: any, later: () -> ())
+					table.insert(posted, later)
+				end
+				Core.settings = MockSettings.new()
+				Vars.universe = Universe.new()
+				local provider: any = setmetatable({}, Net.NetProvider)
+				function provider.sendClient(_: any, packet: any)
+					confirmed += if packet.call == "connectConfirm" then 1 else 0
+				end
+				function provider.disconnectClient() end
+				Vars.net = Net.new(provider)
+				Vars.ui = setmetatable({ loadfrag = silent(), join = silent(), chatfrag = silent() }, {
+					__index = function()
+						return function() end
+					end,
+				})
+				Vars.netClient = NetClient.new()
+				Vars.player = Player.create()
+				Vars.player.name = "Ana"
+				Vars.net:setClientConnected()
+				Vars.netClient:beginConnecting()
+				local loads = 0
+				Events.on(EventType.WorldLoadEvent, function()
+					loads += 1
+				end)
+				for i, moment in moments do
+					for _, one in moment.sent do
+						Vars.net:handleClientReceived(Api.readPacket(one.data))
+						local all = posted
+						posted = {}
+						for _, later in all do
+							later()
+						end
+					end
+					assert.equal(seen(), moment.game, `moment {i}`)
+				end
+				assert.equal({ loads, confirmed }, { 1, 1 })
+				assert.equal({ Vars.world:width(), Vars.world:height() }, { 60, 50 })
+				assert.equal(Vars.world:tile(16, 10).build.block.name, "router")
+				assert.equal(Vars.world:tile(5, 5):overlay().name, "ore-copper")
+				assert.truthy(Vars.player.unit ~= nil and not Vars.player:dead())
+				Vars.net:disconnect()
+			end,
+		})
+		client.client()
+	end,
+})

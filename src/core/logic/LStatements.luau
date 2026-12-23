@@ -2261,7 +2261,7 @@ function EffectStatement.buildTable(self: Statement, table: any)
 				return bundle(self.type)
 			end))
 			b:clicked(function()
-				Vars.ui.effects:show(function(entry)
+				Vars.ui.effects:showCons(function(entry)
 					self.type = entry.nameField
 					self:buildTable(table)
 				end)

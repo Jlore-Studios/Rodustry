@@ -6,6 +6,7 @@
 -- An init.luau's "./" is its folder's parent (src/), so "./core/Upstream" is src/core/Upstream.luau, in Lune and in
 -- Roblox alike. "@self/x" is src/api/x.
 
+local PacketCodec = require("./net/PacketCodec")
 local Upstream = require("./core/Upstream")
 local World = require("@self/World")
 
@@ -16,10 +17,17 @@ export type WorldStatus = World.Status
 export type JoinOptions = World.JoinOptions
 export type Player = World.Player
 export type Intent = World.Intent
+export type Sent = World.Sent
+
+-- What a server's packet is, for the client's Net.handleClientReceived; nil if it is none.
+local function readPacket(data: buffer): any
+	return PacketCodec.read(data, true)
+end
 
 local Api = {
 	upstream = Upstream,
 	createWorld = World.create,
+	readPacket = readPacket,
 }
 
 return table.freeze(Api)

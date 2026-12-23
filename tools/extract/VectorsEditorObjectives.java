@@ -9,8 +9,8 @@
 // touch there, of the pointer with that number; wait, until a touch is no longer seen as pressed; time, Time.time; key, the
 // letter that's tapped with control held; clip, the clipboard's text; over, a pointer over that connector; icon, choice and
 // image, the button with an image, the one with a text and the image to click that the dialog on top has at that number; pick,
-// as choice, but for the button that closes it; other, any other button; fill, a text from that number on in each of its
-// fields; checks, a click on each of its boxes; and tell, the objectives as JSON and where each is.
+// as choice, but for the button that closes it; other, any other button; write, type of a field in it;
+// fill, a text from that number on in each of its fields; checks, a click on each of its boxes; and tell, the objectives as JSON and where each is.
 //
 // A button looks pressed for no time after it was, and held keeps the canvas as it looks for 100 ms after a press until
 // wait, so that nothing depends on how fast the machine is.
@@ -90,6 +90,7 @@ public class VectorsEditorObjectives{
 
     static class TalkingUI extends SomeUI{
         @Override public void showInfoFade(String info){ told.append("info ").append(info).append(' '); }
+        @Override public void showInfo(String info){ told.append("showInfo ").append(info).append(' '); }
         @Override public void showErrorMessage(String text){ told.append("error ").append(text).append(' '); }
         @Override public void showConfirm(String title, String text, Runnable confirmed){
             told.append("confirm ").append(title).append(' ').append(text).append(' ');
@@ -106,7 +107,10 @@ public class VectorsEditorObjectives{
 
     static <T extends Element> Seq<T> all(Class<T> type, Boolf<Element> filter){
         Seq<T> found = new Seq<>();
-        Core.scene.getDialog().forEach(e -> { if(type.isInstance(e) && filter.get(e)) found.add((T)e); });
+        Element top = Core.scene.getDialog();
+        // one that hides can leave the one under it without the focus
+        if(top == null) for(Element e : Core.scene.root.getChildren()) if(e instanceof Dialog) top = e;
+        if(top != null) ((Group)top).forEach(e -> { if(type.isInstance(e) && filter.get(e)) found.add((T)e); });
         return found;
     }
 
@@ -125,6 +129,48 @@ public class VectorsEditorObjectives{
             s.append(' ');
         }
         return s.toString();
+    }
+
+    /** A case with every step that isn't of the objectives alone. */
+    static Case acted(String... typed){
+        Case c = dialog(typed);
+        c.ops.put("x", v -> mouseX = (int)v);
+        c.ops.put("y", v -> mouseY = (int)v);
+        c.ops.put("down", v -> told.append(Core.scene.touchDown(mouseX, mouseY, (int)v, KeyCode.mouseLeft)).append(' '));
+        c.ops.put("right", v -> told.append(Core.scene.touchDown(mouseX, mouseY, (int)v, KeyCode.mouseRight)).append(' '));
+        c.ops.put("drag", v -> Core.scene.touchDragged(mouseX, mouseY, (int)v));
+        c.ops.put("up", v -> Core.scene.touchUp(mouseX, mouseY, (int)v, KeyCode.mouseLeft));
+        c.ops.put("wait", v -> Threads.sleep(120));
+        c.ops.put("time", v -> Time.time = v);
+        c.ops.put("key", v -> tapped = v == 0 ? null : v == 1 ? KeyCode.c : KeyCode.v);
+        c.ops.put("clip", v -> clipboard = v < 0 ? null : typed[(int)v]);
+        c.ops.put("icon", v -> click(ImageButton.class, (int)v, e -> true));
+        c.ops.put("choice", v -> click(TextButton.class, (int)v, e -> true));
+        c.ops.put("pick", v -> click(TextButton.class, (int)v, e -> !((TextButton)e).getText().toString().contains("back")));
+        c.ops.put("image", v -> click(Image.class, (int)v, VectorsEditorObjectives::clicks));
+        c.ops.put("other", v -> click(Button.class, (int)v, e -> !(e instanceof ImageButton || e instanceof TextButton || e instanceof Connector)));
+        c.ops.put("checks", v -> all(CheckBox.class, e -> true).each(Element::fireClick));
+        c.ops.put("write", v -> {
+            Seq<TextField> found = all(TextField.class, e -> true);
+            if((int)v / 100 >= found.size){
+                told.append("none ");
+                return;
+            }
+            TextField field = found.get((int)v / 100);
+            field.setProgrammaticChangeEvents(true);
+            field.setText(typed[(int)v % 100]);
+            told.append(field.isValid()).append(' ');
+        });
+        c.ops.put("fill", v -> {
+            int i = (int)v;
+            for(TextField field : all(TextField.class, e -> true)){
+                field.setProgrammaticChangeEvents(true);
+                field.setText(typed[i++ % typed.length]);
+                told.append(field.isValid()).append(' ');
+            }
+        });
+        c.ops.put("mobile", v -> Vars.mobile = v > 0);
+        return c;
     }
 
     static Field shownPressed;
@@ -148,14 +194,8 @@ public class VectorsEditorObjectives{
     }
 
     static Case objectives(Func<Integer, Seq<MapObjective>> lists, String... typed){
-        Case c = dialog(typed);
+        Case c = acted(typed);
         c.build = root -> dialog = new MapObjectivesDialog();
-        c.ops.put("x", v -> mouseX = (int)v);
-        c.ops.put("y", v -> mouseY = (int)v);
-        c.ops.put("down", v -> told.append(Core.scene.touchDown(mouseX, mouseY, (int)v, KeyCode.mouseLeft)).append(' '));
-        c.ops.put("right", v -> told.append(Core.scene.touchDown(mouseX, mouseY, (int)v, KeyCode.mouseRight)).append(' '));
-        c.ops.put("drag", v -> Core.scene.touchDragged(mouseX, mouseY, (int)v));
-        c.ops.put("up", v -> Core.scene.touchUp(mouseX, mouseY, (int)v, KeyCode.mouseLeft));
         c.ops.put("wait", v -> {
             Threads.sleep(120);
             if(shownPressed() > Time.millis()) shownPressed(0);
@@ -163,28 +203,10 @@ public class VectorsEditorObjectives{
         c.ops.put("held", v -> {
             if(shownPressed() > 0) shownPressed(Long.MAX_VALUE);
         });
-        c.ops.put("time", v -> Time.time = v);
-        c.ops.put("key", v -> tapped = v == 0 ? null : v == 1 ? KeyCode.c : KeyCode.v);
-        c.ops.put("clip", v -> clipboard = v < 0 ? null : typed[(int)v]);
         c.ops.put("over", v -> pointer(nth(Connector.class, (int)v), InputEvent.InputEventType.enter));
         c.ops.put("out", v -> pointer(nth(Connector.class, (int)v), InputEvent.InputEventType.exit));
-        c.ops.put("icon", v -> click(ImageButton.class, (int)v, e -> true));
-        c.ops.put("choice", v -> click(TextButton.class, (int)v, e -> true));
-        c.ops.put("pick", v -> click(TextButton.class, (int)v, e -> !((TextButton)e).getText().toString().contains("back")));
-        c.ops.put("image", v -> click(Image.class, (int)v, VectorsEditorObjectives::clicks));
-        c.ops.put("other", v -> click(Button.class, (int)v, e -> !(e instanceof ImageButton || e instanceof TextButton || e instanceof Connector)));
-        c.ops.put("checks", v -> all(CheckBox.class, e -> true).each(Element::fireClick));
-        c.ops.put("fill", v -> {
-            int i = (int)v;
-            for(TextField field : all(TextField.class, e -> true)){
-                field.setProgrammaticChangeEvents(true);
-                field.setText(typed[i++ % typed.length]);
-                told.append(field.isValid()).append(' ');
-            }
-        });
         c.ops.put("tell", v -> told.append(JsonIO.write(new MapObjectives(dialog.canvas.objectives))).append(' ').append(where(dialog.canvas.objectives)));
         c.ops.put("show", v -> dialog.show(lists.get((int)v), out -> told.append("out ").append(where(out))));
-        c.ops.put("mobile", v -> Vars.mobile = v > 0);
         c.ops.put("team", v -> MapObjectivesDialog.showTeamSelect(v > 0, team -> told.append(team).append(' ')));
         return c;
     }
@@ -345,6 +367,7 @@ public class VectorsEditorObjectives{
         s.addAll("back", 0, "act", 1, "act", 0, "act", 0);
         for(int i = 0; i < 18; i++) s.addAll("show", i < 5 ? 0 : 4, "act", 0.1, "icon", 0, "act", 0.5, "icon", i, "act", 0.1, "tell", 0, "back", 0, "act", 1, "act", 0, "act", 0);
         for(int n = 1; n < 4; n++) s.addAll("show", n, "act", 0.1, "tell", 0);
+        s.addAll("icon", 0, "act", 0.5, "draw", 0, "back", 0, "act", 1, "act", 0, "act", 0, "icon", 2, "act", 0.5, "draw", 0);
         c.steps = s.toArray(Object.class);
         return c;
     }
@@ -438,10 +461,37 @@ public class VectorsEditorObjectives{
     }
 
     static void cases(StringJoiner out) throws Exception{
+        acting(() -> {
+            StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
+            cases.add("\"canvas\": " + played(canvas()));
+            cases.add("\"mobile\": " + played(mobile()));
+            cases.add("\"fields\": " + played(fields()));
+            cases.add("\"buttons\": " + played(buttons()));
+            cases.add("\"select\": " + played(select()));
+            cases.add("\"lists\": " + played(lists()));
+            out.add(sharedElements()).add("\"cases\": " + cases).add("\"annotations\": " + annotations());
+        });
+    }
+
+    interface Acts{
+        void run() throws Exception;
+    }
+
+    /** The elements that the cases played since acting began have. */
+    static String sharedElements(){
+        return "\"elements\": [\n" + elements.orderedKeys().toString(",\n") + "\n]";
+    }
+
+    /** Runs with a mouse, a clipboard and an interface that say what's asked of them, and each content named and drawn. */
+    static void acting(Acts run) throws Exception{
         host();
         // a button looks pressed for a while after it was, by the machine's clock: for no time here, so that no step depends on it
         float duration = ClickListener.visualPressedDuration;
         ClickListener.visualPressedDuration = 0f;
+        elements.clear();
+        mouseX = mouseY = 0;
+        tapped = null;
+        clipboard = null;
         Application app = Core.app;
         SomeApp mine = unmade(SomeApp.class);
         for(Field f : HeadlessApplication.class.getDeclaredFields()) if(!Modifier.isStatic(f.getModifiers())){
@@ -459,14 +509,7 @@ public class VectorsEditorObjectives{
             u.localizedName = u.name;
         }
         try{
-            StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
-            cases.add("\"canvas\": " + played(canvas()));
-            cases.add("\"mobile\": " + played(mobile()));
-            cases.add("\"fields\": " + played(fields()));
-            cases.add("\"buttons\": " + played(buttons()));
-            cases.add("\"select\": " + played(select()));
-            cases.add("\"lists\": " + played(lists()));
-            out.add("\"elements\": [\n" + elements.orderedKeys().toString(",\n") + "\n]").add("\"cases\": " + cases).add("\"annotations\": " + annotations());
+            run.run();
         }finally{
             Core.app = app;
             ClickListener.visualPressedDuration = duration;
