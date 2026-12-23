@@ -224,7 +224,7 @@ function TeamRule.new(team: Team.Team?): TeamRule
 		rtsAi = false,
 		rtsMinSquad = 4,
 		rtsMaxSquad = 50,
-		rtsMinWeight = 1.2,
+		rtsMinWeight = Num.f32(1.2),
 		unitFactoryActivationDelay = 0,
 		unitBuildSpeedMultiplier = 1,
 		unitDamageMultiplier = 1,
