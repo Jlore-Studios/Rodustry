@@ -528,6 +528,12 @@ public class VectorsAiInput{
                     int x = x(rand), y = y(rand), span = op == 1 ? 4 : 14, x2 = x + rand.random(-span, span), y2 = one(rand, 2) ? y : y + rand.random(-span, span);
                     handler.updateLines(x, y, x2, y2);
                 }
+                if(handler.linePlans.size > 0 && one(rand, 1)){
+                    // a unit in the way
+                    BuildPlan on = handler.linePlans.get(rand.random(handler.linePlans.size - 1));
+                    units[rand.random(1, 5)].set(on.drawx(), on.drawy());
+                    updateTeams();
+                }
                 int how = rand.random(4);
                 if(how < 3) handler.flush(how, handler.linePlans);
             }
@@ -688,7 +694,7 @@ public class VectorsAiInput{
                 else handler.commandTap(x, y, one(rand, 1));
                 if(handler.selectedUnits.size > 20) handler.selectedUnits.clear();
                 for(Unit u : units){
-                    if(u.controller() instanceof CommandAI ai) log.row(FOUND, 7, id(u), ai.targetPos == null ? (Object)(-1) : ai.targetPos.x, code(ai.attackTarget), ai.commandQueue.size);
+                    if(u.controller() instanceof CommandAI ai) log.row(FOUND, 7, id(u), ai.targetPos == null ? (Object)(-1) : ai.targetPos.x, code(ai.attackTarget), ai.commandQueue.size, ai.groupIndex, ai.group == null ? -1 : ai.group.units.size);
                 }
             }
             case 26 -> {
@@ -726,9 +732,11 @@ public class VectorsAiInput{
                 handler.checkUnit();
             }
             case 30 -> {
+                handler.logicCutscene = one(rand, 1);
                 if(one(rand, 1)) Vars.state.set(State.menu);
                 handler.updateState();
                 Vars.state.set(State.playing);
+                log.row(RESULT, handler.logicCutscene);
                 handler.spectate(one(rand, 1) ? units[rand.random(units.length - 1)] : null == handler.spectating ? units[3] : handler.spectating);
                 log.row(RESULT, Core.camera.position.x);
                 handler.logicCutscene = one(rand, 1);
@@ -750,6 +758,8 @@ public class VectorsAiInput{
                     Vars.state.teams.get(Team.sharded).plans.addLast(new BlockPlan(x, y, (short)rotation, block, plannedConfig(rand, block)));
                 }
                 if(one(rand, 2)) player.of.addBuild(new BuildPlan(rand.random(W - 1), rand.random(H - 1)));
+                // some that take no commands, which the next update lets go
+                if(one(rand, 1)) for(int i = 0; i < 4; i++) handler.commandBuildings.add(builds.get(rand.random(builds.size - 1)));
                 player.gone = one(rand, 3);
                 if(one(rand, 1)) player.set(player.of.x, player.of.y);
                 if(one(rand, 5)) player.of = units[rand.random(5)];

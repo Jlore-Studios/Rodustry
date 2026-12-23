@@ -609,6 +609,12 @@ local function lines(rand: any, op: number)
 		local y2 = if one(rand, 2) then y else y + rand:randomInt(-span, span)
 		handler:updateLine(x, y, x2, y2)
 	end
+	if handler.linePlans.size > 0 and one(rand, 1) then
+		-- a unit in the way
+		local on = handler.linePlans:get(rand:randomInt(handler.linePlans.size - 1))
+		units[rand:randomInt(1, 5) + 1]:set(on:drawx(), on:drawy())
+		updateTeams()
+	end
 	local how = rand:randomInt(4)
 	if how == 0 then
 		handler:flushPlans(handler.linePlans)
@@ -870,7 +876,9 @@ operations[25] = function(rand: any)
 				code(u),
 				if ai.targetPos == nil then -1 else bits(ai.targetPos.x),
 				code(ai.attackTarget),
-				ai.commandQueueField.size
+				ai.commandQueueField.size,
+				ai.groupIndex,
+				if ai.group == nil then -1 else ai.group.units.size
 			)
 		end
 	end
@@ -949,11 +957,13 @@ operations[29] = function(rand: any)
 end
 
 operations[30] = function(rand: any)
+	handler.logicCutscene = one(rand, 1)
 	if one(rand, 1) then
 		Vars.state:set(State.menu)
 	end
 	handler:updateState()
 	Vars.state:set(State.playing)
+	row(RESULT, bits(handler.logicCutscene))
 	handler:spectate(
 		if one(rand, 1)
 			then units[rand:randomInt(#units - 1) + 1]
@@ -990,6 +1000,12 @@ local function changes(rand: any)
 	if one(rand, 2) then
 		local x = rand:randomInt(W - 1)
 		player.of:addBuild(BuildPlan.new(x, rand:randomInt(H - 1)))
+	end
+	-- some that take no commands, which the next update lets go
+	if one(rand, 1) then
+		for _ = 1, 4 do
+			handler.commandBuildings:add(chosen(rand))
+		end
 	end
 	player.gone = one(rand, 3)
 	if one(rand, 1) then
