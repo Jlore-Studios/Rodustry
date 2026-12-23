@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/graphics/g2d/TextureAtlas.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a host adds the regions, and a region's name finds it through a Luau table.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are told apart by their arguments, and a host adds the images.
 
 -- Images by name. Upstream loads them from a pack file its TexturePacker wrote, several images to a texture; here a
 -- host adds each one (addRegion), and tools/sprites' manifest gives each its own texture.
