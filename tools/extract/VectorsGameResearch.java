@@ -244,6 +244,8 @@ public class VectorsGameResearch{
         c.ops.put("client", v -> { SomeNet.on = v > 0; d[0].view.rebuildAll(); });
         c.ops.put("researched", v -> Vars.state.rules.researched.add(contents[(int)v]));
         c.ops.put("unlock", v -> contents[(int)v].unlock());
+        // bought with its parents still locked, which it unlocks too
+        c.ops.put("buy", v -> arc.util.Reflect.invoke(d[0].view, "unlock", new Object[]{node(d[0], v).userObject}, TechNode.class));
         c.ops.put("reset", v -> Events.fire(new ResetEvent()));
         c.ops.put("debug", v -> ResearchDialog.debugShowRequirements = v > 0);
         c.ops.put("key", v -> told.append(Core.scene.keyDown(v > 0 ? KeyCode.j : KeyCode.k)).append(' '));
@@ -339,7 +341,7 @@ public class VectorsGameResearch{
         StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
         // on a client nothing can be bought, and what's unlocked comes from the server
         cases.add("\"client\": " + play(research("client", 1, "show", 0, "unlock", 11, "unlock", 12, "act", 0.1, "act", 0.5, "draw", 0, "over", 0, "act", 0.1, "mouse", 0, "out", 0, "act", 0.1, "researched", 0, "researched", 1, "unlock", 0, "unlock", 13, "act", 0.1, "draw", 0,
-            "over", 0, "act", 0.1, "over", 1, "act", 0.1, "over", 2, "act", 0.1, "over", 5, "act", 0.1, "debug", 1, "over", 7, "act", 0.1, "over", 0, "act", 0.1, "debug", 0, "pick", 2, "act", 0.1, "tell", 0, "mobile", 1, "pick", 2, "act", 0.1, "mobile", 0, "over", 1, "view", 0, "researched", 7, "unlock", 7, "act", 0.1, "view", 0, "over", 1, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1)));
+            "over", 0, "act", 0.1, "over", 1, "act", 0.1, "over", 2, "act", 0.1, "over", 5, "act", 0.1, "debug", 1, "over", 7, "act", 0.1, "over", 0, "act", 0.1, "debug", 0, "pick", 2, "act", 0.1, "tell", 0, "mobile", 1, "pick", 2, "act", 0.1, "mobile", 0, "over", 1, "view", 0, "researched", 7, "unlock", 7, "act", 0.1, "view", 0, "over", 1, "buy", 4, "act", 0.1, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1)));
         cases.add("\"spend\": " + play(research("campaign", 7, "show", 0, "act", 0.5, "draw", 0, "tell", 0, "view", 0, "root", 0,
             // what can be bought, what's half paid for, and what has things to be done first
             "over", 1, "act", 0.1, "draw", 0, "pick", 1, "tell", 0, "act", 0.1, "act", 0.5, "act", 0.5, "draw", 0, "over", 1, "act", 0.1, "over", 1, "over", 2, "act", 0.1, "pick", 2, "tell", 0, "act", 0.1, "act", 0.5, "act", 0.5, "pick", 2, "act", 0.1, "over", 3, "act", 0.1, "pick", 3, "tell", 0, "act", 0.1, "over", 4, "act", 0.1, "pick", 4, "tell", 0, "act", 0.1,

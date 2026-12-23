@@ -328,6 +328,9 @@ local function play(name: string)
 			pick = function(v)
 				node(v):fireClick()
 			end,
+			buy = function(v)
+				d.view:unlock(node(v).userObject)
+			end,
 			over = function(v)
 				press(node(v), Type.enter, -1)
 			end,
