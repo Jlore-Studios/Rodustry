@@ -27,6 +27,7 @@ local Groups = require("../../src/core/gen/Groups") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local Team = require("../../src/core/game/Team") :: any
 local Texture = require("../../src/core/arc/graphics/Texture") :: any
+local Time: any = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars") :: any
 
 local WIDTH, HEIGHT = 1280, 720
@@ -524,6 +525,131 @@ local tests = {
 			assert.truthy(#sprites:GetChildren() > 100)
 			-- Its sprites, the floor's two folders, and the black below.
 			assert.equal(#folder:GetChildren(), 4)
+		end)
+	end,
+
+	["the world rests in every other frame, if nothing calls for it"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen, input, graphics = Core.atlas, Core.camera, Core.input, Core.graphics
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			Core.atlas, Core.camera = atlas, seen
+			local pressed, seconds = 0, 1 / 60
+			Core.input = setmetatable({
+				getKeyboard = function(): any
+					return { justPressed = { size = pressed }, justReleased = { size = 0 }, axes = { size = 0 } }
+				end,
+			}, { __index = input })
+			Core.graphics = setmetatable({
+				getDeltaTime = function(): number
+					return seconds
+				end,
+			}, { __index = graphics })
+			local renderer, delta = Vars.renderer, Time.delta
+			local class = getmetatable(renderer)
+			local draw = class.draw
+			local drawn: { number }, margins: { number } = {}, {}
+			local x, scale = 240, 4
+			local ok, why = pcall(function()
+				class.draw = function(self: any)
+					table.insert(drawn, Time.delta)
+					table.insert(margins, Core.camera.margin)
+					draw(self)
+				end
+				renderer.update = function()
+					busyworld.look(x, 200, scale)
+					renderer:draw()
+				end
+				-- Which of so many frames draw the world, as 1 and 0.
+				local function frames(count: number, each: (() -> ())?): string
+					local out = ""
+					for _ = 1, count do
+						if each ~= nil then
+							each()
+						end
+						local before = #drawn
+						Time.delta = 1
+						stage:game()
+						assert.equal(Time.delta, 1)
+						assert.equal(Core.camera.margin, 0)
+						assert.equal(stage.rests, #drawn == before)
+						assert.near((Space.toWorld(camera.CFrame.X, camera.CFrame.Z)), x, 1e-2)
+						out ..= if stage.rests then "0" else "1"
+					end
+					return out
+				end
+				-- Until its floor is baked, it is drawn.
+				for _ = 1, 200 do
+					frames(1)
+				end
+				if stage.rests then
+					frames(1)
+				end
+				assert.equal(stage.rests, false)
+				table.clear(drawn)
+				assert.equal(frames(8), "01010101")
+				-- It hears of the ticks that went by.
+				assert.equal(drawn, { 2, 2, 2, 2 })
+
+				-- A unit goes on meanwhile, with all that it drew.
+				local unit: any = nil
+				for _, other in Groups.unit do
+					unit = other
+				end
+				unit:set(240, 200)
+				frames(if stage.rests then 1 else 2)
+				local slots, by = stage.view.sprites.ownedSlots, stage.view.sprites.ownedBy
+				local own, places = {}, {}
+				for n, slot in slots do
+					if stage.view.sprites.entities[by[n]] == unit then
+						table.insert(own, slot)
+						table.insert(places, slot.x)
+					end
+				end
+				assert.truthy(#own > 2)
+				unit.x += 2
+				assert.equal(frames(1), "0")
+				for n, slot in own do
+					assert.near(slot.x, places[n] + 2, 1e-4)
+				end
+				frames(1)
+
+				-- A press has it at once.
+				pressed = 1
+				assert.equal(frames(2), "11")
+				pressed = 0
+				assert.equal(frames(2), "01")
+				-- So has a camera that goes further than was drawn. While it moves, more is.
+				x += 5
+				assert.equal(frames(1), "1")
+				table.clear(margins)
+				assert.equal(
+					frames(6, function()
+						x += 5
+					end),
+					"010101"
+				)
+				assert.equal(margins, { 10, 10, 10 })
+				frames(1)
+				x += 30
+				assert.equal(frames(1), "1")
+				frames(2)
+				-- A view that grows.
+				scale = 3
+				assert.equal(frames(1), "1")
+				frames(1)
+				-- With few frames a second it has each.
+				seconds = 1 / 15
+				assert.equal(frames(4), if stage.rests then "1010" else "0101")
+				seconds = 1 / 10
+				assert.equal(frames(4), "1111")
+			end)
+			class.draw = draw
+			renderer.update, Time.delta, Core.input, Core.graphics = nil, delta, input, graphics
+			if not ok then
+				error(why, 0)
+			end
 		end)
 	end,
 

@@ -13,6 +13,7 @@ local Scene = require("./render/Scene")
 local ScreenBackend = require("./render/ScreenBackend")
 local Sheets = require("./render/Sheets")
 local SpriteFrame = require("./render/SpriteFrame")
+local Turns = require("./Turns")
 local clean = require("./clean")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -35,8 +36,8 @@ local CELL = 32
 -- How long, in seconds, the interface stands while nobody touches it and nothing in it moves: its bars, numbers and the
 -- minimap's dots change too little for more. It has 30 frames a second at most, and every other one of the game's.
 local STANDS = 1 / 30
--- The longest that it stands for the other one's sake: with fewer than 14 frames a second it has each.
-local LONGEST = 1 / 7
+-- The longest that it stands for the other one's sake.
+local LONGEST = Turns.LONGEST
 -- How long after it was held or scrolled a list may still slide.
 local SETTLES = 1
 
@@ -53,6 +54,8 @@ export type Screen = typeof(setmetatable(
 		ticks: number,
 		-- Whether it stood in the last one of the game's frames.
 		stood: boolean,
+		-- Whether the world rested in that.
+		rested: boolean,
 		-- Where the mouse was, and how long what was held may still slide.
 		mouseX: number,
 		mouseY: number,
@@ -97,6 +100,7 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		seconds = 0,
 		ticks = 0,
 		stood = false,
+		rested = false,
 		mouseX = 0,
 		mouseY = 0,
 		settles = 0,
@@ -115,12 +119,10 @@ function Screen.into(self: Screen, run: () -> ())
 	end
 end
 
--- Whether a key, a button or a finger went down or up, or a wheel turned, in this frame, or one is on the interface.
+-- Whether something was pressed in this frame, or a finger is on the interface.
 local function touched(): boolean
-	local keyboard, scene = Core.input:getKeyboard(), Core.scene
-	return keyboard.justPressed.size > 0
-		or keyboard.justReleased.size > 0
-		or keyboard.axes.size > 0
+	local scene = Core.scene
+	return Turns.pressed()
 		or scene.touchFocuses.size > 0
 		-- A field is written in, or a dialog is up.
 		or scene:getKeyboardFocus() ~= nil
@@ -162,13 +164,16 @@ local function moving(self: any, seconds: number): boolean
 end
 
 -- frame, of the game's interface: not in every one of the game's frames. While it stands, what it last drew stays on the
--- screen. When its turn comes, Time.delta and the frame's length are those of all the frames since its last.
-function Screen.turn(self: Screen, draw: () -> ())
+-- screen. When its turn comes, Time.delta and the frame's length are those of all the frames since its last. rests: whether
+-- the world is not drawn in this frame. If they take turns, the interface waits for one of those.
+function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 	local graphics = Core.graphics
 	local seconds, ticks = graphics.deltaTime, Time.delta
 	self.seconds += seconds
 	self.ticks += ticks
-	local due = self.seconds + seconds / 2 >= STANDS and (self.stood or self.seconds + seconds > LONGEST)
+	local turns = self.rested and not rests
+	self.rested = rests == true
+	local due = self.seconds + seconds / 2 >= STANDS and self.stood and not turns or self.seconds + seconds > LONGEST
 	local lively = Core.scene == nil or moving(self, seconds)
 	if not due and not lively and not Vars.state:isMenu() and not touched() then
 		self.stood = true

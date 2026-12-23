@@ -1,0 +1,227 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The units far outside a client's view (src/view/FarUnits): they are where they are with every unit updated in every frame,
+-- have the rest of their update seldom, and are as they should be once they are seen.
+local Core: any = require("../../src/core/arc/Core")
+local FarUnits = require("../../src/view/FarUnits")
+local Groups: any = require("../../src/core/gen/Groups")
+local Team: any = require("../../src/core/game/Team")
+local Time: any = require("../../src/core/arc/util/Time")
+local Vars: any = require("../../src/core/Vars")
+local assert = require("../assert")
+local busyworld = require("../roblox/busyworld")
+local keep = require("../keep")
+
+-- A server's snapshots come every so many ticks.
+local SNAPSHOT = 12
+local KINDS = { "dagger", "nova", "mace", "atrax", "flare", "fortress" }
+
+local function buffer(): any
+	local values: { number }, at = {}, 0
+	return {
+		put = function(_: any, value: number)
+			table.insert(values, value)
+		end,
+		get = function(): number
+			at += 1
+			return values[at]
+		end,
+	}
+end
+
+-- A snapshot of a unit, as the server has it.
+local function told(unit: any, x: number, y: number, rotation: number)
+	local before = { unit.x, unit.y, unit.rotation }
+	unit.x, unit.y, unit.rotation = x, y, rotation
+	local sent = buffer()
+	unit:writeSyncManual(sent)
+	unit.x, unit.y, unit.rotation = before[1], before[2], before[3]
+	unit:readSyncManual(sent)
+end
+
+type Seen = { x: number, y: number, rotation: number, walk: number, base: number, updates: number, ticks: number }
+
+-- Units that walk to the right for some frames, past a camera that stands at (x, y), updated by run. What each was in each
+-- frame, by the frame and the unit's number, both from 1.
+local function played(
+	frames: number,
+	x: number,
+	y: number,
+	run: () -> (),
+	change: ((units: { any }) -> ())?
+): { { Seen } }
+	local busy = busyworld.new(0, 900, 400)
+	local net = Vars.net
+	local clientOf, delta, global = rawget(net, "client"), Time.delta, Time.globalTime
+	local out: { { Seen } } = {}
+	local ok, why = pcall(function()
+		busyworld.look(x, y, 3)
+		local units, updates, ticks = {}, {}, {}
+		for i, name in KINDS do
+			local unit = Vars.content:unit(name):spawn(Team.crux, 40 + i * 4, y - 60 + i * 16)
+			units[i], updates[i], ticks[i] = unit, 0, 0
+			local update = unit.update
+			unit.update = function(self: any)
+				updates[i] += 1
+				ticks[i] += Time.delta
+				update(self)
+			end
+			told(unit, unit.x, unit.y, 20)
+			unit:snapSync()
+			unit:updateLastPosition()
+		end
+		if change ~= nil then
+			change(units)
+		end
+		function net.client(): boolean
+			return true
+		end
+		Time.delta = 1
+		for frame = 1, frames do
+			Time.globalTime = global + frame
+			if frame % SNAPSHOT == 1 then
+				for i, unit in units do
+					told(unit, 40 + i * 4 + frame * unit.type.speed, y - 60 + i * 16 + math.sin(frame / 50) * 8, 20)
+				end
+			end
+			Groups.unit:updatePhysics()
+			run()
+			assert.equal(Time.delta, 1)
+			local seen: { Seen } = {}
+			for i, unit in units do
+				seen[i] = {
+					x = unit.x,
+					y = unit.y,
+					rotation = unit.rotation,
+					walk = unit.walkTime or 0,
+					base = unit.baseRotation or 0,
+					updates = updates[i],
+					ticks = ticks[i],
+				}
+			end
+			out[frame] = seen
+		end
+	end)
+	net.client, Time.delta, Time.globalTime = clientOf, delta, global
+	busy.close()
+	if not ok then
+		error(why, 0)
+	end
+	return out
+end
+
+-- The same, whose world leaves nothing behind for the next one's.
+local function walk(
+	frames: number,
+	x: number,
+	y: number,
+	run: () -> (),
+	change: ((units: { any }) -> ())?
+): { { Seen } }
+	local out: { { Seen } } = {}
+	keep({ Core, Vars }, {
+		walk = function()
+			out = played(frames, x, y, run, change)
+		end,
+	}).walk()
+	return out
+end
+
+local function all()
+	Groups.unit:update()
+end
+
+local tests = {
+	["a far unit is where it was in every frame, and has the rest of its update every 24 ticks"] = function()
+		local want, got = walk(360, 4000, 200, all), walk(360, 4000, 200, FarUnits.update)
+		for frame, units in want do
+			for i, unit in units do
+				local own = got[frame][i]
+				assert.equal(
+					{ own.x, own.y, own.rotation },
+					{ unit.x, unit.y, unit.rotation },
+					`{KINDS[i]}, frame {frame}`
+				)
+			end
+		end
+		local each: { [number]: number } = {}
+		for i in KINDS do
+			assert.equal(want[360][i].updates, 360)
+			assert.equal(got[360][i].updates, 360 / FarUnits.SPAN)
+			-- What it was told of time is what went by.
+			assert.truthy(got[360][i].ticks > 360 - FarUnits.SPAN and got[360][i].ticks <= 360)
+			for frame = 2, 1 + FarUnits.SPAN do
+				if got[frame][i].updates > got[frame - 1][i].updates then
+					each[frame] = (each[frame] or 0) + 1
+				end
+			end
+		end
+		-- Not all in the same frame.
+		for _, count in each do
+			assert.equal(count, 1)
+		end
+	end,
+
+	["a unit that comes into view is as it would be, and is updated in each frame from before that"] = function()
+		local x = 400
+		local want, got = walk(700, x, 200, all), walk(700, x, 200, FarUnits.update)
+		local left, seenOnce = x - 150, 0
+		for i, name in KINDS do
+			local shown: number? = nil
+			for frame = 1, 700 do
+				local unit, own = want[frame][i], got[frame][i]
+				assert.equal({ own.x, own.y, own.rotation }, { unit.x, unit.y, unit.rotation }, `{name}, frame {frame}`)
+				if shown == nil and unit.x > left - 8 then
+					shown = frame
+					seenOnce += 1
+					assert.truthy(frame > 1 and own.updates < frame, name)
+				end
+				if shown ~= nil and unit.x < x + 150 then
+					assert.equal(own.updates - got[shown - 1][i].updates, frame - shown + 1, `{name}, frame {frame}`)
+					assert.near(own.ticks, frame, 1e-6)
+					-- Its way since its last update is a straight line.
+					assert.near(own.walk, unit.walk, 0.5, `{name}'s walk, frame {frame}`)
+					assert.near(own.base, unit.base, 0.5, `{name}'s legs, frame {frame}`)
+				end
+			end
+		end
+		assert.truthy(seenOnce >= 4, `{seenOnce} were seen`)
+	end,
+
+	["what shoots, falls or is the player's has each frame, and so has every unit where there is no server"] = function()
+		local function counts(change: ((units: { any }) -> ())?): { number }
+			local last = walk(48, 4000, 200, FarUnits.update, change)[48]
+			local out = {}
+			for i in KINDS do
+				out[i] = last[i].updates
+			end
+			return out
+		end
+		assert.equal(counts(nil), { 2, 2, 2, 2, 2, 2 })
+		assert.equal(
+			counts(function(units: { any })
+				units[1].isShooting = true
+				units[2].isLocal = function(): boolean
+					return true
+				end
+				units[4].isPlayer = function(): boolean
+					return true
+				end
+			end),
+			{ 48, 48, 2, 48, 2, 2 }
+		)
+		local own = walk(48, 4000, 200, function()
+			local client = Vars.net.client
+			function Vars.net.client(): boolean
+				return false
+			end
+			FarUnits.update()
+			Vars.net.client = client
+		end)
+		for i in KINDS do
+			assert.equal(own[48][i].updates, 48)
+		end
+	end,
+}
+
+return keep({ Core, Vars }, tests)
