@@ -210,14 +210,10 @@ return {
 		end, "not yet ported (Vars.world)")
 
 		runCase(caseByName("open"), function(_world: any)
-			-- A solid block's overlap check reads Units; the fog and place-range terms read
-			-- fogControl and the indexer, only once their rules turn them on.
-			assert.errors(function()
-				Build.checkNoUnitOverlap(block("copper-wall"), 4, 4)
-			end, "not yet ported (Units)")
-			assert.errors(function()
-				Build.validPlace(block("copper-wall"), Team.sharded, 4, 4, 0)
-			end, "not yet ported (Units)", "validPlace on a solid block")
+			-- A solid block's overlap check reads Units (BuildingRuin.spec has units in the way); the fog and
+			-- place-range terms read fogControl and the indexer, only once their rules turn them on.
+			assert.equal(Build.checkNoUnitOverlap(block("copper-wall"), 4, 4), true)
+			assert.equal(Build.validPlace(block("copper-wall"), Team.sharded, 4, 4, 0), true)
 			assert.errors(function()
 				Build.getEnemyOverlap(block("copper-wall"), Team.sharded, 4, 4)
 			end, "not yet ported (indexer)")
