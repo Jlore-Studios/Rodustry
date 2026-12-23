@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/ScrollPane.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the two constructors are one, and fields are renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but a TextField in the pane.
 
 -- A group that scrolls a child widget using scrollbars and/or mouse or touch dragging.
 --
@@ -14,6 +14,7 @@
 --
 -- The translation: a field with a method's name has the suffix Field: scrollXField and scrollYField, whether it scrolls that
 -- way, clampField and cancelTouchFocusField.
+local Class = require("../../../java/Class")
 local Core = require("../../Core")
 local Cullable = require("../utils/Cullable")
 local Draw = require("../../graphics/g2d/Draw")
@@ -64,6 +65,13 @@ function ScrollPaneStyle.new(style: any): any
 	end
 	return self
 end
+Class.define(ScrollPaneStyle, {
+	name = "arc.scene.ui.ScrollPane$ScrollPaneStyle",
+	kind = "class",
+	super = "arc.scene.style.Style",
+	make = "0",
+	opaque = true,
+})
 table.freeze(ScrollPaneStyle)
 
 local function raise(message: string): never
@@ -235,18 +243,14 @@ local function wheelListener(self: any): any
 	return listener
 end
 
--- What keeps the pane from moving while a slider or a text field in it is dragged.
+-- What keeps the pane from moving while a slider in it is dragged. Not yet ported: a TextField, of which there is none.
 local function holdListener(self: any): any
 	local listener: any = InputListener.new()
 	local on = false
 	function listener.touchDown(_: any, _event: any, x: number, y: number, _pointer: number, _button: any): boolean
 		local actor = self:hit(x, y, true)
 		on = self.flickScroll
-		if
-			on
-			and actor ~= nil
-			and (Obj.instanceOf(actor, Slider) or Obj.instanceOf(actor, (require :: any)("./TextField")))
-		then
+		if on and actor ~= nil and Obj.instanceOf(actor, Slider) then
 			self:setFlickScroll(false)
 			return true
 		end
@@ -1308,4 +1312,10 @@ function ScrollPane.setCancelTouchFocus(self: ScrollPane, cancelTouchFocus: bool
 	self.cancelTouchFocusField = cancelTouchFocus
 end
 
+Class.define(ScrollPane, {
+	name = "arc.scene.ui.ScrollPane",
+	kind = "class",
+	super = "arc.scene.ui.layout.WidgetGroup",
+	opaque = true,
+})
 return table.freeze(ScrollPane) :: any

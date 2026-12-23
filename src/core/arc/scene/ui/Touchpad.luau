@@ -11,6 +11,7 @@
 -- @author Josh Street
 local ChangeListener = require("../event/ChangeListener")
 local Circle = require("../../math/geom/Circle")
+local Class = require("../../../java/Class")
 local Core = require("../../Core")
 local Draw = require("../../graphics/g2d/Draw")
 local Element = require("../Element")
@@ -46,6 +47,12 @@ function TouchpadStyle.new(background: any, knob: any): any
 	end
 	return self
 end
+Class.define(TouchpadStyle, {
+	name = "arc.scene.ui.Touchpad$TouchpadStyle",
+	kind = "class",
+	make = "0",
+	opaque = true,
+})
 table.freeze(TouchpadStyle)
 
 local function raise(message: string): never
@@ -243,4 +250,10 @@ function Touchpad.getKnobPercentY(self: Touchpad): number
 	return self.knobPercent.y
 end
 
+Class.define(Touchpad, {
+	name = "arc.scene.ui.Touchpad",
+	kind = "class",
+	super = "arc.scene.Element",
+	opaque = true,
+})
 return table.freeze(Touchpad) :: any

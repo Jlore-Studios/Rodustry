@@ -11,6 +11,7 @@
 -- - Upstream's changed() is what a subclass overrides: a function of the instance's here.
 -- - choose() clears its snapshot in a finally there. Here an error in a listener leaves it to the next snapshot.
 local ChangeListener = require("../event/ChangeListener")
+local Class = require("../../../java/Class")
 local Core = require("../../Core")
 local OrderedSet = require("../../struct/OrderedSet")
 local Pools = require("../../util/pooling/Pools")
@@ -343,4 +344,11 @@ function Selection.toString(self: Selection): string
 	return self.selected:toString()
 end
 
+Class.define(Selection, {
+	name = "arc.scene.utils.Selection",
+	kind = "class",
+	interfaces = { "arc.scene.utils.Disableable", "java.lang.Iterable" },
+	make = "0",
+	opaque = true,
+})
 return table.freeze(Selection) :: any

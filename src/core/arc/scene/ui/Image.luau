@@ -6,6 +6,7 @@
 -- Only when using a TextureRegionDrawable will the actor's scale, rotation, and origin be used when drawing.
 -- @author Nathan Sweet
 local Align = require("../../util/Align")
+local Class = require("../../../java/Class")
 local Color = require("../../graphics/Color")
 local Core = require("../../Core")
 local Draw = require("../../graphics/g2d/Draw")
@@ -221,4 +222,11 @@ function Image.getImageHeight(self: Image): number
 	return self.imageHeight
 end
 
+Class.define(Image, {
+	name = "arc.scene.ui.Image",
+	kind = "class",
+	super = "arc.scene.Element",
+	make = "0",
+	opaque = true,
+})
 return table.freeze(Image) :: any

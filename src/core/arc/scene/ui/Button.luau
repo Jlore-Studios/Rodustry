@@ -19,6 +19,7 @@
 -- - setDisabled(Boolp) is setDisabledBoolp, and setChecked(boolean, boolean) setChecked with its second argument.
 -- - ButtonStyle's fields may all be nil but the offsets.
 local ChangeListener = require("../event/ChangeListener")
+local Class = require("../../../java/Class")
 local ClickListener = require("../event/ClickListener")
 local Core = require("../../Core")
 local Element = require("../Element")
@@ -77,6 +78,13 @@ function ButtonStyle.new(up: any, down: any, checked: any): any
 	ButtonStyle.construct(self, up, down, checked)
 	return self
 end
+Class.define(ButtonStyle, {
+	name = "arc.scene.ui.Button$ButtonStyle",
+	kind = "class",
+	super = "arc.scene.style.Style",
+	make = "0",
+	opaque = true,
+})
 table.freeze(ButtonStyle)
 
 local function initialize(self: any)
@@ -337,4 +345,12 @@ function Button.getMinHeight(self: Button): number
 	return self:getPrefHeight()
 end
 
+Class.define(Button, {
+	name = "arc.scene.ui.Button",
+	kind = "class",
+	super = "arc.scene.ui.layout.Table",
+	interfaces = { "arc.scene.utils.Disableable" },
+	make = "0",
+	opaque = true,
+})
 return table.freeze(Button) :: any
