@@ -5,7 +5,6 @@
 -- What a turret's own drawer draws is the view lane's DrawerDraws.spec.
 
 local assert = require("../../../../assert")
-local keep = require("../../../../keep")
 local blockdraws = require("../../../../blockdraws")
 local drawn = require("../../../../drawn")
 local fs = require("@lune/fs")
@@ -95,10 +94,10 @@ local maker = {
 -- Runs body with what VectorsDefenseDraws.draws sets.
 local function scoped(body: () -> ()): () -> ()
 	return function()
-		local player, renderer, unitType = Vars.player, Vars.renderer, UnitTypes.block
+		local player, renderer, unitType, indexer = Vars.player, Vars.renderer, UnitTypes.block, Vars.indexer
 		local l2, alpha2 = Lod.l2, Lod.alpha2
 		local ok, err = pcall(body)
-		Vars.player, Vars.renderer, UnitTypes.block = player, renderer, unitType
+		Vars.player, Vars.renderer, UnitTypes.block, Vars.indexer = player, renderer, unitType, indexer
 		Lod.l2, Lod.alpha2 = l2, alpha2
 		if not ok then
 			error(err, 0)
@@ -350,4 +349,4 @@ tests["a build tower draws what its unit builds, while it has power"] = scoped(f
 	end)
 end)
 
-return keep({ Vars }, tests)
+return tests
