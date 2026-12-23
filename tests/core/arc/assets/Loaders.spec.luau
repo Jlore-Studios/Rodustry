@@ -270,12 +270,14 @@ return {
 		assert.equal({ font.flip, font.genMipMaps }, { false, false })
 		assert.equal({ font.minFilter, font.magFilter }, { nearest, nearest })
 		assert.equal({ font.fontData, font.atlasName, font.loadedCallback }, {})
-		local image = TextureLoader.TextureParameter.new()
-		assert.equal(image.genMipMaps, false)
-		assert.equal({ image.minFilter, image.magFilter, image.wrapU, image.wrapV }, { nearest, nearest, clamp, clamp })
-		assert.equal({ image.texture, image.textureData, image.loadedCallback }, {})
+		local param = TextureLoader.TextureParameter.new()
+		assert.equal(param.genMipMaps, false)
+		assert.equal({ param.minFilter, param.magFilter, param.wrapU, param.wrapV }, { nearest, nearest, clamp, clamp })
+		assert.equal({ param.texture, param.textureData, param.loadedCallback }, {})
 		assert.equal(TextureAtlasLoader.TextureAtlasParameter.new().flip, false)
 		withFiles(function()
+			local made = Texture.new(Texture.fileData(at("fonts/one.png")))
+			assert.equal(made.name, "one.png", "a file's data names its texture")
 			local linear = Texture.TextureFilter.linear
 			font.genMipMaps, font.minFilter, font.magFilter = true, Texture.TextureFilter.mipMap, linear
 			local file = at("fonts/g.fnt")
