@@ -14,6 +14,9 @@
 //   content                        {"$ref": "<type>/<name>"}, or {"$ref": "<type>#<id>"} for unnamed content
 //   colors                         {"$color": "rrggbbaa"}, which Color.valueOf reads back. A color with a component
 //                                  that text rounds (not a whole number of 255ths) also has "rgba": [r, g, b, a].
+//                                  One that a static field of Color or Pal holds, or that is a team's own, has that as
+//                                  "static": "mindustry.graphics.Pal.heal". Any other that more than one field holds has
+//                                  "shared", a number that is the same in every entry of the dump that has that object.
 //   classes                        {"$javaclass": "<name>"}: a java.lang.Class value
 //   shared instances               {"$static": "<class>.<field>"}: an object (not content, an effect, a color, an enum,
 //                                  a collection or an array) that a public static field of its own class or a
@@ -127,10 +130,45 @@ public class ContentDump{
         if(error[0] != null) throw error[0];
     }
 
+    /** The static fields that hold a color, by identity. */
+    static final IdentityHashMap<Color, String> COLOR_FIELDS = new IdentityHashMap<>();
+    /** How many times the pass before met each other color, and the number of each that it met more than once. */
+    static final IdentityHashMap<Color, Integer> COLOR_USES = new IdentityHashMap<>();
+    static final IdentityHashMap<Color, Integer> COLOR_NUMBERS = new IdentityHashMap<>();
+    /** Whether this pass only counts the colors' uses. */
+    static boolean counting;
+
+    static void findColors() throws Exception{
+        COLOR_FIELDS.clear();
+        for(Class<?> holder : new Class<?>[]{Color.class, mindustry.graphics.Pal.class}){
+            for(Field f : holder.getDeclaredFields()){
+                int mod = f.getModifiers();
+                if(!Modifier.isStatic(mod) || !Modifier.isPublic(mod) || f.getType() != Color.class) continue;
+                COLOR_FIELDS.putIfAbsent((Color)f.get(null), holder.getName() + "." + f.getName());
+            }
+        }
+        for(mindustry.game.Team team : mindustry.game.Team.baseTeams){
+            COLOR_FIELDS.putIfAbsent(team.color, "mindustry.game.Team." + team.name + ".color");
+        }
+    }
+
     static void writeAll(Path dir) throws Exception{
+        COLOR_USES.clear();
+        COLOR_NUMBERS.clear();
+        counting = true;
+        writePass(dir);
+        counting = false;
+        writePass(dir);
+        // The recorders that use Writer write a color alone.
+        COLOR_FIELDS.clear();
+        COLOR_USES.clear();
+    }
+
+    static void writePass(Path dir) throws Exception{
         java.nio.file.Files.createDirectories(dir);
         findFields();
         findFunctions();
+        findColors();
         Seq<Content>[] map = content.getContentMap();
         for(ContentType type : ContentType.all){
             Seq<Content> list = map[type.ordinal()];
@@ -407,6 +445,14 @@ public class ContentDump{
                 if(!byteExact(col.r) || !byteExact(col.g) || !byteExact(col.b) || !byteExact(col.a)){
                     out.append(", \"rgba\": [").append(Float.toString(col.r)).append(", ").append(Float.toString(col.g))
                         .append(", ").append(Float.toString(col.b)).append(", ").append(Float.toString(col.a)).append(']');
+                }
+                String field = COLOR_FIELDS.get(col);
+                if(field != null){
+                    out.append(", \"static\": ").append(quote(field));
+                }else if(counting){
+                    COLOR_USES.merge(col, 1, Integer::sum);
+                }else if(COLOR_USES.getOrDefault(col, 0) > 1){
+                    out.append(", \"shared\": ").append(COLOR_NUMBERS.computeIfAbsent(col, k -> COLOR_NUMBERS.size()));
                 }
                 out.append('}');
             }else if(v instanceof arc.audio.RandomSound s){
