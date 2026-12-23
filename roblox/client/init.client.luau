@@ -77,6 +77,10 @@ local images = ReplicatedStorage:FindFirstChild("RodustryImages")
 if images ~= nil then
 	stage.assets:add(Assets.parse(require(images) :: any))
 end
+
+-- Nothing is asked of the server before: Roblox would warn of a wait without an end after five seconds, and a world can
+-- take longer.
+Waiting.forServer(playerGui)
 local packs = Packs.new(stage.assets)
 local function getPacks()
 	task.spawn(function()
@@ -84,8 +88,6 @@ local function getPacks()
 	end)
 end
 getPacks()
-
-Waiting.forServer(playerGui)
 local files = Files.new()
 -- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
 local sounds = SoundPack.new()

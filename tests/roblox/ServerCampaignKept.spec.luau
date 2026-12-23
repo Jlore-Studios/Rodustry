@@ -40,6 +40,29 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.truthy(kept(it).at >= at + 120)
 	end),
 
+	["what is researched is saved within half a minute, and no more often than that"] = setup(function(it)
+		it.start(campaign(it))
+		local ana = it.enter("ana")
+		pass(it, 35)
+		capture()
+		pass(it, 35)
+		it.beat(1)
+		local number = kept(it).state.number
+		pass(it, 35)
+		assert.equal(kept(it).state.number, number)
+		-- Half a minute has passed since the last save, so it is saved at the next look after the event.
+		ana.link:send({ type = "research", content = "conveyor" })
+		assert.truthy(table.find(it.server:campaignStatus().researched, "conveyor") ~= nil)
+		pass(it, 10)
+		assert.equal(kept(it).state.number, number + 1)
+		ana.link:send({ type = "research", content = "junction" })
+		assert.truthy(table.find(it.server:campaignStatus().researched, "junction") ~= nil)
+		pass(it, 15)
+		assert.equal(kept(it).state.number, number + 1)
+		pass(it, 20)
+		assert.equal(kept(it).state.number, number + 2)
+	end),
+
 	["a campaign that can't be saved is tried again, and one that another server took isn't"] = setup(function(it)
 		local options, heard = campaign(it), {} :: { any }
 		local store, failing = options.campaign.store, true

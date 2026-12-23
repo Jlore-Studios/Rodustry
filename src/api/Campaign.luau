@@ -271,6 +271,11 @@ local function go(self: Campaign, origin: any?, sector: any)
 		-- Its save couldn't be read. Upstream says so, deletes it and lands there anew.
 		tell(self, "saveBroken", sector)
 	end
+	if sector.save ~= nil then
+		-- Upstream only notes a sector that was landed on anew, and its player picks one from the menu. A server has none.
+		self.saves.lastSectorSave = sector.save
+		Core.settings:put("last-sector-save", sector.save:getName())
+	end
 	tell(self, "sectorStarted", sector, { launched = self.launched })
 end
 
@@ -615,9 +620,15 @@ end
 -- Where a campaign goes on: the sector that was played last, another base if that one is lost, or where it all begins.
 local function lastSector(self: Campaign): any
 	local slot = self.saves:getLastSector()
-	local last = if slot == nil then nil else slot:getSector()
-	if last ~= nil and last:hasBase() then
-		return last
+	local noted = if slot == nil then nil else slot:getSector()
+	if noted ~= nil then
+		-- In Mindustry's own exports the save is that of the last landing, and the planet knows what was played since.
+		local last = noted.planet:getLastSector()
+		if last:hasBase() then
+			return last
+		elseif noted:hasBase() then
+			return noted
+		end
 	end
 	for _, planet in self.planets do
 		local sector = planet:getLastSector()

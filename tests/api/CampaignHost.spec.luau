@@ -3,6 +3,8 @@
 -- A campaign with a server as its host: whose it is, what its owner may do and what is refused, which planets it has, and
 -- its state as a buffer. tests/api/CampaignStart.spec.luau plays one.
 local Api = require("../../src/api")
+local Call: any = require("../../src/core/gen/Call")
+local ContentType: any = require("../../src/core/ctype/ContentType")
 local Core: any = require("../../src/core/arc/Core")
 local FileSystem = require("../../src/core/java/FileSystem")
 local Vars: any = require("../../src/core/Vars")
@@ -166,6 +168,57 @@ return keep({ Core, Vars, FileSystem }, {
 		loaded:join({ id = "a", name = "Ana", owner = true })
 		loaded:step(60)
 		assert.equal({ loaded:apply("a", { type = "research", content = "duo" }) }, { true })
+	end),
+
+	["it goes on in the sector that was played last, not in the one that was landed on last"] = closing(function()
+		local world = create()
+		world:join({ id = "a", name = "Ana", owner = true })
+		world:step(2)
+		Call.sectorCapture()
+		Vars.content:getByName(ContentType.sector, "frozenForest"):unlock()
+		stock({ copper = 4000, lead = 4000 })
+		local function play(name: string)
+			assert.equal({ world:apply("a", { type = "playSector", sector = name }) }, { true })
+			world:step(2)
+		end
+		-- The sector that a state goes on with.
+		local function sectorIn(state: buffer): string
+			local again = create({ campaign = { state = state } })
+			local name = again:campaign().sector.name
+			again:close()
+			return name
+		end
+		play("frozenForest")
+		local landed = world:saveCampaign()
+		local landing = Core.settings:getString("last-sector-save", "")
+		play("groundZero")
+		local back = world:saveCampaign()
+		-- As Mindustry itself leaves it, for an export.
+		Core.settings:put("last-sector-save", landing)
+		local exported = world:saveCampaign()
+		play("frozenForest")
+		local there = world:saveCampaign()
+		world:close()
+		assert.equal(sectorIn(landed), "frozenForest")
+		assert.equal(sectorIn(back), "groundZero")
+		assert.equal(sectorIn(exported), "groundZero")
+		assert.equal(sectorIn(there), "frozenForest")
+	end),
+
+	["it goes on on the planet that was played last"] = closing(function()
+		local world = create({ planets = { "erekir", "serpulo" } })
+		world:join({ id = "a", name = "Ana", owner = true })
+		world:step(2)
+		local function play(name: string)
+			assert.equal({ world:apply("a", { type = "playSector", sector = name }) }, { true })
+			world:step(2)
+		end
+		play("groundZero")
+		play("onset")
+		local state = world:saveCampaign()
+		world:close()
+		local again = create({ planets = { "erekir", "serpulo" }, campaign = { state = state } })
+		assert.equal(again:campaign().sector.name, "onset")
 	end),
 
 	["what a state holds of a planet that isn't in the campaign stays in it, and no one is told of it"] = closing(
