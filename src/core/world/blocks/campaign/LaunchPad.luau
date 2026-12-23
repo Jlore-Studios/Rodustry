@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LaunchPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the pod's comp and entity are LaunchPad's fields.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the pod's comp and entity are LaunchPad's fields.
 
 -- A pad that launches a full hold of items to the sector's chosen
 -- destination: it takes items until its hold is full, waits out its
 -- launchTime, then sends them off in a pod. Taking several item kinds at
 -- once takes acceptMultipleItems.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - UI: the bars' contents, display, buildConfiguration.
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building = require("../../../entities/Building")
@@ -26,6 +24,7 @@ local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local Graphics = require("../../../arc/Graphics")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Icon = require("../../../gen/Icon")
 local Interp = require("../../../arc/math/Interp")
 local Interval = require("../../../arc/util/Interval")
 local ItemSeq = require("../../../type/ItemSeq")
@@ -40,6 +39,7 @@ local Seq = require("../../../arc/struct/Seq")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Styles = require("../../../ui/Styles")
 local TeamComp = require("../../../entities/comp/TeamComp")
 local TimedComp = require("../../../entities/comp/TimedComp")
 local Tmp = require("../../../arc/util/Tmp")
@@ -52,10 +52,6 @@ local LaunchPad = setmetatable({}, Block)
 LaunchPad.__index = LaunchPad
 
 export type LaunchPad = any
-
-local function notPorted(what: string): never
-	error(`LaunchPad: not yet ported ({what})`, 3)
-end
 
 function LaunchPad.construct(self: LaunchPad, name: string)
 	Block.construct(self, name)
@@ -99,11 +95,23 @@ end
 function LaunchPad.setBars(self: LaunchPad)
 	Block.setBars(self)
 
-	self:addBar("items", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("items", function(entity: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.items", { entity.items:total() })
+		end, function(): any
+			return Pal.items
+		end, function(): number
+			return f32(entity.items:total() / self.itemCapacity)
+		end)
 	end)
-	self:addBar("progress", function(_build: any): any
-		return notPorted("UI")
+	self:addBar("progress", function(build: any): any
+		return Bar.new(function(): string
+			return Core.bundle:get("bar.launchcooldown")
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return Mathf.clamp(f32(build.launchCounter / self.launchTime))
+		end)
 	end)
 end
 
@@ -226,20 +234,52 @@ function LaunchPadBuild.updateTile(self: LaunchPadBuild)
 	end
 end
 
-function LaunchPadBuild.display(_self: LaunchPadBuild, _table: any)
-	notPorted("UI")
+function LaunchPadBuild.display(self: LaunchPadBuild, into: any)
+	(Building :: any).display(self, into)
+
+	local state = Vars.state
+	if not state:isCampaign() or Vars.net:client() or self.team ~= (Vars.player :: any).team then
+		return
+	end
+
+	into:row()
+	into:label(function(): string
+		local dest = if state.rules.sector == nil then nil else state.rules.sector.info.destination
+
+		local bundle: any = Core.bundle
+		return bundle:format("launch.destination", {
+			if dest == nil or not dest:hasBase() then bundle:get("sectors.nonelaunch") else "[accent]" .. dest:name(),
+		})
+	end)
+		:pad(4)
+		:wrap()
+		:width(200)
+		:left()
 end
 
 function LaunchPadBuild.shouldShowConfigure(_self: LaunchPadBuild, _player: any): boolean
 	return Vars.state:isCampaign()
 end
 
-function LaunchPadBuild.buildConfiguration(self: LaunchPadBuild, _table: any)
-	if not Vars.state:isCampaign() or Vars.net:client() then
+function LaunchPadBuild.buildConfiguration(self: LaunchPadBuild, into: any)
+	local state = Vars.state
+	if not state:isCampaign() or Vars.net:client() then
 		self:deselect()
 		return
 	end
-	notPorted("UI")
+
+	into:button(Icon.upOpen, Styles.cleari, function()
+		(Vars.ui :: any).planet:showSelect(state.rules.sector, function(other: any)
+			if state:isCampaign() and other.planet == state.rules.sector.planet then
+				local prev = state.rules.sector.info.destination
+				state.rules.sector.info.destination = other
+				if prev ~= nil then
+					prev.info:refreshImportRates(state:getPlanet())
+				end
+			end
+		end)
+		self:deselect()
+	end):size(40)
 end
 
 function LaunchPadBuild.version(_self: LaunchPadBuild): number

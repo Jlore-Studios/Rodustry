@@ -20,7 +20,6 @@ local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
 local ItemModule = require("../src/core/world/modules/ItemModule")
 local ItemStack = require("../src/core/type/ItemStack")
-local Rect = require("../src/core/arc/math/geom/Rect")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Rules: any = require("../src/core/game/Rules")
 local Writes = require("../src/core/arc/util/io/Writes")
@@ -35,6 +34,7 @@ local Item = require("../src/core/type/Item")
 local Items = require("../src/core/content/Items")
 local LAccess: any = require("../src/core/logic/LAccess")
 local Liquids = require("../src/core/content/Liquids")
+local Logic: any = require("../src/core/core/Logic")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Num = require("../src/core/java/Num")
 local Puddles: any = require("../src/core/entities/Puddles")
@@ -1132,30 +1132,6 @@ function ops.fuse(): string
 	return left
 end
 
--- What Logic's constructor listens for, here until the port's does: a destroyed building leaves its team a plan, and a
--- finished one clears the plans it overlaps.
-local function listenAsLogic(listening: () -> boolean)
-	Events.on(EventType.BlockDestroyEvent, function(e: any)
-		local tile = e.tile
-		if listening() and Vars.state.rules.ghostBlocks and tile.build ~= nil and tile:block().rebuildable then
-			tile.build:addPlan(true)
-		end
-	end)
-	Events.on(EventType.BlockBuildEndEvent, function(e: any)
-		if not listening() or e.breaking then
-			return
-		end
-		local plans = e.team:data().plans
-		local bounds = e.tile:block():bounds(e.tile.x, e.tile.y, Rect.new())
-		for i = plans.size - 1, 0, -1 do
-			local plan = plans:get(i)
-			if bounds:overlaps(plan.block:bounds(plan.x, plan.y, Rect.new())) then
-				plans:removeIndex(i)
-			end
-		end
-	end)
-end
-
 local worldreplay = {}
 
 -- The build sounds' pitches: 41 up, then 41 down, the first of each after a pause.
@@ -1291,8 +1267,9 @@ function worldreplay.run(name: string)
 		return `rotate{e.build:pos()}r{e.previous}`
 	end)
 
-	listenAsLogic(function(): boolean
-		return listening
+	-- A destroyed building leaves its team a plan, and a finished one clears the plans it overlaps.
+	local dropLogic = Events.collect(function()
+		Logic.new()
 	end)
 
 	local known: { [number]: string } = {}
@@ -1370,6 +1347,7 @@ function worldreplay.run(name: string)
 		end
 	end)
 	listening = false
+	dropLogic()
 	ConstructBlock.lastPlayed = 0
 	PowerNode.maxRange = maxRange
 	Groups.clear()

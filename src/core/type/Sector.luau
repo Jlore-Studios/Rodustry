@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Sector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: data, the rect, neighbours and the base/threat queries; no settings, saves, bundle or live game item storage.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: data, the rect, neighbours and the base/threat queries; no saves, bundle or live game item storage.
 
 -- A small section of a planet.
 --
@@ -12,11 +12,12 @@
 --     getLight and displayThreat round with Num.f32, mostly inside Vec3's and Plane's own operations.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Settings (Core.settings): saveInfo, loadInfo and clearInfo's settings half, and so setName's save and
---     addItems' save.
---   - Saves: save is a Saves.SaveSlot, held but never made here. The bundle: displayThreat's text. The played game: addItems and items read the default team's core and items, which
---     error in Team until Teams' wiring lands. getLight reads Planet.getRotation (the universe).
+--   - Saves: save is a Saves.SaveSlot, held but never made here. The bundle: displayThreat's text. The played game:
+--     addItems and items read the default team's core and items, which error in Team until Teams' wiring lands.
+--     getLight reads Planet.getRotation (the universe).
 
+local Blocks = require("../content/Blocks") :: any
+local Core = require("../arc/Core")
 local Fonts = require("../ui/Fonts")
 local Iconc = require("../gen/Iconc")
 local ItemSeq = require("./ItemSeq")
@@ -141,19 +142,38 @@ function Sector.allowLaunchLoadout(self: Sector): boolean
 		else self.planet.allowLaunchLoadout
 end
 
-function Sector.saveInfo(_self: Sector)
-	notPorted("settings")
+local function infoKey(self: Sector): string
+	return `{self.planet.name}-s-{self.id}-info`
 end
 
-function Sector.loadInfo(_self: Sector)
-	-- Upstream replaces info with settings' SectorInfo, then fixes an old naming bug in its resources (water the
-	-- block for water the liquid, and drops nulls): there are no settings to read one back from here.
-	notPorted("settings")
+function Sector.saveInfo(self: Sector)
+	Core.settings:putJson(infoKey(self), self.info)
 end
 
+function Sector.loadInfo(self: Sector)
+	self.info = Core.settings:getJson(infoKey(self), SectorInfo :: any, SectorInfo.new)
+
+	-- fix an old naming bug; this doesn't happen with new saves, but old saves need manual fixes
+	local info = self.info
+	if info.resources:contains(Blocks.water) then
+		info.resources:remove(Blocks.water)
+		info.resources:add((require :: any)("../content/Liquids").water)
+	end
+
+	-- content that is gone reads as nil, which a Seq holds
+	if info.resources:containsBoolf(function(u: any): boolean
+		return u == nil
+	end) then
+		info.resources = info.resources:select(function(u: any): boolean
+			return u ~= nil
+		end)
+	end
+end
+
+-- Removes any sector info.
 function Sector.clearInfo(self: Sector)
 	self.info = SectorInfo.new()
-	notPorted("settings")
+	Core.settings:remove(infoKey(self))
 end
 
 function Sector.isShielded(self: Sector): boolean

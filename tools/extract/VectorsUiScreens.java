@@ -7,7 +7,8 @@
 //
 // A step is [name, number, tree, drawn, told]. The steps every case has: act, by so many seconds, with Time.delta 1.5, after
 // what was posted to the application; draw; click, hover and leave, of the element with that number, counted as the tree
-// is written. The rest are the case's own.
+// is written. The rest are the case's own. In a case of a whole scene, a tree that an earlier step had is that step's
+// number, from 0.
 package rodustry;
 
 import arc.*;
@@ -143,11 +144,14 @@ public class VectorsUiScreens{
         e.fire(event);
     }
 
+    /** The headless application, which a case may put another before. */
+    static Application app;
+
     /** What was posted to the application, which runs it before it updates. */
     static TaskQueue posted() throws Exception{
         Field queue = arc.backend.headless.HeadlessApplication.class.getDeclaredField("runnables");
         queue.setAccessible(true);
-        return (TaskQueue)queue.get(Core.app);
+        return (TaskQueue)queue.get(app);
     }
 
     static String play(Case c) throws Exception{
@@ -162,6 +166,7 @@ public class VectorsUiScreens{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         count = 0;
         tree(top);
+        HashMap<String, Integer> before = new HashMap<>();
         for(int i = 0; i < c.steps.length; i += 2){
             String name = (String)c.steps[i];
             float n = ((Number)c.steps[i + 1]).floatValue();
@@ -177,7 +182,13 @@ public class VectorsUiScreens{
             }
             count = 0;
             // the scene's whole tree, but for a draw, which changes none of it
-            String now = name.equals("draw") ? "null" : tree(top);
+            String now = tree(top);
+            if(name.equals("draw")){
+                now = "null";
+            }else if(c.whole){
+                Integer step = before.putIfAbsent(now, i / 2);
+                if(step != null) now = "" + step;
+            }
             out.add("[" + str(name) + ", " + str(bits(n)) + ", " + now + ", " + str(drawn.toString()) + ", " + str(c.told.toString()) + "]");
         }
         return out.toString();
@@ -319,6 +330,7 @@ public class VectorsUiScreens{
     }
 
     static String json(ObjectMap<String, String> bundle, Cases cases) throws Exception{
+        app = Core.app;
         r = new java.util.Random(52);
         names.clear();
         Core.graphics = new MockGraphics(){

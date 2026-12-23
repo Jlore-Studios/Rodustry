@@ -146,7 +146,8 @@ function Texture.draw(self: Texture, pixmap: any, x: number?, y: number?)
 	if left < 0 or top < 0 or left + pixmap.width > self.width or top + pixmap.height > self.height then
 		return
 	end
-	local image = self.image:copy()
+	-- One the host has under its name has no pixels here: what is drawn into is clear.
+	local image = if self.image ~= nil then self.image:copy() else Pixmap.new(self.width, self.height)
 	image:draw(pixmap, left, top)
 	self.image = image
 end

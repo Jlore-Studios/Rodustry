@@ -17,9 +17,6 @@
 --     (docs/ENTITY_COMPONENTS.md).
 --   - The statics are shared by every call, as Java's are.
 --   - One of upstream's oddities is kept: collideLine's neighbors of a hit building collide at x = p.x + cx * tilesize.
---
--- What needs the block indexer (applySuppression, and a dynamicExplosion that spares a team) errors "not yet ported"
--- until Vars has one.
 local BlockFlag = require("../world/meta/BlockFlag")
 local Effect = require("./Effect")
 local EntityProcess = require("./EntityProcess")
@@ -54,10 +51,6 @@ local Damage = {}
 type Cons = (any) -> ()
 type Boolf = (any) -> boolean
 
-local function notPorted(what: string): never
-	error(`Damage: not yet ported ({what})`, 3)
-end
-
 -- Vars, on first use: it loads the content, which loads this module. So for World, Fires, Lightning and the bullets.
 local varsModule: any = nil
 local function vars(): any
@@ -76,7 +69,7 @@ local function worldClass(): any
 end
 
 local function indexer(): any
-	return vars().indexer or notPorted("the block indexer")
+	return vars().indexer
 end
 
 local Collided = {}
