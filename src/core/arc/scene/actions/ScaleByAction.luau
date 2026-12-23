@@ -36,8 +36,8 @@ end
 
 -- setAmount(x, y), and setAmount(scale), which is both.
 function ScaleByAction.setAmount(self: ScaleByAction, x: number, y: number?)
-	self.amountX = x
-	self.amountY = y or x
+	self.amountX = f32(x)
+	self.amountY = f32(y or x)
 end
 
 function ScaleByAction.getAmountX(self: ScaleByAction): number

@@ -16,6 +16,7 @@ local Draw = require("../arc/graphics/g2d/Draw")
 local Mathf = require("../arc/math/Mathf")
 local Seq = require("../arc/struct/Seq")
 local Tmp = require("../arc/util/Tmp")
+local f32 = require("../java/Num").f32
 
 local scaling = 4
 
@@ -74,7 +75,7 @@ function LightRenderer.add(self: LightRenderer, a: any, b: any?, c: any?, d: any
 		end
 		-- TODO: clipping.
 
-		local res = Color.toFloatBits(color.r, color.g, color.b, opacity)
+		local res = Color.toFloatBits(color.r, color.g, color.b, f32(opacity))
 
 		-- pool circles to prevent runaway GC usage from lambda capturing
 		local light = self.circles[self.circleIndex + 1]

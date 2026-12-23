@@ -81,6 +81,39 @@ See [LANES.md](../LANES.md).
    Upstream never adds a canvas to the world's entities, as it doesn't update, so a marker that points at one shows the
    error region. The port does the same.
 
+14. `lane/view-14-second-reading`: `arc/scene` and `arc/graphics` read again next to their Java, which the `ui` lane and
+    this one had ported. What was found and mended, each with a test that fails without it (`tests/core/arc/Reading.spec`,
+    by `VectorsViewReading.java`, unless another is named):
+    - `TextArea`: in an area lower than one line, the search for the cursor's line never ended, and the frame hung. Java's
+      ends too, once its int has wrapped: two billion steps, after which the area shows no line. The port goes there at
+      once, and what follows wraps as Java's does. (`tests/widgets.luau` and `VectorsUiWidgets.java`, both `ui`'s, still
+      say that upstream searches forever, and keep their areas tall.)
+    - `PixmapIO.readPNG`: it inflated all of a PNG's data and refused what is damaged after the image. Java stops at the
+      last row, so a small file can't ask for hundreds of megabytes.
+    - Floats: `NinePatch.scale` and its totals, which layouts take (`NinePatch.spec`, now to the bit); a light's opacity,
+      in `LightRenderer` (its spec), which mends every light at once; a font's scale; an action's duration, scale and
+      alpha; an element's scale; a cell's `fill` and a collapser's duration.
+    - `PlaneBatch3D.discard` did nothing, and `VertexBatch3D.vertex(array)` forgot the texture coordinates counted so far
+      (`graphics/g3d/Batches.spec`, whose numbers are read from the Java and not recorded).
+    - `TextureAtlas`: `new(name)` and `isDisposed` were missing, two atlases of one `TextureAtlasData` shared their
+      textures, a region removed through an iterator could still be found, and `blankAtlas`'s pixel had no image. (The first and
+      the third are read from the Java, not recorded.)
+    - What Java refuses, refused: a nil text, a text laid out past its end, a pointer outside 0 to 19, `find(nil)`,
+      `isOver(nil, x, y)`. `writePng` says it failed only for an `IOException`. `setGlyph` takes a char from -511, as Java's
+      division does. `TextField` is `Disableable` in the class data.
+
+    Read whole on both sides: every module of `arc/scene` (`Action`, `Element`, `Group`, `Scene`, `actions/`, `event/`,
+    `style/`, `utils/`, `ui/` and `ui/layout/`). In `arc/graphics`: `Blending`,
+    `Camera`, `Color`, `Colors`, `Mesh`, `Pixmap`, `PixmapIO`, `Pixmaps`, `Texture`, `VertexAttribute`, `gl/FrameBuffer`;
+    in `g2d` `Animation`, `Batch`, `Bloom`, `CacheBatch`, `Draw`, `Fill`, `Font`, `FontCache`, `GlyphLayout`, `Lines`,
+    `NinePatch`, `PixmapPacker`, `PixmapRegion`, `ScissorStack`, `TextureAtlas`, `TextureRegion`; and all of `g3d`. The
+    layouts were also run against upstream's own arithmetic compiled as C++ floats: 7,506 layouts of 3,000 random tables,
+    none different.
+
+    Seen and left, since nothing calls it so: a nil style takes the scene's where Java fails; `Slider.setSnapToValues`,
+    `Lines.stroke` and `Animation`'s negative time keep what they're given; `TextureRegionDrawable.new(nil)` is `new()`;
+    a listener that errors leaves pooled events as they were; `PngReader` used again after a failure reads the second file.
+
 ## On Roblox
 
 - **One call a frame:** `stage:game()` runs `Vars.renderer:update()`, shows its list and puts Roblox's camera where the

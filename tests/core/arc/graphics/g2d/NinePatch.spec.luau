@@ -37,7 +37,8 @@ local SIZES = {
 local function sizes(patch: any, want: { number }, name: string)
 	for i, get in SIZES do
 		local got = patch[get](patch)
-		assert.truthy(drawn.near(got, want[i]), `{name}: {get} is {got}, and Java's is {want[i]}`)
+		-- To the bit: layouts take these.
+		assert.truthy(got == f32(want[i]), `{name}: {get} is {got}, and Java's is {want[i]}`)
 	end
 end
 

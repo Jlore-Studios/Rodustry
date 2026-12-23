@@ -636,8 +636,8 @@ end
 
 -- Sets the scale X and scale Y, which is X's if left out.
 function Element.setScale(self: Element, scaleX: number, scaleY: number?)
-	self.scaleX = scaleX
-	self.scaleY = if scaleY == nil then scaleX else scaleY
+	self.scaleX = f32(scaleX)
+	self.scaleY = f32(if scaleY == nil then scaleX else scaleY)
 end
 
 -- Adds the specified scale to the current scale. Y's is X's if left out.

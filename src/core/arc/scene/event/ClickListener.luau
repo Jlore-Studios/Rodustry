@@ -150,8 +150,10 @@ function ClickListener.clicked(_self: ClickListener, _event: any, _x: number, _y
 -- isOver(): whether the mouse or touch is over the element or pressed and within the tap square. isOver(element, x, y):
 -- whether the specified position is over the specified element.
 function ClickListener.isOver(self: ClickListener, element: any?, x: number?, y: number?): boolean
-	if element == nil then
+	if x == nil then
 		return self.over or self.pressed
+	elseif element == nil then
+		error("NullPointerException: the element is null", 0)
 	end
 	local v1 = Tmp.v1
 	element:localToStageCoordinates(v1:set(x :: number, y))

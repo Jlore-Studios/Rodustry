@@ -20,7 +20,7 @@ export type TemporalAction = any
 
 function TemporalAction.construct(self: any, duration: number?, interpolation: any)
 	Action.construct(self)
-	self.duration = duration or 0
+	self.duration = f32(duration or 0)
 	self.time = 0
 	self.interpolation = interpolation
 	self.reverse = false
@@ -98,7 +98,7 @@ end
 
 -- Sets the length of the transition in seconds.
 function TemporalAction.setDuration(self: TemporalAction, duration: number)
-	self.duration = duration
+	self.duration = f32(duration)
 end
 
 function TemporalAction.getInterpolation(self: TemporalAction): any

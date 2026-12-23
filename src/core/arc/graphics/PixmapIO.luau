@@ -268,15 +268,16 @@ local function getImage(self: PngReader, bb: buffer)
 	local wT = width * 4
 	local v = (if bitDepth == 4 then width // 2 else width) * bpx + 1 -- scanLine width
 
-	-- What Java's Inflater says of a file too short to have a header.
-	if self.imgData == nil then
-		error('NullPointerException: Cannot read the array length because "input" is null', 0)
-	end
-
-	-- Java inflates a line at a time. The data of an image that is cut short leaves the lines it has none for as they
-	-- were, two lines before.
-	local lines, problem = Zlib.inflatePrefix(self.imgData :: buffer, 0, self.dataLen)
-	if problem ~= nil and string.find(problem, "unexpected end", 1, true) == nil and problem ~= "missing checksum" then
+	-- Java inflates a line at a time, and nothing after the last: what is wrong further on it never sees, and here a small
+	-- file can't grow without end. A block of bytes as they are is up to 65535 long and comes whole. The data of an image
+	-- that is cut short leaves the lines it has none for as they were, two lines before.
+	local lines, problem = Zlib.inflatePrefix(self.imgData :: buffer, 0, self.dataLen, height * v + 65535)
+	if
+		problem ~= nil
+		and buffer.len(lines) <= height * v
+		and string.find(problem, "unexpected end", 1, true) == nil
+		and problem ~= "missing checksum"
+	then
 		local cause = Throwable.new("java.util.zip.DataFormatException", problem)
 		error(Throwable.new("java.io.IOException", cause:toString(), cause), 0)
 	end
@@ -369,6 +370,9 @@ function PixmapIO.writePng(file: any, pixmap: Pixmap.Pixmap)
 		writer:write(file, pixmap)
 	end)
 	if not ok then
+		if not Throwable.isIOException(why) then
+			error(why, 0)
+		end
 		error(`ArcRuntimeException: Error writing PNG: {file:toString()}: {why}`, 0)
 	end
 end

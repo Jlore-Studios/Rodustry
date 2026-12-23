@@ -85,7 +85,7 @@ function Collapser.new(content: any, collapsed: boolean): Collapser
 end
 
 function Collapser.setDuration(self: Collapser, seconds: number): Collapser
-	self.seconds = seconds
+	self.seconds = f32(seconds)
 	return self
 end
 

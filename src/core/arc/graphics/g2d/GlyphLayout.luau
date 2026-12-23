@@ -549,6 +549,9 @@ function GlyphLayout.setText(
 			end
 			runEnd = stop -- End of string, process last run.
 		else
+			if start >= length then
+				error(`StringIndexOutOfBoundsException: Index {start} out of bounds for length {length}`, 0)
+			end
 			local ch = readu16(units, start * 2)
 			start += 1
 			if ch == NEWLINE then
