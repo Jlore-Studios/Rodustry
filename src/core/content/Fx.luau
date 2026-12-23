@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/content/Fx.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the effects' values are data; the renderers are functions by name.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the effects' values are data; the renderers are functions by name.
 
 -- The base game's visual effects. Upstream's static initializer constructs each, with its renderer; here ContentData
 -- builds them from the content dump (./data/effect.luau) when this module loads, and sets these fields, upstream's
@@ -12,8 +12,6 @@
 --     Fx use them too.
 --   - Java's data tests: `instanceof Position` is having getX, `instanceof Unit` is having UnitComp, and a Vec2[] is a
 --     Luau array.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": fireRemove (FireComp's regions).
 local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
 local ContentData = require("./ContentData")
@@ -50,10 +48,6 @@ Fx.v = v
 
 local tilesize = 8
 
-local function notPorted(what: string): never
-	error(`Fx: not yet ported ({what})`, 3)
-end
-
 -- The classes the renderers test their data against. They use Fx themselves, so they load when a renderer first needs
 -- one (CLAUDE.md, rule 3).
 local loadedClasses: any
@@ -69,6 +63,7 @@ local function classes(): any
 			ShieldArcAbility = (require :: any)("../entities/abilities/ShieldArcAbility"),
 			Liquids = (require :: any)("./Liquids"),
 			Item = (require :: any)("../type/Item"),
+			FireComp = (require :: any)("../entities/comp/FireComp"),
 			UnitAssembler = (require :: any)("../world/blocks/units/UnitAssembler"),
 		}
 	end
@@ -1417,7 +1412,7 @@ function renderers.burning(e: any)
 end
 
 function renderers.fireRemove(e: any)
-	local Fire = notPorted("FireComp")
+	local Fire = classes().FireComp
 	if Fire.regions[1] == nil then
 		return
 	end

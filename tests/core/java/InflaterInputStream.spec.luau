@@ -57,8 +57,9 @@ return {
 					return if n == 0 then -1 else n
 				end)
 				if type(want) == "string" then
-					assert.equal(if ok then `{got}` else string.match(got, "^%a+"), want, at)
-					ended[want] = (ended[want] or 0) + 1
+					assert.equal(if ok then `{got}` else got, want, at)
+					local class = string.match(want, "^%a+") :: string
+					ended[class] = (ended[class] or 0) + 1
 					continue
 				end
 				if not ok then
@@ -90,11 +91,20 @@ return {
 					sum = Num.int32(sum * 31 + c)
 				end
 			end)
-			local ending = if ok then "end" else string.match(tostring(e), "^%a+") :: string
+			local ending = if ok then "end" else tostring(e)
 			assert.equal({ count, sum, ending } :: { any }, { row[2], row[3], row[4] } :: { any }, `block {i}`)
-			ended[ending] = (ended[ending] or 0) + 1
+			local class = string.match(ending, "^%a+") :: string
+			ended[class] = (ended[class] or 0) + 1
 		end
 		assert.truthy(ended.EOFException > 50 and ended.ZipException > 100, "errors")
+	end,
+
+	["what a stream starts with that can't be one"] = function()
+		for i, row in inflater.headers do
+			local s = InflaterInputStream.new(ByteArrayInputStream.new(io.unhex(row[1])))
+			local _, got = pcall(s.read, s)
+			assert.equal(tostring(got), row[2], `header {i}, {row[1]}`)
+		end
 	end,
 
 	["it hands out the inflated bytes, then -1"] = function()

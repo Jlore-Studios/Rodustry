@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeItemDynamic.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build and its rebuild wait for the UI tables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a function of the building is a Luau function.
 
 -- A consumer of whichever item stacks its function names for a building, taken when triggered.
 --
@@ -8,9 +8,10 @@
 -- an array of stacks, and Java's Math.round(float) is the local round below (ties up), as World's is. A
 -- dumped one's items is the dump's marker rather than a function, so it errors where it is called instead
 -- of guessing (ConsumePowerDynamic's lambda does the same).
--- Not yet ported, erroring "not yet ported": build(build, table) and its private rebuild (the UI tables).
 local Consume = require("./Consume")
 local Num = require("../../java/Num")
+local ReqImage = require("../../ui/ReqImage") :: any
+local StatValues = require("../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -18,10 +19,6 @@ local ConsumeItemDynamic = setmetatable({}, Consume)
 ConsumeItemDynamic.__index = ConsumeItemDynamic
 
 export type ConsumeItemDynamic = any
-
-local function notPorted(what: string): never
-	error(`ConsumeItemDynamic: not yet ported ({what})`, 3)
-end
 
 -- Java's Math.round(float): the closest int, ties rounding up.
 local function round(value: number): number
@@ -44,8 +41,43 @@ function ConsumeItemDynamic.apply(_self: ConsumeItemDynamic, block: any)
 	block.acceptsItems = true
 end
 
-function ConsumeItemDynamic.build(_self: ConsumeItemDynamic, _build: any, _table: any)
-	notPorted("UI")
+local function rebuild(self: ConsumeItemDynamic, build: any, table_: any)
+	table_:clear()
+	local i = 0
+
+	for _, stack in self.items(build) do
+		table_
+			:add(
+				ReqImage.new(
+					StatValues.stack(stack.item, round(f32(stack.amount * self.multiplier(build)))),
+					function(): boolean
+						return build.items ~= nil
+							and build.items:has(stack.item, round(f32(stack.amount * self.multiplier(build))))
+					end
+				)
+			)
+			:padRight(8)
+			:left()
+		i += 1
+		if i % 4 == 0 then
+			table_:row()
+		end
+	end
+end
+
+function ConsumeItemDynamic.build(self: ConsumeItemDynamic, build: any, table_: any)
+	local current = self.items(build)
+
+	table_:tableCons(function(cont: any)
+		table_:update(function()
+			if not rawequal(current, self.items(build)) then
+				rebuild(self, build, cont)
+				current = self.items(build)
+			end
+		end)
+
+		rebuild(self, build, cont)
+	end)
 end
 
 function ConsumeItemDynamic.trigger(self: ConsumeItemDynamic, build: any)

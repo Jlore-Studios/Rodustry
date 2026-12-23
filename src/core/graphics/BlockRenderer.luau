@@ -369,7 +369,13 @@ function BlockRenderer.cacheChunk(self: BlockRenderer, layer: number, cx: number
 		chunk.spriteCacheIndices[layer + 1] = index
 		self.queuedCacheDraws[layer + 1][index + 1] = self.queuedCacheDraws[layer + 1][index + 1] or {}
 	end
-	chunk.caches[layer + 1] = { name = "list", list = cache, disposed = false }
+	chunk.caches[layer + 1] = {
+		name = "list",
+		list = cache,
+		spot = `blocks {layer} {cx} {cy}`,
+		layer = BuildingCacheLayer.all[layer + 1],
+		disposed = false,
+	}
 end
 
 -- Fills in what the shadow buffer shows of a tile, a pixel.
