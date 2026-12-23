@@ -31,11 +31,11 @@ towers, base shields, force projectors and the target dummy.
 
 ## Needs
 
-- systems: `Logic.updateEntities()`, and `Vars.indexer` and `Vars.pathfinder` made where Java's `Vars.init()` makes them.
+- systems: `Logic.updateEntities()` (a version is on `lane/power-02-proofs`), and `Vars.indexer` and `Vars.pathfinder` made where Java's `Vars.init()` makes them.
   No building updates in a world until then.
 - distribution: `PowerSource`'s building (on its branch), for `defense-support`.
 - bullets: `Units` (doors, menders' boosts), `Lightning` (surge walls), `BulletType.buildingDamage` and `shieldDamage`.
-- Nobody has `FogControl` yet: a radar's scan errors without it.
+- game: `FogControl` (on `lane/game-03-universe`): a radar's scan errors without it.
 - world: `TeamData.tree()`, for automatic doors.
 
 ## Open problems
