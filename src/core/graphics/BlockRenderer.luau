@@ -902,9 +902,9 @@ function BlockRenderer.drawTree(self: BlockRenderer, tree: any)
 end
 
 -- Has the player's team see a building in sight. Returns whether it hadn't until now.
-local function see(self: BlockRenderer, build: any, pteam: any): boolean
-	local hi, lo = Long.shl(0, 1, pteam.id % 64) -- as Java shifts
-	build.visibleFlagsHi, build.visibleFlagsLo = Long.bor(build.visibleFlagsHi, build.visibleFlagsLo, hi, lo)
+local function see(self: BlockRenderer, build: any, flagHi: number, flagLo: number): boolean
+	build.visibleFlagsHi = bit32.bor(build.visibleFlagsHi, flagHi)
+	build.visibleFlagsLo = bit32.bor(build.visibleFlagsLo, flagLo)
 	if not build.wasVisible then
 		build.wasVisible = true
 		self:updateShadow(build)
@@ -918,6 +918,7 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 	local pteam = playerTeam()
 	local renderer = Vars().renderer
 	local none = air()
+	local flagHi, flagLo = Long.shl(0, 1, pteam.id % 64) -- 1L << pteam.id, as Java shifts
 
 	self:drawDestroyed()
 
@@ -969,7 +970,7 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 			end
 
 			if build ~= nil then
-				if visible and see(self, build, pteam) and block.drawCached then
+				if visible and see(self, build, flagHi, flagLo) and block.drawCached then
 					build:recache()
 				end
 
@@ -996,7 +997,7 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 		local visible = not build:inFogTo(pteam)
 
 		if visible or build.wasVisible then
-			if visible and see(self, build, pteam) then
+			if visible and see(self, build, flagHi, flagLo) then
 				self:recacheBuilding(build.block.buildingCacheLayer, build.tile)
 			end
 

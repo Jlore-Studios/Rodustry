@@ -32,6 +32,7 @@ local Draw = require("../arc/graphics/g2d/Draw")
 local Layer = require("../graphics/Layer")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local lazy = require("../java/lazy")
 local Pal = require("../graphics/Pal")
 local Rand = require("../arc/math/Rand")
 local Scaled = require("../arc/math/Scaled")
@@ -140,9 +141,17 @@ local function ContentData(): any
 end
 
 -- Decal needs the entities, which need the content.
-local function Decal(): any
+local Decal = lazy(function(): any
 	return (require :: any)("./Decal")
-end
+end)
+
+local EntityProcess = lazy(function(): any
+	return (require :: any)("./EntityProcess")
+end)
+
+local EffectState = lazy(function(): any
+	return (require :: any)("./EffectState")
+end)
 
 local function headless(): boolean
 	return Vars().headless or Vars().renderer == nil
@@ -207,15 +216,14 @@ function Effect.create(self: Effect, x: number, y: number, rotation: number, col
 end
 
 function Effect.add(self: Effect, x: number, y: number, rotation: number, color: any, data: any)
-	local EntityProcess = (require :: any)("./EntityProcess")
-	local entity = (require :: any)("./EffectState").create()
+	local entity = EffectState().create()
 	entity.effect = self
 	entity.rotation = f32(self.baseRotation + rotation)
 	entity.data = data
 	entity.lifetime = self.lifetime
 	entity:set(x, y)
 	entity.color:set(color)
-	if self.followParent and EntityProcess.is(data, "PosComp") then
+	if self.followParent and EntityProcess().is(data, "PosComp") then
 		entity.parent = data
 		entity.rotWithParent = self.rotWithParent
 	end

@@ -37,6 +37,7 @@ local DrawBlock = require("../world/draw/DrawBlock")
 local FloatingDecimal = require("../java/FloatingDecimal")
 local Interp: any = require("../arc/math/Interp")
 local KeyBind = require("../arc/input/KeyBind")
+local lazy = require("../java/lazy")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
@@ -1770,14 +1771,14 @@ end
 -- The classes that make effects of their own, by the lambda that renders one, as the dump names it: the ones in
 -- UnitTypes' weapons, and PayloadMassDriver's transferEffect.
 local RENDERER_HOLDERS: { [string]: () -> any } = {
-	["mindustry.world.blocks.payloads.PayloadMassDriver"] = function()
+	["mindustry.world.blocks.payloads.PayloadMassDriver"] = lazy(function()
 		return (require :: any)("../world/blocks/payloads/PayloadMassDriver")
-	end,
+	end),
 }
 for _, lambda in { "$32$1$1", "$35$1$1", "$40$1$1", "$44$1$1", "$45$2$1", "$46$2$4" } do
-	RENDERER_HOLDERS["mindustry.content.UnitTypes" .. lambda] = function()
+	RENDERER_HOLDERS["mindustry.content.UnitTypes" .. lambda] = lazy(function()
 		return (require :: any)("./UnitTypes")
-	end
+	end)
 end
 
 -- Builds the effects, Fx's static fields, into the holder: Fx's static initializer. Effects aren't content and refer

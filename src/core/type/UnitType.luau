@@ -49,6 +49,7 @@ local Lines = require("../arc/graphics/g2d/Lines")
 local Long = require("../java/Long")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local lazy = require("../java/lazy")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Pal = require("../graphics/Pal")
 local Scaling = require("../arc/util/Scaling")
@@ -74,6 +75,7 @@ local World = require("../core/World")
 
 local f32 = Num.f32
 local is = EntityProcess.is
+
 -- Java's static legOffset, which draw and the legs share.
 local legOffset = Vec2.new()
 
@@ -148,9 +150,9 @@ local function Floor(): any
 end
 
 -- mindustry.content.Blocks and mindustry.ai.types.LogicAI, required on first use.
-local function Blocks(): any
+local Blocks = lazy(function(): any
 	return (require :: any)("../content/Blocks")
-end
+end)
 
 local function LogicAI(): any
 	return (require :: any)("../ai/types/LogicAI")
@@ -2503,7 +2505,7 @@ function UnitType.drawMech(self: UnitType, mech: any)
 	local extension = Mathf.lerp(mech:walkExtend(false), 0, e)
 	local boostTrns = f32(e * 2)
 
-	local floor = if unit:isFlying() then (require :: any)("../content/Blocks").air else unit:floorOn()
+	local floor = if unit:isFlying() then Blocks().air else unit:floorOn()
 
 	if floor.isLiquid then
 		Draw.color(Color.white, floor.mapColor, 0.5)
