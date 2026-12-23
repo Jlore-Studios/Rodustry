@@ -18,7 +18,7 @@
 -- Item module (Block's header), and the handlers are upstream's reads of
 -- the building, live on anything holding those fields, as Sorter's are.
 -- Not yet ported, each path erroring so (port/status.json):
---   - UI: the bar's contents, getCursor, buildConfiguration, display.
+--   - UI: the bar's contents, buildConfiguration, display.
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
 local ConsumeLiquid = require("../../consumers/ConsumeLiquid")
@@ -29,6 +29,7 @@ local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
+local Graphics = require("../../../arc/Graphics")
 local Interp = require("../../../arc/math/Interp")
 local Item = require("../../../type/Item")
 local Layer = require("../../../graphics/Layer")
@@ -49,6 +50,7 @@ local TypeIO = require("../../../io/TypeIO")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local SystemCursor = Graphics.Cursor.SystemCursor
 
 local LandingPad = setmetatable({}, Block)
 LandingPad.__index = LandingPad
@@ -456,8 +458,8 @@ function LandingPadBuild.drawSelect(self: LandingPadBuild)
 	self:drawItemSelection(self.configField)
 end
 
-function LandingPadBuild.getCursor(_self: LandingPadBuild): any
-	return notPorted("UI")
+function LandingPadBuild.getCursor(self: LandingPadBuild): any
+	return if not self:accessible() then SystemCursor.arrow else (Building :: any).getCursor(self)
 end
 
 function LandingPadBuild.shouldShowConfigure(self: LandingPadBuild, _player: any): boolean

@@ -20,6 +20,7 @@ local Icon = require("../src/core/gen/Icon")
 local Image = require("../src/core/arc/scene/ui/Image")
 local InputEvent = require("../src/core/arc/scene/event/InputEvent")
 local Label = require("../src/core/arc/scene/ui/Label")
+local Links = require("../src/core/ui/Links")
 local Log = require("../src/core/arc/util/Log")
 local Num = require("../src/core/java/Num")
 local Obj = require("../src/core/java/Obj")
@@ -73,13 +74,6 @@ local function atlas(vectors: any, pages: { any }): any
 	return made
 end
 
--- Fonts' maps of the content's icons, empty again. They outlive a spec.
-function screens.clearIcons()
-	for _, map in { Fonts.unicodeIcons, Fonts.unicodeToNameField, Fonts.stringIcons, Fonts.largeIcons } do
-		table.clear(map)
-	end
-end
-
 -- Runs with upstream's fonts, atlas and icons as the recorder has them, then puts back what that set.
 --
 -- vectors: the recorder's, for its regions and its fonts' text. record: gives the batch its draw and drawVertices.
@@ -91,7 +85,7 @@ function screens.loaded(vectors: any, record: (any) -> (), run: () -> ())
 		screens.warned += 1
 	end
 	local statics = {}
-	for _, module in { Fonts, Icon, Styles, Tex } :: { any } do
+	for _, module in { Fonts, Icon, Links, Styles, Tex } :: { any } do
 		statics[module] = table.clone(module)
 	end
 	local emojis = {}
@@ -130,7 +124,7 @@ function screens.loaded(vectors: any, record: (any) -> (), run: () -> ())
 		return `{raised}\n{debug.traceback()}`
 	end)
 	Scl.setProduct(1)
-	screens.clearIcons()
+	Fonts.clearIcons()
 	core.atlas, Log.logger = atlasBefore, logger
 	for module, fields in statics do
 		table.clear(module)
@@ -189,12 +183,17 @@ function screens.same(got: string, want: string, where: string)
 	end
 end
 
+-- A page's number, or the size of a texture that is none.
+local function page(texture: any): string
+	return if texture.page ~= nil then tostring(texture.page) else `{texture.width}x{texture.height}`
+end
+
 local function named(names: any, x: any): string?
 	if x == nil then
 		return nil
 	elseif names[x] == nil and Obj.instanceOf(x, TextureRegionDrawable) then
 		local t = x:getRegion()
-		return `region {t.texture.page} {bits(t.u, t.v, t.u2, t.v2)} {screens.value(names, x.tintField)}`
+		return `region {page(t.texture)} {bits(t.u, t.v, t.u2, t.v2)} {screens.value(names, x.tintField)}`
 	end
 	return screens.value(names, x)
 end
@@ -293,7 +292,7 @@ function screens.record(batch: any)
 	function batch.draw(_self: any, t: any, ...: number)
 		table.insert(
 			drawn,
-			`region {t.texture.page} {bits(t.u, t.v, t.u2, t.v2)} {bits(...)} {bits(Draw.getColor():toFloatBits())}`
+			`region {page(t.texture)} {bits(t.u, t.v, t.u2, t.v2)} {bits(...)} {bits(Draw.getColor():toFloatBits())}`
 		)
 	end
 	function batch.drawVertices(_self: any, texture: any, v: { number }, offset: number, amount: number)
@@ -304,7 +303,7 @@ function screens.record(batch: any)
 		end
 		table.insert(
 			drawn,
-			`vertices {texture.page} {amount}{if amount == 0 then "" else " " .. bits(x1, y1, x2, y2, v[offset + 3])}`
+			`vertices {page(texture)} {amount}{if amount == 0 then "" else " " .. bits(x1, y1, x2, y2, v[offset + 3])}`
 		)
 	end
 end

@@ -6,6 +6,8 @@
 local assert = require("../../assert")
 local ContentLoader = require("../../../src/core/core/ContentLoader")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local Events = require("../../../src/core/arc/Events")
+local EventType = require("../../../src/core/game/EventType")
 local Item = require("../../../src/core/type/Item")
 local Items = require("../../../src/core/content/Items")
 local Liquid = require("../../../src/core/type/Liquid")
@@ -106,31 +108,97 @@ return {
 		assert.equal(Vars.content:getLastAdded(), probe)
 	end,
 
-	["init passes over content whose init isn't ported yet, and still fails on anything else"] = function()
+	["each method runs once on everything, in order, and what one raises goes on"] = function()
 		Vars.init()
 		local calls = {}
-		local good = Item.new("good") :: any
-		good.init = function()
-			table.insert(calls, "good")
+		for _, name in { "one", "two" } do
+			local item = Item.new(name) :: any
+			for _, method in { "init", "postInit", "loadIcon", "load" } do
+				item[method] = function(self: any)
+					assert.truthy(rawequal(self, item))
+					table.insert(calls, `{method} {name}`)
+				end
+			end
 		end
-		local bad = Item.new("bad") :: any
-		bad.init = function()
-			error("Bad: not yet ported (test)", 0)
+		local fired = 0
+		local function listener()
+			fired += 1
+			table.insert(calls, "event")
 		end
-		Vars.content:initialize("init")
-		assert.equal(table.concat(calls, ","), "good")
-		Vars.content:initialize("postInit")
-		assert.equal(good.databaseCategory, "item")
-		assert.equal(bad.databaseCategory, "item")
+		Events.on(EventType.ContentInitEvent, listener)
+		local logicVars = Vars.logicVars
+		Vars.logicVars = {
+			init = function()
+				table.insert(calls, "logicVars")
+			end,
+		}
+		local ok, err = pcall(function()
+			-- Another Vars.init()'s empty tile, whose blocks are another game's.
+			assert.equal(Vars.emptyTile, nil)
+			Vars.content:setCurrentMod(nil)
+			local Block = require("../../../src/core/world/Block")
+			local air = Block.new("air") :: any
+			for _, method in { "init", "postInit", "loadIcon", "load" } do
+				air[method] = function() end
+			end
+			Vars.content:init()
+			Vars.content:load()
+			assert.equal(fired, 1)
+			Vars.content:load()
+			Vars.content:initialize("init")
+			assert.equal(calls, {
+				"init one",
+				"init two",
+				"postInit one",
+				"postInit two",
+				"logicVars",
+				"event",
+				"loadIcon one",
+				"loadIcon two",
+				"load one",
+				"load two",
+			})
+			assert.equal({ Vars.emptyTile.x, Vars.emptyTile.y }, { 32747, 32747 })
+			assert.equal(Vars.emptyTile:block().name, "air")
+		end)
+		Vars.logicVars = logicVars
+		Events.remove(EventType.ContentInitEvent, listener)
+		if not ok then
+			error(err, 0)
+		end
 
 		Vars.init()
+		assert.equal(Vars.emptyTile, nil, "a new game's content isn't there yet")
 		local worse = Item.new("worse") :: any
 		worse.init = function()
-			error("Bad: something else", 0)
+			error("Bad: not yet ported (test)", 0)
 		end
 		assert.errors(function()
 			Vars.content:initialize("init")
-		end, "Bad: something else")
+		end, "Bad: not yet ported (test)")
+		assert.equal(Vars.content.initialization:contains("init"), false)
+	end,
+
+	["what a mod's content raises is logged, and waits for Mods"] = function()
+		Vars.init()
+		local item = Item.new("modded") :: any
+		item.minfo.mod = { name = "a mod" }
+		item.init = function()
+			error("Bad: a mod's", 0)
+		end
+		local logger = Log.logger
+		local logged = {} :: { string }
+		Log.logger = function(_, text: string)
+			table.insert(logged, text)
+		end
+		local ok, err = pcall(function()
+			Vars.content:initialize("init")
+		end)
+		Log.logger = logger
+		assert.equal(ok, false)
+		assert.truthy(string.find(tostring(err), "not yet ported (Mods.handleContentError)", 1, true), tostring(err))
+		assert.equal(#logged, 1)
+		assert.truthy(string.find(logged[1], "Bad: a mod's", 1, true), logged[1])
 	end,
 
 	["copy keeps the content and what has been initialized"] = function()
@@ -248,17 +316,8 @@ return {
 
 	["what isn't ported errors"] = function()
 		local loader = ContentLoader.new()
-		for _, call in
-			{
-				function()
-					loader:load()
-				end,
-				function()
-					loader:loadColors()
-				end,
-			}
-		do
-			assert.errors(call, "not yet ported")
-		end
+		assert.errors(function()
+			loader:loadColors()
+		end, "not yet ported (Pixmap)")
 	end,
 }

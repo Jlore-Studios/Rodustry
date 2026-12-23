@@ -43,7 +43,7 @@ function CoreItemsDisplay.rebuild(self: CoreItemsDisplay)
 	end
 
 	self:update(function()
-		self.core = Vars.player:team():core()
+		self.core = Vars.player.team:core()
 
 		if
 			Vars.content:items():containsBoolf(function(item)
