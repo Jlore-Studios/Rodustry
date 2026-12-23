@@ -19,6 +19,8 @@ local DataOutputStream = require("../src/core/java/DataOutputStream")
 local distributiondraws = require("./distributiondraws")
 local DuctJunction = require("../src/core/world/blocks/distribution/DuctJunction")
 local EntityGroup = require("../src/core/entities/EntityGroup")
+local Events = require("../src/core/arc/Events")
+local EventType: any = require("../src/core/game/EventType")
 local Fx = require("../src/core/content/Fx")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
@@ -47,6 +49,8 @@ local fs = require("@lune/fs")
 local json = require("../tools/json")
 local listeners = require("../tools/listeners")
 local longhex = require("./longhex")
+
+local Trigger = EventType.Trigger
 
 local replay = {}
 
@@ -134,7 +138,7 @@ local function block(name: string): any
 end
 
 local function named(kind: any, name: string): any
-	return assert(Vars.content:getByName(kind, name), `no {kind.name} {name}`)
+	return (assert(Vars.content:getByName(kind, name), `no {kind.name} {name}`))
 end
 
 local function hexOf(build: any): string
@@ -347,11 +351,26 @@ local function look(clock: any, out: { any }, body: () -> ())
 	Core.camera = Camera.new()
 	Core.camera.width, Core.camera.height = 10000, 10000
 	Vars.renderer, Vars.headless = renderer, false
+	local player, control = Vars.player, Vars.control
+	Vars.control = {} :: any
+	if clock.own then
+		Vars.player = {
+			team = function(_self: any): any
+				return Team.sharded
+			end,
+		} :: any
+	end
+	local alarm = function()
+		table.insert(out, { "teamCoreDamage" } :: any)
+	end
+	Events.on(Trigger.teamCoreDamage, alarm)
 	local ok, err = xpcall(body, function(message: any): string
 		return `{message}\n{debug.traceback()}`
 	end)
 	Vars.renderer, Vars.headless, Core.camera = wasRenderer, true, camera
 	Building.playDestroySound = playDestroySound
+	Vars.player, Vars.control = player, control
+	Events.remove(Trigger.teamCoreDamage, alarm)
 	if not ok then
 		error(err, 0)
 	end
@@ -374,7 +393,7 @@ local function look(clock: any, out: { any }, body: () -> ())
 	end
 end
 
-local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: number, seen: boolean })
+local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: number, seen: boolean, own: boolean })
 	local fx: { any } = {}
 	local function same(what: string, actual: any, expected: any)
 		local a, b = show(actual), show(expected)
@@ -533,7 +552,7 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 	elseif kind == "hit" then
 		wake()
 		look(clock, fx, function()
-			buildAt(op.x, op.y):damageTeam(Team.get(op.team), toFloat(op.amount))
+			buildAt(op.x, op.y):damageTeam(if op.team < 0 then nil else Team.get(op.team), toFloat(op.amount))
 		end)
 		settle()
 	elseif kind == "launch" then
@@ -545,6 +564,22 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		for _, b in everyBuilding() do
 			b.wasVisible = op.on
 		end
+	elseif kind == "counted" then
+		local out = {}
+		for _, item in op.items do
+			table.insert(out, Vars.state.stats.coreItemCount:get(named(ContentType.item, item)))
+		end
+		same("counted", out, op.out)
+	elseif kind == "own" then
+		clock.own = op.on
+	elseif kind == "online" then
+		Vars.net.activeField, Vars.net.serverField = op.as ~= "local", op.as == "server"
+	elseif kind == "fallen" then
+		local core = buildAt(op.x, op.y)
+		core.lastDamage = Team.get(op.team)
+		wake()
+		core:afterDestroyed()
+		settle()
 	elseif kind == "overlay" then
 		same(
 			"overlay",
@@ -643,7 +678,7 @@ local function play(scenario: Scenario)
 		block(name).lastBuild = nil
 	end
 
-	local watch, clock = {}, { tick = 0, seen = false }
+	local watch, clock = {}, { tick = 0, seen = false, own = false }
 	for i, op in scenario.ops do
 		local ok, err = xpcall(perform, function(message: any): string
 			return if type(message) == "string" and string.find(message, "^%S+:%d+: ") == nil
@@ -677,6 +712,7 @@ function replay.run(scenario: Scenario)
 	listeners.remove(listening)
 	Vars.world, Vars.headless, Vars.state = world, headless, state
 	Vars.indexer, Vars.spawner = wasIndexer, wasSpawner
+	Vars.net.activeField, Vars.net.serverField = false, false
 	PowerNode.maxRange = maxRange
 	if not ok then
 		error(err, 0)

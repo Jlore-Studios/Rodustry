@@ -14,13 +14,11 @@
 --     with the dump's table, as BurstDrill's speedCurve is.
 --   - nextItems, upstream's private static hand-off between beforePlaceBegan and
 --     placeBegan, is a local.
---   - CoreBuild is a server's or a local game's: what Java does only for a client or
---     its player is left out, each place saying so.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Units and players: playerSpawn past its guard, and onControlSelect.
---   - Net: afterDestroyed's resend of a captured core's tile.
---   - Fonts: drawPlace's reason a core can't be placed. The sounds and land music are nil, as every block's are.
+--   - Fonts: drawPlace's reason a core can't be placed. The sounds and land music are nil, as every block's are,
+--     so the game-over blast at full volume (playDestroySound) errors.
 --   - UI: buildConfiguration, a client's fade in beginLaunch, and the capacity bar's contents, as every bar's.
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
@@ -757,19 +755,37 @@ function CoreBuild.onDestroyed(self: any)
 end
 
 function CoreBuild.playDestroySound(self: any)
-	-- At full volume for a game over of the client's own team: a server has no player.
-	Building.playDestroySound(self)
+	local player: any = Vars.player
+	if
+		self.team:data().cores.size <= 1
+		and player ~= nil
+		and player:team() == self.team
+		and (Vars.state.rules :: any).canGameOver
+	then
+		--play at full volume when doing a game over
+		notPorted("sounds")
+	else
+		Building.playDestroySound(self)
+	end
 end
 
 function CoreBuild.afterDestroyed(self: any)
 	Building.afterDestroyed(self)
 	if (Vars.state.rules :: any).coreCapture then
-		self.tile:setBlock(self.block, self.lastDamage)
+		if not Vars.net:client() then
+			local tile, block, lastDamage = self.tile, self.block, self.lastDamage
+			tile:setBlock(block, lastDamage)
 
-		--core is invincible for several seconds to prevent recapture
-		self.tile.build.iframes = self.block.captureInvicibility
+			--core is invincible for several seconds to prevent recapture
+			tile.build.iframes = block.captureInvicibility
 
-		-- On a hosting server Java also sends the tile, a tick later: that comes with the net (the header).
+			if Vars.net:server() then
+				--delay so clients don't destroy it afterwards
+				Time.run(0, function()
+					tile:setNet(block, lastDamage, 0)
+				end)
+			end
+		end
 	end
 end
 
@@ -902,8 +918,14 @@ function CoreBuild.owns(self: any, a: any, b: any?): boolean
 		and (tile.linkedCore == core or tile.linkedCore == nil)
 end
 
--- Java's damage(float) override tells the client its own core is hit (Trigger.teamCoreDamage) and calls super: a server
--- has no player, so Building's is inherited.
+function CoreBuild.damage(self: any, amount: number)
+	local player: any, control: any = Vars.player, Vars.control
+	if player ~= nil and self.team == player:team() and control ~= nil then
+		control.lastDamagedCore = self
+		Events.fire(EventType.Trigger.teamCoreDamage)
+	end
+	Building.damage(self, amount)
+end
 
 function CoreBuild.onRemoved(self: any)
 	--with other cores remaining, the network outlives this core, so detached storage takes its items out of it.
@@ -984,19 +1006,27 @@ function CoreBuild.handleItem(self: any, source: any, item: any)
 		state.stats.coreItemCount:increment(item)
 	end
 
-	-- Java's else branch is a client's; this is a server or a local game.
-	if self.team == state.rules.defaultTeam and state:isCampaign() and not incinerate then
-		state.rules.sector.info:handleCoreItem(item, 1)
-	end
-
-	if self.items:get(item) >= self.storageCapacity or incinerate then
-		--create item incineration effect at random intervals
-		if not self.noEffect then
-			StorageBlock.incinerateEffect(self, source)
+	if Vars.net:server() or not Vars.net:active() then
+		if self.team == state.rules.defaultTeam and state:isCampaign() and not incinerate then
+			state.rules.sector.info:handleCoreItem(item, 1)
 		end
+
+		if self.items:get(item) >= self.storageCapacity or incinerate then
+			--create item incineration effect at random intervals
+			if not self.noEffect then
+				StorageBlock.incinerateEffect(self, source)
+			end
+			self.noEffect = false
+		else
+			Building.handleItem(self, source, item)
+		end
+	elseif
+		((state.rules.coreIncinerates and self.items:get(item) >= self.storageCapacity) or incinerate)
+		and not self.noEffect
+	then
+		--create item incineration effect at random intervals
+		StorageBlock.incinerateEffect(self, source)
 		self.noEffect = false
-	else
-		Building.handleItem(self, source, item)
 	end
 end
 

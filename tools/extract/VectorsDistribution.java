@@ -506,6 +506,10 @@ public class VectorsDistribution{
 
         /** Whether operations run as a client's, which makes effects. */
         boolean seen;
+        /** Whether the client has a player, of team sharded. */
+        boolean own;
+        static StringJoiner alarms;
+        static boolean alarmed;
         final StringJoiner shown(){
             return new StringJoiner(", ", "[", "]");
         }
@@ -561,7 +565,7 @@ public class VectorsDistribution{
                 };
             }
             View.show(true, null);
-            player = null;
+            if(!own) player = null;
             View.set(View.view, "enableEffects", true);
             View.set(View.view, "blocks", View.unsafe(NoBlocks.class));
             View.set(View.view, "minimap", View.unsafe(NoMinimap.class));
@@ -571,6 +575,9 @@ public class VectorsDistribution{
             Core.camera = new arc.graphics.Camera();
             Core.camera.width = Core.camera.height = 10000f;
             headless = false;
+            alarms = out;
+            if(!alarmed) Events.run(EventType.Trigger.teamCoreDamage, () -> alarms.add("[\"teamCoreDamage\"]"));
+            alarmed = true;
             try{
                 body.run();
             }finally{
@@ -593,6 +600,42 @@ public class VectorsDistribution{
             seen = on;
             for(Building b : all()) b.wasVisible = on;
             op("seen", "\"on\": " + on);
+        }
+
+        /** How many of each item the game's statistics say the cores took. */
+        void counted(String... items){
+            StringJoiner names = shown(), counts = shown();
+            for(String item : items){
+                names.add(quote(item));
+                counts.add("" + state.stats.coreItemCount.get((Item)named(ContentType.item, item)));
+            }
+            op("counted", "\"items\": " + names + ", \"out\": " + counts);
+        }
+
+        void own(boolean on){
+            own = on;
+            op("own", "\"on\": " + on);
+        }
+
+        /** What the game is: "server", "client", or "local". Nothing is sent, and the server's own part isn't there. */
+        void online(String as){
+            net = new Net(null){
+                @Override public boolean active(){ return !as.equals("local"); }
+                @Override public boolean server(){ return as.equals("server"); }
+                @Override public boolean client(){ return as.equals("client"); }
+                @Override public void send(Object object, boolean reliable){}
+            };
+            op("online", "\"as\": " + quote(as));
+        }
+
+        /** A core's afterDestroyed, as if this team had just broken it. */
+        void fallen(int x, int y, Team team) throws Exception{
+            CoreBlock.CoreBuild core = (CoreBlock.CoreBuild)build(x, y);
+            View.set(core, "lastDamage", team);
+            wake();
+            core.afterDestroyed();
+            settle();
+            op("fallen", at(x, y) + ", \"team\": " + team.id);
         }
 
         /** What lies over a tile, and how many spawns waves have. */
@@ -951,7 +994,7 @@ public class VectorsDistribution{
             StringJoiner fx = shown();
             look(fx, () -> build(x, y).damage(team, amount));
             settle();
-            op("hit", "\"fx\": " + fx + ", " + at(x, y) + ", \"team\": " + team.id + ", \"amount\": " + bits(amount));
+            op("hit", "\"fx\": " + fx + ", " + at(x, y) + ", \"team\": " + (team == null ? -1 : team.id) + ", \"amount\": " + bits(amount));
         }
 
         /** What a core draws at points of its launch and landing, where the camera goes, and the dust it throws up. */
@@ -1893,6 +1936,65 @@ public class VectorsDistribution{
         s.remove(10, 10);
         s.step(40, 20, 1f);
         s.reread();
+        out.add(s.end());
+
+        // The same as a server and as a client: a captured core is sent again, and a client only shows what burns.
+        s = start("cores online", 40, 24);
+        s.rule("coreCapture", true);
+        s.place("core-shard", 10, 9, 0);
+        s.place("router", 12, 9, 0);
+        s.place("core-bastion", 28, 12, 0);
+        s.place("router", 31, 12, 0);
+        s.items(10, 9, "copper", 5990);
+        s.seen(true);
+        for(String as : new String[]{"server", "client"}){
+            for(boolean burns : new boolean[]{false, true}){
+                s.online(as);
+                s.rule("coreIncinerates", burns);
+                s.offer(12, 9, 10, 9, "copper", 30);
+                s.offer(12, 9, 10, 9, "lead", 3);
+                s.offer(31, 12, 28, 12, "beryllium", 3);
+                s.offer(31, 12, 28, 12, "sand", 12);
+                s.step(3, 1, 1f);
+            }
+        }
+        s.counted("copper", "lead", "beryllium", "sand");
+        s.fallen(10, 9, Team.crux);
+        s.step(3, 1, 1f);
+        s.online("server");
+        s.fallen(10, 9, Team.crux);
+        s.step(3, 1, 1f);
+        s.online("local");
+        s.fallen(28, 12, Team.crux);
+        s.step(3, 1, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // A client whose own core is hit.
+        s = start("own cores hit", 40, 24);
+        s.place("core-shard", 10, 9, 0);
+        s.place("core-shard", 20, 12, 0, Team.crux);
+        s.place("core-shard", 10, 18, 0);
+        s.place("router", 22, 12, 0, Team.crux);
+        s.offer(22, 12, 20, 12, "copper", 4);
+        s.counted("copper");
+        s.rule("coreCapture", true);
+        s.seen(true);
+        s.hit(10, 9, Team.crux, 300f);
+        s.own(true);
+        s.hit(10, 9, Team.crux, 300f);
+        s.hit(20, 12, Team.sharded, 300f);
+        s.hit(10, 9, null, 40f);
+        s.step(3, 1, 1f);
+        // They fall: to whoever last hit them, which no side of one's own and no one is. The last core of the player's own
+        // would sound a game over.
+        s.hit(20, 12, Team.sharded, 100000f);
+        s.hit(10, 9, Team.sharded, 40f);
+        s.hit(10, 9, null, 100000f);
+        s.step(20, 10, 1f);
+        s.rule("canGameOver", false);
+        s.hit(10, 18, Team.crux, 100000f);
+        s.step(3, 1, 1f);
         out.add(s.end());
 
         // Cores of each size that launch and land.
