@@ -37,6 +37,7 @@ local Layer = require("../../../../src/core/graphics/Layer")
 local Num = require("../../../../src/core/java/Num")
 local Pal = require("../../../../src/core/graphics/Pal")
 local StatusEffects = require("../../../../src/core/content/StatusEffects")
+local UnitSorts = require("../../../../src/core/entities/UnitSorts")
 local Vars = require("../../../../src/core/Vars")
 
 local f32 = Num.f32
@@ -70,7 +71,7 @@ return {
 		assert.equal(b.splashDamage, 0)
 		assert.equal(b.status, StatusEffects.none)
 		assert.equal(b.statusDuration, 480)
-		assert.equal(b.unitSort, nil)
+		assert.equal(b.unitSort, UnitSorts.closest)
 		assert.equal(b.collides, true)
 		assert.equal(b.collideFloor, false)
 		assert.equal(b.keepVelocity, true)

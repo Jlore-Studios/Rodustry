@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/data/DataAsset.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a byte[] is a buffer, and files are MemoryFi's; constructors are construct().
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a byte[] is a buffer; constructors are construct().
 --
 -- Abstract class for a kind of asset used in a data asset modification. A subclass's construct calls this one's, and
 -- new(...) makes one, as content's do (src/core/ctype/Content.luau).

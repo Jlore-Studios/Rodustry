@@ -1,9 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/GameState.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no map, locales or data patches yet.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no map or locales yet.
 
--- Partial (port/status.json): the fields map and playtestingMap (Map), mapLocales (MapLocales) and
--- data (DataManager) come with their classes.
+-- Partial (port/status.json): the fields map and playtestingMap (Map) and mapLocales (MapLocales) come with their
+-- classes. DataManager is required on first use: it requires Vars, which holds this state.
 local Attributes = require("../world/blocks/Attributes")
 local Events = require("../arc/Events")
 local JavaEnum = require("../java/JavaEnum")
@@ -48,6 +48,8 @@ type Fields = {
 	envAttrs: Attributes.Attributes,
 	-- Team data. Gets reset every new game.
 	teams: Teams.Teams,
+	-- Data patches and assets of the map (DataManager).
+	data: any,
 	-- Number of enemies in the game; only used clientside in servers.
 	enemies: number,
 	-- Current game state.
@@ -72,6 +74,7 @@ function GameState.new(): GameState
 			stats = GameStats.new(),
 			envAttrs = Attributes.new(),
 			teams = Teams.new(),
+			data = (require :: any)("../mod/DataManager").new(),
 			enemies = 0,
 			state = GameState.State.menu,
 		} :: Fields,

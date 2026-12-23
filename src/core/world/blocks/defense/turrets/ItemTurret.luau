@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/ItemTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and limitRange; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the ammo bar.
 
 -- A turret fed items, each accepted item firing its own bullet type. init adds the item
 -- filter consumer that takes them: upstream's anonymous ConsumeItemFilter subclass, here
@@ -16,18 +16,24 @@
 --     port-only, as Block.init does its maps), since the overlap walk and the filter read
 --     it as a map; upstream's is born one.
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ItemTurretBuild and its ItemEntry, upstream's inner classes, come with
---     the buildings. The consumer's efficiency reads a building's ammo and cheating()
---     as upstream's reads an ItemTurretBuild's.
 --   - UI: setBars' ammo bar is stored under its name, its contents
 --     error, as every bar's do.
+local Building: any = require("../../../../entities/Building")
 local ConsumeItemFilter = require("../../../consumers/ConsumeItemFilter")
+local EventType = require("../../../../game/EventType")
+local Events = require("../../../../arc/Events")
+local Items: any = require("../../../../content/Items")
+local LAccess = require("../../../../logic/LAccess")
 local Num = require("../../../../java/Num")
 local OrderedMap = require("../../../../arc/struct/OrderedMap")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
 local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
+local Vars = require("../../../../Vars")
+
+local f32 = Num.f32
+local Trigger = EventType.Trigger
 
 local ItemTurret = setmetatable({}, Turret)
 ItemTurret.__index = ItemTurret
@@ -100,10 +106,9 @@ function ItemTurret.init(self: ItemTurret)
 	-- Upstream's anonymous subclass: valid while the turret can shoot, and nothing shown
 	-- in the stats. Its build waits for the UI tables, as the base class's does.
 	consumer.efficiency = function(_consumer: any, build: any): number
-		local ammo = build.ammo
-		return if ammo ~= nil
-				and ammo.size > 0
-				and (ammo:peek().amount >= self.ammoPerShot or build:cheating())
+		return if Building.instanceOf(build, ItemTurret.ItemTurretBuild)
+				and build.ammo.size > 0
+				and (build.ammo:peek().amount >= self.ammoPerShot or build:cheating())
 			then 1
 			else 0
 	end
@@ -120,6 +125,154 @@ function ItemTurret.init(self: ItemTurret)
 	end
 
 	Turret.init(self)
+end
+
+-- Upstream's inner class ItemEntry. Its turret, Java's outer instance, is the first argument of new.
+local AmmoEntry: any = Turret.AmmoEntry
+local ItemEntry: any = setmetatable({}, AmmoEntry)
+ItemEntry.__index = ItemEntry
+ItemTurret.ItemEntry = ItemEntry
+
+function ItemEntry.new(turret: any, item: any, amount: number): any
+	local self: any = setmetatable({}, ItemEntry)
+	AmmoEntry.construct(self)
+	self.turret = turret
+	self.item = item
+	self.amount = amount
+	return self
+end
+
+function ItemEntry.type(self: any): any
+	return self.turret.ammoTypes:get(self.item)
+end
+
+function ItemEntry.toString(self: any): string
+	return `ItemEntry\{item={self.item:toString()}, amount={self.amount}\}`
+end
+
+-- Upstream's inner class ItemTurretBuild.
+local TurretBuild: any = Turret.TurretBuild
+local ItemTurretBuild: any = setmetatable({}, TurretBuild)
+ItemTurretBuild.__index = ItemTurretBuild
+ItemTurret.ItemTurretBuild = ItemTurretBuild
+ItemTurret.buildClass = ItemTurretBuild
+
+function ItemTurretBuild.onProximityAdded(self: any)
+	TurretBuild.onProximityAdded(self)
+
+	--add first ammo item to cheaty blocks so they can shoot properly
+	local ammoTypes = self.block.ammoTypes
+	if not self:hasAmmo() and self:cheating() and ammoTypes.size > 0 then
+		self:handleItem(self, ammoTypes:keys():next())
+	end
+end
+
+function ItemTurretBuild.senseObject(self: any, sensor: any): any
+	if sensor == LAccess.currentAmmoType then
+		return if self.ammo.size > 0 then self.ammo:peek().item else nil
+	end
+	return TurretBuild.senseObject(self, sensor)
+end
+
+function ItemTurretBuild.getAmmoContent(self: any): any
+	return if self.ammo.size > 0 then self.ammo:peek().item else nil
+end
+
+function ItemTurretBuild.getAmmoFraction(self: any): number
+	return f32(self.totalAmmo / self.block.maxAmmo)
+end
+
+function ItemTurretBuild.acceptStack(self: any, item: any, amount: number, _source: any): number
+	local block = self.block
+	local bulletType = block.ammoTypes:get(item)
+
+	if bulletType == nil then
+		return 0
+	end
+
+	return math.min(Num.toInt(f32((block.maxAmmo - self.totalAmmo) / bulletType.ammoMultiplier)), amount)
+end
+
+function ItemTurretBuild.handleStack(self: any, item: any, amount: number, _source: any)
+	for _ = 1, amount do
+		self:handleItem(nil, item)
+	end
+end
+
+--currently can't remove items from turrets.
+function ItemTurretBuild.removeStack(_self: any, _item: any, _amount: number): number
+	return 0
+end
+
+function ItemTurretBuild.handleItem(self: any, _source: any, item: any)
+	--TODO instead of all this "entry" crap, turrets could just accept only one type of ammo at a time - simpler for both users and the code
+
+	if item == Items.pyratite then
+		Events.fire(Trigger.flameAmmo)
+	end
+
+	if self.totalAmmo == 0 then
+		Events.fire(Trigger.resupplyTurret)
+	end
+
+	local bulletType = self.block.ammoTypes:get(item)
+	if bulletType == nil then
+		return
+	end
+	-- Java's += of a float to an int casts the sum.
+	self.totalAmmo = Num.toInt(f32(self.totalAmmo + bulletType.ammoMultiplier))
+
+	--find ammo entry by type
+	local ammo = self.ammo
+	for i = 0, ammo.size - 1 do
+		local entry = ammo:get(i)
+
+		--if found, put it to the right
+		if entry.item == item then
+			entry.amount = Num.toInt(f32(entry.amount + bulletType.ammoMultiplier))
+			ammo:swap(i, ammo.size - 1)
+			return
+		end
+	end
+
+	--must not be found
+	ammo:add(ItemEntry.new(self.block, item, Num.toInt(bulletType.ammoMultiplier)))
+end
+
+function ItemTurretBuild.acceptItem(self: any, _source: any, item: any): boolean
+	local bulletType = self.block.ammoTypes:get(item)
+	return bulletType ~= nil and f32(self.totalAmmo + bulletType.ammoMultiplier) <= self.block.maxAmmo
+end
+
+function ItemTurretBuild.version(_self: any): number
+	return 2
+end
+
+function ItemTurretBuild.write(self: any, write: any)
+	TurretBuild.write(self, write)
+	write:b(self.ammo.size)
+	for i = 0, self.ammo.size - 1 do
+		local entry = self.ammo:get(i)
+		write:s(entry.item.id)
+		write:s(entry.amount)
+	end
+end
+
+function ItemTurretBuild.read(self: any, read: any, revision: number)
+	TurretBuild.read(self, read, revision)
+	self.ammo:clear()
+	self.totalAmmo = 0
+	local amount = read:ub()
+	for _ = 1, amount do
+		local item = (Vars :: any).content:item(if revision < 2 then read:ub() else read:s())
+		local itemAmount = math.min(read:s(), self.block.maxAmmo)
+
+		--only add ammo if this is a valid ammo type
+		if item ~= nil and self.block.ammoTypes:containsKey(item) then
+			self.totalAmmo += itemAmount
+			self.ammo:add(ItemEntry.new(self.block, item, itemAmount))
+		end
+	end
 end
 
 -- Whether x is an ItemTurret: its class, or a superclass of its class, is ItemTurret.
