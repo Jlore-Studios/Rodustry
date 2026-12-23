@@ -1,6 +1,5 @@
 {
   "about": "An afflict with a little of the heat it asks for and a malign with all of it.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power), heat (production)",
   "map": {"width": 60, "height": 36, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

@@ -1,6 +1,5 @@
 {
   "about": "A force projector that grows its shield, takes shells until it breaks, cools with water beside it, and comes back.",
-  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), damage and bullets (bullets), units (units, ai)",
   "map": {"width": 40, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
