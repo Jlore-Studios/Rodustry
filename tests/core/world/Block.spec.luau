@@ -881,9 +881,8 @@ return {
 			assert.equal(block:getDisplayIcon({ build = shown }), "its icon")
 			assert.equal(#block:getEdges(), 4, "a size-1 block's edges are Edges' ring")
 			assert.equal(#block:getInsideEdges(), 4)
-			assert.errors(function()
-				Block.findPlan(nil, 0, 0, nil)
-			end, "not yet ported (InputHandler)")
+			-- Only the input handler's lists find plans. LiquidDraws.spec holds what they find to Java's.
+			assert.equal(Block.findPlan(nil, 0, 0, nil), nil)
 			assert.equal(block:isFloor(), false)
 			assert.equal(block:isOverlay(), false)
 			assert.equal(block:environmentBuildable(), true, "shown on every planet while the set is empty")

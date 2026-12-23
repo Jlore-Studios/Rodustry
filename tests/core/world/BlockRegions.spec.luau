@@ -5,6 +5,7 @@
 -- blockregions.json (tools/extract/VectorsView.java). A block whose class has a method of its own that isn't ported yet
 -- must say so.
 local assert = require("../../assert")
+local Blocks: any = require("../../../src/core/content/Blocks")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Core = require("../../../src/core/arc/Core")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
@@ -13,16 +14,19 @@ local json = require("../../../tools/json")
 local Num = require("../../../src/core/java/Num")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Sprites = require("../../../src/view/Sprites")
+local Tile: any = require("../../../src/core/world/Tile")
+local Tiles: any = require("../../../src/core/world/Tiles")
 local Time = require("../../../src/core/arc/util/Time")
-local Vars = require("../../../src/core/Vars")
+local Vars: any = require("../../../src/core/Vars")
+local World = require("../../../src/core/core/World")
 
 local f32 = Num.f32
 
 local regionsDiffer: (any, any, string) -> string?
 
--- A region, by its name in the atlas. A missing one is "error".
+-- A region, by its name in the atlas. A missing one is "error", and one cut from another has its texture's name.
 local function regionDiffers(got: any, want: string, path: string): string?
-	local name = if got == nil then "nil" elseif got.name == nil then tostring(got) else got.name
+	local name = if got == nil then "nil" else got.name or (got.texture and got.texture.name) or tostring(got)
 	return if name ~= want then `{path} is {name}, Java's {want}` else nil
 end
 
@@ -112,6 +116,13 @@ return {
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
+		-- The size of the world Java drew in: a conduit's plan outside it draws nothing.
+		local world = Vars.world
+		Vars.world = World.new()
+		Vars.world.tiles = Tiles.new(20, 20)
+		for i = 0, 399 do
+			Vars.world.tiles:seti(i, Tile.new(i % 20, i // 20, Blocks.sand, Blocks.air, Blocks.air))
+		end
 		local list = drawn.setupRenderer()
 		local globalTime = Time.globalTime
 		Time.globalTime = 37.5
@@ -174,6 +185,7 @@ return {
 		end
 		Draw.z(0)
 		Time.globalTime = globalTime
+		Vars.world = world
 		drawn.teardownRenderer()
 		assert.equal(
 			#failures,
@@ -181,6 +193,6 @@ return {
 			`{#failures} of {#vectors} differ:\n{table.concat(failures, "\n", 1, math.min(#failures, 60))}`
 		)
 		-- 0 once the block classes' own load, icons and drawPlanRegion are ported.
-		assert.equal(waiting, { load = 200, icons = 37, plan = 35 }, "the blocks that wait for a method of their class")
+		assert.equal(waiting, { load = 196, icons = 37, plan = 35 }, "the blocks that wait for a method of their class")
 	end,
 }

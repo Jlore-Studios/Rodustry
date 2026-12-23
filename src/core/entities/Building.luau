@@ -210,6 +210,7 @@ Building.fogRadius = BuildingComp.fogRadius
 Building.pos = BuildingComp.pos
 Building.rotdeg = BuildingComp.rotdeg
 Building.recache = BuildingComp.recache
+Building.drawCracks = BuildingComp.drawCracks
 Building.drawrot = BuildingComp.drawrot
 Building.floor = BuildingComp.floor
 Building.interactable = BuildingComp.interactable

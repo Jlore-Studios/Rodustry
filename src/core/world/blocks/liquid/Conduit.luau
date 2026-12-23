@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/liquid/Conduit.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, blends, getReplacement and building; no load or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: ConduitBuild's draw(boolean) is drawBool.
 
 -- The pipe liquid flows along: it moves forward what it holds each flow tick, and
 -- leaks what a full pipe ahead can't take unless leaks is off.
@@ -8,12 +8,7 @@
 -- The translation: Conduit implements Autotiler, so it copies its defaults below and
 -- defines blends (Autotiler's header); the statics rotatePad, hpad and rotateOffsets
 -- are module fields, as statics are. timerFlow takes the timer index after Block's.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: load cuts the rotated fluid frames, drawPlanRegion and icons read
---     the regions and the atlas, which stay nil and unported. rotateRegions stays
---     nil, as it is before load. The building's draws error too.
---   - Placement: handlePlacementLine is Placement's.
+-- rotateRegions is Java's [rotation][fluid type][frame], each from 1 here.
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
@@ -21,15 +16,27 @@ local BuildingCacheLayer = require("../../../graphics/BuildingCacheLayer")
 local ChainedBuilding = require("../distribution/ChainedBuilding")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Core = require("../../../arc/Core")
+local DirectionBridge = require("../distribution/DirectionBridge")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local ItemBridge = require("../distribution/ItemBridge")
+local Layer = require("../../../graphics/Layer")
+local Liquid = require("../../../type/Liquid")
 local LiquidBlock = require("./LiquidBlock")
 local LiquidJunction = require("./LiquidJunction")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Placement = require("../../../input/Placement")
 local TargetPriority = require("../../../entities/TargetPriority")
+local TextureRegion = require("../../../arc/graphics/g2d/TextureRegion")
+local Tmp = require("../../../arc/util/Tmp")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local SliceMode = Autotiler.SliceMode
+local tilesize = Vars.tilesize
 
 local Conduit = setmetatable({}, LiquidBlock)
 Conduit.__index = Conduit
@@ -44,10 +51,6 @@ Conduit.rotateOffsets = {
 	{ -Conduit.hpad, -Conduit.hpad },
 	{ Conduit.hpad, -Conduit.hpad },
 }
-
-local function notPorted(what: string): never
-	error(`Conduit: not yet ported ({what})`, 3)
-end
 
 function Conduit.construct(self: Conduit, name: string)
 	LiquidBlock.construct(self, name)
@@ -96,12 +99,58 @@ function Conduit.init(self: Conduit)
 	end
 end
 
-function Conduit.load(_self: Conduit)
-	notPorted("rendering")
+function Conduit.load(self: Conduit)
+	Block.load(self)
+
+	self.rotateRegions = { { {}, {} }, { {}, {} }, { {}, {} }, { {}, {} } }
+
+	if Vars.renderer ~= nil then
+		local pad = Conduit.rotatePad
+		local frames = Vars.renderer:getFluidFrames()
+
+		for rot = 0, 3 do
+			for fluid = 1, 2 do
+				for frame = 1, Liquid.animationFrames do
+					local base = frames[fluid][frame]
+					local result = TextureRegion.new()
+					result:set(base)
+
+					if rot == 0 then
+						result:setX(result:getX() + pad)
+						result:setHeight(result.height - pad)
+					elseif rot == 1 then
+						result:setWidth(result.width - pad)
+						result:setHeight(result.height - pad)
+					elseif rot == 2 then
+						result:setWidth(result.width - pad)
+						result:setY(result:getY() + pad)
+					else
+						result:setX(result:getX() + pad)
+						result:setY(result:getY() + pad)
+					end
+
+					self.rotateRegions[rot + 1][fluid][frame] = result
+				end
+			end
+		end
+	end
 end
 
-function Conduit.drawPlanRegion(_self: Conduit, _plan: any, _list: any)
-	notPorted("rendering")
+function Conduit.drawPlanRegion(self: Conduit, plan: any, list: any)
+	local bits = self:getTiling(plan, list)
+
+	if bits == nil then
+		return
+	end
+
+	local pa = Draw.getColorAlpha()
+
+	Draw.scl(bits[2], bits[3])
+	Draw.color(self.botColor, pa * self.botColor.a)
+	Draw.rect(self.botRegions[bits[1] + 1], plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.color(Color.white, pa)
+	Draw.rect(self.topRegions[bits[1] + 1], plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.scl()
 end
 
 function Conduit.getReplacement(self: Conduit, req: any, plans: any): any
@@ -140,15 +189,25 @@ function Conduit.blends(
 		and self:lookingAtEither(tile, rotation, otherx, othery, otherrot, otherblock)
 end
 
-function Conduit.handlePlacementLine(self: Conduit, _plans: any)
+local function isConduit(b: any): boolean
+	return Conduit.instanceOf(b)
+end
+
+function Conduit.handlePlacementLine(self: Conduit, plans: any)
 	if self.bridgeReplacement == nil then
 		return
 	end
-	notPorted("Placement")
+
+	local duct = self.rotBridgeReplacement
+	if duct ~= nil and DirectionBridge.instanceOf(duct) then
+		Placement.calculateBridges(plans, duct, true, isConduit)
+	else
+		Placement.calculateBridges(plans, self.bridgeReplacement, true, isConduit)
+	end
 end
 
-function Conduit.icons(_self: Conduit): { any }
-	return notPorted("rendering")
+function Conduit.icons(self: Conduit): { any }
+	return { Core.atlas:find("conduit-bottom"), self.topRegions[1] }
 end
 
 -- Autotiler's defaults, the ones this class doesn't define.
@@ -193,20 +252,92 @@ function ConduitBuild.draw(self: any)
 	self:drawBool(false)
 end
 
-function ConduitBuild.drawBool(_self: any, _under: boolean)
-	notPorted("rendering")
+function ConduitBuild.drawBool(self: any, under: boolean)
+	local block, x, y, r = self.block, self.x, self.y, self.rotation
+
+	if under then
+		Draw.color(block.botColor)
+	end
+
+	--draw extra conduits facing this one for tiling purposes
+	Draw.z(Layer.blockUnder)
+	for i = 0, 3 do
+		if bit32.band(self.blending, bit32.lshift(1, i)) ~= 0 then
+			local dir = r - i
+			self:drawAt(
+				x + Geometry.d4x(dir) * tilesize * 0.75,
+				y + Geometry.d4y(dir) * tilesize * 0.75,
+				0,
+				if i == 0 then r else dir,
+				if i ~= 0 then SliceMode.bottom else SliceMode.top,
+				under
+			)
+		end
+	end
+
+	Draw.z(Layer.block)
+
+	Draw.scl(self.xscl, self.yscl)
+	self:drawAt(x, y, self.blendbits, r, SliceMode.none, under)
+	Draw.reset()
+
+	if not under then
+		return
+	end
+
+	if self.capped and block.capRegion:found() then
+		Draw.rect(block.capRegion, x, y, self:rotdeg())
+	end
+	if self.backCapped and block.capRegion:found() then
+		Draw.rect(block.capRegion, x, y, self:rotdeg() + 180)
+	end
 end
 
 function ConduitBuild.drawAt(
-	_self: any,
-	_x: number,
-	_y: number,
-	_bits: number,
-	_rotation: number,
-	_slice: any,
-	_under: boolean
+	self: any,
+	x: number,
+	y: number,
+	bits: number,
+	rotation: number,
+	slice: any,
+	under: boolean
 )
-	notPorted("rendering")
+	local block = self.block
+	local angle = rotation * 90
+	if under then
+		Draw.rect(block:sliced(block.botRegions[bits + 1], slice), x, y, angle)
+	else
+		local offset = if self.yscl == -1 then 3 else 0
+
+		local liquid = self.liquids:current()
+		local frame = liquid:getAnimationFrame()
+		local gas = if liquid.gas then 1 else 0
+		local ox, oy = 0, 0
+		local wrapRot = Num.imod(rotation + offset, 4)
+		local corner = bits == 1 and block.padCorners
+		local liquidr = if corner
+			then block.rotateRegions[wrapRot + 1][gas + 1][frame + 1]
+			else Vars.renderer.fluidFrames[gas + 1][frame + 1]
+
+		if corner then
+			ox = Conduit.rotateOffsets[wrapRot + 1][1]
+			oy = Conduit.rotateOffsets[wrapRot + 1][2]
+		end
+
+		--the drawing state machine sure was a great design choice with no downsides or hidden behavior!!!
+		local xscl, yscl = Draw.xscl, Draw.yscl
+		Draw.scl(1, 1)
+		Drawf.liquid(
+			block:sliced(liquidr, slice),
+			x + ox,
+			y + oy,
+			self.smoothLiquid,
+			liquid.color:write(Tmp.c1):aFloat(1)
+		)
+		Draw.scl(xscl, yscl)
+
+		Draw.rect(block:sliced(block.topRegions[bits + 1], slice), x, y, angle)
+	end
 end
 
 function ConduitBuild.onProximityUpdate(self: any)

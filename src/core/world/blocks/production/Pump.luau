@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Pump.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn, setStats, the bar slot, the drawer and the building; no drawPlace.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none but the language's.
 
 -- A block that pumps the liquid floor under it: its building adds pumpAmount a tile a tick
 -- of the one liquid its tiles all drop, and dumps it on.
@@ -8,13 +8,13 @@
 -- The translation: a Tile is read through its ported methods (floor, getLinkedTilesAs), so
 -- canPump and canPlaceOn are whole over a tile that has them; the Tiles come with the
 -- world. setBars' addLiquidBar(a function of the building) is Block's addLiquidBarFunc.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The drawer: load and icons delegate to it (DrawBlock's header). Rendering: drawPlace.
---   - UI: setBars' liquid bar is stored by Block's addLiquidBarFunc, its
---     contents error, as every bar's do.
+-- drawPlace reaches Block.drawPlaceText and drawPotentialLinks, which error until fonts and the power nodes' lasers
+-- are ported.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Color = require("../../../arc/graphics/Color")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local DrawDefault = require("../../draw/DrawDefault")
 local DrawMulti = require("../../draw/DrawMulti")
 local DrawPumpLiquid = require("../../draw/DrawPumpLiquid")
@@ -26,17 +26,15 @@ local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Time = require("../../../arc/util/Time")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local tilesize = Vars.tilesize
 
 local Pump = setmetatable({}, LiquidBlock)
 Pump.__index = Pump
 
 export type Pump = any
-
-local function notPorted(what: string): never
-	error(`Pump: not yet ported ({what})`, 3)
-end
 
 function Pump.construct(self: Pump, name: string)
 	LiquidBlock.construct(self, name)
@@ -63,8 +61,43 @@ function Pump.setStats(self: Pump)
 	self.stats:add(Stat.output, f32(60 * self.pumpAmount * self.size * self.size), StatUnit.liquidSecond)
 end
 
-function Pump.drawPlace(_self: Pump, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function Pump.drawPlace(self: Pump, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local tile = Vars.world:tile(x, y)
+
+	if valid and tile ~= nil then
+		local amount = 0
+		local liquidDrop: any = nil
+
+		for _, other in tile:getLinkedTilesAs(self, Block.tempTiles) do
+			if self:canPump(other) then
+				if liquidDrop ~= nil and other:floor().liquidDrop ~= liquidDrop then
+					liquidDrop = nil
+					break
+				end
+				liquidDrop = other:floor().liquidDrop
+				amount = f32(amount + other:floor().liquidMultiplier)
+			end
+		end
+
+		if liquidDrop ~= nil then
+			local width = self:drawPlaceText(
+				Core.bundle:formatFloat("bar.pumpspeed", f32(f32(amount * self.pumpAmount) * 60), 0),
+				x,
+				y,
+				valid
+			)
+			local dx = x * tilesize + self.offset - width / 2 - 4
+			local dy = y * tilesize + self.offset + self.size * tilesize / 2 + 5
+			local s = Vars.iconSmall / 4
+			local ratio = liquidDrop.fullIcon.width / liquidDrop.fullIcon.height
+			Draw.mixcol(Color.darkGray, 1)
+			Draw.rect(liquidDrop.fullIcon, dx, dy - 1, s * ratio, s)
+			Draw.reset()
+			Draw.rect(liquidDrop.fullIcon, dx, dy, s * ratio, s)
+		end
+	end
 end
 
 function Pump.load(self: Pump)

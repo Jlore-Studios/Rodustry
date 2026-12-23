@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/SolidPump.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn, setStats, the bar slots and the building; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the efficiency bar's contents.
 
 -- A pump that makes its result liquid from solid ground, faster where the ground carries
 -- its attribute: its building adds result at a rate over the valid tiles under it.
@@ -11,14 +11,16 @@
 -- default does.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: the rotator region stays nil, drawPlace draws (and reads the world
---     through sumAttribute and percentSolid), and icons hands the regions back unset.
 --   - UI: setBars' efficiency bar is stored under its name, its contents
 --     error, as every bar's do.
 local Block = require("../../Block")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -60,8 +62,14 @@ function SolidPump.new(name: string): SolidPump
 	return self
 end
 
-function SolidPump.drawPlace(_self: SolidPump, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function SolidPump.drawPlace(self: SolidPump, x: number, y: number, _rotation: number, valid: boolean)
+	self:drawPotentialLinks(x, y)
+
+	if self.attribute ~= nil then
+		local sum = f32(f32(self:sumAttribute(self.attribute, x, y) / self.size) / self.size)
+		local efficiency = Num.max(f32(sum + f32(self:percentSolid(x, y) * self.baseEfficiency)), 0)
+		self:drawPlaceText(Core.bundle:format("bar.efficiency", { Num.roundLong(f32(efficiency * 100)) }), x, y, valid)
+	end
 end
 
 function SolidPump.setBars(self: SolidPump)
@@ -143,8 +151,22 @@ function SolidPumpBuild.pickedUp(self: any)
 	self.validTiles = 0
 end
 
-function SolidPumpBuild.draw(_self: any)
-	notPorted("rendering")
+function SolidPumpBuild.draw(self: any)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+	Draw.z(Layer.blockCracks)
+	PumpBuild.drawCracks(self)
+	Draw.z(Layer.blockAfterCracks)
+
+	Drawf.liquid(
+		block.liquidRegion,
+		self.x,
+		self.y,
+		self.liquids:get(block.result) / block.liquidCapacity,
+		block.result.color
+	)
+	Drawf.spinSprite(block.rotatorRegion, self.x, self.y, self.pumpTime * block.rotateSpeed)
+	Draw.rect(block.topRegion, self.x, self.y)
 end
 
 function SolidPumpBuild.shouldConsume(self: any): boolean

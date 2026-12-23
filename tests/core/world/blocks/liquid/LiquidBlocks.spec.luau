@@ -152,15 +152,6 @@ return {
 		assert.equal(Conduit.rotateOffsets[2][2], f32(0.75))
 		assert.truthy(rawequal(pipe:getReplacement({}, nil), pipe), "no junction replacement yet")
 		pipe:handlePlacementLine(nil) -- no bridge replacement yet: upstream returns
-		assert.errors(function()
-			pipe:load()
-		end, "not yet ported (rendering)")
-		assert.errors(function()
-			pipe:icons()
-		end, "not yet ported (rendering)")
-		assert.errors(function()
-			pipe:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 
 		pipe:init()
 		local content = Vars.content
@@ -171,9 +162,6 @@ return {
 			rawequal(pipe:getReplacement({ x = 0, y = 0, rotation = 0 }, Seq.new()), pipe),
 			"no plans to join"
 		)
-		assert.errors(function()
-			pipe:handlePlacementLine(nil)
-		end, "not yet ported (Placement)")
 
 		local kept = Conduit.new("keptpipe")
 		local bridge = LiquidBridge.new("bridgeish")

@@ -37,6 +37,7 @@
 local BlockFlag = require("../../world/meta/BlockFlag")
 local BlockStatus = require("../../world/meta/BlockStatus")
 local Color = require("../../arc/graphics/Color")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local Events = require("../../arc/Events")
 local EventType = require("../../game/EventType")
 local Geometry = require("../../arc/math/geom/Geometry")
@@ -2383,10 +2384,30 @@ end
 
 --endregion
 
+-- BlockRenderer's.
+local crackRegions, maxCrackSize = 8, 7
+
+function BuildingComp.drawCracks(entity: any)
+	local block = entity.block
+	if not block.drawCracks or not entity:damaged() or block.size > maxCrackSize then
+		return
+	end
+	local id = entity:pos()
+	local broken = f32(1 - entity:healthf())
+	local region = vars().renderer.blocks.cracks[block.size][Mathf.clamp(
+		Num.toInt(f32(broken * crackRegions)),
+		0,
+		crackRegions - 1
+	) + 1]
+	Draw.colorl(f32(0.2), f32(f32(0.1) + f32(broken * f32(0.6))))
+	--TODO could be random, flipped, pseudorandom, etc
+	Draw.rect(region, entity.x, entity.y, Num.imod(id, 4) * 90)
+	Draw.color()
+end
+
 -- What only a client calls: drawing, the block's UI, and the renderer's own view of the fog.
 BuildingComp.clientOnly = table.freeze({
 	"drawStatus",
-	"drawCracks",
 	"drawSelect",
 	"drawItemSelection",
 	"drawDisabled",

@@ -1,12 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/liquid/LiquidRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, icons and building; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none but the language's.
 
 -- A solid tank that spills what it holds to every neighbour: upstream's router,
 -- container and tank are all this class at different capacities.
---
--- Partial (port/status.json): the building's draw errors "not yet ported", as LiquidBlock's
--- drawTiledFrames does (LiquidBlock's header).
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local LiquidBlock = require("./LiquidBlock")
 local Num = require("../../../java/Num")
 
@@ -16,10 +14,6 @@ local LiquidRouter = setmetatable({}, LiquidBlock)
 LiquidRouter.__index = LiquidRouter
 
 export type LiquidRouter = any
-
-local function notPorted(what: string): never
-	error(`LiquidRouter: not yet ported ({what})`, 3)
-end
 
 function LiquidRouter.construct(self: LiquidRouter, name: string)
 	LiquidBlock.construct(self, name)
@@ -51,8 +45,22 @@ function LiquidRouterBuild.updateTile(self: any)
 	self:dumpLiquid(self.liquids:current())
 end
 
-function LiquidRouterBuild.draw(_self: any)
-	notPorted("rendering")
+function LiquidRouterBuild.draw(self: any)
+	local block, liquids = self.block, self.liquids
+	Draw.rect(block.bottomRegion, self.x, self.y)
+
+	if liquids:currentAmount() > f32(0.001) then
+		LiquidBlock.drawTiledFrames(
+			block.size,
+			self.x,
+			self.y,
+			block.liquidPadding,
+			liquids:current(),
+			liquids:currentAmount() / block.liquidCapacity
+		)
+	end
+
+	Draw.rect(block.region, self.x, self.y)
 end
 
 function LiquidRouterBuild.acceptLiquid(self: any, _source: any, liquid: any): boolean

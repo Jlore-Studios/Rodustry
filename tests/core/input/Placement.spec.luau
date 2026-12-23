@@ -162,9 +162,7 @@ local function placeLine(b: any, plans: any)
 		end)
 	else
 		assert.truthy(Conduit.instanceOf(b))
-		Placement.calculateBridges(plans, b.bridgeReplacement, true, function(o)
-			return Conduit.instanceOf(o)
-		end)
+		b:handlePlacementLine(plans)
 	end
 end
 
