@@ -1916,6 +1916,13 @@ playerActs[9] = function(p, has, _, rand)
 		end
 	end
 end
+playerActs[24] = function(p: any, _: any, _: any, rand: any)
+	-- its player's update gives it the player's team back
+	local to = Team.get(rand:randomInt(1, 2))
+	if not p:dead() then
+		p.unit:setTeam(to)
+	end
+end
 for op = 21, 23 do
 	playerActs[op] = playerActs[9]
 end
@@ -2052,7 +2059,7 @@ function unitruns.players()
 			end
 			for _, p in all do
 				if rand:randomInt(15) == 0 then
-					local op = rand:randomInt(23)
+					local op = rand:randomInt(24)
 					row(OP, 200 + op, p.id)
 					playerActs[op](p, p.unit, all, rand)
 					logPlayer(p)

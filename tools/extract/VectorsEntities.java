@@ -1785,7 +1785,7 @@ public class VectorsEntities{
     static Unit anyUnit(Rand rand){ return Groups.unit.size() == 0 ? null : Groups.unit.index(rand.random(Groups.unit.size() - 1)); }
 
     static void playerAct(Player p, Player[] all, Rand rand) throws Exception{
-        int op = rand.random(23);
+        int op = rand.random(24);
         log.row(OP, 200 + op, p.id);
         Unit has = p.unit();
         switch(op){
@@ -1814,6 +1814,11 @@ public class VectorsEntities{
                 p.mouseX = rand.random(400f);
                 p.mouseY = rand.random(400f);
                 p.admin = rand.random(1) == 0;
+            }
+            case 24 -> {
+                // its player's update gives it the player's team back
+                Team to = Team.get(rand.random(1, 2));
+                if(!p.dead()) p.unit().team(to);
             }
             case 9, 21, 22, 23 -> {
                 Unit to = anyUnit(rand);
