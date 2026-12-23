@@ -22,6 +22,7 @@ local Loadouts = require("../../../src/core/content/Loadouts")
 local Log = require("../../../src/core/arc/util/Log")
 local Num = require("../../../src/core/java/Num")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
+local PowerNode: any = require("../../../src/core/world/blocks/power/PowerNode")
 local Schematic = require("../../../src/core/game/Schematic")
 local Schematics = require("../../../src/core/game/Schematics")
 local SectorPresets = require("../../../src/core/content/SectorPresets")
@@ -148,6 +149,8 @@ local function game(run: () -> ())
 	Vars.content:createBaseContent()
 	Vars.content:init()
 	Vars.initWorld()
+	-- Each power node that joins a world raises maxRange.
+	local maxRange = PowerNode.maxRange
 	Vars.headless = true
 	Vars.schematics = Schematics.new()
 	Core.settings = Settings.new()
@@ -157,6 +160,7 @@ local function game(run: () -> ())
 	local ok, err = pcall(run)
 	Vars.headless, Vars.maxSchematicSize, Vars.schematicDirectory, Vars.tmpDirectory = headless, size, directory, tmp
 	Vars.schematics, Core.settings, FileSystem.current, Log.logger = schematics, settings, files, logger
+	PowerNode.maxRange = maxRange
 	Groups.clear()
 	-- The game goes, and its world with it.
 	Vars.init()
