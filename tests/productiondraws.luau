@@ -5,13 +5,13 @@
 -- same one, in the same order, on the same layer, in the same color to the bit, and in the same place within what
 -- drawn.near allows.
 --
--- STANDINS holds what still isn't ported, and does what the Java does for the blocks here: drawPlaceText (fonts), the
--- power nodes' lasers, and BuildingComp's draw and drawCracks. Take each off once it is ported. The rest of Block's
--- drawing, and what its load finds, are the real ones.
+-- STANDINS holds what still isn't ported, and does what the Java does for the blocks here: drawPlaceText (fonts) and
+-- the power nodes' lasers. Take each off once it is ported. The rest of Block's and BuildingComp's drawing, and what
+-- load finds, are the real ones.
 
 local Block: any = require("../src/core/world/Block")
 local BuildPlan: any = require("../src/core/entities/units/BuildPlan")
-local Building: any = require("../src/core/entities/Building")
+local Color = require("../src/core/arc/graphics/Color")
 local ContentType = require("../src/core/ctype/ContentType")
 local Core: any = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
@@ -82,15 +82,6 @@ local STANDINS: { [any]: { [string]: any } } = {
 		end,
 		-- the power nodes a block would link to: the maps have none
 		drawPotentialLinks = function() end,
-	},
-	[Building] = {
-		draw = function(self: any)
-			Draw.rect(self.block.region, self.x, self.y, self:drawrot())
-		end,
-		-- cracks are drawn on a damaged building only
-		drawCracks = function(self: any)
-			assert(not self:damaged(), "a damaged building")
-		end,
 	},
 }
 
@@ -455,7 +446,11 @@ function draws.builds()
 	end
 end
 
--- Every crafter, separator and heat block of the game, drawn whole by its drawer.
+local function bitsOf(value: number): number
+	return Num.floatToRawIntBits(value) % 4294967296
+end
+
+-- Every crafter, separator and heat block of the game, drawn whole by its drawer, with its lights.
 function draws.crafters()
 	setMap(java.builds.side, java.builds.side, java.builds.map)
 	local fluidFrames: { { any } } = {}
@@ -467,14 +462,18 @@ function draws.crafters()
 		fluidFrames[gas + 1] = frames
 	end
 	local before = Vars.renderer
-	Vars.renderer = { fluidFrames = fluidFrames, lights = LightRenderer.new(), drawLight = false }
+	local lights: any = LightRenderer.new()
+	Vars.renderer = { fluidFrames = fluidFrames, lights = lights, drawLight = true }
+	local rules = Vars.state.rules
+	local lighting, ambient = rules.lighting, rules.ambientLight
+	rules.lighting, rules.ambientLight = true, Color.new(0, 0, 0, 0.5)
 	local ok, err = pcall(function()
 		for i, case in java.builds.crafters do
 			local tile = Vars.world:tile(case.x, case.y)
 			tile:setBlock(draws.block(case.block), Team.sharded, case.rotation)
 			local build = tile.build
 			build.id = case.id
-			Time.time = toFloat(case.time)
+			Time.time, Time.delta = toFloat(case.time), toFloat(case.delta)
 			for name, bits in case.fields do
 				local field = if type(build[name .. "Field"]) == "number" then name .. "Field" else name
 				assert(type(build[field]) == "number", `{case.block} has no field {name}`)
@@ -494,10 +493,26 @@ function draws.crafters()
 			local label = `crafter {i} ({case.block}, rotation {case.rotation})`
 			matches(label, case.drawn, 1)
 			same(`{label}: the random state`, randomState(), case.after)
+
+			lights.lights:clear()
+			lights.circleIndex = 0
+			start()
+			build:drawLight()
+			local circles = {}
+			for c = 1, lights.circleIndex do
+				local light = lights.circles[c]
+				circles[c] = { bitsOf(light.x), bitsOf(light.y), bitsOf(light.color), bitsOf(light.radius) }
+			end
+			same(`{label}: its circles of light`, circles, case.circles)
+			for _, run in lights.lights do
+				run()
+			end
+			matches(`{label}: its other lights`, case.lit, 1)
 			tile:setBlock(draws.block("air"))
 		end
 	end)
 	Vars.renderer = before
+	rules.lighting, rules.ambientLight = lighting, ambient
 	if not ok then
 		error(err, 0)
 	end

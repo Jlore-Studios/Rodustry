@@ -454,7 +454,7 @@ function bullets.headless(run: () -> ()): () -> ()
 		Vars.content:init()
 		-- UnitType.init reads this off an example unit, which the units lane brings
 		Vars.content:unit("atrax").allowLegStep = true
-		local world, delta, now = Vars.world, Time.delta, Time.time
+		local world, indexer, delta, now = Vars.world, Vars.indexer, Time.delta, Time.time
 		Vars.headless = true
 		local ok, err = xpcall(run, function(problem: any): string
 			return `{problem}\n{debug.traceback()}`
@@ -467,7 +467,7 @@ function bullets.headless(run: () -> ()): () -> ()
 		Vars.headless = false
 		Time.clear()
 		Vars.init()
-		Vars.world, Time.delta, Time.time = world, delta, now
+		Vars.world, Vars.indexer, Time.delta, Time.time = world, indexer, delta, now
 		if not ok then
 			error(err, 0)
 		end

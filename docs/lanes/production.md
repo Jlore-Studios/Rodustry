@@ -54,16 +54,16 @@ See [LANES.md](../LANES.md). It owns `world/blocks/production` but the pumps, `w
   an exact boundary, only matter to a client's redraws, or are `StaticWall.eq`'s and the scans', which
   `EnvironmentReplay.spec` holds to Java.
 
-`lane/production-05-drawers` (contains `train/1223-0420`, batch nine):
+`lane/production-05-drawers` (contains `train/1223-0434`):
 
 - **The tests draw with the real `Block`**: `load`, `@Load`, `icons`, `drawBase`, `drawPlace`, `drawPlan` and
-  `drawPlanRegion` matched Java with no change. `STANDINS` in `tests/productiondraws.luau` still holds `drawPlaceText`
-  (fonts), `drawPotentialLinks` (the power nodes' lasers), and `BuildingComp`'s `draw` and `drawCracks`, which
-  `lane/view-05-buildings` ports. Take each off once it is in.
+  `drawPlanRegion`, and `BuildingComp`'s `draw`, matched Java with no change. `STANDINS` in
+  `tests/productiondraws.luau` still holds `drawPlaceText` (fonts) and `drawPotentialLinks` (the power nodes' lasers).
+  Take each off once it is in.
 - **Every crafter, separator and heat block of the game is drawn whole by its drawer**, 36 blocks in four states each,
-  as Java draws it (`draws.crafters`).
+  as Java draws it, with its lights (`draws.crafters`).
 - `SingleBlockProducerBuild` runs in a world of its own, "single producer", and matches Java. No content block uses it.
-  It can't draw until `BlockProducer` has `Shaders.blockbuild`.
+  It can't draw a recipe until `BlockProducerBuild.draw` (payloads) does: `Shaders.blockbuild` is ported now.
 - `TiledFloor` and `TiledWall` tell a client's floor renderer which tiles to draw anew, through `Core.app.post`, and
   `RuneOverlay` and `CharacterOverlay` set the player's rotation when picked.
 - A file whose class sets a `Sounds` field stays partial until `Sounds` is ported, even when that is all it lacks:
@@ -96,15 +96,16 @@ Every parity scenario of the lane agrees with Java. What is left of the lane's f
    the UI's `Table`.
 3. The sounds: `Drill`, `BeamDrill`, `BurstDrill`, `GenericCrafter`, `Prop`, `WobbleProp`, and `Floor`'s steps.
 4. `createIcons` (`Floor`, `OreBlock`, `ShallowLiquid`): `Pixmap` and `MultiPacker`.
-5. The rest of `STANDINS`, and `drawLight`, which calls `BuildingComp`'s.
+5. The rest of `STANDINS`.
 
 `Pump`, `SolidPump` and `Fracker` are the liquids lane's.
 
 ## Needs
 
 - **ui**: `Bar`, `Table`, and fonts for `drawPlaceText`.
-- **view**: `BuildingComp`'s drawing, `Pixmap`, `MultiPacker`, `Sounds`, `Shaders.blockbuild` in `BlockProducer`, and a floor
-  renderer whose batch takes `ColoredFloor`'s vertices of five numbers.
+- **view**: `Pixmap`, `MultiPacker`, `Sounds`, and a floor renderer whose batch takes `ColoredFloor`'s vertices of five
+  numbers.
+- **payloads**: `BlockProducerBuild.draw` with a recipe.
 - **power**: `drawPotentialLinks`, for a power block being placed.
 
 ## Open problems

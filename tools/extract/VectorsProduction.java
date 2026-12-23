@@ -1945,9 +1945,17 @@ public class VectorsProduction{
 
         /** Every crafter, separator and heat block of the game, drawn whole by its drawer. */
         static String crafters(Tiles tiles) throws Exception{
-            // only what a drawer reads: a liquid's frames, and lights that are off
+            // only what a drawer reads: a liquid's frames, and the lights
             renderer = (Renderer)allocate(Renderer.class);
-            setFinal(renderer, Renderer.class, "lights", allocate(LightRenderer.class));
+            LightRenderer lights = (LightRenderer)allocate(LightRenderer.class);
+            Class<?> circle = Class.forName("mindustry.graphics.LightRenderer$CircleLight");
+            setFinal(lights, LightRenderer.class, "vertices", new float[24]);
+            setFinal(lights, LightRenderer.class, "lights", new Seq<Runnable>());
+            setFinal(lights, LightRenderer.class, "circles", new Seq<>(circle));
+            setFinal(renderer, Renderer.class, "lights", lights);
+            renderer.drawLight = true;
+            state.rules.lighting = true;
+            state.rules.ambientLight = new Color(0f, 0f, 0f, 0.5f);
             renderer.fluidFrames = new TextureRegion[2][Liquid.animationFrames];
             for(int gas = 0; gas < 2; gas++){
                 for(int i = 0; i < Liquid.animationFrames; i++) renderer.fluidFrames[gas][i] = Core.atlas.find("test-fluid-" + gas + "-" + i % 5);
@@ -1964,6 +1972,8 @@ public class VectorsProduction{
                     build.updateProximity();
                     build.id = rand.random(1, 100000);
                     Time.time = rand.random(0f, 20000f);
+                    // a liquid's light warms up as it is drawn
+                    Time.delta = rand.random(0.5f, 14f);
                     StringJoiner fields = new StringJoiner(", ", "{", "}"), liquids = new StringJoiner(", ", "[", "]");
                     for(String field : new String[]{"progress", "totalProgress", "warmup", "heat"}){
                         Field to;
@@ -1991,13 +2001,29 @@ public class VectorsProduction{
                     String seed = "[\"" + String.format("%016x", Mathf.rand.getState(0)) + "\", \"" + String.format("%016x", Mathf.rand.getState(1)) + "\"]";
                     start();
                     build.draw();
-                    out.add("{\"block\": " + quote(b.name) + ", \"x\": " + x + ", \"y\": " + y + ", \"rotation\": " + rotation + ", \"id\": " + build.id + ", \"time\": " + bits(Time.time)
-                        + ", \"fields\": " + fields + ", \"liquids\": " + liquids + ", \"power\": " + bits(power) + ", \"rand\": " + seed + ", \"after\": " + Scenario.rand()
-                        + ",\n\"drawn\": [" + batch.take() + "]}");
+                    String entry = ("{\"block\": " + quote(b.name) + ", \"x\": " + x + ", \"y\": " + y + ", \"rotation\": " + rotation + ", \"id\": " + build.id + ", \"time\": " + bits(Time.time)
+                        + ", \"delta\": " + bits(Time.delta) + ", \"fields\": " + fields + ", \"liquids\": " + liquids + ", \"power\": " + bits(power) + ", \"rand\": " + seed + ", \"after\": " + Scenario.rand()
+                        + ",\n\"drawn\": [" + batch.take() + "]");
+                    // the lights: circles as [x, y, color, radius], then what the others draw
+                    ((Seq<?>)Scenario.findField(LightRenderer.class, "lights").get(lights)).clear();
+                    Scenario.findField(LightRenderer.class, "circleIndex").setInt(lights, 0);
+                    start();
+                    build.drawLight();
+                    StringJoiner lit = new StringJoiner(", ", "[", "]");
+                    for(int c = 0; c < Scenario.findField(LightRenderer.class, "circleIndex").getInt(lights); c++){
+                        Object light = ((Seq<?>)Scenario.findField(LightRenderer.class, "circles").get(lights)).get(c);
+                        StringJoiner one = new StringJoiner(", ", "[", "]");
+                        for(String field : new String[]{"x", "y", "color", "radius"}) one.add(bits(Scenario.findField(circle, field).getFloat(light)));
+                        lit.add(one.toString());
+                    }
+                    for(Object run : (Seq<?>)Scenario.findField(LightRenderer.class, "lights").get(lights)) ((Runnable)run).run();
+                    out.add(entry + ", \"circles\": " + lit + ", \"lit\": [" + batch.take() + "]}");
                     tiles.get(x, y).setBlock(Blocks.air);
                 }
             }
             renderer = null;
+            state.rules.lighting = false;
+            Time.delta = 1f;
             return out.toString();
         }
 
