@@ -34,13 +34,13 @@ local dialogClass = lazy(function(): any
 end)
 
 local Menus: any = {}
+-- Private: what was registered, whose places are the ids.
+Menus.menuListeners = Seq.new()
+Menus.menuBuilderListeners = Seq.new()
+Menus.textInputListeners = Seq.new()
 
 local followUpMenus = IntMap.new()
 local menuDialogs = IntMap.new()
-
-local menuListeners = Seq.new()
-local menuBuilderListeners = Seq.new()
-local textInputListeners = Seq.new()
 
 -- Of WorldLabel's flags, those of a label without its own.
 local flagBackground, flagOutline, flagAutoscale = 1, 2, 16
@@ -94,20 +94,20 @@ end)
 -- Register a global menu listener. If no option is chosen, the option is returned as -1. This API is soft-deprecated; use
 -- MenuBuilder and registerMenuBuilder instead.
 function Menus.registerMenu(listener: (any, number) -> ()): number
-	menuListeners:add(listener)
-	return menuListeners.size - 1
+	Menus.menuListeners:add(listener)
+	return Menus.menuListeners.size - 1
 end
 
 -- Register a global menu builder listener. This is not the same as the 'old' MenuListener API; use it with MenuBuilder.
 function Menus.registerMenuBuilder(listener: (any, any) -> ()): number
-	menuBuilderListeners:add(listener)
-	return menuBuilderListeners.size - 1
+	Menus.menuBuilderListeners:add(listener)
+	return Menus.menuBuilderListeners.size - 1
 end
 
 -- Register a *global* text input listener. If no text is provided, the text is returned as nil.
 function Menus.registerTextInput(listener: (any, string?) -> ()): number
-	textInputListeners:add(listener)
-	return textInputListeners.size - 1
+	Menus.textInputListeners:add(listener)
+	return Menus.textInputListeners.size - 1
 end
 
 local function treeBuilder(): any
@@ -227,8 +227,8 @@ function Menus.menuBuilderChoose(player: any, menuId: number, results: any)
 	if player ~= nil then
 		Events.fire(EventType.MenuBuilderOptionChooseEvent.new(player, menuId, results))
 
-		if menuId >= 0 and menuId < menuBuilderListeners.size then
-			menuBuilderListeners:get(menuId)(player, results)
+		if menuId >= 0 and menuId < Menus.menuBuilderListeners.size then
+			Menus.menuBuilderListeners:get(menuId)(player, results)
 		end
 	end
 end
@@ -347,8 +347,8 @@ end
 function Menus.menuChoose(player: any, menuId: number, option: number)
 	if player ~= nil then
 		Events.fire(EventType.MenuOptionChooseEvent.new(player, menuId, option))
-		if menuId >= 0 and menuId < menuListeners.size then
-			menuListeners:get(menuId)(player, option)
+		if menuId >= 0 and menuId < Menus.menuListeners.size then
+			Menus.menuListeners:get(menuId)(player, option)
 		end
 	end
 end
@@ -381,8 +381,8 @@ end
 function Menus.textInputResult(player: any, textInputId: number, text: string?)
 	if player ~= nil then
 		Events.fire(EventType.TextInputEvent.new(player, textInputId, text))
-		if textInputId >= 0 and textInputId < textInputListeners.size then
-			textInputListeners:get(textInputId)(player, text)
+		if textInputId >= 0 and textInputId < Menus.textInputListeners.size then
+			Menus.textInputListeners:get(textInputId)(player, text)
 		end
 	end
 end

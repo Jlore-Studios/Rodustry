@@ -39,6 +39,7 @@
 local Character = require("../../java/Character")
 local Color = require("../graphics/Color")
 local Colors = require("../graphics/Colors")
+local FloatingDecimal = require("../../java/FloatingDecimal")
 local JavaString = require("../../java/JavaString")
 local Long = require("../../java/Long")
 local Mathf = require("../math/Mathf")
@@ -996,7 +997,7 @@ end
 
 -- Java's Math.pow(10, exponent) for a long exponent, widened to a double first.
 local function pow10(exponentHi: number, exponentLo: number): number
-	return 10 ^ Long.toNumber(exponentHi, exponentLo)
+	return FloatingDecimal.pow10(Long.toNumber(exponentHi, exponentLo))
 end
 
 -- Java's parseDouble: a decimal number, with an optional sign, dot, exponent and trailing f, F or dot, or
@@ -1088,7 +1089,7 @@ function Strings.parseDouble(value: string, defaultValue: number): number
 			end
 		end
 
-		local pow = 10 ^ used
+		local pow = FloatingDecimal.pow10(used)
 		local pHi, pLo = Long.fromDouble(pow)
 		local mantissa
 		local roomHi, roomLo = Long.sub(LONG_MAX_HI, LONG_MAX_LO, decHi, decLo)

@@ -1,0 +1,71 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- A Tower Defense map's path: straight runs from corner to corner. How far along it a point is, what is at a distance
+-- along it, and which tiles it covers. Distances are world units but where they say tiles.
+local TowerPath = {}
+TowerPath.__index = TowerPath
+
+local tilesize = 8
+
+export type TowerPath = typeof(setmetatable(
+	{} :: {
+		-- The corners, and how far along the path each is.
+		xs: { number },
+		ys: { number },
+		at: { number },
+		length: number,
+	},
+	TowerPath
+))
+
+function TowerPath.new(corners: { { number } }): TowerPath
+	local xs, ys, at = {}, {}, {}
+	local length = 0
+	for i, corner in corners do
+		xs[i], ys[i] = corner[1] * tilesize, corner[2] * tilesize
+		if i > 1 then
+			length += math.sqrt((xs[i] - xs[i - 1]) ^ 2 + (ys[i] - ys[i - 1]) ^ 2)
+		end
+		at[i] = length
+	end
+	return table.freeze(setmetatable({ xs = xs, ys = ys, at = at, length = length }, TowerPath))
+end
+
+-- The point a distance along the path. Before its start is the start, and past its end the end.
+function TowerPath.point(self: TowerPath, along: number): (number, number)
+	local xs, ys, at = self.xs, self.ys, self.at
+	for i = 1, #xs - 1 do
+		if along < at[i + 1] then
+			local t = math.max(along - at[i], 0) / (at[i + 1] - at[i])
+			return xs[i] + (xs[i + 1] - xs[i]) * t, ys[i] + (ys[i + 1] - ys[i]) * t
+		end
+	end
+	return xs[#xs], ys[#ys]
+end
+
+-- The nearest point of the path's part between two distances along it: how far along, and how far away.
+function TowerPath.nearest(self: TowerPath, x: number, y: number, from: number, to: number): (number, number)
+	local xs, ys, at = self.xs, self.ys, self.at
+	local best, bestDst = from, math.huge
+	for i = 1, #xs - 1 do
+		if at[i + 1] >= from and at[i] <= to then
+			local dx, dy, length = xs[i + 1] - xs[i], ys[i + 1] - ys[i], at[i + 1] - at[i]
+			local t = ((x - xs[i]) * dx + (y - ys[i]) * dy) / length
+			t = math.clamp(t, math.max(from - at[i], 0), math.min(to - at[i], length))
+			local px, py = xs[i] + dx * t / length, ys[i] + dy * t / length
+			local dst = math.sqrt((x - px) ^ 2 + (y - py) ^ 2)
+			if dst < bestDst then
+				best, bestDst = at[i] + t, dst
+			end
+		end
+	end
+	return best, bestDst
+end
+
+-- Whether a tile is on the path, which reaches this many tiles to each side of its middle line.
+function TowerPath.covers(self: TowerPath, x: number, y: number, reach: number): boolean
+	local _, dst = self:nearest(x * tilesize, y * tilesize, 0, self.length)
+	return dst <= (reach + 0.5) * tilesize
+end
+
+return TowerPath
