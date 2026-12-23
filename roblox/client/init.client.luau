@@ -16,6 +16,7 @@ local Interface = require("@self/Interface")
 local Launcher = require("@self/Launcher")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
+local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
 
 print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
@@ -44,8 +45,10 @@ if images ~= nil then
 	stage.assets:add(Assets.parse(require(images) :: any))
 end
 local files = Files.new()
-local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(nil, files.resource))
-local screen = Screen.new(stage.assets, playerGui)
+-- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
+local sounds = SoundPack.new()
+local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(nil, sounds:files(files.resource)))
+local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
 files.close()
 app:addListener(Launcher.new(stage, screen, function(intent: any)

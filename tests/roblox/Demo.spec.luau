@@ -23,6 +23,7 @@ local Log = require("../../src/core/arc/util/Log") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local PerfCounter = require("../../src/core/core/PerfCounter") :: any
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
+local sounds = require("./sounds")
 local Space = require("../../roblox/shared/Space")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -89,7 +90,11 @@ local FILES = {
 	),
 }
 
+-- What the place's owner uploaded: a sound for a button.
+local CLICK = "rbxassetid://1"
+
 type Shown = {
+	heard: any,
 	player: players.Player,
 	hidden: { [string]: boolean },
 	logged: { string },
@@ -112,10 +117,16 @@ local function playing(phone: boolean, test: (shown: Shown) -> ()): () -> ()
 			player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 		end
 		scenery(player, function() end)
-		local logger, nanos, sounds = Log.logger, PerfCounter.nanos, table.clone(Soloud)
+		local heard = sounds.use(player.world, { [CLICK] = 0.5 })
+		local SoundPack = player.world.load("roblox/client/audio/SoundPack")
+		local pack = SoundPack.new
+		SoundPack.new = function(): any
+			return pack({ ["sounds/ui/uiButton"] = { sound = CLICK, seconds = 0.5 } })
+		end
+		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
 		local version, bytes = table.clone(Version), NetClient.randomBytes
 		local desktop, mobile = Control.DesktopInput, Control.MobileInput
-		local shown: any = { player = player, logged = {} }
+		local shown: any = { player = player, logged = {}, heard = heard }
 		Log.logger = function(_level: any, text: string)
 			table.insert(shown.logged, text)
 		end
@@ -189,8 +200,8 @@ local function playing(phone: boolean, test: (shown: Shown) -> ()): () -> ()
 			test(shown)
 		end, debug.traceback)
 		Log.logger, PerfCounter.nanos = logger, nanos
-		for name, sound in sounds do
-			Soloud[name] = sound
+		for name, method in engine do
+			Soloud[name] = method
 		end
 		for name, value in version do
 			Version[name] = value
@@ -240,8 +251,11 @@ local tests = {
 		function world.makers.RemoteEvent(): any
 			return { OnServerEvent = keeping }
 		end
+		local version = table.clone(Version)
 		local ok, err = xpcall(function()
 			world.load("roblox/server/init.server")
+			-- The version that the client's launcher names.
+			assert.equal({ Version.type, Version.build }, { "Rodustry", 160 } :: any)
 			assert.equal(#threads, 1)
 			-- Players are units, not characters.
 			assert.equal(world.services.Players.CharacterAutoLoads, false)
@@ -323,6 +337,9 @@ local tests = {
 		local current = Host.current()
 		if current ~= nil then
 			current:leave()
+		end
+		for name, value in version do
+			Version[name] = value
 		end
 		if not ok then
 			error(err, 0)
@@ -459,8 +476,13 @@ local tests = {
 		shown.frame(60)
 		assert.equal(Vars.ui.maps:isShown(), false)
 
-		-- A click opens the settings.
+		-- A click opens the settings, and sounds as the place's pack has it. The rest is silent.
+		local first = #shown.heard.made
 		shown.click("Settings")
+		assert.truthy(#shown.heard.made > first)
+		for _, sound in shown.heard.made do
+			assert.equal(sound.SoundId, CLICK)
+		end
 		assert.equal(Vars.ui.settings:isShown(), true)
 	end),
 
@@ -486,4 +508,4 @@ local tests = {
 	end,
 }
 
-return keep({ Core, Vars, FileSystem }, tests)
+return keep({ Core, Vars, FileSystem, Soloud }, tests)

@@ -13,7 +13,9 @@ local Camera = require("../../../../src/core/arc/graphics/Camera")
 local ContentLoader = require("../../../../src/core/core/ContentLoader")
 local Core = require("../../../../src/core/arc/Core") :: any
 local Events = require("../../../../src/core/arc/Events")
+local Element = require("../../../../src/core/arc/scene/Element")
 local EventType = require("../../../../src/core/game/EventType") :: any
+local Fonts = require("../../../../src/core/ui/Fonts") :: any
 local fragments = require("../../../fragments")
 local GameState = require("../../../../src/core/core/GameState") :: any
 local HudFragment = require("../../../../src/core/ui/fragments/HudFragment")
@@ -22,7 +24,6 @@ local Icon = require("../../../../src/core/gen/Icon") :: any
 local ImageButton = require("../../../../src/core/arc/scene/ui/ImageButton")
 local InputEvent = require("../../../../src/core/arc/scene/event/InputEvent")
 local ItemModule = require("../../../../src/core/world/modules/ItemModule") :: any
-local JavaEnum = require("../../../../src/core/java/JavaEnum")
 local keep = require("../../../keep")
 local KeyCode = require("../../../../src/core/arc/input/KeyCode") :: any
 local Label = require("../../../../src/core/arc/scene/ui/Label")
@@ -35,8 +36,10 @@ local Planets = require("../../../../src/core/content/Planets") :: any
 local Player = require("../../../../src/core/entities/Player") :: any
 local Scene = require("../../../../src/core/arc/scene/Scene")
 local screens = require("../../../screens")
+local ScrollPane = require("../../../../src/core/arc/scene/ui/ScrollPane")
 local SectorPresets = require("../../../../src/core/content/SectorPresets") :: any
 local Settings = require("../../../../src/core/arc/Settings")
+local Sounds = require("../../../../src/core/gen/Sounds") :: any
 local SpawnGroup = require("../../../../src/core/game/SpawnGroup")
 local Stack = require("../../../../src/core/arc/scene/ui/layout/Stack")
 local StatusEffects = require("../../../../src/core/content/StatusEffects") :: any
@@ -83,7 +86,7 @@ local SHOWN = {
 	"illuminator",
 	"bridge-conveyor",
 }
-local SEARCHES = { "", "zzz", "  ROUTER ", "remove", "titanium   con", "ore" }
+local SEARCHES = { "", "zzz", "  ROUTER ", "remove", "titanium   con", "ore", "m-c" }
 
 local function at(e: any, kind: any, key: any)
 	local event = InputEvent.new()
@@ -92,6 +95,19 @@ local function at(e: any, kind: any, key: any)
 	local to = e:localToStageCoordinates(Vec2.new(2, 3))
 	event.stageX, event.stageY = to.x, to.y
 	e:fire(event)
+end
+
+-- A sound that tells it was played.
+local function tone(name: string): any
+	return {
+		play = function(_self: any, volume: number?, pitch: number?, pan: number?)
+			if volume == nil then
+				tell(name)
+			else
+				tell(name, bits(volume), bits(pitch :: number), bits(pan :: number))
+			end
+		end,
+	}
 end
 
 local function play(name: string)
@@ -119,6 +135,14 @@ local function play(name: string)
 			tell(table.unpack(words))
 		end
 	end
+	-- What stands for another fragment: where it's built is told by its place.
+	local function named(of: string): (any, any) -> ()
+		return function(_, parent)
+			local e = Element.new()
+			e.name = of
+			parent:addChild(e)
+		end
+	end
 	local mobile = string.sub(name, 1, 5) == "phone"
 	Vars.mobile, Vars.android = mobile, name == "phone"
 	fragments.client = false
@@ -129,6 +153,7 @@ local function play(name: string)
 	Tex.loadStyles()
 	Events.clear()
 	Core.settings = Settings.new()
+	Core.settings:put("locale", "en")
 	Core.settings:put("macnotch", name == "random2")
 	if name == "editor" then
 		Core.settings:putJson("editor-block-favorites", "string", ObjectSet.with("router", "gone"))
@@ -192,11 +217,12 @@ local function play(name: string)
 	}
 	Binding = Binding or require("../../../../src/core/input/Binding")
 	local pointer = Core.input
+	local mouseX, mouseY = 142, 379
 	pointer.mouseX = function(): number
-		return 142
+		return mouseX
 	end
 	pointer.mouseY = function(): number
-		return 379
+		return mouseY
 	end
 	pointer.keyTap = function(_self: any, key: any): boolean
 		return tapped ~= nil and tapped == key
@@ -206,10 +232,10 @@ local function play(name: string)
 		return 57
 	end
 	Core.app.getJavaHeap = function(): number
-		return 123456789
+		return 123731968
 	end
 	Core.app.getNativeHeap = function(): number
-		return 987654321
+		return 987758592
 	end
 	Vars.logic = { skipWave = tells("skip"), isWaitingWave = says("waitingWave") }
 	Vars.spawner = { playerNear = says("near"), isSpawning = says("spawning") }
@@ -236,7 +262,7 @@ local function play(name: string)
 	end
 	Vars.control = { input = input, saves = { isSaving = says("saving") } }
 	local ui: any = {
-		hints = { build = tells("hints") },
+		hints = { build = named("hints") },
 		chatfrag = { shown = says("chat"), hide = tells("chat hide"), toggle = tells("chat toggle") },
 		consolefrag = { toggleMobile = tells("console") },
 		listfrag = { toggle = tells("players") },
@@ -254,9 +280,18 @@ local function play(name: string)
 
 	local f = HudFragment.new()
 	ui.hudfrag = f
-	f.blockfrag = { build = tells("blocks") }
+	f.blockfrag = { build = named("blocks") }
 	local root: any = nil
 	local other: any = TextField.new("abc")
+	-- a block with a table of its own in the editor
+	local signs = {
+		name = "signs",
+		uiIcon = Blocks.router.uiIcon,
+		editorConfigurable = true,
+		buildEditorConfig = function(_self: any, to: any)
+			to:add("abc"):left():pad(3)
+		end,
+	}
 	local fresh = 0
 
 	-- The nth block of the editor's, if it's open.
@@ -272,6 +307,25 @@ local function play(name: string)
 			end
 		end)
 		return out[n + 1]
+	end
+	-- What the settings keep of the favorites, in order.
+	local function favorites(): string
+		local all = {}
+		for _, of in Core.settings:getJson("editor-block-favorites", ObjectSet, "string", ObjectSet.new) do
+			table.insert(all, of)
+		end
+		table.sort(all)
+		return table.concat(all, ",")
+	end
+	-- The pane the editor's blocks are in.
+	local function pane(): any
+		local out: any = nil
+		root:find("teams"):forEach(function(e: any)
+			if Obj.instanceOf(e, ScrollPane) then
+				out = e
+			end
+		end)
+		return out
 	end
 	local function truly(of: any, field: string): (number) -> ()
 		return function(v)
@@ -323,7 +377,8 @@ local function play(name: string)
 		spawning = truly(screen, "spawning"),
 		waitingWave = truly(screen, "waitingWave"),
 		state = function(v)
-			state:set(JavaEnum.values(GameState.State)[v + 1])
+			local State = GameState.State
+			state:set(({ State.menu, State.paused, State.playing })[v + 1])
 		end,
 		over = truly(state, "gameOver"),
 		afterOver = truly(state, "afterGameOver"),
@@ -448,9 +503,14 @@ local function play(name: string)
 			end
 		end,
 		clear = function()
-			if fragments.client then
-				root:find("status"):getChildren():first():fireClick()
+			if not fragments.client then
+				return
 			end
+			input.recentRespawnTimer = 0
+			input.controlledType = content:unit("dagger")
+			input.droppingItem = true
+			root:find("status"):getChildren():first():getChildren():get(1):fireClick()
+			tell(bits(input.recentRespawnTimer), input.controlledType == nil, input.droppingItem)
 		end,
 		cores = function(v)
 			cores:clear()
@@ -461,15 +521,34 @@ local function play(name: string)
 		attacked = function()
 			Events.fire(EventType.Trigger.teamCoreDamage)
 		end,
+		stock = function(v)
+			core.items:set(content:item("copper"), v)
+		end,
 		damaged = function(v)
 			Vars.control.lastDamagedCore = if v > 0 then core else nil
 		end,
 		see = function()
 			root:forEach(function(e: any)
 				if Obj.instanceOf(e, Label) and e:getText() == "Tap core" then
-					e:fireClick()
+					at(e, Type.touchDown, KeyCode.mouseLeft)
 				end
 			end)
+		end,
+		shown = truly(f, "shownField"),
+		-- units of no health at all: 0 of 0, and 5 of 0
+		broken = function(v)
+			for _, unit in units do
+				unit.maxHealth = if v == 2 then unit.type.health else 0
+				unit.health = if v == 0 then 0 elseif v == 1 then 5 else unit.maxHealth
+			end
+		end,
+		capacity = number(mega.type, "payloadCapacity"),
+		-- over the nth of the status effects
+		tip = function(v)
+			local icons = root:find("infotable"):getChildren():get(1):getChildren()
+			if v < icons.size then
+				screens.pointer(icons:get(v), Type.enter)
+			end
 		end,
 
 		-- the editor
@@ -485,12 +564,20 @@ local function play(name: string)
 		search = function(v)
 			local field = root:find("editor/search")
 			if field ~= nil then
-				field:setText(SEARCHES[v + 1])
+				-- setText would drop the characters the font lacks
+				field.text = SEARCHES[v + 1]
 				field:change()
 			end
 		end,
 		block = function(v)
-			input.block = if v < 0 then nil else ({ Blocks.router, Blocks.stone, Blocks.sandWater })[v + 1]
+			input.block = if v < 0
+				then nil
+				else ({
+					Blocks.router,
+					Blocks.stone,
+					Blocks.sandWater,
+					signs,
+				})[v + 1]
 		end,
 		pick = function(v)
 			local b = blockAt(v % 100)
@@ -500,6 +587,12 @@ local function play(name: string)
 				at(b, Type.touchUp, key)
 			end
 		end,
+		-- the tools that remove, without an icon, aren't in the list: then it can be empty
+		bare = function(v)
+			for _, block in { Blocks.removeOre, Blocks.removeWall } do
+				block.uiIcon = Core.atlas:find(if v > 0 then "error" else block.name .. "-shown")
+			end
+		end,
 		planet = function(v)
 			rules.planet = if v > 0 then Planets.erekir else Planets.serpulo
 		end,
@@ -507,8 +600,21 @@ local function play(name: string)
 			tell(
 				if input.block == nil then "none" else input.block.name,
 				Core.settings:getBool("editor-blocks-shown"),
-				player.team.name
+				player.team.name,
+				favorites()
 			)
+		end,
+		mouse = function(v)
+			mouseX, mouseY = v // 1000, v % 1000
+		end,
+		wheel = function()
+			Core.scene:setScrollFocus(pane())
+		end,
+		wheeled = function()
+			tell(Core.scene:getScrollFocus() == pane())
+		end,
+		typed = function()
+			tell(root:find("editor/search").maxLength)
 		end,
 
 		-- the messages. last: when the last one came, long ago or a moment
@@ -558,6 +664,7 @@ local function played(names: { string }): () -> ()
 		local content = ContentLoader.new()
 		local billions, millions, thousands = UI.billions, UI.millions, UI.thousands
 		local clock = Time.millis()
+		local getUnicodeStr, uiFavorite, uiNotify = Fonts.getUnicodeStr, Sounds.uiFavorite, Sounds.uiNotify
 		local ok, e = pcall(screens.hosted, vectors, function()
 			Events.clear()
 			Core.bundle = I18NBundle.createEmptyBundle()
@@ -594,12 +701,17 @@ local function played(names: { string }): () -> ()
 			for _, of in { content:block("router"), content:unit("alpha") } :: { any } do
 				of.fullIcon = of.uiIcon
 			end
+			Fonts.getUnicodeStr = function(of: string): string
+				return ({ dagger = "a", fortress = "b" } :: { [string]: string })[of] or ""
+			end
+			Sounds.uiFavorite, Sounds.uiNotify = tone("favorite"), tone("notify")
 			for _, name in names do
 				play(name)
 			end
 		end)
 		Time.setMillis(clock)
 		UI.billions, UI.millions, UI.thousands = billions, millions, thousands
+		Fonts.getUnicodeStr, Sounds.uiFavorite, Sounds.uiNotify = getUnicodeStr, uiFavorite, uiNotify
 		if not ok then
 			error(e, 0)
 		end
