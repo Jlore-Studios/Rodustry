@@ -54,7 +54,7 @@ local function withRenderer(body: (list: any) -> ())
 			cracks[size][i + 1] = Core.atlas:find(`cracks-{size}-{i}`)
 		end
 	end
-	Vars.renderer.blocks = { cracks = cracks }
+	Vars.renderer.blocks = { cracks = cracks, recacheBuilding = function() end }
 	local ok, why = pcall(body, list)
 	Time.time, Vars.world, Vars.player, Core.bundle = time, world, player, bundle
 	Draw.reset()
@@ -122,6 +122,7 @@ return {
 					loaded[case.block] = block
 				end
 				block.rotate = case.rotate
+				block.size = case.size
 				if Conduit.instanceOf(block) then
 					block.padCorners = case.pad
 				end
@@ -179,6 +180,30 @@ return {
 		end)
 	end,
 
+	["the plan that a square of tiles finds is Java's"] = function()
+		withRenderer(function()
+			for n, case in java.finds do
+				local plans, other = toPlans(case.plans), toPlans(case.other)
+				local tree = QuadTree.new(Rect.new(0, 0, 128, 128))
+				for _, p in plans do
+					tree:insert(p)
+				end
+				local from = InputHandler.QueryEachable.new(tree, { other })
+				local function wanted(p: any): boolean
+					return (p.x + p.y) % 3 == case.rest
+				end
+				local found = if case.size == 0
+					then from:find(case.x, case.y, wanted)
+					else from:find(case.x, case.y, case.size, wanted)
+				local got = if found == nil
+					then -1
+					elseif plans:contains(found) then plans:indexOf(found, true)
+					else 10 + other:indexOf(found, true)
+				assert.equal(got, case.found, `find {n}`)
+			end
+		end)
+	end,
+
 	["a line of conduits crosses walls by the bridges Java's does"] = function()
 		withRenderer(function()
 			Vars.player = {
@@ -189,7 +214,12 @@ return {
 			for n, case in java.lines do
 				setWorld()
 				for _, wall in case.walls do
-					Vars.world:tile(wall[1], wall[2]).blockField = Blocks.stoneWall
+					local tile = Vars.world:tile(wall[1], wall[2])
+					if wall[3] == "conduit" then
+						tile:setBlock(Blocks.conduit, Team.crux, 1)
+					else
+						tile.blockField = Vars.content:block(wall[3])
+					end
 				end
 				local plans = toPlans(case.before)
 				local block = plans:first().block

@@ -102,8 +102,11 @@ public class VectorsLiquidsDraws{
 
         List<String> builds = new ArrayList<>();
         for(Block block : all){
-            for(int n = 0; n < (block instanceof Conduit ? 40 : 10); n++){
+            for(int n = 0; n < (block instanceof Conduit ? 40 : 30); n++){
                 if(block == base) block.rotate = n % 2 == 0;
+                int size = block.size;
+                // Cracks, which these draw as part of themselves, come in seven sizes.
+                if(block instanceof SolidPump && n % 2 == 0) block.size = n % 3 == 0 ? rand.random(1, 6) : n % 3 + 6;
                 Building b = block.newBuilding();
                 b.create(block, Team.sharded);
                 b.tile = new Tile(rand.random(0, 200), rand.random(0, 200));
@@ -111,9 +114,9 @@ public class VectorsLiquidsDraws{
                 b.y = rand.random(-40, 40) * 4f;
                 b.rotation = block.rotate ? rand.random(0, 3) : 0;
                 // Near an edge between two cracks too.
-                b.health = rand.chance(0.2) ? b.maxHealth : rand.chance(0.3) ? b.maxHealth * rand.random(0, 8) / 8f : rand.random(0f, b.maxHealth);
+                b.health = rand.chance(0.2) ? b.maxHealth : rand.chance(0.1) ? 0f : rand.chance(0.3) ? b.maxHealth * rand.random(0, 8) / 8f : rand.random(0f, b.maxHealth);
                 Liquid liquid = block instanceof SolidPump p ? p.result : liquids.random(rand);
-                float amount = rand.chance(0.15) ? 0f : rand.chance(0.15) ? VectorsLiquids.beside(rand, 0.001f) : rand.random(0f, block.liquidCapacity);
+                float amount = rand.chance(0.15) ? 0f : rand.chance(0.15) ? VectorsLiquids.beside(rand, 0.001f) : rand.chance(0.15) ? rand.random(0.002f, 1f) : rand.random(0f, block.liquidCapacity);
                 if(b.liquids != null) b.liquids.add(liquid, amount);
                 Time.time = rand.random(0f, 2000f);
                 List<Object> own = new ArrayList<>();
@@ -137,11 +140,12 @@ public class VectorsLiquidsDraws{
                     p.pumpTime = rand.random(0f, 900f);
                     own.addAll(Arrays.asList("pumpTime", p.pumpTime));
                 }
-                builds.add(VectorsLiquids.object("block", block.name, "rotate", block.rotate, "pad", block instanceof Conduit c && c.padCorners,
+                builds.add(VectorsLiquids.object("block", block.name, "rotate", block.rotate, "size", block.size, "pad", block instanceof Conduit c && c.padCorners,
                     "at", VectorsLiquids.row((int)b.tile.x, (int)b.tile.y, b.x, b.y, b.rotation), "health", b.health, "time", Time.time,
                     "liquid", (int)liquid.id, "amount", amount, "own", VectorsLiquids.object(own.toArray()),
                     "draw", drawn(b::draw), "cached", block instanceof Conduit ? drawn(b::drawCached) : "[]"));
                 if(block instanceof Conduit c) c.padCorners = true;
+                block.size = size;
             }
         }
 
@@ -172,12 +176,29 @@ public class VectorsLiquidsDraws{
             }
         }
 
+        // The plan that a square of tiles finds, in a tree and then in lists.
+        List<String> finds = new ArrayList<>();
+        Block[] sizes = {Blocks.conduit, Blocks.liquidContainer, Blocks.liquidTank, Blocks.mechanicalPump, Blocks.rotaryPump};
+        for(int n = 0; n < 80; n++){
+            Seq<BuildPlan> list = new Seq<>(), other = new Seq<>();
+            for(int i = 0; i < 12; i++) (i < 10 ? list : other).add(new BuildPlan(rand.random(1, 14), rand.random(1, 14), 0, sizes[rand.random(sizes.length - 1)]));
+            arc.math.geom.QuadTree<BuildPlan> tree = new arc.math.geom.QuadTree<>(new arc.math.geom.Rect(0f, 0f, 128f, 128f));
+            list.each(tree::insert);
+            int x = rand.random(1, 14), y = rand.random(1, 14), size = rand.random(1, 4), rest = rand.random(2);
+            mindustry.input.InputHandler.QueryEachable from = new mindustry.input.InputHandler.QueryEachable(tree, other);
+            // Of the plans that the square touches, those whose place has this remainder.
+            arc.func.Boolf<BuildPlan> check = p -> (p.x + p.y) % 3 == rest;
+            BuildPlan found = n % 4 == 0 ? from.find(x, y, check) : from.find(x, y, size, check);
+            finds.add(VectorsLiquids.object("plans", plans(list), "other", plans(other), "x", x, "y", y, "size", n % 4 == 0 ? 0 : size, "rest", rest,
+                "found", found == null ? -1 : list.contains(found, true) ? list.indexOf(found, true) : 10 + other.indexOf(found, true)));
+        }
+
         // The lines of plans that bridges take over, past walls that can't be built on.
         Vars.player = Player.create();
         Vars.player.team(Team.sharded);
         List<String> lines = new ArrayList<>();
         for(Block block : all.select(b -> b instanceof Conduit)){
-            for(int n = 0; n < 12; n++){
+            for(int n = 0; n < 24; n++){
                 world(rand, Blocks.stone);
                 List<String> walls = new ArrayList<>();
                 int y = rand.random(1, 14);
@@ -185,7 +206,11 @@ public class VectorsLiquidsDraws{
                 for(int x = 1; x < 14; x++){
                     if(x > 1 && x < 13 && rand.chance(0.3)){
                         Vars.world.tile(x, y).setBlock(Blocks.stoneWall);
-                        walls.add(VectorsLiquids.row(x, y));
+                        walls.add(VectorsLiquids.row(x, y, "stone-wall"));
+                    }else if(x > 1 && x < 13 && n % 3 == 2 && rand.chance(0.3)){
+                        // Another team's conduit, which a junction crosses.
+                        Vars.world.tile(x, y).setBlock(Blocks.conduit, Team.crux, 1);
+                        walls.add(VectorsLiquids.row(x, y, "conduit"));
                     }
                     list.add(new BuildPlan(x, y, 0, block));
                 }
@@ -232,6 +257,6 @@ public class VectorsLiquidsDraws{
                     "attribute", attribute, "x", x, "y", y, "valid", valid, "text", text.toString(), "draw", draw));
             }
         }
-        return "{\"builds\": " + VectorsLiquids.rows(builds) + ", \"plans\": " + VectorsLiquids.rows(planned) + ", \"lines\": " + VectorsLiquids.rows(lines) + ", \"maps\": " + VectorsLiquids.rows(maps) + ", \"places\": " + VectorsLiquids.rows(places) + "}\n";
+        return "{\"builds\": " + VectorsLiquids.rows(builds) + ", \"plans\": " + VectorsLiquids.rows(planned) + ", \"finds\": " + VectorsLiquids.rows(finds) + ", \"lines\": " + VectorsLiquids.rows(lines) + ", \"maps\": " + VectorsLiquids.rows(maps) + ", \"places\": " + VectorsLiquids.rows(places) + "}\n";
     }
 }

@@ -37,8 +37,11 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 - Slice 4 (`lane/liquids-04-drawing`): what every liquid block, pump and extractor draws (`draw`, `drawCached`,
   `drawPlace`, `drawPlanRegion`, `load`, `icons`), and `Conduit.handlePlacementLine`.
-  - `LiquidDraws.spec` replays `liquids-draws.json`: 310 buildings with the game's sprites, 160 plans, 48 lines of conduits
-    and 240 placed pumps. Each drawing ends with a sprite that shows the color, scale and layer it left.
+  - `LiquidDraws.spec` replays `liquids-draws.json`: 610 buildings with the game's sprites, 160 plans, 80 searches of
+    `QueryEachable`, 96 lines of conduits and 240 placed pumps. Each drawing ends with a sprite that shows the color,
+    scale and layer it left.
+  - Mutants that survive: roundings of a color that packs to 8 bits anyway or of text shown whole, a side of a loop or an
+    offset that a `% 4` brings back, and `>` as `>=` or a double beside `0.001f`, which no amount falls between.
   - `tools/extract/VectorsLiquidsDraws.java` writes it, on `VectorsView`'s batch and renderer. It is a class of its own
     because Gradle gives each class a process, and the game `VectorsLiquids` starts goes on moving `Time.time` in its own.
   - It took what these blocks stop at elsewhere: `Autotiler`'s slices, `BuildingComp.drawCracks`, `Block.findPlan` with
