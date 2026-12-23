@@ -312,13 +312,14 @@ local function region(sprite: ScreenSprite)
 	if sprite.flipY then
 		top, bottom = bottom, top
 	end
-	local whole = look.u == 0 and look.v == 0 and look.u2 == 1 and look.v2 == 1
+	local whole = asset.left == nil and look.u == 0 and look.v == 0 and look.u2 == 1 and look.v2 == 1
 	if whole and left == 0 and right == 0 and top == 0 and bottom == 0 and not sprite.flipX and not sprite.flipY then
 		image.ImageRectOffset, image.ImageRectSize = Vector2.zero, Vector2.zero
 		return
 	end
 	local wide, tall = (look.u2 - look.u) * asset.width, (look.v2 - look.v) * asset.height
-	local x, y = look.u * asset.width + left * wide, look.v * asset.height + top * tall
+	local x = (asset.left or 0) + look.u * asset.width + left * wide
+	local y = (asset.top or 0) + look.v * asset.height + top * tall
 	local width, height = wide * (1 - left - right), tall * (1 - top - bottom)
 	if sprite.flipX then
 		x, width = x + width, -width

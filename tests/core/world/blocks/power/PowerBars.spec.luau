@@ -19,18 +19,6 @@ local tests: { [string]: () -> () } = {}
 powerreplay.launch()
 local java: any = json.decode(fs.readFile("data/upstream/vectors/powerbars.json"), { null = powerreplay.NULL })
 
--- Block's own bars, which are the world lane's. They are compared as soon as they are there.
-local BLOCK = { "^health$", "^power$", "^items$", "^liquid" }
-
-local function waits(name: string, err: any)
-	for _, pattern in BLOCK do
-		if string.find(name, pattern) ~= nil and string.find(err, "Block: not yet ported (UI)", 1, true) ~= nil then
-			return
-		end
-	end
-	error(`bar {name}: {err}`, 0)
-end
-
 for i, scenario in java.scenarios do
 	tests[scenario.name] = function()
 		local core = Core :: any
@@ -39,14 +27,20 @@ for i, scenario in java.scenarios do
 		for key, text in java.texts do
 			core.bundle:getProperties():put(key, text)
 		end
-		local units, was = { UI.billions, UI.millions, UI.thousands }, powerreplay.barWaits
+		local units = { UI.billions, UI.millions, UI.thousands }
 		UI.billions, UI.millions, UI.thousands = "B", "M", "K"
-		powerreplay.barWaits, powerreplay.barsCompared = waits, 0
+		powerreplay.barsCompared = 0
 		local ok, err = pcall(powerreplay.run, scenario)
-		powerreplay.barWaits = was
 		UI.billions, UI.millions, UI.thousands = units[1], units[2], units[3]
 		assert.truthy(ok, tostring(err))
-		assert.truthy(powerreplay.barsCompared >= ({ 100, 24, 150 })[i], `{powerreplay.barsCompared} bars compared`)
+		local bars = 0
+		for _, op in scenario.ops do
+			for _, building in if op.op == "bars" then op.out else {} do
+				bars += #building[2]
+			end
+		end
+		assert.equal(powerreplay.barsCompared, bars, "every bar Java showed is compared")
+		assert.truthy(bars >= ({ 1500, 140, 590 })[i], `{bars} bars`)
 	end
 end
 

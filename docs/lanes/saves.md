@@ -9,7 +9,7 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
 - `Zlib.deflate` writes the bytes Java's Deflater does at every level (its header names the one case left). So a save,
   a map or a schematic can be compared with Java's whole, compressed.
 - The container: `SaveFileReader` (regions, chunks, legacy chunks, string maps, `customChunk`), `SaveOptions`,
-  `SaveReadState`, `MapException`. `LegacyIO` is partial: `readServers` waits for the UI's `JoinDialog.Server`.
+  `SaveReadState`, `MapException`.
 - An exception the container wraps is a `Throwable` with its cause. `Throwable.of` makes one of a raised string.
 - `TypeIO`: every method. Its calls match Java's in `save-types.json`; `save-menus.json` has a menu's limits, and
   `save-clients.json` what a client makes of units' snapshots. A client needs `Vars.netClient` (`isEntityUsed`,
@@ -40,15 +40,10 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
   | `save-maps.json` | `Map` | what a map says of itself, and the order maps sort in |
   | `save-list.json` | `Maps` | the list of maps, the next one to play, imports and previews |
   | `save-previews.json` | `MapIO` | maps' pictures |
-  | `save-slots.json` | `Saves` | a client's saves: slots, playtime, autosaving, pictures, importing, what a client keeps of itself, and which save is which sector's |
 
   Some checks take seconds a file, so the specs take a sample: a second load and a play of every eighth file
   (`AGAIN`, `PLAYED`), and the pictures of every seventh (`EVERY`). Set those to 1 to check every file, as was done when
   they were written.
-- `game/Saves`. `Control` makes one, saves the game that is played as it closes, and saves a new one under its map's name
-  and the date; `Logic.sectorCapture` saves the sector on a client. A host that knows the device's language and time zone
-  sets `Saves.dateFormat` and `Saves.nameFormat`, which are English and UTC without one.
-- An array with nulls in it has its length as `n` (`Json`), and `InputHandler.controlGroups` is one.
 - In saves, the port differs from Java in this only: a patch from before patches had names is named by its text and not
   at random, and `Reads` raises an `IOException` without a `RuntimeException` around it (`savefiles.plainCauses`).
   Content-keyed sets have another order in every run of Java, so the comparison sorts them.
@@ -88,13 +83,13 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
 lane's. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and `MapObjectivesCanvas` are the `defense`
 lane's.
 
-M4's last check passed on 2026-12-23, on `lane/saves-07-worlds`, with the save format as it is in `main`: all 120 of upstream's map files load, are written, loaded
-again and written again as Java writes them, and the 66 that Java plays are played. The specs `BundledMaps1` to `8` do an
-eighth of the second write and of the playing in CI. To do it all, set `AGAIN` to 1 in `tests/bundledmaps.luau` and take
-`seed % PLAYED == 1` out of its condition (with `PLAYED` at 1 it plays none). It takes about 10 minutes in two processes.
+M4's last check is done: every map played on a server, sent to a player and loaded ([production.md](production.md), slice
+8), and all 120 of upstream's map files loaded, written, loaded again and written again as Java writes them, with the 66
+that Java plays played. The specs `BundledMaps1` to `8` do an eighth of the second write and of the playing in CI. To do it
+all, set `AGAIN` to 1 in `tests/bundledmaps.luau` and take `seed % PLAYED == 1` out of its condition (with `PLAYED` at 1 it
+plays none). It takes about 10 minutes in two processes.
 
-Nothing is left that this lane can do. `LegacyIO.readServers`, its last path that wasn't ported, is on
-`lane/entities-09-join` with `JoinDialog`, read against the Java line by line and held to it there.
+Nothing is left that this lane can do.
 
 ## Needs
 

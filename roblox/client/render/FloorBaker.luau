@@ -29,6 +29,8 @@ export type FloorBaker = typeof(setmetatable(
 		folder: Folder,
 		-- The pixels of each sprite region, by its name and coordinates, or false when they can't be had.
 		sources: { [string]: EditableImage | false },
+		-- The page of sprites it read last: the floor's sprites are on a few, and a page's pixels take megabytes.
+		page: { image: string, pixels: EditableImage }?,
 		floors: { [ChunkGrid.Chunk]: Floor },
 		-- An image that no chunk shows, to draw the next one into.
 		spare: EditableImage?,
@@ -49,6 +51,7 @@ function FloorBaker.new(
 		assets = assets,
 		folder = folder,
 		sources = sources or {} :: { [string]: EditableImage | false },
+		page = nil :: { image: string, pixels: EditableImage }?,
 		floors = {},
 		spare = nil :: EditableImage?,
 	}, FloorBaker)
@@ -74,26 +77,46 @@ local function sourceOf(self: FloorBaker, name: string, u: number, v: number, u2
 	if asset == nil then
 		return nil
 	end
-	local ok, whole = pcall(function()
-		return AssetService:CreateEditableImageAsync(Content.fromUri(asset.image))
-	end)
-	if not ok or whole == nil then
-		warn(`Rodustry: the floor can't read the image of {name}: {whole}`)
-		return nil
+	local paged = asset.left ~= nil
+	local whole: EditableImage? = nil
+	if self.page ~= nil and self.page.image == asset.image then
+		whole = self.page.pixels
+	else
+		local ok, read = pcall(function()
+			return AssetService:CreateEditableImageAsync(Content.fromUri(asset.image))
+		end)
+		if not ok or read == nil then
+			warn(`Rodustry: the floor can't read the image of {name}: {read}`)
+			return nil
+		end
+		whole = read
+		if paged then
+			-- Another chunk can have read a page while this one waited.
+			if self.page ~= nil then
+				self.page.pixels:Destroy()
+			end
+			self.page = { image = asset.image, pixels = read }
+		end
 	end
+	assert(whole ~= nil)
 	local image: EditableImage = whole
-	local size = whole.Size
-	local corner = Vector2.new(math.round(u * size.X), math.round(v * size.Y))
-	local far = Vector2.new(math.round(u2 * size.X), math.round(v2 * size.Y))
-	if corner ~= Vector2.zero or far ~= size then
+	local size = if paged then Vector2.new(asset.width, asset.height) else whole.Size
+	local from = Vector2.new(asset.left or 0, asset.top or 0)
+	local corner = from + Vector2.new(math.round(u * size.X), math.round(v * size.Y))
+	local far = from + Vector2.new(math.round(u2 * size.X), math.round(v2 * size.Y))
+	if paged or corner ~= Vector2.zero or far ~= size then
 		local part = newImage(far.X - corner.X, far.Y - corner.Y)
 		if part == nil then
-			whole:Destroy()
+			if not paged then
+				whole:Destroy()
+			end
 			self.sources[key] = nil
 			return nil
 		end
 		part:WritePixelsBuffer(Vector2.zero, part.Size, whole:ReadPixelsBuffer(corner, part.Size))
-		whole:Destroy()
+		if not paged then
+			whole:Destroy()
+		end
 		image = part
 	end
 	self.sources[key] = image

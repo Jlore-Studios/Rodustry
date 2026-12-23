@@ -169,6 +169,7 @@ public class VectorsUnitsFragments{
     static String shorter(String steps){
         StringBuilder out = new StringBuilder();
         String last = "";
+        Seq<String> trees = new Seq<>();
         for(String step : steps.split("(?=\\n\\[\")")){
             int from = step.indexOf(", ", step.indexOf(", ") + 2) + 2, to = step.lastIndexOf(", \"", step.lastIndexOf(", \"") - 1);
             if(!step.startsWith("\n[")){
@@ -176,6 +177,9 @@ public class VectorsUnitsFragments{
                 continue;
             }
             String tree = step.substring(from, to);
+            // play writes a whole scene that an earlier step had as that step's number
+            if(Character.isDigit(tree.charAt(0))) tree = trees.get(Integer.parseInt(tree));
+            trees.add(tree);
             out.append(step, 0, from).append(tree.equals("null") ? tree : shorter(tree, last)).append(step.substring(to));
             if(!tree.equals("null")) last = tree;
         }

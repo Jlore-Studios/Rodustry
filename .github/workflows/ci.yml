@@ -123,7 +123,14 @@ jobs:
   # The content dump (docs/PLAN.md, M2): run tools/extract inside upstream's own tests module and fail if the committed
   # data/upstream/content differs from what upstream writes. M4 adds the Luau side: content after the port's init()
   # must equal the Java dump.
+  #
+  # Two machines do it, once each. Both have to write the committed files, so the output is still the same twice.
   content:
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [content, content-again]
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -144,6 +151,8 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('tools/upstream.env') }}
       - run: sh tools/extract/run.sh
+        env:
+          RODUSTRY_ONCE: 1
       - name: the committed dump is current
         run: |
           git add -N data/upstream

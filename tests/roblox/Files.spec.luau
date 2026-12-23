@@ -140,10 +140,13 @@ return keep({ Core, FileSystem }, {
 		assert.equal(asked, { "locales", "locales", "contributors" })
 		-- Once the game runs, nothing waits for the server.
 		files.close()
-		assert.equal({ asked[4], asked[5] }, { "logicids.dat", "sprites/error.png" })
+		assert.equal(
+			{ asked[4], asked[5], asked[6] },
+			{ "logicids.dat", "sprites/block_colors.png", "sprites/error.png" }
+		)
 		assert.equal(resource("bundles/bundle.properties"), nil)
 		assert.equal(text(resource("locales")), "en")
-		assert.equal(#asked, 5)
+		assert.equal(#asked, 6)
 	end,
 
 	["what the player saves is handed out to be kept"] = function()
