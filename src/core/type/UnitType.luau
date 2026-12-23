@@ -1387,7 +1387,6 @@ function UnitType.init(self: UnitType)
 
 	if self.treadEffect == nil then
 		local Effect = ContentData.module("mindustry.entities.Effect")
-		-- The new effect joins the content effects after Fx's, as Java's Effect.all holds it (ContentData's note).
 		local tread = Effect.new(50, function(e: any)
 			Draw.color(Tmp.c1:set(e.color):mul(1.5))
 			Fx.rand:setSeed(e.id)
@@ -1399,7 +1398,6 @@ function UnitType.init(self: UnitType)
 				Fill.circle(x, y, size * Fx.rand:random(0.8, 1.1) + 0.3)
 			end
 		end):setLayer(Layer.debris)
-		ContentData.registerCreatedEffect(tread)
 		self.treadEffect = tread
 	end
 

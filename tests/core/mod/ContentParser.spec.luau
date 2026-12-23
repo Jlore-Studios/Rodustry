@@ -134,7 +134,8 @@ local function run(pack: any, decoded: any, problems: { string })
 		same(if source ~= nil then source:name() else nil, expected.file, `{ref}'s file`)
 		same(techOf(content), expected.tech, `{ref}'s tech node`)
 		for key, value in decoded.results[i].fields do
-			local why = parity.compare(value, content[key])
+			-- The packs are read before any init.
+			local why = parity.compare(value, content[key], true)
 			if why ~= nil then
 				table.insert(problems, `{ref}.{key}{why}`)
 			end
