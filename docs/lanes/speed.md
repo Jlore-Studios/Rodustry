@@ -176,11 +176,16 @@ another part of their image and 121 sized and placed.
 
 ## What is there to gain
 
-- Of the scene's sprites, next to none are too small, too faint or outside the picture: under 10 of 1,478. Nearly all belong to
-  units that walk, and really move by a pixel or more each frame. 850 changed level too, but only 25 of them did nothing else.
-- A third of the parts jump, since a pool's sprites are matched by their order: when one before it goes, each takes the place of
-  the one before. That costs no moves here (they move anyway), but some sizes and colors.
-- 490 parts are sized each frame. Half are circles of effects that grow, and the rest lines, legs that swing, and the jumps above.
+After slice 7 the profile is flat: no function has more than 2 ms of its own, few more than 0.8. Of 22 ms a frame here (20 frames
+a second), `Logic.update` is 7.3, `Renderer.update` 4.0, `WorldView.show` 3.8, the interface 3.9 and the rest 3.
+
+- `Logic.update`: turrets without a target could wait for the frame that doesn't draw, as units do (some 0.8 ms).
+  `Teams.updateTeamStats` goes over all 256 teams twice, of which a handful have anything (0.5 ms). `QuadTree.intersect`, for what
+  turrets look for, 0.7 ms.
+- The server's snapshots, 1.3 ms for 30 units a frame.
+- `ChatFragment.draw` lays each message out twice in each of its frames (0.3 ms). One kept from the last frame must notice a font
+  that changed.
+- What a draw command costs, about 14 microseconds from `UnitType.draw` to `PartBackend`, is spread over many functions.
 
 ## Setting up
 
