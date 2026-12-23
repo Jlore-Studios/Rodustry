@@ -1,10 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/MenuFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click, and a host may leave entries out.
 
 -- The translation:
 -- - MenuButton.new(text, icon, runnable, submenu?): Java's varargs submenu is an array. The one that makes a button of a
 --   submenu alone is MenuButton.ofSubmenu(text, icon, submenu).
+-- - entries: a host's own. By name, which of upstream's entries there are (ENTRIES), and all of them if nil. It takes
+--   effect as the menu is built, and desktopButtons is nil then.
 -- - Vars.becontrol checks for bleeding edge builds, which the port has none of (port/status.json): nil, it is inactive.
 local Actions = require("../../arc/scene/actions/Actions") :: any
 local Align = require("../../arc/util/Align")
@@ -73,6 +75,21 @@ local NAMEPLATE = table.freeze({ width = 400, height = 72, scale = 1 })
 local MenuFragment = {}
 MenuFragment.__index = MenuFragment
 MenuFragment.MenuButton = MenuButton
+-- The names of upstream's entries.
+MenuFragment.ENTRIES = table.freeze({
+	"campaign",
+	"join",
+	"custom",
+	"load",
+	"schematics",
+	"database",
+	"about",
+	"editor",
+	"workshop",
+	"mods",
+	"settings",
+	"quit",
+})
 
 export type MenuFragment = any
 
@@ -86,7 +103,13 @@ function MenuFragment.new(): MenuFragment
 		customButtons = Seq.new(),
 		-- Public.
 		desktopButtons = nil,
+		entries = nil,
 	}, MenuFragment)
+end
+
+-- Whether the menu has one of upstream's entries.
+local function has(self: any, entry: string): boolean
+	return self.entries == nil or self.entries[entry] == true
 end
 
 local buildDesktop: (self: any) -> ()
@@ -194,7 +217,9 @@ function MenuFragment.build(self: MenuFragment, parent: any)
 				Vars.ui.about:show()
 			end)
 				:size(84, 45)
-				:visibleBoolp(noConsole)
+				:visibleBoolp(function(): boolean
+					return noConsole() and has(self, "about")
+				end)
 				:name("info")
 		end)
 	elseif Vars.becontrol ~= nil and Vars.becontrol:active() then
@@ -304,7 +329,49 @@ function buildMobile(self: any)
 		return MobileButton.new(b.icon, b.text, b.runnable or function() end)
 	end)
 
-	if not Core.graphics:isPortrait() then
+	if self.entries ~= nil then
+		-- Those there are, in upstream's order, four in a row or two.
+		local portrait = Core.graphics:isPortrait()
+		container:marginTop(if portrait then 0 else 60)
+		local inRow, count = if portrait then 2 else 4, 0
+		local function add(button: any)
+			container:add(button)
+			count += 1
+			if count % inRow == 0 then
+				container:row()
+			end
+		end
+		local named: { { any } } = if portrait
+			then {
+				{ "campaign", play },
+				{ "load", maps },
+				{ "custom", custom },
+				{ "join", join },
+				{ "editor", editor },
+				{ "settings", tools },
+				{ "mods", mods },
+			}
+			else {
+				{ "campaign", play },
+				{ "join", join },
+				{ "custom", custom },
+				{ "load", maps },
+				{ "editor", editor },
+				{ "settings", tools },
+				{ "mods", mods },
+			}
+		for _, one in named do
+			if has(self, one[1]) then
+				add(one[2])
+			end
+		end
+		for i = 0, customs.size - 1 do
+			add(customs:get(i))
+		end
+		if has(self, if Vars.ios then "about" else "quit") then
+			add(last)
+		end
+	elseif not Core.graphics:isPortrait() then
 		container:marginTop(60)
 		container:add(play)
 		container:add(join)
@@ -417,32 +484,56 @@ function buildDesktop(self: any)
 			t.name = "buttons"
 
 			if self.desktopButtons == nil then
-				self.desktopButtons = Seq.with(
-					MenuButton.ofSubmenu("@play", Icon.play, {
-						MenuButton.new("@campaign", Icon.play, checkPlay(show("planet"))),
-						MenuButton.new("@joingame", Icon.add, checkPlay(show("join"))),
-						MenuButton.new("@customgame", Icon.terrain, checkPlay(show("custom"))),
-						MenuButton.new("@loadgame", Icon.download, checkPlay(show("load"))),
-					}),
-					MenuButton.ofSubmenu("@database.button", Icon.menu, {
-						MenuButton.new("@schematics", Icon.paste, show("schematics")),
-						MenuButton.new("@database", Icon.book, show("database")),
-						MenuButton.new("@about.button", Icon.info, show("about")),
-					}),
-					MenuButton.new("@editor", Icon.terrain, checkPlay(show("maps")))
-				)
-				if Vars.steam then
-					self.desktopButtons:add(MenuButton.new("@workshop", Icon.steam, function()
+				-- Those of a list that there are.
+				local function those(all: { { any } }): { MenuButton }
+					local out = {}
+					for _, one in all do
+						if has(self, one[1]) then
+							table.insert(out, one[2])
+						end
+					end
+					return out
+				end
+				local buttons = Seq.new()
+				self.desktopButtons = buttons
+				local play = those({
+					{ "campaign", MenuButton.new("@campaign", Icon.play, checkPlay(show("planet"))) },
+					{ "join", MenuButton.new("@joingame", Icon.add, checkPlay(show("join"))) },
+					{ "custom", MenuButton.new("@customgame", Icon.terrain, checkPlay(show("custom"))) },
+					{ "load", MenuButton.new("@loadgame", Icon.download, checkPlay(show("load"))) },
+				})
+				if #play > 0 then
+					buttons:add(MenuButton.ofSubmenu("@play", Icon.play, play))
+				end
+				local database = those({
+					{ "schematics", MenuButton.new("@schematics", Icon.paste, show("schematics")) },
+					{ "database", MenuButton.new("@database", Icon.book, show("database")) },
+					{ "about", MenuButton.new("@about.button", Icon.info, show("about")) },
+				})
+				if #database > 0 then
+					buttons:add(MenuButton.ofSubmenu("@database.button", Icon.menu, database))
+				end
+				if has(self, "editor") then
+					buttons:add(MenuButton.new("@editor", Icon.terrain, checkPlay(show("maps"))))
+				end
+				if Vars.steam and has(self, "workshop") then
+					buttons:add(MenuButton.new("@workshop", Icon.steam, function()
 						Vars.platform:openWorkshop()
 					end))
 				end
-				self.desktopButtons:add(MenuButton.new("@mods", Icon.book, show("mods")))
-				self.desktopButtons:add(MenuButton.new("@settings", Icon.settings, show("settings")))
+				if has(self, "mods") then
+					buttons:add(MenuButton.new("@mods", Icon.book, show("mods")))
+				end
+				if has(self, "settings") then
+					buttons:add(MenuButton.new("@settings", Icon.settings, show("settings")))
+				end
 			end
 
 			addButtons(self, t, self.desktopButtons:toArray())
 			addButtons(self, t, self.customButtons:toArray())
-			addButtons(self, t, { MenuButton.new("@quit", Icon.exit, exit) })
+			if has(self, "quit") then
+				addButtons(self, t, { MenuButton.new("@quit", Icon.exit, exit) })
+			end
 		end)
 		:width(width)
 		:growY()

@@ -4,6 +4,7 @@
 -- interplanetary accelerator, abandoning, names and the campaign's rules. And Erekir's campaign, with a client along.
 local Api = require("../../src/api")
 local Call: any = require("../../src/core/gen/Call")
+local CampaignNews = require("../../src/net/CampaignNews")
 local ContentType: any = require("../../src/core/ctype/ContentType")
 local Core: any = require("../../src/core/arc/Core")
 local FileSystem = require("../../src/core/java/FileSystem")
@@ -163,6 +164,68 @@ return keep({ Core, Vars, FileSystem }, {
 		world:close()
 		local again = hostcampaign.create({ campaign = { state = state } }):campaign()
 		assert.equal({ again.sector.name, again.rules.serpulo.difficulty }, { "Home", "hard" })
+	end),
+
+	["the owner's client is told of the campaign as it changes, and nobody else's"] = hostcampaign.closing(function()
+		local world = hostcampaign.create()
+		world:join({ id = "a", name = "Ana", owner = true, client = true })
+		world:join({ id = "b", name = "Ben", client = true })
+		local readers = { a = CampaignNews.reader(), b = CampaignNews.reader() }
+		local function told(id: string): { CampaignNews.News }
+			local out = {}
+			for _, one in world:packets(id) do
+				local packet = Api.readPacket(one.data)
+				if packet.call == "clientBinaryPacketReliable" then
+					packet:handled()
+					assert.equal({ packet.type, one.reliable }, { CampaignNews.TYPE, true } :: { any })
+					table.insert(out, (readers :: any)[id](packet.contents))
+				end
+			end
+			return out
+		end
+		world:step(40)
+		assert.equal({ #told("a"), #told("b") }, { 0, 0 })
+		world:apply("a", { type = "connectConfirm" })
+		world:apply("b", { type = "connectConfirm" })
+		world:step(40)
+		local news = told("a")
+		assert.equal(#news, 1)
+		assert.equal({ news[1].whole, #news[1].saves, news[1].planets }, { true, 1, { "serpulo" } } :: { any })
+		for _, setting in news[1].settings do
+			assert.equal(string.find(setting.key, "erekir", 1, true), nil)
+		end
+		world:step(90)
+		assert.equal(#told("a"), 0)
+
+		stock({ copper = 4000, lead = 4000 })
+		assert.equal({ world:apply("a", { type = "research", content = "conveyor" }) }, { true })
+		world:step(1)
+		news = told("a")
+		assert.equal({ #news, news[1].whole, #news[1].removed }, { 1, false, 0 } :: { any })
+		local keys = {}
+		for _, setting in news[1].settings do
+			keys[setting.key] = if type(setting.value) == "buffer" then true else setting.value
+		end
+		assert.equal(keys["conveyor-unlocked"], true)
+		assert.truthy(keys["req-conveyor-copper"] > 0)
+		assert.equal(keys["req-conveyor-copper"], Core.settings:getInt("req-conveyor-copper"))
+
+		local function icon(value: any): { any }
+			return { world:apply("a", { type = "sectorIcon", sector = "groundZero", icon = value }) }
+		end
+		local info = Vars.state:getSector().info
+		assert.equal(icon("star"), { true })
+		assert.equal({ info.icon, info.contentIcon }, { "star" })
+		assert.equal(icon({ block = "conveyor" }), { true })
+		assert.equal(info.icon, nil)
+		assert.equal(info.contentIcon == Vars.content:block("conveyor"), true)
+		assert.equal(icon({ block = "scatter" }), { false, "icon: scatter isn't known" } :: { any })
+		assert.equal(icon("bogus"), { false, 'no icon "bogus"' } :: { any })
+		assert.equal(icon({ planet = "serpulo" })[1], false)
+		assert.equal(icon(nil), { true })
+		assert.equal({ info.icon, info.contentIcon }, {})
+		assert.equal((world:apply("b", { type = "sectorIcon", sector = "groundZero" })), false)
+		assert.equal(#told("b"), 0)
 	end),
 
 	["the accelerator launches its core to another sector"] = hostcampaign.closing(function()

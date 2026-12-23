@@ -5,6 +5,7 @@
 
 local assert = require("../assert")
 local Api = require("../../src/api")
+local EntityDeltas = require("../../src/net/EntityDeltas") :: any
 local Appearance = require("../../src/net/Appearance")
 local Core = require("../../src/core/arc/Core") :: any
 local hosted = require("./hosted")
@@ -22,7 +23,7 @@ local setup, options = hosted.setup, hosted.options
 local function told(machine: place.Machine, call: string): { any }
 	local out = {}
 	for _, data in machine.packets do
-		local packet = PacketCodec.read(data, true)
+		local packet = machine.read(data)
 		if packet.call == call then
 			packet:handled()
 			table.insert(out, packet)
@@ -125,6 +126,9 @@ return keep({ Core, Vars }, {
 					{ { rounds = noting({}), maps = "a" }, `no option "maps"` },
 					{ { rounds = noting({}), most = 0 }, "a whole number from 1" },
 					{ { rounds = noting({}), most = 2.5 }, "a whole number from 1" },
+					{ { rounds = noting({}), straight = "yes" }, `"straight" is a boolean, not a string` },
+					{ { rounds = noting({}), menu = { "join", "workshop" } }, `"menu" has no entry "workshop"` },
+					{ { rounds = noting({}), paused = { "join" } }, `"paused" has no entry "join"` },
 					{ { save = buffer.create(5) }, "World" },
 					{
 						{
@@ -440,6 +444,83 @@ return keep({ Core, Vars }, {
 			assert.errors(function()
 				it.server:letOut(ana.player, nil)
 			end, "the reason as a text")
+		end)
+	end,
+
+	["the clients hear how the place has them come and go"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			assert.equal(it.place.said, { straight = false, leaves = false, menu = nil, paused = nil } :: any)
+		end)
+		setup(function(it)
+			it.start({
+				rounds = noting({}),
+				straight = true,
+				menu = it.Server.MENU,
+				paused = it.Server.PAUSED,
+				onLeave = function() end,
+			})
+			assert.equal(
+				it.place.said,
+				{ straight = true, leaves = true, menu = it.Server.MENU, paused = it.Server.PAUSED }
+			)
+		end)
+	end,
+
+	["the place hears of a player who is done here, and sends them elsewhere"] = function()
+		setup(function(it)
+			local left: { string }, inside = {}, {}
+			local server
+			server = it.start({
+				rounds = noting({}),
+				onLeave = function(player: any)
+					table.insert(left, player.Name)
+					table.insert(inside, #server:players())
+					if player.Name == "bo" then
+						error("no teleport today", 0)
+					end
+				end,
+			})
+			local ana, bo, cy = it.enter("ana"), it.enter("bo"), it.enter("cy")
+			it.beat(1)
+			-- Out of the world is not yet away: their client may only be about to enter again.
+			ana.link:leave()
+			assert.equal(left, {})
+			ana.link:send({ type = "quit" })
+			assert.equal({ left, inside } :: any, { { "ana" }, { 2 } } :: any)
+			-- One who says no more than that is out of the world too.
+			bo.link:send({ type = "quit" })
+			assert.equal({ left, inside } :: any, { { "ana", "bo" }, { 2, 1 } } :: any)
+			assert.equal(#it.warnings, 1)
+			assert.truthy(string.find(it.warnings[1], "the place's onLeave failed: no teleport today", 1, true))
+			assert.equal(names(it), { "cy" })
+			-- Who never was in the world may be done here as well, by the main menu's Quit.
+			local dan = it.place.machine("dan")
+			dan.link:send({ type = "quit" })
+			assert.equal(left, { "ana", "bo", "dan" })
+
+			-- Someone who says it over and over is heard now and then.
+			for _ = 1, 50 do
+				dan.link:send({ type = "quit" })
+			end
+			assert.equal(#left, 4)
+			it.beat(60 * 11)
+			dan.link:send({ type = "quit" })
+			assert.equal(#left, 5)
+
+			-- And once the server has stopped, those who have read why.
+			server:stop("closing")
+			cy.link:send({ type = "quit" })
+			assert.equal(left[6], "cy")
+			assert.equal(#it.warnings, 1)
+		end)
+		-- A place that doesn't ask hears nothing, and nobody is let out.
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana = it.enter("ana")
+			ana.link:send({ type = "quit" })
+			assert.equal(names(it), { "ana" })
+			assert.equal(it.warnings, {})
 		end)
 	end,
 
@@ -840,6 +921,140 @@ return keep({ Core, Vars }, {
 			assert.equal(it.server:status().number, 2)
 			assert.equal(names(it), { "ana", "bo" })
 			assert.truthy(it.server:save() ~= nil)
+		end)
+	end,
+
+	["players who all come at once get the world one after another, and it doesn't wait for them"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local machines = {}
+			for i = 1, 16 do
+				machines[i] = it.place.machine(`player{i}`)
+				machines[i].link:enter({})
+			end
+			local function loaded(): number
+				local count = 0
+				for _, machine in machines do
+					count += if #machine.packets > 0 then 1 else 0
+				end
+				return count
+			end
+			assert.equal(loaded(), 5)
+			-- One who doesn't want to wait, and one who is in line and leaves the place.
+			machines[7].link:leave()
+			it.leave(machines[8])
+			for tick = 1, 9 do
+				it.beat(1)
+				assert.equal(loaded(), 5 + tick)
+				assert.equal(it.server:status().tick, tick)
+			end
+			assert.equal(#machines[7].packets + #machines[8].packets, 0)
+			for _, machine in machines do
+				machine.link:send({ type = "connectConfirm" })
+			end
+			assert.equal(#it.server:players(), 14)
+
+			-- Those who come as a new round begins are after those who go along, and the world stands still for the latter alone.
+			it.server:nextRound()
+			local late = {}
+			for i = 1, 8 do
+				late[i] = it.place.machine(`late{i}`)
+				late[i].link:enter({})
+			end
+			it.beat(14)
+			assert.equal(it.server:status().tick, 0)
+			local function waiting(): number
+				local count = 0
+				for _, machine in late do
+					count += if #machine.packets == 0 then 1 else 0
+				end
+				return count
+			end
+			assert.equal(waiting(), 3)
+			it.beat(3)
+			assert.equal({ it.server:status().tick, waiting() }, { 3, 0 })
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
+	["a client is sent only what has changed, once it says what came"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana = it.enter("ana")
+			local function snapshots(): number
+				local bytes = 0
+				table.clear(ana.packets)
+				it.beat(36)
+				for _, data in ana.packets do
+					if buffer.readu8(data, 0) == EntityDeltas.PACKET then
+						assert.truthy(ana.read(data) ~= nil)
+						bytes += buffer.len(data)
+					end
+				end
+				return bytes
+			end
+			local whole = snapshots()
+			ana.confirm()
+			local less = snapshots()
+			assert.truthy(less > 0 and less < whole / 2, `{less} of {whole}`)
+		end)
+	end,
+
+	["what is still on its way from one who has left the place brings nobody back"] = function()
+		setup(function(it)
+			local quits = 0
+			it.start({
+				rounds = noting({}),
+				store = it.Server.dataStore(),
+				onLeave = function()
+					quits += 1
+				end,
+			})
+			local ana = it.enter("ana")
+			it.beat(1)
+			local get = it.place.functions.RodustryKept
+			assert.equal(select(3, get.OnServerInvoke(ana.player, 1)), true)
+			it.leave(ana)
+			ana.link:enter({})
+			ana.link:send({ type = "quit" })
+			assert.equal({ #it.server.game.seats, quits }, { 0, 0 })
+			assert.equal({ get.OnServerInvoke(ana.player, 1) } :: any, { nil, 0, false } :: any)
+			assert.equal(next(it.server.kept.shelves), nil)
+			-- No server holds their files, or the next one would wait for this one.
+			local json = it.data[`player_{ana.player.UserId}`]
+			assert.equal(json ~= nil and json.holder, nil)
+		end)
+	end,
+
+	["a world's own content packs have their sprites there for its players, and the next world has its own"] = function()
+		setup(function(it)
+			it.start({
+				rounds = function(round: number): any
+					return {
+						map = { width = 50, height = 50, blocks = { { block = "core-shard", x = 10, y = 10 } } },
+						packs = if round == 3
+							then nil
+							else {
+								`\{"name": "tin", "content": [\{"type": "item", "name": "tin", "data": \{"color": "aabbcc"}}], "sprites": \{"tin": \{"image": "rbxassetid://{round}", "width": 32, "height": 32}}}`,
+							},
+					}
+				end,
+			})
+			local ana = it.enter("ana")
+			local get = it.place.functions.RodustryPacks
+			local function tin(): (any, string?)
+				local listed = get.OnServerInvoke(ana.player)
+				if #listed == 0 then
+					return listed
+				end
+				return listed, get.OnServerInvoke(ana.player, listed[1].name).sprites["dp-tin"].image
+			end
+			assert.equal({ tin() }, { { { name = "", key = "1" } }, "rbxassetid://1" } :: any)
+			it.server:nextRound()
+			assert.equal({ tin() }, { { { name = "", key = "2" } }, "rbxassetid://2" } :: any)
+			it.server:nextRound()
+			assert.equal({ tin() }, { {} } :: any)
+			assert.equal(it.warnings, {})
 		end)
 	end,
 

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/SettingsMenuDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions; a host can rest (Threads.rest) between settings.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions; a host can rest (Threads.rest) between settings; a campaign on a server isn't cleared (OwnedCampaign).
 
 -- The game's settings, by category, and what clears, exports and imports a player's data.
 --
@@ -28,6 +28,7 @@ local Obj = require("../../java/Obj")
 local ObjectMap = require("../../arc/struct/ObjectMap")
 local Planets = require("../../content/Planets")
 local Scaling = require("../../arc/util/Scaling")
+local OwnedCampaign = require("../../net/OwnedCampaign")
 local Scl = require("../../arc/scene/ui/layout/Scl")
 local Seq = require("../../arc/struct/Seq")
 local Slider = require("../../arc/scene/ui/Slider")
@@ -387,6 +388,11 @@ local function clearSectors(planet: any)
 	end
 end
 
+-- The campaign that the content has is then the server's.
+local function onServer(_button: any): boolean
+	return OwnedCampaign.ask ~= nil
+end
+
 local function buildPlanetData(self: any, t: any)
 	t:defaults():size(280, 60):left()
 	local style = Styles.flatt
@@ -448,7 +454,9 @@ local function buildPlanetData(self: any, t: any)
 				Core.settings:remove("unlocks")
 			end
 		)
-	end):marginLeft(4)
+	end)
+		:marginLeft(4)
+		:disabledBoolf(onServer)
 
 	t:row()
 
@@ -467,7 +475,9 @@ local function buildPlanetData(self: any, t: any)
 				end
 			end
 		)
-	end):marginLeft(4)
+	end)
+		:marginLeft(4)
+		:disabledBoolf(onServer)
 
 	t:row()
 end

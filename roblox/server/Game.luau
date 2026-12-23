@@ -52,6 +52,15 @@ Game.__index = Game
 Game.EXTRA_TICKS = 12 * 60
 -- How often a player may enter: a burst, and how many more each second. Each time, the server sends them all the world.
 Game.ENTERS, Game.ENTERS_PER_SECOND = 3, 0.1
+-- How many bytes of what a player does the server takes: a burst, in which the largest intent there can be (Link.MOST_BYTES)
+-- has room, and as many again each second. Most of it goes on to everyone as it came, and a command to a thousand units
+-- costs the server 4 ms: without this, one machine could fill everyone's connection. A thousand units commanded are 5 KB.
+Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND = 65536, 8192
+-- How many players who come at once are sent the world in one tick. Writing it takes some 20 ms for each, and the players of a
+-- place that others are teleported to all come together: the rest get it in the next ticks, one in each.
+Game.ENTERS_AT_ONCE = 5
+-- How often the place hears that a player wants to leave, the same way.
+Game.QUITS, Game.QUITS_PER_SECOND = 2, 0.1
 -- A world whose update fails is given up for a new round. When so many rounds in a row fail within this many ticks, the
 -- next one would too.
 Game.MOST_FAILURES, Game.FAILED_EARLY = 3, 60 * 60
@@ -78,6 +87,8 @@ type Seat = {
 	inside: boolean,
 	-- Whether they were in the last round, and are still to be let into this one.
 	waiting: boolean,
+	-- Whether they wait because many came at once. The world doesn't stand still for them.
+	fresh: boolean,
 	-- What the place is asked of them, as long as it hasn't answered. Another table for each time.
 	asking: any,
 	-- Whether the place said that they are an admin, as they entered.
@@ -107,10 +118,14 @@ export type Options = {
 	-- "Server", and has no limit.
 	name: string?,
 	most: number?,
+	-- Whether the clients read with the API's packetReader, as roblox/client does: they are sent a third as many bytes.
+	deltas: boolean?,
 	-- Who may use the game's own admin tools. Nobody, if nil.
 	isAdmin: ((player: Player) -> boolean)?,
 	-- Whether a player may enter, and if not, why, for them to read. Everyone may, if nil.
 	mayEnter: ((player: Player) -> (boolean, string?))?,
+	-- Hears a player whose client says that they are done here. They are out of the world then.
+	onLeave: ((player: Player) -> ())?,
 	-- Hears the world's events (docs/API.md), and "world" as each one begins.
 	onEvent: ((event: any) -> ())?,
 }
@@ -144,6 +159,13 @@ export type Game = typeof(setmetatable(
 		-- When the world last wrote its snapshots.
 		synced: number,
 		enters: any,
+		-- How many have been sent the world as they came since the last tick, and when the first was. If no tick comes, for
+		-- the game stands still, a second is as good.
+		entered: number,
+		enteredAt: number,
+		quits: any,
+		-- And how much they do, in bytes.
+		acts: any,
 		-- When the world's date was last seen to.
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
@@ -174,6 +196,10 @@ function Game.new(options: Options): Game
 		told = 0,
 		synced = 0,
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
+		quits = RateLimit.new(Game.QUITS, Game.QUITS_PER_SECOND),
+		acts = RateLimit.new(Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND),
+		entered = 0,
+		enteredAt = -math.huge,
 		dated = options.clock(),
 		out = {},
 		seats = {},
@@ -225,6 +251,7 @@ local function join(self: Game, seat: Seat)
 			mobile = seat.mobile,
 			admin = seat.admin,
 			client = true,
+			deltas = self.options.deltas == true,
 		})
 	end
 	local shown = if player.DisplayName ~= "" and utf8.len(player.DisplayName) ~= nil
@@ -540,7 +567,7 @@ local function hear(self: Game)
 end
 
 local function leave(self: Game, seat: Seat, reason: string?)
-	seat.waiting, seat.asking = false, nil
+	seat.waiting, seat.fresh, seat.asking = false, false, nil
 	if seat.inside then
 		seat.inside = false
 		self.options.texts:leave(seat.player)
@@ -579,6 +606,10 @@ end
 
 -- Lets in a player of whom the place has said what they are.
 local function admit(self: Game, seat: Seat, may: any, why: any)
+	local now = self.options.clock()
+	if now - self.enteredAt >= 1 then
+		self.entered, self.enteredAt = 0, now
+	end
 	if may ~= true then
 		turnAway(self, seat, if type(why) == "string" and utf8.len(why) ~= nil then why else Game.NOT_NOW)
 	elseif isFull(self, seat) and not seat.admin then
@@ -586,7 +617,10 @@ local function admit(self: Game, seat: Seat, may: any, why: any)
 	elseif self.broken then
 		-- This world is gone in a moment.
 		seat.waiting = true
+	elseif self.entered >= Game.ENTERS_AT_ONCE then
+		seat.waiting, seat.fresh = true, true
 	else
+		self.entered += 1
 		keepDate(self, 0)
 		join(self, seat)
 	end
@@ -639,6 +673,7 @@ local function enter(self: Game, player: Player, intent: any)
 			mobile = false,
 			inside = false,
 			waiting = false,
+			fresh = false,
 			asking = nil,
 			admin = false,
 		} :: Seat
@@ -685,14 +720,30 @@ local function relinked(intent: any): any
 	return out
 end
 
+-- A player who is done here. Also after the game was closed: they have read why, and may still be sent elsewhere.
+local function quit(self: Game, player: Player)
+	local onLeave = self.options.onLeave
+	if onLeave == nil or not self.quits:take(player.UserId, 1, self.options.clock()) then
+		return
+	end
+	local seat = seatOf(self, player)
+	if seat ~= nil and not self.closed then
+		leave(self, seat)
+		deliver(self)
+	end
+	Guard.tell("onLeave", onLeave :: any, player)
+end
+
 -- Does what a player's client sent. Whatever makes no sense, or can't be done, is left undone: the client has its own
 -- game, and the server's packets put that right.
 function Game.take(self: Game, player: Player, data: buffer)
-	if self.closed then
-		return
-	end
 	local intent = Plain.decode(data)
 	if type(intent) ~= "table" or type(intent.type) ~= "string" then
+		return
+	elseif intent.type == "quit" then
+		quit(self, player)
+		return
+	elseif self.closed then
 		return
 	elseif intent.type == "enter" then
 		enter(self, player, intent)
@@ -707,6 +758,22 @@ function Game.take(self: Game, player: Player, data: buffer)
 		deliver(self)
 		return
 	elseif not seat.inside then
+		return
+	end
+	if intent.type == "packetsReceived" then
+		-- What the filter has of theirs doesn't matter to it.
+		self.world:apply(seat.id, intent)
+		return
+	elseif
+		-- These come many times a second whatever the player does, and the world sends on what it makes of them in its own time.
+		intent.type ~= "clientSnapshot"
+		and intent.type ~= "clientPlanSnapshot"
+		and not self.acts:take(player.UserId, buffer.len(data), self.options.clock())
+	then
+		if intent.type == "tileConfig" then
+			-- Their client shows it as done.
+			self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })
+		end
 		return
 	end
 	local session, round = seat.session, self.round
@@ -867,10 +934,18 @@ local function passed(self: Game, every: number, ticks: number): boolean
 end
 
 local function update(self: Game, ticks: number)
+	self.entered, self.enteredAt = 0, self.options.clock()
+	local next_: Seat? = nil
 	for _, seat in self.seats do
-		if seat.waiting then
-			seat.waiting = false
-			join(self, seat)
+		if seat.waiting and (next_ == nil or (next_.fresh and not seat.fresh)) then
+			next_ = seat
+		end
+	end
+	if next_ ~= nil then
+		local still = not next_.fresh
+		next_.waiting, next_.fresh = false, false
+		join(self, next_)
+		if still then
 			return
 		end
 	end

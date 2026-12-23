@@ -1,8 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PausedDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost), and a host may leave entries out.
 
 -- The menu of a game that's paused.
+--
+-- entries is a host's own: by name (ENTRIES), which of upstream's entries there are in the world of a server that this is
+-- a client of, and all of them if nil. A player's own game has them all.
 local BaseDialog = require("./BaseDialog")
 local Class = require("../../java/Class")
 local Core = require("../../arc/Core") :: any
@@ -22,6 +25,14 @@ PausedDialog.__newindex = (BaseDialog :: any).__newindex
 
 export type PausedDialog = any
 
+-- The names of upstream's entries that a server's world has. On a phone "database" is where "load" is on a computer.
+PausedDialog.ENTRIES = table.freeze({ "settings", "save", "load", "database", "host", "quit" })
+
+-- Whether the menu has one of them.
+local function has(self: any, entry: string): boolean
+	return self.entries == nil or not Vars.net:client() or self.entries[entry] == true
+end
+
 -- Required here, since what sends a call may need the interface.
 local function call(): any
 	return (require :: any)("../../gen/Call")
@@ -35,6 +46,7 @@ function PausedDialog.new(): PausedDialog
 	self.loadDialog = LoadDialog.new()
 	self.rulesDialog = CustomRulesDialog.new()
 	self.shouldPause = true
+	self.entries = nil
 
 	self:clearChildren()
 	self:add(self.titleTable):growX():row()
@@ -146,40 +158,59 @@ local function rebuildDesktop(self: any, hide: () -> ())
 		end)
 		:row()
 
-	cont:button("@back", Icon.left, hide):name("back")
-	cont:button("@settings", Icon.settings, showLater(ui.settings)):name("settings")
+	-- One without the other has the whole row.
+	local function alone(button: any)
+		button:colspan(2):width(dw * 2 + 10)
+	end
+
+	local back = cont:button("@back", Icon.left, hide):name("back")
+	if has(self, "settings") then
+		cont:button("@settings", Icon.settings, showLater(ui.settings)):name("settings")
+	else
+		alone(back)
+	end
 
 	if not state:isCampaign() and not state:isEditor() then
 		cont:row()
-		cont:button("@savegame", Icon.save, showLater(self.saveDialog))
-		cont:button("@loadgame", Icon.upload, showLater(self.loadDialog)):disabledBoolf(function(): boolean
-			return net:active()
-		end)
+		local save: any, load: any
+		if has(self, "save") then
+			save = cont:button("@savegame", Icon.save, showLater(self.saveDialog))
+		end
+		if has(self, "load") then
+			load = cont:button("@loadgame", Icon.upload, showLater(self.loadDialog)):disabledBoolf(function(): boolean
+				return net:active()
+			end)
+		end
+		if (save == nil) ~= (load == nil) then
+			alone(save or load)
+		end
 	end
 
 	cont:row()
 
-	--the button runs out of space when the editor button is added, so use the mobile text
-	cont:button(if state:isEditor() then "@hostserver.mobile" else "@hostserver", Icon.host, function()
-		if net:server() and steam then
-			Vars.platform:inviteFriends()
-		else
-			ui.host:show()
-		end
-	end)
-		:disabledBoolf(function(): boolean
-			return not ((steam and net:server()) or not net:active()) or not net:canHost()
+	if has(self, "host") then
+		--the button runs out of space when the editor button is added, so use the mobile text
+		cont:button(if state:isEditor() then "@hostserver.mobile" else "@hostserver", Icon.host, function()
+			if net:server() and steam then
+				Vars.platform:inviteFriends()
+			else
+				ui.host:show()
+			end
 		end)
-		:colspan(if state:isEditor() then 1 else 2)
-		:width(if state:isEditor() then dw else dw * 2 + 10)
-		:update(function(e: any)
-			e:setText(
-				if net:server() and steam
-					then "@invitefriends"
-					elseif Vars.state:isEditor() then "@hostserver.mobile"
-					else "@hostserver"
-			)
-		end)
+			:disabledBoolf(function(): boolean
+				return not ((steam and net:server()) or not net:active()) or not net:canHost()
+			end)
+			:colspan(if state:isEditor() then 1 else 2)
+			:width(if state:isEditor() then dw else dw * 2 + 10)
+			:update(function(e: any)
+				e:setText(
+					if net:server() and steam
+						then "@invitefriends"
+						elseif Vars.state:isEditor() then "@hostserver.mobile"
+						else "@hostserver"
+				)
+			end)
+	end
 
 	if state:isEditor() then
 		cont:button("@editor.worldprocessors", Icon.logic, function()
@@ -190,38 +221,46 @@ local function rebuildDesktop(self: any, hide: () -> ())
 
 	cont:row()
 
-	cont:button("@quit", Icon.exit, function()
-		self:showQuitConfirm()
-	end)
-		:colspan(2)
-		:width(dw + 10)
-		:update(function(s: any)
-			s:setText(quitText())
+	if has(self, "quit") then
+		cont:button("@quit", Icon.exit, function()
+			self:showQuitConfirm()
 		end)
+			:colspan(2)
+			:width(dw + 10)
+			:update(function(s: any)
+				s:setText(quitText())
+			end)
+	end
 end
 
 local function rebuildMobile(self: any, hide: () -> ())
 	local cont, state, net, ui = self.cont, Vars.state, Vars.net, Vars.ui
 	cont:defaults():size(130):pad(5)
 	cont:buttonRow("@back", Icon.play, hide)
-	cont:buttonRow("@settings", Icon.settings, showLater(ui.settings))
+	if has(self, "settings") then
+		cont:buttonRow("@settings", Icon.settings, showLater(ui.settings))
+	end
 
 	if not state:isCampaign() and not state:isEditor() then
-		cont:buttonRow("@save", Icon.save, showLater(self.saveDialog))
+		if has(self, "save") then
+			cont:buttonRow("@save", Icon.save, showLater(self.saveDialog))
+		end
 
 		cont:row()
 
-		cont:buttonRow("@load", Icon.download, function()
-			if net:active() then
-				ui.database:show()
-			else
-				self.loadDialog:show()
-			end
-		end):update(function(t: any)
-			local image = t:getChildren():first()
-			image:setDrawable(if net:active() then Icon.book else Icon.download)
-			t:setText(if net:active() then "@database" else "@load")
-		end)
+		if has(self, if net:active() then "database" else "load") then
+			cont:buttonRow("@load", Icon.download, function()
+				if net:active() then
+					ui.database:show()
+				else
+					self.loadDialog:show()
+				end
+			end):update(function(t: any)
+				local image = t:getChildren():first()
+				image:setDrawable(if net:active() then Icon.book else Icon.download)
+				t:setText(if net:active() then "@database" else "@load")
+			end)
+		end
 	elseif state:isCampaign() then
 		cont:buttonRow("@research", Icon.tree, showLater(ui.research))
 
@@ -235,16 +274,20 @@ local function rebuildMobile(self: any, hide: () -> ())
 		cont:row()
 	end
 
-	cont:buttonRow("@hostserver.mobile", Icon.host, showLater(ui.host)):disabledBoolf(function(): boolean
-		return net:active() or not net:canHost()
-	end)
+	if has(self, "host") then
+		cont:buttonRow("@hostserver.mobile", Icon.host, showLater(ui.host)):disabledBoolf(function(): boolean
+			return net:active() or not net:canHost()
+		end)
+	end
 
-	cont:buttonRow("@quit", Icon.exit, function()
-		self:showQuitConfirm()
-	end):update(function(s: any)
-		s:setText(quitText())
-		s:getLabelCell():growX():wrap()
-	end)
+	if has(self, "quit") then
+		cont:buttonRow("@quit", Icon.exit, function()
+			self:showQuitConfirm()
+		end):update(function(s: any)
+			s:setText(quitText())
+			s:getLabelCell():growX():wrap()
+		end)
+	end
 end
 
 function PausedDialog.rebuild(self: PausedDialog)

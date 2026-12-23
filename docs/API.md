@@ -221,7 +221,13 @@ kept = world:saveCampaign()
 | `accelerate` | `build` (an interplanetary accelerator that is ready), `sector`: launches its core with the items in it, and goes there at once |
 | `abandonSector` | `sector`: gives its base up. In the one that is played, the cores fall, and it is lost. |
 | `renameSector` | `sector` (one that was played), `name`, up to 32 letters. Filter it before others see it. |
+| `sectorIcon` | `sector` (one that was played), `icon?`: what upstream's planet map shows it by, one of upstream's icons (`"star"`) or some content that is unlocked (`{ block = "duo" }`); none if nil. |
 | `campaignRules` | `planet?` (the one that is played), and what changes of `difficulty` (`"easy"`, `"normal"`, `"hard"`, `"eradication"`), `fog`, `hideSpawns`, `sectorInvasion`, `randomWaveAI`, `rtsAI`, `clearSectorOnLose` and `pauseDisabled`. A planet has only those that upstream's dialog shows for it. They hold at once. |
+
+An owner with a client is sent, beside upstream's packets, what the campaign holds, once they are in and then as it
+changes: `clientBinaryPacketReliable` of the type `"rodustry-campaign"` (`src/net/CampaignNews.luau`). With
+`src/view/OwnerCampaign.luau`, which the demo place's client has, upstream's tech tree, planet map, rules and launch pads
+show it, and send these intents. Nobody else is sent any.
 
 `playSector` changes the sector at once, as `startRound` does the round: whoever has a client is sent the new one and is back
 with `connectConfirm`. The sector that is left is saved, and goes on as upstream's do that nobody plays: it produces, exports
@@ -344,8 +350,8 @@ What is wrong with a pack is an error of `createWorld` that says which pack and 
 A pack isn't code, but it can still make a world slow or a game unfair. Take packs only from people you trust with that. Its
 texts (`localizedName`, `description`) go to every client as they are, so what a player wrote has to be filtered before.
 
-This repository's client puts the sprites it was sent in its atlas with `src/view/PackSprites`, before or after the world
-has loaded.
+This repository's server sends the players of its world those sprites, and its client has them in its atlas
+(`src/view/PackSprites`) for as long as the player is in that world.
 
 ## Players
 
@@ -490,7 +496,8 @@ On the client:
   between two frames, in the order they came, as `roblox/client/host/HostNet`'s `receive` does. In this repository,
   `src/net/PacketCodec`'s `read(data, true)` is the same. Its arguments are read as it is handled, so bytes that are
   wrong raise their error there. Upstream then shows it and closes the connection.
-- `Rodustry.packetReader()`: for a player who joined with `deltas`, a new one each time they join. Its `read(data)` takes every
+- `Rodustry.packetReader()`: for a player who joined with `deltas`, a new one each time their client connects. It goes on from one
+  world of this server to the next. Its `read(data)` takes every
   packet, as `readPacket` does, and returns `nil` too for a snapshot that came so late that newer ones have replaced it. Its
   `received()` is the intent `packetsReceived`, for what came since the last call, or `nil`. Send it once for each batch of
   packets, some five times a second, over the `RemoteEvent`. Snapshots that are lost, late or doubled do no harm: nothing is
@@ -508,29 +515,141 @@ What to count on:
 
 ## Places
 
-`roblox/` is a whole server and client for a Roblox place, on top of all the above. A place of your own starts them from its own
-script, and needs none of the demo's.
+`roblox/` is a whole server and client for a Roblox place, on top of all the above. A place of your own starts the server from its
+own script, and needs none of the demo's. This part is all you need for that.
 
-### The server
+### Your project
 
-Your project maps three folders of this repository:
+Three folders of this repository go into your place's server and one into its players' scripts. With Rojo, and this repository in
+the folder `rodustry` of yours (a git submodule, say):
 
-| Folder | Where it goes |
-|---|---|
-| `src` | `ReplicatedStorage.Rodustry` |
-| `roblox/shared` | `ReplicatedStorage.RodustryShared` |
-| `roblox/server` | A ModuleScript anywhere on the server, `ServerScriptService.RodustryServer` say. It does nothing by itself. |
+```json
+{
+	"name": "MyPlace",
+	"globIgnorePaths": ["**/*.md", "**/selene.toml"],
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"Rodustry": { "$path": "rodustry/src" },
+			"RodustryShared": { "$path": "rodustry/roblox/shared" },
+			"RodustryImages": { "$path": { "optional": "rodustry/build/RodustryImages.luau" } }
+		},
+		"ServerStorage": {
+			"RodustryFiles": { "$path": { "optional": "rodustry/build/files" } }
+		},
+		"ServerScriptService": {
+			"RodustryServer": { "$path": "rodustry/roblox/server" },
+			"MyServer": { "$path": "server.server.luau" }
+		},
+		"StarterPlayer": {
+			"StarterPlayerScripts": {
+				"RodustryClient": { "$path": "rodustry/roblox/client" }
+			}
+		}
+	}
+}
+```
+
+- `Rodustry`, `RodustryShared`, `RodustryFiles` and `RodustryImages` are found by these names, there. `RodustryServer` is a
+  ModuleScript, which may have any name and be anywhere on the server. It does nothing by itself.
+- `RodustryClient` is a LocalScript. It starts by itself, once, and waits for the server's game to be there. Between places
+  nothing differs in it: what a place says of it are options of the server ("How players come and go", below).
+- `rodustry/build` isn't in the repository. From `rodustry/`, `sh tools/fetch-upstream.sh` and `lune run tools/files` make `build/files`, the
+  game's texts and maps, without which the client doesn't start. `sh tools/sprites/run.sh` and `lune run tools/upload` make the images, without
+  which everything is plain rectangles.
+- The game draws its world in the Workspace, moves the camera itself, and makes no characters. Leave the Workspace empty.
+
+### A whole script
+
+A place whose players go straight into one world, which goes on where the last server left it, and back to a lobby when they leave:
 
 ```lua
+-- server.server.luau
+local DataStoreService = game:GetService("DataStoreService")
+local EncodingService = game:GetService("EncodingService")
+local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
-local Server = require(ServerScriptService.RodustryServer)
+local TeleportService = game:GetService("TeleportService")
 
-local server = Server.start({
-	rounds = Server.playlist({ mode = "survival" }),
-	name = "My place",
-	store = Server.dataStore(),
-})
+local Server = require(ServerScriptService:WaitForChild("RodustryServer"))
+
+local LOBBY = 1234567 -- your lobby's place id
+local worlds = DataStoreService:GetDataStore("Worlds")
+
+-- The world as the last server left it, or nil. A data store keeps text, up to 4 MB of it, and a save is a buffer.
+local found, last = pcall(function()
+	local text = worlds:GetAsync("main")
+	return if text ~= nil then EncodingService:Base64Decode(buffer.fromstring(text)) else nil
+end)
+if not found then
+	warn("The world couldn't be loaded, so this one won't be kept: " .. last)
+end
+
+local server
+local function start(save)
+	server = Server.start({
+		save = save,
+		rounds = Server.playlist({ mode = "survival", seed = math.random(1, 1e9) }),
+		name = "The long game",
+		most = 20,
+		isAdmin = Server.admins("12, 34"),
+		mayEnter = function(player)
+			if player.AccountAge < 1 then
+				return false, "Come back tomorrow."
+			end
+			return true
+		end,
+		store = Server.dataStore(),
+		straight = true,
+		paused = { "settings", "database", "quit" },
+		onLeave = function(player)
+			TeleportService:TeleportAsync(LOBBY, { player })
+		end,
+		onEvent = function(event)
+			if event.type == "joined" then
+				local player = Players:GetPlayerByUserId(tonumber(event.player))
+				if player ~= nil and player:GetAttribute("Gold") then
+					server:setAppearance({ player = player }, { nameStyle = "gold" })
+				end
+			elseif event.type == "failed" then
+				warn("The game stands still: " .. event.problem)
+			end
+		end,
+	})
+end
+
+-- A save that can't be read any more is no reason to have no game.
+if not (found and pcall(start, last)) then
+	start(nil)
+end
+
+local function keep()
+	local save = server:save()
+	-- What couldn't be loaded is still there: don't write over it.
+	if save ~= nil and found then
+		local ok, problem = pcall(function()
+			worlds:SetAsync("main", buffer.tostring(EncodingService:Base64Encode(save)))
+		end)
+		if not ok then
+			warn("The world wasn't kept: " .. problem)
+		end
+	end
+end
+
+task.spawn(function()
+	while server:status() ~= nil do
+		task.wait(300)
+		keep()
+	end
+end)
+
+game:BindToClose(function()
+	keep()
+	server:stop("The server is closing.")
+end)
 ```
+
+### The server
 
 `Server.start(options)` makes the first world, starts the game, and returns the running server. It is for once in a server. An
 option or a first world that can't be is an error that says why: then nothing has begun, no client has seen anything of
@@ -546,7 +665,8 @@ It yields only if `rounds` does.
 | `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. |
 | `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. Asked each time a player enters, and not for a new round of those who are in. |
 | `store` | Where the players' settings, saves and schematics are between visits. Nothing is kept, if nil. |
-| `packs` | Images, sounds and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
+| `packs` | Images and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
+| `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ("How players come and go", below). |
 | `onEvent(event)` | Hears everything that happens ("What a place hears", below). |
 
 What is there to fill them in with:
@@ -582,18 +702,31 @@ error is a warning in the server's log:
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. |
 | `server:stop(reason?)` | For a shutdown: everyone is let out and told the reason, the world is gone, and the players' files are saved, for which it yields. For good. |
 
-The players' files are also saved as a player leaves and, whatever your script does, as Roblox closes the server. The world isn't. To
-keep it, save it in time:
+The players' files are also saved as a player leaves and, whatever your script does, as Roblox closes the server. The world isn't.
+To keep it, save it in time, as the script above does.
 
-```lua
-game:BindToClose(function()
-	local save = server:save()
-	server:stop("The server is closing.")
-	if save ~= nil then
-		keep(save) -- a function of yours
-	end
-end)
-```
+#### How players come and go
+
+Without any of these options it is as in Mindustry: the game opens with its main menu, where players join the server's world by
+Join Game or play games of their own, and whoever leaves the world is in the main menu again.
+
+| Option | What it is |
+|---|---|
+| `straight` | `true`: a player whose game has loaded goes into the world at once and doesn't see the main menu. |
+| `onLeave(player)` | Hears a player who is done here, so that you send them elsewhere (`TeleportAsync`, say). They are out of the world by then, and see "Leaving..." instead of the main menu. |
+| `menu` | The entries of the main menu, a list of names: `"campaign"`, `"join"`, `"custom"`, `"load"`, `"schematics"`, `"database"`, `"about"`, `"editor"`, `"mods"`, `"settings"`, `"quit"`. The game's order counts, not the list's. All, if nil. |
+| `paused` | The entries of the menu in the server's world (Escape), besides Back: `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"quit"`. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. All, if nil. |
+
+- `onLeave` hears who chose Quit, in the world or in the main menu, and who was let out (`letOut`, a kick, `mayEnter`, `stop`) once they
+  have read why. It hears nobody who only leaves the place: that is Roblox's `PlayerRemoving`. Nor does it hear who leaves a game
+  of their own for the main menu.
+- If a player is still there 15 seconds later, they get a button that brings them back: into the world with `straight`,
+  else to the main menu. So `onLeave` may fail, and may be called again for the same player.
+- A client says that its player is done, so take it for a wish: a changed client can say so at any time, but only of its own
+  player, and not more often than about every ten seconds.
+- With `straight` and no `onLeave`, who leaves is in the main menu. Leave them a way on there: `"join"` at least.
+- The game's Credits, which the GNU GPL wants players to be able to read, are in `"about"`. If you leave it out, say elsewhere in
+  your place that this is Mindustry's code and Rodustry's, under which license, and where its source is.
 
 #### What a place hears
 
@@ -607,9 +740,37 @@ is the user id as a text. You may do anything to the server as you hear of one. 
 
 #### Packs of a place
 
-One is `{ name, planets?, sprites?, sounds?, instances? }`: `sprites` is by the names of the game's sprites,
+One is `{ name, planets?, sprites?, instances? }`: `sprites` is by the names of the game's sprites,
 `{ image, width, height, left?, top? }` each, and `instances` a list. A player's client gets those whose content their world has.
 As a ModuleScript in a folder, it returns the table, its Name is the pack's and its children are the `instances`.
+
+These packs show the content of the game. New content is a content pack ("Packs", above), an option of a round's world, and brings
+its sprites itself.
+
+#### How much a server does for its players
+
+The server is tried with 30 simulated players (`tools/place`), not yet with as many real ones. These limits are there so that
+no player costs the others the game, and none can be set:
+
+- In that trial, two minutes of survival, each player was sent some 12 KB a second. If the snapshots grow, they come less often.
+- Of players who all come at once, five get the world at once, and one more in each tick after it. Nobody waits for them.
+- A player's machine may send 120 intents and 128 KB a second. Of what a player does, but for moving and building, the server
+  takes 64 KB at once and 8 KB a second. The rest is dropped, and their client shows the building as it is.
+- A player may enter the world three times in a row, and then once in ten seconds.
+- What a player had is let go when they leave the place: their seat, looks and texts at once, their files once they are saved.
+
+### Which names are yours to use
+
+- `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
+  menus' entries. Of what `start` returns, the seven functions above.
+- `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
+  server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
+
+Everything else under `roblox` and `src` is Rodustry's own and changes without notice: the other modules in `RodustryServer`, all of
+`RodustryShared` and `RodustryClient`, the fields of what `start` returns, and what goes over the remotes.
+
+These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept` and `RodustryKeep`, which the
+server makes there, and in a player's PlayerGui `Rodustry` and `RodustryPacks`.
 
 ## To come
 

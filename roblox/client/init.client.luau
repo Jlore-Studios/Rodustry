@@ -21,6 +21,7 @@ local Launcher = require("@self/Launcher")
 local Link = require("@self/Link")
 local Notices = require("@self/Notices")
 local Packs = require("@self/Packs")
+local Place = require("@self/Place")
 local Printed = require("@self/Printed")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
@@ -71,7 +72,7 @@ end
 local packs = Packs.new(stage.assets)
 local function getPacks()
 	task.spawn(function()
-		packs:update()
+		packs:follow(task.wait)
 	end)
 end
 getPacks()
@@ -106,13 +107,13 @@ local link = Link.new(function(packet: buffer)
 	provider:receive(packet)
 end, { textRefused = Notices.refused, textWaits = Notices.waits, notKept = Notices.notKept })
 provider = HostNet.new(link :: any)
-app:addListener(Launcher.new(stage, screen, provider))
+app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
 app.recover = function()
 	stage:recover()
 	screen:recover()
 end
 app:init()
--- Another round may allow other planets, whose content has packs of its own.
+-- Another round may allow other planets, whose content has packs of its own, and bring content of its own.
 Events.on(EventType.WorldLoadEvent, getPacks)
 RunService.RenderStepped:Connect(function(seconds: number)
 	app:step(seconds, Vars.clientLoaded)

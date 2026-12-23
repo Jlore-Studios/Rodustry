@@ -7,7 +7,8 @@
 --     spawn = task.spawn, refused = function(player, name) end })
 --   kept:serve()
 --   kept:update()          every few seconds
---   kept:remove(player)    who leaves; yields until their files are saved
+--   kept:remove(player)    lets go of a player's files; yields until they are saved
+--   kept:leave(player)     the same for one who leaves the place, and nothing of theirs is loaded any more
 --   kept:close()           the server closes; yields until everyone's are
 --
 -- When a player's files can't be loaded, they play with none, and nothing of theirs is saved in this visit: that would
@@ -69,6 +70,8 @@ export type Kept = typeof(setmetatable(
 	{} :: {
 		options: Options,
 		shelves: { [Player]: Shelf },
+		-- The players who have left: their machine's last question may still come, and would have their files held for good.
+		gone: { [Player]: boolean },
 		bytes: any,
 		asks: any,
 		-- How many players' last save is still under way, and whether the server closes: nobody's files are loaded then.
@@ -82,6 +85,7 @@ function Kept.new(options: Options): Kept
 	return setmetatable({
 		options = options,
 		shelves = {},
+		gone = setmetatable({}, { __mode = "k" }) :: any,
 		bytes = RateLimit.new(Kept.BYTES, Kept.BYTES_PER_SECOND),
 		asks = RateLimit.new(CHUNKS, 1),
 		closing = 0,
@@ -178,7 +182,7 @@ end
 -- The first one yields until the files are loaded, and the rest are as they were then. They are asked for in order.
 function Kept.get(self: Kept, player: Player, number: any): (buffer?, number, boolean, boolean?)
 	local none = if self.options.store == nil then true else nil
-	if type(number) ~= "number" or not self.asks:take(player.UserId, 1, self.options.clock()) then
+	if self.gone[player] or type(number) ~= "number" or not self.asks:take(player.UserId, 1, self.options.clock()) then
 		return nil, 0, false, none
 	end
 	local shelf = self.shelves[player] or load(self, player)
@@ -254,6 +258,12 @@ function Kept.remove(self: Kept, player: Player)
 	if self.shelves[player] == shelf then
 		self.shelves[player] = nil
 	end
+end
+
+-- A player leaves the place. Theirs is another Player if they come back.
+function Kept.leave(self: Kept, player: Player)
+	self.gone[player] = true
+	self:remove(player)
 end
 
 -- Everyone's, as the server closes. Yields until they are saved.

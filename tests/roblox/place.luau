@@ -8,7 +8,17 @@ local host = require("./host")
 
 local place = {}
 
-export type Machine = { player: any, world: any, link: any, packets: { buffer }, events: { { any } } }
+-- read: what a packet is, by the reader of this visit to the world, as the client's HostNet has it. nil for a late snapshot.
+-- confirm: tells the server which ones that reader got.
+export type Machine = {
+	player: any,
+	world: any,
+	link: any,
+	packets: { buffer },
+	events: { { any } },
+	read: (data: buffer) -> any,
+	confirm: () -> (),
+}
 
 export type Place = {
 	server: any,
@@ -22,6 +32,8 @@ export type Place = {
 	-- The remote events, by name, and the bundle of each unreliable event that went out.
 	remotes: { [string]: any },
 	loose: { buffer },
+	-- What the place says of the way in and out (Remotes.Said).
+	said: any,
 	machine: (name: string, shown: string?, id: number?) -> Machine,
 	-- How often the server had the classes settled. They aren't: specs share a process (api/Settle.spec).
 	settled: number,
@@ -62,7 +74,8 @@ function place.new(): Place
 	end
 	-- A value, which every machine has as soon as the server sets it.
 	self.remotes.About = { Value = "" }
-	server.load("roblox/shared/Remotes").create = function(): any
+	server.load("roblox/shared/Remotes").create = function(said: any): any
+		self.said = said
 		return self.remotes
 	end
 	function server.makers.RemoteFunction(): any
@@ -129,6 +142,21 @@ function place.new(): Place
 				table.insert(machine.events, { "notKept", file })
 			end,
 		})
+		local reader = Api.packetReader()
+		local enter = machine.link.enter
+		function machine.link.enter(link: any, as: any)
+			reader = Api.packetReader()
+			enter(link, as)
+		end
+		function machine.read(data: buffer): any
+			return reader:read(data)
+		end
+		function machine.confirm()
+			local intent = reader:received()
+			if intent ~= nil then
+				machine.link:send(intent)
+			end
+		end
 		return machine
 	end
 	function self.gone(player: any)
