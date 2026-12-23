@@ -79,6 +79,38 @@ return {
 		end, "EOFException")
 	end,
 
+	["a ByteArrayInputStream's values are the same read where they lie or through a read of its own"] = function()
+		local bytes = string.char(0xff, 0xfe, 0x80, 0, 0, 1, 0xc0, 0x20, 0, 0, 0x81, 2, 0x3f, 0x80)
+		local Own = setmetatable({}, ByteArrayInputStream) :: any
+		Own.__index = Own
+		local calls = 0
+		function Own.read(self: any, b: buffer?, off: number?, len: number?): number
+			calls += 1
+			return ByteArrayInputStream.read(self, b, off, len)
+		end
+		local function values(input: any): { any }
+			local stream = DataInputStream.new(input)
+			local out: { any } =
+				{ stream:readShort(), stream:readInt(), stream:readFloat(), stream:readUnsignedShort() }
+			table.insert(out, input.pos)
+			-- Two bytes are left, which a value cut short takes.
+			assert.errors(function()
+				stream:readInt()
+			end, "EOFException")
+			table.insert(out, input.pos)
+			return out
+		end
+		local want = { -2, -2147483647, -2.5, 0x8102, 12, 14 }
+		assert.equal(values(ByteArrayInputStream.new(buffer.fromstring(bytes))), want)
+		assert.equal(values(setmetatable(ByteArrayInputStream.new(buffer.fromstring(bytes)), Own)), want)
+		assert.equal(calls, 6)
+		-- Not past the end of a part of a buffer.
+		local part = DataInputStream.new(ByteArrayInputStream.new(buffer.fromstring(bytes), 2, 3))
+		assert.errors(function()
+			part:readFloat()
+		end, "EOFException")
+	end,
+
 	["readFully reads on past a read of none"] = function()
 		local inner = ByteArrayInputStream.new(buffer.fromstring("wxyz"))
 		local first = true
