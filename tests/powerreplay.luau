@@ -18,6 +18,8 @@ local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
 local ConsumeGenerator = require("../src/core/world/blocks/power/ConsumeGenerator")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
+local Events = require("../src/core/arc/Events")
+local EventType = require("../src/core/game/EventType")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local HeatBlock = require("../src/core/world/blocks/heat/HeatBlock")
@@ -48,6 +50,9 @@ local f32 = Num.f32
 local float = Num.intBitsToFloat
 
 local powerreplay = {}
+
+-- How often each event fired since the scenario began: impactPower, then thoriumReactorOverheat.
+local fired = { 0, 0 }
 
 -- What null decodes to, since a hole would shorten its array.
 local NULL = table.freeze({})
@@ -128,6 +133,11 @@ function powerreplay.launch()
 	Vars.content:createBaseContent()
 	testBlocks()
 	Vars.content:init()
+	for i, name in { "impactPower", "thoriumReactorOverheat" } do
+		Events.run((EventType :: any).Trigger[name], function()
+			fired[i] += 1
+		end)
+	end
 end
 
 -- The harness's WATCHED, each field under its name here.
@@ -383,6 +393,7 @@ local SENSES = {
 }
 
 local function reset(scenario: any)
+	fired[1], fired[2] = 0, 0
 	Groups.clear()
 	Time.clear()
 	Time.setInternalTime(0)
@@ -556,6 +567,32 @@ function ops.potential(o, _, where)
 	checkList(beams, o.beams, `{where}, beam links`)
 end
 
+function ops.reach(o, _, where)
+	local node, src = block(o.block), Vars.world:tile(o.x, o.y)
+	local x, y = f32(src:worldx() + node.offset), f32(src:worldy() + node.offset)
+	local range = f32(node.laserRange * Vars.tilesize)
+	local picky, large = block("test-picky"), block("battery-large")
+	for i = 0, #o.out - 1 do
+		local w = Vars.world:width()
+		local other = Vars.world:tile(i % w, i // w)
+		local got = (if node:overlaps(src, other) then 1 else 0)
+			+ (if node:overlaps(x, y, other, picky, range) then 2 else 0)
+			+ (if node:overlaps(x, y, other, large, range) then 4 else 0)
+		check(got, tonumber(string.sub(o.out, i + 1, i + 1)), `{where}, tile {i % w}, {i // w}`)
+	end
+end
+
+function ops.update(o)
+	local delta = float(o.delta)
+	Time.setDeltaProvider(function(): number
+		return delta
+	end)
+	Time.update()
+	for _ = 1, o.times do
+		buildAt(o.x, o.y):update()
+	end
+end
+
 function ops.canPlaceOn(o, _, where)
 	check(block(o.block):canPlaceOn(Vars.world:tile(o.x, o.y), Team.sharded, 0), o.out, where)
 end
@@ -589,6 +626,8 @@ function ops.ask(o, _, where)
 		table.insert(updating, b:pos())
 	end
 	checkList(updating, o.updating, `{where}, Groups.build`)
+	checkList(fired, o.fired, `{where}, events`)
+	checkFloat(PowerNode.maxRange, o.maxRange, `{where}, PowerNode.maxRange`)
 	local all = buildings()
 	check(#all, #o.out, `{where}, buildings`)
 	for i, b in all do
