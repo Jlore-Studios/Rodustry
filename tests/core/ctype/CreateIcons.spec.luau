@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- createIcons of every item, liquid, status effect, sector and block: the images each gives the packer, by page, name,
+-- createIcons of every item, liquid, status effect, sector, block and unit: the images each gives the packer, by page, name,
 -- size and pixels, and the map color and team regions a block has after it, against upstream's by icons.json
 -- (tools/extract/VectorsView.java). The sprites have their real sizes and made-up pixels, the same on both sides.
 local assert = require("../../assert")
@@ -72,12 +72,13 @@ return keep({ Core, Vars }, {
 			status = Vars.content:statusEffects(),
 			sector = Vars.content:getBy(ContentType.sector),
 			block = Vars.content:blocks(),
+			unit = Vars.content:units(),
 		}
 		-- An item with frames, which find an ore's three sprites.
 		local animated = Item.new("ore-copper")
 		animated.frames = 3
 		animated.transitionFrames = 2
-		for _, list in { kinds.item, kinds.liquid, kinds.status, kinds.block } do
+		for _, list in { kinds.item, kinds.liquid, kinds.status, kinds.block, kinds.unit } do
 			for _, content in list do
 				content:loadIcon()
 				-- MassDriver's load ends with its bullet's, whose sprites another lane draws. Its own regions are there.
@@ -129,6 +130,7 @@ return keep({ Core, Vars }, {
 		end
 		assert.equal(table.concat(failures, "\n", 1, math.min(#failures, 12)), "", `{#failures} differ`)
 		assert.equal(seen.block, Vars.content:blocks().size)
+		assert.equal(seen.unit, Vars.content:units().size)
 		assert.equal(seen.item, Vars.content:items().size)
 		assert.equal(seen.status, Vars.content:statusEffects().size)
 	end,
