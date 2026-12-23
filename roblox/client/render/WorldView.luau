@@ -16,7 +16,9 @@ local Assets = require("./Assets")
 local FloorBaker = require("./FloorBaker")
 local Floors = require("./Floors")
 local Images = require("./Images")
+local Lights = require("./Lights")
 local PartBackend = require("./PartBackend")
+local Sources = require("./Sources")
 local SpriteFrame = require("./SpriteFrame")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -36,6 +38,8 @@ local HALF_TILE = 4
 local CHUNKS = 24
 -- How many frames go by between two drawings of what the team's units see through the fog, which starts over each time.
 local FOG_EVERY = 6
+-- How many frames go by between two drawings of the lights, unless the camera leaves what they cover.
+local LIGHTS_EVERY = 2
 -- How much of its alpha a sprite keeps under a shader that shows a buffer as large as the screen. Upstream's shield.frag
 -- fills a shield with 0.18 of its color, and its buildbeam.frag draws stripes that come to this much on average.
 local SHIELD, BUILD_BEAM = 0.18, 0.43
@@ -50,7 +54,8 @@ export type WorldView = typeof(setmetatable(
 		version: number,
 		backend: any,
 		images: Images.Images,
-		sources: any,
+		sources: Sources.Sources,
+		lights: Lights.Lights,
 		floors: Floors.Floors,
 		sprites: SpriteFrame.SpriteFrame,
 		width: number,
@@ -86,7 +91,7 @@ end
 
 -- pause lets a frame go by (task.wait).
 function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ())?): WorldView
-	local sources = {}
+	local sources = Sources.new(assets)
 	local self: any = {
 		assets = assets,
 		version = assets.version,
@@ -99,7 +104,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 	}
 	self.images = Images.new(maskOf, function(): (number, number)
 		return self.width, self.height
-	end)
+	end, sources)
 	self.floors =
 		Floors.new(FloorBaker.new(assets, parent, sources) :: any, FloorBaker.new(assets, parent, sources) :: any, {
 			walls = CacheLayer.walls,
@@ -109,12 +114,14 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 			limit = CHUNKS,
 			pause = pause,
 		})
+	self.lights = Lights.new(LIGHTS_EVERY)
 	self.sprites = SpriteFrame.new(self.backend, {
 		find = HostFonts.find,
 		shift = HALF_TILE,
 		cropped = cropped,
 		images = self.images,
 		floors = self.floors,
+		lights = self.lights :: any,
 		fades = self.fades,
 	})
 	return setmetatable(self, WorldView) :: any
@@ -157,11 +164,7 @@ function WorldView.show(self: WorldView, list: any, width: number, height: numbe
 		-- What was made without an image may have one now.
 		self.version = self.assets.version
 		self.sprites:destroy()
-		for key, source in self.sources do
-			if source == false then
-				self.sources[key] = nil
-			end
-		end
+		self.sources:retry()
 		self.floors:forget()
 	end
 	-- A mod can make other shaders, and init() makes them anew.

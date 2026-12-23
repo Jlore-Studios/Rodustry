@@ -63,7 +63,16 @@ function host.new(): World
 	world.workspace = {}
 	world.contents = {}
 	world.makers = {}
-	world.task = { wait = function() end }
+	world.task = {
+		wait = function() end,
+		spawn = function(what: any, ...: any)
+			local thread = if type(what) == "thread" then what else coroutine.create(what)
+			local ok, err = coroutine.resume(thread, ...)
+			if not ok then
+				error(err, 0)
+			end
+		end,
+	}
 	world.replicated = {}
 	local objects = 0
 	world.services = {

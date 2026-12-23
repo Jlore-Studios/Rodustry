@@ -3,13 +3,13 @@
 -- Bakes the floor: each chunk's draws (draw lists of sprites) become one image on one part. Floors says which chunks,
 -- and what they draw.
 --
--- An EditableImage can only load images whose owner owns the experience too. A sprite whose pixels can't be read leaves
--- its place in the chunk clear, and is told once in the output.
+-- A sprite whose pixels can't be read (Sources) leaves its place in the chunk clear.
 local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
 local ChunkGrid = require("./ChunkGrid")
+local Sources = require("./Sources")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 
 local FloorBaker = {}
@@ -27,8 +27,7 @@ export type FloorBaker = typeof(setmetatable(
 	{} :: {
 		assets: Assets.Assets,
 		folder: Folder,
-		-- The pixels of each sprite region, by its name and coordinates, or false when they can't be had.
-		sources: { [string]: EditableImage | false },
+		sources: Sources.Sources,
 		floors: { [ChunkGrid.Chunk]: Floor },
 		-- An image that no chunk shows, to draw the next one into.
 		spare: EditableImage?,
@@ -36,19 +35,15 @@ export type FloorBaker = typeof(setmetatable(
 	FloorBaker
 ))
 
--- sources is another baker's, to share the pixels it has read.
-function FloorBaker.new(
-	assets: Assets.Assets,
-	parent: Instance,
-	sources: { [string]: EditableImage | false }?
-): FloorBaker
+-- sources: what others read their pixels with, to share them.
+function FloorBaker.new(assets: Assets.Assets, parent: Instance, sources: Sources.Sources?): FloorBaker
 	local folder = Instance.new("Folder")
 	folder.Name = "Floor"
 	folder.Parent = parent
 	return setmetatable({
 		assets = assets,
 		folder = folder,
-		sources = sources or {} :: { [string]: EditableImage | false },
+		sources = sources or Sources.new(assets),
 		floors = {},
 		spare = nil :: EditableImage?,
 	}, FloorBaker)
@@ -60,44 +55,6 @@ local function newImage(width: number, height: number): EditableImage?
 		return AssetService:CreateEditableImage({ Size = Vector2.new(width, height) })
 	end)
 	return if ok then image else nil
-end
-
--- The pixels of a region, loaded the first time. Yields then.
-local function sourceOf(self: FloorBaker, name: string, u: number, v: number, u2: number, v2: number): EditableImage?
-	local key = `{name}\0{u}\0{v}\0{u2}\0{v2}`
-	local known = self.sources[key]
-	if known ~= nil then
-		return if known == false then nil else known :: EditableImage
-	end
-	self.sources[key] = false
-	local asset = self.assets:get(name)
-	if asset == nil then
-		return nil
-	end
-	local ok, whole = pcall(function()
-		return AssetService:CreateEditableImageAsync(Content.fromUri(asset.image))
-	end)
-	if not ok or whole == nil then
-		warn(`Rodustry: the floor can't read the image of {name}: {whole}`)
-		return nil
-	end
-	local image: EditableImage = whole
-	local size = whole.Size
-	local corner = Vector2.new(math.round(u * size.X), math.round(v * size.Y))
-	local far = Vector2.new(math.round(u2 * size.X), math.round(v2 * size.Y))
-	if corner ~= Vector2.zero or far ~= size then
-		local part = newImage(far.X - corner.X, far.Y - corner.Y)
-		if part == nil then
-			whole:Destroy()
-			self.sources[key] = nil
-			return nil
-		end
-		part:WritePixelsBuffer(Vector2.zero, part.Size, whole:ReadPixelsBuffer(corner, part.Size))
-		whole:Destroy()
-		image = part
-	end
-	self.sources[key] = image
-	return image
 end
 
 -- Bakes a chunk from finished draw lists, one over the other, whose sprites are at world positions. Yields when it meets
@@ -130,13 +87,18 @@ function FloorBaker.bake(
 				continue
 			end
 			local u, v, u2, v2 = list:uv(i)
-			local source =
-				sourceOf(self, texture.name, math.min(u, u2), math.min(v, v2), math.max(u, u2), math.max(v, v2))
+			local x, y, width, height, rotation = list:rect(i)
+			if width < 0 then
+				width, u, u2 = -width, u2, u
+			end
+			if height < 0 then
+				height, v, v2 = -height, v2, v
+			end
+			local source = self.sources:get(texture.name, u, v, u2, v2)
 			if source == nil then
 				lost = lost or self.assets:get(texture.name) ~= nil
 				continue
 			end
-			local x, y, width, height, rotation = list:rect(i)
 			-- The image's y goes down, so a counterclockwise turn is a negative one.
 			image:DrawImageTransformed(
 				Vector2.new((x - left) * PIXELS_PER_UNIT, (top - y) * PIXELS_PER_UNIT),

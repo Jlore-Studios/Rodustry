@@ -9,7 +9,7 @@
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average, and a quad of a texture that isn't a rectangle shows no texture.
 --   - A turned sprite at a scissor's edge isn't cut: it shows if its middle is inside.
---   - Lights don't light: what is dark is as dark everywhere (lightEnd's ambient color).
+--   - Without lights (Options), lights don't light: the dark is one rectangle in lightEnd's ambient color.
 --   - A buffer as large as the screen isn't one: what is drawn into it shows at once, as faint as the shader that would
 --     have shown it makes it (fades).
 --   - The steps it doesn't know (stencil, blit, points, meshes, bloom) go to onStep, which a renderer may handle.
@@ -60,6 +60,8 @@ export type Options = {
 	images: Images?,
 	-- What bakes the floor's chunks. Without it, they are kept as any list is.
 	floors: Floors?,
+	-- What draws the lights in the dark.
+	lights: Lights?,
 	-- How much of the alpha of what is drawn into a buffer as large as the screen each shader leaves.
 	fades: { [any]: number }?,
 }
@@ -75,6 +77,16 @@ export type Images = {
 	-- The image of a texture that has one, whether it covers the map however little of it a sprite asks for, and whether
 	-- such a one is black whatever color it is drawn in.
 	find: (self: any, texture: any, pixmap: any?) -> (any?, boolean?, boolean?),
+}
+
+-- Lights.luau's side of this.
+export type Lights = {
+	-- Starts on what a box of the world has. False if it stays as it was.
+	begin: (self: any, left: number, bottom: number, right: number, top: number) -> boolean,
+	draw: (self: any, list: any, index: number) -> (),
+	finish: (self: any, ambient: any) -> (),
+	-- The image of the dark with the lights in it, and where it goes: its middle, its width and its height.
+	shown: (self: any) -> (any?, number, number, number, number),
 }
 
 -- Floors.luau's side of this.
@@ -111,7 +123,7 @@ type Kept = {
 	hidden: boolean,
 }
 
-type Mode = "screen" | "draw" | "skip"
+type Mode = "screen" | "draw" | "skip" | "light"
 
 -- The sprites of one look: the first `used` show this frame, and `last` did in the frame before.
 type Pool = { look: Backend.Look, slots: { Slot }, used: number, last: number, idle: number }
@@ -159,6 +171,8 @@ export type SpriteFrame = typeof(setmetatable(
 		clip: { number },
 		-- What it cuts off the sprite that is shown next.
 		cut: { number },
+		-- What the frame sees: left, bottom, right, top.
+		box: { number },
 	},
 	SpriteFrame
 ))
@@ -200,6 +214,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		scissored = false,
 		clip = { 0, 0, 0, 0 },
 		cut = { 0, 0, 0, 0 },
+		box = { 0, 0, 0, 0 },
 	}, SpriteFrame)
 end
 
@@ -594,18 +609,29 @@ local function fadeOf(self: SpriteFrame, list: any, i: number, target: any): num
 end
 
 local function ambient(self: SpriteFrame, color: any, left: number, bottom: number, right: number, top: number)
+	if color.a <= 0 then
+		return
+	end
+	local cut = self.cut
+	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+	local level = self.levels:over()
+	local lights = self.options.lights
+	if lights ~= nil then
+		local image, x, y, width, height = lights:shown()
+		if image ~= nil then
+			local pool = objectPool(self, image, 0, 0, 1, 1)
+			show(self, pool, x, y, level, 0, width, height, false, false, 0xffffff, 1)
+			return
+		end
+	end
 	local packed = bit32.bor(
 		math.round(color.r * 255),
 		bit32.lshift(math.round(color.g * 255), 8),
 		bit32.lshift(math.round(color.b * 255), 16)
 	)
-	if color.a > 0 then
-		local cut = self.cut
-		cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
-		local pool = imagePool(self, "white", 0, 0, 1, 1)
-		local x, y = (left + right) / 2, (bottom + top) / 2
-		show(self, pool, x, y, self.levels:over(), 0, right - left, top - bottom, false, false, packed, color.a)
-	end
+	local x, y = (left + right) / 2, (bottom + top) / 2
+	local pool = imagePool(self, "white", 0, 0, 1, 1)
+	show(self, pool, x, y, level, 0, right - left, top - bottom, false, false, packed, color.a)
 end
 
 -- Heeds a step that says how what follows is drawn. Scissors are in pixels, from the bottom left of what is shown.
@@ -674,8 +700,13 @@ local function target(self: SpriteFrame, list: any, i: number): boolean
 		self.mode = (table.remove(self.modes) or "screen") :: Mode
 	elseif name == "lightBegin" then
 		table.insert(self.modes, self.mode)
-		self.mode = "skip"
+		local lights, box = self.options.lights, self.box
+		local lit = self.mode == "screen" and lights ~= nil and lights:begin(box[1], box[2], box[3], box[4])
+		self.mode = if lit then "light" else "skip"
 	elseif name == "lightEnd" then
+		if self.mode == "light" then
+			(self.options.lights :: Lights):finish(source.ambient)
+		end
 		self.mode = (table.remove(self.modes) or "screen") :: Mode
 		return self.mode ~= "screen"
 	else
@@ -773,6 +804,8 @@ function SpriteFrame.draw(
 	self.runLayer = nil
 	self.mode, self.fade = "screen", 1
 	table.clear(self.modes)
+	local box = self.box
+	box[1], box[2], box[3], box[4] = left, bottom, right, top
 	levels:clear(base)
 	self.moves = 0
 	for _, pool in self.order do
@@ -795,6 +828,8 @@ function SpriteFrame.draw(
 		elseif self.mode ~= "screen" then
 			if self.mode == "draw" then
 				(images :: Images):draw(list, i)
+			elseif self.mode == "light" then
+				(self.options.lights :: Lights):draw(list, i)
 			end
 			-- A projection and a transform last after the buffer's end.
 			if kind == list.PROJECTION or kind == list.TRANSFORM then

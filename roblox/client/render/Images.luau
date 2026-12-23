@@ -9,10 +9,13 @@
 --     Upstream's shaders turn that into alpha as they draw it; here the image holds it. Its pixels are kept in a buffer,
 --     which takes a row of them at once, and only the rows that changed are uploaded.
 --   - One as large as the screen. What is drawn into it shows as it is drawn (SpriteFrame).
---   - Any other: shapes are drawn into it one by one. Images aren't: they would have to be read first.
+--   - Any other, a logic display's: shapes and images are drawn into it one by one. An image that has to be read first is
+--     drawn when it has been, over what came after it. A tint doesn't color it.
 --
 -- An image has at most 1024 pixels to a side, so a map with more tiles than that has no shadows, darkness or fog.
 local AssetService = game:GetService("AssetService")
+
+local Sources = require("./Sources")
 
 local Images = {}
 Images.__index = Images
@@ -29,6 +32,7 @@ export type Mask = {
 }
 
 type Target = {
+	texture: any,
 	width: number,
 	height: number,
 	image: EditableImage,
@@ -47,6 +51,7 @@ export type Images = typeof(setmetatable(
 	{} :: {
 		about: (buffer: any) -> Mask?,
 		screen: () -> (number, number),
+		sources: Sources.Sources?,
 		targets: { [any]: Target },
 		-- The textures there was no image for.
 		refused: { [any]: boolean },
@@ -68,11 +73,13 @@ export type Images = typeof(setmetatable(
 
 local WHOLE = table.freeze({ 1, 0, 0, 0, 1, 0, 0, 0, 1 }) :: { number }
 
--- about says which buffers are masks. screen gives the screen's size in pixels.
-function Images.new(about: (buffer: any) -> Mask?, screen: () -> (number, number)): Images
+-- about says which buffers are masks. screen gives the screen's size in pixels. Without sources, no image is drawn into a
+-- buffer but another buffer's.
+function Images.new(about: (buffer: any) -> Mask?, screen: () -> (number, number), sources: Sources.Sources?): Images
 	return setmetatable({
 		about = about,
 		screen = screen,
+		sources = sources,
 		targets = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Target },
 		refused = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: boolean },
 		pictures = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Picture },
@@ -165,6 +172,7 @@ function Images.begin(self: Images, frameBuffer: any, color: any?, projection: {
 		end
 		local mask = self.about(frameBuffer)
 		local new: Target = {
+			texture = texture,
 			width = width,
 			height = height,
 			image = image,
@@ -296,6 +304,68 @@ local function maskQuad(
 	target.last = math.max(target.last, bottom - 1)
 end
 
+-- Draws a sprite of an image into the buffer, whose corners are at these pixels: its bottom left, its top left and its
+-- top right.
+local function image(
+	self: Images,
+	target: Target,
+	list: any,
+	i: number,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number
+)
+	if target.mask ~= nil or (x1 + y1 + x2 + y2 + x3 + y3) * 0 ~= 0 then
+		return
+	end
+	local middle = Vector2.new((x1 + x3) / 2, (y1 + y3) / 2)
+	local width, height = math.sqrt((x3 - x2) ^ 2 + (y3 - y2) ^ 2), math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+	if width == 0 or height == 0 then
+		return
+	end
+	local rotation = math.deg(math.atan2(y3 - y2, x3 - x2))
+	local u, v, u2, v2 = list:uv(i)
+	-- Its up is a quarter to the left of its right, in rows that go down, unless it is mirrored.
+	if (x3 - x2) * (y1 - y2) - (y3 - y2) * (x1 - x2) < 0 then
+		v, v2 = v2, v
+	end
+	local function draw(pixels: EditableImage)
+		target.image:DrawImageTransformed(
+			middle,
+			Vector2.new(width / pixels.Size.X, height / pixels.Size.Y),
+			rotation,
+			pixels,
+			{ CombineType = Enum.ImageCombineType.AlphaBlend }
+		)
+	end
+	local texture = list:source(i)
+	local other = self.targets[texture]
+	if other ~= nil then
+		-- Another buffer, all of it. Its own coordinates go up.
+		if other == target or other.mask ~= nil then
+			return
+		end
+		if u <= u2 and v2 <= v then
+			draw(other.image)
+			return
+		end
+		local mirrored = Sources.copy(other.image, Vector2.zero, other.image.Size, u2 < u, v < v2)
+		if mirrored ~= nil then
+			draw(mirrored)
+			mirrored:Destroy()
+		end
+	elseif self.sources ~= nil and texture.name ~= "framebuffer" then
+		(self.sources :: Sources.Sources):ask(texture.name, u, v, u2, v2, function(pixels: EditableImage?)
+			if pixels ~= nil and self.targets[target.texture] == target then
+				draw(pixels)
+			end
+		end)
+	end
+end
+
 function Images.draw(self: Images, list: any, i: number)
 	local target = self.target
 	if target == nil then
@@ -346,9 +416,7 @@ function Images.draw(self: Images, list: any, i: number)
 	if kind == list.SPRITE then
 		local u, v, u2, v2 = list:uv(i)
 		local texture = list:source(i)
-		if texture ~= nil and texture.name ~= "white" and u ~= u2 and v ~= v2 then
-			return
-		end
+		local whole = texture ~= nil and texture.name ~= "white" and u ~= u2 and v ~= v2
 		local x, y, w, h, rotation = list:rect(i)
 		local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
 		if rotation == 0 then
@@ -360,6 +428,11 @@ function Images.draw(self: Images, list: any, i: number)
 		x3, y3 = place(x + ax + bx, y + ay + by)
 		x4, y4 = place(x + ax - bx, y + ay - by)
 		packed = list:color(i)
+		if whole then
+			flush(self)
+			image(self, target, list, i, x1, y1, x2, y2, x3, y3)
+			return
+		end
 	else
 		local a, b, c = list:corner(i, 0)
 		x1, y1 = place(a, b)

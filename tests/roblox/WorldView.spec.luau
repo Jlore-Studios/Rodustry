@@ -11,6 +11,7 @@ local roblox: any = require("@lune/roblox")
 local Assets = require("../../roblox/client/render/Assets")
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local Space = require("../../roblox/shared/Space")
+local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Vars = require("../../src/core/Vars") :: any
 
@@ -227,6 +228,82 @@ local tests = {
 				shown.frame(240, 360)
 			end
 			assert.equal(seen.writes - writes, 2)
+		end)
+	end,
+
+	["the dark is one image over what is seen, lit where the renderer's lights are"] = function()
+		with(false, nil, function(shown)
+			Vars.state.rules.lighting = true
+			Vars.state.rules.ambientLight = Color.valueOf("000000cc")
+			local lights, cast = shown.busy.renderer.lights, 0
+			local draw = lights.draw
+			lights.draw = function(self: any)
+				self:add(204, 204, 60, Color.valueOf("ff0000"), 1)
+				self:line(300, 160, 340, 160, 20, Color.valueOf("00ff00"), 1)
+				cast = self.circleIndex
+				draw(self)
+			end
+			shown.frame(240, 200)
+			assert.truthy(cast >= 1)
+			local drawn = shown.view.lights
+			local image, x, y, width, height = drawn:shown()
+			local on = shown.showing(image)
+			assert.equal(#on, 1)
+			local part = on[1]
+			assert.near(part.Size.X, width * Space.STUDS_PER_UNIT, 1e-3)
+			assert.near(part.Size.Z, height * Space.STUDS_PER_UNIT, 1e-3)
+			local px, py = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+			assert.near(px, x, 1e-2)
+			assert.near(py, y, 1e-2)
+			assert.truthy(
+				x - width / 2 <= 80 and x + width / 2 >= 400 and y - height / 2 <= 110 and y + height / 2 >= 290
+			)
+			local function at(wx: number, wy: number): (number, number, number, number)
+				local cell = drawn.map.cell
+				return pixels.at(image, (wx - x + width / 2) // cell, (y + height / 2 - wy) // cell)
+			end
+			local r, g, _, a = at(204, 204)
+			assert.truthy(r > 230 and g < 30 and a < 20, `{r} {g} {a}`)
+			r, g, _, a = at(320, 164)
+			assert.truthy(g > 200 and r < 30 and a < 50, `{r} {g} {a}`)
+			-- Beside the line, and past its end.
+			assert.truthy(select(4, at(320, 188)) > 200)
+			assert.truthy(select(4, at(372, 160)) > 200)
+			-- Drawn every other frame, and at once where the camera has gone.
+			local writes = image.writes
+			for _ = 1, 4 do
+				shown.frame(240, 200)
+			end
+			assert.equal(image.writes - writes, 2)
+			assert.equal(#shown.showing(image), 1)
+			shown.frame(500, 200)
+			shown.frame(240, 200)
+			assert.equal(image.writes - writes, 4)
+		end)
+	end,
+
+	["without an image for the lights, the dark is a rectangle"] = function()
+		with(false, nil, function(shown)
+			Vars.state.rules.lighting = true
+			Vars.state.rules.ambientLight = Color.valueOf("000000cc")
+			shown.frame(240, 200)
+			local before = #shown.showing(shown.view.lights:shown())
+			assert.equal(before, 1)
+			shown.view.lights.images = setmetatable({}, {
+				__index = function(): any
+					return {}
+				end,
+			})
+			shown.frame(240, 200)
+			local dark = 0
+			for _, part in shown.parts() do
+				local decal = part:FindFirstChildOfClass("Decal")
+				if part.CFrame.Y > 0 and math.abs(part.Size.X - 320 * Space.STUDS_PER_UNIT) < 1e-3 then
+					assert.near(if decal ~= nil then decal.Transparency else part.Transparency, 0.2, 0.01)
+					dark += 1
+				end
+			end
+			assert.equal(dark, 1)
 		end)
 	end,
 
