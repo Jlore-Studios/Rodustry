@@ -36,7 +36,7 @@ import static rodustry.VectorsUiScreens.*;
 public class VectorsGameScreens{
     static final ObjectMap<String, String> BUNDLE = ObjectMap.of(
         "configure", "abc", "back", "bac", "max", "cab", "settings.reset", "bca", "configure.invalid", "abc {0} cab", "ok", "ab", "cancel", "ba",
-        "campaign.difficulty", "a b c", "rules.fog", "abab", "rules.fog.info", "abc abc", "rules.invasions", "cc", "rules.pauseDisabled", "bb a", "rules.pauseDisabled.info", "c",
+        "campaign.difficulty", "a b c", "rules.fog", "abab", "rules.fog.info", "abc abc", "rules.hidespawns", "cab bca ".repeat(9), "rules.invasions", "cc", "rules.pauseDisabled", "bb a", "rules.pauseDisabled.info", "c",
         "difficulty.casual", "aa", "difficulty.easy", "bb", "difficulty.normal", "cc", "difficulty.hard", "ab", "difficulty.eradication", "bc", "difficulty.nomodifiers", "abc cab",
         "difficulty.enemyHealthMultiplier", "a {0}", "difficulty.enemySpawnMultiplier", "b {0}", "difficulty.waveTimeMultiplier", "c {0}",
         "campaign.complete", "abc {0} cab", "campaign.playtime", "ba {0}", "menu", "bab", "continue", "cac", "database-category.sector", "aabb",
@@ -66,7 +66,9 @@ public class VectorsGameScreens{
         c.build = root -> d[0] = new LoadoutDialog();
         c.ops.put("stacks", v -> {
             stacks.clear();
-            if(v > 0) stacks.addAll(new ItemStack(Items.metaglass, 1950), new ItemStack(Items.copper, 950), new ItemStack(Items.lead, 0), new ItemStack(Items.titanium, 150));
+            // the amounts that a step's size changes at
+            if(v == 2) stacks.addAll(new ItemStack(Items.copper, 1000), new ItemStack(Items.lead, 2000), new ItemStack(Items.metaglass, 5000), new ItemStack(Items.sand, 1));
+            if(v == 1) stacks.addAll(new ItemStack(Items.metaglass, 1950), new ItemStack(Items.copper, 950), new ItemStack(Items.lead, 0), new ItemStack(Items.titanium, 150));
         });
         // titanium is given though it isn't valid, and graphite is hidden
         c.ops.put("total", v -> {
@@ -81,6 +83,7 @@ public class VectorsGameScreens{
             told.append(Core.scene.keyDown(v > 0 ? KeyCode.escape : KeyCode.a)).append(' ');
         });
         c.ops.put("mobile", v -> Vars.mobile = v > 0);
+        c.ops.put("char", v -> told.append(Core.scene.keyTyped((char)v)).append(' '));
         Seq<Object> steps = Seq.with("stacks", 1, "total", 0, "act", 0.5, "draw", 0);
         // copper up past the end and down; then lead, metaglass and titanium
         for(int i = 0; i < 9; i++) steps.addAll("press", 1);
@@ -98,7 +101,11 @@ public class VectorsGameScreens{
             // all there is, and none of what's owed
             "stacks", 1, "total", 1, "act", 0.5, "press", 1, "press", 16, "act", 0.1, "draw", 0, "press", 17, "act", 0.1, "draw", 0, "press", 13, "act", 0.1, "key", 0, "act", 0.5, "key", 1, "act", 0.5, "act", 0.1, "tell", 0,
             "stacks", 1, "plain", 777, "act", 0.5, "tell", 0, "size", 500, "again", 0, "act", 0.1, "mobile", 1, "again", 0, "act", 0.1, "draw", 0, "size", 800, "again", 0, "act", 0.1, "mobile", 0, "text", 9, "act", 0.1, "tell", 0, "text", 10, "act", 0.1, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1, "tell", 0,
-            "stacks", 0, "plain", 50, "act", 0.5, "press", 1, "press", 1, "press", 3, "act", 0.1, "back", 0, "act", 0.5, "act", 0.1, "tell", 0);
+            "stacks", 0, "plain", 50, "act", 0.5, "press", 1, "press", 1, "press", 3, "act", 0.1, "back", 0, "act", 0.5, "act", 0.1, "tell", 0,
+            "stacks", 2, "plain", 9000, "act", 0.5);
+        for(int i = 0; i < 3; i++) steps.addAll("press", i * 3 + 1, "act", 0.1, "press", i * 3, "act", 0.1, "press", i * 3, "act", 0.1);
+        // only digits can be typed
+        steps.addAll("press", 5, "act", 0.5, "char", (int)'a', "char", (int)'7', "act", 0.1, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1, "tell", 0);
         c.steps = steps.toArray(Object.class);
         return c;
     }
@@ -115,6 +122,7 @@ public class VectorsGameScreens{
         c.build = root -> d[0] = new CampaignRulesDialog();
         c.ops.put("show", v -> d[0].show(planets[(int)v]));
         c.ops.put("hidden", v -> { d[0].show(); d[0].hide(); });
+        c.ops.put("tall", v -> Core.scene.resize(width, (int)v));
         c.ops.put("invasion", v -> Planets.erekir.allowSectorInvasion = v > 0);
         c.ops.put("rts", v -> Planets.erekir.showRtsAIRule = v > 0);
         c.ops.put("server", v -> SomeNet.on = v > 0);
@@ -150,7 +158,7 @@ public class VectorsGameScreens{
             "invasion", 0, "rts", 0, "show", 1, "act", 0.1, "press", 3, "back", 0, "act", 0.5, "act", 0.1, "tell", 1,
             // on the planet in no campaign, and on none
             "game", 2, "show", 0, "act", 0.5, "press", 2, "press", 8, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0, "game", 3, "show", 0, "act", 0.5, "press", 9, "press", 11, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0,
-            "game", 0, "server", 0, "show", 0, "act", 0.5, "press", 1, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0};
+            "game", 0, "server", 0, "show", 0, "act", 0.5, "press", 1, "tall", 1500, "act", 0.1, "draw", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0};
         return c;
     }
 
@@ -177,7 +185,7 @@ public class VectorsGameScreens{
     }
 
     static Case sectors(){
-        Case c = dialog("", "aB", "12", "MX", "zz", "GROUNDZ", "MX 6", "sector-");
+        Case c = dialog("", "aB", "12", "MX", "zz", "GROUNDZ", "MX 6", "sector-", ".");
         SectorSelectDialog[] d = {null};
         Seq<Runnable> after = new Seq<>();
         for(SectorPreset s : Vars.content.sectors()){
@@ -193,7 +201,7 @@ public class VectorsGameScreens{
         c.ops.put("enter", v -> told.append(Core.scene.keyDown(KeyCode.enter)).append(' '));
         c.after = () -> after.each(Runnable::run);
         c.steps = new Object[]{"show", 1, "act", 0.5, "draw", 0, "type", 1, "act", 0.1, "press", 1, "act", 0.1, "act", 0.5, "act", 0.1, "show", 0, "act", 0.5, "draw", 0, "type", 2, "act", 0.1, "type", 3, "act", 0.1, "type", 4, "act", 0.1, "enter", 0, "act", 0.1, "type", 5, "act", 0.1, "draw", 0, "enter", 0, "act", 0.5, "act", 0.1,
-            "show", 0, "act", 0.1, "type", 7, "act", 0.1, "enter", 0, "type", 6, "enter", 0, "act", 0.1, "act", 0.5, "act", 0.1, "show", 0, "type", 3, "enter", 0, "act", 0.1, "act", 0.5, "act", 0.1, "show", 1, "enter", 0, "act", 0.5, "act", 0.1, "plain", 0, "act", 0.5, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1};
+            "show", 0, "act", 0.1, "type", 7, "act", 0.1, "enter", 0, "type", 6, "enter", 0, "act", 0.1, "act", 0.5, "act", 0.1, "show", 0, "type", 8, "act", 0.1, "type", 3, "enter", 0, "act", 0.1, "act", 0.5, "act", 0.1, "show", 1, "enter", 0, "act", 0.5, "act", 0.1, "plain", 0, "act", 0.5, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1};
         return c;
     }
 
@@ -280,6 +288,8 @@ public class VectorsGameScreens{
             // what the sector gives, on the planet and not
             "show", 1, "act", 0.5, "draw", 0, "tell", 0, "text", 1, "act", 0.5, "act", 0.1, "show", 2, "act", 0.5, "draw", 0, "tell", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5, "show", 101, "act", 0.5, "draw", 0, "text", 1, "tell", 0, "act", 0.5, "act", 0.1,
             "launch", 10, "show", 211, "act", 0.5, "draw", 0, "tell", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5, "launch", 10, "show", 214, "act", 0.5, "draw", 0, "tell", 0, "text", 1, "act", 0.5, "act", 0.1, "tell", 0, "launch", 10, "show", 213, "act", 0.5, "tell", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5,
+            // as much of an item as the core costs, and one
+            "launch", 1000, "show", 3, "act", 0.1, "launch", 1, "show", 3, "act", 0.1, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1,
             // a tall phone's buttons, on two rows
             "has", 0, "debug", 1, "mobile", 1, "show", 0, "act", 0.1, "draw", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5, "size", 500, "show", 0, "act", 0.1, "draw", 0, "debug", 0, "mobile", 0, "show", 0, "act", 0.1, "size", 800};
         return c;

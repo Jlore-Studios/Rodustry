@@ -6,6 +6,7 @@ local assert = require("../../../assert")
 local dialogs = require("../../../editordialogs")
 local json = require("../../../../tools/json")
 local keep = require("../../../keep")
+local scenes = require("../../../scenes")
 local screens = require("../../../screens")
 local Blocks = require("../../../../src/core/content/Blocks") :: any
 local CampaignCompleteDialog = require("../../../../src/core/ui/dialogs/CampaignCompleteDialog")
@@ -160,7 +161,12 @@ return keep({ Core, Vars }, {
 			end, {
 				stacks = function(v)
 					stacks:clear()
-					if v > 0 then
+					if v == 2 then
+						stacks:add(ItemStack.new(Items.copper, 1000))
+						stacks:add(ItemStack.new(Items.lead, 2000))
+						stacks:add(ItemStack.new(Items.metaglass, 5000))
+						stacks:add(ItemStack.new(Items.sand, 1))
+					elseif v == 1 then
 						stacks:add(ItemStack.new(Items.metaglass, 1950))
 						stacks:add(ItemStack.new(Items.copper, 950))
 						stacks:add(ItemStack.new(Items.lead, 0))
@@ -204,6 +210,9 @@ return keep({ Core, Vars }, {
 						tell(s.item.name, s.amount)
 					end
 				end,
+				char = function(v)
+					tell(Core.scene:keyTyped(v))
+				end,
 				key = function(v)
 					tell(Core.scene:keyDown(if v > 0 then KeyCode.escape else KeyCode.a))
 				end,
@@ -227,6 +236,9 @@ return keep({ Core, Vars }, {
 				hidden = function()
 					d:show()
 					d:hide()
+				end,
+				tall = function(v)
+					Core.scene:resize(scenes.screen.width, v)
 				end,
 				invasion = function(v)
 					Planets.erekir.allowSectorInvasion = v > 0
@@ -302,7 +314,7 @@ return keep({ Core, Vars }, {
 	["a sector is found by its name as Java does"] = function()
 		hosted(function()
 			local d: any
-			local typed = { "", "aB", "12", "MX", "zz", "GROUNDZ", "MX 6", "sector-" }
+			local typed = { "", "aB", "12", "MX", "zz", "GROUNDZ", "MX 6", "sector-", "." }
 			dialogs.play(vectors.cases.sectors, typed, function()
 				d = SectorSelectDialog.new()
 			end, {
