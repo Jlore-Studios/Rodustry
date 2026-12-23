@@ -1,13 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/BuildWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the weapon data; no units or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing.
 
 -- Purely visual turret. Does not shoot anything.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": update and draw, which aim at a unit's
--- build plan (units, M9; Draw). Weapon's own update and draw error the same way, so the overrides aren't restated.
+-- Partial (port/status.json): draw, which draws the beam to the build plan, errors "not yet ported" as Weapon's does.
+local Angles = require("../../arc/math/Angles")
 local BulletType = require("../../entities/bullet/BulletType")
+local Num = require("../../java/Num")
 local Weapon = require("../Weapon")
+
+local f32 = Num.f32
 
 local BuildWeapon = setmetatable({}, Weapon)
 BuildWeapon.__index = BuildWeapon
@@ -29,6 +32,31 @@ function BuildWeapon.new(name: string?): BuildWeapon
 	local self = setmetatable({}, BuildWeapon)
 	BuildWeapon.construct(self, name)
 	return self
+end
+
+function BuildWeapon.update(self: BuildWeapon, unit: any, mount: any)
+	mount.shoot = false
+	mount.rotate = true
+
+	-- always aim at build plan
+	if unit:activelyBuilding() then
+		mount.aimX = unit:buildPlan():drawx()
+		mount.aimY = unit:buildPlan():drawy()
+	else
+		-- aim for front
+		local rotation = f32(unit.rotation - 90)
+		local weaponRotation = f32(rotation + self.baseRotation)
+		mount.aimX = f32(
+			f32(unit.x + Angles.trnsx(rotation, self.x, self.y))
+				+ Angles.trnsx(weaponRotation, self.shootX, self.shootY)
+		)
+		mount.aimY = f32(
+			f32(unit.y + Angles.trnsy(rotation, self.x, self.y))
+				+ Angles.trnsy(weaponRotation, self.shootX, self.shootY)
+		)
+	end
+
+	Weapon.update(self, unit, mount)
 end
 
 function BuildWeapon.instanceOf(x: any): boolean
