@@ -49,6 +49,100 @@ return {
 		assert.equal(first(sources:get("duo", 0.5, 0.25, 0.25, 0.5)), 8 * 32 + 15)
 	end,
 
+	["a page is read once for the sprites on it, and the last one stays"] = function()
+		local sources, service, assets = setup()
+		local create = service.CreateEditableImageAsync
+		service.CreateEditableImageAsync = function(self: any, content: any): any
+			local image = create(self, content)
+			for i = 0, 32 * 32 - 1 do
+				buffer.writeu32(image.data, i * 4, i)
+			end
+			return image
+		end
+		local page, other = "rbxassetid://3", "rbxassetid://4"
+		assets:add({
+			-- The page has only a part of it: its own corner would be outside.
+			hail = { image = page, width = 16, height = 8, left = -4, top = 2 },
+			wave = { image = page, width = 8, height = 8, left = 20, top = 10 },
+			lancer = { image = other, width = 8, height = 8, left = 0, top = 0 },
+		})
+		local function first(image: any): number
+			return buffer.readu32(image.data, 0)
+		end
+		local hail = sources:get("hail", 0.25, 0.5, 0.5, 1)
+		assert.equal({ hail.Size.X, hail.Size.Y, first(hail) }, { 4, 4, 6 * 32 })
+		assert.equal(first(sources:get("hail", 0.5, 0.5, 0.25, 1)), 6 * 32 + 3)
+		local wave = sources:get("wave", 0, 0, 1, 1)
+		assert.equal({ wave.Size.X, wave.Size.Y, first(wave) }, { 8, 8, 10 * 32 + 20 })
+		assert.equal(#service.read, 1)
+		assert.equal(service.count(), 4)
+		-- Another page takes its place.
+		sources:get("lancer", 0, 0, 1, 1)
+		assert.equal(#service.read, 2)
+		assert.equal(service.count(), 5)
+	end,
+
+	["those who ask for sprites of a page while it is read share it"] = function()
+		local sources, service, assets = setup()
+		local create = service.CreateEditableImageAsync
+		local readers: { thread } = {}
+		service.CreateEditableImageAsync = function(self: any, content: any): any
+			table.insert(readers, coroutine.running())
+			coroutine.yield()
+			return create(self, content)
+		end
+		local page, other = "rbxassetid://3", "rbxassetid://4"
+		assets:add({
+			a = { image = page, width = 8, height = 8, left = 0, top = 0 },
+			b = { image = page, width = 4, height = 4, left = 8, top = 0 },
+			c = { image = page, width = 2, height = 2, left = 0, top = 8 },
+			d = { image = other, width = 1, height = 1, left = 0, top = 0 },
+		})
+		local got: { [string]: number } = {}
+		local function ask(name: string, next: string?)
+			sources:ask(name, 0, 0, 1, 1, function(image: any)
+				got[name] = if image == nil then 0 else image.Size.X
+				if next ~= nil then
+					ask(next)
+				end
+			end)
+		end
+		ask("a")
+		-- Who has b reads another page at once, before c gets to go on.
+		ask("b", "d")
+		ask("c")
+		assert.equal(#readers, 1)
+		service.CreateEditableImageAsync = create
+		assert.truthy(coroutine.resume(readers[1]))
+		assert.equal(got, { a = 8, b = 4, c = 2, d = 1 })
+		assert.equal(service.read, { page, other, page })
+	end,
+
+	["a page that can't be read is nil for all who wait"] = function()
+		local sources, service, assets = setup()
+		local create = service.CreateEditableImageAsync
+		local reader: thread? = nil
+		service.CreateEditableImageAsync = function(self: any, content: any): any
+			reader = coroutine.running()
+			coroutine.yield()
+			return create(self, content)
+		end
+		service.locked["rbxassetid://3"] = true
+		assets:add({
+			a = { image = "rbxassetid://3", width = 8, height = 8, left = 0, top = 0 },
+			b = { image = "rbxassetid://3", width = 4, height = 4, left = 8, top = 0 },
+		})
+		local got: { any } = {}
+		for _, name in { "a", "b" } do
+			sources:ask(name, 0, 0, 1, 1, function(image: any)
+				table.insert(got, image == nil)
+			end)
+		end
+		assert.truthy(coroutine.resume(reader :: thread))
+		assert.equal(got, { true, true })
+		assert.equal(#service.read, 1)
+	end,
+
 	["those who ask while it is read wait for the same one"] = function()
 		local sources, service = setup()
 		local create = service.CreateEditableImageAsync

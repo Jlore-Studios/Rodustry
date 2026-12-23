@@ -10,6 +10,9 @@
 --
 -- An EditableImage can only load images whose owner owns the experience too. One that can't be read is told once in the
 -- output, and is nil from then on. So is a sprite without an image, which isn't told.
+--
+-- A page of sprites is read once for all who wait for a part of it, and the last one stays for who comes next: what is
+-- asked for together is on a few, and a page's pixels take megabytes.
 local AssetService = game:GetService("AssetService")
 
 local Assets = require("./Assets")
@@ -25,6 +28,9 @@ export type Sources = typeof(setmetatable(
 		-- By name and coordinates: the pixels, or none when they can't be had, and the ones who wait for them.
 		known: { [string]: Known },
 		waiting: { [string]: { thread } },
+		-- The last page that was read, and by image, the ones who wait for a page.
+		page: { image: string, pixels: EditableImage }?,
+		reading: { [string]: { thread } },
 	},
 	Sources
 ))
@@ -34,6 +40,8 @@ function Sources.new(assets: Assets.Assets): Sources
 		assets = assets,
 		known = {},
 		waiting = {},
+		page = nil :: { image: string, pixels: EditableImage }?,
+		reading = {},
 	}, Sources)
 end
 
@@ -69,16 +77,69 @@ function Sources.copy(
 	return made
 end
 
+local function read(name: string, image: string): EditableImage?
+	local ok, whole = pcall(function()
+		return AssetService:CreateEditableImageAsync(Content.fromUri(image))
+	end)
+	if not ok or whole == nil then
+		warn(`Rodustry: can't read the image of {name}: {whole}`)
+		return nil
+	end
+	return whole
+end
+
+-- A page's pixels, which are there until the caller yields.
+local function pageOf(self: Sources, name: string, image: string): EditableImage?
+	while true do
+		local page = self.page
+		if page ~= nil and page.image == image then
+			return page.pixels
+		end
+		local readers = self.reading[image]
+		if readers ~= nil then
+			table.insert(readers, coroutine.running())
+			if not coroutine.yield() then
+				return nil
+			end
+		else
+			readers = {}
+			self.reading[image] = readers
+			local pixels = read(name, image)
+			self.reading[image] = nil
+			if pixels ~= nil then
+				if self.page ~= nil then
+					self.page.pixels:Destroy()
+				end
+				self.page = { image = image, pixels = pixels }
+			end
+			for _, thread in readers do
+				task.spawn(thread, pixels ~= nil)
+			end
+			if pixels == nil then
+				return nil
+			end
+		end
+		-- One who goes on before this one can have read another page. Then this one is read again.
+	end
+end
+
 local function load(self: Sources, name: string, u: number, v: number, u2: number, v2: number): EditableImage?
 	local asset = self.assets:get(name)
 	if asset == nil then
 		return nil
 	end
-	local ok, whole = pcall(function()
-		return AssetService:CreateEditableImageAsync(Content.fromUri(asset.image))
-	end)
-	if not ok or whole == nil then
-		warn(`Rodustry: can't read the image of {name}: {whole}`)
+	if asset.left ~= nil and asset.top ~= nil then
+		local page = pageOf(self, name, asset.image)
+		if page == nil then
+			return nil
+		end
+		local wide, tall = asset.width, asset.height
+		local from = Vector2.new(math.round(math.min(u, u2) * wide), math.round(math.min(v, v2) * tall))
+		local to = Vector2.new(math.round(math.max(u, u2) * wide), math.round(math.max(v, v2) * tall))
+		return Sources.copy(page, Vector2.new(asset.left, asset.top) + from, to - from, u2 < u, v2 < v)
+	end
+	local whole = read(name, asset.image)
+	if whole == nil then
 		return nil
 	end
 	local size = whole.Size

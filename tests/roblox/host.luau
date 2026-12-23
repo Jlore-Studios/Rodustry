@@ -84,6 +84,9 @@ function host.new(): World
 				end
 				return node(ROOTS[name] or error(`ReplicatedStorage has no {name}`))
 			end,
+			FindFirstChild = function(_self: any, name: string): any
+				return world.replicated[name]
+			end,
 		},
 	}
 	-- Loads roblox/<...>.luau once. A module outside roblox/ is the pure port's, which Lune's own require loads.
@@ -97,6 +100,9 @@ function host.new(): World
 		local folder = string.match(path, "^(.*)/") :: string
 		local environment: any = {
 			game = {
+				IsLoaded = function(): boolean
+					return true
+				end,
 				GetService = function(_self: any, name: string): any
 					return world.services[name] or error(`the test gives no {name}`)
 				end,
@@ -109,7 +115,8 @@ function host.new(): World
 			end,
 			require = function(what: any): any
 				if type(what) == "table" then
-					return world.load(what.path)
+					-- A module the test makes up has its value.
+					return if what.value ~= nil then what.value else world.load(what.path)
 				end
 				if string.sub(what, 1, 3) == "../" then
 					return world.load(`{string.match(folder, "^(.*)/")}/{string.sub(what, 4)}`)
