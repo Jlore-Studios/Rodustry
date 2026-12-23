@@ -64,6 +64,7 @@ local PowerModule = require("../../world/modules/PowerModule")
 local Rect = require("../../arc/math/geom/Rect")
 local Senseable = require("../../logic/Senseable")
 local Seq = require("../../arc/struct/Seq")
+local Sounds = require("../../gen/Sounds")
 local Team = require("../../game/Team")
 local Time = require("../../arc/util/Time")
 
@@ -267,7 +268,9 @@ function BuildingComp.init(entity: any, tile: any, team: Team.Team, shouldAdd: b
 	if shouldAdd then
 		entity:add()
 
-		-- control.sound.addAmbientSource(this), on a client with sound: the core is headless.
+		if entity.block.ambientSound ~= Sounds.none and not vars().headless then
+			vars().control.sound:addAmbientSource(entity)
+		end
 	end
 
 	entity:checkAllowUpdate()
@@ -1670,14 +1673,32 @@ function BuildingComp.onDestroyed(entity: any)
 	end
 
 	if not vars().headless then
-		-- Then, by what it held, one of Sounds.blockExplodeExplosive, its Alt or blockExplodeFlammable, and one of the
-		-- two electric ones.
 		entity:playDestroySound()
+
+		local tile, pitchMin, pitchMax = entity.tile, block.destroyPitchMin, block.destroyPitchMax
+		local volume = block.destroySoundVolume
+		if explosiveness > 40 then
+			local sound = if Mathf.chance(0.5) then Sounds.blockExplodeExplosive else Sounds.blockExplodeExplosiveAlt
+			sound:at(tile, Mathf.random(pitchMin, pitchMax), volume)
+		elseif flammability > 5 then
+			Sounds.blockExplodeFlammable:at(tile, Mathf.random(pitchMin, pitchMax), volume)
+		end
+
+		if power > 30000 then
+			Sounds.blockExplodeElectricBig:at(tile, Mathf.random(pitchMin, pitchMax), volume)
+		elseif power > 2000 then
+			Sounds.blockExplodeElectric:at(tile, Mathf.random(pitchMin, pitchMax), volume)
+		end
 	end
 end
 
-function BuildingComp.playDestroySound(_entity: any)
-	notPorted("Sounds")
+function BuildingComp.playDestroySound(entity: any)
+	local block = entity.block
+	block.destroySound:at(
+		entity.tile,
+		Mathf.random(block.destroyPitchMin, block.destroyPitchMax),
+		block.destroySoundVolume
+	)
 end
 
 function BuildingComp.getDisplayName(_entity: any): string

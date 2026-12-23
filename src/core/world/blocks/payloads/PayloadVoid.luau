@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadVoid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the sound is nil, as every block's is.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- Incinerates whatever payload slides into it, with its effect and sound.
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -76,7 +76,7 @@ function PayloadVoidBuild.updateTile(self: PayloadVoidBuild)
 	if self:moveInPayload(false) and self.efficiency > 0 then
 		self.payload = nil
 		self.block.incinerateEffect:at(self)
-		-- incinerateSound.at(this): sounds aren't ported.
+		self.block.incinerateSound:at(self)
 	end
 end
 

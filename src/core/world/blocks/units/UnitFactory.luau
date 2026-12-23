@@ -404,8 +404,7 @@ function UnitFactoryBuild.updateTile(self: UnitFactoryBuild)
 				)
 			end
 
-			-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-			Mathf.range(f32(0.06))
+			block.createSound:at(self, f32(1 + Mathf.range(f32(0.06))), block.createSoundVolume)
 			self.payload = UnitPayload.new(unit)
 			self.payVector:setZero()
 			self:consume()

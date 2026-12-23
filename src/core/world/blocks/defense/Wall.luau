@@ -94,8 +94,9 @@ function Wall.load(_self: Wall)
 end
 
 function Wall.init(self: Wall)
-	-- Upstream: a size-2 wall with an unset destroy sound takes Sounds.blockExplodeWall; sounds aren't
-	-- ported, so there is nothing to take.
+	if self.size == 2 and self.destroySound == Sounds.unset then
+		self.destroySound = Sounds.blockExplodeWall
+	end
 	if not self.flashHit then
 		self.drawDynamic = false
 	end
@@ -210,11 +211,7 @@ function WallBuild.collision(self: any, bullet: any): boolean
 				f32(bullet:rotation() + 180),
 				block.lightningLength
 			)
-			-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
-			local pitch = Mathf.random(f32(0.9), f32(1.1))
-			if block.lightningSound ~= nil then
-				block.lightningSound:at(self.tile, pitch)
-			end
+			block.lightningSound:at(self.tile, Mathf.random(f32(0.9), f32(1.1)))
 		end
 	end
 
@@ -231,10 +228,7 @@ function WallBuild.collision(self: any, bullet: any): boolean
 		end
 
 		--make sound
-		local pitch = Mathf.random(f32(0.9), f32(1.1))
-		if block.deflectSound ~= nil then
-			block.deflectSound:at(self.tile, pitch)
-		end
+		block.deflectSound:at(self.tile, Mathf.random(f32(0.9), f32(1.1)))
 
 		--translate bullet back to where it was upon collision
 		bullet:trns(-bullet.vel.x, -bullet.vel.y)

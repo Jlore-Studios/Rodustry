@@ -81,8 +81,8 @@ function SwitchBuild.collide(self: any, _other: any): boolean
 end
 
 function SwitchBuild.configTapped(self: any): boolean
-	self:configure(not self.enabled)
-	-- clickSound.at(this)
+	self:configure(not self.enabled);
+	(self.block :: any).clickSound:at(self)
 	return false
 end
 

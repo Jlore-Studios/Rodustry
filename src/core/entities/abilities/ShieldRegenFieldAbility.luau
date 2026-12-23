@@ -16,6 +16,7 @@ local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
+local Sounds = require("../../gen/Sounds")
 local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
@@ -39,7 +40,7 @@ function ShieldRegenFieldAbility.construct(
 	self.range = 60
 	self.applyEffect = Fx.shieldApply
 	self.activeEffect = Fx.shieldWave
-	self.sound = nil
+	self.sound = Sounds.shieldWave
 	self.soundVolume = f32(0.7)
 	self.parentizeEffects = false
 
@@ -89,10 +90,7 @@ function ShieldRegenFieldAbility.update(self: ShieldRegenFieldAbility, unit: any
 
 		if self.applied then
 			self.activeEffect:at(unit.x, unit.y, unit.type:getShieldColor(unit))
-			local pitch = f32(1 + Mathf.range(f32(0.1)))
-			if self.sound ~= nil then
-				self.sound:at(unit, pitch, self.soundVolume)
-			end
+			self.sound:at(unit, f32(1 + Mathf.range(f32(0.1))), self.soundVolume)
 		end
 
 		self.timer = 0

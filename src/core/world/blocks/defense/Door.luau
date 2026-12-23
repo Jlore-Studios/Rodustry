@@ -61,9 +61,7 @@ function Door.construct(self: Door, name: string)
 	self:config(Block.BOOLEAN, function(base: any, open: boolean)
 		local world: any = Vars.world
 		if not world:isGenerating() then
-			if self.doorSound ~= nil then
-				self.doorSound:at(base)
-			end
+			self.doorSound:at(base)
 			base:effect()
 		end
 

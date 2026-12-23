@@ -152,9 +152,7 @@ function Units.unitSafeDeath(unit: any?)
 	unit.type.deathExplosionEffect:at(unit.x, unit.y, f32(unit.hitSize / 8))
 	local shake = if unit.type.deathShake < 0 then f32(unit.hitSize / 3) else unit.type.deathShake
 	Effect.shake(shake, shake, unit)
-	if not vars().headless then
-		notPorted("sounds")
-	end
+	unit.type.deathSound:at(unit, 1, unit.type.deathSoundVolume)
 	unit:remove()
 end
 

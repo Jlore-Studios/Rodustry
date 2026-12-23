@@ -118,9 +118,7 @@ function AutoDoorBuild.setOpen(self: any, open: boolean)
 	if self.wasVisible then
 		local fx = if not open then block.closefx else block.openfx
 		fx:at(self, block.size)
-		if block.doorSound ~= nil then
-			block.doorSound:at(self)
-		end
+		block.doorSound:at(self)
 	end
 	self:recache()
 end

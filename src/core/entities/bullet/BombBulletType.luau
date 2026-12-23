@@ -7,6 +7,7 @@
 -- The translation: BombBulletType(damage, radius, sprite), BombBulletType(damage, radius) ("shell") and
 -- BombBulletType() (1, 1, "shell") are new(damage?, radius?, sprite?).
 local BasicBulletType = require("./BasicBulletType")
+local Sounds = require("../../gen/Sounds")
 
 local BombBulletType = setmetatable({}, BasicBulletType)
 BombBulletType.__index = BombBulletType
@@ -28,7 +29,7 @@ function BombBulletType.construct(self: BombBulletType, damage: number?, radius:
 	self.drag = 0.05
 	self.keepVelocity = false
 	self.collidesAir = false
-	self.hitSound = nil
+	self.hitSound = Sounds.explosion
 end
 
 function BombBulletType.new(damage: number?, radius: number?, sprite: string?): BombBulletType

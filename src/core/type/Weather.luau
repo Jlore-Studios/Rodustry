@@ -19,9 +19,11 @@ local Draw = require("../arc/graphics/g2d/Draw")
 local Groups = require("../gen/Groups")
 local Lines = require("../arc/graphics/g2d/Lines")
 local Mathf = require("../arc/math/Mathf")
+local Noise = require("../arc/util/noise/Noise")
 local NoiseEffect = require("../entities/effect/NoiseEffect")
 local Num = require("../java/Num")
 local Rand = require("../arc/math/Rand")
+local Sounds = require("../gen/Sounds")
 local StatusEffects = require("../content/StatusEffects")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
@@ -35,10 +37,6 @@ local Weather = setmetatable({}, UnlockableContent)
 Weather.__index = Weather
 
 export type Weather = any
-
-local function notPorted(what: string): never
-	error(`Weather: not yet ported ({what})`, 3)
-end
 
 -- Global random variable used for rendering. (Java's seeds from the clock, which the port's Rand never reads; the
 -- drawing that uses it sets its seed first.)
@@ -80,7 +78,7 @@ function Weather.construct(self: Weather, name: string, type: (() -> any)?)
 	self.opacityMultiplier = 1
 	self.attrs = Attributes.new()
 	-- Sounds.none (the header).
-	self.sound = nil
+	self.sound = Sounds.none
 	self.soundVol = f32(0.1)
 	self.soundVolMin = 0
 	self.soundVolOscMag = 0
@@ -152,8 +150,14 @@ function Weather.updateEffect(self: Weather, state: any)
 		end
 	end
 
-	if self.sound ~= nil and not vars().headless then
-		notPorted("sounds")
+	if self.sound ~= Sounds.none and not vars().headless then
+		local noise = if self.soundVolOscMag > 0
+			then f32(f32(math.abs(Noise.rawNoise(f32(Time.time / self.soundVolOscScl)))) * self.soundVolOscMag)
+			else 0
+		vars().control.sound:loop(
+			self.sound,
+			Num.max(f32(f32(self.soundVol + noise) * state.opacity), self.soundVolMin)
+		)
 	end
 end
 

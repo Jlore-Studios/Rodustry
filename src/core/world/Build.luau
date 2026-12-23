@@ -25,6 +25,7 @@ local Team = require("../game/Team")
 local Tmp = require("../arc/util/Tmp")
 local Edges = require("./Edges")
 local EventType = require("../game/EventType")
+local Sounds = require("../gen/Sounds")
 
 local f32 = Num.f32
 
@@ -161,9 +162,7 @@ function Build.beginPlace(unit: any, result: any, team: any, x: number, y: numbe
 		Fx.rotateBlock:at(tile.build.x, tile.build.y, tile.build.block.size)
 		Events.fire(EventType.BuildRotateEvent.new(tile.build, unit, previous))
 		if not vars().headless then
-			-- Sounds.blockRotate.at(tile.build, 1f + Mathf.range(0.1f), 1f): sounds aren't ported.
-			local _pitch = f32(1 + Mathf.range(f32(0.1)))
-			return notPorted("Sounds")
+			Sounds.blockRotate:at(tile.build, f32(1 + Mathf.range(f32(0.1))), 1)
 		end
 		return
 	end

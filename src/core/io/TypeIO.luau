@@ -35,6 +35,7 @@ local Obj = require("../java/Obj")
 local Point2 = require("../arc/math/geom/Point2")
 local Queue = require("../arc/struct/Queue")
 local Seq = require("../arc/struct/Seq")
+local Sounds = require("../gen/Sounds")
 local Team = require("../game/Team")
 local Vars = require("../Vars")
 local Vec2 = require("../arc/math/geom/Vec2")
@@ -1162,12 +1163,12 @@ function TypeIO.readItem(read: any): any
 	return if id == -1 then nil else Vars.content:item(id)
 end
 
-function TypeIO.writeSound(_write: any, _sound: any)
-	notPorted("Sounds")
+function TypeIO.writeSound(write: any, sound: any)
+	write:s(Sounds.getSoundId(sound))
 end
 
-function TypeIO.readSound(_read: any): any
-	return notPorted("Sounds")
+function TypeIO.readSound(read: any): any
+	return Sounds.getSound(read:s())
 end
 
 function TypeIO.writeWeather(write: any, item: any)

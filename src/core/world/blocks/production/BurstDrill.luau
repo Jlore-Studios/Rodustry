@@ -188,10 +188,7 @@ function BurstDrillBuild.updateTile(self: any)
 
 		if self.wasVisible then
 			(Effect :: any).shake(block.shake, block.shake, self)
-			local pitch = f32(1 + Mathf.range(block.drillSoundPitchRand))
-			if block.drillSound ~= nil then
-				block.drillSound:at(self.x, self.y, pitch, block.drillSoundVolume)
-			end
+			block.drillSound:at(self.x, self.y, f32(1 + Mathf.range(block.drillSoundPitchRand)), block.drillSoundVolume)
 			local ex = f32(self.x + Mathf.range(block.drillEffectRnd))
 			block.drillEffect:at(ex, f32(self.y + Mathf.range(block.drillEffectRnd)), self.dominantItem.color)
 		end

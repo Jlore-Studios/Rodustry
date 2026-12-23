@@ -24,6 +24,7 @@ local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
+local Sounds = require("../../gen/Sounds")
 local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
@@ -72,7 +73,7 @@ function MoveLightningAbility.construct(
 
 	self.shootEffect = Fx.sparkShoot
 	self.parentizeEffects = false
-	self.shootSound = nil
+	self.shootSound = Sounds.shootArc
 
 	self.side = 1
 
@@ -114,9 +115,7 @@ function MoveLightningAbility.update(self: MoveLightningAbility, unit: any)
 		local y = f32(unit.y + Angles.trnsy(unit.rotation, self.y, side))
 
 		self.shootEffect:at(x, y, unit.rotation, self.color, if self.parentizeEffects then unit else nil)
-		if self.shootSound ~= nil then
-			self.shootSound:at(x, y)
-		end
+		self.shootSound:at(x, y)
 
 		if self.length > 0 then
 			Needs.Lightning.create(

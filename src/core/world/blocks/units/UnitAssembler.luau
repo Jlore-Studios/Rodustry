@@ -598,8 +598,7 @@ function UnitAssemblerBuild.spawned(self: UnitAssemblerBuild)
 		Units.notifyUnitSpawn(unit)
 	end
 
-	-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-	Mathf.range(f32(0.06))
+	self.block.createSound:at(spawnAt.x, spawnAt.y, f32(1 + Mathf.range(f32(0.06))), self.block.createSoundVolume)
 
 	self.progressField = 0
 	Fx.unitAssemble:at(spawnAt.x, spawnAt.y, f32(self:rotdeg() - 90), plan.unit)
@@ -671,8 +670,7 @@ function UnitAssemblerBuild.yeetPayload(self: UnitAssemblerBuild, payload: any)
 	local rot = payload:angleTo(spawnAt)
 	Fx.shootPayloadDriver:at(payload:x(), payload:y(), rot)
 	Fx.payloadDeposit:at(payload:x(), payload:y(), rot, YeetData.new(spawnAt:cpy(), payload:content()))
-	-- Sounds.shootPayload.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-	Mathf.range(f32(0.1))
+	Sounds.shootPayload:at(self.x, self.y, f32(1 + Mathf.range(f32(0.1))), 1)
 end
 
 function UnitAssemblerBuild.status(self: UnitAssemblerBuild): any

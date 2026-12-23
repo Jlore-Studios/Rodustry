@@ -26,6 +26,7 @@ local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Rules = require("../../game/Rules")
+local Sounds = require("../../gen/Sounds")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 
@@ -57,10 +58,7 @@ local function shieldConsumer(b: any)
 	then
 		b:absorb()
 		Fx.absorb:at(b)
-		local pitch = f32(1 + Mathf.range(f32(0.1)))
-		if paramField.hitSound ~= nil then
-			paramField.hitSound:at(b.x, b.y, pitch, paramField.hitSoundVolume)
-		end
+		paramField.hitSound:at(b.x, b.y, f32(1 + Mathf.range(f32(0.1))), paramField.hitSoundVolume)
 		paramUnit.shield = f32(paramUnit.shield - b.type:shieldDamage(b))
 		paramField.alpha = 1
 	end
@@ -93,8 +91,8 @@ function ForceFieldAbility.construct(
 	-- Rotation of shield.
 	self.rotation = 0
 
-	self.breakSound = nil
-	self.hitSound = nil
+	self.breakSound = Sounds.shieldBreakSmall
+	self.hitSound = Sounds.shieldHit
 	self.hitSoundVolume = f32(0.12)
 
 	-- State.
@@ -137,9 +135,7 @@ function ForceFieldAbility.update(self: ForceFieldAbility, unit: any)
 		unit.shield = f32(unit.shield - f32(self.cooldown * self.regen))
 
 		Fx.shieldBreak:at(unit.x, unit.y, self.radius, unit.type:getShieldColor(unit), self)
-		if self.breakSound ~= nil then
-			self.breakSound:at(unit.x, unit.y)
-		end
+		self.breakSound:at(unit.x, unit.y)
 	end
 
 	if unit.shield < self:scaledMax(unit) then
@@ -172,9 +168,7 @@ function ForceFieldAbility.death(self: ForceFieldAbility, unit: any)
 	-- self-destructing units can have a shield on death
 	if unit.shield > 0 and not self.wasBroken then
 		Fx.shieldBreak:at(unit.x, unit.y, self.radius, unit.type:getShieldColor(unit), self.sides)
-		if self.breakSound ~= nil then
-			self.breakSound:at(unit.x, unit.y)
-		end
+		self.breakSound:at(unit.x, unit.y)
 	end
 end
 

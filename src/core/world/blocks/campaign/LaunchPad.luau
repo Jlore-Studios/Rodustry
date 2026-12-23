@@ -206,8 +206,7 @@ function LaunchPadBuild.updateTile(self: LaunchPadBuild)
 	if self.launchCounter >= block.launchTime and self.items:total() >= block.itemCapacity then
 		--if there are item requirements, use those.
 		self:consume()
-		-- launchSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-		Mathf.range(block.launchSoundPitchRand)
+		block.launchSound:at(self.x, self.y, f32(1 + Mathf.range(block.launchSoundPitchRand)))
 		local entity = LaunchPad.LaunchPayload.create()
 		self.items:each(function(item: any, amount: number)
 			entity.stacks:add(ItemStack.new(item, amount))

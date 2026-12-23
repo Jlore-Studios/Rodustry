@@ -189,7 +189,7 @@ function LandingPadBuild.handleLanding(self: LandingPadBuild)
 	self.arriving = self.configField
 	self.arrivingTimer = 0
 	self.liquidRemoved = 0
-	-- landSound.at(...): sounds aren't ported.
+	self.block.landSound:at(self.x, self.y, 1, self.block.landSoundVolume)
 
 	if Vars.state:isCampaign() and not self:isFake() then
 		Vars.state.rules.sector.info.importCooldownTimers:put(self.configField, 0)

@@ -214,7 +214,7 @@ function GeneratorBuild.onExplosion(self: any)
 	end
 
 	block.explodeEffect:at(self)
-	-- explodeSound.at(this): the sounds aren't ported, so every block's is nil.
+	block.explodeSound:at(self)
 
 	if block.explosionPuddleLiquid ~= nil then
 		for _ = 1, block.explosionPuddles do

@@ -115,10 +115,7 @@ function PointDefenseWeapon.shootUnit(
 	self.beamEffect:at(shootX, shootY, rotation, self.color, Vec2.new():set(target))
 	bullet.shootEffect:at(shootX, shootY, rotation, self.color)
 	bullet.hitEffect:at(target.x, target.y, self.color)
-	local pitch = Mathf.random(f32(0.9), f32(1.1))
-	if self.shootSound ~= nil then
-		self.shootSound:at(shootX, shootY, pitch)
-	end
+	self.shootSound:at(shootX, shootY, Mathf.random(f32(0.9), f32(1.1)))
 	mount.recoil = 1
 	mount.heat = 1
 end

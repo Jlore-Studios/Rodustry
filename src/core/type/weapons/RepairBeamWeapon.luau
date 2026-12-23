@@ -19,6 +19,7 @@ local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local Sounds = require("../../gen/Sounds")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 local Vec2 = require("../../arc/math/geom/Vec2")
@@ -94,7 +95,7 @@ function RepairBeamWeapon.construct(self: RepairBeamWeapon, name: string?)
 	self.recoil = 0
 	self.noAttack = true
 	self.useAttackRange = false
-	self.activeSound = nil
+	self.activeSound = Sounds.beamHeal
 end
 
 function RepairBeamWeapon.new(name: string?): RepairBeamWeapon

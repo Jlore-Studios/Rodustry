@@ -42,6 +42,7 @@ local ReloadTurret = require("./ReloadTurret")
 local Seq = require("../../../../arc/struct/Seq")
 local ShootPattern = require("../../../../entities/pattern/ShootPattern")
 local Sized = require("../../../../entities/Sized")
+local SoundLoop = require("../../../../audio/SoundLoop")
 local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
@@ -88,12 +89,6 @@ end
 -- Java's instanceof one of the generated interfaces.
 local function has(x: any, component: string): boolean
 	return type(x) == "table" and x.components ~= nil and x.components[component] == true
-end
-
-local function playSound(sound: any, x: number, y: number, pitch: number, volume: number)
-	if sound ~= nil then
-		sound:at(x, y, pitch, volume)
-	end
 end
 
 function Turret.construct(self: Turret, name: string)
@@ -378,7 +373,9 @@ function TurretBuild.construct(self: any, block: any)
 	self.heatReq = 0
 	self.sideHeat = { 0, 0, 0, 0 }
 
-	self.soundLoop = if block.loopSound == nil then nil else notPorted("audio")
+	self.soundLoop = if block.loopSound == Sounds.none
+		then nil
+		else SoundLoop.new(block.loopSound, block.loopSoundVolume)
 
 	self.lastRangeChange = 0
 end
@@ -891,7 +888,7 @@ function TurretBuild.shoot(self: any, bulletType: any)
 	local bulletY = f32(self.y + Angles.trnsy(angle, block.shootX, block.shootY))
 
 	if block.shoot.firstShotDelay > 0 then
-		playSound(block.chargeSound, bulletX, bulletY, Mathf.random(block.soundPitchMin, block.soundPitchMax), 1)
+		block.chargeSound:at(bulletX, bulletY, Mathf.random(block.soundPitchMin, block.soundPitchMax))
 		bulletType.chargeEffect:at(bulletX, bulletY, self.rotationField)
 	end
 
@@ -984,13 +981,8 @@ function TurretBuild.bullet(
 	shootEffect:at(bulletX, bulletY, f32(rotation + angleOffset), bulletType.hitColor)
 	local smokeEffect = if block.smokeEffect == nil then bulletType.smokeEffect else block.smokeEffect
 	smokeEffect:at(bulletX, bulletY, f32(rotation + angleOffset), bulletType.hitColor)
-	playSound(
-		if bulletType.shootSound ~= nil then bulletType.shootSound else block.shootSound,
-		bulletX,
-		bulletY,
-		Mathf.random(block.soundPitchMin, block.soundPitchMax),
-		block.shootSoundVolume
-	)
+	local shootSound = if bulletType.shootSound ~= Sounds.none then bulletType.shootSound else block.shootSound
+	shootSound:at(bulletX, bulletY, Mathf.random(block.soundPitchMin, block.soundPitchMax), block.shootSoundVolume)
 
 	block.ammoUseEffect:at(
 		f32(self.x - Angles.trnsx(rotation, block.ammoEjectBack)),
@@ -1028,7 +1020,7 @@ function TurretBuild.activeSoundVolume(self: any): number
 end
 
 function TurretBuild.shouldActiveSound(self: any): boolean
-	return self.shootWarmup > f32(0.01) and self.block.loopSound ~= nil
+	return self.shootWarmup > f32(0.01) and self.block.loopSound ~= Sounds.none
 end
 
 function TurretBuild.write(self: any, write: any)

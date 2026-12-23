@@ -130,11 +130,7 @@ function ShockwaveTowerBuild.updateTile(self: any)
 			self.heat = 1
 			self.reloadCounter = 0
 			block.waveEffect:at(self.x, self.y, range, block.waveColor)
-			-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
-			local pitch = f32(1 + Mathf.range(f32(0.15)))
-			if block.shootSound ~= nil then
-				block.shootSound:at(self.x, self.y, pitch, 1)
-			end
+			block.shootSound:at(self.x, self.y, f32(1 + Mathf.range(f32(0.15))), 1);
 			(Effect :: any).shake(block.shake, block.shake, self)
 			local waveDamage =
 				Num.min(block.bulletDamage, f32(f32(block.bulletDamage * block.falloffCount) / targets.size))

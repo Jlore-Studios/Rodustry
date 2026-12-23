@@ -357,8 +357,7 @@ function MassDriverBuild.fire(self: any, target: any)
 
 	Effect.shake(block.shake, block.shake, self)
 
-	-- shootSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-	Mathf.range(f32(0.2))
+	block.shootSound:at(self.x, self.y, f32(1 + Mathf.range(f32(0.2))), block.shootSoundVolume)
 end
 
 function MassDriverBuild.handlePayload(self: any, bullet: any, data: any)
@@ -380,8 +379,7 @@ function MassDriverBuild.handlePayload(self: any, bullet: any, data: any)
 
 	Effect.shake(block.shake, block.shake, self)
 	block.receiveEffect:at(bullet)
-	-- receiveSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-	Mathf.range(f32(0.2))
+	block.receiveSound:at(self.x, self.y, f32(1 + Mathf.range(f32(0.2))), block.shootSoundVolume)
 
 	self.reloadCounter = 1
 	bullet:remove()

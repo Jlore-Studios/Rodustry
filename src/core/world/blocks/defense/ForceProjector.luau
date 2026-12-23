@@ -76,11 +76,7 @@ ForceProjector.shieldConsumer = function(bullet: any)
 		)
 	then
 		bullet:absorb()
-		-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
-		local pitch = f32(1 + Mathf.range(f32(0.1)))
-		if paramBlock.hitSound ~= nil then
-			paramBlock.hitSound:at(bullet.x, bullet.y, pitch, paramBlock.hitSoundVolume)
-		end
+		paramBlock.hitSound:at(bullet.x, bullet.y, f32(1 + Mathf.range(f32(0.1))), paramBlock.hitSoundVolume)
 		paramBlock.absorbEffect:at(bullet)
 		paramEntity.hit = 1
 		paramEntity.buildup = f32(paramEntity.buildup + bullet.type:shieldDamage(bullet))
@@ -105,6 +101,7 @@ function ForceProjector.construct(self: ForceProjector, name: string)
 	self.coolantConsumption = f32(0.1)
 	self.consumeCoolant = true
 	self.crashDamageMultiplier = 2
+	self[Block.BREAK_SOUND] = self.breakSound -- Block's, which this class's own hides
 	self.breakSound = Sounds.shieldBreak
 	self.hitSound = Sounds.shieldHit
 	self.hitSoundVolume = f32(0.12)
@@ -304,9 +301,7 @@ function ForceBuild.updateTile(self: any)
 		self.broken = true
 		self.buildup = block.shieldHealth
 		block.shieldBreakEffect:at(self.x, self.y, self:realRadius(), self.team.color, block)
-		if block.breakSound ~= nil then
-			block.breakSound:at(self.x, self.y)
-		end
+		block.breakSound:at(self.x, self.y)
 		if self.team ~= Vars.state.rules.defaultTeam then
 			Events.fire(EventType.Trigger.forceProjectorBreak)
 		end

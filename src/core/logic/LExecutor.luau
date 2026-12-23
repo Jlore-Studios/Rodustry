@@ -32,6 +32,7 @@ local LUnitControl = require("./LUnitControl")
 local Point2 = require("../arc/math/geom/Point2")
 local Color = require("../arc/graphics/Color")
 local Content = require("../ctype/Content")
+local Core = require("../arc/Core")
 local DisplayCmd = require("./DisplayCmd")
 local EventType = require("../game/EventType")
 local Events = require("../arc/Events")
@@ -64,6 +65,8 @@ local Ranged = require("./Ranged")
 local Senseable = require("./Senseable")
 local Seq = require("../arc/struct/Seq")
 local Settable = require("./Settable")
+local SoundControl = require("../audio/SoundControl")
+local Sounds = require("../gen/Sounds")
 local StringBuilder = require("../java/StringBuilder")
 local Structs = require("../arc/util/Structs")
 local Team = require("../game/Team")
@@ -1949,19 +1952,43 @@ end
 
 local PlaySoundI = instruction("PlaySoundI", { "positional", "id", "volume", "pitch", "pan", "x", "y", "limit" })
 
-function PlaySoundI.run(_self: any, _exec: LExecutor)
-	-- A headless server has no sounds.
-	if not Vars.headless then
-		notPorted("Sounds, M14")
+function PlaySoundI.run(self: any, _exec: LExecutor)
+	local sound = Sounds.getSound(self.id:numi())
+	if sound == nil then
+		sound = Sounds.none
+	end
+
+	if self.positional then
+		sound:at(
+			World.unconv(self.x:numf()),
+			World.unconv(self.y:numf()),
+			self.pitch:numf(),
+			Num.min(self.volume:numf(), 2),
+			self.limit:bool()
+		)
+	else
+		-- Without an audio player, a headless game's volume is 0.
+		local sfxVolume = if Core.audio == nil then 0 else Core.audio.sfxVolume
+		sound:play(
+			Num.min(f32(self.volume:numf() * sfxVolume), 2),
+			self.pitch:numf(),
+			self.pan:numf(),
+			false,
+			self.limit:bool()
+		)
 	end
 end
 
 local PlayMusicI = instruction("PlayMusicI", { "name", "interrupt" })
 
-function PlayMusicI.run(_self: any, _exec: LExecutor)
-	if not Vars.headless then
-		notPorted("SoundControl, M14")
+function PlayMusicI.run(self: any, _exec: LExecutor)
+	if Vars.headless then
+		return
 	end
+
+	-- null music = stop
+	local music = SoundControl.findMusic(LExecutor.PrintI.toString(self.name:obj()));
+	(Vars :: any).control.sound:playMusic(music, self.interrupt:bool())
 end
 
 local SetMarkerI = instruction("SetMarkerI", { "type", "id", "p1", "p2", "p3" })

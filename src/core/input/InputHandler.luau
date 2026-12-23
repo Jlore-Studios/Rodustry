@@ -16,6 +16,7 @@ local EntityProcess = require("../entities/EntityProcess")
 local Fx = require("../content/Fx")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local Sounds = require("../gen/Sounds")
 local Time = require("../arc/util/Time")
 local Vars = require("../Vars")
 
@@ -31,9 +32,8 @@ local function transfers(amount: number): number
 	return Mathf.clampInt(Num.idiv(amount, 3), 1, 8)
 end
 
-local function pickupSound()
-	-- Sounds.payloadPickup.at(unit, pitch)
-	Mathf.random(0.9, 1.1)
+local function pickupSound(unit: any)
+	Sounds.payloadPickup:at(unit, Mathf.random(Num.f32(0.9), Num.f32(1.1)))
 end
 
 function InputHandler.transferItemEffect(item: any, x: number, y: number, to: any?)
@@ -180,7 +180,7 @@ function InputHandler.pickedBuildPayload(unit: any, build: any?, onGround: boole
 			then
 				unit:pickup(build)
 			else
-				pickupSound()
+				pickupSound(unit)
 				Fx.unitPickup:at(build)
 				build.tile:remove()
 			end
@@ -189,14 +189,14 @@ function InputHandler.pickedBuildPayload(unit: any, build: any?, onGround: boole
 			if current ~= nil and unit:canPickupPayload(current) then
 				local taken = build:takePayload()
 				if taken ~= nil then
-					pickupSound()
+					pickupSound(unit)
 					unit:addPayload(taken)
 					Fx.unitPickup:at(build)
 				end
 			end
 		end
 	elseif build ~= nil and onGround then
-		pickupSound()
+		pickupSound(unit)
 		Fx.unitPickup:at(build)
 		build.tile:remove()
 	end

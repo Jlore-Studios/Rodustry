@@ -17,6 +17,7 @@ local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
 local Seq = require("../../arc/struct/Seq")
+local Sounds = require("../../gen/Sounds")
 local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
@@ -43,7 +44,7 @@ function RepairFieldAbility.construct(
 	self.healPercent = 0
 	self.healEffect = Fx.heal
 	self.activeEffect = Fx.healWaveDynamic
-	self.sound = nil
+	self.sound = Sounds.healWave
 	self.soundVolume = f32(0.5)
 	self.parentizeEffects = false
 	-- Multiplies healing to units of the same type by this amount.
@@ -169,10 +170,7 @@ function RepairFieldAbility.update(self: RepairFieldAbility, unit: any)
 			if self.hasHealed then
 				self.healTimer = 0
 				self.activeEffect:at(unit, self.range)
-				local pitch = f32(1 + Mathf.range(f32(0.1)))
-				if self.sound ~= nil then
-					self.sound:at(unit, pitch, self.soundVolume)
-				end
+				self.sound:at(unit, f32(1 + Mathf.range(f32(0.1))), self.soundVolume)
 			end
 
 			-- increase how often this checks if there are damaged units but still below the healing threshold

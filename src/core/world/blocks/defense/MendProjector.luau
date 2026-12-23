@@ -170,11 +170,7 @@ function MendBuild.updateTile(self: any)
 		end)
 
 		if block.any then
-			-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
-			local pitch = f32(1 + Mathf.range(f32(0.1)))
-			if block.mendSound ~= nil then
-				block.mendSound:at(self, pitch, block.mendSoundVolume)
-			end
+			block.mendSound:at(self, f32(1 + Mathf.range(f32(0.1))), block.mendSoundVolume)
 		end
 	end
 end

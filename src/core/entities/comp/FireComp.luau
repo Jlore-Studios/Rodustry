@@ -17,6 +17,7 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local PosComp = require("./PosComp")
 local Puddles = require("../Puddles")
+local Sounds = require("../../gen/Sounds")
 local StatusEffects = require("../../content/StatusEffects")
 local SyncComp = require("./SyncComp")
 local Team = require("../../game/Team")
@@ -120,7 +121,7 @@ function FireComp.update(entity: any)
 	entity.animation = entity.animation % frames
 
 	if not Vars.headless then
-		notPorted("sounds")
+		Vars.control.sound:loop(Sounds.loopFire, entity, f32(0.07))
 	end
 
 	--faster updates -> disappears more quickly

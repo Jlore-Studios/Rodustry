@@ -38,6 +38,8 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local Pal = require("../graphics/Pal")
 local Seq = require("../arc/struct/Seq")
 local ShootPattern = require("../entities/pattern/ShootPattern")
+local SoundLoop = require("../audio/SoundLoop")
+local Sounds = require("../gen/Sounds")
 local StatusEffects = require("../content/StatusEffects")
 local StatValues = require("../world/meta/StatValues")
 local Time = require("../arc/util/Time")
@@ -59,13 +61,6 @@ end
 -- What a new weapon's mountType is: a class of weapons with its own mount has its own newMount. UnitType.init gives it to
 -- a dumped weapon, whose lambda the dump can't hold.
 Weapon.newMount = WeaponMount.new
-
--- Sound.at(x, y, pitch, volume). Sounds.none is nil here.
-local function soundAt(sound: any, x: number, y: number, pitch: number, volume: number?)
-	if sound ~= nil then
-		sound:at(x, y, pitch, volume)
-	end
-end
 
 -- `x instanceof Sized s ? s.hitSize() : 0`: a unit's or a bullet's hitSize is a field, a building's a method.
 local function sizeOf(x: any): number
@@ -189,17 +184,17 @@ function Weapon.construct(self: Weapon, name: string?)
 	-- draw Z offset relative to the default value
 	self.layerOffset = 0
 	-- sound looped when shooting
-	self.activeSound = nil
+	self.activeSound = Sounds.none
 	-- volume of active sound
 	self.activeSoundVolume = 1
 	-- sound used for shooting
-	self.shootSound = nil
+	self.shootSound = Sounds.shoot
 	-- volume of the shoot sound
 	self.shootSoundVolume = 1
 	-- sound used when this weapon first fires; for continuous weapons only
-	self.initialShootSound = nil
+	self.initialShootSound = Sounds.none
 	-- sound used for weapons that have a delay
-	self.chargeSound = nil
+	self.chargeSound = Sounds.none
 	-- displayed region (autoloaded)
 	self.region = nil
 	-- heat region, must be same size as region (optional)
@@ -490,8 +485,11 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 			mount.reload = self.reload
 			mount.recoil = 1
 			unit.vel:add(Tmp.v1:trns(f32(current:getRotation() + 180), f32(current.type.recoil * Time.delta)))
-			if self.shootSound ~= nil and not Vars.headless then
-				notPorted("SoundLoop")
+			if self.shootSound ~= Sounds.none and not Vars.headless then
+				if mount.sound == nil then
+					mount.sound = SoundLoop.new(self.shootSound, 1)
+				end
+				mount.sound:update(bulletX, bulletY, true)
 			end
 
 			-- target length of laser
@@ -539,8 +537,14 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 		mount.side = not mount.side
 	end
 
-	if not Vars.headless and self.activeSound ~= nil and mount.shoot and can and mount.warmup >= self.minWarmup then
-		notPorted("Vars.control.sound")
+	if
+		not Vars.headless
+		and self.activeSound ~= Sounds.none
+		and mount.shoot
+		and can
+		and mount.warmup >= self.minWarmup
+	then
+		(Vars :: any).control.sound:loop(self.activeSound, unit, self.activeSoundVolume)
 	end
 
 	local velLen = if unit:isRemote() then unit.vel:len() else f32(unit:deltaLen() / Time.delta)
@@ -609,7 +613,7 @@ function Weapon.shootUnit(self: Weapon, unit: any, mount: any, shootX: number, s
 	local bullet = self.bullet
 	if self.shoot.firstShotDelay > 0 then
 		mount.charging = true
-		soundAt(self.chargeSound, shootX, shootY, Mathf.random(self.soundPitchMin, self.soundPitchMax))
+		self.chargeSound:at(shootX, shootY, Mathf.random(self.soundPitchMin, self.soundPitchMax))
 		bullet.chargeEffect:at(
 			shootX,
 			shootY,
@@ -694,13 +698,8 @@ function Weapon.bulletUnit(
 	)
 	self:handleBullet(unit, mount, mount.bullet)
 
-	soundAt(
-		if not self.continuous then self.shootSound else self.initialShootSound,
-		bulletX,
-		bulletY,
-		Mathf.random(self.soundPitchMin, self.soundPitchMax),
-		self.shootSoundVolume
-	)
+	local shootSound = if not self.continuous then self.shootSound else self.initialShootSound
+	shootSound:at(bulletX, bulletY, Mathf.random(self.soundPitchMin, self.soundPitchMax), self.shootSoundVolume)
 
 	if mount.allowShootEffects then
 		self.ejectEffect:at(mountX, mountY, f32(angle * Mathf.sign(self.x)))

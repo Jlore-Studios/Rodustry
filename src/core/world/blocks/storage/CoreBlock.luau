@@ -29,6 +29,7 @@
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
+local Core = require("../../../arc/Core")
 local Effect: any = require("../../../entities/Effect")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
@@ -42,6 +43,7 @@ local LAccess = require("../../../logic/LAccess")
 local ItemStack = require("../../../type/ItemStack")
 local LaunchAnimator = require("../LaunchAnimator")
 local Mathf = require("../../../arc/math/Mathf")
+local Musics = require("../../../gen/Musics")
 local Num = require("../../../java/Num")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
@@ -92,7 +94,7 @@ function CoreBlock.construct(self: CoreBlock, name: string)
 
 	self.unitType = UnitTypes.alpha
 	self.landDuration = 160
-	self.landMusic = nil -- Musics.land (music isn't ported)
+	self.landMusic = Musics.land
 	self.launchSoundVolume = 1
 	self.landSoundVolume = 1
 	self.launchSound = Sounds.coreLaunch
@@ -525,8 +527,18 @@ function CoreBuild.onDestroyed(self: any)
 end
 
 function CoreBuild.playDestroySound(self: any)
-	-- At full volume for a game over of the client's own team: a server has no player.
-	Building.playDestroySound(self)
+	local state: any, player = Vars.state, (Vars :: any).player
+	if self.team:data().cores.size <= 1 and player ~= nil and player.team == self.team and state.rules.canGameOver then
+		-- play at full volume when doing a game over
+		local block = self.block
+		block.destroySound:play(
+			f32(block.destroySoundVolume * Core.audio.sfxVolume),
+			Mathf.random(block.destroyPitchMin, block.destroyPitchMax),
+			0
+		)
+	else
+		Building.playDestroySound(self)
+	end
 end
 
 function CoreBuild.afterDestroyed(self: any)

@@ -32,6 +32,7 @@ local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local RandomSound = require("../../../arc/audio/RandomSound")
 local Sounds = require("../../../gen/Sounds")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
@@ -59,7 +60,8 @@ function Accelerator.construct(self: Accelerator, name: string)
 	-- Override for planets that this block can launch to. If nil, the planet's launch candidates are used.
 	self.launchCandidates = nil
 
-	self.lightningSound = nil -- a RandomSound of the accelerator lightning sounds (sounds aren't ported)
+	self.lightningSound =
+		RandomSound.new({ Sounds.acceleratorLightning1, Sounds.acceleratorLightning2, Sounds.shootArc })
 	self.lightningSoundVolume = f32(0.85)
 	self.chargeSound = Sounds.acceleratorCharge
 	self.launchSound = Sounds.acceleratorLaunch

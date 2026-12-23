@@ -27,6 +27,7 @@ local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local Rules = require("../../game/Rules")
 local Seq = require("../../arc/struct/Seq")
+local Sounds = require("../../gen/Sounds")
 local StatusEffects = require("../../content/StatusEffects")
 local Team = require("../../game/Team")
 local Time = require("../../arc/util/Time")
@@ -52,7 +53,7 @@ function EnergyFieldAbility.construct(self: EnergyFieldAbility, damage: number?,
 	self.hitEffect = Fx.hitLaserBlast
 	self.damageEffect = Fx.chainLightning
 	self.status = StatusEffects.electrified
-	self.shootSound = nil
+	self.shootSound = Sounds.shootEnergyField
 	self.statusDuration = 360
 	self.x = 0
 	self.y = 0
@@ -212,10 +213,7 @@ function EnergyFieldAbility.update(self: EnergyFieldAbility, unit: any)
 		end
 
 		if self.anyNearby then
-			local pitch = f32(1 + Mathf.range(f32(0.1)))
-			if self.shootSound ~= nil then
-				self.shootSound:at(unit, pitch, 1)
-			end
+			self.shootSound:at(unit, f32(1 + Mathf.range(f32(0.1))), 1)
 		end
 
 		self.timer = 0

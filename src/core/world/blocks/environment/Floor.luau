@@ -245,7 +245,9 @@ function Floor.init(self: Floor)
 		self.walkEffect = Fx.ripple
 	end
 
-	-- A liquid's walk sound, when it has none, is Sounds.stepWater here: sounds aren't ported.
+	if self.isLiquid and self.walkSound == Sounds.none then
+		self.walkSound = Sounds.stepWater
+	end
 end
 
 function Floor.getDisplayIcon(self: Floor, tile: any): any

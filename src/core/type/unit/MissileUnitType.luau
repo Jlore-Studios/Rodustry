@@ -9,6 +9,7 @@
 local Env = require("../../world/meta/Env")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local Sounds = require("../../gen/Sounds")
 
 local f32 = Num.f32
 local UnitType = require("../UnitType")
@@ -54,7 +55,7 @@ function MissileUnitType.construct(self: MissileUnitType, name: string)
 	self.targetPriority = -1
 	self.outlineColor = Pal.darkOutline
 	self.fogRadius = 2
-	self.loopSound = nil
+	self.loopSound = Sounds.loopMissileTrail
 	self.loopSoundVolume = f32(0.05)
 	self.drawMinimap = false
 	--TODO weapon configs, etc?
