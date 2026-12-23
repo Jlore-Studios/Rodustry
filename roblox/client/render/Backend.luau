@@ -13,7 +13,8 @@ export type Look = {
 	kind: "image" | "rect" | "triangle" | "glyph",
 	-- The sprite's name in the manifest, for an image.
 	image: string?,
-	-- Or an image made as the game runs (Images): Roblox's EditableImage.
+	-- Or an image made as the game runs (Images): Roblox's EditableImage. On the screen also a table of its Size and its
+	-- content, a Content that can no longer be edited (Charts).
 	object: any?,
 	-- Or a scene (Scene, Background): a GuiObject, which isn't the sprite's own.
 	scene: any?,

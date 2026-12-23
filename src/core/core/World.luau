@@ -353,6 +353,7 @@ function World.endMapLoad(self: World)
 		end
 	end
 
+	Threads.rest()
 	self:addDarkness(self.tiles)
 
 	local bounds = vars().finalWorldBounds
@@ -615,6 +616,7 @@ function World.addDarkness(_self: World, tiles: any)
 	end
 
 	for _ = 1, darkIterations do
+		Threads.rest()
 		for _, tile in tiles do
 			local idx = tile.y * tiles.width + tile.x
 			local min = false
