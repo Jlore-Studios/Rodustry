@@ -34,6 +34,8 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   `AssemblerUnitPlan`s (`UnitAssembler.init`). The dump marks a constructor's lambda `$lambda`: BlockProducer and
   UnitFactory put theirs back in `init`.
 - `UnlockableContent.unlock` saves to `Core.settings`, and errors without one: a host makes it.
+- A replay frees what `Groups.queueFree` still holds before it seeds the random numbers. An earlier spec's fire, freed on
+  the replay's first tick, would draw its new timers from them.
 - `payloadreplay` keeps `Teams.updateTeamStats` of its own until the game lane ports it.
 
 ## Open problems
