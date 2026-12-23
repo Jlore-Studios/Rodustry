@@ -8,6 +8,7 @@ local assert = require("../assert")
 local json = require("../../tools/json")
 local keep = require("../keep")
 local Application = require("../../src/core/arc/Application")
+local AssetManager: any = require("../../src/core/arc/assets/AssetManager")
 local Core: any = require("../../src/core/arc/Core")
 local EventType = require("../../src/core/game/EventType")
 local Events = require("../../src/core/arc/Events")
@@ -194,6 +195,27 @@ return keep({ Core, Vars }, {
 		Time.delta = 2
 		Time.update()
 		assert.equal(told, { "From /root/local/bundle" })
+	end),
+
+	["a launcher's assets load the settings, and then the game's variables"] = launching(function()
+		local before, did = table.clone(Vars), {}
+		Core.files = MockFiles.new()
+		Vars.loadSettings = function()
+			table.insert(did, "loadSettings")
+		end
+		Vars.init = function()
+			table.insert(did, "init")
+		end
+		local ok, err = pcall(function()
+			local assets = AssetManager.new()
+			local descriptor = assets:load(Vars.new())
+			assert.equal(did, {}, "nothing before its turn")
+			assets:finishLoading()
+			assert.equal(did, { "loadSettings", "init" })
+			assert.equal(descriptor.fileName, "Vars")
+		end)
+		Vars.loadSettings, Vars.init = before.loadSettings, before.init
+		assert.truthy(ok, tostring(err))
 	end),
 
 	["what is logged is printed, shown and written as Java's"] = launching(function()
