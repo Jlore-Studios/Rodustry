@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/UnitCommand.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the constructors are one function.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the commands are data, made by ContentData.
 
 -- Defines a pattern of behavior that an RTS-controlled unit should follow. Shows up in the command UI.
 --

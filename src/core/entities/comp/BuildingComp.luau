@@ -28,7 +28,7 @@
 -- - configured looks a value's handler up by its Java class: configurationKey says which key stands for which.
 --
 -- Partial, each missing path erroring "not yet ported (<what>)":
--- - The tables a player is shown (display and its parts), and drawDisabled (its icon).
+-- - The tables a player is shown (display and its parts).
 -- Vars.indexer and Vars.pathfinder are nil in a game without Vars.initWorld(). What only tells them of a change is skipped
 -- there (each rebuilds itself from the world when it loads).
 local Align = require("../../arc/util/Align")
@@ -45,6 +45,7 @@ local Fill = require("../../arc/graphics/g2d/Fill")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Graphics = require("../../arc/Graphics")
 local HeatBlock = require("../../world/blocks/heat/HeatBlock")
+local Icon = require("../../gen/Icon")
 local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
 local ItemModule = require("../../world/modules/ItemModule")
@@ -2515,10 +2516,6 @@ function BuildingComp.drawSelect(entity: any)
 	end
 end
 
-function BuildingComp.drawDisabled(_entity: any)
-	notPorted("Icon.cancel")
-end
-
 function BuildingComp.drawItemSelection(entity: any, selection: any)
 	if selection ~= nil then
 		local half = entity.block.size * vars().tilesize / 2
@@ -2616,8 +2613,18 @@ function BuildingComp.drawConfigure(entity: any)
 	Draw.reset()
 end
 
+function BuildingComp.drawDisabled(entity: any)
+	Draw.color(Color.scarlet)
+	Draw.alpha(f32(0.8))
+
+	local size = 6
+	Draw.rect(Icon.cancel:getRegion(), entity.x, entity.y, size, size)
+
+	Draw.reset()
+end
+
 function BuildingComp.updateFogVisibility(entity: any)
-	local team = vars().player:team()
+	local team = vars().player.team
 	if not entity.wasVisible and not entity:inFogTo(team) then
 		local hi, lo = Long.shl(0, 1, team.id % 64) -- as Java shifts
 		entity.visibleFlagsHi, entity.visibleFlagsLo = Long.bor(entity.visibleFlagsHi, entity.visibleFlagsLo, hi, lo)
@@ -2646,9 +2653,8 @@ function BuildingComp.getCursor(entity: any): any
 		else SystemCursor.arrow
 end
 
--- What only a client calls, and isn't ported: the block's UI, and the icon that drawDisabled draws.
+-- What only a client calls, and isn't ported: the block's UI.
 BuildingComp.clientOnly = table.freeze({
-	"drawDisabled",
 	"display",
 	"displayConsumption",
 })

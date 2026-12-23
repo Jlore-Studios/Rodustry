@@ -226,6 +226,9 @@ Vars.netServer = nil :: any
 -- The game's rules of waves, sectors and its end (Logic). Upstream's launcher makes it; nil until a host does.
 Vars.logic = nil :: any
 
+-- A client's side of a game on a server (core/NetClient). Upstream's launcher makes it; nil here until a host does.
+Vars.netClient = nil :: any
+
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
 

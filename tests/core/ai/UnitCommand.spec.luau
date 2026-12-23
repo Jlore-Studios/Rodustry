@@ -4,14 +4,13 @@
 -- controllers it gives them, its icon and its key binding. Their values after init are the content check's
 -- (tests/ContentParity.spec.luau).
 
+local Icon = require("../../../src/core/gen/Icon")
 local assert = require("../../assert")
 local Binding = require("../../../src/core/input/Binding")
 local BuilderAI = require("../../../src/core/ai/types/BuilderAI")
 local ContentType = require("../../../src/core/ctype/ContentType")
-local Icon = require("../../../src/core/gen/Icon") :: any
 local MinerAI = require("../../../src/core/ai/types/MinerAI")
 local KeyCode = require("../../../src/core/arc/input/KeyCode")
-local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local RepairAI = require("../../../src/core/ai/types/RepairAI")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitStance = require("../../../src/core/ai/UnitStance")
@@ -141,20 +140,16 @@ return {
 		end
 	end,
 
-	["its icon is Icon's, or its cross"] = function()
+	["its icon's drawable is the interface's by that name, or the cancel one"] = function()
 		Vars.init()
-		local icons, cancel = Icon.icons, Icon.cancel
-		Icon.icons, Icon.cancel = ObjectMap.new(), {}
-		local drawable = {}
-		Icon.icons:put("hammer", drawable)
-		local command = UnitCommand.new("probe", "hammer", nil)
-		local known = command:getIcon()
-		command.icon = "nope"
-		local unknown = command:getIcon()
-		local cross = Icon.cancel
-		Icon.icons, Icon.cancel = icons, cancel
-		assert.equal(known, drawable)
-		assert.equal(unknown, cross)
+		local command = UnitCommand.new("probe", "right")
+		local cancel, other = {}, {}
+		Icon.cancel = cancel
+		assert.truthy(command:getIcon() == cancel, "none by that name")
+		Icon.icons:put(command.icon, other)
+		assert.truthy(command:getIcon() == other)
+		Icon.unload()
+		Icon.cancel = nil
 		command:init()
 	end,
 

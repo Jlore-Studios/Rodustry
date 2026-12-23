@@ -56,6 +56,8 @@ loads, by these rules. Nothing below changes Java's semantics; it only fixes whe
 - Names: a field that shares its name with a method takes a `Field` suffix (`timerField`). A getter that only returns
   the field of its name is dropped, so `hitSize` is the field; code that takes any `Sized` (a building's is a method)
   calls `Sized.hitSize(x)`. A setter that shares its name with a field takes `set` (`setTeam`, `setController`).
+  A player's too: `player.unit` and `player.team` are fields, `player:setUnit(unit)` and `player:setTeam(team)` set them,
+  and there is no `player:unit()` (`tests/EntityComps.spec.luau` looks for one). `player:dead()` has no field: a method.
 - `mindustry.gen.Groups` is `src/core/gen/Groups.luau`, from `GroupDefs`. The groups are made when it loads.
   `Groups.queueFree` frees a removed pooled entity on the next `Groups.update()`, as Java does.
 - `@SyncField`s get `interpolate`, the snaps and the manual sync from `src/core/entities/EntityIO.luau`. Its `millis()`

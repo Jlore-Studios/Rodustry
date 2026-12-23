@@ -37,6 +37,7 @@ local DrawBlock = require("../world/draw/DrawBlock")
 local Interp: any = require("../arc/math/Interp")
 local KeyBind = require("../arc/input/KeyBind")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
+local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -1556,7 +1557,7 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 				current:put(key, decode(pair[2], before[key], at, seen))
 			end
 			return current
-		elseif isA(current, ObjectFloatMap) then
+		elseif isA(current, ObjectFloatMap) or isA(current, ObjectIntMap) then
 			seen[path] = current
 			current:clear()
 			for i, pair in value["$map"] do

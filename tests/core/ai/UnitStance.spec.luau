@@ -4,15 +4,14 @@
 -- the incompatibility lists into bits both ways, which commands each is compatible with, loadAfterMods, its icon and
 -- its key binding. Their values after init are the content check's (tests/ContentParity.spec.luau).
 
+local Icon = require("../../../src/core/gen/Icon")
 local assert = require("../../assert")
 local Binding = require("../../../src/core/input/Binding")
 local ContentType = require("../../../src/core/ctype/ContentType")
-local Icon = require("../../../src/core/gen/Icon") :: any
 local Item = require("../../../src/core/type/Item")
 local ItemUnitStance = require("../../../src/core/ai/ItemUnitStance")
 local Items = require("../../../src/core/content/Items")
 local KeyCode = require("../../../src/core/arc/input/KeyCode")
-local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitStance = require("../../../src/core/ai/UnitStance")
 local Vars = require("../../../src/core/Vars")
@@ -146,20 +145,16 @@ return {
 		assert.equal(Vars.content:getBy(ContentType.unitStance).size, count + 1)
 	end,
 
-	["its icon is Icon's, or its cross"] = function()
+	["its icon's drawable is the interface's by that name, or the cancel one"] = function()
 		Vars.init()
-		local icons, cancel = Icon.icons, Icon.cancel
-		Icon.icons, Icon.cancel = ObjectMap.new(), {}
-		local drawable = {}
-		Icon.icons:put("hammer", drawable)
-		local stance = UnitStance.new("probe", "hammer", nil)
-		local known = stance:getIcon()
-		stance.icon = "nope"
-		local unknown = stance:getIcon()
-		local cross = Icon.cancel
-		Icon.icons, Icon.cancel = icons, cancel
-		assert.equal(known, drawable)
-		assert.equal(unknown, cross)
+		local stance = UnitStance.new("probe", "cancel", nil)
+		local cancel, other = {}, {}
+		Icon.cancel = cancel
+		assert.truthy(stance:getIcon() == cancel, "none by that name")
+		Icon.icons:put(stance.icon, other)
+		assert.truthy(stance:getIcon() == other)
+		Icon.unload()
+		Icon.cancel = nil
 		stance:init()
 	end,
 

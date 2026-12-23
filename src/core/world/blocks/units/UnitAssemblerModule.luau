@@ -55,7 +55,7 @@ function UnitAssemblerModule.drawPlace(
 )
 	PayloadBlock.drawPlace(self, x, y, rotation, valid)
 
-	local link = self:getLink(Vars.player:team(), x, y, rotation)
+	local link = self:getLink(Vars.player.team, x, y, rotation)
 	if link ~= nil then
 		link.block:drawPlace(link.tile.x, link.tile.y, link.rotation, true)
 	end
