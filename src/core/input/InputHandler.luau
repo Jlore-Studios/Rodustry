@@ -94,9 +94,6 @@ local itemTransferRange, maxPingTextLength = Vars.itemTransferRange, Vars.maxPin
 -- Player.deathDelay
 local deathDelay = 60
 
--- playerSelectRange, which upstream works out as the class loads. By then it knows whether it runs on a phone. Here a
--- module can load before Vars.mobile is set, so what uses the range asks.
-local SELECT_RANGE, SELECT_RANGE_MOBILE = 11, 17
 local unitSelectRadScl = 1
 
 local InputHandler: any = {}
@@ -2473,7 +2470,8 @@ end
 
 function InputHandler.canTapPlayer(self: any, x: number, y: number): boolean
 	local player = Vars.player
-	return player:within(x, y, if Vars.mobile then SELECT_RANGE_MOBILE else SELECT_RANGE)
+	-- playerSelectRange, which is read here: this module can load before the game knows that it is on a phone.
+	return player:within(x, y, if Vars.mobile then 17 else 11)
 		and not player:dead()
 		and player.unit.stack.amount > 0
 		and self.block == nil

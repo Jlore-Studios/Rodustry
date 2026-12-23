@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/BlockIndexer.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by class or arity are one method; arrays start at 1.
 

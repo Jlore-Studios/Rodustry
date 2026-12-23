@@ -8,7 +8,8 @@
 -- The translation:
 -- - A Runnable, Prov or Cons is a function. A getter gives nil for a field that is null, and then a second value, what is
 --   missing, if Java's isn't null and the port doesn't set it: such a value can be replaced, but not edited in place or
---   looked into, so that errors "not yet ported".
+--   looked into, so that errors "not yet ported". In the base game's content that is only an OrderedMap's keys, a
+--   BaseGenerator's cores and tiles, and a BuildVisibility's function.
 -- - An error that says "not yet ported" passes through every catch (ContentParser.caught), so it is never a warning in
 --   the patch. What was applied before it is still undone by unapply().
 -- - An array with a null in it says how long it is in n, as table.pack's does. One without n has no null.
@@ -726,6 +727,10 @@ local function assignAdded(
 					setAt(copy, lengthOf(copy), val[i])
 				end
 			else
+				if val == nil and meta.type:isPrimitive() then
+					local e = Throwable.new("java.lang.IllegalArgumentException", nil)
+					error(Throwable.new("java.lang.RuntimeException", e:toString(), e), 0)
+				end
 				setAt(copy, lengthOf(copy), val)
 			end
 
@@ -777,6 +782,10 @@ local function assignIndex(
 		self:assignValue(object, field, metadata, function()
 			return object[i + 1]
 		end, function(val)
+			-- What Array.set says of a null in an array of numbers.
+			if val == nil and metadata ~= nil and metadata.type:isPrimitive() then
+				raise("java.lang.IllegalArgumentException")
+			end
 			setAt(object, i, val)
 		end, value, true)
 	end

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicDisplay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: all but the characters that print draws (Fonts.logic).
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: draw(LongSeq) is drawLongSeq, and a clear is a step of the draw list.
 
 -- A screen logic draws on: processors append packed draw commands (the
 -- command constants, one per GraphicsType but for the two virtual ones)
@@ -16,10 +16,8 @@
 -- fills the screen, Core.graphics.clear upstream, is the step "clear" of
 -- the draw list (src/view/DrawList), so that it keeps its place among
 -- the draws.
---
--- Partial (port/status.json): a character that print draws errors "not
--- yet ported" (Fonts.logic).
 local Block = require("../../Block")
+local Fonts = require("../../../ui/Fonts")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
@@ -109,10 +107,6 @@ GraphicsType.all = table.freeze(JavaEnum.values(GraphicsType))
 LogicDisplay.GraphicsType = table.freeze(GraphicsType)
 
 export type GraphicsType = any
-
-local function notPorted(what: string): never
-	error(`LogicDisplay: not yet ported ({what})`, 3)
-end
 
 function LogicDisplay.construct(self: LogicDisplay, name: string)
 	Block.construct(self, name)
@@ -302,8 +296,22 @@ local commands: { [number]: Command } = {
 		self.stroke = x
 		Lines.stroke(x)
 	end,
-	[LogicDisplay.commandPrint] = function()
-		notPorted("Fonts.logic")
+	[LogicDisplay.commandPrint] = function(_self, x, y, p1)
+		local data = Fonts.logic:getData()
+		local glyph = data:getGlyph(bit32.band(p1, 0xffff))
+		if glyph ~= nil then
+			local region = Tmp.tr1
+			region:set(Fonts.logic:getRegion().texture)
+			region:set(glyph.u, glyph.v2, glyph.u2, glyph.v)
+
+			Draw.rect(
+				region,
+				f32(f32(x + region.width / 2) + glyph.xoffset),
+				f32(f32(f32(f32(y + region.height / 2) + glyph.yoffset) + data.capHeight) + data.ascent),
+				region.width,
+				region.height
+			)
+		end
 	end,
 	[LogicDisplay.commandTranslate] = function(self, x, y)
 		Draw.trans(transformOf(self):translate(x, y))

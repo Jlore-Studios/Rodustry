@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- Java enums. A translated enum is a frozen table of its constants, each a frozen { name, ordinal } with upstream's
 -- name and 0-based ordinal, written out in upstream's order so it diffs against the Java:
