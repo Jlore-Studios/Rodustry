@@ -6,8 +6,12 @@
 local assert = require("../../../../assert")
 local Blending = require("../../../../../src/core/arc/graphics/Blending")
 local bullets = require("../../../../bullets")
+local ByteArrayInputStream = require("../../../../../src/core/java/ByteArrayInputStream")
+local ByteArrayOutputStream = require("../../../../../src/core/java/ByteArrayOutputStream")
 local ContentType = require("../../../../../src/core/ctype/ContentType")
 local Core: any = require("../../../../../src/core/arc/Core")
+local DataInputStream = require("../../../../../src/core/java/DataInputStream")
+local DataOutputStream = require("../../../../../src/core/java/DataOutputStream")
 local DisplayCmd = require("../../../../../src/core/logic/DisplayCmd")
 local Draw = require("../../../../../src/core/arc/graphics/g2d/Draw")
 local DrawList = require("../../../../../src/view/DrawList")
@@ -17,6 +21,7 @@ local EventType = require("../../../../../src/core/game/EventType")
 local FrameBuffer: any = require("../../../../../src/core/arc/graphics/gl/FrameBuffer")
 local fs = require("@lune/fs")
 local Groups: any = require("../../../../../src/core/gen/Groups")
+local io = require("../../../../io")
 local json = require("../../../../../tools/json")
 local keep = require("../../../../keep")
 local LAccess = require("../../../../../src/core/logic/LAccess")
@@ -25,10 +30,12 @@ local LogicDisplay = require("../../../../../src/core/world/blocks/logic/LogicDi
 local LongSeq = require("../../../../../src/core/arc/struct/LongSeq")
 local Mat = require("../../../../../src/core/arc/math/Mat")
 local Num = require("../../../../../src/core/java/Num")
+local Reads = require("../../../../../src/core/arc/util/io/Reads")
 local Team = require("../../../../../src/core/game/Team")
 local Texture = require("../../../../../src/core/arc/graphics/Texture")
 local UnlockableContent = require("../../../../../src/core/ctype/UnlockableContent")
 local Vars: any = require("../../../../../src/core/Vars")
+local Writes = require("../../../../../src/core/arc/util/io/Writes")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/logicdisplays.json"))
 
@@ -228,6 +235,9 @@ return keep({ Core, Vars }, {
 	["scenes of displays draw what Java's draw"] = screens(function(list)
 		for n, s in vectors.scenes do
 			local nameOf = scene(list)
+			for _, name in BLOCKS do
+				Vars.content:block(name).scaleFactor = s.scale
+			end
 			local places: { { number } } = {}
 			local disposed: { any } = {}
 			local dispose = FrameBuffer.dispose
@@ -291,6 +301,21 @@ return keep({ Core, Vars }, {
 				end
 			end
 			FrameBuffer.dispose = dispose
+			for k, p in places do
+				local b = Vars.world:build(p[1], p[2])
+				local out = ByteArrayOutputStream.new()
+				b:write(Writes.new(DataOutputStream.new(out)))
+				local bytes = out:toByteArray()
+				local at = `scene {n}, display {p[1]}, {p[2]}`
+				assert.equal(io.hex(bytes), s.saved[k], at)
+				local fresh = b.block:newBuilding()
+				fresh:read(Reads.new(DataInputStream.new(ByteArrayInputStream.new(bytes))), b:version())
+				assert.equal(
+					if fresh.transform == nil then "null" else mat(fresh.transform),
+					if b.transform == nil then "null" else mat(b.transform) :: any,
+					at
+				)
+			end
 		end
 	end),
 
@@ -317,6 +342,37 @@ return keep({ Core, Vars }, {
 		for _, layer in layers do
 			assert.truthy(layer > Layer.block and layer < Layer.block + 0.02, tostring(layer))
 		end
+	end),
+
+	["a display that isn't there can't be drawn to"] = screens(function(list)
+		scene(list)
+		did.place("logic-display", 5, 5)
+		local build = Vars.world:build(5, 5)
+		assert.equal(build:drawable({ privileged = true }), true)
+		assert.equal(build:drawable({ privileged = false, team = Team.sharded }), true)
+		assert.equal(build:drawable({ privileged = false, team = Team.crux }), false)
+		did.remove(5, 5)
+		assert.equal(build:drawable({ privileged = true }), false)
+	end),
+
+	["ensureBuffer makes a tiled display's whole screen, once"] = screens(function(list)
+		scene(list)
+		did.place("tile-logic-display", 5, 5)
+		did.place("tile-logic-display", 6, 5)
+		local root, other = Vars.world:build(5, 5), Vars.world:build(6, 5)
+		root:updateTile()
+		assert.equal(other.rootDisplay, root)
+		-- Linking one links them all, once.
+		assert.equal({ root.needsUpdate, other.needsUpdate }, { false, false })
+		list:begin()
+		other:ensureBuffer()
+		local buffer = root.buffer
+		assert.equal(other.buffer, nil)
+		assert.equal({ buffer:getWidth(), buffer:getHeight() }, { 52, 20 })
+		assert.equal(list:source(0).clear, root.block.backgroundColor)
+		root:ensureBuffer()
+		assert.equal(root.buffer, buffer)
+		assert.equal(list.count, 2)
 	end),
 
 	["a character waits for the logic font"] = screens(function(list)

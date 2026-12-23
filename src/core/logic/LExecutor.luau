@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LExecutor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: every instruction, but what needs a player, the map's locales, the logic font or a client.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: every instruction but draw print (Fonts.logic).
 
 -- Runs a logic program: the instructions, their variables, and what the instructions share (the text and graphics
 -- buffers, the links, the bound units).
@@ -16,14 +16,13 @@
 --   it on. syncVariable and clientLogicData only ever send, so sync does no more than note the time, and clientdata
 --   nothing.
 -- - sync's 50 ms are 3 ticks, as the core has no clock.
--- - The renderer, the input handler and the UI are the client's: what an instruction asks of them is left out where
---   Java checks for headless, and errors "not yet ported" otherwise.
+-- - What message and cutscene ask of a client, they call on Vars.ui (hudfrag, announce), Vars.control.input's
+--   logicCutscene and its kin, and Vars.renderer. Icon.info is "info", the name of the field.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": fetch player once there is one; localeprint
--- and a mission text that names a line of the bundle (MapLocales); draw print, which needs the logic font's metrics;
--- and the client's side of message and cutscene.
+-- Partial (port/status.json): draw print, which needs the logic font's metrics, errors "not yet ported".
 local BuildVisibility = require("../world/meta/BuildVisibility")
 local Call = require("../gen/Call")
+local CutsceneAction = require("./CutsceneAction")
 local EntityProcess = require("../entities/EntityProcess")
 local Geometry = require("../arc/math/geom/Geometry")
 local LLocate = require("./LLocate")
@@ -1294,11 +1293,31 @@ end
 
 local CutsceneI = instruction("CutsceneI", { "action", "p1", "p2", "p3", "p4" })
 
-function CutsceneI.run(_self: any, _exec: LExecutor)
+function CutsceneI.run(self: any, _exec: LExecutor)
 	if Vars.headless then
 		return
 	end
-	notPorted("the client's camera, M16")
+
+	local action, p1, p2 = self.action, self.p1, self.p2
+	local input = Vars.control.input
+	if action == CutsceneAction.active then
+		p1:setbool(input.logicCutscene)
+	elseif action == CutsceneAction.pan then
+		input.logicCutscene = true
+		input.logicCamPan:set(World.unconv(p1:numf()), World.unconv(p2:numf()))
+		input.logicCamSpeed = self.p3:numf()
+	elseif action == CutsceneAction.zoom then
+		input.logicCutscene = true
+		input.logicCutsceneZoom = Mathf.clamp(p1:numf())
+	elseif action == CutsceneAction.stop then
+		input.logicCutscene = false
+	elseif action == CutsceneAction.shake then
+		Vars.renderer:shake(p1:numf(), f32(p2:numf() * 60))
+	elseif action == CutsceneAction.getHud then
+		p1:setbool(not input.logicHideHud)
+	elseif action == CutsceneAction.setHud then
+		input.logicHideHud = not p1:bool()
+	end
 end
 
 local FetchI = instruction("FetchI", { "type", "result", "team", "extra", "index" })
@@ -1762,11 +1781,26 @@ local FlushMessageI = instruction("FlushMessageI", { "type", "duration", "outSuc
 function FlushMessageI.run(self: any, exec: LExecutor)
 	--set default to success
 	self.outSuccess:setnum(1)
-	if self.type ~= MessageType.mission then
-		if not Vars.headless then
-			notPorted("the client's messages, M16")
-		end
+	local type = self.type
+	if Vars.headless and type ~= MessageType.mission then
 		exec.textBuffer:setLength(0)
+		return
+	end
+
+	local ui = Vars.ui
+	if
+		type == MessageType.announce and ui:hasAnnouncement()
+		or type == MessageType.notify and ui.hudfrag:hasToast()
+		or type == MessageType.toast and ui:hasAnnouncement()
+	then
+		--backwards compatibility; if it is @wait, block execution
+		if self.outSuccess == Vars.logicVars:waitVar() then
+			exec.counter.numval -= 1
+			exec.yield = true
+		else
+			--set outSuccess=false to let user retry.
+			self.outSuccess:setnum(0)
+		end
 		return
 	end
 
@@ -1778,8 +1812,16 @@ function FlushMessageI.run(self: any, exec: LExecutor)
 		end
 	end
 
-	--TODO desync?
-	Vars.state.rules.mission = text
+	if type == MessageType.notify then
+		ui.hudfrag:showToast("info", text)
+	elseif type == MessageType.announce then
+		ui:announce(text, self.duration:numf())
+	elseif type == MessageType.toast then
+		ui:showInfoToast(text, self.duration:numf())
+	elseif type == MessageType.mission then
+		--TODO desync?
+		Vars.state.rules.mission = text
+	end
 
 	exec.textBuffer:setLength(0)
 end

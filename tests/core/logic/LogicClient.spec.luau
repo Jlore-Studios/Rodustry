@@ -15,12 +15,24 @@ local json = require("../../../tools/json")
 local keep = require("../../keep")
 local LAssembler = require("../../../src/core/logic/LAssembler")
 local LExecutor = require("../../../src/core/logic/LExecutor")
+local Num = require("../../../src/core/java/Num")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local StringMap = require("../../../src/core/arc/struct/StringMap")
 local Team = require("../../../src/core/game/Team")
 local Vars: any = require("../../../src/core/Vars")
+local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/logicclient.json"))
+
+local function f(value: number): string
+	return string.format("%08x", Num.floatToRawIntBits(value) % 0x100000000)
+end
+
+local function double(value: number): string
+	local bytes = buffer.create(8)
+	buffer.writef64(bytes, 0, value)
+	return string.format("%08x%08x", buffer.readu32(bytes, 4), buffer.readu32(bytes, 0))
+end
 
 local function run(code: string): any
 	Vars.logicVars:update()
@@ -95,6 +107,84 @@ return keep({ Core, Vars }, {
 			assert.equal(exec:optionalVar("c").numval, want[3])
 		end
 		players:clear()
+	end),
+
+	["messages and cutscenes ask the client what Java's ask"] = bullets.headless(function()
+		Core.bundle = I18NBundle.createEmptyBundle()
+		Core.bundle:setProperties(filled(ObjectMap.new(), vectors.texts.bundle))
+		local calls: { string } = {}
+		local case: any
+		local function announced(): boolean
+			return case.announced
+		end
+		Vars.ui = {
+			hasAnnouncement = announced,
+			announce = function(_self: any, text: string, duration: number)
+				table.insert(calls, `announce {f(duration)} {text}`)
+			end,
+			showInfoToast = function(_self: any, text: string, duration: number)
+				table.insert(calls, `infoToast {f(duration)} {text}`)
+			end,
+			hudfrag = {
+				hasToast = function(): boolean
+					return case.toasted
+				end,
+				showToast = function(_self: any, icon: string, text: string)
+					table.insert(calls, `toast {icon} {text}`)
+				end,
+			},
+		}
+		Vars.renderer = {
+			shake = function(_self: any, intensity: number, duration: number)
+				table.insert(calls, `shake {f(intensity)} {f(duration)}`)
+			end,
+		}
+		for i, c in vectors.asks do
+			case = c
+			Vars.state = GameState.new()
+			local input = {
+				logicCutscene = false,
+				logicHideHud = false,
+				logicCamPan = Vec2.new(1, 2),
+				logicCamSpeed = Num.f32(0.1),
+				logicCutsceneZoom = -1,
+			}
+			Vars.control = { input = input }
+			Vars.headless = true
+			Vars.logicVars:update()
+			local exec: any = LExecutor.new()
+			exec.privileged = true
+			exec:load(LAssembler.assemble(case.code, true))
+			Vars.headless = case.headless
+			table.clear(calls)
+			local yields = 0
+			for _ = 1, #exec.instructions do
+				exec:runOnce()
+				if exec.yield then
+					yields += 1
+				end
+				exec.yield = false
+			end
+			Vars.headless = true
+			local at = `case {i}: {case.code}`
+			assert.equal(calls, case.calls, at)
+			for name, want in case.vars do
+				local v = exec:optionalVar(name)
+				local got = if v.isobj then "=" .. tostring(v.objval or "null") else double(v.numval)
+				assert.equal(got, want, `{at}, {name}`)
+			end
+			assert.equal(exec.textBuffer:toString(), case.text, at)
+			assert.equal(tostring(Vars.state.rules.mission or "null"), case.mission, at)
+			assert.equal(yields, case.yields, at)
+			assert.equal(exec.counter.numval, case.counter, at)
+			assert.equal(
+				`{input.logicCutscene} {input.logicHideHud} {f(input.logicCamPan.x)} {f(input.logicCamPan.y)} {f(
+					input.logicCamSpeed
+				)} {f(input.logicCutsceneZoom)}`,
+				case.input,
+				at
+			)
+		end
 	end),
 
 	["the variables of a client follow its player, its music and its network"] = bullets.headless(function()

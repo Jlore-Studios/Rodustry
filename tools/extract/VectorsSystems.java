@@ -2482,6 +2482,7 @@ public class VectorsSystems{
         Rand r = new Rand(41);
         for(int n = 0; n < 24; n++) scenes.add(displayScene(n, r));
         VectorsView.brief = false;
+        for(String name : new String[]{"tile-logic-display", "logic-display", "large-logic-display"}) ((mindustry.world.blocks.logic.LogicDisplay)Vars.content.block(name)).scaleFactor = 1f;
         new Site(""); // Disposes of the last scene's buffers while there is a Gl.
         icons.forEach((content, icon) -> content.fullIcon = icon);
         return "{\"scenes\": [\n" + String.join(",\n", scenes) + "\n]}\n";
@@ -2498,7 +2499,7 @@ public class VectorsSystems{
     static long command(Rand r){
         int type;
         do{
-            type = r.random(0, 15);
+            type = r.chance(0.2) ? mindustry.world.blocks.logic.LogicDisplay.commandImage : r.random(0, 15);
         }while(type == mindustry.world.blocks.logic.LogicDisplay.commandColorPack || type == mindustry.world.blocks.logic.LogicDisplay.commandPrint);
         int x = coordinate(r), y = coordinate(r), p1 = coordinate(r), p2 = coordinate(r), p3 = coordinate(r), p4 = coordinate(r);
         if(type == mindustry.world.blocks.logic.LogicDisplay.commandClear || type == mindustry.world.blocks.logic.LogicDisplay.commandColor){
@@ -2517,7 +2518,7 @@ public class VectorsSystems{
             // Another display or this one, one that isn't there, or content of any kind.
             boolean display = r.chance(0.6);
             int kind = display ? mindustry.world.blocks.logic.LogicDisplay.displayDrawType : r.random(0, 31);
-            int packed = ((display ? r.random(0, 9) : r.random(0, 60)) << 5) | kind;
+            int packed = ((display ? r.random(0, r.chance(0.7) ? 3 : 9) : r.random(0, 60)) << 5) | kind;
             return mindustry.gen.DisplayCmd.get((byte)type, sign(x), sign(y), packed & 0x3FF, sign(p2), sign(p3), packed >> 10);
         }
         return mindustry.gen.DisplayCmd.get((byte)type, sign(x), sign(y), sign(p1), sign(p2), sign(p3), sign(p4));
@@ -2544,6 +2545,8 @@ public class VectorsSystems{
         // Sorted draws have one tiled display only, which grows tile by tile: the order of two is their hashes'.
         boolean sorted = n % 3 == 2;
         Vars.renderer.drawDisplays = true;
+        float scale = n < 16 ? 1f : 1.5f;
+        for(String name : new String[]{"tile-logic-display", "logic-display", "large-logic-display"}) ((mindustry.world.blocks.logic.LogicDisplay)Vars.content.block(name)).scaleFactor = scale;
         java.util.List<String> did = new ArrayList<>(), frames = new ArrayList<>();
         java.util.List<int[]> at = new ArrayList<>(), free = new ArrayList<>();
         String[] plain = {"logic-display", "large-logic-display", "logic-display"};
@@ -2553,13 +2556,15 @@ public class VectorsSystems{
             did.add("[\"place\", " + quote(plain[i]) + ", " + p[0] + ", " + p[1] + "]");
             at.add(p);
         }
-        // A blob of tiles, or a row too long for a display.
-        boolean row = n % 8 == 7;
-        int w = row ? 17 : r.random(1, 4), h = row ? 1 : r.random(1, 4);
-        for(int x = 0; x < w; x++) for(int y = 0; y < h; y++) free.add(new int[]{10 + x, 10 + y});
+        // A blob of tiles, or a line that is as long as a display can be, or longer.
+        boolean row = n % 8 == 7, column = n % 8 == 3;
+        int most = n < 8 ? 17 : 16;
+        int w = row ? most : column ? 1 : r.random(1, 4), h = column ? most : row ? 1 : r.random(1, 4);
+        // The column is left of the plain displays.
+        for(int x = 0; x < w; x++) for(int y = 0; y < h; y++) free.add(new int[]{(column ? 1 : 10) + x, 10 + y});
         // Another, apart from it.
         if(!sorted) for(int x = 0; x < 3; x++) free.add(new int[]{30 + x, 10});
-        float keep = r.chance(0.5) ? 1f : 0.7f;
+        float keep = row || column || r.chance(0.5) ? 1f : 0.7f;
         int first = r.random(1, free.size());
         for(int[] p : new ArrayList<>(free)){
             if(sorted ? first-- <= 0 : !r.chance(keep)) continue;
@@ -2637,7 +2642,110 @@ public class VectorsSystems{
             did.clear();
             shown.clear();
         }
-        return "{\"sorted\": " + sorted + ", \"frames\": " + list(frames) + "}";
+        // What each saves.
+        java.util.List<String> saved = new ArrayList<>();
+        for(int[] p : at){
+            var out = new java.io.ByteArrayOutputStream();
+            site.at(p[0], p[1]).write(new arc.util.io.Writes(new java.io.DataOutputStream(out)));
+            saved.add(quote(hex(out.toByteArray())));
+        }
+        return "{\"sorted\": " + sorted + ", \"scale\": " + scale + ", \"frames\": " + list(frames) + ",\n\"saved\": " + list(saved) + "}";
+    }
+
+    // What a program asks of a client: its messages and cutscenes, by a UI, a HUD and a renderer that write down their calls.
+
+    static final java.util.List<String> calledClient = new ArrayList<>();
+    static boolean announced, toasted;
+
+    static final class Announcer extends UI{
+        @Override
+        public boolean hasAnnouncement(){
+            return announced;
+        }
+
+        @Override
+        public void announce(String text, float duration){
+            calledClient.add("announce " + f(duration) + " " + text);
+        }
+
+        @Override
+        public void showInfoToast(String text, float duration){
+            calledClient.add("infoToast " + f(duration) + " " + text);
+        }
+    }
+
+    static final class Hud extends mindustry.ui.fragments.HudFragment{
+        @Override
+        public boolean hasToast(){
+            return toasted;
+        }
+
+        @Override
+        public void showToast(arc.scene.style.Drawable icon, String text){
+            calledClient.add("toast " + (icon == mindustry.gen.Icon.info ? "info" : "other") + " " + text);
+        }
+    }
+
+    static final class Shaken extends Renderer{
+        @Override
+        public void shake(float intensity, float duration){
+            calledClient.add("shake " + f(intensity) + " " + f(duration));
+        }
+    }
+
+    static String asks() throws Exception{
+        java.util.List<String> out = new ArrayList<>();
+        String[] codes = {
+            "print \"hello\"\nmessage notify 3 s\nprint \"left\"", "print \"hello :copper:\"\nmessage announce 2.5 s", "print \"@both\"\nmessage toast 4 s", "print \"@nothing\"\nmessage announce null s", "print \"m\"\nmessage mission 3 s",
+            "print \"hello\"\nmessage notify 3 @wait\nset after 1", "print \"hello\"\nmessage announce 3 @wait\nset after 1", "print \"hello\"\nmessage toast 3 @wait\nset after 1", "print \"hello\"\nmessage mission 3 @wait\nset after 1",
+            "cutscene pan 10.5 -3 0.3 0\ncutscene active a 0 0 0", "cutscene zoom 0.4 0 0 0\ncutscene active a 0 0 0", "cutscene zoom 4 0 0 0", "cutscene zoom -4 0 0 0\ncutscene stop 0 0 0 0\ncutscene active a 0 0 0", "cutscene shake 3 2.5 0 0", "cutscene shake 1.1 0.7 0 0",
+            "cutscene getHud a 0 0 0\ncutscene setHud 0 0 0 0\ncutscene getHud b 0 0 0\ncutscene setHud 1 0 0 0\ncutscene getHud c 0 0 0", "cutscene setHud null 0 0 0", "cutscene pan 1e10 null 0 0",
+        };
+        Vars.renderer = allocate(Shaken.class);
+        Vars.ui = allocate(Announcer.class);
+        Vars.ui.hudfrag = allocate(Hud.class);
+        mindustry.gen.Icon.info = new arc.scene.style.TextureRegionDrawable(new arc.graphics.g2d.TextureRegion());
+        try{
+            for(int busy = 0; busy < 4; busy++){
+                announced = (busy & 1) != 0;
+                toasted = (busy & 2) != 0;
+                for(boolean headless : new boolean[]{false, true}){
+                    for(String code : codes){
+                        Vars.state = new GameState();
+                        var input = allocate(mindustry.input.DesktopInput.class);
+                        poke(input, mindustry.input.InputHandler.class, "logicCamPan", new arc.math.geom.Vec2(1f, 2f));
+                        input.logicCamSpeed = 0.1f;
+                        input.logicCutsceneZoom = -1f;
+                        Vars.control.input = input;
+                        Vars.headless = true;
+                        Vars.logicVars.update();
+                        LExecutor exec = new LExecutor();
+                        exec.privileged = true;
+                        exec.load(LAssembler.assemble(code, true));
+                        Vars.headless = headless;
+                        calledClient.clear();
+                        int yields = 0, steps = exec.instructions.length;
+                        for(int i = 0; i < steps; i++){
+                            exec.runOnce();
+                            if(exec.yield) yields++;
+                            exec.yield = false;
+                        }
+                        StringJoiner calls = new StringJoiner(", ", "[", "]"), vars = new StringJoiner(", ", "{", "}");
+                        for(String call : calledClient) calls.add(quote(call));
+                        for(String name : new String[]{"s", "a", "b", "c", "after"}){
+                            LVar v = exec.optionalVar(name);
+                            if(v != null) vars.add(quote(name) + ": " + quote(value(v)));
+                        }
+                        out.add("{\"code\": " + quote(code) + ", \"announced\": " + announced + ", \"toasted\": " + toasted + ", \"headless\": " + headless + ", \"calls\": " + calls + ", \"vars\": " + vars
+                            + ", \"text\": " + quote(exec.textBuffer.toString()) + ", \"mission\": " + quote(String.valueOf(Vars.state.rules.mission)) + ", \"yields\": " + yields + ", \"counter\": " + (int)exec.counter.numval
+                            + ", \"input\": " + quote(input.logicCutscene + " " + input.logicHideHud + " " + f(input.logicCamPan.x) + " " + f(input.logicCamPan.y) + " " + f(input.logicCamSpeed) + " " + f(input.logicCutsceneZoom)) + "}");
+                    }
+                }
+            }
+        }finally{
+            Vars.headless = true;
+        }
+        return list(out);
     }
 
     static final class Jukebox extends mindustry.audio.SoundControl{
@@ -2659,7 +2767,7 @@ public class VectorsSystems{
     static String clients() throws Exception{
         Vars.state = new GameState();
         String[][] bundle = {{"mission.one", "The first mission"}, {"both", "of the game"}, {"game.mobile", "the game's, on a phone"}, {"empty", ""}};
-        String[][] en = {{"both", "of the map"}, {"only", "English"}, {"touch", "click"}, {"touch.mobile", "tap"}, {"long", "0123456789".repeat(41)}};
+        String[][] en = {{"both", "of the map"}, {"only", "English"}, {"touch", "click"}, {"touch.mobile", "tap"}, {"long", "0123456789".repeat(41)}, {"full", "0123456789".repeat(40)}};
         String[][] de = {{"both", "der Karte"}, {"touch", "klicken"}, {"dagger", "Dolch"}, {"empty", ""}};
         Core.bundle = I18NBundle.createEmptyBundle();
         ObjectMap<String, String> properties = new ObjectMap<>();
@@ -2673,7 +2781,7 @@ public class VectorsSystems{
         java.util.List<String> cases = new ArrayList<>();
         String[] codes = {
             "localeprint \"both\"", "localeprint \"only\"\nlocaleprint \"touch\"", "localeprint \"nothing\"", "localeprint \"mission.one\"", "localeprint \"game\"", "localeprint \"empty\"\nprint \"|\"",
-            "localeprint @dagger", "localeprint null", "localeprint 5", "localeprint @copper", "localeprint \"long\"\nlocaleprint \"both\"", "print \"a\"\nlocaleprint \"touch\"\nprint \"b\"",
+            "localeprint @dagger", "localeprint null", "localeprint 5", "localeprint @copper", "localeprint \"long\"\nlocaleprint \"both\"", "localeprint \"full\"\nlocaleprint \"both\"", "print \"a\"\nlocaleprint \"touch\"\nprint \"b\"",
             "print \"@mission.one\"\nmessage mission 3 s", "print \"@both\"\nmessage mission 3 s", "print \"@nothing\"\nmessage mission 3 s", "print \"@\"\nmessage mission 3 s", "print \"@empty\"\nmessage mission 3 s",
             "print \"x @both\"\nmessage mission 3 s",
         };
@@ -2765,6 +2873,7 @@ public class VectorsSystems{
         }
         Vars.net = net;
         Vars.mobile = mobile;
+        String asks = asks();
         Vars.player = null;
 
         StringJoiner texts = new StringJoiner(", ", "{", "}");
@@ -2775,6 +2884,6 @@ public class VectorsSystems{
             for(String[] entry : tables[i]) entries.add("[" + quote(entry[0]) + ", " + quote(entry[1]) + "]");
             texts.add(quote(names[i]) + ": " + list(entries));
         }
-        return "{\"texts\": " + texts + ",\n\"cases\": " + list(cases) + ",\n\"players\": " + list(fetched) + ",\n\"updates\": " + list(updates) + "}\n";
+        return "{\"texts\": " + texts + ",\n\"cases\": " + list(cases) + ",\n\"players\": " + list(fetched) + ",\n\"updates\": " + list(updates) + ",\n\"asks\": " + asks + "}\n";
     }
 }
