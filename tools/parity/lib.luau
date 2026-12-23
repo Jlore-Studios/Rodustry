@@ -7,6 +7,7 @@
 -- A scenario that needs something the port doesn't have yet errors, and never passes silently. One another lane is
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
+local BlockIndexer = require("../../src/core/ai/BlockIndexer")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
@@ -115,8 +116,12 @@ local launched: any = nil
 
 -- ParityRun.launch(): Mindustry's own start, once per process.
 local function launch(): Logic.Logic
+	Vars.headless = true
 	if logic == nil or Vars.content ~= launched then
 		Vars.init()
+		if Vars.indexer == nil then
+			Vars.indexer = BlockIndexer.new()
+		end
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		if Vars.world == nil then

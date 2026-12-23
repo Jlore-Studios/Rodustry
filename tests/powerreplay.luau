@@ -11,6 +11,7 @@ local json = require("../tools/json")
 local Attribute = require("../src/core/world/meta/Attribute")
 local BeamNode = require("../src/core/world/blocks/power/BeamNode")
 local Block = require("../src/core/world/Block")
+local BlockIndexer = require("../src/core/ai/BlockIndexer")
 local Blocks = require("../src/core/content/Blocks")
 local Building: any = require("../src/core/entities/Building")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
@@ -127,9 +128,13 @@ local function testBlocks()
 	heater.itemCapacity = 100
 end
 
+-- The indexer every scenario uses, which fills the teams' building trees.
+local indexer: any = nil
+
 -- Makes the content with the test blocks in it.
 function powerreplay.launch()
 	Vars.init()
+	indexer = BlockIndexer.new()
 	Vars.content:createBaseContent()
 	testBlocks()
 	Vars.content:init()
@@ -691,8 +696,9 @@ end
 
 -- Runs one scenario, headless as the harness is. Errors at the first difference.
 function powerreplay.run(scenario: any)
-	local headless = Vars.headless
+	local headless, world, wasIndexer = Vars.headless, Vars.world, Vars.indexer
 	Vars.headless = true
+	Vars.indexer = indexer
 	local ok, err = pcall(function()
 		reset(scenario)
 		for i, o in scenario.ops do
@@ -702,7 +708,8 @@ function powerreplay.run(scenario: any)
 		end
 		checkRand(scenario.rand, `{scenario.name}, end`)
 	end)
-	Vars.headless = headless
+	Groups.clear()
+	Vars.headless, Vars.world, Vars.indexer = headless, world, wasIndexer
 	Time.setDeltaProvider(function(): number
 		return 1
 	end)

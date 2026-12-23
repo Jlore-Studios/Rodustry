@@ -980,19 +980,23 @@ public class VectorsPower{
         s.move(3, 3, 3, 8);
         s.move(9, 3, 9, 8);
         s.step(2, 1, 1f);
-        // a buffer filled from less than it asks for
+        // Block.init turns off the buffer of a consumer that gives no power: this one asks for nothing, so it is covered
         s.put("test-generator", 14, 2);
         s.put("test-buffer", 15, 2);
         s.put("test-consumer", 16, 2);
         s.set(14, 2, "productionEfficiency", 0.4f);
+        s.step(3, 1, 1f);
+        s.status(15, 2, 0.1f);
         s.step(12, 3, 1f);
         s.set(14, 2, "productionEfficiency", 1f);
         s.step(40, 8, 1.5f);
         // an empty battery takes all there is, and a consumer that asks for nothing still counts as powered
         s.put("test-generator", 2, 6);
         s.put("battery", 3, 6);
-        s.put("test-picky", 4, 6);
+        s.put("test-dynamic", 2, 7);
         s.set(2, 6, "productionEfficiency", 0.1f);
+        s.step(2, 1, 1f);
+        s.status(3, 6, 0f);
         s.step(2, 1, 1f);
         out.add(s.end());
 
@@ -1143,6 +1147,9 @@ public class VectorsPower{
         s.set(17, 5, "heat", 0.9f);
         s.ask();
         s.step(20, 3, 2.5f);
+        // heat handed on at a rate that ticks shorter than one slow
+        s.set(24, 5, "heat", 0.6f);
+        s.step(6, 1, 0.3f);
         out.add(s.end());
 
         // Impact: warm up on borrowed power, past break-even, then starve.
@@ -1340,6 +1347,10 @@ public class VectorsPower{
         s.put("test-consumer", 5, 53);
         s.step(6, 2, 1f);
         s.ask();
+        // blocks three and more tiles wide, all around a node
+        s.put("beam-node", 60, 48);
+        s.potentials("battery-large", 55, 43, 65, 53);
+        s.potentials("impact-reactor", 55, 43, 65, 53);
         out.add(s.end());
 
         // Lights: their color from a config and from logic, and their brightness catching up with their time scale.

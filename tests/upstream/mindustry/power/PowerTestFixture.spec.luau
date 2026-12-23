@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry tests/src/test/java/power/PowerTestFixture.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the factories live in PowerTestFixture.luau and are proved here.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the factories live in PowerTestFixture.luau and are proved here.
 
 -- Upstream's fixture has no tests of its own: it is the base class PowerTests extends. Its factories live in
 -- PowerTestFixture.luau (this spec's tracker `also`), since a spec's returned table is its tests; these two

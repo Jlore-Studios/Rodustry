@@ -225,6 +225,18 @@ return {
 			-- Requested 5, needed 2.5, still covered: it takes the 2.5 it can per tick.
 			assert.equal(buffered.power.status, 0.75)
 
+			local short = PowerGraph.new(true)
+			short:add(fakeBuild(producerBlock(), { production = 1 }))
+			local starved = fakeBuild({
+				outputsPower = false,
+				consumesPower = true,
+				consPower = ConsumePower.new(0, 10, true),
+			})
+			short:add(starved)
+			short:update()
+			-- Requested 10, needed 5 of a produced 0.5, coverage 0.1: it takes 10 * 0.1 * 0.5 of its 10.
+			assert.near(starved.power.status, 0.05, 1e-6)
+
 			local stuck = PowerGraph.new(true)
 			stuck:add(fakeBuild(producerBlock(), { production = 10 }))
 			local zero = fakeBuild({
