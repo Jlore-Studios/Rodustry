@@ -1,15 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/RepairBeamWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but addStats' row.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: sounds are nil until there are some.
 
 -- Repairs allies with a beam. Requires a bullet with a positive maxRange; rotation must be set to true. Fixed
 -- repair points are not supported.
 --
 -- The translation: RepairBeamWeapon(name) and RepairBeamWeapon() are new(name?). activeSound (Sounds.beamHeal) stays
 -- nil, as Weapon's sounds do.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Stats: addStats starts a row of the UI table, then its repair-speed line in bundle text.
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Core = require("../../arc/Core")
@@ -18,6 +15,8 @@ local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local Stat = require("../../world/meta/Stat")
+local StatUnit = require("../../world/meta/StatUnit")
 local Time = require("../../arc/util/Time")
 local Units = require("../../entities/Units")
 local Vars = require("../../Vars")
@@ -31,10 +30,6 @@ local RepairBeamWeapon = setmetatable({}, Weapon)
 RepairBeamWeapon.__index = RepairBeamWeapon
 
 export type RepairBeamWeapon = any
-
-local function notPorted(what: string): never
-	error(`RepairBeamWeapon: not yet ported ({what})`, 3)
-end
 
 -- `x instanceof` a component's interface: an entity class lists its components (docs/ENTITY_COMPONENTS.md).
 local function has(x: any, component: string): boolean
@@ -103,9 +98,12 @@ function RepairBeamWeapon.new(name: string?): RepairBeamWeapon
 	return self
 end
 
-function RepairBeamWeapon.addStats(_self: RepairBeamWeapon, _u: any, _w: any)
-	-- A row of the table, then the repair-speed line in bundle text.
-	notPorted("UI")
+function RepairBeamWeapon.addStats(self: RepairBeamWeapon, _u: any, w: any)
+	w:row()
+	w:add(
+		`[lightgray]{Stat.repairSpeed:localized()}: {if self.mirror then "2x " else ""}[white]`
+			.. `{Num.toInt(f32(self.repairSpeed * 60))} {StatUnit.perSecond:localized()}`
+	)
 end
 
 function RepairBeamWeapon.dps(_self: RepairBeamWeapon): number

@@ -142,6 +142,17 @@ function Batch.blit(_self: Batch, _texture: any?, _shader: any)
 	abstract("blit")
 end
 
+-- The port's: an empty list of the batch's kind, for what is drawn once and kept: { name = "list", list = ... } in a call
+-- draws it (src/view/DrawList).
+function Batch.newList(_self: Batch): any
+	return abstract("newList")
+end
+
+-- The port's: a step between draws that Gl does upstream, for whatever renders the list.
+function Batch.call(_self: Batch, _what: any)
+	abstract("call")
+end
+
 -- The port's: Draw's stencil steps, "begin", "contents" and "end".
 function Batch.stencil(_self: Batch, _step: string)
 	abstract("stencil")

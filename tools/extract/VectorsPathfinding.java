@@ -1235,9 +1235,23 @@ public class VectorsPathfinding{
     // BaseRegistry: every base part there is, as Schematics reads it, and how the registry sorts them. BaseBuilderAI: the
     // way it finds and the parts it plans, tick by tick.
 
-    /** What a config is, if it is content: its name, "" for none, or false. No nulls, which are holes in a Luau array. */
+    static String point(Point2 p){
+        return p.x + "," + p.y;
+    }
+
+    /** What a config is: content's name, "" for none, or for anything else "@", what it is and its value. */
     static String configName(Object config){
-        return config instanceof mindustry.ctype.UnlockableContent c ? quote(c.name) : config == null ? quote("") : "false";
+        return quote(config instanceof mindustry.ctype.MappableContent c ? c.name
+            : config == null ? ""
+            : config instanceof Point2 p ? "@point " + point(p)
+            : config instanceof Point2[] ps ? "@points " + String.join(";", Seq.with(ps).map(VectorsPathfinding::point))
+            : config instanceof Boolean || config instanceof Integer ? "@value " + config
+            : config instanceof byte[] b ? "@bytes " + Base64.getEncoder().encodeToString(b)
+            : fail(config));
+    }
+
+    static String fail(Object config){
+        throw new RuntimeException("a config of " + config.getClass());
     }
 
     /** A schematic without its configs, so two of the same part look the same. */
@@ -1273,7 +1287,7 @@ public class VectorsPathfinding{
                 palette.addUnique(t.block);
                 tiles.add(palette.indexOf(t.block) + "," + t.x + "," + t.y + "," + t.rotation + "," + configName(t.config));
             }
-            parts.add("{\"name\":" + quote(names[i]) + ",\"w\":" + schem.width + ",\"h\":" + schem.height + ",\"same\":" + index.get(signature) + ",\"tiles\":" + tiles + "}");
+            parts.add("{\"name\":" + quote(names[i]) + ",\"data\":" + quote(Base64.getEncoder().encodeToString(Core.files.internal("baseparts/" + names[i]).readBytes())) + ",\"w\":" + schem.width + ",\"h\":" + schem.height + ",\"same\":" + index.get(signature) + ",\"tiles\":" + tiles + "}");
         }
         bases.load();
         StringJoiner blocks = new StringJoiner(",", "[", "]"), required = new StringJoiner(",\n", "[\n", "\n]"), ores = new StringJoiner(",", "[", "]"), floors = new StringJoiner(",", "[", "]"), again = new StringJoiner(",", "[", "]");
@@ -1287,7 +1301,13 @@ public class VectorsPathfinding{
         // Loading again finds the ores taken, so it takes them for floors.
         bases.load();
         for(Item item : content.items()) if(bases.oreFloors.containsKey(item)) again.add("[" + quote(item.name) + "," + quote(bases.oreFloors.get(item).name) + "]");
-        return "{\"blocks\":" + blocks + ",\"files\":" + parts + ",\"cores\":" + order(bases.cores, index) + ",\"parts\":" + order(bases.parts, index)
+        var bundle = Core.bundle;
+        Core.bundle = I18NBundle.createBundle(new Fi(System.getProperty("user.dir")).parent().child("assets/bundles/bundle"), Locale.ENGLISH);
+        StringJoiner stances = new StringJoiner(",", "[", "]");
+        stances.add(quote(Core.bundle.get("stance.mine")));
+        for(ItemUnitStance stance : ItemUnitStance.all()) stances.add(quote(stance.item.name)).add(quote(stance.item.localizedName)).add(quote(stance.localized()));
+        Core.bundle = bundle;
+        return "{\"stances\":" + stances + ",\"blocks\":" + blocks + ",\"files\":" + parts + ",\"cores\":" + order(bases.cores, index) + ",\"parts\":" + order(bases.parts, index)
             + ",\"required\":" + required + ",\"ores\":" + ores + ",\"oreFloors\":" + floors + ",\"again\":" + again + ",\"worlds\":" + builders() + "}\n";
     }
 

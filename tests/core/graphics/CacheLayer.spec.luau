@@ -1,11 +1,16 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- CacheLayer (src/core/graphics/CacheLayer.luau) against CacheLayer.java: init()'s default layers and ids, add and
--- addLast, each ShaderLayer's shader, and the rendering stubs that error not yet ported.
+-- addLast, each ShaderLayer's shader, and what it draws around its layer. Renderers.spec holds that to Java.
 
 local assert = require("../../assert")
 local CacheLayer = require("../../../src/core/graphics/CacheLayer")
+local Color = require("../../../src/core/arc/graphics/Color")
+local drawn = require("../../drawn")
+local DrawList = require("../../../src/view/DrawList")
+local FrameBuffer = require("../../../src/core/arc/graphics/gl/FrameBuffer")
 local Shaders = require("../../../src/core/graphics/Shaders")
+local Vars: any = require("../../../src/core/Vars")
 
 return {
 	["init makes the nine default layers, in Java's order"] = function()
@@ -71,13 +76,43 @@ return {
 		assert.equal(CacheLayer.normal.id, 9)
 	end,
 
-	["a ShaderLayer's begin and end error not yet ported"] = function()
+	["a ShaderLayer draws into the effect buffer, then that through its shader, where water is animated"] = function()
 		CacheLayer.init()
-		assert.errors(function()
+		local list = drawn.setupRenderer()
+		local renderer, starts = Vars.renderer, 0
+		renderer.effectBuffer = FrameBuffer.new(8, 8)
+		renderer.blocks = {
+			floor = {
+				beginDraw = function()
+					starts += 1
+				end,
+			},
+		}
+		local ok, err = pcall(function()
+			renderer.animateWater = false
 			CacheLayer.water:begin()
-		end, "not yet ported")
-		assert.errors(function()
 			CacheLayer.water:end_()
-		end, "not yet ported")
+			list:finish()
+			assert.equal(list.count, 0)
+			assert.equal(starts, 0)
+
+			renderer.animateWater = true
+			CacheLayer.tar:begin()
+			assert.equal(starts, 1)
+			assert.equal(renderer.effectBuffer:isBound(), true)
+			CacheLayer.tar:end_()
+			assert.equal(starts, 2)
+			assert.equal(renderer.effectBuffer:isBound(), false)
+			list:finish()
+			assert.equal(list.count, 3)
+			assert.equal(list:source(0).name, "bufferBegin")
+			assert.equal(list:source(0).clear:equals(Color.clear), true)
+			assert.equal(list:source(1).name, "bufferEnd")
+			assert.equal(list:kind(2), DrawList.BLIT)
+			assert.equal(list:source(2).shader, Shaders.tar)
+			assert.equal(list:source(2).texture, renderer.effectBuffer:getTexture())
+		end)
+		drawn.teardownRenderer()
+		assert.equal(ok, true, tostring(err))
 	end,
 }
