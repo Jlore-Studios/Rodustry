@@ -351,6 +351,7 @@ return {
 			assert.equal(fetchText("words"), "words")
 			assert.equal(fetchText("a :players: b"), "a " .. utf8.char(Iconc.codes.players) .. " b")
 			assert.equal(fetchText("one: two"), "one: two")
+			assert.equal(fetchText("an icon, :lock:"), `an icon, {utf8.char(0xE88D)}`)
 			assert.equal(fetchText("@key"), "???key???")
 			Vars.state.mapLocales = {
 				containsProperty = function(_self: any, key: string): boolean
@@ -366,12 +367,6 @@ return {
 
 	["what isn't ported errors by name"] = function()
 		withClient(function()
-			assert.errors(function()
-				MapObjectives.TextMarker.new("words", 0, 0):draw(1)
-			end, "not yet ported (WorldLabel)")
-			assert.errors(function()
-				MapObjectives.ShapeTextMarker.new("words", 0, 0):draw(1)
-			end, "not yet ported (WorldLabel)")
 			assert.errors(function()
 				MapObjectives.TextureMarker.new(Vars.content:item("lead"), 0, 0):draw(1)
 			end, "not yet ported (UnlockableContent.fullIcon)")

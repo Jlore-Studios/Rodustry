@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/MapObjectives.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: world labels, marker lights, logic displays and completion code can't run yet.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: marker lights and logic displays' textures can't be drawn yet.
 
 -- Handles and executes in-map objectives, and the markers drawn on the map with them.
 --
@@ -26,7 +26,7 @@
 --   - The annotations are for upstream's editor dialog, and have no counterpart.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Drawing a marker's text (WorldLabel.drawAt) and its light (renderer.lights), and a texture that is a logic
+--   - Drawing a marker's light (renderer.lights), and a texture that is a logic
 --     display or a canvas.
 --   - CommandModeObjective.update on a client (control.input).
 local Align = require("../arc/util/Align")
@@ -44,6 +44,7 @@ local Strings = require("../arc/util/Strings")
 local Team = require("./Team")
 local Time = require("../arc/util/Time")
 local Vec2 = require("../arc/math/geom/Vec2")
+local WorldLabelComp = require("../entities/comp/WorldLabelComp")
 
 local f32 = Num.f32
 local toInt = Num.toInt
@@ -920,6 +921,7 @@ function ObjectiveMarker.read(self: ObjectiveMarker, json: any, jsonData: any)
 	end
 end
 
+-- UI requires Vars, which holds the rules and these objectives, so it is required on first use.
 local function formatIcons(text: string): string
 	return (require :: any)("../core/UI").formatIcons(text)
 end
@@ -967,19 +969,7 @@ function PosMarker.control(self: ObjectiveMarker, type: any, p1: number, p2: num
 	end
 end
 
--- WorldLabel.drawAt.
-local function drawLabel(
-	_text: string,
-	_x: number,
-	_y: number,
-	_layer: number,
-	_flags: number,
-	_fontSize: number,
-	_align: number,
-	_lineAlign: number
-)
-	notPorted("WorldLabel")
-end
+local drawLabel = WorldLabelComp.drawAt
 
 -- (byte)Pack.bitmask(flags, flag, value).
 local function withFlag(flags: number, flag: number, value: boolean): number

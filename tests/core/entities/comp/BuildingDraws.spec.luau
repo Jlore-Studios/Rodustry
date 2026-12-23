@@ -274,9 +274,7 @@ return keep({ Core, Vars, Lod, Time }, {
 		for _, id in { 1, 33, 70 } do
 			table.clear(told)
 			Vars.player = {
-				team = function()
-					return Team.get(id)
-				end,
+				team = Team.get(id),
 			}
 			local b = Building.new()
 			b.block, b.tile, b.team = block, { build = b }, Team.get(id)
@@ -340,8 +338,5 @@ return keep({ Core, Vars, Lod, Time }, {
 		Vars.state.tick = 60 * 1000
 		b:drawSelect()
 		assert.equal(texts[2], { "in " .. UI.formatTime(0), 6, 7, false })
-		assert.errors(function()
-			b:drawDisabled()
-		end, "not yet ported (drawDisabled, a client's)")
 	end,
 })

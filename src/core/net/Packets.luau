@@ -1,14 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/net/Packets.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: no reading, writing or streams, which are transport.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: no reading or writing, which is transport; a stream is whole.
 
 -- The reasons a player is kicked for, what an admin can ask for, and the packets a server's rules answer.
 --
 -- A packet is a plain object of its class: the host fills one in and hands it over (docs/PLAN.md, M16), so there is
--- nothing to read or write, and no StreamBegin, StreamChunk or stream packets, which cut long data into pieces.
+-- nothing to read or write, and no StreamChunk, which cuts long data into pieces.
 --
 -- The translation: a KickReason is a JavaEnum constant (name, ordinal) with quiet, and the enum's methods through its
 -- metatable. KickReason.all holds them in order.
+local ByteArrayInputStream = require("../java/ByteArrayInputStream")
 local Core = require("../arc/Core")
 local JavaEnum = require("../java/JavaEnum")
 local Seq = require("../arc/struct/Seq")
@@ -111,10 +112,34 @@ function ConnectPacket.new(): ConnectPacket
 	return setmetatable({ version = 0, mobile = false, color = 0 } :: any, ConnectPacket)
 end
 
--- What a connection's sendStream is given with the bytes: which of these they are. Java's are Streamable packets.
+-- What a connection's sendStream is given with the bytes: which of these they are. Java's are Streamable packets. A
+-- client's host hands the bytes over as Streamable.new(Packets.WorldStream, bytes) once it has them all.
 Packets.WorldStream = table.freeze({ name = "WorldStream" })
 Packets.TextureStream = table.freeze({ name = "TextureStream" })
 Packets.AssetRequirementStream = table.freeze({ name = "AssetRequirementStream" })
 Packets.AssetStream = table.freeze({ name = "AssetStream" })
+
+-- Bytes a client was sent as one of the streams above, whole. Net.handleClient's listeners are by kind.
+local Streamable = {}
+Streamable.__index = Streamable
+Packets.Streamable = Streamable
+
+export type Streamable = typeof(setmetatable({} :: { kind: { name: string }, stream: any }, Streamable))
+
+function Streamable.new(streamKind: { name: string }, bytes: buffer): Streamable
+	return setmetatable({ kind = streamKind, stream = ByteArrayInputStream.new(bytes) }, Streamable)
+end
+
+-- Marks the beginning of a stream: which it is, and how many bytes will come. A host that sends a stream in parts can
+-- hand its client this first, for the interface to show.
+local StreamBegin = {}
+StreamBegin.__index = StreamBegin
+Packets.StreamBegin = StreamBegin
+
+export type StreamBegin = typeof(setmetatable({} :: { type: { name: string }, total: number }, StreamBegin))
+
+function StreamBegin.new(streamKind: { name: string }, total: number): StreamBegin
+	return setmetatable({ type = streamKind, total = total }, StreamBegin)
+end
 
 return Packets

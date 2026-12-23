@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/Drawf.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but text and pixmaps.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are one function each.
 
 -- Drawing helpers the game shares: target markers, dashed lines, lasers, shadows, lights.
 --
@@ -9,8 +9,7 @@
 --     its forms.
 --   - text() with nothing is the one that sets the text layer.
 --   - Vars.renderer is nil in a game without a view, where light does nothing, as it does upstream.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": text drawn with a font (Fonts).
+local Align = require("../arc/util/Align")
 local Angles = require("../arc/math/Angles")
 local Blending = require("../arc/graphics/Blending")
 local Color = require("../arc/graphics/Color")
@@ -18,6 +17,7 @@ local Core = require("../arc/Core")
 local Draw = require("../arc/graphics/g2d/Draw")
 local Fill = require("../arc/graphics/g2d/Fill")
 local FloatSeq = require("../arc/struct/FloatSeq")
+local Fonts = require("../ui/Fonts")
 local Geometry = require("../arc/math/geom/Geometry")
 local Layer = require("./Layer")
 local Lines = require("../arc/graphics/g2d/Lines")
@@ -26,6 +26,7 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Pal = require("./Pal")
 local Pixmaps = require("../arc/graphics/Pixmaps")
+local Scl = require("../arc/scene/ui/layout/Scl")
 local Shaders = require("./Shaders")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
@@ -36,11 +37,8 @@ local Drawf = {}
 local vecs = { Vec2.new(), Vec2.new(), Vec2.new(), Vec2.new() }
 local points = FloatSeq.new()
 
+local f32 = Num.f32
 local tilesize = 8
-
-local function notPorted(what: string): never
-	error(`Drawf: not yet ported ({what})`, 3)
-end
 
 -- Vars holds the renderer, and requires modules that draw: so it is required on first use (CLAUDE.md, rule 3).
 local vars: any
@@ -52,11 +50,41 @@ local function renderer(): any
 	return vars.renderer
 end
 
+local function drawText(text: string, x: number, y: number, rotation: number, color: any, scale: number, align: number)
+	local font = Fonts.outline
+	local ints = font:usesIntegerPositions()
+	font:setUseIntegerPositions(false)
+	font:getData():setScale(f32(f32(0.25 / Scl.scl(1)) * scale))
+	font:setColor(color)
+	font:getCache():clear()
+	local layout = font:getCache():addText(text, x, y, 0, align, false)
+	if rotation ~= 0 then
+		local verticalFraction = if bit32.band(align, Align.bottom) ~= 0
+			then 1
+			elseif bit32.band(align, Align.top) ~= 0 then 0
+			else 0.5
+		font:getCache():setRotation(rotation, x, f32(y - f32(layout.height * verticalFraction)))
+	end
+	if color.a < 1 then
+		font:getCache():setAlphas(color.a)
+	end
+	font:getCache():draw()
+	font:getData():setScale(1)
+	font:setColor(Color.white)
+	font:setUseIntegerPositions(ints)
+end
+
 -- text(): sets Draw.z to the text layer, and returns the previous layer.
--- text(text, x, y, color, scale?, align?) and text(text, x, y, rotation, color, scale, align): not yet ported.
-function Drawf.text(...: any): number
-	if select("#", ...) > 0 then
-		notPorted("Fonts")
+-- text(text, x, y, color, scale?, align?) and text(text, x, y, rotation, color, scale, align): draws that, and returns
+-- the layer it is on.
+function Drawf.text(text: string?, x: any, y: any, a: any, b: any, c: any, d: any): number
+	if text ~= nil then
+		if type(a) == "number" then
+			drawText(text, x, y, a, b, c, d)
+		else
+			drawText(text, x, y, 0, a, b or 1, c or Align.center)
+		end
+		return Draw.z()
 	end
 	local z = Draw.z()
 	if renderer().pixelate then
