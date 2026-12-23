@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Wall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the sounds are nil.
 
 -- A wall: a solid, destructible block that stops units and bullets. It can throw lightning back at what
 -- shoots it, deflect bullets, and flash when hit.
 --
--- Partial (port/status.json): the sounds are nil, as every block's are, but their random pitch is still drawn from the
--- game's random numbers. The flash decays as it is drawn, as upstream's does.
+-- The sounds are nil, as every sound is, but their random pitch is still drawn from the game's random numbers.
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
