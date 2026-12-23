@@ -23,15 +23,17 @@ A target of 60 ticks a second leaves 16.7 ms for everything.
   than 16.7 ms.
 - `opening`: the slowest tick of the first second, which isn't in the others: a game begins with work it does once.
 - `MB`: the most Luau had in use at the end of a tick. `start`: seconds to make the world.
-- How the mean compares with the baseline's. A fixed piece of work, timed at the start of each run, says how fast the
-  machine is, so two machines can be compared, roughly.
+- How the mean compares with the baseline's. A fixed piece of work, timed between the ticks, says how fast the machine
+  was meanwhile, so two machines can be compared, roughly.
 
 It fails when a scenario takes more than twice the baseline's time, and when its world ends with another hash.
 
 **Another hash** means that the game plays another way. If your change was only to make it faster, it is wrong. If it was
 meant to change the game, run `lune run bench save` and commit the baseline with it.
 
-**Run nothing else meanwhile**, and use `--runs 3` before you believe a difference under 10%.
+**Run nothing else meanwhile.** On a shared machine, single runs of the same code were up to 1.5 times apart, and 1.2 times
+once scaled by the machine's speed. To judge a change, run the code before and after it in turn, three times each or more,
+and compare the medians.
 
 ## As a Roblox server
 

@@ -25,7 +25,7 @@ export type Run = {
 	buildings: number,
 	units: number,
 	hash: string,
-	-- ms that the speed test took on this machine then
+	-- ms that the speed test took between the ticks
 	speed: number,
 }
 

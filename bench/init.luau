@@ -35,33 +35,11 @@ end
 
 --#region one run
 
--- A fixed piece of work of the port's kind, interpreted: calls, tables, buffers and floats. How long it takes says how
--- fast this machine is now, so that runs on two can be compared.
-local function speedTest(): number
-	local scratch = buffer.create(4)
-	local function f32(x: number): number
-		buffer.writef32(scratch, 0, x)
-		return buffer.readf32(scratch, 0)
-	end
-	local best = math.huge
-	for _ = 1, 5 do
-		local started = os.clock()
-		local list: { { x: number, y: number, next: number } } = {}
-		for i = 1, 20000 do
-			list[i] = { x = i, y = 0, next = i * 7 % 20000 + 1 }
-		end
-		local at = list[1]
-		for _ = 1, 400000 do
-			at.y = f32(at.y + at.x * 0.5)
-			at = list[at.next]
-		end
-		best = math.min(best, (os.clock() - started) * 1000)
-	end
-	return best
-end
+-- Ticks between two speed tests.
+local PULSE_EVERY = 5
 
 local function measure(name: string, kind: loader.Kind): stats.Run
-	local speed = speedTest()
+	local pulse: () -> number = loader.new("none")("bench/pulse")
 	local load = loader.new(kind)
 	local scenario: Scenario = load(`bench/scenarios/{name}`)
 	local began = os.clock()
@@ -69,6 +47,7 @@ local function measure(name: string, kind: loader.Kind): stats.Run
 	local start = os.clock() - began
 
 	local times: { number } = table.create(scenario.ticks)
+	local pulses: { number } = {}
 	local opening, memory = 0, 0
 	for tick = 1, scenario.warm + scenario.ticks do
 		local started = os.clock()
@@ -79,6 +58,9 @@ local function measure(name: string, kind: loader.Kind): stats.Run
 			opening = math.max(opening, took)
 		else
 			table.insert(times, took)
+			if tick % PULSE_EVERY == 0 then
+				table.insert(pulses, pulse())
+			end
 		end
 		memory = math.max(memory, collectgarbage("count") / 1024)
 	end
@@ -93,7 +75,7 @@ local function measure(name: string, kind: loader.Kind): stats.Run
 		buildings = scenario.standing(),
 		units = world:status().units,
 		hash = world:hash(),
-		speed = speed,
+		speed = stats.percentile(pulses, 0.5),
 	}
 	scenario.stop(world)
 	return run
