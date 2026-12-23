@@ -32,12 +32,15 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
   too): the options' widgets and `LogicFilter`'s code button, built, dragged, pressed and picked from in a scene as
   upstream's (`VectorsMapsFilterOptions.java`, on the arc lane's dialog harness). Nothing in `maps/filters` is left. Also
   `Planet.getData`'s file, and the dump's planet data in its own class, which a mod's preset on Serpulo asks for its
-  sector.
+  sector. `Planet` is whole.
 
 ## Next
 
-Nothing of the lane's own is left once these land. `Planet`'s settings and campaign rules are in
-`lane/liquids-08-control`.
+Nothing of the lane's own is left once these land. What is near it belongs to others:
+
+- distribution: `AsteroidGenerator` past its core (its `PlanetParams` is in slice 5) and `FileMapGenerator.load`, `named`
+  and `new(preset)` (`SaveIO` and `Maps` are in the train of 12-23), then the planets' generators' surviving mutants.
+- pathfinding: `MinimapRenderer`. view: `LoadRenderer`. game: `PlanetDialog`, which `PlanetRenderer` is ready for.
 
 ## Decisions
 
