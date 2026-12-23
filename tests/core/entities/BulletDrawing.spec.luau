@@ -17,6 +17,7 @@ local Fill = require("../../../src/core/arc/graphics/g2d/Fill")
 local Fire: any = require("../../../src/core/entities/Fire")
 local Fx = require("../../../src/core/content/Fx")
 local Interp: any = require("../../../src/core/arc/math/Interp")
+local keep = require("../../keep")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local Num = require("../../../src/core/java/Num")
 local Puddle: any = require("../../../src/core/entities/Puddle")
@@ -125,7 +126,7 @@ function ShownPart.load(self: any, name: string?)
 	self.loads += 1
 end
 
-return {
+return keep({}, {
 	["each kind of bullet draws what Java's does"] = rendered(function()
 		local failures = {}
 		for c, case in bullets.vectors("drawn").bullets do
@@ -277,4 +278,4 @@ return {
 		b:draw()
 		assert.equal({ drew, #later }, { 2, 1 })
 	end),
-}
+})
