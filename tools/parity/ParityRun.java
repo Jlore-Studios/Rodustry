@@ -39,6 +39,7 @@ import mindustry.entities.*;
 import mindustry.entities.bullet.*;
 import mindustry.entities.units.*;
 import mindustry.game.*;
+import mindustry.game.EventType.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
 import mindustry.net.*;
@@ -79,6 +80,8 @@ public class ParityRun{
         METRICS.put("puddles", ParityRun::puddles);
         METRICS.put("weather", ParityRun::weather);
         METRICS.put("blocks", ParityRun::blocks);
+        METRICS.put("game", ParityRun::game);
+        METRICS.put("plans", ParityRun::plans);
     }
 
     /** The clock, in frames. It starts well past 0, where upstream's "time of the last ..." fields do. */
@@ -88,6 +91,8 @@ public class ParityRun{
 
     /** The scenario's units, in the order it made them, which "unit" in an action counts from 0. */
     static final List<Unit> placed = new ArrayList<>();
+    /** Each game over of the scenario: the winning team and the update it came in. */
+    static final List<Object> overs = new ArrayList<>();
     /** What a build's, unit's or bullet's record adds, by block name, unit type name or "bullet". */
     static final Map<String, List<String>> probes = new HashMap<>();
 
@@ -207,6 +212,7 @@ public class ParityRun{
                 content.init();
                 inOrder(Building.class, "tmpTiles");
                 inOrder(Tile.class, "tileSet");
+                Events.on(GameOverEvent.class, e -> overs.add(e.winner.name + " at " + state.updateId));
             }
 
             @Override
@@ -271,6 +277,7 @@ public class ParityRun{
         field(Lightning.class, "lastSeed").setInt(null, 0);
         mindustry.logic.GlobalVars.rand.setSeed(scenario.getInt("seed", 1));
         placed.clear();
+        overs.clear();
         probes.clear();
         Jval probe = scenario.get("probe");
         if(probe != null){
@@ -683,6 +690,15 @@ public class ParityRun{
                         rules.spawns.add(group);
                     }
                 }
+                case "weather" -> {
+                    rules.weather = new Seq<>();
+                    for(Jval w : e.value.asArray()){
+                        Weather.WeatherEntry entry = new Weather.WeatherEntry();
+                        entry.weather = named(ContentType.weather, w.getString("weather"));
+                        setFields(entry, w, "weather");
+                        rules.weather.add(entry);
+                    }
+                }
                 case "loadout" -> {
                     rules.loadout = new Seq<>();
                     for(var i : e.value.asObject()) rules.loadout.add(new ItemStack(named(ContentType.item, i.key), i.value.asInt()));
@@ -906,6 +922,45 @@ public class ParityRun{
             out.add(r);
         }
         return out;
+    }
+
+    static Map<String, Object> counts(ObjectIntMap<Block> map){
+        Map<String, Object> out = new TreeMap<>();
+        for(Block block : content.blocks()) if(map.get(block) != 0) out.put(block.name, map.get(block));
+        return out;
+    }
+
+    /** How the game stands: who won and when, the rules a win or a loss changes, its stats and its weather entries. */
+    static Object game(){
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("over", new ArrayList<>(overs));
+        r.put("tick", state.tick);
+        r.put("waves", state.rules.waves);
+        r.put("attackMode", state.rules.attackMode);
+        r.put("enemyUnitsDestroyed", state.stats.enemyUnitsDestroyed);
+        r.put("buildingsBuilt", state.stats.buildingsBuilt);
+        r.put("buildingsDeconstructed", state.stats.buildingsDeconstructed);
+        r.put("buildingsDestroyed", state.stats.buildingsDestroyed);
+        r.put("unitsCreated", state.stats.unitsCreated);
+        r.put("placedBlockCount", counts(state.stats.placedBlockCount));
+        r.put("destroyedBlockCount", counts(state.stats.destroyedBlockCount));
+        List<Object> cooldowns = new ArrayList<>();
+        for(Weather.WeatherEntry entry : state.rules.weather) cooldowns.add(entry.cooldown);
+        r.put("weatherCooldowns", cooldowns);
+        return r;
+    }
+
+    /** What each team has queued to be rebuilt, in order. */
+    static Object plans(){
+        Map<String, Object> teams = new TreeMap<>();
+        for(Team team : Team.all){
+            TeamData data = state.teams.getOrNull(team);
+            if(data == null || data.plans.isEmpty()) continue;
+            List<Object> out = new ArrayList<>();
+            for(BlockPlan plan : data.plans) out.add(plan.block.name + " " + plan.x + "," + plan.y + " " + plan.rotation);
+            teams.put(team.name, out);
+        }
+        return teams;
     }
 
     /** Every tile that holds a block without a building (a boulder, a wall), by position. */

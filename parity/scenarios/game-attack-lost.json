@@ -1,0 +1,13 @@
+{
+  "about": "Attack mode lost: the player's only core falls while the enemy's stands, and the enemy wins.",
+  "map": {"width": 40, "height": 24, "floor": "stone"},
+  "rules": {"waves": false, "attackMode": true},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 12},
+    {"block": "core-shard", "x": 32, "y": 12, "team": "crux"}
+  ],
+  "actions": [{"tick": 10, "do": "kill", "x": 6, "y": 12}],
+  "ticks": 60,
+  "sample": 5,
+  "metrics": ["gameOver", "game", "cores", "buildings", "rand"]
+}

@@ -1,0 +1,17 @@
+{
+  "about": "Survival with one core. Losing it ends the game for the wave team, the wave timer stops, and what the wave left goes on.",
+  "map": {"width": 36, "height": 30, "floor": "stone", "tiles": [{"x": 30, "y": 15, "overlay": "spawn"}]},
+  "rules": {"waves": true, "waveTimer": true, "waveSpacing": 90, "initialWaveSpacing": 30, "dropZoneRadius": 24, "spawns": [{"type": "dagger", "end": 10, "unitScaling": 2, "max": 3}]},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 15},
+    {"block": "copper-wall", "x": 12, "y": 10, "y2": 13},
+    {"block": "router", "x": 14, "y": 20}
+  ],
+  "actions": [
+    {"tick": 40, "do": "kill", "x": 12, "y": 11},
+    {"tick": 75, "do": "kill", "x": 6, "y": 15}
+  ],
+  "ticks": 240,
+  "sample": 15,
+  "metrics": ["wave", "wavetime", "enemies", "gameOver", "game", "plans", "cores", "builds", "rand"]
+}

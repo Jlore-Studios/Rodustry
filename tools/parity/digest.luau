@@ -235,6 +235,19 @@ local function entities(fits: (any) -> boolean, record: (any) -> { [string]: any
 	return out
 end
 
+-- Each game over of the scenario: the winning team and the update it came in. The harness fills it.
+digest.overs = {} :: { string }
+
+local function counts(map: any): { [string]: number }
+	local out = {}
+	for _, block in Vars.content:blocks() do
+		if map:get(block) ~= 0 then
+			out[block.name] = map:get(block)
+		end
+	end
+	return out
+end
+
 type Metric = (probes: Probes) -> any
 
 -- ParityRun.METRICS, name for name.
@@ -389,6 +402,41 @@ digest.METRICS = {
 			})
 		end)
 		return out
+	end,
+	game = function()
+		local state = Vars.state
+		local cooldowns = {}
+		for _, entry in state.rules.weather do
+			table.insert(cooldowns, plain(entry.cooldown))
+		end
+		return {
+			over = table.clone(digest.overs),
+			tick = state.tick,
+			waves = state.rules.waves,
+			attackMode = state.rules.attackMode,
+			enemyUnitsDestroyed = state.stats.enemyUnitsDestroyed,
+			buildingsBuilt = state.stats.buildingsBuilt,
+			buildingsDeconstructed = state.stats.buildingsDeconstructed,
+			buildingsDestroyed = state.stats.buildingsDestroyed,
+			unitsCreated = state.stats.unitsCreated,
+			placedBlockCount = counts(state.stats.placedBlockCount),
+			destroyedBlockCount = counts(state.stats.destroyedBlockCount),
+			weatherCooldowns = cooldowns,
+		}
+	end,
+	plans = function()
+		local teams = {}
+		for _, team in Team.all do
+			local data = Vars.state.teams:getOrNull(team)
+			if data ~= nil and not data.plans:isEmpty() then
+				local out = {}
+				for _, plan in data.plans do
+					table.insert(out, `{plan.block.name} {plan.x},{plan.y} {plan.rotation}`)
+				end
+				teams[team.name] = out
+			end
+		end
+		return teams
 	end,
 	blocks = function()
 		local out = {}
