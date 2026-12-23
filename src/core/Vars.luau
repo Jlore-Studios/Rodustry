@@ -86,6 +86,9 @@ Vars.ui = nil :: any
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 
+-- The global logic variables. Null in upstream until init() runs, and the same here. (GlobalVars requires this module.)
+Vars.logicVars = nil :: any
+
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000
 
@@ -98,6 +101,7 @@ function Vars.init()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	Vars.logicVars = (require :: any)("./logic/GlobalVars").new()
 	Vars.asyncCore = (require :: any)("./async/AsyncCore").new()
 end
 

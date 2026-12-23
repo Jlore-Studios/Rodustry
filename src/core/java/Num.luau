@@ -95,6 +95,24 @@ function Num.max(a: number, b: number): number
 	return if a >= b then a else b
 end
 
+-- Java's Math.round of a double, whose result is a long: the nearest integer, halves up, saturated at the long range,
+-- NaN to 0. The long comes back as the double nearest it, never -0; Long.fromDouble gives its halves.
+function Num.roundLong(x: number): number
+	if x ~= x then
+		return 0
+	end
+	if x >= 2 ^ 63 then
+		return 2 ^ 63
+	elseif x <= -2 ^ 63 then
+		return -2 ^ 63
+	end
+	local whole = math.floor(x)
+	if x - whole >= 0.5 then
+		whole += 1
+	end
+	return whole + 0
+end
+
 -- Float.floatToIntBits: a float's bits as a signed int, with every NaN as the one NaN Java uses, 0x7fc00000.
 function Num.floatToIntBits(x: number): number
 	if x ~= x then

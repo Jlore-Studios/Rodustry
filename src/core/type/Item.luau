@@ -1,14 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Item.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data and setStats; no icons or logic sensing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data and setStats; no icons.
 
 -- An item: a resource that conveyors carry, drills mine and blocks cost.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": loadIcon and createIcons
--- (rendering: the frame animation), and sense and senseObject (logic's LAccess). isOnPlanet is UnlockableContent's,
+-- (rendering: the frame animation). isOnPlanet is UnlockableContent's,
 -- which waits for Planets.
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
+local LAccess = require("../logic/LAccess")
+local Senseable = require("../logic/Senseable")
 local Stat = require("../world/meta/Stat")
 local UnlockableContent = require("../ctype/UnlockableContent")
 
@@ -93,13 +95,23 @@ function Item.createIcons(_self: Item, _packer: any)
 	notPorted("rendering")
 end
 
-function Item.sense(_self: Item, _sensor: any): number
-	return notPorted("logic")
+function Item.sense(self: Item, sensor: any): number
+	if sensor == LAccess.color then
+		return self.color:toDoubleBits()
+	elseif sensor == LAccess.id then
+		return self:getLogicId()
+	end
+	return 0 / 0
 end
 
-function Item.senseObject(_self: Item, _sensor: any): any
-	return notPorted("logic")
+function Item.senseObject(self: Item, sensor: any): any
+	if sensor == LAccess.name then
+		return self.name
+	end
+	return Senseable.noSensed
 end
+
+Item.senseContent = Senseable.senseContent
 
 function Item.instanceOf(x: any): boolean
 	local mt = getmetatable(x)
