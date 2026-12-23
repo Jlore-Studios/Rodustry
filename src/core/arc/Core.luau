@@ -13,7 +13,7 @@ local Core = {}
 Core.app = nil :: any
 -- The window's size and frame times: an object with upstream Graphics' methods (getWidth, getHeight).
 Core.graphics = nil :: any
--- The audio player. Nil in a headless game too.
+-- The audio player. A headless game's is a MockAudio.
 Core.audio = nil :: any
 Core.input = nil :: any
 Core.files = nil :: any
