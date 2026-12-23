@@ -43,6 +43,7 @@ local LIBRARY = {
 -- lands, its program stops erroring, and the test asks for the line's removal here.
 local WAITS = {
 	["query rect unit 1 2 3 4 null"] = "Teams: not yet ported (the world)",
+	["setblock floor @grass 1 1 @sharded 0"] = "Tile: not yet ported (Vars.world)",
 }
 
 -- The unit types upstream makes while loading that the port doesn't yet: a build tower's own unit.
@@ -251,6 +252,17 @@ local function run(case: any): { string }
 		table.insert(graphics, Long.toHex(hi, lo))
 	end
 	same("graphics", table.concat(graphics, " "), case.graphics)
+	local tiles: { string } = {}
+	if string.find(case.code, "block", 1, true) then
+		for _, tile in Vars.world.tiles do
+			table.insert(tiles, `{tile:floor().name},{tile:overlay().name},{tile:block().name}`)
+		end
+	end
+	local wantTiles = if case.tiles == "" then {} else split(case.tiles)
+	same("tiles", #tiles, #wantTiles)
+	for i, got in tiles do
+		same(`tile {i - 1}`, got, wantTiles[i])
+	end
 	local want = split(case.rules)
 	for i, got in split(rulesText()) do
 		same(`rule {i}`, got, want[i])
@@ -291,7 +303,16 @@ return {
 		GlobalVars.rand:setSeed(1234)
 		local values = operands()
 		local wrong: { string } = {}
-		local at = 0
+		local reads: { string } = {}
+		for _, a in values do
+			for _, n in { a:num(), a:numOrNan(), a:numf(), a:numfOrNan() } do
+				table.insert(reads, bits(n))
+			end
+			table.insert(reads, tostring(a:numi()))
+			table.insert(reads, tostring(a:bool()))
+		end
+		assert.equal(reads, split(vectors.ops[1].reads), "num, numOrNan, numf, numfOrNan, numi and bool")
+		local at = 1
 		for _, op in LogicOp.all do
 			at += 1
 			local case = vectors.ops[at]
@@ -332,7 +353,8 @@ return {
 			for i, case in vectors.programs do
 				local ok, out = pcall(run, case)
 				vars.headless = true
-				local waits = WAITS[string.split(case.code, "\n")[1]]
+				-- Unprivileged, these instructions are dropped, and the program runs.
+				local waits = if case.privileged then WAITS[string.split(case.code, "\n")[1]] else nil
 				if waits ~= nil then
 					ok = not ok and string.find(tostring(out), waits, 1, true) ~= nil
 					out = if ok then {} else { `{tostring(out)}, not the error in WAITS` }
@@ -456,6 +478,33 @@ return {
 				end
 			end
 			assert.none(wrong, "sensors that differ from Java's")
+		end)
+	end,
+
+	["an executor is initialized once it has an instruction"] = function()
+		withContent()
+		local exec = LExecutor.new()
+		assert.equal(exec:initialized(), false)
+		exec:load(LAssembler.assemble("stop", true))
+		assert.equal(exec:initialized(), true)
+		exec:load(LAssembler.assemble("set a 1\nset b 2", true))
+		for i, v in (exec :: any).vars do
+			assert.equal(v.id, i - 1, "a variable's id is its index, from 0")
+		end
+	end,
+
+	["runLogicScript runs a privileged program to its stop, or to its limit"] = function()
+		restoring(function()
+			LExecutor.runLogicScript('setflag "ran" 1\nstop\nsetflag "after" 1')
+			local flags = Vars.state.rules.objectiveFlags
+			assert.equal(flags:contains("ran"), true)
+			assert.equal(flags:contains("after"), false)
+			-- Java's loop counts from 1, so a limit of 2 is one instruction.
+			LExecutor.runLogicScript('setflag "first" 1\nsetflag "second" 1\nstop', 2)
+			assert.equal(flags:contains("first"), true)
+			assert.equal(flags:contains("second"), false)
+			LExecutor.runLogicScript(nil)
+			LExecutor.runLogicScript("")
 		end)
 	end,
 

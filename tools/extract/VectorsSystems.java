@@ -125,6 +125,12 @@ public class VectorsSystems{
         operands[NUMBERS.length + 3] = obj(Items.copper);
         operands[NUMBERS.length + 4] = obj(Team.crux);
         GlobalVars.rand.setSeed(1234);
+        StringJoiner reads = new StringJoiner(" ", "\"", "\"");
+        for(LVar a : operands){
+            reads.add(bits(a.num())).add(bits(a.numOrNan())).add(bits(a.numf())).add(bits(a.numfOrNan()))
+                .add("" + a.numi()).add("" + a.bool());
+        }
+        out.add("{\"reads\": " + reads + "}");
         for(LogicOp op : LogicOp.all){
             StringJoiner values = new StringJoiner(" ", "\"", "\"");
             for(LVar a : operands){
@@ -154,6 +160,15 @@ public class VectorsSystems{
                 }
             }
         });
+    }
+
+    /** Every tile's floor, overlay and block, for a program that has a world of its own. */
+    static String tiles(String code){
+        StringJoiner out = new StringJoiner(" ", "\"", "\"");
+        if(code.contains("block")){
+            for(Tile tile : Vars.world.tiles) out.add(tile.floor().name + "," + tile.overlay().name + "," + tile.block().name);
+        }
+        return out.toString();
     }
 
     static String rules(){
@@ -207,7 +222,7 @@ public class VectorsSystems{
         for(int i = 0; i < exec.graphicsBuffer.size; i++) graphics.add(String.format("%016x", exec.graphicsBuffer.items[i]));
         return head + ", \"instructions\": " + exec.instructions.length + ", \"yields\": " + yields + ", \"stop\": "
             + exec.stop + ", \"text\": " + quote(exec.textBuffer.toString()) + ", \"graphics\": " + graphics
-            + ", \"rules\": " + rules() + ", \"mission\": " + quote(String.valueOf(Vars.state.rules.mission))
+            + ", \"tiles\": " + tiles(code) + ", \"rules\": " + rules() + ", \"mission\": " + quote(String.valueOf(Vars.state.rules.mission))
             + ", \"vars\": " + vars + "}";
     }
 
@@ -242,12 +257,18 @@ public class VectorsSystems{
         "fetch unit a @sharded 0 @dagger\nfetch unitCount b @sharded 0 @dagger\nfetch unitCount c @sharded 0 null\nfetch core g @sharded 0 null\nfetch coreCount h @sharded 0 null\nfetch player i @sharded 0 null\nfetch playerCount j @sharded 0 null\nfetch coreCount k null 0 null\nfetch coreCount l 300 0 null\nstop",
         "fetch build d @sharded 0 @router\nfetch buildCount e @sharded 0 @router\nfetch buildCount f 1 0 null\nfetch build m @sharded -1 null\nstop",
         "getblock floor a 1 1\ngetblock floor b 1 2\ngetblock ore c 3 1\ngetblock ore d 4 1\ngetblock block e 2 4\ngetblock block f 2 3\ngetblock building g 2 4\ngetblock block h -1 0\ngetblock block i 0.5 3.5\ngetblock block j 100 3\ngetblock floor k 1.4 1.6\nsetblock block null 1 1 @sharded 0\nsetblock block @router 100 1 @sharded 0\nsetblock floor @router 1 1 @sharded 0\nsetblock ore @router 1 1 @sharded 0\nsetblock block @stone 1 1 @sharded 0\nsetblock floor @stone 1 1 @sharded 0\nsetblock ore @ore-copper 3 1 @sharded 0\nstop",
+        "setblock floor @grass 1 1 @sharded 0\nsetblock ore @ore-lead 3 1 @sharded 0\nsetblock ore @air 3 2 @sharded 0\nsetblock block @stone-wall 5 5 @sharded 0\nsetblock block @boulder 6 6 null 0\nsetblock block @air 2 4 @sharded 1\nsetblock floor @grass 4 4 @sharded 0\nsetblock ore @ore-lead 5 4 @sharded 0\nsetblock floor @ore-lead 7 7 @sharded 0\nsetblock ore @grass 7 7 @sharded 0\nsetblock floor @air 7 8 @sharded 0\nsetblock floor @copper 8 8 @sharded 0\nsetblock block @boulder 7.9 8.9 @sharded 5\nstop",
         "setrule waveTimer 0 0 0 0 0\nsetrule wave 12.7 0 0 0 0\nsetrule currentWaveTime 3.3 0 0 0 0\nsetrule waves 1 0 0 0 0\nsetrule waveSending 0 0 0 0 0\nsetrule attackMode 1 0 0 0 0\nsetrule waveSpacing 10.1 0 0 0 0\nsetrule enemyCoreBuildRadius 33.3 0 0 0 0\nsetrule dropZoneRadius 5.7 0 0 0 0\nsetrule unitCap -5 0 0 0 0\nsetrule lighting 1 0 0 0 0\nsetrule canGameOver 0 0 0 0 0\nsetrule pauseDisabled 1 0 0 0 0\nsetrule musicVolume 1.5 0 0 0 0\nsetrule ambientLight %11223344 0 0 0 0\nsetrule unitLight 0 0 0 0 0\nsetrule solarMultiplier -2 0 0 0 0\nsetrule dragMultiplier 0.3 0 0 0 0\nstop",
         "setrule wave -3 0 0 0 0\nsetrule currentWaveTime -3 0 0 0 0\nsetrule unitCap 24 0 0 0 0\nsetrule ban @router 0 0 0 0\nsetrule ban @dagger 0 0 0 0\nsetrule ban @copper 0 0 0 0\nstop",
         "setrule ban @router 0 0 0 0\nsetrule ban @dagger 0 0 0 0\nsetrule unban @router 0 0 0 0\nsetrule unban @dagger 0 0 0 0\nstop",
         "setrule buildSpeed 60 @crux 0 0 0\nsetrule unitHealth 0 @crux 0 0 0\nsetrule unitBuildSpeed -1 @crux 0 0 0\nsetrule unitMineSpeed 1.1 @crux 0 0 0\nsetrule unitCost -1 @crux 0 0 0\nsetrule unitDamage 2.2 @crux 0 0 0\nsetrule blockHealth 0.0001 @crux 0 0 0\nsetrule blockDamage 3.3 @crux 0 0 0\nsetrule rtsMinWeight -4.4 @crux 0 0 0\nsetrule rtsMinSquad 5.9 @crux 0 0 0\nsetrule unitCost 9 null 0 0 0\nstop",
+        "setrule buildSpeed 0.5 @crux 0 0 0\nsetrule unitHealth 0.5 @crux 0 0 0\nsetrule unitBuildSpeed 0.5 @crux 0 0 0\nsetrule unitMineSpeed 0.5 @crux 0 0 0\nsetrule unitCost 0.5 @crux 0 0 0\nsetrule unitDamage 0.5 @crux 0 0 0\nsetrule blockHealth 0.5 @crux 0 0 0\nsetrule blockDamage 0.5 @crux 0 0 0\nsetrule rtsMinWeight 0.5 @crux 0 0 0\nsetrule rtsMinSquad 0.5 @crux 0 0 0\nstop",
+        "setrule buildSpeed -1 @crux 0 0 0\nsetrule unitHealth -1 @crux 0 0 0\nsetrule unitBuildSpeed -1 @crux 0 0 0\nsetrule unitMineSpeed -1 @crux 0 0 0\nsetrule unitCost -1 @crux 0 0 0\nsetrule unitDamage -1 @crux 0 0 0\nsetrule blockHealth -1 @crux 0 0 0\nsetrule blockDamage -1 @crux 0 0 0\nsetrule rtsMinWeight -1 @crux 0 0 0\nsetrule rtsMinSquad -1 @crux 0 0 0\nstop",
+        "setrule buildSpeed 1000 @crux 0 0 0\nsetrule unitHealth 1000 @crux 0 0 0\nsetrule unitBuildSpeed 1000 @crux 0 0 0\nsetrule unitMineSpeed 1000 @crux 0 0 0\nsetrule unitCost 1000 @crux 0 0 0\nsetrule unitDamage 1000 @crux 0 0 0\nsetrule blockHealth 1000 @crux 0 0 0\nsetrule blockDamage 1000 @crux 0 0 0\nsetrule rtsMinWeight 1000 @crux 0 0 0\nsetrule rtsMinSquad 1000 @crux 0 0 0\nstop",
         "setrule buildSpeed 0 2 0 0 0\nsetrule unitBuildSpeed 60 2 0 0 0\nstop",
         "setrule mapArea 0 2 3 5 4\nstop",
+        "setrule mapArea 0 2 3 5 4\nsetrule mapArea 0 2 1 6 6\nstop",
+        "setrule mapArea 0 2 3 5 4\nsetrule mapArea 0 2 3 5 5\nstop",
         "setrule mapArea 0 -2 -3 500 400\nstop",
         "setrule mapArea 0 2 3 5 4\nsetrule mapArea 0 0 0 500 500\nstop",
         "setrule mapArea 0 2 3 5 4\nsetrule mapArea 0 1 1 6 6\nsetrule mapArea 0 1 1 6 6\nstop",
@@ -266,6 +287,11 @@ public class VectorsSystems{
         "set a \"b\"c",
         "print a b c d e f g h i j k l m n o p q r",
         "set a \"\\u12\"",
+        "set a\"b\" 5",
+        "set a b\"c\"",
+        "set a b#c\nset b 1;set c 2",
+        "print a b c d e f g h i j k l m n o\nstop",
+        "print a b c d e f g h i j k l m n o p\nstop",
         "configure x\ncontrol configure block1 @configure 0 0 0\nset a @configure\nstop",
         "op atan2 a 1 2\nop dst b 3 4\nstop",
         "",
@@ -424,6 +450,7 @@ public class VectorsSystems{
         programs.add(program(PROGRAMS[5], true, 200));
         programs.add(program(PROGRAMS[6], true, 200));
         programs.add(program(PROGRAMS[23], true, 1200));
+        programs.add(program("op add i i 1\n".repeat(1003), true, 60));
         Rand r = new Rand(4242);
         for(int i = 0; i < 150; i++) programs.add(program(randomProgram(r, 25), true, 120));
         return "{\n\"ops\": " + ops() + ",\n\"programs\": " + list(programs) + ",\n\"parse\": " + parses()
