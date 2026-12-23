@@ -839,10 +839,13 @@ public class VectorsArcDialogs{
         };
         StringJoiner out = new StringJoiner(",\n", "{\n", "\n}\n");
         StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
+        Settings settings = Core.settings;
         try{
             made.add(cases);
         }finally{
             Sounds.uiBack = back;
+            // the application's next update saves the settings, and a case's would make its folder again
+            Core.settings = settings;
             if(folder != null) folder.deleteDirectory();
         }
         out.add("\"cases\": " + cases);
