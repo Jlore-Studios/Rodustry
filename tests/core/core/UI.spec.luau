@@ -1,8 +1,10 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- UI (src/core/core/UI.luau) against UI.java's roundAmount: the rounding step at each boundary.
+-- UI (src/core/core/UI.luau) against UI.java's roundAmount, the rounding step at each boundary, and formatAmount.
 
+local fs = require("@lune/fs")
 local assert = require("../../assert")
+local json = require("../../../tools/json")
 local UI = require("../../../src/core/core/UI")
 
 return {
@@ -33,29 +35,20 @@ return {
 		end
 	end,
 
-	["formatAmount shortens from a thousand up"] = function()
-		-- StatElements.spec holds its thousands and millions to Java's.
+	["formatAmount shortens a long as Java does"] = function()
+		-- Of statelements.json, from tools/extract/VectorsPower.java.
+		local java: any = json.decode(fs.readFile("data/upstream/vectors/statelements.json"))
 		local names = { UI.billions, UI.millions, UI.thousands }
 		UI.billions, UI.millions, UI.thousands = "B", "M", "K"
-		local cases: { { any } } = {
-			{ 0, "0" },
-			{ 999, "999" },
-			{ -999, "-999" },
-			{ 1000, "1.0[gray]K[]" },
-			{ -1500, "-1.5[gray]K[]" },
-			{ 9999, "10.0[gray]K[]" },
-			{ 10000, "10[gray]K[]" },
-			{ -12999, "-12[gray]K[]" },
-			{ 999999, "999[gray]K[]" },
-			{ 1000000, "1.0[gray]M[]" },
-			{ 1000000000, "1.0[gray]B[]" },
-			{ -2147483648, "-2.1[gray]B[]" },
-			{ 2 ^ 63, "∞" },
-			{ -2 ^ 63, "-∞" },
-		}
-		for _, case in cases do
-			assert.equal(UI.formatAmount(case[1]), case[2], tostring(case[1]))
+		local wrong = {}
+		for _, case in java.amounts do
+			local got = UI.formatAmount(tonumber(case[1]) :: number)
+			if got ~= case[2] then
+				table.insert(wrong, `{case[1]} is {got}, not {case[2]}`)
+			end
 		end
 		UI.billions, UI.millions, UI.thousands = names[1], names[2], names[3]
+		assert.none(wrong, "amounts that aren't Java's")
+		assert.truthy(#java.amounts > 70)
 	end,
 }

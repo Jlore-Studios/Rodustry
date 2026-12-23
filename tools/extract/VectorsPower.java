@@ -2548,7 +2548,8 @@ public class VectorsPower{
 
     /**
      * What the StatValues put in a table, statelements.json: every element, as text (Trees.tree says how). Its "texts" and
-     * "formats" are the bundle, whose other keys are missing. "content" is every content's stats that aren't plain
+     * "formats" are the bundle, whose other keys are missing. "amounts" are UI.formatAmount's, [a long, text]. "content" is every
+     * content's stats that aren't plain
      * text, nor have a widget Trees doesn't know: [type, name, [[stat, [tree or null for each value]]]]. "calls" are [name, arguments..., tree] of each factory
      * with arguments of its own (a float is ["f", bits], a filter its name), "maps" what a list of blocks shows as the
      * game and its map change, "bullets" [[content, bullet] of a map, the other arguments of ammo, whether
@@ -3160,6 +3161,13 @@ public class VectorsPower{
                 for(String text : TEXTS) texts.add(quote(text));
                 for(String[] format : FORMATS) formats.add("[" + quote(format[0]) + ", " + quote(pattern(format)) + "]");
                 out.append(texts).append(",\n\"formats\": ").append(formats);
+                StringJoiner amounts = new StringJoiner(", ", "[", "]");
+                Rand rand = new Rand(57);
+                LongSeq longs = LongSeq.with(0, 999, -999, 1000, -1500, 9999, 10000, -12999, 999999, 1000000, 999999999, 1000000000, Integer.MIN_VALUE,
+                    1234567890123L, Long.MAX_VALUE, Long.MIN_VALUE);
+                for(int i = 0; i < 60; i++) longs.add((long)(Math.pow(10, rand.random(2f, 12f))) * (i % 2 == 0 ? 1 : -1));
+                for(int i = 0; i < longs.size; i++) amounts.add("[" + quote(longs.get(i) + "") + ", " + quote(UI.formatAmount(longs.get(i))) + "]");
+                out.append(",\n\"amounts\": ").append(amounts);
                 out.append(",\n\"content\": ").append(contents());
                 weapons();
                 out.append(",\n\"calls\": ").append(values());
