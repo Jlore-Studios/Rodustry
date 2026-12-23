@@ -180,9 +180,7 @@ local tests = {
 			["sounds/block/click"] = { sound = CLICK, seconds = 0.5 },
 		})
 		local files = player.world.load("roblox/client/host/HostFiles").new(nil, pack:files())
-		local app = player.world
-			.load("roblox/client/host/HostApplication")
-			.new(player.parent, player.camera, player.assets, files)
+		local app = player.world.load("roblox/client/host/HostApplication").new(player.parent, player.assets, files)
 		app:init()
 		local wrong = 0
 		Log.logger = function(level: any)
