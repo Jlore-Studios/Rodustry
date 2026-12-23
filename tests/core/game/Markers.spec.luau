@@ -7,6 +7,7 @@ local assert = require("../../assert")
 local calls = require("../../calls")
 local drawn = require("../../drawn")
 local gameobjects = require("../../gameobjects")
+local Draw = require("../../../src/core/arc/graphics/g2d/Draw") :: any
 local Class = require("../../../src/core/java/Class")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Core = require("../../../src/core/arc/Core")
@@ -188,6 +189,9 @@ return {
 				if case.texture ~= null then
 					marker:setTexture(case.texture)
 				end
+				if case.scaled then
+					Draw.xscl, Draw.yscl = 1.5, -2
+				end
 				Time.globalTime = calls.float(case.time)
 				local scale = calls.float(case.scale)
 				list:begin()
@@ -219,9 +223,28 @@ return {
 						end
 					end
 				end
-				require("../../../src/core/arc/graphics/g2d/Draw").reset()
+				Draw.xscl, Draw.yscl = 1, 1
+				Draw.reset()
 			end
 			assert.none(wrong, "drawings")
+		end)
+	end,
+
+	["a quad's coordinates stay inside a texture that doesn't repeat"] = function()
+		withClient(function()
+			local wrong, quad, last = {}, nil :: any, nil :: any
+			for i, case in vectors.uv do
+				if case[1] ~= last then
+					last = case[1]
+					quad = MapObjectives.QuadMarker.new()
+					quad:setTexture(last)
+				end
+				quad:control(control("uvi"), case[2], calls.double(case[3]), calls.double(case[4]))
+				if not gameobjects.matches("float[]", quad.vertices, case[5]) then
+					table.insert(wrong, `{i}, {last}, corner {case[2]}`)
+				end
+			end
+			assert.none(wrong, "coordinates")
 		end)
 	end,
 

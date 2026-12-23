@@ -9,6 +9,7 @@ local gameobjects = require("../../gameobjects")
 local Core = require("../../../src/core/arc/Core")
 local Items = require("../../../src/core/content/Items")
 local MapObjectives = require("../../../src/core/game/MapObjectives") :: any
+local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
@@ -118,6 +119,61 @@ return {
 			end
 			assert.none(wrong, "objectives")
 			assert.truthy(#vectors.made > 100, "how many cases")
+		end)
+	end,
+
+	["a block is destroyed unless its own team's building of it is there"] = function()
+		withGame(function()
+			placeBuildings()
+			for _, case in vectors.destroyed do
+				local block, team = Vars.content:block(case[2]), Team.get(case[3])
+				local at = `{case[2]} of {team.name} at {case[1]}`
+				local one = MapObjectives.DestroyBlockObjective.new(block, case[1], 1, team)
+				assert.equal(one:update(), case[4], at)
+				local places = { Point2.new(case[1], 1), Point2.new(4, 1) }
+				local two = MapObjectives.DestroyBlocksObjective.new(block, team, places)
+				assert.equal(two:progress(), case[5], at)
+				assert.equal(two:update(), case[6], at)
+			end
+		end)
+	end,
+
+	["a timer shows its minutes and seconds left"] = function()
+		withGame(function()
+			Vars.state.rules.objectiveTimerMultiplier = calls.float(1060320051)
+			for _, case in vectors.timers do
+				local duration = calls.float(case[1])
+				assert.equal(MapObjectives.TimerObjective.new("{0}", duration):getText(), case[2], tostring(duration))
+			end
+		end)
+	end,
+
+	["a timer is up once its count is its time, as a float"] = function()
+		withGame(function()
+			for i, case in vectors.timerEnds do
+				Vars.state.rules.objectiveTimerMultiplier = calls.float(case[2])
+				Time.delta = calls.float(case[3])
+				local timer = MapObjectives.TimerObjective.new(nil, calls.float(case[1]))
+				assert.equal(timer:update(), case[4], tostring(i))
+			end
+		end)
+	end,
+
+	["an objective whose parents were done stays free of them"] = function()
+		local before = MapObjectives.FlagObjective.new("a", "a")
+		local after = MapObjectives.FlagObjective.new("b", "b"):parent(before)
+		for i, completed in { false, true, false } do
+			before.completed = completed
+			assert.equal(after:dependencyFinished(), vectors.parents[i], tostring(i))
+		end
+	end,
+
+	["units destroyed count up to the objective's own number"] = function()
+		withGame(function()
+			Vars.state.stats.enemyUnitsDestroyed = 9
+			for count, done in { [8] = true, [9] = true, [10] = false } do
+				assert.equal(MapObjectives.DestroyUnitsObjective.new(count):update(), done, tostring(count))
+			end
 		end)
 	end,
 

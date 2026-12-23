@@ -697,6 +697,51 @@ public class VectorsGame{
             }
             out.add("\"made\": " + made);
 
+            // The blocks above, each looked for by its place, and by the block and the team that are really there.
+            StringJoiner destroyed = new StringJoiner(", ", "[", "]");
+            for(int x = 0; x < 6; x++) for(mindustry.world.Block block : new mindustry.world.Block[]{Blocks.router, Blocks.conveyor}) for(Team team : new Team[]{Team.sharded, Team.crux}){
+                var one = new MapObjectives.DestroyBlockObjective(block, x, 1, team);
+                var two = new MapObjectives.DestroyBlocksObjective(block, team, new Point2(x, 1), new Point2(4, 1));
+                destroyed.add("[" + x + ", " + str(block.name) + ", " + team.id + ", " + one.update() + ", " + two.progress() + ", " + two.update() + "]");
+            }
+            out.add("\"destroyed\": " + destroyed);
+
+            // A timer's text around every whole second.
+            StringJoiner timers = new StringJoiner(", ", "[", "]");
+            for(int second = -3; second < 135; second++) for(float off : new float[]{-0.01f, 0f, 0.01f}){
+                var timer = new MapObjectives.TimerObjective("{0}", (second + off) * 60f / 0.7f);
+                timers.add("[" + enc(timer.duration) + ", " + str(timer.text()) + "]");
+            }
+            out.add("\"timers\": " + timers);
+
+            // Whether a timer is up when its count is its time, and one float to either side.
+            StringJoiner ends = new StringJoiner(", ", "[", "]");
+            float multiplier = Vars.state.rules.objectiveTimerMultiplier, delta = Time.delta;
+            Rand er = new Rand(17);
+            for(int i = 0; i < 60; i++){
+                float duration = i == 0 ? 60f : er.random(0.1f, 4000f);
+                Vars.state.rules.objectiveTimerMultiplier = i == 0 ? 1f : er.random(0.1f, 3f);
+                float end = duration * Vars.state.rules.objectiveTimerMultiplier;
+                for(float count : new float[]{Math.nextDown(end), end, Math.nextUp(end)}){
+                    Time.delta = count;
+                    ends.add("[" + enc(duration) + ", " + enc(Vars.state.rules.objectiveTimerMultiplier) + ", " + enc(count) + ", " + new MapObjectives.TimerObjective(null, duration).update() + "]");
+                }
+            }
+            Vars.state.rules.objectiveTimerMultiplier = multiplier;
+            Time.delta = delta;
+            out.add("\"timerEnds\": " + ends);
+
+            // Its parents done, then one that isn't any more.
+            var before = new MapObjectives.FlagObjective("a", "a");
+            var after = new MapObjectives.FlagObjective("b", "b").parent(before);
+            StringJoiner parents = new StringJoiner(", ", "[", "]");
+            parents.add("" + after.dependencyFinished());
+            arc.util.Reflect.set(MapObjectives.MapObjective.class, before, "completed", true);
+            parents.add("" + after.dependencyFinished());
+            arc.util.Reflect.set(MapObjectives.MapObjective.class, before, "completed", false);
+            parents.add("" + after.dependencyFinished());
+            out.add("\"parents\": " + parents);
+
             out.add("\"runs\": " + runs());
             out.add("\"tree\": " + tree());
 
@@ -958,6 +1003,24 @@ public class VectorsGame{
                     m.control(LMarkerControl.fontSize, 0, 0, 0);
                     String texture = r.chance(0.7) ? textures[r.random(textures.length - 1)] : null;
                     if(texture != null) m.setTexture(texture);
+                    // A texture of its own size, drawn at a scale of Draw's.
+                    boolean scaled = i % 5 == 2;
+                    if(scaled){
+                        m.setTexture(texture = i % 2 == 0 ? "half" : "wide");
+                        m.control(LMarkerControl.textureSize, 0, 0, 0);
+                        steps.add("[\"textureSize\", " + hex(0) + ", " + hex(0) + ", " + hex(0) + "]");
+                        arc.graphics.g2d.Draw.xscl = 1.5f;
+                        arc.graphics.g2d.Draw.yscl = -2f;
+                    }
+                    // Filled arcs, forward, backward and empty.
+                    if(m instanceof MapObjectives.ShapeMarker && i >= 11){
+                        double[][] arcs = {{30, 200}, {200, 30}, {-45, 90}, {270, -60}, {75, 75}};
+                        double[] arc = arcs[i - 11];
+                        m.control(LMarkerControl.shape, 7, 1, 0);
+                        m.control(LMarkerControl.arc, arc[0], arc[1], 0);
+                        steps.add("[\"shape\", " + hex(7) + ", " + hex(1) + ", " + hex(0) + "]");
+                        steps.add("[\"arc\", " + hex(arc[0]) + ", " + hex(arc[1]) + ", " + hex(0) + "]");
+                    }
                     float scale = i % 3 == 0 ? 1f : r.random(0.2f, 4f);
                     Time.globalTime = r.random(0f, 5000f);
                     m.draw(scale);
@@ -965,13 +1028,28 @@ public class VectorsGame{
                     lit[0] = new StringJoiner(", ", "[", "]");
                     m.drawLight(scale);
                     String lightQuads = VectorsView.take();
-                    drawn.add("{\"type\": " + str(m.getClass().getSimpleName()) + ", \"controls\": " + steps + ", \"texture\": " + quote(texture)
+                    drawn.add("{\"type\": " + str(m.getClass().getSimpleName()) + ", \"controls\": " + steps + ", \"texture\": " + quote(texture) + ", \"scaled\": " + scaled
                         + ", \"scale\": " + enc(scale) + ", \"time\": " + enc(Time.globalTime) + ", \"drawn\": " + quads
                         + ", \"lit\": " + (lightQuads.equals(quads) ? "null" : lightQuads) + ", \"lights\": " + lit[0] + "}");
+                    arc.graphics.g2d.Draw.xscl = arc.graphics.g2d.Draw.yscl = 1f;
                     arc.graphics.g2d.Draw.reset();
                 }
             }
             out.add("\"drawn\": " + drawn);
+
+            // A quad's coordinates in each texture, one of which repeats, inside it and past it.
+            StringJoiner uv = new StringJoiner(",\n", "[\n", "\n]");
+            for(String texture : textures){
+                var quad = new MapObjectives.QuadMarker();
+                quad.setTexture(texture);
+                double[] values = {-0.7, 0, 0.1, 1 / 3.0, 0.75, 1, 1.6, 2.3, Double.NaN};
+                for(int i = -1; i < 5; i++) for(int k = 0; k < values.length; k++){
+                    double u = values[k], v = values[(k * 4 + i + 1) % values.length];
+                    quad.control(LMarkerControl.uvi, i, u, v);
+                    uv.add("[" + str(texture) + ", " + i + ", " + hex(u) + ", " + hex(v) + ", " + enc(quad.vertices) + "]");
+                }
+            }
+            out.add("\"uv\": " + uv);
 
             // JSON from before the lists' places were numbers, and textures by the old name.
             StringJoiner old = new StringJoiner(",\n", "[\n", "\n]");
