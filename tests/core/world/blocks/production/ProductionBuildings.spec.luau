@@ -7,9 +7,9 @@
 local assert = require("../../../../assert")
 local replay = require("../../../../productionreplay")
 
--- The error a scenario stops at: the liquids lane's conduits.
+-- The error a scenario stops at: Autotiler's buildBlending, the distribution lane's.
 local WAITING: { [string]: string } = {
-	["rotated output"] = "Block: not yet ported (ConduitBuild)",
+	["rotated output"] = "Autotiler: not yet ported (World)",
 }
 
 local tests: { [string]: () -> () } = {}
