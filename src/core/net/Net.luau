@@ -37,6 +37,9 @@ NetProvider.__index = NetProvider
 
 export type NetProvider = any
 
+-- Whether hostServer can work here. (Rodustry's own: a player's computer can't be a server on Roblox.)
+NetProvider.canHost = true
+
 local function to(connections: any, except: any, object: any, reliable: boolean)
 	for _, con in connections do
 		if not rawequal(con, except) then
@@ -306,6 +309,10 @@ function Net.connect(self: Net, ip: string, port: number, success: () -> ())
 			error(thrown, 0)
 		end
 	end
+end
+
+function Net.canHost(self: Net): boolean
+	return self.provider.canHost
 end
 
 -- Host a server at an address.

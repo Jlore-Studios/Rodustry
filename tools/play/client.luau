@@ -2,7 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- The demo place's client for tools/play (run.sh starts it): `lune run tools/play/client <port> <script> [folder]`. It
 -- loads the game, joins the server on that port, runs the script, and prints what the log warned of. Environment: PHONE=1
--- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end goes there, for picture.js.
+-- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on
+-- the screen at the end goes there, for picture.js.
 --
 -- A script is Luau that plays. It has these at hand, besides Vars, Core and Vec2:
 --
@@ -25,6 +26,7 @@
 --   has(text), texts()        whether a text is in the dialog that is open, or on the screen, and all that are
 --   scroll(x, y, n)           the mouse's wheel there, n notches down, or up if below 0
 --   write(text)               a text typed, into the field that was clicked
+--   fill(label, text)         a text typed over what is in the field beside that label
 --   shot(name)                a picture of now, beside the one of the end: picture-name.png
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
@@ -44,7 +46,9 @@ local pixels = require("../../tests/roblox/pixels") :: any
 local players = require("../../tests/roblox/players")
 local sounds = require("../../tests/roblox/sounds") :: any
 local Obj = require("../../src/core/java/Obj") :: any
+local Collapser = require("../../src/core/arc/scene/ui/layout/Collapser") :: any
 local ScrollPane = require("../../src/core/arc/scene/ui/ScrollPane") :: any
+local TextField = require("../../src/core/arc/scene/ui/TextField") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
@@ -304,7 +308,11 @@ local function touch(button_: any)
 		if Obj.instanceOf(pane, ScrollPane) then
 			local at_ = button_:localToAscendantCoordinates(pane:getWidget(), Vec2.new(0, 0))
 			pane:scrollTo(at_.x, at_.y, button_:getWidth(), button_:getHeight())
-			play(40)
+			play(2)
+			-- It glides there.
+			while math.abs(pane:getVisualScrollY() - pane:getScrollY()) > 0.5 do
+				play(1)
+			end
 		end
 		pane = pane.parent
 	end
@@ -314,15 +322,26 @@ local function touch(button_: any)
 	play(20)
 end
 
+-- The elements in a group that are on the screen: none in a list that is folded up.
+local function inside(group: any): any
+	local all: { any } = {}
+	if not (Obj.instanceOf(group, Collapser) and group:isCollapsed()) then
+		for _, child in group:getChildren() do
+			if child.visible ~= false then
+				table.insert(all, child)
+			end
+		end
+	end
+	return all
+end
+
 -- The last button, in the order they are drawn, that `is` takes: what lies on top.
 local function buttonOf(group: any, is: (button: any) -> boolean): any
 	local last = nil
-	for _, child in group:getChildren() do
-		if child.visible ~= false then
-			last = (if is(child) then child else nil)
-				or (if child.getChildren ~= nil then buttonOf(child, is) else nil)
-				or last
-		end
+	for _, child in inside(group) do
+		last = (if is(child) then child else nil)
+			or (if child.getChildren ~= nil then buttonOf(child, is) else nil)
+			or last
 	end
 	return last
 end
@@ -335,26 +354,64 @@ local function press(icon: string)
 	touch(found)
 end
 local function say(text: string)
-	local found = buttonOf(Core.scene.root, function(child: any): boolean
-		return child.getText ~= nil and child.isChecked ~= nil and tostring(child:getText()) == text
-	end) or buttonOf(Core.scene.root, function(child: any): boolean
-		return child.getText ~= nil and tostring(child:getText()) == text
-	end)
+	local function shown(child: any): string?
+		return if child.getText ~= nil then tostring(child:getText()) else nil
+	end
+	local found
+	-- What is in the dialog that is open first, and buttons before the rest.
+	for _, group in { Core.scene:getDialog() or Core.scene.root, Core.scene.root } do
+		found = found
+			or buttonOf(group, function(child: any): boolean
+				return child.isChecked ~= nil and shown(child) == text
+			end)
+			or buttonOf(group, function(child: any): boolean
+				return shown(child) == text
+			end)
+			or buttonOf(group, function(child: any): boolean
+				-- An icon's character comes before it.
+				local all = shown(child)
+				return all ~= nil and string.match(all, "^[\128-\255]+ ?(.*)$") == text
+			end)
+	end
 	assert(found ~= nil, `nothing says {text}`)
 	touch(found)
+end
+
+-- The first element after the one that says `text`, in the order they are drawn, that `is` takes.
+local function after(text: string, is: (element: any) -> boolean): any
+	local passed, found = false, nil
+	local function look(group: any)
+		for _, child in group:getChildren() do
+			if found ~= nil then
+				return
+			elseif child.visible ~= false then
+				if passed and is(child) then
+					found = child
+				elseif
+					child.getText ~= nil
+					and not Obj.instanceOf(child, TextField)
+					and tostring(child:getText()) == text
+				then
+					passed = true
+				elseif child.getChildren ~= nil then
+					look(child)
+				end
+			end
+		end
+	end
+	look(Core.scene:getDialog() or Core.scene.root)
+	return found
 end
 
 local function texts(): { string }
 	local all: { string } = {}
 	local function look(group: any)
-		for _, child in group:getChildren() do
-			if child.visible ~= false then
-				if child.getText ~= nil and child.getLabel == nil and tostring(child:getText()) ~= "" then
-					table.insert(all, tostring(child:getText()))
-				end
-				if child.getChildren ~= nil then
-					look(child)
-				end
+		for _, child in inside(group) do
+			if child.getText ~= nil and child.getLabel == nil and tostring(child:getText()) ~= "" then
+				table.insert(all, tostring(child:getText()))
+			end
+			if child.getChildren ~= nil then
+				look(child)
 			end
 		end
 	end
@@ -382,6 +439,20 @@ local function write(text: string)
 		play(1)
 	end
 	play(5)
+end
+
+-- Writes over what is in the field beside a label.
+local function fill(label: string, text: string)
+	local field = after(label, function(element: any): boolean
+		return Obj.instanceOf(element, TextField)
+	end)
+	assert(field ~= nil, `no field at {label}`)
+	touch(field)
+	uis.InputBegan:fire(players.event("Keyboard", "LeftControl"), false)
+	key("A")
+	uis.InputEnded:fire(players.event("Keyboard", "LeftControl"), false)
+	play(2)
+	write(text)
 end
 
 local function pick(name: string?)
@@ -555,6 +626,7 @@ local done, fault = xpcall(
 			texts = texts,
 			scroll = scroll,
 			write = write,
+			fill = fill,
 			shot = function(name: string)
 				shot(name)
 			end,

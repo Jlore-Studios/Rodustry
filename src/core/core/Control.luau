@@ -201,12 +201,13 @@ local function listen(self: Control)
 		end
 	end)
 
-	-- autohost for pvp maps
+	-- autohost for pvp maps, where a game can be hosted
 	Events.on(EventType.WorldLoadEvent, function(_: any)
 		Core.app:post(function()
 			local state, net = Vars.state, Vars.net
 			if
 				state.rules.pvp
+				and net:canHost()
 				and not net:active()
 				and not state.rules.pauseDisabled
 				and not state:isEditor()

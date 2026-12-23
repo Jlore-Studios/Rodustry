@@ -125,6 +125,12 @@ local function planText(plan: any): string
 end
 
 return keep({ Core, Vars }, {
+	["a player's own game can't be hosted"] = function()
+		setup(function(it)
+			assert.equal(Net.new(it.client):canHost(), false)
+		end)
+	end,
+
 	["the server makes the call the client did"] = function()
 		setup(function(it)
 			local dagger = UnitTypes.dagger:spawn(Team.sharded, 100, 100)
