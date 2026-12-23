@@ -44,14 +44,45 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   as it opens is 1.0 s, from 4.9 s (both on native code, slice 4 of bench). The worlds end the same.
 - Slice 13 (`lane/pathfinding-13-clusters`, on slice 12): `innerAstar`, which finds what joins a cluster's portals, reads
   what the cluster's tiles cost once and searches a grid. That tick is 0.73 s, and `hex`'s 0.16 s, from 0.41 s.
+- Slice 14 (`lane/pathfinding-14-repeats`, on slice 13): `clusterAstar` follows edges compiled into a buffer for each
+  cluster, doesn't follow a node's again at the same cost, and runs once for all the units a pass sends from one node to
+  another. `serpulo`'s worst tick is 0.41 s, from 0.72 s.
 
 ## Next
 
 Every file of `ai/` that is this lane's is `tested`, and so are the renderers. The coordinator gave the lane performance
 in `src/core/ai`: first the searches, then, if a big order still stalls a tick, a proposal here for spreading requests
-over ticks. After slice 13, `clusterAstar` itself is 0.6 s of `serpulo`'s worst tick, 68 searches of 77,000 edges each.
-Two things there change no result and are next: 20 of the 68 are an earlier one of that tick again, and 30% of the nodes
-that come off the heap have been expanded at that very cost.
+over ticks. The searches are done (slices 12 to 14). **The proposal waits for the coordinator:** see "Proposal" below.
+Small things left meanwhile: `Pathfinder.run` (2 to 4 ms a tick on `serpulo`) and `getPathPosition` (1 to 2 ms).
+
+## Proposal: a big order over several ticks
+
+What is left of the tick in which 68 of `serpulo`'s units are sent off (0.41 s, of which 0.05 s is the rest of the game):
+
+- The first request: 127 ms, since its search makes most of the map's 1,000 clusters, 0.12 ms each.
+- Each other request that needs a search: 2 to 8 ms, 47 of them.
+- Each of the 20 that repeat one: 0.2 ms.
+
+Upstream does all of it on its thread, a pass each 33 ms, and units wait for their way meanwhile. So a way that comes some
+ticks later is what upstream's players see too, and the code that waits is all there (`getPathPosition` says not to move).
+
+**What to do:** a pass takes tasks off `queue` in their order, until `PathClock.maxRequests` of them were requests, and
+leaves the rest, in order, for the next pass. A task was a request if `threadPathRequests` grew as it ran. Tile changes
+and new flow clusters, some 100 a pass at times, take no time and don't count, but one behind the last request waits too.
+
+- With 4 requests a pass, a pass takes 10 to 30 ms, and the last of the 68 units has its way after 17 passes, 0.57 s.
+  With 8 it is 20 to 60 ms and 0.28 s. I would take 4.
+- In the port: `ControlPathfinder.run`, a constant in `PathClock`, and a way for `TaskQueue` to stop part way.
+- In parity: `ParityRun.java` puts a `TaskQueue` of its own in `controlPath.queue`, which stops by the same rule. It can
+  read `threadPathRequests.size`, so nothing of upstream's changes.
+- What changes: the digest of any scenario that sends more than 4 units in one pass, in Java and the port alike, and the
+  hash of the bench's worlds. `parity/expected/` is written anew by Java.
+
+**What it doesn't fix:** the first request's 127 ms. Two ways, either on top of it. Make the clusters of a team and cost
+some at a time as soon as one of its units exists, which has to be done in Java too, since a cluster made earlier can
+find other portals than one made later. Or let `clusterAstar` stop part way and go on in the next pass, which Java's
+can't. I would do the first, if at all, and only once a live server shows the need: it happens once a map for each team
+and cost.
 
 ## Decisions
 
@@ -116,11 +147,14 @@ that come off the heap have been expanded at that very cost.
 - **Loading the base parts twice** makes the ores count as floors, in upstream too.
 
 - **The search over clusters.** `clusterAstar` numbers a node by its place, so its cost and where it came from are at
-  an offset in a buffer, and a number per search says which are this search's: nothing is cleared. Its heap is
+  an offset in a buffer, which is filled anew for each search. Its heap is
   `PathfindQueue`'s, written out, since the order in which ties leave it decides the way. The spec holds it to a copy of
-  upstream's search on upstream's maps, node by node. Where the goal is, in tiles, is kept until the search makes a
-  cluster, which can move the portals it shares.
-- **What its mutation check leaves:** the guards for the map's edge (`cx ~= 0`, `cx >= cwidth`), where no portal is.
+  upstream's search on upstream's maps, node by node. Where the goal is, in tiles, and what is left from a node to it are
+  kept until the search makes a cluster, which can move the portals it shares.
+- **A pass's repeated searches.** `repeatedSearch` keeps what each search of a pass gave, by team, cost, start and goal,
+  until a cluster is calculated or the pass ends. The way depends on nothing else, so upstream's would be the same.
+- **What its mutation check leaves:** the guards for the map's edge (`cx ~= 0`, `cx >= cwidth`), where no portal is,
+  and what only saves time (`nodeDone`, and leaving an edge before its cost is rounded).
 - **`innerAstar` stays a search for each pair of portals.** Its estimate, to the middle of the portal, is more than what
   is left to the portal's near end, so it doesn't always find the cheapest way, and one flood over the cluster would give
   other costs. Its mutation check leaves the rounding of a cost before it is compared, which could only queue a tile
