@@ -73,6 +73,8 @@ local f32 = Num.f32
 local is = EntityProcess.is
 -- Java's static legOffset, which draw and the legs share.
 local legOffset = Vec2.new()
+-- Vars.itemSize
+local itemSize = 5
 -- Vars.tilePayload
 local tilePayload = 8 * 8
 
@@ -1127,6 +1129,13 @@ function UnitType.init(self: UnitType)
 	-- Upstream's weapons and abilities are born instances: here each gets its class first (asClass). Everything else is
 	-- upstream's, line by line.
 	convertWeapons(self)
+	for i = 1, self.engines.size do
+		-- A dumped engine is a plain table, whose class is given here.
+		local engine = self.engines.items[i]
+		if getmetatable(engine) == nil then
+			self.engines.items[i] = UnitType.UnitEngine.copy(engine)
+		end
+	end
 	convertAbilities(self)
 
 	local example: any = self.constructor()
@@ -1433,7 +1442,7 @@ function UnitType.load(self: UnitType)
 	-- when linear filtering is on, it's acceptable to use the relatively low-res 'particle' region
 	self.softShadowRegion = if self.squareShape
 		then atlas:find("square-shadow")
-		elseif self.hitSize <= 10 or (Core.settings ~= nil and Core.settings:getBool("linear", true)) then atlas:find(
+		elseif self.hitSize <= 10 or Core.settings == nil or Core.settings:getBool("linear", true) then atlas:find(
 			"particle"
 		)
 		else atlas:find("circle-shadow")
@@ -1807,8 +1816,8 @@ function UnitType.draw(self: UnitType, unit: any)
 				params:set(0, 0, 0, 0, 0, 0, unit.x, unit.y, unit.rotation)
 			end
 
-			-- Scaled, which of the units only a timed one is
-			if is(unit, "TimedComp") then
+			-- Scaled, which of the units only a missile is
+			if is(unit, "TimedKillComp") then
 				params.life = unit:fin()
 			end
 
@@ -1941,7 +1950,7 @@ function UnitType.drawUnitItems(self: UnitType, unit: any)
 	-- draw back items
 	if unit:item() ~= nil and unit.itemTime > f32(0.01) then
 		local sin = Mathf.absin(Time.time, 5, 1)
-		local size = f32(f32(self.itemSize + sin) * unit.itemTime)
+		local size = f32(f32(itemSize + sin) * unit.itemTime)
 		local x = f32(unit.x + Angles.trnsx(f32(unit.rotation + 180), self.itemOffsetY))
 		local y = f32(unit.y + Angles.trnsy(f32(unit.rotation + 180), self.itemOffsetY))
 
