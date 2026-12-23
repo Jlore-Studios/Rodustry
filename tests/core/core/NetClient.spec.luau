@@ -16,7 +16,9 @@ local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStr
 local CallData = require("../../../src/core/gen/CallData") :: any
 local Class = require("../../../src/core/java/Class") :: any
 local Core = require("../../../src/core/arc/Core") :: any
+local EntityIO = require("../../../src/core/entities/EntityIO")
 local Events = require("../../../src/core/arc/Events")
+local DataAssetCache = require("../../../src/core/mod/DataAssetCache") :: any
 local EventType = require("../../../src/core/game/EventType")
 local FastDeflaterOutputStream = require("../../../src/core/arc/util/io/FastDeflaterOutputStream")
 local GameState = require("../../../src/core/core/GameState")
@@ -334,6 +336,8 @@ local function test(run: () -> ()): () -> ()
 		local logger, level, useColors, delta = Log.logger, Log.level, Log.useColors, Time.delta
 		local version, build = Version.type, Version.build
 		local reset = Logic.reset
+		-- the date, as what the game's own time is short of it
+		local date = Time.millis() - EntityIO.millis()
 		local ok, err = pcall(function()
 			NetClient.randomBytes = randomBytes
 			setup()
@@ -343,6 +347,7 @@ local function test(run: () -> ()): () -> ()
 		Log.logger, Log.level, Log.useColors, Time.delta = logger, level, useColors, delta
 		Version.type, Version.build = version, build
 		Logic.reset = reset
+		Time.setMillis(date + EntityIO.millis())
 		NetClient.randomBytes = nil
 		Time.clear()
 		-- while there is still content for units to leave their teams' counts of
@@ -696,6 +701,160 @@ for r = 1, 12 do
 			end
 		end
 	end
+end
+
+-- Joins 10.0.0.1, and forgets what that showed.
+local function joined()
+	ops.join({ "10.0.0.1", 6567 })
+	ops.connected({ "/10.0.0.1", "AAAAAAAAAAA=" })
+	table.clear(happened)
+end
+
+tests["the assets a server sends are kept, and it is asked for the world"] = function()
+	joined()
+	local bytes = buffer.fromstring("asset 3")
+	local asset = BundleAsset.new()
+	local hash = Vars.assetCache:add(bytes)
+	asset:setHash(hash)
+	local out = ByteArrayOutputStream.new()
+	NetworkIO.writeAssets(out, Seq.with(asset))
+	Vars.assetCache = DataAssetCache.new()
+	assert.equal(Vars.assetCache:getBytes(hash), nil)
+	Vars.net:handleClientReceived(Packets.StreamBegin.new(Packets.AssetStream, 2048))
+	assert.equal(happened, {
+		"ui.loadfrag.showProgressBar",
+		"ui.loadfrag.setProgress 0",
+		"ui.loadfrag.snapProgress",
+		"ui.loadfrag.setText ???receiving.assets???",
+		"info: Receiving asset data: 2.0 kB",
+	})
+	table.clear(happened)
+	receive(Packets.AssetStream, out)
+	assert.equal(buffer.tostring(Vars.assetCache:getBytes(hash):readBytes()), "asset 3")
+	assert.equal(happened, {})
+	posts()
+	assert.equal(happened, { { "RequestWorld", true, {} } } :: { any })
+end
+
+tests["assets cut short end the joining"] = function()
+	joined()
+	local out = ByteArrayOutputStream.new()
+	NetworkIO.writeAssets(out, Seq.with())
+	local whole = out:toByteArray()
+	local cut = buffer.create(buffer.len(whole) - 1)
+	buffer.copy(cut, 0, whole, 0, buffer.len(cut))
+	Vars.net:handleClientReceived(Packets.Streamable.new(Packets.AssetStream, cut))
+	posts()
+	assert.truthy(string.find(happened[1], "ui.showException @receiving.assets.fail | ", 1, true) == 1, happened[1])
+	assert.truthy(table.find(happened, "connection closes") ~= nil)
+	assert.truthy(not client:isConnecting() and not Vars.net:client())
+end
+
+tests["a texture is added, or removed when it is empty, but not on a server's own"] = function()
+	local done: { any } = {}
+	Vars.state.data = {
+		addTexture = function(_: any, name: string, data: buffer)
+			table.insert(done, { "add", name, buffer.tostring(data) })
+		end,
+		removeTexture = function(_: any, name: string)
+			table.insert(done, { "remove", name })
+		end,
+		unload = function() end,
+	}
+	joined()
+	Vars.net:setClientLoaded(true)
+	local function texture(name: string, data: string): any
+		local out = ByteArrayOutputStream.new()
+		NetworkIO.packTexture(out, name, buffer.fromstring(data))
+		return out
+	end
+	receive(Packets.TextureStream, texture("a", "png"))
+	assert.equal(done, {})
+	Vars.headless = false
+	receive(Packets.TextureStream, texture("a", "png"))
+	receive(Packets.TextureStream, texture("b", ""))
+	assert.equal(done, { { "add", "a", "png" }, { "remove", "b" } })
+	-- one cut short is logged, and changes nothing
+	table.clear(happened)
+	Vars.net:handleClientReceived(Packets.Streamable.new(Packets.TextureStream, buffer.fromstring("\0\1a\0\0\0\5png")))
+	Vars.headless = true
+	assert.equal(happened, { "err: Failed to read server texture stream: an exception" })
+	assert.equal(#done, 2)
+end
+
+tests["the world a server sends is loaded, and the client has joined"] = function()
+	joined()
+	local before = NetworkIO.loadWorld
+	local read: string? = nil
+	NetworkIO.loadWorld = function(is: any)
+		local data = buffer.create(5)
+		is:read(data)
+		read = buffer.tostring(data)
+		loadWorld()
+	end
+	local out = ByteArrayOutputStream.new()
+	local deflated = FastDeflaterOutputStream.new(out)
+	deflated:write(buffer.fromstring("world"))
+	deflated:close()
+	local ok, err = pcall(receive, Packets.WorldStream, out)
+	NetworkIO.loadWorld = before
+	assert.truthy(ok, err)
+	assert.equal(read, "world")
+	assert.truthy(not client:isConnecting() and Vars.net.clientLoaded)
+	assert.truthy(Vars.state:isPlaying())
+end
+
+tests["a client gives each server a usid of its own, and always the same one"] = function()
+	local first = client:getUsid("host/10.0.0.1")
+	assert.equal(client:getUsid("10.0.0.1"), first)
+	assert.equal(#first, 12)
+	assert.truthy(client:getUsid("10.0.0.2") ~= first)
+	-- one that could be guessed would let another in as an admin
+	NetClient.randomBytes = nil
+	assert.equal(client:getUsid("10.0.0.1"), first)
+	assert.errors(function()
+		client:getUsid("10.0.0.3")
+	end, "NetClient: a host must give NetClient.randomBytes")
+end
+
+tests["sounds and effects play as loud and as high as is allowed, and not without a screen"] = function()
+	local done: { any } = {}
+	local sound = {
+		play = function(_: any, ...: any)
+			table.insert(done, { "play", ... } :: { any })
+		end,
+		at = function(_: any, ...: any)
+			table.insert(done, { "at", ... } :: { any })
+		end,
+	}
+	Core.audio = { sfxVolume = 0.5 }
+	NetClient.sound(sound, 1, 1, 0)
+	NetClient.soundAt(sound, 1, 2, 1, 1)
+	assert.equal(done, {})
+	Vars.headless = false
+	NetClient.sound(nil, 1, 1, 0)
+	NetClient.soundAt(nil, 1, 2, 1, 1)
+	NetClient.sound(sound, 9, 21, 0.5)
+	NetClient.sound(sound, -1, -1, 0)
+	NetClient.soundAt(sound, 1, 2, 5, 21)
+	NetClient.effect(nil, 1, 2, 3, nil)
+	NetClient.effect(sound, 1, 2, 3, "color", "data")
+	NetClient.effectReliable(sound, 1, 2, 3, "color")
+	NetClient.playMusic(nil, false)
+	assert.errors(function()
+		NetClient.playMusic("a", false)
+	end, "not yet ported")
+	Vars.headless = true
+	assert.equal(
+		done,
+		{
+			{ "play", 4, 20, 0.5, false, false },
+			{ "play", 0, 0, 0, false, false },
+			{ "at", 1, 2, 20, 4 },
+			{ "at", 1, 2, 3, "color", "data" },
+			{ "at", 1, 2, 3, "color" },
+		} :: { any }
+	)
 end
 
 for name, run in tests do

@@ -188,9 +188,7 @@ function ops.player(a)
 		dead = function(): boolean
 			return mine == nil
 		end,
-		unit = function(): any
-			return mine
-		end,
+		unit = mine,
 		core = function(self: any): any
 			return self.team:core()
 		end,

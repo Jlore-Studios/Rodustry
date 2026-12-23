@@ -271,6 +271,8 @@ local tests: { [string]: () -> () } = {}
 for r = 1, 8 do
 	tests[`run {r} of a client's snapshots does as Java's`] = function()
 		local millis = EntityIO.millis
+		-- the date, as what the game's own time is short of it
+		local date = Time.millis() - millis()
 		-- a unit's own clock says the same as the server's here, as it does in Java
 		EntityIO.millis = Time.millis
 		local ok, err = pcall(function()
@@ -287,6 +289,7 @@ for r = 1, 8 do
 		Groups.clear()
 		Time.clear()
 		EntityIO.millis = millis
+		Time.setMillis(date + millis())
 		if not ok then
 			error(err, 0)
 		end
