@@ -12,6 +12,8 @@ local Class = require("../../../src/core/java/Class")
 local DataInputStream = require("../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../src/core/java/DataOutputStream")
 local JsonIO = require("../../../src/core/io/JsonIO")
+local MapMarkers = require("../../../src/core/game/MapMarkers")
+local MapObjectives = require("../../../src/core/game/MapObjectives")
 local Maps = require("../../../src/core/maps/Maps")
 local Reads = require("../../../src/core/arc/util/io/Reads")
 local Rules = require("../../../src/core/game/Rules")
@@ -46,6 +48,12 @@ local function bytesOf(value: any, class: any): buffer
 	return out:toByteArray()
 end
 
+local MARKER = Class.forName("mindustry.game.MapObjectives$ObjectiveMarker")
+
+local function readsOf(out: any): any
+	return Reads.new(DataInputStream.new(ByteArrayInputStream.new(out:toByteArray())))
+end
+
 local kinds: { [string]: (class: any, text: any) -> any } = {
 	read = function(class, text)
 		return written(JsonIO.read(class, text), class)
@@ -54,7 +62,14 @@ local kinds: { [string]: (class: any, text: any) -> any } = {
 		return hex(bytesOf(JsonIO.read(class, text), class))
 	end,
 	unbytes = function(class, text)
-		return written(JsonIO.readBytes(class, nil, DataInputStream.new(ByteArrayInputStream.new(bytesOf(JsonIO.read(class, text), class)))), class)
+		return written(
+			JsonIO.readBytes(
+				class,
+				nil,
+				DataInputStream.new(ByteArrayInputStream.new(bytesOf(JsonIO.read(class, text), class)))
+			),
+			class
+		)
 	end,
 	tag = function(class)
 		return JsonIO.json:getTag(class)
@@ -64,7 +79,9 @@ local kinds: { [string]: (class: any, text: any) -> any } = {
 	end,
 	waves = function(_, text)
 		local groups = maps:readWaves(text)
-		return if text == nil then maps:writeWaves(nil) .. tostring(groups):gsub("nil", "null") else maps:writeWaves(groups)
+		return if text == nil
+			then maps:writeWaves(nil) .. tostring(groups):gsub("nil", "null")
+			else maps:writeWaves(groups)
 	end,
 	print = function(_, text)
 		return JsonIO.print(text)
@@ -87,6 +104,35 @@ local kinds: { [string]: (class: any, text: any) -> any } = {
 		TypeIO.writeRules(Writes.new(DataOutputStream.new(out)), JsonIO.read(Rules, text))
 		local back = TypeIO.readRules(Reads.new(DataInputStream.new(ByteArrayInputStream.new(out:toByteArray()))))
 		return string.sub(hex(out:toByteArray()), 1, 40) .. JsonIO.write(back)
+	end,
+	objectives = function(_, text)
+		local out = ByteArrayOutputStream.new()
+		TypeIO.writeObjectives(Writes.new(DataOutputStream.new(out)), JsonIO.read(MapObjectives, text))
+		return string.sub(hex(out:toByteArray()), 1, 16) .. JsonIO.write(TypeIO.readObjectives(readsOf(out)))
+	end,
+	marker = function(_, text)
+		local out = ByteArrayOutputStream.new()
+		TypeIO.writeObjectiveMarker(Writes.new(DataOutputStream.new(out)), JsonIO.read(MARKER, text))
+		return string.sub(hex(out:toByteArray()), 1, 16)
+			.. JsonIO.json:toJson(TypeIO.readObjectiveMarker(readsOf(out)), MARKER)
+	end,
+	markers = function(_, text)
+		local markers = MapMarkers.new()
+		for i, marker in JsonIO.read(MARKER:arrayType(), text) do
+			markers:add((i - 1) * 7919 % 100 - 20, marker)
+		end
+		local out = ByteArrayOutputStream.new()
+		markers:write(DataOutputStream.new(out))
+		local back = MapMarkers.new()
+		back:read(DataInputStream.new(ByteArrayInputStream.new(out:toByteArray())))
+		local parts = { hex(out:toByteArray()) }
+		for _, list in { back.worldMarkers, back.mapMarkers, back.lightMarkers } do
+			table.insert(parts, "/")
+			for _, m in list do
+				table.insert(parts, `{m.world},{m.minimap},{m.light}`)
+			end
+		end
+		return table.concat(parts, " ")
 	end,
 }
 
@@ -123,7 +169,10 @@ for kind, call in kinds do
 				got = if string.find(names, "RuntimeException$") then `{names}: {got}` else names
 			end
 			if ok ~= (row[5] == null) or got ~= expected then
-				table.insert(wrong, `row {i} {row[2]} {string.sub(tostring(text), 1, 300)}:\n  Java {expected}\n  got  {got}`)
+				table.insert(
+					wrong,
+					`row {i} {row[2]} {string.sub(tostring(text), 1, 300)}:\n  Java {expected}\n  got  {got}`
+				)
 			end
 		end
 		assert.truthy(count > 0, `no {kind} rows`)

@@ -52,10 +52,6 @@ TeamRules[Json.JsonSerializable :: any] = true
 Rules.TeamRule = TeamRule
 Rules.TeamRules = TeamRules
 
-local function notPorted(what: string): never
-	error(`Rules: not yet ported ({what})`, 3)
-end
-
 -- Vars.defaultEnv.
 local defaultEnv = bit32.bor(Env.terrestrial, Env.spores, Env.groundOil, Env.groundWater, Env.oxygen)
 

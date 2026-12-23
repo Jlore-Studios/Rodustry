@@ -898,8 +898,66 @@ public class VectorsSaves{
             else if(t == String.class) f.set(object, strings[r.random(0, strings.length - 1)]);
             else if(t == Color.class) f.set(object, new Color(r.random(1f), r.random(1f), r.random(1f), r.random(1f)));
             else if(t == Team.class) f.set(object, Team.all[r.random(0, 255)]);
+            else if(t == byte.class) f.setByte(object, (byte)r.random(-128, 127));
+            else if(t == String[].class) f.set(object, r.nextInt(3) == 0 ? new String[0] : new String[]{strings[r.random(0, strings.length - 1)], "flag"});
+            else if(t == Vec2.class) f.set(object, new Vec2(jsonFloat(r), jsonFloat(r)));
+            else if(t == Point2.class) f.set(object, new Point2(r.random(-9, 500), r.random(0, 500)));
+            else if(t == Point2[].class) f.set(object, new Point2[]{new Point2(r.random(0, 500), 2), new Point2()});
+            else if(t == Item.class) f.set(object, Items.lead);
+            else if(t == Block.class) f.set(object, Vars.content.blocks().get(r.random(0, 300)));
+            else if(t == UnitType.class) f.set(object, UnitTypes.mace);
+            else if(t == UnlockableContent.class) f.set(object, r.nextInt(3) == 0 ? null : r.nextInt(2) == 0 ? Blocks.duo : Liquids.slag);
+            else if(t == float[].class) for(int i = 0; i < ((float[])f.get(object)).length; i++) if(r.chance(0.3f)) ((float[])f.get(object))[i] = jsonFloat(r);
+            else if(t == MapObjectives.ObjectiveMarker[].class) f.set(object, new MapObjectives.ObjectiveMarker[]{randomMarker(r), randomMarker(r)});
         }
         return object;
+    }
+
+    static MapObjectives.ObjectiveMarker randomMarker(Rand r) throws Exception{
+        MapObjectives.ObjectiveMarker m = randomFields(r, MapObjectives.allMarkerTypes.get(r.random(0, MapObjectives.allMarkerTypes.size - 1)).get(), 0.5f);
+        if(r.chance(0.5f)) m.setTexture(r.nextInt(2) == 0 ? "sprite" : Blocks.router);
+        return m;
+    }
+
+    static MapObjectives randomObjectives(Rand r) throws Exception{
+        MapObjectives all = new MapObjectives();
+        for(int i = r.random(1, 5); i > 0; i--){
+            var o = randomFields(r, MapObjectives.allObjectiveTypes.get(r.random(0, MapObjectives.allObjectiveTypes.size - 1)).get(), 0.5f);
+            if(all.all.any() && r.nextInt(2) == 0) o.parents.add(all.all.get(r.random(0, all.all.size - 1)));
+            all.all.add(o);
+        }
+        return all;
+    }
+
+    static byte[] bytes(DataBody body) throws IOException{
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        body.run(new DataOutputStream(out));
+        return out.toByteArray();
+    }
+
+    interface DataBody{
+        void run(DataOutputStream out) throws IOException;
+    }
+
+    /** Markers read from JSON, written as a save writes them and read back: the bytes, and each marker's place in the lists. */
+    static void markersRow(String in){
+        jsonRow("markers", "", in, () -> {
+            MapMarkers markers = new MapMarkers();
+            int id = 0;
+            for(Object m : JsonIO.read(MapObjectives.ObjectiveMarker[].class, in)) markers.add((id++ * 7919) % 100 - 20, (MapObjectives.ObjectiveMarker)m);
+            byte[] b = bytes(markers::write);
+            MapMarkers back = new MapMarkers();
+            back.read(new DataInputStream(new ByteArrayInputStream(b)));
+            StringBuilder s = new StringBuilder(hex(b));
+            for(var list : new Seq[]{back.worldMarkers, back.mapMarkers, back.lightMarkers}){
+                s.append(" /");
+                for(Object o : list){
+                    var m = (MapObjectives.ObjectiveMarker)o;
+                    s.append(" ").append(m.world).append(",").append(m.minimap).append(",").append(m.light);
+                }
+            }
+            return s.toString();
+        });
     }
 
     static SpawnGroup randomGroup(Rand r) throws Exception{
@@ -952,6 +1010,7 @@ public class VectorsSaves{
             "{planet:erekir}", "{planet:nope}", "{planet:null}", "{defaultTeam:5}", "{defaultTeam:900}", "{waveTeam:crux}", "{sector:serpulo-15}",
             "{sector:erekir-10}", "{attributes:{heat:1.5,water:2}}", "{attributes:{nope:1}}", "{tags:{a:b,c:3}}", "{ambientMusic:[a,{x:1}]}",
             "{weather:[{weather:rain,minFrequency:1.5,always:true},{weather:nope}]}", "{researched:[nope,duo]}", "[]", "3", "", "{waves:",
+            "{waveSpacing:9223372036854775807}", "{waveSpacing:-9223372036854775808}", "{waveSpacing:9.3E18}", "{waveSpacing:1e20}", "{waveSpacing:16777217}", "{waveSpacing:Infinity}", "{waveSpacing:-0.0}",
             "{objectives:null}", "{objectives:[]}", "{objectives:[{class:item,item:copper}]}"
         }) jsonRead(Rules.class, s);
         String[] names = {"copper", "water", "duo", "dagger", "serpulo", "erekir", "rain", "groundZero", "ground-zero", "nope", "null", "\"\"", "3", "slag", "heat", "\"serpulo-20\"", "\"nope-1\"", "{}", "[]", "\"conveyor\"", "\"dart-mech-pad\"", "\"turbine-generator\"", "true"};
@@ -998,6 +1057,30 @@ public class VectorsSaves{
                 return hex(out.toByteArray()).substring(0, 40) + JsonIO.write(back);
             });
         }
+        for(var prov : MapObjectives.allObjectiveTypes) jsonRow("tag", prov.get().getClass().getName(), null, () -> JsonIO.json.getTag(prov.get().getClass()));
+        for(var prov : MapObjectives.allMarkerTypes) jsonRow("tag", prov.get().getClass().getName(), null, () -> JsonIO.json.getTag(prov.get().getClass()));
+        for(int i = 0; i < 40; i++) jsonRead(MapObjectives.class, JsonIO.write(randomObjectives(r)));
+        for(int i = 0; i < 40; i++) jsonRead(MapObjectives.ObjectiveMarker.class, JsonIO.json.toJson(randomMarker(r), MapObjectives.ObjectiveMarker.class));
+        for(String s : new String[]{
+            "[{class:Item,item:copper,parents:[]},{class:Timer,parents:[0,1,5,-1],editorPos:65538}]", "[{class:item}]", "[{class:Item}]", "[{parents:[]}]", "[{class:Nope,parents:[]}]", "{}",
+            "[{class:mindustry.game.MapObjectives$FlagObjective,flag:a,parents:[]}]", "[{class:Flag,flag:a,markers:[{class:Minimap,world:true,minimap:false},{class:point,light:3}],parents:[]}]", "[{class:FlagObjective,parents:[]}]"
+        }) jsonRead(MapObjectives.class, s);
+        for(int i = 0; i < 15; i++){
+            String objectives = JsonIO.write(randomObjectives(r));
+            jsonRow("objectives", "", objectives, () -> {
+                byte[] b = bytes(out -> TypeIO.writeObjectives(new Writes(out), JsonIO.read(MapObjectives.class, objectives)));
+                return hex(b).substring(0, 16) + JsonIO.write(TypeIO.readObjectives(new Reads(new DataInputStream(new ByteArrayInputStream(b)))));
+            });
+            MapObjectives.ObjectiveMarker[] markers = new MapObjectives.ObjectiveMarker[r.random(1, 6)];
+            for(int j = 0; j < markers.length; j++) markers[j] = randomMarker(r);
+            String marker = JsonIO.json.toJson(markers[0], MapObjectives.ObjectiveMarker.class);
+            jsonRow("marker", "", marker, () -> {
+                byte[] b = bytes(out -> TypeIO.writeObjectiveMarker(new Writes(out), JsonIO.read(MapObjectives.ObjectiveMarker.class, marker)));
+                return hex(b).substring(0, 16) + JsonIO.json.toJson(TypeIO.readObjectiveMarker(new Reads(new DataInputStream(new ByteArrayInputStream(b)))), MapObjectives.ObjectiveMarker.class);
+            });
+            markersRow(JsonIO.json.toJson(markers, MapObjectives.ObjectiveMarker[].class));
+        }
+        markersRow("[]");
         return rows(jsonRows);
     }
 }

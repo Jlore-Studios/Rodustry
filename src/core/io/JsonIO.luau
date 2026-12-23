@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/JsonIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: read(T, String) is readBase, and the filters' tags are added on first use.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: read(T, String) is readBase, and class tags are added on first use.
 
 -- The game's JSON: Arc's Json, writing content by its name and reading it back.
 --
@@ -12,8 +12,8 @@
 -- - JsonIO.json's class is Java's anonymous subclass of Json, with writeValue and convertToString overridden
 --   as Java does, and what the lines below say.
 -- - A number read with no type to say what it is, as a StringMap's is, is a boxed Float (java/JavaNumber), as Java's is.
--- - Java's static block adds a tag for each of Maps.allFilterTypes. The filters require Vars, which requires this
---   module's users, so the tags are added when a tag or a class name is first looked for.
+-- - Java's static block adds a tag for each of Maps.allFilterTypes, and MapObjectives' adds its own. Those modules can't
+--   be used while this one loads, so the tags are added when a tag or a class name is first looked for.
 -- - A MapObjectives reads and writes through its fields: all, and each objective's parents, editorX, editorY and
 --   validate().
 local Attribute = require("../world/meta/Attribute")
@@ -25,6 +25,7 @@ local ItemStack = require("../type/ItemStack")
 local JavaNumber = require("../java/JavaNumber")
 local Json = require("../arc/util/serialization/Json")
 local JsonReader = require("../arc/util/serialization/JsonReader")
+local MapObjectives = require("../game/MapObjectives")
 local MappableContent = require("../ctype/MappableContent")
 local MusicContainer = require("../audio/MusicContainer")
 local Point2 = require("../arc/math/geom/Point2")
@@ -55,13 +56,21 @@ end
 local GameJson = setmetatable({}, Json) :: any
 GameJson.__index = GameJson
 
-local tagged = false
+local filtersTagged = false
+local objectiveTags = 0
 
-local function addFilterTags(self: any)
-	if tagged then
+local function addTags(self: any)
+	-- MapObjectives keeps the tags Java's registers here, in order.
+	local classTags = MapObjectives.classTags
+	while objectiveTags < classTags.size do
+		local tag = classTags:get(objectiveTags)
+		objectiveTags += 1
+		self:addClassTag(tag[1], Class.forName("mindustry.game.MapObjectives$" .. tag[2].simpleName))
+	end
+	if filtersTagged then
 		return
 	end
-	tagged = true
+	filtersTagged = true
 	local Maps = (require :: any)("../maps/Maps")
 	-- use short names for all filter types
 	for _, filter in Maps.allFilterTypes do
@@ -73,7 +82,7 @@ end
 
 -- A Float, a Long or a Double that says it is one: with no known type that is a number's, Java writes its class too.
 local function writeBoxed(self: any, value: any, ...: any)
-	local class: any = Class.forName("java.lang." .. JavaNumber.kind(value))
+	local class: any = Class.forName("java.lang." .. tostring(JavaNumber.kind(value)))
 	local number = JavaNumber.toDouble(value)
 	local known = ...
 	if select("#", ...) == 0 or (Class.isInstanceOfClass(known) and known:primitiveName() ~= nil) then
@@ -91,7 +100,7 @@ function GameJson.writeValue(self: any, value: any, ...: any)
 	elseif type(value) == "table" and JavaNumber.instanceOf(value) then
 		writeBoxed(self, value, ...)
 	else
-		addFilterTags(self)
+		addTags(self)
 		Json.writeValue(self, value, ...)
 	end
 end
@@ -112,17 +121,17 @@ function GameJson.convertToString(self: any, object: any): string
 end
 
 function GameJson.getClass(self: any, tag: string): any
-	addFilterTags(self)
+	addTags(self)
 	return Json.getClass(self, tag)
 end
 
 function GameJson.getTag(self: any, class: any): string?
-	addFilterTags(self)
+	addTags(self)
 	return Json.getTag(self, class)
 end
 
 function GameJson.resolveClass(self: any, className: string): any
-	addFilterTags(self)
+	addTags(self)
 	return Json.resolveClass(self, className)
 end
 
@@ -313,7 +322,10 @@ json:setSerializer(class("mindustry.type.ItemStack"), {
 		self:writeObjectEnd()
 	end,
 	read = function(self: any, jsonData: any, _type: any): any
-		return ItemStack.new(self:getSerializer(ITEM).read(self, notNull(jsonData:get("item")), ITEM), jsonData:getInt("amount"))
+		return ItemStack.new(
+			self:getSerializer(ITEM).read(self, notNull(jsonData:get("item")), ITEM),
+			jsonData:getInt("amount")
+		)
 	end,
 })
 
@@ -330,9 +342,8 @@ json:setSerializer(class("mindustry.ctype.UnlockableContent"), {
 	end,
 })
 
-local MAP_OBJECTIVES = class("mindustry.game.MapObjectives")
 local MAP_OBJECTIVE = class("mindustry.game.MapObjectives$MapObjective")
-json:setSerializer(MAP_OBJECTIVES, {
+json:setSerializer(class("mindustry.game.MapObjectives"), {
 	write = function(self: any, exec: any, _knownType: any)
 		self:writeArrayStart()
 		for _, obj in exec.all do
@@ -353,14 +364,14 @@ json:setSerializer(MAP_OBJECTIVES, {
 		self:writeArrayEnd()
 	end,
 	read = function(self: any, data: any, _type: any): any
-		local exec = MAP_OBJECTIVES:newInstance()
+		local exec = MapObjectives.new()
 		-- First iteration to instantiate the objectives.
 		local value = data:child()
 		while value ~= nil do
 			-- The old objectives had lowercase class tags, now they're uppercase, and either way they can't be
 			-- deserialized without errors.
 			if value:has("class") and string.find(value:getString("class"), "^%l") ~= nil then
-				return MAP_OBJECTIVES:newInstance()
+				return MapObjectives.new()
 			end
 
 			local obj = self:readValue(MAP_OBJECTIVE, value)

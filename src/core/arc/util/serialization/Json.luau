@@ -493,6 +493,22 @@ function Json.writeField(self: Json, object: any, fieldName: string, jsonName: s
 	end
 end
 
+-- How UBJSON writes a number of each type that isn't an int or a float.
+local UBJSON_FORMS: { [any]: (writer: any, value: number) -> () } = {
+	byte = function(writer, value)
+		writer:valueByte(value)
+	end,
+	short = function(writer, value)
+		writer:valueShort(value)
+	end,
+	long = function(writer, value)
+		writer:valueLong(Long.fromNumber(value))
+	end,
+	double = function(writer, value)
+		writer:valueDouble(value)
+	end,
+}
+
 -- Writes a number as Java's writer writes one of the known type. A float is its own shortest text (0.1, where the double
 -- it is has more digits), and in UBJSON each type has its own form. With no known type, a fraction a float holds
 -- exactly is taken for a float, as Obj.toString takes it.
@@ -500,16 +516,8 @@ local function writeNumber(writer: any, value: number, known: any)
 	local primitive = if known ~= nil then known:primitiveName() else nil
 	if primitive == "float" or (primitive == nil and value % 1 ~= 0 and Num.f32(value) == value) then
 		writer:valueFloat(value)
-	elseif getmetatable(writer) ~= UBJsonWriter then
-		writer:value(value)
-	elseif primitive == "double" then
-		writer:valueDouble(value)
-	elseif primitive == "long" then
-		writer:valueLong(Long.fromNumber(value))
-	elseif primitive == "short" then
-		writer:valueShort(value)
-	elseif primitive == "byte" then
-		writer:valueByte(value)
+	elseif getmetatable(writer) == UBJsonWriter and UBJSON_FORMS[primitive or "none"] ~= nil then
+		UBJSON_FORMS[primitive :: any](writer, value)
 	else
 		writer:value(value)
 	end
