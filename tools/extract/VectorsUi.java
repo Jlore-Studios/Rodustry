@@ -1055,7 +1055,7 @@ public class VectorsUi{
             Field chunks = mindustry.editor.EditorRenderer.class.getDeclaredField("recacheChunks");
             chunks.setAccessible(true);
             StringJoiner steps = lines();
-            for(int i = 0; i < (m == 8 ? 60 : 160); i++){
+            for(int i = 0; i < (m == 8 ? 16 : 120); i++){
                 String did;
                 int choice = i < 8 ? 9 : rand.nextInt(30);
                 if(choice == 0 || choice == 1){
