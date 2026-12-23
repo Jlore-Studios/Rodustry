@@ -8,12 +8,12 @@
 -- that they stop at the missing module instead. Once they are, the probes below take their functions' place.
 
 local assert = require("../../../../assert")
-local base = require("../../../../defensebase")
 local entities = require("../../../../entities")
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local parity: any = require("../../../../../tools/content/parity")
 local Blocks: any = require("../../../../../src/core/content/Blocks")
+local AutoDoor: any = require("../../../../../src/core/world/blocks/defense/AutoDoor")
 local BaseShield: any = require("../../../../../src/core/world/blocks/defense/BaseShield")
 local BulletType: any = require("../../../../../src/core/entities/bullet/BulletType")
 local Bullets: any = require("../../../../../src/core/content/Bullets")
@@ -39,7 +39,6 @@ local ReusableByteOutStream: any = require("../../../../../src/core/arc/util/io/
 local Seq: any = require("../../../../../src/core/arc/struct/Seq")
 local TargetDummy: any = require("../../../../../src/core/world/blocks/defense/TargetDummy")
 local Team: any = require("../../../../../src/core/game/Team")
-local Tile: any = require("../../../../../src/core/world/Tile")
 local Time: any = require("../../../../../src/core/arc/util/Time")
 local Tmp: any = require("../../../../../src/core/arc/util/Tmp")
 local UnitTypes: any = require("../../../../../src/core/content/UnitTypes")
@@ -48,14 +47,13 @@ local Vec2: any = require("../../../../../src/core/arc/math/geom/Vec2")
 local Writes = require("../../../../../src/core/arc/util/io/Writes")
 
 local f32 = Num.f32
-local _ = base
 
 local function present(name: string): boolean
 	return fs.isFile(`src/core/entities/{name}.luau`)
 end
 
 -- What a row is: its first value. And what a CALL row's call is: its second.
-local STATE, CALL, EFFECT, CREATE, BYTES, RAND = 1, 2, 3, 4, 5, 6
+local STATE, CALL, EFFECT, CREATE, BYTES, RAND, SOUND = 1, 2, 3, 4, 5, 6, 7
 local CONSUME, RECACHE, DAMAGE, BOOST, ABSORB, REMOVE, INDEXER, INTERSECT, FOG = 1, 2, 3, 4, 5, 6, 7, 8, 9
 local PATH, TRIGGER, HEALED, COOLANT, KILL, MOVE, BOOSTING, LOOK, CONFIGURE = 10, 11, 12, 13, 14, 15, 16, 17, 18
 
@@ -186,6 +184,22 @@ local function probeEffect(code: number): any
 	return setmetatable({ code = code }, ProbeEffect)
 end
 
+local ProbeSound = {}
+ProbeSound.__index = ProbeSound
+
+-- at(pos), at(pos, pitch), at(pos, pitch, volume), and x and y for pos.
+function ProbeSound.at(_self: any, a: any, b: any, c: any, d: any)
+	local x, y, pitch, volume = a, b, c, d
+	if type(a) == "table" then
+		x, y, pitch, volume = a:getX(), a:getY(), b, c
+	end
+	row(int(SOUND), x, y, pitch or 1, volume or 1)
+end
+
+local function probeSound(): any
+	return setmetatable({}, ProbeSound)
+end
+
 local ProbeBullet: any = {}
 ProbeBullet.__index = ProbeBullet
 ProbeBullet.within = Position.within
@@ -228,7 +242,10 @@ end
 
 local function bulletType(): any
 	local out = BulletType.new()
-	-- Upstream's shieldDamage, which the bullets lane's bullet methods bring.
+	-- Upstream's buildingDamage and shieldDamage, which the bullets lane's bullet methods bring.
+	out.buildingDamage = function(self: any, b: any): number
+		return f32(b.damage * self.buildingDamageMultiplier)
+	end
 	out.shieldDamage = function(self: any, b: any): number
 		return f32(b.damage * self.shieldDamageMultiplier)
 	end
@@ -317,8 +334,10 @@ local indexer = {
 }
 
 -- A plain building of a small wall that logs its boosts.
-local function target(x: number, y: number, health: number): any
-	local b = put(Blocks.copperWall, Team.sharded, x, y, {
+local function target(x: number, y: number, health: number, overdriven: boolean?): any
+	local wall = copy(Blocks.copperWall)
+	wall.canOverdrive = overdriven == true
+	local b = put(wall, Team.sharded, x, y, {
 		applyBoost = function(self: any, intensity: number, duration: number)
 			call(BOOST, int(self.tile.x), intensity, duration)
 		end,
@@ -446,6 +465,8 @@ for kind = 0, 3 do
 					wall.lightningChance = f32(0.4)
 					wall.chanceDeflect = 9
 				end
+				wall.lightningSound = probeSound()
+				wall.deflectSound = probeSound()
 				lightningColor = wall.lightningColor
 				Bullets.damageLightning = probeBulletType()
 				local build = put(wall, Team.sharded, 100, 100, { damageBullet = function() end })
@@ -479,16 +500,7 @@ end
 tests["Wall's autotile bits are its whole neighbours"] = function()
 	scenario("wall-autotile", 15, function()
 		local wall = Blocks.titaniumWall
-		-- Tile.nearby(x, y), which is the world lane's.
-		local nearby = Tile.nearby
-		Tile.nearby = function(self: any, x: number, y: number): any
-			return Vars.world:tile(self.x + x, self.y + y)
-		end
-		local isCenter = Tile.isCenter
-		Tile.isCenter = function(self: any): boolean
-			return self.build == nil or self.build.tile == self
-		end
-		local ok, err = pcall(function()
+		do
 			for _ = 1, 12 do
 				local grid: { [number]: any } = {}
 				for i = 0, 8 do
@@ -516,10 +528,38 @@ tests["Wall's autotile bits are its whole neighbours"] = function()
 					end
 				end
 			end
-		end)
-		Tile.nearby, Tile.isCenter = nearby, isCenter
-		if not ok then
-			error(err, 0)
+		end
+	end)
+end
+
+tests["Wall's autotile bits follow its neighbours on a client"] = function()
+	scenario("wall-hooks", 16, function()
+		for round = 0, 15 do
+			local wall = copy(if round % 2 == 0 then Blocks.titaniumWall else Blocks.titaniumWallLarge)
+			wall.autotile = round % 8 < 6
+			local pair: { any } = {}
+			for i = 0, 1 do
+				pair[i] = put(wall, Team.sharded, (10 + i * wall.size) * 8, 80, {
+					recache = function(self: any)
+						call(RECACHE, int(self.tile.x), int(self.tile.y))
+					end,
+				})
+			end
+			local function bitsOf()
+				row(S, int(pair[0].autotileBits), int(pair[1].autotileBits))
+			end
+			Vars.headless = round % 4 == 3
+			Vars.world.generating = round % 3 == 2
+			pair[0]:onProximityUpdate()
+			bitsOf()
+			pair[0]:onProximityAdded()
+			bitsOf()
+			pair[0].tile.build = nil
+			pair[0]:onProximityRemoved()
+			bitsOf()
+			pair[1].tile.build = nil
+			Vars.headless = true
+			Vars.world.generating = false
 		end
 	end)
 end
@@ -552,12 +592,22 @@ for kind = 0, 2 do
 				if i == 60 then
 					build.breakTimer = 3
 				end
-				row(S, build.shield, build.shieldRadius, build.breakTimer, build.hit, build.health, build:broken())
+				row(
+					S,
+					build.shield,
+					build.shieldRadius,
+					build.breakTimer,
+					build.hit,
+					build.lastDamageTime,
+					build.health,
+					build:broken()
+				)
 				if i % 30 == 29 then
 					saved(build)
 				end
 			end
 			local other = put(wall, Team.sharded, 100, 100)
+			build.shield = 0.75
 			load(build, other, 0)
 			row(S, other.shield, other.shieldRadius)
 			build.shield = 0
@@ -584,6 +634,7 @@ for kind = 0, 1 do
 				local door = Door.new(`vectors-door-{kind}`)
 				door.health = Blocks.door.health
 				door.openfx, door.closefx, door.chainEffect = probeEffect(1), probeEffect(2), kind == 1
+				door.doorSound = probeSound()
 				do
 					local all: { any } = {}
 					local function configure(self: any, value: any)
@@ -605,6 +656,10 @@ for kind = 0, 1 do
 						all[link[2]].proximity:add(all[link[1]])
 					end
 					all[2].proximity:add(wall)
+					-- Before it knows its chain, a door is its own.
+					all[4]:configured(nil, true)
+					all[4]:configured(nil, false)
+					row(S, all[4]:origin() == all[4], int(all[4].chained.size))
 					for _, i in { 2, 6, 0 } do
 						all[i]:onProximityAdded()
 						for j = 0, 7 do
@@ -727,6 +782,7 @@ tests["AutoDoor opens for a unit on the ground"] = function()
 	scenario("auto-door", 35, function()
 		local door = copy(Blocks.blastDoor)
 		door.openfx, door.closefx = probeEffect(1), probeEffect(2)
+		door.doorSound = probeSound()
 		Mathf.rand:setSeed(3535)
 		local build = put(door, Team.sharded, 100, 100, {
 			recache = function(self: any)
@@ -772,6 +828,7 @@ tests["AutoDoor opens for a unit on the ground"] = function()
 			row(S, other.open, other:sense(LAccess.health))
 		end)
 		data.tree = nil
+		AutoDoor.units:clear()
 		if not ok then
 			error(err, 0)
 		end
@@ -842,6 +899,8 @@ for kind = 0, 1 do
 		scenario(`mender-{kind}`, 50 + kind, function()
 			local mender = copy(if kind == 0 then Blocks.mender else Blocks.mendProjector)
 			mender.reload = 25
+			mender.useTime = 40
+			mender.mendSound = probeSound()
 			indexed = {}
 			for i = 0, 5 do
 				table.insert(indexed, target((10 + i * 2) * 8, 100, inp:random(1, 320)))
@@ -902,7 +961,7 @@ for kind = 0, 1 do
 			block.useTime = 35
 			indexed = {}
 			for i = 0, 3 do
-				table.insert(indexed, target((10 + i * 4) * 8, 100, 100))
+				table.insert(indexed, target((10 + i * 4) * 8, 100, 100, true))
 			end
 			local radar = copy(Blocks.radar)
 			radar.canOverdrive = false
@@ -961,6 +1020,7 @@ tests["RegenProjector heals once a frame, without stacking"] = function()
 			for i = 0, 6 do
 				table.insert(indexed, target((8 + i) * 8, 100, inp:random(1, 320)))
 			end
+			table.insert(indexed, put(Blocks.copperWallLarge, Team.sharded, 120, 120))
 			local builds = {}
 			for i = 0, 1 do
 				table.insert(
@@ -988,6 +1048,14 @@ tests["RegenProjector heals once a frame, without stacking"] = function()
 				end
 				if i == 50 then
 					builds[1]:applyHealSuppression(15)
+				end
+				if i > 84 and i < 92 then
+					for _, b in indexed do
+						b.health = b.maxHealth
+					end
+				end
+				if i == 90 then
+					builds[2]:applyHealSuppression(15)
 				end
 				if i == 70 then
 					Vars.world:tile(11, 12).build = nil
@@ -1060,6 +1128,8 @@ tests["ShockwaveTower wears down the bullets around it"] = function()
 		scenario("shockwave", 65, function()
 			local block = copy(Blocks.shockwaveTower)
 			block.reload = 30
+			block.falloffCount = 3
+			block.shootSound = probeSound()
 			block.waveEffect = probeEffect(1)
 			block.hitEffect = probeEffect(2)
 			local build = put(block, Team.sharded, 100, 100)
@@ -1069,7 +1139,7 @@ tests["ShockwaveTower wears down the bullets around it"] = function()
 				build.efficiency = if i % 40 < 30 then 1 else inp:random(1)
 				build.potentialEfficiency = if i % 60 > 50 then 0 else 1
 				build.timeScale = inp:random(1, 2)
-				fire(100, 100, 160, if i % 3 == 0 then 0 else inp:randomInt(12))
+				fire(100, 100, 160, if i % 3 == 0 then 0 else inp:randomInt(if i % 4 == 1 then 40 else 3))
 				build:updateTile()
 				row(
 					S,
@@ -1145,6 +1215,8 @@ for kind = 0, 2 do
 				block.shieldBreakEffect = probeEffect(2)
 				block.forceShrinkEffect = probeEffect(3)
 				block.phaseUseTime = 40
+				block.hitSound = probeSound()
+				block.breakSound = probeSound()
 				block.shieldHealth = 300
 				local function probeConsume(coolant: boolean): any
 					local out = Consume.new()

@@ -10,6 +10,7 @@
 package rodustry;
 
 import arc.*;
+import arc.audio.*;
 import arc.backend.headless.*;
 import arc.files.*;
 import arc.func.*;
@@ -82,7 +83,7 @@ public class VectorsDefense{
     }
 
     // What a row is: its first value.
-    static final int STATE = 1, CALL = 2, EFFECT = 3, CREATE = 4, BYTES = 5, RAND = 6, VALUE = 7;
+    static final int STATE = 1, CALL = 2, EFFECT = 3, CREATE = 4, BYTES = 5, RAND = 6, SOUND = 7;
     // What a CALL row's call is: its second value.
     static final int CONSUME = 1, RECACHE = 2, DAMAGE = 3, BOOST = 4, ABSORB = 5, REMOVE = 6, INDEXER = 7, INTERSECT = 8, FOG = 9,
         PATH = 10, TRIGGER = 11, HEALED = 12, COOLANT = 13, KILL = 14, MOVE = 15, BOOSTING = 16, LOOK = 17, CONFIGURE = 18;
@@ -164,6 +165,16 @@ public class VectorsDefense{
         public void create(float x, float y, float rotation, Color color, Object data){
             row(EFFECT, code, x, y, rotation, color.rgba8888(), data != null);
         }
+    }
+
+    /** Logs where, how high and how loud it plays. */
+    static class ProbeSound extends Sound{
+        @Override public int at(float x, float y, float pitch, float volume){ row(SOUND, x, y, pitch, volume); return 0; }
+        @Override public int at(float x, float y, float pitch){ return at(x, y, pitch, 1f); }
+        @Override public int at(float x, float y){ return at(x, y, 1f, 1f); }
+        @Override public int at(Position pos){ return at(pos.getX(), pos.getY(), 1f, 1f); }
+        @Override public int at(Position pos, float pitch){ return at(pos.getX(), pos.getY(), pitch, 1f); }
+        @Override public int at(Position pos, float pitch, float volume){ return at(pos.getX(), pos.getY(), pitch, volume); }
     }
 
     static class ProbeBullet extends Bullet{
@@ -269,6 +280,7 @@ public class VectorsDefense{
         }
 
         walls();
+        wallHooks();
         shieldWall();
         doors();
         shockMine();
@@ -297,6 +309,8 @@ public class VectorsDefense{
                 wall.lightningChance = 0.4f;
                 wall.chanceDeflect = 9f;
             }
+            wall.lightningSound = new ProbeSound();
+            wall.deflectSound = new ProbeSound();
             scenario("wall-" + kind, 10 + kind, () -> {
                 Bullets.damageLightning = lightning(wall.lightningLength);
                 var build = put(wall.new WallBuild(){
@@ -342,6 +356,34 @@ public class VectorsDefense{
         });
     }
 
+    /** What a wall next to others does as it is placed and taken away, on a client and on a server. */
+    static void wallHooks() throws Throwable{
+        scenario("wall-hooks", 16, () -> {
+            for(int round = 0; round < 16; round++){
+                Wall wall = (Wall)(round % 2 == 0 ? Blocks.titaniumWall : Blocks.titaniumWallLarge);
+                wall.autotile = round % 8 < 6;
+                Wall.WallBuild[] pair = new Wall.WallBuild[2];
+                for(int i = 0; i < 2; i++){
+                    pair[i] = put(wall.new WallBuild(){
+                        @Override public void recache(){ row(CALL, RECACHE, tile.x, tile.y); }
+                    }, wall, Team.sharded, (10 + i * wall.size) * 8f, 80f);
+                }
+                Vars.headless = round % 4 == 3;
+                set(World.class, "generating", Vars.world, round % 3 == 2);
+                pair[0].onProximityUpdate();
+                row(STATE, get(Wall.WallBuild.class, "autotileBits", pair[0]), get(Wall.WallBuild.class, "autotileBits", pair[1]));
+                pair[0].onProximityAdded();
+                row(STATE, get(Wall.WallBuild.class, "autotileBits", pair[0]), get(Wall.WallBuild.class, "autotileBits", pair[1]));
+                pair[0].tile.build = null;
+                pair[0].onProximityRemoved();
+                row(STATE, get(Wall.WallBuild.class, "autotileBits", pair[0]), get(Wall.WallBuild.class, "autotileBits", pair[1]));
+                pair[1].tile.build = null;
+                Vars.headless = true;
+                set(World.class, "generating", Vars.world, false);
+            }
+        });
+    }
+
     static void shieldWall() throws Throwable{
         for(int kind = 0; kind < 3; kind++){
             int which = kind;
@@ -363,10 +405,11 @@ public class VectorsDefense{
                     if(which == 1 && i % 20 == 7) build.damage(in.random(300f), i % 40 == 7);
                     build.updateTile();
                     if(i == 60) build.breakTimer = 3f;
-                    row(STATE, build.shield, build.shieldRadius, build.breakTimer, get(Wall.WallBuild.class, "hit", build), build.health, build.broken());
+                    row(STATE, build.shield, build.shieldRadius, build.breakTimer, get(Wall.WallBuild.class, "hit", build), get(Building.class, "lastDamageTime", build), build.health, build.broken());
                     if(i % 30 == 29) saved(build);
                 }
                 var other = put(wall.new ShieldWallBuild(), wall, Team.sharded, 100f, 100f);
+                build.shield = 0.75f;
                 load(build, other, 0);
                 row(STATE, other.shield, other.shieldRadius);
                 build.shield = 0f;
@@ -400,6 +443,7 @@ public class VectorsDefense{
                 door.openfx = new ProbeEffect(1);
                 door.closefx = new ProbeEffect(2);
                 door.chainEffect = chain;
+                door.doorSound = new ProbeSound();
                 Door.DoorBuild[] all = new Door.DoorBuild[8];
                 for(int i = 0; i < all.length; i++){
                     all[i] = put(door.new DoorBuild(){
@@ -416,6 +460,10 @@ public class VectorsDefense{
                     all[link[1]].proximity.add(all[link[0]]);
                 }
                 all[2].proximity.add(wall);
+                // Before it knows its chain, a door is its own.
+                all[4].configured(null, true);
+                all[4].configured(null, false);
+                row(STATE, all[4].origin() == all[4], all[4].chained.size);
                 for(int i : new int[]{2, 6, 0}){
                     all[i].onProximityAdded();
                     for(Door.DoorBuild b : all){
@@ -467,6 +515,7 @@ public class VectorsDefense{
             AutoDoor door = (AutoDoor)Blocks.blastDoor;
             door.openfx = new ProbeEffect(1);
             door.closefx = new ProbeEffect(2);
+            door.doorSound = new ProbeSound();
             Mathf.rand.setSeed(3535);
             var build = put(door.new AutoDoorBuild(){
                 @Override public void recache(){ row(CALL, RECACHE, tile.x); }
@@ -545,6 +594,8 @@ public class VectorsDefense{
             MendProjector mender = (MendProjector)(kind == 0 ? Blocks.mender : Blocks.mendProjector);
             scenario("mender-" + kind, 50 + kind, () -> {
                 mender.reload = 25f;
+                mender.useTime = 40f;
+                mender.mendSound = new ProbeSound();
                 indexed.clear();
                 for(int i = 0; i < 6; i++) indexed.add(target((10 + i * 2) * 8f, 100f, in.random(1f, 80f * 4f)));
                 var build = put(mender.new MendBuild(){
@@ -580,6 +631,7 @@ public class VectorsDefense{
                 block.reload = 20f;
                 block.useTime = 35f;
                 indexed.clear();
+                Blocks.copperWall.canOverdrive = true;
                 for(int i = 0; i < 4; i++) indexed.add(target((10 + i * 4) * 8f, 100f, 100f));
                 Building off = put(((Radar)Blocks.radar).new RadarBuild(){
                     @Override public void applyBoost(float intensity, float duration){ row(CALL, BOOST, -1); }
@@ -616,6 +668,9 @@ public class VectorsDefense{
             block.healPercent = 3f;
             indexed.clear();
             for(int i = 0; i < 7; i++) indexed.add(target((8 + i) * 8f, 100f, in.random(1f, 80f * 4f)));
+            // A bigger one: how often the effect shows goes by size.
+            Building large = put(((Wall)Blocks.copperWallLarge).new WallBuild(), Blocks.copperWallLarge, Team.sharded, 120f, 120f);
+            indexed.add(large);
             RegenProjector.RegenProjectorBuild[] builds = new RegenProjector.RegenProjectorBuild[2];
             for(int i = 0; i < 2; i++){
                 builds[i] = put(block.new RegenProjectorBuild(){
@@ -629,6 +684,9 @@ public class VectorsDefense{
                 if(i % 20 == 19) for(Building b : indexed) b.health = in.random(1f, 80f * 4f);
                 if(i == 35) indexed.get(2).applyHealSuppression(30f);
                 if(i == 50) builds[0].applyHealSuppression(15f);
+                // Nothing left to heal, and then suppressed.
+                if(i > 84 && i < 92) for(Building b : indexed) b.health = b.maxHealth;
+                if(i == 90) builds[1].applyHealSuppression(15f);
                 if(i == 70) Vars.world.tile(11, 12).build = null;
                 for(var build : builds){
                     build.efficiency = in.chance(0.8) ? 1f : in.random(1f);
@@ -658,6 +716,8 @@ public class VectorsDefense{
         scenario("shockwave", 65, () -> {
             ShockwaveTower block = (ShockwaveTower)Blocks.shockwaveTower;
             block.reload = 30f;
+            block.falloffCount = 3;
+            block.shootSound = new ProbeSound();
             block.waveEffect = new ProbeEffect(1);
             block.hitEffect = new ProbeEffect(2);
             var build = put(block.new ShockwaveTowerBuild(), block, Team.sharded, 100f, 100f);
@@ -667,7 +727,7 @@ public class VectorsDefense{
                 build.efficiency = i % 40 < 30 ? 1f : in.random(1f);
                 build.potentialEfficiency = i % 60 > 50 ? 0f : 1f;
                 set(Building.class, "timeScale", build, in.random(1f, 2f));
-                bullets(group, 100f, 100f, 160f, i % 3 == 0 ? 0 : in.random(12));
+                bullets(group, 100f, 100f, 160f, i % 3 == 0 ? 0 : in.random(i % 4 == 1 ? 40 : 3));
                 build.updateTile();
                 row(STATE, build.reloadCounter, build.heat, build.warmup(), build.shouldConsume(), build.sense(LAccess.progress), build.sense(LAccess.heat), build.sense(LAccess.health));
                 if(build.targets.size > 0) for(Bullet b : group.list) row(STATE, b.damage);
@@ -745,6 +805,8 @@ public class VectorsDefense{
                 block.shieldBreakEffect = new ProbeEffect(2);
                 block.forceShrinkEffect = new ProbeEffect(3);
                 block.phaseUseTime = 40f;
+                block.hitSound = new ProbeSound();
+                block.breakSound = new ProbeSound();
                 block.shieldHealth = 300f;
                 ProbeConsume item = new ProbeConsume(false), coolant = new ProbeConsume(true);
                 block.itemConsumer = which == 0 ? null : item;
