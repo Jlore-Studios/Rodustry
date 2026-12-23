@@ -744,7 +744,7 @@ function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
 	local headless, before, indexer, steps = Vars.headless, Vars.world, Vars.indexer, PathClock.maxSteps
-	-- ParityRun runs headless.
+	-- Java's side is a headless server (ParityRun.java), so this one is too: no effects, no recaching.
 	Vars.headless, Vars.world, Vars.indexer = true, ownWorld, ownIndexer
 	listeners.add(ownListeners)
 	local ok, result = pcall(play, current, name, scenario)

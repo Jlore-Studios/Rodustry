@@ -232,12 +232,7 @@ return {
 		assert.equal(shield.allowedInPayloads, false)
 		shield:init()
 		assert.equal(shield.clipSize, 408, "size 1 in tiles, plus the radius both ways")
-		assert.errors(function()
-			BaseShield.bulletConsumer({})
-		end, "not yet ported (buildings)")
-		assert.errors(function()
-			BaseShield.unitConsumer({})
-		end, "not yet ported (buildings)")
+		assert.equal(BaseShield.paramBuild, nil, "set by a building's update; DefenseVectors runs the consumers")
 	end,
 
 	["ForceProjector makes its coolant consumer and clips past its boosted radius"] = function()
