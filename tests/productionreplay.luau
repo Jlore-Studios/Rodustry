@@ -309,6 +309,13 @@ local function testBlocks()
 	TiledFloor.new("test-tiles", 2, 4).mapColor:set(f32(0.31), f32(0.52), f32(0.93))
 	TiledFloor.new("test-tiles-small")
 	TiledWall.new("test-tiled-wall", 0, 5)
+	def(HeatCrafter.new("test-warm"), {
+		craftTime = 9,
+		heatRequirement = 1,
+		overheatScale = 0.5,
+		maxEfficiency = 3,
+		outputItem = ItemStack.new(Items.silicon, 1),
+	})
 end
 
 -- What the blocks' effects and sounds did since the last sample, and the recorders that note it.

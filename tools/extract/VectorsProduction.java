@@ -301,6 +301,14 @@ public class VectorsProduction{
         new TiledFloor("test-tiles", 2, 4).mapColor.set(0.31f, 0.52f, 0.93f);
         new TiledFloor("test-tiles-small");
         new TiledWall("test-tiled-wall", 0, 5);
+        // over its need with little heat, and short of it with none
+        new HeatCrafter("test-warm"){{
+            craftTime = 9f;
+            heatRequirement = 1f;
+            overheatScale = 0.5f;
+            maxEfficiency = 3f;
+            outputItem = new ItemStack(Items.silicon, 1);
+        }};
     }
 
     /** The fields each building class adds to what a save holds, by the class that declares them. */
@@ -1049,6 +1057,96 @@ public class VectorsProduction{
         s.read(9, 3, 0, 1, 2, 3);
         s.read(9, 3, 1, 1, 2, 3);
         s.step(2, 1, 1f);
+        out.add(json(s));
+
+        // Buildings with nowhere to put what they make until the end, some that have nothing to work on, and walls at the first and last
+        // tiles a beam reaches and one past it.
+        s = new Scenario("full", 32, 22);
+        s.tiles("overlay", "ore-copper", 2, 2, 3, 3);
+        s.tiles("overlay", "ore-copper", 8, 2, 9, 2);
+        s.tiles("overlay", "ore-copper", 8, 3, 8, 3);
+        s.tiles("overlay", "ore-copper", 13, 2, 13, 2);
+        int[][] walls = {{10, 10}, {11, 11}, {7, 12}, {16, 16}, {17, 17}, {18, 13}};
+        for(int[] at : walls){
+            s.tiles("wall", "stone-wall", at[0], at[1], at[0], at[1]);
+            s.tiles("overlay", "ore-wall-graphite", at[0], at[1], at[0], at[1]);
+        }
+        s.put("test-drill", 2, 2);
+        s.put("test-burst", 8, 2);
+        s.put("test-burst", 13, 2);
+        s.put("separator", 18, 2);
+        s.power(18, 2, 1f);
+        s.liquid(18, 2, Liquids.slag, 80f);
+        s.put("separator", 22, 2);
+        s.enabled(22, 2, false);
+        s.put("slag-incinerator", 26, 2);
+        s.put("graphite-press", 2, 6);
+        s.items(2, 6, Items.coal, 20);
+        s.tiles("wall", "sand-wall", 12, 8, 13, 8);
+        s.put("test-grinder", 12, 6, 1);
+        s.put("test-beam", 5, 11, 0);
+        s.put("test-beam", 17, 11, 1);
+        s.put("test-beam", 26, 11, 0);
+        s.visible(2, 2);
+        s.visible(8, 2);
+        s.step(40, 3, 1f);
+        s.ask();
+        s.step(300, 11, 1f);
+        s.ask();
+        s.step(400, 37, 1f);
+        s.ask();
+        // then somewhere to put it: one item at each turn of the timer, which goes faster when sped up
+        int[][] late = {{2, 2}, {8, 2}, {18, 2}, {2, 6}, {12, 6}};
+        for(int[] at : late){
+            s.put("test-chest", at[0] + 2, at[1]);
+            s.boost(at[0], at[1], 2.2f, 100000f);
+        }
+        s.step(24, 1, 1f);
+        s.ask();
+        out.add(json(s));
+
+        // Buildings sped up, each beside a chest: the timers for dumping and for the booster item run faster too.
+        s = new Scenario("boosted", 42, 22);
+        s.tiles("overlay", "ore-copper", 2, 2, 3, 3);
+        s.tiles("overlay", "ore-copper", 8, 2, 9, 3);
+        s.tiles("wall", "stone-wall", 8, 10, 8, 12);
+        s.tiles("overlay", "ore-wall-graphite", 8, 10, 8, 12);
+        s.tiles("wall", "regolith-wall", 16, 10, 16, 10);
+        s.tiles("wall", "regolith-wall", 16, 15, 16, 15);
+        s.tiles("wall", "carbon-wall", 24, 11, 24, 11);
+        s.put("test-drill", 2, 2);
+        s.put("test-burst", 8, 2);
+        s.put("test-beam", 5, 11, 0);
+        s.put("graphite-press", 14, 2);
+        s.items(14, 2, Items.coal, 10);
+        s.put("separator", 20, 2);
+        s.power(20, 2, 1f);
+        s.liquid(20, 2, Liquids.slag, 80f);
+        s.put("test-grinder", 14, 10, 0);
+        s.items(14, 10, Items.graphite, 2);
+        s.put("test-grinder", 14, 15, 0);
+        s.put("large-cliff-crusher", 22, 11, 0);
+        s.power(22, 11, 0.5f);
+        s.items(22, 11, Items.graphite, 5);
+        s.liquid(22, 11, Liquids.hydrogen, 5f);
+        s.put("electric-heater", 28, 4, 0);
+        s.power(28, 4, 1f);
+        s.put("electric-heater", 30, 2, 1);
+        s.power(30, 2, 0.5f);
+        s.put("test-overheat", 30, 4);
+        s.put("electric-heater", 35, 4, 0);
+        s.put("test-warm", 37, 4);
+        int[][] chests = {{4, 2}, {10, 2}, {5, 9}, {16, 2}, {22, 2}, {13, 10}, {22, 9}, {32, 4}, {38, 4}};
+        for(int[] at : chests) s.put("test-chest", at[0], at[1]);
+        s.step(20, 3, 1f);
+        s.ask();
+        s.power(35, 4, 0.6f);
+        int[][] fast = {{2, 2}, {8, 2}, {5, 11}, {14, 2}, {20, 2}, {14, 10}, {22, 11}, {30, 4}, {37, 4}};
+        for(int[] at : fast) s.boost(at[0], at[1], 2.2f, 100000f);
+        s.step(60, 1, 1f);
+        s.ask();
+        s.step(390, 13, 1f);
+        s.ask();
         out.add(json(s));
 
         // Each class's own save bytes, at each revision it reads.
