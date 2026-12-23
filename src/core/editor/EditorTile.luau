@@ -29,8 +29,14 @@ function EditorTile.new(x: number, y: number, floor: number, overlay: number, wa
 	return self
 end
 
+local environmentModules: { [string]: any } = {}
 local function environment(name: string): any
-	return (require :: any)(`../world/blocks/environment/{name}`)
+	local module = environmentModules[name]
+	if module == nil then
+		module = (require :: any)(`../world/blocks/environment/{name}`)
+		environmentModules[name] = module
+	end
+	return module
 end
 
 local function air(): any

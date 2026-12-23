@@ -196,6 +196,6 @@ return keep({}, {
 			`{#failures} of {#vectors} differ:\n{table.concat(failures, "\n", 1, math.min(#failures, 60))}`
 		)
 		-- 0 once the block classes' own load, icons and drawPlanRegion are ported.
-		assert.equal(waiting, { load = 1, icons = 0, plan = 0 }, "the blocks that wait for a method of their class")
+		assert.equal(waiting, { load = 0, icons = 0, plan = 0 }, "the blocks that wait for a method of their class")
 	end,
 })

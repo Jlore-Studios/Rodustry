@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/TractorBeamTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no test holds a client's beam sound yet.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A turret that holds one enemy unit in a beam and pulls it closer, optionally wearing
 -- it down and applying a status while it hangs there. init widens the block's clip size
 -- to cover the beam's reach.
 --
--- Partial (port/status.json): a client's beam sound is ported, but no test holds it to Java's. status starts as
--- StatusEffects.none off the holder the content build fills.
+-- status starts as StatusEffects.none off the holder the content build fills.
 local Angles = require("../../../../arc/math/Angles")
 local BaseTurret = require("./BaseTurret")
 local Color = require("../../../../arc/graphics/Color")

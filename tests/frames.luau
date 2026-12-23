@@ -1,0 +1,125 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- A frame of the draw list as tools/extract/VectorsRenderers.java writes one of Java's: sprites, quads and the steps
+-- between them, with what is drawn into, clipped to and seen through. That file's header says how each step reads.
+local DrawList = require("../src/view/DrawList")
+local Num = require("../src/core/java/Num")
+local assert = require("./assert")
+local drawn = require("./drawn")
+
+local frames = {}
+
+export type Frame = {
+	list: any,
+	-- The names of the frame buffers' textures.
+	buffers: { [any]: string },
+	projection: any,
+	-- The projection that was written last.
+	noted: { number },
+}
+
+function frames.new(list: any): Frame
+	return { list = list, buffers = {}, projection = nil, noted = { 0, 0, 0, 0 } }
+end
+
+function frames.show(value: any): string
+	if type(value) ~= "table" then
+		return tostring(value)
+	end
+	local out = {}
+	for i, item in value do
+		out[i] = frames.show(item)
+	end
+	return `[{table.concat(out, " ")}]`
+end
+
+-- What is on the list, which is finished. drawnList, for a renderer that caches, says what to write for a step that draws
+-- a list, given the step and its layer, or nil for nothing.
+function frames.events(frame: Frame, drawnList: ((any, number) -> { any }?)?): { any }
+	local list = frame.list
+	local out: { any } = {}
+	local targets = { "screen" }
+	for i = 0, list.count - 1 do
+		local kind, source = list:kind(i), list:source(i)
+		if kind == DrawList.PROJECTION then
+			frame.projection = source.val
+		elseif kind == DrawList.BLIT then
+			local event = { "blit", if source.texture == nil then "none" else frame.buffers[source.texture] or "?" }
+			table.insert(event, source.shader.name)
+			local blending = drawn.blendName(list:blend(i))
+			if blending ~= "normal" then
+				table.insert(event, blending)
+			end
+			table.insert(out, event)
+		elseif kind == DrawList.CALL then
+			if source.name == "bufferBegin" then
+				local name = frame.buffers[source.buffer:getTexture()]
+				table.insert(targets, name)
+				table.insert(out, { "target", name })
+				if source.clear ~= nil then
+					local packed = Num.floatToRawIntBits(source.clear:toFloatBits()) % 4294967296
+					table.insert(out, { "clear", packed } :: { any })
+				end
+			elseif source.name == "bufferEnd" then
+				table.remove(targets)
+				table.insert(out, { "target", targets[#targets] })
+			elseif source.name == "scissor" and source.x ~= nil then
+				table.insert(out, { "scissor", source.x, source.y, source.width, source.height } :: { any })
+			elseif source.name == "list" and drawnList ~= nil then
+				table.insert(out, drawnList(source, list:layer(i)))
+			elseif source.name == "told" then
+				table.insert(out, { "told", source.what })
+			else
+				table.insert(out, { source.name })
+			end
+		else
+			local m, noted = frame.projection, frame.noted
+			if m ~= nil and not (m[1] == noted[1] and m[5] == noted[2] and m[7] == noted[3] and m[8] == noted[4]) then
+				frame.noted = { m[1], m[5], m[7], m[8] }
+				table.insert(out, { "proj", m[1], m[5], m[7], m[8] } :: { any })
+			end
+			local command = drawn.command(list, i)
+			command[2] = frame.buffers[source] or command[2]
+			local shader = list:shader(i)
+			table.insert(out, if shader == nil then command else { "shaded", shader.name, command } :: { any })
+		end
+	end
+	assert.equal(targets, { "screen" }, "a frame buffer is left open")
+	return out
+end
+
+local function same(got: any, want: any): boolean
+	if got ~= nil and want ~= nil and want[1] == "p" then
+		-- A white pixel: x, y, color and layer.
+		return drawn.unlike(
+			got,
+			{ "r", "white", want[2], want[3], 0, 0, 1, 1, 0, want[4], 0, want[5], "normal", 0.25, 0.25, 0.75, 0.75 }
+		) == nil
+	elseif got == nil or want == nil or got[1] ~= want[1] then
+		return false
+	elseif got[1] == "shaded" then
+		return got[2] == want[2] and same(got[3], want[3])
+	elseif got[1] == "r" or got[1] == "q" then
+		return drawn.unlike(got, want) == nil
+	end
+	for k = 1, math.max(#got, #want) do
+		local equal = if got[1] == "proj" and k > 1 then drawn.near(got[k], want[k]) else got[k] == want[k]
+		if not equal then
+			return false
+		end
+	end
+	return true
+end
+
+-- The first step that isn't Java's, or nil.
+function frames.difference(where: string, got: { any }, want: { any }): string?
+	for i = 1, math.max(#got, #want) do
+		if not same(got[i], want[i]) then
+			local is, should = frames.show(got[i]), frames.show(want[i])
+			return `{where}, step {i}: got {is}, Java {should} ({#got} and {#want})`
+		end
+	end
+	return nil
+end
+
+return frames
