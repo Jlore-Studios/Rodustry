@@ -78,6 +78,17 @@ return {
 		end)
 	end,
 
+	["a writer's compression level is -1 to 9"] = function()
+		local writer = PixmapIO.PngWriter.new()
+		writer:setCompression(-1)
+		writer:setCompression(9)
+		for _, level in { -2, 10 } do
+			assert.errors(function()
+				writer:setCompression(level)
+			end, "invalid compression level")
+		end
+	end,
+
 	["CRC-32 is java.util.zip's"] = function()
 		assert.equal(CRC32.of(buffer.fromstring("123456789")), 0xCBF43926)
 		assert.equal(CRC32.of(buffer.fromstring("xx123456789x"), 2, 9), 0xCBF43926)

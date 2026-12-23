@@ -1,6 +1,5 @@
 {
   "about": "A spectre and a foreshadow: one that fills the air, and one that shoots the toughest unit in reach.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power)",
   "map": {"width": 48, "height": 28, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

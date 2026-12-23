@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but icons, the item count's font, sounds and the UI's display.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but icons, the item count's font and the UI's display.
 --
 -- A unit type: dagger, flare, scepter: what its units are made from, and what they ask of it (docs/ENTITY_COMPONENTS.md:
 -- a type holds data and doesn't implement components).
@@ -19,8 +19,7 @@
 --   - targetable, killable and hittable share their names with fields, so they take is (CLAUDE.md, rule 3),
 --     as do the drawBody, drawCell, drawItems and drawSoftShadow methods: drawUnitBody, drawUnitCell, drawUnitItems and
 --     drawUnitSoftShadow, whose (Unit), (Unit, alpha) and (x, y, rotation, alpha) are told apart by the first argument.
---   - Sounds (deathSound, wreckSound, loopSound, stepSound, tankMoveSound, moveSound, mineSound) aren't ported
---     (LICENSES.md): the fields stay nil, which the content check skips. buildRange reads Vars, which doesn't have
+--   - buildRange reads Vars, which doesn't have
 --     it yet: it stays nil, which the dump fills.
 --   - update, updatePayload, killed and landed are empty, as upstream's are. dummy, the one unit that overrides
 --     drawBody, is built as a UnitType (ContentData's note), and content/UnitTypes gives it its own.
@@ -47,14 +46,12 @@ local LAccess = require("../logic/LAccess")
 local Layer = require("../graphics/Layer")
 local Lines = require("../arc/graphics/g2d/Lines")
 local Mathf = require("../arc/math/Mathf")
-local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Pal = require("../graphics/Pal")
-local Pixmap = require("../arc/graphics/Pixmap")
-local Pixmaps = require("../arc/graphics/Pixmaps")
 local Senseable = require("../logic/Senseable")
 local Seq = require("../arc/struct/Seq")
+local Sounds = require("../gen/Sounds")
 local Stat = require("../world/meta/Stat")
 local StatUnit = require("../world/meta/StatUnit")
 local StatValues = require("../world/meta/StatValues")
@@ -70,9 +67,6 @@ local UnlockableContent = require("../ctype/UnlockableContent")
 local Vars = require("../Vars")
 local Vec2 = require("../arc/math/geom/Vec2")
 local World = require("../core/World")
-
-local AtlasRegion = TextureAtlas.AtlasRegion
-local PageType = MultiPacker.PageType
 
 local f32 = Num.f32
 local is = EntityProcess.is
@@ -424,28 +418,28 @@ function UnitType.construct(self: UnitType, name: string)
 	-- override for unit shield colour.
 	self.shieldColor = nil
 	-- sound played when this unit explodes (*not* when it is shot down)
-	self.deathSound = nil
+	self.deathSound = Sounds.unset
 	-- volume of death sound
 	self.deathSoundVolume = 1
 	-- sound played when the unit wreck is shot down
-	self.wreckSound = nil
+	self.wreckSound = Sounds.unset
 	-- volume of wreck falling sound
 	self.wreckSoundVolume = 1
 	-- sound played on loop when this unit is around.
-	self.loopSound = nil
+	self.loopSound = Sounds.none
 	-- volume of loop sound
 	self.loopSoundVolume = f32(0.5)
 	-- sound played when this mech/insect unit does a step
-	self.stepSound = nil
+	self.stepSound = Sounds.mechStepSmall
 	-- volume of step sound
 	self.stepSoundVolume = f32(0.5)
 	-- base pitch of step sound
 	self.stepSoundPitch = 1
 	self.stepSoundPitchRange = f32(0.1)
 	-- sound looped when tank moves
-	self.tankMoveSound = nil
+	self.tankMoveSound = Sounds.tankMove
 	-- sound looped when the unit moves; volume depends on velocity
-	self.moveSound = nil
+	self.moveSound = Sounds.none
 	-- volume of movement sound
 	self.moveSoundVolume = 1
 	-- pitch of movement sound based on velocity
@@ -524,7 +518,7 @@ function UnitType.construct(self: UnitType, name: string)
 	-- if true, harder materials will take longer to mine
 	self.mineHardnessScaling = true
 	-- continuous sound emitted when mining.
-	self.mineSound = nil
+	self.mineSound = Sounds.loopMineBeam
 	-- volume of mining sound.
 	self.mineSoundVolume = f32(0.6)
 	-- Target items to mine. Used in MinerAI
@@ -1179,7 +1173,16 @@ function UnitType.init(self: UnitType)
 		self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
 	end
 
-	-- deathSound and wreckSound stay nil: sounds aren't ported (the header's note).
+	if self.deathSound == Sounds.unset then
+		self.deathSound = if self.hitSize < 12
+			then Sounds.unitExplode1
+			elseif self.hitSize < 22 then Sounds.unitExplode2
+			else Sounds.unitExplode3
+	end
+
+	if self.wreckSound == Sounds.unset then
+		self.wreckSound = if self.hitSize >= 22 then Sounds.wreckFallBig else Sounds.wreckFall
+	end
 
 	if self.lightRadius == -1 then
 		self.lightRadius = Num.max(60, f32(self.hitSize * f32(2.3)))
@@ -1500,20 +1503,18 @@ function UnitType.needsBodyOutline(self: UnitType): boolean
 	return self.alwaysCreateOutline
 end
 
-local function startsWith(text: string, prefix: string): boolean
-	return string.sub(text, 1, #prefix) == prefix
-end
-
-local function isUnder(part: any): boolean
-	return part.under
-end
-
 function UnitType.createIcons(self: UnitType, packer: any)
+	local MultiPacker: any = (require :: any)("../graphics/MultiPacker")
+	local Pixmap: any = (require :: any)("../arc/graphics/Pixmap")
+	local Pixmaps: any = (require :: any)("../arc/graphics/Pixmaps")
+	local main = MultiPacker.PageType.main
+
 	UnlockableContent.createIcons(self, packer)
 
 	if self.constructor == nil then
 		error(
-			`IllegalArgumentException: No constructor set up for unit '{self.name}', add this argument to your units field: \`constructor = UnitEntity::create\``,
+			`IllegalArgumentException: No constructor set up for unit '{self.name}', add this argument to your units `
+				.. "field: `constructor = UnitEntity::create`",
 			0
 		)
 	end
@@ -1524,27 +1525,27 @@ function UnitType.createIcons(self: UnitType, packer: any)
 	self:getRegionsToOutline(toOutline)
 
 	for _, region in toOutline do
-		if AtlasRegion.instanceOf(region) and not Core.atlas:has(region.name .. "-outline") then
+		if TextureAtlas.AtlasRegion.instanceOf(region) and not Core.atlas:has(region.name .. "-outline") then
 			local outlined = Pixmaps.outline(packer:get(region), self.outlineColor, self.outlineRadius)
 
 			Drawf.checkBleed(outlined)
 
-			packer:add(PageType.main, region.name .. "-outline", outlined)
+			packer:add(main, region.name .. "-outline", outlined)
 			outlined:dispose()
 		end
 	end
 
 	if self.outlines then
-		local outlineSeq = {
+		local outlineSeq = Seq.with(
 			self.region,
 			self.jointRegion,
 			self.footRegion,
 			self.baseJointRegion,
 			self.legRegion,
-			self.treadRegion,
-		}
+			self.treadRegion
+		)
 		if Core.atlas:has(self.name .. "-leg-base") then
-			table.insert(outlineSeq, self.legBaseRegion)
+			outlineSeq:add(self.legBaseRegion)
 		end
 
 		-- note that mods with these regions already outlined will have *two* outlines made, which is... undesirable
@@ -1554,7 +1555,7 @@ function UnitType.createIcons(self: UnitType, packer: any)
 			end
 
 			self:makeOutline(
-				PageType.main,
+				main,
 				packer,
 				outlineTarget,
 				self.alwaysCreateOutline and self.region == outlineTarget,
@@ -1568,21 +1569,25 @@ function UnitType.createIcons(self: UnitType, packer: any)
 				self:makeOutline(
 					packer,
 					self.segmentRegions[i + 1],
-					self.name .. "-segment-outline" .. i,
+					`{self.name}-segment-outline{i}`,
 					self.outlineColor,
 					self.outlineRadius
 				)
 			end
 		end
 
+		local function isUnder(p: any): boolean
+			return p.under == true
+		end
+		local mod = self.minfo.mod
 		for _, weapon in self.weapons do
 			if
 				weapon.name ~= ""
-				and (self.minfo.mod == nil or startsWith(weapon.name, self.minfo.mod.name))
+				and (mod == nil or string.sub(weapon.name, 1, #mod.name) == mod.name)
 				and (weapon.top or not packer:isOutlined(weapon.name) or weapon.parts:containsBoolf(isUnder))
 			then
 				self:makeOutline(
-					PageType.main,
+					main,
 					packer,
 					weapon.region,
 					not weapon.top or weapon.parts:containsBoolf(isUnder),
@@ -1596,8 +1601,7 @@ function UnitType.createIcons(self: UnitType, packer: any)
 	if is(self.sample, "TankComp") then
 		local pix = packer:get(self.treadRegion)
 
-		for r = 0, #self.treadRects - 1 do
-			local treadRect = self.treadRects[r + 1]
+		for r, treadRect in self.treadRects do
 			-- slice is always 1 pixel wide
 			local slice = pix:crop(
 				Num.toInt(f32(treadRect.x + pix.width / 2)),
@@ -1605,22 +1609,20 @@ function UnitType.createIcons(self: UnitType, packer: any)
 				1,
 				Num.toInt(treadRect.height)
 			)
-			local frames = self.treadFrames
-			for i = 0, frames - 1 do
-				local pullOffset = self.treadPullOffset
+			for i = 0, self.treadFrames - 1 do
 				local frame = Pixmap.new(slice.width, slice.height)
 				for y = 0, slice.height - 1 do
 					local idx = y + i
 					if idx >= slice.height then
 						idx -= slice.height
-						idx += pullOffset
+						idx += self.treadPullOffset
 						idx = Mathf.modInt(idx, slice.height)
 					end
 
 					frame:setRaw(0, y, slice:getRaw(0, idx))
 				end
 
-				packer:add(PageType.main, `{self.name}-treads{r}-{i}`, frame)
+				packer:add(main, `{self.name}-treads{r - 1}-{i}`, frame)
 				frame:dispose()
 			end
 			slice:dispose()

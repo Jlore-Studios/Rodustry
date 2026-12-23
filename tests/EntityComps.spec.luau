@@ -160,6 +160,7 @@ return {
 			end
 			local javaFields: { [string]: boolean } = {}
 			local sync: { [string]: string } = {}
+			local marks: { [string]: { [string]: boolean } } = { syncLocal = {}, noSync = {}, noSerialize = {} }
 			for _, field in java.fields do
 				if field.static or field.import then
 					continue
@@ -185,9 +186,17 @@ return {
 				if field.syncField ~= nil then
 					sync[luau] = if field.syncField == "true" then "lerp" else "slerp"
 				end
+				for mark, fields in marks do
+					if (field :: any)[mark] then
+						fields[luau] = true
+					end
+				end
 			end
 			assert.equal(sorted(kinds), {}, `{name}: fields upstream doesn't have`)
 			assert.equal(meta.sync or {}, sync, `{name}: sync fields`)
+			for mark, fields in marks do
+				assert.equal((meta :: any)[mark] or {}, fields, `{name}: {mark} fields`)
+			end
 
 			local replace, priority, abstract, empty = {}, {}, {}, {}
 			for method, found in methods do

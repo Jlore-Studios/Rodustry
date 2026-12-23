@@ -530,6 +530,14 @@ function Pixmap.fillRect(self: Pixmap, x: number, y: number, width: number, heig
 	x, y = math.max(x, 0), math.max(y, 0)
 	x2, y2 = math.min(x2, self.width - 1), math.min(y2, self.height - 1)
 
+	if y > y2 + 1 then
+		-- A height below 0. Java counts y up until it is past y2, through every int there is, and so fills the rows below
+		-- and the rows above.
+		for row = 0, y2 do
+			hline(self, x, x2, row, color)
+		end
+		y2 = self.height - 1
+	end
 	for row = y, y2 do
 		hline(self, x, x2, row, color)
 	end

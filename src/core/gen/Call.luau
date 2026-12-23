@@ -30,6 +30,11 @@ function Call.setOverlay(tile: any, overlay: any)
 	(require :: any)("../world/Tile").setOverlay(tile, overlay)
 end
 
+-- NetClient's
+function Call.clearObjectives()
+	(require :: any)("../Vars").state.rules.objectives:clear()
+end
+
 -- ConstructBlock's
 function Call.deconstructFinish(tile: any, block: any, builder: any)
 	(require :: any)("../world/blocks/ConstructBlock").deconstructFinish(tile, block, builder)

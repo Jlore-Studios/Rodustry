@@ -1,6 +1,5 @@
 {
   "about": "A radar that scans, slows down without power, and the fog it lifts.",
-  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), fog (game)",
   "map": {"width": 48, "height": 48, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false, "fog": true},
   "blocks": [

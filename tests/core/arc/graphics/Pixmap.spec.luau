@@ -144,6 +144,21 @@ local RUNS: { [string]: Run } = {
 	outlineRegion = function(to, _, a)
 		return Pixmaps.outline(PixmapRegion.new(to), OUTLINE, a[1], a[2])
 	end,
+	outlineHole = function(to, _, a)
+		to:each(function(x: number, y: number)
+			local inside = x >= to.width - a[1] - a[3]
+				and x < to.width - a[1]
+				and y > a[2]
+				and y <= a[2] + a[4]
+				and y < to.height - 1
+			to:setRaw(x, y, if inside then 0 else 0xff00ffff)
+		end)
+		return Pixmaps.outline(to, OUTLINE)
+	end,
+	outlinePart = function(to, _, a)
+		local x, y = to.width // 3, to.height // 4
+		return Pixmaps.outline(PixmapRegion.new(to, x, y, to.width - x, to.height - y), OUTLINE, a[1], 1)
+	end,
 	outlineOne = function(to)
 		return Pixmaps.outline(to, OUTLINE)
 	end,
@@ -230,6 +245,9 @@ return {
 		assert.errors(function()
 			pixmap:getRaw(0, 0)
 		end)
+		assert.errors(function()
+			pixmap:getPixels()
+		end, "Pixmap already disposed")
 		pixmap:dispose()
 
 		local pixels = buffer.create(16)
@@ -275,6 +293,9 @@ return {
 		local count = 0
 		for _ in values do
 			count += 1
+		end
+		for y = 0, 4 do
+			assert.truthy(noise:getA(0, y) == 255, "every column is noise")
 		end
 		assert.truthy(count > 25)
 		assert.equal(Pixmaps.noiseTex(4, 3).width, 4)

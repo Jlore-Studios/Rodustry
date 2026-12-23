@@ -47,6 +47,9 @@ until (
 	tries=$((tries + 1))
 	if [ "$tries" -ge 5 ] || ! grep -q -E '429|Could not (GET|HEAD|resolve)|Connection (reset|refused)' "$log"; then
 		cat "$log" >&2
+		# Gradle names no test here, so say which failed and why.
+		grep -h -A 12 "<failure" upstream/mindustry/tests/build/test-results/test/*.xml 2>/dev/null | cut -c 1-300 >&2 || true
+		grep -l "<failure" upstream/mindustry/tests/build/test-results/test/*.xml >&2 2>/dev/null || true
 		echo "upstream-test:$filters failed" >&2
 		exit 1
 	fi
