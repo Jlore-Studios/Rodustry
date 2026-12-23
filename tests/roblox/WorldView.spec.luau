@@ -6,12 +6,20 @@ local assert = require("../assert")
 local busyworld = require("./busyworld")
 local host = require("./host")
 local keep = require("../keep")
+local meshes = require("./meshes")
 local pixels = require("./pixels")
 local roblox: any = require("@lune/roblox")
 local Assets = require("../../roblox/client/render/Assets")
+local Blocks = require("../../src/core/content/Blocks") :: any
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local Space = require("../../roblox/shared/Space")
+local Color = require("../../src/core/arc/graphics/Color") :: any
+local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local MenuRenderer = require("../../src/core/graphics/MenuRenderer") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local PlanetParams = require("../../src/core/graphics/g3d/PlanetParams") :: any
+local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
+local Planets = require("../../src/core/content/Planets") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local WIDTH, HEIGHT = 1280, 720
@@ -35,7 +43,7 @@ type Shown = {
 -- Every sprite has an image, if images is true.
 local function setup(images: boolean, rules: { [string]: any }?): Shown
 	local world = host.new()
-	local self: any = { host = world, service = pixels.service(), moved = 0 }
+	local self: any = { host = world, service = meshes.service(world.contents), moved = 0 }
 	world.services.AssetService = self.service
 	world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
 		self.moved += #parts
@@ -57,7 +65,7 @@ local function setup(images: boolean, rules: { [string]: any }?): Shown
 	function self.frame(x: number, y: number, scale: number?): any
 		busyworld.frame(self.busy, x, y, scale or 4)
 		self.moved = 0
-		local seen = self.view:show(self.busy.list, WIDTH, HEIGHT)
+		local seen = self.view:show(self.busy.list, WIDTH)
 		self.busy.list:begin()
 		return seen
 	end
@@ -230,6 +238,138 @@ local tests = {
 		end)
 	end,
 
+	["a map's planet is behind all of it, and stays there"] = function()
+		with(false, nil, function(shown)
+			local params = PlanetParams.new()
+			params.planet = Planets.gier
+			-- Meshes keep the shader they were made with, and busyworld has made others. The rest take a while to make.
+			local visible = {}
+			for _, planet in Vars.content:planets() do
+				visible[planet] = planet.visible
+				planet.visible = planet == Planets.gier or planet == Planets.sun
+				if planet.visible then
+					planet:load()
+				end
+			end
+			Vars.state.rules.planetBackground = params
+			-- Renderer.init makes it.
+			Vars.renderer.planets = PlanetRenderer.new()
+			shown.frame(200, 160, 1)
+			for planet, was in visible do
+				planet.visible = was
+			end
+			local buffer = Vars.renderer.backgroundBuffer
+			assert.equal(buffer:getWidth(), WIDTH)
+			local function behind(): any
+				local out = nil
+				for _, part in shown.parts() do
+					local gui = part:FindFirstChildOfClass("SurfaceGui")
+					if gui ~= nil and gui:FindFirstChild("Background") ~= nil then
+						assert.equal(out, nil)
+						out = part
+					end
+				end
+				return out
+			end
+			local part = behind()
+			assert.truthy(part ~= nil and part.CFrame.Y > 0)
+			-- As wide as the camera sees, and square.
+			assert.near(part.Size.X, WIDTH * Space.STUDS_PER_UNIT, 0.01)
+			assert.near(part.Size.Z, WIDTH * Space.STUDS_PER_UNIT, 0.01)
+			for _, other in shown.parts() do
+				assert.truthy(other == part or other.CFrame.Y < 0 or other.CFrame.Y > part.CFrame.Y)
+			end
+			assert.truthy(next(shown.service.meshes) ~= nil)
+			-- It is drawn once, and goes where the camera does.
+			local at = part.CFrame.Position
+			shown.frame(240, 160, 1)
+			assert.equal(Vars.renderer.backgroundBuffer, buffer)
+			assert.equal(behind(), part)
+			assert.near(part.CFrame.X - at.X, 40 * Space.STUDS_PER_UNIT, 1e-3)
+			-- Nothing behind a menu, and it is there again afterwards.
+			shown.view:hide(shown.busy.list)
+			assert.equal(behind(), nil)
+			shown.frame(240, 160, 1)
+			assert.truthy(behind() ~= nil)
+		end)
+	end,
+
+	["the dark is one image over what is seen, lit where the renderer's lights are"] = function()
+		with(false, nil, function(shown)
+			Vars.state.rules.lighting = true
+			Vars.state.rules.ambientLight = Color.valueOf("000000cc")
+			local lights, cast = shown.busy.renderer.lights, 0
+			local draw = lights.draw
+			lights.draw = function(self: any)
+				self:add(204, 204, 60, Color.valueOf("ff0000"), 1)
+				self:line(300, 160, 340, 160, 20, Color.valueOf("00ff00"), 1)
+				cast = self.circleIndex
+				draw(self)
+			end
+			shown.frame(240, 200)
+			assert.truthy(cast >= 1)
+			local drawn = shown.view.lights
+			local image, x, y, width, height = drawn:shown()
+			local on = shown.showing(image)
+			assert.equal(#on, 1)
+			local part = on[1]
+			assert.near(part.Size.X, width * Space.STUDS_PER_UNIT, 1e-3)
+			assert.near(part.Size.Z, height * Space.STUDS_PER_UNIT, 1e-3)
+			local px, py = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+			assert.near(px, x, 1e-2)
+			assert.near(py, y, 1e-2)
+			assert.truthy(
+				x - width / 2 <= 80 and x + width / 2 >= 400 and y - height / 2 <= 110 and y + height / 2 >= 290
+			)
+			local function at(wx: number, wy: number): (number, number, number, number)
+				local cell = drawn.map.cell
+				return pixels.at(image, (wx - x + width / 2) // cell, (y + height / 2 - wy) // cell)
+			end
+			local r, g, _, a = at(204, 204)
+			assert.truthy(r > 230 and g < 30 and a < 20, `{r} {g} {a}`)
+			r, g, _, a = at(320, 164)
+			assert.truthy(g > 200 and r < 30 and a < 50, `{r} {g} {a}`)
+			-- Beside the line, and past its end.
+			assert.truthy(select(4, at(320, 188)) > 200)
+			assert.truthy(select(4, at(372, 160)) > 200)
+			-- Drawn every other frame, and at once where the camera has gone.
+			local writes = image.writes
+			for _ = 1, 4 do
+				shown.frame(240, 200)
+			end
+			assert.equal(image.writes - writes, 2)
+			assert.equal(#shown.showing(image), 1)
+			shown.frame(500, 200)
+			shown.frame(240, 200)
+			assert.equal(image.writes - writes, 4)
+		end)
+	end,
+
+	["without an image for the lights, the dark is a rectangle"] = function()
+		with(false, nil, function(shown)
+			Vars.state.rules.lighting = true
+			Vars.state.rules.ambientLight = Color.valueOf("000000cc")
+			shown.frame(240, 200)
+			local before = #shown.showing(shown.view.lights:shown())
+			assert.equal(before, 1)
+			shown.view.lights.images = setmetatable({}, {
+				__index = function(): any
+					return {}
+				end,
+			})
+			shown.frame(240, 200)
+			local dark = 0
+			for _, part in shown.parts() do
+				local decal = part:FindFirstChildOfClass("Decal")
+				if part.CFrame.Y > 0 and math.abs(part.Size.X - 320 * Space.STUDS_PER_UNIT) < 1e-3 then
+					assert.near(if decal ~= nil then decal.Transparency else part.Transparency, 0.2, 0.01)
+					dark += 1
+				end
+			end
+			assert.equal(dark, 1)
+		end)
+	end,
+
 	["the stage shows the game, with the camera where a shake put it, and a menu without it"] = function()
 		with(false, nil, function(shown)
 			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
@@ -275,6 +415,88 @@ local tests = {
 		end)
 	end,
 
+	["the menu's background is in the interface, cut to the screen, with the shadows that were drawn as it was made"] = function()
+		with(false, nil, function(shown)
+			local world = shown.host
+			local content = world.contents
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = world.load("roblox/client/Stage").new(camera, roblox.Instance.new("Folder"))
+			Core.atlas, Core.camera = atlas, seen
+			local player = roblox.Instance.new("Folder")
+			local screen = world.load("roblox/client/Screen").new(stage.assets, player, stage.images)
+			Vars.renderer.update = function() end
+			local state = Vars.state:getState()
+			Vars.state:set(require("../../src/core/core/GameState").State.menu)
+			-- Between two frames, as UI.init does.
+			local menu = MenuRenderer.new()
+			local function frame()
+				stage:game()
+				screen:frame(function()
+					Draw.proj(0, 0, WIDTH, HEIGHT)
+					menu:render()
+				end)
+			end
+			local gui = player:FindFirstChild("Rodustry")
+			local function visible(): number
+				local count = 0
+				for _, object in gui:GetChildren() do
+					count += if object.Visible then 1 else 0
+				end
+				return count
+			end
+			frame()
+			-- Of the 800 by 400 units it has, 320 by 180 around the middle are on the screen, at 4 pixels each.
+			local made = #gui:GetChildren()
+			local whole, within = 0, 0
+			for _, step in { menu.cacheFloor, menu.cacheWall } do
+				local list = step.list
+				for i = 0, list.count - 1 do
+					local x, y, w, h = list:rect(i)
+					whole += 1
+					within += if math.abs(x - 400) < 160 + w / 2 and math.abs(y - 200) < 90 + h / 2 then 1 else 0
+				end
+			end
+			assert.truthy(within > 700 and within < whole / 2)
+			-- With the shadow, the units and the dark over it all.
+			assert.truthy(made > within and made < within * 1.1 + 200, `{made} for {within}`)
+			local image = stage.images:find(menu.shadows:getTexture())
+			local tiles, dark = Vars.world.tiles, 0
+			for x = 0, menu.width - 1 do
+				for y = 0, menu.height - 1 do
+					local wall = tiles:get(x, y):block() ~= Blocks.air
+					assert.equal(select(4, pixels.at(image, x, menu.height - 1 - y)), if wall then 255 else 0)
+					dark += if wall then 1 else 0
+				end
+			end
+			assert.truthy(dark > 0)
+			local shadow = nil
+			for _, object in gui:GetChildren() do
+				if object:IsA("ImageLabel") and content[image] ~= nil and object.ImageContent == content[image] then
+					shadow = object
+				end
+			end
+			assert.near(shadow.Size.X.Offset, menu.width * 8 * 4, 1)
+			local before = visible()
+			menu.flyers = 0
+			frame()
+			local still = visible()
+			assert.truthy(still <= before)
+			frame()
+			assert.equal(visible(), still)
+			assert.truthy(#gui:GetChildren() <= made + 5, "nothing that is kept is made again")
+			-- A larger window sees more of it.
+			Core.graphics = setmetatable({
+				getWidth = function(): number
+					return WIDTH * 2
+				end,
+			}, { __index = Core.graphics })
+			frame()
+			assert.truthy(visible() > still + 400)
+			Vars.state:set(state)
+		end)
+	end,
+
 	["images that come later take the place of plain rectangles, and a menu shows nothing"] = function()
 		with(false, nil, function(shown)
 			shown.frame(240, 200)
@@ -291,7 +513,7 @@ local tests = {
 				drills += if textureOf(part) == "rbxassetid://6" then 1 else 0
 			end
 			assert.truthy(drills >= 10, tostring(drills))
-			shown.view:hide()
+			shown.view:hide(shown.busy.list)
 			assert.equal(#shown.parts(), 0)
 			assert.equal(floors(shown), 0)
 			shown.frame(240, 200)
