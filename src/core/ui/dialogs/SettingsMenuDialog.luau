@@ -777,11 +777,16 @@ local function times(i: number): string
 	return `{i}x`
 end
 
--- Whether a phone is played with a keyboard. The inputs, and JoinDialog below, load when they are first asked for: they
--- load much of the interface, which can be what loads this.
+-- Whether a phone is played with a keyboard. A host's own inputs are Control's.
 local function setKeyboard(keyboard: boolean)
-	local handler: any = if keyboard then require("../../input/DesktopInput") else require("../../input/MobileInput")
-	Vars.control:setInput(handler.new())
+	local Control = (require :: any)("../../core/Control")
+	local input: any
+	if keyboard then
+		input = Control.DesktopInput or (require :: any)("../../input/DesktopInput")
+	else
+		input = Control.MobileInput or (require :: any)("../../input/MobileInput")
+	end
+	Vars.control:setInput(input.new())
 	Core.input:setUseKeyboard(keyboard)
 end
 
@@ -815,6 +820,7 @@ function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
 	game_:checkPref("communityservers", true, function(val)
 		Vars.defaultServers:clear()
 		if val then
+			-- Required on first use, as it brings the network's modules with it.
 			(require :: any)("./JoinDialog").fetchServers()
 		end
 	end)

@@ -1,0 +1,335 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PausedDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
+
+-- The menu of a game that's paused.
+local BaseDialog = require("./BaseDialog")
+local Class = require("../../java/Class")
+local Core = require("../../arc/Core") :: any
+local CustomRulesDialog = require("./CustomRulesDialog") :: any
+local Icon = require("../../gen/Icon") :: any
+local LoadDialog = require("./LoadDialog")
+local Log = require("../../arc/util/Log")
+local MapProcessorsDialog = require("../../editor/MapProcessorsDialog") :: any
+local SaveDialog = require("./SaveDialog")
+local Table = require("../../arc/scene/ui/layout/Table") :: any
+local Throwable = require("../../java/Throwable")
+local Vars = require("../../Vars") :: any
+
+local PausedDialog: any = setmetatable({}, BaseDialog)
+PausedDialog.__index = PausedDialog
+PausedDialog.__newindex = (BaseDialog :: any).__newindex
+
+export type PausedDialog = any
+
+-- Required here, since what sends a call may need the interface.
+local function call(): any
+	return (require :: any)("../../gen/Call")
+end
+
+function PausedDialog.new(): PausedDialog
+	local self: any = setmetatable({}, PausedDialog)
+	BaseDialog.construct(self, "@menu")
+	self.processors = MapProcessorsDialog.new()
+	self.saveDialog = SaveDialog.new()
+	self.loadDialog = LoadDialog.new()
+	self.rulesDialog = CustomRulesDialog.new()
+	self.shouldPause = true
+
+	self:clearChildren()
+	self:add(self.titleTable):growX():row()
+
+	self:stack({
+		self.cont,
+		Table.new(function(t: any)
+			t:bottom():left()
+			t:button(Icon.book, function()
+				local toEdit = Vars.state.rules:copy()
+				self.rulesDialog:showRules(toEdit, function(): any
+					return Vars.state.rules:copy()
+				end)
+				self.rulesDialog:hidden(function()
+					--apply rule changes only once it is hidden
+					Vars.state.rules = toEdit
+					call().setRules(toEdit)
+				end)
+			end)
+				:size(70)
+				:tooltip("@customize")
+				:visibleBoolp(function(): boolean
+					return Vars.state.rules.allowEditRules and (Vars.net:server() or not Vars.net:active())
+				end)
+		end),
+	})
+		:grow()
+		:row()
+
+	self:shown(function()
+		self:rebuild()
+
+		if Vars.state:isCampaign() then
+			Vars.state:getPlanet():saveStats()
+		end
+	end)
+
+	self:addCloseListener()
+	return self
+end
+
+-- What quitting does: it saves first if the game saves by itself.
+local function quitText(): string
+	local current = Vars.control.saves:getCurrent()
+	return if current ~= nil and current:isAutosave() then "@save.quit" else "@quit"
+end
+
+local function showLater(dialog: any): () -> ()
+	return function()
+		dialog:show()
+	end
+end
+
+local function rebuildDesktop(self: any, hide: () -> ())
+	local cont, state, net, ui, steam = self.cont, Vars.state, Vars.net, Vars.ui, Vars.steam
+	local tpad = -60
+
+	if steam then
+		tpad = 0
+
+		cont:check("@steam.friendsonly", not Core.settings:getBool("steampublichost2"), function(val: boolean)
+			Core.settings:put("steampublichost2", not val)
+			Vars.platform:updateLobby()
+		end)
+			:colspan(2)
+			:left()
+			:with(function(c: any)
+				ui:addDescTooltip(c, "@steam.friendsonly.tooltip")
+			end)
+			:width(440)
+			:visibleBoolp(function(): boolean
+				return net:server()
+			end)
+			:center()
+			:colspan(2)
+			:fillX()
+			:padBottom(10)
+			:padTop(-60)
+			:row()
+	end
+
+	local dw = 220
+	cont:defaults():width(dw):height(55):pad(5)
+
+	local sector = state.rules.sector
+	local showObjective = sector ~= nil and sector.preset ~= nil and sector.preset.description ~= nil
+
+	if showObjective then
+		cont:button("@objective", Icon.info, function()
+			local now = Vars.state.rules.sector
+			ui.fullText:showText(
+				"@objective",
+				if now ~= nil and now.preset ~= nil then now.preset.description else "oh dear"
+			)
+		end):padTop(tpad)
+	end
+
+	cont:button("@abandon", Icon.cancel, function()
+		ui.planet:abandonSectorConfirm(Vars.state.rules.sector, hide)
+	end)
+		:padTop(tpad)
+		:colspan(if showObjective then 1 else 2)
+		:width(if showObjective then dw else dw * 2 + 10)
+		:disabledBoolf(function(): boolean
+			return net:client() or Vars.state.gameOver
+		end)
+		:visibleBoolp(function(): boolean
+			return Vars.state.rules.sector ~= nil
+		end)
+		:row()
+
+	cont:button("@back", Icon.left, hide):name("back")
+	cont:button("@settings", Icon.settings, showLater(ui.settings)):name("settings")
+
+	if not state:isCampaign() and not state:isEditor() then
+		cont:row()
+		cont:button("@savegame", Icon.save, showLater(self.saveDialog))
+		cont:button("@loadgame", Icon.upload, showLater(self.loadDialog)):disabledBoolf(function(): boolean
+			return net:active()
+		end)
+	end
+
+	cont:row()
+
+	--the button runs out of space when the editor button is added, so use the mobile text
+	cont:button(if state:isEditor() then "@hostserver.mobile" else "@hostserver", Icon.host, function()
+		if net:server() and steam then
+			Vars.platform:inviteFriends()
+		else
+			ui.host:show()
+		end
+	end)
+		:disabledBoolf(function(): boolean
+			return not ((steam and net:server()) or not net:active())
+		end)
+		:colspan(if state:isEditor() then 1 else 2)
+		:width(if state:isEditor() then dw else dw * 2 + 10)
+		:update(function(e: any)
+			e:setText(
+				if net:server() and steam
+					then "@invitefriends"
+					elseif Vars.state:isEditor() then "@hostserver.mobile"
+					else "@hostserver"
+			)
+		end)
+
+	if state:isEditor() then
+		cont:button("@editor.worldprocessors", Icon.logic, function()
+			self:hide()
+			self.processors:show()
+		end)
+	end
+
+	cont:row()
+
+	cont:button("@quit", Icon.exit, function()
+		self:showQuitConfirm()
+	end)
+		:colspan(2)
+		:width(dw + 10)
+		:update(function(s: any)
+			s:setText(quitText())
+		end)
+end
+
+local function rebuildMobile(self: any, hide: () -> ())
+	local cont, state, net, ui = self.cont, Vars.state, Vars.net, Vars.ui
+	cont:defaults():size(130):pad(5)
+	cont:buttonRow("@back", Icon.play, hide)
+	cont:buttonRow("@settings", Icon.settings, showLater(ui.settings))
+
+	if not state:isCampaign() and not state:isEditor() then
+		cont:buttonRow("@save", Icon.save, showLater(self.saveDialog))
+
+		cont:row()
+
+		cont:buttonRow("@load", Icon.download, function()
+			if net:active() then
+				ui.database:show()
+			else
+				self.loadDialog:show()
+			end
+		end):update(function(t: any)
+			local image = t:getChildren():first()
+			image:setDrawable(if net:active() then Icon.book else Icon.download)
+			t:setText(if net:active() then "@database" else "@load")
+		end)
+	elseif state:isCampaign() then
+		cont:buttonRow("@research", Icon.tree, showLater(ui.research))
+
+		cont:row()
+
+		cont:buttonRow("@planetmap", Icon.map, function()
+			hide()
+			ui.planet:show()
+		end)
+	else
+		cont:row()
+	end
+
+	cont:buttonRow("@hostserver.mobile", Icon.host, showLater(ui.host)):disabledBoolf(function(): boolean
+		return net:active()
+	end)
+
+	cont:buttonRow("@quit", Icon.exit, function()
+		self:showQuitConfirm()
+	end):update(function(s: any)
+		s:setText(quitText())
+		s:getLabelCell():growX():wrap()
+	end)
+end
+
+function PausedDialog.rebuild(self: PausedDialog)
+	self.cont:clear()
+
+	self:update(function()
+		if Vars.state:isMenu() and self:isShown() then
+			self:hide()
+		end
+	end)
+
+	local function hide()
+		self:hide()
+	end
+	if not Vars.mobile then
+		rebuildDesktop(self, hide)
+	else
+		rebuildMobile(self, hide)
+	end
+end
+
+function PausedDialog.showQuitConfirm(self: PausedDialog)
+	local function quit()
+		self:runExitSave()
+		self:hide()
+	end
+
+	if Vars.confirmExit then
+		Vars.ui:showConfirm("@confirm", "@quit.confirm", quit)
+	else
+		quit()
+	end
+end
+
+function PausedDialog.checkPlaytest(_self: PausedDialog): boolean
+	if Vars.state.playtestingMap ~= nil then
+		--no exit save here
+		local testing = Vars.state.playtestingMap
+		Vars.logic:reset()
+		Vars.ui.editor:resumeAfterPlaytest(testing)
+		return true
+	end
+	return false
+end
+
+-- save: whether the game saves, if it saves by itself. True if it's left out.
+function PausedDialog.runExitSave(self: PausedDialog, save: boolean?)
+	local wasClient = Vars.net:client()
+	if Vars.net:client() then
+		Vars.netClient:disconnectQuietly()
+	end
+
+	if Vars.state:isEditor() and not wasClient then
+		Vars.ui.editor:resumeEditing()
+		return
+	elseif self:checkPlaytest() then
+		return
+	end
+
+	local current = Vars.control.saves:getCurrent()
+	if current == nil or not current:isAutosave() or wasClient or Vars.state.gameOver or Vars.disableSave then
+		Vars.logic:reset()
+		return
+	end
+
+	if save ~= false then
+		Vars.ui:loadAnd("@saving", function()
+			local ok, thrown = pcall(function()
+				Vars.control.saves:getCurrent():save()
+			end)
+			if not ok then
+				local e = Throwable.of(thrown)
+				Log.errThrowable(e)
+				Vars.ui:showException("[accent]" .. Core.bundle:get("savefail"), e)
+			end
+			Vars.logic:reset()
+		end)
+	end
+end
+
+Class.define(PausedDialog, {
+	name = "mindustry.ui.dialogs.PausedDialog",
+	kind = "class",
+	super = "mindustry.ui.dialogs.BaseDialog",
+	opaque = true,
+})
+
+return table.freeze(PausedDialog) :: any

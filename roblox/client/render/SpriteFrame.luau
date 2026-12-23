@@ -9,13 +9,15 @@
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average, and a quad of a texture that isn't a rectangle shows no texture.
 --   - A turned sprite at a scissor's edge isn't cut: it shows if its middle is inside.
---   - Lights don't light: what is dark is as dark everywhere (lightEnd's ambient color).
+--   - Without lights (Options), lights don't light: the dark is one rectangle in lightEnd's ambient color.
 --   - A buffer as large as the screen isn't one: what is drawn into it shows at once, as faint as the shader that would
 --     have shown it makes it (fades).
---   - The steps it doesn't know (stencil, blit, points, meshes, bloom) go to onStep, which a renderer may handle.
+--   - A stencil cuts to the box around its mask, whatever the mask's shape, as a scissor does.
+--   - The steps it doesn't know (blit, points, meshes, bloom) go to onStep, which a renderer may handle.
 --
 -- A list that is kept (a "list" step) has a SpriteFrame of its own, which is shown once and then left alone until the
--- step gives another table or its level changes. What isn't on the screen of it is made too: the camera moves.
+-- step gives another table or its level changes. What isn't on the screen of it is made too: the camera moves. But one
+-- whose step names no place in the world (spot), as the menu's background, is cut to what is seen, and stays.
 local Backend = require("./Backend")
 local Levels = require("./Levels")
 local Shapes = require("./Shapes")
@@ -60,11 +62,26 @@ export type Options = {
 	images: Images?,
 	-- What bakes the floor's chunks. Without it, they are kept as any list is.
 	floors: Floors?,
-	-- Whether only what is on the screen of a kept list is made, for a camera that stands still. It is made anew when the
-	-- screen's size changes.
-	culled: boolean?,
+	-- What draws the lights in the dark.
+	lights: Lights?,
+	-- What shows the planets. Only a screen's backend has a place for it.
+	scenes: Scenes?,
+	-- What shows the planet behind a map, which is drawn into a buffer.
+	background: Background?,
 	-- How much of the alpha of what is drawn into a buffer as large as the screen each shader leaves.
 	fades: { [any]: number }?,
+}
+
+-- Background.luau's side of this.
+export type Background = {
+	begin: (self: any, buffer: any) -> boolean,
+	step: (self: any, source: any) -> (),
+	find: (self: any, texture: any) -> any,
+}
+
+-- Scene.luau's side of this: a step of the planets, for a box in the list's units, gives what to show once the last is in.
+export type Scenes = {
+	step: (self: any, source: any, left: number, bottom: number, width: number, height: number) -> any,
 }
 
 -- Images.luau's side of this.
@@ -78,6 +95,16 @@ export type Images = {
 	-- The image of a texture that has one, whether it covers the map however little of it a sprite asks for, and whether
 	-- such a one is black whatever color it is drawn in.
 	find: (self: any, texture: any, pixmap: any?) -> (any?, boolean?, boolean?),
+}
+
+-- Lights.luau's side of this.
+export type Lights = {
+	-- Starts on what a box of the world has. False if it stays as it was.
+	begin: (self: any, left: number, bottom: number, right: number, top: number) -> boolean,
+	draw: (self: any, list: any, index: number) -> (),
+	finish: (self: any, ambient: any) -> (),
+	-- The image of the dark with the lights in it, and where it goes: its middle, its width and its height.
+	shown: (self: any) -> (any?, number, number, number, number),
 }
 
 -- Floors.luau's side of this.
@@ -110,14 +137,13 @@ type Kept = {
 	base: number,
 	top: number,
 	transform: { number }?,
-	-- The box it was made for, if only what is on the screen is.
-	right: number,
-	upTo: number,
+	-- What was seen of it, if it is cut to that.
+	box: { number }?,
 	seen: number,
 	hidden: boolean,
 }
 
-type Mode = "screen" | "draw" | "skip"
+type Mode = "screen" | "draw" | "skip" | "light" | "background" | "mask"
 
 -- The sprites of one look: the first `used` show this frame, and `last` did in the frame before.
 type Pool = { look: Backend.Look, slots: { Slot }, used: number, last: number, idle: number }
@@ -162,9 +188,17 @@ export type SpriteFrame = typeof(setmetatable(
 		fade: number,
 		-- The scissor now, in the list's units: left, bottom, right, top.
 		scissored: boolean,
+		-- Whether a stencil is on, the box around what its mask has so far, and the scissor that was there before it, or none.
+		masked: boolean,
+		mask: { number },
+		before: { number }?,
+		-- Where on the screen what is drawn goes (Gl.viewport), in the list's units: its left, bottom, width and height.
+		viewport: { number },
 		clip: { number },
 		-- What it cuts off the sprite that is shown next.
 		cut: { number },
+		-- What the frame sees: left, bottom, right, top.
+		box: { number },
 	},
 	SpriteFrame
 ))
@@ -204,8 +238,13 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		modes = {},
 		fade = 1,
 		scissored = false,
+		masked = false,
+		mask = { 0, 0, 0, 0 },
+		before = nil :: { number }?,
+		viewport = { 0, 0, 0, 0 },
 		clip = { 0, 0, 0, 0 },
 		cut = { 0, 0, 0, 0 },
+		box = { 0, 0, 0, 0 },
 	}, SpriteFrame)
 end
 
@@ -544,10 +583,11 @@ local function hideFrom(self: SpriteFrame, pool: Pool, from: number, to: number)
 end
 
 -- Shows a list that is kept, or leaves it as it is.
-local function keep(self: SpriteFrame, given: any, left: number, bottom: number, right: number, top: number)
-	if not self.options.culled then
-		left, bottom, right, top = -math.huge, -math.huge, math.huge, math.huge
-	end
+local function sameBox(a: { number }?, b: { number }): boolean
+	return a ~= nil and a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4]
+end
+
+local function keep(self: SpriteFrame, given: any)
 	local levels = self.levels
 	-- Those of one layer that follow each other lie side by side, on one level.
 	if self.runLayer == nil or self.runLayer ~= given.layer then
@@ -574,8 +614,6 @@ local function keep(self: SpriteFrame, given: any, left: number, bottom: number,
 			step = nil,
 			base = 0,
 			top = 0,
-			right = right,
-			upTo = top,
 			seen = 0,
 			hidden = true,
 		}
@@ -583,18 +621,17 @@ local function keep(self: SpriteFrame, given: any, left: number, bottom: number,
 		table.insert(self.keptOrder, key)
 	end
 	kept.seen = self.frame
+	local box = if given.spot == nil then self.box else nil
 	if
 		kept.hidden
 		or kept.step ~= given
 		or kept.base ~= base
-		or kept.right ~= right
-		or kept.upTo ~= top
 		or not sameTransform(kept.transform, self.transform)
+		or (box ~= nil and not sameBox(kept.box, box))
 	then
 		kept.hidden, kept.step, kept.base, kept.transform = false, given, base, self.transform
-		kept.right, kept.upTo = right, top
-		kept.frame:draw(given.list, left, bottom, right, top, 1, base, self.transform)
-		kept.top = kept.frame.levels.top
+		kept.box = if box ~= nil then table.clone(box) else nil
+		kept.top = kept.frame:showKept(given.list, base, self.transform, kept.box)
 	end
 	levels:reach(kept.top)
 end
@@ -614,18 +651,105 @@ local function fadeOf(self: SpriteFrame, list: any, i: number, target: any): num
 end
 
 local function ambient(self: SpriteFrame, color: any, left: number, bottom: number, right: number, top: number)
+	if color.a <= 0 then
+		return
+	end
+	local cut = self.cut
+	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+	local level = self.levels:over()
+	local lights = self.options.lights
+	if lights ~= nil then
+		local image, x, y, width, height = lights:shown()
+		if image ~= nil then
+			local pool = objectPool(self, image, 0, 0, 1, 1)
+			show(self, pool, x, y, level, 0, width, height, false, false, 0xffffff, 1)
+			return
+		end
+	end
 	local packed = bit32.bor(
 		math.round(color.r * 255),
 		bit32.lshift(math.round(color.g * 255), 8),
 		bit32.lshift(math.round(color.b * 255), 16)
 	)
-	if color.a > 0 then
-		local cut = self.cut
-		cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
-		local pool = imagePool(self, "white", 0, 0, 1, 1)
-		local x, y = (left + right) / 2, (bottom + top) / 2
-		show(self, pool, x, y, self.levels:over(), 0, right - left, top - bottom, false, false, packed, color.a)
+	local x, y = (left + right) / 2, (bottom + top) / 2
+	local pool = imagePool(self, "white", 0, 0, 1, 1)
+	show(self, pool, x, y, level, 0, right - left, top - bottom, false, false, packed, color.a)
+end
+
+-- "begin": what is drawn is a mask. "contents": what is drawn shows in the mask. "end": all is as it was.
+local function stencil(self: SpriteFrame, what: string)
+	local clip, mask = self.clip, self.mask
+	if what == "begin" then
+		if self.mode == "screen" then
+			self.mode, self.masked = "mask", true
+			self.before = if self.scissored then table.clone(clip) else nil
+			mask[1], mask[2], mask[3], mask[4] = math.huge, math.huge, -math.huge, -math.huge
+		end
+	elseif not self.masked then
+		return
+	elseif what == "contents" then
+		self.mode = "screen"
+		local before = self.before or { -math.huge, -math.huge, math.huge, math.huge }
+		clip[1], clip[2] = math.max(mask[1], before[1]), math.max(mask[2], before[2])
+		clip[3], clip[4] = math.min(mask[3], before[3]), math.min(mask[4], before[4])
+		self.scissored = true
+	else
+		local before = self.before
+		self.mode, self.masked, self.before = "screen", false, nil
+		self.scissored = before ~= nil
+		if before ~= nil then
+			clip[1], clip[2], clip[3], clip[4] = table.unpack(before)
+		end
 	end
+end
+
+-- Grows a stencil's mask by a sprite or a quad.
+local function cover(self: SpriteFrame, list: any, i: number)
+	local mask, m = self.mask, self.transform
+	local function point(x: number, y: number)
+		if m ~= nil then
+			x, y = m[1] * x + m[4] * y + m[7], m[2] * x + m[5] * y + m[8]
+		end
+		mask[1], mask[2] = math.min(mask[1], x), math.min(mask[2], y)
+		mask[3], mask[4] = math.max(mask[3], x), math.max(mask[4], y)
+	end
+	if list:kind(i) == list.QUAD then
+		for n = 0, 3 do
+			local x, y = list:corner(i, n)
+			point(x, y)
+		end
+	else
+		local x, y, width, height, rotation = list:rect(i)
+		local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
+		for _, side in { -0.5, 0.5 } do
+			for _, other in { -0.5, 0.5 } do
+				local dx, dy = side * width, other * height
+				point(x + dx * cos - dy * sin, y + dx * sin + dy * cos)
+			end
+		end
+	end
+end
+
+-- Shows the planets: the bodies, their air, and what is drawn over them.
+local function scene(self: SpriteFrame, shown: any, left: number, bottom: number, right: number, top: number)
+	local cut = self.cut
+	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+	if shown.frame ~= nil then
+		local pool = poolOf(self, "\0scene", "rect", nil, 0, 0, 1, 1)
+		pool.look.scene = shown.frame
+		local x, y = (left + right) / 2, (bottom + top) / 2
+		show(self, pool, x, y, self.levels:over(), 0, right - left, top - bottom, false, false, 0xffffff, 1)
+	end
+	for _, air in shown.airs do
+		local image = objectPool(self, air.image, 0, 0, 1, 1)
+		show(self, image, air.x, air.y, self.levels:over(), 0, air.width, air.height, false, false, 0xffffff, 1)
+	end
+	-- They are where they are on the screen already.
+	local transform = self.transform
+	self.transform, self.runLayer = nil, nil
+	keep(self, { name = "list", list = shown.list, spot = shown.list, disposed = false })
+	self.transform, self.runLayer = transform, nil
+	self.levels:over()
 end
 
 -- Heeds a step that says how what follows is drawn. Scissors are in pixels, from the bottom left of what is shown.
@@ -647,8 +771,11 @@ local function step(
 		self.transform = after(self.outer, self.inner)
 	elseif kind == list.PROJECTION then
 		self.projection = source.val
-		self.outer = projected(source.val, left, bottom, right - left, top - bottom)
+		local port = self.viewport
+		self.outer = projected(source.val, port[1], port[2], port[3], port[4])
 		self.transform = after(self.outer, self.inner)
+	elseif kind == list.STENCIL then
+		stencil(self, source)
 	elseif kind ~= list.CALL then
 		-- A buffer as large as the screen was shown as it was drawn.
 		local faded = kind == list.BLIT and self.options.fades ~= nil and self.options.fades[source.shader] ~= nil
@@ -656,13 +783,23 @@ local function step(
 			self.onStep(list, i)
 		end
 	elseif source.name == "list" then
-		keep(self, source, left, bottom, right, top)
+		keep(self, source)
 	elseif source.name == "scissor" then
 		self.scissored = source.x ~= nil
 		if self.scissored then
 			local clip = self.clip
 			clip[1], clip[2] = left + source.x / pixels, bottom + source.y / pixels
 			clip[3], clip[4] = clip[1] + source.width / pixels, clip[2] + source.height / pixels
+		end
+	elseif source.name == "gl" and source.call == "viewport" then
+		local port = self.viewport
+		port[1], port[2] = left + source.x / pixels, bottom + source.y / pixels
+		port[3], port[4] = source.width / pixels, source.height / pixels
+	elseif self.options.scenes ~= nil and (source.name == "gl" or source.name == "mesh") then
+		local x, y, width, height = table.unpack(self.viewport)
+		local shown = (self.options.scenes :: Scenes):step(source, x, y, width, height)
+		if shown ~= nil then
+			scene(self, shown, x, y, x + width, y + height)
 		end
 	elseif source.name == "lightEnd" then
 		ambient(self, source.ambient, left, bottom, right, top)
@@ -677,8 +814,10 @@ local function target(self: SpriteFrame, list: any, i: number): boolean
 	local name = source.name
 	if name == "bufferBegin" then
 		table.insert(self.modes, self.mode)
-		local images = self.options.images
-		if self.mode == "skip" or images == nil then
+		local images, background = self.options.images, self.options.background
+		if self.mode == "screen" and background ~= nil and background:begin(source.buffer) then
+			self.mode = "background"
+		elseif self.mode == "skip" or images == nil then
 			self.mode = "skip"
 		else
 			self.mode = images:begin(source.buffer, source.clear, self.projection)
@@ -694,8 +833,13 @@ local function target(self: SpriteFrame, list: any, i: number): boolean
 		self.mode = (table.remove(self.modes) or "screen") :: Mode
 	elseif name == "lightBegin" then
 		table.insert(self.modes, self.mode)
-		self.mode = "skip"
+		local lights, box = self.options.lights, self.box
+		local lit = self.mode == "screen" and lights ~= nil and lights:begin(box[1], box[2], box[3], box[4])
+		self.mode = if lit then "light" else "skip"
 	elseif name == "lightEnd" then
+		if self.mode == "light" then
+			(self.options.lights :: Lights):finish(source.ambient)
+		end
 		self.mode = (table.remove(self.modes) or "screen") :: Mode
 		return self.mode ~= "screen"
 	else
@@ -764,6 +908,45 @@ function SpriteFrame.show(
 	end
 end
 
+-- Shows a list that is kept, over a level: all of it, or what is in a box (left, bottom, right, top). Returns the
+-- highest level in it.
+function SpriteFrame.showKept(
+	self: SpriteFrame,
+	list: any,
+	base: number,
+	transform: { number }?,
+	box: { number }?
+): number
+	if box ~= nil then
+		self:draw(list, box[1], box[2], box[3], box[4], 1, base, transform)
+	else
+		self:draw(list, -math.huge, -math.huge, math.huge, math.huge, 1, base, transform)
+	end
+	return self.levels.top
+end
+
+-- Heeds only what a finished list draws into buffers. The rest of it isn't shown.
+function SpriteFrame.buffers(self: SpriteFrame, list: any)
+	self.mode = "screen"
+	table.clear(self.modes)
+	for i = 0, list.count - 1 do
+		local kind = list:kind(i)
+		local name = if kind == list.CALL then list:source(i).name else nil
+		if name == "bufferBegin" or name == "bufferEnd" then
+			target(self, list, i)
+		else
+			if self.mode == "draw" then
+				(self.options.images :: Images):draw(list, i)
+			elseif self.mode == "background" and kind == list.CALL then
+				(self.options.background :: Background):step(list:source(i))
+			end
+			if kind == list.PROJECTION then
+				self.projection = list:source(i).val
+			end
+		end
+	end
+end
+
 -- Hides everything, for a while.
 function SpriteFrame.hide(self: SpriteFrame)
 	for _, pool in self.order do
@@ -787,6 +970,11 @@ function SpriteFrame.draw(
 	self.runLayer = nil
 	self.mode, self.fade = "screen", 1
 	table.clear(self.modes)
+	self.masked, self.before = false, nil
+	local port = self.viewport
+	port[1], port[2], port[3], port[4] = left, bottom, right - left, top - bottom
+	local box = self.box
+	box[1], box[2], box[3], box[4] = left, bottom, right, top
 	levels:clear(base)
 	self.moves = 0
 	for _, pool in self.order do
@@ -809,9 +997,15 @@ function SpriteFrame.draw(
 		elseif self.mode ~= "screen" then
 			if self.mode == "draw" then
 				(images :: Images):draw(list, i)
+			elseif self.mode == "light" then
+				(self.options.lights :: Lights):draw(list, i)
+			elseif self.mode == "background" and kind == CALL then
+				(self.options.background :: Background):step(list:source(i))
+			elseif self.mode == "mask" and (kind == SPRITE or kind == QUAD) then
+				cover(self, list, i)
 			end
 			-- A projection and a transform last after the buffer's end.
-			if kind == list.PROJECTION or kind == list.TRANSFORM then
+			if kind == list.PROJECTION or kind == list.TRANSFORM or (self.mode == "mask" and kind == list.STENCIL) then
 				step(self, list, i, left, bottom, right, top, pixels)
 			end
 			continue
@@ -925,6 +1119,16 @@ function SpriteFrame.object(
 	color: number,
 	alpha: number
 )
+	local background = self.options.background
+	local behind = if background ~= nil then background:find(list:source(i)) else nil
+	if behind ~= nil then
+		local pool = poolOf(self, "\0background", "rect", nil, 0, 0, 1, 1)
+		pool.look.scene = behind
+		local cut = self.cut
+		cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+		show(self, pool, x, y, self.levels:over(), 0, math.abs(width), math.abs(height), false, false, 0xffffff, 1)
+		return
+	end
 	local object, map, black = images:find(list:source(i), list:image(i))
 	if object == nil then
 		return

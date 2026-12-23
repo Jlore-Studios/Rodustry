@@ -15,6 +15,8 @@ export type Look = {
 	image: string?,
 	-- Or an image made as the game runs (Images): Roblox's EditableImage.
 	object: any?,
+	-- Or a scene (Scene, Background): a GuiObject, which isn't the sprite's own.
+	scene: any?,
 	u: number,
 	v: number,
 	u2: number,

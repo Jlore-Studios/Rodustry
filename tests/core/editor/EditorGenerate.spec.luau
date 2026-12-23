@@ -23,6 +23,7 @@ local MapEditor = require("../../../src/core/editor/MapEditor") :: any
 local MapGenerateDialog = require("../../../src/core/editor/MapGenerateDialog")
 local Maps = require("../../../src/core/maps/Maps") :: any
 local Mathf = require("../../../src/core/arc/math/Mathf") :: any
+local MedianFilter = require("../../../src/core/maps/filters/MedianFilter") :: any
 local MirrorFilter = require("../../../src/core/maps/filters/MirrorFilter") :: any
 local NoiseFilter = require("../../../src/core/maps/filters/NoiseFilter") :: any
 local Num = require("../../../src/core/java/Num")
@@ -59,6 +60,9 @@ function BusyFilter.applyGenerateInput(_self: any, input: any)
 			error("IllegalStateException: busy", 0)
 		end
 	end
+	if input.x == 0 and input.y == 0 then
+		tell("made", Vars.world:isGenerating())
+	end
 	input.floor = Blocks.grass
 end
 
@@ -94,6 +98,12 @@ local function filters(n: number): any
 		local busy = setmetatable({}, BusyFilter)
 		GenerateFilter.construct(busy)
 		return Seq.with(busy)
+	elseif n == 7 then
+		return Seq.with(mirror(0, 1.5, 0.5), mirror(90, 0.5, Num.f32(1.7)))
+	elseif n == 8 then
+		local median = MedianFilter.new()
+		median.radius = 7
+		return Seq.with(median)
 	end
 	local every = Seq.new()
 	for _, new in Maps.allFilterTypes do
@@ -118,8 +128,21 @@ local function world()
 	tiles:get(2, 0).extraData = 300
 end
 
+-- The dialog, the pixels and the texture that tellAll last saw.
+local seen: { any } = {}
+
 local function tellAll()
 	local list, dragging, pixmap = generate.filters, generate.draggingField, generate.pixmap
+	-- Java's vectors don't have these: what a preview no longer uses is freed, and its texture has its pixels once it's
+	-- made.
+	if seen[1] == generate and seen[2] ~= nil and seen[2] ~= pixmap then
+		assert.truthy(seen[2]:isDisposed())
+		assert.truthy(seen[3]:isDisposed())
+	end
+	seen = { generate, pixmap, generate.texture }
+	if pixmap ~= nil and not generate.generating then
+		assert.truthy(buffer.tostring(generate.texture.image:getPixels()) == buffer.tostring(pixmap:getPixels()))
+	end
 	tell(
 		if list:isEmpty() or getmetatable(list:first()) ~= BusyFilter then JsonIO.write(list) else "busy",
 		generate.generating,
@@ -301,6 +324,9 @@ return {
 	end,
 	["the mouse drags a mirror's line as in Java"] = function()
 		play("mirrors", false)
+	end,
+	["lines past a map, a wide preview and updates at once are as in Java"] = function()
+		play("more", false)
 	end,
 	["updates wait for one another, and the wheel for its pane, as in Java"] = function()
 		play("busy", true)

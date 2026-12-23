@@ -5,8 +5,6 @@
 -- Handles files in a modded context: a file a pack or mod adds stands in for the game's own at the same path.
 --
 -- The translation:
--- - Headless, Java's loadSound returns Sounds.none, a Sound with nothing in it. Sounds aren't ported, so FileTree.none
---   is one.
 -- - An asset that fails to load prints its stack trace in Java. Here it goes to the log.
 local Core = require("../arc/Core")
 local Fi = require("../arc/files/Fi")
@@ -16,6 +14,7 @@ local MusicLoader = require("../arc/assets/loaders/MusicLoader")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local Sound: any = require("../arc/audio/Sound")
 local SoundLoader = require("../arc/assets/loaders/SoundLoader")
+local Sounds = require("../gen/Sounds")
 local Vars = require("../Vars")
 
 local FileTree = {}
@@ -27,9 +26,6 @@ type Fields = {
 	loadedMusic: ObjectMap.ObjectMap,
 }
 export type FileTree = typeof(setmetatable({} :: Fields, FileTree))
-
--- The sound that plays nothing.
-FileTree.none = Sound.new()
 
 function FileTree.new(): FileTree
 	return setmetatable({
@@ -74,7 +70,7 @@ end
 -- sound instance.
 function FileTree.loadSound(self: FileTree, soundName: string): any
 	if Vars.headless then
-		return FileTree.none
+		return Sounds.none
 	end
 
 	return self.loadedSounds:getProv(soundName, function(): any

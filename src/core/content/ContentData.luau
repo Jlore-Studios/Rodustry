@@ -1723,8 +1723,23 @@ end
 function ContentData.finish()
 	local done = building
 	building = {}
+	local named = {}
 	for _, built in done do
-		fill(built.object, built.entry, "", {})
+		local object, entry = built.object, built.entry
+		-- The dump was made without texts, so a localized name in it is the content's own. The constructor's is the bundle's.
+		local localized = object.localizedName
+		fill(object, entry, "", {})
+		if localized ~= nil and entry.localizedName ~= nil then
+			if entry.localizedName == entry.name then
+				object.localizedName = localized
+			else
+				table.insert(named, object)
+			end
+		end
+	end
+	-- Ores: OreBlock's constructor gives them their item's.
+	for _, ore in named do
+		ore.localizedName = ore.itemDrop.localizedName
 	end
 	for _, built in done do
 		if built.entry["$tech"] ~= nil then

@@ -14,6 +14,8 @@ local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
+local LEAST_EDELTA = f32(0.00000001)
+
 local ConsumeLiquid = setmetatable({}, ConsumeLiquidBase)
 ConsumeLiquid.__index = ConsumeLiquid
 
@@ -55,7 +57,7 @@ end
 
 function ConsumeLiquid.efficiency(self: ConsumeLiquid, build: any): number
 	local ed = f32(build:edelta() * build:efficiencyScale())
-	if ed <= f32(0.00000001) then
+	if ed <= LEAST_EDELTA then
 		return 0
 	end
 	-- there can be more liquid than necessary, so cap at 1

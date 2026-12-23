@@ -416,6 +416,10 @@ function NetServer.connect(self: NetServer, con: any, packet: Packets.ConnectPac
 
 	self:sendWorldAndAssets(player)
 
+	if Vars.platform ~= nil then
+		Vars.platform:updateRPC()
+	end
+
 	Events.fire(EventType.PlayerConnect.new(player))
 end
 

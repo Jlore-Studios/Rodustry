@@ -167,8 +167,9 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
 
 ## Next
 
-1. `PlanetDialog`: `src/core/graphics/g3d/PlanetRenderer.luau` draws what it shows. Hold it to Java as slice 9's dialogs
-   are, then give `VectorsGameResearch.java` a real one: its planets' dialog is a stand-in.
+1. `PlanetDialog`: `lane/game-10-planet-dialog` has the whole dialog, `tools/extract/VectorsGamePlanets.java` and its
+   spec. Still to come there: the pointer, the map's editing, new sectors one by one, a tall screen, and the mutation
+   check. Then give `VectorsGameResearch.java` a real one: its planets' dialog is a stand-in.
 2. What Needs lists, as each lands. WorldLabel has: hold where a marker's label goes, and its size, to Java.
 
 ## Needs
@@ -184,6 +185,9 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
 
 ## Open problems
 
+- On `train/1223-1500` (5a274c9a), without this lane's work, four specs fail in a whole run (`--jobs 4`): `Vars`,
+  `UnitType`, and `EditorWaves` and `DesktopInput`, which pass alone, so a spec before them leaves something behind.
+  `units-hud.json` differed between the extract run's two passes in one run here.
 - A vector must not walk an `ObjectMap` or a set of content in its own order: blocks and items hash by identity, so CI's
   whole run (`sh tools/extract/run.sh`) and a class run alone can write different files. Sort by id first, and run the
   whole of it before a slice's last push.

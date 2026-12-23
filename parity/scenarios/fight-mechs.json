@@ -1,0 +1,29 @@
+{
+  "about": "A reign and a scepter march on a base and tear its walls down, while a mace burns what is close.",
+  "map": {"width": 60, "height": 40, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 20},
+    {"block": "duo", "x": 14, "y": 14, "ammo": {"graphite": 14}},
+    {"block": "hail", "x": 14, "y": 26, "ammo": {"graphite": 10}},
+    {"block": "titanium-wall-large", "x": 18, "y": 16, "y2": 24},
+    {"block": "mender", "x": 11, "y": 23},
+    {"block": "combustion-generator", "x": 10, "y": 12},
+    {"block": "core-shard", "x": 54, "y": 20, "team": "crux"}
+  ],
+  "units": [
+    {"type": "reign", "x": 38, "y": 20, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "scepter", "x": 42, "y": 12, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "mace", "x": 30, "y": 27, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "fortress", "x": 12, "y": 24, "rotation": 0, "ai": "GroundAI"}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "reign": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "scepter": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "mace": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "fortress": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"]
+  }
+}

@@ -9,6 +9,7 @@ local FileTree = require("../../../src/core/core/FileTree") :: any
 local Log = require("../../../src/core/arc/util/Log") :: any
 local Music = require("../../../src/core/arc/audio/Music") :: any
 local Sound = require("../../../src/core/arc/audio/Sound") :: any
+local Sounds = require("../../../src/core/gen/Sounds") :: any
 local Throwable = require("../../../src/core/java/Throwable") :: any
 local Vars = require("../../../src/core/Vars") :: any
 
@@ -116,8 +117,8 @@ end
 tests["a headless game loads none"] = function()
 	local tree = client({ "sounds/a.ogg", "music/a.ogg" })
 	Vars.headless = true
-	assert.truthy(tree:loadSound("a") == FileTree.none)
-	assert.truthy(tree:loadSound("b") == FileTree.none)
+	assert.truthy(tree:loadSound("a") == Sounds.none)
+	assert.truthy(tree:loadSound("b") == Sounds.none)
 	local music = tree:loadMusic("a")
 	assert.truthy(getmetatable(music) == Music)
 	assert.truthy(tree:loadMusic("a") ~= music)

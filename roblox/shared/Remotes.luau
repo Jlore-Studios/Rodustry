@@ -8,6 +8,8 @@
 --              of their stream (Frames.luau).
 --   Snapshots  server to client, an UnreliableRemoteEvent: the packets that may be lost, since newer ones follow. The
 --              session, then a bundle of them (Frames.luau).
+--   About      a StringValue: what the server says of itself to whoever isn't in its world (NetworkIO.writeServerData),
+--              as Base64. Roblox brings it to every client.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = {}
@@ -19,6 +21,7 @@ export type Remotes = {
 	Events: RemoteEvent,
 	Packets: RemoteEvent,
 	Snapshots: UnreliableRemoteEvent,
+	About: StringValue,
 }
 
 -- The server's: makes them.
@@ -37,9 +40,12 @@ function Remotes.create(): Remotes
 	local snapshots = Instance.new("UnreliableRemoteEvent")
 	snapshots.Name = "Snapshots"
 	snapshots.Parent = folder
+	local about = Instance.new("StringValue")
+	about.Name = "About"
+	about.Parent = folder
 	-- Last, so that a client that finds the folder finds them all.
 	folder.Parent = ReplicatedStorage
-	return { Intents = intents, Events = events, Packets = packets, Snapshots = snapshots }
+	return { Intents = intents, Events = events, Packets = packets, Snapshots = snapshots, About = about }
 end
 
 -- A client's: waits for them.
@@ -50,6 +56,7 @@ function Remotes.wait(): Remotes
 		Events = folder:WaitForChild("Events") :: RemoteEvent,
 		Packets = folder:WaitForChild("Packets") :: RemoteEvent,
 		Snapshots = folder:WaitForChild("Snapshots") :: UnreliableRemoteEvent,
+		About = folder:WaitForChild("About") :: StringValue,
 	}
 end
 

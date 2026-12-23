@@ -12,10 +12,6 @@
 -- - optionalVar(int) is optionalVarInt. runLogicScript's three overloads are one method.
 -- - An interface instanceof asks for the method the interface names (LReadable and its kin), and `instanceof Unit` for
 --   resetController, which only a unit has.
--- - Call.x(...), upstream's remote call, runs x here, as Java's does in a game with no connection; the net layer sends
---   it on. syncVariable and clientLogicData only ever send, so sync does no more than note the time, and clientdata
---   nothing.
--- - sync's 50 ms are 3 ticks, as the core has no clock.
 -- - What message and cutscene ask of a client, they call on Vars.ui (hudfrag, announce), Vars.control.input's
 --   logicCutscene and its kin, and Vars.renderer.
 local Align = require("../arc/util/Align")
@@ -694,7 +690,9 @@ local controls: { [any]: Control } = {
 
 		--clear item when dropping to @air
 		if dropsAll then
-			unit:clearItem()
+			if not Vars.net:client() then
+				unit:clearItem()
+			end
 		else
 			local build = self.p1:building()
 			local dropped = math.min(unit.stack.amount, self.p2:numi())
@@ -1495,6 +1493,10 @@ end
 local SetBlockI = instruction("SetBlockI", { "x", "y", "block", "team", "rotation", "layer" })
 
 function SetBlockI.run(self: any, _exec: LExecutor)
+	if Vars.net:client() then
+		return
+	end
+
 	local tile: any = Vars.world:tile(self.x:numi(), self.y:numi())
 	local b, layer = self.block:obj(), self.layer
 	if tile ~= nil and isBlock(b) then
@@ -1522,6 +1524,10 @@ end
 local SpawnUnitI = instruction("SpawnUnitI", { "type", "x", "y", "rotation", "team", "result", "effect" })
 
 function SpawnUnitI.run(self: any, _exec: LExecutor)
+	if Vars.net:client() then
+		return
+	end
+
 	local t, type = self.team:team(), self.type:obj()
 
 	if t ~= nil and isUnitType(type) and not type.internal and Units().canCreate(t, type) then
@@ -1626,7 +1632,7 @@ function SetWeatherI.run(self: any, _exec: LExecutor)
 		if self.state:bool() then
 			if not weather:isActive() then --Create is not already active
 				Tmp.v1:setToRandomDirection()
-				Weather.createWeather(weather, 1, WeatherStateComp.fadeTime, Tmp.v1.x, Tmp.v1.y)
+				Call.createWeather(weather, 1, WeatherStateComp.fadeTime, Tmp.v1.x, Tmp.v1.y)
 			else
 				weather:instance().life = WeatherStateComp.fadeTime
 			end
@@ -1641,6 +1647,10 @@ end
 local ApplyEffectI = instruction("ApplyEffectI", { "clear", "effect", "unit", "duration" })
 
 function ApplyEffectI.run(self: any, _exec: LExecutor)
+	if Vars.net:client() then
+		return
+	end
+
 	local unit, effect = self.unit:obj(), self.effect:obj()
 	if isUnit(unit) and Obj.instanceOf(effect, class("../type/StatusEffect")) then
 		if self.clear then
@@ -1651,7 +1661,7 @@ function ApplyEffectI.run(self: any, _exec: LExecutor)
 	end
 end
 
--- Whether the map area is already set to this value. (The renderer's darkness follows the rules by itself.)
+-- Whether the map area is already set to this value.
 function LExecutor.checkMapArea(ax: number, ay: number, aw: number, ah: number, set: boolean): boolean
 	local rules, world = Vars.state.rules, Vars.world
 	local x, y = math.max(ax, 0), math.max(ay, 0)
@@ -1666,6 +1676,9 @@ function LExecutor.checkMapArea(ax: number, ay: number, aw: number, ah: number, 
 			--disable the rule, covers the whole map
 			if set then
 				rules.limitMapArea = false
+				if not Vars.headless then
+					Vars.renderer:updateAllDarkness()
+				end
 				world:checkMapArea(prevX, prevY, prevW, prevH)
 				return false
 			end
@@ -1688,6 +1701,10 @@ function LExecutor.checkMapArea(ax: number, ay: number, aw: number, ah: number, 
 		rules.limitWidth = w
 		rules.limitHeight = h
 		world:checkMapArea(prevX, prevY, prevW, prevH)
+
+		if not Vars.headless then
+			Vars.renderer:updateAllDarkness()
+		end
 	end
 
 	return false
@@ -1748,7 +1765,7 @@ local setters: { [any]: RuleSetter } = {
 	[LogicRule.mapArea] = function(_rules, _value, self)
 		local x, y, w, h = self.p1:numi(), self.p2:numi(), self.p3:numi(), self.p4:numi()
 		if not LExecutor.checkMapArea(x, y, w, h, false) then
-			LExecutor.setMapArea(x, y, w, h)
+			Call.setMapArea(x, y, w, h)
 		end
 	end,
 	[LogicRule.ambientLight] = function(rules, value)
@@ -1763,11 +1780,13 @@ local setters: { [any]: RuleSetter } = {
 	[LogicRule.dragMultiplier] = function(rules, value)
 		rules.dragMultiplier = Num.max(value:numf(), 0)
 	end,
-	-- A client's build menu, which upstream rebuilds after a ban or unban, reads the rules itself here.
 	[LogicRule.ban] = function(rules, value)
 		local cont = value:obj()
 		if isBlock(cont) then
-			rules.bannedBlocks:add(cont)
+			-- Rebuild PlacementFragment if anything has changed
+			if rules.bannedBlocks:add(cont) and not Vars.headless then
+				Vars.ui.hudfrag.blockfrag:rebuild()
+			end
 		elseif isUnitType(cont) then
 			rules.bannedUnits:add(cont)
 		end
@@ -1775,7 +1794,9 @@ local setters: { [any]: RuleSetter } = {
 	[LogicRule.unban] = function(rules, value)
 		local cont = value:obj()
 		if isBlock(cont) then
-			rules.bannedBlocks:remove(cont)
+			if rules.bannedBlocks:remove(cont) and not Vars.headless then
+				Vars.ui.hudfrag.blockfrag:rebuild()
+			end
 		elseif isUnitType(cont) then
 			rules.bannedUnits:remove(cont)
 		end
@@ -1900,8 +1921,12 @@ local ExplosionI =
 	instruction("ExplosionI", { "team", "x", "y", "radius", "damage", "air", "ground", "pierce", "effect" })
 
 function ExplosionI.run(self: any, _exec: LExecutor)
+	if Vars.net:client() then
+		return
+	end
+
 	--note that there is a radius cap
-	LExecutor.logicExplosion(
+	Call.logicExplosion(
 		self.team:team(),
 		self.x:numfWorld(),
 		self.y:numfWorld(),
@@ -1958,19 +1983,30 @@ end
 
 local SyncI = instruction("SyncI", { "variable" })
 
---20 syncs per second: 1000 / 20 ms, in ticks
-SyncI.syncInterval = 3
+--20 syncs per second
+SyncI.syncInterval = 1000 / 20
 
 function SyncI.run(self: any, exec: LExecutor)
 	local variable = self.variable
-	if not variable.constant and Time.time - variable.syncTime > SyncI.syncInterval and exec.build ~= nil then
-		variable.syncTime = Time.time
+	if not variable.constant and Time.timeSinceMillis(variable.syncTime) > SyncI.syncInterval and exec.build ~= nil then
+		variable.syncTime = Time.millis()
+		Call.syncVariable(exec.build, variable.id, if variable.isobj then variable.objval else variable.numval)
 	end
 end
 
 local ClientDataI = instruction("ClientDataI", { "channel", "value", "reliable" })
 
-function ClientDataI.run(_self: any, _exec: LExecutor) end
+function ClientDataI.run(self: any, _exec: LExecutor)
+	local channel, value = self.channel:obj(), self.value
+	if type(channel) == "string" then
+		local v = if value.isobj then value.objval else value.numval
+		if self.reliable:bool() then
+			Call.clientLogicDataReliable(channel, v)
+		else
+			Call.clientLogicDataUnreliable(channel, v)
+		end
+	end
+end
 
 local GetFlagI = instruction("GetFlagI", { "result", "flag" })
 
@@ -1997,17 +2033,19 @@ function SetFlagI.run(self: any, _exec: LExecutor)
 	local flag, value = self.flag:obj(), self.value:bool()
 	--don't invoke unless the flag state actually changes
 	if type(flag) == "string" and Vars.state.rules.objectiveFlags:contains(flag) ~= value then
-		LExecutor.setFlag(flag, value)
+		Call.setFlag(flag, value)
 	end
 end
 
 local SpawnWaveI = instruction("SpawnWaveI", { "natural", "x", "y" })
 
 function SpawnWaveI.run(self: any, _exec: LExecutor)
+	if Vars.net:client() then
+		return
+	end
+
 	if self.natural:bool() then
-		-- Vars.logic: what the game's skipWave does needs no state of its own
-		local Logic = class("../core/Logic")
-		Logic.skipWave(Logic)
+		Vars.logic:skipWave()
 		return
 	end
 

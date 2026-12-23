@@ -1,0 +1,26 @@
+{
+  "about": "An evoke, an incite and an emanate mend the walls of their base with their beams while tanks shoot at them.",
+  "map": {"width": 60, "height": 40, "floor": "yellow-stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-bastion", "x": 8, "y": 20},
+    {"block": "tungsten-wall-large", "x": 18, "y": 16, "y2": 24, "health": 500},
+    {"block": "beryllium-wall", "x": 16, "y": 10, "y2": 13, "health": 100},
+    {"block": "core-bastion", "x": 53, "y": 20, "team": "crux"}
+  ],
+  "units": [
+    {"type": "evoke", "x": 14, "y": 14, "rotation": 0, "ai": "RepairAI"},
+    {"type": "incite", "x": 14, "y": 20, "rotation": 0, "ai": "RepairAI"},
+    {"type": "emanate", "x": 14, "y": 26, "rotation": 0, "ai": "RepairAI"},
+    {"type": "stell", "x": 30, "y": 14, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "locus", "x": 32, "y": 24, "team": "crux", "rotation": 180, "ai": "GroundAI"}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "evoke": ["vel.x", "vel.y", "isShooting"],
+    "incite": ["vel.x", "vel.y", "isShooting"],
+    "emanate": ["vel.x", "vel.y", "isShooting"]
+  }
+}

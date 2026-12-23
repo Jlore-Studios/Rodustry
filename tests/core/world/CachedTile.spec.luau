@@ -59,7 +59,7 @@ return {
 			tile:preChanged()
 			assert.errors(function()
 				Tile.new(1, 1):preChanged()
-			end, "not yet ported (Vars.world)", "the base tile still walks the world there")
+			end, "Vars.world isn't set", "the base tile still walks the world there")
 		end)
 		Vars.world = world
 		if not ok then

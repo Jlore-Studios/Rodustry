@@ -50,6 +50,11 @@ local SIZES: { [string]: number } = {
 	["scatter"] = 2,
 	["ground-factory"] = 3,
 	["air-factory"] = 3,
+	["logic-processor"] = 2,
+	["hyper-processor"] = 3,
+	["memory-bank"] = 2,
+	["logic-display"] = 3,
+	["large-logic-display"] = 6,
 }
 
 function Canvas.new(width: number, height: number): Canvas

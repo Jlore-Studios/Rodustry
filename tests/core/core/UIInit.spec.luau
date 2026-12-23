@@ -26,6 +26,7 @@ local Obj = require("../../../src/core/java/Obj")
 local Player = require("../../../src/core/entities/Player") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings")
+local Team = require("../../../src/core/game/Team") :: any
 local Tiles = require("../../../src/core/world/Tiles")
 local Time = require("../../../src/core/arc/util/Time")
 local UI = require("../../../src/core/core/UI") :: any
@@ -44,15 +45,8 @@ local BUNDLE = { ["unit.billions"] = "b", ["unit.millions"] = "mm", ["unit.thous
 
 -- The dialogs that init has only a stand-in for. A change that ports one takes it out of here.
 local ABSENT = {
-	restart = "GameOverDialog",
 	discord = "DiscordDialog",
-	load = "LoadDialog",
-	paused = "PausedDialog",
-	planet = "PlanetDialog",
-	research = "ResearchDialog",
 	schematics = "SchematicsDialog",
-	campaignComplete = "CampaignCompleteDialog",
-	campaignRules = "CampaignRulesDialog",
 }
 -- The parts that aren't elements, whose class is their module.
 local PARTS = {
@@ -176,6 +170,15 @@ local function play(case: string, mobile: boolean)
 			local info = Administration.TraceInfo.new("a", "b", "c", true, false, 2, 1, { "a", "b" }, { "c" })
 			Vars.ui.traces:show(Vars.player, info)
 		end,
+		function()
+			Vars.ui.load:show()
+		end,
+		function()
+			Vars.ui.paused:show()
+		end,
+		function()
+			Vars.ui.restart:show(Team.sharded)
+		end,
 	}
 
 	local new, version, system = MenuRenderer.new, table.clone(Version), FileSystem.current
@@ -234,6 +237,13 @@ local function play(case: string, mobile: boolean)
 		end
 		Core.settings = settings
 		Core.camera = Camera.new()
+		-- the planets' textures, which never come
+		Core.assets = {
+			load = function(): any
+				return {}
+			end,
+			finishLoadingAsset = function() end,
+		}
 		Vars.locales = {}
 		Vars.player = Player.create()
 		Vars.world = setmetatable({ tiles = Tiles.new(20, 10) }, World)
@@ -254,7 +264,18 @@ local function play(case: string, mobile: boolean)
 		local input: any = setmetatable({}, InputHandler)
 		InputHandler.construct(input)
 		Vars.netClient = { getPing = zero }
-		Vars.control = { saves = { isSaving = no, getTotalPlaytime = zero }, input = input }
+		local slots = Seq.new()
+		local saves = {
+			isSaving = no,
+			getTotalPlaytime = zero,
+			getCurrent = function(): any
+				return nil
+			end,
+			getSaveSlots = function(): any
+				return slots
+			end,
+		}
+		Vars.control = { saves = saves, input = input, isHighScore = no }
 		Vars.indexer = BlockIndexer.new()
 		Vars.renderer = { isCutscene = no, minimap = {
 			getRegion = function(): any

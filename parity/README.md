@@ -59,6 +59,9 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 
 - `map`: every tile gets the named `floor`. `tiles` changes some: `{"x", "y", "floor", "overlay", "block"}`, for ores, a
   spawn, walls, vents.
+  Or one of Mindustry's own maps: `{"file": "default/fork", "mode": "survival"}`, by its place in `core/assets/maps`
+  and in a `Gamemode`, as the server's `host` command loads it. The scenario's `rules` go over the map's, and it has no
+  `blocks` or `sector`. The port reads it from `upstream/`.
 - `x2` and `y2`, on a tile, a block or a `place` action, fill the rectangle from `x`,`y`, a block's size apart.
 - `rules`: fields of `Rules`. `teams` holds team rules by team, `spawns` a list of `SpawnGroup` fields with the unit's
   `type`, `weather` a list of `WeatherEntry` fields with the `weather`'s name, and `loadout` items by name.
@@ -74,7 +77,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 - `actions`: `{"tick", "do", ...}`, each before its tick's update. `place`, `remove`, `tile`
   (as in `tiles`), `config`, `build` (contents
   and fields, as in `blocks`), `damage`, `kill`, `rotate`, `spawn`, `unit` (orders, as in `units`), `damageUnit`,
-  `killUnit`, `rules`, `runWave`, `bullet`, `areaDamage`, `lightning`, `explosion`, `fire`, `puddle`, `weather`. `unit` is
+  `killUnit`, `rules`, `runWave`, `bullet`, `areaDamage`, `lightning`, `explosion`, `fire`, `puddle`, `weather`, `reload` (saves the game and
+  loads the save, as the server's commands do; the scenario's own units are out of reach of later actions). `unit` is
   the place in the scenario's own units, from 0.
 - A config or a field's value is a plain JSON one, or says what it is: `{"item": "copper"}`, and so `liquid`, `block`,
   `unit`, `command`, `team`, `planet`; `{"point": [2, 0]}`, `{"points": [[2, 0]]}`, `{"pos": [5, 5]}` (packed),
