@@ -16,6 +16,7 @@ local JavaArray = require("../../src/core/java/JavaArray") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
 local Net = require("../../src/core/net/Net") :: any
 local Packets = require("../../src/core/net/Packets") :: any
+local NetworkIO = require("../../src/core/net/NetworkIO") :: any
 local Num = require("../../src/core/java/Num")
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local Point2 = require("../../src/core/arc/math/geom/Point2") :: any
@@ -27,7 +28,7 @@ local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
-type Setup = { world: any, client: any, sent: { any }, unit: any, roblox: any }
+type Setup = { world: any, client: any, sent: { any }, unit: any, roblox: any, say: (data: buffer) -> () }
 
 -- A world with a player in it, "a", and the client's end, whose intents land in `sent`.
 local function setup(body: (it: Setup) -> ())
@@ -59,7 +60,7 @@ local function setup(body: (it: Setup) -> ())
 				end,
 			},
 		}
-		local sent = {}
+		local sent, about = {}, nil :: buffer?
 		local provider = roblox.load("roblox/client/host/HostNet").new({
 			enter = function(_self: any, as: any)
 				table.insert(sent, { type = "enter", as = as })
@@ -70,8 +71,14 @@ local function setup(body: (it: Setup) -> ())
 			send = function(_self: any, intent: any)
 				table.insert(sent, intent)
 			end,
+			about = function(_self: any): buffer?
+				return about
+			end,
 		})
 		body({
+			say = function(data: buffer)
+				about = data
+			end,
 			world = world,
 			client = provider,
 			sent = sent,
@@ -499,6 +506,17 @@ return keep({ Core, Vars }, {
 						{ "Rodustry", "roblox", Vars.port, 2, 12, 63, Version.build }
 					)
 				end
+				-- And once it has said what it is.
+				local data = NetworkIO.writeServerData()
+				it.say(data:array())
+				client:pingHost("roblox", 1, function(one)
+					table.insert(found, one)
+				end, error)
+				frame()
+				assert.equal(
+					{ found[3].name, found[3].address, found[3].players, found[3].ping, found[3].wave },
+					{ "Server", "roblox", 1, 63, Vars.state.wave }
+				)
 				assert.equal(#client:getConnections(), 0)
 				client:dispose()
 			end)

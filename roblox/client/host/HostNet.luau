@@ -4,7 +4,8 @@
 -- place has one server, which a player is on from the start: it is the one server nearby, and joining it is entering its
 -- world.
 --
---   local provider = HostNet.new(link)     link:enter(as), link:leave() and link:send(intent) reach the server (Link)
+--   local provider = HostNet.new(link)     link:enter(as), link:leave() and link:send(intent) reach the server (Link),
+--                                        and link:about() is what it says of itself
 --   Vars.net = Net.new(provider)
 --   Vars.net:connect(HostNet.ADDRESS, Vars.port, function() end)
 --   provider:receive(data)                 what the server sent: the bytes of a packet of the game's
@@ -17,11 +18,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Outbox = require("./Outbox")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local ByteBuffer = require(core:WaitForChild("java"):WaitForChild("ByteBuffer")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local Gamemode = require(core:WaitForChild("game"):WaitForChild("Gamemode")) :: any
 local net = core:WaitForChild("net")
 local Host = require(net:WaitForChild("Host")) :: any
 local Net = require(net:WaitForChild("Net")) :: any
+local NetworkIO = require(net:WaitForChild("NetworkIO")) :: any
 local PacketCodec =
 	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("PacketCodec")) :: any
 local Packets = require(net:WaitForChild("Packets")) :: any
@@ -39,6 +42,7 @@ export type Link = {
 	enter: (self: any, as: Enter) -> (),
 	leave: (self: any) -> (),
 	send: (self: any, intent: { [string]: any }) -> (),
+	about: (self: any) -> buffer?,
 }
 
 -- The address of the place's own server, the only one there is.
@@ -72,10 +76,15 @@ local function hand(self: HostNet, packet: any)
 	end)
 end
 
--- What the place's server would say if it were asked (NetworkIO.readServerData).
-local function here(): any
+-- What the place's server says of itself. In the first moment it hasn't yet, and its map isn't known.
+local function here(self: HostNet): any
+	local ping = math.round(Players.LocalPlayer:GetNetworkPing() * 1000)
+	local about = self.link:about()
+	if about ~= nil then
+		return NetworkIO.readServerData(ping, HostNet.ADDRESS, ByteBuffer.wrap(about))
+	end
 	return Host.new(
-		math.round(Players.LocalPlayer:GetNetworkPing() * 1000),
+		ping,
 		HostNet.NAME,
 		HostNet.ADDRESS,
 		Vars.port,
@@ -90,17 +99,17 @@ local function here(): any
 	)
 end
 
-function HostNet.discoverServers(_self: HostNet, callback: (any) -> (), done: () -> ())
+function HostNet.discoverServers(self: HostNet, callback: (any) -> (), done: () -> ())
 	Core.app:post(function()
-		callback(here())
+		callback(here(self))
 		done()
 	end)
 end
 
-function HostNet.pingHost(_self: HostNet, address: string, _port: number, valid: (any) -> (), failed: (any) -> ())
+function HostNet.pingHost(self: HostNet, address: string, _port: number, valid: (any) -> (), failed: (any) -> ())
 	Core.app:post(function()
 		if address == HostNet.ADDRESS then
-			valid(here())
+			valid(here(self))
 		else
 			failed(Throwable.new("java.net.UnknownHostException", address))
 		end

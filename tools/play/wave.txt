@@ -1,0 +1,27 @@
+-- For tools/play: a turret, copper for it out of the core, and the second wave. client.luau says what is at hand.
+pick("duo")
+click(at(31, 40))
+pick()
+play(200)
+print("the server has", built("server"))
+print("the client has", built())
+
+-- The core's window has its items. What the unit carries is dragged from it to the turret.
+click(at(34, 34))
+play(20)
+local items = Vars.control.input.inv.table
+local first = items:getChildren():get(0)
+local place = first:localToStageCoordinates(Vec2.new(first:getWidth() / 2, first:getHeight() / 2))
+click(place.x, Core.graphics:getHeight() - place.y)
+play(60)
+local x, y = at(34, 34)
+drag(x, y, at(31, 40))
+play(60)
+local AMMO = "return Vars.world:build(31, 40).totalAmmo"
+print("ammo", server(AMMO))
+
+server("Vars.logic:runWave()")
+for _ = 1, 10 do
+	play(240)
+	print("wave", Vars.state.wave, "enemies", Vars.state.enemies, "ammo", server(AMMO))
+end

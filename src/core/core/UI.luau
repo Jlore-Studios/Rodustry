@@ -10,6 +10,7 @@
 -- - Upstream's fields are there once init makes them, so a host or a test can set hudfrag, loadfrag and the rest itself.
 -- - loadUnits is the part of init that formatAmount needs.
 -- - init requires what it makes as it makes it, since the fragments and dialogs use this module.
+-- - printed and shown are the port's own: Roblox has every text filtered that another player sees.
 -- - DiscordDialog opens a link that Roblox doesn't allow, so leftOut(name) stands for it: it isn't shown, which it never
 --   is, and errors on anything else. A host removes the menu's button for it. PerfCounter's timing of update is left out
 --   with the rest of its (Logic's header).
@@ -888,6 +889,16 @@ function UI.roundAmount(number: number): number
 	else
 		return number
 	end
+end
+
+-- A host's own: what this player may see of a text that a processor or another player wrote. It is asked each time the text
+-- is drawn, and may say "" until it knows.
+UI.printed = nil :: ((text: string) -> string)?
+
+-- What this player sees of such a text.
+function UI.shown(text: string): string
+	local printed = UI.printed
+	return if printed ~= nil then printed(text) else text
 end
 
 -- s with the icon font's character in place of each :name: that names one, or a content whose icon Fonts has loaded.
