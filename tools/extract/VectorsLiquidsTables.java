@@ -13,6 +13,7 @@
 package rodustry;
 
 import arc.*;
+import arc.graphics.g2d.*;
 import arc.struct.*;
 import mindustry.*;
 import mindustry.content.*;
@@ -32,7 +33,8 @@ import java.util.*;
 import static rodustry.VectorsUiScreens.*;
 
 public class VectorsLiquidsTables{
-    static float multiplier;
+    /** What the consumer multiplies by now, and as its table is built. */
+    static float multiplier, start = 1f;
     static int which;
 
     static Case table(Consume consumer, Object... steps){
@@ -41,8 +43,10 @@ public class VectorsLiquidsTables{
         build.items = new ItemModule();
         build.liquids = new LiquidModule();
         consumer.multiplier = b -> multiplier;
+        float first = start;
+        start = 1f;
         c.build = root -> {
-            multiplier = 1f;
+            multiplier = first;
             which = 0;
             consumer.build(build, root);
             root.add("after");
@@ -126,13 +130,15 @@ public class VectorsLiquidsTables{
             }
         });
         c.ops.put("efficient", v -> build.efficiency = v);
-        c.steps = new Object[]{"act", 0.1, "draw", 0, "pumped", 0.11, "warm", 0.5, "efficient", 0.75, "act", 0.1, "draw", 0, "act", 1, "draw", 0, "efficient", 2, "act", 0.1, "draw", 0, "warm", 0, "act", 0.1, "draw", 0};
+        c.steps = new Object[]{"act", 0.1, "draw", 0, "pumped", 0.125, "warm", 0.5, "efficient", 0.75, "act", 0.1, "draw", 0, "act", 1, "draw", 0, "efficient", 2, "act", 0.1, "draw", 0, "warm", 0, "act", 0.1, "draw", 0};
         return c;
     }
 
     @Test
     public void write() throws Exception{
         record("liquids-tables", ObjectMap.of("bar.pumpspeed", "abc {0}", "unit.thousands", "k", "unit.millions", "m", "unit.billions", "b"), out -> {
+            // The fonts are the harness's, which have no digits.
+            for(Font font : new Font[]{Fonts.def, Fonts.outline}) for(char ch : "0123456789.-".toCharArray()) font.getData().setGlyph(ch, font.getData().getGlyph(ch % 2 == 0 ? 'b' : 'a'));
             Vars.state = new mindustry.core.GameState();
             for(Liquid liquid : Vars.content.liquids()) icon(liquid);
             for(Block block : Vars.content.blocks()) icon(block);
@@ -141,6 +147,10 @@ public class VectorsLiquidsTables{
             StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
             cases.add("\"items\": " + play(table(new ConsumeItems(ItemStack.with(Items.copper, 2, Items.lead, 3, Items.sand, 1, Items.coal, 1200, Items.titanium, 1)), "act", 0.1, "draw", 0,
                 "item", of(Items.copper, 2), "item", of(Items.sand, 1), "act", 0.1, "draw", 0, "multiplier", 1.25, "act", 0.1, "item", of(Items.copper, 3), "item", of(Items.lead, 4), "act", 0.1, "draw", 0, "hover", 2, "act", 1)));
+            start = 1.4f;
+            cases.add("\"manyItems\": " + play(table(new ConsumeItems(ItemStack.with(Items.copper, 2, Items.lead, 15, Items.titanium, 40)), "act", 0.1, "draw", 0, "item", of(Items.copper, 3), "item", of(Items.lead, 20), "act", 0.1, "item", of(Items.lead, 21), "act", 0.1, "draw", 0)));
+            start = 2.6f;
+            cases.add("\"manyPayloads\": " + play(table(new ConsumePayloads(PayloadStack.list(Blocks.router, 2, Blocks.duo, 4)), "act", 0.1, "draw", 0, "payload", of(Blocks.router, 4), "act", 0.1, "payload", of(Blocks.router, 5), "act", 0.1, "draw", 0)));
             cases.add("\"none\": " + play(table(new ConsumeItems(ItemStack.empty), "act", 0.1)));
             cases.add("\"liquid\": " + play(table(new ConsumeLiquid(Liquids.oil, 0.5f), "act", 0.1, "draw", 0, "liquid", of(Liquids.oil, 0.001f), "act", 0.1, "draw", 0)));
             cases.add("\"liquids\": " + play(table(new ConsumeLiquids(LiquidStack.with(Liquids.water, 0.5f, Liquids.slag, 1f, Liquids.oil, 1f, Liquids.cryofluid, 1f, Liquids.ozone, 2f)), "act", 0.1, "draw", 0,

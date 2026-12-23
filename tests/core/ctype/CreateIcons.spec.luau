@@ -81,9 +81,8 @@ return keep({ Core, Vars }, {
 		for _, list in { kinds.item, kinds.liquid, kinds.status, kinds.block, kinds.unit } do
 			for _, content in list do
 				content:loadIcon()
-				-- MassDriver's load ends with its bullet's, whose sprites another lane draws. Its own regions are there.
 				local ok, why: any = pcall(content.load, content)
-				if not ok and not string.find(tostring(why), "BasicBulletType: not yet ported", 1, true) then
+				if not ok then
 					error(`{content.name}: {why}`, 0)
 				end
 			end

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadLoader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- Loads a carried container block up - items, liquid, or charge for a
 -- battery - and slides it out full. init swaps its plain power consumer
@@ -12,15 +12,15 @@
 -- it first puts each dumped consumer back in its class
 -- (Block.convertConsumers), as BaseTurret's init does for its coolant
 -- lookup; upstream's are born instances.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - UI: the progress bar's contents.
+local Bar = require("../../../ui/Bar")
 local Building = require("../../../entities/Building")
 local BuildPayload = require("./BuildPayload")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local PayloadBlock = require("./PayloadBlock")
 local Vars = require("../../../Vars")
 
@@ -30,10 +30,6 @@ local PayloadLoader = setmetatable({}, PayloadBlock)
 PayloadLoader.__index = PayloadLoader
 
 export type PayloadLoader = any
-
-local function notPorted(what: string): never
-	error(`PayloadLoader: not yet ported ({what})`, 3)
-end
 
 function PayloadLoader.construct(self: PayloadLoader, name: string)
 	PayloadBlock.construct(self, name)
@@ -81,8 +77,21 @@ end
 function PayloadLoader.setBars(self: PayloadLoader)
 	PayloadBlock.setBars(self)
 
-	self:addBar("progress", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("progress", function(build: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format(
+				if build.payload ~= nil and build.payload:block().hasItems then "bar.items" else "bar.loadprogress",
+				{
+					if build.payload == nil or not build.payload:block().hasItems
+						then 0
+						else build.payload.build.items:total(),
+				}
+			)
+		end, function(): any
+			return Pal.items
+		end, function(): number
+			return build:fraction()
+		end)
 	end)
 end
 

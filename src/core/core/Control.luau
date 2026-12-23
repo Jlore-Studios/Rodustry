@@ -936,7 +936,7 @@ function Control.update(self: Control)
 	if player.x ~= player.x or player.y ~= player.y then
 		player:set(0, 0)
 		if not player:dead() then
-			player:unit():kill()
+			player.unit:kill()
 		end
 	end
 	local position = camera.position
