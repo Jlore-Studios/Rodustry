@@ -12,6 +12,8 @@ local ContentLoader = require("./core/ContentLoader")
 local EntityCollisions = require("./entities/EntityCollisions")
 local GameState = require("./core/GameState")
 local Net = require("./net/Net")
+local Rules = require("./game/Rules")
+local Waves = require("./game/Waves")
 local World = require("./core/World")
 
 local Vars = {}
@@ -55,6 +57,8 @@ Vars.net = Net.new()
 
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
+-- Default waves, made once the unit types are.
+Vars.waves = Waves.new()
 
 -- The client's user interface. Upstream's launcher fills it in on a client; it stays nil here (the pure core
 -- has no UI, and a headless game has none), as upstream's does until then.
@@ -63,10 +67,12 @@ Vars.ui = nil :: any
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 
--- Vars.init()'s setup of what is ported so far: a fresh game state and an empty content loader.
+-- Vars.init()'s setup of what is ported so far: a fresh game state, an empty content loader and the default waves.
 function Vars.init()
+	Rules.clearHolders()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
+	Vars.waves = Waves.new()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
