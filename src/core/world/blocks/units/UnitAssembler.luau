@@ -45,6 +45,7 @@ local PayloadSeq = require("../../../type/PayloadSeq")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
 local Shaders = require("../../../graphics/Shaders")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local Structs = require("../../../arc/util/Structs")
 local Tile = require("../../Tile")
@@ -111,7 +112,7 @@ function UnitAssembler.construct(self: UnitAssembler, name: string)
 
 	self.plans = Seq.new(4)
 
-	self.createSound = nil -- Sounds.unitCreateBig (sounds aren't ported)
+	self.createSound = Sounds.unitCreateBig
 	self.createSoundVolume = 1
 
 	self.consPayload = nil
@@ -129,7 +130,7 @@ function UnitAssembler.construct(self: UnitAssembler, name: string)
 	self.group = BlockGroup.units
 	self.commandable = true
 	self.quickRotate = false
-	self.ambientSound = nil -- Sounds.loopUnitBuilding (sounds aren't ported)
+	self.ambientSound = Sounds.loopUnitBuilding
 	self.ambientSoundVolume = f32(0.13)
 end
 
@@ -595,8 +596,7 @@ function UnitAssemblerBuild.spawned(self: UnitAssemblerBuild)
 		Units.notifyUnitSpawn(unit)
 	end
 
-	-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-	Mathf.range(f32(0.06))
+	self.block.createSound:at(spawnAt.x, spawnAt.y, f32(1 + Mathf.range(f32(0.06))), self.block.createSoundVolume)
 
 	self.progressField = 0
 	Fx.unitAssemble:at(spawnAt.x, spawnAt.y, f32(self:rotdeg() - 90), plan.unit)
@@ -753,8 +753,7 @@ function UnitAssemblerBuild.yeetPayload(self: UnitAssemblerBuild, payload: any)
 	local rot = payload:angleTo(spawnAt)
 	Fx.shootPayloadDriver:at(payload:x(), payload:y(), rot)
 	Fx.payloadDeposit:at(payload:x(), payload:y(), rot, YeetData.new(spawnAt:cpy(), payload:content()))
-	-- Sounds.shootPayload.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-	Mathf.range(f32(0.1))
+	Sounds.shootPayload:at(self.x, self.y, f32(1 + Mathf.range(f32(0.1))), 1)
 end
 
 function UnitAssemblerBuild.status(self: UnitAssemblerBuild): any

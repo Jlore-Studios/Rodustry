@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weather.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the nested WeatherStateComp as a mixin.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the nested WeatherStateComp as a mixin.
 
 -- Weather that is happening. Upstream nests the component in Weather. The @EntityDef assembles in
 -- entities/WeatherState.luau.

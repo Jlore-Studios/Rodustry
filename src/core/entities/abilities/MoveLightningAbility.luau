@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/MoveLightningAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new; sounds are nil until there are some.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new.
 
 -- Fires lightning (and optionally a bullet) from the unit's sides as it moves.
 --
 -- The translation: the two public constructors and the package-private one are
 -- new(damage?, length?, chance?, y?, minSpeed?, maxSpeed?, color?, heatRegion?); the seven-argument form
--- leaves heatRegion at its default. shootSound (Sounds.shootArc) isn't ported (LICENSES.md): the field
--- stays nil, which the content check skips.
+-- leaves heatRegion at its default.
 --
 -- The bullet is made with BulletType.create in its longest form, which Java's shorter ones all call.
 local Ability = require("./Ability")
@@ -20,6 +19,7 @@ local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
+local Sounds = require("../../gen/Sounds")
 local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
@@ -70,7 +70,7 @@ function MoveLightningAbility.construct(
 
 	self.shootEffect = Fx.sparkShoot
 	self.parentizeEffects = false
-	self.shootSound = nil
+	self.shootSound = Sounds.shootArc
 
 	self.side = 1
 
@@ -119,9 +119,7 @@ function MoveLightningAbility.update(self: MoveLightningAbility, unit: any)
 		local y = f32(unit.y + Angles.trnsy(unit.rotation, self.y, side))
 
 		self.shootEffect:at(x, y, unit.rotation, self.color, if self.parentizeEffects then unit else nil)
-		if self.shootSound ~= nil then
-			self.shootSound:at(x, y)
-		end
+		self.shootSound:at(x, y)
 
 		if self.length > 0 then
 			Needs.Lightning.create(

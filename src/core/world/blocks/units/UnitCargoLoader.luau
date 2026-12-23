@@ -20,6 +20,7 @@ local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Sounds = require("../../../gen/Sounds")
 local Time = require("../../../arc/util/Time")
 local Units = require("../../../entities/Units")
 local UnitTetherBlock = require("../UnitTetherBlock")
@@ -52,7 +53,7 @@ function UnitCargoLoader.construct(self: UnitCargoLoader, name: string)
 	self.update = true
 	self.hasItems = true
 	self.itemCapacity = 200
-	self.ambientSound = nil -- Sounds.loopUnitBuilding (sounds aren't ported)
+	self.ambientSound = Sounds.loopUnitBuilding
 end
 
 function UnitCargoLoader.new(name: string): UnitCargoLoader

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/NetClient.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but named music; an asset stream comes whole, with no thread to read it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an asset stream comes whole, with no thread to read it.
 
 -- A client's side of a game on a server: it joins, takes the world and what the server says of it, and tells the server
 -- what its player does. A host makes one on a client, once Vars.net and Vars.player are there, puts it in Vars.netClient
@@ -10,18 +10,16 @@
 -- What it shows is its host's: Vars.ui has loadfrag (show, hide, setButton, setText, showProgressBar, setProgress and
 -- snapProgress), chatfrag (addMessage, clearMessages and shown), join (connect, reconnect and hide), traces (show),
 -- showErrorMessage, showSmall, showText and showException, each as upstream's. Vars.platform has getUUID, which says who
--- the player is, and updateRPC, and Vars.control.input has isBuilding and getSyncedPlans.
+-- the player is, and updateRPC, and Vars.control has input (isBuilding and getSyncedPlans) and sound (playMusic).
 --
 -- The translation:
 -- - The @Remote methods are static, and gen/Remote runs them. The rest are the instance's.
 -- - The field ping shares its name with a method, so it is pingField.
 -- - sendMessage(message) and sendMessage(message, unformatted, playersender) are one method, as are kick's and effect's
---   overloads. The chat's sound isn't played: sounds wait for their license.
+--   overloads.
 -- - A stream comes whole (Packets.Streamable). Java reads assets on a thread as they come in; here once they all have.
 -- - A long that is a random state is { hi, lo }. A time is a number.
 -- - getUsid's bytes are the host's (NetClient.randomBytes): the core has no unseeded random source.
---
--- Not yet ported: playMusic, which finds music by its name (audio/SoundControl).
 local Align = require("../arc/util/Align")
 local Base64Coder = require("../arc/util/serialization/Base64Coder")
 local Call: any = require("../gen/Call")
@@ -53,6 +51,7 @@ local Reads = require("../arc/util/io/Reads")
 local ReusableByteInStream = require("../arc/util/io/ReusableByteInStream")
 local Seq = require("../arc/struct/Seq")
 local ShortSeq = require("../arc/struct/ShortSeq")
+local Sounds = require("../gen/Sounds")
 local Strings = require("../arc/util/Strings")
 local Team = require("../game/Team")
 local Throwable = require("../java/Throwable")
@@ -90,13 +89,12 @@ end)
 local EntityMapping = lazy(function(): any
 	return (require :: any)("../gen/EntityMapping")
 end)
+local SoundControl = lazy(function(): any
+	return (require :: any)("../audio/SoundControl")
+end)
 local TypeIO = lazy(function(): any
 	return (require :: any)("../io/TypeIO")
 end)
-
-local function notPorted(what: string): never
-	error(`NetClient: not yet ported ({what})`, 3)
-end
 
 -- Java's try and catch(Exception). What isn't ported yet is no exception of the game's.
 local function try(run: () -> (), catch: (Throwable.Throwable) -> ())
@@ -361,12 +359,13 @@ function NetClient.clientPacketUnreliable(type_: string, contents: string)
 	NetClient.clientPacketReliable(type_, contents)
 end
 
-function NetClient.playMusic(musicName: string?, _interrupt: boolean)
+function NetClient.playMusic(musicName: string?, interrupt: boolean)
 	if musicName == nil or vars().headless then
 		return
 	end
 
-	notPorted("SoundControl.findMusic")
+	local music = SoundControl().findMusic(musicName)
+	Vars.control.sound:playMusic(music, interrupt)
 end
 
 function NetClient.sound(sound: any?, volume: number, pitch: number, pan: number)
@@ -407,6 +406,7 @@ end
 function NetClient.sendMessage(message: string?, unformatted: string?, playersender: any?)
 	if vars().ui ~= nil then
 		Vars.ui.chatfrag:addMessage(message)
+		Sounds.uiChat:play()
 	end
 
 	if playersender ~= nil and unformatted ~= nil then

@@ -44,6 +44,7 @@ local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
@@ -186,11 +187,11 @@ return {
 		assert.equal(core.incinerateNonBuildable, false)
 		assert.truthy(rawequal(core.unitType, UnitTypes.alpha))
 		assert.equal(core.landDuration, 160)
-		assert.equal(core.landMusic, nil)
+		assert.equal(sounds.name(core.landMusic), "land")
 		assert.equal(core.launchSoundVolume, 1)
 		assert.equal(core.landSoundVolume, 1)
-		assert.equal(core.launchSound, nil)
-		assert.equal(core.landSound, nil)
+		assert.equal(sounds.name(core.launchSound), "coreLaunch")
+		assert.equal(sounds.name(core.landSound), "coreLand")
 		assert.truthy(core.launchEffect ~= nil, "Fx.launch, from the content build")
 		assert.truthy(rawequal(core.landZoomInterp, Interp.pow3))
 		assert.equal(core.landZoomFrom, f32(0.02))
@@ -210,7 +211,7 @@ return {
 		assert.equal(core.drawDynamic, true)
 		assert.equal(core.allowedInPayloads, false)
 		assert.equal(core.replaceable, false)
-		assert.equal(core.destroySound, nil)
+		assert.equal(sounds.name(core.destroySound), "explosionCore")
 		assert.equal(core.destroySoundVolume, f32(1.6))
 		assert.equal(CoreBlock.cloudScaling, f32(1700))
 		assert.equal(CoreBlock.cfinScl, f32(-2))
@@ -331,7 +332,7 @@ return {
 		assert.equal(core:canPlaceOn(fakeTile(false, small, team), team, 0), true, "free with infinite resources")
 	end,
 
-	["the last core of a client's own player errors at its full sound until sounds land, and the rest sound as buildings"] = function()
+	["the last core of a client's own player sounds everywhere at its full volume, and the rest sound as buildings"] = function()
 		build()
 		local base: any = Building
 		local before, player = rawget(base, "playDestroySound"), Vars.player
@@ -357,9 +358,11 @@ return {
 			Vars.player = nil
 			core:playDestroySound()
 			Vars.player = mine
-			assert.errors(function()
+			local heard = sounds.heard(function()
 				core:playDestroySound()
-			end, "not yet ported (sounds)")
+			end)
+			assert.equal(#heard, 1)
+			assert.equal({ heard[1][1], heard[1][2] }, { sounds.name(core.block.destroySound), "play" })
 			assert.equal(sounded, 1)
 			rules.canGameOver = false
 			core:playDestroySound()

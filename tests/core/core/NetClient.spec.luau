@@ -729,6 +729,28 @@ tests["what went wrong with a connection is told as Java tells it"] = function()
 	Vars.headless = true
 end
 
+tests["music plays by its name, and not without a screen"] = function()
+	local done: { any } = {}
+	local music = {}
+	Core.assets = {
+		getOrNull = function(_: any, name: string): any
+			return if name == "music/a.ogg" then music else nil
+		end,
+	}
+	Vars.control.sound = {
+		playMusic = function(_: any, played: any, interrupt: boolean)
+			table.insert(done, { played == music, interrupt })
+		end,
+	}
+	NetClient.playMusic("a", true)
+	Vars.headless = false
+	NetClient.playMusic(nil, true)
+	NetClient.playMusic("a", true)
+	NetClient.playMusic("b", false)
+	Vars.headless = true
+	assert.equal(done, { { true, true }, { false, false } })
+end
+
 -- Joins 10.0.0.1, and forgets what that showed.
 local function joined()
 	ops.join({ "10.0.0.1", 6567 })
@@ -866,10 +888,6 @@ tests["sounds and effects play as loud and as high as is allowed, and not withou
 	NetClient.effect(nil, 1, 2, 3, nil)
 	NetClient.effect(sound, 1, 2, 3, "color", "data")
 	NetClient.effectReliable(sound, 1, 2, 3, "color")
-	NetClient.playMusic(nil, false)
-	assert.errors(function()
-		NetClient.playMusic("a", false)
-	end, "not yet ported")
 	Vars.headless = true
 	assert.equal(
 		done,

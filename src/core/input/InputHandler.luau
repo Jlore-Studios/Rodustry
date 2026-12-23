@@ -9,7 +9,6 @@
 -- - An int[] of ids or positions is a Luau array.
 -- - The player's getters that share a field's name are the entities' (docs/ENTITY_COMPONENTS.md): player.team and
 --   player.unit fields, as unit.team is, player:dead() a method, and player.unit(unit) is player:setUnit(unit).
--- - Sounds are nil (LICENSES.md) and play nothing, but the pitch Java draws for one is still drawn.
 -- - What a hosted game rejects throws upstream's ValidateException, an error whose value is one.
 -- - A rejected config's undo is the packet gen/Call describes: the method's name, and the arguments by theirs.
 -- - QueryEachable's fallback is varargs in Java, and an array here. Its two finds are one, told apart by whether a size
@@ -32,6 +31,7 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local PhysicsProcess = require("../async/PhysicsProcess")
 local Point2 = require("../arc/math/geom/Point2")
 local Seq = require("../arc/struct/Seq")
+local Sounds = require("../gen/Sounds")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local UnitCommand = require("../ai/UnitCommand")
@@ -621,9 +621,8 @@ function InputHandler.pickedUnitPayload(unit: any?, target: any?)
 	end
 end
 
--- Sounds.payloadPickup.at(unit, Mathf.random(0.9f, 1.1f))
-local function pickupSound()
-	Mathf.random(f32(0.9), f32(1.1))
+local function pickupSound(unit: any)
+	Sounds.payloadPickup:at(unit, Mathf.random(f32(0.9), f32(1.1)))
 end
 
 function InputHandler.pickedBuildPayload(unit: any?, build: any?, onGround: boolean)
@@ -633,7 +632,7 @@ function InputHandler.pickedBuildPayload(unit: any?, build: any?, onGround: bool
 			if build.block.buildVisibility ~= BuildVisibility.hidden and build:canPickup() and pay:canPickup(build) then
 				pay:pickup(build)
 			else
-				pickupSound()
+				pickupSound(unit)
 				Fx.unitPickup:at(build)
 				build.tile:remove()
 			end
@@ -642,14 +641,14 @@ function InputHandler.pickedBuildPayload(unit: any?, build: any?, onGround: bool
 			if current ~= nil and pay:canPickupPayload(current) then
 				local taken = build:takePayload()
 				if taken ~= nil then
-					pickupSound()
+					pickupSound(unit)
 					pay:addPayload(taken)
 					Fx.unitPickup:at(build)
 				end
 			end
 		end
 	elseif build ~= nil and onGround then
-		pickupSound()
+		pickupSound(unit)
 		Fx.unitPickup:at(build)
 		build.tile:remove()
 	end
@@ -759,8 +758,7 @@ function InputHandler.rotateBlock(player: any?, build: any?, direction: boolean)
 	build:noSleep()
 	Fx.rotateBlock:at(build.x, build.y, build.block.size)
 	if not Vars.headless then
-		-- Sounds.blockRotate's pitch
-		Mathf.range(f32(0.1))
+		Sounds.blockRotate:at(build, f32(1 + Mathf.range(f32(0.1))), 1)
 	end
 	Events.fire(EventType.BuildRotateEvent.new(build, if player == nil then nil else player.unit, previous))
 end
