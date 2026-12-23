@@ -13,40 +13,9 @@ local Vars = require("../../src/core/Vars") :: any
 
 local setup, campaign, capture = campaigns.setup, campaigns.campaign, campaigns.capture
 local sector, pass, told, kept = campaigns.sector, campaigns.pass, campaigns.told, campaigns.kept
+local settle, slowly = campaigns.settle, campaigns.slowly
 
-local LAUNCH = { type = "playSector", sector = "frozenForest" }
-
--- Beats until what is at work on the game is done. Returns how many it took.
-local function settle(it: any): number
-	local beats, work = 0, it.server.game.loading
-	while it.server.game.loading == work do
-		it.beat(1)
-		beats += 1
-		assert.truthy(beats < 10000, "it is never done")
-	end
-	return beats
-end
-
-local warm = false
-
--- setup, after one trip that nothing slows down: Lune's require yields as a module is loaded, and no beat ends that.
-local function slowly(body: (it: any) -> ()): () -> ()
-	return function()
-		if not warm then
-			warm = true
-			setup(function(it)
-				it.start(campaign(it, { store = nil }))
-				local ana = it.enter("ana")
-				it.beat(2)
-				capture()
-				ana.link:send(LAUNCH)
-				assert.equal(sector(it), "frozenForest")
-				it.server:stop()
-			end)()
-		end
-		setup(body)()
-	end
-end
+local LAUNCH = campaigns.LAUNCH
 
 -- Ana, who can launch, and Bo in her campaign.
 local function begin(it: any, more: any?): (any, any)
@@ -70,7 +39,7 @@ end
 
 return keep({ Core, Vars, FileSystem }, {
 	["whoever is there sees that a world loads, and what they do meanwhile waits"] = slowly(function(it)
-		local ana, bo = begin(it, { store = nil })
+		local ana, bo = begin(it, { store = false })
 		it.look = 0.03
 		local launch = coroutine.create(function()
 			ana.link:send(LAUNCH)
@@ -126,7 +95,7 @@ return keep({ Core, Vars, FileSystem }, {
 	end),
 
 	["until a sector is whole, the campaign to save is the last one that was"] = slowly(function(it)
-		local ana = begin(it, { store = nil })
+		local ana = begin(it, { store = false })
 		it.look = 0.03
 		local function launch()
 			coroutine.resume(coroutine.create(function()
@@ -182,7 +151,7 @@ return keep({ Core, Vars, FileSystem }, {
 
 	["a launch that fails halfway leaves nothing to save, and the campaign goes on from where it was kept"] = slowly(
 		function(it)
-			local ana = begin(it, { store = nil })
+			local ana = begin(it, { store = false })
 			pass(it, 35)
 			local logic = Vars.logic
 			local play = logic.play
@@ -201,7 +170,7 @@ return keep({ Core, Vars, FileSystem }, {
 	),
 
 	["what the text filter answers meanwhile waits too"] = slowly(function(it)
-		local ana, bo = begin(it, { store = nil })
+		local ana, bo = begin(it, { store = false })
 		bo.link:send({ type = "connectConfirm" })
 		it.beat(1)
 		local waiting: thread? = nil
@@ -276,7 +245,7 @@ return keep({ Core, Vars, FileSystem }, {
 	end,
 
 	["if Roblox stops the script that makes it, the game goes on, and so does the owner"] = slowly(function(it)
-		local ana, bo = begin(it, { store = nil })
+		local ana, bo = begin(it, { store = false })
 		it.server:saveCampaign()
 		pass(it, 35)
 		it.look = 0.03
@@ -287,6 +256,8 @@ return keep({ Core, Vars, FileSystem }, {
 		it.beat(2)
 		assert.truthy(coroutine.close(launch))
 		it.look = 0
+		-- Whoever asks first finds the game free.
+		assert.equal(it.server.game:isBusy(), false)
 		ana.link:send({ type = "sendChatMessage", message = "/sync" })
 		assert.equal(#it.warnings, 1)
 		it.look = 0.03

@@ -3,6 +3,7 @@
 -- For the specs of a place whose server plays a campaign (Server.start's option `campaign`): setup(body) is hosted.setup with
 -- the game's files at hand, and campaign(it, more) the options, whose owner is Ana.
 
+local assert = require("../assert")
 local Api = require("../../src/api")
 local Call = require("../../src/core/gen/Call") :: any
 local ContentType = require("../../src/core/ctype/ContentType") :: any
@@ -13,6 +14,8 @@ local place = require("./place")
 local Vars = require("../../src/core/Vars") :: any
 
 local campaigns = {}
+
+campaigns.LAUNCH = { type = "playSector", sector = "frozenForest" }
 
 function campaigns.isAna(player: any): boolean
 	return player.Name == "ana"
@@ -46,6 +49,10 @@ function campaigns.campaign(it: any, more: any?): any
 	}
 	for name, value in more or {} do
 		out[name] = value
+	end
+	if out.store == false then
+		-- None, which a table can't say.
+		out.store = nil
 	end
 	return { campaign = out }
 end
@@ -92,6 +99,38 @@ end
 
 function campaigns.kept(it: any): any
 	return it.data.campaign_ana
+end
+
+-- Beats until what is at work on the game is done. Returns how many it took.
+function campaigns.settle(it: any): number
+	local beats, work = 0, it.server.game.loading
+	while it.server.game.loading == work do
+		it.beat(1)
+		beats += 1
+		assert.truthy(beats < 10000, "it is never done")
+	end
+	return beats
+end
+
+local warm = false
+
+-- setup, after one trip that nothing slows down: Lune's require yields as a module is loaded, and no beat ends that.
+function campaigns.slowly(body: (it: any) -> ()): () -> ()
+	return function()
+		if not warm then
+			warm = true
+			campaigns.setup(function(it: any)
+				it.start(campaigns.campaign(it, { store = false }))
+				local ana = it.enter("ana")
+				it.beat(2)
+				campaigns.capture()
+				ana.link:send(campaigns.LAUNCH)
+				assert.equal(campaigns.sector(it), "frozenForest")
+				it.server:stop()
+			end)()
+		end
+		campaigns.setup(body)()
+	end
 end
 
 return campaigns

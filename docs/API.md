@@ -709,7 +709,7 @@ error is a warning in the server's log:
 | `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. |
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ("The campaign", above). Nil if none is played. |
-| `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none. Nil if none is played, and when its world has failed. |
+| `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
@@ -818,7 +818,13 @@ local server = Server.start({
   one, and with `leaving` when this server is done with it.
 - **If the game fails**, the next world is the campaign as it was saved last.
 - **`server:nextRound(options)`** plays another world in between. The next round after that is the campaign again, where it was
-  left. A campaign that you give it yourself takes the place of the server's own from then on, in the store too.
+  left.
+- **A campaign that you give `nextRound`**, `{ campaign = { state = theirs }, planets = { "serpulo" } }`, is the server's own from the
+  moment that the old world is gone, with its `planets` and `seed`: in `saveCampaign()`, after a fault of the game, and in the
+  store from its next save on. Until the server has saved it for the first time, up to two minutes later, `saveCampaign()` gives
+  while a world is being made the `state` that you gave, or nil for a new campaign. So a server can start with an empty campaign
+  and get its host's as they come, and what you keep for them is never the empty one. If the given one can't be made,
+  `nextRound` returns `false`, and the server plays its last world, and its own campaign, as before.
 
 What players write goes through the text filter as everywhere: the name that an owner gives a sector, and the texts in the blocks
 that a launch brings. One that isn't taken is left out, and the launch goes.
