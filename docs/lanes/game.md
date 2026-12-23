@@ -162,6 +162,15 @@ whose case comes out the same without it, the sorting of the tree's lines, which
 schematic picker, which isn't ported. A straight line between two nodes is read against Java, not seen: no tree in the
 specs has one. `ResearchDialog` had no one-token mutants.
 
+**Slice 12, the schematics to launch with** (`lane/game-12-loadout`): `LaunchLoadoutDialog` is whole, with `arc`'s
+`SchematicImage`. The `picks` case of `campaign-dialogs.json` has a saved schematic of each kind (one with a block of the
+other planet, one with a block for space, one of a bigger core), picks them, and launches. A recorder there must give
+the core's loadouts in an ordered map (blocks hash by identity), say that its pictures aren't disposed, and count a `text`
+or `press` step over every dialog in the scene, the one underneath too. 139 deletions and 58 one-token mutants of the
+file: what survives is the starts that `show` replaces, `Class.define`'s fields, the default loadout, which upstream's own
+condition never reaches, a second `row()`, the guard for an item of no amount, which `ItemSeq` never yields, a column's
+exact width, and the last counts of a row (`i`), whose sign doesn't matter to `%`.
+
 A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
 This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
 
