@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/BeamNode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, links and BeamNodeBuild; no Placement or bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, links and BeamNodeBuild; no bar contents.
 
 -- Erekir's node: it shoots a beam down each row and column to the first powered block in
 -- range, and relinks whenever the world changes. PowerNodes are invisible to it.
@@ -8,7 +8,6 @@
 -- The translation: the private static maxRange, the preview bound getNodeLinks searches
 -- within, is a module field, as statics are.
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - changePlacementPath, which is Placement's.
 --   - UI: setBars stores PowerNode's balance bars, their contents error.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
@@ -43,10 +42,6 @@ export type BeamNode = any
 
 --maximum expected range of any beam node; used for previews
 BeamNode.maxRange = 30
-
-local function notPorted(what: string): never
-	error(`BeamNode: not yet ported ({what})`, 3)
-end
 
 function BeamNode.construct(self: BeamNode, name: string)
 	PowerBlock.construct(self, name)
@@ -96,38 +91,37 @@ function BeamNode.init(self: BeamNode)
 end
 
 function BeamNode.drawPlace(self: BeamNode, x: number, y: number, _rotation: number, _valid: boolean)
-	local tilesize, range = Vars.tilesize, self.range
-	local offset = Num.idiv(self.size, 2)
+	local tilesize, range, size = Vars.tilesize, self.range, self.size
 	for i = 0, 3 do
-		local maxLen = range + offset
+		local maxLen = range + Num.idiv(size, 2)
 		local dest: any = nil
 		local dir = Geometry.d4(i)
 		local dx, dy = dir.x, dir.y
+		local offset = Num.idiv(size, 2)
 		for j = 1 + offset, range + offset do
-			local other = (Vars.world :: any):build(x + j * dx, y + j * dy)
+			local other = Vars.world:build(x + j * dir.x, y + j * dir.y)
 
-			if other ~= nil then
-				--hit insulated wall
-				if other:isInsulated() then
-					break
-				end
+			--hit insulated wall
+			if other ~= nil and other:isInsulated() then
+				break
+			end
 
-				if
-					other.block.hasPower
-					and other.team == Vars.player:team()
-					and not PowerNode.instanceOf(other.block)
-				then
-					maxLen = j
-					dest = other
-					break
-				end
+			if
+				other ~= nil
+				and other.block.hasPower
+				and other.team == Vars.player:team()
+				and not PowerNode.instanceOf(other.block)
+			then
+				maxLen = j
+				dest = other
+				break
 			end
 		end
 
 		Drawf.dashLine(
 			Pal.placing,
-			x * tilesize + dx * (tilesize * self.size / 2 + 2),
-			y * tilesize + dy * (tilesize * self.size / 2 + 2),
+			x * tilesize + dx * (tilesize * size / 2 + 2),
+			y * tilesize + dy * (tilesize * size / 2 + 2),
 			x * tilesize + dx * maxLen * tilesize,
 			y * tilesize + dy * maxLen * tilesize
 		)
@@ -138,8 +132,14 @@ function BeamNode.drawPlace(self: BeamNode, x: number, y: number, _rotation: num
 	end
 end
 
-function BeamNode.changePlacementPath(_self: BeamNode, _points: any, _rotation: number, _diagonalOn: boolean?)
-	notPorted("Placement")
+function BeamNode.changePlacementPath(self: BeamNode, points: any, rotation: number, diagonal: boolean?)
+	if not diagonal then
+		-- On first use: Placement needs the blocks.
+		local Placement = (require :: any)("../../../input/Placement")
+		Placement.calculateNodes(points, self, rotation, function(point: any, other: any): boolean
+			return math.max(math.abs(point.x - other.x), math.abs(point.y - other.y)) <= self.range + self.size - 1
+		end)
+	end
 end
 
 -- Iterates through linked nodes of a block at a tile. All returned buildings are beam nodes.
@@ -189,22 +189,22 @@ function BeamNode.drawLaser(
 	size1: number,
 	size2: number
 )
-	local tilesize = Vars.tilesize
+	local tilesize, size = Vars.tilesize, self.size
 	local w = self.laserWidth
-	local dst = math.max(math.abs(x1 - x2), math.abs(y2 - y1)) / tilesize
+	local dst = Num.max(math.abs(x1 - x2), math.abs(y2 - y1)) / tilesize
 	local sizeOff = dst * tilesize - (size1 + size2) * tilesize / 2
 
 	--don't draw lasers for adjacent blocks
-	if dst > 1 + Num.idiv(self.size, 2) then
-		local point = Geometry.d4(Tile.relativeTo(x1, y1, x2, y2))
-		local poff = tilesize / 2 * self.size
+	if dst > 1 + Num.idiv(size, 2) then
+		local point = Geometry.d4((Tile :: any).relativeTo(x1, y1, x2, y2))
+		local poff = tilesize / 2
 		Drawf.laser(
 			self.laser,
 			self.laserEnd,
-			x1 + poff * point.x,
-			y1 + poff * point.y,
-			x1 + (poff + sizeOff) * point.x,
-			y1 + (poff + sizeOff) * point.y,
+			x1 + poff * size * point.x,
+			y1 + poff * size * point.y,
+			x1 + (poff * size + sizeOff) * point.x,
+			y1 + (poff * size + sizeOff) * point.y,
 			w
 		)
 	end
@@ -291,7 +291,8 @@ function BeamNodeBuild.draw(self: any)
 		return
 	end
 
-	local block = self.block
+	local block, tile = self.block, self.tile
+	local size, range = block.size, block.range
 	Draw.z(Layer.power)
 	Draw.color(
 		block.laserColor1,
@@ -299,30 +300,30 @@ function BeamNodeBuild.draw(self: any)
 		f32(f32(f32(1 - self.power.graph:getSatisfaction()) * f32(0.86)) + Mathf.absin(3, f32(0.1)))
 	)
 	Draw.alpha(Renderer.laserOpacity)
-	local w = block.laserWidth + Mathf.absin(block.pulseScl, block.pulseMag)
+	local w = f32(block.laserWidth + Mathf.absin(block.pulseScl, block.pulseMag))
 
 	for i = 1, 4 do
 		local dest, link = self.dests[i], self.links[i]
+		if dest == nil or not link.wasVisible then
+			continue
+		end
+		local node = if BeamNode.instanceOf(link.block) then link.block else nil
 		if
-			dest ~= nil
-			and link.wasVisible
-			and (
-				not BeamNode.instanceOf(link.block)
-				or (link:tileX() ~= self:tileX() and link:tileY() ~= self:tileY())
-				or (link.id > self.id and block.range >= link.block.range)
-				or block.range > link.block.range
-			)
+			node == nil
+			or (link:tileX() ~= self:tileX() and link:tileY() ~= self:tileY())
+			or (link.id > self.id and range >= node.range)
+			or range > node.range
 		then
-			local dst = math.max(math.abs(dest.x - self.tile.x), math.abs(dest.y - self.tile.y))
+			local dst = math.max(math.abs(dest.x - tile.x), math.abs(dest.y - tile.y))
 			--don't draw lasers for adjacent blocks
-			if dst > 1 + Num.idiv(block.size, 2) then
+			if dst > 1 + Num.idiv(size, 2) then
 				local point = Geometry.d4(i - 1)
 				local poff = Vars.tilesize / 2
 				Drawf.laser(
 					block.laser,
 					block.laserEnd,
-					self.x + poff * block.size * point.x,
-					self.y + poff * block.size * point.y,
+					self.x + poff * size * point.x,
+					self.y + poff * size * point.y,
 					dest:worldx() - poff * point.x,
 					dest:worldy() - poff * point.y,
 					w

@@ -1,19 +1,23 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/SapBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data and calculateRange; no entities, drawing or loading.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but loading and drawing.
 
 -- A sap beam: short, draining, and slow.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": load (regions: the atlas); draw and
--- drawLight (rendering); init(bullet), which drains off the bullet entity (entities (M9)).
+-- Partial (port/status.json), each missing path erroring "not yet ported": load (the atlas) and draw (rendering).
 local Color = require("../../arc/graphics/Color")
+local Damage = require("../Damage")
+local EntityProcess = require("../EntityProcess")
 local Fx = require("../../content/Fx")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local StatusEffects = require("../../content/StatusEffects")
+local Vec2 = require("../../arc/math/geom/Vec2")
 local BulletType = require("./BulletType")
 
 local f32 = Num.f32
+local is = EntityProcess.is
 
 local SapBulletType = setmetatable({}, BulletType)
 SapBulletType.__index = SapBulletType
@@ -65,20 +69,44 @@ function SapBulletType.draw(_self: SapBulletType, _b: any)
 	notPorted("rendering")
 end
 
-function SapBulletType.drawLight(_self: SapBulletType, _b: any)
-	notPorted("rendering")
-end
+function SapBulletType.drawLight(_self: SapBulletType, _b: any) end
 
 function SapBulletType.calculateRange(self: SapBulletType): number
 	return Num.max(self.length, self.maxRange)
 end
 
--- init() is BulletType's; init(bullet) needs the entity and errors.
+-- init() is the content init, BulletType's, and init(bullet) the entity init.
 function SapBulletType.init(self: SapBulletType, b: any?)
-	if b ~= nil then
-		return notPorted("entities (M9)")
+	BulletType.init(self, b)
+	if b == nil then
+		return
 	end
-	BulletType.init(self)
+
+	local len = Mathf.random(self.length, f32(self.length + self.lengthRand))
+	local target = Damage.linecast(b, b.x, b.y, b:rotation(), len)
+	b.data = target
+
+	if target ~= nil then
+		local result = Num.max(Num.min(target.health, self.damage), 0)
+
+		if is(b.owner, "HealthComp") then
+			b.owner:heal(f32(result * self.sapStrength))
+		end
+	end
+
+	if is(target, "HitboxComp") then
+		local hit = target :: any
+		hit:collision(b, hit.x, hit.y)
+		b:collision(hit, hit.x, hit.y)
+	elseif is(target, "BuildingComp") then
+		local tile = target :: any
+		if tile:collide(b) then
+			tile:collision(b)
+			self:hit(b, tile.x, tile.y)
+		end
+	else
+		b.data = Vec2.new():trns(b:rotation(), len):add(b.x, b.y)
+	end
 end
 
 function SapBulletType.instanceOf(x: any): boolean

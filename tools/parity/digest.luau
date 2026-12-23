@@ -157,7 +157,10 @@ end
 -- Luau table can't hold both (CLAUDE.md, rule 3) are tried too.
 local function step(value: any, part: string): any
 	local name = string.match(part, "^(.+)%(%)$")
-	if name then
+	if name == "controller" then
+		-- A unit's getter is its field (UnitComp).
+		return value.controller
+	elseif name then
 		local capital = string.upper(string.sub(name, 1, 1)) .. string.sub(name, 2)
 		for _, candidate in { name, "get" .. capital, "is" .. capital } do
 			if type(value[candidate]) == "function" then
@@ -170,13 +173,13 @@ local function step(value: any, part: string): any
 		end
 		error(`no method {name}() in the port`, 0)
 	end
-	-- A turret's rotationField is there beside Building's rotation, which it hides in Java.
-	local hiding = value[part .. "Field"]
-	if hiding ~= nil then
-		return hiding
+	-- Its own Field name first: a part of the class under it can have the plain one (a turret's rotation is
+	-- rotationField, and every building has a rotation).
+	local field = value[part .. "Field"]
+	if field == nil then
+		field = value[part]
 	end
-	local field = value[part]
-	-- a method's name: the field that goes by it is nil
+	-- A method alone means the field that shares its name is nil.
 	return if type(field) == "function" then nil else field
 end
 

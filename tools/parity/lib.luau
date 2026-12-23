@@ -14,7 +14,7 @@ local Core = require("../../src/core/arc/Core")
 local EntityGroup = require("../../src/core/entities/EntityGroup")
 local Events = require("../../src/core/arc/Events")
 local EventType = require("../../src/core/game/EventType")
-local Groups = require("../../src/core/gen/Groups")
+local Groups: any = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
 local PathClock = require("../../src/core/ai/PathClock")
@@ -685,7 +685,8 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 	-- freed.
 	Groups.updatePooling()
 	Pools.clear()
-	EntityGroup.lastId = 0
+	-- Entity ids from 0, as Java's run sets lastId: past the last int, the next one starts over.
+	EntityGroup.checkNextId(2147483647)
 	-- Each scenario starts at game time 0, whatever ran before it, and an hour of clock after it.
 	Time.setInternalTime(0)
 	Time.setDeltaProvider(function()

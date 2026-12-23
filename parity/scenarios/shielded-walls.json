@@ -1,6 +1,5 @@
 {
   "about": "Shielded walls with and without power, shot until the shield breaks.",
-  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), damage and bullets (bullets), units (units, ai)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
