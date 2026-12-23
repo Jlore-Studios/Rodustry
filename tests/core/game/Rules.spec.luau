@@ -17,6 +17,7 @@ local Gamemode = require("../../../src/core/game/Gamemode")
 local Items = require("../../../src/core/content/Items")
 local ObjectSet = require("../../../src/core/arc/struct/ObjectSet")
 local Planets = require("../../../src/core/content/Planets")
+local MapObjectives = require("../../../src/core/game/MapObjectives")
 local Rules = require("../../../src/core/game/Rules")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
@@ -62,6 +63,8 @@ local function matches(fieldType: string, got: any, want: any): boolean
 		return got.size == want.size
 	elseif fieldType == "Planet" or fieldType == "Difficulty" then
 		return got.name == want
+	elseif fieldType == "MapObjectives" then
+		return getmetatable(got) == MapObjectives and got.all.size == 0
 	elseif fieldType == "TeamRules" then
 		return getmetatable(got) == Rules.TeamRules
 	elseif fieldType == "long" then
@@ -71,12 +74,7 @@ local function matches(fieldType: string, got: any, want: any): boolean
 end
 
 -- The fields that differ from Java's defaults, but for the changed ones, which must hold what Java's changed to.
-local function differences(
-	fields: { any },
-	object: any,
-	changed: { [string]: any }?,
-	skip: { [string]: boolean }?
-): { string }
+local function differences(fields: { any }, object: any, changed: { [string]: any }?): { string }
 	local wrong, known = {}, {}
 	for _, field in fields do
 		known[field.name] = true
@@ -84,9 +82,7 @@ local function differences(
 		if changed ~= nil and (changed :: any)[field.name] ~= nil then
 			want = (changed :: any)[field.name]
 		end
-		if skip ~= nil and skip[field.name] then
-			assert.equal(object[field.name], nil, `{field.name} is still to port`)
-		elseif not matches(field.type, object[field.name], want) then
+		if not matches(field.type, object[field.name], want) then
 			table.insert(wrong, field.name)
 		end
 	end

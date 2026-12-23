@@ -18,8 +18,7 @@
 --     finish fills: a nil parent is a root's, a nil content skips the dependency wiring and the techNode assignment
 --     (a stand-in's), and nil requirements are none. The builders always pass all three.
 --   - A Research objective, a SectorComplete objective and a Produce objective come from the Objectives classes
---     through ContentData, as Block's researchRequirements does: until they are ported, wiring a dependency errors
---     "not yet ported (Objectives)".
+--     through ContentData, as Block's researchRequirements does.
 --   - The children run under pcall so a throwing child restores the context: upstream leaves it set, which only
 --     matters if loading continued after an error, which it never does.
 --   - setupRequirements reads no settings (there are none yet): finished requirements start at 0, as they do with

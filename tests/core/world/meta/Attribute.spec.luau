@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Attribute (src/core/world/meta/Attribute.luau) against Attribute.java: the seven attributes' ids and names, the
--- lookups, and env() with no state and through GameState.envAttrs.
+-- lookups, and env()'s nil state and missing envAttrs paths.
 
 local assert = require("../../../assert")
 local Attribute = require("../../../../src/core/world/meta/Attribute")
@@ -35,7 +35,7 @@ return {
 		assert.equal(Attribute.sand:toString(), "sand")
 	end,
 
-	["env is 0 with no state, and the state's envAttrs value with one"] = function()
+	["env is 0 with no state, and the state's envAttrs' value with one"] = function()
 		local old = Vars.state
 		Vars.state = nil
 		local ok, value = pcall(Attribute.env, Attribute.heat)
@@ -43,12 +43,12 @@ return {
 		assert.truthy(ok)
 		assert.equal(value, 0)
 		local fresh = GameState.new()
-		fresh.envAttrs:set(Attribute.heat, 0.5)
+		fresh.envAttrs:set(Attribute.heat, 0.25)
 		Vars.state = fresh
-		local heat, light = Attribute.heat:env(), Attribute.light:env()
+		local heat, water = Attribute.heat:env(), Attribute.water:env()
 		Vars.state = old
-		assert.equal(heat, 0.5)
-		assert.equal(light, 0)
+		assert.equal(heat, 0.25)
+		assert.equal(water, 0)
 	end,
 
 	["add registers the next id, and the test restores the registry"] = function()

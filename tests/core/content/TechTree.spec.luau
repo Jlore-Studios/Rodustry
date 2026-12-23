@@ -1,12 +1,13 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- TechTree (src/core/content/TechTree.luau): the builders over a small tree, the node's data and wiring, and the
--- Objectives, settings, bundle and icon paths erroring.
+-- TechTree (src/core/content/TechTree.luau): the builders over a small tree, the node's data and wiring, and its
+-- objectives, and the settings, bundle and icon paths erroring.
 
 local assert = require("../../assert")
 local Item = require("../../../src/core/type/Item")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local ObjectFloatMap = require("../../../src/core/arc/struct/ObjectFloatMap")
+local Objectives = require("../../../src/core/game/Objectives")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local SectorPreset = require("../../../src/core/type/SectorPreset")
 local TechTree = require("../../../src/core/content/TechTree")

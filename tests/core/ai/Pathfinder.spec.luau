@@ -1,0 +1,455 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Pathfinder (src/core/ai/Pathfinder.luau) and Astar against Java's. pathcosts.json has PathTile's packing and both
+-- pathfinders' cost functions on random tiles; pathfinder.json has whole worlds: the packed tiles, each flow field's
+-- targets and weights and where it sends a unit from every tile, as loaded and after each edit, and Astar's paths.
+
+local assert = require("../../assert")
+local fs = require("@lune/fs")
+local json = require("../../../tools/json")
+local pathworlds = require("../../pathworlds")
+local Astar = require("../../../src/core/ai/Astar")
+local EventType = require("../../../src/core/game/EventType")
+local Events = require("../../../src/core/arc/Events")
+local GameState = require("../../../src/core/core/GameState")
+local Num = require("../../../src/core/java/Num")
+local PathClock = require("../../../src/core/ai/PathClock")
+local Pathfinder = require("../../../src/core/ai/Pathfinder")
+local Seq = require("../../../src/core/arc/struct/Seq")
+local Team = require("../../../src/core/game/Team")
+local Vars = require("../../../src/core/Vars")
+
+local costs: any = json.decode(fs.readFile("data/upstream/vectors/pathcosts.json"))
+local worlds: any = json.decode(fs.readFile("data/upstream/vectors/pathfinder.json"))
+
+local afterGameUpdate = EventType.Trigger.afterGameUpdate
+
+-- Loads w with a pathfinder that is playing.
+local function load(w: any): any
+	pathworlds.load(w)
+	local pathfinder = Pathfinder.new()
+	Vars.pathfinder = pathfinder
+	pathworlds.loaded()
+	Vars.state.state = GameState.State.playing
+	return pathfinder
+end
+
+local function same(got: buffer, want: { number }, at: string)
+	assert.equal(buffer.len(got), #want * 4, `{at}: length`)
+	for i, value in want do
+		local found = buffer.readi32(got, (i - 1) * 4)
+		if found ~= value then
+			error(`{at}: tile {i - 1} is {found}, not {value}`, 2)
+		end
+	end
+end
+
+local function checkField(pathfinder: any, want: any, at: string)
+	local field = pathfinder:getField(Team.get(want.team), want.cost, Pathfinder.fieldCore)
+	assert.equal(field.targets.size, #want.targets, `{at}: targets`)
+	for i, target in want.targets do
+		assert.equal(field.targets:get(i - 1), target, `{at}: target {i}`)
+	end
+	assert.equal(field.search, want.search, `{at}: search`)
+	assert.truthy(field:hasCompleteWeights(), `{at}: complete`)
+	same(field.completeWeights, want.weights, `{at}: weights`)
+	for i = 0, #want.wide - 1 do
+		local tile = Vars.world.tiles:geti(i)
+		assert.equal(field:getNextTile(tile):array(), want.wide[i + 1], `{at}: from {i}`)
+		assert.equal(field:getNextTile(tile, false):array(), want.narrow[i + 1], `{at}: from {i}, no diagonals`)
+	end
+end
+
+local function checkSnapshot(pathfinder: any, want: any, at: string)
+	same(pathfinder.tiles, want.tiles, `{at}: tiles`)
+	for _, field in want.fields do
+		pathfinder:getField(Team.get(field.team), field.cost, Pathfinder.fieldCore)
+		pathfinder:run()
+		checkField(pathfinder, field, `{at}, team {field.team}, cost {field.cost}`)
+	end
+end
+
+-- Runs updates until no field has anything left to do. Returns how many.
+local function settle(pathfinder: any): number
+	local updates = 0
+	repeat
+		Events.fire(afterGameUpdate)
+		updates += 1
+		local busy = pathfinder.needsRefresh or #pathfinder.queue > 0
+		for _, field in pathfinder.threadList do
+			busy = busy or field.dirty or field.frontier.size > 0
+		end
+	until not busy
+	return updates
+end
+
+local function withSteps(steps: number, f: () -> ())
+	local before = PathClock.maxSteps
+	PathClock.maxSteps = steps
+	local ok, err = pcall(f)
+	PathClock.maxSteps = before
+	if not ok then
+		error(err, 0)
+	end
+end
+
+return pathworlds.tests({
+	["PathTile packs a tile as upstream's generated class does"] = function()
+		local PathTile = Pathfinder.PathTile
+		for i, case in costs do
+			local a = case.args
+			local tile = (PathTile.get :: any)(table.unpack(a))
+			assert.equal(tile, case.tile, `tile {i}`)
+			local got = {
+				PathTile.health(tile),
+				PathTile.team(tile),
+				PathTile.solid(tile),
+				PathTile.liquid(tile),
+				PathTile.legSolid(tile),
+				PathTile.nearLiquid(tile),
+				PathTile.nearGround(tile),
+				PathTile.nearSolid(tile),
+				PathTile.nearLegSolid(tile),
+				PathTile.deep(tile),
+				PathTile.damages(tile),
+				PathTile.allDeep(tile),
+				PathTile.nearDeep(tile),
+				PathTile.teamPassable(tile),
+			} :: { any }
+			for j, value in got do
+				assert.equal(value, a[j], `tile {i}, field {j}`)
+			end
+		end
+	end,
+
+	["every cost type costs what upstream's does"] = function()
+		assert.equal(Pathfinder.costTypes.size, #costs[1].costs[1].flow)
+		for i, case in costs do
+			for _, want in case.costs do
+				for j, cost in want.flow do
+					local got = Pathfinder.costTypes:get(j - 1)(want.team, case.tile)
+					assert.equal(got, cost, `tile {i}, team {want.team}, cost type {j - 1}`)
+				end
+			end
+		end
+	end,
+
+	["flow fields match Java's as loaded and after every edit"] = function()
+		withSteps(-1, function()
+			for _, w in worlds do
+				local pathfinder = load(w)
+				local preloaded = 0
+				for team, byCost in pathfinder.cache do
+					for cost, byField in byCost do
+						preloaded += 1
+						local found = false
+						for _, want in w.preloaded do
+							if want[1] == team and want[2] == cost then
+								found = true
+								assert.equal(byField[0]:hasCompleteWeights(), want[3])
+							end
+						end
+						assert.truthy(found, `{w.name}: preloaded {team}, {cost}`)
+					end
+				end
+				assert.equal(preloaded, #w.preloaded, `{w.name}: preloaded`)
+
+				checkSnapshot(pathfinder, w.snapshots[1], `{w.name}, loaded`)
+				for i, edit in w.edits do
+					pathworlds.put(edit)
+					pathfinder.lastRefreshTime = -math.huge
+					Events.fire(afterGameUpdate)
+					checkSnapshot(pathfinder, w.snapshots[i + 1], `{w.name}, edit {i}`)
+				end
+			end
+		end)
+	end,
+
+	["a limit on the steps of a pass changes when a field is done, not what it is"] = function()
+		for _, steps in { 1, 7, 200, 884 } do
+			withSteps(steps, function()
+				local w = worlds[1]
+				local pathfinder = load(w)
+				for _, want in w.snapshots[1].fields do
+					pathfinder:getField(Team.get(want.team), want.cost, Pathfinder.fieldCore)
+				end
+				local updates = settle(pathfinder)
+				assert.truthy(updates >= math.floor(884 / steps), `{steps} steps took {updates} updates`)
+				for _, want in w.snapshots[1].fields do
+					checkField(pathfinder, want, `{steps} steps, team {want.team}, cost {want.cost}`)
+				end
+			end)
+		end
+	end,
+
+	["a changed tile refreshes the fields 100 ms after the last refresh"] = function()
+		local w = worlds[1]
+		local pathfinder = load(w)
+		local field = pathfinder:getField(Team.get(2), Pathfinder.costGround, Pathfinder.fieldCore)
+		pathworlds.put(w.edits[1])
+		Events.fire(afterGameUpdate)
+		assert.equal(field.search, 2, "the first refresh is at once")
+		pathworlds.put(w.edits[2])
+		for i = 1, 5 do
+			Events.fire(afterGameUpdate)
+			assert.equal(field.search, 2, `after {i} ticks`)
+		end
+		Events.fire(afterGameUpdate)
+		assert.equal(field.search, 3, "after 6 ticks, which are 100 ms")
+		for _ = 1, 20 do
+			Events.fire(afterGameUpdate)
+		end
+		assert.equal(field.search, 3, "nothing changed since")
+	end,
+
+	["a changed tile refreshes the targets of the fields without a refresh rate, and tells ControlPathfinder"] = function()
+		withSteps(-1, function()
+			local w = worlds[1]
+			local pathfinder = load(w)
+			local field = pathfinder:getField(Team.get(2), Pathfinder.costGround, Pathfinder.fieldCore)
+			local position = { x = 200, y = 160 }
+			local timed = Pathfinder.PositionTarget.new({
+				getX = function()
+					return position.x
+				end,
+				getY = function()
+					return position.y
+				end,
+			})
+			timed:updateTargetPositions()
+			pathfinder.mainList:add(timed)
+			position.x = 40
+
+			local core = field.targets:get(0)
+			local moved = { tile = Vars.world:tile(20, 20) }
+			Vars.indexer.getEnemy = function()
+				return Seq.with(moved)
+			end
+			pathworlds.put(w.edits[1])
+			assert.equal(#Vars.controlPath.updated, 1)
+			assert.equal(Vars.controlPath.updated[1], Vars.world:tile(w.edits[1][2], w.edits[1][3]))
+			assert.equal(field.targets:get(0), core, "not until the refresh")
+			Events.fire(afterGameUpdate)
+			assert.equal(field.targets.size, 1)
+			assert.equal(field.targets:get(0), 20 + 20 * 34)
+			assert.equal(timed.targets:get(0), 25 + 20 * 34, "a PositionTarget has its own rate")
+			assert.equal(field:getNextTile(moved.tile), moved.tile, "there already")
+
+			field.targets:clear()
+			local tile = Vars.world:tile(20, 4)
+			assert.truthy(buffer.readi32(field.completeWeights, tile:array() * 4) > 0)
+			assert.equal(field:getNextTile(tile), tile, "no targets, nowhere to go")
+		end)
+	end,
+
+	["a field being updated answers with its last complete weights, and isn't started again until it's done"] = function()
+		local w = worlds[1]
+		local pathfinder
+		local field
+		withSteps(-1, function()
+			pathfinder = load(w)
+			field = pathfinder:getField(Team.get(2), Pathfinder.costGround, Pathfinder.fieldCore)
+			pathfinder:run()
+		end)
+		withSteps(100, function()
+			local want = w.snapshots[1].fields[1]
+			local search = field.search
+			field.dirty = true
+			pathfinder:run()
+			assert.equal(field.search, search + 1)
+			field.dirty = true
+			pathfinder:run()
+			assert.equal(field.search, search + 1, "still at it")
+			-- The weights in progress, which nothing should follow.
+			buffer.fill(field.weights, 0, 255)
+			for i = 0, #want.wide - 1 do
+				assert.equal(field:getNextTile(Vars.world.tiles:geti(i)):array(), want.wide[i + 1], `from {i}`)
+			end
+			field.frontier:clear()
+			pathfinder:run()
+			assert.equal(field.search, search + 2)
+		end)
+	end,
+
+	["search numbers start over before they overflow a short"] = function()
+		withSteps(-1, function()
+			local w = worlds[1]
+			local pathfinder = load(w)
+			local field = pathfinder:getField(Team.get(2), Pathfinder.costGround, Pathfinder.fieldCore)
+			-- A field's first search doesn't number its targets, so a neighbour's path back overwrites their 0 (Java's
+			-- weights as loaded have that). A later search numbers them.
+			local want = table.clone(w.snapshots[1].fields[1].weights)
+			for _, target in w.snapshots[1].fields[1].targets do
+				want[target + 1] = 0
+			end
+			field.search = 32765
+			for _, search in { 32766, 1, 2 } do
+				field.dirty = true
+				pathfinder:run()
+				assert.equal(field.search, search)
+				same(field.completeWeights, want, `search {search}`)
+			end
+
+			-- Starting over forgets the old numbers: a wall that raises the weights behind it still counts.
+			pathworlds.put(w.edits[1])
+			field.search = 32766
+			field.dirty = true
+			pathfinder:run()
+			assert.equal(field.search, 1)
+			same(field.completeWeights, w.snapshots[2].fields[1].weights, "after a wall")
+		end)
+	end,
+
+	["nothing runs while the game is paused, or after a reset"] = function()
+		local pathfinder = load(worlds[1])
+		local field = pathfinder:getField(Team.get(1), Pathfinder.costGround, Pathfinder.fieldCore)
+		Vars.state.state = GameState.State.paused
+		pathfinder:run()
+		assert.equal(field.initialized, false)
+		local tile = Vars.world.tiles:geti(40)
+		assert.equal(pathfinder:getTargetTile(tile, field), tile, "a field that isn't ready sends nobody anywhere")
+		assert.equal(pathfinder:getTargetTile(nil, field), nil)
+		Events.fire(EventType.ResetEvent.new())
+		Vars.state.state = GameState.State.playing
+		Events.fire(afterGameUpdate)
+		assert.equal(field.initialized, false)
+		assert.equal(pathfinder.running, false)
+	end,
+
+	["the editor doesn't update the grid"] = function()
+		local w = worlds[1]
+		local pathfinder = load(w)
+		Vars.state.rules.editor = true
+		for _, edit in w.edits do
+			pathworlds.put(edit)
+		end
+		same(pathfinder.tiles, w.snapshots[1].tiles, "tiles")
+		assert.equal(pathfinder.needsRefresh, false)
+	end,
+
+	["a PositionTarget follows its position every 900 ms"] = function()
+		withSteps(-1, function()
+			local pathfinder = load(worlds[1])
+			local position = { x = 200, y = 160 }
+			local target: any = {
+				getX = function()
+					return position.x
+				end,
+				getY = function()
+					return position.y
+				end,
+			}
+			local field = Pathfinder.PositionTarget.new(target)
+			field.team = Team.get(2)
+			field:updateTargetPositions()
+			assert.equal(field.targets:get(0), 25 + 20 * 34)
+			field:setup()
+			field.lastUpdateTime = PathClock.ticks
+			position.x = 40
+			local tile = Vars.world.tiles:geti(0)
+			for i = 1, 54 do
+				PathClock.advance()
+				pathfinder:getTargetTile(tile, field)
+				assert.equal(field.targets:get(0), 25 + 20 * 34, `after {i} ticks`)
+			end
+			PathClock.advance()
+			pathfinder:getTargetTile(tile, field)
+			assert.equal(field.targets:get(0), 5 + 20 * 34)
+			assert.equal(field:needsRefresh(), false)
+			assert.equal(#pathfinder.queue, 1)
+
+			-- Not while it is still being worked out.
+			position.x = 200
+			for _ = 1, 60 do
+				PathClock.advance()
+			end
+			field.frontier:addFirst(0)
+			pathfinder:getTargetTile(tile, field)
+			assert.equal(field.targets:get(0), 5 + 20 * 34)
+			field.frontier:clear()
+			pathfinder:getTargetTile(tile, field)
+			assert.equal(field.targets:get(0), 25 + 20 * 34)
+		end)
+	end,
+
+	["units avoid the tiles of units with a higher id"] = function()
+		withSteps(-1, function()
+			local w = worlds[1]
+			local pathfinder = load(w)
+			local field = pathfinder:getField(Team.get(2), Pathfinder.costNone, Pathfinder.fieldCore)
+			pathfinder:run()
+			local avoid = buffer.create(w.w * w.h * 4)
+			Vars.avoidance = {
+				getAvoidance = function()
+					return avoid
+				end,
+			}
+			local tile = Vars.world:tile(20, 4)
+			local next = field:getNextTile(tile)
+			assert.equal(field:getNextTileInt(tile, 5), next, "nothing to avoid")
+			buffer.writei32(avoid, next:array() * 4, 2147483647 - 5)
+			assert.equal(field:getNextTileInt(tile, 5), next, "its own")
+			buffer.writei32(avoid, next:array() * 4, 2147483647 - 4)
+			assert.truthy(field:getNextTileInt(tile, 5) ~= next, "another's")
+			assert.equal(field:getNextTileInt(tile, 0), next, "id 0 avoids nothing")
+			-- Nowhere is left that isn't avoided, so it stays.
+			for i = 0, w.w * w.h - 1 do
+				buffer.writei32(avoid, i * 4, 2147483647 - 4)
+			end
+			local ground = pathfinder:getField(Team.get(2), Pathfinder.costGround, Pathfinder.fieldCore)
+			pathfinder:run()
+			for i = 0, w.w * w.h - 1 do
+				local at = Vars.world.tiles:geti(i)
+				assert.equal(field:getNextTileInt(at, 5), at, "every way is another's")
+				assert.equal(ground:getNextTileInt(at, 5), at, "every way is another's, also a much cheaper one")
+			end
+			Vars.avoidance = nil
+		end)
+	end,
+
+	["Astar finds Java's paths"] = function()
+		for _, w in worlds do
+			load(w)
+			local tiles = Vars.world.tiles
+			local function open(t: any): boolean
+				return not t:solid()
+			end
+			for i, case in w.astar do
+				local from, to = tiles:geti(case.from), tiles:geti(case.to)
+				local path
+				if case.kind == 2 then
+					path = Astar.pathfind(from.x, from.y, to.x, to.y, function(t: any): number
+						return (if t:solid() then 70 else 0) + 1.1
+					end, function()
+						return 0
+					end, function()
+						return true
+					end)
+				else
+					local cost: Astar.TileHeuristic = if case.kind == 0
+						then function(): number
+							return 1
+						end
+						elseif case.kind == 1 then function(t: any): number
+							return Num.imod(t.x * 7 + t.y * 13, 11) / 3
+						end
+						else function(b: any, a: any): number
+							return if a:floor() == b:floor() then 0.3 else 2.7
+						end
+					path = Astar.pathfind(from, to, cost, open)
+				end
+				local at = `{w.name}, path {i}`
+				assert.equal(path.size, #case.path, `{at}: length`)
+				for j, pos in case.path do
+					assert.equal(path:get(j - 1):array(), pos, `{at}: step {j}`)
+				end
+				if case.kind == 0 then
+					local again = Astar.pathfind(from.x, from.y, to.x, to.y, function(): number
+						return 1
+					end, open)
+					assert.equal(again.size, #case.path, `{at}: by coordinates`)
+				end
+			end
+		end
+	end,
+})
