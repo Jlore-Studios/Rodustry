@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Conveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the placement line.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- The belt everything rides: items move along it to the block it faces, at most
 -- capacity of them held itemSpace apart.
@@ -8,9 +8,6 @@
 -- The translation: Conveyor implements Autotiler, so it copies its defaults below and
 -- defines blends (Autotiler's header); the private statics itemSpace and capacity are
 -- module fields, as statics are.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Placement: handlePlacementLine is Placement's. The sounds are nil, as every block's are.
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -29,6 +26,7 @@ local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Placement = require("../../../input/Placement")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
@@ -50,10 +48,6 @@ local itemSpace = Conveyor.itemSpace
 local capacity = Conveyor.capacity
 local tilesize = Vars.tilesize
 local SliceMode = Autotiler.SliceMode
-
-local function notPorted(what: string): never
-	error(`Conveyor: not yet ported ({what})`, 3)
-end
 
 function Conveyor.construct(self: Conveyor, name: string)
 	Block.construct(self, name)
@@ -147,11 +141,23 @@ function Conveyor.canReplace(self: Conveyor, other: any): boolean
 	return Block.canReplace(self, other) and not StackConveyor.instanceOf(other)
 end
 
-function Conveyor.handlePlacementLine(self: Conveyor, _plans: any)
+function Conveyor.handlePlacementLine(self: Conveyor, plans: any)
 	if self.bridgeReplacement == nil then
 		return
 	end
-	notPorted("Placement")
+	local hasJuntionReplacement = self.junctionReplacement ~= nil
+	local bridge = self.bridgeReplacement
+	if DuctBridge.instanceOf(bridge) then
+		local Duct = (require :: any)("./Duct")
+		Placement.calculateBridges(plans, bridge, hasJuntionReplacement, function(b: any): boolean
+			return Duct.instanceOf(b) or Conveyor.instanceOf(b)
+		end)
+	end
+	if ItemBridge.instanceOf(bridge) then
+		Placement.calculateBridges(plans, bridge, hasJuntionReplacement, function(b: any): boolean
+			return Conveyor.instanceOf(b)
+		end)
+	end
 end
 
 function Conveyor.icons(self: Conveyor): { any }

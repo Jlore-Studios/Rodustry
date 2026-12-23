@@ -881,9 +881,18 @@ return {
 			assert.equal(block:getDisplayIcon({ build = shown }), "its icon")
 			assert.equal(#block:getEdges(), 4, "a size-1 block's edges are Edges' ring")
 			assert.equal(#block:getInsideEdges(), 4)
-			assert.errors(function()
-				Block.findPlan(nil, 0, 0, nil)
-			end, "not yet ported (InputHandler)")
+			-- Only InputHandler's QueryEachable finds, in a square a tile wide unless told.
+			local none: any = function(): boolean
+				return false
+			end
+			assert.equal(Block.findPlan(nil, 0, 0, none), nil, "no list")
+			assert.equal(Block.findPlan(Seq.with({ x = 0, y = 0 }), 0, 0, none), nil, "a list that can't find")
+			local query = { isQueryEachable = true }
+			function query.find(_self: any, x: number, y: number, size: number, check: any): any
+				return { x, y, size, check }
+			end
+			assert.equal(Block.findPlan(query, 2, 3, none), { 2, 3, 1, none })
+			assert.equal(Block.findPlan(query, 2, 3, 5, none), { 2, 3, 5, none })
 			assert.equal(block:isFloor(), false)
 			assert.equal(block:isOverlay(), false)
 			assert.equal(block:environmentBuildable(), true, "shown on every planet while the set is empty")

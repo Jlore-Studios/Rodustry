@@ -6,6 +6,7 @@
 -- the building and the field. The payloads lane's tests/worldreplay.luau reads the same format with that lane's own ops.
 
 local Blocks = require("../src/core/content/Blocks")
+local Building: any = require("../src/core/entities/Building")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
 local ContentLoader = require("../src/core/core/ContentLoader")
@@ -28,6 +29,7 @@ local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Reads = require("../src/core/arc/util/io/Reads")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
+local StackConveyor: any = require("../src/core/world/blocks/distribution/StackConveyor")
 local Team = require("../src/core/game/Team")
 local Time = require("../src/core/arc/util/Time")
 local Unloader = require("../src/core/world/blocks/storage/Unloader")
@@ -293,6 +295,26 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		Vars.state.rules[op.name] = if type(op.value) == "table" then toFloat(op.value.f) else op.value
 	elseif kind == "cheat" then
 		Vars.state.rules.teams:get(Team.get(op.team)).cheat = true
+	elseif kind == "client" then
+		-- As a client's: the belts look at their neighbors, and power is short. Recaching is the renderer's.
+		local recache = Building.recache
+		Building.recache = function() end
+		Vars.headless = false
+		local ok, err = pcall(function()
+			for _, b in everyBuilding() do
+				if Building.instanceOf(b, StackConveyor.StackConveyorBuild) then
+					b:onProximityUpdate()
+				end
+				if b.power ~= nil then
+					b.power.status = toFloat(op.status)
+				end
+			end
+		end)
+		Vars.headless = true
+		Building.recache = recache
+		if not ok then
+			error(err, 0)
+		end
 	elseif kind == "square" then
 		for _, name in op.blocks do
 			block(name).squareSprite = op.value

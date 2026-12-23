@@ -1058,7 +1058,7 @@ end
 -- findPlan(list, x, y, predicate) and findPlan(list, x, y, size, predicate). Java's `list instanceof QueryEachable`,
 -- InputHandler's list of plans that finds by place, is a list whose isQueryEachable is true. Any other finds nothing.
 function Block.findPlan(list: any, x: number, y: number, a: any, b: any?): any
-	if list.isQueryEachable == true then
+	if type(list) == "table" and list.isQueryEachable == true then
 		if b == nil then
 			return list:find(x, y, 1, a)
 		end

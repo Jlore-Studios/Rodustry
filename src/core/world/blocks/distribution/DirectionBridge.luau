@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DirectionBridge.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the placement path.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A bridge that only faces one way: what it holds crosses up to range tiles to the
 -- same bridge straight ahead of it.
@@ -9,9 +9,6 @@
 -- drawPlace with an optional last argument. The statics currentPlan and otherPlan
 -- are module fields, as statics are; otherDst and planFinder are upstream's private
 -- instance fields, the finder its own lambda over those statics.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Placement: changePlacementPath, which is Placement's.
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -24,6 +21,7 @@ local Layer = require("../../../graphics/Layer")
 local Lod = require("../../../graphics/Lod")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Placement = require("../../../input/Placement")
 local Pal = require("../../../graphics/Pal")
 local Renderer = require("../../../core/Renderer")
 local TargetPriority = require("../../../entities/TargetPriority")
@@ -39,10 +37,6 @@ export type DirectionBridge = any
 
 DirectionBridge.currentPlan = nil
 DirectionBridge.otherPlan = nil
-
-local function notPorted(what: string): never
-	error(`DirectionBridge: not yet ported ({what})`, 3)
-end
 
 function DirectionBridge.construct(self: DirectionBridge, name: string)
 	Block.construct(self, name)
@@ -129,8 +123,11 @@ function DirectionBridge.icons(self: DirectionBridge): { any }
 	return { self.region, self.dirRegion }
 end
 
-function DirectionBridge.changePlacementPath(_self: DirectionBridge, _points: any, _rotation: number)
-	notPorted("Placement")
+function DirectionBridge.changePlacementPath(self: DirectionBridge, points: any, rotation: number)
+	-- Upstream's overlapper: whether one point reaches the other.
+	Placement.calculateNodes(points, self, rotation, function(point: any, other: any): boolean
+		return math.max(math.abs(point.x - other.x), math.abs(point.y - other.y)) <= self.range
+	end)
 end
 
 -- drawPlace(x, y, rotation, valid) and drawPlace(x, y, rotation, valid, line).

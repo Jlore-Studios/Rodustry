@@ -1,15 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Duct.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the placement line.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- Erekir's belt: one item at a time, an item every speed ticks, drawn under what it
 -- feeds. An armored one blends only head-on, as an armored conveyor does.
 --
 -- The translation: Duct implements Autotiler, so it copies its defaults below and
 -- defines blends and blendsArmored (Autotiler's header).
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Placement: handlePlacementLine is Placement's.
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -28,6 +25,7 @@ local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Placement = require("../../../input/Placement")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -43,10 +41,6 @@ local Duct = setmetatable({}, Block)
 Duct.__index = Duct
 
 export type Duct = any
-
-local function notPorted(what: string): never
-	error(`Duct: not yet ported ({what})`, 3)
-end
 
 function Duct.construct(self: Duct, name: string)
 	Block.construct(self, name)
@@ -192,11 +186,22 @@ function Duct.getReplacement(self: Duct, req: any, plans: any): any
 		else self
 end
 
-function Duct.handlePlacementLine(self: Duct, _plans: any)
+function Duct.handlePlacementLine(self: Duct, plans: any)
 	if self.bridgeReplacement == nil then
 		return
 	end
-	notPorted("Placement")
+	local junctionReplacement = self.junctionReplacement
+	local hasJunction = junctionReplacement ~= nil
+		and junctionReplacement:unlockedNow()
+		and not junctionReplacement:isHidden()
+	local bridge = self.bridgeReplacement
+	if ItemBridge.instanceOf(bridge) or DuctBridge.instanceOf(bridge) then
+		local Conveyor = (require :: any)("./Conveyor")
+		local StackConveyor = (require :: any)("./StackConveyor")
+		Placement.calculateBridges(plans, bridge, hasJunction, function(b: any): boolean
+			return Duct.instanceOf(b) or StackConveyor.instanceOf(b) or Conveyor.instanceOf(b)
+		end)
+	end
 end
 
 -- Autotiler's defaults, the ones this class doesn't define.

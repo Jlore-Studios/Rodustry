@@ -45,6 +45,7 @@ local Num = require("../../../../../src/core/java/Num")
 local OverflowDuct = require("../../../../../src/core/world/blocks/distribution/OverflowDuct")
 local OverflowGate = require("../../../../../src/core/world/blocks/distribution/OverflowGate")
 local Pal = require("../../../../../src/core/graphics/Pal")
+local Placement = require("../../../../../src/core/input/Placement")
 local Point2 = require("../../../../../src/core/arc/math/geom/Point2")
 local Pool = require("../../../../../src/core/arc/util/pooling/Pool")
 local Router = require("../../../../../src/core/world/blocks/distribution/Router")
@@ -107,6 +108,26 @@ local function grantWorld(coords: { { number } }): () -> ()
 	return function()
 		varsAny.world = saved
 	end
+end
+
+-- What a belt's handlePlacementLine hands Placement.calculateBridges: the plans, the bridge, whether there is a junction,
+-- and which of the other blocks the bridge avoids.
+local function placementCall(belt: any, plans: any, others: { any }): { any }
+	local placement: any = Placement
+	local original = placement.calculateBridges
+	local calls: { any } = {}
+	placement.calculateBridges = function(got: any, bridge: any, hasJunction: boolean, avoid: (any) -> boolean)
+		local avoids = {}
+		for i, other in others do
+			avoids[i] = avoid(other)
+		end
+		table.insert(calls, { got, bridge, hasJunction, avoids })
+	end
+	local ok, err = pcall(belt.handlePlacementLine, belt, plans)
+	placement.calculateBridges = original
+	assert.truthy(ok, tostring(err))
+	assert.equal(#calls, 1, "one kind of bridge")
+	return calls[1]
 end
 
 return {
@@ -326,9 +347,16 @@ return {
 		assert.truthy(rawequal(belt:getReplacement(middle, Seq.with(middle, planAt(2))), belt), "nothing behind it")
 		crossed.build.rotation = 2
 		assert.truthy(rawequal(belt:getReplacement(middle, plans), belt), "along the belt, not across it")
-		assert.errors(function()
-			belt:handlePlacementLine(nil)
-		end, "not yet ported (Placement)")
+		-- The belts a bridge avoids: conveyor, duct, stack conveyor.
+		local others = { Conveyor.new("lineconv"), Duct.new("lineduct"), StackConveyor.new("linestack") }
+		local itemBridge = belt.bridgeReplacement
+		assert.equal(placementCall(belt, plans, others), { plans, itemBridge, true, { true, false, false } })
+		belt.bridgeReplacement = DuctBridge.new("lineway")
+		belt.junctionReplacement = nil
+		assert.equal(
+			placementCall(belt, plans, others),
+			{ plans, belt.bridgeReplacement, false, { true, true, false } }
+		)
 
 		local kept = Conveyor.new("keptish")
 		local ductBridge = DuctBridge.new("bridgish")
@@ -473,9 +501,11 @@ return {
 		duct:init()
 		assert.truthy(rawequal(duct.bridgeReplacement, Vars.content:block("duct-bridge")))
 		assert.equal(duct.junctionReplacement, nil, "upstream's duct junction line is commented out")
-		assert.errors(function()
-			duct:handlePlacementLine(nil)
-		end, "not yet ported (Placement)")
+		local others =
+			{ Conveyor.new("dlineconv"), Duct.new("dlineduct"), StackConveyor.new("dlinestack"), Router.new("dlineno") }
+		local plans = Seq.new()
+		local every = { true, true, true, false }
+		assert.equal(placementCall(duct, plans, others), { plans, duct.bridgeReplacement, false, every })
 
 		local tile: any = { x = 0, y = 0 }
 		assert.equal(duct:blends(tile, 0, 1, 0, 0, fakeOther(true)), true)

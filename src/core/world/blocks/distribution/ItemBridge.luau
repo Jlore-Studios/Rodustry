@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/ItemBridge.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the placement path.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A powered bridge: items cross a gap of up to range tiles to a linked bridge, one
 -- every transportTime ticks.
@@ -10,9 +10,6 @@
 -- building's link as upstream's do, the point2 one relative to the building's tile.
 -- linkValid(tile, other) and positionsValid(x1, y1, x2, y2) take their wider forms'
 -- last argument as an optional. The statics are module fields, as statics are.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Placement: changePlacementPath, which is Placement's.
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -28,6 +25,7 @@ local Lines = require("../../../arc/graphics/g2d/Lines")
 local Lod = require("../../../graphics/Lod")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Placement = require("../../../input/Placement")
 local Pal = require("../../../graphics/Pal")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Renderer = require("../../../core/Renderer")
@@ -55,10 +53,6 @@ ItemBridge.planFinder = function(other: any): boolean
 		and currentPlan ~= other
 		and ItemBridge.currentFindX == other.x
 		and ItemBridge.currentFindY == other.y
-end
-
-local function notPorted(what: string): never
-	error(`ItemBridge: not yet ported ({what})`, 3)
 end
 
 function ItemBridge.construct(self: ItemBridge, name: string)
@@ -289,8 +283,11 @@ function ItemBridge.handlePlacementLine(self: ItemBridge, plans: any)
 	end
 end
 
-function ItemBridge.changePlacementPath(_self: ItemBridge, _points: any, _rotation: number)
-	notPorted("Placement")
+function ItemBridge.changePlacementPath(self: ItemBridge, points: any, rotation: number)
+	-- Upstream's overlapper: whether one point reaches the other.
+	Placement.calculateNodes(points, self, rotation, function(point: any, other: any): boolean
+		return math.max(math.abs(point.x - other.x), math.abs(point.y - other.y)) <= self.range
+	end)
 end
 
 -- Java's ItemBridge.ItemBridgeBuild.

@@ -60,6 +60,8 @@ function distributiondraws.load(extra: any)
 		end
 	end
 	load(extra)
+	-- It has no sprites of its own.
+	extra.bottomRegion, extra.topRegion = atlas:find("duct-router"), atlas:find("duct-router-top")
 	Core.atlas = saved
 end
 

@@ -267,6 +267,7 @@ public class VectorsDistribution{
                 Core.batch = new Recorder();
                 view = (Renderer)unsafe(Renderer.class);
                 set(view, "lights", unsafe(Lights.class));
+                set(view, "blocks", unsafe(mindustry.graphics.BlockRenderer.class));
                 view.loadFluidFrames();
                 viewer = Player.create();
                 set(viewer, "team", Team.sharded);
@@ -276,6 +277,11 @@ public class VectorsDistribution{
                     if(!mine(b)) continue;
                     b.loadIcon();
                     b.load();
+                    // It has no sprites of its own.
+                    if(b instanceof DuctJunction junction){
+                        junction.bottomRegion = Core.atlas.find("duct-router");
+                        junction.topRegion = Core.atlas.find("duct-router-top");
+                    }
                 }
             }catch(Exception e){
                 throw new RuntimeException(e);
@@ -363,6 +369,12 @@ public class VectorsDistribution{
                 String config = "0";
                 if(block instanceof ItemBridge && all.size > 0){
                     var other = all.get(rand.nextInt(all.size));
+                    var same = all.select(o -> o.block == plan.block);
+                    if(same.size > 0 && rand.nextInt(3) > 0){
+                        // In line with one of its kind, in reach or not.
+                        other = same.get(rand.nextInt(same.size));
+                        if(rand.nextBoolean()) plan.x = other.x; else plan.y = other.y;
+                    }
                     plan.config = new Point2(other.x - plan.x, other.y - plan.y);
                     config = "{\"point\": [" + (other.x - plan.x) + ", " + (other.y - plan.y) + "]}";
                 }else if(rand.nextInt(3) > 0 && (block instanceof Sorter || block instanceof Unloader || block instanceof ItemSource || block instanceof DirectionalUnloader)){
@@ -387,6 +399,23 @@ public class VectorsDistribution{
             s.op("plans", "\"plans\": " + plans + ", \"draws\": " + draws);
         }
 
+        /** Whether each building is kept, even one that draws the sprites another did. */
+        static boolean every = false;
+
+        /** What placing a block at some tiles shows, with a building's settings open or none's. */
+        static void placing(Scenario s, String name, Building selected, int[]... tiles) throws Exception{
+            float scl = Draw.scl, layer = Draw.z();
+            StringJoiner places = new StringJoiner(",\n", "[", "]");
+            Block block = block(name);
+            show(true, selected);
+            for(int[] at : tiles) places.add("[" + quote(name) + ", " + at[0] + ", " + at[1] + ", 0, " + (selected == null ? "0, 0, false, " : selected.tile.x + ", " + selected.tile.y + ", true, ") + drawn(() -> block.drawPlace(at[0], at[1], 0, true)) + "]");
+            show(false, null);
+            Draw.reset();
+            Draw.scl = scl;
+            Draw.z(layer);
+            s.op("draws", "\"builds\": [], \"places\": " + places);
+        }
+
         /** The op after a step, or null when nothing in it is new. */
         static String draws(Scenario s) throws Exception{
             float scl = Draw.scl, layer = Draw.z();
@@ -407,7 +436,7 @@ public class VectorsDistribution{
                 // A damaged one's cracks are the block renderer's.
                 if(belt && !b.damaged()) calls.add(call(b, "drawCracks"));
                 if(b instanceof CoreBlock.CoreBuild) calls.add(call(b, "drawLight")).add(call(b, "landed")).add(call(b, "drawLandingThrusters"));
-                if(fresh(b.block.name, "" + b.rotation)) builds.add("[" + b.tile.x + ", " + b.tile.y + ", " + calls + "]");
+                if(every || fresh(b.block.name, "" + b.rotation)) builds.add("[" + b.tile.x + ", " + b.tile.y + ", " + calls + "]");
             }
             for(String name : placed){
                 Block block = block(name);
@@ -809,6 +838,22 @@ public class VectorsDistribution{
             throw new IllegalArgumentException("can't write a " + v.getClass());
         }
 
+        /** The belts look at their neighbors as a client's do, and power is short; then what every building draws. */
+        void client() throws Exception{
+            View.show(true, null);
+            headless = false;
+            for(Building b : all()){
+                if(b instanceof StackConveyor.StackConveyorBuild) b.onProximityUpdate();
+                if(b.power != null) b.power.status = 0.4f;
+            }
+            headless = true;
+            View.show(false, null);
+            op("client", "\"status\": " + bits(0.4f));
+            View.every = true;
+            op("draws", View.draws(this));
+            View.every = false;
+        }
+
         /** Whether blocks' sprites are square, which a client reads off their map color: belts reach under one that isn't. */
         void square(boolean square, String... blocks){
             StringJoiner names = new StringJoiner(", ", "[", "]");
@@ -1161,10 +1206,27 @@ public class VectorsDistribution{
                 if(name.equals("item-source")) s.config(x, y, content.item(rand.nextInt(4)));
             }
             s.step(3, 3, 1f);
+            s.client();
             s.step(40, 20, 1f);
             s.square(true, round);
             out.add(s.end());
         }
+        // Stack conveyors each way, that load from every side and unload into the front.
+        s = start("round neighbors of stacks", 16, 16);
+        s.square(false, "router");
+        for(int r = 0; r < 4; r++){
+            Point2 d = Geometry.d4[r], side = Geometry.d4[(r + 1) % 4];
+            int x = r % 2 * 8 + 3, y = r / 2 * 8 + 3;
+            for(int i = -1; i <= 1; i++) s.place(r < 2 ? "plastanium-conveyor" : "surge-conveyor", x + d.x * i, y + d.y * i, r);
+            s.place("router", x + d.x * 2, y + d.y * 2, 0);
+            s.place("router", x - d.x * 2, y - d.y * 2, 0);
+            s.place("router", x - d.x + side.x, y - d.y + side.y, 0);
+            s.place("router", x - d.x - side.x, y - d.y - side.y, 0);
+        }
+        s.step(3, 3, 1f);
+        s.client();
+        s.square(true, "router");
+        out.add(s.end());
         return out;
     }
 
@@ -1397,6 +1459,8 @@ public class VectorsDistribution{
         s.accepts(10, 10, "item", "copper");
         s.config(10, 10, new Point2(20, 10));
         s.accepts(10, 10, "item", "copper");
+        // Placing one with the first's settings open: near and far, in line and not, and out of its reach.
+        View.placing(s, "mass-driver", Scenario.build(10, 10), new int[][]{{10, 15}, {17, 10}, {31, 22}, {13, 30}, {11, 11}, {75, 10}});
         s.tap(10, 10, 66, 20);
         s.tap(10, 10, 30, 20);
         s.tap(10, 10, 65, 10);
@@ -1490,6 +1554,8 @@ public class VectorsDistribution{
             s.place("bridge-conveyor", at[0], at[1], 0);
             s.placed(at[0], at[1]);
         }
+        // Placing the next one: linked with the last on each side of it, too near, out of reach and not in line.
+        View.placing(s, "bridge-conveyor", null, new int[][]{{15, 12}, {9, 12}, {12, 15}, {12, 10}, {13, 12}, {12, 12}, {17, 12}, {14, 14}});
         s.items(4, 4, "copper", 8);
         s.items(8, 8, "lead", 8);
         s.step(30, 3, 1f);
