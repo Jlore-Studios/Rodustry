@@ -14,10 +14,12 @@ local EventType = require("../../../src/core/game/EventType") :: any
 local Events = require("../../../src/core/arc/Events")
 local GameState = require("../../../src/core/core/GameState") :: any
 local ItemSeq = require("../../../src/core/type/ItemSeq") :: any
+local Loadouts = require("../../../src/core/content/Loadouts") :: any
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local Rules = require("../../../src/core/game/Rules")
 local Sector = require("../../../src/core/type/Sector") :: any
+local Seq = require("../../../src/core/arc/struct/Seq")
 local SectorInfo = require("../../../src/core/game/SectorInfo") :: any
 local Settings = require("../../../src/core/arc/Settings") :: any
 local Time = require("../../../src/core/arc/util/Time")
@@ -353,9 +355,15 @@ return pathworlds.tests({
 		universe:updateLoadout(core, schem)
 		assert.equal(Core.settings:getString("lastloadout-core-shard"), "mine")
 		assert.truthy(universe:getLastLoadout() == schem)
-		assert.errors(function()
-			universe:updateLoadout(core)
-		end, "Schematic")
+		-- without one, it is the core alone
+		universe:updateLoadout(core)
+		assert.equal(Core.settings:getString("lastloadout-core-shard"), "")
+		local alone = universe:getLastLoadout()
+		assert.equal({ alone.width, alone.height, alone.tiles.size, alone.tags.size }, { 3, 3, 1, 0 })
+		local tile = alone.tiles:first()
+		assert.truthy(tile.block == core)
+		assert.equal({ tile.x, tile.y, tile.rotation }, { 0, 0, 0 })
+		assert.equal(tile.config, nil)
 
 		universe:clearLoadoutInfo()
 		assert.equal(universe.lastLoadout, nil)
@@ -363,13 +371,32 @@ return pathworlds.tests({
 		assert.equal(Core.settings:has("lastloadout-core-shard"), false)
 		assert.equal(universe:getLaunchResources().total, 0)
 
-		-- a planet's generator names its default; without one it is the basic shard, whose text needs Schematics
-		assert.errors(function()
-			universe:getLastLoadout()
-		end, "Schematics")
-		assert.errors(function()
-			universe:getLoadout(core)
-		end, "Schematics")
+		-- a planet's generator names its default; without one it is the basic shard
+		assert.truthy(Loadouts.basicShard ~= nil)
+		assert.truthy(universe:getLastLoadout() == Loadouts.basicShard)
+		universe:clearLoadoutInfo()
+
+		-- a core's loadout is the one last used if it is still there, or else the first, if any
+		local schematics = Vars.schematics
+		Vars.schematics = nil
+		assert.truthy(universe:getLoadout(core) == Loadouts.basicShard)
+		local loadouts = Seq.new()
+		Vars.schematics = {
+			getLoadouts = function(_self: any, of: any): any
+				assert.truthy(of == core)
+				return loadouts
+			end,
+		}
+		assert.equal(universe:getLoadout(core), nil)
+		local first = {}
+		loadouts:add(first)
+		loadouts:add(schem)
+		assert.truthy(universe:getLoadout(core) == first)
+		Core.settings:put("lastloadout-core-shard", "mine")
+		assert.truthy(universe:getLoadout(core) == schem)
+		Core.settings:put("lastloadout-core-shard", "gone")
+		assert.truthy(universe:getLoadout(core) == first)
+		Vars.schematics = schematics
 		local planet = planetNamed("serpulo")
 		local generator = planet.generator
 		planet.generator = { defaultLoadout = schem }
