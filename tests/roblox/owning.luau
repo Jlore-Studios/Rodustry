@@ -10,6 +10,7 @@ local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local fs = require("@lune/fs")
 local OwnedCampaign = require("../../src/core/net/OwnedCampaign")
+local OwnerCampaign = require("../../src/view/OwnerCampaign")
 local serving = require("./serving")
 local Vars = require("../../src/core/Vars") :: any
 
@@ -79,7 +80,14 @@ function owning.client(all: Moments, test: (shown: clients.Shown, during: (name:
 		during("joined")
 		assert.equal(OwnedCampaign.ask ~= nil, true)
 		table.clear(shown.player.sent)
-		test(shown, during)
+		local ok, err = xpcall(test, debug.traceback, shown, during)
+		-- Whoever is an owner stays one until they leave, and the next spec would be one too.
+		Vars.net.provider:lost("timeout")
+		shown.frame(30)
+		assert.equal(OwnerCampaign.isOwner(), false)
+		if not ok then
+			error(err, 0)
+		end
 	end, function(player)
 		local files = table.clone(player.files)
 		files["bundles/bundle.properties"] = fs.readFile(ASSETS .. "bundles/bundle.properties")

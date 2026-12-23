@@ -42,8 +42,8 @@ local function busy(unit: any): boolean
 		or unit.treadTime ~= nil
 		or unit:isPlayer()
 		or unit:isLocal()
-		or unit:activelyBuilding()
-		or unit:mining()
+		or (unit.plans.size > 0 and unit:activelyBuilding())
+		or (unit.mineTile ~= nil and unit:mining())
 end
 
 local function near(unit: any): boolean
