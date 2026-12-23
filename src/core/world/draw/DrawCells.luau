@@ -1,12 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawCells.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; draw and load need rendering and the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none past the language's.
 
--- A liquid middle with cells drifting inside it while the block is warm. DrawBlock's header covers
--- what is partial.
+-- A liquid middle with cells drifting inside it while the block is warm.
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
+local Drawf = require("../../graphics/Drawf")
+local Fill = require("../../arc/graphics/g2d/Fill")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -14,10 +19,6 @@ local DrawCells = setmetatable({}, DrawBlock)
 DrawCells.__index = DrawCells
 
 export type DrawCells = any
-
-local function notPorted(what: string): never
-	error(`DrawCells: not yet ported ({what})`, 3)
-end
 
 function DrawCells.construct(self: DrawCells)
 	DrawBlock.construct(self)
@@ -38,12 +39,29 @@ function DrawCells.new(): DrawCells
 	return self
 end
 
-function DrawCells.draw(_self: DrawCells, _build: any)
-	return notPorted("rendering")
+function DrawCells.draw(self: DrawCells, build: any)
+	Drawf.liquid(self.middle, build.x, build.y, build:warmup(), self.color)
+	if build:warmup() > 0.001 then
+		DrawBlock.rand:setSeed(build.id)
+		for _ = 0, self.particles - 1 do
+			local offset = f32(DrawBlock.rand:nextFloat() * 999999)
+			local x = DrawBlock.rand:range(self.range)
+			local y = DrawBlock.rand:range(self.range)
+			local fin = 1 - math.fmod(f32(f32(Time.time + offset) / self.lifetime), self.recurrence)
+			local ca = DrawBlock.rand:random(0.1, 1)
+			local fslope = Mathf.slope(fin)
+			if fin > 0 then
+				Draw.color(self.particleColorFrom, self.particleColorTo, ca)
+				Draw.alpha(build:warmup())
+				Fill.circle(build.x + x, build.y + y, fslope * self.radius)
+			end
+		end
+	end
+	Draw.color()
 end
 
-function DrawCells.load(_self: DrawCells, _block: any)
-	return notPorted("Core.atlas")
+function DrawCells.load(self: DrawCells, block: any)
+	self.middle = Core.atlas:find(block.name .. "-middle")
 end
 
 -- Whether x is a DrawCells: its class, or a superclass of its class, is DrawCells.

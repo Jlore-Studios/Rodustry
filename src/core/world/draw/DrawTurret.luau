@@ -1,23 +1,25 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, ammo parts, outlines and icons; the drawing needs rendering and load the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the two constructors are one, and setAmmoParts takes one array.
 
--- Extend to implement custom drawing behavior for a turret: a base, the turret sprite with its
--- liquid, top and heat regions, and DrawParts (its own, and one set per ammo type). Partial, each
--- missing path erroring "not yet ported": draw and the plan (rendering from their first region), and
--- load past its turret check (Core.atlas, before its parts load). A nil region is none found, as
--- everywhere here, so drawTurret skips each absent region and drawHeat returns cold or regionless,
--- as Java's do; getRegionsToOutline gathers its parts' outlines, then reads the block's generated
--- icons the way Java's does when a region is present. setAmmoParts takes its pairs as one array of
--- (content, Seq) alternates, each Seq copied out to an array as Java's toArray copies it.
+-- Extend to implement custom drawing behavior for a turret: a base, the turret sprite with its liquid, top and heat
+-- regions, and DrawParts (its own, and one set per ammo type). setAmmoParts takes its pairs as one array of (content,
+-- Seq) alternates, each Seq copied out to an array as Java's toArray copies it.
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
+local Drawf = require("../../graphics/Drawf")
+local DrawPart = require("../../entities/part/DrawPart")
 local Layer = require("../../graphics/Layer")
 local Num = require("../../java/Num")
 local ObjectMap = require("../../arc/struct/ObjectMap")
 local Rand = require("../../arc/math/Rand")
 local Seq = require("../../arc/struct/Seq")
+local Tmp = require("../../arc/util/Tmp")
 
 local f32 = Num.f32
+
+local found = DrawBlock.found
 
 local DrawTurret = setmetatable({}, DrawBlock)
 DrawTurret.__index = DrawTurret
@@ -25,15 +27,6 @@ DrawTurret.__index = DrawTurret
 export type DrawTurret = any
 
 DrawTurret.rand = Rand.new()
-
-local function notPorted(what: string): never
-	error(`DrawTurret: not yet ported ({what})`, 3)
-end
-
--- A part list as a plain array: a hand-made drawer's Seq, or the array a content build decoded.
-local function partList(parts: any): { any }
-	return if Seq.instanceOf(parts) then parts:toArray() else parts
-end
 
 function DrawTurret.construct(self: DrawTurret, basePrefix: string?)
 	DrawBlock.construct(self)
@@ -72,7 +65,7 @@ function DrawTurret.setAmmoParts(self: DrawTurret, objects: { any })
 end
 
 function DrawTurret.getRegionsToOutline(self: DrawTurret, block: any, out: any)
-	for _, part in partList(self.parts) do
+	for _, part in self.parts do
 		part:getOutlines(out)
 	end
 	for _, ammo in self.ammoParts:values() do
@@ -81,7 +74,7 @@ function DrawTurret.getRegionsToOutline(self: DrawTurret, block: any, out: any)
 		end
 	end
 	if
-		block.region ~= nil
+		found(block.region)
 		and not (
 			block.outlinedIcon > 0
 			and block.outlinedIcon < #block:getGeneratedIcons()
@@ -93,45 +86,153 @@ function DrawTurret.getRegionsToOutline(self: DrawTurret, block: any, out: any)
 	block:resetGeneratedIcons()
 end
 
-function DrawTurret.drawPlanBlock(_self: DrawTurret, _block: any, _plan: any, _list: any)
-	return notPorted("rendering")
-end
-
-function DrawTurret.draw(_self: DrawTurret, _build: any)
-	return notPorted("rendering")
-end
-
-function DrawTurret.drawTurret(self: DrawTurret, block: any, _build: any)
-	if block.region ~= nil then
-		return notPorted("rendering")
-	end
-	if self.liquid ~= nil then
-		return notPorted("rendering")
-	end
-	if self.top ~= nil then
-		return notPorted("rendering")
+function DrawTurret.drawPlanBlock(self: DrawTurret, block: any, plan: any, _list: any)
+	Draw.rect(self.base, plan:drawx(), plan:drawy())
+	Draw.rect(self.preview, plan:drawx(), plan:drawy(), if block.rotate then plan.rotation * 90 - 90 else 0)
+	if found(self.top) then
+		Draw.rect(self.top, plan:drawx(), plan:drawy(), if block.rotate then plan.rotation * 90 - 90 else 0)
 	end
 end
 
-function DrawTurret.drawHeat(self: DrawTurret, _block: any, build: any)
-	if build.heat <= f32(0.00001) or self.heat == nil then
+function DrawTurret.draw(self: DrawTurret, build: any)
+	local turret = build.block
+	local tb = build
+	Draw.rect(self.base, build.x, build.y)
+	Draw.color()
+	Draw.z(self.shadowLayer)
+	Drawf.shadow(
+		self.preview,
+		build.x + tb.recoilOffset.x - turret.elevation,
+		build.y + tb.recoilOffset.y - turret.elevation,
+		tb:drawrot()
+	)
+	Draw.z(self.turretLayer)
+	self:drawTurret(turret, tb)
+	self:drawHeat(turret, tb)
+	if self.parts.size > 0 then
+		if found(self.outline) then
+			-- draw outline under everything when parts are involved
+			Draw.z(self.turretLayer - 0.01)
+			Draw.rect(self.outline, build.x + tb.recoilOffset.x, build.y + tb.recoilOffset.y, tb:drawrot())
+			Draw.z(self.turretLayer)
+		end
+		local progress = tb:progress()
+		-- TODO no smooth reload
+		local params = DrawPart.params:set(
+			build:warmup(),
+			1 - progress,
+			1 - progress,
+			tb.heat,
+			tb.curRecoil,
+			tb.charge,
+			tb.x + tb.recoilOffset.x,
+			tb.y + tb.recoilOffset.y,
+			tb.rotation
+		)
+		for _, part in self.parts do
+			params:setRecoil(
+				if part.recoilIndex >= 0 and tb.curRecoils ~= nil
+					then tb.curRecoils[part.recoilIndex + 1]
+					else tb.curRecoil
+			)
+			part:draw(params)
+		end
+	end
+	if self.ammoParts.size > 0 and tb:getAmmoContent() ~= nil then
+		local progress = tb:progress()
+		local params = DrawPart.params:set(
+			build:warmup(),
+			1 - progress,
+			1 - progress,
+			tb.heat,
+			tb.curRecoil,
+			tb.charge,
+			tb.x + tb.recoilOffset.x,
+			tb.y + tb.recoilOffset.y,
+			tb.rotation
+		)
+		local parts = self.ammoParts:get(tb:getAmmoContent())
+		if parts ~= nil then
+			for _, part in parts do
+				params:setRecoil(
+					if part.recoilIndex >= 0 and tb.curRecoils ~= nil
+						then tb.curRecoils[part.recoilIndex + 1]
+						else tb.curRecoil
+				)
+				part:draw(params)
+			end
+		end
+	end
+end
+
+function DrawTurret.drawTurret(self: DrawTurret, block: any, build: any)
+	if found(block.region) then
+		Draw.rect(block.region, build.x + build.recoilOffset.x, build.y + build.recoilOffset.y, build:drawrot())
+	end
+	if found(self.liquid) then
+		local toDraw = if self.liquidDraw == nil then build.liquids:current() else self.liquidDraw
+		Drawf.liquid(
+			self.liquid,
+			build.x + build.recoilOffset.x,
+			build.y + build.recoilOffset.y,
+			build.liquids:get(toDraw) / block.liquidCapacity,
+			toDraw.color:write(Tmp.c1):aFloat(1),
+			build:drawrot()
+		)
+	end
+	if found(self.top) then
+		Draw.rect(self.top, build.x + build.recoilOffset.x, build.y + build.recoilOffset.y, build:drawrot())
+	end
+end
+
+function DrawTurret.drawHeat(self: DrawTurret, block: any, build: any)
+	if build.heat <= 0.00001 or not found(self.heat) then
 		return
 	end
-	return notPorted("rendering")
+	Drawf.additive(
+		self.heat,
+		block.heatColor:write(Tmp.c1):aFloat(build.heat),
+		build.x + build.recoilOffset.x,
+		build.y + build.recoilOffset.y,
+		build:drawrot(),
+		self.heatLayer
+	)
 end
 
 -- Load any relevant texture regions.
-function DrawTurret.load(_self: DrawTurret, block: any)
+function DrawTurret.load(self: DrawTurret, block: any)
 	local Turret = (require :: any)("../blocks/defense/turrets/Turret")
 	if not Turret.instanceOf(block) then
 		error("ClassCastException: This drawer can only be used on turrets.", 2)
 	end
-	return notPorted("Core.atlas")
+	self.preview = Core.atlas:find(block.name .. "-preview", block.region)
+	self.outline = Core.atlas:find(block.name .. "-outline")
+	self.liquid = Core.atlas:find(block.name .. "-liquid")
+	self.top = Core.atlas:find(block.name .. "-top")
+	self.heat = Core.atlas:find(block.name .. "-heat")
+	self.base = Core.atlas:find(block.name .. "-base")
+	for _, part in self.parts do
+		part.turretShading = true
+		part:load(block.name)
+	end
+	for _, parts in self.ammoParts:values() do
+		for _, part in parts do
+			part.turretShading = true
+			part:load(block.name)
+		end
+	end
+	-- TODO test this for mods, e.g. exotic
+	if not found(self.base) and block.minfo.mod ~= nil then
+		self.base = Core.atlas:find(block.minfo.mod.name .. "-" .. self.basePrefix .. "block-" .. block.size)
+	end
+	if not found(self.base) then
+		self.base = Core.atlas:find(self.basePrefix .. "block-" .. block.size)
+	end
 end
 
 -- The generated icons to be used for this block.
 function DrawTurret.icons(self: DrawTurret, _block: any): { any }
-	return if self.top ~= nil then { self.base, self.preview, self.top } else { self.base, self.preview }
+	return if found(self.top) then { self.base, self.preview, self.top } else { self.base, self.preview }
 end
 
 -- Whether x is a DrawTurret: its class, or a superclass of its class, is DrawTurret.

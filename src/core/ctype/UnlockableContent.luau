@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ctype/UnlockableContent.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no bundle, settings, icons or campaign unlocks.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no bundle, settings, icon generation or campaign unlocks.
 
 -- Content that the tech tree can unlock and the core database shows.
 --
@@ -9,10 +9,11 @@
 --     bundle loaded (the dump shows it). Text comes with the UI.
 --   - Settings: unlocked starts false, and unlock, quietUnlock and clearUnlock, which save to settings, wait for the
 --     campaign. unlocked() reads as a server's does (Rodustry's simulation never runs as a network client).
---   - Logic ids and icons (loadIcon, createIcons, makeOutline): the database, logic and rendering. Stats
+--   - Logic ids and icons (createIcons, makeOutline): the database, logic and rendering. Stats
 --     (the Stats instance, checkStats/computeStats and afterPatch's reset) are live.
 --   - Emoji: Fonts' icon maps are never loaded in the pure core, as Java's are headless, so emoji() is "",
 --     hasEmoji() false and emojiChar() 0, as Java's empty maps answer.
+local Core = require("../arc/Core")
 local MappableContent = require("./MappableContent")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -93,6 +94,20 @@ function UnlockableContent.isOnPlanet(self: UnlockableContent, planet: any): boo
 	-- Planets is required here, on use: its holder loads through ContentData, which loads this class's kin.
 	local Planets = (require :: any)("../content/Planets")
 	return planet == nil or planet == Planets.sun or self.shownPlanets:isEmpty() or self.shownPlanets:contains(planet)
+end
+
+function UnlockableContent.loadIcon(self: UnlockableContent)
+	local atlas = Core.atlas
+	local typed = `{self:getContentType().name}-{self.name}`
+	self.fullIcon = atlas:find(
+		self.fullOverride or "",
+		atlas:find(
+			typed .. "-full",
+			atlas:find(self.name .. "-full", atlas:find(self.name, atlas:find(typed, atlas:find(self.name .. "1"))))
+		)
+	)
+
+	self.uiIcon = atlas:find(typed .. "-ui", self.fullIcon)
 end
 
 function UnlockableContent.getLogicId(_self: UnlockableContent): number

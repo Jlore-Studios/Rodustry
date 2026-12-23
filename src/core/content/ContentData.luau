@@ -1505,6 +1505,16 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 			fill(current, value, path, seen)
 			return current
 		end
+		-- A drawn part and what it holds: its class, which init gives nothing else a unit, a weapon or a bullet holds.
+		local name = if value["$anon"] and #value["$overrides"] == 0 then value["$extends"] else value["$class"]
+		if string.find(name, "^mindustry%.entities%.part%.") then
+			local class = ContentData.module(name)
+			if class ~= nil then
+				local part = class.new()
+				fill(part, value, path, seen)
+				return part
+			end
+		end
 		local object = {
 			["$class"] = value["$class"],
 			["$anon"] = value["$anon"],

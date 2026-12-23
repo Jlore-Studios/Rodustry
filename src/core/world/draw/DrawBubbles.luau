@@ -1,13 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawBubbles.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; draw needs rendering past its warmup guard.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the two constructors are one.
 
--- Rising bubble outlines over a warmed block, seeded per building. DrawBlock's header covers what is
--- partial: the warmup half of draw's guard is live, and past it the Lod check and the drawing error on
--- rendering.
+-- Rising bubble outlines over a warmed block, seeded per building.
 local Color = require("../../arc/graphics/Color")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
+local Fill = require("../../arc/graphics/g2d/Fill")
+local Lines = require("../../arc/graphics/g2d/Lines")
+local Lod = require("../../graphics/Lod")
 local Num = require("../../java/Num")
+local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -15,10 +18,6 @@ local DrawBubbles = setmetatable({}, DrawBlock)
 DrawBubbles.__index = DrawBubbles
 
 export type DrawBubbles = any
-
-local function notPorted(what: string): never
-	error(`DrawBubbles: not yet ported ({what})`, 3)
-end
 
 function DrawBubbles.construct(self: DrawBubbles, color: any?)
 	DrawBlock.construct(self)
@@ -43,11 +42,29 @@ function DrawBubbles.new(color: any?): DrawBubbles
 	return self
 end
 
-function DrawBubbles.draw(_self: DrawBubbles, build: any)
-	if build:warmup() <= f32(0.001) then
+function DrawBubbles.draw(self: DrawBubbles, build: any)
+	if build:warmup() <= 0.001 or not Lod.l1 then
 		return
 	end
-	return notPorted("rendering")
+	Draw.color(self.color)
+	Draw.alpha(build:warmup() * Lod.alpha1)
+	DrawBlock.rand:setSeed(build.id)
+	for _ = 0, self.amount - 1 do
+		local x = DrawBlock.rand:range(self.spread)
+		local y = DrawBlock.rand:range(self.spread)
+		local life = 1
+			- (math.fmod((f32(Time.time / self.timeScl) + DrawBlock.rand:random(self.recurrence)), self.recurrence))
+		if life > 0 then
+			local rad = (1 - life) * self.radius
+			if self.fill then
+				Fill.circle(build.x + x, build.y + y, rad)
+			else
+				Lines.stroke(build:warmup() * (life + self.strokeMin))
+				Lines.poly(build.x + x, build.y + y, self.sides, rad)
+			end
+		end
+	end
+	Draw.color()
 end
 
 -- Whether x is a DrawBubbles: its class, or a superclass of its class, is DrawBubbles.

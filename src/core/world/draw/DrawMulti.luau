@@ -2,9 +2,9 @@
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawMulti.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the three constructors are one, told apart by their argument.
 
--- Combined several DrawBlocks into one: every hook runs each drawer in order and icons gathers all of
--- theirs. DrawBlock's header covers what is partial in the family. The varargs constructor takes its
--- drawers as one array; a Seq argument is copied out with toArray, as Java's Seq constructor does.
+-- Combined several DrawBlocks into one: every hook runs each drawer in order and icons gathers all of theirs. The
+-- varargs constructor takes its drawers as one array; a Seq argument is copied out with toArray, as Java's Seq
+-- constructor does.
 local DrawBlock = require("./DrawBlock")
 local Seq = require("../../arc/struct/Seq")
 
