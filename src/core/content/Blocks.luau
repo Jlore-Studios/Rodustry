@@ -18,7 +18,8 @@ local Blocks: { [string]: any } = {}
 -- The functions upstream's load() writes in place for what a turret draws, by the lambda's class in the dump
 -- (ContentData.ownLambda): each a function that makes one from the numbers it captured, none here.
 local lambdas: { [string]: () -> any } = {}
-Blocks.lambdas = lambdas
+-- Through a metatable, so that the fields of Blocks are the blocks alone, as in Java.
+setmetatable(Blocks :: any, { __index = { lambdas = lambdas } })
 
 -- The missile turrets' trails.
 for _, name in { "$315$1", "$315$2", "$315$3" } do

@@ -83,6 +83,7 @@ public class VectorsView{
             sprites();
             save(dir, "blockregions", blockRegions());
             save(dir, "blockdraws", blockDraws());
+            save(dir, "blockmethods", blockMethods());
         });
     }
 
@@ -1772,6 +1773,59 @@ public class VectorsView{
             StringJoiner cases = new StringJoiner(",\n", "[", "]");
             for(int i = 0; i < 3; i++) cases.add(drawerCase(drawer, block, i));
             out.add("{\"name\": \"" + block.name + "\", \"cases\": " + cases + "}");
+        }
+        Draw.z(layer);
+        return out + "\n";
+    }
+
+    /** Block's own drawing methods, which a block without a building, a drawer or a class of its own has. */
+    static String blockMethods() throws Exception{
+        float layer = Draw.z();
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        String[] names = {"duo", "router", "container", "silicon-smelter"};
+        Block block = new Block("vectors-block");
+        block.fullIcon = Core.atlas.find("router");
+        for(int i = 0; i < 16; i++){
+            block.size = rand.random(1, 4);
+            block.offset = ((block.size + 1) % 2) * Vars.tilesize / 2f;
+            block.region = Core.atlas.find(names[rand.random(3)]);
+            block.variants = i % 2 * 3;
+            block.variantRegions = new TextureRegion[]{Core.atlas.find(names[1]), Core.atlas.find(names[2]), Core.atlas.find(names[3])};
+            block.lightRadius = rand.random(5f, 80f);
+            block.lightColor = color();
+            block.rotate = rand.chance(0.5);
+            block.rotateDraw = rand.chance(0.5);
+            Tile tile = new Tile(rand.random(0, 99), rand.random(0, 99));
+            tile.setBlock(block);
+            tile.build = null;
+            float x = rand.random(-50f, 50f), y = rand.random(-50f, 50f), alpha = rand.random(0.1f, 1f);
+            int rotation = rand.random(-5, 5);
+            BuildPlan plan = new BuildPlan(rand.random(-9, 9), rand.random(-9, 9), rand.random(0, 3), block);
+            plan.animScale = rand.random(0.2f, 1f);
+            Item item = rand.chance(0.5) ? Items.copper : Items.titanium;
+            Time.globalTime = 37.5f;
+            Draw.z(30f);
+            StringJoiner drawn = new StringJoiner(",\n", "{", "}");
+            drawn.add("\"drawBase\": " + drawn(() -> block.drawBase(tile)));
+            drawn.add("\"drawBaseCached\": " + drawn(() -> block.drawBaseCached(tile)));
+            drawn.add("\"drawEnvironmentLight\": " + drawn(() -> {
+                block.drawEnvironmentLight(tile);
+                lights();
+            }));
+            drawn.add("\"drawPlace\": " + drawn(() -> block.drawPlace(3, 4, rotation, true)));
+            drawn.add("\"drawSideRegion\": " + drawn(() -> block.drawSideRegion(block.region, x, y, rotation)));
+            drawn.add("\"drawOtherPlayerPlan\": " + drawn(() -> block.drawOtherPlayerPlan(plan, new Seq<BuildPlan>(), alpha)));
+            drawn.add("\"drawPlanConfigCenter\": " + drawn(() -> {
+                block.drawPlanConfigCenter(plan, item, "unloader-center");
+                block.drawPlanConfigCenter(plan, Liquids.water, "unloader-center", true);
+                block.drawPlanConfigCenter(plan, null, "unloader-center", true);
+                block.drawPlanConfigCenter(plan, null, "unloader-center");
+                block.drawPlanConfigCenter(plan, Blocks.duo, "unloader-center", true);
+            }));
+            Draw.reset();
+            out.add("{\"size\": " + block.size + ", \"region\": \"" + name(block.region) + "\", \"variants\": " + block.variants + ", \"lightRadius\": " + f(block.lightRadius) + ", \"lightColor\": " + json('C', block.lightColor)
+                + ", \"rotate\": " + block.rotate + ", \"rotateDraw\": " + block.rotateDraw + ", \"tile\": [" + tile.x + ", " + tile.y + "], \"x\": " + f(x) + ", \"y\": " + f(y) + ", \"alpha\": " + f(alpha) + ", \"rotation\": " + rotation
+                + ", \"plan\": [" + plan.x + ", " + plan.y + ", " + plan.rotation + ", " + f(plan.animScale) + "], \"item\": \"" + item + "\",\n\"drawn\": " + drawn + "}");
         }
         Draw.z(layer);
         return out + "\n";
