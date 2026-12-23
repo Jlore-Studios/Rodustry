@@ -1,0 +1,29 @@
+{
+  "about": "An incinerator that heats up, burns what it is given and cools down without power, and a slag incinerator that waits for slag.",
+  "pending": "the world's tiles and buildings (world), crafters (production), consumers (liquids), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 4, "y": 8, "config": {"item": "scrap"}},
+    {"block": "conveyor", "x": 5, "x2": 7, "y": 8, "rotation": 0},
+    {"block": "incinerator", "x": 8, "y": 8},
+    {"block": "power-source", "x": 8, "y": 7},
+    {"block": "liquid-source", "x": 9, "y": 8, "config": {"liquid": "oil"}},
+    {"block": "item-source", "x": 4, "y": 14, "config": {"item": "scrap"}},
+    {"block": "duct", "x": 5, "x2": 7, "y": 14, "rotation": 0},
+    {"block": "slag-incinerator", "x": 8, "y": 14}
+  ],
+  "actions": [
+    {"tick": 100, "do": "remove", "x": 8, "y": 7},
+    {"tick": 120, "do": "build", "x": 8, "y": 14, "liquids": {"slag": 2}}
+  ],
+  "ticks": 300,
+  "sample": 25,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "incinerator": ["heat"],
+    "slag-incinerator": ["liquids.currentAmount()"],
+    "conveyor": ["len"],
+    "duct": ["current"]
+  }
+}

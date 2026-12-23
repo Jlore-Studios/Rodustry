@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Liquid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data and setStats; no puddles or logic sensing; barColor() renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data and setStats; no puddles; barColor() renamed.
 
 -- A better name for this class would be "fluid", but it's too late for that.
 --
@@ -8,12 +8,14 @@
 -- which the content dump uses, and the method is getBarColor.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": willBoil (the environment's Attribute),
--- drawPuddle and its random generator (rendering), and sense and senseObject (logic's LAccess).
+-- drawPuddle and its random generator (rendering).
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Fx = require("../content/Fx")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
+local LAccess = require("../logic/LAccess")
+local Senseable = require("../logic/Senseable")
 local Stat = require("../world/meta/Stat")
 local StatusEffects = require("../content/StatusEffects")
 local Time = require("../arc/util/Time")
@@ -160,13 +162,23 @@ function Liquid.setStats(self: Liquid)
 	self.stats:addPercent(Stat.viscosity, self.viscosity)
 end
 
-function Liquid.sense(_self: Liquid, _sensor: any): number
-	return notPorted("logic")
+function Liquid.sense(self: Liquid, sensor: any): number
+	if sensor == LAccess.color then
+		return self.color:toDoubleBits()
+	elseif sensor == LAccess.id then
+		return self:getLogicId()
+	end
+	return 0 / 0
 end
 
-function Liquid.senseObject(_self: Liquid, _sensor: any): any
-	return notPorted("logic")
+function Liquid.senseObject(self: Liquid, sensor: any): any
+	if sensor == LAccess.name then
+		return self.name
+	end
+	return Senseable.noSensed
 end
+
+Liquid.senseContent = Senseable.senseContent
 
 function Liquid.toString(self: Liquid): string
 	return self.localizedName

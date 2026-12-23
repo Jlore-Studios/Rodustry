@@ -159,6 +159,29 @@ public class ParityRun{
         }
     }
 
+    /**
+     * Makes a static set of buildings iterate in the order they were added. Upstream's iterates by identity hash, which
+     * is arbitrary: the order of a building's proximity, and so who gets its items first, differs from run to run.
+     */
+    static void inOrder(Class<?> type, String name){
+        try{
+            // Its own initializer first, or it would overwrite this. Reflection alone can't set a static final field.
+            Class.forName(type.getName(), true, type.getClassLoader());
+            Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
+            Field instance = unsafeType.getDeclaredField("theUnsafe");
+            instance.setAccessible(true);
+            Object unsafe = instance.get(null);
+            Field field = type.getDeclaredField(name);
+            Object base = unsafeType.getMethod("staticFieldBase", Field.class).invoke(unsafe, field);
+            long offset = (long)unsafeType.getMethod("staticFieldOffset", Field.class).invoke(unsafe, field);
+            unsafeType.getMethod("putObjectVolatile", Object.class, long.class, Object.class).invoke(unsafe, base, offset, new OrderedSet<Building>());
+            field.setAccessible(true);
+            if(!(field.get(null) instanceof OrderedSet)) throw new RuntimeException("still upstream's set");
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(type + "." + name, e);
+        }
+    }
+
     /** Starts Mindustry headless, as upstream's ApplicationTests does, then stops its loop so this thread steps it. */
     static void launch() throws Throwable{
         boolean[] begins = {false};
@@ -181,6 +204,8 @@ public class ParityRun{
                 add(logic = new Logic());
                 add(netServer = new NetServer());
                 content.init();
+                inOrder(Building.class, "tmpTiles");
+                inOrder(Tile.class, "tileSet");
             }
 
             @Override
@@ -402,19 +427,22 @@ public class ParityRun{
             tile.setFloor(floor);
         }
         if(map.get("tiles") != null){
-            for(Jval t : map.get("tiles").asArray()){
-                eachPlace(t, (x, y) -> {
-                    Tile tile = tile(x, y);
-                    if(t.get("floor") != null) tile.setFloor(block(t.getString("floor")).asFloor());
-                    if(t.get("overlay") != null) tile.setOverlay(block(t.getString("overlay")));
-                    if(t.get("block") != null) tile.setBlock(block(t.getString("block")));
-                });
-            }
+            for(Jval t : map.get("tiles").asArray()) setTile(t);
         }
         if(scenario.get("blocks") != null){
             for(Jval b : scenario.get("blocks").asArray()) eachPlace(b, (x, y) -> put(b, x, y));
         }
         world.endMapLoad();
+    }
+
+    /** A tile's floor, overlay and block, of no team. */
+    static void setTile(Jval t) throws Exception{
+        eachPlace(t, (x, y) -> {
+            Tile tile = tile(x, y);
+            if(t.get("floor") != null) tile.setFloor(block(t.getString("floor")).asFloor());
+            if(t.get("overlay") != null) tile.setOverlay(block(t.getString("overlay")));
+            if(t.get("block") != null) tile.setBlock(block(t.getString("block")));
+        });
     }
 
     static void put(Jval b, int x, int y){
@@ -516,11 +544,7 @@ public class ParityRun{
                 eachPlace(a, (x, y) -> fill(a, x, y));
             }
             case "remove" -> eachPlace(a, (x, y) -> tile(x, y).remove());
-            case "tile" -> {
-                Tile tile = tile(a.getInt("x", 0), a.getInt("y", 0));
-                if(a.get("floor") != null) tile.setFloor(block(a.getString("floor")).asFloor());
-                if(a.get("overlay") != null) tile.setOverlay(block(a.getString("overlay")));
-            }
+            case "tile" -> setTile(a);
             case "config" -> build(a).configured(null, a.get("config") == null ? null : value(a.get("config")));
             case "build" -> contents(build(a), a);
             case "damage" -> build(a).damage(a.getFloat("amount", 0));
@@ -741,8 +765,10 @@ public class ParityRun{
     /** Every building, by the position of its center tile: its state, then the scenario's probes of its block. */
     static Object builds(){
         List<Building> builds = new ArrayList<>();
-        Groups.build.each(builds::add);
-        builds.sort(Comparator.<Building>comparingInt(b -> b.tile.y).thenComparingInt(b -> b.tile.x));
+        // From the tiles, row by row: Groups.build leaves out the blocks that don't update (a wall, a sorter).
+        for(Tile tile : world.tiles){
+            if(tile.build != null && tile.build.tile == tile) builds.add(tile.build);
+        }
         List<Object> out = new ArrayList<>();
         for(Building build : builds){
             Map<String, Object> r = new LinkedHashMap<>();
@@ -780,11 +806,27 @@ public class ParityRun{
             r.put("health", unit.health);
             r.put("shield", unit.shield);
             r.put("elevation", unit.elevation);
+            r.put("ai", ai(unit));
             if(unit.stack.amount > 0) r.put("stack", Map.of(unit.stack.item.name, unit.stack.amount));
             probe(r, unit.type.name, unit);
             out.add(r);
         }
         return out;
+    }
+
+    /** The class that drives the unit, and the one a command gave it: "CommandAI/MinerAI". */
+    static String ai(Unit unit){
+        UnitController controller = unit.controller();
+        String name = controller.getClass().getSimpleName();
+        if(controller instanceof CommandAI){
+            try{
+                Object commanded = field(CommandAI.class, "commandController").get(controller);
+                if(commanded != null) name += "/" + commanded.getClass().getSimpleName();
+            }catch(IllegalAccessException e){
+                throw new RuntimeException(e);
+            }
+        }
+        return name;
     }
 
     /** Every bullet, in the bullet group's order. */

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ForceFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, scaledMax, created and checkRadius; no units, drawing, sounds or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing, sounds, the bars and stats.
 
 -- A polygonal shield around the unit that absorbs bullets and regenerates.
 --
@@ -10,13 +10,18 @@
 -- The private statics realRad, paramUnit, paramField and shieldConsumer are module locals; checkRadius
 -- writes realRad, as upstream's does, and returns it.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): update and death (the bullet group, Fx) and displayBars (the UI bars).
---   - Rendering: draw.
---   - Stats: addStats (Ability's, which errors the same way).
+-- A bullet's shieldDamage is the bullets lane's, and errors until it lands.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported": draw (rendering),
+-- displayBars (the UI bars) and addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
+local Fx = require("../../content/Fx")
+local Groups = require("../../gen/Groups")
+local Intersector = require("../../arc/math/geom/Intersector")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Rules = require("../../game/Rules")
+local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 
 local f32 = Num.f32
@@ -27,6 +32,34 @@ ForceFieldAbility.__index = ForceFieldAbility
 export type ForceFieldAbility = any
 
 local realRad = 0
+local paramUnit: any = nil
+local paramField: any = nil
+
+local function shieldConsumer(b: any)
+	if
+		b.team ~= paramUnit.team
+		and b.type.absorbable
+		and Intersector.isInRegularPolygon(
+			paramField.sides,
+			paramUnit.x,
+			paramUnit.y,
+			realRad,
+			paramField.rotation,
+			b.x,
+			b.y
+		)
+		and paramUnit.shield > 0
+	then
+		b:absorb()
+		Fx.absorb:at(b)
+		local pitch = f32(1 + Mathf.range(f32(0.1)))
+		if paramField.hitSound ~= nil then
+			paramField.hitSound:at(b.x, b.y, pitch, paramField.hitSoundVolume)
+		end
+		paramUnit.shield = f32(paramUnit.shield - b.type:shieldDamage(b))
+		paramField.alpha = 1
+	end
+end
 
 local function notPorted(what: string): never
 	error(`ForceFieldAbility: not yet ported ({what})`, 3)
@@ -94,12 +127,50 @@ function ForceFieldAbility.scaledMax(self: ForceFieldAbility, unit: any): number
 	return f32(self.max * Rules.unitHealth(Vars.state.rules, unit.team))
 end
 
-function ForceFieldAbility.update(_self: ForceFieldAbility, _unit: any)
-	notPorted("units (M9)")
+function ForceFieldAbility.update(self: ForceFieldAbility, unit: any)
+	if unit.shield <= 0 and not self.wasBroken then
+		unit.shield = f32(unit.shield - f32(self.cooldown * self.regen))
+
+		Fx.shieldBreak:at(unit.x, unit.y, self.radius, unit.type:getShieldColor(unit), self)
+		if self.breakSound ~= nil then
+			self.breakSound:at(unit.x, unit.y)
+		end
+	end
+
+	if unit.shield < self:scaledMax(unit) then
+		unit.shield = f32(unit.shield + f32(Time.delta * self.regen))
+	end
+
+	self.wasBroken = unit.shield <= 0
+
+	self.alpha = Num.max(f32(self.alpha - f32(Time.delta / 10)), 0)
+
+	if unit.shield > 0 then
+		self.radiusScale = Mathf.lerpDelta(self.radiusScale, 1, f32(0.06))
+		paramUnit = unit
+		paramField = self
+		self:checkRadius(unit)
+
+		Groups.bullet:intersect(
+			f32(unit.x - realRad),
+			f32(unit.y - realRad),
+			f32(realRad * 2),
+			f32(realRad * 2),
+			shieldConsumer
+		)
+	else
+		self.radiusScale = 0
+	end
 end
 
-function ForceFieldAbility.death(_self: ForceFieldAbility, _unit: any)
-	notPorted("units (M9)")
+function ForceFieldAbility.death(self: ForceFieldAbility, unit: any)
+	-- self-destructing units can have a shield on death
+	if unit.shield > 0 and not self.wasBroken then
+		Fx.shieldBreak:at(unit.x, unit.y, self.radius, unit.type:getShieldColor(unit), self.sides)
+		if self.breakSound ~= nil then
+			self.breakSound:at(unit.x, unit.y)
+		end
+	end
 end
 
 function ForceFieldAbility.draw(_self: ForceFieldAbility, _unit: any)

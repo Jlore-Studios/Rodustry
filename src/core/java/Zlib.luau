@@ -122,13 +122,29 @@ function Zlib.adler32(data: buffer, offset: number?, length: number?): number
 	return s2 * 65536 + s1
 end
 
--- A canonical Huffman code, puff-style: how many codes have each length, and the symbols in code order.
-type Huffman = { counts: { number }, symbols: { number } }
+-- A canonical Huffman code, puff-style: how many codes have each length, the symbols in code order, and the longest
+-- length.
+type Huffman = { counts: { number }, symbols: { number }, longest: number }
 
-local function huffman(lengths: { number }, n: number): Huffman
+-- The code with these lengths. A set of lengths that no code has, or that leaves some codes unused, is an error, `bad`,
+-- as in zlib's inflate_table; but a set of one code of one bit is good if `one` says so, and so is an empty one.
+local function huffman(lengths: { number }, n: number, one: boolean, bad: string): Huffman
 	local counts = table.create(16, 0)
 	for i = 1, n do
 		counts[lengths[i] + 1] += 1
+	end
+	local longest, left = 0, 1
+	for len = 1, 15 do
+		left = left * 2 - counts[len + 1]
+		if left < 0 then
+			error("zlib: " .. bad, 0)
+		end
+		if counts[len + 1] > 0 then
+			longest = len
+		end
+	end
+	if left > 0 and longest > 0 and not (one and longest == 1) then
+		error("zlib: " .. bad, 0)
 	end
 	-- offs[len]: where the codes of length len start in symbols (counts[len + 1] is how many have length len).
 	local offs = table.create(16, 0)
@@ -143,7 +159,7 @@ local function huffman(lengths: { number }, n: number): Huffman
 			symbols[offs[len]] = sym
 		end
 	end
-	return { counts = counts, symbols = symbols }
+	return { counts = counts, symbols = symbols, longest = math.max(1, longest) }
 end
 
 local fixedLit: Huffman, fixedDist: Huffman
@@ -152,27 +168,17 @@ do
 	for i = 0, 287 do
 		lengths[i + 1] = if i < 144 then 8 elseif i < 256 then 9 elseif i < 280 then 7 else 8
 	end
-	fixedLit = huffman(lengths, 288)
-	fixedDist = huffman(table.create(30, 5), 30)
+	fixedLit = huffman(lengths, 288, false, "bad lengths")
+	-- the last two are no distance's
+	fixedDist = huffman(table.create(32, 5), 32, false, "bad lengths")
 end
 
--- Inflates the zlib stream in `data` (from `offset`, for `length` bytes) and returns the uncompressed bytes. Errors on
--- a malformed stream or a wrong checksum.
-function Zlib.inflate(data: buffer, offset: number?, length: number?): buffer
-	local pos = offset or 0
-	local limit = pos + (length or (buffer.len(data) - pos))
-	if limit - pos < 6 then
-		error("zlib: stream too short", 2)
-	end
-	local cmf, flg = buffer.readu8(data, pos), buffer.readu8(data, pos + 1)
-	if band(cmf, 0x0f) ~= 8 or (cmf * 256 + flg) % 31 ~= 0 then
-		error("zlib: bad header", 2)
-	end
-	if band(flg, 0x20) ~= 0 then
-		error("zlib: preset dictionaries are not supported", 2)
-	end
-	pos += 2
-
+-- Inflates a bare deflate stream, without zlib's header and checksum, as a zip file holds them. Returns the bytes, the
+-- offset after the stream, and nil; or for a stream that is cut short or malformed, the bytes before that, where it
+-- stopped, and what's wrong.
+function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer, number, string?)
+	local pos = offset
+	local limit = pos + length
 	local out = buffer.create(math.max(1024, (limit - pos) * 4))
 	local outLen = 0
 	local function ensure(extra: number)
@@ -207,7 +213,7 @@ function Zlib.inflate(data: buffer, offset: number?, length: number?): buffer
 	local function decode(h: Huffman): number
 		local code, first, index = 0, 0, 0
 		local counts, symbols = h.counts, h.symbols
-		for len = 1, 15 do
+		for len = 1, h.longest do
 			code = bor(code, bits(1))
 			local count = counts[len + 1]
 			if code - count < first then
@@ -257,92 +263,150 @@ function Zlib.inflate(data: buffer, offset: number?, length: number?): buffer
 		end
 	end
 
-	local last = 0
-	while last == 0 do
-		last = bits(1)
-		local kind = bits(2)
-		if kind == 0 then
-			bitBuf, bitCount = 0, 0
-			if pos + 4 > limit then
-				error("zlib: unexpected end of stream", 2)
-			end
-			local len = buffer.readu16(data, pos)
-			local nlen = buffer.readu16(data, pos + 2)
-			if band(len, 0xffff) ~= band(bit32.bnot(nlen), 0xffff) then
-				error("zlib: stored block length mismatch", 2)
-			end
-			pos += 4
-			if pos + len > limit then
-				error("zlib: unexpected end of stream", 2)
-			end
-			ensure(len)
-			buffer.copy(out, outLen, data, pos, len)
-			outLen += len
-			pos += len
-		elseif kind == 1 then
-			codes(fixedLit, fixedDist)
-		elseif kind == 2 then
-			local nlen, ndist, ncode = bits(5) + 257, bits(5) + 1, bits(4) + 4
-			local lengths = table.create(320, 0)
-			for i = 1, ncode do
-				lengths[CLEN_ORDER[i] + 1] = bits(3)
-			end
-			local lencode = huffman(lengths, 19)
-			table.clear(lengths)
-			local index = 0
-			while index < nlen + ndist do
-				local sym = decode(lencode)
-				if sym < 16 then
-					index += 1
-					lengths[index] = sym
-				else
-					local len, rep = 0, 0
-					if sym == 16 then
-						if index == 0 then
-							error("zlib: repeat with no previous length", 2)
-						end
-						len = lengths[index]
-						rep = 3 + bits(2)
-					elseif sym == 17 then
-						rep = 3 + bits(3)
-					else
-						rep = 11 + bits(7)
-					end
-					if index + rep > nlen + ndist then
-						error("zlib: too many lengths", 2)
-					end
-					for _ = 1, rep do
+	local function blocks()
+		local last = 0
+		while last == 0 do
+			last = bits(1)
+			local kind = bits(2)
+			if kind == 0 then
+				bitBuf, bitCount = 0, 0
+				if pos + 4 > limit then
+					error("zlib: unexpected end of stream", 0)
+				end
+				local len = buffer.readu16(data, pos)
+				local nlen = buffer.readu16(data, pos + 2)
+				if band(len, 0xffff) ~= band(bit32.bnot(nlen), 0xffff) then
+					error("zlib: stored block length mismatch", 0)
+				end
+				pos += 4
+				local have = math.min(len, limit - pos)
+				ensure(have)
+				buffer.copy(out, outLen, data, pos, have)
+				outLen += have
+				pos += have
+				if have < len then
+					error("zlib: unexpected end of stream", 0)
+				end
+			elseif kind == 1 then
+				codes(fixedLit, fixedDist)
+			elseif kind == 2 then
+				local nlen, ndist, ncode = bits(5) + 257, bits(5) + 1, bits(4) + 4
+				if nlen > 286 or ndist > 30 then
+					error("zlib: too many length or distance symbols", 0)
+				end
+				local lengths = table.create(320, 0)
+				for i = 1, ncode do
+					lengths[CLEN_ORDER[i] + 1] = bits(3)
+				end
+				local lencode = huffman(lengths, 19, false, "bad code lengths set")
+				table.clear(lengths)
+				local index = 0
+				while index < nlen + ndist do
+					local sym = decode(lencode)
+					if sym < 16 then
 						index += 1
-						lengths[index] = len
+						lengths[index] = sym
+					else
+						local len, rep = 0, 0
+						if sym == 16 then
+							rep = 3 + bits(2)
+							if index == 0 then
+								error("zlib: repeat with no previous length", 0)
+							end
+							len = lengths[index]
+						elseif sym == 17 then
+							rep = 3 + bits(3)
+						else
+							rep = 11 + bits(7)
+						end
+						if index + rep > nlen + ndist then
+							error("zlib: too many lengths", 0)
+						end
+						for _ = 1, rep do
+							index += 1
+							lengths[index] = len
+						end
 					end
 				end
+				if lengths[257] == 0 then
+					error("zlib: no end-of-block code", 0)
+				end
+				local litLengths = table.create(nlen, 0)
+				for i = 1, nlen do
+					litLengths[i] = lengths[i]
+				end
+				local distLengths = table.create(ndist, 0)
+				for i = 1, ndist do
+					distLengths[i] = lengths[nlen + i]
+				end
+				codes(
+					huffman(litLengths, nlen, true, "bad literal and length lengths set"),
+					huffman(distLengths, ndist, true, "bad distances set")
+				)
+			else
+				error("zlib: bad block type", 0)
 			end
-			local litLengths = table.create(nlen, 0)
-			for i = 1, nlen do
-				litLengths[i] = lengths[i]
-			end
-			local distLengths = table.create(ndist, 0)
-			for i = 1, ndist do
-				distLengths[i] = lengths[nlen + i]
-			end
-			codes(huffman(litLengths, nlen), huffman(distLengths, ndist))
-		else
-			error("zlib: bad block type", 2)
 		end
 	end
 
-	-- The Adler-32 trailer, big-endian, on a byte boundary.
-	if pos + 4 > limit then
-		error("zlib: missing checksum", 2)
-	end
-	local expected = buffer.readu8(data, pos) * 16777216
-		+ buffer.readu8(data, pos + 1) * 65536
-		+ buffer.readu8(data, pos + 2) * 256
-		+ buffer.readu8(data, pos + 3)
+	local ok, message = pcall(blocks :: () -> any)
 	local result = buffer.create(outLen)
 	buffer.copy(result, 0, out, 0, outLen)
+	if ok then
+		return result, pos, nil
+	end
+	-- an error of Luau's own isn't the stream's
+	local problem = string.match(tostring(message), "^zlib: (.*)$")
+	if problem == nil then
+		return error(message, 0)
+	end
+	return result, pos, problem
+end
+
+-- Inflates the zlib stream in `data` (from `offset`, for `length` bytes) as far as it can be read: returns the bytes,
+-- and what's wrong with the rest, or nil for a good stream with the right checksum.
+function Zlib.inflatePrefix(data: buffer, offset: number?, length: number?): (buffer, string?)
+	local pos = offset or 0
+	local limit = pos + (length or (buffer.len(data) - pos))
+	if limit - pos < 2 then
+		return buffer.create(0), "unexpected end of stream"
+	end
+	local cmf, flg = buffer.readu8(data, pos), buffer.readu8(data, pos + 1)
+	if band(cmf, 0x0f) ~= 8 or (cmf * 256 + flg) % 31 ~= 0 then
+		return buffer.create(0), "bad header"
+	end
+	if band(flg, 0x20) ~= 0 then
+		return buffer.create(0), "preset dictionaries are not supported"
+	end
+	pos += 2
+
+	local result, stop, problem = Zlib.inflateRaw(data, pos, limit - pos)
+	if problem ~= nil then
+		return result, problem
+	end
+	-- The Adler-32 trailer, big-endian, on a byte boundary.
+	if stop + 4 > limit then
+		return result, "missing checksum"
+	end
+	local expected = buffer.readu8(data, stop) * 16777216
+		+ buffer.readu8(data, stop + 1) * 65536
+		+ buffer.readu8(data, stop + 2) * 256
+		+ buffer.readu8(data, stop + 3)
 	if Zlib.adler32(result) ~= expected then
-		error("zlib: checksum mismatch", 2)
+		return result, "checksum mismatch"
+	end
+	return result, nil
+end
+
+-- Inflates the zlib stream in `data` (from `offset`, for `length` bytes) and returns the uncompressed bytes. Errors on
+-- a malformed stream or a wrong checksum.
+function Zlib.inflate(data: buffer, offset: number?, length: number?): buffer
+	if (length or (buffer.len(data) - (offset or 0))) < 6 then
+		error("zlib: stream too short", 2)
+	end
+	local result, problem = Zlib.inflatePrefix(data, offset, length)
+	if problem ~= nil then
+		error("zlib: " .. problem, 2)
 	end
 	return result
 end

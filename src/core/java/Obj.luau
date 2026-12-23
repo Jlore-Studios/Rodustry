@@ -175,6 +175,21 @@ function Obj.toString(x: any): string
 	return `Object@{string.format("%x", Obj.identityHashCode(x) % TWO32)}`
 end
 
+-- Java's `x instanceof cls`: x's class, or a superclass of it (a class table's metatable), is cls.
+function Obj.instanceOf(x: any, cls: any): boolean
+	if type(x) ~= "table" then
+		return false
+	end
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == cls then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
 -- a.compareTo(b), Comparable's natural order: Float.compare for numbers (-0 below 0, NaN above everything),
 -- String.compareTo for strings (the difference of the first UTF-16 code units that differ, or of the lengths),
 -- false below true, and the class's own compareTo for anything else.
