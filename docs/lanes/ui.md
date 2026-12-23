@@ -360,12 +360,16 @@ See [LANES.md](../LANES.md).
     border: the icon again on eight sides (`ScreenSprite.rim`).
   - The play tool's phone is 844 by 390 points with Roblox's top bar of 58, and its touches are from below the bar, as
     Roblox's are thought to be. `PHONE=1` chooses it, and `answer(text)` answers a phone's prompt.
+  - A line in the console (Developer Options) raised a fault: there is no script engine. `Notices.scripts` stands in for it
+    and says so.
+  - `Demo.spec` follows a language from its button to the player's next visit.
   - Pictures before this slice have a dark strip on the right. That is upstream's own strip for a notch
     (`scene.marginRight`): the stand-in for `GetGuiInset` gave 3 there. With 0 there is none.
   - `lane/ui-06-scene`'s old `Scene.spec`: all 16 cases pass on `arc`'s version with their own vectors, so `arc` has
     nothing to fix.
   - Played, with pictures: Erekir's The Onset, Customize Rules, and on a phone the menu, Join Game, Settings, a custom
-    game, the tech tree, landing on Ground Zero, a new map in the editor and its menu, and the map's assets.
+    game, the tech tree, landing on Ground Zero, a new map in the editor and its menu, and the map's
+    assets. Developer Options too: hitboxes, the metrics and the console.
 
 ## Trying it in Studio
 
@@ -393,9 +397,8 @@ list what only Studio can show.
 
 The coordinator shared the menus out. This lane still has:
 
-1. More playing with `tools/play`: Developer Options, and a language kept after a restart.
-2. The longest frames of a start and of a dialog's first opening: 0.4 s in Lune, mostly modules as they load.
-3. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
+1. The longest frames of a start and of a dialog's first opening: 0.4 s in Lune, mostly modules as they load.
+2. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as

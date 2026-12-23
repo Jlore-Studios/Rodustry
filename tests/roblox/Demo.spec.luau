@@ -329,6 +329,60 @@ local tests = {
 		assert.equal(window.VerticalAlignment, (roblox.Enum :: any).VerticalAlignment.Center)
 	end),
 
+	["a language that a player chose is there on their next visit"] = function()
+		local files: { [string]: buffer } = {}
+		local function visit(play: (shown: clients.Shown) -> ())
+			clients.playing(false, function(shown: clients.Shown)
+				shown.load()
+				shown.frame(30)
+				play(shown)
+			end, function(player: players.Player)
+				local all = table.clone(player.files :: any)
+				all.locales = "en\nde"
+				all["bundles/bundle_de.properties"] = "settings = Einstellungen"
+				player.files = all
+				player.kept = files
+			end)()
+		end
+		visit(function(shown: clients.Shown)
+			assert.truthy(shown.reads("Settings"))
+			Vars.ui.language:show()
+			shown.frame(30)
+			shown.click("Deutsch")
+			-- Long enough for what changed to go to the server.
+			shown.frame(1200)
+			local world = shown.player.world
+			local KeptFiles, Frames = world.load("roblox/shared/KeptFiles"), world.load("roblox/shared/Frames")
+			local reader = Frames.Reader.new()
+			for _, chunk in shown.player.changes do
+				for _, packet in reader:read(chunk) do
+					local change = KeptFiles.change(packet)
+					files[change.name] = change.bytes
+				end
+			end
+		end)
+		visit(function(shown: clients.Shown)
+			assert.truthy(shown.reads("Einstellungen"))
+			assert.truthy(not shown.reads("Settings"))
+			-- What the language lacks is English.
+			assert.truthy(shown.reads("Editor"))
+		end)
+	end,
+
+	["a line in the console says that nothing runs it"] = clients.playing(false, function(shown: clients.Shown)
+		shown.load()
+		local console = Vars.ui.consolefrag
+		Core.settings:put("console", true)
+		console.shownField = true
+		console:toggle()
+		shown.frame(5)
+		console.chatfield:setText("1 + 1")
+		console:toggle()
+		shown.frame(5)
+		assert.truthy(shown.reads(">1+1"))
+		assert.truthy(shown.reads("Rodustrycan'trunJavaScript."))
+	end),
+
 	["a phone has the menus, and fingers play"] = clients.playing(true, function(shown: clients.Shown)
 		shown.player.world.workspace.CurrentCamera.ViewportSize = roblox.Vector2.new(844, 374)
 		shown.load()
