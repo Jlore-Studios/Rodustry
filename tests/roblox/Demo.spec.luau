@@ -89,11 +89,14 @@ local tests = {
 			ana.link:send({ type = "connectConfirm" })
 			assert.equal(PacketCodec.read(ana.packets[1], true).kind.name, "WorldStream")
 			heartbeat.fire(3 / 60)
-			assert.equal(Vars.state.updateId, 3)
+			-- Late by 3 ticks, which are one update.
+			assert.near(Vars.state.tick, 3, 1e-3)
+			assert.equal(Vars.state.updateId, 1)
 			for _ = 1, 60 do
 				heartbeat.fire(1 / 60)
 			end
-			assert.equal(Vars.state.updateId, 63)
+			assert.near(Vars.state.tick, 63, 1e-3)
+			assert.equal(Vars.state.updateId, 61)
 			assert.truthy(#it.loose > 0)
 			local player = Groups.player:index(0)
 			assert.equal(player.unit.type.name, "alpha")
