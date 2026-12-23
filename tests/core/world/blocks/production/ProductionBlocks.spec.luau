@@ -49,6 +49,7 @@ local WallCrafter = require("../../../../../src/core/world/blocks/production/Wal
 local ConsumeItems = require("../../../../../src/core/world/consumers/ConsumeItems")
 local ConsumeLiquid = require("../../../../../src/core/world/consumers/ConsumeLiquid")
 local assert = require("../../../../assert")
+local draws = require("../../../../productiondraws")
 local json = require("../../../../../tools/json")
 local statshape = require("../../../../statshape")
 local fs = require("@lune/fs")
@@ -167,14 +168,13 @@ return {
 		assert.equal(crafter.barMap:containsKey("liquid-water"), true)
 		assert.equal(crafter.barMap:containsKey("liquid-oil"), true)
 		crafter.liquidOutputDirections = { 1 }
-		assert.errors(function()
-			crafter:drawOverlay(0, 0, 0)
-		end, "not yet ported (rendering)", "a directed output draws its icon")
 
 		local patched = GenericCrafter.new("patchcraft")
 		patched.outputLiquids = nil
 		patched:afterPatch()
 		assert.equal(patched.outputsLiquid, false, "afterPatch recomputes it")
+		-- a directed output draws its icon
+		draws.with(draws.overlays)
 	end,
 
 	["Drill has upstream's defaults, times its items, and counts the ore under a tile"] = function()

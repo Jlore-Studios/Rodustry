@@ -5,6 +5,7 @@
 -- are nil, as sounds aren't ported.
 
 local assert = require("../../../../assert")
+local draws = require("../../../../productiondraws")
 local Prop = require("../../../../../src/core/world/blocks/environment/Prop")
 local SeaBush = require("../../../../../src/core/world/blocks/environment/SeaBush")
 local Seaweed = require("../../../../../src/core/world/blocks/environment/Seaweed")
@@ -25,12 +26,7 @@ return {
 		assert.equal(rock.instantDeconstruct, true)
 		assert.equal(rock.unitMoveBreakable, true)
 		assert.equal(rock.breakSound, nil, "Sounds.rockBreak isn't ported")
-		assert.errors(function()
-			rock:drawBase(nil)
-		end, "Prop: not yet ported (rendering)")
-		assert.errors(function()
-			rock:icons()
-		end, "Prop: not yet ported (rendering)")
+		draws.of("boulder")
 	end,
 
 	["a static prop draws cached, and seaweed sways without light"] = function()
@@ -42,9 +38,7 @@ return {
 
 		local weed = Seaweed.new("seaweed")
 		assert.equal(weed.obstructsLight, false)
-		assert.errors(function()
-			weed:drawBase(nil)
-		end, "Seaweed: not yet ported (rendering)")
+		draws.of("redweed")
 	end,
 
 	["a sea bush waves seven lobes on a seeded generator"] = function()
@@ -54,9 +48,7 @@ return {
 		assert.equal(bush.lobesMax, 7)
 		assert.equal(bush.variants, 0)
 		assert.equal(bush.obstructsLight, false)
-		assert.errors(function()
-			bush:drawBase(nil)
-		end, "SeaBush: not yet ported (rendering)")
+		draws.of("pur-bush")
 	end,
 
 	["a wobble prop sways with its magnitudes, silently"] = function()
@@ -67,8 +59,6 @@ return {
 		assert.equal(prop.wtscl, 1)
 		assert.equal(prop.wmag2, 1)
 		assert.equal(prop.breakSound, nil, "Sounds.plantBreak isn't ported")
-		assert.errors(function()
-			prop:drawBase(nil)
-		end, "WobbleProp: not yet ported (rendering)")
+		draws.of("test-wobble")
 	end,
 }
