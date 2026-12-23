@@ -22,6 +22,7 @@ local GameState = require("../../../src/core/core/GameState") :: any
 local Groups = require("../../../src/core/gen/Groups")
 local InputHandler: any = require("../../../src/core/input/InputHandler")
 local JsonIO: any = require("../../../src/core/io/JsonIO")
+local Locale = require("../../../src/core/java/Locale")
 local Log = require("../../../src/core/arc/util/Log")
 local MockAudio = require("../../../src/core/arc/mock/MockAudio") :: any
 local Musics = require("../../../src/core/gen/Musics") :: any
@@ -49,7 +50,8 @@ local Timer = require("../../../src/core/arc/util/Timer") :: any
 local Vars: any = require("../../../src/core/Vars")
 
 local NULL = "null"
-local java: any = json.decode(fs.readFile("data/upstream/vectors/liquids-control.json"), { null = NULL }).lives
+local vectors: any = json.decode(fs.readFile("data/upstream/vectors/liquids-control.json"), { null = NULL })
+local java = vectors.lives
 local float, bits = Num.intBitsToFloat, Num.floatToRawIntBits
 local State = GameState.State
 local states = { State.paused, State.playing, State.menu }
@@ -633,13 +635,6 @@ local function start(life: number): any
 	end)
 	made.saves = newSaves()
 	made.input = newInput(life % 3 ~= 2)
-	function made.applySectorDamage(_: any, fraction: number)
-		-- What SectorDamage does without an enemy to come from anywhere: every core goes.
-		assert.equal(fraction, 1)
-		for _, c in Vars.state.rules.defaultTeam:cores():copy() do
-			c.tile:remove()
-		end
-	end
 	Blocks.coreShard.landMusic = if life % 4 == 1 then nil else newSong()
 	Vars.control = made
 	control = made
@@ -1009,6 +1004,56 @@ tests["it does what Java's does as things happen in a game"] = function()
 	end)
 end
 
+tests["the player is made from the settings, with an input for what they play on"] = function()
+	local default = Locale.getDefault()
+	playing(function()
+		start(0)
+		Locale.setDefault(Locale.new("fr", "CA"))
+		for i, want in vectors.players do
+			local label = `player {i - 1}`
+			Core.settings:put("name", want[1])
+			Core.settings:put("locale", want[2])
+			Core.settings:put("color-0", want[3])
+			Vars.mobile = want[4]
+			Vars.state.state = if want[5] then State.paused else State.menu
+			Groups.clear()
+			local added = {}
+			local function handler(name: string): any
+				return {
+					new = function(): any
+						return {
+							name = name,
+							add = function(self: any)
+								table.insert(added, self)
+							end,
+						}
+					end,
+				}
+			end
+			Control.DesktopInput, Control.MobileInput = handler("DesktopInput"), handler("MobileInput")
+			local made, heard = listeners.capture(function(): any
+				local own: any = setmetatable({}, Control)
+				own:loadSync()
+				return own
+			end)
+			local player = Vars.player
+			assert.equal(#added, want[11], label)
+			listeners.add(heard)
+			Events.fire(EventType.ClientLoadEvent.new())
+			listeners.remove(heard)
+			assert.equal(#added == 1 and added[1] == made.input, want[12], label)
+			assert.equal(
+				{ player.name, player.locale, Num.int32(player.color:rgba()), made.input.name, Groups.player:size() } :: { any },
+				{ want[6], want[7], want[8], want[9], want[10] } :: { any },
+				label
+			)
+		end
+	end)
+	Locale.setDefault(default)
+	Control.DesktopInput, Control.MobileInput = nil, nil
+	Vars.mobile = false
+end
+
 tests["what isn't ported errors until a host has it"] = function()
 	playing(function()
 		start(0)
@@ -1024,13 +1069,15 @@ tests["what isn't ported errors until a host has it"] = function()
 		without("DesktopInput", function()
 			made:setInput(newInput(true))
 		end)
-		made.input = newInput(true)
-		without("Player", function()
+		without("DesktopInput", function()
 			made:loadSync()
 		end)
-		without("SectorDamage", function()
-			made:applySectorDamage(1)
+		Vars.mobile = true
+		without("MobileInput", function()
+			made:loadSync()
 		end)
+		Vars.mobile = false
+		made.input = newInput(true)
 
 		-- A game that is saved on its own is saved as it ends, but not from the menu, nor a lost one, nor a server's.
 		made.saves.now = newSlot()

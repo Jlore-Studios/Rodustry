@@ -345,11 +345,6 @@ function dialogs.hex(bytes: buffer): string
 	end))
 end
 
--- The text of a step, by its number.
-function dialogs.text(n: number): string
-	return texts[n + 1]
-end
-
 -- The interface's own, but for what it asks and tells (VectorsArcMapDialogs' Asking).
 function dialogs.asking(): any
 	local ui: any = (Vars :: any).ui

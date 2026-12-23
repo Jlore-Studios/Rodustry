@@ -82,10 +82,11 @@ return keep({}, {
 		for i, chosen in { { "a" }, { "b", "c" }, { "d" }, { "e" }, { "f" } } do
 			files[i] = {}
 			for n, name in chosen do
+				-- dates of their own, as the recorder's have
 				local file: any = root:child(name .. ".msav")
-				-- each a second after the one before it, as the recorder's: the list's order goes by the time
-				function file.lastModified(): number
-					return 1000000 + (string.byte(name) - 97) * 1000
+				local modified = (string.byte(name) - string.byte("a") + 1) * 1000000
+				function file.lastModified(_: any): number
+					return modified
 				end
 				files[i][n] = file
 			end
