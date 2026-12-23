@@ -23,19 +23,21 @@ export type Runner = typeof(setmetatable(
 		step: any,
 		tick: (ticks: number) -> (),
 		connection: RBXScriptConnection?,
-		-- Why it stopped, when a tick errored.
+		-- Why it stopped, when a tick errored, and who hears of that.
 		failure: string?,
+		failed: ((problem: string) -> ())?,
 	},
 	Runner
 ))
 
--- A runner that calls tick for every step, with how many ticks it is. It isn't started.
-function Runner.new(tick: (ticks: number) -> ()): Runner
+-- A runner that calls tick for every step, with how many ticks it is, and failed if one errors. It isn't started.
+function Runner.new(tick: (ticks: number) -> (), failed: ((problem: string) -> ())?): Runner
 	return setmetatable({
 		step = FixedStep.new(Runner.TICKS_PER_SECOND, Runner.LONGEST),
 		tick = tick,
 		connection = nil :: RBXScriptConnection?,
 		failure = nil :: string?,
+		failed = failed,
 	}, Runner)
 end
 
@@ -48,11 +50,18 @@ function Runner.start(self: Runner)
 		local due = self.step:advance(seconds)
 		local length = if seconds * Runner.TICKS_PER_SECOND >= Runner.LATE then due else 1
 		for _ = 1, due, math.max(length, 1) do
+			if self.connection == nil then
+				-- The tick before this one had it stopped.
+				return
+			end
 			local ok, err = xpcall(self.tick :: (ticks: number) -> any, debug.traceback, length)
 			if not ok then
 				self.failure = tostring(err)
 				self:stop()
 				warn(`Rodustry: the simulation stopped: {err}`)
+				if self.failed ~= nil then
+					self.failed(self.failure :: string)
+				end
 				return
 			end
 		end

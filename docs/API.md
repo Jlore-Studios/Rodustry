@@ -74,7 +74,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | Method | What it does |
 |---|---|
 | `step(ticks?, length?)` | Runs the game on by that many ticks (1), sixty of which are a second, in updates of `length` ticks each ("Steps", below). |
-| `join(options)`, `leave(id)`, `players()` | Lets a player in or out, and lists those who play. |
+| `join(options)`, `leave(id, reason?)`, `players()` | Lets a player in or out, and lists those who play. A `reason`, a text, is shown to the one who is out. |
 | `packets(id)` | The bytes for a player's client since the last call ("Clients", below). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `startRound(which?)`, `hexes()` | For modes that play in rounds ("Rounds", below). |
@@ -93,7 +93,7 @@ Events have a `type` and the `tick` they came in:
 - `wave`: a wave came. `wave` is the number of the next one, as upstream counts.
 - `teamOut`: `team` lost its last core.
 - `joined`: `player` (the host's id) is in, on `team`.
-- `left`: `player` is out, with the `reason`: `"left"`, or why they were kicked.
+- `left`: `player` is out, with the `reason`: `"left"`, what the host gave `leave`, or why they were kicked.
 - `chat`: what `player` wrote, as they wrote it. `text` isn't filtered: filter it before anyone sees it.
 - `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
@@ -505,6 +505,111 @@ What to count on:
   the unreliable event can't carry over the reliable one. The world is one buffer, as large as a save: split it if the
   transport has a limit.
 - A player is sent snapshots every `Administration.Config.snapshotInterval` milliseconds, 200 unless set.
+
+## Places
+
+`roblox/` is a whole server and client for a Roblox place, on top of all the above. A place of your own starts them from its own
+script, and needs none of the demo's.
+
+### The server
+
+Your project maps three folders of this repository:
+
+| Folder | Where it goes |
+|---|---|
+| `src` | `ReplicatedStorage.Rodustry` |
+| `roblox/shared` | `ReplicatedStorage.RodustryShared` |
+| `roblox/server` | A ModuleScript anywhere on the server, `ServerScriptService.RodustryServer` say. It does nothing by itself. |
+
+```lua
+local ServerScriptService = game:GetService("ServerScriptService")
+local Server = require(ServerScriptService.RodustryServer)
+
+local server = Server.start({
+	rounds = Server.playlist({ mode = "survival" }),
+	name = "My place",
+	store = Server.dataStore(),
+})
+```
+
+`Server.start(options)` makes the first world, starts the game, and returns the running server. It is for once in a server. An
+option or a first world that can't be is an error that says why: then nothing has begun, no client has seen anything of
+it, and you may call it again with something else. It turns `Players.CharacterAutoLoads` off, for players are units of the game.
+It yields only if `rounds` does.
+
+| Option | What it is |
+|---|---|
+| `rounds(round)` | What each round plays, `round` counting from 1: the options of its world, and the name of its map if that has none of its own (one that a player wrote goes through the text filter first). The options are `createWorld`'s ("Options", above), or `{ save = data, seed?, planets? }` to go on with a save (`planets` only says what `packs` may show then). |
+| `save` | A save, as `server:save()` gives it, to go on with as the first round. With `rounds`, that is asked from round 2 on. Without, each round begins from the save. One of the two has to be there. |
+| `name` | What the server is called where a player joins it: `"Rodustry"` if nil. |
+| `most` | How many players may be in the world at once, admins aside: `Players.MaxPlayers` if nil. |
+| `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. |
+| `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. Asked each time a player enters, and not for a new round of those who are in. |
+| `store` | Where the players' settings, saves and schematics are between visits. Nothing is kept, if nil. |
+| `packs` | Images, sounds and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
+| `onEvent(event)` | Hears everything that happens ("What a place hears", below). |
+
+What is there to fill them in with:
+
+- `Server.playlist({ mode?, maps?, seed? })`, for `rounds`: a mode, `"survival"` if nil, `"attack"`, `"sandbox"`, `"pvp"`, `"hexPvp"` or
+  `"towerDefense"`, and its maps in turn, by name with commas between them. For Mindustry's own modes that is its own maps, if
+  `tools/files` put them in `ServerStorage.RodustryFiles`, or `"ridges"`, which is always there. Another `seed` for each server gives
+  each its own rounds.
+- `Server.dataStore(name?)`, for `store`: a data store of your experience, `"RodustryFiles"` if it has no name. A store of your own is a
+  table with two functions, which may yield, and error when it can't be done now:
+  `store:load(userId)` returns the player's files, a buffer by name, and `store:save(userId, files, leaving)` keeps all of them, and
+  returns `false` if another server has them by now.
+- `Server.admins("12, 34")`, for `isAdmin`: those with these user ids.
+- `Server.packsIn(folder)`, for `packs`: those in a folder of ModuleScripts.
+
+**Your functions** may yield, and may fail. Each call has a thread of its own, so nothing waits for one but what it is about, and an
+error is a warning in the server's log:
+
+- While `rounds` has no answer, the round that is over stays on. If it fails, or what it returns can't be a world, the next
+  round is what the last one was.
+- While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
+  and may try again. If `isAdmin` fails, they are no admin.
+
+**What `start` returns** has these functions:
+
+| Function | What it does |
+|---|---|
+| `server:status()` | The world's `status()`, and `number` (the round's), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`. |
+| `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. |
+| `server:save()` | The game as it is now, a buffer. Nil after `stop`, or in the moment between a world that failed and the next. |
+| `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
+| `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
+| `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. |
+| `server:stop(reason?)` | For a shutdown: everyone is let out and told the reason, the world is gone, and the players' files are saved, for which it yields. For good. |
+
+The players' files are also saved as a player leaves and, whatever your script does, as Roblox closes the server. The world isn't. To
+keep it, save it in time:
+
+```lua
+game:BindToClose(function()
+	local save = server:save()
+	server:stop("The server is closing.")
+	if save ~= nil then
+		keep(save) -- a function of yours
+	end
+end)
+```
+
+#### What a place hears
+
+`onEvent` hears each event of the world ("A world", above, and "Rounds"), in order, after the tick in which it came. An event's `player`
+is the user id as a text. You may do anything to the server as you hear of one. Besides the world's there are:
+
+- `world`: another one has begun. `round`, its number, and `map`, its map's name. Units and buildings of the last one are
+  gone, and whatever looks you gave them.
+- `failed`: the game has failed three times in a row, each within a minute, and stands still. `problem` says how.
+  `server:nextRound(...)` starts it again.
+
+#### Packs of a place
+
+One is `{ name, planets?, sprites?, sounds?, instances? }`: `sprites` is by the names of the game's sprites,
+`{ image, width, height, left?, top? }` each, and `instances` a list. A player's client gets those whose content their world has.
+As a ModuleScript in a folder, it returns the table, its Name is the pack's and its children are the `instances`.
 
 ## To come
 

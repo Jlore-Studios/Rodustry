@@ -150,9 +150,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Only Roblox Studio can show
 
-- `PartBackend.OFFSET`: which way `OffsetStudsU` and `OffsetStudsV` move a `Texture`. A sandstorm that drifts against its
-  sand, or a map's background that runs the wrong way as the camera moves, wants it at -1.
-- That a `Texture`'s first image begins at the part's top left, and a tiled `ImageLabel`'s at the label's.
+- That a tiled `ImageLabel`'s first image begins at the label's top left. (A `Texture`'s does at the face's own left top,
+  and `PartBackend.OFFSET` is 1: [ui.md](ui.md) says what Studio showed.)
 - That `TileSize`'s scale is of the label, and that a tiled label takes an `EditableImage`.
 
 ## Needs

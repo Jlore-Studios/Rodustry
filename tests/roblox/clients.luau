@@ -53,6 +53,11 @@ function clients.scenery(player: players.Player, moved: (count: number) -> ()): 
 			return new(assets, folder, ...)
 		end
 	end
+	local rig = world.load("roblox/client/render/CameraRig")
+	local take = rig.new
+	rig.new = function(camera: any, _parent: any): any
+		return take(camera, folder)
+	end
 	return folder
 end
 

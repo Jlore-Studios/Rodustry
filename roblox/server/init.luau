@@ -1,0 +1,331 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The game's server for a Roblox place, started by the place's own script (docs/API.md, "Places"):
+--
+--   local Server = require(ServerScriptService.RodustryServer)
+--   local server = Server.start({ rounds = Server.playlist({ mode = "survival" }), name = "My place" })
+--
+-- It is this folder as a ModuleScript, wherever the place has it on its server, and does nothing until start(). The rest of
+-- Rodustry is in ReplicatedStorage: `src` as Rodustry and `roblox/shared` as RodustryShared. The demo place's script
+-- (roblox/demo/server.server) is the shortest whole caller.
+--
+-- What is one place's own comes as options. The functions among them run in threads of their own (Guard): one may yield, and
+-- if one errors, it is a warning in the log and the world goes on.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
+local core = rodustry:WaitForChild("core")
+local Api = require(rodustry:WaitForChild("api")) :: any
+local Version = require(core:WaitForChild("core"):WaitForChild("Version")) :: any
+local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
+local Admins = require("@self/Admins")
+local Files = require("@self/Files")
+local Game = require("@self/Game")
+local Kept = require("@self/Kept")
+local Link = require("@self/Link")
+local Packs = require("@self/Packs")
+local Playlist = require("@self/Playlist")
+local Runner = require("@self/Runner")
+local Store = require("@self/Store")
+local TextFilter = require("@self/TextFilter")
+local Texts = require("@self/Texts")
+
+-- How often what players changed is looked at. Kept says how often it is saved.
+local KEEP_SECONDS = 5
+-- What the players hear when the server stops, if the place says nothing.
+local STOPPED = "The server has stopped."
+
+local Server = {}
+
+-- What a round's world is made of: createWorld's options, or { save, seed?, planets? } to go on with a save.
+export type Made = Game.Made
+
+export type Options = {
+	-- What each round plays, from round 1: what its world is made of, and its map's name if the world has none.
+	rounds: ((round: number) -> (Made, string?))?,
+	-- A save to go on with, as the first round. Without rounds, each round begins from it anew.
+	save: buffer?,
+	-- What the server is called: "Rodustry", if nil.
+	name: string?,
+	-- How many players may be in the world at once, besides admins: as many as the place takes, if nil.
+	most: number?,
+	-- Who may use the game's own admin tools: nobody, if nil. Asked each time a player enters.
+	isAdmin: ((player: Player) -> boolean)?,
+	-- Whether a player may enter the world, and if not, why, for them to read: everyone may, if nil. Asked each time.
+	mayEnter: ((player: Player) -> (boolean, string?))?,
+	-- Where the players' files (settings, saves, schematics) are between visits: nowhere, if nil.
+	store: Store.Interface?,
+	-- Images, sounds and Instances that show the content (server/Packs). A world's own content is an option of its round.
+	packs: { Packs.Pack }?,
+	-- Hears each event of the world.
+	onEvent: ((event: any) -> ())?,
+}
+
+local OPTIONS: { [string]: string } = {
+	rounds = "function",
+	save = "buffer",
+	name = "string",
+	most = "number",
+	isAdmin = "function",
+	mayEnter = "function",
+	store = "table",
+	packs = "table",
+	onEvent = "function",
+}
+
+export type PlayerInfo = {
+	player: Player,
+	id: string,
+	name: string,
+	team: string,
+	admin: boolean,
+	unit: number?,
+	x: number,
+	y: number,
+}
+
+local Running = {}
+Running.__index = Running
+
+-- What start() returns. Its fields are its own: a place uses the functions.
+export type Server = typeof(setmetatable(
+	{} :: {
+		game: Game.Game,
+		kept: Kept.Kept,
+		runner: Runner.Runner,
+		connections: { RBXScriptConnection },
+		stopped: boolean,
+	},
+	Running
+))
+
+-- One place has one server, and its remotes one pair of ends.
+local started = false
+
+local function check(options: Options)
+	if type(options) ~= "table" then
+		error("Rodustry: start takes a table of options", 0)
+	end
+	for name, value in options :: any do
+		local kind = OPTIONS[name]
+		if kind == nil then
+			error(`Rodustry: start has no option "{tostring(name)}"`, 0)
+		elseif type(value) ~= kind then
+			error(`Rodustry: the option "{name}" is a {kind}, not a {type(value)}`, 0)
+		end
+	end
+	if options.rounds == nil and options.save == nil then
+		error("Rodustry: start needs rounds, or a save to go on with", 0)
+	elseif options.most ~= nil and not (options.most >= 1 and options.most % 1 == 0) then
+		error(`Rodustry: the option "most" is a whole number from 1`, 0)
+	end
+end
+
+-- What a playlist (server/Playlist) plays, as `rounds`: { mode?, maps?, seed?, read? }.
+function Server.playlist(options: Playlist.Options?): (round: number) -> (any, string?)
+	local given = options or {} :: Playlist.Options
+	return Playlist.new({ mode = given.mode, maps = given.maps, seed = given.seed, read = given.read or Files.read })
+end
+
+-- The players' files in a data store of this experience, as `store`: "RodustryFiles", if it has no name.
+function Server.dataStore(name: string?): Store.Interface
+	return Store.new(game.JobId, task.wait, name) :: any
+end
+
+-- The packs in a folder of ModuleScripts (server/Packs), as `packs`.
+function Server.packsIn(folder: Instance?): { Packs.Pack }
+	return Packs.read(folder)
+end
+
+-- Those with these user ids, "12, 34", as `isAdmin`.
+function Server.admins(ids: unknown): (player: Player) -> boolean
+	return Admins.of(ids)
+end
+
+local function start(options: Options): Server
+	-- As the client's launcher does: both ends name the same version, and so do the saves.
+	Version.init(Version.RODUSTRY)
+	-- Players are units of the simulation, not Roblox characters.
+	Players.CharacterAutoLoads = false
+	-- The world has no clock of its own to know the date by.
+	Time.setMillis(DateTime.now().UnixTimestampMillis)
+	Files.use()
+
+	local rounds = options.rounds
+	local first: Game.Given
+	if options.save ~= nil then
+		first = { options = { save = options.save }, name = nil, world = nil }
+	else
+		local made, name = (rounds :: any)(1)
+		first = { options = made, name = name, world = nil }
+	end
+	-- Before anything that a client can find: if this can't be, the place may start with something else.
+	first.world = Game.make(first.options)
+
+	Files.serve(os.clock)
+	local current: Game.Game? = nil
+	local texts = Texts.new(
+		TextFilter.new(),
+		os.clock,
+		function(player: Player, why: Texts.Refusal, intent: any, waited: boolean)
+			if current ~= nil then
+				current:refuse(player, why, intent, waited)
+			end
+		end
+	)
+	texts:serve()
+	local link = Link.new(function(player: Player, intent: buffer)
+		if current ~= nil then
+			current:take(player, intent)
+		end
+	end, os.clock)
+	local playing = Game.new({
+		link = link,
+		texts = texts,
+		clock = os.clock,
+		first = first,
+		rounds = rounds or function(_round: number): (any, string?)
+			return { save = options.save }, nil
+		end,
+		name = options.name or "Rodustry",
+		most = options.most or Players.MaxPlayers,
+		isAdmin = options.isAdmin,
+		mayEnter = options.mayEnter,
+		onEvent = options.onEvent,
+	})
+	current = playing
+	-- With a world the content is there, and from here on nothing changes a class.
+	Api.settleClasses()
+	Packs.new(options.packs or {}, function(_player: Player): { string }?
+		return playing:planets()
+	end, os.clock):serve()
+	local kept = Kept.new({
+		store = options.store,
+		clock = os.clock,
+		wait = task.wait,
+		spawn = task.spawn,
+		refused = function(player: Player, name: string?)
+			link:event(player, "notKept", name)
+		end,
+	})
+	kept:serve()
+
+	local runner = Runner.new(function(ticks: number)
+		playing:tick(ticks)
+	end, function(problem: string)
+		playing:tell({ type = "failed", tick = playing.world:status().tick, problem = problem })
+	end)
+	local self = setmetatable({
+		game = playing,
+		kept = kept,
+		runner = runner,
+		connections = {} :: { RBXScriptConnection },
+		stopped = false,
+	}, Running)
+	table.insert(
+		self.connections,
+		Players.PlayerRemoving:Connect(function(player: Player)
+			playing:remove(player)
+			kept:remove(player)
+		end)
+	)
+	-- Whatever the place does as it closes, the players' files are saved.
+	game:BindToClose(function()
+		kept:close()
+	end)
+	runner:start()
+	task.spawn(function()
+		while not self.stopped do
+			task.wait(KEEP_SECONDS)
+			kept:update()
+		end
+	end)
+	return self
+end
+
+-- Starts the game, once for each server, and returns what the place has it by. Errors, saying why, if an option can't be, or
+-- if the first world can't: then nothing has begun, and the place may start it with something else. It yields only if
+-- `rounds` does.
+function Server.start(options: Options): Server
+	check(options)
+	if started then
+		error("Rodustry: this server has been started before", 0)
+	end
+	started = true
+	local ok, server = pcall(start, options)
+	if not ok then
+		started = false
+		error(server, 0)
+	end
+	return server
+end
+
+-- How the world stands (docs/API.md, "A world"), and besides: `number`, the round's, from 1, `map`, its map's name, and
+-- `left`, the ticks until the next round once this one is over. Nil once the server has stopped.
+function Running.status(self: Server): any
+	if self.stopped then
+		return nil
+	end
+	local status = table.clone(self.game.world:status())
+	status.number, status.map, status.left = self.game.round, self.game:mapName(), self.game.left
+	return table.freeze(status)
+end
+
+-- Those in the world, in the order they came, as the world has them, each with their Player.
+function Running.players(self: Server): { PlayerInfo }
+	return if self.stopped then {} else self.game:players()
+end
+
+-- The game as it is now, as a buffer of a save. Nil when there is no world to save: the server has stopped, or the world has
+-- just failed and the next one isn't there yet.
+function Running.save(self: Server): buffer?
+	return if self.stopped or self.game.broken then nil else self.game.world:save()
+end
+
+-- Has a player, a unit or a building ({ player = Player }, { unit = id }, { building = { x, y } }) shown with a skin and a name
+-- style (docs/API.md, "Appearance"). Returns whether it is there, or why not. A player keeps theirs until they leave
+-- the place.
+function Running.setAppearance(self: Server, target: any, look: any): (boolean, string?)
+	if self.stopped then
+		return false, "the server has stopped"
+	end
+	return self.game:setAppearance(target, look)
+end
+
+-- Lets a player out of the world, whose game shows them the reason. They stay in the place, and may enter again if
+-- `mayEnter` lets them. Returns whether they were in.
+function Running.letOut(self: Server, player: Player, reason: string): boolean
+	if type(reason) ~= "string" or utf8.len(reason) == nil then
+		error("Rodustry: letOut takes the reason as a text", 2)
+	end
+	return self.game:letOut(player, reason)
+end
+
+-- Ends the round now. The next one is what `rounds` says, or this world, given as `rounds` gives it. Those who play go
+-- along. Returns true, or false and why.
+function Running.nextRound(self: Server, made: Made?, name: string?): (boolean, string?)
+	local ok, why = self.game:next(made, name)
+	if not self.stopped then
+		-- It may stand still since a world failed.
+		self.runner:start()
+	end
+	return ok, why
+end
+
+-- Stops the server for good: everyone is let out of the world and told the reason, the world is gone, and the players' files
+-- are saved, for which it yields. To keep the world, save() before.
+function Running.stop(self: Server, reason: string?)
+	if not self.stopped then
+		self.stopped = true
+		self.runner:stop()
+		self.game:close(reason or STOPPED)
+	end
+	self.kept:close()
+	for _, connection in self.connections do
+		connection:Disconnect()
+	end
+	table.clear(self.connections)
+end
+
+return table.freeze(Server)

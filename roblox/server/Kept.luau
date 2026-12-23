@@ -11,7 +11,7 @@
 --   kept:close()           the server closes; yields until everyone's are
 --
 -- When a player's files can't be loaded, they play with none, and nothing of theirs is saved in this visit: that would
--- write over what is there.
+-- write over what is there. Without a store nobody's are kept, and their machine knows that it isn't for a fault.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local shared = ReplicatedStorage:WaitForChild("RodustryShared")
@@ -56,7 +56,7 @@ type Shelf = {
 }
 
 export type Options = {
-	store: Store.Interface,
+	store: Store.Interface?,
 	clock: () -> number,
 	wait: (seconds: number) -> (),
 	spawn: (run: () -> ()) -> (),
@@ -71,8 +71,9 @@ export type Kept = typeof(setmetatable(
 		shelves: { [Player]: Shelf },
 		bytes: any,
 		asks: any,
-		-- How many players' last save is still under way.
+		-- How many players' last save is still under way, and whether the server closes: nobody's files are loaded then.
 		closing: number,
+		closed: boolean,
 	},
 	Kept
 ))
@@ -84,14 +85,16 @@ function Kept.new(options: Options): Kept
 		bytes = RateLimit.new(Kept.BYTES, Kept.BYTES_PER_SECOND),
 		asks = RateLimit.new(CHUNKS, 1),
 		closing = 0,
+		closed = false,
 	}, Kept)
 end
 
 -- Saves a player's files. Returns whether that is done with, one way or the other.
 local function save(self: Kept, player: Player, shelf: Shelf, leaving: boolean): boolean
+	local store = self.options.store :: Store.Interface
 	shelf.busy, shelf.changed = true, false
 	local ok, ours: any = pcall(function(): any
-		return self.options.store:save(player.UserId, shelf.files, leaving)
+		return store:save(player.UserId, shelf.files, leaving)
 	end)
 	shelf.busy = false
 	shelf.saved = self.options.clock()
@@ -133,6 +136,7 @@ local function isLeaving(self: Kept, userId: number): boolean
 end
 
 local function load(self: Kept, player: Player): Shelf
+	local store = if self.closed then nil else self.options.store
 	local shelf: Shelf = {
 		files = {},
 		count = 0,
@@ -142,16 +146,19 @@ local function load(self: Kept, player: Player): Shelf
 		held = false,
 		changed = false,
 		saved = self.options.clock(),
-		busy = true,
+		busy = store ~= nil,
 		leaving = false,
 	}
 	self.shelves[player] = shelf
+	if store == nil then
+		return shelf
+	end
 	-- One who left this server and is back already: their last save comes first.
 	while isLeaving(self, player.UserId) do
 		self.options.wait(0.1)
 	end
 	local ok, files: any = pcall(function(): any
-		return self.options.store:load(player.UserId)
+		return store:load(player.UserId)
 	end)
 	shelf.busy = false
 	if ok then
@@ -166,11 +173,13 @@ local function load(self: Kept, player: Player): Shelf
 	return shelf
 end
 
--- What a player's machine asks for: the chunk of this number, how many there are, and whether what they change is kept.
+-- What a player's machine asks for: the chunk of this number, how many there are, whether what they change is kept, and
+-- whether nobody's is, for the place has no store.
 -- The first one yields until the files are loaded, and the rest are as they were then. They are asked for in order.
-function Kept.get(self: Kept, player: Player, number: any): (buffer?, number, boolean)
+function Kept.get(self: Kept, player: Player, number: any): (buffer?, number, boolean, boolean?)
+	local none = if self.options.store == nil then true else nil
 	if type(number) ~= "number" or not self.asks:take(player.UserId, 1, self.options.clock()) then
-		return nil, 0, false
+		return nil, 0, false, none
 	end
 	local shelf = self.shelves[player] or load(self, player)
 	if number == 1 and not shelf.busy then
@@ -181,7 +190,7 @@ function Kept.get(self: Kept, player: Player, number: any): (buffer?, number, bo
 	if number == count then
 		shelf.chunks = {}
 	end
-	return chunk, count, shelf.held
+	return chunk, count, shelf.held, none
 end
 
 -- Takes a chunk of what a player's machine has changed.
@@ -249,6 +258,7 @@ end
 
 -- Everyone's, as the server closes. Yields until they are saved.
 function Kept.close(self: Kept)
+	self.closed = true
 	for player in table.clone(self.shelves) do
 		self.options.spawn(function()
 			self:remove(player)
@@ -262,7 +272,7 @@ end
 function Kept.serve(self: Kept)
 	local get = Instance.new("RemoteFunction")
 	get.Name = KeptFiles.GET
-	get.OnServerInvoke = function(player: Player, number: unknown): (buffer?, number, boolean)
+	get.OnServerInvoke = function(player: Player, number: unknown): (buffer?, number, boolean, boolean?)
 		return self:get(player, number)
 	end
 	local keep = Instance.new("RemoteEvent")

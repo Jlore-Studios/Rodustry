@@ -95,14 +95,14 @@ local function all(folder: any, class: string): { any }
 	return out
 end
 
--- Which point of its image, in images from the top left of one, is at a point of the world, x and y in its units: by
--- Roblox's docs, a Texture's first image starts at the top left of the face, and an offset is into it.
+-- Which point of its image, in images from the top left of one, is at a point of the world, x and y in its units: a
+-- Texture's first image starts at the +X +Z corner of the face, and an offset is into it (render/TopFace).
 local function onPart(texture: any, x: number, y: number): (number, number)
 	local part = texture.Parent
 	local worldX, worldZ = Space.toStuds(x, y)
 	local at = part.CFrame:Inverse() * Vector3.new(worldX, part.CFrame.Y, worldZ)
-	return (at.X + part.Size.X / 2 + texture.OffsetStudsU) / texture.StudsPerTileU,
-		(at.Z + part.Size.Z / 2 + texture.OffsetStudsV) / texture.StudsPerTileV
+	return (part.Size.X / 2 - at.X + texture.OffsetStudsU) / texture.StudsPerTileU,
+		(part.Size.Z / 2 - at.Z + texture.OffsetStudsV) / texture.StudsPerTileV
 end
 
 -- The same of a label, x and y in pixels from the bottom left of the screen. Nil outside of its frame, or the label.

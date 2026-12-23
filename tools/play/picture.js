@@ -90,9 +90,9 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
   context.fillRect(0, 0, WIDTH, HEIGHT);
   context.imageSmoothingEnabled = false;
 
-  // The world is seen from above, by a camera of one degree.
-  const [cameraX, cameraY, cameraZ] = shown.camera;
-  const scale = HEIGHT / (2 * cameraY * Math.tan(Math.PI / 360));
+  // The world is seen from above.
+  const [cameraX, cameraY, cameraZ, fieldOfView] = shown.camera;
+  const scale = HEIGHT / (2 * cameraY * Math.tan((fieldOfView * Math.PI) / 360));
   const at = (x, z, angle, run) => {
     context.save();
     context.translate(WIDTH / 2 + (x - cameraX) * scale, HEIGHT / 2 + (z - cameraZ) * scale);

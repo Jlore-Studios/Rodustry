@@ -30,6 +30,9 @@
     "ServerScriptService": {
       "RodustryServer": {
         "$path": "roblox/server"
+      },
+      "RodustryDemo": {
+        "$path": "roblox/demo/server.server.luau"
       }
     },
     "StarterPlayer": {

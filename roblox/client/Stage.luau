@@ -61,7 +61,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 	return setmetatable({
 		assets = assets,
 		list = list,
-		rig = CameraRig.new(camera),
+		rig = CameraRig.new(camera, parent),
 		sprites = nil :: SpriteFrame.SpriteFrame?,
 		view = nil :: WorldView.WorldView?,
 		images = WorldView.pictures(assets),
