@@ -78,8 +78,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   `VariableReactor`'s explosion effect. Every file of the lane is ported.
 - `PowerBars.spec` replays `powerbars.json` (`VectorsPower.java`'s `bars`): 3 worlds with powerworld.json's ops and one
   more, "bars", which says what each bar of every building shows. Balances run from nothing to infinity and NaN.
-- The bars every block has (`health`, `power`, `items`, the liquids) are `Block`'s, the `world` lane's file. The vectors
-  have them, and the spec compares each one from the moment it stops erroring.
+- The bars every block has (`health`, `power`, `items`, the liquids) are `Block`'s, the `world` lane's file.
+  `lane/power-08-waits` compares those too, so no bar waits.
 
 ## Conventions and decisions
 
@@ -102,12 +102,13 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 ## Next
 
-1. `powerdraws.luau`'s stand-in for text goes when `Block.drawPlaceText` is there (see Needs).
+Nothing: the lane's files are ported and tested. `powerdraws.luau` notes what `Block.drawPlaceText` is given instead of
+drawing it, as `VectorsPower.java`'s recorder does, and `Fonts.spec` holds the method itself to Java. When a line of
+`WAITS` under Needs lands, drop it.
 
 ## Needs
 
-- **world**: `Block`'s own bars, and `Block.drawPlaceText`, now that `Bar` and the fonts are in.
-- **ui**: `Vars.ui.picker`, a `ColorPicker`, which a light's button asks for.
+- **ui**: `UI.init` making `Vars.ui.picker`, which a light's button asks for. `lane/arc-13-dialogs` has `ColorPicker`.
 - **production**: `Separator`'s output table (`StatElements.spec`'s `WAITS`; its vectors have Java's trees).
 - **distribution**: `Junction`'s capacity and `MassDriver`'s reload (`StatTexts.spec`'s `WAITS`).
 - **production**: `Pump.setStats` rounds `60 * pumpAmount * size * size` once, and Java rounds each step: an impulse pump
