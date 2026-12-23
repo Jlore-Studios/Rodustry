@@ -7,7 +7,7 @@
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 
-local Call = {}
+local Call: { [string]: any } = {}
 
 -- Tile.buildDestroyed
 function Call.buildDestroyed(build: any)
@@ -47,5 +47,36 @@ function Call.tileConfig(player: any?, build: any, value: any)
 	build:configured(unit, value)
 	Events.fire(EventType.ConfigEvent.new(build, player, value))
 end
+
+-- The calls whose whole body is their method: a name, and the module that declares it, required on the first call.
+local function remote(name: string, load: () -> any)
+	Call[name] = function(...: any): ...any
+		return load()[name](...)
+	end
+end
+
+local function units(): any
+	return (require :: any)("../entities/Units")
+end
+
+local function inputHandler(): any
+	return (require :: any)("../input/InputHandler")
+end
+
+local function build(): any
+	return require("../world/Build")
+end
+
+remote("unitCapDeath", units)
+remote("unitEnvDeath", units)
+remote("unitDeath", units)
+remote("unitDestroy", units)
+remote("unitDespawn", units)
+remote("unitSafeDeath", units)
+
+remote("transferItemTo", inputHandler)
+
+remote("beginBreak", build)
+remote("beginPlace", build)
 
 return Call
