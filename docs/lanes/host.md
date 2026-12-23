@@ -40,6 +40,15 @@ here after 15 seconds, the loading screen's button brings them back.
 - **`client/MenuKey`** puts a button for the menu over the box with the waves at a computer, with its key, Backspace. It goes into
   the hud from outside, so the ported `HudFragment` stays upstream's.
 
+### Units that jumped
+
+An entity goes from one snapshot's state to the next in the time that was between their arrivals, as upstream has it. But Roblox
+often hands two snapshots to the same frame, or to two in a row. In the first case the entity jumped to where the second has it,
+and in the second it ran past that by as much again, which showed on flares: up to 50 units in a frame. The server now says how
+often it sends them (the attribute `Interval` of the remote value `About`), and the client takes no less than that for the way
+(`EntityIO.leastSpacing`). `HostNet.spec` plays snapshots that come late, in pairs and by turns: a flare of 3 units a frame went
+up to 69 in one, and now goes 6 at most, never back.
+
 ### A world takes seconds to make
 
 Roblox stops a script for good that runs some ten seconds without a pause, and no `pcall` catches that. A busy computer in Studio
@@ -125,6 +134,7 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
    left change a line's look at most.
 
 5. `lane/host-07-start`: "A world takes seconds to make", above.
+6. `lane/host-08-flares`: "Units that jumped", above.
 
 ## Needs a person
 
