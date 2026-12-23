@@ -29,6 +29,7 @@ world:close()
 | Field | What it is |
 |---|---|
 | `upstream` | The pinned upstream versions (`src/core/Upstream.luau`): `MINDUSTRY_TAG`, `MINDUSTRY_COMMIT`, `ARC_COMMIT` and their repos. |
+| `readPacket(data)` | On a client: what a server's buffer says ("Clients", below). |
 | `createWorld(options)` | Makes a world and starts its game. An option that can't be is an error that says which and why, and leaves nothing behind. |
 
 A Luau VM holds one world at a time, because the port keeps its game in statics, as upstream does. Close one before you
@@ -58,6 +59,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 |---|---|
 | `step(ticks?)` | Runs that many updates (1). Sixty are a second. |
 | `join(options)`, `leave(id)`, `players()` | Lets a player in or out, and lists those who play. |
+| `packets(id)` | The bytes for a player's client since the last call ("Clients", below). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, and `teams`, those with a core. |
 | `events()` | What happened since the last call, in order. |
@@ -77,7 +79,7 @@ Events have a `type` and the `tick` they came in:
 
 ## Players
 
-`world:join({ id, name, team?, color?, admin?, mobile?, locale? })` returns `true`, or `false` and why. `id` is the host's
+`world:join({ id, name, team?, color?, admin?, mobile?, locale?, client? })` returns `true`, or `false` and why. `id` is the host's
 own name for the player, a user id say, and every other method takes it. `color` is `"rrggbb"`. The mode picks the team
 unless `team` does. A player on `"derelict"`, or whom no team can take, watches. The reasons are upstream's `KickReason`s
 (`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say.
@@ -117,6 +119,10 @@ the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its i
 | `requestUnitPayload`, `requestBuildPayload` | `target`, or `build`: picks it up |
 | `requestDropPayload` | `x`, `y` |
 | `deletePlans` | `positions` (tiles) |
+| `connectConfirm` | The player's client has loaded the world (`client = true`). |
+| `requestBlockSnapshot` | `pos` (a tile): sends the client this building's state |
+| `menuChoose` | `menuId`, `option` |
+| `textInputResult` | `textInputId`, `text?` (left out: they closed it) |
 | `pingLocation` | `x`, `y`, `text?` |
 | `sendChatMessage` | `message`. One that starts with `/` is a command (`/help`). |
 
@@ -127,11 +133,48 @@ the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its i
 - Send a `clientSnapshot` a few times a second. How far a player may go in one depends on the time since the last, as
   upstream checks it.
 
+## Clients: what the server sends, as bytes
+
+A player's machine runs the port itself, as upstream's client does: `NetClient`, `Control`, `Renderer` and `UI`, in a
+world that it was sent. What goes over the wire is what upstream's server sends that player: the world when they join, then
+`NetServer.sync`'s snapshots and every call, each a packet in a buffer. With fog on, a snapshot leaves out the units
+the player's team can't see, as upstream's does. No second format describes the game: a client that needs something finds it
+where upstream's has it (`Groups.unit`, `Vars.world`, `Vars.state`).
+
+On the server:
+
+- `world:join({ ..., client = true })`: this player has such a client. The world's bytes are the first thing sent. The
+  player is in the game (`joined`, `players()`) once their client has loaded it and the intent `connectConfirm` says so,
+  and no other intent is taken before that. Without `client`, the player is in at once and nothing is kept for them:
+  bots, tests, and hosts that draw from `status()` and `players()`.
+- `world:packets(id)`: what the server has sent this player since the last call, in order, as a list of `{ data, reliable }`.
+  `data` is a buffer, one packet. Send the reliable ones in order over a `RemoteEvent`. The others may be lost or come
+  late, and go over an `UnreliableRemoteEvent` if they fit. Call it for every player with a client after `step`, also
+  after they were kicked, whose reason is among the last. What isn't taken piles up.
+- What a player's client asks for comes as intents, as above: `roblox/client/host/Outbox` makes them of the client's calls.
+
+On the client:
+
+- `Rodustry.readPacket(data)`: the packet a buffer is, or `nil` if it is none. Give it to `Vars.net:handleClientReceived`
+  between two frames, in the order they came, as `roblox/client/host/HostNet`'s `receive` does. In this repository,
+  `src/net/PacketCodec`'s `read(data, true)` is the same. Its arguments are read as it is handled, so bytes that are
+  wrong raise their error there. Upstream then shows it and closes the connection.
+- The client's own `connectConfirm`, which `NetClient` calls once the world is loaded, has to reach the server.
+
+What to count on:
+
+- A buffer is opaque. Its first byte is upstream's packet id and the rest is upstream's bytes, but deltas against what a
+  client already has may change that without changing the calls above.
+- A snapshot packet holds 800 bytes (upstream's `maxSnapshotSize`) and what goes over with its last entity. Send one that
+  the unreliable event can't carry over the reliable one. The world is one buffer, as large as a save: split it if the
+  transport has a limit.
+- A player is sent snapshots every `Administration.Config.snapshotInterval` milliseconds, 200 unless set.
+
 ## To come
 
 - Loading and saving a world, and maps from Mindustry's files (the saves lanes' `SaveIO`).
-- Menus and text inputs that world processors open for a player, and a player's plans shown to their team.
-- Snapshots: per player, as a buffer codec with deltas, respecting fog of war.
+- A player's plans shown to their team (`clientPlanSnapshot`), and menus built by a server (`menuBuilderChoose`).
+- Deltas inside the snapshots' buffers.
 - Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.
 - The Hex PvP and Tower Defense presets, and the hexes each team holds in a round's result.
 - Schematics: encode and decode Mindustry schematic strings.

@@ -177,14 +177,10 @@ function Host.reset(self: Host, seed: number)
 	Pools.clear()
 	-- Entity ids from 0: past the last int, the next one starts over.
 	EntityGroup.checkNextId(2147483647)
-	-- Game time 0, and a clock an hour on, so that nothing timed before is still recent, on a whole minute, so that
-	-- milliseconds round the same way.
+	-- Game time 0, and a clock a minute on: the longest a module keeps a time is NetServer's six seconds between blocks.
+	-- No further, since Time.globalTime is a float, which loses parts of a tick past 2^23, some 1,500 resets away.
 	Time.setInternalTime(0)
-	local ticks = math.round(Time.nanos() * 60 / 1e9)
-	Time.setDeltaProvider(function()
-		return 60 * 60 * 60 + -ticks % (60 * 60)
-	end)
-	Time.updateGlobal()
+	Time.nextMinute()
 	Time.setDeltaProvider(aTick)
 	-- What the server and the universe know from before: who was kicked, how long it has all lasted.
 	Core.settings:clear()
