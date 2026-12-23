@@ -46,6 +46,24 @@ end
 local function pointAt(part: any, px: number, py: number, pz: number, x: number, y: number, label: string)
 	local gotX, gotY = at(part, px, py, pz)
 	near(gotX, gotY, x, y, label)
+	-- It lies flat: none of its middle's points is higher than its center.
+	local size = part.Size
+	local up = (part.CFrame * Vector3.new(px * size.X / 2, py * size.Y / 2, pz * size.Z / 2)).Y
+	assert.near(up, part.CFrame.Y, 1e-4, `{label} height`)
+end
+
+local function vector(got: any, x: number, y: number, z: number, label: string)
+	assert.near(got.X, x, 1e-6, `{label} X`)
+	assert.near(got.Y, y, 1e-6, `{label} Y`)
+	assert.near(got.Z, z, 1e-6, `{label} Z`)
+end
+
+-- A part of the renderer's takes no part in physics and casts no shadow.
+local function scenery(part: any)
+	assert.equal(part.Anchored, true)
+	for _, name in { "CanCollide", "CanTouch", "CanQuery", "CastShadow" } do
+		assert.equal(part[name], false, name)
+	end
 end
 
 return {
@@ -54,7 +72,7 @@ return {
 		local sprite = backend:create(look("rect"))
 		local part = sprite.part
 		assert.truthy(part.CFrame.Y < -1000, "hidden until it moves")
-		assert.equal(part.Anchored, true)
+		scenery(part)
 		backend:setSize(sprite, 20, 10)
 		backend:setColor(sprite, 1, 0.5, 0, 0.25)
 		backend:move({ sprite }, { 100, 50, 1, 0 }, 1)
@@ -71,6 +89,21 @@ return {
 		assert.truthy(part.CFrame.Y < -1000)
 		backend:destroy(sprite)
 		assert.equal(part.Parent, nil)
+	end,
+
+	["sprites that move together each go to their own place"] = function()
+		local backend = setup()
+		local a, b, c = backend:create(look("rect")), backend:create(look("rect")), backend:create(look("rect"))
+		for _, sprite in { a, b, c } do
+			backend:setSize(sprite, 4, 4)
+		end
+		backend:move({ a, b, c }, { 1, 2, 3, 10, 40, 50, 6, 70, 9, 9, 9, 9 }, 2)
+		local first = a.part.CFrame.Y / 3
+		pointAt(a.part, 0, 0, 0, 1, 2, "a")
+		pointAt(b.part, 0, 0, 0, 40, 50, "b")
+		assert.near(b.part.CFrame.Y, first * 6, 1e-5)
+		assert.near(b.part.CFrame.XVector.X, math.cos(math.rad(70)), 1e-4)
+		assert.truthy(c.part.CFrame.Y < -1000, "only as many as asked")
 	end,
 
 	["a wedge is the right triangle Shapes names, flipped or not, at any turn"] = function()
@@ -128,6 +161,21 @@ return {
 		assert.equal(half.label.ImageRectSize, roblox.Vector2.new(16, -64))
 		backend:setColor(half, 0, 1, 0, 1)
 		assert.near(half.label.ImageColor3.G, 1, 0.01)
+		backend:setColor(half, 0, 1, 0, 0.25)
+		assert.near(half.label.ImageTransparency, 0.75, 1e-6)
+		assert.equal(half.label.BackgroundTransparency, 1)
+		assert.equal(half.label.Size, roblox.UDim2.fromScale(1, 1))
+		assert.equal(half.label.Parent.Face, roblox.Enum.NormalId.Top)
+		assert.equal(half.label.Parent.LightInfluence, 0)
+		-- The bottom half of the right half.
+		local quarter = look("image", "duo", 0.5, 1)
+		quarter.v = 0.5
+		quarter = backend:create(quarter)
+		assert.equal(quarter.label.ImageRectOffset, roblox.Vector2.new(16, 32))
+		assert.equal(quarter.label.ImageRectSize, roblox.Vector2.new(16, 32))
+		backend:setFlip(quarter, true, true)
+		assert.equal(quarter.label.ImageRectOffset, roblox.Vector2.new(32, 64))
+		assert.equal(quarter.label.ImageRectSize, roblox.Vector2.new(-16, -32))
 
 		-- One with no image shows that, whatever its tint.
 		local missing = backend:create(look("image", "nothing"))
@@ -135,6 +183,7 @@ return {
 		backend:setFlip(missing, true, true)
 		assert.near(missing.part.Color.R, 1, 0.01)
 		assert.near(missing.part.Color.G, 0, 0.01)
+		assert.near(missing.part.Color.B, 1, 0.01)
 		assert.equal(missing.part.Transparency, 0)
 	end,
 
@@ -149,9 +198,10 @@ return {
 		local frame = camera.CFrame
 		assert.near(frame.X, 20, 1e-4)
 		assert.near(frame.Z, -12, 1e-4)
-		assert.near(frame.LookVector.Y, -1, 1e-6)
-		assert.near(frame.UpVector.Z, -1, 1e-6)
-		assert.near(frame.RightVector.X, 1, 1e-6)
+		vector(frame.LookVector, 0, -1, 0, "look")
+		vector(frame.UpVector, 0, 0, -1, "up")
+		vector(frame.RightVector, 1, 0, 0, "right")
+		vector(camera.Focus.Position, 20, 0, -12, "focus")
 		-- The top of the view is half the field of view up from the middle.
 		local top = math.tan(math.rad(camera.FieldOfView / 2)) * frame.Y / Space.STUDS_PER_UNIT
 		assert.near(top, 75, 0.01)
@@ -246,12 +296,16 @@ return {
 		local function region(name: string, u2: number?): any
 			return { texture = { name = name }, u = 0, v = 0, u2 = u2 or 1, v2 = 1 }
 		end
+		-- The bottom right quarter of it.
+		local corner = region("duo")
+		corner.u, corner.v = 0.5, 0.75
 		-- Chunk 0,0 runs from -4 to 236, so world 0,0 is 16 pixels from its left and bottom.
 		local sprites = {
 			{ region("duo"), 0, 0, 8, 16, 90 },
 			{ region("duo", 0.5), 8, 0, 8, 8, 0 },
 			{ region("locked"), 16, 0, 8, 8, 0 },
 			{ region("duo"), 24, 0, 8, 8, 0 },
+			{ corner, 100, 60, 4, 4, 0 },
 		}
 		local list: any = { SPRITE = SPRITE, count = #sprites }
 		function list.kind(_self: any, _i: number): number
@@ -275,15 +329,27 @@ return {
 		local floor = baker.floors[chunk]
 		local calls = floor.image.calls
 		assert.equal(floor.image.Size, roblox.Vector2.new(960, 960))
-		assert.equal(#calls, 4)
+		assert.equal(#calls, 5)
+		scenery(floor.part)
+		assert.equal(floor.part.Transparency, 1)
+		assert.near(floor.part.Size.X, 120, 1e-4)
+		assert.near(floor.part.Size.Z, 120, 1e-4)
 		assert.equal(calls[1].what, "clear")
 		assert.equal(calls[2].p, roblox.Vector2.new(16, 944))
 		assert.equal(calls[2].turn, -90)
 		assert.equal(calls[2].scale, roblox.Vector2.new(1, 1))
 		assert.equal(calls[3].source.Size, roblox.Vector2.new(16, 64))
 		assert.equal(calls[4].source, calls[2].source)
+		assert.equal(calls[4].p, roblox.Vector2.new(112, 944))
+		-- The left half is cut from the image's corner, and the quarter from its own.
+		assert.equal(calls[3].source.data.p, roblox.Vector2.new(0, 0))
+		assert.equal(calls[3].source.data.s, roblox.Vector2.new(16, 64))
+		assert.equal(calls[5].source.data.p, roblox.Vector2.new(16, 48))
+		assert.equal(calls[5].source.Size, roblox.Vector2.new(16, 16))
+		assert.equal(calls[5].p, roblox.Vector2.new(416, 704))
+		assert.equal(calls[5].scale, roblox.Vector2.new(1, 1))
 		-- Each image is read once, the one that can't be is told once.
-		assert.equal(table.concat(drawnImages, " "), "rbxassetid://7 rbxassetid://7 rbxassetid://9")
+		assert.equal(table.concat(drawnImages, " "), "rbxassetid://7 rbxassetid://7 rbxassetid://9 rbxassetid://7")
 		assert.equal(#world.warnings, 1)
 		assert.near(floor.part.CFrame.X, Space.STUDS_PER_UNIT * 116, 1e-4)
 		assert.near(floor.part.CFrame.Z, -Space.STUDS_PER_UNIT * 116, 1e-4)
@@ -291,7 +357,7 @@ return {
 		-- Again, on the same part.
 		assert.equal(baker:bake(chunk, list), true)
 		assert.equal(baker.floors[chunk], floor)
-		assert.equal(#drawnImages, 3)
+		assert.equal(#drawnImages, 4)
 		baker:drop(chunk)
 		assert.equal(floor.image.destroyed, true)
 		assert.equal(baker.floors[chunk], nil)

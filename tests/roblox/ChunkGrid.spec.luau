@@ -49,12 +49,49 @@ return {
 		grid:markTile(0, 0)
 		grid:markTile(89, 89)
 		assert.equal(names((grid:update(all, all, 1000, 1000, 99))), "2,2 0,0")
+		-- The rows and columns on either side of each edge, and the ones past those.
+		for _, case in { { 29, 1 }, { 30, 1 }, { 28, 0 }, { 31, 0 } } do
+			grid:markTile(case[1], 15)
+			assert.equal(#grid:update(all, all, 1000, 1000, 99), case[2] + 1, `column {case[1]}`)
+			grid:markTile(15, case[1])
+			assert.equal(#grid:update(all, all, 1000, 1000, 99), case[2] + 1, `row {case[1]}`)
+		end
 		-- One without an image goes before a nearer one that has an old one.
 		local other = ChunkGrid.new(90, 30, 100)
 		other:update(0, 0, 100, 100, 9)
 		other:markTile(15, 15)
 		assert.equal(names((other:update(0, 0, SIZE + 20, 100, 1))), "1,0")
 		assert.equal(names((other:update(0, 0, SIZE + 20, 100, 1))), "0,0")
+	end,
+
+	["a chunk is wanted from half a tile before its first tile to half a tile before the next one's"] = function()
+		local function seen(left: number, bottom: number, right: number, top: number): string
+			return names((ChunkGrid.new(90, 90, 100):update(left, bottom, right, top, 99)))
+		end
+		assert.equal(seen(236, 236, 240, 240), "1,1")
+		assert.equal(seen(235, 236, 236, 240), "0,1 1,1")
+		assert.equal(seen(236, 235, 240, 236), "1,0 1,1")
+		assert.equal(seen(300, 300, 475, 475), "1,1")
+		assert.equal(seen(300, 300, 476, 475), "1,1 2,1")
+		assert.equal(seen(300, 300, 475, 476), "1,1 1,2")
+		assert.equal(seen(-300, -300, -5, -5), "")
+	end,
+
+	["several over the limit go at once, by when they were seen, then by place"] = function()
+		local grid = ChunkGrid.new(90, 90, 9)
+		grid:update(0, 0, 700, 700, 99)
+		grid:update(300, 300, 310, 310, 99)
+		grid.limit = 5
+		local _, drop = grid:update(0, 500, 10, 510, 99)
+		assert.equal(names(drop), "0,0 1,0 2,0 0,1")
+		assert.equal(#grid.baked, 5)
+		grid.limit = 1
+		_, drop = grid:update(0, 500, 10, 510, 99)
+		assert.equal(names(drop), "2,1 1,2 2,2 1,1")
+		assert.equal(names(grid.baked), "0,2")
+		-- Exactly at the limit nothing goes.
+		_, drop = grid:update(0, 0, -50, -50, 99)
+		assert.equal(#drop, 0)
 	end,
 
 	["over the limit, the longest unseen are dropped, but nothing on the screen"] = function()
