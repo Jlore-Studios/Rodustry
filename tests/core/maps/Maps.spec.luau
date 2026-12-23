@@ -182,7 +182,7 @@ return savefiles.inGame({
 					return 0
 				end,
 			},
-			input = { controlGroups = table.create(10, nil) },
+			input = { controlGroups = { n = 10 } },
 		}
 		step("saved by a client", function()
 			savefiles.scene(4)

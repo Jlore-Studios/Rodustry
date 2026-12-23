@@ -192,13 +192,60 @@ See [LANES.md](../LANES.md).
     (`lane/pathfinding-10-minimap`, not in `main` yet). Both sides of the case use a stand-in for it.
   - `WaveGraph.color` is `colorOf`, since an `Element` has a field `color`. It answers in `Tmp.c1`, as upstream's does. The
     view-model it was (`layout()`, `toggle()`) is gone; its older spec reads the same off what the element draws.
+- Slice 14, `lane/ui-15-screen` (on slice 13): the interface on Roblox's screen.
+  - `client/Screen` lets the game's scene draw into a draw list of its own, and `render/ScreenBackend` shows it:
+    ImageLabels, Frames and TextLabels in one ScreenGui, placed from its bottom edge, a ZIndex for each level.
+  - `SpriteFrame` now heeds transforms and scissors, for the world too, and shows the characters and images of a font's page
+    (`HostFonts.find`). An unturned sprite is cut at a scissor's edge; a turned one shows if its middle is inside.
+  - `Faces` gives `HostFonts` its fonts: Roblox's, measured by `TextService:GetTextSize`. A character of the icon font is
+    the sprite `icon-font/<name>` of an asset pack. Without one it is a magenta box, as any missing image is.
+- Slice 15, `lane/ui-16-input` (on slice 14): Roblox as the game's host, in `client/host`, and the demo place's interface.
+  - `HostApplication` is `Core.app`: a frame at a time, in `SdlApplication`'s order. A player with only fingers is Android to
+    the game. `HostGraphics` and `HostInput` are `Core.graphics` and `Core.input`. Roblox's events wait for the next frame.
+  - **Escape** is Roblox's own key, so Backspace sends the game `escape` when no text is being written.
+  - **Typing:** Roblox tells a game which keys go down, not what they write. `Typing` has a TextBox nobody sees, with
+    Roblox's focus while a field of the game has the keyboard, and passes on what appears in it. On a phone `TextPrompt`
+    asks instead, as Android's dialog does upstream.
+  - **The clipboard** is the game's own, since Roblox gives a game no access to the system's. Ctrl+V in a field pastes the
+    system's (through the box), unless the game copied something since the player last left the window.
+  - `Interface.load` sets up the atlas, the fonts, the styles and `UI.loadSync`; `DemoScreen` shows a dialog of common
+    elements. `Host.spec` clicks its button through Roblox's events and reads the answer off the TextLabels.
+  - Nothing sounds (`MockAudio`).
+- Slice 16, `lane/ui-17-intents` (on slice 15 and train 1223-1230): the client's side of what goes to the server and comes
+  from it.
+  - `host/Outbox` makes the API's intents (docs/API.md) of the calls the game's client sends, and `host/HostNet` is
+    `Vars.net`'s provider on a client. `HostNet.spec` gives each intent to a real world of the API and checks that the
+    server makes the very call the client did. Batches of a command become one intent.
+  - `menuChoose` and `textInputResult` go out in the same way, though the API doesn't take them yet. `menuBuilderChoose`,
+    `adminRequest` and `setPlayerTeamEditor` can't be asked, and say so once in the log.
+  - `tools/files` packs upstream's texts, maps and base parts into `build/files`, which isn't committed. With it,
+    `rojo build` puts them in `ServerStorage.RodustryFiles`. `server/Files.read(path)` reads them there, and suits
+    `FileSystem.current.resource`. A client gets the texts from `server/Files.serve`, one language at a time.
+  - `Interface.load` runs upstream's `Vars.loadSettings`, in the language Roblox says the player has. Without the packed files the
+    interface shows the names of its texts.
+  - `host/HostFiles` is the game's file system, in memory. `app.keep(changes)` gets what the player changed (settings,
+    saves, maps, schematics), every 10 seconds and when they leave the window. `HostFiles.new(kept)` takes it back.
+  - The client asks for files only while it loads: a frame that waited would have the next one begin inside it.
+- Slice 17, `lane/ui-18-init` (on slice 16, `lane/units-14-hud` and `lane/arc-14-settings`): `UI.init` is upstream's.
+  - `UIInit.spec` holds it to the real one: `tools/extract/VectorsUiInit.java` runs upstream's own `init()`, with all its
+    fragments and dialogs, on a computer and on a phone, in the menu and in a game. What `DesktopInput` and `MobileInput`
+    add to the screen isn't in it, since both sides have a plain `InputHandler`.
+  - A dialog that no lane has ported stands in for itself: `absent("JoinDialog")` says it isn't shown, and errors "not yet
+    ported" on anything else. **Whoever ports one** puts `(require :: any)("../ui/dialogs/JoinDialog").new()` in its place
+    in `UI.init`, and takes its line out of `ABSENT` in `UIInit.spec`.
+  - `EffectsDialog` measures each effect on a batch of its own, and upstream leaves that batch in `Core.batch` if an effect
+    throws. It does so where the regions are missing, as in a recorder.
+  - Two lanes had ported `ZipOutputStream`. The `arc` lane's stays, since it keeps an entry's time as Java does:
+    `putNextEntry` takes a `ZipOutputStream.ZipEntry.new(name)`.
 
 ## Next
 
 The coordinator shared the menus out. This lane still has:
 
-1. The Roblox layer: showing a scene, input to intents.
-2. `UI.init` and its fragments and dialogs, once the other lanes have theirs in.
+1. The Roblox client: the modules of upstream's `ClientLauncher`, in its order, so that the main menu shows in place of
+   `DemoScreen`. It needs `lane/view-10-world`, which has `Renderer.draw` and what shows it. Then `HostNet` on the server's
+   `Link`, once the server has a world to join and `api` its snapshots.
+2. The dialogs that `UI.init` has a stand-in for, as the other lanes' branches come in.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as
@@ -206,6 +253,10 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 ## Needs
 
+- `payloads` (the server): a remote that takes `app.keep`'s changes, `{ name, bytes? }` each, into a DataStore, and hands
+  them all to the player when they come back, for `HostFiles.new(kept)`; and one that takes an intent to `world:apply`.
+  `client/Link` sends buffers, and `Outbox` makes tables: either end may turn one into the other.
+- `api`: `menuChoose` and `textInputResult` as intents, now that `ui/Menus` is in.
 - `saves`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and a map's preview colors (`colorFor`).
 - `view`: the world's renderer, for `EditorRenderer.draw` and `Vars.renderer`.
 
@@ -215,6 +266,12 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 - That an `ImageRectSize` below 0 mirrors an image. `Decal.UVScale` may do it without a SurfaceGui, but its docs are
   empty.
 - That `LEVEL_HEIGHT` keeps clear parts in order under a camera 1 degree wide.
+- That a character stands in the middle of its TextLabel's line, and `Faces.LETTERS`: how a Roblox font's line divides.
+- That a touch's `InputObject.Position` is from below the top bar while `GetMouseLocation` is from the window's top.
+- That Backspace and pasted text change the hidden TextBox as `Typing` expects, and that a phone's keyboard comes up for
+  `TextPrompt`.
+- Whether a nine-patch shows seams: Roblox smooths an image at the edge of its `ImageRectSize`. `ResampleMode` may help.
+- What hundreds of TextLabels, one for each character, cost in a frame that changes them all.
 - `DrawImageTransformed` turns clockwise in degrees, about the image's middle (`FloorBaker`).
 - The unreliable event's limit (`Pieces.MOST_BYTES`).
 

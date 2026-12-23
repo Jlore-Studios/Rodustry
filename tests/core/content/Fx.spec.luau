@@ -14,6 +14,7 @@ local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
 local drawn = require("../../drawn")
 local effects = require("../../effects")
 local EntityProcess = require("../../../src/core/entities/EntityProcess")
+local FireComp = require("../../../src/core/entities/comp/FireComp")
 local ForceFieldAbility = require("../../../src/core/entities/abilities/ForceFieldAbility")
 local Groups = require("../../../src/core/gen/Groups")
 local Items = require("../../../src/core/content/Items")
@@ -150,11 +151,6 @@ local makers: { [string]: () -> any } = {
 	end,
 }
 
--- What the port can't draw yet, by why it errors.
-local PENDING: { [string]: string } = {
-	["Fx.fireRemove"] = "Fx: not yet ported (FireComp)",
-}
-
 -- What the tests write to and other specs share: drawing raises an effect's clip, and the makers and setup() set fields
 -- of the content. Each with a copy of its fields from before.
 local shared: { [any]: any } = {}
@@ -197,6 +193,10 @@ local function setup(): any
 	UnitTypes.dagger.fullIcon = Core.atlas:find("half")
 	UnitTypes.block.fullIcon = Core.atlas:find("wide")
 	Items.copper.fullIcon = Core.atlas:find("half")
+	for i = 1, FireComp.frames do
+		FireComp.regions[i] =
+			Core.atlas:find(({ "error", "white", "circle", "plain", "wide", "half" })[(i - 1) % 6 + 1])
+	end
 	Icon.warning = TextureRegionDrawable.new(Core.atlas:find("plain"))
 	Icon.cancel = TextureRegionDrawable.new(Core.atlas:find("wide"))
 	Time.time = 37.5
@@ -206,6 +206,7 @@ end
 
 local function teardown(time: number, delta: number)
 	drawn.teardownRenderer()
+	table.clear(FireComp.regions)
 	putBack()
 	Time.time = time
 	Time.delta = delta
@@ -242,30 +243,23 @@ return {
 		local time, delta = Time.time, Time.delta
 		local list = setup()
 		local all = ContentData.effects()
-		-- The last is the tread effect of the unit type BuildTurret's init makes, which the port has yet to do
-		-- (port/content-pending.json); it is compared too once it is there.
-		assert.truthy(#all == #vectors or #all == #vectors - 1, `{#all} effects, Java {#vectors}`)
+		assert.equal(#all, #vectors)
 		local failures = {}
 		for i, entry in vectors do
 			local effect = all[i]
-			if effect == nil then
-				continue
-			end
-			local pending = PENDING[name(effect)]
 			for n, case in entry.cases do
-				if pending ~= nil then
-					local drew, message = pcall(function()
-						effect:render(0, Color.new(), 1, effect.lifetime, 0, 3, 5, makers[case.data]())
+				if case.throws then
+					-- The third moment, at a rotation of -140: a fire's sprite before the first.
+					local drew = pcall(function()
+						effect:render(0, Color.new(), 1, effect.lifetime, -140, 3, 5, makers[case.data]())
 					end)
-					if drew or string.find(tostring(message), pending, 1, true) == nil then
-						table.insert(failures, `{name(effect)} should error {pending}: {message}`)
+					if drew then
+						table.insert(failures, `{name(effect)}: Java throws`)
 					end
 					continue
 				end
 				local ok, difference = pcall(effects.difference, list, effect, case, makers[case.data]())
-				if case.throws then
-					table.insert(failures, `{name(effect)}: Java throws`)
-				elseif not ok or difference ~= nil then
+				if not ok or difference ~= nil then
 					table.insert(failures, `{name(effect)}, case {n} ({case.data}): {difference}`)
 					break
 				end
@@ -282,9 +276,6 @@ return {
 		local failures = {}
 		for i, entry in vectors do
 			local effect = all[i]
-			if effect == nil then
-				continue
-			end
 			Groups.clear()
 			Time.clear()
 			effect:at(10, 20, 30, Color.new(0.5, 0.25, 0.75, 1), vec(1, 1))

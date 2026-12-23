@@ -3,8 +3,6 @@
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- Effect that renders noise layers over the camera view.
---
--- Core.assets isn't ported, so rendering one errors "not yet ported" until its texture (tex) is set.
 local Core = require("../../arc/Core")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Effect = require("../Effect")
