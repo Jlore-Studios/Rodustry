@@ -568,6 +568,21 @@ return {
 		end
 	end),
 
+	["each kind estimates its damage and its range as Java's does"] = bullets.headless(function()
+		for i, row in bullets.vectors("kinds")[1].says do
+			local type_ = makeType(row[2], class(row[1]).new())
+			assert.equal({
+				bits(type_:estimateDPS()),
+				bits(type_:continuousDamage()),
+				bits(type_.range),
+				bits(type_.drawSize),
+				bits(type_.lightRadius),
+				bit(type_.pierce),
+				bit(type_.despawnHit),
+			}, { table.unpack(row, 3) }, `{i}: {row[1]}`)
+		end
+	end),
+
 	["each kind of bullet does what Java's does"] = bullets.headless(function()
 		listen()
 		bulletsShown = 6
@@ -1046,6 +1061,60 @@ return {
 		assert.equal(frags(false, true), { 3, 3 })
 		assert.equal(frags(true, true), { 0, 3 })
 		assert.equal(frags(true, nil), { 0, 0 })
+	end),
+
+	["flak bursts by a unit's edge, once"] = bullets.headless(function()
+		bullets.emptyWorld(32, 16)
+		local flak: any = class("FlakBulletType").new(0, 1)
+		flak.explodeRange, flak.explodeDelay, flak.flakDelay, flak.flakInterval, flak.collidesGround = 20, 3, 0, 1, true
+		flak.lifetime = 100
+		flak:init()
+		Time.time = 10
+		-- a unit 10 wide is reached from 25 away, and not from 26
+		local unit = bullets.addUnit(Vars.content:unit("dagger"), Team.crux, 100, 64, 0, 10, 100)
+		Groups.unit:updatePhysics()
+		bullets.updateTeams()
+		local function after(distance: number): number
+			local b = flak:create(nil, Team.sharded, unit.x - distance, unit.y, 0)
+			b.time = 5
+			flak:update(b)
+			Time.clear()
+			return b.fdata
+		end
+		assert.equal({ after(24.5), after(26) }, { -1, 0 })
+
+		-- the bullet goes when its delay is up, unless it was used again since
+		for _, again in { false, true } do
+			local b = flak:create(nil, Team.sharded, unit.x - 10, unit.y, 0)
+			b.time = 5
+			flak:update(b)
+			if again then
+				b.fdata = 0
+			end
+			for _ = 1, 4 do
+				Time.update()
+			end
+			assert.equal(b.time, if again then 5 else b.lifetime)
+		end
+	end),
+
+	["an interceptor takes a bullet no stronger than it, and weakens a stronger one"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		local interceptor: any = class("InterceptorBulletType").new(1, 10)
+		interceptor:init()
+		local plain: any = BulletType.new(1, 10)
+		plain:init()
+		local function meet(damage: number): { any }
+			local other = plain:create(nil, Team.crux, 70, 70, 180)
+			other.damage, other.deltaX, other.deltaY = damage, -4, -4
+			local b = interceptor:create(nil, Team.sharded, 64, 64, 0)
+			b.data, b.deltaX, b.deltaY = other, 4, 4
+			interceptor:update(b)
+			return { b:isAdded(), other:isAdded(), other.damage }
+		end
+		assert.equal(meet(9), { false, false, 9 } :: { any })
+		assert.equal(meet(10), { false, false, 10 } :: { any })
+		assert.equal(meet(15), { false, true, 5 } :: { any })
 	end),
 
 	["it is pooled"] = bullets.headless(function()

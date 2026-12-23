@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/Battery.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- Stores power in its buffered consumer and gives it back: it never needs to update, and
 -- its light shifts from the empty color to the full one as it charges.
 --
--- checkDrawDefault installs its DrawMulti in init as upstream's does (its DrawPower is upstream's field-setting
--- anonymous subclass as one instance, holding these same two colors), so a content battery's drawer matches the
--- initialized dump.
+-- The translation: checkDrawDefault's DrawPower, an anonymous subclass that sets two fields upstream, is one instance
+-- with those fields set.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockStatus = require("../../meta/BlockStatus")

@@ -1,10 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/StaticWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the loading of its large region.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: translated to Luau.
 
 -- A wall of the map itself: solid, cached with the walls, and replaced only by another static wall.
---
--- Partial (port/status.json): large is an @Load field, which Block.load fills once that is ported.
 local Block = require("../../Block")
 local CacheLayer = require("../../../graphics/CacheLayer")
 local Core = require("../../../arc/Core")

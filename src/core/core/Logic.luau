@@ -423,8 +423,11 @@ function Logic.skipWave(self: Logic)
 end
 
 function Logic.runWave(_self: Logic)
-	Vars.spawner:spawnEnemies()
 	local state = Vars.state
+	-- A game without a world (Vars.initWorld) has nowhere to spawn them.
+	if Vars.spawner ~= nil then
+		Vars.spawner:spawnEnemies()
+	end
 	state.wave += 1
 	state.wavetime = f32(state.rules.waveSpacing * waveTimeMultiplier(state))
 
