@@ -171,7 +171,7 @@ end
 
 -- Sets the text a player has written, if it isn't what is there. Where a host filters texts (UI.printed), what the player
 -- was shown may be less than that, and leaving it as it was changes nothing.
-local function write(self: any, text: string, shown: string)
+local function writeText(self: any, text: string, shown: string)
 	if text ~= self.message:toString() and (UI().printed == nil or text ~= shown) then
 		self:configure(text)
 	end
@@ -185,7 +185,7 @@ local function askText(self: any)
 	input.multiline = true
 	input.maxLength = self.block.maxTextLength
 	function input.accepted(str: string)
-		write(self, str, text)
+		writeText(self, str, text)
 	end
 	Core.input:getTextInput(input)
 end
@@ -211,7 +211,7 @@ local function editDialog(self: any)
 		:color(Color.lightGray)
 	dialog.buttons
 		:button("@ok", function()
-			write(self, a:getText(), text)
+			writeText(self, a:getText(), text)
 			dialog:hide()
 		end)
 		:size(130, 60)
