@@ -199,6 +199,8 @@ public class VectorsArcMapDialogs{
         write(root.child("d.msav"), "name", "Abc", "width", "3");
         write(root.child("e.msav"), "a", "b");
         root.child("f.msav").writeString("abc");
+        // each newer than the last: files written in one millisecond are equal in the list's order
+        for(char name = 'a'; name <= 'f'; name++) root.child(name + ".msav").file().setLastModified((name - 'a' + 1) * 1000L * 60 * 60 * 24);
         Fi[][] files = {{root.child("a.msav")}, {root.child("b.msav"), root.child("c.msav")}, {root.child("d.msav")}, {root.child("e.msav")}, {root.child("f.msav")}};
         c.build = () -> {
             Vars.ui = blank(Asking.class);

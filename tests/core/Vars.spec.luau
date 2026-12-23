@@ -134,14 +134,11 @@ return {
 				"skipModCode",
 				"loadedServerCache",
 				"fetchedServers",
-				"ghApi",
 				"discordURL",
-				"modGuideURL",
 				"patchesGuideURL",
 				"reportIssueURL",
 				"serverJsonBeURLs",
 				"serverJsonURLs",
-				"modJsonURLs",
 				"steamBansURLs",
 			}
 		do
