@@ -9,7 +9,7 @@ agree with Java, run `lune run tools/parity settle` and commit what it changes.
 
 CI splits the specs over four processes, and the split moves as specs are added, so a spec may run after any other.
 - `tests/run.luau` fails a spec that leaves a field of `Vars` or `Core`, a listener of `Events` or the length of a frame
-  (`Time.delta`, `Time.setDeltaProvider`) changed. It names the field, or the line that added the listener, and the test, and undoes the change for the specs after it.
+  (`Time.delta`, `Time.setDeltaProvider`) or the date (`Time.setMillis`) changed. It names the field, or the line that added the listener, and the test, and undoes the change for the specs after it.
 - `tests/keep.luau` is the cure: `return keep({ Vars, Core }, { ... })` puts the modules' fields back after each test and
   drops its listeners. `keep({}, ...)` does the listeners and the frame alone, which is what a spec that calls `World.new()` needs.
 - What may stay (`tests/globals.luau`): the fields `Vars.init()` makes and the listeners it adds, and the listeners a

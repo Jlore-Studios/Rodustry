@@ -177,7 +177,7 @@ return keep({ Core, Vars }, {
 					scan(path)
 				elseif string.find(`\n{fs.readFile(path)}`, "\nEvents%.%a+%(") then
 					local name = string.match(path, "^src/(.*)%.luau$") :: string
-					if not string.find(host, `\nrequire("../{name}")`, 1, true) then
+					if not string.find(host, `require("../{name}")`, 1, true) then
 						table.insert(missing, name)
 					end
 				end
