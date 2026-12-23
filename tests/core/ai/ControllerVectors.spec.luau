@@ -39,12 +39,10 @@ local EntityGroup = require("../../../src/core/entities/EntityGroup")
 local Geometry = require("../../../src/core/arc/math/geom/Geometry")
 local GroundAI = require("../../../src/core/ai/types/GroundAI")
 local Groups = require("../../../src/core/gen/Groups")
-local HitboxComp = require("../../../src/core/entities/comp/HitboxComp")
 local HugAI = require("../../../src/core/ai/types/HugAI")
 local Item = require("../../../src/core/type/Item")
 local ItemModule = require("../../../src/core/world/modules/ItemModule")
 local ItemStack = require("../../../src/core/type/ItemStack")
-local ItemsComp = require("../../../src/core/entities/comp/ItemsComp")
 local JavaEnum = require("../../../src/core/java/JavaEnum")
 local LUnitControl = require("../../../src/core/logic/LUnitControl")
 local LogicAI = require("../../../src/core/ai/types/LogicAI")
@@ -57,7 +55,6 @@ local PosComp = require("../../../src/core/entities/comp/PosComp")
 local Position = require("../../../src/core/arc/math/geom/Position")
 local PrebuildAI = require("../../../src/core/ai/types/PrebuildAI")
 local QuadTree = require("../../../src/core/arc/math/geom/QuadTree")
-local Queue = require("../../../src/core/arc/struct/Queue")
 local Rand = require("../../../src/core/arc/math/Rand")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
 local RepairAI = require("../../../src/core/ai/types/RepairAI")
@@ -96,6 +93,11 @@ local Net = require("../../../src/core/net/Net")
 local Obj = require("../../../src/core/java/Obj")
 local Settings = require("../../../src/core/arc/Settings")
 local Pools = require("../../../src/core/arc/util/pooling/Pools")
+local UnitEntity = require("../../../src/core/entities/UnitEntity")
+local MechUnit = require("../../../src/core/entities/MechUnit")
+local TimedKillUnit = require("../../../src/core/entities/TimedKillUnit")
+local BuildingTetherPayloadUnit = require("../../../src/core/entities/BuildingTetherPayloadUnit")
+local UnitWaterMove = require("../../../src/core/entities/UnitWaterMove")
 local f32 = Num.f32
 local scratch = buffer.create(4)
 
@@ -194,22 +196,9 @@ local function code(v: any): number
 end
 
 -- The unit probe: what VectorsAi's unit probes replace, and upstream's own short methods.
+-- The unit probes: a real unit of each kind, with VectorsAi's own answers to what the cases draw. Everything else a
+-- unit does is the port's.
 local Probe: any = { probe = "unit" }
-Probe.__index = Probe
-for name, method in Position :: any do
-	if type(method) == "function" then
-		Probe[name] = method
-	end
-end
-for _, name in { "hitboxTile", "updateLastPosition" } do
-	Probe[name] = (HitboxComp :: any)[name]
-end
-for _, name in { "set", "tileX", "tileY", "getX", "getY", "tileOn" } do
-	Probe[name] = (PosComp :: any)[name]
-end
-for _, name in { "item", "clearItem", "acceptsItem", "hasItem", "addItem", "maxAccepted" } do
-	Probe[name] = (ItemsComp :: any)[name]
-end
 
 local function moved(unit: any, what: number, v: any)
 	row(what, bits(v.x), bits(v.y))
@@ -217,15 +206,11 @@ local function moved(unit: any, what: number, v: any)
 	unit.vel:set(v)
 	unit:set(x, y)
 end
-
-function Probe.itemCapacity(self: any): number
-	return self.type.itemCapacity
-end
 function Probe.speed(self: any): number
 	return self.speedNow
 end
 function Probe.prefRotation(self: any): number
-	return self.pref
+	return self.prefNow
 end
 function Probe.movePref(self: any, v: any)
 	moved(self, MOVE, v)
@@ -280,55 +265,46 @@ function Probe.add(self: any)
 	row(CALL, 15, self.index, bits(self.x), bits(self.y), bits(self.rotation), bits(self.spawnedByCore), self.team.id)
 end
 function Probe.isAdded(self: any): boolean
-	return self.added
+	return self.addedNow
 end
 function Probe.isValid(self: any): boolean
-	return self.added and not self.dead
+	return self.addedNow and not self.dead
 end
 function Probe.targetable(self: any, _targeter: any): boolean
 	return self.targetableNow
 end
-function Probe.inFogTo(_self: any, _viewer: any): boolean
-	return false
-end
 function Probe.onSolid(self: any): boolean
-	return self.solid
+	return self.solidNow
 end
 function Probe.canLand(self: any): boolean
-	return self.land
+	return self.landNow
 end
 function Probe.canPass(self: any, x: number, y: number): boolean
-	return math.fmod(x * 7 + y * 13 + self.pass, 4) ~= 0
+	return math.fmod(x * 7 + y * 13 + self.passNow, 4) ~= 0
 end
 function Probe.isPathImpassable(self: any, x: number, y: number): boolean
-	return math.fmod(x * 5 + y * 3 + self.pass, 5) == 0
+	return math.fmod(x * 5 + y * 3 + self.passNow, 5) == 0
 end
 function Probe.validMine(self: any, tile: any): boolean
-	return tile ~= nil and (tile.x + tile.y + self.pass) % 3 ~= 0
+	return tile ~= nil and (tile.x + tile.y + self.passNow) % 3 ~= 0
 end
 function Probe.canMine(self: any, item: any): boolean
 	if item ~= nil then
-		return self.type.mineTier >= item.hardness
+		return UnitEntity.canMine(self, item)
 	end
-	return self.mines
+	return self.minesNow
 end
 function Probe.canBuild(self: any): boolean
-	return self.builds
+	return self.buildsNow
 end
 function Probe.activelyBuilding(self: any): boolean
-	return self.builds and self.plans.size > 0
-end
-function Probe.isBuilding(self: any): boolean
-	return self.plans.size ~= 0
-end
-function Probe.buildPlan(self: any): any
-	return if self.plans.size == 0 then nil else self.plans:first()
+	return self.buildsNow and self.plans.size > 0
 end
 function Probe.floorOn(self: any): any
 	return self.floorNow
 end
 function Probe.buildOn(self: any): any
-	return self.on
+	return self.onNow
 end
 function Probe.core(self: any): any
 	return self.coreNow
@@ -337,93 +313,48 @@ function Probe.closestCore(self: any): any
 	return self.coreNow
 end
 function Probe.closestEnemyCore(self: any): any
-	return self.enemyCore
+	return self.enemyCoreNow
 end
--- PayloadComp's, on the one kind that has it.
-function Probe.hasPayload(self: any): boolean
-	return self.payloads.size > 0
-end
-function Probe.dropLastPayload(self: any): boolean
+
+-- And what a unit that carries payloads answers.
+local Carrier: any = {}
+function Carrier.dropLastPayload(self: any): boolean
 	row(CALL, 10, bits(self.x), bits(self.y))
-	if self.land and self.payloads:any() then
+	if self.landNow and self.payloads:any() then
 		self.payloads:pop()
 	end
 	return true
 end
-function Probe.canPickup(self: any, what: any): boolean
-	return self.pick and (what.probe == "build" or self.payloads.size < 3)
+function Carrier.canPickup(self: any, what: any): boolean
+	return self.pickNow and (what.probe == "build" or self.payloads.size < 3)
 end
-function Probe.canPickupPayload(self: any, _payload: any): boolean
-	return self.pick
+function Carrier.canPickupPayload(self: any, _payload: any): boolean
+	return self.pickNow
 end
-function Probe.pickup(self: any, what: any)
+function Carrier.pickup(self: any, what: any)
 	row(CALL, if what.probe == "unit" then 11 else 12, code(what))
 	if what.probe == "unit" then
 		self.payloads:add(UnitPayload.new(what))
 	end
 end
-function Probe.addPayload(self: any, payload: any)
+function Carrier.addPayload(self: any, payload: any)
 	row(CALL, 13)
 	self.payloads:add(payload)
 end
--- UnitComp's own short methods.
-function Probe.isGrounded(self: any): boolean
-	return self.elevation < f32(0.001)
-end
-function Probe.isFlying(self: any): boolean
-	return self.elevation >= f32(0.09)
-end
-function Probe.checkTarget(self: any, air: boolean, ground: boolean): boolean
-	return (self:isGrounded() and ground) or (self:isFlying() and air)
-end
-function Probe.canTarget(self: any, other: any): boolean
-	return other ~= nil and other:checkTarget(self.type.targetAir, self.type.targetGround)
-end
-function Probe.isPlayer(self: any): boolean
-	return self.controller.probe == "player"
-end
-function Probe.physicSize(self: any): number
-	return f32(self.hitSize * f32(0.7))
-end
-function Probe.hasWeapons(self: any): boolean
-	return self.type:hasWeapons()
-end
-function Probe.range(self: any): number
-	return self.type.maxRange
-end
-function Probe.moving(self: any): boolean
-	return not self.vel:isZero(f32(0.01))
-end
-function Probe.collisionLayer(self: any): number
-	if self.type.allowLegStep and self.type.legPhysicsLayer then
-		return 1
+
+local UNIT_PROBES: { any } = {}
+for i, class in { UnitEntity, MechUnit, TimedKillUnit, BuildingTetherPayloadUnit, UnitWaterMove } :: { any } do
+	local probe: any = setmetatable({}, { __index = class })
+	probe.__index = probe
+	for name, method in Probe do
+		probe[name] = method
 	end
-	return if self:isGrounded() then 0 else 2
-end
-function Probe.isAI(self: any): boolean
-	return AIController.instanceOf(self.controller)
-end
-function Probe.isMissile(self: any): boolean
-	return self.components.TimedKillComp == true
-end
-function Probe.playerControllable(self: any): boolean
-	return self.type.playerControllable
-end
-function Probe.isCommandable(self: any): boolean
-	return CommandAI.instanceOf(self.controller)
-end
-function Probe.command(self: any): any
-	assert.truthy(self:isCommandable())
-	return self.controller
-end
-function Probe.setController(self: any, next: any)
-	self.controller = next
-	if next.unit ~= self then
-		next:setUnit(self)
+	if i == 4 then
+		for name, method in Carrier do
+			probe[name] = method
+		end
 	end
-end
-function Probe.hitbox(self: any, rect: any)
-	rect:setCentered(self.x, self.y, self.hitSize, self.hitSize)
+	UNIT_PROBES[i] = { class = class, probe = probe }
 end
 
 -- The building probes: the building classes the AI asks for by name, which aren't ported yet, among them.
@@ -521,7 +452,7 @@ local function buildClass(): any
 	class.__index = class
 	return class
 end
-local PlayerProbe: any = { probe = "player" }
+local PlayerProbe: any = { probe = "player", components = { PlayerComp = true } }
 PlayerProbe.__index = PlayerProbe
 for name, method in Position :: any do
 	if type(method) == "function" then
@@ -840,57 +771,26 @@ local function clearBuilds()
 	end
 end
 
-local KINDS = { "", "MechComp", "TimedKillComp", "PayloadComp", "WaterMoveComp" }
-
 local function makeUnit(kind: number, index: number, type: any, team: any, rand: any): any
-	local u: any = setmetatable({
-		index = index,
-		pass = 0,
-		speedNow = 1,
-		pref = 0,
-		added = true,
-		targetableNow = true,
-		solid = false,
-		land = false,
-		mines = false,
-		builds = false,
-		pick = false,
-		floorNow = Blocks.stone,
-		id = 1000 + index,
-		type = type,
-		team = team,
-		hitSize = type.hitSize,
-		vel = Vec2.new(),
-		lastX = 0,
-		lastY = 0,
-		deltaX = 0,
-		deltaY = 0,
-		dead = false,
-		isShooting = false,
-		aimX = 0,
-		aimY = 0,
-		hasTarget = false,
-		updateBuilding = true,
-		stack = ItemStack.new(),
-		plans = Queue.new(1),
-		mounts = {},
-		flag = 0,
-		time = 0,
-		payloads = Seq.new(),
-	}, Probe)
-	u.components = { UnitComp = true, HealthComp = true, TeamComp = true, VelComp = true, HitboxComp = true }
-	u.components[KINDS[kind + 1]] = true
-	if kind == 3 then
-		u.components.BuildingTetherComp = true
-	end
+	local of = UNIT_PROBES[kind + 1]
+	local u: any = setmetatable(of.class.new(), of.probe)
+	u.index = index
+	u.passNow = 0
+	u.speedNow = 1
+	u.prefNow = 0
+	u.addedNow = true
+	u.targetableNow = true
+	u.solidNow, u.landNow, u.minesNow, u.buildsNow, u.pickNow = false, false, false, false, false
+	u.floorNow = Blocks.stone
+	u.id = 1000 + index
+	u.type = type
+	u.team = team
+	u.hitSize = type.hitSize
 	u.maxHealth = rand:random(20, 2000)
 	u.health = u.maxHealth
-	for i = 0, type.weapons.size - 1 do
-		local weapon = type.weapons:get(i)
-		u.mounts[i + 1] = weapon.mountType(weapon)
-	end
-	u.x = rand:random(size * 8)
-	u.y = rand:random(size * 8)
+	u:setupWeapons(type)
+	local x = rand:random(size * 8)
+	u:set(x, rand:random(size * 8))
 	u.rotation = rand:random(360)
 	u.elevation = rand:randomInt(1)
 	return u
@@ -1035,20 +935,20 @@ local function step(rand: any)
 		if not one(5) then
 			continue
 		end
-		u.pass = rand:randomInt(11)
-		u.added = i == 1 or not one(8)
+		u.passNow = rand:randomInt(11)
+		u.addedNow = i == 1 or not one(8)
 		u.targetableNow = not one(8)
-		u.solid = one(3)
-		u.land = one(1)
-		u.mines = not one(8)
-		u.builds = (i == 1 or i > 4) and not one(3)
-		u.pick = not one(2)
+		u.solidNow = one(3)
+		u.landNow = one(1)
+		u.minesNow = not one(8)
+		u.buildsNow = (i == 1 or i > 4) and not one(3)
+		u.pickNow = not one(2)
 		u.speedNow = rand:random(f32(0.2), 3)
-		u.pref = rand:random(360)
+		u.prefNow = rand:random(360)
 		u.coreNow = if one(4) then nil else builds[1]
-		u.enemyCore = if one(3) then nil else builds[2]
+		u.enemyCoreNow = if one(3) then nil else builds[2]
 		u.floorNow = if one(3) then Blocks.deepwater elseif one(3) then Blocks.slag else Blocks.stone
-		u.on = if one(2) then pick(rand, builds) else nil
+		u.onNow = if one(2) then pick(rand, builds) else nil
 		u.dead = i > 1 and one(9)
 		u.elevation = rand:randomInt(2) * 0.5
 		u.aimX = rand:random(size * 8)
@@ -1658,7 +1558,7 @@ local function runRts(case: any, ticks: number): string?
 				local x = f32(units[i - 1].x + rand:range(30))
 				u:set(x, f32(units[i - 1].y + rand:range(30)))
 			end
-			u.pass = rand:randomInt(11)
+			u.passNow = rand:randomInt(11)
 			local c = u.controller
 			if one(2) then
 				c:clearCommands()
@@ -1937,7 +1837,7 @@ local function remote(rand: any, call: number, team: any)
 	end
 	if (call == 23 or call == 24) and ask.flag and player ~= nil and player.of.components.PayloadComp then
 		player.of.payloads:clear()
-		player.of.pick = true
+		player.of.pickNow = true
 		if ask.target ~= nil then
 			ask.target.elevation = 0
 		end
@@ -1989,7 +1889,7 @@ local function logState(dock: any)
 			by,
 			docked,
 			bits(u.spawnedByCore),
-			u.payloads.size
+			if u.components.PayloadComp then u.payloads.size else 0
 		)
 		local ai = u.controller
 		if not CommandAI.instanceOf(ai) then
@@ -2454,7 +2354,11 @@ return {
 				{ __index = alpha }
 			)
 			dock.create = function(self: any, team: any): any
+				-- whose fields draw from Mathf.rand
+				local a, b = Mathf.rand:getState(0)
+				local c, d = Mathf.rand:getState(1)
 				local u = makeUnit(0, 90, alpha, team, Rand.new(0))
+				Mathf.rand:setState(a, b, c, d)
 				u.type, u.hitSize, u.spawnedByCore = self, 12, false
 				u.x, u.y, u.rotation, u.elevation = 0, 0, 0, 0
 				return u
