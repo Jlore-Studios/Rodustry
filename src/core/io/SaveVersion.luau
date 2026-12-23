@@ -434,14 +434,20 @@ function SaveVersion.writeMap(self: SaveVersion, stream: any)
 	end
 end
 
+-- A host may rest after each so many of a map's runs of tiles or its buildings.
+local RUNS = 32
+
 -- The floors, which every version writes alike: a floor, an overlay and how many tiles after it have the same. Creates
 -- the tiles. Upstream has this loop in each readMap.
 function SaveVersion.readFloors(stream: any, context: any, width: number, height: number)
 	local content = Vars.content
 	local len = width * height
-	local i = 0
+	local i, runs = 0, 0
 	while i < len do
-		Threads.rest()
+		if runs % RUNS == 0 then
+			Threads.rest()
+		end
+		runs += 1
 		local floorid = stream:readShort()
 		local oreid = stream:readShort()
 		local consecutives = stream:readUnsignedByte()
@@ -449,10 +455,14 @@ function SaveVersion.readFloors(stream: any, context: any, width: number, height
 			floorid = Blocks.stone.id
 		end
 
-		context.create(i % width, i // width, floorid, oreid, 0)
+		if context.createRun ~= nil then
+			context.createRun(i, consecutives + 1, floorid, oreid)
+		else
+			context.create(i % width, i // width, floorid, oreid, 0)
 
-		for j = i + 1, i + consecutives do
-			context.create(j % width, j // width, floorid, oreid, 0)
+			for j = i + 1, i + consecutives do
+				context.create(j % width, j // width, floorid, oreid, 0)
+			end
 		end
 
 		i += consecutives + 1
@@ -494,9 +504,12 @@ function SaveVersion.readMap(self: SaveVersion, stream: any, saveState: any)
 	local content: any = Vars.content
 
 	SaveVersion.readTiles(stream, context, function(width: number, height: number)
-		local i = 0
+		local i, runs = 0, 0
 		while i < width * height do
-			Threads.rest()
+			if runs % RUNS == 0 then
+				Threads.rest()
+			end
+			runs += 1
 			local block = content:block(stream:readShort())
 			local tile = context.tile(i)
 			if block == nil then
@@ -562,8 +575,12 @@ function SaveVersion.readMap(self: SaveVersion, stream: any, saveState: any)
 			elseif not hadData then -- never read consecutive blocks if there's data
 				local consecutives = stream:readUnsignedByte()
 
-				for j = i + 1, i + consecutives do
-					context.tile(j):setBlock(block)
+				if context.setRun ~= nil and consecutives > 0 then
+					context.setRun(i + 1, consecutives, block)
+				else
+					for j = i + 1, i + consecutives do
+						context.tile(j):setBlock(block)
+					end
 				end
 
 				i += consecutives

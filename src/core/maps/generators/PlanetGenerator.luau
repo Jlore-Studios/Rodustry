@@ -158,13 +158,39 @@ function PlanetGenerator.addWeather(_self: any, _sector: any, rules: any)
 	local content = ObjectSet.new()
 
 	local world: any = Vars.world
+	-- Inside of these, in a sector with a preset, a tile is as dark as addDarkness left it (World.getDarkness).
+	local state: any = Vars.state
+	local minX, minY, maxX, maxY = 0, 0, world:width() - 1, world:height() - 1
+	if state.rules.limitMapArea then
+		minX, minY = state.rules.limitX, state.rules.limitY
+		maxX, maxY = minX + state.rules.limitWidth - 1, minY + state.rules.limitHeight - 1
+	end
+	local preset = not state:hasSector() or state:getSector().preset ~= nil
+	-- The tiles past the first of each kind, a floor, an overlay and a block: they count, and add no other content.
+	local further: { [number]: number } = {}
+	local firsts: { any } = {}
+
 	for _, tile in world.tiles do
-		if tile.x == 0 then
+		local x, y = tile.x, tile.y
+		if x == 0 then
 			Threads.rest()
 		end
-		if world:getDarkness(tile.x, tile.y) >= 3 then
+		if preset and x > minX + 2 and x < maxX - 2 and y > minY + 2 and y < maxY - 2 then
+			if tile.data >= 3 and tile:isDarkened() then
+				continue
+			end
+		elseif world:getDarkness(x, y) >= 3 then
 			continue
 		end
+
+		local kind = tile:floor().id + tile:overlay().id * 65536 + tile:block().id * 4294967296
+		local count = further[kind]
+		if count ~= nil then
+			further[kind] = count + 1
+			continue
+		end
+		further[kind] = 0
+		table.insert(firsts, { kind = kind, floor = tile:floor(), overlay = tile:overlay(), block = tile:block() })
 
 		local liquid = tile:floor().liquidDrop
 		if tile:floor().itemDrop ~= nil then
@@ -181,6 +207,16 @@ function PlanetGenerator.addWeather(_self: any, _sector: any, rules: any)
 			floorc:increment(tile:floor())
 			if tile:overlay() ~= Blocks.air then
 				floorc:increment(tile:overlay())
+			end
+		end
+	end
+
+	for _, first in firsts do
+		local count = further[first.kind]
+		if count > 0 and not first.block:isStatic() then
+			floorc:increment(first.floor, count)
+			if first.overlay ~= Blocks.air then
+				floorc:increment(first.overlay, count)
 			end
 		end
 	end

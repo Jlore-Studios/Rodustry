@@ -195,16 +195,33 @@ function BlockIndexer.new(): BlockIndexer
 		end
 
 		local air = content:block("air")
+		-- What a tile drops, by its floor, overlay and block, which is all it depends on; false for nothing.
+		local drops: { [number]: any } = {}
 		for _, tile in world.tiles do
 			if tile.x == 0 then
 				Threads.rest()
 			end
-			self:process(tile)
 
-			self:addFloorIndex(tile, tile:floor())
+			local floor, block = tile:floor(), tile:block()
+			if floor.flags.size > 0 then
+				self:addFloorIndex(tile, floor)
+			end
 
-			if tile:block() == air then
-				local drop = tile:drop()
+			local kind = floor.id + tile:overlay().id * 65536 + block.id * 4294967296
+			local drop = drops[kind]
+			-- Of a tile without a building, process() only notes which blocks there are.
+			if tile.build ~= nil or drop == nil then
+				self:process(tile)
+			end
+			if drop == nil then
+				drop = (if block == air then tile:drop() else tile:wallDrop()) or false
+				drops[kind] = drop
+			end
+			if not drop then
+				continue
+			end
+
+			if block == air then
 				if drop ~= nil and self.oreCount > drop.id then
 					-- add position of quadrant to list
 					local qx, qy = idiv(tile.x, quadrantSize), idiv(tile.y, quadrantSize)
@@ -212,7 +229,6 @@ function BlockIndexer.new(): BlockIndexer
 					self.allOres:increment(drop)
 				end
 			else
-				local drop = tile:wallDrop()
 				if drop ~= nil and self.oreCount > drop.id then
 					-- add position of quadrant to list
 					local qx, qy = idiv(tile.x, quadrantSize), idiv(tile.y, quadrantSize)

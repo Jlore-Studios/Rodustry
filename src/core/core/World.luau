@@ -119,6 +119,21 @@ local function makeContext(world: World, sector: any): any
 			world.tiles:set(x, y, tile)
 			return tile
 		end,
+		-- Upstream's contexts have neither of these: create() and setBlock() for a run of tiles in the map's order. A context
+		-- can be without them.
+		createRun = function(from: number, count: number, floorID: number, overlayID: number)
+			local tiles = world.tiles
+			checkIndex(from + count - 1, tiles)
+			if not Tile.newRun(tiles.array, tiles.width, from, count, floorID, overlayID, 0) then
+				for i = from, from + count - 1 do
+					tiles:seti(i, Tile.new(i % tiles.width, i // tiles.width, floorID, overlayID, 0))
+				end
+			end
+		end,
+		setRun = function(from: number, count: number, block: any)
+			checkIndex(from + count - 1, world.tiles)
+			Tile.setRun(world.tiles.array, from, count, block)
+		end,
 		isGenerating = function(): boolean
 			return world:isGenerating()
 		end,
@@ -631,22 +646,49 @@ function World.addDarkness(_self: World, tiles: any)
 
 	local darkIterations: number = radius
 
-	for i = 0, n - 1 do
-		if i % width == 0 then
+	local Block = (require :: any)("../world/Block")
+	-- The darkened tiles, which are all that the loops below change, and where each row's begin in the list.
+	local list: { number } = {}
+	local starts = table.create(height + 1, 1)
+	-- Of a block that answers as Block does and without its tile: whether it is darkened. "ask" for the others.
+	local always: { [any]: boolean | "ask" } = {}
+	for i, tile in tiles.array do
+		if (i - 1) % width == 0 then
 			Threads.rest()
+			starts[(i - 1) // width + 1] = #list + 1
 		end
-		if tiles:geti(i):isDarkened() then
-			buffer.writeu8(darkened, i, 1)
-			buffer.writeu8(dark, i, darkIterations)
+		local is: any
+		if getmetatable(tile) == Tile then
+			local block = tile.blockField
+			is = always[block]
+			if is == nil then
+				is = if block.isDarkened ~= Block.isDarkened
+					then "ask"
+					elseif not block.solid then false
+					elseif not block:synthetic() and block.fillsTile then true
+					else "ask"
+				always[block] = is
+			end
+		else
+			is = "ask"
+		end
+		if is == "ask" then
+			is = tile:isDarkened()
+		end
+		if is then
+			buffer.writeu8(darkened, i - 1, 1)
+			buffer.writeu8(dark, i - 1, darkIterations)
+			table.insert(list, i - 1)
 		end
 	end
+	starts[height + 1] = #list + 1
 
 	for _ = 1, darkIterations do
 		for y = 0, height - 1 do
 			Threads.rest()
-			local row = y * width
-			for x = 0, width - 1 do
-				local idx = row + x
+			for at = starts[y + 1], starts[y + 2] - 1 do
+				local idx = list[at]
+				local x = idx - y * width
 				local own = buffer.readu8(dark, idx)
 				if
 					own > 0
@@ -668,8 +710,9 @@ function World.addDarkness(_self: World, tiles: any)
 
 	for y = 0, height - 1 do
 		Threads.rest()
-		for x = 0, width - 1 do
-			local idx = y * width + x
+		for at = starts[y + 1], starts[y + 2] - 1 do
+			local idx = list[at]
+			local x = idx - y * width
 			local isDarkened = buffer.readu8(darkened, idx) ~= 0
 			local own = buffer.readu8(dark, idx)
 
