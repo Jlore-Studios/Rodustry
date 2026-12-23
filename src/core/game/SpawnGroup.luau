@@ -16,12 +16,16 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - read, which renames old units through LegacyIO.unitMap (io/versions).
 --   - createUnitAt and createUnit, through UnitType.spawn until units are ported. The payloads need Payloadc.
+local Class = require("../java/Class")
 local Json = require("../arc/util/serialization/Json")
 local Num = require("../java/Num")
 local Obj = require("../java/Obj")
 local Seq = require("../arc/struct/Seq")
 local Structs = require("../arc/util/Structs")
 local Team = require("./Team")
+
+-- String[].class
+local STRING_ARRAY = Class.forName("[Ljava.lang.String;")
 
 local f32, idiv, imod, int32 = Num.f32, Num.idiv, Num.imod, Num.int32
 
@@ -186,9 +190,12 @@ function SpawnGroup.write(self: SpawnGroup, json: any)
 	if self.payloads ~= nil and self.payloads:any() then
 		json:writeValueNamed(
 			"payloads",
-			self.payloads:map(function(u: any): string
-				return u.name
-			end)
+			self.payloads
+				:map(function(u: any): string
+					return u.name
+				end)
+				:toArray(),
+			STRING_ARRAY
 		)
 	end
 	if self.items ~= nil and self.items.amount > 0 then
