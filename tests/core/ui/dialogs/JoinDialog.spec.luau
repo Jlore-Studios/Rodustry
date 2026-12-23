@@ -18,4 +18,5 @@ return {
 		"wrongcache"
 	),
 	["it tries to join again as Java's does"] = netdialogs.case("reconnect"),
+	["an address whose port is missing throws, as Java's does"] = netdialogs.case("colon"),
 }

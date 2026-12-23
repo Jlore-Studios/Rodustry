@@ -270,6 +270,31 @@ local function trace(n: string): any
 		else Administration.TraceInfo.new("::1", "", "", false, true, 0, 0, {}, {})
 end
 
+-- What the web answers a request.
+local function answer(sent: any, v: string)
+	local request = sent.request
+	local method = request.methodField.name
+	-- the headers it goes with, as the JDK's connection lists them
+	local asked = string.gsub(Obj.toString(request.headers), "=(%w+)", "=[%1]")
+	tell(`{method} {request.urlField} {asked} {request.timeoutField} {request.timeoutField} {request.followRedirects}`)
+	local words = string.split(v, " ")
+	if words[1] == "fail" then
+		sent.fail(thrown("java.io.IOException", string.sub(v, 6)))
+	else
+		local body = buffer.fromstring(load().pages[words[2]])
+		local headers = { { "x-kind", "first" }, { "x-kind", "again" }, { "X-Kind", "last" } }
+		if words[2] ~= "bare" then
+			table.insert(headers, 1, { "Content-Length", tostring(buffer.len(body)) })
+		end
+		sent.respond(tonumber(words[1]), body, headers)
+	end
+	-- a transport's own, as the recorder's connection has it
+	if method == "POST" then
+		local stream = request.contentStream
+		tell("sent " .. (request.contentField or if stream then buffer.tostring(stream:readAllBytes()) else ""))
+	end
+end
+
 local ops: { [string]: (string) -> () } = {
 	press = function(v)
 		find(v):fireClick()
@@ -306,26 +331,7 @@ local ops: { [string]: (string) -> () } = {
 		table.clear(web)
 	end,
 	reply = function(v)
-		local sent = table.remove(web, 1) :: any
-		local request = sent.request
-		local method = request.methodField.name
-		tell(`{method} {request.urlField} {request.timeoutField} {request.timeoutField} {request.followRedirects}`)
-		local words = string.split(v, " ")
-		if words[1] == "fail" then
-			sent.fail(thrown("java.io.IOException", string.sub(v, 6)))
-		else
-			local body = buffer.fromstring(load().pages[words[2]])
-			local headers = { { "x-kind", "first" }, { "x-kind", "again" }, { "X-Kind", "last" } }
-			if words[2] ~= "bare" then
-				table.insert(headers, 1, { "Content-Length", tostring(buffer.len(body)) })
-			end
-			sent.respond(tonumber(words[1]), body, headers)
-		end
-		-- a transport's own, as the recorder's connection has it
-		if method == "POST" then
-			local stream = request.contentStream
-			tell("sent " .. (request.contentField or if stream then buffer.tostring(stream:readAllBytes()) else ""))
-		end
+		answer(table.remove(web, 1), v)
 	end,
 	yes = function()
 		confirmed()
@@ -512,6 +518,28 @@ local ops: { [string]: (string) -> () } = {
 			tell("posted")
 		end)
 	end,
+	httpblock = function(v)
+		local push = Http.transport
+		function Http.transport(request: any, respond: any, fail: any)
+			answer({ request = request, respond = respond, fail = fail }, v)
+		end
+		local ok, e: any = pcall(function()
+			Http.get("http://a.b")
+				:error(function(e: any)
+					tell("failed " .. e:toString())
+					local message = if e:getMessage() ~= "thrown" then "thrown" else "out"
+					error(thrown("java.lang.IllegalStateException", message), 0)
+				end)
+				:block(function()
+					tell("answered")
+					if string.find(v, "bare$") then
+						error(thrown("java.lang.IllegalStateException", "thrown"), 0)
+					end
+				end)
+		end)
+		Http.transport = push
+		tell(if ok then "done" else "lost " .. e:getMessage())
+	end,
 	httpcodes = function()
 		for _, s in JavaEnum.values(Http.HttpStatus) do
 			tell(`{s.name} {s.ordinal} {s.code} {Http.byCode(s.code).name}`)
@@ -593,9 +621,11 @@ local function play(name: string)
 		steps[step] = function(v)
 			local ok, e = pcall(op, from.words[v + 1])
 			if not ok then
-				-- What upstream throws there, and no other: a server that answers before its group was drawn, whose table isn't
-				-- there yet.
-				if step ~= "pong" or not string.find(tostring(e), "attempt to index nil with 'left'", 1, true) then
+				-- What upstream throws there, and no other: an address whose port is missing, and a server that answers before
+				-- its group was drawn, whose table isn't there yet.
+				local missing = string.find(tostring(e), "ArrayIndexOutOfBoundsException", 1, true)
+				local undrawn = step == "pong" and string.find(tostring(e), "attempt to index nil with 'left'", 1, true)
+				if not missing and not undrawn then
 					error(e, 0)
 				end
 				tell("threw")

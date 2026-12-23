@@ -84,7 +84,7 @@ public class VectorsEntitiesDialogs{
     static final LinkedHashMap<String, String> pages = new LinkedHashMap<>();
     static{
         pages.put("list", "[{\"name\": \"First\", \"address\": [\"a.b\", \"a.b:7000\"]}, {\"name\": \"\", \"address\": \"b.c\"}, {\"name\": \"Third One\", \"addresses\": [\"c.d:80:90\", \"d.e\", \"e.f\"], \"prioritized\": true}, {\"address\": \"f.g:x\"}]");
-        pages.put("other", "[{name: Cached, address: \"x.y\"}, {name: Empty, address: []}, {}]");
+        pages.put("other", "[{name: Cached, address: \"x.y\"}, {name: Empty, address: []}, {address: []}, {}]");
         pages.put("wrong", "{\"name\": 1}");
         pages.put("colon", "[{\"name\": \"Bad\", \"address\": [\"a.b:\"]}]");
         pages.put("text", "abc \u00e9\u4e2d");
@@ -155,7 +155,7 @@ public class VectorsEntitiesDialogs{
         @Override public void disconnect(){ if(method.equals("POST")) tell("sent " + sent.toString(StandardCharsets.UTF_8)); }
         @Override public boolean usingProxy(){ return false; }
         @Override public void connect() throws IOException{
-            tell(method + " " + url + " " + getConnectTimeout() + " " + getReadTimeout() + " " + HttpURLConnection.getFollowRedirects());
+            tell(method + " " + url + " " + getRequestProperties() + " " + getConnectTimeout() + " " + getReadTimeout() + " " + HttpURLConnection.getFollowRedirects());
             if(reply.startsWith("fail ")) throw new IOException(reply.substring(5));
         }
         @Override public OutputStream getOutputStream(){ return sent; }
@@ -361,6 +361,23 @@ public class VectorsEntitiesDialogs{
         named.put("httplog", v -> Http.get(v, response -> tell("answered")));
         named.put("httpboth", v -> Http.get(v, response -> tell("answered"), e -> tell("failed " + e.getMessage())));
         named.put("httppost", v -> Http.post(v, response -> tell("posted")));
+        // one that waits for its answer, whose handlers throw: what the last throws is block's
+        named.put("httpblock", v -> {
+            reply = v;
+            try{
+                Http.get("http://a.b").error(e -> {
+                    tell("failed " + e);
+                    if(!e.getMessage().equals("thrown")) throw new IllegalStateException("thrown");
+                    throw new IllegalStateException("out");
+                }).block(response -> {
+                    tell("answered");
+                    if(v.endsWith("bare")) throw new IllegalStateException("thrown");
+                });
+                tell("done");
+            }catch(IllegalStateException e){
+                tell("lost " + e.getMessage());
+            }
+        });
         named.put("httpcodes", v -> {
             for(Http.HttpStatus s : Http.HttpStatus.values()) tell(s + " " + s.ordinal() + " " + s.code + " " + Http.HttpStatus.byCode(s.code));
             for(Http.HttpMethod m : Http.HttpMethod.values()) tell(m.name());
@@ -481,7 +498,7 @@ public class VectorsEntitiesDialogs{
             "press a server; set name=abc; called  ; press a server; called abc; press a server; timer; act 0.1; cancel; refused; act 0.1; connected; settle",
             "opened; settle; nearby; near old; near new; near custom; near ancient; near same; press older; press newer; press custom; timer; press ancient; version -1 custom; press older; timer; near old; near new; " + FRAME + "; version 146 official; key f5; act 0.1; press back; settle"));
         c.put("added", play(() -> {},
-            made + OPEN + "; nearby; press server add; settle; draw; write 2 ; act 0.1; press ok; write 2 10.0.0.1; online 1; act 0.1; draw; online 0; act 0.1; press ok; settle; servers; draw; lost 10.0.0.1 6567; " + FRAME,
+            made + OPEN + "; nearby; press server add; settle; draw; write 2 ; act 0.1; write 2 a123456789a123456789a123456789a123456789a123456789a123456789a123456789a123456789a123456789a123456789a123456789; act 0.1; write 2 ; act 0.1; press ok; write 2 10.0.0.1; online 1; act 0.1; draw; online 0; act 0.1; press ok; settle; servers; draw; lost 10.0.0.1 6567; " + FRAME,
             "press Icon.refresh#1; clock 23; act 0.1; pong 10.0.0.1 6567=same; " + FRAME,
             "press server add; settle; write 2 [::1]:7000; press ok; settle; servers; press server add; settle; write 2 ::1; press ok; settle; press server add; settle; write 2 a:x; press ok; settle; press server add; settle; write 2 a.b:; press ok; settle; press server add; settle; write 2 [::1]:; press ok; settle; press server add; settle; write 2 a.b:6567; press cancel; settle; press server add; settle; write 2 c.d:123; press ok; settle; servers; waiting; " + FRAME,
             "pong ::1 7000=six; pong c.d 123=full; lost ::1 6567; " + FRAME,
@@ -500,12 +517,16 @@ public class VectorsEntitiesDialogs{
             // searches
             "forget; write 1   THIRD   one ; press Icon.zoom; pong a.b 6567=same; pong c.d 80=busy; act 0.1; forget; write 1 cab; press Icon.zoom; pong a.b 6567=one; pong a.b 7000=full; pong b.c 6567=same; act 0.1; forget; write 1 glacier; press Icon.zoom; pong a.b 6567=one; pong a.b 7000=same; pong b.c 6567=busy; act 0.1; forget; write 1 tow; press Icon.zoom; pong a.b 6567=one; pong a.b 7000=busy; act 0.1; forget; write 1 hub; press Icon.zoom; pong a.b 6567=hub; act 0.1; write 1 ; press Icon.zoom; act 0.1; pong a.b 6567=one; act 0.1",
             // one that was asked for before is not listened to
-            "key f5; pong a.b 7000=same; act 0.1; draw"));
+            "key f5; pong a.b 7000=same; act 0.1; draw",
+            // one without a name is kept by its address
+            "forget; key f5; pong b.c 6567=one; act 0.1; press Icon.eyeSmall#1; act 0.1; kept; draw"));
+        // an address that ends where its port should be: upstream's own mistake
+        c.put("colon", play(() -> {}, made + "reply 200 colon; opened; kept"));
         c.put("disclaimer", play(() -> {},
             made + "reply 200 list; " + OPEN + "; nearby; called abc; pong a.b 6567=same; pong b.c 6567=old; act 0.1; press a server; no; kept; press a server; yes; timer; kept; press a server; timer; press older; press Icon.add#1; act 0.1; servers; press a server#0; timer"));
         c.put("sections", play(() -> {},
             made + "reply 200 list; " + OPEN + "; nearby; press Icon.upOpen#0; act 0.1; draw; press Icon.downOpen#0; act 0.1; act 0.1; draw; kept; press Icon.upOpen#1; act 0.2; act 0.1; kept; width 2400; act 0.1; draw; pong a.b 6567=same; act 0.1; forget; key f5; act 0.1; pong a.b 6567=same; pong a.b 7000=one; pong b.c 6567=busy; pong c.d 80=hub; pong d.e 6567=old; pong e.f 6567=new; act 0.1; draw; near same; near one; near busy; near old; near new; act 0.1; draw",
-            "width 2390; act 0.1; width 500; act 0.1; act 0.1; draw; height 700; act 0.1; width 1300; act 0.1; height 1300; act 0.1; width 1310; act 0.1; write 0 cab; player; kept",
+            "width 2390; act 0.1; width 500; act 0.1; act 0.1; draw; height 700; act 0.1; width 1300; act 0.1; height 1300; act 0.1; width 556; act 0.1; width 555; act 0.1; width 1310; act 0.1; write 0 cab; player; kept",
             "press any#0; act 0.1"));
         c.put("alone", play(() -> {},
             // no community servers, and on a phone
@@ -522,7 +543,7 @@ public class VectorsEntitiesDialogs{
         c.put("http", play(() -> {},
             "http GET http://a.b/c null true text; reply 200 text; http GET http://a.b/c?d x=1 true text; reply 200 text; http GET https://a.b/c?d x=1 false bytes; reply 299 text; http POST http://a.b/c some true text; reply 201 text; http POST http://a.b null true text; reply 200 text; http STREAM http://a.b streamed true text; reply 200 text",
             "http GET http://a.b/c null true text; reply 404 text; http GET http://a.b/c q=1 true text; reply 599 text; http GET http://a.b/c null true throws; reply 200 text; http GET http://a.b/c null true twice; reply 200 text; http GET http://a.b/c null true twice; reply 418 text; http GET http://a.b/c null true twice; reply fail no route; http GET http://a.b/c null true always; reply 200 text; http GET http://a.b/c null true always; reply 418 text; http GET http://a.b/c null true always; reply fail no route; http GET http://a.b/c null true text; reply fail no route",
-            "httplog http://a.b; reply 200 text; httplog http://a.b; reply 451 text; httplog http://a.b; reply fail gone; httpboth http://a.b; reply 200 text; httpboth http://a.b; reply 300 text; httpboth http://a.b; reply 400 text; httppost http://a.b; reply 200 text; httpnone; httpcodes; http GET http://a.b/c null true headers; reply 200 text; http GET http://a.b/c null true headers; reply 200 bare; http GET http://a.b/c null true bytes; reply 200 bare"));
+            "httplog http://a.b; reply 200 text; httplog http://a.b; reply 451 text; httplog http://a.b; reply fail gone; httpboth http://a.b; reply 200 text; httpboth http://a.b; reply 300 text; httpboth http://a.b; reply 400 text; httppost http://a.b; reply 200 text; httpnone; httpcodes; http GET http://a.b/c null true headers; reply 200 text; http GET http://a.b/c null true headers; reply 200 bare; http GET http://a.b/c null true bytes; reply 200 bare; httpblock 200 text; httpblock 200 bare; httpblock 404 text; httpblock fail thrown"));
         return c;
     }
 
