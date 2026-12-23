@@ -357,7 +357,8 @@ local bullets = group({})
 
 -- Runs one scenario of Java's, in a world of its own, and puts back what it changed.
 local function scenario(name: string, seed: number, body: () -> ())
-	if Blocks.copperWall == nil or Blocks.copperWall.health < 0 then
+	-- Another spec may have taken its content away again, or made it without its init, until when this health is -1.
+	if Vars.content == nil or Blocks.forceProjector == nil or Blocks.forceProjector.health < 0 then
 		parity.build()
 	end
 	if vectors == nil then

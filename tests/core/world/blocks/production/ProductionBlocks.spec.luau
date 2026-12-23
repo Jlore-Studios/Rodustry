@@ -44,7 +44,10 @@ local Rand = require("../../../../../src/core/arc/math/Rand")
 local Seq = require("../../../../../src/core/arc/struct/Seq")
 local Separator = require("../../../../../src/core/world/blocks/production/Separator")
 local SolidPump = require("../../../../../src/core/world/blocks/production/SolidPump")
-local Vars = require("../../../../../src/core/Vars")
+local Core: any = require("../../../../../src/core/arc/Core")
+local DrawList = require("../../../../../src/view/DrawList")
+local Vars: any = require("../../../../../src/core/Vars")
+local World = require("../../../../../src/core/core/World")
 local WallCrafter = require("../../../../../src/core/world/blocks/production/WallCrafter")
 local ConsumeItems = require("../../../../../src/core/world/consumers/ConsumeItems")
 local ConsumeLiquid = require("../../../../../src/core/world/consumers/ConsumeLiquid")
@@ -209,9 +212,14 @@ return {
 		assert.truthy(drill.flags:contains(BlockFlag.drill))
 		drill:setStats()
 		assert.equal(drill.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			drill:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
+		-- What it draws over ore is ProductionDraws.spec's. Off the map there is no tile to ask, so nothing.
+		local world, batch = Vars.world, Core.batch
+		local list = DrawList.new()
+		Vars.world, Core.batch = World.new(), list
+		local ok, err = pcall(drill.drawPlace, drill, 0, 0, 0, true)
+		Vars.world, Core.batch = world, batch
+		assert.truthy(ok, tostring(err))
+		assert.equal(list.count, 0, "nothing is drawn off the map")
 
 		local copper = fakeItem(1, false)
 		local lead = fakeItem(2, false)

@@ -5,9 +5,6 @@
 -- compares the lists (tests/drawn.luau).
 local Block: any = require("../src/core/world/Block")
 local BuildPlan: any = require("../src/core/entities/units/BuildPlan")
-local Building: any = require("../src/core/entities/Building")
-local BuildingComp: any = require("../src/core/entities/comp/BuildingComp")
-local Color = require("../src/core/arc/graphics/Color")
 local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local drawn = require("./drawn")
@@ -107,46 +104,6 @@ distributiondraws.names = {
 	sandbox = { "ItemSource", "ItemVoid", "LiquidSource", "LiquidVoid", "PowerVoid" },
 } :: { [string]: { string } }
 
--- What Java's Building draws, for these blocks (none has variants), until BuildingComp has it: each stands in only
--- while BuildingComp lists its name as a client's, so porting one takes it off.
-local STANDINS: { [string]: (...any) -> () } = {
-	draw = function(self: any)
-		Draw.rect(self.block.region, self.x, self.y, self:drawrot())
-		self:drawTeamTop()
-	end,
-	drawTeamTop = function(self: any)
-		local block = self.block
-		if block.teamRegion:found() then
-			local region = block.teamRegions[self.team.id + 1]
-			if region == block.teamRegion then
-				Draw.color(self.team.color)
-			end
-			Draw.rect(region, self.x, self.y)
-			Draw.color()
-		end
-	end,
-	drawCached = function(self: any)
-		self:draw()
-	end,
-	drawSelect = function(self: any)
-		self.block:drawOverlay(self.x, self.y, self.rotation)
-	end,
-	-- Of a building that isn't damaged.
-	drawCracks = function() end,
-	-- 24 is Vars.iconSmall.
-	drawItemSelection = function(self: any, selection: any)
-		if selection ~= nil then
-			local half = self.block.size * Vars.tilesize / 2
-			local dx, dy, h = self.x - half, self.y + half, 24 / 4
-			local s = h * selection.fullIcon:ratio()
-			Draw.mixcol(Color.darkGray, 1)
-			Draw.rect(selection.fullIcon, dx, dy - 1, s, h)
-			Draw.reset()
-			Draw.rect(selection.fullIcon, dx, dy, s, h)
-		end
-	end,
-}
-
 local CALLS: { [string]: (any) -> () } = {
 	landed = function(core: any)
 		local was = core.thrusterTime
@@ -182,13 +139,6 @@ local function viewed(body: (any, { any }) -> ())
 		Draw.rect("circle-shadow", x, y, radius, radius)
 	end
 
-	local put: { [string]: any } = {}
-	for _, name in BuildingComp.clientOnly do
-		if STANDINS[name] ~= nil then
-			put[name] = Building[name]
-			Building[name] = STANDINS[name]
-		end
-	end
 	-- The lasers of the power nodes in reach, which no log has where it places a block that uses power.
 	local drawPotentialLinks = Block.drawPotentialLinks
 	Block.drawPotentialLinks = function() end
@@ -208,9 +158,6 @@ local function viewed(body: (any, { any }) -> ())
 	Core.batch, Core.atlas = batch, savedAtlas
 	Vars.renderer, Vars.player, Vars.control = renderer, savedPlayer, control
 	Block.drawPotentialLinks = drawPotentialLinks
-	for name, method in put do
-		Building[name] = method
-	end
 	if not ok then
 		error(err, 0)
 	end

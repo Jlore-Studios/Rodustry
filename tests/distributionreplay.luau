@@ -5,6 +5,7 @@
 -- doesn't, and where the game's random numbers end. The first difference is an error that names the scenario, the tick,
 -- the building and the field. The payloads lane's tests/worldreplay.luau reads the same format with that lane's own ops.
 
+local BlockIndexer = require("../src/core/ai/BlockIndexer")
 local Blocks = require("../src/core/content/Blocks")
 local Building: any = require("../src/core/entities/Building")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
@@ -40,6 +41,7 @@ local Writes = require("../src/core/arc/util/io/Writes")
 local check = require("./assert")
 local fs = require("@lune/fs")
 local json = require("../tools/json")
+local listeners = require("../tools/listeners")
 local longhex = require("./longhex")
 
 local replay = {}
@@ -90,6 +92,10 @@ local function ductJunction(): any
 	return junction
 end
 
+-- The indexer that the replays use, and its listeners, which are only there while a scenario runs.
+local indexer: any = nil
+local listening: listeners.Listeners = {}
+
 -- The launch: the content and one Logic, as the Java harness's setup makes them.
 local function launch()
 	if logic == nil or Vars.content ~= launched then
@@ -99,6 +105,10 @@ local function launch()
 		Vars.content:createBaseContent()
 		logic = Logic.new()
 		Vars.content:init()
+		local _, registered = listeners.capture(function()
+			indexer = BlockIndexer.new()
+		end)
+		listening = registered
 		launched = Vars.content
 		junction = nil
 		distributiondraws.load(ductJunction())
@@ -494,7 +504,6 @@ end
 
 -- Runs a scenario from the log, and errors at the first thing that differs from Java's.
 local function play(scenario: Scenario)
-	launch()
 	logic:reset()
 	Groups.clear()
 	-- An earlier spec's entities may still wait to be pooled, and a fire draws new timers as it is.
@@ -537,13 +546,17 @@ end
 
 -- Runs the scenario, and leaves the port's globals as it found them, for the next spec.
 function replay.run(scenario: Scenario)
-	local world, headless, state = Vars.world, Vars.headless, Vars.state
+	local world, headless, state, wasIndexer = Vars.world, Vars.headless, Vars.state, Vars.indexer
 	-- Java's static, which a placed node raises.
 	local maxRange = PowerNode.maxRange
 	Vars.headless = true
+	launch()
+	Vars.indexer = indexer
+	listeners.add(listening)
 	local ok, err = pcall(play, scenario)
 	Groups.clear()
-	Vars.world, Vars.headless, Vars.state = world, headless, state
+	listeners.remove(listening)
+	Vars.world, Vars.headless, Vars.state, Vars.indexer = world, headless, state, wasIndexer
 	PowerNode.maxRange = maxRange
 	if not ok then
 		error(err, 0)
