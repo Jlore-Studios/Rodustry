@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // The picture of what tools/play's client had on the screen (run.sh):
 //   node picture.js widths <folder>          writes widths.json: how wide each letter is, for client.luau
-//   node picture.js draw <folder> <png>      draws shown.json
+//   node picture.js draw <folder> <png>      draws shown.json, and each shown-<name>.json as <png's name>-<name>.png
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -170,8 +170,8 @@ function data(folder, name) {
 // Lune writes an empty list as an empty object.
 const list = value => (Array.isArray(value) ? value : []);
 
-function read(folder) {
-  const shown = JSON.parse(fs.readFileSync(path.join(folder, 'shown.json')));
+function read(folder, file) {
+  const shown = JSON.parse(fs.readFileSync(path.join(folder, file)));
   const files = {};
   const take = name => {
     if (name && !shown.images[name]) files[name] = data(folder, name);
@@ -199,8 +199,14 @@ function read(folder) {
   if (what === 'widths') {
     fs.writeFileSync(path.join(folder, 'widths.json'), JSON.stringify(await page.evaluate(measure, [FONT, LINE])));
   } else {
-    await page.evaluate(draw, read(folder));
-    await page.screenshot({ path: picture });
+    for (const file of fs.readdirSync(folder).sort()) {
+      const [, name] = /^shown(-.*)?\.json$/.exec(file) || [null, null];
+      if (name === null) continue;
+      const one = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+      await one.evaluate(draw, read(folder, file));
+      await one.screenshot({ path: picture.replace(/(\.png)?$/, `${name || ''}.png`) });
+      await one.close();
+    }
   }
   await browser.close();
 })();

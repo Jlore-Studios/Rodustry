@@ -336,6 +336,9 @@ function World.endMapLoad(self: World)
 	-- Which blocks are legacy ones, asked once each: most tiles are one of a few.
 	local legacy: { [any]: boolean } = {}
 	for _, tile in self.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		-- remove legacy blocks; they need to stop existing
 		local block = tile:block()
 		local isLegacy = legacy[block]
@@ -414,6 +417,9 @@ local function setSectorRules(self: World, sector: any, saveInfo: boolean)
 	state.rules.limitMapArea = false
 
 	for _, tile in self.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		if self:getDarkness(tile.x, tile.y) >= 3 then
 			continue
 		end

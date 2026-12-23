@@ -4,6 +4,9 @@
 -- loads the game, joins the server on that port, runs the script, and prints what the log warned of. Environment: PHONE=1
 -- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end goes there, for picture.js.
 --
+-- With "-" for the script, it runs one after another, each named by a line of its input, until that has an empty one. To
+-- look around: `node tools/play/picture.js draw build/play now.png` draws what they took with shot meanwhile.
+--
 -- A script is Luau that plays. It has these at hand, besides Vars, Core and Vec2:
 --
 --   play(n)                   n ticks of the server, each with a frame of the client
@@ -21,12 +24,16 @@
 --   say(text)                 a click, or a tap, on the button with that text
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   shot(name)                a picture of now, beside the one of the end: picture-name.png
+--   longest(n)                prints the n longest stretches without a break since it was last called, and where each began
+--                             and ended: Roblox ends a script that goes on for ten seconds, and shows nothing meanwhile
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
 local process = require("@lune/process") :: any
 local roblox = require("@lune/roblox") :: any
 local serde = require("@lune/serde") :: any
+local stdio = require("@lune/stdio") :: any
 
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder") :: any
 local clients = require("../../tests/roblox/clients")
@@ -45,7 +52,7 @@ local WIDTH, HEIGHT = 960, 600
 local ASSETS = "upstream/mindustry/core/assets/"
 
 local URL = `http://127.0.0.1:{process.args[1]}`
-local script = fs.readFile(process.args[2])
+local script = process.args[2]
 local out: string? = process.args[3]
 local phone = process.env.PHONE ~= nil
 
@@ -144,6 +151,43 @@ function service.CreateDataModelContentAsync(self: any, content: any): (any, any
 	return result, made
 end
 local folder = clients.scenery(player, function() end)
+
+-- What goes on without a break: from a frame's start, or a rest that can wait, to the next one or the frame's end.
+type Stretch = { seconds: number, from: string, to: string }
+local stretches: { Stretch } = {}
+local began, beganAt = os.clock(), "the start"
+local function broke(where: string, traced: boolean)
+	local seconds = os.clock() - began
+	if seconds > 0.05 then
+		local to = if traced then `{where}\n{debug.traceback(nil, 3)}` else where
+		table.insert(stretches, { seconds = seconds, from = beganAt, to = to })
+	end
+	began, beganAt = os.clock(), where
+end
+local Breaks = world.load("roblox/client/Breaks")
+local rest = Breaks.rest
+Breaks.rest = function()
+	-- One that comes where Luau can't wait is no break.
+	if coroutine.isyieldable() then
+		local source, line = debug.info(2, "sl")
+		if string.find(source, "Threads", 1, true) ~= nil then
+			source, line = debug.info(3, "sl")
+		end
+		broke(`{source}:{line}`, true)
+	end
+	rest()
+	began = os.clock()
+end
+local function longest(count: number)
+	table.sort(stretches, function(a: Stretch, b: Stretch): boolean
+		return a.seconds > b.seconds
+	end)
+	for i = 1, math.min(count, #stretches) do
+		local one = stretches[i]
+		print(string.format("%.2f s from %s to %s", one.seconds, one.from, one.to))
+	end
+	stretches = {}
+end
 player.camera.ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT)
 world.workspace.CurrentCamera = player.camera
 sounds.use(world, {})
@@ -179,8 +223,16 @@ world.load("roblox/client/render/Assets").new = function(): any
 	return player.assets
 end
 
-local rendered = clients.entry(player)
+local frames = clients.entry(player)
+local rendered = {
+	fire = function(seconds: number)
+		began, beganAt = os.clock(), "a frame's start"
+		frames.fire(seconds)
+		broke("the frame's end", false)
+	end,
+}
 local bytes, ticks = 0, 0
+local alone = process.env.MENU ~= nil
 local outgoing: { buffer } = {}
 local Plain = world.load("roblox/shared/Plain")
 player.hear = function(intent: any)
@@ -197,6 +249,12 @@ end
 
 local function play(count: number)
 	for _ = 1, count do
+		-- A player who is alone has no need of the server.
+		if alone and #outgoing == 0 and not Vars.net:active() then
+			ticks += 1
+			rendered.fire(1 / 60)
+			continue
+		end
 		local sending = outgoing
 		outgoing = {}
 		local answer = ask("/", if #sending == 0 then "" else buffer.tostring(Plain.encode(sending)))
@@ -316,7 +374,17 @@ local function say(text: string)
 	local found = buttonOf(Core.scene.root, function(child: any): boolean
 		return child.getText ~= nil and child.isChecked ~= nil and tostring(child:getText()) == text
 	end)
-	assert(found ~= nil, `no button says {text}`)
+	if found == nil then
+		-- Those there are, to choose from.
+		local texts = {}
+		buttonOf(Core.scene.root, function(child: any): boolean
+			if child.getText ~= nil and child.isChecked ~= nil then
+				table.insert(texts, tostring(child:getText()))
+			end
+			return false
+		end)
+		error(`no button says {text}, but these do: {table.concat(texts, " | ")}`, 0)
+	end
 	touch(found)
 end
 
@@ -337,73 +405,12 @@ local function built(where: string?): string
 	return if where == "server" then server(BUILT) else luau.load(BUILT, { environment = { Vars = Vars } })()
 end
 
-for _ = 1, 1000 do
-	if Vars.clientLoaded or player.kicked ~= nil then
-		break
-	end
-	rendered.fire(1 / 60)
-end
-if not Vars.clientLoaded then
-	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
-end
-play(30)
-if process.env.MENU == nil then
-	Vars.ui.join:connect("roblox", Vars.port)
-	play(60)
-end
-
-luau.load(script, {
-	debugName = process.args[2],
-	environment = {
-		Vars = Vars,
-		Core = Core,
-		Icon = Icon,
-		Vec2 = Vec2,
-		player = player,
-		print = print,
-		play = play,
-		server = server,
-		at = at,
-		move = move,
-		click = click,
-		down = down,
-		up = up,
-		drag = drag,
-		right = right,
-		key = key,
-		hold = hold,
-		tap = tap,
-		swipe = swipe,
-		press = press,
-		say = say,
-		pick = pick,
-		built = built,
-	},
-})()
-
-print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
-for _, text in world.warnings do
-	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
-	local known = false
-	for _, part_ in { "a planet has no mesh" } do
-		known = known or string.find(text, part_, 1, true) ~= nil
-	end
-	if not known then
-		print(`warned: {text}`)
-	end
-end
-
-if out == nil then
-	return
-end
-
 local function color(of: any): { number }
 	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
 end
-for image, content in world.contents do
-	contents[content.Uri] = image
-end
 local pictures: { [string]: any } = {}
+-- What the picture is called: none for the end's.
+local taking = ""
 local function read(object: any, property: string): string?
 	-- Lune can refuse to give the property, when what it was given last is a content.
 	local ok, uri: any = pcall(function(): string
@@ -417,7 +424,7 @@ local function read(object: any, property: string): string?
 		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
 		-- One that is painted has nothing else.
 		if image.painted == nil then
-			picture.file = `{string.gsub(uri, ":", "")}.rgba`
+			picture.file = `{string.gsub(uri, ":", "")}{taking}.rgba`
 			fs.writeFile(`{out}/{picture.file}`, image.data)
 		end
 		pictures[uri] = picture
@@ -483,14 +490,111 @@ local function part(object: any): any
 	return of
 end
 
-local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
-local camera = player.camera.CFrame
--- The menu has no world, and so no camera over it.
-shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
-for _, object in folder:GetDescendants() do
-	-- What isn't used now waits far below.
-	if object:IsA("BasePart") and object.CFrame.Y > -5000 then
-		table.insert(shown.parts, part(object))
+local function take(name: string?)
+	if out == nil then
+		return
+	end
+	taking = if name ~= nil then `-{name}` else ""
+	table.clear(pictures)
+	for image, content in world.contents do
+		contents[content.Uri] = image
+	end
+	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+	local camera = player.camera.CFrame
+	-- The menu has no world, and so no camera over it.
+	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
+	for _, object in folder:GetDescendants() do
+		-- What isn't used now waits far below.
+		if object:IsA("BasePart") and object.CFrame.Y > -5000 then
+			table.insert(shown.parts, part(object))
+		end
+	end
+	fs.writeFile(`{out}/shown{taking}.json`, serde.encode("json", shown))
+end
+
+for _ = 1, 1000 do
+	if Vars.clientLoaded or player.kicked ~= nil then
+		break
+	end
+	rendered.fire(1 / 60)
+end
+if not Vars.clientLoaded then
+	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
+end
+play(30)
+if not alone then
+	Vars.ui.join:connect("roblox", Vars.port)
+	play(60)
+end
+
+-- What a script sets, the next one has.
+local environment: any = {
+	Vars = Vars,
+	Core = Core,
+	Icon = Icon,
+	Vec2 = Vec2,
+	player = player,
+	print = print,
+	play = play,
+	server = server,
+	at = at,
+	move = move,
+	click = click,
+	down = down,
+	up = up,
+	drag = drag,
+	right = right,
+	key = key,
+	hold = hold,
+	tap = tap,
+	swipe = swipe,
+	press = press,
+	say = say,
+	pick = pick,
+	built = built,
+	longest = longest,
+	shot = function(name: string)
+		take(name)
+	end,
+}
+
+local function run(path: string): boolean
+	local ok, fault = xpcall(function()
+		luau.load(fs.readFile(path), { debugName = path, environment = environment })()
+	end, debug.traceback :: any)
+	if not ok then
+		print(`the script failed: {fault}`)
+	end
+	return ok
+end
+
+local ok = true
+if script == "-" then
+	while true do
+		local line = string.gsub(stdio.readLine(), "%s+$", "")
+		if line == "" then
+			break
+		end
+		run(line)
+		print("done")
+	end
+else
+	ok = run(script)
+end
+
+print(`{ticks} ticks, {math.round(bytes / math.max(ticks, 1) * 60 / 1024 * 10) / 10} kB a second from the server`)
+for _, text in world.warnings do
+	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
+	local known = false
+	for _, part_ in { "a planet has no mesh" } do
+		known = known or string.find(text, part_, 1, true) ~= nil
+	end
+	if not known then
+		print(`warned: {text}`)
 	end
 end
-fs.writeFile(`{out}/shown.json`, serde.encode("json", shown))
+
+take()
+if not ok then
+	process.exit(1)
+end

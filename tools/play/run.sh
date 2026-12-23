@@ -12,7 +12,8 @@
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.
 set -eu
-script=$(realpath "$1")
+script=$1
+[ "$script" = - ] || script=$(realpath "$script")
 picture=${2:+$(realpath -m "$2")}
 cd "$(dirname "$0")/../.."
 work=build/play
@@ -29,9 +30,13 @@ until grep -q ready "$work/server.txt"; do
 	sleep 0.2
 done
 if [ -n "$picture" ]; then
+	rm -f "$work"/shown*.json "$work"/*.rgba
 	node tools/play/picture.js widths "$work"
-	lune run tools/play/client "$port" "$script" "$work"
+	# A script that fails still has its pictures, up to where it did.
+	failed=0
+	lune run tools/play/client "$port" "$script" "$work" || failed=1
 	node tools/play/picture.js draw "$work" "$picture"
+	exit "$failed"
 else
 	lune run tools/play/client "$port" "$script"
 fi

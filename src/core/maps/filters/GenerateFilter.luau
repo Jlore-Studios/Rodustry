@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/GenerateFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form; a host may rest between rows (Threads.rest).
 
 -- A map generation filter: a pass over a map's tiles. A map keeps a list of them, which run each time it loads, and
 -- the editor applies them by hand.
@@ -27,6 +27,7 @@ local Pack = require("../../arc/util/Pack")
 local Rand = require("../../arc/math/Rand")
 local Ridged = require("../../arc/util/noise/Ridged")
 local Simplex = require("../../arc/util/noise/Simplex")
+local Threads = require("../../arc/util/Threads")
 local Vars = require("../../Vars")
 
 local f32, int32, toInt = Num.f32, Num.int32, Num.toInt
@@ -67,6 +68,9 @@ function GenerateFilter.apply(self: any, tiles: any, input: any)
 		local packed = buffer.create(size * 6)
 
 		for i = 0, size - 1 do
+			if i % tiles.width == 0 then
+				Threads.rest()
+			end
 			input:set(tiles:geti(i))
 			self:applyGenerateInput(input)
 
@@ -78,6 +82,9 @@ function GenerateFilter.apply(self: any, tiles: any, input: any)
 		-- write to buffer
 		local content = Vars.content
 		for i = 0, size - 1 do
+			if i % tiles.width == 0 then
+				Threads.rest()
+			end
 			local tile = tiles:geti(i)
 
 			local block: any = content:block(buffer.readi16(packed, i * 6))
@@ -95,6 +102,9 @@ function GenerateFilter.apply(self: any, tiles: any, input: any)
 		end
 	else
 		for _, tile in tiles do
+			if tile.x == 0 then
+				Threads.rest()
+			end
 			input:set(tile)
 			self:applyGenerateInput(input)
 
