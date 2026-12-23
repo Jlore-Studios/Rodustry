@@ -5,14 +5,17 @@
 -- tick's state, effects, heals, damage, spawns, puddles and draws from Mathf.rand are held to Java's, bit for bit
 -- (tools/extract/VectorsUnits.java, whose run drives upstream's own Units, Damage, Puddles, Lightning and Call).
 --
--- Those five are other lanes' and not ported yet, so the spec stands in for them (entities/units/Needs) with what each
--- does to the things a run logs, over the ported QuadTree. When one lands, its stand-in here goes.
+-- Lightning is the bullets lane's and not ported yet, so the spec stands in for it (entities/units/Needs) with what it
+-- does to the things a run logs. When it lands, its stand-in here goes. Units and Damage are the real ones, with checks
+-- of the arguments that Java's headless run doesn't show.
 
 local assert = require("../../../assert")
 local units = require("../../../units")
 local Blocks = require("../../../../src/core/content/Blocks")
 local BulletType = require("../../../../src/core/entities/bullet/BulletType")
+local BlockIndexer = require("../../../../src/core/ai/BlockIndexer")
 local Color = require("../../../../src/core/arc/graphics/Color")
+local Damage = require("../../../../src/core/entities/Damage")
 local EventType = require("../../../../src/core/game/EventType")
 local Events = require("../../../../src/core/arc/Events")
 local Fx = require("../../../../src/core/content/Fx")
@@ -25,14 +28,17 @@ local Needs = require("../../../../src/core/entities/units/Needs")
 local Num = require("../../../../src/core/java/Num")
 local Position = require("../../../../src/core/arc/math/geom/Position")
 local PosComp = require("../../../../src/core/entities/comp/PosComp")
+local Pools = require("../../../../src/core/arc/util/pooling/Pools")
+local Puddle = require("../../../../src/core/entities/Puddle")
 local QuadTree = require("../../../../src/core/arc/math/geom/QuadTree")
 local Rand = require("../../../../src/core/arc/math/Rand")
 local Rect = require("../../../../src/core/arc/math/geom/Rect")
-local Sized = require("../../../../src/core/entities/Sized")
+local Seq = require("../../../../src/core/arc/struct/Seq")
 local StatusEffects = require("../../../../src/core/content/StatusEffects")
 local Team = require("../../../../src/core/game/Team")
 local Time = require("../../../../src/core/arc/util/Time")
 local Tile = require("../../../../src/core/world/Tile")
+local Units = require("../../../../src/core/entities/Units")
 local Vars = require("../../../../src/core/Vars")
 local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
 local VelComp = require("../../../../src/core/entities/comp/VelComp")
@@ -151,6 +157,13 @@ local ProbeBuilding = class({
 	hitbox = function(self: any, out: any)
 		out:setCentered(self.x, self.y, self.block.size * 8, self.block.size * 8)
 	end,
+	applyHealSuppression = function(self: any, amount: number, color: any)
+		row(SUPPRESS, self.index, bits(amount), Num.int32(color:rgba8888()))
+	end,
+	wasRecentlyHealed = function(_self: any, _duration: number): boolean
+		return true
+	end,
+	healSuppressionTime = -1,
 	damageTeam = function(self: any, team: any, amount: number)
 		row(DAMAGE, self.index, team.id, bits(amount))
 		self.health = f32(self.health - amount)
@@ -190,88 +203,21 @@ local function newUnit(index: number): any
 	}, ProbeUnit)
 end
 
--- A team's units and buildings, which Java keeps in its TeamData.
-type TeamTrees = { team: any, units: any, builds: any }
-local present: { TeamTrees } = {}
-
-local function overlapping(team: any, x: number, y: number, width: number, height: number, cons: (any) -> ())
-	for _, trees in present do
-		if trees.team == team then
-			trees.units:intersect(x, y, width, height, cons)
-		end
-	end
-end
-
-local function near(x: number, y: number, range: number, cons: (any) -> ()): (any) -> ()
-	return function(e: any)
-		if e:within(x, y, f32(range + f32(Sized.hitSize(e) / 2))) then
-			cons(e)
-		end
-	end
-end
-
-local function nearbyBuildings(x: number, y: number, range: number, cons: (any) -> ())
-	local found = {}
-	for _, trees in present do
-		trees.builds:intersect(f32(x - range), f32(y - range), f32(range * 2), f32(range * 2), function(b: any)
-			table.insert(found, b)
-		end)
-	end
-	for _, b in found do
-		near(x, y, range, cons)(b)
-	end
-end
-
-local canCreate = true
 local lightningType: any = nil
 
 local standIns: { [string]: any } = {
-	Units = {
-		nearby = function(team: any?, x: number, y: number, range: number, cons: (any) -> ())
-			for _, trees in present do
-				if team == nil or trees.team == team then
-					local size = f32(range * 2)
-					overlapping(trees.team, f32(x - range), f32(y - range), size, size, near(x, y, range, cons))
-				end
-			end
-		end,
-		nearbyEnemies = function(team: any, x: number, y: number, width: number, height: number, cons: (any) -> ())
-			for _, trees in present do
-				if trees.team ~= team then
-					overlapping(trees.team, x, y, width, height, cons)
-				end
-			end
-		end,
-		nearbyBuildings = nearbyBuildings,
+	Units = setmetatable({
 		canCreate = function(team: any, unitType: any): boolean
 			assert.equal(team, units.owner.team)
 			assert.equal(unitType.name, "rodustry-spawned")
-			return canCreate
+			return Units.canCreate(team, unitType)
 		end,
 		notifyUnitSpawn = function(unit: any)
 			assert.equal(unit.index, 50)
+			Units.notifyUnitSpawn(unit)
 		end,
-	},
-	Call = {
-		unitSafeDeath = function(unit: any)
-			unit:remove()
-		end,
-	},
-	Damage = {
-		findAbsorber = function(team: any, x1: number, y1: number, x2: number, y2: number): any
-			local absorber: any = nil
-			local found = World.raycast(
-				World.toTile(x1),
-				World.toTile(y1),
-				World.toTile(x2),
-				World.toTile(y2),
-				function(x: number, y: number): boolean
-					absorber = Vars.world:build(x, y)
-					return absorber ~= nil and absorber.team ~= team and absorber.block.absorbLasers
-				end
-			)
-			return if found then absorber else nil
-		end,
+	}, { __index = Units }),
+	Damage = setmetatable({
 		applySuppression = function(
 			team: any,
 			x: number,
@@ -283,28 +229,11 @@ local standIns: { [string]: any } = {
 			source: any,
 			color: any
 		)
-			-- headless, Java does nothing with these three
 			assert.equal(maxDelay > 0 and particleChance, 13)
 			assert.equal(source, units.owner)
-			nearbyBuildings(x, y, range, function(b: any)
-				if b.team ~= team and not b.block.privileged then
-					row(SUPPRESS, b.index, bits(f32(reload + 1)), Num.int32(color:rgba8888()))
-				end
-			end)
+			Damage.applySuppression(team, x, y, range, reload, maxDelay, particleChance, source, color)
 		end,
-	},
-	Puddles = {
-		get = function(tile: any): any
-			return Vars.world.tiles:getPuddle(tile:array())
-		end,
-		deposit = function(tile: any, liquid: any, amount: number)
-			assert.equal(Vars.world.tiles:getPuddle(tile:array()), nil)
-			-- a new Puddle's lastRipple and effectTime
-			Mathf.random(40)
-			Mathf.random(50)
-			Vars.world.tiles:setPuddle(tile:array(), { liquid = liquid, amount = Num.min(amount, 70) })
-		end,
-	},
+	}, { __index = Damage }),
 	Lightning = {
 		create = function(team: any, color: any, damage: number, x: number, y: number, angle: number, length: number)
 			for i = 1, length // 2 do
@@ -320,9 +249,13 @@ local standIns: { [string]: any } = {
 	},
 }
 
-local spawned: any = { name = "rodustry-spawned", made = 0, ready = {} }
+local spawned: any = { name = "rodustry-spawned", id = 0, made = 0, ready = {} }
 for i = 0, 15 do
 	spawned.ready[i + 1] = newUnit(50 + i)
+end
+
+function spawned.isBanned(_self: any): boolean
+	return false
 end
 
 function spawned.create(self: any, team: any): any
@@ -412,12 +345,17 @@ local function run(kind: string, caseSeed: number, ability: any, want: any): str
 	rules.unitDamageMultiplier = half(rand, 1, 0.5, 2)
 	rules.unitBuildSpeedMultiplier = half(rand, 1, 0.5, 2)
 	rules.coreCapture = rand:randomInt(1) == 0
+	rules.unitCap = 0
+	rules.unitCapVariable = false
 
-	local trees: { [any]: TeamTrees } = {}
-	present = {}
-	for i, team in TEAMS do
-		present[i] = { team = team, units = QuadTree.new(bounds), builds = QuadTree.new(bounds) }
-		trees[team] = present[i]
+	Vars.state.teams.present:clear()
+	Vars.indexer.activeTeams = Seq.new()
+	for _, team in TEAMS do
+		local data = team:data()
+		Vars.state.teams.present:add(data)
+		data.unitTree = QuadTree.new(bounds)
+		data.buildingTree = QuadTree.new(bounds)
+		Vars.indexer.activeTeams:add(team)
 	end
 
 	local all = {}
@@ -451,7 +389,7 @@ local function run(kind: string, caseSeed: number, ability: any, want: any): str
 			tile.build = b
 			table.insert(standing, tile)
 		end
-		trees[b.team].builds:insert(b)
+		b.team:data().buildingTree:insert(b)
 		builds[i + 1] = b
 	end
 
@@ -516,11 +454,11 @@ local function run(kind: string, caseSeed: number, ability: any, want: any): str
 		unit.fog = rand:randomInt(5) == 0
 		unit.damageMultiplier = half(rand, 1, 0.5, 2)
 		unit.healthMultiplier = 1
-		for _, team in present do
-			team.units:clear()
+		for _, team in TEAMS do
+			team:data():tree():clear()
 		end
 		for _, u in all do
-			trees[u.team].units:insert(u)
+			u.team:data().unitTree:insert(u)
 		end
 		local tree = Groups.bullet:tree()
 		tree:clear()
@@ -544,7 +482,7 @@ local function run(kind: string, caseSeed: number, ability: any, want: any): str
 			bullets[i + 1] = b
 		end
 		spawned.made = 0
-		canCreate = rand:randomInt(3) ~= 0
+		spawned.useUnitCap = rand:randomInt(3) == 0
 		lightningType.count = 0
 
 		ability:update(unit)
@@ -636,7 +574,7 @@ local FX = { absorb = 20, shieldBreak = 21, arcShieldBreak = 22, healBlockFull =
 local function withGame(body: () -> ())
 	local needs, fx: any = Needs, Fx
 	local before: { [string]: any } = {}
-	for _, name in { "content", "world", "state", "headless", "player" } do
+	for _, name in { "content", "world", "state", "indexer", "headless", "player" } do
 		before[name] = (Vars :: any)[name]
 	end
 	local neededBefore, effectsBefore = table.clone(needs), {}
@@ -645,12 +583,18 @@ local function withGame(body: () -> ())
 		row(EVENT, 0, e.unit.index, bits(e.spawner == nil), bits(e.spawnerUnit == units.owner))
 	end
 	Events.on(EventType.UnitCreateEvent, onCreate)
+	local dropIndexer: (() -> ())? = nil
+	-- A reused puddle takes its ID as it is freed, so what earlier specs freed would shift the IDs.
+	Pools.get(Puddle, Puddle.new):clear()
 	local ok, err = pcall(function()
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		local world: any = World.new()
 		Vars.world = world
+		dropIndexer = Events.collect(function()
+			Vars.indexer = BlockIndexer.new()
+		end)
 		world:resize(WORLD, WORLD)
 		for y = 0, WORLD - 1 do
 			for x = 0, WORLD - 1 do
@@ -670,7 +614,12 @@ local function withGame(body: () -> ())
 		Groups.bullet:add(resident)
 		body()
 	end)
+	if dropIndexer ~= nil then
+		dropIndexer()
+	end
 	Groups.bullet:remove(resident)
+	-- the puddles that deposits made, whose removal needs the world
+	Groups.clear()
 	Events.remove(EventType.UnitCreateEvent, onCreate)
 	for name in FX do
 		if effectsBefore[name] ~= nil then
@@ -680,7 +629,7 @@ local function withGame(body: () -> ())
 	for name, value in neededBefore do
 		needs[name] = value
 	end
-	for _, name in { "content", "world", "state", "headless", "player" } do
+	for _, name in { "content", "world", "state", "indexer", "headless", "player" } do
 		(Vars :: any)[name] = before[name]
 	end
 	units.owner = nil

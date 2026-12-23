@@ -22,6 +22,9 @@ local Vars = {}
 -- The tile size in pixels. Java's constant 8.
 Vars.tilesize = 8
 
+-- The size an item is drawn at on a belt. Java's constant 5.
+Vars.itemSize = 5
+
 -- The largest a block can be, in tiles: the construct blocks run from 1 to this. Java's constant 16.
 Vars.maxBlockSize = 16
 -- icon sizes for UI
@@ -32,6 +35,12 @@ Vars.iconSmall = 8 * 3
 
 -- The world the game runs in. Null in upstream until the game loads a map, and the same here.
 Vars.world = (nil :: any) :: World.World
+
+-- The longest text a ping shows, in characters. Java's constant 40.
+Vars.maxPingTextLength = 40
+
+-- How far a player reaches to give and take items, in world units. Java's constant 220f.
+Vars.itemTransferRange = 220
 
 -- Units are circles of this part of their hit size to each other's physics. Java's 0.6f.
 Vars.unitCollisionRadiusScale = 0.6000000238418579
@@ -47,6 +56,11 @@ Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
 
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
+
+-- Whether the application is running on a mobile device, and on Android. Upstream's Vars.init() asks Core.app; false
+-- until a host with touch controls says so.
+Vars.mobile = false
+Vars.android = false
 
 -- Whether lights are drawn.
 Vars.enableLight = true
@@ -107,6 +121,9 @@ Vars.unitPhysics = PhysicsProcess.new()
 -- Whether this game is hosted, joined or neither.
 Vars.net = Net.new()
 
+-- What a server does: its players' admins, commands and snapshots. Upstream's launcher makes it; nil until a host does.
+Vars.netServer = nil :: any
+
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
 
@@ -127,6 +144,11 @@ Vars.logicVars = nil :: any
 -- same here. They are on the host's files, or in memory without any (src/core/java/FileSystem.luau).
 Vars.assetCacheDirectory = nil :: any
 Vars.assetCache = nil :: any
+
+-- The port a server listens on, unless its config says otherwise. Java's constant 6567.
+Vars.port = 6567
+-- Maximum distance between mine and core that supports automatic transferring.
+Vars.mineTransferRange = 220
 
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000

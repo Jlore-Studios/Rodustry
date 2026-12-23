@@ -40,16 +40,28 @@ local function vars(): any
 	return varsModule
 end
 
+local callModule: any = nil
 local function call(): any
-	return (require :: any)("../gen/Call")
+	if callModule == nil then
+		callModule = (require :: any)("../gen/Call")
+	end
+	return callModule
 end
 
+local groupsModule: any = nil
 local function groups(): any
-	return (require :: any)("../gen/Groups")
+	if groupsModule == nil then
+		groupsModule = (require :: any)("../gen/Groups")
+	end
+	return groupsModule
 end
 
+local unitPayloadModule: any = nil
 local function unitPayload(): any
-	return (require :: any)("../world/blocks/payloads/UnitPayload")
+	if unitPayloadModule == nil then
+		unitPayloadModule = (require :: any)("../world/blocks/payloads/UnitPayload")
+	end
+	return unitPayloadModule
 end
 
 -- Vars.tilesize
