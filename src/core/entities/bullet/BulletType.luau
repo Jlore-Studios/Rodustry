@@ -903,6 +903,8 @@ local function initBullet(self: BulletType, b: any)
 	end
 end
 
+local bulletsModule: any = nil
+
 -- init(), the content init the loader runs, and init(bullet), the entity init: one method told apart by arity.
 function BulletType.init(self: BulletType, b: any?)
 	if b ~= nil then
@@ -934,7 +936,10 @@ function BulletType.init(self: BulletType, b: any?)
 
 	if self.lightningType == nil then
 		-- Bullets, on first use: BulletType requires the content, which requires this module.
-		local Bullets = (require :: any)("../../content/Bullets")
+		if bulletsModule == nil then
+			bulletsModule = (require :: any)("../../content/Bullets")
+		end
+		local Bullets = bulletsModule
 		self.lightningType = if not self.collidesAir
 			then Bullets.damageLightningGround
 			elseif not self.collidesGround then Bullets.damageLightningAir
