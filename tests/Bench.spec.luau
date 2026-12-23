@@ -54,6 +54,10 @@ return keep({ Core, Vars }, {
 		assert.equal(stats.median(runs).mean, 3)
 	end,
 
+	["of the same ticks run twice, what each took at least"] = function()
+		assert.equal(stats.least({ 5, 1, 20 }, { 4, 2, 20 }), { 4, 1, 20 })
+	end,
+
 	["a run fails on another world and on twice the time, by the machine's speed"] = function()
 		local baseline = run({})
 		assert.equal(stats.problem(run({ mean = 20 }), baseline), nil)

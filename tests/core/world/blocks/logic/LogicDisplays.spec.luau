@@ -18,6 +18,7 @@ local DrawList = require("../../../../../src/view/DrawList")
 local drawn = require("../../../../drawn")
 local Events = require("../../../../../src/core/arc/Events")
 local EventType = require("../../../../../src/core/game/EventType")
+local Fonts: any = require("../../../../../src/core/ui/Fonts")
 local FrameBuffer: any = require("../../../../../src/core/arc/graphics/gl/FrameBuffer")
 local fs = require("@lune/fs")
 local Groups: any = require("../../../../../src/core/gen/Groups")
@@ -375,17 +376,32 @@ return keep({ Core, Vars }, {
 		assert.equal(list.count, 2)
 	end),
 
-	["a character waits for the logic font"] = screens(function(list)
+	["a character that the logic font lacks draws nothing"] = screens(function(list)
 		scene(list)
 		did.place("logic-display", 5, 5)
 		local build = Vars.world:build(5, 5)
 		build:draw()
 		local commands = LongSeq.new()
 		commands:add(DisplayCmd.get(LogicDisplay.commandPrint, 0, 0, 65, 0, 0, 0))
+		local asked = {}
+		Fonts.logic = {
+			getData = function(): any
+				return {
+					getGlyph = function(_self: any, ch: number)
+						table.insert(asked, ch)
+						return nil
+					end,
+				}
+			end,
+		}
 		build:drawLongSeq(commands)
-		assert.errors(function()
-			build:draw()
-		end, "not yet ported (Fonts.logic)")
-		build.buffer:end_()
+		list:begin()
+		build:draw()
+		Fonts.logic = nil
+		assert.equal(asked, { 65 })
+		assert.equal(build.commands.size, 0)
+		for i = 0, list.count - 1 do
+			assert.truthy(list:source(i).name ~= "Fonts.logic", "nothing of the font's is drawn")
+		end
 	end),
 })
