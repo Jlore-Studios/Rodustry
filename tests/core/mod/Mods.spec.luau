@@ -333,7 +333,10 @@ for i, run in json.decode(fs.readFile("data/upstream/vectors/mods-sprites.json")
 	tests[`atlas {i} with the mods' sprites is Java's`] = withMods(function()
 		writeFiles(run.files)
 		Core.settings = Settings.new()
-		Core.settings:put("linear", run.linear)
+		-- The third leaves it unset (null).
+		if i ~= 3 then
+			Core.settings:put("linear", run.linear)
+		end
 		Vars.modDirectory = Fi.new("mods")
 		Vars.tree = FileTree.new()
 		Vars.content = ContentLoader.new()

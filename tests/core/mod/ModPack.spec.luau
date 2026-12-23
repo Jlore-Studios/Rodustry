@@ -120,6 +120,20 @@ return keep({ Core, Vars }, {
 		assert.equal(bullet.fragBullet.damage, 4)
 	end),
 
+	["mods imported from files of one name each keep their own"] = launched(function()
+		Vars.ui = nil
+		for _, name in { "ash", "brick", "cinder" } do
+			local file = Fi.new(`downloads/{name}/mod pack.zip`)
+			file:writeBytes(zip({ { "mod.json", `\{"name": "{name}", "minGameVersion": "160"\}` } }))
+			Vars.mods:importMod(file)
+		end
+		local files = {}
+		for _, mod in Vars.mods:list() do
+			table.insert(files, `{mod.name} {mod.file:name()}`)
+		end
+		assert.equal(files, { "ash mod_pack.zip", "brick mod_pack1.zip", "cinder mod_pack2.zip", "ember test_mod.zip" })
+	end),
+
 	-- ModTestAllure.begin.
 	["a unit of it is in the world, and alive"] = launched(function()
 		local kind = Vars.content:unit("ember-0b11-cinder")

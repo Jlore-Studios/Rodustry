@@ -13,7 +13,7 @@
 //   no block are at the end, with null for the rest.
 //
 // mods-sprites.json: Mods.loadAsync, which makes an atlas of the game's and the mods' sprites, on a client with an atlas
-//   of made-up pages. [{"linear": , "files": as in a run, "steps": [[operation, what was logged or fired, what it threw], ...], "pages":
+//   of made-up pages. [{"linear": the setting or null, "files": as in a run, "steps": [[operation, what was logged or fired, what it threw], ...], "pages":
 //   [the texts of the atlas' textures, sorted], "regions": [[name, texture, x, y, width, height, splits, pads, scale], ...]
 //   by name, "icons": [[the mods' content, its two icons], ...], "error": what getPixmap throws then}, ...]. A texture's
 //   text is as in images-packer.json.
@@ -255,7 +255,8 @@ public class VectorsMods{
         Vars.modDirectory = new Sorted(new File(base, "mods"));
         Vars.modDirectory.mkdirs();
         Core.settings.clear();
-        Core.settings.put("linear", run % 2 == 0);
+        // unset, it's true
+        if(run != 2) Core.settings.put("linear", run == 0);
         Vars.tree = new FileTree();
         Vars.content = new mindustry.core.ContentLoader();
         Vars.content.createBaseContent();
@@ -318,7 +319,7 @@ public class VectorsMods{
         }catch(RuntimeException e){
             error = quote(e.toString());
         }
-        String result = "{\"linear\": " + (run % 2 == 0) + ", \"files\": " + written + ",\n\"steps\": " + steps + ",\n\"pages\": " + quoted(textures) + ",\n\"regions\": [" + String.join(",\n", regions.values()) + "],\n\"icons\": " + icons + ",\n\"error\": " + error + "}";
+        String result = "{\"linear\": " + (run == 2 ? "null" : run == 0) + ", \"files\": " + written + ",\n\"steps\": " + steps + ",\n\"pages\": " + quoted(textures) + ",\n\"regions\": [" + String.join(",\n", regions.values()) + "],\n\"icons\": " + icons + ",\n\"error\": " + error + "}";
         Core.app = app;
         Vars.headless = true;
         Vars.maxTextureSize = 2048;

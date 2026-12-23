@@ -191,7 +191,7 @@
 ["whiteui", "256x256 nearest 4047054605", 16, 2, 3, 3, null, null, 1.0]],
 "icons": [["tints-tin", null, null], ["walls-bigwall", "walls-bigwall", "walls-bigwall"], ["walls-seam", "walls-seam1", "walls-seam1"], ["tints-goo", "tints-goo", "tints-goo"], ["tints-dizzy", "tints-dizzy", "tints-dizzy"], ["walls-bug", "walls-bug", "walls-bug"]],
 "error": null},
-{"linear": true, "files": [
+{"linear": null, "files": [
 ["mods/tints/mod.json", "name: tints\u000aminGameVersion: \"160\"\u000aversion: \"1\"\u000apregenerated: true", null],
 ["mods/tints/content/items/tin.json", "hardness: 3\u000aframes: 3\u000atransitionFrames: 2", null],
 ["mods/tints/content/liquids/goo.json", "color: ff0000", null],
