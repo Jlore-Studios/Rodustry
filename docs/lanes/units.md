@@ -47,6 +47,14 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      the field is `tileField`), and its 17 tracker entries. Everything else passes. When that branch is ready, merge it,
      run Loop 2 and open the pull request.
 
+6. **`lane/units-06-targeting`: weapons find their own targets.** `Weapon`'s findTarget, checkTarget, predictTarget and a
+   missile's shooter, and the point defenses' and the repair beam's findTarget. `PointDefenseBulletWeapon` is whole. It
+   stands on slice 5, and waits with it.
+   - Proof: `WeaponTargeting.spec`. 160 weapons of random fields on real units among others, buildings and bullets that
+     change at random, for 24 ticks, to the bit.
+   - 39 of 40 mutants fail the spec. The last leaves out the rounding of the range plus `shootY`, which shows only for a
+     target at that exact distance.
+
 ## Decisions
 
 - **Names that clash with a field** (CLAUDE.md, rule 3): `Weapon`'s protected `shoot` and `bullet` are `shootUnit` and
@@ -71,7 +79,6 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-6. The weapons' targeting (`lane/units-06-targeting`): findTarget, checkTarget, predictTarget and a missile's shooter.
 7. Drawing, with the view lane's `Draw`.
 
 ## Needs

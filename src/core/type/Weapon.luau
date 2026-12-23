@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing, sounds, addStats' rows and findTarget's search.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing, sounds and addStats' rows.
 
 -- A unit's weapon: what it shoots, how fast, and from where on the body. Its state on a unit is a WeaponMount.
 --
@@ -19,8 +19,6 @@
 --   - toString is __tostring, as Obj gives it (CLAUDE.md, rule 3).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - findTarget and checkTarget search with Units, and predictTarget aims with Predict (the bullets lane).
---   - A missile's bullets take its shooter from MissileAI (the ai lane); until it is ported no unit has one.
 --   - Sounds: a weapon given an active or a continuous shoot sound errors on a client.
 --   - Rendering: draw, drawOutline and load (Draw, the atlas, DrawPart).
 --   - Stats: addStats writes its inaccuracy and reload rows to a UI table with bundle text, so each
@@ -33,12 +31,14 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local Pal = require("../graphics/Pal")
+local Predict = require("../entities/Predict")
 local Seq = require("../arc/struct/Seq")
 local ShootPattern = require("../entities/pattern/ShootPattern")
 local StatValues = require("../world/meta/StatValues")
 local StatusEffects = require("../content/StatusEffects")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
+local Units = require("../entities/Units")
 local Vars = require("../Vars")
 local WeaponMount = require("../entities/units/WeaponMount")
 
@@ -333,7 +333,9 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 			) and can
 
 			if self.predictTarget then
-				notPorted("Predict")
+				local to = Predict.intercept(unit, target, bullet)
+				mount.aimX = to.x
+				mount.aimY = to.y
 			else
 				mount.aimX = target.x
 				mount.aimY = target.y
@@ -468,19 +470,23 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 end
 
 function Weapon.findTarget(
-	_self: Weapon,
-	_unit: any,
-	_x: number,
-	_y: number,
-	_range: number,
-	_air: boolean,
-	_ground: boolean
+	self: Weapon,
+	unit: any,
+	x: number,
+	y: number,
+	range: number,
+	air: boolean,
+	ground: boolean
 ): any
-	return notPorted("Units")
+	return Units.closestTarget(unit.team, x, y, f32(range + math.abs(self.shootY)), function(u: any): boolean
+		return u:checkTarget(air, ground)
+	end, function(t: any): boolean
+		return ground and (unit.type.targetUnderBlocks or not t.block.underBullets)
+	end)
 end
 
-function Weapon.checkTarget(_self: Weapon, _unit: any, _target: any, _x: number, _y: number, _range: number): boolean
-	return notPorted("Units")
+function Weapon.checkTarget(self: Weapon, unit: any, target: any, x: number, y: number, range: number): boolean
+	return Units.invalidateTarget(target, unit.team, x, y, f32(range + math.abs(self.shootY)))
 end
 
 function Weapon.bulletRotation(self: Weapon, unit: any, mount: any, bulletX: number, bulletY: number): number
@@ -567,8 +573,10 @@ function Weapon.bulletUnit(
 		else baseLife
 	local angle = f32(shootAngle + Mathf.range(f32(self.inaccuracy + bullet.inaccuracy)))
 
-	-- A missile passes its shooter down to its bullets, once MissileAI is ported.
-	local shooter = unit
+	-- Pass the missile's shooter down to its bullets. Its AI needs the content, which needs this module.
+	local controller = unit.controller
+	local MissileAI = (require :: any)("../ai/types/MissileAI")
+	local shooter = if MissileAI.instanceOf(controller) then controller.shooter else unit
 	mount.bullet = bullet:create(
 		unit,
 		shooter,
