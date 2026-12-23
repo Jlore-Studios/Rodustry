@@ -95,10 +95,10 @@ return {
 			end
 			local list = Core.batch
 			for _, bits in { 0, 7, 255 } do
-				local build = wallish:newBuilding()
-				build.block, build.x, build.y, build.autotileBits = wallish, 24, 40, bits
+				local placed = wallish:newBuilding()
+				placed.block, placed.x, placed.y, placed.autotileBits = wallish, 24, 40, bits
 				list:begin()
-				build:drawCached()
+				placed:drawCached()
 				list:finish()
 				assert.equal(list.count, 1)
 				local got = drawn.command(list, 0)
