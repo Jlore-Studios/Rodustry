@@ -1411,11 +1411,13 @@ public class VectorsPayloads{
         return text;
     }
 
-    /** The shaders of what take() returns next, if any: [[index, shader's name, its parameters...], ...]. */
+    /** The shaders of what take() returns next, if any: [[index, shader's name, its parameters...], ...], then the alpha
+     *  that blockbuild is left with. */
     static String shaders(){
         StringJoiner text = new StringJoiner(", ", "[", "]");
         Seq<String> shaded = ((Recorder)Core.batch).shaded;
         for(int i = 0; i < shaded.size; i++) if(!shaded.get(i).equals("null")) text.add("[" + i + ", " + shaded.get(i).substring(1));
+        if(text.length() > 2) text.add("[-1, \"after\", \"alpha\", " + f(Shaders.blockbuild.alpha) + "]");
         return text.toString();
     }
 
@@ -1617,12 +1619,12 @@ public class VectorsPayloads{
         /** Content can't be made twice. */
         static UnitType blank;
 
-        /** A payload of a unit type that only draws one region: its size is the unit's elevation, and the scale. */
+        /** A payload of a unit type that only draws one region, turned as the unit is: its size is the unit's elevation, and the scale. */
         UnitPayload blank() throws Exception{
             if(!Core.atlas.has("warned")) region("warned", 50, 34);
             if(blank == null) blank = new UnitType("rodustry-blank"){
                 @Override public void draw(Unit unit){
-                    Draw.rect("warned", unit.x, unit.y, unit.elevation * 10f + 1f, Draw.xscl);
+                    Draw.rect("warned", unit.x, unit.y, unit.elevation * 10f + 1f, Draw.xscl, unit.rotation);
                 }
             };
             Unit unit = UnitTypes.mono.create(Team.sharded);
@@ -1811,6 +1813,8 @@ public class VectorsPayloads{
 
             // What is being made.
             d.add(made(factory.newBuilding(), factory), 7, 6, 2, 0f, sides(0), new Object[]{"currentPlan", 0, "progress", 900f, "speedScl", 0.65f, "time", 47.5f}, "draw");
+            // A unit held turns with its block.
+            d.add(made(factory.newBuilding(), factory), 7, 6, 3, 0f, sides(0), new Object[]{"currentPlan", -1, "payload", d.blank(), "payVector", new Vec2(1.5f, -3f), "payRotation", 45f}, "draw");
             d.regions(UnitTypes.fortress, "fullIcon");
             d.regions(UnitTypes.mace, "fullIcon");
             float[][] rebuilt = {{0f, 0f}, {333f, 0.005f}};
@@ -1840,6 +1844,7 @@ public class VectorsPayloads{
                     d.animated = rot != 2;
                     d.add(made(maker.newBuilding(), maker), 21, 22, rot, 500.5f + rot, sides(0), states[rot], "draw");
                     d.animated = null;
+                    d.add(made(maker.newBuilding(), maker), 21, 22, rot, 0f, sides(0), new Object[]{"tile", true, "payload", d.blank(), "payVector", new Vec2(rot, 4f), "payRotation", 45f}, "draw");
                 }
             }
             return d.end();

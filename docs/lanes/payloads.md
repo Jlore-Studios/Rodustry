@@ -81,7 +81,8 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
 Saves: 126 changes, none survives (`PayloadRevisions.spec` caught the last 30). Drawing: 634 changes. What survives draws
 the same: a color, stroke or layer that the next call sets again, an offset that is 0 for the block's size, a half turn
 either way, a layer bound that nothing draws near. The deconstructor's warning isn't covered until `gen.Icon` is
-ported.
+ported. What is under construction: 387 changes to the seven `draw`s that have it, and again only what draws the same
+survives (a rounding too small to see, a flush the draw list has no use for).
 
 ## Open problems
 

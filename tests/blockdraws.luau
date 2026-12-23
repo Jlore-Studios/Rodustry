@@ -107,6 +107,9 @@ local function watchShaders(list: any): () -> { any }
 	end
 	return function(): { any }
 		list.draw, list.drawVertices = nil, nil
+		if #shaded > 0 then
+			table.insert(shaded, { -1, "after", "alpha", blockbuild.alpha } :: { any })
+		end
 		return shaded
 	end
 end
@@ -143,7 +146,7 @@ local function building(name: string, x: number, y: number, id: number): any
 	return build
 end
 
--- A payload of a unit type that only draws one region: its size is the unit's elevation, which the payload draws as 0,
+-- A payload of a unit type that only draws one region, turned as the unit is: its size is the unit's elevation, which the payload draws as 0,
 -- and the scale.
 local function blank(): any
 	local unit: any = {
@@ -153,7 +156,7 @@ local function blank(): any
 		rotation = 0,
 		type = {
 			draw = function(_type: any, u: any)
-				Draw.rect("warned", u.x, u.y, u.elevation * 10 + 1, Draw.xscl)
+				Draw.rect("warned", u.x, u.y, u.elevation * 10 + 1, Draw.xscl, u.rotation)
 			end,
 		},
 	}
