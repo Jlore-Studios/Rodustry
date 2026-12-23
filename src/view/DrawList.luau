@@ -89,6 +89,7 @@ local SPRITE, QUAD = 1, 2
 -- A record's bytes: kind (u8) at 0, the layer (f32) at 4, the mix color (u32) at 8, then
 --   for a sprite, its color (u32) at 12 and x, y, originX, originY, width, height, rotation, u, v, u2, v2 (f32) from 16;
 --   for a quad, x, y, color, u, v for each corner, 20 bytes each, from 12.
+-- roblox/client/render/SpriteFrame reads them too, and has STRIDE again.
 local STRIDE = 92
 
 function DrawList.new(): DrawList

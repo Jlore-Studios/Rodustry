@@ -46,26 +46,25 @@ type Frames = { times: { number }, yards: { number }, drawn: { Drawn }, of: { [a
 
 local listening: Frames? = nil
 
--- The same work after each frame, of a frame's kind (fields, calls, arithmetic, a table made): how fast the machine is just
--- then. A container's speed changes by a third from one minute to the next, and a frame's time over this one's doesn't.
-local yard = { at = 0, sum = 0 }
-function yard.step(self: any, by: number): { number }
+-- The same work after each frame, of a frame's kind (fields, calls, arithmetic): how fast the machine is just then. A
+-- container's speed changes by a third from one minute to the next, and a frame's time over this one's doesn't. It makes no
+-- tables, or it would pay for the garbage of the frame before it.
+local yard = { at = 0, sum = 0, last = 0 }
+function yard.step(self: any, by: number): number
 	self.at += 1
 	self.sum = (self.sum + by * 0.5) % 1024
-	return { self.sum, by }
+	self.last = by
+	return self.sum
 end
 local function yardstick(): number
 	local began = os.clock()
-	for i = 1, 6000 do
-		local made = yard:step(i)
-		if made[1] > made[2] then
+	for i = 1, 8000 do
+		if yard:step(i) > yard.last then
 			yard.at = 0
 		end
 	end
 	return os.clock() - began
 end
--- Studio's 32.5 ms of script a frame (docs/lanes/speed.md) over what the fight took in yardsticks when that was measured.
-local STUDIO = 32.5 / 35.2
 
 -- tools/frame/client: a SpriteFrame has shown a list. The world's comes before the interface's in a frame.
 function meter.shown(frame: any, list: any)
@@ -137,14 +136,7 @@ function meter.measure(name: string, count: number, play: (count: number) -> ())
 		)
 	)
 	local yards, middle = sorted(frames.yards), math.ceil(#times / 2)
-	print(
-		string.format(
-			"  %.2f yardsticks of %.3f ms, about %.1f ms in Studio",
-			times[middle] / yards[middle],
-			yards[middle] * 1000,
-			times[middle] / yards[middle] * STUDIO
-		)
-	)
+	print(string.format("  %.1f yardsticks of %.3f ms", times[middle] / yards[middle], yards[middle] * 1000))
 	for i, drawn in frames.drawn do
 		print(
 			string.format(
