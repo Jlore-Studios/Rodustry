@@ -18,9 +18,14 @@
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
 --   press(icon)               a click, or a phone's tap, on the first button with that icon (Icon's name)
---   say(text)                 a click, or a tap, on the button with that text
+--   say(text)                 a click, or a tap, on the button with that text, or on the text itself (a map's card),
+--                             scrolled to if a list has it further down
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   has(text), texts()        whether a text is in the dialog that is open, or on the screen, and all that are
+--   scroll(x, y, n)           the mouse's wheel there, n notches down, or up if below 0
+--   write(text)               a text typed, into the field that was clicked
+--   shot(name)                a picture of now, beside the one of the end: picture-name.png
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
@@ -38,6 +43,8 @@ local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
 local players = require("../../tests/roblox/players")
 local sounds = require("../../tests/roblox/sounds") :: any
+local Obj = require("../../src/core/java/Obj") :: any
+local ScrollPane = require("../../src/core/arc/scene/ui/ScrollPane") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
@@ -107,6 +114,10 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
 player.world.date = os.time() * 1000
+-- A computer's window has no margins that the game keeps clear.
+world.services.GuiService.GetGuiInset = function(): (any, any)
+	return roblox.Vector2.zero, roblox.Vector2.zero
+end
 if phone then
 	player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 end
@@ -131,17 +142,17 @@ world.services.AssetService = service
 local contents: { [string]: any } = {}
 local makeContent = service.CreateDataModelContentAsync
 function service.CreateDataModelContentAsync(self: any, content: any): (any, any)
-	local result, made = makeContent(self, content)
+	local result, content_ = makeContent(self, content)
 	for image, of in world.contents do
-		if of == content and made ~= nil then
+		if of == content and content_ ~= nil then
 			local data = if image.painted == nil then buffer.create(buffer.len(image.data)) else nil
 			if data ~= nil then
 				buffer.copy(data, 0, image.data)
 			end
-			contents[made.Uri] = { Size = image.Size, painted = image.painted, data = data }
+			contents[content_.Uri] = { Size = image.Size, painted = image.painted, data = data }
 		end
 	end
-	return result, made
+	return result, content_
 end
 local folder = clients.scenery(player, function() end)
 player.camera.ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT)
@@ -178,6 +189,8 @@ end
 world.load("roblox/client/render/Assets").new = function(): any
 	return player.assets
 end
+
+local shot: (name: string?) -> ()
 
 local rendered = clients.entry(player)
 local bytes, ticks = 0, 0
@@ -286,6 +299,15 @@ local function tap(x: number, y: number)
 end
 
 local function touch(button_: any)
+	local pane = button_.parent
+	while pane ~= nil do
+		if Obj.instanceOf(pane, ScrollPane) then
+			local at_ = button_:localToAscendantCoordinates(pane:getWidget(), Vec2.new(0, 0))
+			pane:scrollTo(at_.x, at_.y, button_:getWidth(), button_:getHeight())
+			play(40)
+		end
+		pane = pane.parent
+	end
 	local place = button_:localToStageCoordinates(Vec2.new(button_:getWidth() / 2, button_:getHeight() / 2))
 	local with = if phone then tap else click
 	with(place.x, HEIGHT - place.y)
@@ -315,9 +337,51 @@ end
 local function say(text: string)
 	local found = buttonOf(Core.scene.root, function(child: any): boolean
 		return child.getText ~= nil and child.isChecked ~= nil and tostring(child:getText()) == text
+	end) or buttonOf(Core.scene.root, function(child: any): boolean
+		return child.getText ~= nil and tostring(child:getText()) == text
 	end)
-	assert(found ~= nil, `no button says {text}`)
+	assert(found ~= nil, `nothing says {text}`)
 	touch(found)
+end
+
+local function texts(): { string }
+	local all: { string } = {}
+	local function look(group: any)
+		for _, child in group:getChildren() do
+			if child.visible ~= false then
+				if child.getText ~= nil and child.getLabel == nil and tostring(child:getText()) ~= "" then
+					table.insert(all, tostring(child:getText()))
+				end
+				if child.getChildren ~= nil then
+					look(child)
+				end
+			end
+		end
+	end
+	-- A dialog that is open covers the rest.
+	look(Core.scene:getDialog() or Core.scene.root)
+	return all
+end
+local function has(text: string): boolean
+	return table.find(texts(), text) ~= nil
+end
+
+local function scroll(x: number, y: number, count: number)
+	move(x, y)
+	for _ = 1, math.abs(count) do
+		uis.InputChanged:fire(players.event("MouseWheel", nil, 0, 0, if count > 0 then -1 else 1), false)
+		play(1)
+	end
+	play(20)
+end
+
+-- A field with the keyboard's focus takes what the hidden box is typed (host/Typing).
+local function write(text: string)
+	for _, code in utf8.codes(text) do
+		player.boxes[1].write(utf8.char(code))
+		play(1)
+	end
+	play(5)
 end
 
 local function pick(name: string?)
@@ -337,73 +401,12 @@ local function built(where: string?): string
 	return if where == "server" then server(BUILT) else luau.load(BUILT, { environment = { Vars = Vars } })()
 end
 
-for _ = 1, 1000 do
-	if Vars.clientLoaded or player.kicked ~= nil then
-		break
-	end
-	rendered.fire(1 / 60)
-end
-if not Vars.clientLoaded then
-	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
-end
-play(30)
-if process.env.MENU == nil then
-	Vars.ui.join:connect("roblox", Vars.port)
-	play(60)
-end
-
-luau.load(script, {
-	debugName = process.args[2],
-	environment = {
-		Vars = Vars,
-		Core = Core,
-		Icon = Icon,
-		Vec2 = Vec2,
-		player = player,
-		print = print,
-		play = play,
-		server = server,
-		at = at,
-		move = move,
-		click = click,
-		down = down,
-		up = up,
-		drag = drag,
-		right = right,
-		key = key,
-		hold = hold,
-		tap = tap,
-		swipe = swipe,
-		press = press,
-		say = say,
-		pick = pick,
-		built = built,
-	},
-})()
-
-print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
-for _, text in world.warnings do
-	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
-	local known = false
-	for _, part_ in { "a planet has no mesh" } do
-		known = known or string.find(text, part_, 1, true) ~= nil
-	end
-	if not known then
-		print(`warned: {text}`)
-	end
-end
-
-if out == nil then
-	return
-end
-
 local function color(of: any): { number }
 	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
 end
-for image, content in world.contents do
-	contents[content.Uri] = image
-end
 local pictures: { [string]: any } = {}
+-- What a shot's files begin with.
+local prefix = ""
 local function read(object: any, property: string): string?
 	-- Lune can refuse to give the property, when what it was given last is a content.
 	local ok, uri: any = pcall(function(): string
@@ -417,7 +420,7 @@ local function read(object: any, property: string): string?
 		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
 		-- One that is painted has nothing else.
 		if image.painted == nil then
-			picture.file = `{string.gsub(uri, ":", "")}.rgba`
+			picture.file = `{prefix}{string.gsub(uri, ":", "")}.rgba`
 			fs.writeFile(`{out}/{picture.file}`, image.data)
 		end
 		pictures[uri] = picture
@@ -483,14 +486,96 @@ local function part(object: any): any
 	return of
 end
 
-local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
-local camera = player.camera.CFrame
--- The menu has no world, and so no camera over it.
-shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
-for _, object in folder:GetDescendants() do
-	-- What isn't used now waits far below.
-	if object:IsA("BasePart") and object.CFrame.Y > -5000 then
-		table.insert(shown.parts, part(object))
+shot = function(name: string?)
+	if out == nil then
+		return
+	end
+	prefix = if name ~= nil then `{name}-` else ""
+	table.clear(pictures)
+	for image, content in world.contents do
+		contents[content.Uri] = image
+	end
+	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+	local camera = player.camera.CFrame
+	-- The menu has no world, and so no camera over it.
+	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
+	for _, object in folder:GetDescendants() do
+		-- What isn't used now waits far below.
+		if object:IsA("BasePart") and object.CFrame.Y > -5000 then
+			table.insert(shown.parts, part(object))
+		end
+	end
+	fs.writeFile(`{out}/{prefix}shown.json`, serde.encode("json", shown))
+end
+
+for _ = 1, 1000 do
+	if Vars.clientLoaded or player.kicked ~= nil then
+		break
+	end
+	rendered.fire(1 / 60)
+end
+if not Vars.clientLoaded then
+	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
+end
+play(30)
+if process.env.MENU == nil then
+	Vars.ui.join:connect("roblox", Vars.port)
+	play(60)
+end
+
+-- A script that fails still leaves its picture.
+local done, fault = xpcall(
+	luau.load(script, {
+		debugName = process.args[2],
+		environment = {
+			Vars = Vars,
+			Core = Core,
+			Icon = Icon,
+			Vec2 = Vec2,
+			player = player,
+			print = print,
+			play = play,
+			server = server,
+			at = at,
+			move = move,
+			click = click,
+			down = down,
+			up = up,
+			drag = drag,
+			right = right,
+			key = key,
+			hold = hold,
+			tap = tap,
+			swipe = swipe,
+			press = press,
+			say = say,
+			pick = pick,
+			built = built,
+			has = has,
+			texts = texts,
+			scroll = scroll,
+			write = write,
+			shot = function(name: string)
+				shot(name)
+			end,
+		},
+	}),
+	debug.traceback :: any
+)
+
+print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
+for _, text in world.warnings do
+	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
+	local known = false
+	for _, part_ in { "a planet has no mesh" } do
+		known = known or string.find(text, part_, 1, true) ~= nil
+	end
+	if not known then
+		print(`warned: {text}`)
 	end
 end
-fs.writeFile(`{out}/shown.json`, serde.encode("json", shown))
+shot()
+if not done then
+	print(fault)
+	process.exit(1)
+end
