@@ -7,10 +7,12 @@
 local assert = require("../../assert")
 local Binding = require("../../../src/core/input/Binding")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local Icon = require("../../../src/core/gen/Icon") :: any
 local Item = require("../../../src/core/type/Item")
 local ItemUnitStance = require("../../../src/core/ai/ItemUnitStance")
 local Items = require("../../../src/core/content/Items")
 local KeyCode = require("../../../src/core/arc/input/KeyCode")
+local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitStance = require("../../../src/core/ai/UnitStance")
 local Vars = require("../../../src/core/Vars")

@@ -290,9 +290,6 @@ Vars.bufferSize = 8192
 -- Whether most autosaving is disabled. Internal use only!
 Vars.disableSave = false
 
--- The list of maps. Null in upstream until init() runs, and the same here.
-Vars.maps = nil :: any
-
 -- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
 Vars.schematics = nil :: any
 
