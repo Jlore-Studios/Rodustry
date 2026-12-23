@@ -103,6 +103,11 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   Tried and left out, since it gained nothing (1.00 times): drills, crafters and pumps that don't ease a warmup that is
   already there.
 
+- Slice 12, `lane/payloads-12-planet-dialog` (contains `train/1223-1900`): the launch pad and the accelerator with the
+  planets' dialog itself, which the game lane has ported (`CampaignDialog.spec`). Nothing had to change in either. Five
+  wrong versions of the calls between them were tried, and the spec catches each. Upstream's planets name no
+  `launchCandidates`, so the game's accelerator opens the dialog with nothing picked.
+
 ## Next
 
 No file of the lane is `partial` or `todo`. The lane's functions are no longer among the ones that take most of a tick, but
@@ -110,9 +115,6 @@ for `TurretBuild.updateTile`, most of whose time is in what it calls.
 
 ## Needs
 
-- `game`: `PlanetDialog` (`Vars.ui.planet`), which the accelerator and the launch pad open. It is ported on
-  `lane/game-10-planet-dialog`, and its `showPlanetLaunch` and `showSelect` take what the two blocks give them. Once it is
-  in, open it from both.
 - `bench`: `BuildingComp.updateConsumption` rounds its constant `0.0000001` for each consumer of each building, each tick.
   A local of the module would do.
 
