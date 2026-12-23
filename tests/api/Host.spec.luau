@@ -58,8 +58,8 @@ return keep({ Core, Vars }, {
 		assert.truthy(Vars.state:isMenu())
 		assert.equal(Vars.content, host.content)
 		assert.truthy(Vars.content:blocks().size > 300)
-		-- The server's own listener, then the async processes' begin, the logic, and their end.
-		assert.equal(Core.app:getListeners().size, 4)
+		-- The server's own listener, then the async processes' begin, the logic, the net server, and their end.
+		assert.equal(Core.app:getListeners().size, 5)
 		assert.errors(Host.launch, "another host is in")
 		host:frame()
 	end),

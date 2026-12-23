@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DirectionalUnloader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language.
 
 -- The ducts' unloader: every speed ticks it pulls one item (the configured one, or
 -- any in turn) from the container behind it to whatever ahead takes it, and holds
@@ -9,9 +9,6 @@
 -- The translation: Item.class, the config key, is the Item module (Block's
 -- header), and the handlers are upstream's: set the building's unloadItem, then
 -- its recache, which the buildings bring.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: buildConfiguration (ItemSelection).
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -19,6 +16,7 @@ local CoreBlock = require("../storage/CoreBlock")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
 local Item = require("../../../type/Item")
+local ItemSelection = require("../ItemSelection")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -32,10 +30,6 @@ local DirectionalUnloader = setmetatable({}, Block)
 DirectionalUnloader.__index = DirectionalUnloader
 
 export type DirectionalUnloader = any
-
-local function notPorted(what: string): never
-	error(`DirectionalUnloader: not yet ported ({what})`, 3)
-end
 
 function DirectionalUnloader.construct(self: DirectionalUnloader, name: string)
 	Block.construct(self, name)
@@ -183,8 +177,13 @@ function DirectionalUnloaderBuild.drawSelect(self: any)
 	self:drawItemSelection(self.unloadItem)
 end
 
-function DirectionalUnloaderBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+function DirectionalUnloaderBuild.buildConfiguration(self: any, table: any)
+	local block = self.block
+	ItemSelection.buildTable(block, table, Vars.content:items(), function(): any
+		return self.unloadItem
+	end, function(value: any)
+		self:configure(value)
+	end)
 end
 
 function DirectionalUnloaderBuild.config(self: any): any

@@ -1,13 +1,15 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/graphics/Blending.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: no apply, which is Gl's: a renderer reads the factors.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: apply is a step of the draw list: a renderer reads the factors.
 
 -- Blending modes, can be instantiated to make custom blending.
 --
 -- The four blend factors and the three shared modes are data, held to Java's by drawers.json. Upstream's apply() sets
 -- Gl's blend function from them, which whatever renders the draw list does here (tracker reason gl-rendering), and
 -- disabled overrides it to turn blending off: a renderer tells it by identity. The Gl constants (srcAlpha 0x0302,
--- oneMinusSrcAlpha 0x0303, one 1) are written as their values.
+-- oneMinusSrcAlpha 0x0303, one 1) are written as their values. apply() gives this to the draw list, for the meshes after it.
+local Gl = require("./Gl")
+
 local Blending = {}
 Blending.__index = Blending
 
@@ -36,6 +38,11 @@ end
 Blending.normal = Blending.new(0x0302, 0x0303, 1, 0x0303)
 Blending.additive = Blending.new(0x0302, 1, 1, 0x0303)
 Blending.disabled = Blending.new(0x0302, 0x0303, 1, 0x0303)
+
+-- Enables/disables blending and sets the correct GL blend function.
+function Blending.apply(self: Blending)
+	Gl.blending(self)
+end
 
 -- Whether x is a Blending: its class, or a superclass of its class, is Blending.
 function Blending.instanceOf(x: any): boolean

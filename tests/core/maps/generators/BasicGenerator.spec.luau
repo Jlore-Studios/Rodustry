@@ -9,6 +9,7 @@ local assert = require("../../../assert")
 local keep = require("../../../keep")
 local json = require("../../../../tools/json")
 local maptiles = require("../../../maptiles")
+local Astar = require("../../../../src/core/ai/Astar")
 local BasicGenerator = require("../../../../src/core/maps/generators/BasicGenerator")
 local Blocks = require("../../../../src/core/content/Blocks")
 local Num = require("../../../../src/core/java/Num")
@@ -237,12 +238,26 @@ spec["generate(tiles, params) sets the map up and runs the generator's own"] = f
 	assert.equal(seen[22], 100)
 end
 
-spec["pathfind says it isn't ported"] = function()
+spec["pathfind takes Java's paths, and stays out of the dark edge"] = function()
 	maptiles.withContent()
-	local generator = passGenerator(mapOf(vectors.queries[1]), 0)
-	assert.errors(function()
-		generator:pathfind(0, 0, 3, 3, nil, nil)
-	end, "not yet ported")
+	local bad: { string } = {}
+	for n, case in vectors.paths do
+		local tiles = mapOf(case)
+		local generator = passGenerator(tiles, n - 1)
+		for _, found in case.found do
+			local path = generator:pathfind(found[1], found[2], found[3], found[4], function(tile: any): number
+				return f32((if tile:solid() then 70 else 0) + f32(if tile:floor().isLiquid then f32(3.3) else 1))
+			end, Astar.manhattan)
+			local got: { string } = {}
+			for _, tile in path do
+				table.insert(got, tostring(tile.x + tile.y * case.w))
+			end
+			if table.concat(got, " ") ~= table.concat(found[5], " ") then
+				table.insert(bad, `map {n}, ({found[1]}, {found[2]}) to ({found[3]}, {found[4]})`)
+			end
+		end
+	end
+	assert.none(bad, "paths")
 end
 
 return keep({}, maptiles.spec(spec))
