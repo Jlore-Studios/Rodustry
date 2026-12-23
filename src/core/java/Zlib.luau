@@ -3,9 +3,29 @@
 -- Rodustry: original file (GPL-3.0).
 -- zlib streams (RFC 1950) around deflate (RFC 1951), as java.util.zip's Inflater and Deflater read and write them:
 -- Mindustry's maps, saves and schematics are zlib streams. Zlib.inflate reads any valid stream (stored, fixed and
--- dynamic Huffman blocks) and checks its Adler-32. Zlib.deflate writes a valid one: LZ77 matches with hash chains,
--- coded with the fixed Huffman codes, or stored blocks at level 0 or when the codes wouldn't shrink the data. Java's Inflater reads what it writes, though the
--- bytes differ from what Java's Deflater would write (nothing compares compressed bytes).
+-- dynamic Huffman blocks) and checks its Adler-32. Zlib.deflate writes the bytes Java's Deflater does at levels 0 to 9,
+-- so a save, a map or a schematic the port writes is the file upstream writes. Java's Deflater is zlib, whose output is
+-- its algorithm's choices (which match it takes, where a block ends, how the codes are built), so those are zlib's own
+-- deflate.c and trees.c step by step, with memLevel 8 and a 32K window as Java sets them.
+--
+-- One difference is left. zlib reads its input as it comes and slides its window when it nears the end, and it drops a
+-- match exactly as far back as the window allows (32506) once it has slid. Zlib.deflate has all its input at once, as
+-- Java does with one setInput. A stream Java wrote in small pieces can slide a few bytes sooner, which shows only if a
+-- match that far back starts within those bytes.
+--
+-- zlib's notice, for the deflate side:
+--   Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler
+--   This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held
+--   liable for any damages arising from the use of this software.
+--   Permission is granted to anyone to use this software for any purpose, including commercial applications, and to
+--   alter it and redistribute it freely, subject to the following restrictions:
+--   1. The origin of this software must not be misrepresented; you must not claim that you wrote the original
+--      software. If you use this software in a product, an acknowledgment in the product documentation would be
+--      appreciated but is not required.
+--   2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original
+--      software.
+--   3. This notice may not be removed or altered from any source distribution.
+-- This is an altered version: rewritten in Luau by Jlore Studios, 2026-12-23.
 
 local Zlib = {}
 
@@ -327,29 +347,58 @@ function Zlib.inflate(data: buffer, offset: number?, length: number?): buffer
 	return result
 end
 
--- The deflate side: an LSB-first bit writer into a growing buffer.
+-- The deflate side: zlib's own algorithm (deflate.c and trees.c), step for step, so that Zlib.deflate writes the very
+-- bytes java.util.zip's Deflater does at levels 1 to 9. The names are zlib's.
+
+-- An LSB-first bit writer into a growing buffer.
 type Writer = { out: buffer, len: number, bitBuf: number, bitCount: number }
 
+-- Writes `value` in `count` bits, up to 16.
 local function put(w: Writer, value: number, count: number)
-	w.bitBuf += lshift(value, w.bitCount)
-	w.bitCount += count
-	while w.bitCount >= 8 do
-		if w.len >= buffer.len(w.out) then
+	local bitBuf = w.bitBuf + lshift(value, w.bitCount)
+	local bitCount = w.bitCount + count
+	if bitCount >= 8 then
+		local len = w.len
+		if len + 4 > buffer.len(w.out) then
 			local grown = buffer.create(buffer.len(w.out) * 2)
-			buffer.copy(grown, 0, w.out, 0, w.len)
+			buffer.copy(grown, 0, w.out, 0, len)
 			w.out = grown
 		end
-		buffer.writeu8(w.out, w.len, band(w.bitBuf, 0xff))
-		w.len += 1
-		w.bitBuf = rshift(w.bitBuf, 8)
-		w.bitCount -= 8
+		while bitCount >= 8 do
+			buffer.writeu8(w.out, len, band(bitBuf, 0xff))
+			len += 1
+			bitBuf = rshift(bitBuf, 8)
+			bitCount -= 8
+		end
+		w.len = len
 	end
+	w.bitBuf, w.bitCount = bitBuf, bitCount
 end
 
 local function flushByte(w: Writer)
 	if w.bitCount > 0 then
 		put(w, 0, 8 - w.bitCount)
 	end
+end
+
+-- Writes data[at, at + len) on a byte boundary.
+local function putBytes(w: Writer, data: buffer, at: number, len: number)
+	if w.len + len > buffer.len(w.out) then
+		local grown = buffer.create(math.max(buffer.len(w.out) * 2, w.len + len + 64))
+		buffer.copy(grown, 0, w.out, 0, w.len)
+		w.out = grown
+	end
+	buffer.copy(w.out, w.len, data, at, len)
+	w.len += len
+end
+
+-- One stored block: its three header bits, then on a byte boundary its length, the length's complement and the bytes.
+local function storedBlock(w: Writer, data: buffer, at: number, len: number, last: number)
+	put(w, last, 3)
+	flushByte(w)
+	put(w, len, 16)
+	put(w, bit32.bnot(len) % 65536, 16)
+	putBytes(w, data, at, len)
 end
 
 local function reverse(code: number, len: number): number
@@ -361,157 +410,604 @@ local function reverse(code: number, len: number): number
 	return r
 end
 
--- The fixed literal/length codes, bit-reversed for an LSB-first writer, and their lengths.
-local FIXED_CODE, FIXED_LEN = table.create(288, 0), table.create(288, 0)
-for sym = 0, 287 do
-	local code, len
-	if sym < 144 then
-		code, len = 0x30 + sym, 8
-	elseif sym < 256 then
-		code, len = 0x190 + (sym - 144), 9
-	elseif sym < 280 then
-		code, len = sym - 256, 7
-	else
-		code, len = 0xc0 + (sym - 280), 8
-	end
-	FIXED_CODE[sym + 1], FIXED_LEN[sym + 1] = reverse(code, len), len
-end
-local DIST_CODE = table.create(30, 0)
-for d = 0, 29 do
-	DIST_CODE[d + 1] = reverse(d, 5)
-end
-
--- The length code (0-based, of 257..285) for a match length, and the distance code for a distance.
-local LENGTH_SYM = table.create(259, 0)
-for code = 1, 29 do
-	local stop = if code < 29 then LENGTH_BASE[code + 1] - 1 else 258
-	if code == 28 then
-		stop = 257
-	end
-	for len = LENGTH_BASE[code], stop do
-		LENGTH_SYM[len + 1] = code - 1
+-- The length code (0-based, of 257..285) for a match length less 3, and the distance code for a distance less 1.
+local LENGTH_CODE = table.create(256, 0)
+for code = 1, 28 do
+	for len = LENGTH_BASE[code], math.min(LENGTH_BASE[code + 1] - 1, 257) do
+		LENGTH_CODE[len - 3 + 1] = code - 1
 	end
 end
-LENGTH_SYM[259] = 28
-
-local function distSym(d: number): number
-	local lo, hi = 1, 30
-	while lo < hi do
-		local mid = (lo + hi + 1) // 2
-		if DIST_BASE[mid] <= d then
-			lo = mid
+LENGTH_CODE[256] = 28
+-- Distances to 256 one by one, then by their distance less 1 over 128, as zlib's _dist_code.
+local DIST_NEAR, DIST_FAR = table.create(256, 0), table.create(256, 0)
+for code = 1, 30 do
+	local stop = if code < 30 then DIST_BASE[code + 1] - 1 else 32768
+	for d = DIST_BASE[code], stop do
+		if d <= 256 then
+			DIST_NEAR[d] = code - 1
 		else
-			hi = mid - 1
+			DIST_FAR[(d - 1) // 128 + 1] = code - 1
 		end
 	end
-	return lo - 1
 end
 
-local WINDOW = 32768
-local MIN_MATCH, MAX_MATCH = 3, 258
-local HASH_SIZE = 65536
+local L_CODES, D_CODES, BL_CODES = 286, 30, 19
+local END_BLOCK = 256
+-- 2 * L_CODES + 1: the most nodes a tree can have, and the size of its heap.
+local HEAP_SIZE = 573
 
--- Deflates `data` into a zlib stream. `level` 0 stores it; any other level (default 6) compresses, longer chains
--- searched at higher levels.
+-- A Huffman tree over the counts of a block's symbols: freq, len, dad and code by symbol (from 1), and what the
+-- codes cost besides. staticLen is the fixed codes' lengths, nil for the tree that codes the other two's lengths.
+type Tree = {
+	freq: { number },
+	len: { number },
+	dad: { number },
+	code: { number },
+	staticLen: { number }?,
+	extra: { number },
+	extraBase: number,
+	elems: number,
+	maxLength: number,
+	maxCode: number,
+}
+
+local function newTree(staticLen: { number }?, extra: { number }, extraBase: number, elems: number, max: number): Tree
+	return {
+		freq = table.create(HEAP_SIZE, 0),
+		len = table.create(HEAP_SIZE, 0),
+		dad = table.create(HEAP_SIZE, 0),
+		code = table.create(elems, 0),
+		staticLen = staticLen,
+		extra = extra,
+		extraBase = extraBase,
+		elems = elems,
+		maxLength = max,
+		maxCode = 0,
+	}
+end
+
+-- The canonical codes, bit-reversed for an LSB-first writer, for the lengths of symbols 0 to maxCode.
+local function genCodes(len: { number }, code: { number }, maxCode: number, blCount: { number })
+	local nextCode = table.create(16, 0)
+	local at = 0
+	for bits = 1, 15 do
+		at = (at + blCount[bits]) * 2
+		nextCode[bits + 1] = at
+	end
+	for n = 1, maxCode + 1 do
+		local l = len[n]
+		if l ~= 0 then
+			code[n] = reverse(nextCode[l + 1], l)
+			nextCode[l + 1] += 1
+		end
+	end
+end
+
+-- The fixed literal/length and distance codes.
+local STATIC_LLEN, STATIC_LCODE = table.create(288, 0), table.create(288, 0)
+local STATIC_DLEN, STATIC_DCODE = table.create(30, 5), table.create(30, 0)
+do
+	local blCount = table.create(16, 0)
+	for sym = 0, 287 do
+		local l = if sym < 144 then 8 elseif sym < 256 then 9 elseif sym < 280 then 7 else 8
+		STATIC_LLEN[sym + 1] = l
+		blCount[l + 1] += 1
+	end
+	genCodes(STATIC_LLEN, STATIC_LCODE, 287, blCount)
+	for d = 0, 29 do
+		STATIC_DCODE[d + 1] = reverse(d, 5)
+	end
+end
+
+local BL_EXTRA = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7 }
+
+-- What a block costs in bits, under its own codes and under the fixed ones.
+type Cost = { opt: number, static: number }
+
+local heap, depth = table.create(HEAP_SIZE, 0), table.create(HEAP_SIZE, 0)
+local heapLen = 0
+
+-- Moves heap[k] down to where neither child is smaller: by frequency, then by depth.
+local function pqDownHeap(freq: { number }, k: number)
+	local v = heap[k]
+	local vf, vd = freq[v], depth[v]
+	local j = k * 2
+	while j <= heapLen do
+		local m = heap[j]
+		if j < heapLen then
+			local other = heap[j + 1]
+			local of, mf = freq[other], freq[m]
+			if of < mf or (of == mf and depth[other] <= depth[m]) then
+				j += 1
+				m = other
+			end
+		end
+		local mf = freq[m]
+		if vf < mf or (vf == mf and vd <= depth[m]) then
+			break
+		end
+		heap[k] = m
+		k = j
+		j *= 2
+	end
+	heap[k] = v
+end
+
+-- Builds a tree from its frequencies: the code lengths, no longer than maxLength, and the codes. Adds what the block's
+-- symbols cost to `cost`. Symbols are held one up here (heap, dad), so that they index the tree's arrays.
+local function buildTree(tree: Tree, cost: Cost)
+	local freq, len, dad, staticLen = tree.freq, tree.len, tree.dad, tree.staticLen
+	local elems = tree.elems
+	local maxCode = 0
+	heapLen = 0
+	local heapMax = HEAP_SIZE + 1
+	for n = 1, elems do
+		if freq[n] ~= 0 then
+			heapLen += 1
+			heap[heapLen] = n
+			maxCode = n
+			depth[n] = 0
+		else
+			len[n] = 0
+		end
+	end
+	-- A tree needs two codes at least.
+	while heapLen < 2 do
+		local node = 1
+		if maxCode < 3 then
+			maxCode += 1
+			node = maxCode
+		end
+		heapLen += 1
+		heap[heapLen] = node
+		freq[node] = 1
+		depth[node] = 0
+		cost.opt -= 1
+		if staticLen then
+			cost.static -= staticLen[node]
+		end
+	end
+	tree.maxCode = maxCode - 1
+
+	for n = heapLen // 2, 1, -1 do
+		pqDownHeap(freq, n)
+	end
+	-- Joins the two least frequent nodes until one is left.
+	local node = elems + 1
+	repeat
+		local n = heap[1]
+		heap[1] = heap[heapLen]
+		heapLen -= 1
+		pqDownHeap(freq, 1)
+		local m = heap[1]
+		heap[heapMax - 1] = n
+		heap[heapMax - 2] = m
+		heapMax -= 2
+		freq[node] = freq[n] + freq[m]
+		depth[node] = math.max(depth[n], depth[m]) + 1
+		dad[n] = node
+		dad[m] = node
+		heap[1] = node
+		node += 1
+		pqDownHeap(freq, 1)
+	until heapLen < 2
+	heapMax -= 1
+	heap[heapMax] = heap[1]
+
+	-- The code lengths, from the root down.
+	local extra, base, maxLength = tree.extra, tree.extraBase, tree.maxLength
+	local blCount = table.create(16, 0)
+	local overflow = 0
+	len[heap[heapMax]] = 0
+	for h = heapMax + 1, HEAP_SIZE do
+		local n = heap[h]
+		local bits = len[dad[n]] + 1
+		if bits > maxLength then
+			bits = maxLength
+			overflow += 1
+		end
+		len[n] = bits
+		if n <= maxCode then
+			blCount[bits + 1] += 1
+			local xbits = if n > base then extra[n - base] else 0
+			local f = freq[n]
+			cost.opt += f * (bits + xbits)
+			if staticLen then
+				cost.static += f * (staticLen[n] + xbits)
+			end
+		end
+	end
+	if overflow > 0 then
+		-- Some codes came out too long: makes room at maxLength, then hands the lengths out again.
+		repeat
+			local bits = maxLength - 1
+			while blCount[bits + 1] == 0 do
+				bits -= 1
+			end
+			blCount[bits + 1] -= 1
+			blCount[bits + 2] += 2
+			blCount[maxLength + 1] -= 1
+			overflow -= 2
+		until overflow <= 0
+		local h = HEAP_SIZE + 1
+		for bits = maxLength, 1, -1 do
+			local n = blCount[bits + 1]
+			while n ~= 0 do
+				h -= 1
+				local m = heap[h]
+				if m <= maxCode then
+					if len[m] ~= bits then
+						cost.opt += (bits - len[m]) * freq[m]
+						len[m] = bits
+					end
+					n -= 1
+				end
+			end
+		end
+	end
+	genCodes(len, tree.code, tree.maxCode, blCount)
+end
+
+-- Runs through a tree's code lengths as a dynamic block's header holds them: a length, 16 (the last one 3 to 6 times),
+-- 17 (3 to 10 zeros) or 18 (11 to 138 zeros). Counts them in the bit length tree, or with `w` writes them.
+local function codeLengths(tree: Tree, bl: Tree, w: Writer?)
+	local len = tree.len
+	local function emit(sym: number, value: number, bits: number)
+		if w then
+			put(w, bl.code[sym + 1], bl.len[sym + 1])
+			if bits > 0 then
+				put(w, value, bits)
+			end
+		else
+			bl.freq[sym + 1] += 1
+		end
+	end
+	local prevLen, nextLen = -1, len[1]
+	local count = 0
+	local maxCount, minCount = 7, 4
+	if nextLen == 0 then
+		maxCount, minCount = 138, 3
+	end
+	for n = 0, tree.maxCode do
+		local curLen = nextLen
+		nextLen = if n < tree.maxCode then len[n + 2] else 0xffff
+		count += 1
+		if count < maxCount and curLen == nextLen then
+			continue
+		elseif count < minCount then
+			for _ = 1, count do
+				emit(curLen, 0, 0)
+			end
+		elseif curLen ~= 0 then
+			if curLen ~= prevLen then
+				emit(curLen, 0, 0)
+				count -= 1
+			end
+			emit(16, count - 3, 2)
+		elseif count <= 10 then
+			emit(17, count - 3, 3)
+		else
+			emit(18, count - 11, 7)
+		end
+		count = 0
+		prevLen = curLen
+		if nextLen == 0 then
+			maxCount, minCount = 138, 3
+		elseif curLen == nextLen then
+			maxCount, minCount = 6, 3
+		else
+			maxCount, minCount = 7, 4
+		end
+	end
+end
+
+local W_SIZE = 32768
+local W_MASK = W_SIZE - 1
+local MIN_MATCH, MAX_MATCH = 3, 258
+local MIN_LOOKAHEAD = MAX_MATCH + MIN_MATCH + 1
+local MAX_DIST = W_SIZE - MIN_LOOKAHEAD
+-- A match of 3 bytes further back than this costs more than its literals.
+local TOO_FAR = 4096
+local HASH_SIZE, HASH_MASK = 32768, 32767
+-- How many symbols a block holds: zlib's lit_bufsize - 1 at the default memory level.
+local SYM_END = 16383
+
+-- zlib's configuration_table by level: good_length, max_lazy, nice_length, max_chain, and whether it matches lazily.
+local CONFIG: { { good: number, lazy: number, nice: number, chain: number, slow: boolean } } = {
+	{ good = 4, lazy = 4, nice = 8, chain = 4, slow = false },
+	{ good = 4, lazy = 5, nice = 16, chain = 8, slow = false },
+	{ good = 4, lazy = 6, nice = 32, chain = 32, slow = false },
+	{ good = 4, lazy = 4, nice = 16, chain = 16, slow = true },
+	{ good = 8, lazy = 16, nice = 32, chain = 32, slow = true },
+	{ good = 8, lazy = 16, nice = 128, chain = 128, slow = true },
+	{ good = 8, lazy = 32, nice = 128, chain = 256, slow = true },
+	{ good = 32, lazy = 128, nice = 258, chain = 1024, slow = true },
+	{ good = 32, lazy = 258, nice = 258, chain = 4096, slow = true },
+}
+
+local function compress(w: Writer, input: buffer, level: number)
+	local n = buffer.len(input)
+	-- A match is compared past the end of the data, into zeros.
+	local data = buffer.create(n + 2 * MAX_MATCH)
+	buffer.copy(data, 0, input)
+	local config = CONFIG[level]
+	local maxLazy = config.lazy
+
+	-- The block being gathered: its symbols (a distance, 0 for a literal, and a byte or a length less 3) and their
+	-- counts.
+	local syms = buffer.create(SYM_END * 4)
+	local symNext = 0
+	local lTree = newTree(STATIC_LLEN, LENGTH_EXTRA, END_BLOCK + 1, L_CODES, 15)
+	local dTree = newTree(STATIC_DLEN, DIST_EXTRA, 0, D_CODES, 15)
+	local blTree = newTree(nil, BL_EXTRA, 0, BL_CODES, 7)
+	local lFreq, dFreq = lTree.freq, dTree.freq
+	lFreq[END_BLOCK + 1] = 1
+	local blockStart = 0
+	-- Where zlib's 64K window starts in the data: a position at or before it can't be matched.
+	local base = 0
+
+	local function tally(dist: number, lc: number): boolean
+		buffer.writeu16(syms, symNext * 4, dist)
+		buffer.writeu8(syms, symNext * 4 + 2, lc)
+		symNext += 1
+		if dist == 0 then
+			lFreq[lc + 1] += 1
+		else
+			lFreq[LENGTH_CODE[lc + 1] + END_BLOCK + 2] += 1
+			local code = if dist <= 256 then DIST_NEAR[dist] else DIST_FAR[(dist - 1) // 128 + 1]
+			dFreq[code + 1] += 1
+		end
+		return symNext == SYM_END
+	end
+
+	local function compressBlock(lCode: { number }, lLen: { number }, dCode: { number }, dLen: { number })
+		for i = 0, symNext - 1 do
+			local dist, lc = buffer.readu16(syms, i * 4), buffer.readu8(syms, i * 4 + 2)
+			if dist == 0 then
+				put(w, lCode[lc + 1], lLen[lc + 1])
+			else
+				local code = LENGTH_CODE[lc + 1]
+				put(w, lCode[code + END_BLOCK + 2], lLen[code + END_BLOCK + 2])
+				local extra = LENGTH_EXTRA[code + 1]
+				if extra > 0 then
+					put(w, lc + MIN_MATCH - LENGTH_BASE[code + 1], extra)
+				end
+				code = if dist <= 256 then DIST_NEAR[dist] else DIST_FAR[(dist - 1) // 128 + 1]
+				put(w, dCode[code + 1], dLen[code + 1])
+				extra = DIST_EXTRA[code + 1]
+				if extra > 0 then
+					put(w, dist - DIST_BASE[code + 1], extra)
+				end
+			end
+		end
+		put(w, lCode[END_BLOCK + 1], lLen[END_BLOCK + 1])
+	end
+
+	-- Writes the block up to `stop` the cheapest way: stored, under the fixed codes or under its own.
+	local function flushBlock(stop: number, last: number)
+		local cost: Cost = { opt = 0, static = 0 }
+		buildTree(lTree, cost)
+		buildTree(dTree, cost)
+		codeLengths(lTree, blTree, nil)
+		codeLengths(dTree, blTree, nil)
+		buildTree(blTree, cost)
+		-- How many bit length codes to send: at least 4, all up to the last one used.
+		local maxBlIndex = BL_CODES - 1
+		while maxBlIndex >= 3 and blTree.len[CLEN_ORDER[maxBlIndex + 1] + 1] == 0 do
+			maxBlIndex -= 1
+		end
+		cost.opt += 3 * (maxBlIndex + 1) + 5 + 5 + 4
+
+		local staticBytes = (cost.static + 3 + 7) // 8
+		local optBytes = math.min((cost.opt + 3 + 7) // 8, staticBytes)
+		local storedLen = stop - blockStart
+		if storedLen + 4 <= optBytes and blockStart >= base then
+			storedBlock(w, data, blockStart, storedLen, last)
+		elseif staticBytes == optBytes then
+			put(w, 2 + last, 3)
+			compressBlock(STATIC_LCODE, STATIC_LLEN, STATIC_DCODE, STATIC_DLEN)
+		else
+			put(w, 4 + last, 3)
+			put(w, lTree.maxCode + 1 - 257, 5)
+			put(w, dTree.maxCode, 5)
+			put(w, maxBlIndex + 1 - 4, 4)
+			for rank = 1, maxBlIndex + 1 do
+				put(w, blTree.len[CLEN_ORDER[rank] + 1], 3)
+			end
+			codeLengths(lTree, blTree, w)
+			codeLengths(dTree, blTree, w)
+			compressBlock(lTree.code, lTree.len, dTree.code, dTree.len)
+		end
+
+		for i = 1, L_CODES do
+			lFreq[i] = 0
+		end
+		for i = 1, D_CODES do
+			dFreq[i] = 0
+		end
+		for i = 1, BL_CODES do
+			blTree.freq[i] = 0
+		end
+		lFreq[END_BLOCK + 1] = 1
+		symNext = 0
+		blockStart = stop
+	end
+
+	-- Hash chains: the last position each hash of three bytes was seen at, and the one before each position. -1 is
+	-- none.
+	local head = table.create(HASH_SIZE, -1)
+	local prev = table.create(W_SIZE, -1)
+	-- Adds the string at i, and returns the last position its hash was seen at.
+	local function insertString(i: number): number
+		local h = band(
+			bit32.bxor(
+				lshift(buffer.readu8(data, i), 10),
+				lshift(buffer.readu8(data, i + 1), 5),
+				buffer.readu8(data, i + 2)
+			),
+			HASH_MASK
+		) + 1
+		local last = head[h]
+		prev[band(i, W_MASK) + 1] = last
+		head[h] = i
+		return last
+	end
+
+	-- The longest match for the string at strStart along the chain from curMatch, if longer than prevLength: its
+	-- length and start.
+	local matchStart = 0
+	local function longestMatch(strStart: number, curMatch: number, prevLength: number): number
+		local chainLength = config.chain
+		local bestLen = prevLength
+		local lookahead = n - strStart
+		local niceMatch = math.min(config.nice, lookahead)
+		local limit = math.max(strStart - MAX_DIST, base)
+		if prevLength >= config.good then
+			chainLength //= 4
+		end
+		local scanStart = buffer.readu16(data, strStart)
+		local scanEnd = buffer.readu16(data, strStart + bestLen - 1)
+		repeat
+			if
+				buffer.readu16(data, curMatch + bestLen - 1) == scanEnd
+				and buffer.readu16(data, curMatch) == scanStart
+			then
+				local len = 2
+				while len < MAX_MATCH and buffer.readu8(data, curMatch + len) == buffer.readu8(data, strStart + len) do
+					len += 1
+				end
+				if len > bestLen then
+					matchStart = curMatch
+					bestLen = len
+					if len >= niceMatch then
+						break
+					end
+					scanEnd = buffer.readu16(data, strStart + bestLen - 1)
+				end
+			end
+			curMatch = prev[band(curMatch, W_MASK) + 1]
+			chainLength -= 1
+		until curMatch <= limit or chainLength == 0
+		return math.min(bestLen, lookahead)
+	end
+
+	-- zlib's fill_window reads into a 64K window, and once the string is near its end drops the first 32K. The window
+	-- itself isn't needed, but where it starts is: position 0 of it reads as "no match".
+	local filled = math.min(n, 2 * W_SIZE)
+	local function fillWindow(strStart: number)
+		if filled - strStart >= MIN_LOOKAHEAD then
+			return
+		end
+		if strStart - base >= W_SIZE + MAX_DIST then
+			base += W_SIZE
+		end
+		filled = math.min(n, base + 2 * W_SIZE)
+	end
+
+	local i = 0
+	if config.slow then
+		-- Lazy matching: a match is taken only if the next position hasn't a longer one.
+		local matchLength = MIN_MATCH - 1
+		local matchAvailable = false
+		while i < n do
+			fillWindow(i)
+			local hashHead = -1
+			if n - i >= MIN_MATCH then
+				hashHead = insertString(i)
+			end
+			local prevLength, prevMatch = matchLength, matchStart
+			matchLength = MIN_MATCH - 1
+			if hashHead > base and prevLength < maxLazy and i - hashHead <= MAX_DIST then
+				matchLength = longestMatch(i, hashHead, prevLength)
+				if matchLength == MIN_MATCH and i - matchStart > TOO_FAR then
+					matchLength = MIN_MATCH - 1
+				end
+			end
+			if prevLength >= MIN_MATCH and matchLength <= prevLength then
+				local full = tally(i - 1 - prevMatch, prevLength - MIN_MATCH)
+				local stop = i - 1 + prevLength
+				for k = i + 1, math.min(stop - 1, n - MIN_MATCH) do
+					insertString(k)
+				end
+				matchAvailable = false
+				matchLength = MIN_MATCH - 1
+				i = stop
+				if full then
+					flushBlock(i, 0)
+				end
+			elseif matchAvailable then
+				if tally(0, buffer.readu8(data, i - 1)) then
+					flushBlock(i, 0)
+				end
+				i += 1
+			else
+				matchAvailable = true
+				i += 1
+			end
+		end
+		if matchAvailable then
+			tally(0, buffer.readu8(data, i - 1))
+		end
+	else
+		while i < n do
+			fillWindow(i)
+			local hashHead = -1
+			if n - i >= MIN_MATCH then
+				hashHead = insertString(i)
+			end
+			local matchLength = 0
+			if hashHead > base and i - hashHead <= MAX_DIST then
+				matchLength = longestMatch(i, hashHead, MIN_MATCH - 1)
+			end
+			local full
+			if matchLength >= MIN_MATCH then
+				full = tally(i - matchStart, matchLength - MIN_MATCH)
+				-- Only a short match's strings are added.
+				if matchLength <= maxLazy and n - i - matchLength >= MIN_MATCH then
+					for k = i + 1, i + matchLength - 1 do
+						insertString(k)
+					end
+				end
+				i += matchLength
+			else
+				full = tally(0, buffer.readu8(data, i))
+				i += 1
+			end
+			if full then
+				flushBlock(i, 0)
+			end
+		end
+	end
+	flushBlock(n, 1)
+end
+
+-- Deflates `data` into a zlib stream at a level from 0 to 9 (default 6). 0 stores it.
 function Zlib.deflate(data: buffer, level: number?): buffer
 	local n = buffer.len(data)
 	local lvl = level or 6
+	if lvl < 0 or lvl > 9 or lvl % 1 ~= 0 then
+		error("zlib: invalid compression level", 2)
+	end
 	local w: Writer = { out = buffer.create(math.max(64, n // 2 + 64)), len = 0, bitBuf = 0, bitCount = 0 }
 	-- zlib header: deflate with a 32K window; FLEVEL says roughly how hard it tried.
 	put(w, 0x78, 8)
-	put(w, if lvl == 0 then 0x01 elseif lvl < 6 then 0x5e elseif lvl == 6 then 0x9c else 0xda, 8)
+	put(w, if lvl < 2 then 0x01 elseif lvl < 6 then 0x5e elseif lvl == 6 then 0x9c else 0xda, 8)
 
 	if lvl == 0 then
 		local at = 0
 		repeat
 			local len = math.min(65535, n - at)
-			local final = if at + len >= n then 1 else 0
-			put(w, final, 1)
-			put(w, 0, 2)
-			flushByte(w)
-			put(w, len, 16)
-			put(w, bit32.bnot(len) % 65536, 16)
-			for i = at, at + len - 1 do
-				put(w, buffer.readu8(data, i), 8)
-			end
+			storedBlock(w, data, at, len, if at + len >= n then 1 else 0)
 			at += len
 		until at >= n
 	else
-		local maxChain = if lvl <= 3 then 8 elseif lvl <= 6 then 32 else 128
-		local head = table.create(HASH_SIZE, -1)
-		local prev = table.create(WINDOW, -1)
-		local function hashAt(i: number): number
-			return band(
-				buffer.readu8(data, i) * 1024 + buffer.readu8(data, i + 1) * 32 + buffer.readu8(data, i + 2),
-				HASH_SIZE - 1
-			)
-		end
-		local function insert(i: number)
-			local h = hashAt(i) + 1
-			prev[band(i, WINDOW - 1) + 1] = head[h]
-			head[h] = i
-		end
-
-		put(w, 1, 1) -- the one and final block
-		put(w, 1, 2) -- fixed Huffman codes
-		local i = 0
-		while i < n do
-			local bestLen, bestDist = 0, 0
-			if i + MIN_MATCH <= n then
-				local candidate = head[hashAt(i) + 1]
-				local chain = maxChain
-				local maxLen = math.min(MAX_MATCH, n - i)
-				while candidate >= 0 and i - candidate <= WINDOW and chain > 0 do
-					local len = 0
-					while len < maxLen and buffer.readu8(data, candidate + len) == buffer.readu8(data, i + len) do
-						len += 1
-					end
-					if len > bestLen then
-						bestLen, bestDist = len, i - candidate
-						if len == maxLen then
-							break
-						end
-					end
-					candidate = prev[band(candidate, WINDOW - 1) + 1]
-					chain -= 1
-				end
-			end
-
-			if bestLen >= MIN_MATCH then
-				local code = LENGTH_SYM[bestLen + 1]
-				local sym = 257 + code
-				put(w, FIXED_CODE[sym + 1], FIXED_LEN[sym + 1])
-				put(w, bestLen - LENGTH_BASE[code + 1], LENGTH_EXTRA[code + 1])
-				local dcode = distSym(bestDist)
-				put(w, DIST_CODE[dcode + 1], 5)
-				put(w, bestDist - DIST_BASE[dcode + 1], DIST_EXTRA[dcode + 1])
-				for k = i, i + bestLen - 1 do
-					if k + MIN_MATCH <= n then
-						insert(k)
-					end
-				end
-				i += bestLen
-			else
-				local byte = buffer.readu8(data, i)
-				put(w, FIXED_CODE[byte + 1], FIXED_LEN[byte + 1])
-				if i + MIN_MATCH <= n then
-					insert(i)
-				end
-				i += 1
-			end
-		end
-		put(w, FIXED_CODE[257], FIXED_LEN[257]) -- end of block
+		compress(w, data, lvl)
 	end
 
 	flushByte(w)
 	local adler = Zlib.adler32(data)
 	for shift = 24, 0, -8 do
 		put(w, band(rshift(adler, shift), 0xff), 8)
-	end
-	-- Incompressible data comes out bigger under the fixed codes: store it instead, as Java's Deflater would.
-	local stored = 2 + 5 * math.max(1, math.ceil(n / 65535)) + n + 4
-	if lvl ~= 0 and w.len > stored then
-		return Zlib.deflate(data, 0)
 	end
 	local result = buffer.create(w.len)
 	buffer.copy(result, 0, w.out, 0, w.len)

@@ -133,4 +133,14 @@ return {
 		assert.truthy(not rawequal(grown, into), "a new buffer for a longer string")
 		assert.equal(JavaString.length("a" .. utf8.char(0x1f600)), 3)
 	end,
+
+	["getBytes writes a lone surrogate as '?', and fromBytes reads what isn't UTF-8 as U+FFFD"] = function()
+		assert.equal(JavaString.getBytes("é😀"), "é😀")
+		assert.equal(JavaString.getBytes(fromChars({ 0x61, 0xd800, 0x62 })), "a?b")
+		assert.equal(JavaString.getBytes(fromChars({ 0xdc00, 0xd800, 0xdc00, 0xd800 })), `?{utf8.char(0x10000)}?`)
+		assert.equal(JavaString.fromBytes("é😀"), "é😀")
+		local bad = utf8.char(0xfffd)
+		assert.equal(JavaString.fromBytes("a" .. string.char(0xff) .. "b" .. string.char(0xe4, 0xb8)), `a{bad}b{bad}`)
+		assert.equal(JavaString.fromBytes(string.char(0xed, 0xa0, 0x80)), bad)
+	end,
 }
