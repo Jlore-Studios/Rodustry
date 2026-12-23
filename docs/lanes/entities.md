@@ -75,8 +75,6 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
 1. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
    have no run: only `UnitTypeVectors.spec` uses `SegmentComp`. No class upstream has WaterCrawl, UnderwaterMove or
    UnitTether, so nothing drives those comps.
-2. `BuildingComp` is the last partial comp: its `display` and `displayConsumption` are with the payloads and systems
-   lanes (`lane/payloads-08-menus`, `lane/systems-07-displays`).
 
 Things to know:
 
@@ -109,7 +107,7 @@ Things to know:
 - Upstream can't read back a unit whose plan is off the map: `TypeIO.readPlan` leaves the rest of the plan in the stream.
   The port does the same.
 - A pooled puddle or fire takes its next ID as it is freed. A spec that compares IDs with Java's empties those pools
-  first, or it depends on which specs ran before it. A `BlockIndexer` made by hand goes in `Events.collect`, and is
+  first, or it depends on which specs ran before it. `savefiles.inGame` does. A `BlockIndexer` made by hand goes in `Events.collect`, and is
   dropped after: a second one counts every building twice.
 - To find where a run parts from Java's, log every row (`new Log(1)`) and every unit in every tick on both sides.
 - If Maven Central answers 404 for jars that exist, fetch them with curl into a local Maven repository, and name that in
@@ -121,8 +119,6 @@ Nothing.
 
 ## Open problems
 
-- For `saves`: `NetworkIO.spec`'s world 0 failed once when a quarter of the suite ran before it, and passes alone and
-  after every smaller set of those specs that was tried (on main of 2026-12-23 08:30, before train/1223-1500).
 - For `liquids`: `ConsumeItems.spec`'s ConsumeItemExplode test fails after some other specs when only part of the suite
   runs (`main` does it too), because a spec before it leaves state behind. In CI's order it passes.
 - `UnitComp.clipSize` counts a type without a region as 0 wide while it builds. Java's server throws there.
