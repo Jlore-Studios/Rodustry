@@ -190,7 +190,7 @@ public class VectorsMod{
         return n.startsWith("mindustry.gen.") || n.startsWith("mindustry.ui.") || n.startsWith("arc.scene.")
             || n.startsWith("mindustry.editor.") || n.startsWith("arc.audio.") || n.startsWith("arc.assets.")
             || (n.startsWith("arc.graphics.") && c != Color.class) || n.startsWith("mindustry.graphics.")
-            || n.startsWith("mindustry.input.") || n.startsWith("mindustry.net.") || n.startsWith("arc.net.")
+            || n.startsWith("mindustry.input.") || (n.startsWith("mindustry.net.") && c != mindustry.net.Administration.PlayerInfo.class) || n.startsWith("arc.net.")
             || n.startsWith("arc.files.") || Building.class.isAssignableFrom(c);
     }
 

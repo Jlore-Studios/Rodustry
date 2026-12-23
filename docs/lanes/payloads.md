@@ -18,8 +18,7 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
 - Slice 4, `lane/payloads-04-parity` (contains slice 3 and `lane/power-03-meta`, for `Logic.updateEntities`): the parity
   scenarios that pass once those meet: `accelerator`, `landing-pad`, `launch-pads`, `payload-constructor` and 30 of other
   lanes'.
-- Slice 5, `lane/payloads-05-stats` (contains slice 4, `train/1223-0434`, `lane/entities-04-unitcomp`,
-  `lane/bullets-04-kinds`, `lane/defense-01-buildings` and `lane/liquids-03-bridges`):
+- Slice 5, `lane/payloads-05-stats` (contains slice 4, `train/1223-0505` and `lane/bullets-04-kinds`):
   - a repair turret's coolant stat, and an accelerator's text when it's short of power;
   - units. The unit blocks' worlds run with real units and match Java to their end: every field, unit, id and random
     number. `unitorders.json` and `UnitOrders.spec` add worlds of orders: plans out of range, bans, tiers, map limits, a
@@ -29,29 +28,28 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
     constructor's block, an accelerator's core, what a deconstructor takes apart. The vectors also hold the shader each
     draw is under and its parameters;
   - `UnitAssemblerModule`, `UnitBlock` and `Payload` are whole;
-  - parity: `payload-conveyors`, `payload-deconstructor`, `payload-loaders`, `payload-mass-driver` and
-    `reconstructors`.
+  - parity: `payload-conveyors`, `payload-deconstructor`, `payload-loaders`, `payload-mass-driver`, `reconstructors`,
+    `unit-builder` and `unit-miner`, and `reactor-neoplasia`, `reactor-thorium`, `turret-segment` and `weather-rain` of
+    others'. The harness counts entity ids from 0 in each scenario, so what ran before one can't change it.
+- Slice 6, `lane/payloads-06-worlds` (contains slice 5 and `lane/game-04-logic`): the other six parity scenarios,
+  `payload-exit`, `repair-blocks`, `unit-assembler`, `unit-assembler-module`, `unit-cargo` and `unit-factory`. No pull
+  request yet.
 
 ## Next
 
 1. When `EntityIO` writes and reads units: empty `UNWRITTEN` in `UnitBuildings.spec` and take "waits for TypeIO" off
    `UnitSaves.spec`. Until then the bytes of a building that holds a unit aren't compared, only the rest of it.
-2. Settle the parity scenarios that are left: `payload-exit`, `repair-blocks`, `unit-assembler`,
-   `unit-assembler-module`, `unit-builder`, `unit-cargo`, `unit-factory` and `unit-miner`. All have agreed with Java in a
-   trial that filled the gaps below by hand.
+2. Finish slice 6, once `lane/game-04-logic` is ready: it needs `Logic.play`'s loadout and `Logic.update`'s team stats.
 3. A unit taken apart by a deconstructor (`UnitPayload.drawShadow`), once `UnitType.drawSoftShadow` is ported: add its
    case to `Draws.payloads`.
 4. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
 
 ## Needs
 
-- `entities` and `saves`: `EntityIO`'s and `TypeIO`'s `read` and `write` of a unit.
-- `game` (in `lane/game-04-logic`): `Logic.play` giving each core the rules' loadout, and `Logic.update` calling
-  `Teams.updateTeamStats`. Then `payloadreplay`'s own `updateTeamStats` can go.
-- `ai` (in `lane/ai-04-input`): `Call.takeItems` and `Call.transferItemTo`, for `unit-cargo` and `unit-miner`. In
-  `tools/parity/lib.luau`: the path finders, ids from 0 in each scenario (`EntityGroup.checkNextId(2147483647)` does it:
-  the counter starts over past the last int, and a flying unit's wobble depends on its id), and a probe's `plans()`.
-- `units` (in `lane/units-07-drawing`): `UnitType.drawSoftShadow`.
+- `entities` and `saves`: `EntityIO`'s and `TypeIO`'s `read` and `write` of a unit (`TypeIO`'s controllers).
+- `game` (in `lane/game-04-logic`, a checkpoint so far): `Logic.play` giving each core the rules' loadout, and
+  `Logic.update` calling `Teams.updateTeamStats`.
+- `units`: `UnitType.drawSoftShadow`.
 - `ui`: `gen.Icon`, for the warnings of a deconstructor and a unit payload; every `buildConfiguration`, `setBars` and
   `display`; fonts, for `Block.drawPlaceText`.
 - `view`: the renderer's launch cutscene, for the accelerator's `beginLaunch`, `zoomLaunch`, `updateLaunch` and
@@ -65,7 +63,6 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
 - `UnlockableContent.unlock` saves to `Core.settings`, and errors without one: a host makes it.
 - A replay frees what `Groups.queueFree` still holds before it seeds the random numbers. An earlier spec's fire, freed on
   the replay's first tick, would draw its new timers from them.
-- `payloadreplay` keeps `Teams.updateTeamStats` of its own until `Logic.update` calls the game lane's.
 - The worlds of orders command flying units only: a ground unit's asks `ControlPathfinder`, whose thread runs by the wall
   clock in Java.
 - Each recorded world starts with Java's pools empty. A bullet left in one from an earlier world would shift the ids.

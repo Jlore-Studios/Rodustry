@@ -92,6 +92,29 @@ local function remote(name: string, load: () -> any)
 	end
 end
 
+-- A call to one client, which only a server makes: it runs nothing here, and sends the connection a packet with the
+-- method's name in call, and the arguments under their names. How they travel is the host's connection's to say.
+local function sendTo(connection: any, packet: { call: string, [string]: any }, unreliable: boolean?)
+	if (require :: any)("../Vars").net:server() then
+		connection:send(packet, not unreliable)
+	end
+end
+
+-- NetClient's: a chat message, already formatted, with what the player who sent it wrote.
+function Call.sendMessage(playerConnection: any, message: string, unformatted: string?, playersender: any?)
+	sendTo(playerConnection, {
+		call = "sendMessage",
+		message = message,
+		unformatted = unformatted,
+		playersender = playersender,
+	})
+end
+
+-- NetClient's. The reason is a KickReason or a string.
+function Call.kick(playerConnection: any, reason: any)
+	sendTo(playerConnection, { call = "kick", reason = reason })
+end
+
 local function units(): any
 	return (require :: any)("../entities/Units")
 end

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/sandbox/LiquidSource.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the block and its building; no drawing or configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: all but the configuration table.
 
 -- The sandbox liquid source: it fills itself with its configured liquid,
 -- to its whole capacity, and pushes it out; with none configured it holds
@@ -12,14 +12,14 @@
 -- building's source, live on anything holding that field, as Sorter's are.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlanConfig and the building's drawing. The cross and bottom regions
---     stay nil, as every block's regions do.
 --   - UI: buildConfiguration (ItemSelection). setBars still takes the liquid bar away.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
 local Liquid = require("../../../type/Liquid")
+local LiquidBlock = require("../liquid/LiquidBlock")
 local Vars = require("../../../Vars")
 
 local LiquidSource = setmetatable({}, Block)
@@ -68,8 +68,8 @@ function LiquidSource.setBars(self: LiquidSource)
 	self:removeBar("liquid")
 end
 
-function LiquidSource.drawPlanConfig(_self: LiquidSource, _plan: any, _list: any)
-	notPorted("rendering")
+function LiquidSource.drawPlanConfig(self: LiquidSource, plan: any, _list: any)
+	self:drawPlanConfigCenter(plan, plan.config, "center", true)
 end
 
 function LiquidSource.icons(self: LiquidSource): { any }
@@ -96,12 +96,24 @@ function LiquidSourceBuild.updateTile(self: any)
 	end
 end
 
-function LiquidSourceBuild.draw(_self: any)
-	notPorted("rendering")
+function LiquidSourceBuild.draw(self: any)
+	local block, x, y = self.block, self.x, self.y
+	Building.draw(self)
+
+	Draw.rect(block.bottomRegion, x, y)
+
+	if self.source == nil then
+		Draw.rect(block.crossRegion, x, y)
+	else
+		LiquidBlock.drawTiledFrames(block.size, x, y, 0, self.source, 1)
+	end
+
+	Draw.rect(block.region, x, y)
 end
 
-function LiquidSourceBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function LiquidSourceBuild.drawSelect(self: any)
+	Building.drawSelect(self)
+	self:drawItemSelection(self.source)
 end
 
 function LiquidSourceBuild.buildConfiguration(_self: any, _table: any)
