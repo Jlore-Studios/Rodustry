@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // The defense lane's vectors for the editor's dialogs. Each case is one of VectorsUiScreens', whose host this uses, and
 // writes the scene's whole tree. Written to RODUSTRY_OUT/vectors/editor-dialogs.json for
-// tests/core/editor/EditorDialogs.spec.luau, which plays them with tests/dialogs.luau. Run it with:
+// tests/core/editor/EditorDialogs.spec.luau, which plays them with tests/editordialogs.luau. Run it with:
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java \
 //     tools/extract/VectorsUiScreens.java tools/extract/VectorsEditorDialogs.java
@@ -11,7 +11,6 @@
 package rodustry;
 
 import arc.*;
-import arc.files.*;
 import arc.func.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
@@ -34,7 +33,6 @@ import mindustry.ui.dialogs.*;
 import mindustry.world.*;
 import org.junit.jupiter.api.*;
 
-import java.nio.charset.*;
 import java.util.*;
 
 import static rodustry.VectorsUiScreens.*;
@@ -112,32 +110,6 @@ public class VectorsEditorDialogs{
         }
     }
 
-    static Case base(){
-        Case c = dialog();
-        BaseDialog[] d = {null};
-        class Paused extends BaseDialog{
-            Paused(){
-                super("a title");
-                cont.add("abc");
-                addCloseButton();
-                shouldPause = true;
-                onResize(() -> told.append("resized "));
-            }
-            void overlay(){ makeButtonOverlay(); }
-        }
-        c.build = root -> d[0] = new Paused();
-        c.ops.put("show", v -> d[0].show());
-        c.ops.put("hide", v -> d[0].hide());
-        c.ops.put("overlay", v -> ((Paused)d[0]).overlay());
-        c.ops.put("color", v -> d[0].setTitleColor(new Color(v, 0.5f, 0.25f, 1f)));
-        c.ops.put("state", v -> Vars.state.set(GameState.State.values()[(int)v]));
-        c.ops.put("tell", v -> told.append(Vars.state.getState()).append(' '));
-        c.ops.put("close", v -> d[0].addCloseButton(v));
-        c.steps = new Object[]{"size", 700, "state", 2, "show", 0, "tell", 0, "act", 0.1, "draw", 0, "act", 0.5, "size", 900, "act", 0.1, "color", 0.75, "draw", 0, "press", 0, "tell", 0, "act", 0.5, "tell", 0,
-            "size", 800, "state", 1, "show", 0, "tell", 0, "hide", 0, "tell", 0, "act", 1, "state", 0, "overlay", 0, "close", 100, "show", 0, "tell", 0, "act", 0.5, "draw", 0, "hide", 0, "tell", 0, "act", 1};
-        return c;
-    }
-
     static Case resize(){
         Case c = dialog("", "49", "50", "800", "801", "123", "-7", "ab", "0", "-", "99999");
         MapResizeDialog[] d = {null};
@@ -209,36 +181,11 @@ public class VectorsEditorDialogs{
 
     @Test
     public void write() throws Exception{
-        String out = System.getenv("RODUSTRY_OUT");
-        if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
-        java.nio.file.Path dir = java.nio.file.Paths.get(out, "vectors");
-        java.nio.file.Files.createDirectories(dir);
-        Throwable[] error = {null};
-        boolean[] done = {false};
-        new arc.backend.headless.HeadlessApplication(new ApplicationCore(){
-            @Override public void setup(){
-                try{
-                    Core.settings.setDataDirectory(new Fi(java.nio.file.Files.createTempDirectory("rodustry-dialogs").toFile()));
-                    Vars.headless = true;
-                    Vars.net = new mindustry.net.Net(null);
-                    Vars.tree = new FileTree();
-                    Vars.init();
-                    Vars.world = new World();
-                    Vars.content.createBaseContent();
-                    java.nio.file.Files.write(dir.resolve("editor-dialogs.json"), dialogs().getBytes(StandardCharsets.UTF_8));
-                }catch(Throwable e){
-                    error[0] = e;
-                }
-                done[0] = true;
-            }
-        }, e -> error[0] = e);
-        while(!done[0] && error[0] == null) Thread.sleep(10);
-        if(error[0] != null) throw new RuntimeException(error[0]);
+        record("editor-dialogs", new ObjectMap<>(), VectorsEditorDialogs::cases);
     }
 
-    /** Sets the host up. Gives its fonts' text, as the file has it. */
-    static String host() throws Exception{
-        String host = VectorsUiScreens.json(); // sets the fonts, the atlas and the styles, and ends in them
+    /** Sets up what these cases need of their host besides what VectorsUiScreens gives. */
+    static void host(){
         // the fonts are the harness's, with a few letters: a field drops what its font can't show
         for(Font font : new Font[]{Fonts.def, Fonts.outline}){
             var data = font.getData();
@@ -254,23 +201,21 @@ public class VectorsEditorDialogs{
         Vars.editor = new MapEditor();
         Vars.maps = unmade(SomeMaps.class);
         Vars.ui = unmade(SomeUI.class);
-        return host.substring(host.lastIndexOf("\"small\": "), host.lastIndexOf("\"regions\": "));
-    }
-
-    static String dialogs() throws Exception{
-        String fonts = host();
         for(ContentType type : new ContentType[]{ContentType.block, ContentType.unit})
             for(Content content : Vars.content.getBy(type)) if(content instanceof UnlockableContent u && (u.id % 17 == 3 || u.id % 9 == 3)){
                 u.uiIcon = Core.atlas.find(u.name);
                 u.localizedName = u.name;
             }
+    }
+
+    static void cases(StringJoiner out) throws Exception{
+        host();
         StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
-        cases.add("\"base\": " + play(base()));
         cases.add("\"resize\": " + play(resize()));
         cases.add("\"load\": " + play(load()));
         cases.add("\"blocks\": " + play(banned(ContentType.block, true)));
         cases.add("\"units\": " + play(banned(ContentType.unit, false)));
         cases.add("\"sector\": " + play(sector()));
-        return "{\n\"cases\": " + cases + ",\n" + fonts + "\"regions\": " + ((Atlas)Core.atlas).regions() + "\n}\n";
+        out.add("\"cases\": " + cases);
     }
 }

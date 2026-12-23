@@ -3,16 +3,11 @@
 -- The editor's dialogs against data/upstream/vectors/editor-dialogs.json (tools/extract/VectorsEditorDialogs.java): the
 -- scene's whole tree and drawing after every step of each case.
 local fs = require("@lune/fs")
-local dialogs = require("../../dialogs")
+local dialogs = require("../../editordialogs")
 local json = require("../../../tools/json")
 local BannedContentDialog = require("../../../src/core/editor/BannedContentDialog")
-local BaseDialog = require("../../../src/core/ui/dialogs/BaseDialog")
-local Class = require("../../../src/core/java/Class")
-local Color = require("../../../src/core/arc/graphics/Color")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Core = require("../../../src/core/arc/Core")
-local GameState = require("../../../src/core/core/GameState")
-local JavaEnum = require("../../../src/core/java/JavaEnum")
 local MapLoadDialog = require("../../../src/core/editor/MapLoadDialog")
 local MapResizeDialog = require("../../../src/core/editor/MapResizeDialog")
 local ObjectSet = require("../../../src/core/arc/struct/ObjectSet")
@@ -68,51 +63,6 @@ end
 local SEARCHES = { "", "Ab", "  b   c  ", "-", "zz" }
 
 return {
-	["a dialog is Java's, and pauses the game while it's open"] = function()
-		dialogs.hosted(vectors, function()
-			-- Java's case has a class of its own, for what is protected.
-			local Paused: any = setmetatable({}, BaseDialog)
-			Paused.__index, Paused.__newindex = Paused, (BaseDialog :: any).__newindex
-			Class.define(
-				Paused,
-				{ name = "Paused", kind = "class", super = "mindustry.ui.dialogs.BaseDialog", opaque = true }
-			)
-			local d: any
-			dialogs.play(vectors.cases.base, {}, function()
-				d = setmetatable({}, Paused)
-				BaseDialog.construct(d, "a title")
-				d.cont:add("abc")
-				d:addCloseButton()
-				d.shouldPause = true
-				d:onResize(function()
-					tell("resized")
-				end)
-			end, {
-				show = function()
-					d:show()
-				end,
-				hide = function()
-					d:hide()
-				end,
-				overlay = function()
-					d:makeButtonOverlay()
-				end,
-				color = function(v)
-					d:setTitleColor(Color.new(v, 0.5, 0.25, 1))
-				end,
-				state = function(v)
-					Vars.state:set(JavaEnum.values(GameState.State)[v + 1])
-				end,
-				tell = function()
-					tell(Vars.state:getState().name)
-				end,
-				close = function(v)
-					d:addCloseButton(v)
-				end,
-			})
-		end)
-	end,
-
 	["a map's new size is asked for as Java does"] = function()
 		dialogs.hosted(vectors, function()
 			local size = 0

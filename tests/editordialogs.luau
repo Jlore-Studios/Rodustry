@@ -11,7 +11,6 @@ local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
 local Fonts = require("../src/core/ui/Fonts")
 local GameState = require("../src/core/core/GameState")
-local I18NBundle = require("../src/core/arc/util/I18NBundle")
 local Icon = require("../src/core/gen/Icon")
 local Obj = require("../src/core/java/Obj")
 local TextField = require("../src/core/arc/scene/ui/TextField")
@@ -53,8 +52,7 @@ end
 
 -- Runs as the recorder's cases do, then puts back what that set.
 function dialogs.hosted(vectors: any, run: () -> ())
-	local core, vars = Core :: any, Vars :: any
-	local bundle = core.bundle
+	local vars = Vars :: any
 	entities.content()
 	local before = {}
 	for _, name in { "state", "ui", "maps", "editor", "world", "logic" } do
@@ -62,7 +60,6 @@ function dialogs.hosted(vectors: any, run: () -> ())
 	end
 	local remove
 	local ok, e = pcall(screens.hosted, vectors, function()
-		core.bundle = I18NBundle.createEmptyBundle()
 		for _, font in { (Fonts :: any).def, (Fonts :: any).outline } do
 			local data = font:getData()
 			for ch = 33, 126 do
@@ -74,11 +71,10 @@ function dialogs.hosted(vectors: any, run: () -> ())
 		vars.state = GameState.new()
 		vars.ui = setmetatable({}, UI)
 		remove = Events.collect(run)
-	end)
+	end, {})
 	if remove ~= nil then
 		remove()
 	end
-	core.bundle = bundle
 	for _, name in { "state", "ui", "maps", "editor", "world", "logic" } do
 		vars[name] = before[name]
 	end
