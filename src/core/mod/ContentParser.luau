@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/ContentParser.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: sprites, sound files, icons and schematics by name wait for their ports; Java's reflection is java/Class.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: a mesh's placement (Mat3D) waits for its port; Java's reflection is java/Class.
 --
 -- Reads content from a pack's JSON: each file makes, or edits, one piece of content, and each value is read as the class
 -- its field has.
@@ -214,8 +214,12 @@ put(class("game.Schematic"), function(self, _type, data)
 	if result ~= nil then
 		return result
 	end
-	-- readBase64 for a schematic's text, and otherwise a file of the pack's.
-	return notPorted("Schematics")
+	local str = data:asString()
+	local Schematics = (require :: any)("../game/Schematics")
+	if string.sub(str, 1, #Vars.schematicBaseStart) == Vars.schematicBaseStart then
+		return Schematics.readBase64(str)
+	end
+	return Schematics.read(Vars.tree:get(`schematics/{str}.{Vars.schematicExtension}`))
 end)
 put(REGION, function(self, _type, data)
 	if Core.atlas == nil then
@@ -388,7 +392,7 @@ put(SOUND, function(self, type, data)
 		self:warn(`Sound not found: {data:asString()}`)
 		return Sounds.none
 	end
-	return if field ~= nil then field else notPorted("FileTree.loadSound")
+	return if field ~= nil then field else Vars.tree:loadSound(data:asString())
 end)
 put(MUSIC, function(self, _type, data)
 	if Vars.headless then
@@ -400,7 +404,7 @@ put(MUSIC, function(self, _type, data)
 		self:warn(`Music not found: {data:asString()}`)
 		return Music.new()
 	end
-	return if field ~= nil then field else notPorted("FileTree.loadMusic")
+	return if field ~= nil then field else Vars.tree:loadMusic(data:asString())
 end)
 put(class("game.Objectives$Objective"), function(self, type, data)
 	if data:isString() then
@@ -1302,6 +1306,7 @@ function ContentParser.parseMesh(self: ContentParser, planet: any, data: JsonDat
 	elseif tname == "MultiMesh" then
 		return port("graphics.g3d.MultiMesh").new(self:parseMeshes(planet, data:get("meshes")))
 	elseif tname == "MatMesh" then
+		-- Not yet ported: MatMesh and its Mat3D, which the maps lane has.
 		return notPorted("Mat3D")
 	end
 	return runtime(`Unknown mesh type: {tname}`)

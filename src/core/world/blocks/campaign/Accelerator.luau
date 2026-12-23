@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/Accelerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field progress is progressField.
 
 -- The interplanetary accelerator: fed one core's worth of items and a
 -- battery buffer of power, it builds that core and launches it to a
@@ -14,9 +14,10 @@
 -- upstream's one instance is. lightningLaunchChance is a double upstream.
 -- beginLaunch and updateLaunch both strike lightning from the edge, one method here (strike); the fins that three
 -- methods work out from the launch's time are liftFin and chargingFin.
--- Not yet ported, each path erroring so (port/status.json): the progress bar's contents (ui's lane).
+-- buildConfiguration opens Vars.ui's planet dialog, which is the game lane's.
 local Actions = require("../../../arc/scene/actions/Actions")
 local Angles = require("../../../arc/math/Angles")
+local Bar = require("../../../ui/Bar")
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
@@ -50,6 +51,7 @@ local Texture = require("../../../arc/graphics/Texture")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Touchable = require("../../../arc/scene/event/Touchable")
+local UI = require("../../../core/UI")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -60,8 +62,9 @@ Accelerator.__index = Accelerator
 
 export type Accelerator = any
 
-local function notPorted(what: string): never
-	error(`Accelerator: not yet ported ({what})`, 3)
+-- Java's (long) cast of a float that is never negative.
+local function toLong(x: number): number
+	return math.floor(x)
 end
 
 function Accelerator.construct(self: Accelerator, name: string)
@@ -153,8 +156,17 @@ function Accelerator.setBars(self: Accelerator)
 	Block.setBars(self)
 
 	if self.powerBufferRequirement > 0 then
-		self:addBar("powerBufferRequirement", function(_b: any): any
-			return notPorted("UI")
+		self:addBar("powerBufferRequirement", function(b: any): any
+			return Bar.new(function(): string
+				return Core.bundle:format("bar.powerbuffer", {
+					UI.formatAmount(toLong(b.power.graph:getBatteryStored())),
+					UI.formatAmount(toLong(self.powerBufferRequirement)),
+				})
+			end, function(): any
+				return Pal.powerBar
+			end, function(): number
+				return f32(b.power.graph:getBatteryStored() / self.powerBufferRequirement)
+			end)
 		end)
 	end
 end
@@ -341,10 +353,6 @@ function AcceleratorBuild.buildConfiguration(self: AcceleratorBuild, _table: any
 	end
 
 	local ui, state, block = Vars.ui :: any, Vars.state, self.block
-	if ui == nil or ui.planet == nil then
-		notPorted("UI")
-	end
-
 	local from: any = state.rules.sector
 	local candidates = if block.launchCandidates == nil then from.planet.launchCandidates else block.launchCandidates
 	ui.planet:showPlanetLaunch(from, candidates, function(sector: any)

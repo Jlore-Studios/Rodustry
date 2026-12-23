@@ -78,9 +78,10 @@ function Events.fireAs(class: any, event: any)
 	fire(class, event)
 end
 
--- Runs fn, and returns a function that removes every listener fn added. Not upstream's: Java makes the objects that
--- listen once per process, but here a process can hold one game after another.
-function Events.collect(fn: () -> ()): () -> ()
+-- Runs fn, and returns a function that removes every listener fn added, and one that adds them again, after the others
+-- there are. Not upstream's: Java makes the objects that listen once per process, but here a process can hold one game
+-- after another.
+function Events.collect(fn: () -> ()): (() -> (), () -> ())
 	local outer = collecting
 	local mine = {}
 	collecting = mine
@@ -89,17 +90,28 @@ function Events.collect(fn: () -> ()): () -> ()
 	if outer ~= nil then
 		table.move(mine, 1, #mine, #outer + 1, outer)
 	end
+	local there = true
 	local function drop()
-		for _, added in mine do
-			Events.remove(added.key, added.listener)
+		if there then
+			there = false
+			for _, added in mine do
+				Events.remove(added.key, added.listener)
+			end
 		end
-		table.clear(mine)
+	end
+	local function putBack()
+		if not there then
+			there = true
+			for _, added in mine do
+				Events.on(added.key, added.listener)
+			end
+		end
 	end
 	if not ok then
 		drop()
 		error(err, 0)
 	end
-	return drop
+	return drop, putBack
 end
 
 -- Don't do this.
