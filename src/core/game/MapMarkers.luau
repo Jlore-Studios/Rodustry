@@ -1,15 +1,21 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/MapMarkers.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but write and read, which need JsonIO.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: JsonIO is required on first use.
 
 -- The map's markers by id, and the lists of the ones shown in the world, on the minimap and as lights. A marker holds
 -- its place in each list (world, minimap and light), or -1 when it isn't in it.
 --
 -- for _, marker in markers iterates worldMarkers, as Java's deprecated iterator does.
---
--- Partial (port/status.json): write and read error "not yet ported" (JsonIO).
+local Class = require("../java/Class")
 local IntMap = require("../arc/struct/IntMap")
 local Seq = require("../arc/struct/Seq")
+
+local OBJECTIVE_MARKER = Class.forName("mindustry.game.MapObjectives$ObjectiveMarker")
+
+-- On first use: it requires Vars, whose GameState holds a MapMarkers.
+local function jsonIO(): any
+	return (require :: any)("../io/JsonIO")
+end
 
 local MapMarkers = {}
 MapMarkers.__index = MapMarkers
@@ -123,12 +129,29 @@ function MapMarkers.size(self: MapMarkers): number
 	return self.map.size
 end
 
-function MapMarkers.write(_self: MapMarkers, _stream: any)
-	error("MapMarkers: not yet ported (JsonIO)", 2)
+function MapMarkers.write(self: MapMarkers, stream: any)
+	jsonIO().writeBytes(self.map, OBJECTIVE_MARKER, stream)
 end
 
-function MapMarkers.read(_self: MapMarkers, _stream: any)
-	error("MapMarkers: not yet ported (JsonIO)", 2)
+function MapMarkers.read(self: MapMarkers, stream: any)
+	self.worldMarkers:clear()
+	self.mapMarkers:clear()
+	self.lightMarkers:clear()
+	self.map = jsonIO().readBytes(IntMap, OBJECTIVE_MARKER, stream)
+
+	for _, entry in self.map:entries() do
+		local marker = entry.value
+
+		if marker.world ~= -1 then
+			marker.world = self.worldMarkers:add(marker).size - 1
+		end
+		if marker.minimap ~= -1 then
+			marker.minimap = self.mapMarkers:add(marker).size - 1
+		end
+		if marker.light ~= -1 then
+			marker.light = self.lightMarkers:add(marker).size - 1
+		end
+	end
 end
 
 function MapMarkers.updateMarker(

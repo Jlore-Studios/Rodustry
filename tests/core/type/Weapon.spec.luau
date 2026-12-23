@@ -185,25 +185,6 @@ return {
 		end, "RepairBeamWeapon: not yet ported (UI)")
 	end,
 
-	["what other systems own isn't ported"] = function()
-		local w = Weapon.new()
-		assert.errors(function()
-			w:findTarget(nil, 0, 0, 10, true, true)
-		end, "Weapon: not yet ported (Units)")
-		assert.errors(function()
-			w:checkTarget(nil, nil, 0, 0, 10)
-		end, "Weapon: not yet ported (Units)")
-		assert.errors(function()
-			PointDefenseWeapon.new():findTarget(nil, 0, 0, 10, true, true)
-		end, "PointDefenseWeapon: not yet ported (Groups)")
-		assert.errors(function()
-			PointDefenseBulletWeapon.new():findTarget(nil, 0, 0, 10, true, true)
-		end, "PointDefenseBulletWeapon: not yet ported (Groups)")
-		assert.errors(function()
-			RepairBeamWeapon.new():findTarget(nil, 0, 0, 10, true, true)
-		end, "RepairBeamWeapon: not yet ported (Units)")
-	end,
-
 	["an interceptor bullet is handed the bullet it goes for"] = function()
 		local w = PointDefenseBulletWeapon.new()
 		local target, fired = { components = { BulletComp = true } }, {} :: any

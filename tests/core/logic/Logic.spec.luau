@@ -4,6 +4,7 @@
 -- condition on every kind of value, whole programs run a step at a time, the text every statement reads and writes, the
 -- global variables, and what each content answers to a sensor.
 local assert = require("../../assert")
+local keep = require("../../keep")
 local json = require("../../../tools/json")
 local Groups = require("../../../src/core/gen/Groups")
 local Mathf = require("../../../src/core/arc/math/Mathf")
@@ -294,7 +295,7 @@ local function restoring(fn: () -> ())
 	end
 end
 
-return {
+return keep({}, {
 	["every operation and condition gives Java's result on every kind of value"] = function()
 		withContent()
 		GlobalVars.rand:setSeed(1234)
@@ -564,4 +565,4 @@ return {
 			error(err, 0)
 		end
 	end,
-}
+})

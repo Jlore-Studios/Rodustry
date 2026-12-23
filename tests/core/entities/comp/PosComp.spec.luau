@@ -5,6 +5,7 @@
 -- floorOn, onSolid) go through Vars.world.
 
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local entities = require("../../../entities")
 local Blocks = require("../../../../src/core/content/Blocks")
 local PosComp = require("../../../../src/core/entities/comp/PosComp")
@@ -25,7 +26,7 @@ local function pos(x: number, y: number): any
 	}
 end
 
-return {
+return keep({}, {
 	["set takes two numbers or a Position"] = function()
 		local entity = stub()
 		PosComp.set(entity, 3, 4)
@@ -86,4 +87,4 @@ return {
 		assert.equal(PosComp.dst2(entity, 0, 0), 25)
 		assert.equal(PosComp.within(entity, pos(0, 0), 5.1), true)
 	end,
-}
+})

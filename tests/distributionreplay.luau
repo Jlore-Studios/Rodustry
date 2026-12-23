@@ -42,6 +42,7 @@ local Writes = require("../src/core/arc/util/io/Writes")
 local check = require("./assert")
 local fs = require("@lune/fs")
 local json = require("../tools/json")
+local latest = require("./latest")
 local listeners = require("../tools/listeners")
 local longhex = require("./longhex")
 
@@ -93,15 +94,17 @@ local function ductJunction(): any
 	return junction
 end
 
--- The indexer that the replays use, and its listeners, which are only there while a scenario runs.
+-- The indexer that the replays use, and what it and the world listen with, which are only there while a scenario runs.
 local indexer: any = nil
 local listening: listeners.Listeners = {}
 
 -- The launch: the content and one Logic, as the Java harness's setup makes them.
 local function launch()
-	if logic == nil or Vars.content ~= launched then
+	if Vars.content ~= launched or not latest(launched) then
 		Vars.init()
-		ownWorld = World.new()
+		local _, worlds = listeners.capture(function()
+			ownWorld = World.new()
+		end)
 		Vars.world = ownWorld
 		Vars.content:createBaseContent()
 		-- What a Logic listens for stops at once: only its own methods are wanted, and its listeners would outlive the spec.
@@ -112,7 +115,7 @@ local function launch()
 		local _, registered = listeners.capture(function()
 			indexer = BlockIndexer.new()
 		end)
-		listening = registered
+		listening = table.move(registered, 1, #registered, #worlds + 1, worlds)
 		launched = Vars.content
 		junction = nil
 		distributiondraws.load(ductJunction())
