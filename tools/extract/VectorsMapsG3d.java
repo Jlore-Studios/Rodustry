@@ -179,6 +179,12 @@ public class VectorsMapsG3d{
                 float[] all = {center.x, center.y, center.z, half.x, half.y, half.z};
                 for(int i = 0; i < 6; i++) args[i + 1] = all[i];
             }
+        }else if(key.equals("Quat.isIdentity")){
+            // one part away from an identity's, and by more or less than the tolerance
+            float[] q = {0f, 0f, 0f, 1f};
+            if(n % 5 < 4) q[n % 5] += args.length == 1 ? (n % 2 == 0 ? 0.1f : 0.0000001f) : 0.2f;
+            args[0] = new Quat(q[0], q[1], q[2], q[3]);
+            if(args.length > 1) args[1] = n % 2 == 0 ? 0.1f : 0.3f;
         }else if(key.startsWith("Intersector3D.intersectRayBounds")){
             Vec3 half = new Vec3(rand.random(0.5f, 2f), rand.random(0.5f, 2f), rand.random(0.5f, 2f)), center = new Vec3(rand.range(3f), rand.range(3f), rand.range(3f));
             int axis = n % 3;

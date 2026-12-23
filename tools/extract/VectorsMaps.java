@@ -856,6 +856,12 @@ public class VectorsMaps{
     static String globe(mindustry.type.Planet planet, int seed, int points) throws Exception{
         var g = (mindustry.maps.generators.PlanetGenerator)planet.generator;
         field(g, "seed").setInt(g, seed);
+        // A headless game has no map colors, which are the icons', so each block gets one of its own for this.
+        arc.graphics.Color[] colors = new arc.graphics.Color[Vars.content.blocks().size];
+        for(Block block : Vars.content.blocks()){
+            colors[block.id] = block.mapColor.cpy();
+            block.mapColor.set((block.id * 2654435 & 0xffffff) << 8 | 0xff);
+        }
         Rand rand = new Rand(planet.id * 77 + seed);
         randOf(g).setSeed(seed + 5);
         Method genTile = mindustry.maps.generators.PlanetGenerator.class.getDeclaredMethod("genTile", arc.math.geom.Vec3.class, TileGen.class);
@@ -866,6 +872,8 @@ public class VectorsMaps{
             // a third near Serpulo's megabase
             arc.math.geom.Vec3 v = new arc.math.geom.Vec3(at[0], at[1], at[2]);
             if(i % 3 == 0) v.scl(0.5f).add(0.9341721f, 0f, 0.3568221f).nor();
+            // and a third of the many by the middle of a sector, which may have a base
+            if(i % 3 == 1 && points == 300) v.scl(0.12f).add(planet.sectors.get(rand.random(planet.sectors.size - 1)).tile.v).nor();
             arc.graphics.Color color = new arc.graphics.Color(), glow = new arc.graphics.Color();
             g.getColor(v.cpy(), color);
             g.getEmissiveColor(v.cpy(), glow);
@@ -875,6 +883,7 @@ public class VectorsMaps{
                 + ", " + quote(tile.floor.name) + ", " + quote(tile.block.name) + ", " + quote(tile.overlay.name) + "]");
         }
         field(g, "seed").setInt(g, 0);
+        for(Block block : Vars.content.blocks()) block.mapColor.set(colors[block.id]);
         return "{\"planet\": " + quote(planet.name) + ", \"seed\": " + seed + ", \"points\": " + out + ", \"next\": " + randOf(g).nextInt(1000000)
             + ", \"emissive\": " + g.isEmissive() + ", \"scl\": " + bits(g.getSizeScl()) + ", \"size\": " + g.getSectorSize(planet.sectors.get(planet.sectors.size / 2)) + "}";
     }
