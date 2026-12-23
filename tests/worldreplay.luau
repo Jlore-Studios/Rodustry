@@ -8,6 +8,7 @@ local fs = require("@lune/fs")
 
 local Building: any = require("../src/core/entities/Building")
 local Block = require("../src/core/world/Block")
+local BlockFlag = require("../src/core/world/meta/BlockFlag")
 local BlockGroup = require("../src/core/world/meta/BlockGroup")
 local Build = require("../src/core/world/Build")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
@@ -18,12 +19,14 @@ local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
 local ItemModule = require("../src/core/world/modules/ItemModule")
 local ItemStack = require("../src/core/type/ItemStack")
+local Rect = require("../src/core/arc/math/geom/Rect")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Rules: any = require("../src/core/game/Rules")
 local Writes = require("../src/core/arc/util/io/Writes")
 local longhex = require("./longhex")
 local Call = require("../src/core/gen/Call")
 local Events = require("../src/core/arc/Events")
+local EnumSet = require("../src/core/arc/struct/EnumSet")
 local EventType: any = require("../src/core/game/EventType")
 local Groups: any = require("../src/core/gen/Groups")
 local Item = require("../src/core/type/Item")
@@ -39,7 +42,6 @@ local Team = require("../src/core/game/Team")
 local Tile: any = require("../src/core/world/Tile")
 local Time = require("../src/core/arc/util/Time")
 local Vars: any = require("../src/core/Vars")
-local World = require("../src/core/core/World")
 local json = require("../tools/json")
 
 local f32 = Num.f32
@@ -229,6 +231,7 @@ local function testBlocks()
 		health = 211,
 		group = group,
 		buildCostMultiplier = f32(1.4),
+		flags = EnumSet.of(BlockFlag.factory),
 	})
 	place(
 		"c-hall",
@@ -362,6 +365,55 @@ local function describe(b: any): string
 	end
 	if Building.instanceOf(b, ConstructBlock.ConstructBuild) then
 		add(describeConstruct(b))
+	end
+	return table.concat(s, " ")
+end
+
+local function positions(of: any, sort: boolean): string
+	local all = {}
+	for _, b in of do
+		table.insert(all, b:pos())
+	end
+	if sort then
+		table.sort(all)
+	end
+	return table.concat(all, ",")
+end
+
+-- What the indexer and the teams know of the buildings.
+local function registry(): string
+	local indexer, blocks, present = Vars.indexer, {}, ""
+	for _, of in Vars.content:blocks() do
+		if string.find(of.name, "^[wc]%-") or string.find(of.name, "^build[123]$") then
+			table.insert(blocks, of)
+			present ..= if indexer:isBlockPresent(of) then "1" else "0"
+		end
+	end
+	local s = { present }
+	for id = 0, 2 do
+		local owner = Team.get(id)
+		local data = owner:data()
+		table.insert(s, `T{id}:{positions(data.buildings, false)}`)
+		for _, of in blocks do
+			if data:getCount(of) > 0 then
+				table.insert(s, `{of.name}:{positions(data:getBuildings(of), false)}`)
+			end
+		end
+		table.insert(s, "damaged" .. positions(indexer:getDamaged(owner), true))
+		table.insert(s, "factory" .. positions(indexer:getFlagged(owner, BlockFlag.factory), false))
+		local near = {}
+		indexer:eachBlock(owner, 48, 40, 30, function(): boolean
+			return true
+		end, function(b: any)
+			table.insert(near, b)
+		end)
+		table.insert(s, "near" .. positions(near, true))
+		local plans = {}
+		for i = 0, data.plans.size - 1 do
+			local plan = data.plans:get(i)
+			table.insert(plans, `{plan.x}/{plan.y}/{plan.rotation}/{plan.block.name}/{object(plan.config)}`)
+		end
+		table.insert(s, "plans" .. table.concat(plans, ","))
 	end
 	return table.concat(s, " ")
 end
@@ -837,6 +889,8 @@ function ops.rules(): string
 	rules.derelictRepair = arg()
 	local owner = team()
 	rules.teams:get(owner).infiniteResources = arg()
+	rules.blockLimits:put(block("c-gate"), arg())
+	rules.ghostBlocks = arg()
 	return ""
 end
 
@@ -900,6 +954,30 @@ function ops.save(): string
 	return text
 end
 
+-- What Logic's constructor listens for, here until the port's does: a destroyed building leaves its team a plan, and a
+-- finished one clears the plans it overlaps.
+local function listenAsLogic(listening: () -> boolean)
+	Events.on(EventType.BlockDestroyEvent, function(e: any)
+		local tile = e.tile
+		if listening() and Vars.state.rules.ghostBlocks and tile.build ~= nil and tile:block().rebuildable then
+			tile.build:addPlan(true)
+		end
+	end)
+	Events.on(EventType.BlockBuildEndEvent, function(e: any)
+		if not listening() or e.breaking then
+			return
+		end
+		local plans = e.team:data().plans
+		local bounds = e.tile:block():bounds(e.tile.x, e.tile.y, Rect.new())
+		for i = plans.size - 1, 0, -1 do
+			local plan = plans:get(i)
+			if bounds:overlaps(plan.block:bounds(plan.x, plan.y, Rect.new())) then
+				plans:removeIndex(i)
+			end
+		end
+	end)
+end
+
 local worldreplay = {}
 
 -- The build sounds' pitches: 41 up, then 41 down, the first of each after a pause.
@@ -931,8 +1009,8 @@ function worldreplay.run(name: string)
 	Vars.content:init()
 	Groups.clear()
 	PowerGraph.new()
-	local world = World.new()
-	Vars.world = world
+	Vars.initWorld()
+	local world = Vars.world
 	world:loadGenerator(log.w, log.h, function(tiles: any)
 		tiles:fill()
 		for _, tile in tiles do
@@ -999,7 +1077,12 @@ function worldreplay.run(name: string)
 		return `rotate{e.build:pos()}r{e.previous}`
 	end)
 
+	listenAsLogic(function(): boolean
+		return listening
+	end)
+
 	local known: { [number]: string } = {}
+	local registered = ""
 	local ok, err = pcall(function()
 		for i, op in log.ops do
 			args, at = op, 1
@@ -1045,6 +1128,11 @@ function worldreplay.run(name: string)
 				known[p] = nil
 				line ..= ` | -{p}`
 			end
+			local now = if name == "world-construct" or i % 8 == 0 then registry() else registered
+			if now ~= registered then
+				line ..= " | " .. now
+			end
+			registered = now
 			if line ~= log.out[i] then
 				error(`{what}:\n{line}\nnot\n{log.out[i]}`, 0)
 			end
@@ -1066,7 +1154,6 @@ function worldreplay.run(name: string)
 	Time.setDeltaProvider(function(): number
 		return 1
 	end)
-	Vars.world = nil
 	Vars.headless = false
 	Vars.init()
 	if not ok then

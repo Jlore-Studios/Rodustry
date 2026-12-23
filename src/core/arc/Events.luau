@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/Events.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: classes are metatables; fire(Class, T) is fireAs.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: classes are metatables; fire(Class, T) is fireAs, and collect is new.
 
 -- Simple global event listener system.
 --
@@ -13,6 +13,16 @@ type Listener = (any) -> ()
 
 local events: { [any]: { Listener } } = {}
 
+-- The listeners collect() is taking down, by key.
+local collecting: { { key: any, listener: Listener } }? = nil
+
+local function add(listeners: { Listener }, key: any, listener: Listener)
+	table.insert(listeners, listener)
+	if collecting ~= nil then
+		table.insert(collecting, { key = key, listener = listener })
+	end
+end
+
 local function get(key: any): { Listener }
 	local listeners = events[key]
 	if listeners == nil then
@@ -24,12 +34,12 @@ end
 
 -- Handle an event by class.
 function Events.on(class: any, listener: Listener)
-	table.insert(get(class), listener)
+	add(get(class), class, listener)
 end
 
 -- Handle an event by enum trigger.
 function Events.run(trigger: any, listener: () -> ())
-	table.insert(get(trigger), function(_)
+	add(get(trigger), trigger, function(_)
 		listener()
 	end)
 end
@@ -66,6 +76,30 @@ end
 -- Java's fire(Class, T): fires `event` to the listeners of `class`, whatever its own class.
 function Events.fireAs(class: any, event: any)
 	fire(class, event)
+end
+
+-- Runs fn, and returns a function that removes every listener fn added. Not upstream's: Java makes the objects that
+-- listen once per process, but here a process can hold one game after another.
+function Events.collect(fn: () -> ()): () -> ()
+	local outer = collecting
+	local mine = {}
+	collecting = mine
+	local ok, err = pcall(fn :: any)
+	collecting = outer
+	if outer ~= nil then
+		table.move(mine, 1, #mine, #outer + 1, outer)
+	end
+	local function drop()
+		for _, added in mine do
+			Events.remove(added.key, added.listener)
+		end
+		table.clear(mine)
+	end
+	if not ok then
+		drop()
+		error(err, 0)
+	end
+	return drop
 end
 
 -- Don't do this.
