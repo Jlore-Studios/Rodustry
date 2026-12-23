@@ -20,6 +20,8 @@
 --   press(icon)               a click, or a phone's tap, on the first button with that icon (Icon's name)
 --   say(text)                 a click, or a tap, on the button with that text
 --   answer(text)              what a phone's prompt asks for, and its OK. Pictures don't show the prompt.
+--   longest(n)                the milliseconds that the longest frames took since it was last asked, at most 5. With a
+--                             number, also where the ones that took longer than that ended
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
 local fs = require("@lune/fs")
@@ -205,6 +207,41 @@ local function ask(path: string, body: string): string
 	return answer.body
 end
 
+-- A frame that waits (Breaks) is several of Roblox's.
+type Time = { took: number, ended: string }
+local times: { Time } = {}
+local began = 0
+local function timed()
+	local took = math.round((os.clock() - began) * 1000)
+	table.insert(times, { took = took, ended = if took > 40 then debug.traceback("", 3) else "" })
+	began = os.clock()
+end
+function player.world.task.wait()
+	timed()
+end
+local function step()
+	began = os.clock()
+	rendered.fire(1 / 60)
+	timed()
+end
+
+local function longest(over: number?): string
+	table.sort(times, function(a: Time, b: Time): boolean
+		return a.took > b.took
+	end)
+	local most = {}
+	for i = 1, math.min(5, #times) do
+		most[i] = tostring(times[i].took)
+	end
+	for _, one in times do
+		if over ~= nil and one.took > over then
+			table.insert(most, `\n{one.took}: {one.ended}`)
+		end
+	end
+	table.clear(times)
+	return table.concat(most, " ")
+end
+
 local function play(count: number)
 	for _ = 1, count do
 		local sending = outgoing
@@ -217,7 +254,7 @@ local function play(count: number)
 		for _, one in heard.fired do
 			player.remotes[one.remote]:fire(table.unpack(one.args))
 		end
-		rendered.fire(1 / 60)
+		step()
 		if player.kicked ~= nil then
 			error(`out of the place: {player.kicked}\n{table.concat(world.warnings, "\n")}`, 0)
 		end
@@ -371,7 +408,7 @@ for _ = 1, 1000 do
 	if Vars.clientLoaded or player.kicked ~= nil then
 		break
 	end
-	rendered.fire(1 / 60)
+	step()
 end
 if not Vars.clientLoaded then
 	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
@@ -407,6 +444,7 @@ luau.load(script, {
 		press = press,
 		say = say,
 		answer = answer,
+		longest = longest,
 		pick = pick,
 		built = built,
 	},

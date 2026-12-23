@@ -17,11 +17,13 @@ picture=${2:+$(realpath -m "$2")}
 cd "$(dirname "$0")/../.."
 work=build/play
 mkdir -p "$work"
+# Or the last server's "ready" would do.
+rm -f "$work/server.txt"
 port=$((20000 + $$ % 20000))
 lune run tools/play/server "$port" >"$work/server.txt" 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
-until grep -q ready "$work/server.txt"; do
+until grep -qs ready "$work/server.txt"; do
 	if ! kill -0 "$server" 2>/dev/null; then
 		cat "$work/server.txt" >&2
 		exit 1
