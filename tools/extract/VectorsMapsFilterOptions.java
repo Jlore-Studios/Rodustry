@@ -235,7 +235,7 @@ public class VectorsMapsFilterOptions{
 
     static String json() throws Exception{
         // its fonts, atlas and scene, which stay as it left them, and the fonts' text
-        String text = VectorsArcDialogs.json();
+        String text = VectorsArcDialogs.json(BUNDLE, none -> {}, none -> {});
         String fonts = text.substring(text.indexOf("\"small\": "), text.indexOf("\"regions\": "));
         Core.app = new MockApplication(){
             @Override public void post(Runnable run){ posted.add(run); }
