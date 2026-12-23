@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/input/InputHandler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the text and icons it draws, its place in the scene and saving a schematic.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the text and icons it draws and saving a schematic.
 
 -- A player's input: what they place, configure and command. The remote methods are what a player, a processor or the AI
 -- asks of the game; gen/Call runs them.
@@ -19,13 +19,14 @@
 --   with a boolean flush is removeSelectionBool. tryStopMine(Tile), whose tile can be null, is tryStopMineTile.
 -- - Binding loads with the first handler: in Java, using QueryEachable, a class inside this one, doesn't initialize this
 --   one either.
+-- - A gesture's touchDown is touchDownGesture. InputProcessor's keeps the name, and Java tells them apart by their floats.
 -- - controlGroups is from 1, and has nil where Java's array has null.
 --
 -- - Drawing works in doubles, as Draw's header says, but for what a rectangle's test decides.
 --
--- Not yet ported: the text of drawSelection (Fonts) and the icons of a looping payload order (Icon); add and remove, the
--- handler's place in the scene; showSchematicSave; and what a client does as a unit goes into a building. inv, config and
--- planConfig are the ui's fragments, which aren't ported: until one is set, using it errors.
+-- Not yet ported: the text of drawSelection (Fonts) and the icons of a looping payload order (Icon); showSchematicSave;
+-- and what a client does as a unit goes into a building. inv, config and planConfig are the ui's fragments, which aren't
+-- ported: until one is set, using it errors.
 local Administration = require("../net/Administration")
 local Call = require("../gen/Call")
 local Color = require("../arc/graphics/Color")
@@ -65,6 +66,8 @@ local Draw = require("../arc/graphics/g2d/Draw")
 local Drawf: any = require("../graphics/Drawf")
 local Fill = require("../arc/graphics/g2d/Fill")
 local Geometry = require("../arc/math/geom/Geometry")
+local GestureDetector: any = require("../arc/input/GestureDetector")
+local InputProcessor: any = require("../arc/input/InputProcessor")
 local IntSeq = require("../arc/struct/IntSeq")
 local IntSet = require("../arc/struct/IntSet")
 local Interval = require("../arc/util/Interval")
@@ -79,7 +82,9 @@ local Queue = require("../arc/struct/Queue")
 local Rect = require("../arc/math/geom/Rect")
 local Team = require("../game/Team")
 local Tile = require("../world/Tile")
+local Touchable = require("../arc/scene/event/Touchable")
 local UnitTypes = require("../content/UnitTypes")
+local WidgetGroup: any = require("../arc/scene/ui/layout/WidgetGroup")
 local World = require("../core/World")
 
 local ActionType = Administration.ActionType
@@ -206,6 +211,8 @@ function InputHandler.construct(self: any)
 	self.playerPlanTree = QuadTree.new(Rect.new())
 	self.selectPlanTree = QuadTree.new(Rect.new())
 
+	self.group = WidgetGroup.new()
+	self.group.touchableField = Touchable.childrenOnly
 	self.inv = missing("BlockInventoryFragment")
 	self.config = missing("BlockConfigFragment")
 	self.planConfig = missing("PlanConfigFragment")
@@ -2671,6 +2678,77 @@ function InputHandler.selectedCommandUnits(
 	return tmpUnits
 end
 
+-- The listener that hands a GestureDetector's gestures to a handler.
+local function gestures(handler: any): any
+	local listener: any = { handler = handler }
+	for name, method in GestureDetector.GestureListener do
+		if type(method) == "function" then
+			listener[name] = function(_: any, ...: any): any
+				return handler[name](handler, ...)
+			end
+		end
+	end
+	listener.touchDown = function(_: any, x: number, y: number, pointer: number, button: any): boolean
+		return handler:touchDownGesture(x, y, pointer, button)
+	end
+	return listener
+end
+
+function InputHandler.remove(self: any)
+	Core.input:removeProcessor(self)
+	self.group:remove()
+	if Core.scene ~= nil then
+		local table_ = Core.scene:find("inputTable")
+		if table_ ~= nil then
+			table_:clear()
+		end
+	end
+	if self.detector ~= nil then
+		Core.input:removeProcessor(self.detector)
+	end
+	if self.uiGroup ~= nil then
+		self.uiGroup:remove()
+		self.uiGroup = nil
+	end
+end
+
+function InputHandler.add(self: any)
+	Core.input:getInputProcessors():removeBoolf(function(i: any): boolean
+		if Obj.instanceOf(i, GestureDetector) then
+			local listener = i:getListener()
+			return listener ~= nil and Obj.instanceOf(listener.handler, InputHandler)
+		end
+		return Obj.instanceOf(i, InputHandler)
+	end)
+	self.detector = GestureDetector.new(20, 0.5, f32(0.3), f32(0.15), gestures(self))
+	Core.input:addProcessor(self.detector)
+	Core.input:addProcessor(self)
+	if Core.scene ~= nil then
+		local table_ = Core.scene:find("inputTable")
+		if table_ ~= nil then
+			table_:clear()
+			self:buildPlacementUI(table_)
+		end
+
+		self.uiGroup = WidgetGroup.new()
+		self.uiGroup.touchableField = Touchable.childrenOnly
+		self.uiGroup:setFillParent(true)
+		local hudGroup = Vars.ui.hudGroup
+		hudGroup:addChild(self.uiGroup)
+		self.uiGroup:toBack()
+		self:buildUI(self.uiGroup)
+
+		self.group:setFillParent(true)
+		hudGroup:addChildBefore(Core.scene:find("overlaymarker"), self.group)
+
+		self.inv:build(self.group)
+		self.config:build(self.group)
+		self.planConfig:build(self.group)
+	end
+
+	self:initQuadtrees()
+end
+
 function InputHandler.canShoot(self: any): boolean
 	local player = Vars.player
 	return self.block == nil
@@ -2963,10 +3041,19 @@ function InputHandler.iterateLine(
 	end
 end
 
-for _, name in { "add", "remove", "showSchematicSave" } do
-	InputHandler[name] = function()
-		notPorted(name)
+-- What InputProcessor and GestureListener do by default. Their touchDowns are two overloads in Java, one of ints and one of
+-- floats, and a handler is both, so the gesture's is touchDownGesture here.
+for _, defaults in { InputProcessor, GestureDetector.GestureListener } do
+	for name, method in defaults do
+		if type(method) == "function" and InputHandler[name] == nil then
+			InputHandler[name] = method
+		end
 	end
+end
+InputHandler.touchDownGesture = GestureDetector.GestureListener.touchDown
+
+function InputHandler.showSchematicSave()
+	notPorted("showSchematicSave")
 end
 
 -- In the interest of preserving compatibility, this implementation replaces Eachable with its own methods, and requires

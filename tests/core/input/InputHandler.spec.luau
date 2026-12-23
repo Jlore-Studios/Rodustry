@@ -25,6 +25,13 @@ local ContentType: any = require("../../../src/core/ctype/ContentType")
 local ConstructBlock: any = require("../../../src/core/world/blocks/ConstructBlock")
 local DrawList: any = require("../../../src/view/DrawList")
 local Liquid: any = require("../../../src/core/type/Liquid")
+local WidgetGroup: any = require("../../../src/core/arc/scene/ui/layout/WidgetGroup")
+local Table: any = require("../../../src/core/arc/scene/ui/layout/Table")
+local Scene: any = require("../../../src/core/arc/scene/Scene")
+local KeyCode: any = require("../../../src/core/arc/input/KeyCode")
+local InputProcessor: any = require("../../../src/core/arc/input/InputProcessor")
+local GestureDetector: any = require("../../../src/core/arc/input/GestureDetector")
+local Element: any = require("../../../src/core/arc/scene/Element")
 local Build = require("../../../src/core/world/Build")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Camera = require("../../../src/core/arc/graphics/Camera")
@@ -36,6 +43,7 @@ local GameState = require("../../../src/core/core/GameState")
 local Groups = require("../../../src/core/gen/Groups")
 local InputHandler: any = require("../../../src/core/input/InputHandler")
 local Mathf = require("../../../src/core/arc/math/Mathf")
+local MockApplication: any = require("../../../src/core/arc/mock/MockApplication")
 local MockInput = require("../../../src/core/arc/mock/MockInput")
 local Num = require("../../../src/core/java/Num")
 local Planets: any = require("../../../src/core/content/Planets")
@@ -1540,6 +1548,172 @@ local function drawCase(case: any, steps: number, list: any): string?
 	return endLog(case.log)
 end
 
+-- The handler's place in the scene and among the processors.
+
+-- Says what is asked of it, and claims nothing.
+local Told: any = setmetatable({}, InputHandler)
+Told.__index = Told
+
+local function named(name: string): any
+	local element = Element.new()
+	element.name = name
+	return element
+end
+
+function Told.buildPlacementUI(_self: any, on: any)
+	row(CALLED, 20, on:getChildren().size)
+	on:addChild(named("placement"))
+end
+function Told.buildUI(_self: any, group: any)
+	row(CALLED, 21, if group.parent == nil then -1 else group.parent:getChildren():indexOf(group))
+end
+function Told.keyDown(_self: any, key: any): boolean
+	row(CALLED, 22, key.ordinal)
+	return false
+end
+function Told.touchDown(_self: any, x: number, y: number, finger: number, button: any): boolean
+	row(CALLED, 23, x, y, finger, button.ordinal)
+	return false
+end
+function Told.touchDownGesture(_self: any, x: number, y: number, finger: number, button: any): boolean
+	row(CALLED, 24, bits(x), bits(y), finger, button.ordinal)
+	return false
+end
+function Told.touchUp(_self: any, x: number, y: number, finger: number, button: any): boolean
+	row(CALLED, 25, x, y, finger, button.ordinal)
+	return false
+end
+function Told.tap(_self: any, x: number, y: number, count: number, button: any): boolean
+	row(CALLED, 26, bits(x), bits(y), count, button.ordinal)
+	return false
+end
+function Told.pan(_self: any, x: number, y: number, dx: number, dy: number): boolean
+	row(CALLED, 27, bits(x), bits(y), bits(dx), bits(dy))
+	return false
+end
+function Told.panStop(_self: any, x: number, y: number, finger: number, button: any): boolean
+	row(CALLED, 28, bits(x), bits(y), finger, button.ordinal)
+	return false
+end
+function Told.zoom(_self: any, from: number, to: number): boolean
+	row(CALLED, 29, bits(from), bits(to))
+	return false
+end
+function Told.pinch(_self: any, a: any, b: any, c: any, d: any): boolean
+	row(CALLED, 30, bits(a.x), bits(b.x), bits(c.x), bits(d.x))
+	return false
+end
+function Told.pinchStop(_self: any)
+	row(CALLED, 31)
+end
+
+local function told(): any
+	local self: any = setmetatable({}, Told)
+	InputHandler.construct(self)
+	local function builds_(number: number): any
+		return {
+			build = function()
+				row(CALLED, number)
+			end,
+		}
+	end
+	self.inv, self.config, self.planConfig = builds_(16), builds_(17), builds_(18)
+	return self
+end
+
+local function scenery(of: any, hud: any?, inputTable: any?)
+	for _, p in Core.input:getInputProcessors() do
+		local kind = 4
+		if p == of then
+			kind = 1
+		elseif getmetatable(p) == GestureDetector then
+			kind = if p:getListener().handler == of then 2 else 3
+		end
+		row(RESULT, 1, kind)
+	end
+	row(RESULT, 2, bits(of.detector == nil), bits(of.uiGroup == nil))
+	if hud == nil or inputTable == nil then
+		return
+	end
+	for _, e in hud:getChildren() do
+		local kind = if e == of.group
+			then 1
+			elseif e == of.uiGroup then 2
+			elseif e == inputTable then 3
+			elseif e.name == "overlaymarker" then 4
+			else 5
+		row(RESULT, 3, kind, e.touchableField.ordinal, bits(e.fillParent))
+	end
+	for _, e in inputTable:getChildren() do
+		row(RESULT, 4, bits(e.name == "placement"))
+	end
+	row(RESULT, 5, bits(of.group.parent == hud), of.group:getChildren().size)
+end
+
+local function touches()
+	local all = Core.input:getInputMultiplexer()
+	local left, right = KeyCode.mouseLeft, KeyCode.mouseRight
+	all:keyDown(KeyCode.a)
+	-- a tap, a drag, and two fingers
+	all:touchDown(100, 50, 0, left)
+	all:touchUp(100, 50, 0, left)
+	all:touchDown(100, 50, 0, right)
+	all:touchDragged(150, 60, 0)
+	all:touchDragged(170, 90, 0)
+	all:touchUp(170, 90, 0, right)
+	all:touchDown(10, 20, 0, left)
+	all:touchDown(60, 20, 1, left)
+	all:touchDragged(90, 20, 1)
+	all:touchUp(90, 20, 1, left)
+	all:touchUp(10, 20, 0, left)
+end
+
+local function inScene()
+	local first = told()
+	Core.input:getInputProcessors():clear()
+	Core.input:addProcessor(setmetatable({}, InputProcessor))
+	-- without a scene
+	Core.scene = nil
+	first:add()
+	scenery(first)
+	touches()
+	first:add()
+	scenery(first)
+	first:remove()
+	scenery(first)
+	-- with one, and a table of the last handler's
+	Core.scene = Scene.new()
+	local hud = WidgetGroup.new()
+	Core.scene.root:addChild(hud)
+	Vars.ui.hudGroup = hud
+	local inputTable = Table.new()
+	inputTable.name = "inputTable"
+	inputTable:addChild(named("old"))
+	hud:addChild(named("first"))
+	hud:addChild(inputTable)
+	hud:addChild(named("overlaymarker"))
+	hud:addChild(named("last"))
+	first:add()
+	scenery(first, hud, inputTable)
+	-- another handler, as a game that turns from touch to mouse makes
+	local second = told()
+	second:add()
+	scenery(first, hud, inputTable)
+	scenery(second, hud, inputTable)
+	first:remove()
+	scenery(first, hud, inputTable)
+	second:remove()
+	scenery(second, hud, inputTable)
+	second:remove()
+	scenery(second, hud, inputTable)
+	-- without the table
+	inputTable:remove()
+	first:add()
+	scenery(first, hud, inputTable)
+	first:remove()
+	scenery(first, hud, inputTable)
+end
+
 -- Runs fn with a game that has a player, a pointer and a handler, and puts everything back.
 local function withGame(fn: () -> ())
 	local realNet = Vars.net
@@ -1736,6 +1910,17 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a handler comes and goes as Java's does, and hears what is pressed"] = function()
+		withGame(function()
+			local data = json.decode(fs.readFile("data/upstream/vectors/ai-input-draws.json"))
+			-- a GestureDetector times its long press on the application
+			Core.app = MockApplication.new()
+			startLog(data.scene)
+			inScene()
+			assert.equal(endLog(data.scene), nil)
+		end)
+	end,
+
 	["what a handler can't do yet errors, by name"] = function()
 		withGame(function()
 			Core.batch = DrawList.new()
@@ -1754,11 +1939,9 @@ return keep({ Core, Vars }, {
 			assert.errors(function()
 				handler:drawCommanded(true)
 			end, "InputHandler: not yet ported (Icon.download and Icon.upload)")
-			for _, name in { "add", "remove", "showSchematicSave" } do
-				assert.errors(function()
-					handler[name](handler)
-				end, `InputHandler: not yet ported ({name})`)
-			end
+			assert.errors(function()
+				handler:showSchematicSave()
+			end, "InputHandler: not yet ported (showSchematicSave)")
 			assert.errors(function()
 				InputHandler.useSchematic(handler, nil)
 			end, "useSchematic is abstract")

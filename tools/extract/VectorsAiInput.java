@@ -19,10 +19,12 @@ import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.input.*;
 import arc.input.KeyBind;
+import arc.input.GestureDetector.*;
 import arc.math.*;
 import arc.math.geom.*;
 import arc.mock.*;
 import arc.scene.*;
+import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
@@ -105,6 +107,7 @@ public class VectorsAiInput{
     static class Log{
         static final int KEEP = 4, STEP = 48;
         int hash = 0x811c9dc5, rows = 0;
+        boolean all;
         List<String> kept = new ArrayList<>();
 
         void row(Object... values){
@@ -115,7 +118,7 @@ public class VectorsAiInput{
                 join.add(Integer.toString(b));
             }
             // [its index, the hash after it, its values]
-            if(rows < KEEP || rows % STEP == 0 || Integer.valueOf(LAST).equals(values[0])) kept.add("[" + rows + "," + hash + "," + join + "]");
+            if(all || rows < KEEP || rows % STEP == 0 || Integer.valueOf(LAST).equals(values[0])) kept.add("[" + rows + "," + hash + "," + join + "]");
             rows++;
         }
 
@@ -236,6 +239,7 @@ public class VectorsAiInput{
     }
 
     static class Inventory extends BlockInventoryFragment{
+        @Override public void build(Group parent){ log.row(CALLED, 16); }
         @Override public void showFor(Building b){ log.row(CALLED, 10, code(b)); }
         @Override public void hide(){ if(log != null) log.row(CALLED, 11); }
     }
@@ -243,6 +247,7 @@ public class VectorsAiInput{
     static class Config extends BlockConfigFragment{
         boolean shown, mouse;
         Building on;
+        @Override public void build(Group parent){ log.row(CALLED, 17); }
         @Override public void forceHide(){ log.row(CALLED, 12); shown = false; on = null; }
         @Override public boolean isShown(){ return shown; }
         @Override public Building getSelected(){ return on; }
@@ -252,6 +257,7 @@ public class VectorsAiInput{
     }
 
     static class PlanConfig extends PlanConfigFragment{
+        @Override public void build(Group parent){ log.row(CALLED, 18); }
         @Override public void hide(){ log.row(CALLED, 15); }
     }
 
@@ -1169,6 +1175,125 @@ public class VectorsAiInput{
         }
     }
 
+    // The handler's place in the scene and among the processors.
+
+    /** Says what is asked of it, and claims nothing. */
+    static class Told extends Handler{
+        @Override public void buildPlacementUI(Table table){ log.row(CALLED, 20, table.getChildren().size); table.addChild(named("placement")); }
+        @Override public void buildUI(Group group){ log.row(CALLED, 21, group.parent == null ? -1 : group.parent.getChildren().indexOf(group)); }
+        @Override public boolean keyDown(KeyCode key){ log.row(CALLED, 22, key.ordinal()); return false; }
+        @Override public boolean touchDown(int x, int y, int pointer, KeyCode button){ log.row(CALLED, 23, x, y, pointer, button.ordinal()); return false; }
+        @Override public boolean touchDown(float x, float y, int pointer, KeyCode button){ log.row(CALLED, 24, x, y, pointer, button.ordinal()); return false; }
+        @Override public boolean touchUp(int x, int y, int pointer, KeyCode button){ log.row(CALLED, 25, x, y, pointer, button.ordinal()); return false; }
+        @Override public boolean tap(float x, float y, int count, KeyCode button){ log.row(CALLED, 26, x, y, count, button.ordinal()); return false; }
+        @Override public boolean pan(float x, float y, float dx, float dy){ log.row(CALLED, 27, x, y, dx, dy); return false; }
+        @Override public boolean panStop(float x, float y, int pointer, KeyCode button){ log.row(CALLED, 28, x, y, pointer, button.ordinal()); return false; }
+        @Override public boolean zoom(float from, float to){ log.row(CALLED, 29, from, to); return false; }
+        @Override public boolean pinch(Vec2 a, Vec2 b, Vec2 c, Vec2 d){ log.row(CALLED, 30, a.x, b.x, c.x, d.x); return false; }
+        @Override public void pinchStop(){ log.row(CALLED, 31); }
+    }
+
+    static Element named(String name){
+        Element element = new Element();
+        element.name = name;
+        return element;
+    }
+
+    static int kind(Object o, Handler of){
+        return o == of ? 1 : o instanceof GestureDetector d ? d.getListener() == of ? 2 : 3 : 4;
+    }
+
+    static void scenery(Handler of, Group hud, Table table){
+        for(InputProcessor p : Core.input.getInputProcessors()) log.row(RESULT, 1, kind(p, of));
+        log.row(RESULT, 2, of.detector == null, of.uiGroup == null);
+        if(hud == null) return;
+        Group group = (Group)get(of, "group");
+        for(Element e : hud.getChildren()){
+            log.row(RESULT, 3, e == group ? 1 : e == of.uiGroup ? 2 : e == table ? 3 : "overlaymarker".equals(e.name) ? 4 : 5, e.touchable.ordinal(), e.fillParent);
+        }
+        for(Element e : table.getChildren()) log.row(RESULT, 4, "placement".equals(e.name));
+        log.row(RESULT, 5, group.parent == hud, group.getChildren().size);
+    }
+
+    static void touches(){
+        InputMultiplexer all = Core.input.getInputMultiplexer();
+        all.keyDown(KeyCode.a);
+        // a tap, a drag, and two fingers
+        all.touchDown(100, 50, 0, KeyCode.mouseLeft);
+        all.touchUp(100, 50, 0, KeyCode.mouseLeft);
+        all.touchDown(100, 50, 0, KeyCode.mouseRight);
+        all.touchDragged(150, 60, 0);
+        all.touchDragged(170, 90, 0);
+        all.touchUp(170, 90, 0, KeyCode.mouseRight);
+        all.touchDown(10, 20, 0, KeyCode.mouseLeft);
+        all.touchDown(60, 20, 1, KeyCode.mouseLeft);
+        all.touchDragged(90, 20, 1);
+        all.touchUp(90, 20, 1, KeyCode.mouseLeft);
+        all.touchUp(10, 20, 0, KeyCode.mouseLeft);
+    }
+
+    static String placed() throws Exception{
+        Scene was = Core.scene;
+        log = new Log();
+        log.all = true;
+        Told told = new Told();
+        set(told, "inv", new Inventory());
+        set(told, "config", new Config());
+        set(told, "planConfig", new PlanConfig());
+        Core.input.getInputProcessors().clear();
+        InputProcessor other = new InputProcessor(){};
+        Core.input.addProcessor(other);
+        // without a scene
+        Core.scene = null;
+        told.add();
+        scenery(told, null, null);
+        touches();
+        told.add();
+        scenery(told, null, null);
+        told.remove();
+        scenery(told, null, null);
+        // with one, and a table of the last handler's
+        Core.gl = Core.gl20 = new MockGL20();
+        Core.scene = new Scene();
+        Core.gl = Core.gl20 = null;
+        WidgetGroup hud = new WidgetGroup();
+        Core.scene.root.addChild(hud);
+        Vars.ui.hudGroup = hud;
+        Table table = new Table();
+        table.name = "inputTable";
+        table.addChild(named("old"));
+        hud.addChild(named("first"));
+        hud.addChild(table);
+        hud.addChild(named("overlaymarker"));
+        hud.addChild(named("last"));
+        told.add();
+        scenery(told, hud, table);
+        // another handler, as a game that turns from touch to mouse makes
+        Told next = new Told();
+        set(next, "inv", new Inventory());
+        set(next, "config", new Config());
+        set(next, "planConfig", new PlanConfig());
+        next.add();
+        scenery(told, hud, table);
+        scenery(next, hud, table);
+        told.remove();
+        scenery(told, hud, table);
+        next.remove();
+        scenery(next, hud, table);
+        next.remove();
+        scenery(next, hud, table);
+        // without the table
+        table.remove();
+        told.add();
+        scenery(told, hud, table);
+        told.remove();
+        scenery(told, hud, table);
+        Core.input.removeProcessor(other);
+        String text = log.json();
+        Core.scene = was;
+        return text;
+    }
+
     static String draws() throws Exception{
         Core.batch = new Recorder();
         Core.atlas = new Atlas();
@@ -1242,6 +1367,6 @@ public class VectorsAiInput{
             Time.clear();
             cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + ", \"drawn\": " + drawn + "}");
         }
-        return "{\"steps\": " + STEPS + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+        return "{\"steps\": " + STEPS + ", \"scene\": " + placed() + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
     }
 }
