@@ -8,7 +8,6 @@ local bullets = require("../../bullets")
 local BlockFlag = require("../../../src/core/world/meta/BlockFlag")
 local Bullets = require("../../../src/core/content/Bullets")
 local Damage = require("../../../src/core/entities/Damage")
-local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
 local ExplosionShield = require("../../../src/core/world/blocks/ExplosionShield")
 local Fire: any = require("../../../src/core/entities/Fire")
@@ -176,19 +175,14 @@ local function replayAsk(ask: any, i: number, bulletType: any): { any }
 	}
 end
 
-local listening = false
-
 return {
 	["random worlds are damaged and searched as Java's are"] = bullets.headless(function()
-		if not listening then
-			listening = true
-			Events.on(EventType.UnitDamageEvent, function(e: any)
-				bullets.log("damaged", indexOf(e.unit))
-			end)
-			Events.on(EventType.UnitBulletDestroyEvent, function(e: any)
-				bullets.log("destroyed", indexOf(e.unit))
-			end)
-		end
+		bullets.listen(EventType.UnitDamageEvent, function(e: any)
+			bullets.log("damaged", indexOf(e.unit))
+		end)
+		bullets.listen(EventType.UnitBulletDestroyEvent, function(e: any)
+			bullets.log("destroyed", indexOf(e.unit))
+		end)
 		local bulletType = setmetatable(
 			{ buildingDamageMultiplier = f32(0.3) },
 			{ __index = Vars.content:unit("dagger").weapons:first().bullet }
@@ -376,7 +370,7 @@ return {
 		local function count()
 			deaths += 1
 		end
-		Events.run(EventType.Trigger.exclusionDeath, count)
+		bullets.listen(EventType.Trigger.exclusionDeath, count)
 		local function blast(damage: number, complete: boolean): number
 			deaths = 0
 			Damage.damage(Team.sharded, 32, 32, 20, damage, complete)
