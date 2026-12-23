@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/graphics/g2d/Font.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: loading an image from its file waits for Pixmap.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a char is a number, and overloads dispatch on arguments.
 -- Copyright (c) 2008-2010, Matthias Mann
 --
 -- All rights reserved.
@@ -40,8 +40,6 @@
 --   toString (a StringBuilder). Its indices, from 0, count UTF-16 units, as Java's do.
 -- - ownsTexture(), the method, keeps its name, and the field is ownsTextureField.
 -- - Glyph.kerning is a table of buffers by page, one signed byte a char.
--- - Not yet ported: a font that reads its images itself, new(file), new(file, flip), new(file, nil, flip) and
---   new(file, imageFile, flip, integer). Give it the regions.
 local BufferedReader = require("../../../java/BufferedReader")
 local Class = require("../../../java/Class")
 local Color = require("../Color")
@@ -53,6 +51,7 @@ local Num = require("../../../java/Num")
 local Obj = require("../../../java/Obj")
 local Seq = require("../../struct/Seq")
 local Streams = require("../../util/io/Streams")
+local Texture = require("../Texture")
 local TextureAtlas = require("./TextureAtlas")
 local TextureRegion = require("./TextureRegion")
 
@@ -65,10 +64,6 @@ local PAGES = 0x10000 / PAGE_SIZE
 local CHAR_MAX = 0xffff
 local LEFT_BRACKET = string.byte("[")
 local SPACE = string.byte(" ")
-
-local function notPorted(what: string): never
-	error(`Font: not yet ported ({what})`, 0)
-end
 
 -- A CharSequence's UTF-16 units, and how many there are. A buffer of units is taken as it is, all of it.
 local function chars(text: any): (buffer, number)
@@ -763,7 +758,7 @@ export type Font = any
 
 -- Loads a page's image.
 local function loadRegion(file: any): any
-	return notPorted(`the image {file:toString()}, which needs Pixmap`)
+	return TextureRegion.new(Texture.new(file))
 end
 
 -- From data and a Seq of regions, a region or nil. If there are no regions, the image path(s) will be read from the

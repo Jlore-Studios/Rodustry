@@ -55,6 +55,7 @@ local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
@@ -109,7 +110,7 @@ return {
 		assert.equal(#factory.capacities, 0)
 		assert.equal(factory.plans.size, 0)
 		assert.equal(factory.plans.capacity, 4, "Seq(4)")
-		assert.equal(factory.createSound, nil, "sounds aren't ported")
+		assert.equal(sounds.name(factory.createSound), "unitCreate")
 		assert.equal(factory.createSoundVolume, 1)
 		assert.equal(factory.hasPower, true)
 		assert.equal(factory.hasItems, true)
@@ -117,7 +118,7 @@ return {
 		assert.equal(factory.clearOnDoubleTap, true)
 		assert.equal(factory.regionRotated1, 1)
 		assert.equal(factory.commandable, true)
-		assert.equal(factory.ambientSound, nil)
+		assert.equal(sounds.name(factory.ambientSound), "loopUnitBuilding")
 		assert.equal(factory.ambientSoundVolume, f32(0.09))
 		assert.equal(factory:outputsItems(), false, "outright, past Block's hasItems read")
 
@@ -236,7 +237,7 @@ return {
 		assert.equal(reconstructor.constructTime, 120)
 		assert.equal(reconstructor.upgrades.size, 0)
 		assert.equal(#reconstructor.capacities, 0)
-		assert.equal(reconstructor.createSound, nil)
+		assert.equal(sounds.name(reconstructor.createSound), "unitCreate")
 		assert.equal(reconstructor.createSoundVolume, 1)
 		assert.equal(reconstructor.showAllCommands, true)
 		assert.equal(reconstructor.regionRotated1, 1)
@@ -330,7 +331,7 @@ return {
 		assert.equal(turret.outlineIcon, true)
 		assert.truthy(rawequal(turret.group, BlockGroup.projectors))
 		assert.truthy(bit32.btest(turret.envEnabled, Env.space), "space added to Block's ground")
-		assert.equal(turret.ambientSound, nil)
+		assert.equal(sounds.name(turret.ambientSound), "beamHeal")
 		assert.equal(turret.ambientSoundVolume, 1)
 		assert.truthy(turret.flags:contains(BlockFlag.repair))
 
@@ -373,7 +374,7 @@ return {
 		assert.equal(loader.update, true)
 		assert.equal(loader.hasItems, true)
 		assert.equal(loader.itemCapacity, 200)
-		assert.equal(loader.ambientSound, nil)
+		assert.equal(sounds.name(loader.ambientSound), "loopUnitBuilding")
 		assert.equal(loader:outputsItems(), false, "outright: the drone carries them out")
 
 		loader:setBars()
@@ -459,7 +460,7 @@ return {
 		assert.equal(#assembler.capacities, 0)
 		assert.equal(assembler.plans.size, 0)
 		assert.equal(assembler.plans.capacity, 4)
-		assert.equal(assembler.createSound, nil)
+		assert.equal(sounds.name(assembler.createSound), "unitCreateBig")
 		assert.equal(assembler.createSoundVolume, 1)
 		assert.equal(assembler.consPayload, nil, "until init")
 		assert.equal(assembler.consItem, nil)
@@ -607,8 +608,7 @@ return {
 		assert.equal(seen, 6, "every Java unit case replayed")
 		assert.equal(reconstructor.stats.timePeriod, 600, "a reconstructor's period is its construct time")
 
-		-- The factories' and the assembler's output values are StatValues: calling one waits
-		-- for the UI tables.
+		-- What the output values make is UnitOutputs.spec's.
 		local function statValues(block: any, statName: string): any
 			for _, entry in block.stats:toMap():entries() do
 				for _, inner in entry.value:entries() do
@@ -622,9 +622,6 @@ return {
 		for _, name in { "unitFactory", "reconstructor", "unitAssembler" } do
 			local outputValues = statValues(byName[name], "output")
 			assert.equal(outputValues.size, 1, name)
-			assert.errors(function()
-				outputValues:get(0)({})
-			end, "not yet ported (UI)", `{name}'s output value`)
 		end
 
 		-- A repair turret that accepts coolant drops a boosting consumer's booster entry,

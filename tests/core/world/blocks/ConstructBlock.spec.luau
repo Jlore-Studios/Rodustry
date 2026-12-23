@@ -23,7 +23,10 @@ local draws = require("../../../productiondraws")
 local fs = require("@lune/fs")
 local json = require("../../../../tools/json")
 local lib = require("../../../../tools/content/lib")
+local Num = require("../../../../src/core/java/Num")
 local parity = require("../../../../tools/content/parity")
+local sounds = require("../../../sounds")
+local Tile = require("../../../../src/core/world/Tile")
 
 local function build()
 	Vars.init()
@@ -121,10 +124,15 @@ return keep({}, {
 		ConstructBlock.playRepairSound(nil, {}) -- headless: no sound, and no clock read
 		assert.equal(ConstructBlock.lastPlayed, 0)
 		Vars.headless = false
-		assert.errors(function()
-			ConstructBlock.playRepairSound(nil, {})
-		end, "not yet ported (Sounds)")
-		ConstructBlock.lastPlayed = 0
+		ConstructBlock.lastTime, ConstructBlock.pitchSeq = 5032, 14
+		local tile = Tile.new(3, 4)
+		local heard = sounds.heard(function()
+			ConstructBlock.playRepairSound(nil, tile)
+			ConstructBlock.playRepairSound(nil, tile) -- too soon
+		end)
+		-- the 15th of 30 steps up to 2.9 times the pitch
+		assert.equal(heard, { { "blockRepair", 24, 32, Num.f32(1.95), 1 } } :: { sounds.Heard })
+		ConstructBlock.lastPlayed, ConstructBlock.lastTime, ConstructBlock.pitchSeq = 0, 0, 0
 		Time.setMillis(millis)
 	end,
 

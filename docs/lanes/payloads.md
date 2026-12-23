@@ -36,7 +36,7 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   `unit-assembler-module`, `unit-cargo` and `unit-factory`, and with the whole `Logic` 130 of all 132. A building that
   holds a unit saves Java's bytes, and reads them back, in every world. Nothing of the unit blocks' worlds is exempt.
 
-- Slice 7, `lane/payloads-07-displays` (contains slice 6, `train/1223-0700`, `lane/power-06-stats` and
+- Slice 7, `lane/payloads-07-displays` (contains slice 6, `train/1223-0730`, `lane/power-06-stats` and
   `lane/distribution-05-core`):
   - the accelerator's launch, whole: `buildConfiguration` with the sector it's given, and the launch cutscene from
     `beginLaunch` to `endLaunch`. `acceleratorlaunch.json` records one tick by tick at two frame rates: its effects,
@@ -46,19 +46,24 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
     of a campaign, with units banned and units unknown, and with assembler plans that no content has;
   - the warnings' icons, a unit taken apart (`UnitPayload` is whole), and the mouse cursors.
 
+- Slice 8, `lane/payloads-08-menus` (contains slice 7 and `lane/ui-10-styles`): the menus. `ItemSelection` whole, every
+  `buildConfiguration` and what each kind's `display` adds. `VectorsPayloads.java`'s `MenuScenario` opens them on real
+  buildings, clicks, searches, scrolls and leaves, and writes every element and where it is (`blockmenus.json`);
+  `tests/blockmenus.luau` does the same to the port's, for `ItemSelection.spec`. Also `BuildingComp.deselect`, the icons
+  and key bindings of `UnitCommand` and `UnitStance`, and `TextureAtlas`, whose two halves met.
+
 ## Next
 
-1. The configuration menus, in `lane/payloads-08-menus` on top of `lane/ui-09-text`: `ItemSelection`, and every
-   `buildConfiguration` of the lane.
-2. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
+What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
 
 ## Needs
 
 - `bullets`: a bullet that is a unit, for the two parity scenarios still pending, `ai-follow` and `turret-scathe`.
-- `ui`: `Bar`, for every `setBars`; `Styles` and `Tex`, for the menus and every `display`; fonts, for
-  `Block.drawPlaceText`.
-- `entities`: `BuildingComp`'s `getCursor`, `display` and `deselect`, which are stand-ins.
+- `ui`: `Bar`, for every `setBars`; fonts, for `Block.drawPlaceText`.
+- `entities`: `BuildingComp`'s `getCursor` and `display`, which are stand-ins.
 - `liquids`: `Control`, for the line a payload mass driver draws where it's placed.
+
+Other lanes' blocks that wait for `ItemSelection` (sorters, unloaders, the sandbox sources, duct routers) can use it.
 
 ## Decisions
 
@@ -79,7 +84,10 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   class's, as `Fx` does.
 - `Time.runTask` runs by the wall clock on a thread of its own. The recorded launch has a `Timer` that only keeps the
   task and its delay, and both sides run it by hand once that many ticks have passed.
-- The launch's sounds may be nil, as every sound is until the `systems` lane's land: nothing plays then.
+- `ItemSelection.buildTable`'s eight overloads are one function, told apart by the type and number of its arguments.
+- The panel every building has is the entities lane's, so the vectors hold only the cells a kind adds after it.
+- The recorded menus have a font made up for them, whose letters' widths come from their codes, and every seventh content
+  lacks its icon.
 - A planet's `unlockedOnLand` holds a core, which is always unlocked, so the recorded launch adds a turret to see that
   what's on it is unlocked.
 
@@ -89,6 +97,9 @@ Saves: 126 changes, none survives (`PayloadRevisions.spec` caught the last 30). 
 the same: a color, stroke or layer that the next call sets again, an offset that is 0 for the block's size, a half turn
 either way, a layer bound that nothing draws near. What is under construction: 387 changes to the seven `draw`s that have it, and again only what draws the same
 survives (a rounding too small to see, a flush the draw list has no use for).
+
+The launch: 416 changes. What survives draws the same (a color set again by the next call, a bound the values never sit on,
+the length of a vector set right after) or is the port's own guard.
 
 ## Open problems
 

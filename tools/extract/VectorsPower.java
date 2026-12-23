@@ -2555,6 +2555,7 @@ public class VectorsPower{
      *   heat's bits, tree or null].
      * - "content" is every content's stats that aren't plain text, nor have a widget Trees doesn't know: [type, name,
      *   [[stat, [tree or null for each value]]]].
+     * - "bare" are [name, tree, tree] of a value in a table of no cells, and of one.
      * - "calls" are [name, arguments..., tree] of each factory with arguments of its own. A float is ["f", bits].
      * - "maps" are [attribute, the other arguments, steps] of lists of floors. A step is [playing, map, every how many blocks
      *   are present, tree], as the game and its map change.
@@ -2877,6 +2878,31 @@ public class VectorsPower{
             calls.add("[" + quote(name) + args(args) + ", " + quote(tree(table(value))) + "]");
         }
 
+        /** What some values put in a table of no cells, then of one: [name, tree, tree]. */
+        static String bare() throws Exception{
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            Object[][] values = {
+                {"blocks", StatValues.blocks(Attribute.heat, false, 0.5f, 1f, ItemStack.list(Items.sand, 3), 60f, true)},
+                {"drillables", StatValues.drillables(600f, 50f, 4f, null, b -> b instanceof mindustry.world.blocks.environment.OreBlock)},
+                {"boosters", StatValues.boosters(60f, 0.2f, 1.5f, true, l -> l.temperature <= 0.5f)},
+                {"ammo", StatValues.ammo(ObjectMap.of(Items.copper, new mindustry.entities.bullet.BulletType(1f, 9f)))},
+                {"itemEffMultiplier", StatValues.itemEffMultiplier(i -> i.flammability, 60f, i -> i.flammability > 0.1f)},
+                {"liquidEffMultiplier", StatValues.liquidEffMultiplier(l -> l.heatCapacity, 0.1f, l -> l.temperature <= 0.5f)},
+                {"speedBoosters", StatValues.speedBoosters("", 0.1f, 1.5f, true, l -> l.temperature <= 0.5f)},
+                {"itemBoosters", StatValues.itemBoosters("", 60f, 1.5f, 8f, new ItemStack[]{new ItemStack(Items.silicon, 1)})}};
+            for(Object[] value : values){
+                StringJoiner trees = new StringJoiner(", ");
+                for(int cells = 0; cells < 2; cells++){
+                    arc.scene.ui.layout.Table t = new arc.scene.ui.layout.Table();
+                    if(cells == 1) t.add("name");
+                    ((StatValue)value[1]).display(t);
+                    trees.add(quote(tree(t)));
+                }
+                out.add("[" + quote((String)value[0]) + ", " + trees + "]");
+            }
+            return out.toString();
+        }
+
         static void element(String name, arc.scene.Element made, Object... args) throws Exception{
             calls.add("[" + quote(name) + args(args) + ", " + quote(tree(made)) + "]");
         }
@@ -2963,6 +2989,11 @@ public class VectorsPower{
                 call("drillables", StatValues.drillables(n[0], n[1], n[2], multipliers, b -> b instanceof mindustry.world.blocks.environment.OreBlock), n[0], n[1], n[2], true);
             }
             call("drillables", StatValues.drillables(1f, 1f, 1f, null, b -> b instanceof mindustry.world.blocks.environment.OreBlock), 1f, 1f, 1f, false);
+            for(float period : new float[]{0f, 0.5f, 1f}){
+                call("itemEffMultiplier", StatValues.itemEffMultiplier(it -> it.flammability, period, it -> it.flammability > 0.1f), period, false);
+                call("itemBoosters", StatValues.itemBoosters("+{0}", period, 1.5f, 8f, ItemStack.with(Items.silicon, 2)), "+{0}", period, 1.5f, 8f,
+                    ItemStack.with(Items.silicon, 2));
+            }
             Rand rand = new Rand(20261223);
             for(int i = 0; i < 12; i++){
                 float reload = rand.random(1f, 200f), used = rand.random(0.01f, 1f), multiplier = rand.random(0.1f, 5f);
@@ -3026,12 +3057,13 @@ public class VectorsPower{
             Object[][] lists = {
                 {"heat", StatValues.blocks(Attribute.heat, false, 0.3f, true), arg(new Object[]{false, 0.3f, true})},
                 {"spores", StatValues.blocks(Attribute.spores, true, 1.7f, false), arg(new Object[]{true, 1.7f, false})},
-                {"water", StatValues.blocks(Attribute.water, false, 1f, false, false), arg(new Object[]{false, 1f, false, false})},
+                {"sand", StatValues.blocks(Attribute.sand, false, 1f, false, false), arg(new Object[]{false, 1f, false, false})},
                 {"water", StatValues.blocks(Attribute.water, true, 1f, true, true), arg(new Object[]{true, 1f, true, true})},
                 {"sand", StatValues.blocks(Attribute.sand, true, 0.7f, 0.9f, outputs, 77f, true), arg(new Object[]{true, 0.7f, 0.9f, true, 77f, true})},
-                {"water", StatValues.blocks(Attribute.water, true, -0.4f, 1.3f, outputs, 60f, false, false), arg(new Object[]{true, -0.4f, 1.3f, true, 60f, false, false})},
+                {"sand", StatValues.blocks(Attribute.sand, true, -0.4f, 1.3f, outputs, 60f, false, false), arg(new Object[]{true, -0.4f, 1.3f, true, 60f, false, false})},
                 {"oil", StatValues.blocks(Attribute.oil, false, 1.1f, 1f, null, 60f, true, true), arg(new Object[]{false, 1.1f, 1f, false, 60f, true, true})},
                 {"oil", StatValues.blocks(Attribute.oil, false, 1.1f, 1f, new Seq<>(), 60f, true), arg(new Object[]{false, 1.1f, 1f, false, 60f, true})},
+                {"heat", StatValues.blocks(Attribute.heat, false, 0f, 0.35f, outputs, 45f, false), arg(new Object[]{false, 0f, 0.35f, true, 45f, false})},
             };
             for(Object[] list : lists){
                 StringJoiner trees = new StringJoiner(", ", "[", "]");
@@ -3222,6 +3254,7 @@ public class VectorsPower{
                 for(int i = 0; i < longs.size; i++) amounts.add("[" + quote(longs.get(i) + "") + ", " + quote(UI.formatAmount(longs.get(i))) + "]");
                 out.append(",\n\"amounts\": ").append(amounts);
                 out.append(",\n\"heats\": ").append(heats());
+                out.append(",\n\"bare\": ").append(bare());
                 out.append(",\n\"content\": ").append(contents());
                 weapons();
                 out.append(",\n\"calls\": ").append(values());

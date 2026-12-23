@@ -94,10 +94,10 @@ local maker = {
 -- Runs body with what VectorsDefenseDraws.draws sets.
 local function scoped(body: () -> ()): () -> ()
 	return function()
-		local player, renderer, indexer, unitType = Vars.player, Vars.renderer, Vars.indexer, UnitTypes.block
+		local player, renderer, unitType, indexer = Vars.player, Vars.renderer, UnitTypes.block, Vars.indexer
 		local l2, alpha2 = Lod.l2, Lod.alpha2
 		local ok, err = pcall(body)
-		Vars.player, Vars.renderer, Vars.indexer, UnitTypes.block = player, renderer, indexer, unitType
+		Vars.player, Vars.renderer, UnitTypes.block, Vars.indexer = player, renderer, unitType, indexer
 		Lod.l2, Lod.alpha2 = l2, alpha2
 		if not ok then
 			error(err, 0)

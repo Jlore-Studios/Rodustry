@@ -65,8 +65,6 @@ local WAITS: { { string } } = {
 	{ "block", "mass-driver", "reload: MassDriver: not yet ported (UI)" },
 	-- production: Pump.setStats rounds its product once where Java rounds each step.
 	{ "block", "impulse-pump", "output shows" },
-	-- units: a leg splash's text.
-	{ "unit", "*", "legSplashDamage: UnitType: not yet ported (UI)" },
 }
 
 local function waits(kind: string, name: string, what: string): boolean

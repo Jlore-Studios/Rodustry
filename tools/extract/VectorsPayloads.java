@@ -572,6 +572,9 @@ public class VectorsPayloads{
                 }
             });
             Core.settings.put("lastloadout-core-shard", "old");
+            // Dust has its floor's color, brightened.
+            Color floor = Blocks.stone.asFloor().mapColor, map = floor.cpy();
+            floor.set(0x61473dff);
             // The planet's own is a core, which is always unlocked.
             Planets.erekir.unlockedOnLand.add(block("breach"));
             boolean[] used = {false};
@@ -663,6 +666,8 @@ public class VectorsPayloads{
             boolean gone = image.parent == null;
             state.set(GameState.State.playing);
             b.endLaunch();
+            boolean over1 = b.launching;
+            floor.set(map);
             Time.clear();
             set(thread, "instance", timer);
             Core.settings.remove("lastloadout-core-shard");
@@ -682,7 +687,7 @@ public class VectorsPayloads{
             for(int i = 0; i < 4; i++) set(kind, names[i], was[7 + i]);
             universe = (Universe)was[11];
             op("launch", at(x, y) + ", \"delta\": " + bits(delta) + ", \"needs\": " + bits(needs) + ", \"opened\": " + opened + ", \"begun\": " + begun + ", \"due\": " + bits(due[0]) + ", \"fade\": " + fade + ", \"ticks\": " + ticks
-                + ", \"calls\": " + Pick.calls + ", \"ended\": " + ended + ", \"after\": [" + landing + ", " + shown + ", " + over0 + ", " + gone + "]");
+                + ", \"calls\": " + Pick.calls + ", \"ended\": " + ended + ", \"after\": [" + landing + ", " + shown + ", " + over0 + ", " + gone + ", " + over1 + "]");
         }
 
         /** Logic.updateEntities: the order the game updates its groups in, which isn't Groups.update()'s. */
@@ -2081,6 +2086,12 @@ public class VectorsPayloads{
         s.unlock("item", "lead", false);
         out.add(s.end());
 
+        // It closes itself, and out of a campaign that is all.
+        s = new MenuScenario("accelerator menu", 40, 40);
+        s.place("interplanetary-accelerator", 20, 20, 0);
+        s.menu(20, 20, "wait");
+        out.add(s.end());
+
         s = new MenuScenario("pads out of a campaign", 50, 30);
         s.planet("serpulo");
         s.place("landing-pad", 8, 8, 0);
@@ -2354,6 +2365,7 @@ public class VectorsPayloads{
                 others.add("[" + quote(other.block.name) + ", " + other.tile.x + ", " + other.tile.y + ", " + other.rotation + "]");
             }
             select(selected);
+            mindustry.core.Renderer before = renderer;
             if(animated != null){
                 renderer = (mindustry.core.Renderer)unmade(mindustry.core.Renderer.class);
                 renderer.animateShields = animated;
@@ -2408,7 +2420,7 @@ public class VectorsPayloads{
             }
             world.tiles = map;
             control = null;
-            renderer = null;
+            renderer = before;
             json.append(first ? "" : ",\n").append("{\"block\": ").append(quote(block.name)).append(", \"x\": ").append(x).append(", \"y\": ").append(y)
                 .append(", \"rot\": ").append(rot).append(", \"time\": ").append(bits(time)).append(", \"blends\": ").append(Arrays.toString(blends))
                 .append(", \"near\": ").append(others)
@@ -2753,7 +2765,8 @@ public class VectorsPayloads{
 
         /**
          * What an accelerator draws of its launch: [launching, landTime, the display's scale, cloudSeed, the clouds' color,
-         * whether the team has a region of its own, drawLaunch, drawLaunchGlobalZ].
+         * whether the team has a region of its own, Time.time, drawLaunch, drawLaunchGlobalZ, chargeDuration, the scale
+         * drawLaunch leaves, the next random number].
          */
         void launches(mindustry.world.blocks.campaign.Accelerator kind) throws Exception{
             mindustry.world.blocks.storage.CoreBlock core = (mindustry.world.blocks.storage.CoreBlock)kind.launchBlock;
@@ -2781,9 +2794,21 @@ public class VectorsPayloads{
             int[] colors = {0, 0xffffff80, 0x4a6b8cff};
             StringJoiner out = new StringJoiner(",\n ", "[", "]");
             float[] left = {1f, 0.95f, 0.85f, 0.7f, 0.61f, 0.6f, 0.52f, 0.4f, 0.25f, 0.13f, 0.04f, 0.005f};
-            for(int i = 0; i < left.length * 2; i++){
-                boolean launching = i % 2 == 0, own = i % 3 == 1;
-                float time = left[i / 2] * b.launchDuration(), display = 1.5f + i % 3 * 1.25f, seed = i * 0.0625f;
+            float charge = kind.chargeDuration, scale = core.region.scale;
+            // Around the lift: how much is left, whether it launches or lands, and how long the charge is. The last has just its charge behind it.
+            float[][] lift = {{0.35f, 1f, charge}, {0.347f, 1f, charge}, {0.341f, 1f, charge}, {0.33f, 1f, charge}, {0.318f, 1f, charge}, {0.9f, 0f, 2f}, {0.8f, 0f, 2f}, {-1f, 1f, charge}, {-1f, 0f, 0f}};
+            core.region.scale = 0.5f;
+            for(int i = 0; i < left.length * 2 + lift.length; i++){
+                boolean lifting = i >= left.length * 2, launching = i % 2 == 0, own = i % 3 == 1;
+                kind.chargeDuration = charge;
+                float time = lifting ? 0f : left[i / 2] * b.launchDuration();
+                if(lifting){
+                    float[] one = lift[i - left.length * 2];
+                    launching = one[1] == 1f;
+                    kind.chargeDuration = one[2];
+                    time = one[0] < 0f ? b.launchDuration() - kind.chargeDuration : one[0] * b.launchDuration();
+                }
+                float  display = 1.5f + i % 3 * 1.25f, seed = i * 0.0625f;
                 Time.time = 17.25f * i;
                 field(mindustry.core.Renderer.class, "launching").set(renderer, launching);
                 field(mindustry.core.Renderer.class, "landTime").set(renderer, time);
@@ -2795,19 +2820,25 @@ public class VectorsPayloads{
                 if(own) core.teamRegions[Team.sharded.id] = Core.atlas.find("own-team");
                 Core.camera.position.set(100f, 80f);
                 StringJoiner draws = new StringJoiner(", ");
+                Mathf.rand.setSeed(i);
+                float left0 = 0f;
                 for(int half = 0; half < 2; half++){
                     Draw.reset();
                     Draw.scl();
                     Draw.z(Layer.block);
                     take();
-                    if(half == 0) b.drawLaunch();
-                    else b.drawLaunchGlobalZ();
+                    if(half == 0){
+                        b.drawLaunch();
+                        left0 = Draw.xscl;
+                    }else b.drawLaunchGlobalZ();
                     probe();
                     draws.add(take());
                 }
                 out.add("[" + launching + ", " + bits(time) + ", " + bits(display) + ", " + bits(seed) + ", " + (colors[i / 2 % 3] & 0xffffffffL) + ", " + own
-                    + ", " + bits(Time.time) + ", " + draws + "]");
+                    + ", " + bits(Time.time) + ", " + draws + ", " + bits(kind.chargeDuration) + ", " + bits(left0) + ", " + bits(Mathf.random()) + "]");
             }
+            kind.chargeDuration = charge;
+            core.region.scale = scale;
             state.rules.cloudColor.set(0);
             core.teamRegions = (TextureRegion[])was;
             Core.assets = (arc.assets.AssetManager)assets;

@@ -19,6 +19,7 @@ local Icon = require("../src/core/gen/Icon")
 local Items = require("../src/core/content/Items")
 local LaunchPad = require("../src/core/world/blocks/campaign/LaunchPad")
 local Layer = require("../src/core/graphics/Layer")
+local Mathf = require("../src/core/arc/math/Mathf")
 local Num = require("../src/core/java/Num")
 local PosComp = require("../src/core/entities/comp/PosComp")
 local RepairTurret = require("../src/core/world/blocks/units/RepairTurret")
@@ -43,6 +44,10 @@ local payloadreplay = require("./payloadreplay")
 local blockdraws = {}
 
 local fromBits = Num.intBitsToFloat
+
+local function bitsOf(value: number): number
+	return Num.floatToIntBits(value) % 4294967296
+end
 
 local function block(name: string): any
 	return Vars.content:getByName(ContentType.block, name)
@@ -460,7 +465,11 @@ local function launches(file: any)
 	}
 	Core.camera.width, Core.camera.height = 480, 270
 	local difference: string? = nil
+	local charge, scale = kind.chargeDuration, core.region.scale
+	core.region.scale = 0.5
 	for i, show in file.launches do
+		kind.chargeDuration = fromBits(show[10])
+		Mathf.rand:setSeed(i - 1)
 		launching, time, display = show[1], fromBits(show[2]), fromBits(show[3])
 		build.cloudSeed = fromBits(show[4])
 		cloudColor:set(Color.new():rgba8888(show[5]))
@@ -476,13 +485,18 @@ local function launches(file: any)
 			Draw.z(Layer.block)
 			list:begin()
 			build[method](build)
+			if half == 1 then
+				assert.equal(bitsOf(Draw.xscl), show[11], `launch {i}: the scale it leaves`)
+			end
 			probe()
 			local different = drawn.difference(list, show[7 + half])
 			if different ~= nil and difference == nil then
 				difference = `launch {i}, {method}: {different}`
 			end
 		end
+		assert.equal(bitsOf(Mathf.random()), show[12], `launch {i}: the next random number`)
 	end
+	kind.chargeDuration, core.region.scale = charge, scale
 	cloudColor:set(0, 0, 0, 0)
 	core.teamRegions, Core.assets = teamRegions, assets
 	assert.equal(difference, nil)

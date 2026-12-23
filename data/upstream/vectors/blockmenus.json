@@ -285,7 +285,14 @@
 {"op": "unlock", "type": "item", "name": "copper", "unlocked": false},
 {"op": "unlock", "type": "item", "name": "lead", "unlocked": false}
 ], "rand": ["f380f68b81c27db0", "f8887aba50f2a2db"]},
-{"name": "pads out of a campaign", "w": 50, "h": 30, "id": 29000000, "ops": [
+{"name": "accelerator menu", "w": 40, "h": 40, "id": 29000000, "ops": [
+{"op": "place", "block": "interplanetary-accelerator", "x": 20, "y": 20, "rot": 0, "team": 1},
+{"op": "menu", "x": 20, "y": 20, "acts": [
+["open", ["hide"], "T none 1 [] 0 0 0 0", 0, []],
+["wait", [], "T none 1 [] 0 0 0 0", 0, []]
+]}
+], "rand": ["a42e83d38ffdd3d1", "be69ad6ac249c76f"]},
+{"name": "pads out of a campaign", "w": 50, "h": 30, "id": 30000000, "ops": [
 {"op": "planet", "name": "serpulo"},
 {"op": "place", "block": "landing-pad", "x": 8, "y": 8, "rot": 0, "team": 1},
 {"op": "place", "block": "launch-pad", "x": 18, "y": 8, "rot": 0, "team": 1},
@@ -300,7 +307,7 @@
 ]},
 {"op": "display", "x": 18, "y": 8, "team": 1, "row": false, "tree": "T none 1 [] 0 0 0 0"}
 ], "rand": ["be69ad6ac249c76f", "f380f68b81c27db0"]},
-{"name": "assembler display", "w": 60, "h": 60, "id": 30000000, "ops": [
+{"name": "assembler display", "w": 60, "h": 60, "id": 31000000, "ops": [
 {"op": "planet", "name": "erekir"},
 {"op": "cheat", "team": 1},
 {"op": "place", "block": "tank-assembler", "x": 12, "y": 20, "rot": 0, "team": 1},

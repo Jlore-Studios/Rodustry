@@ -1263,9 +1263,9 @@ local function bulletStats(bt: any, t: any, type_: any, compact: boolean, blockN
 		bt:row()
 
 		local sc = Table.new()
-		for _, spawn in type_.spawnBullets do
-			if spawn.showStats then
-				StatValues.ammo(ObjectMap.of(t, spawn), true, false)(sc)
+		for _, spawned in type_.spawnBullets do
+			if spawned.showStats then
+				StatValues.ammo(ObjectMap.of(t, spawned), true, false)(sc)
 			end
 		end
 		unfolding(bt, sc, bundle("bullet.spawnBullets", type_.spawnBullets.size), sc:getChildren().size > 0)

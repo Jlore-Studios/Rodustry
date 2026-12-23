@@ -1,11 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Wall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the sounds are nil.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A wall: a solid, destructible block that stops units and bullets. It can throw lightning back at what
 -- shoots it, deflect bullets, and flash when hit.
---
--- The sounds are nil, as every sound is, but their random pitch is still drawn from the game's random numbers.
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -19,6 +17,7 @@ local Geometry = require("../../../arc/math/geom/Geometry")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
@@ -45,13 +44,13 @@ function Wall.construct(self: Wall, name: string)
 	self.lightningDamage = 20
 	self.lightningLength = 17
 	self.lightningColor = Pal.surge
-	self.lightningSound = nil -- Sounds.shootArc (sounds aren't ported)
+	self.lightningSound = Sounds.shootArc
 
 	-- Bullet deflection chance. -1 to disable
 	self.chanceDeflect = f32(-1)
 	self.flashHit = false
 	self.flashColor = Color.white
-	self.deflectSound = nil -- Sounds.none (sounds aren't ported)
+	self.deflectSound = Sounds.none
 	-- If true, this block uses autotiling; variants are not supported.
 	self.autotile = false
 
@@ -97,8 +96,9 @@ function Wall.load(self: Wall)
 end
 
 function Wall.init(self: Wall)
-	-- Upstream: a size-2 wall with an unset destroy sound takes Sounds.blockExplodeWall; sounds aren't
-	-- ported, so there is nothing to take.
+	if self.size == 2 and self.destroySound == Sounds.unset then
+		self.destroySound = Sounds.blockExplodeWall
+	end
 	if not self.flashHit then
 		self.drawDynamic = false
 	end
@@ -232,11 +232,7 @@ function WallBuild.collision(self: any, bullet: any): boolean
 				f32(bullet:rotation() + 180),
 				block.lightningLength
 			)
-			-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
-			local pitch = Mathf.random(f32(0.9), f32(1.1))
-			if block.lightningSound ~= nil then
-				block.lightningSound:at(self.tile, pitch)
-			end
+			block.lightningSound:at(self.tile, Mathf.random(f32(0.9), f32(1.1)))
 		end
 	end
 
@@ -253,10 +249,7 @@ function WallBuild.collision(self: any, bullet: any): boolean
 		end
 
 		--make sound
-		local pitch = Mathf.random(f32(0.9), f32(1.1))
-		if block.deflectSound ~= nil then
-			block.deflectSound:at(self.tile, pitch)
-		end
+		block.deflectSound:at(self.tile, Mathf.random(f32(0.9), f32(1.1)))
 
 		--translate bullet back to where it was upon collision
 		bullet:trns(-bullet.vel.x, -bullet.vel.y)
