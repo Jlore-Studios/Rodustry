@@ -17,12 +17,15 @@ One world of the public API ([API.md](../API.md)) after another, a round each, o
 | `server/TextFilter` | The filter itself, a hook. `TextService` is the default. |
 | `server/Kept` | The files that players keep: to their machine when it asks, and their changes into the store. |
 | `server/Store` | Where those files are between visits: an interface. A `DataStoreService` one is the default. |
+| `server/Packs` | Content packs: the Roblox assets that show the content, for each player on demand. |
+| `server/ContentFilter` | Whose content an asset is, by its name, and whether a world's planets have it. |
 | `server/Rounds` | The demo's own map, until the API loads the game's. |
 | `shared/Plain` | An intent as bytes and back. |
 | `shared/Frames` | Packets as a stream cut into chunks, or in bundles. |
 | `shared/KeptFiles` | A player's files, and what changed in them, as chunks. |
 | `client/Link` | The client's end. |
 | `client/Kept` | The client's end of the kept files. |
+| `client/Packs` | The client's end of the packs: into `render/Assets`. |
 | `client/Printed` | What a player may see of a text that a processor prints. |
 
 What goes over the remotes (`shared/Remotes`):
@@ -36,12 +39,15 @@ What goes over the remotes (`shared/Remotes`):
   (`"chat"`, `"code"`, `"filter"` or `"soon"`), and `notKept`, with the name of a file that there is no room for, or
   with none when nothing more of this visit is kept.
 - `RodustryKept`, a `RemoteFunction`: chunk by chunk, the files that the player's last visit left.
+- `RodustryPacks`, a `RemoteFunction`: with no name, the packs there are for the player; with one, that pack. A pack's
+  Instances go into a folder of the player's `PlayerGui`, `RodustryPacks`.
 - `RodustryKeep`, client to server: the next chunk of what the player changed.
 
 ## Done
 
 1. `lane/server-02-game`: the game. (The payloads lane was to do this and hadn't begun, so there is no 01.)
 2. `lane/server-03-files`: the files a player keeps.
+3. `lane/server-04-packs`: content packs, through the content filter.
 
 ## Decisions
 
@@ -81,12 +87,22 @@ What goes over the remotes (`shared/Remotes`):
   (`Kept.get`'s second result) and can say so.
 - **Saves** are every 30 seconds at most, less often for large files (4 MB a minute is Roblox's limit), and as the player
   leaves or the server closes.
+- **The content filter asks the content** (`UnlockableContent.isOnPlanet`), as the API's option `planets` does, and finds it
+  by an asset's name, which is the content's with what upstream's sprites add. So nobody has to sort a pack. A place
+  that holds a planet back leaves it out of its worlds' `planets`, and no player's machine is told of its assets. What
+  no content's name begins (the interface, effects, a unit's shared weapons) is everyone's. The texts and the names of
+  that content are in the code, which every client has.
+- **Packs are ModuleScripts** in `ServerStorage.RodustryPacks`, which the project file takes from `build/packs` when it is
+  there. Whoever uploads the images writes them. None are in this repository, and without any the place shows
+  plain rectangles.
 - `shared/Pieces`, one large snapshot in pieces that may be lost, isn't used any more: the API's packets are small ones
   that stand alone. It is still there with its specs. Whoever agrees can take both out.
 
 ## Next
 
-1. `lane/server-04-packs`: content packs, for each player on demand, through the content filter.
+1. The game's own maps and the modes in `Rounds`, and the names of maps and schematics through `Texts`, once the API has
+   them.
+2. `Version.init(Version.RODUSTRY)` in the entry, once `lane/ui-19-launcher` is in: both ends then name one version.
 
 ## Needs
 
@@ -103,6 +119,9 @@ What goes over the remotes (`shared/Remotes`):
   - The kept files: `local kept, saving = Kept.get()` (`client/Kept`) before `HostFiles.new(kept, resource)`, and
     `app.keep = Kept.keep`. When `saving` is false, tell the player that nothing they change stays. The event `notKept`
     names a file that there was no room for, or none when nothing more is kept.
+  - The packs: `local packs = Packs.new(stage.assets)` (`client/Packs`), and `packs:update()` in a thread of its own, at the
+    start and whenever a world has loaded. `tools/upload` can write its table as a pack: `{ sprites = { ... } }` in a
+    ModuleScript under `build/packs`.
 - `view` or `ui`, whoever draws the text of a message block or of a display's `print`: draw `printed:get(text)`
   (`client/Printed`), not the text itself. Nothing draws either today.
 - `api`:
