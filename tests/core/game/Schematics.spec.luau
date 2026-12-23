@@ -335,9 +335,9 @@ return {
 			local shown: { [number]: boolean } = { [10] = true, [11] = true, [13] = true }
 			local asked: any = nil
 			for x = 10, 13 do
-				local build = Vars.world:tile(x, 10).build
-				build.wasVisible = x ~= 11
-				build.isDiscovered = function(_: any, team: any): boolean
+				local router = Vars.world:tile(x, 10).build
+				router.wasVisible = x ~= 11
+				router.isDiscovered = function(_: any, team: any): boolean
 					asked = team
 					return shown[x] == true
 				end
