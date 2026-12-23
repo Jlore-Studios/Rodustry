@@ -23,6 +23,7 @@ local Fi = require("../files/Fi")
 local Pack = require("../util/Pack")
 local Pixmap = require("./Pixmap")
 local Streams = require("../util/io/Streams")
+local Throwable = require("../../java/Throwable")
 local Zlib = require("../../java/Zlib")
 
 local band, bor, byteswap = bit32.band, bit32.bor, bit32.byteswap
@@ -267,11 +268,17 @@ local function getImage(self: PngReader, bb: buffer)
 	local wT = width * 4
 	local v = (if bitDepth == 4 then width // 2 else width) * bpx + 1 -- scanLine width
 
+	-- What Java's Inflater says of a file too short to have a header.
+	if self.imgData == nil then
+		error('NullPointerException: Cannot read the array length because "input" is null', 0)
+	end
+
 	-- Java inflates a line at a time. The data of an image that is cut short leaves the lines it has none for as they
 	-- were, two lines before.
 	local lines, problem = Zlib.inflatePrefix(self.imgData :: buffer, 0, self.dataLen)
 	if problem ~= nil and string.find(problem, "unexpected end", 1, true) == nil and problem ~= "missing checksum" then
-		ioError(`java.util.zip.DataFormatException: {problem}`)
+		local cause = Throwable.new("java.util.zip.DataFormatException", problem)
+		error(Throwable.new("java.io.IOException", cause:toString(), cause), 0)
 	end
 	local length = buffer.len(lines)
 

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/sandbox/ItemSource.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: all but the configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none but the language.
 
 -- The sandbox item source: it makes its configured item from nothing,
 -- itemsPerSecond of them, and pushes them out. A removed item configures
@@ -9,9 +9,6 @@
 -- The translation: Item.class, the config key, is the Item module (Block's
 -- header), and the handlers are upstream's assignments to the building's
 -- outputItem, live on anything holding that field, as Sorter's are.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: buildConfiguration (ItemSelection). setBars still takes the items bar away.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -20,6 +17,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
 local Fill = require("../../../arc/graphics/g2d/Fill")
 local Item = require("../../../type/Item")
+local ItemSelection = require("../ItemSelection")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -31,10 +29,6 @@ local ItemSource = setmetatable({}, Block)
 ItemSource.__index = ItemSource
 
 export type ItemSource = any
-
-local function notPorted(what: string): never
-	error(`ItemSource: not yet ported ({what})`, 3)
-end
 
 function ItemSource.construct(self: ItemSource, name: string)
 	Block.construct(self, name)
@@ -145,8 +139,13 @@ function ItemSourceBuild.configured(self: any, builder: any, value: any)
 	end
 end
 
-function ItemSourceBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+function ItemSourceBuild.buildConfiguration(self: any, table: any)
+	local block = self.block
+	ItemSelection.buildTable(block, table, Vars.content:items(), function(): any
+		return self.outputItem
+	end, function(value: any)
+		self:configure(value)
+	end, block.selectionRows, block.selectionColumns)
 end
 
 function ItemSourceBuild.acceptItem(_self: any, _source: any, _item: any): boolean

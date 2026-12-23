@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The corner's minimap and the wave editor's graph against upstream's (data/upstream/vectors/uimaps.json, by
+-- The corner's minimap, the wave editor's graph and what UI.loadSync sets up against upstream's (data/upstream/vectors/uimaps.json, by
 -- tools/extract/VectorsUiMaps.java, whose header says what the steps are).
 
 local fs = require("@lune/fs")
@@ -9,19 +9,30 @@ local keep = require("../../keep")
 local scenes = require("../../scenes")
 local screens = require("../../screens")
 local stages = require("../../stages")
+local Actions = require("../../../src/core/arc/scene/actions/Actions") :: any
+local ClickListener = require("../../../src/core/arc/scene/event/ClickListener") :: any
 local Color = require("../../../src/core/arc/graphics/Color")
 local Core = require("../../../src/core/arc/Core") :: any
+local Dialog = require("../../../src/core/arc/scene/ui/Dialog") :: any
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw") :: any
+local Font = require("../../../src/core/arc/graphics/g2d/Font") :: any
 local Fonts = require("../../../src/core/ui/Fonts") :: any
 local InputEvent = require("../../../src/core/arc/scene/event/InputEvent")
+local InputMultiplexer = require("../../../src/core/arc/input/InputMultiplexer") :: any
+local Interp = require("../../../src/core/arc/math/Interp")
 local KeyCode = require("../../../src/core/arc/input/KeyCode")
 local Minimap = require("../../../src/core/ui/Minimap")
+local Obj = require("../../../src/core/java/Obj")
 local Settings = require("../../../src/core/arc/Settings")
+local Sounds = require("../../../src/core/gen/Sounds") :: any
 local SpawnGroup = require("../../../src/core/game/SpawnGroup") :: any
+local Styles = require("../../../src/core/ui/Styles") :: any
 local TextureRegion = require("../../../src/core/arc/graphics/g2d/TextureRegion")
+local Throwable = require("../../../src/core/java/Throwable")
 local Tiles = require("../../../src/core/world/Tiles")
 local Time = require("../../../src/core/arc/util/Time")
 local Tmp = require("../../../src/core/arc/util/Tmp")
+local Tooltip = require("../../../src/core/arc/scene/ui/Tooltip") :: any
 local Vars = require("../../../src/core/Vars") :: any
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 local WaveGraph = require("../../../src/core/editor/WaveGraph")
@@ -59,6 +70,9 @@ local function play(case: string, build: (any) -> (), act: (number) -> (), ops: 
 		end,
 		wheel = function(n)
 			tell(Core.scene:scrolled(0, n))
+		end,
+		hold = function(n)
+			at.held = n > 0
 		end,
 		right = function()
 			tell(Core.scene:touchDown(at.x, at.y, 0, right))
@@ -219,6 +233,89 @@ for kind, case in { "graph empty", "graph", "graph large" } do
 		for unit, icon in had do
 			unit.uiIcon = icon[1]
 		end
+		if not ok then
+			error(e, 0)
+		end
+	end
+end
+
+for case, mobile in { load = false, ["load mobile"] = true } do
+	tests[`what UI.loadSync sets up is Java's: {case}`] = function()
+		local tips: any, hadTips = nil, {}
+		local clicked = ClickListener.clickedField
+		local uiButton = Sounds.uiButton
+		local ok, e = pcall(play, case, function()
+			tips = Tooltip.Tooltips.getInstance()
+			hadTips = table.clone(tips)
+			Vars.mobile = mobile
+			local def, outline = Fonts.def, Fonts.outline
+			def:getData().markupEnabled, outline:getData().markupEnabled = false, false
+			def:setOwnsTexture(true)
+			def:setUseIntegerPositions(false)
+			outline:setUseIntegerPositions(false)
+			Core.assets = {
+				getAll = function(_: any, class: any, out: any): any
+					tell("all", if class == Font then "Font" else "?")
+					out:add(def)
+					return out
+				end,
+			}
+			scenes.pointer.inputMultiplexer = InputMultiplexer.new()
+			local screen = scenes.screen
+			screen.width, screen.height = 700, 500
+			function screen.getSafeInsets(): { number }
+				return { 1, 2, 3, 4 }
+			end
+			function screen.newCursorString(_: any, name: string, scale: number): any
+				tell("cursor", name, scale)
+				return nil
+			end
+		end, function(n)
+			if n == 0 then
+				local before = tips.offsetY
+				local processors = Core.input:getInputProcessors().size
+				Vars.ui:loadSync()
+				local def, outline, scene = Fonts.def, Fonts.outline, Core.scene
+				tell(def:getData().markupEnabled, outline:getData().markupEnabled, def:ownsTexture())
+				tell(def:usesIntegerPositions(), outline:usesIntegerPositions())
+				local now = Core.input:getInputProcessors()
+				tell(bits(tips.offsetY - before), tips.animations, now.size - processors, now:peek() == scene)
+				tell(bits(scene:getWidth(), scene:getHeight(), scene.marginLeft, scene.marginRight))
+				tell(bits(scene.marginTop, scene.marginBottom))
+			elseif n == 1 then
+				Dialog.new("abc"):show()
+			elseif n == 2 then
+				Core.scene:getDialog():hide()
+			elseif n == 3 then
+				local shown = tips:create("ab"):getContainer()
+				shown:pack()
+				tell(shown:getBackground() == Styles.black8, bits(shown:getWidth(), shown:getHeight()))
+				tell(shown:getChildren():first():getText())
+			elseif n == 4 then
+				Core.settings.errorHandler(Throwable.new("java.lang.RuntimeException", "a"))
+			elseif n == 5 then
+				Sounds.uiButton = {
+					play = function()
+						tell("click")
+					end,
+				}
+				ClickListener.clickedField()
+			end
+			for _, x in Core.scene.root:getChildren() do
+				tell(Obj.instanceOf(x, Dialog), bits(x.color.a, x.x, x.y, x:getWidth(), x:getHeight()))
+			end
+		end)
+		for name, had in hadTips do
+			tips[name] = had
+		end
+		ClickListener.clickedField, Sounds.uiButton = clicked, uiButton
+		-- Dialog's own.
+		Dialog.setShowAction(function()
+			return Actions.sequence(Actions.alpha(0), Actions.fadeIn(0.4, Interp.fade))
+		end)
+		Dialog.setHideAction(function()
+			return Actions.fadeOut(0.4, Interp.fade)
+		end)
 		if not ok then
 			error(e, 0)
 		end
