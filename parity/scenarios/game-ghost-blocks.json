@@ -1,0 +1,28 @@
+{
+  "about": "What falls is queued to be rebuilt, unless ghostBlocks is off. A nova builds over two of the plans, which takes them off, and takes a wall down.",
+  "map": {"width": 30, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 12},
+    {"block": "copper-wall", "x": 14, "x2": 17, "y": 12},
+    {"block": "conveyor", "x": 14, "x2": 16, "y": 14, "rotation": 1},
+    {"block": "sorter", "x": 18, "y": 14, "config": {"item": "lead"}},
+    {"block": "copper-wall", "x": 20, "y": 9}
+  ],
+  "cores": [{"items": {"copper": 1000, "lead": 1000, "graphite": 500}}],
+  "units": [{"type": "nova", "x": 12, "y": 10}],
+  "actions": [
+    {"tick": 5, "do": "kill", "x": 14, "y": 12},
+    {"tick": 5, "do": "kill", "x": 15, "y": 12},
+    {"tick": 6, "do": "kill", "x": 16, "y": 12},
+    {"tick": 7, "do": "kill", "x": 14, "y": 14},
+    {"tick": 7, "do": "kill", "x": 18, "y": 14},
+    {"tick": 10, "do": "rules", "rules": {"ghostBlocks": false}},
+    {"tick": 11, "do": "kill", "x": 17, "y": 12},
+    {"tick": 12, "do": "rules", "rules": {"ghostBlocks": true}},
+    {"tick": 20, "do": "unit", "unit": 0, "plans": [{"block": "copper-wall-large", "x": 14, "y": 12, "rotation": 0}, {"breaking": true, "x": 20, "y": 9}]}
+  ],
+  "ticks": 600,
+  "sample": 30,
+  "metrics": ["game", "plans", "cores", "builds", "unitList", "rand"]
+}

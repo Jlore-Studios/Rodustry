@@ -1,17 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Door.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the cursor.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A wall a tap opens or shuts: solid only while shut (checkSolid), and chained to its neighbouring
 -- doors, so one tap moves them all.
 --
 -- The translation: Boolean.class, the config key, is Block.BOOLEAN (Block's header). The statics rect
 -- (upstream's, unused in the class) and doorQueue are module fields, as statics are.
--- Partial (port/status.json): UI (getCursor) errors "not yet ported".
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
+local Graphics = require("../../../arc/Graphics")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Queue = require("../../../arc/struct/Queue")
@@ -21,6 +21,8 @@ local Sounds = require("../../../gen/Sounds")
 local Vars = require("../../../Vars")
 local Wall = require("./Wall")
 
+local SystemCursor = Graphics.Cursor.SystemCursor
+
 local Door = setmetatable({}, Wall)
 Door.__index = Door
 
@@ -28,10 +30,6 @@ export type Door = any
 
 Door.rect = Rect.new()
 Door.doorQueue = Queue.new()
-
-local function notPorted(what: string): never
-	error(`Door: not yet ported ({what})`, 3)
-end
 
 -- Units is the bullets lane's, and required on first use.
 local function units(): any
@@ -176,8 +174,8 @@ function DoorBuild.draw(self: any)
 	Draw.rect(if self.open then self.block.openRegion else self.block.region, self.x, self.y)
 end
 
-function DoorBuild.getCursor(_self: any): any
-	return notPorted("UI")
+function DoorBuild.getCursor(self: any): any
+	return if self:interactable(Vars.player:team()) then SystemCursor.hand else SystemCursor.arrow
 end
 
 function DoorBuild.checkSolid(self: any): boolean

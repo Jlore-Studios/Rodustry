@@ -1,11 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Radar.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the fog it pushes back.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A rotating dish that pushes back the fog: its reveal radius grows to fogRadius over discoveryTime
 -- once it has power.
---
--- Partial (port/status.json): telling Vars.fogControl of a new radius errors "not yet ported" until that is ported.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
@@ -24,19 +22,6 @@ local Radar = setmetatable({}, Block)
 Radar.__index = Radar
 
 export type Radar = any
-
-local function notPorted(what: string): never
-	error(`Radar: not yet ported ({what})`, 3)
-end
-
--- The fog controller, which a game with a world has.
-local function fogControl(): any
-	local found: any = Vars.fogControl
-	if found == nil then
-		return notPorted("Vars.fogControl")
-	end
-	return found
-end
 
 function Radar.construct(self: Radar, name: string)
 	Block.construct(self, name)
@@ -100,7 +85,7 @@ function RadarBuild.updateTile(self: any)
 	self.smoothEfficiency = Mathf.lerpDelta(self.smoothEfficiency, self.efficiency, f32(0.05))
 
 	if math.abs(f32(self:fogRadius() - self.lastRadius)) >= 0.5 then
-		fogControl():forceUpdate(self.team, self)
+		Vars.fogControl:forceUpdate(self.team, self)
 		self.lastRadius = self:fogRadius()
 	end
 

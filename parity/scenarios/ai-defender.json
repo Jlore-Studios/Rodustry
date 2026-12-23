@@ -1,6 +1,5 @@
 {
   "about": "An oct that stays with the toughest unit of its side, then with the core once that unit is gone.",
-  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
   "map": {"width": 40, "height": 32, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

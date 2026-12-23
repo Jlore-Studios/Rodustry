@@ -17,7 +17,9 @@
 --   - Map generators: initialize makes a FileMapGenerator when the preset has none.
 --   - Icons: createIcons and loadIcon (rendering; the atlas).
 local ContentType = require("../ctype/ContentType")
+local Core = require("../arc/Core")
 local Log = require("../arc/util/Log")
+local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
 local Pal = require("../graphics/Pal")
 local Seq = require("../arc/struct/Seq")
@@ -157,8 +159,20 @@ function SectorPreset.init(self: SectorPreset)
 	end
 end
 
-function SectorPreset.createIcons(_self: SectorPreset, _packer: any)
-	notPorted("rendering")
+function SectorPreset.createIcons(self: SectorPreset, packer: any)
+	UnlockableContent.createIcons(self, packer)
+
+	if self.outline and Core.atlas:has("sector-" .. self.name) then
+		self:makeOutline(
+			MultiPacker.PageType.ui,
+			packer,
+			Core.atlas:find("sector-" .. self.name),
+			false,
+			self.outlineColor,
+			self.outlineRadius,
+			self.outlineRadius
+		)
+	end
 end
 
 function SectorPreset.loadIcon(_self: SectorPreset)
