@@ -415,14 +415,4 @@ return {
 			assert.equal(flags:contains("gone"), false, "the code comes after the flags")
 		end)
 	end,
-
-	["what isn't ported errors by name"] = function()
-		withGame(function()
-			local objective = MapObjectives.CommandModeObjective.new()
-			Vars.headless = false
-			assert.errors(function()
-				objective:update()
-			end, "not yet ported (control.input)")
-		end)
-	end,
 }

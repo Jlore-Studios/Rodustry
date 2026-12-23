@@ -251,7 +251,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/GameStats.java", "status": "tested", "luau": "src/core/game/GameStats.luau", "tests": ["tests/core/game/Rules.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/Gamemode.java", "status": "tested", "luau": "src/core/game/Gamemode.luau", "tests": ["tests/core/game/Rules.spec.luau", "tests/core/game/Texts.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/MapMarkers.java", "status": "tested", "luau": "src/core/game/MapMarkers.luau", "tests": ["tests/core/game/Markers.spec.luau", "tests/core/io/JsonIO.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/game/MapObjectives.java", "status": "partial", "luau": "src/core/game/MapObjectives.luau", "tests": ["tests/core/game/MapObjectives.spec.luau", "tests/core/game/Markers.spec.luau"]},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/game/MapObjectives.java", "status": "tested", "luau": "src/core/game/MapObjectives.luau", "tests": ["tests/core/game/MapObjectives.spec.luau", "tests/core/game/Markers.spec.luau", "tests/core/game/MarkerPictures.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/Objectives.java", "status": "tested", "luau": "src/core/game/Objectives.luau", "tests": ["tests/core/game/Objectives.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/Rules.java", "status": "tested", "luau": "src/core/game/Rules.luau", "tests": ["tests/core/game/Rules.spec.luau", "tests/core/io/JsonIO.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/Saves.java", "status": "tested", "luau": "src/core/game/Saves.luau", "tests": ["tests/core/game/Saves.spec.luau"]},

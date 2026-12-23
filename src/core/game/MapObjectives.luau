@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/MapObjectives.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: marker lights and logic displays' textures can't be drawn yet.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a method named for a field takes get or set.
 
 -- Handles and executes in-map objectives, and the markers drawn on the map with them.
 --
@@ -24,10 +24,6 @@
 --     and Vars makes a Rules as it loads.
 --   - Scl.scl, the UI's scale, is 1 in PointMarker's draw, its value on a desktop: Rodustry's UI scale is Roblox's.
 --   - The annotations are for upstream's editor dialog, and have no counterpart.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Drawing a marker's light (renderer.lights), and a texture that is a logic
---     display or a canvas.
 --   - CommandModeObjective.update on a client (control.input).
 local Align = require("../arc/util/Align")
 local Color = require("../arc/graphics/Color")
@@ -75,10 +71,6 @@ MapObjectives.allMarkerTypes = Seq.new()
 MapObjectives.markerNameToType = ObjectMap.new()
 MapObjectives.allMarkerTypeNames = Seq.new()
 MapObjectives.classTags = Seq.new()
-
-local function notPorted(what: string): never
-	error(`MapObjectives: not yet ported ({what})`, 3)
-end
 
 local function vars(): any
 	return (require :: any)("../Vars")
@@ -742,7 +734,10 @@ function CommandModeObjective.new(): MapObjective
 end
 
 function CommandModeObjective.update(_self: MapObjective): boolean
-	return vars().headless or notPorted("control.input")
+	return vars().headless
+		or vars().control.input.selectedUnits:containsBoolf(function(u: any): boolean
+			return u:isCommandable() and u:command():hasCommand()
+		end)
 end
 
 function CommandModeObjective.getText(_self: MapObjective): string?
@@ -977,8 +972,7 @@ local function withFlag(flags: number, flag: number, value: boolean): number
 end
 
 local function lights(): any
-	local renderer = vars().renderer
-	return if renderer == nil then notPorted("renderer.lights") else renderer.lights
+	return vars().renderer.lights
 end
 
 -- Displays text above a shape.
@@ -1421,15 +1415,18 @@ function TextureHolder.read(self: any, _json: any, jsonData: any)
 	end
 end
 
--- Errors for a building with a picture of its own: a logic display or a canvas.
-local function checkPicture(texture: any)
-	if isBuilding(texture) then
-		local LogicDisplay = (require :: any)("../world/blocks/logic/LogicDisplay")
-		local CanvasBlock = (require :: any)("../world/blocks/logic/CanvasBlock")
-		if LogicDisplay.instanceOf(texture.block) or CanvasBlock.instanceOf(texture.block) then
-			notPorted("a logic display's or a canvas's texture")
-		end
+-- A logic display that is in the world, or a canvas that is, or neither. Upstream's canvases don't update, so the game
+-- never adds one, and its marker shows the error region.
+local function pictured(texture: any): (any?, any?)
+	if not isBuilding(texture) then
+		return nil, nil
 	end
+	local LogicDisplay = (require :: any)("../world/blocks/logic/LogicDisplay")
+	if LogicDisplay.instanceOf(texture.block) then
+		return if texture:isAdded() then texture else nil, nil
+	end
+	local CanvasBlock = (require :: any)("../world/blocks/logic/CanvasBlock")
+	return nil, if CanvasBlock.instanceOf(texture.block) and texture:isAdded() then texture else nil
 end
 
 local function lookupRegion(texture: any, out: any)
@@ -1444,15 +1441,39 @@ local function lookupRegion(texture: any, out: any)
 			out:set(Core.atlas:find("error"))
 		end
 	elseif isContent(texture) then
-		out:set(texture.fullIcon or notPorted("UnlockableContent.fullIcon"))
+		out:set(texture.fullIcon)
 	else
-		checkPicture(texture)
-		out:set(Core.atlas:find("error"))
+		local d, c = pictured(texture)
+		if d ~= nil then
+			d.rootDisplay:ensureBuffer()
+			d.rootDisplay:getBufferRegion(out)
+		elseif c ~= nil then
+			c:updateTexture()
+			if c.texture ~= nil then
+				out:set(c.texture)
+			end
+		else
+			out:set(Core.atlas:find("error"))
+		end
 	end
 end
 
-local function prepareTexture(_marker: ObjectiveMarker, texture: any)
-	checkPicture(texture)
+local function prepareTexture(marker: ObjectiveMarker, texture: any)
+	local d, c = pictured(texture)
+	if d ~= nil then
+		local buffer = d.rootDisplay.buffer
+		if buffer == nil or buffer:isDisposed() then
+			marker:setTexture("error")
+		else
+			d.rootDisplay:processCommands()
+		end
+	elseif c ~= nil then
+		if c.texture == nil or c.texture:isDisposed() then
+			marker:setTexture("error")
+		else
+			c:updateTexture()
+		end
+	end
 end
 
 -- Displays a texture with specified name.
