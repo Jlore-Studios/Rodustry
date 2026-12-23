@@ -10,6 +10,9 @@
 local ContentType = require("../../src/core/ctype/ContentType")
 local Events = require("../../src/core/arc/Events")
 local EventType = require("../../src/core/game/EventType")
+local Files = require("../../src/api/Files")
+local GameState: any = require("../../src/core/core/GameState")
+local Gamemode: any = require("../../src/core/game/Gamemode")
 local Host = require("../../src/api/Host")
 local PathClock = require("../../src/core/ai/PathClock")
 local Num = require("../../src/core/java/Num")
@@ -23,12 +26,16 @@ local lib = {}
 
 local NULL = digest.NULL
 
+-- The bytes of one of Mindustry's own maps, by its place in core/assets/maps ("default/fork"): whoever runs the scenarios
+-- gives this, where one names a map.
+lib.mapFile = nil :: ((name: string) -> buffer)?
+
 export type Object = { [string]: any }
 
 export type Scenario = {
 	about: string?,
 	pending: string?,
-	map: { width: number, height: number, floor: string, tiles: { Object }? },
+	map: { width: number, height: number, floor: string, tiles: { Object }? } | { file: string, mode: string? },
 	rules: Object?,
 	sector: Object?,
 	seed: number?,
@@ -67,6 +74,7 @@ local KEYS = {
 	tolerances = true,
 }
 local MAP_KEYS = { width = true, height = true, floor = true, tiles = true }
+local FILE_KEYS = { file = true, mode = true }
 
 local function allow(text: string): { [string]: boolean }
 	local out = {}
@@ -107,6 +115,7 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	fire = allow("x y"),
 	puddle = allow("x y liquid amount"),
 	weather = allow("weather intensity duration"),
+	reload = {},
 }
 
 -- The game the scenarios run in. It is in the port's globals only while one runs (Host.enter): other users of the port in
@@ -137,8 +146,9 @@ function lib.validate(name: string, scenario: Scenario)
 			error(`{name}: unknown key "{key}"`, 0)
 		end
 	end
-	for key in scenario.map :: any do
-		if not MAP_KEYS[key] then
+	local map: any = scenario.map
+	for key in map do
+		if not (if map.file then FILE_KEYS else MAP_KEYS)[key] then
 			error(`{name}: unknown map key "{key}"`, 0)
 		end
 	end
@@ -152,7 +162,10 @@ function lib.validate(name: string, scenario: Scenario)
 	if scenario.sector then
 		check("sector", scenario.sector, allow("planet id difficulty rules info"))
 	end
-	for _, tile in scenario.map.tiles or {} do
+	if map.file and (scenario.blocks or scenario.sector) then
+		error(`{name}: a map's file brings its own blocks, and no sector`, 0)
+	end
+	for _, tile in map.tiles or {} do
 		check("a tile", tile, RECORD_KEYS.tiles)
 	end
 	for _, list in { "blocks", "cores", "units" } do
@@ -440,7 +453,7 @@ local function setTile(t: Object)
 end
 
 local function loadMap(scenario: Scenario)
-	local map, world = scenario.map, Vars.world
+	local map, world = scenario.map :: any, Vars.world
 	local tiles = world:resize(map.width, map.height)
 	world:beginMapLoad()
 	tiles:fill()
@@ -457,6 +470,19 @@ local function loadMap(scenario: Scenario)
 		end)
 	end
 	world:endMapLoad()
+end
+
+-- ParityRun.loadFile(), by the API's own loader.
+local function loadFile(scenario: Scenario)
+	local map: any = scenario.map
+	if lib.mapFile == nil then
+		error("no map files here: set lib.mapFile", 0)
+	end
+	local mode = Gamemode[map.mode or "survival"]
+	local rules = Files.loadMap(lib.mapFile(map.file), mode)
+	Vars.state.rules = rules
+	setRules(rules, scenario.rules)
+	Events.fire(EventType.RulesLoadEvent.new(rules))
 end
 
 --#endregion
@@ -637,6 +663,10 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 	weather = function(a)
 		named(ContentType.weather, "weather", a.weather):create(number(a.intensity or 1), number(a.duration or 600))
 	end,
+	reload = function()
+		Files.load(Files.save())
+		Vars.state:set(GameState.State.playing)
+	end,
 }
 
 --#endregion
@@ -682,7 +712,11 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 		setSector(rules, scenario.sector)
 	end
 
-	loadMap(scenario)
+	if (scenario.map :: any).file then
+		loadFile(scenario)
+	else
+		loadMap(scenario)
+	end
 
 	for _, b in scenario.blocks or {} do
 		eachPlace(b, function(x, y)

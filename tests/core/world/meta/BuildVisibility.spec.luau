@@ -155,7 +155,7 @@ return keep({}, {
 			Vars.indexer = nil
 			assert.errors(function()
 				BuildVisibility.coreZoneOnly:visible()
-			end, "not yet ported")
+			end, "Vars.indexer isn't set")
 			Vars.indexer = indexer
 			assert.equal(BuildVisibility.worldProcessorOnly:visible(), false)
 			assert.equal(BuildVisibility.sandboxOnly:visible(), false)

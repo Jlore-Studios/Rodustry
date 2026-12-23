@@ -92,6 +92,7 @@ local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw") :: any
 local EventType = require("../src/core/game/EventType")
 local Fonts = require("../src/core/ui/Fonts")
+local ColorMapper = require("../src/core/world/ColorMapper")
 local Colors = require("../src/core/arc/graphics/Colors")
 local ClickListener = require("../src/core/arc/scene/event/ClickListener") :: any
 local Dialog = require("../src/core/arc/scene/ui/Dialog") :: any
@@ -304,6 +305,12 @@ function globals.fresh()
 	Draw.z(0)
 	Draw.scl()
 	Core.batch = batch
+	-- The block colors that ContentLoader.loadColors gives: the blocks are another game's. load() empties the map, and
+	-- without content it gets no further.
+	local content = Vars.content
+	Vars.content = nil :: any
+	pcall(ColorMapper.load)
+	Vars.content = content
 	Time.nextMinute()
 end
 

@@ -4,7 +4,7 @@
 -- and shows the loading screen, and once all are there the modules start, and the main menu is up.
 --
 --   Interface.prepare()
---   app:addListener(Launcher.new(stage, screen, send))     send(intent) takes it to the server
+--   app:addListener(Launcher.new(stage, screen, provider))     provider: host/HostNet, the way to the server
 --
 -- What differs from upstream's setup():
 --   - Interface.prepare() has done what waits for the server's files: the settings, the texts and the atlas.
@@ -15,9 +15,11 @@
 --   - block_colors.png is made by upstream's packer (tools/sprites/run.sh). In a place built without it, a block's color on
 --     a map is its own only where the code says it.
 --   - There is no code in a mod (Mods), no OpenGL to describe and no limit on frames but Roblox's.
---   - Fingers have no MobileInput yet. The menus work without it, so a phone has the plain InputHandler and a warning.
+--   - There are no links: Roblox opens no web page, and its rules let a game send players to few. So the main menu has no
+--     button to upstream's Discord server, and the About dialog has its credits only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
 local Screen = require("./Screen")
 local Stage = require("./Stage")
@@ -34,14 +36,13 @@ local Content = require(core:WaitForChild("ctype"):WaitForChild("Content")) :: a
 local ContentLoader = require(coreCore:WaitForChild("ContentLoader")) :: any
 local Control = require(coreCore:WaitForChild("Control")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
-local DesktopInput = require(core:WaitForChild("input"):WaitForChild("DesktopInput")) :: any
 local Draw = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Events = require(arc:WaitForChild("Events")) :: any
 local EventType = require(game_:WaitForChild("EventType")) :: any
 local FileTree = require(coreCore:WaitForChild("FileTree")) :: any
 local Fill = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Fill")) :: any
 local Fonts = require(core:WaitForChild("ui"):WaitForChild("Fonts")) :: any
-local InputHandler = require(core:WaitForChild("input"):WaitForChild("InputHandler")) :: any
+local Links = require(core:WaitForChild("ui"):WaitForChild("Links")) :: any
 local LoadRenderer = require(graphics:WaitForChild("LoadRenderer")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
 local Logic = require(coreCore:WaitForChild("Logic")) :: any
@@ -93,10 +94,10 @@ end
 
 export type Launcher = any
 
-function Launcher.new(stage: Stage.Stage, screen: Screen.Screen, send: (intent: any) -> ()): Launcher
+function Launcher.new(stage: Stage.Stage, screen: Screen.Screen, provider: HostNet.HostNet): Launcher
 	local self: any = setmetatable({}, Launcher)
 	ApplicationCore.construct(self)
-	self.stage, self.screen, self.send = stage, screen, send
+	self.stage, self.screen, self.provider = stage, screen, provider
 	self.finished = false
 	self.loader = nil
 	self.beginTime = 0
@@ -175,7 +176,7 @@ function Launcher.setup(self: Launcher)
 	PerfCounter.nanos = function(): number
 		return os.clock() * 1e9
 	end
-	Vars.platform = HostPlatform.new(self.send)
+	Vars.platform = HostPlatform.new(self.provider)
 	NetClient.randomBytes = HostPlatform.randomBytes
 	self.beginTime = Time.millis()
 
@@ -229,17 +230,6 @@ function Launcher.setup(self: Launcher)
 		end
 	end
 	add("logic", Logic.new())
-	Control.DesktopInput = DesktopInput
-	if Vars.mobile then
-		Log.warn("Fingers have only the menus so far: MobileInput isn't ported.")
-		Control.MobileInput = {
-			new = function(): any
-				local input = setmetatable({}, InputHandler)
-				InputHandler.construct(input)
-				return input
-			end,
-		}
-	end
 	add("control", Control.new())
 	add("renderer", Renderer.new(), nil, function()
 		stage:game()
@@ -284,9 +274,11 @@ local function start(self: Launcher)
 	self.loader:dispose()
 	self.loader = nil
 	SoundPriority.init()
+	Links.links = {}
 	for _, module in self.modules do
 		module:init()
 	end
+	Core.scene:find("discord"):remove()
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())
 	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })

@@ -12,7 +12,6 @@
 --   - Java works in floats: each step rounds with Num.f32, and update and bullet match Java to the bit
 --     (data/upstream/vectors/units-weapon.json).
 --   - A mount's recoils is a Luau array from 1, and otherSide is Java's index into unit.mounts, from 0.
---   - A bullet's rotation(float) and rotation() are setRotation and getRotation: they share their name with its field.
 --   - The fields bullet and shoot keep their names, which the content dump uses, so the protected methods
 --     bullet(Unit, ...) and shoot(Unit, ...) that share them are bulletUnit and shootUnit (CLAUDE.md, rule 3).
 local Angles = require("../arc/math/Angles")
@@ -508,11 +507,11 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 		if not current:isAdded() or current.time >= current.lifetime or current.type ~= bullet then
 			mount.bullet = nil
 		else
-			current:setRotation(f32(weaponRotation + 90))
+			current:rotation(f32(weaponRotation + 90))
 			current:set(bulletX, bulletY)
 			mount.reload = self.reload
 			mount.recoil = 1
-			unit.vel:add(Tmp.v1:trns(f32(current:getRotation() + 180), f32(current.type.recoil * Time.delta)))
+			unit.vel:add(Tmp.v1:trns(f32(current:rotation() + 180), f32(current.type.recoil * Time.delta)))
 			if self.shootSound ~= Sounds.none and not Vars.headless then
 				if mount.sound == nil then
 					mount.sound = SoundLoop.new(self.shootSound, 1)

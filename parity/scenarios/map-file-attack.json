@@ -1,0 +1,14 @@
+{
+  "about": "One of Mindustry's maps with an enemy base, from its file, in attack: turrets, factories and cores of two teams and a few units sent in, saved and loaded halfway.",
+  "map": {"file": "serpulo/fungalPass", "mode": "attack"},
+  "units": [
+    {"type": "flare", "x": 75, "y": 120},
+    {"type": "horizon", "x": 78, "y": 120}
+  ],
+  "actions": [
+    {"tick": 200, "do": "reload"}
+  ],
+  "ticks": 400,
+  "sample": 100,
+  "metrics": ["wave", "wavetime", "enemies", "game", "cores", "unitList", "bulletList", "builds", "rand"]
+}

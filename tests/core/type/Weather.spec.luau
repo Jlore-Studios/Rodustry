@@ -1,8 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Weather (src/core/type/Weather.luau): its constructors and defaults, what it says of itself, the rules' weather
--- entries, and what errors "not yet ported". Its base content's values after init are the content check's
--- (tests/ContentParity.spec.luau).
+-- entries. Its base content's values after init are the content check's (tests/ContentParity.spec.luau).
 
 local assert = require("../../assert")
 local Attributes = require("../../../src/core/world/blocks/Attributes")

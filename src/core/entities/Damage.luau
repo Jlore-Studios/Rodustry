@@ -18,6 +18,7 @@
 --   - The statics are shared by every call, as Java's are.
 --   - One of upstream's oddities is kept: collideLine's neighbors of a hit building collide at x = p.x + cx * tilesize.
 local BlockFlag = require("../world/meta/BlockFlag")
+local Call = require("../gen/Call")
 local Effect = require("./Effect")
 local EntityProcess = require("./EntityProcess")
 local Events = require("../arc/Events")
@@ -199,7 +200,7 @@ function Damage.dynamicExplosion(
 			while i < Mathf.clamp(f32(flammability / 4), 0, 30) do
 				Time.run(f32(i / 2), function()
 					local fireball = ((require :: any)("../content/Bullets")).fireball
-					fireball:createNet(Team.derelict, x, y, Mathf.random(360), fireball.damage, 1, 1)
+					Call.createBullet(fireball, Team.derelict, x, y, Mathf.random(360), fireball.damage, 1, 1)
 				end)
 				i += 1
 			end
