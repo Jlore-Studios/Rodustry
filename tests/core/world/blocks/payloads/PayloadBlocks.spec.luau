@@ -54,6 +54,7 @@ local UnitPayload = require("../../../../../src/core/world/blocks/payloads/UnitP
 local Vars = require("../../../../../src/core/Vars")
 local Writes = require("../../../../../src/core/arc/util/io/Writes")
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
@@ -124,7 +125,7 @@ local function feedBlock(size: number, rotate: boolean, outputFacing: boolean): 
 	return { size = size, outputsPayload = true, rotate = rotate, outputFacing = outputFacing }
 end
 
-return {
+return keep({ Vars }, {
 	["Payload's defaults fit by the tile, and its statics write and read the save flag"] = function()
 		build()
 		assert.equal(Payload.payloadUnit, 0)
@@ -953,4 +954,4 @@ return {
 			)
 		end
 	end,
-}
+})
