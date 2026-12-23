@@ -19,7 +19,7 @@
 -- - Binding loads with the first handler: in Java, using QueryEachable, a class inside this one, doesn't initialize this
 --   one either.
 -- - A gesture's touchDown is touchDownGesture. InputProcessor's keeps the name, and Java tells them apart by their floats.
--- - controlGroups is from 1, and has nil where Java's array has null.
+-- - controlGroups is from 1, and has nil where Java's array has null. Its n is its length.
 --
 -- - Drawing works in doubles, as Draw's header says, but for what a rectangle's test decides.
 --
@@ -206,7 +206,7 @@ function InputHandler.construct(self: any)
 	self.tappedOne = false
 	self.commandRectX, self.commandRectY = 0, 0
 	-- Groups of units saved to different hotkeys
-	self.controlGroups = {}
+	self.controlGroups = { n = #InputHandler.controlGroupBindings }
 
 	self.plansOut = Seq.new()
 	self.playerPlanTree = QuadTree.new(Rect.new())
@@ -1193,6 +1193,7 @@ function InputHandler.reset(self: any)
 	self.selectedUnits:clear()
 	self.itemDepositCooldown = 0
 	table.clear(self.controlGroups)
+	self.controlGroups.n = #InputHandler.controlGroupBindings
 	self.lastUnit = nil
 	self.lastPlans:clear()
 	Vars.player.shooting = false
