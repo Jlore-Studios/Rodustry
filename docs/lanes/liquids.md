@@ -65,6 +65,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   - The worlds hold no turret: one makes its `BlockUnit` as it is built, which waits for the units lane.
 - Slice 7 (`lane/liquids-07-loadouts`): `Schematics.placeLaunchLoadout`, on the game lane's `Universe`. `Schematics.spec`
   replays `liquids-loadouts.json`: 120 steps of what a universe remembers to launch, and of launching it into worlds.
+  None of 17 mutants survives. The planets' generators there are stand-ins with upstream's default loadouts.
 - `lane/liquids-06-services` has no pull request: it is `mindustry/service`, `FileTree` and `PerfCounter`, held to Java
   (`liquids-services.json`, 14 lives of a service), which turned out to be the mod lane's. That lane may take what it wants.
 
