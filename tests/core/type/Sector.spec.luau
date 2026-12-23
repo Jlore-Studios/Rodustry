@@ -4,6 +4,8 @@
 -- threat queries, and item counts. The rect, plane and threat of every base-game sector are held to Java's by
 -- the content check (tools/content/parity.luau); these tests hold the built-by-hand paths.
 
+local Fonts: any = require("../../../src/core/ui/Fonts")
+local gamefonts = require("../../gamefonts")
 local assert = require("../../assert")
 local keep = require("../../keep")
 local Core = require("../../../src/core/arc/Core")
@@ -221,7 +223,7 @@ return keep({ Core }, {
 		assert.equal(stack.item, copper)
 	end,
 
-	["setName saves, icons error, and the light needs a universe"] = function()
+	["setName saves, an icon is what the sector has, and the light needs a universe"] = function()
 		local planet = world()
 		local sector = planet.sectors:get(0)
 		sector:setName("x")
@@ -229,9 +231,38 @@ return keep({ Core }, {
 		sector.info.name = "y"
 		sector:loadInfo()
 		assert.equal(sector.info.name, "x")
-		assert.errors(function()
-			sector:icon()
-		end, "icons")
+		assert.equal(sector:icon(), nil)
+		assert.equal(sector:iconChar(), nil)
+		local own = { uiIcon = {} :: any, requireUnlock = true, unlocked = true, found = true }
+		own.uiIcon.found = function()
+			return own.found
+		end
+		own.isUnlocked = function()
+			return own.unlocked
+		end
+		sector.preset = own
+		assert.equal(sector:icon(), own.uiIcon)
+		for _, field in { "requireUnlock", "unlocked", "found" } do
+			own[field] = false
+			assert.equal(sector:icon(), nil, field)
+			own[field] = true
+		end
+		sector.info.icon = "warning"
+		local large = Fonts.iconLarge
+		Fonts.iconLarge = gamefonts.font("iconLarge", (string.gsub(gamefonts.world(), "char id=77 ", "char id=9888 ")))
+		assert.equal(sector:icon().width, Fonts.iconLarge.data:getGlyph(9888).width)
+		Fonts.iconLarge = large
+		Fonts.clearIcons()
+		assert.equal(sector:iconChar(), utf8.char(9888))
+		sector.info.contentIcon = {
+			uiIcon = "ui",
+			emoji = function()
+				return "e"
+			end,
+		}
+		assert.equal(sector:icon(), "ui")
+		assert.equal(sector:iconChar(), "e")
+		sector.preset, sector.info.icon, sector.info.contentIcon = nil, nil, nil
 		assert.errors(function()
 			sector:getLight()
 		end, "secondsf")

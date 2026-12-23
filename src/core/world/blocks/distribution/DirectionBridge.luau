@@ -153,7 +153,7 @@ function DirectionBridge.drawPlace(
 		local build = if tile ~= nil then tile.build else nil
 		return if Building.instanceOf(build, DirectionBridge.DirectionBridgeBuild)
 				and build.block == self
-				and build.team == (Vars.player :: any):team()
+				and build.team == (Vars.player :: any).team
 			then build
 			else nil
 	end

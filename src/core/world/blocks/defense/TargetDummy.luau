@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/TargetDummy.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but fonts for its text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- Tethers an invulnerable dummy unit and reports the damage per second it takes: a DPS meter for
 -- testing turrets.
@@ -12,7 +12,6 @@
 --   - The static maxDummySize is a module field, as statics are.
 --   - unitType reads UnitTypes.dummy at construction, upstream's field initializer: a hand-made
 --     dummy before a content build has none, as Door's effects read Fx the same way.
--- Partial (port/status.json): the building's draw ends in Drawf.text, which errors until fonts are there.
 local Bar = require("../../../ui/Bar")
 local Pal = require("../../../graphics/Pal")
 local StatUnit = require("../../meta/StatUnit")

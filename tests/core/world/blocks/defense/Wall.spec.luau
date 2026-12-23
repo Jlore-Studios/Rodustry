@@ -174,9 +174,7 @@ return {
 			local built = door:newBuilding():create(door, own)
 			for _, team in { Team.sharded, Team.crux, Team.derelict } do
 				Vars.player = {
-					team = function()
-						return team
-					end,
+					team = team,
 				} :: any
 				table.insert(cursors, built:getCursor():toString())
 			end

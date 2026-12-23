@@ -105,9 +105,7 @@ return keep({ Vars }, {
 			end,
 		} :: any
 		Vars.player = {
-			team = function()
-				return team
-			end,
+			team = team,
 		} :: any
 		local other = {}
 		Vars.indexer = {

@@ -289,7 +289,7 @@ function Placement.calculateNodes(points_: Points, block: any, rotation: number,
 	base:selectFrom(points_, function(p: any): boolean
 		return p == points_:first()
 			or p == points_:peek()
-			or Build.validPlace(block, Vars.player:team(), p.x, p.y, rotation)
+			or Build.validPlace(block, Vars.player.team, p.x, p.y, rotation)
 	end)
 	local addedLast = false
 
@@ -338,7 +338,7 @@ local function smartCalculateBridges(
 )
 	local function placeable(plan: BuildPlan): boolean
 		--don't count the same block as inaccessible
-		return (plan:placeable(Vars.player:team()) or (plan:tile() ~= nil and plan:tile():block() == plan.block))
+		return (plan:placeable(Vars.player.team) or (plan:tile() ~= nil and plan:tile():block() == plan.block))
 			and not (
 				plan ~= plans:first()
 				and plan:build() ~= nil

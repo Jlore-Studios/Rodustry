@@ -556,6 +556,9 @@ function Planet.reloadMesh(_self: Planet)
 end
 
 function Planet.reloadMeshAsync(_self: Planet)
+	if (require :: any)("../Vars").headless then
+		return
+	end
 	notPorted("rendering")
 end
 

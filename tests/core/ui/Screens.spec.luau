@@ -155,9 +155,7 @@ return {
 				end,
 			}
 			Vars.player = {
-				team = function()
-					return team
-				end,
+				team = team,
 			}
 			screens.play(vectors.cases.core, function(root)
 				display = CoreItemsDisplay.new()

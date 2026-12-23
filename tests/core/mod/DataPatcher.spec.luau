@@ -104,11 +104,6 @@ end
 -- Not fields of Java's, or not the patcher's work: the port's own stand-ins and caches, and what the vectors leave out.
 local SKIPPED: { [string]: boolean } = { minfo = true, techNode = true, techNodes = true, id = true }
 
--- What afterPatch works out, which UnitType.init doesn't yet: the path types have a test of their own below.
-for _, key in { "flowfieldPathType", "pathCost", "pathCostId" } do
-	SKIPPED[key] = true
-end
-
 local function held(content: any): { [string]: string }
 	local out = {}
 	for key, value in content do
@@ -279,33 +274,26 @@ tests["patches and packs do what Java's patcher does, and are undone as it undoe
 	assert.equal(table.concat(failures, "\n"), "")
 end
 
--- Each unit's path type after a patch that changes nothing, against what Java's init gives it. A unit whose path type
--- needs the example unit errors instead, before it is touched.
-tests["a patched unit's path type is Java's, or waits for its example unit"] = function()
+-- Each unit's path type after a patch that changes nothing, against what Java's init gives it.
+tests["a patched unit's path type is Java's"] = function()
 	local restore = patches.launch()
 	Vars.content:init()
 	local failures = {}
+	local seen: { [string]: boolean } = {}
 	for _, unit in json.decode(fs.readFile("data/upstream/content/initialized/unit.json")).entries do
 		local type = find("unit/" .. unit.name)
-		if type == nil then
-			continue
-		end
 		local patcher = DataPatcher.new()
-		local ok, thrown = pcall(function()
-			patcher:apply(Seq.with(PatchAsset.new(`unit.{unit.name}.health: 1`)), Seq.new())
-		end)
-		if ok then
-			if type.flowfieldPathType ~= unit.flowfieldPathType or type.pathCostId ~= unit.pathCostId then
-				table.insert(failures, `{unit.name}: {type.flowfieldPathType}, {type.pathCostId}`)
-			end
-		elseif
-			not string.find(tostring(thrown), "not yet ported", 1, true)
-			or not (unit.naval or unit.allowLegStep)
-			or type.sample ~= nil
-		then
-			table.insert(failures, `{unit.name}: {tostring(thrown)}`)
+		patcher:apply(Seq.with(PatchAsset.new(`unit.{unit.name}.health: 1`)), Seq.new())
+		if type.flowfieldPathType ~= unit.flowfieldPathType or type.pathCostId ~= unit.pathCostId then
+			table.insert(failures, `{unit.name}: {type.flowfieldPathType}, {type.pathCostId}`)
 		end
 		patcher:unapply()
+		seen[unit.name] = true
+	end
+	for _, type in Vars.content:units() do
+		if not seen[type.name] then
+			table.insert(failures, `{type.name}: not in the dump`)
+		end
 	end
 	restore()
 	assert.equal(table.concat(failures, "\n"), "")
