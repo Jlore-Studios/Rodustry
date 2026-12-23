@@ -53,3 +53,8 @@ and `PowerTurret`, and which unit each turret and bullet prefers (`Blocks.sorts`
 
 None known. Mutating the building code leaves survivors only where the change can't show (`>` for `>=` on a random
 float, a parent constructor that does nothing yet), in how often some effects show, and in what only a client does.
+
+## Running the tests in a cloud container
+
+`lune run tests/run --jobs 4` keeps four processes that each grow past 3 GB, and the container kills one. Run each spec
+in a process of its own, four at a time (`lune run tests/run <name>` under `xargs -P 4`).
