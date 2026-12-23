@@ -19,8 +19,9 @@ if ! diff -r "$work/a" "$work/b" >/dev/null; then
 	diff -r "$work/a" "$work/b" | head -20 >&2
 	exit 1
 fi
-rm -rf data/upstream
-mkdir -p data
-mv "$work/a" data/upstream
+# only what it writes: data/upstream holds other tools' files too, and VectorsProduction.java reads sprites.json
+rm -rf data/upstream/content data/upstream/vectors
+mkdir -p data/upstream
+mv "$work/a/content" "$work/a/vectors" data/upstream/
 printf '%s\n' "Mindustry $MINDUSTRY_TAG $MINDUSTRY_COMMIT" "Arc $ARC_COMMIT" >data/upstream/UPSTREAM
 echo "extract: wrote data/upstream"

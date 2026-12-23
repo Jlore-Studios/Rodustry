@@ -38,8 +38,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/production` but the pumps, `w
   already 0), and exact boundaries no case lands on (`heat` at 0.5). Of 94 dropped roundings, 64 survive, most of them
   because the result is rounded again. They follow the Java's float steps.
 
-`lane/production-04-drawing` (contains slice 3, and `lane/view-03-sprites`, pull request 82, for `Draw`, `Core.atlas` and
-the sprite manifest):
+`lane/production-04-drawing` (contains slice 3; `Draw`, `Core.atlas` and the sprite manifest came with `lane/view-03-sprites`):
 
 - **What the lane's blocks draw is proven against Java**: every floor, overlay and wall (`drawBase`, `drawMain`,
   `drawOverlay`, `drawNonLayer`, the edges, autotiling and tiled squares, `load`, `icons`), the vents' `renderUpdate`,
@@ -49,10 +48,14 @@ the sprite manifest):
 - `VectorsProduction.java`'s `Draws` writes `data/upstream/vectors/productiondraws.json` over upstream's own sprites (the
   view lane's `data/upstream/sprites.json`), and `tests/productiondraws.luau` replays it. `draws.of(name)` replays one
   block's tiles, for a spec about that block.
+- `tools/extract/run.sh` replaces only `content` and `vectors` now. It used to delete the rest of `data/upstream`,
+  `sprites.json` included.
 - `Block.load`, `drawBase`, `drawPlace`, `drawPlaceText`, `drawPlan` and `drawPlanRegion`, `BuildingComp.draw` and
   `drawCracks`, and the `@Load` fields aren't ported. `STANDINS` in `tests/productiondraws.luau` takes their place in the
   tests. Take each off as its lane lands it.
-@MUT@
+- Mutating the drawing and loading: of 1,152 changes, about 1,050 are caught. The rest repeat a reset or a check, sit on
+  an exact boundary, only matter to a client's redraws, or are `StaticWall.eq`'s and the scans', which
+  `EnvironmentReplay.spec` holds to Java.
 
 ## Conventions and decisions
 

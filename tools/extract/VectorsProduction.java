@@ -340,6 +340,18 @@ public class VectorsProduction{
         // no content block has these variants
         new TreeBlock("test-tree").variants = 3;
         new TallBlock("test-tall").variants = 1;
+        new TallBlock("test-tall-plain").variants = 0;
+        new StaticWall("test-wall-plain").variants = 0;
+        new StaticWall("test-wall-one").variants = 1;
+        new Prop("test-prop").variants = 0;
+        new Prop("test-prop-one").variants = 1;
+        new Seaweed("test-weed").variants = 0;
+        new Seaweed("test-weed-one").variants = 1;
+        new StaticTree("test-pine").variants = 1;
+        new WobbleProp("test-wobble-plain").variants = 0;
+        new WobbleProp("test-wobble-one").variants = 1;
+        new OverlayFloor("test-overlay").variants = 1;
+        new TiledWall("test-tiled-wall-two", 2, 3);
     }
 
     /** The fields each building class adds to what a save holds, by the class that declares them. */
@@ -1509,8 +1521,10 @@ public class VectorsProduction{
         }
 
         static Object[][] extra = {{"test-tiling-tile1", 128, 128}, {"test-tiling-tile2", 128, 128}, {"test-tiling1", 32, 32}, {"test-tiling-edge", 96, 96},
-            {"test-tiling-uneven-tile1", 128, 128}, {"test-tiling-uneven-tile2", 96, 96}, {"test-tiling-uneven", 32, 32}, {"test-tiling-uneven-edge", 64, 96},
-            {"test-wobble1", 48, 40}, {"test-wobble2", 40, 48},
+            {"test-tiling-uneven-tile1", 128, 128}, {"test-tiling-uneven-tile2", 128, 96}, {"test-tiling-uneven", 32, 32}, {"test-tiling-uneven-edge", 64, 96},
+            {"test-tall-plain", 64, 80}, {"test-tall-plain-shadow", 80, 64}, {"test-wall-plain", 32, 32}, {"test-wall-one1", 32, 32}, {"test-prop", 40, 32}, {"test-prop-one1", 32, 40}, {"test-weed", 40, 32}, {"test-weed-one1", 32, 40}, {"test-pine1", 64, 64},
+            {"test-wobble-plain", 40, 32}, {"test-wobble-one1", 32, 40}, {"test-overlay1", 32, 32}, {"test-tiled-wall-two1", 32, 32}, {"test-tiled-wall-two2", 32, 32}, {"test-tiled-wall-two-2-0", 64, 64},
+            {"test-tiled-wall-two-2-1", 64, 64}, {"test-tiled-wall-two-3-0", 96, 96}, {"test-tiled-wall-two-3-1", 96, 96}, {"test-wobble1", 48, 40}, {"test-wobble2", 40, 48},
             {"test-tree1", 160, 160}, {"test-tree2", 128, 160}, {"test-tree3", 160, 128}, {"test-tree-shadow", 64, 64}, {"test-tree-shadow1", 160, 160}, {"test-tree-shadow2", 128, 160}, {"test-tree-shadow3", 160, 128},
             {"test-tall1", 96, 96}, {"test-tall-shadow1", 64, 96}, {"test-tiles1", 32, 32}, {"test-tiles2", 32, 32}, {"test-tiles-1-0", 32, 32}, {"test-tiles-1-1", 32, 32}, {"test-tiles-2-0", 64, 64}, {"test-tiles-2", 64, 64}, {"test-tiles-3", 96, 96},
             {"test-tiles-small1", 32, 32}, {"test-tiles-small2", 32, 32}, {"test-tiles-small3", 32, 32}, {"test-tiles-small-3-1", 96, 96},
@@ -1579,7 +1593,7 @@ public class VectorsProduction{
                     }
                 }
                 blocks.add(quote(b.name) + ": " + fields);
-                if(b != Blocks.air && (b instanceof Floor || b.variants > 0 || b instanceof Drill || b instanceof BeamDrill || b instanceof WallCrafter || b instanceof ItemIncinerator)){
+                if(b != Blocks.air){
                     icons.add(quote(b.name) + ": " + regions(call(b, "icons")));
                 }
             }
@@ -1664,7 +1678,7 @@ public class VectorsProduction{
             // what takes many tiles at once: tilings, tiled squares and a wall's quarters, each over a wide area
             Tiles tiles = resize(w, h);
             Object[][] areas = {{"floor", "test-tiling", 0, 0, 17, 13}, {"floor", "test-tiles", 0, 14, 11, 19}, {"overlay", "test-tiles", 12, 14, 23, 19}, {"floor", "test-tiles-small", 18, 0, 23, 6}, {"block", "test-tiled-wall", 0, 0, 10, 8},
-                {"block", "sand-wall", 12, 0, 17, 9}, {"block", "test-tree", 18, 0, 20, 3}, {"block", "test-tall", 21, 0, 23, 3}, {"block", "test-wobble", 18, 5, 23, 7}, {"block", "stone-wall", 0, 10, 9, 13}};
+                {"block", "sand-wall", 12, 0, 17, 9}, {"block", "test-tiled-wall-two", 10, 10, 17, 19}, {"block", "test-tree", 18, 0, 20, 3}, {"block", "test-tall", 21, 0, 23, 3}, {"block", "test-wobble", 18, 5, 23, 7}, {"block", "stone-wall", 0, 10, 9, 13}};
             for(Tile tile : tiles) set(tile, "floor", block("stone").asFloor());
             for(Object[] area : areas){
                 for(int y = (int)area[3]; y <= (int)area[5]; y++){
@@ -1707,7 +1721,7 @@ public class VectorsProduction{
             made.clear();
             for(int[] at : new int[][]{{0, 4}, {3, 4}, {4, 5}}){
                 Floor.UpdateRenderState state = new Floor.UpdateRenderState(tiles.get(at[0], at[1]), tiles.get(at[0], at[1]).floor());
-                for(float delta : new float[]{6.3f, 8.6f, 0.1f, 1f, 15f}){
+                for(float delta : new float[]{6.5f, 8.5f, 0.1f, 1f, 15f}){
                     Time.delta = delta;
                     state.floor.renderUpdate(state);
                     out.add("[" + at[0] + ", " + at[1] + ", " + bits(delta) + ", " + bits(state.data) + ", [" + made.toString(", ") + "]]");
@@ -1758,6 +1772,14 @@ public class VectorsProduction{
                 }else{
                     set(tile, "block", block(walls[rand.random(walls.length - 1)]));
                     set(tile, "overlay", block(wallOres[rand.random(wallOres.length - 1)]).asFloor());
+                }
+            }
+            // nothing but sand, which test-drill may not mine
+            for(int x = 0; x < 6; x++){
+                for(int y = 0; y < 3; y++){
+                    set(tiles.get(x, y), "floor", block("sand-floor").asFloor());
+                    set(tiles.get(x, y), "overlay", Blocks.air);
+                    set(tiles.get(x, y), "block", Blocks.air);
                 }
             }
             return tiles;
@@ -1893,6 +1915,16 @@ public class VectorsProduction{
                         y += rand.random(-6, 6);
                     }
                     if(i == 11) x = -3;
+                    if(i == 10){
+                        x = 2;
+                        y = 1;
+                    }
+                    if(b instanceof AttributeCrafter a && name.equals("test-yield")){
+                        a.displayEfficiency = i % 2 == 0;
+                        a.displayScaledOutput = i / 2 % 2 == 0;
+                        a.boostScale = i / 4 == 1 ? 0f : 0.3f;
+                        a.outputScale = i / 4 == 2 ? 0f : 0.45f;
+                    }
                     boolean valid = i % 3 != 0;
                     start();
                     b.drawPlace(x, y, rotation, valid);

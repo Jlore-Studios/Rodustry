@@ -529,8 +529,18 @@ function draws.places()
 		local x, y, rotation, valid = want[2], want[3], want[4], want[5]
 		local label = `{want[1]} placed at {x}, {y}, rotation {rotation}`
 		table.clear(texts)
+		local shown = { block.displayEfficiency, block.displayScaledOutput, block.boostScale, block.outputScale }
+		if want[1] == "test-yield" then
+			-- as Draws.places sets them
+			local n = (i - 1) % 12
+			block.displayEfficiency, block.displayScaledOutput = n % 2 == 0, n // 2 % 2 == 0
+			block.boostScale = if n // 4 == 1 then 0 else f32(0.3)
+			block.outputScale = if n // 4 == 2 then 0 else f32(0.45)
+		end
 		start()
 		block:drawPlace(x, y, rotation, valid)
+		block.displayEfficiency, block.displayScaledOutput = shown[1], shown[2]
+		block.boostScale, block.outputScale = shown[3], shown[4]
 		matches(label, want[7], 1)
 		if Drill.instanceOf(block) then
 			local plan = newPlan(x, y, rotation, block)
