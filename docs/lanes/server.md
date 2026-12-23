@@ -19,7 +19,9 @@ One world of the public API ([API.md](../API.md)) after another, a round each, o
 | `server/Store` | Where those files are between visits: an interface. A `DataStoreService` one is the default. |
 | `server/Packs` | Content packs: the Roblox assets that show the content, for each player on demand. |
 | `server/ContentFilter` | Whose content an asset is, by its name, and whether a world's planets have it. |
-| `server/Rounds` | The demo's own map, until the API loads the game's. |
+| `server/Playlist` | What the place plays: a mode and its maps in turn, by two attributes of `ServerStorage`. |
+| `server/Rounds` | The demo's own map, "ridges". |
+| `server/Modes` | What the players of Hex PvP and Tower Defense are told, and Tower Defense's `/break`. |
 | `shared/Plain` | An intent as bytes and back. |
 | `shared/Frames` | Packets as a stream cut into chunks, or in bundles. |
 | `shared/KeptFiles` | A player's files, and what changed in them, as chunks. |
@@ -62,6 +64,40 @@ What goes over the remotes (`shared/Remotes`):
    below). Mutation check: some 90 deliberate faults in the changed code, 9 of which no test caught at first. One
    mattered, and is tested now. The other 8 change nothing that anyone could see, or a limit by a little. Four of the
    places where the server lets go of a player were also broken by hand, and `FullPlace.spec` caught each.
+7. `lane/server-08-modes`: Hex PvP, Tower Defense, and upstream's maps in its four modes. The server has the classes
+   settled (`Api.settleClasses`) once it has a world. Mutation check: 139 deliberate faults, 9 of which no test
+   caught. Six were in a check that the API makes anyway, which is gone, one is tested in `Game.spec`, one is tested now, and
+   the last starts a maximum at 1 byte.
+
+## What the place plays
+
+`ServerStorage` has two attributes, which `demo.project.json` sets and anyone can change in Studio:
+
+- `RodustryMode`: `survival` (the default), `attack`, `sandbox`, `pvp`, `hexPvp` or `towerDefense`.
+- `RodustryMaps`: maps by name with commas between them, played in turn. For upstream's modes they are files of
+  `maps/default` without the ending (`fork, glacier`), which `lune run tools/files` puts in the place, and `ridges`, the
+  demo's own, which is also what they play without any. `attack` and `pvp` need upstream's (`fortress`, `veins`).
+  `towerDefense` has `Switchback`, `Spiral` and `Longshore`, and plays all three without any. `hexPvp` takes none.
+
+A choice that can't be played is an error as the server starts, which says why.
+
+What the players of Rodustry's own modes see, all of it packets that upstream's clients know: in Hex PvP the time left and
+their hexes at the top of the screen, and a toast when they take a hex, lose one, or are out; in Tower Defense the votes,
+in the chat; in both how the round ended, for 12 seconds.
+
+A full place in each mode, as below but for four minutes and two rounds (`tools/place mode=hexPvp`):
+
+| Mode | A tick, ms | What players send, ms a tick | KB a second to each | The most in a second | `enter`, ms | MB |
+|---|---|---|---|---|---|---|
+| `survival` | 3.4 to 4.2 | 1.0 to 1.1 | 28.7 | 36.2 | 18 | 108, 110 |
+| `hexPvp` | 2.4 to 3.7 | 1.4 to 1.6 | 34 | 43.9 | 52 | 161, 161 |
+| `towerDefense` | 2.2 to 3.3 | 0.8 to 1.2 | 28.5 | 34.8 | 15 | 97, 99 |
+
+- **A Hex PvP round begins with a tick of 1.5 seconds,** the making of its map of 325 by 325 tiles. Two thirds of it is
+  `HexGenerator`'s, the rest `World.endMapLoad`. Everyone is between two worlds then, so nobody is stopped in play.
+- **The state snapshot is 1 KB in Hex PvP** and not 80 bytes, since it holds what is in the core of every team. That is
+  5 KB a second to each player. Those over 958 bytes go on the reliable stream.
+- **Whoever enters a Hex PvP round** costs the others a tick of some 50 ms, for the writing of the large world.
 
 ## A full place
 
@@ -135,7 +171,14 @@ Not fixed here, for whoever has it:
   checks what is in them.
 - **The world waits** while nobody is in it.
 - **A new round** is a new world. The players in the old one are told `worldDataBegin`, as upstream's `WorldReloader`
-  does, and then get the new one, one player in each tick. Until all have it, it stands still. A round that is over shows for 12 seconds, upstream's `roundExtraTime`.
+  does, and then get the new one, one player in each tick. Until all have it, it stands still. A round that is over shows
+  for 12 seconds, upstream's `roundExtraTime`, or not at all when nobody is there.
+- **Rodustry's own modes get a new world for each round too,** not the API's `startRound`. That one sends the world to
+  everybody in one tick: with 30 players and 50 ms each, a stop of 1.5 seconds more. The players come into a round in the
+  order that their clients have loaded it.
+- **A vote is a command,** `/break`, on the building under the player's cursor, then `/break y` and `/break n`. No screen of
+  upstream's has a place for it, and the text filter knows that such a command says nothing in the player's words.
+- **Each server plays its own rounds:** its seeds start at a random number.
 - **A world whose update errors** is given up for a new round, with the error as a warning in the server's log. The third
   such round in a row, each within a minute, stops the server's game: the next one would fail too.
 - **Names:** Roblox's display names, which aren't unique, but upstream's server refuses a second player of the same name.
@@ -176,8 +219,8 @@ Not fixed here, for whoever has it:
 
 ## Next
 
-1. The game's own maps and the modes in `Rounds`, and the names of maps and schematics through `Texts`, once the API has
-   them.
+Nothing is left that this lane can do now. Later, once players' maps can be played on a server: their names go through
+`Texts` first. Upstream's names, which are all there is today, need no filter.
 
 ## Needs
 
@@ -205,9 +248,8 @@ Not fixed here, for whoever has it:
     sprites on pages of their own, and as packs (a ModuleScript each under `build/packs`), not in `RodustryImages`.
 - `view` or `ui`, whoever draws the text of a message block or of a display's `print`: draw `printed:get(text)`
   (`client/Printed`), not the text itself. Nothing draws either today.
-- `api`:
-  - Who may see a map's name and a schematic's, once worlds have them: those texts go through `Texts` too.
-  - The game's own maps and the modes, for `Rounds`.
+- `game`: a Hex PvP map in less time than a second and a half, if anyone wants a round to begin sooner.
+- `ui`, if it likes: a button for Tower Defense's vote (the intents `breakVote` and `castBreakVote`) besides the command.
 
 ## Only Roblox Studio can show
 

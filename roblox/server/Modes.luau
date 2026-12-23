@@ -127,10 +127,6 @@ function Modes.serve(world: any)
 				local tilesize = Vars.tilesize
 				-- Tile's middles are whole numbers of tiles (World.toTile).
 				local x, y = math.round(player.mouseX / tilesize), math.round(player.mouseY / tilesize)
-				if x < 0 or y < 0 or x >= Vars.world:width() or y >= Vars.world:height() then
-					player:sendMessage("[scarlet]Point at a building first.")
-					return
-				end
 				intent = { type = "breakVote", tile = { x = x, y = y } }
 			elseif answer == "y" or answer == "n" then
 				intent = { type = "castBreakVote", yes = answer == "y" }

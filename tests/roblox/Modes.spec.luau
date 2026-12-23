@@ -211,9 +211,9 @@ return {
 			)
 			assert.equal(say(bo, "/break 5"), { "[scarlet]Vote either 'y' (yes) or 'n' (no)." })
 			point(bo, -30, 8)
-			assert.equal(say(bo, "/break"), { "[scarlet]Point at a building first." })
+			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: tile is off the map." })
 			point(bo, 8, Vars.world:height() * 8)
-			assert.equal(say(bo, "/break"), { "[scarlet]Point at a building first." })
+			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: tile is off the map." })
 			point(bo, tile.x * 8 + 24, tile.y * 8 + 24)
 			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: no building is there." })
 			point(ana, tile.x * 8, tile.y * 8)
@@ -267,6 +267,8 @@ return {
 			local Modes = it.place.server.load("roblox/server/Modes")
 			local text = Modes.over({ type = "towerRoundOver", waves = 1, map = "Spiral", elapsed = 7201 })
 			assert.equal(text, "[scarlet]The core has fallen.[]\nYou held off 1 wave on Spiral, for 2:01.")
+			text = Modes.over({ type = "towerRoundOver", waves = 0, map = "Spiral", elapsed = 0 })
+			assert.equal(text, "[scarlet]The core has fallen.[]\nYou held off 0 waves on Spiral, for 0:00.")
 		end)
 	end,
 

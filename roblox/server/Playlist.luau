@@ -86,13 +86,13 @@ function Playlist.new(options: Options): (round: number) -> (any, string?)
 				fail(`no map "{name}" ({Playlist.MAPS}): "towerDefense" has {table.concat(all, ", ")}`)
 			end
 		end
-		local turn = if #maps > 0 then maps else all
+		local turn: { string } = if #maps > 0 then maps else all
 		make = function(round: number): (any, string?)
 			local name = turn[(round - 1) % #turn + 1]
 			return { mode = mode, round = name }, name
 		end
 	elseif UPSTREAM[mode] then
-		local turn = if #maps > 0 then maps else { OWN }
+		local turn: { string } = if #maps > 0 then maps else { OWN }
 		for _, name in turn do
 			if name ~= OWN then
 				-- Now, and not in an hour, when it is that map's turn.
