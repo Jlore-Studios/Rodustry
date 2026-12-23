@@ -31,6 +31,11 @@ local function newImage(service: any, size: any): any
 	local function alive()
 		assert.truthy(service.images[image], "the image is destroyed")
 	end
+	-- Upstream's Blending.normal keeps what is under something half clear as it is. In Studio, AlphaBlend was seen to make
+	-- that half clear too: 128 over 255 is 191.
+	local function blends(how: any)
+		assert.truthy(how ~= roblox.Enum.ImageCombineType.AlphaBlend, "AlphaBlend makes what is beneath it clearer")
+	end
 	function image.WritePixelsBuffer(_self: any, at: any, box: any, data: buffer)
 		alive()
 		assert.equal(buffer.len(data), box.X * box.Y * 4)
@@ -51,6 +56,7 @@ local function newImage(service: any, size: any): any
 	end
 	function image.DrawRectangle(_self: any, at: any, box: any, color: any, transparency: number, how: any)
 		alive()
+		blends(how)
 		table.insert(image.drawn, { "rectangle", at, box, color, transparency })
 		local over = how == roblox.Enum.ImageCombineType.Overwrite
 		if over and transparency == 1 and at == Vector2.zero and box == size and color == roblox.Color3.new() then
@@ -83,8 +89,9 @@ local function newImage(service: any, size: any): any
 		alive()
 		table.insert(image.drawn, { "triangle", a, b, c, color, transparency })
 	end
-	function image.DrawImageTransformed(_self: any, at: any, scale: any, turn: number, source: any)
+	function image.DrawImageTransformed(_self: any, at: any, scale: any, turn: number, source: any, how: any)
 		alive()
+		blends(how.CombineType)
 		assert.truthy(service.images[source], "the source is destroyed")
 		table.insert(image.drawn, { "image", at, scale, turn, source })
 	end

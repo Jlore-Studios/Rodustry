@@ -79,7 +79,8 @@ function FloorBaker.bake(
 	self.spare = nil
 	local lost, drawn = false, 0
 	image:DrawRectangle(Vector2.zero, Vector2.new(pixels, pixels), Color3.new(), 1, Enum.ImageCombineType.Overwrite)
-	local how = { CombineType = Enum.ImageCombineType.AlphaBlend, SamplingMode = Enum.ResamplerMode.Pixelated }
+	-- Upstream's Blending.normal. Roblox's AlphaBlend would leave holes in the floor under each half clear pixel.
+	local how = { CombineType = Enum.ImageCombineType.BlendSourceOver, SamplingMode = Enum.ResamplerMode.Pixelated }
 	for _, list in lists do
 		for i = 0, list.count - 1 do
 			local texture = if list:kind(i) == list.SPRITE then list:source(i) else nil
