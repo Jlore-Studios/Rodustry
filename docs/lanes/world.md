@@ -28,14 +28,16 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   buildings show.
 - Slice 7 (`lane/world-07-colors`): `ContentLoader.loadColors`, and `Vars.loadSettings`, `loadLogger` and
   `loadFileLogger`, held to Java by `world-launch.json`. The world replays run on the real `Logic`.
+- Slice 8 (`lane/world-08-displays`): `Block`'s bars, `BuildingComp`'s `display`, `displayConsumption` and `deselect`,
+  and `Tile.display`, held to Java by `world-displays.json` (`VectorsWorldDisplays.java`). `Block`, `Tile`,
+  `BuildingComp` and `ConstructBlock` are complete.
 
 ## Next
 
 1. `World.loadSector` and `setSectorRules`, once `Map` and `SaveIO` are in (`lane/production-06-saves`, which has
    `loadMap` already).
-2. The tables a player is shown (slice 8), now that `Bar`, `Styles` and `Fonts` are in: `BuildingComp`'s `display` and
-   `displayConsumption`, `Tile.display`, the bars' contents in `Block`, and the consumers' `build`.
-   `lane/payloads-08-menus` has `ItemSelection.buildTable` and `BuildingComp.deselect`.
+2. `ItemSelection.buildTable` is in `lane/payloads-08-menus`, and the consumers' `build`, which `displayConsumption` calls
+   and which errors until then, in `lane/liquids-09-previews`.
 3. `Vars.locales`, once the ui lane has `LanguageDialog`'s names; `emptyMap` and `becontrol`, once their classes are
    in.
 

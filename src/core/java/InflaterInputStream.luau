@@ -74,7 +74,7 @@ local function ready(self: InflaterInputStream, wanted: number): number
 	end
 	-- The inflater goes on to the bad bytes in the call that gives the last good ones, which are lost; but it looks at how
 	-- far back a match is only once there's room for it.
-	if left == wanted and problem == "distance too far back" then
+	if left == wanted and problem == "invalid distance too far back" then
 		return wanted
 	end
 	error(`ZipException: {problem}`, 0)

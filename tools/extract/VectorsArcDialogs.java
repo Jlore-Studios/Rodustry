@@ -285,7 +285,7 @@ public class VectorsArcDialogs{
         };
         c.ops.put("pick", v -> ((IconSelectDialog)dialogs[(int)v]).show((Intc)i -> told.append(i).append(' ')));
         c.steps = new Object[]{"show", 0, "act", 0.5, "act", 0.1, "draw", 0, "click", 7, "act", 0.6, "act", 0.1, "pick", 0, "act", 0.1, "click", 9, "act", 0.6, "act", 0.1, "pick", 0, "click", 80, "click", 95, "click", 7, "act", 0.6, "act", 0.1, "width", 500, "pick", 1, "act", 0.5, "act", 0.1, "draw", 0, "width", 40, "draw", 0, "act", 0.1, "draw", 0, "width", 2000, "draw", 0, "act", 0.1, "draw", 0,
-            "click", 74, "key", KeyCode.back.ordinal()};
+            "click", 74, "key", KeyCode.back.ordinal(), "act", 0.6, "act", 0.1, "pick", 0, "act", 0.1, "click", 105, "act", 0.6, "act", 0.1};
         return c;
     }
 
@@ -329,10 +329,11 @@ public class VectorsArcDialogs{
         c.ops.put("ios", v -> Vars.ios = v > 0);
         c.ops.put("steam", v -> Vars.steam = v > 0);
         c.ops.put("done", v -> Core.files = files);
+        c.ops.put("button", v -> nth(TextButton.class, (int)v).fireClick());
         c.ops.put("credits", v -> ((AboutDialog)dialogs[0]).showCredits());
         c.ops.put("link", v -> nth(ImageButton.class, (int)v).fireClick());
         c.steps = new Object[]{"credits", 0, "act", 0.5, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1, "show", 0, "act", 0.1, "act", 0.5, "draw", 0, "run", 1, "link", 3, "opens", 1, "link", 3, "link", 0, "opens", 0, "link", 11,
-            "credits", 0, "act", 0.5, "draw", 0, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1, "ios", 1, "width", 500, "act", 0.1, "ios", 0, "steam", 1, "height", 400, "act", 0.1, "steam", 0, "hide", 0, "act", 0.6, "act", 0.1,
+            "button", 1, "act", 0.5, "draw", 0, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1, "ios", 1, "width", 500, "act", 0.1, "ios", 0, "steam", 1, "height", 400, "act", 0.1, "steam", 0, "hide", 0, "act", 0.6, "act", 0.1,
             "people", 1, "show", 0, "run", 1, "credits", 0, "act", 0.1, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1, "hide", 0, "act", 0.6, "act", 0.1, "people", 2, "show", 0, "run", 2, "credits", 0, "act", 0.1, "done", 0};
         return c;
     }
@@ -344,7 +345,7 @@ public class VectorsArcDialogs{
             KeyBind.resetAll();
             dialogs = new Dialog[]{new KeybindDialog()};
         };
-        String[] texts = {"", "M", "ab b", "xx", "c"};
+        String[] texts = {"", "M", "ab b", "xx", "c", "."};
         c.ops.put("type", v -> type(0, texts[(int)v]));
         c.ops.put("button", v -> nth(TextButton.class, (int)v).fireClick());
         c.ops.put("touch", v -> {
@@ -368,7 +369,7 @@ public class VectorsArcDialogs{
             "button", 2, "act", 0.5, "touch", 100, "act", 0.6, "act", 0.1, "kept", 0,
             // the default again, unset, and all of them
             "button", 3, "kept", 0, "act", 0.1, "button", 3, "button", 6, "act", 0.5, "button", 14, "kept", 0, "act", 0.6, "act", 0.1, "act", 0.1,
-            "type", 1, "act", 0.1, "act", 0.1, "type", 2, "act", 0.1, "type", 3, "act", 0.1, "type", 4, "act", 0.1, "type", 0, "act", 0.1, "button", 11, "kept", 0, "act", 0.1, "act", 0.1,
+            "type", 1, "act", 0.1, "act", 0.1, "type", 2, "act", 0.1, "type", 3, "act", 0.1, "type", 4, "act", 0.1, "type", 5, "act", 0.1, "type", 0, "act", 0.1, "button", 11, "kept", 0, "act", 0.1, "act", 0.1,
             "button", 2, "act", 0.5, "press", 13, "act", 0.6, "act", 0.1, "kept", 0, "button", 2, "act", 0.5, "press", 14, "act", 0.6, "act", 0.1, "kept", 0, "type", 1, "act", 0.1, "act", 0.1, "act", 0.1, "key", a, "key", back, "act", 0.6, "act", 0.1, "show", 0, "act", 0.1};
         return c;
     }
@@ -396,6 +397,7 @@ public class VectorsArcDialogs{
         c.ops.put("file", v -> nth(TextButton.class, (int)v).fireClick());
         c.ops.put("go", v -> nth(ImageButton.class, (int)v).fireClick());
         c.ops.put("last", v -> told.append(FileChooserDialog.getLastDirectory()).append(' '));
+        c.ops.put("else", v -> FileChooserDialog.setLastDirectory(root.child("a")));
         c.ops.put("gone", v -> FileChooserDialog.setLastDirectory(root.child("none")));
         c.ops.put("done", v -> {
             Core.files = files;
@@ -406,7 +408,7 @@ public class VectorsArcDialogs{
             // up, back and forward, and somewhere else from the middle
             "file", 0, "act", 0.1, "kept", 0, "go", 1, "act", 0.1, "go", 1, "go", 1, "go", 1, "act", 0.1, "go", 2, "act", 0.1, "go", 3, "act", 0.1, "kept", 0, "go", 2, "go", 2, "act", 0.1, "go", 0, "act", 0.1, "kept", 0, "file", 1, "act", 0.1, "go", 0, "act", 0.1, "kept", 0, "go", 1, "go", 1, "go", 1, "act", 0.1,
             "width", 500, "act", 0.1, "act", 0.1, "file", 5, "act", 0.1, "draw", 0, "key", enter, "act", 0.6, "act", 0.1,
-            "last", 0, "gone", 0, "last", 0, "show", 1, "act", 0.5, "act", 0.1, "draw", 0, "key", enter, "name", 1, "act", 0.1, "name", 2, "act", 0.1, "name", 3, "file", 5, "act", 0.1, "file", 1, "act", 0.1, "file", 1, "act", 0.1, "file", 0, "act", 0.1, "name", 4, "act", 0.1, "draw", 0, "key", enter, "act", 0.6, "act", 0.1,
+            "last", 0, "else", 0, "last", 0, "gone", 0, "last", 0, "show", 1, "act", 0.5, "act", 0.1, "draw", 0, "key", enter, "name", 1, "act", 0.1, "name", 2, "act", 0.1, "name", 3, "file", 5, "act", 0.1, "file", 1, "act", 0.1, "file", 1, "act", 0.1, "file", 0, "act", 0.1, "name", 4, "act", 0.1, "draw", 0, "key", enter, "act", 0.6, "act", 0.1,
             "show", 2, "act", 0.5, "name", 1, "key", enter, "act", 0.6, "act", 0.1, "show", 0, "act", 0.1, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1, "done", 0};
         return c;
     }
