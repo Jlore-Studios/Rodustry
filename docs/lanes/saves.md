@@ -51,8 +51,8 @@ See [LANES.md](../LANES.md).
 lane's now, on `lane/production-06-saves`. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and
 `MapObjectivesCanvas` are the `defense` lane's.
 
-1. On top of `lane/production-06-saves`: what `MapEditor` lacks (`beginEdit(map)`, `beginEdit(pixmap)`, `createMap`),
-   and `NetworkIO`'s worlds. Then `EditorRenderer.draw`.
+1. `lane/saves-07-worlds`, on top of `lane/production-06-saves`: what `MapEditor` lacks (`beginEdit(map)`,
+   `beginEdit(pixmap)`, `createMap`), `NetworkIO`'s worlds and `EditorRenderer.draw`.
 2. Once that is in `main`, M4's last check with `production`: every built-in map loads, and a save round-trips byte for
    byte.
 
