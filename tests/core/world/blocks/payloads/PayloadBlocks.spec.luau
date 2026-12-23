@@ -196,14 +196,14 @@ return keep({ Vars }, {
 				return nil
 			end,
 		} :: any
-		local ok, back: any = pcall(
+		local wasRead, back: any = pcall(
 			Payload.read,
 			readsOf(function(rw: any)
 				Payload.write(UnitPayload.new(held), rw)
 			end)
 		)
 		Vars.world = world
-		assert.truthy(ok, tostring(back))
+		assert.truthy(wasRead, tostring(back))
 		assert.truthy(UnitPayload.instanceOf(back))
 		assert.equal({ back.unit.type.name, back.unit.team.id, back.unit.health, back.unit.rotation }, {
 			"flare",
