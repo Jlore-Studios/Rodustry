@@ -643,6 +643,8 @@ local tests = {
 				seconds = 1 / 15
 				assert.equal(frames(4), if stage.rests then "1010" else "0101")
 				seconds = 1 / 10
+				assert.equal(frames(4), if stage.rests then "1010" else "0101")
+				seconds = 1 / 7
 				assert.equal(frames(4), "1111")
 			end)
 			class.draw = draw

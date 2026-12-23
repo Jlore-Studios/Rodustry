@@ -11,6 +11,7 @@ local EntityProcess = require("../../../src/core/entities/EntityProcess")
 local PhysicsComp = require("../../../src/core/entities/comp/PhysicsComp")
 local PhysicsProcess = require("../../../src/core/async/PhysicsProcess")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
+local Vars: any = require("../../../src/core/Vars")
 
 local vectors = entities.vectors("async")
 
@@ -27,7 +28,7 @@ local function walker(hitSize: number, x: number, y: number, layer: number): any
 	return w
 end
 
-return keep({}, {
+return keep({ Vars }, {
 	["a layer's bodies push apart as Java's do"] = function()
 		for i, case in vectors.worlds do
 			-- the bounds of a 30 by 20 world
@@ -120,6 +121,14 @@ return keep({}, {
 			return out
 		end
 		local fills = { 0 }
+		-- A server looks at every layer, as Java's does.
+		run(12, nil, fills)
+		assert.equal(fills[1], 1)
+		Vars.net = {
+			client = function(): boolean
+				return true
+			end,
+		}
 		local none = run(12, nil, fills)
 		assert.equal(fills[1], 0)
 		for i = 1, 12 do

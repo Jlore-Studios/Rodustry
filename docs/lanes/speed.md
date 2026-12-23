@@ -103,7 +103,7 @@ another part of their image and 121 sized and placed.
 3. `lane/speed-03-interface`: the interface costs 0.44 of what it did. `Screen.frame` over `Logic.update` went from 0.81 to 0.38:
    some 8 ms a frame to 3.5.
    - **In a game, the interface has every other frame, and 30 a second at most** (`Screen.turn`). Between them it stands, and its
-     sprites stay. With fewer than 14 frames a second it has each, so that it gets some 7 a second at least. It has one at once
+     sprites stay. With fewer than 8 frames a second it has each, so that it gets some 4 a second at least. It has one at once
      when a key, a button, a finger or the wheel changes. It has every one while the mouse moves over it, a finger holds something
      in it and for a second after, an element has an action (it fades or slides), a field is written in, or a dialog or the menu
      is up. `Time.delta` and the frame's length are then those of all the frames since its last, so what goes on in it takes as
@@ -125,7 +125,7 @@ another part of their image and 121 sized and placed.
      (`Batch.own`).
    - **Two halves**: the interface has its turn while the world rests (`Turns.luau`, `Screen.turn`). So the two costly things don't
      meet in one frame.
-   - It never rests twice in a row, nor with fewer than 14 frames a second, nor in a frame with a press, as a chunk of the
+   - It never rests twice in a row, nor with fewer than 8 frames a second, nor in a frame with a press, as a chunk of the
      floor waits to be baked, with `pixelate`, or as something drew into its list between two frames. A camera that moves has the
      world drawn a little past the view's edge (`Camera.margin`), as far as it will have gone by the next frame and as far again.
      Where it went further, the world is drawn. Under light, weather or a planet's sky, which go by the edge, a moving camera has
@@ -135,7 +135,10 @@ another part of their image and 121 sized and placed.
 6. `lane/speed-08-logic`: what else can wait for the frame that doesn't draw the world (`Turns.luau`). `Logic.update` 11.1 to 9.0 ms
    with 20 frames a second, 10.0 to 6.9 with 60.
    - Units in view have the rest of their update in the frames between, for both (`FarUnits.update(waits)`), which moves work away
-     from the frames that draw. Never twice in a row, nor with fewer than 14 frames a second.
+     from the frames that draw. Never twice in a row, nor with fewer than 8 frames a second.
+   - That limit was 14 at first. It took the rest from the clients that needed it most, and kept them slow: a frame of 73 ms was
+     drawn in full, so the next one was as long. Everything that moves still moves in each frame, and a press, a finger or a
+     wheel still has the interface at once.
    - So do the teams' statistics (`Logic.updateTeamStats`).
    - `PhysicsWorld.update` returns at once where no body may be pushed, as in most layers of a client. That changes nothing.
    - With `Stage.RESTS` off, nothing waits.
