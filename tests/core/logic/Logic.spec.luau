@@ -6,6 +6,9 @@
 local assert = require("../../assert")
 local keep = require("../../keep")
 local json = require("../../../tools/json")
+local Groups = require("../../../src/core/gen/Groups")
+local Mathf = require("../../../src/core/arc/math/Mathf")
+local Rand = require("../../../src/core/arc/math/Rand")
 local ConditionOp = require("../../../src/core/logic/ConditionOp")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local DisplayCmd = require("../../../src/core/logic/DisplayCmd")
@@ -507,20 +510,59 @@ return keep({}, {
 		assert.equal(DisplayCmd.p4(hi, lo), 512)
 	end,
 
-	["what reaches a live unit, wave or marker errors not yet ported"] = function()
+	["a print drawn on a display errors not yet ported"] = function()
 		restoring(function()
 			makeWorld()
-			for _, code in { "spawnwave 10 10 true", "draw print 0 0 @center 0 0 0" } do
-				local exec: any = LExecutor.new()
-				exec.privileged = true
-				exec:load(LAssembler.assemble('print "x"\n' .. code, true))
+			local exec: any = LExecutor.new()
+			exec.privileged = true
+			exec:load(LAssembler.assemble('print "x"\ndraw print 0 0 @center 0 0 0', true))
+			exec:runOnce()
+			vars.headless = false
+			assert.errors(function()
 				exec:runOnce()
-				vars.headless = false
-				assert.errors(function()
+			end, "not yet ported")
+			vars.headless = true
+		end)
+	end,
+
+	["weatherset starts, renews and cuts weather short as upstream's does"] = function()
+		withContent()
+		Vars.logicVars:init()
+		Groups.init()
+		local rand = Mathf.rand
+		Mathf.rand = Rand.new(11)
+		local ok, err = pcall(function()
+			for i, step in json.decode(fs.readFile("data/upstream/vectors/logicweather.json")).steps do
+				local w: any = nil
+				local all = Groups.weather
+				local life = string.match(step.step, "^life (%d+)$")
+				if life ~= nil then
+					all:index(all:size() - 1).life = tonumber(life)
+				else
+					local exec: any = LExecutor.new()
+					exec.privileged = true
+					exec:load(LAssembler.assemble(step.step, true))
 					exec:runOnce()
-				end, "not yet ported")
-				vars.headless = true
+					w = exec:optionalVar("w")
+				end
+				local after = {}
+				for _, s in all do
+					table.insert(
+						after,
+						`{s.weather.name} {bits(s.life)} {bits(s.intensity)} {bits(s.opacity)} {bits(s.windVector.x)} {bits(
+							s.windVector.y
+						)}`
+					)
+				end
+				local at = `step {i}, {step.step}`
+				assert.equal(if w == nil then "" else value(w), step.w, at)
+				assert.equal(after, step.after, at)
 			end
 		end)
+		Mathf.rand = rand
+		Groups.init()
+		if not ok then
+			error(err, 0)
+		end
 	end,
 })

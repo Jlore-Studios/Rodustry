@@ -10,6 +10,7 @@ local json = require("../../../tools/json")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local Items = require("../../../src/core/content/Items")
 local Json = require("../../../src/core/arc/util/serialization/Json")
+local JsonIO = require("../../../src/core/io/JsonIO")
 local JsonWriter = require("../../../src/core/arc/util/serialization/JsonWriter")
 local Long = require("../../../src/core/java/Long")
 local Mathf = require("../../../src/core/arc/math/Mathf")
@@ -364,10 +365,19 @@ return {
 		end
 	end,
 
-	["reading a group errors not yet ported"] = function()
-		local group = SpawnGroup.new()
-		assert.errors(function()
-			group:read(nil, nil)
-		end, "not yet ported")
+	["a group read from Java's JSON is that group"] = function()
+		for i, case in vectors.random do
+			local group, built = JsonIO.read(SpawnGroup, case.json), build(case)
+			-- A group without an effect reads as one with the effect named none.
+			built.effect = built.effect or StatusEffects.none
+			assert.truthy(group:equals(built), `case {i}: {case.json}`)
+			assert.equal(group.spawn, built.spawn, `case {i}'s spawn`)
+			assert.equal(group.team, built.team, `case {i}'s team`)
+			assert.equal(
+				if group.payloads == nil then "" else group.payloads:toString(),
+				if built.payloads == nil then "" else built.payloads:toString(),
+				`case {i}'s payloads`
+			)
+		end
 	end,
 }

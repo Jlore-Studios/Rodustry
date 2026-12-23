@@ -9,6 +9,8 @@
 -- can't outlive its reason.
 local fs = require("@lune/fs")
 local ContentType = require("../../src/core/ctype/ContentType")
+local EntityGroup = require("../../src/core/entities/EntityGroup")
+local Groups: any = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
 local PathClock = require("../../src/core/ai/PathClock")
 local Mathf = require("../../src/core/arc/math/Mathf")
@@ -632,8 +634,10 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	current:reset()
 	-- What was posted for a next frame that never came.
 	game.app.runnables:run()
-	-- Not yet ported: Groups.updatePooling() here, and entity ids from 0 (EntityGroup's lastId), with the entity groups.
+	Groups.updatePooling()
 	Pools.clear()
+	-- Entity ids from 0, as Java's run sets lastId: past the last int, the next one starts over.
+	EntityGroup.checkNextId(2147483647)
 	-- Each scenario starts at game time 0, whatever ran before it, and an hour of clock after it.
 	Time.setInternalTime(0)
 	Time.setDeltaProvider(function()

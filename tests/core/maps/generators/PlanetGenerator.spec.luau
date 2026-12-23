@@ -318,10 +318,9 @@ spec["HexMesher's defaults, BlankPlanetGenerator's loadout, and Loadouts"] = fun
 	end
 	local blank = BlankPlanetGenerator.new() :: any
 	assert.equal(getmetatable(blank), BlankPlanetGenerator)
+	-- Schematics.spec holds what the loadouts are to Java.
+	assert.truthy(Loadouts.basicShard ~= nil)
 	assert.equal(blank.defaultLoadout, Loadouts.basicShard)
-	assert.errors(function()
-		Loadouts.load()
-	end, "not yet ported")
 end
 
 return keep({}, maptiles.spec(spec))

@@ -1,17 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The classes the units lane calls that need its own modules back, or that no lane has ported yet (docs/lanes/units.md,
--- Needs), in one place. The callers read each here when they run, Needs.Units.nearby(...): a ported class is required
--- then, and a call to one that isn't errors "not yet ported" until its lane lands it.
-local function missing(class: string): any
-	return setmetatable({}, {
-		__index = function(_, method: string): any
-			return function()
-				error(`not yet ported ({class}.{method})`, 2)
-			end
-		end,
-	})
-end
+-- The classes the units lane calls that need its own modules back, in one place. The callers read each here when they
+-- run, Needs.Units.nearby(...), and the class is required then.
 
 -- A ported class, required at the first call: it may be loading what asks for it, and a require can't run in __index.
 local function ported(class: string, load: () -> any): any
@@ -39,7 +29,9 @@ local Needs = {
 	Damage = ported("Damage", function()
 		return (require :: any)("../Damage")
 	end),
-	Lightning = missing("Lightning"),
+	Lightning = ported("Lightning", function()
+		return (require :: any)("../Lightning")
+	end),
 	Puddles = ported("Puddles", function()
 		return (require :: any)("../Puddles")
 	end),

@@ -39,40 +39,40 @@ return keep({ Core }, {
 		local updates = 0
 		local app = HeadlessApplication.new(named("a", {
 			init = function()
-				local app = Core.app
+				local inside = Core.app
 				note(
-					`type {app:getType().name} headless {app:isHeadless()} mobile {app:isMobile()}`
-						.. ` clipboard {app:getClipboardText() or "null"} size {Core.graphics:getWidth()}`
+					`type {inside:getType().name} headless {inside:isHeadless()} mobile {inside:isMobile()}`
+						.. ` clipboard {inside:getClipboardText() or "null"} size {Core.graphics:getWidth()}`
 				)
-				app:post(function()
+				inside:post(function()
 					note("posted by init")
 				end)
-				app:addListener(b)
+				inside:addListener(b)
 			end,
 			update = function()
-				local app = Core.app
+				local inside = Core.app
 				updates += 1
 				if updates == 1 then
-					app:post(function()
+					inside:post(function()
 						note("first")
-						app:post(function()
+						inside:post(function()
 							note("posted by first")
 						end)
 					end)
-					app:post(function()
+					inside:post(function()
 						note("second")
 					end)
 				elseif updates == 2 then
-					app:addListener(named("c"))
+					inside:addListener(named("c"))
 				elseif updates == 3 then
-					app:removeListener(b)
+					inside:removeListener(b)
 				elseif updates == 5 then
-					app:exit()
-					app:post(function()
+					inside:exit()
+					inside:post(function()
 						note("posted after exit")
 					end)
 				elseif updates == 6 then
-					app:post(function()
+					inside:post(function()
 						note("never run")
 					end)
 				end
