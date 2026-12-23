@@ -111,10 +111,10 @@ function NuclearReactor.setStats(self: NuclearReactor)
 	self.stats:add(Stat.meltdownTime, function(table_: any)
 		local avg = f32(f32(self.itemDuration / 60) / f32(1 + f32(self.heatConsumeRate / 2)))
 		local val = f32(f32(f32(30 * self.heating) * self.itemCapacity) * avg)
-		local time = f32(f32(self.itemCapacity * avg) * f32(1 - Mathf.sqrt(f32(1 - f32(1 / val)))))
+		local seconds = f32(f32(self.itemCapacity * avg) * f32(1 - Mathf.sqrt(f32(1 - f32(1 / val)))))
 		if val > 1 then
 			table_:add(
-				Strings.autoFixed(time, 2)
+				Strings.autoFixed(seconds, 2)
 					.. " "
 					.. StatUnit.seconds:localized()
 					.. " "

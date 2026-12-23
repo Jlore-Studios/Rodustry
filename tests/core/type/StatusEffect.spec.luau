@@ -8,6 +8,7 @@
 
 local assert = require("../../assert")
 local Color = require("../../../src/core/arc/graphics/Color")
+local Effect = require("../../../src/core/entities/Effect")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local ContentType = require("../../../src/core/ctype/ContentType")
@@ -346,14 +347,25 @@ return {
 		assert.errors(function()
 			effect:update({}, StatusEntry.new())
 		end, "not yet ported (a client's status effects)")
-		assert.errors(function()
-			effect:applied({ x = 0, y = 0 }, 60, false)
-		end, "not yet ported (EffectState")
-		effect:applied({}, 60, true) -- extending an effect shows nothing
+
+		-- applied creates applyEffect where the unit is, which a listener hears.
+		local made: { any } = {}
+		Effect.listener = {
+			create = function(what: any, x: number, y: number, rotation: number, color: any, data: any)
+				table.insert(made, { what == Fx.burning, x, y, rotation, color:rgba(), data } :: { any })
+			end,
+		}
+		local unit = { x = 3, y = 4 }
+		effect.applyColor = Color.red
+		effect:applied(unit, 60, false)
+		effect:applied(unit, 60, true) -- extending an effect shows nothing
+		assert.equal(made, { { true, 3, 4, 0, Color.red:rgba() } })
 		effect.applyExtend = true
-		assert.errors(function()
-			effect:applied({ x = 0, y = 0 }, 60, true)
-		end, "not yet ported (EffectState")
+		effect.parentizeApplyEffect = true
+		effect:applied(unit, 60, true)
+		assert.equal(#made, 2)
+		assert.truthy(made[2][6] == unit, "the unit is the effect's parent")
+		Effect.listener = nil
 
 		-- A headless server never shows any.
 		Vars.headless = true

@@ -31,6 +31,14 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 - The mutation check: 938 mutants of the lane's files. What survives changes nothing Java would show (an effect's
   place, a second check of what a first one ruled out, a base method that does nothing), or is in the explosions.
 
+`lane/power-03-meta`, the text of stats:
+
+- `Stat`, `StatCat` and `StatUnit`'s `localized()` and icons, `Stats.statInfo`, `BuildVisibility.coreZoneOnly`, the
+  `StatValues` that are plain text, `StatValues.statusText`, and the reactors' meltdown and warmup figures.
+- `StatTexts.spec` holds them to `stattexts.json`: the stats of all 681 contents Java has, in order, and the text of the
+  2,600 values that are plain text. An empty bundle answers `???key???`, so no upstream text is in it. Its `WAITS` list
+  names what another lane's file still lacks; one that lands is compared from then on, and its line can go.
+
 ## Conventions and decisions
 
 - The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md), from the
@@ -41,13 +49,15 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   only runs on a graph a test builds by hand. `PowerGraph.spec` holds it.
 - The core only runs on the server, so upstream's `net.client()` checks are left out, and `headless` ones that redraw the
   minimap are the view's.
+- Specs share a process in CI (`lune run tests/run --jobs 4`): run that before a slice's last push, since each spec alone
+  hides what one leaves behind. A class that listens to events (`BlockIndexer`, `World`, `Logic`) is made inside
+  `tools/listeners.luau`'s `capture`, and listens only while the replay or the harness runs.
 
 ## Next
 
 1. Reactor failures: `onExplosion`'s Damage, Fires, Puddles and `ConstructBlock.deconstructFinish`, with worlds of each
    explosion in `VectorsPower`, and the `reactor-*` scenarios.
-2. `world/meta`: `BuildVisibility.coreZoneOnly` (the indexer is there now), the `localized` names, `Stats.statInfo` and
-   `StatValues`' displays.
+2. `StatValues`' other displays (items, liquids, ammo, weapons...), once the scene's elements are there.
 3. The pending `power-*` and `sandbox-power` scenarios, as what they wait for lands (below).
 4. The blocks' rendering, once `view` has `Drawf`, the drawers and `Block.load`.
 
@@ -59,7 +69,13 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 - **bullets**: `Damage.dynamicExplosion` (`power-links`), and Damage, Fires, Puddles, for the explosions.
 - **world**: `ConstructBlock`'s `deconstructFinish`, for a reactor's explosion.
 - **pathfinding**: `Vars.init` making `Vars.indexer`. Until then a spec or harness sets it, or nodes find no links.
-- **arc** and **ui**: `Core.bundle`, tables and bars, for the stats' names and displays and the blocks' bars.
+- **arc** and **ui**: tables, images and bars, for the stats' displays and the blocks' bars.
+- Stat text any lane can port now, in its own files (`StatTexts.spec`'s `WAITS`): **world**, `Block.setStats`' "none"
+  line; **distribution**, `Junction`'s capacity and `MassDriver`'s reload; **defense**, `ShockMine`'s damage; **payloads**,
+  `RepairTurret`'s booster; **units**, `UnitType`'s leg splash, `getRequirements` (it returns nothing, though the unit
+  factories are ported) and what it reads of its sample's class (`Payloadc`, `WaterMovec`).
+- **production**: `Pump.setStats` rounds `60 * pumpAmount * size * size` once, and Java rounds each step: an impulse pump
+  shows 118.8 where Java shows 118.799.
 - **view**: `Drawf`, the drawers and `Block.load`, for the blocks' rendering.
 
 ## Open problems
