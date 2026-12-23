@@ -2,6 +2,19 @@
 
 See [LANES.md](../LANES.md). It owns `world/blocks/defense` and `world/blocks/defense/turrets`.
 
+## For the ui lane: the editor's dialogs are here
+
+The coordinator gave this lane the editor's dialogs. It does these, so leave them alone, in this order:
+
+1. `ui/dialogs/BaseDialog`, which they all extend. `systems` and `ui` need it too: take it from the branch below.
+2. `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `WaveInfoDialog`, and `WaveGraph` as an element.
+3. `MapGenerateDialog`, `SectorGenerateDialog`.
+4. `MapObjectivesCanvas`, `MapObjectivesDialog`.
+5. `MapLocalesDialog`, `MapProcessorsDialog`, `MapInfoDialog`, `MapEditorDialog`.
+
+The first two are on `lane/defense-09-dialogs`. `mindustry/editor/data` is the `saves` lane's. The dialogs these open
+stay with `ui`: `CustomRulesDialog`, `IconSelectDialog`, `MapPlayDialog`, and the rest of `mindustry/ui`.
+
 ## Done
 
 `lane/defense-01-buildings`: the building classes of every block in `world/blocks/defense` but `BuildTurret`: walls,
@@ -41,13 +54,19 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
   their shader, and the second level of detail fading and gone. It runs with `VectorsDefense.java`,
   `VectorsPayloads.java` and `VectorsView.java`, whose classes it uses.
 
+`lane/defense-06-cursor`: a door's cursor. The blocks no longer guard against a world without `Vars.indexer` or
+`Vars.fogControl`, since `Vars.initWorld` makes both.
+
+`lane/defense-07-sounds`: every turret's looping sound and a tractor beam's sound on a client, held to Java. The turrets
+in `VectorsDefenseTurrets` and `VectorsDefenseBeams` have a looping sound that logs what's asked of it now.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
   draws for it is still drawn.
 - `RegenProjector` keeps the last update's id as two halves, since upstream's is a `long`.
 - A block is `tested` with its sounds nil, since its code plays one that is there. What still errors is said in the header:
-  bars (UI), a door's cursor, looping sounds, and the target dummy's text (fonts).
+  bars and tables (UI), and the target dummy's text (fonts).
 - Drawing is in doubles, but for a layer, which is rounded at each step (`Draw`'s header).
 - `PayloadAmmoTurret` fires its payloads in the order of a Java map keyed by address, so a run's order is its own. The
   vectors set the order on both sides.
@@ -58,22 +77,20 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
 
 ## Next
 
-1. `lane/defense-05-worlds`: turrets and the rest in whole worlds, against Java. It merges the game lane's `Logic`.
-2. The bars, a door's cursor and the target dummy's settings, once the UI is there.
+`turret-scathe` agrees with Java once `lane/bullets-06-units` meets train 16: `lune run tools/parity settle` then takes its
+`pending` off, and `ai-follow`'s. `lane/defense-05-worlds` was a harness of the lane's own for this. Other lanes' versions
+of the same are in, so it's superseded and has no pull request.
 
 ## Needs
 
-- bullets: a bullet that is a unit (`BulletType.create`'s `spawnUnit`), for `turret-scathe`.
+- bullets: `lane/bullets-06-units`, for `turret-scathe`.
 - ui: `Bar`, for the bars of `BaseTurret`, `Turret`, `ItemTurret`, `PayloadAmmoTurret`, `ForceProjector`,
-  `OverdriveProjector` and `TargetDummy`.
-- arc: fonts, for `Drawf.text`.
+  `OverdriveProjector` and `TargetDummy`, and `Styles` and the scene's fields, for `ForceProjector`'s coolant table and
+  `TargetDummy`'s settings.
+- view: `Fonts`, for `Drawf.text`.
 
 ## Open problems
 
 None known. Mutating the building code leaves survivors only where the change can't show (`>` for `>=` on a random
 float, a parent constructor that does nothing yet), in how often some effects show, and in what only a client does.
-
-## Running the tests in a cloud container
-
-`lune run tests/run --jobs 4` keeps four processes that each grow past 3 GB, and the container kills one. Run each spec
-in a process of its own, four at a time (`lune run tests/run <name>` under `xargs -P 4`).
+In the drawing: a color set again to what it is, and an alpha past 1, which `Draw` clamps.

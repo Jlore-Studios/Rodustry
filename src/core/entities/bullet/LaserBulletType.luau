@@ -1,22 +1,26 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/LaserBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the constructors are one, and so are the inits.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one, and so are the inits.
 
 -- A laser blast: instant, piercing, and wide.
 --
 -- The translation: LaserBulletType(damage) and LaserBulletType() (1) are new(damage?).
 --
--- Partial (port/status.json): draw errors "not yet ported (rendering)".
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Damage = require("../Damage")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Drawf = require("../../graphics/Drawf")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local Fx = require("../../content/Fx")
 local Lightning = require("../Lightning")
+local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local Time = require("../../arc/util/Time")
 local BulletType = require("./BulletType")
+local Tmp = require("../../arc/util/Tmp")
 
 local f32 = Num.f32
 
@@ -24,10 +28,6 @@ local LaserBulletType = setmetatable({}, BulletType)
 LaserBulletType.__index = LaserBulletType
 
 export type LaserBulletType = any
-
-local function notPorted(what: string): never
-	error(`LaserBulletType: not yet ported ({what})`, 3)
-end
 
 -- LaserBulletType(damage), and LaserBulletType().
 function LaserBulletType.construct(self: LaserBulletType, damage: number?)
@@ -128,8 +128,40 @@ function LaserBulletType.calculateRange(self: LaserBulletType): number
 	return Num.max(self.length, self.maxRange)
 end
 
-function LaserBulletType.draw(_self: LaserBulletType, _b: any)
-	notPorted("rendering")
+function LaserBulletType.draw(self: LaserBulletType, b: any)
+	local realLength = b.fdata
+
+	local f = Mathf.curve(b:fin(), 0, f32(0.2))
+	local baseLen = realLength * f
+	local cwidth = self.width
+	local compound = 1
+
+	Lines.lineAngle(b.x, b.y, b:rotation(), baseLen)
+	for _, color in self.colors do
+		Draw.color(color)
+		cwidth *= self.lengthFalloff
+		Lines.stroke(cwidth * b:fout())
+		Lines.lineAngle(b.x, b.y, b:rotation(), baseLen, false)
+		Tmp.v1:trns(b:rotation(), baseLen)
+		Drawf.tri(b.x + Tmp.v1.x, b.y + Tmp.v1.y, Lines.getStroke(), cwidth * 2 + self.width / 2, b:rotation())
+
+		Fill.circle(b.x, b.y, 1 * cwidth * b:fout())
+		for _, i in Mathf.signs do
+			Drawf.tri(
+				b.x,
+				b.y,
+				self.sideWidth * b:fout() * cwidth,
+				self.sideLength * compound,
+				b:rotation() + self.sideAngle * i
+			)
+		end
+
+		compound *= self.lengthFalloff
+	end
+	Draw.reset()
+
+	Tmp.v1:trns(b:rotation(), baseLen * 1.1)
+	Drawf.light(b.x, b.y, b.x + Tmp.v1.x, b.y + Tmp.v1.y, self.width * 1.4 * b:fout(), self.colors[1], f32(0.6))
 end
 
 function LaserBulletType.drawLight(_self: LaserBulletType, _b: any)

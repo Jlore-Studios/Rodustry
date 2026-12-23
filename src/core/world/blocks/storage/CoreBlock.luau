@@ -17,8 +17,6 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Units and players: playerSpawn past its guard, and onControlSelect.
---   - The sounds and land music are nil, as every block's are,
---     so the game-over blast at full volume (playDestroySound) errors.
 --   - UI: buildConfiguration, a client's fade in beginLaunch, and the capacity bar's contents, as every bar's.
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
@@ -44,9 +42,11 @@ local LAccess = require("../../../logic/LAccess")
 local LaunchAnimator = require("../LaunchAnimator")
 local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
+local Musics = require("../../../gen/Musics")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Scl = require("../../../arc/scene/ui/layout/Scl")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StorageBlock = require("./StorageBlock")
 local TargetPriority = require("../../../entities/TargetPriority")
@@ -107,11 +107,11 @@ function CoreBlock.construct(self: CoreBlock, name: string)
 
 	self.unitType = UnitTypes.alpha
 	self.landDuration = 160
-	self.landMusic = nil -- Musics.land (music isn't ported)
+	self.landMusic = Musics.land
 	self.launchSoundVolume = 1
 	self.landSoundVolume = 1
-	self.launchSound = nil -- Sounds.coreLaunch (sounds aren't ported)
-	self.landSound = nil -- Sounds.coreLand (sounds aren't ported)
+	self.launchSound = Sounds.coreLaunch
+	self.landSound = Sounds.coreLand
 	self.launchEffect = Fx.launch
 
 	self.landZoomInterp = Interp.pow3
@@ -138,7 +138,7 @@ function CoreBlock.construct(self: CoreBlock, name: string)
 
 	--support everything
 	self.replaceable = false
-	self.destroySound = nil -- Sounds.explosionCore (sounds aren't ported)
+	self.destroySound = Sounds.explosionCore
 	self.destroySoundVolume = f32(1.6)
 end
 
@@ -770,15 +770,15 @@ function CoreBuild.onDestroyed(self: any)
 end
 
 function CoreBuild.playDestroySound(self: any)
-	local player: any = Vars.player
-	if
-		self.team:data().cores.size <= 1
-		and player ~= nil
-		and player:team() == self.team
-		and (Vars.state.rules :: any).canGameOver
-	then
-		--play at full volume when doing a game over
-		notPorted("sounds")
+	local state: any, player = Vars.state, (Vars :: any).player
+	if self.team:data().cores.size <= 1 and player ~= nil and player.team == self.team and state.rules.canGameOver then
+		-- play at full volume when doing a game over
+		local block = self.block
+		block.destroySound:play(
+			f32(block.destroySoundVolume * (if Core.audio == nil then 0 else Core.audio.sfxVolume)),
+			Mathf.random(block.destroyPitchMin, block.destroyPitchMax),
+			0
+		)
 	else
 		Building.playDestroySound(self)
 	end

@@ -13,7 +13,6 @@
 --   - The protected statics paramBlock, paramEntity and shieldConsumer are module fields.
 -- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
 -- of the shield bar, which setBars stores under its name, and setStats' table of the coolants that boost it.
--- The sounds are nil, as every sound is, but their random pitch is still drawn from the game's random numbers.
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
@@ -37,6 +36,7 @@ local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -80,11 +80,7 @@ ForceProjector.shieldConsumer = function(bullet: any)
 		)
 	then
 		bullet:absorb()
-		-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
-		local pitch = f32(1 + Mathf.range(f32(0.1)))
-		if paramBlock.hitSound ~= nil then
-			paramBlock.hitSound:at(bullet.x, bullet.y, pitch, paramBlock.hitSoundVolume)
-		end
+		paramBlock.hitSound:at(bullet.x, bullet.y, f32(1 + Mathf.range(f32(0.1))), paramBlock.hitSoundVolume)
 		paramBlock.absorbEffect:at(bullet)
 		paramEntity.hit = 1
 		paramEntity.buildup = f32(paramEntity.buildup + bullet.type:shieldDamage(bullet))
@@ -109,8 +105,9 @@ function ForceProjector.construct(self: ForceProjector, name: string)
 	self.coolantConsumption = f32(0.1)
 	self.consumeCoolant = true
 	self.crashDamageMultiplier = 2
-	self.breakSound = nil -- Sounds.shieldBreak (sounds aren't ported)
-	self.hitSound = nil -- Sounds.shieldHit (sounds aren't ported)
+	self[Block.BREAK_SOUND] = self.breakSound -- Block's, which this class's own hides
+	self.breakSound = Sounds.shieldBreak
+	self.hitSound = Sounds.shieldHit
 	self.hitSoundVolume = f32(0.12)
 	self.absorbEffect = Fx.absorb
 	self.shieldBreakEffect = Fx.shieldBreak
@@ -128,7 +125,7 @@ function ForceProjector.construct(self: ForceProjector, name: string)
 	self.hasLiquids = true
 	self.hasItems = true
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
-	self.ambientSound = nil -- Sounds.loopShield (sounds aren't ported)
+	self.ambientSound = Sounds.loopShield
 	self.ambientSoundVolume = f32(0.1)
 	self.flags = EnumSet.of(BlockFlag.shield)
 
@@ -317,9 +314,7 @@ function ForceBuild.updateTile(self: any)
 		self.broken = true
 		self.buildup = block.shieldHealth
 		block.shieldBreakEffect:at(self.x, self.y, self:realRadius(), self.team.color, block)
-		if block.breakSound ~= nil then
-			block.breakSound:at(self.x, self.y)
-		end
+		block.breakSound:at(self.x, self.y)
 		if self.team ~= Vars.state.rules.defaultTeam then
 			Events.fire(EventType.Trigger.forceProjectorBreak)
 		end

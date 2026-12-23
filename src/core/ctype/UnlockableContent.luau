@@ -95,9 +95,14 @@ function UnlockableContent.isBanned(_self: UnlockableContent): boolean
 	return false
 end
 
+local planetsModule: any = nil
+
 function UnlockableContent.isOnPlanet(self: UnlockableContent, planet: any): boolean
 	-- Planets is required here, on use: its holder loads through ContentData, which loads this class's kin.
-	local Planets = (require :: any)("../content/Planets")
+	if planetsModule == nil then
+		planetsModule = (require :: any)("../content/Planets")
+	end
+	local Planets = planetsModule
 	return planet == nil or planet == Planets.sun or self.shownPlanets:isEmpty() or self.shownPlanets:contains(planet)
 end
 

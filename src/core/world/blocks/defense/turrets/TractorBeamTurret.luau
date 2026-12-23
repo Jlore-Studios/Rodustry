@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/TractorBeamTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but a client's beam sound.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A turret that holds one enemy unit in a beam and pulls it closer, optionally wearing
 -- it down and applying a status while it hangs there. init widens the block's clip size
 -- to cover the beam's reach.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": a client's beam
--- sound, which no block of the port's content has, as every sound is nil. status starts as StatusEffects.none off the
--- holder the content build fills.
+-- status starts as StatusEffects.none off the holder the content build fills.
 local Angles = require("../../../../arc/math/Angles")
 local BaseTurret = require("./BaseTurret")
 local Color = require("../../../../arc/graphics/Color")
@@ -18,6 +16,7 @@ local Env = require("../../../meta/Env")
 local Layer = require("../../../../graphics/Layer")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
+local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
 local StatusEffects = require("../../../../content/StatusEffects")
@@ -27,10 +26,6 @@ local Tmp = require("../../../../arc/util/Tmp")
 local Vars = require("../../../../Vars")
 
 local f32 = Num.f32
-
-local function notPorted(what: string): never
-	error(`TractorBeamTurret: not yet ported ({what})`, 3)
-end
 
 -- Required on first use: Units' modules reach the blocks.
 local function units(): any
@@ -61,7 +56,7 @@ function TractorBeamTurret.construct(self: TractorBeamTurret, name: string)
 	self.statusDuration = 300
 	self.statusChance = 1
 
-	self.shootSound = nil -- Sounds.beamParallax (sounds aren't ported)
+	self.shootSound = Sounds.beamParallax
 	self.shootSoundVolume = f32(0.9)
 
 	self.baseRegion = nil
@@ -169,8 +164,8 @@ function TractorBeamBuild.updateTile(self: any)
 		and target:checkTarget(block.targetAir, block.targetGround)
 		and self.efficiency > f32(0.02)
 	then
-		if not (Vars :: any).headless and block.shootSound ~= nil then
-			notPorted("audio")
+		if not (Vars :: any).headless and (Vars :: any).control ~= nil then
+			(Vars :: any).control.sound:loop(block.shootSound, self, block.shootSoundVolume)
 		end
 
 		local dest = self:angleTo(target)

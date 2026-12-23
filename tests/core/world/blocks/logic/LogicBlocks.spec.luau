@@ -35,6 +35,7 @@ local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
@@ -77,13 +78,13 @@ return {
 		local switch = SwitchBlock.new("switchish")
 		assert.truthy(SwitchBlock.instanceOf(switch))
 		assert.truthy(Block.instanceOf(switch))
-		assert.equal(switch.clickSound, nil)
+		assert.equal(sounds.name(switch.clickSound), "click")
 		assert.equal(switch.onRegion, nil)
 		assert.equal(switch.configurable, true)
 		assert.equal(switch.update, true)
 		assert.equal(switch.drawDisabled, false)
 		assert.equal(switch.autoResetEnabled, false)
-		assert.equal(switch.configureSound, nil)
+		assert.equal(sounds.name(switch.configureSound), "none")
 		assert.truthy(rawequal(switch.group, BlockGroup.logic))
 		assert.equal(switch.envEnabled, Env.any)
 
@@ -320,10 +321,7 @@ return {
 		assert.equal(processor:checkForceDark(nil), false)
 		processor.privileged = true
 		processor:drawPlace(0, 0, 0, true) -- upstream draws nothing for a privileged processor
-		processor.privileged = false
-		assert.errors(function()
-			processor:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
+		-- LogicDraws.spec holds what the others draw to Java's.
 	end,
 
 	["LogicBlock names its links and sets their variables"] = function()

@@ -1552,6 +1552,7 @@ public class VectorsPayloads{
                 others.add("[" + quote(other.block.name) + ", " + other.tile.x + ", " + other.tile.y + ", " + other.rotation + "]");
             }
             select(selected);
+            mindustry.core.Renderer before = renderer;
             if(animated != null){
                 renderer = (mindustry.core.Renderer)unmade(mindustry.core.Renderer.class);
                 renderer.animateShields = animated;
@@ -1606,7 +1607,7 @@ public class VectorsPayloads{
             }
             world.tiles = map;
             control = null;
-            renderer = null;
+            renderer = before;
             json.append(first ? "" : ",\n").append("{\"block\": ").append(quote(block.name)).append(", \"x\": ").append(x).append(", \"y\": ").append(y)
                 .append(", \"rot\": ").append(rot).append(", \"time\": ").append(bits(time)).append(", \"blends\": ").append(Arrays.toString(blends))
                 .append(", \"near\": ").append(others)

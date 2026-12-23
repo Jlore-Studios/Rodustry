@@ -1,13 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/UnitSpawnAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the build shader's drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new.
 
 -- Periodically spawns a unit of another type beside this one.
 --
 -- The translation: UnitSpawnAbility(unit, spawnTime, spawnX, spawnY) and UnitSpawnAbility() are
 -- new(unit?, spawnTime?, spawnX?, spawnY?).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": draw (Drawf.construct).
 local Ability = require("./Ability")
 local Angles = require("../../arc/math/Angles")
 local Core = require("../../arc/Core")

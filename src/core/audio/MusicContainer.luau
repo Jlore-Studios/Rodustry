@@ -1,22 +1,33 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/audio/MusicContainer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the name, not the music it finds.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- In serialization contexts, data assets may not be loaded yet. This provides a way to lazily get music from the asset
 -- manager on demand.
---
--- Partial (port/status.json): get needs SoundControl.findMusic, and errors "not yet ported".
 local MusicContainer = {}
 MusicContainer.__index = MusicContainer
 
-export type MusicContainer = typeof(setmetatable({} :: { name: string }, MusicContainer))
+type Fields = {
+	name: string,
+	cached: any?,
+	accessed: boolean,
+}
 
+export type MusicContainer = typeof(setmetatable({} :: Fields, MusicContainer))
+
+-- MusicContainer(name), or MusicContainer() with an empty name.
 function MusicContainer.new(name: string?): MusicContainer
-	return setmetatable({ name = name or "" }, MusicContainer)
+	return setmetatable({ name = name or "", cached = nil, accessed = false } :: Fields, MusicContainer)
 end
 
-function MusicContainer.get(_self: MusicContainer): never
-	error("MusicContainer: not yet ported (SoundControl.findMusic)", 2)
+function MusicContainer.get(self: MusicContainer): any?
+	if self.accessed then
+		return self.cached
+	end
+	self.accessed = true
+
+	self.cached = (require :: any)("./SoundControl").findMusic(self.name)
+	return self.cached
 end
 
 function MusicContainer.toString(self: MusicContainer): string

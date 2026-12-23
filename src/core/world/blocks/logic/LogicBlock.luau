@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, configs, accessibility, link names, the code compression, setStats and LogicBuild with its edit dialog; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, configs, accessibility, link names, the code compression, setStats and LogicBuild with its edit dialog; all it draws but text.
 
 -- A logic processor: its building holds program text and named links to
 -- nearby buildings and runs instructionsPerTick of them a tick within
@@ -26,8 +26,8 @@
 -- playtestingMap yet, so accessible reads it as the field it will be.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Its drawing and its cursor.
---   - Rendering: drawPlace past its privileged return.
+--   - Fonts: a world processor's tag, and an icon that a program gave one, in drawSelect. The names of the links that
+--     drawConfigure draws are Block.drawPlaceText's.
 local Block = require("../../Block")
 local Bits = require("../../../arc/struct/Bits")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -38,9 +38,12 @@ local Core = require("../../../arc/Core")
 local DataInputStream = require("../../../java/DataInputStream")
 local DataOutputStream = require("../../../java/DataOutputStream")
 local DeflaterOutputStream = require("../../../java/DeflaterOutputStream")
+local Drawf = require("../../../graphics/Drawf")
 local Env = require("../../meta/Env")
 local InflaterInputStream = require("../../../java/InflaterInputStream")
 local FloatSeq = require("../../../arc/struct/FloatSeq")
+local Graphics = require("../../../arc/Graphics")
+local Groups: any = require("../../../gen/Groups")
 local Integer = require("../../../java/Integer")
 local IntSeq = require("../../../arc/struct/IntSeq")
 local IntSet = require("../../../arc/struct/IntSet")
@@ -51,6 +54,7 @@ local LExecutor: any = require("../../../logic/LExecutor")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local ObjectIntMap = require("../../../arc/struct/ObjectIntMap")
+local Pal = require("../../../graphics/Pal")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
@@ -59,7 +63,12 @@ local Strings = require("../../../arc/util/Strings")
 local Structs = require("../../../arc/util/Structs")
 local TypeIO: any = require("../../../io/TypeIO")
 local Vars = require("../../../Vars")
+local lazy = require("../../../java/lazy")
 local World = require("../../../core/World")
+
+local logicAI = lazy(function(): any
+	return (require :: any)("../../../ai/types/LogicAI")
+end)
 
 local f32 = Num.f32
 
@@ -283,12 +292,12 @@ function LogicBlock.setStats(self: LogicBlock)
 	end
 end
 
-function LogicBlock.drawPlace(self: LogicBlock, _x: number, _y: number, _rotation: number, _valid: boolean)
+function LogicBlock.drawPlace(self: LogicBlock, x: number, y: number, _rotation: number, _valid: boolean)
 	if self.privileged then
 		return
 	end
 
-	notPorted("rendering")
+	Drawf.circles(f32(x * Vars.tilesize + self.offset), f32(y * Vars.tilesize + self.offset), self.range)
 end
 
 function LogicBlock.pointConfig(_self: LogicBlock, config: any, transformer: (any) -> ()): any
@@ -571,8 +580,8 @@ function LogicBuild.removeFromProximity(self: any)
 	end
 end
 
-function LogicBuild.getCursor(_self: any): any
-	return notPorted("UI")
+function LogicBuild.getCursor(self: any): any
+	return if not self.block:accessible() then Graphics.Cursor.SystemCursor.arrow else Building.getCursor(self)
 end
 
 --logic blocks cause write problems when picked up
@@ -773,15 +782,50 @@ function LogicBuild.relativeConnections(self: any): any
 	return copy
 end
 
-function LogicBuild.drawConfigure(_self: any)
-	notPorted("rendering")
+function LogicBuild.drawConfigure(self: any)
+	Building.drawConfigure(self)
+
+	if not self.block.privileged then
+		Drawf.circles(self.x, self.y, self.block.range)
+	end
+
+	for _, l in self.links do
+		local build = Vars.world:build(l.x, l.y)
+		if self:validLink(build) then
+			Drawf.square(build.x, build.y, f32(f32(build.block.size * Vars.tilesize / 2) + 1), Pal.place)
+		end
+	end
+
+	--draw top text on separate layer
+	for _, l in self.links do
+		local build = Vars.world:build(l.x, l.y)
+		if self:validLink(build) then
+			build.block:drawPlaceText(l.name, build:tileX(), build:tileY(), true)
+		end
+	end
 end
 
 function LogicBuild.drawSelect(self: any)
 	if not self.block:accessible() then
 		return
 	end
-	notPorted("rendering")
+
+	Groups.unit:each(function(u: any): boolean
+		local ai = u.controller
+		return logicAI().instanceOf(ai) and ai.controller == self
+	end, function(unit: any)
+		Drawf.square(unit.x, unit.y, unit.hitSize, f32(unit.rotation + 45))
+	end)
+
+	--draw tag over processor (world processor only)
+	local renderer: any = Vars.renderer
+	if not (renderer.pixelate or not self.block.privileged or self.tag == nil or self.tag == "") then
+		notPorted("fonts")
+	end
+
+	if self.iconTag ~= 0 then
+		notPorted("fonts") -- Fonts.getLargeIcon
+	end
 end
 
 function LogicBuild.validLink(self: any, other: any): boolean

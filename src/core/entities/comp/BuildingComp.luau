@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no UI or sounds; the renames are listed below.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no UI; the renames are listed below.
 
 -- A building's data and behavior (docs/ENTITY_COMPONENTS.md): the mixin every Building assembles. It holds the comp's
 -- fields as a fields table of defaults and its methods as functions taking the entity first. A method calls the
@@ -28,7 +28,7 @@
 -- - configured looks a value's handler up by its Java class: configurationKey says which key stands for which.
 --
 -- Partial, each missing path erroring "not yet ported (<what>)":
--- - The UI methods, and Sounds (so a building that dies errors at onDestroyed's end unless headless).
+-- - The UI methods.
 -- - A hosted game's health updates (netServer), and fog, once either is asked: Vars.fogControl is nil until it is
 --   ported.
 -- Vars.indexer and Vars.pathfinder are nil until they are ported. What only tells them of a change is skipped until
@@ -44,6 +44,7 @@ local Events = require("../../arc/Events")
 local EventType = require("../../game/EventType")
 local Fill = require("../../arc/graphics/g2d/Fill")
 local Geometry = require("../../arc/math/geom/Geometry")
+local Graphics = require("../../arc/Graphics")
 local HeatBlock = require("../../world/blocks/heat/HeatBlock")
 local Icon = require("../../gen/Icon")
 local Integer = require("../../java/Integer")
@@ -65,6 +66,7 @@ local PowerModule = require("../../world/modules/PowerModule")
 local Rect = require("../../arc/math/geom/Rect")
 local Senseable = require("../../logic/Senseable")
 local Seq = require("../../arc/struct/Seq")
+local Sounds = require("../../gen/Sounds")
 local Team = require("../../game/Team")
 local Time = require("../../arc/util/Time")
 local UI = require("../../core/UI")
@@ -269,7 +271,10 @@ function BuildingComp.init(entity: any, tile: any, team: Team.Team, shouldAdd: b
 	if shouldAdd then
 		entity:add()
 
-		-- control.sound.addAmbientSource(this), on a client with sound: the core is headless.
+		local Vars = vars()
+		if entity.block.ambientSound ~= Sounds.none and not Vars.headless and Vars.control ~= nil then
+			Vars.control.sound:addAmbientSource(entity)
+		end
 	end
 
 	entity:checkAllowUpdate()
@@ -1672,14 +1677,32 @@ function BuildingComp.onDestroyed(entity: any)
 	end
 
 	if not vars().headless then
-		-- Then, by what it held, one of Sounds.blockExplodeExplosive, its Alt or blockExplodeFlammable, and one of the
-		-- two electric ones.
 		entity:playDestroySound()
+
+		local tile, pitchMin, pitchMax = entity.tile, block.destroyPitchMin, block.destroyPitchMax
+		local volume = block.destroySoundVolume
+		if explosiveness > 40 then
+			local sound = if Mathf.chance(0.5) then Sounds.blockExplodeExplosive else Sounds.blockExplodeExplosiveAlt
+			sound:at(tile, Mathf.random(pitchMin, pitchMax), volume)
+		elseif flammability > 5 then
+			Sounds.blockExplodeFlammable:at(tile, Mathf.random(pitchMin, pitchMax), volume)
+		end
+
+		if power > 30000 then
+			Sounds.blockExplodeElectricBig:at(tile, Mathf.random(pitchMin, pitchMax), volume)
+		elseif power > 2000 then
+			Sounds.blockExplodeElectric:at(tile, Mathf.random(pitchMin, pitchMax), volume)
+		end
 	end
 end
 
-function BuildingComp.playDestroySound(_entity: any)
-	notPorted("Sounds")
+function BuildingComp.playDestroySound(entity: any)
+	local block = entity.block
+	block.destroySound:at(
+		entity.tile,
+		Mathf.random(block.destroyPitchMin, block.destroyPitchMax),
+		block.destroySoundVolume
+	)
 end
 
 function BuildingComp.getDisplayName(_entity: any): string
@@ -2587,6 +2610,12 @@ function BuildingComp.updateFogVisibility(entity: any)
 	end
 end
 
+function BuildingComp.getCursor(entity: any): any
+	return if entity.block.configurable and entity:interactable(vars().player.team)
+		then Graphics.Cursor.SystemCursor.hand
+		else Graphics.Cursor.SystemCursor.arrow
+end
+
 --endregion
 
 -- What only a client calls, and isn't ported: the block's UI.
@@ -2595,7 +2624,6 @@ BuildingComp.clientOnly = table.freeze({
 	"displayConsumption",
 	"displayBars",
 	"updateTableAlign",
-	"getCursor",
 })
 for _, name in BuildingComp.clientOnly do
 	(BuildingComp :: any)[name] = function(): never

@@ -145,10 +145,15 @@ function Team.needsFlowField(self: Team): boolean
 	return self:isAI() and not self:rules().rtsAi
 end
 
+local rulesModule: any = nil
+
 -- whether unit factories should be active, according to the game rule.
 function Team.activateUnitFactories(self: Team): boolean
 	local s = state()
-	local Rules = (require :: any)("../game/Rules")
+	if rulesModule == nil then
+		rulesModule = (require :: any)("../game/Rules")
+	end
+	local Rules = rulesModule
 	return s.tick >= Rules.unitActivationDelay(s.rules, self)
 end
 

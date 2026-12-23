@@ -14,7 +14,7 @@
 -- upstream's one instance is. lightningLaunchChance is a double upstream.
 -- Not yet ported, each path erroring so (port/status.json):
 --   - The launch: buildConfiguration past its guard (the planet dialog picks the sector), and the cutscene the
---     renderer runs (beginLaunch, updateLaunch, zoomLaunch). The sounds are nil, as every block's are.
+--     renderer runs (beginLaunch, updateLaunch, zoomLaunch).
 --   - Rendering: drawLaunch, the renderer's. UI: the bar's contents, getCursor.
 local Angles = require("../../../arc/math/Angles")
 local Blending = require("../../../arc/graphics/Blending")
@@ -32,7 +32,9 @@ local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local RandomSound = require("../../../arc/audio/RandomSound")
 local Shaders = require("../../../graphics/Shaders")
+local Sounds = require("../../../gen/Sounds")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
@@ -59,11 +61,12 @@ function Accelerator.construct(self: Accelerator, name: string)
 	-- Override for planets that this block can launch to. If nil, the planet's launch candidates are used.
 	self.launchCandidates = nil
 
-	self.lightningSound = nil -- a RandomSound of the accelerator lightning sounds (sounds aren't ported)
+	self.lightningSound =
+		RandomSound.new({ Sounds.acceleratorLightning1, Sounds.acceleratorLightning2, Sounds.shootArc })
 	self.lightningSoundVolume = f32(0.85)
-	self.chargeSound = nil -- Sounds.acceleratorCharge (sounds aren't ported)
-	self.launchSound = nil -- Sounds.acceleratorLaunch (sounds aren't ported)
-	self.constructSound = nil -- Sounds.acceleratorConstruct (sounds aren't ported)
+	self.chargeSound = Sounds.acceleratorCharge
+	self.launchSound = Sounds.acceleratorLaunch
+	self.constructSound = Sounds.acceleratorConstruct
 	self.launchDuration = 120
 	self.chargeDuration = 220
 	self.buildDuration = 120
