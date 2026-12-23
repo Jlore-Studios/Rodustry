@@ -16,10 +16,20 @@ export type Frame = {
 	projection: any,
 	-- The projection that was written last.
 	noted: { number },
+	-- The same of the transform.
+	transform: any,
+	moved: { number },
 }
 
 function frames.new(list: any): Frame
-	return { list = list, buffers = {}, projection = nil, noted = { 0, 0, 0, 0 } }
+	return {
+		list = list,
+		buffers = {},
+		projection = nil,
+		noted = { 0, 0, 0, 0 },
+		transform = nil,
+		moved = { 1, 1, 0, 0 },
+	}
 end
 
 function frames.show(value: any): string
@@ -43,6 +53,8 @@ function frames.events(frame: Frame, drawnList: ((any, number) -> { any }?)?): {
 		local kind, source = list:kind(i), list:source(i)
 		if kind == DrawList.PROJECTION then
 			frame.projection = source.val
+		elseif kind == DrawList.TRANSFORM then
+			frame.transform = source.val
 		elseif kind == DrawList.BLIT then
 			local event = { "blit", if source.texture == nil then "none" else frame.buffers[source.texture] or "?" }
 			table.insert(event, source.shader.name)
@@ -78,6 +90,11 @@ function frames.events(frame: Frame, drawnList: ((any, number) -> { any }?)?): {
 				frame.noted = { m[1], m[5], m[7], m[8] }
 				table.insert(out, { "proj", m[1], m[5], m[7], m[8] } :: { any })
 			end
+			local t, moved = frame.transform, frame.moved
+			if t ~= nil and not (t[1] == moved[1] and t[5] == moved[2] and t[7] == moved[3] and t[8] == moved[4]) then
+				frame.moved = { t[1], t[5], t[7], t[8] }
+				table.insert(out, { "trans", t[1], t[5], t[7], t[8] } :: { any })
+			end
 			local command = drawn.command(list, i)
 			command[2] = frame.buffers[source] or command[2]
 			local shader = list:shader(i)
@@ -103,7 +120,9 @@ local function same(got: any, want: any): boolean
 		return drawn.unlike(got, want) == nil
 	end
 	for k = 1, math.max(#got, #want) do
-		local equal = if got[1] == "proj" and k > 1 then drawn.near(got[k], want[k]) else got[k] == want[k]
+		local equal = if (got[1] == "proj" or got[1] == "trans") and k > 1
+			then drawn.near(got[k], want[k])
+			else got[k] == want[k]
 		if not equal then
 			return false
 		end

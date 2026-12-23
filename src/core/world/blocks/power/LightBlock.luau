@@ -90,9 +90,7 @@ function LightBlock.minimapColor(_self: LightBlock, tile: any): number
 	return if build == nil then 0 else Num.int32(bit32.bor(build.color, 0xff))
 end
 
--- Upstream's inner class LightBuild. On a client upstream repaints the minimap's tile when the
--- color changes (configured, control); the minimap is the view's, which reads the color itself.
--- configured only adds that repaint to Building's, so it isn't overridden.
+-- Upstream's inner class LightBuild.
 local LightBuild: any = setmetatable({}, Building)
 LightBuild.__index = LightBuild
 LightBlock.LightBuild = LightBuild
@@ -104,9 +102,23 @@ function LightBuild.construct(self: any, block: any)
 	self.smoothTime = 1
 end
 
+function LightBuild.configured(self: any, player: any, value: any)
+	Building.configured(self, player, value)
+
+	if not Vars.headless then
+		local renderer: any = Vars.renderer
+		renderer.minimap:update(self.tile)
+	end
+end
+
 function LightBuild.control(self: any, type: any, p1: any, p2: any, p3: any, p4: any)
 	if type == LAccess.color then
 		self.color = Tmp.c1:fromDouble(p1):rgba8888()
+
+		if not Vars.headless then
+			local renderer: any = Vars.renderer
+			renderer.minimap:update(self.tile)
+		end
 	end
 
 	Building.control(self, type, p1, p2, p3, p4)
