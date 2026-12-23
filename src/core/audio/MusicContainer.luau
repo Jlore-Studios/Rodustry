@@ -20,10 +20,6 @@ function MusicContainer.new(name: string?): MusicContainer
 	return setmetatable({ name = name or "", cached = nil, accessed = false } :: Fields, MusicContainer)
 end
 
-function MusicContainer.instanceOf(x: any): boolean
-	return type(x) == "table" and getmetatable(x) == MusicContainer
-end
-
 function MusicContainer.get(self: MusicContainer): any?
 	if self.accessed then
 		return self.cached

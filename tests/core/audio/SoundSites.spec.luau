@@ -36,9 +36,24 @@ local Writes = require("../../../src/core/arc/util/io/Writes")
 
 local f32 = Num.f32
 
--- A client with an asset manager and an audio player at half volume, in a game with the base content.
-local function client(run: () -> ()): () -> ()
-	return bullets.headless(function()
+-- A game without content, which is slow to make.
+local function bare(run: () -> ()): () -> ()
+	return function()
+		local headless = Vars.headless
+		Vars.init()
+		local ok, err = pcall(run)
+		Vars.headless = headless
+		Vars.init()
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+-- A client with an asset manager and an audio player at half volume, in a game of a kind: bare, or bullets.headless,
+-- which has the base content.
+local function client(game: (() -> ()) -> () -> (), run: () -> ()): () -> ()
+	return game(function()
 		local core, logger = table.clone(Core), Log.logger
 		local ok, err = pcall(function()
 			Vars.headless = false
@@ -92,7 +107,7 @@ local function file(name: string, length: number): any
 end
 
 return {
-	["logic plays a sound at a place or anywhere, and music"] = client(function()
+	["logic plays a sound at a place or anywhere, and music"] = client(bare, function()
 		local id = 100001
 		local beep = Sound.new() -- "?", as it's no field of Sounds
 		Sounds.registerSound(beep, id)
@@ -143,7 +158,7 @@ return {
 		assert.equal(played, { { "land", true }, { "null", false } } :: { any })
 	end),
 
-	["a sound is its id in a packet"] = client(function()
+	["a sound is its id in a packet"] = client(bare, function()
 		local bytes = ByteArrayOutputStream.new()
 		local write = Writes.new(DataOutputStream.new(bytes))
 		local beep = Sound.new()
@@ -159,7 +174,7 @@ return {
 		Sounds.unregisterSound(beep)
 	end),
 
-	["a loaded sound is a global variable, its id"] = client(function()
+	["a loaded sound is a global variable, its id"] = client(bullets.headless, function()
 		local one, nameless = Sound.new(), Sound.new()
 		one.file = file("beep", 1)
 		Sounds.registerSound(one, 100007)
@@ -172,7 +187,7 @@ return {
 		assert.equal(vars:get("@sfx-quiet"), nil)
 	end),
 
-	["a mod names a sound by its field, an asset, or several"] = client(function()
+	["a mod names a sound by its field, an asset, or several"] = client(bullets.headless, function()
 		local lines: { string } = {}
 		Log.logger = function(_, text: string)
 			table.insert(lines, Log.removeColors(text))
@@ -206,7 +221,8 @@ return {
 		assert.equal(sounds.name(reader:fromJson(music, '"land"')), "?")
 	end),
 
-	["a data pack's sounds get ids, assets and variables, and give them back"] = client(function()
+	["a data pack's sounds and music are loaded, and given back"] = client(bare, function()
+		Log.logger = function() end -- the duplicates
 		Vars.logicVars = GlobalVars.new()
 		local beep = file("cache-beep", 10)
 		local function asset(name: string, of: any): any
@@ -235,6 +251,34 @@ return {
 		assert.truthy(rawequal(Sounds.getSound(100001), Sounds.none))
 		assert.equal(loader:getName(beep), nil)
 
+		-- Music has no id and no variable. It needs an engine to read its file, so one that is made is handed in.
+		local create, song = Music.create, file("cache-song", 10)
+		Music.create = function(of: any): any
+			local music = Music.new()
+			music.file = of
+			return music
+		end
+		local ok, err = pcall(function()
+			loader:load(Seq.new(), Seq.with(asset("a song", song), asset("a song", song), asset("lost", nil)))
+			local music = Core.assets:getOrNull("dp-a_song", Music)
+			assert.truthy(music ~= nil and rawequal(music.file, song))
+			assert.equal(loader:getName(song), "dp-a_song")
+			assert.equal(Core.assets:getOrNull("dp-lost", Music), nil)
+			loader:unload()
+			assert.equal(Core.assets:getOrNull("dp-a_song", Music), nil)
+			Core.audio.initialized = function()
+				return false
+			end
+			loader:load(Seq.with(asset("a beep", beep)), Seq.with(asset("a song", song)))
+			assert.equal(Core.assets:getOrNull("dp-a_song", Music), nil, "no audio player: no asset")
+			assert.equal(Core.assets:getOrNull("dp-a_beep", Sound), nil)
+			loader:unload()
+		end)
+		Music.create = create
+		if not ok then
+			error(err, 0)
+		end
+
 		-- A server gives them ids, and nothing else.
 		Vars.headless = true
 		loader:load(list, Seq.new())
@@ -243,7 +287,7 @@ return {
 		loader:unload()
 	end),
 
-	["a building that is destroyed sounds like what it held"] = client(function()
+	["a building that is destroyed sounds like what it held"] = client(bullets.headless, function()
 		bullets.emptyWorld(8, 8)
 		local explode = Damage.dynamicExplosion
 		Damage.dynamicExplosion = function() end
@@ -302,7 +346,7 @@ return {
 		end
 	end),
 
-	["the player's last core is heard everywhere"] = client(function()
+	["the player's last core is heard everywhere"] = client(bullets.headless, function()
 		bullets.emptyWorld(8, 8)
 		local block = Vars.content:block("core-shard")
 		local team = Team.sharded
@@ -325,7 +369,7 @@ return {
 		Vars.player = nil
 	end),
 
-	["updateMarkerText sets the text of a marker that is there, and only that"] = bullets.headless(function()
+	["updateMarkerText sets the text of a marker that is there, and only that"] = bare(function()
 		local calls: { any } = {}
 		Vars.state.markers = {
 			get = function(_: any, id: number): any

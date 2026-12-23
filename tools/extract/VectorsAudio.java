@@ -257,7 +257,8 @@ public class VectorsAudio{
             Core.camera.height = 300f;
             Core.audio = new Audio(true);
             Core.audio.sfxVolume = 0.8f;
-            Time.setDeltaProvider(() -> 1f);
+            float[] frame = {1f};
+            Time.setDeltaProvider(() -> frame[0]);
 
             // The ids, by the statics' own names.
             java.util.List<String> ids = new ArrayList<>(), musics = new ArrayList<>(), priority = new ArrayList<>();
@@ -336,7 +337,7 @@ public class VectorsAudio{
             SoundLoop[] loops = {new SoundLoop(Sounds.loopSpray, 0.8f), new SoundLoop(Sounds.beamMeltdown, 1f), new SoundLoop(Sounds.loopHum, 0f)};
             Unit boss = bare(UnitEntity.class);
             for(int i = 0; i < 1500; i++){
-                switch(r.random(0, 25)){
+                switch(r.random(0, 27)){
                     case 0 -> {
                         GameState.State s = GameState.State.values()[r.chance(0.65) ? 2 : r.random(0, 2)];
                         set(Vars.state, "state", s);
@@ -412,19 +413,19 @@ public class VectorsAudio{
                         step("boss", on);
                     }
                     case 14 -> {
-                        // A wave, whose music starts 8 to 15 seconds later.
-                        boolean on = r.chance(0.5);
+                        // A wave, whose music starts 8 to 15 seconds later: with no units, a boss or others.
+                        int with = r.random(0, 2);
                         Vars.state.rules.spawns.clear();
-                        if(on){
+                        if(with > 0){
                             var group = new SpawnGroup();
-                            group.effect = StatusEffects.boss;
+                            group.effect = with == 1 ? StatusEffects.boss : StatusEffects.none;
                             group.begin = 0;
                             group.unitScaling = SpawnGroup.never;
                             Vars.state.rules.spawns.add(group);
                         }
                         Events.fire(new EventType.WaveEvent());
                         for(int t = 0; t < 901; t++) Time.update();
-                        step("waveEvent", on);
+                        step("waveEvent", with);
                     }
                     case 15 -> {
                         int which = r.random(0, 3);
@@ -440,9 +441,26 @@ public class VectorsAudio{
                     }
                     case 16 -> {
                         // How long since the last piece: the clock is the machine's.
-                        boolean old = r.chance(0.5);
-                        set(control, "lastPlayed", old ? 0L : Long.MAX_VALUE / 2);
-                        step("lastPlayed", old);
+                        long ago = new long[]{1_000_000_000L, -1_000_000_000L, 170_000L, 190_000L}[r.random(0, 3)];
+                        set(control, "lastPlayed", Time.millis() - ago);
+                        step("lastPlayed", ago);
+                    }
+                    case 26 -> {
+                        // The rules' planet: none, or one with or without music of its own that may always play.
+                        int which = r.random(0, 3);
+                        mindustry.type.Planet planet = which == 0 ? null : bare(mindustry.type.Planet.class);
+                        if(which > 0) planet.alwaysPlayMusic = which == 3;
+                        if(which > 1){
+                            planet.ambientMusic = Seq.with(Musics.game2, Musics.game3);
+                            planet.darkMusic = Seq.with(Musics.game5, Musics.game6);
+                        }
+                        Vars.state.rules.planet = planet;
+                        step("planet", which);
+                    }
+                    case 27 -> {
+                        // How long the frames are from here on.
+                        frame[0] = r.chance(0.5) ? 1f : r.random(0.25f, 2f);
+                        step("delta", frame[0]);
                     }
                     case 17 -> {
                         Core.camera.position.set(r.random(0f, 400f), r.random(0f, 400f));

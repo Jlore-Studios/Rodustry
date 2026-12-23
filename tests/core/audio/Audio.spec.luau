@@ -181,8 +181,9 @@ local function play(run: (control: any, script: { [string]: any }) -> ())
 		Core.audio = Audio.new()
 		Core.audio.sfxVolume = float("3f4ccccd")
 		Time.clear()
+		script.delta = 1
 		Time.setDeltaProvider(function()
-			return 1
+			return script.delta
 		end)
 
 		for _, module: any in { Sounds, Musics } do
@@ -471,11 +472,11 @@ return {
 						state.teams.bosses:add({})
 					end
 				end,
-				waveEvent = function(on)
+				waveEvent = function(with)
 					state.rules.spawns:clear()
-					if bool(on) then
+					if with ~= "0" then
 						local group = SpawnGroup.new()
-						group.effect = StatusEffects.boss
+						group.effect = if with == "1" then StatusEffects.boss else StatusEffects.none
 						group.begin = 0
 						group.unitScaling = SpawnGroup.never
 						state.rules.spawns:add(group)
@@ -491,8 +492,21 @@ return {
 				darkMusic = function(which)
 					state.rules.darkMusic = script.containers(which)
 				end,
-				lastPlayed = function(old)
-					control.lastPlayed = if bool(old) then -math.huge else math.huge
+				lastPlayed = function(ago)
+					control.lastPlayed = Time.millis() - tonumber(ago) :: number
+				end,
+				delta = function(to)
+					script.delta = float(to)
+				end,
+				planet = function(which)
+					local own = which == "2" or which == "3"
+					state.rules.planet = if which == "0"
+						then nil
+						else {
+							alwaysPlayMusic = which == "3",
+							ambientMusic = if own then Seq.with(Musics.game2, Musics.game3) else nil,
+							darkMusic = if own then Seq.with(Musics.game5, Musics.game6) else nil,
+						} :: any
 				end,
 				camera = function(x, y)
 					Core.camera.position:set(float(x), float(y))
@@ -584,6 +598,30 @@ return {
 				local want = table.move(step, 2, #step, 1, {})
 				assert.equal(table.concat(held(control), "\n"), table.concat(want, "\n"), `step {i} ({step[1]})`)
 			end
+		end)
+	end,
+
+	["a mod's music needs its files, which aren't ported"] = function()
+		play(function()
+			assert.truthy(rawequal(SoundControl.findMusic("game4"), Musics.game4))
+			assert.equal(SoundControl.findMusic(nil), nil)
+			assert.equal(SoundControl.findMusic("another"), nil)
+			local any = false
+			Vars.mods = {
+				orderedMods = function()
+					return {
+						any = function()
+							return any
+						end,
+					}
+				end,
+			}
+			assert.equal(SoundControl.findMusic("another"), nil)
+			any = true
+			assert.truthy(rawequal(SoundControl.findMusic("game4"), Musics.game4))
+			assert.errors(function()
+				SoundControl.findMusic("another")
+			end, "not yet ported (FileTree")
 		end)
 	end,
 
