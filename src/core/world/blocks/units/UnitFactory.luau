@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitFactory.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the field progress is progressField.
 
 -- Builds the unit of the configured plan from the plan's items and slides
 -- it out as a payload. Neither the player nor the content sets its item
@@ -19,14 +19,18 @@
 --
 -- Not yet ported, each path erroring so (port/status.json):
 --   - The unit it makes is UnitType.create's (units' lane).
---   - Rendering: drawPlanRegion and draw. UI: the bars' and the output value's contents, buildConfiguration, display.
+--   - Rendering: draw with a plan (Drawf.construct, view's lane). UI: the bars' and the output value's contents,
+--     buildConfiguration, display.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Rules = require("../../../game/Rules")
@@ -39,6 +43,9 @@ local UnitCommand = require("../../../ai/UnitCommand")
 local UnitPayload = require("../payloads/UnitPayload")
 local UnitType = require("../../../type/UnitType")
 local Vars = require("../../../Vars")
+
+-- Its forms that draw a block or a unit under construction take more arguments than the one the view lane has so far.
+local drawConstruct: any = Drawf.construct
 
 local f32 = Num.f32
 
@@ -217,8 +224,10 @@ function UnitFactory.icons(self: UnitFactory): { any }
 	return { self.region, self.outRegion, self.topRegion }
 end
 
-function UnitFactory.drawPlanRegion(_self: UnitFactory, _plan: any, _list: any)
-	notPorted("rendering")
+function UnitFactory.drawPlanRegion(self: UnitFactory, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.outRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy())
 end
 
 function UnitFactory.getPlanConfigs(self: UnitFactory, options: any)
@@ -318,8 +327,33 @@ function UnitFactoryBuild.config(self: UnitFactoryBuild): any?
 	return self.currentPlan
 end
 
-function UnitFactoryBuild.draw(_self: UnitFactoryBuild)
-	notPorted("rendering")
+function UnitFactoryBuild.draw(self: UnitFactoryBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+	Draw.rect(block.outRegion, self.x, self.y, self:rotdeg())
+
+	if self.currentPlan ~= -1 then
+		local plan = block.plans:get(self.currentPlan)
+		Draw.draw(Layer.blockOver, function()
+			drawConstruct(
+				self,
+				plan.unit,
+				self:rotdeg() - 90,
+				f32(self.progressField / plan.time),
+				self.speedScl,
+				self.time
+			)
+		end)
+	end
+
+	Draw.z(Layer.blockOver)
+
+	self.payRotation = self:rotdeg()
+	self:drawPayload()
+
+	Draw.z(Layer.blockOver + 0.1)
+
+	Draw.rect(block.topRegion, self.x, self.y)
 end
 
 function UnitFactoryBuild.updateTile(self: UnitFactoryBuild)

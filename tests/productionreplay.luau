@@ -18,6 +18,7 @@ local ContentType = require("../src/core/ctype/ContentType")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
 local Drill = require("../src/core/world/blocks/production/Drill")
+local Floor: any = require("../src/core/world/blocks/environment/Floor")
 local GenericCrafter = require("../src/core/world/blocks/production/GenericCrafter")
 local HeatBlock: any = require("../src/core/world/blocks/heat/HeatBlock")
 local HeatConductor = require("../src/core/world/blocks/heat/HeatConductor")
@@ -34,12 +35,21 @@ local Mathf = require("../src/core/arc/math/Mathf")
 local Num = require("../src/core/java/Num")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Separator = require("../src/core/world/blocks/production/Separator")
+local SteamVent: any = require("../src/core/world/blocks/environment/SteamVent")
+local OverlayFloor = require("../src/core/world/blocks/environment/OverlayFloor")
+local Prop = require("../src/core/world/blocks/environment/Prop")
+local Seaweed = require("../src/core/world/blocks/environment/Seaweed")
+local StaticTree = require("../src/core/world/blocks/environment/StaticTree")
+local StaticWall = require("../src/core/world/blocks/environment/StaticWall")
+local TallBlock = require("../src/core/world/blocks/environment/TallBlock")
 local Team = require("../src/core/game/Team")
 local TiledFloor = require("../src/core/world/blocks/environment/TiledFloor")
 local TiledWall = require("../src/core/world/blocks/environment/TiledWall")
 local Time = require("../src/core/arc/util/Time")
+local TreeBlock = require("../src/core/world/blocks/environment/TreeBlock")
 local Vars: any = require("../src/core/Vars")
 local WallCrafter = require("../src/core/world/blocks/production/WallCrafter")
+local WobbleProp = require("../src/core/world/blocks/environment/WobbleProp")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
 local json = require("../tools/json")
@@ -321,6 +331,25 @@ local function testBlocks()
 		maxEfficiency = 3,
 		outputItem = ItemStack.new(Items.silicon, 1),
 	})
+	local tiling = Floor.new("test-tiling")
+	tiling.tilingVariants = 2
+	local uneven = Floor.new("test-tiling-uneven", 0)
+	uneven.tilingVariants = 2
+	def(WobbleProp.new("test-wobble"), { variants = 2, wscl = 17, wmag = 0.7, wtscl = 1.3, wmag2 = 1.9 })
+	def(TreeBlock.new("test-tree"), { variants = 3 })
+	def(TallBlock.new("test-tall"), { variants = 1 })
+	def(TallBlock.new("test-tall-plain"), { variants = 0 })
+	def(StaticWall.new("test-wall-plain"), { variants = 0 })
+	def(StaticWall.new("test-wall-one"), { variants = 1 })
+	def(Prop.new("test-prop"), { variants = 0 })
+	def(Prop.new("test-prop-one"), { variants = 1 })
+	def(Seaweed.new("test-weed"), { variants = 0 })
+	def(Seaweed.new("test-weed-one"), { variants = 1 })
+	def(StaticTree.new("test-pine"), { variants = 1 })
+	def(WobbleProp.new("test-wobble-plain"), { variants = 0 })
+	def(WobbleProp.new("test-wobble-one"), { variants = 1 })
+	def(OverlayFloor.new("test-overlay"), { variants = 1 })
+	TiledWall.new("test-tiled-wall-two", 2, 3)
 end
 
 -- What the blocks' effects and sounds did since the last sample, and the recorders that note it.
@@ -334,6 +363,7 @@ local function record(block: any)
 			or WallCrafter.instanceOf(block)
 			or Incinerator.instanceOf(block)
 			or ItemIncinerator.instanceOf(block)
+			or getmetatable(block) == SteamVent
 		)
 	then
 		return
@@ -375,6 +405,13 @@ local function record(block: any)
 			end,
 		}
 	end
+end
+
+-- What was made since the last call.
+function replay.takeMade(): { any }
+	local out = table.clone(made)
+	table.clear(made)
+	return out
 end
 
 local content: any = nil

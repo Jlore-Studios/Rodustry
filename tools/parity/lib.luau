@@ -17,6 +17,7 @@ local PathClock = require("../../src/core/ai/PathClock")
 local Mathf = require("../../src/core/arc/math/Mathf")
 local Num = require("../../src/core/java/Num")
 local Point2 = require("../../src/core/arc/math/geom/Point2")
+local PowerNode = require("../../src/core/world/blocks/power/PowerNode")
 local Pools = require("../../src/core/arc/util/pooling/Pools")
 local Rules = require("../../src/core/game/Rules")
 local Team = require("../../src/core/game/Team")
@@ -121,7 +122,7 @@ local launched: any = nil
 -- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
 -- specs, start without one.
 local ownWorld: any = nil
--- Its block indexer, the same way. Not yet ported: Vars.init() making it.
+-- Its block indexer, the same way.
 local ownIndexer: any = nil
 -- What those and the logic listen to, only while a scenario runs.
 local ownListeners: listeners.Listeners = {}
@@ -743,13 +744,15 @@ end
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
-	local headless, before, indexer, steps = Vars.headless, Vars.world, Vars.indexer, PathClock.maxSteps
+	local headless, before, indexer = Vars.headless, Vars.world, Vars.indexer
+	local steps, maxRange = PathClock.maxSteps, PowerNode.maxRange
 	-- ParityRun runs headless.
 	Vars.headless, Vars.world, Vars.indexer = true, ownWorld, ownIndexer
 	listeners.add(ownListeners)
 	local ok, result = pcall(play, current, name, scenario)
 	listeners.remove(ownListeners)
-	Vars.headless, Vars.world, Vars.indexer, PathClock.maxSteps = headless, before, indexer, steps
+	Vars.headless, Vars.world, Vars.indexer = headless, before, indexer
+	PathClock.maxSteps, PowerNode.maxRange = steps, maxRange
 	if not ok then
 		error(result, 0)
 	end

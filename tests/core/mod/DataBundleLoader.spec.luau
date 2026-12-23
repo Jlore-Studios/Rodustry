@@ -15,7 +15,8 @@ local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local InputStreamReader = require("../../../src/core/java/InputStreamReader")
 local Locale = require("../../../src/core/java/Locale")
 local Log = require("../../../src/core/arc/util/Log")
-local MemoryFi = require("../../../src/core/mod/data/MemoryFi")
+local Fi = require("../../../src/core/arc/files/Fi")
+local FileSystem = require("../../../src/core/java/FileSystem")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Vars = require("../../../src/core/Vars")
 
@@ -71,12 +72,14 @@ end
 
 return {
 	["a map's bundles add to the game's, and unloading takes them away"] = function()
-		local old = { Core.bundle, Log.logger, Vars.assetCacheDirectory, Vars.assetCache } :: { any }
+		local old =
+			{ Core.bundle, Log.logger, Vars.assetCacheDirectory, Vars.assetCache, FileSystem.current } :: { any }
 		local lines = {}
 		Log.logger = function(_, text: string)
 			table.insert(lines, string.split(Log.removeColors(text), "\n")[1])
 		end
-		Vars.assetCacheDirectory = MemoryFi.new("cache")
+		FileSystem.current = FileSystem.memory()
+		Vars.assetCacheDirectory = Fi.new("cache")
 		Vars.assetCache = DataAssetCache.new()
 		local ok, thrown = pcall(function()
 			Core.bundle = I18NBundle.createBundle(file("bundle"), Locale.new("fr"))
@@ -102,7 +105,7 @@ return {
 			assert.equal(chain(), vectors.unloaded)
 			assert.equal(lines, vectors.log)
 		end)
-		Core.bundle, Log.logger, Vars.assetCacheDirectory, Vars.assetCache = table.unpack(old, 1, 4)
+		Core.bundle, Log.logger, Vars.assetCacheDirectory, Vars.assetCache, FileSystem.current = table.unpack(old, 1, 5)
 		if not ok then
 			error(thrown, 0)
 		end
