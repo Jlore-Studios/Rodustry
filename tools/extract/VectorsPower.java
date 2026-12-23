@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
-// Test vectors for the power lane: what upstream's power blocks and graphs do in small headless worlds, written to
-// RODUSTRY_OUT/vectors/powerworld.json. tests/powerreplay.luau replays each scenario in the port and holds it to these
-// numbers bit for bit.
+// Test vectors for the power lane, written to RODUSTRY_OUT/vectors: buildvisibility.json is what each BuildVisibility
+// answers in every state, and powerworld.json what upstream's power blocks and graphs do in small headless worlds. A
+// replay runs each of those scenarios in the port and holds it to these numbers bit for bit.
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsPower.java
 //
@@ -61,6 +61,39 @@ public class VectorsPower{
         Files.createDirectories(dir);
         launch();
         Files.write(dir.resolve("powerworld.json"), scenarios().getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("buildvisibility.json"), visibility().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * What each BuildVisibility answers in every combination of the conditions they read. A case is the bits of its
+     * index: playing, in a sector, legacy launch pads, the advanced launch pad unlocked, then the rules editor,
+     * infiniteResources, lighting, fog and allowEditWorldProcessors. A string holds a case per character, 1 for visible.
+     */
+    static String visibility() throws Throwable{
+        Vars.state = new GameState();
+        Field unlocked = UnlockableContent.class.getDeclaredField("unlocked");
+        unlocked.setAccessible(true);
+        CampaignRules campaign = Planets.serpulo.campaignRules;
+        StringBuilder out = new StringBuilder("{");
+        for(Field field : BuildVisibility.class.getFields()){
+            if(!Modifier.isStatic(field.getModifiers())) continue;
+            BuildVisibility one = (BuildVisibility)field.get(null);
+            out.append(out.length() > 1 ? "," : "").append("\n\"").append(field.getName()).append("\": \"");
+            for(int i = 0; i < 1 << 9; i++){
+                Reflect.set(state, "state", (i & 1) != 0 ? GameState.State.playing : GameState.State.menu);
+                state.rules.sector = (i & 2) != 0 ? Planets.serpulo.sectors.first() : null;
+                campaign.legacyLaunchPads = (i & 4) != 0;
+                unlocked.setBoolean(Blocks.advancedLaunchPad, (i & 8) != 0);
+                state.rules.editor = (i & 16) != 0;
+                state.rules.infiniteResources = (i & 32) != 0;
+                state.rules.lighting = (i & 64) != 0;
+                state.rules.fog = (i & 128) != 0;
+                state.rules.allowEditWorldProcessors = (i & 256) != 0;
+                out.append(one.visible() ? '1' : '0');
+            }
+            out.append('"');
+        }
+        return out.append("\n}\n").toString();
     }
 
     /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
