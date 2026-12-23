@@ -64,16 +64,12 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     const context = canvas.getContext('2d');
     context.translate(flipX ? canvas.width : 0, flipY ? canvas.height : 0);
     context.scale(flipX ? -1 : 1, flipY ? -1 : 1);
-    const stamp = () =>
-      context.drawImage(image, x, y, Math.max(width, 0.01), Math.max(height, 0.01), 0, 0, canvas.width, canvas.height);
-    stamp();
-    // This would add white to half clear pixels.
+    context.drawImage(image, x, y, Math.max(width, 0.01), Math.max(height, 0.01), 0, 0, canvas.width, canvas.height);
     if (`${color}` === '255,255,255') return canvas;
-    context.globalCompositeOperation = 'multiply';
-    context.fillStyle = `rgb(${color})`;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.globalCompositeOperation = 'destination-in';
-    stamp();
+    // Pixel by pixel: the canvas's own multiply would add the color itself to a pixel that is half clear.
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    for (let at = 0; at < pixels.data.length; at++) if (at % 4 < 3) pixels.data[at] *= color[at % 4] / 255;
+    context.putImageData(pixels, 0, 0);
     return canvas;
   };
 
