@@ -480,6 +480,17 @@ return {
 		cleanup()
 	end,
 
+	["a region without a texture shows as the error sprite"] = function()
+		local list, sprites, backend = setup()
+		frame(list, sprites, function()
+			Draw.rect(TextureRegion.new(), 0, 0, 8, 8)
+		end)
+		local shown = backend.visible()
+		assert.equal(#shown, 1)
+		assert.equal(shown[1].look.image, "error")
+		cleanup()
+	end,
+
 	["a part of a texture is a look of its own, and a region that runs backwards is mirrored"] = function()
 		local list, sprites, backend = setup()
 		local texture = Core.atlas:find("wide").texture

@@ -196,8 +196,9 @@ local function finite(a: number, b: number, c: number, d: number, e: number): bo
 	return (a + b + c + d + e) * 0 == 0
 end
 
+-- A texture's name: the error sprite's for a region without a texture, or a texture without a name.
 local function nameOf(texture: any): string
-	return texture.name or "error"
+	return if texture == nil or texture.name == nil then "error" else texture.name
 end
 
 -- Shows a finished draw list: what lies in the box from (left, bottom) to (right, top), in world units.
@@ -233,11 +234,9 @@ function SpriteFrame.show(self: SpriteFrame, list: any, left: number, bottom: nu
 			if alpha <= 0 then
 				continue
 			end
-			local region = list:source(i)
-			local texture = region.texture
-			local image = nameOf(texture)
+			local image = nameOf(list:source(i))
 			-- A region that runs backwards over its texture is a flipped one.
-			local u, v, u2, v2 = region.u, region.v, region.u2, region.v2
+			local u, v, u2, v2 = list:uv(i)
 			local flipX, flipY = (width < 0) ~= (u2 < u), (height < 0) ~= (v2 < v)
 			if image == "white" then
 				flipX, flipY = false, false
