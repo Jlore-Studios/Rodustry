@@ -940,7 +940,7 @@
     {"upstream": "Arc", "path": "arc-core/src/arc/graphics/g2d/ScreenQuad.java", "status": "skip", "reason": "gl-rendering"},
     {"upstream": "Arc", "path": "arc-core/src/arc/graphics/g2d/SpriteBatch.java", "status": "replaced", "by": "src/view/DrawList.luau"},
     {"upstream": "Arc", "path": "arc-core/src/arc/graphics/g2d/SpriteCache.java", "status": "skip", "reason": "gl-rendering"},
-    {"upstream": "Arc", "path": "arc-core/src/arc/graphics/g2d/TextureAtlas.java", "status": "tested", "luau": "src/core/arc/graphics/g2d/TextureAtlas.luau"},
+    {"upstream": "Arc", "path": "arc-core/src/arc/graphics/g2d/TextureAtlas.java", "status": "tested", "luau": "src/core/arc/graphics/g2d/TextureAtlas.luau", "tests": ["tests/core/arc/graphics/g2d/TextureAtlas.spec.luau", "tests/core/ui/Elements.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/graphics/g2d/TextureRegion.java", "status": "tested", "luau": "src/core/arc/graphics/g2d/TextureRegion.luau", "tests": ["tests/core/arc/graphics/g2d/TextureRegion.spec.luau"]},
     {"upstream": "Arc", "path": "arc-core/src/arc/graphics/gl/FacedCubemapData.java", "status": "skip", "reason": "gl-rendering"},
     {"upstream": "Arc", "path": "arc-core/src/arc/graphics/gl/FileTextureArrayData.java", "status": "skip", "reason": "gl-rendering"},
