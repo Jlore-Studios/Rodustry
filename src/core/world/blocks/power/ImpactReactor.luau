@@ -7,8 +7,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - UI: the power bar is stored, its contents error. setBars writes stats.timePeriod as
---     upstream's does when a stats table is there (a content build's dumped one). The sounds
---     are nil, as every block's are.
+--     upstream's does when a stats table is there (a content build's dumped one).
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
 local Core = require("../../../arc/Core")
@@ -25,6 +24,7 @@ local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
@@ -66,7 +66,7 @@ function ImpactReactor.construct(self: ImpactReactor, name: string)
 	self.explosionDamage = 1900 * 4
 	self.explosionMinWarmup = f32(0.3)
 	self.explodeEffect = Fx.impactReactorExplosion
-	self.explodeSound = nil -- Sounds.explosionReactor2 (sounds aren't ported)
+	self.explodeSound = Sounds.explosionReactor2
 end
 
 function ImpactReactor.new(name: string): ImpactReactor

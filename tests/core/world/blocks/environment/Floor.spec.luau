@@ -19,6 +19,7 @@ local Point2 = require("../../../../../src/core/arc/math/geom/Point2")
 local RemoveOre = require("../../../../../src/core/world/blocks/environment/RemoveOre")
 local RemoveWall = require("../../../../../src/core/world/blocks/environment/RemoveWall")
 local ShallowLiquid = require("../../../../../src/core/world/blocks/environment/ShallowLiquid")
+local sounds = require("../../../../sounds")
 local SpawnBlock = require("../../../../../src/core/world/blocks/environment/SpawnBlock")
 local StaticWall = require("../../../../../src/core/world/blocks/environment/StaticWall")
 local Vars = require("../../../../../src/core/Vars")
@@ -149,7 +150,7 @@ return keep({}, {
 		water.isLiquid = true
 		water:init()
 		assert.equal(water.walkEffect, Fx.ripple, "a liquid's walk effect ripples")
-		assert.equal(water.walkSound, nil, "sounds aren't ported")
+		assert.equal(sounds.name(water.walkSound), "stepWater")
 
 		local sand = Floor.new("sand")
 		sand:init()
@@ -207,9 +208,6 @@ return keep({}, {
 		assert.equal(shallow.floorBase, sand)
 		assert.equal(shallow.status, water.status)
 		assert.equal(shallow.liquidDrop, water.liquidDrop)
-		assert.errors(function()
-			shallow:createIcons(nil)
-		end, "ShallowLiquid: not yet ported (rendering)")
 	end,
 
 	["AirBlock is hidden and only sets its decoration, EmptyFloor is a solid edge-drawer"] = function()

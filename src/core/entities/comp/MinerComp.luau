@@ -41,6 +41,7 @@ MinerComp.fields = {
 
 MinerComp.component = {
 	name = "MinerComp",
+	syncLocal = { mineTile = true },
 	depends = { ItemsComp, PosComp, TeamComp, RotComp, DrawComp } :: { any },
 	nulls = { "mineTile" },
 }
@@ -169,6 +170,10 @@ function MinerComp.update(entity: any)
 				entity.mineTile = nil
 				entity.mineTimer = 0
 			end
+		end
+
+		if not Vars.headless and Vars.control ~= nil then
+			Vars.control.sound:loop(type.mineSound, entity, type.mineSoundVolume)
 		end
 	end
 end

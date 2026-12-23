@@ -1,6 +1,5 @@
 {
   "about": "A meltdown that fires its beam once it is cool, and turns with it.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power), coolant (liquids)",
   "map": {"width": 40, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

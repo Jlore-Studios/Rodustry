@@ -7,7 +7,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - UI: setBars' power bar is stored under its name, its contents error, as every bar's
---     do. The sounds are nil, as every block's are.
+--     do.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
@@ -23,6 +23,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerDistributor = require("./PowerDistributor")
 local Puddles = require("../../../entities/Puddles")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Team = require("../../../game/Team")
@@ -51,7 +52,7 @@ function PowerGenerator.construct(self: PowerGenerator, name: string)
 	self.explosionRadius = 12
 	self.explosionDamage = 0
 	self.explodeEffect = Fx.none
-	self.explodeSound = nil -- Sounds.none (sounds aren't ported)
+	self.explodeSound = Sounds.none
 
 	self.explosionPuddles = 10
 	self.explosionPuddleRange = f32(Vars.tilesize * 2)
@@ -211,7 +212,7 @@ function GeneratorBuild.onExplosion(self: any)
 	end
 
 	block.explodeEffect:at(self)
-	-- explodeSound.at(this): the sounds aren't ported, so every block's is nil.
+	block.explodeSound:at(self)
 
 	if block.explosionPuddleLiquid ~= nil then
 		for _ = 1, block.explosionPuddles do

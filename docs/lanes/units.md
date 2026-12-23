@@ -65,8 +65,6 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      map colors, splashes). The 18 left change nothing: `Draw.reset` undoes them, an alpha is clamped, the parent's
      method is empty, upstream passes `Tmp.c1` to a `Draw.color` that mixes into it (`applyOutlineColor` is always
      white), or the value waits for `Shaders`.
-   - Left: an armor plate's shine and a unit being spawned need `Shaders.armor` and `Shaders.build` (the view lane's);
-     both error once everything before them is drawn.
 8. **`lane/units-08-body`: `UnitType` draws its units.** load, getRegionsToOutline and every draw method: body, cell,
    outline, weapons, shield, shadows, items, trail, engines, light, legs, mech, tank and crawl, a unit as a payload, and
    `dummy`'s own body. The dumped engines get their `UnitEngine` class in init.
@@ -75,7 +73,7 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
    - Mutation check: 594 of 618 mutants fail the spec. The 24 left change nothing: a sign is divided by where it is
      multiplied, a texture's scale is 1, a clamp or a reset already gives the value, a half turn of the dummy's spinning
      sprite is the same sprite, or upstream passes `Tmp.c1` to a `Draw.color` that mixes into it.
-   - Left: createIcons, and the count of items a local player's unit carries, which needs `Fonts.outline`. Both error.
+   - Left: the count of items a local player's unit carries, which needs `Fonts.outline` and errors.
 9. **`lane/units-09-stats`: what abilities, weapons and unit types say in their stats.** Every ability's `addStats`, its
    name and its bundle key; the rows of `Weapon`, `PointDefenseWeapon` and `RepairBeamWeapon`; `UnitType`'s leg splash.
    They only call the table they are given (`add`, `row`, a cell's `wrap`, `width` and `with`), so they didn't have to
@@ -84,6 +82,13 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      leg splashes, each against what upstream told its table, with a whole bundle and one that lacks keys.
    - Mutation check: all 213 mutants fail the spec.
    - A weapon's last line is `StatValues.ammo`, which errors until `StatValues` has it.
+10. **`lane/units-10-shaders`: an armor plate's shine, a unit being made, and the icons a unit type packs.**
+    `ArmorPlateAbility` and `UnitSpawnAbility` are whole, and `UnitType.createIcons` is there, on the view lane's
+    `Shaders`, `MultiPacker` and `makeOutline`.
+    - Proof: `UnitDraws.spec`, 60 abilities with what their shader is told at each draw (units-shaders.json), and
+      `UnitIcons.spec`, all 714 images that the 70 types pack as they are and with random fields (units-icons.json).
+    - Mutation check: 121 of 127 mutants fail the specs. The 6 left change nothing: an empty parent's method, an error's
+      level, freeing a slice no one keeps, a check that `makeOutline` repeats, and whole turns before a `mod`.
 
 ## Decisions
 
@@ -110,17 +115,21 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 - **`WeatherStateComp`** is nested in `Weather.java`. It is in `entities/comp`, where `EntityComps.spec` finds it, and
   the class it generates is `entities/WeatherState.luau`. A pooled state keeps the wind it was made with, as Java's does.
 
+- **A spec that sets `Vars`, makes a `World` or adds entities** goes through `tests/keep.luau`. `WeaponTargeting.spec`
+  once left its world's listeners behind and broke specs that shared its process, in CI only. The runner now names one
+  that does.
+
 ## Next
 
-10. On the ui lane's `Bar`, `Styles` and `Image`: `ForceFieldAbility` and `ShieldArcAbility`'s bars, `Ability.displayTable`
+11. On the ui lane's `Bar`, `Styles` and `Image`: `ForceFieldAbility` and `ShieldArcAbility`'s bars, `Ability.displayTable`
     and `UnitType.display`.
-11. `createIcons`, once something packs the atlas's images.
+12. On the arc lane's fonts and the ui lane's `Fonts`: the count `UnitType.drawItems` writes.
 
 ## Needs
 
 - **ui:** `mindustry/ui/Bar` and `Styles`, and `Label` and `Image` for the tables.
-- **view:** `Shaders.armor`, and `Drawf.construct`'s `Shaders.build`. `Fonts.outline`, for the count of items a local
-  player's unit carries. `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
+- **ui:** `Fonts.outline`, for the count of items a local player's unit carries.
+- **view:** `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
 - **systems:** `Logic.updateWeather` and the weather part of `play` can use `Weather` now: `Weather.createWeather`,
   `isActive`, and `Groups.weather` for the environment's attributes.
 

@@ -1,18 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ShieldRegenFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new; sounds are nil until there are some.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new.
 
 -- Periodically adds shield to allies in range, up to a cap.
 --
 -- The translation: ShieldRegenFieldAbility(amount, max, reload, range) and the package-private
--- ShieldRegenFieldAbility() are new(amount?, max?, reload?, range?). sound (Sounds.shieldWave) isn't
--- ported (LICENSES.md): the field stays nil, which the content check skips.
+-- ShieldRegenFieldAbility() are new(amount?, max?, reload?, range?).
 local Ability = require("./Ability")
 local Core = require("../../arc/Core")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
+local Sounds = require("../../gen/Sounds")
 local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
@@ -38,7 +38,7 @@ function ShieldRegenFieldAbility.construct(
 	self.range = 60
 	self.applyEffect = Fx.shieldApply
 	self.activeEffect = Fx.shieldWave
-	self.sound = nil
+	self.sound = Sounds.shieldWave
 	self.soundVolume = f32(0.7)
 	self.parentizeEffects = false
 
@@ -103,10 +103,7 @@ function ShieldRegenFieldAbility.update(self: ShieldRegenFieldAbility, unit: any
 
 		if self.applied then
 			self.activeEffect:at(unit.x, unit.y, unit.type:getShieldColor(unit))
-			local pitch = f32(1 + Mathf.range(f32(0.1)))
-			if self.sound ~= nil then
-				self.sound:at(unit, pitch, self.soundVolume)
-			end
+			self.sound:at(unit, f32(1 + Mathf.range(f32(0.1))), self.soundVolume)
 		end
 
 		self.timer = 0

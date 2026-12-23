@@ -8,10 +8,12 @@
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
 local fs = require("@lune/fs")
-local BlockIndexer = require("../../src/core/ai/BlockIndexer")
 local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
+local Core = require("../../src/core/arc/Core")
 local EntityGroup = require("../../src/core/entities/EntityGroup")
+local Events = require("../../src/core/arc/Events")
+local EventType = require("../../src/core/game/EventType")
 local Groups: any = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
@@ -22,10 +24,11 @@ local Point2 = require("../../src/core/arc/math/geom/Point2")
 local PowerNode = require("../../src/core/world/blocks/power/PowerNode")
 local Pools = require("../../src/core/arc/util/pooling/Pools")
 local Rules = require("../../src/core/game/Rules")
+local MockApplication = require("../../src/core/arc/mock/MockApplication")
+local TaskQueue = require("../../src/core/arc/util/TaskQueue")
 local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
-local World = require("../../src/core/core/World")
 local digest = require("./digest")
 local listeners = require("../listeners")
 
@@ -117,15 +120,22 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	weather = allow("weather intensity duration"),
 }
 
+-- The application, for what upstream posts to it: that runs as the next frame starts. The api lane's
+-- HeadlessApplication takes its place.
+local posted = TaskQueue.new()
+local App = MockApplication.new()
+function App.post(_self: any, runnable: () -> ())
+	posted:post(runnable)
+end
+
 local logic: Logic.Logic? = nil
 -- The content the last launch made: another user of the port in this process may have replaced it since, in Vars or in
 -- the static fields (Blocks.air).
 local launched: any = nil
--- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
--- specs, start without one.
-local ownWorld: any = nil
--- Its block indexer, the same way.
-local ownIndexer: any = nil
+-- The harness's own world and what goes with it, by their names in Vars. They are there only while a scenario runs:
+-- other users of the port in this process, the specs, start without a world.
+local WORLD_FIELDS = { "world", "universe", "spawner", "indexer", "pathfinder", "controlPath", "fogControl" }
+local own: { [string]: any } = {}
 -- What those and the logic listen to, only while a scenario runs.
 local ownListeners: listeners.Listeners = {}
 
@@ -136,10 +146,15 @@ local function launch(): Logic.Logic
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		local _, registered = listeners.capture(function()
-			ownWorld = World.new()
-			ownIndexer = BlockIndexer.new()
+			Vars.initWorld()
 			logic = Logic.new()
+			Events.on(EventType.GameOverEvent, function(e: any)
+				table.insert(digest.overs, `{e.winner.name} at {Vars.state.updateId}`)
+			end)
 		end)
+		for _, field in WORLD_FIELDS do
+			own[field], (Vars :: any)[field] = (Vars :: any)[field], nil
+		end
 		ownListeners = registered
 		launched = Vars.content
 	end
@@ -350,6 +365,16 @@ local function setRules(rules: any, values: Object?)
 				setFields(group, "SpawnGroup field", s, "type")
 				rules.spawns:add(group)
 			end
+		elseif key == "weather" then
+			local Seq = require("../../src/core/arc/struct/Seq")
+			local WeatherEntry = require("../../src/core/type/Weather").WeatherEntry
+			rules.weather = Seq.new()
+			for _, w in v do
+				local entry = WeatherEntry.new()
+				entry.weather = named(ContentType.weather, "weather", w.weather)
+				setFields(entry, "WeatherEntry field", w, "weather")
+				rules.weather:add(entry)
+			end
 		elseif key == "loadout" then
 			local ItemStack = require("../../src/core/type/ItemStack")
 			local Seq = require("../../src/core/arc/struct/Seq")
@@ -402,9 +427,18 @@ local function contents(build: any, b: Object)
 			build.liquids:add(liquid, number(amount))
 		end
 	end
-	for _, it in Vars.content:items() do
-		for _ = 1, b.ammo and b.ammo[it.name] or 0 do
-			build:handleItem(build, it)
+	-- By item id too, unless it's a list of { item, amount }: a turret shoots what it was given last.
+	if b.ammo and b.ammo[1] then
+		for _, one in b.ammo do
+			for _ = 1, one[2] do
+				build:handleItem(build, named(ContentType.item, "item", one[1]))
+			end
+		end
+	else
+		for _, it in Vars.content:items() do
+			for _ = 1, b.ammo and b.ammo[it.name] or 0 do
+				build:handleItem(build, it)
+			end
 		end
 	end
 	if b.power then
@@ -656,6 +690,8 @@ end
 -- ParityRun.runScenario(), step for step, in Vars.world.
 local function play(current: any, name: string, scenario: Scenario): Digest
 	current:reset()
+	-- A pooled entity draws its random fields when it's made and when it's freed, so none carries over, nor waits to be
+	-- freed.
 	Groups.updatePooling()
 	Pools.clear()
 	-- Entity ids from 0, as Java's run sets lastId: past the last int, the next one starts over.
@@ -682,6 +718,7 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 		GlobalVars.rand:setSeed(scenario.seed or 1)
 	end
 	table.clear(placed)
+	table.clear(digest.overs)
 
 	local rules = Rules.new()
 	setRules(rules, scenario.rules)
@@ -736,6 +773,7 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 			end
 			act(a)
 		end
+		posted:run()
 		Host.frame(current)
 		if tick % scenario.sample == 0 then
 			table.insert(samples, sample(tick))
@@ -748,15 +786,24 @@ end
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
-	local headless, before, indexer = Vars.headless, Vars.world, Vars.indexer
-	local steps, maxRange = PathClock.maxSteps, PowerNode.maxRange
+	local headless, steps, maxRange = Vars.headless, PathClock.maxSteps, PowerNode.maxRange
+	local app = Core.app
+	Core.app = App
+	local before: { [string]: any } = {}
+	for _, field in WORLD_FIELDS do
+		before[field], (Vars :: any)[field] = (Vars :: any)[field], own[field]
+	end
 	-- ParityRun runs headless.
-	Vars.headless, Vars.world, Vars.indexer = true, ownWorld, ownIndexer
+	Vars.headless = true
 	listeners.add(ownListeners)
 	local ok, result = pcall(play, current, name, scenario)
 	listeners.remove(ownListeners)
-	Vars.headless, Vars.world, Vars.indexer = headless, before, indexer
-	PathClock.maxSteps, PowerNode.maxRange = steps, maxRange
+	Vars.headless, PathClock.maxSteps, PowerNode.maxRange = headless, steps, maxRange
+	Core.app = app
+	posted:clear()
+	for _, field in WORLD_FIELDS do
+		(Vars :: any)[field] = before[field]
+	end
 	if not ok then
 		error(result, 0)
 	end
@@ -898,11 +945,11 @@ function lib.compare(
 			table.insert(problems, text)
 		end
 	end
-	local own = scenario.tolerances or {}
+	local ofScenario = scenario.tolerances or {}
 	local function tolerance(path: string): Tolerance?
 		local at: string? = path
 		while at do
-			local found = own[at] or tolerances[at]
+			local found = ofScenario[at] or tolerances[at]
 			if found then
 				return found
 			end

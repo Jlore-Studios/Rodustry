@@ -14,7 +14,7 @@
 -- effect carries.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - drawPlace's line from the selected driver: Vars.control (ui's lane). The sounds are nil, as every block's are.
+--   - drawPlace's line from the selected driver: Vars.control (ui's lane).
 --   - The transfer effect: upstream's field initializer makes an Effect,
 --     which registers as effect content. Here transferEffect stays nil in
 --     a hand-made driver, as MassDriver's bullet does: a content build's
@@ -43,6 +43,7 @@ local PayloadBlock = require("./PayloadBlock")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Queue = require("../../../arc/struct/Queue")
 local RotBlock = require("../RotBlock")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -99,8 +100,8 @@ function PayloadMassDriver.construct(self: PayloadMassDriver, name: string)
 	self.shootEffect = Fx.shootBig2
 	self.smokeEffect = Fx.shootPayloadDriver
 	self.receiveEffect = Fx.payloadReceive
-	self.shootSound = nil -- Sounds.massdriver (sounds aren't ported)
-	self.receiveSound = nil -- Sounds.massdriverReceive (sounds aren't ported)
+	self.shootSound = Sounds.massdriver
+	self.receiveSound = Sounds.massdriverReceive
 	self.shootSoundVolume = f32(0.7)
 	self.shake = 3
 
@@ -280,8 +281,7 @@ function PayloadDriverBuild.updateTile(self: PayloadDriverBuild)
 		block.receiveEffect:at(f32(self.x - f32(cx / 2)), f32(self.y - f32(cy / 2)), self.turretRotation)
 		self.reloadCounter = 1
 		Effect.shake(block.shake, block.shake, self)
-		-- receiveSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-		Mathf.range(f32(0.2))
+		block.receiveSound:at(self.x, self.y, f32(1 + Mathf.range(f32(0.2))), block.shootSoundVolume)
 	end
 
 	self.charging = false
@@ -431,8 +431,7 @@ function PayloadDriverBuild.fire(self: PayloadDriverBuild, other: any)
 	block.smokeEffect:at(self.x, self.y, self.turretRotation)
 
 	Effect.shake(block.shake, block.shake, self)
-	-- shootSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-	Mathf.random(f32(0.9), f32(1.1))
+	block.shootSound:at(self.x, self.y, Mathf.random(f32(0.9), f32(1.1)), block.shootSoundVolume)
 	block.transferEffect:at(
 		fromX,
 		fromY,

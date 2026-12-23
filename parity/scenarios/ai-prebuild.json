@@ -1,6 +1,5 @@
 {
   "about": "A poly of an AI team that rebuilds a base from its plans, nearest and most useful first, and mines the copper it lacks.",
-  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
   "map": {"width": 44, "height": 36, "floor": "stone", "tiles": [
     {"x": 18, "x2": 19, "y": 18, "y2": 19, "overlay": "ore-copper"},
     {"x": 30, "x2": 32, "y": 28, "y2": 30, "overlay": "ore-copper"}

@@ -19,6 +19,7 @@ RotComp.component = {
 	name = "RotComp",
 	depends = { EntityComp } :: { any },
 	sync = { rotation = "slerp" },
+	syncLocal = { rotation = true },
 }
 
 return RotComp
