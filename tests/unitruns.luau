@@ -1042,7 +1042,14 @@ function unitruns.moments()
 			Groups.unit:updatePhysics()
 			local kind = Vars.content:unit(rand:randomInt(30))
 			local other = make(kind, Team.get(rand:randomInt(1, 2)), 20, 20, rand)
-			row(ASK, b(u:canPickup(other)), b(u:canPickupPayload(UnitPayload.new(other))))
+			row(
+				ASK,
+				b(u:canPickup(other)),
+				b(u:canPickupPayload(UnitPayload.new(other))),
+				b(u:canTarget(other)),
+				b(other:canTarget(u)),
+				b(u:canTarget(nil))
+			)
 			for _ = 1, 6 do
 				local x = rand:randomInt(MAP - 1)
 				local build = Vars.world:build(x, rand:randomInt(MAP - 1))
@@ -1091,6 +1098,7 @@ function unitruns.moments()
 
 			-- the drop zone pushes the other team out, and fog hides what no one sees
 			rules.waves = rand:randomInt(4) ~= 0
+			rules.spawns = Seq.with(SpawnGroup.new(U.dagger))
 			rules.dropZoneRadius = 80
 			local some30 = Vars.content:unit(rand:randomInt(30))
 			local side = Team.get(rand:randomInt(1, 2))
