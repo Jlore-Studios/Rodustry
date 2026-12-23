@@ -62,6 +62,16 @@ differ, so take them as a guide to size, not as a promise.
    - The loader fails for a missing module in Lune's words. `java/Class` looks for modules by that message, so a client's join
      broke in the bench, and only there.
 
+5. `lane/bench-07-buildings`: a building's table is smaller, and a tick takes about 0.95 of the time in `serpulo` and `hex`.
+   - Fifteen fields that most buildings never change are on the class until one writes its own (`Building.luau` says which). A
+     smelter, a mender, an unloader and a solar panel take 1 KB instead of 2, a `duo` 2 instead of 4. Luau's tables double, so what counts is
+     to get under 32 or 64 fields. A drill has 34.
+   - Five comparisons gave 0.92 to 0.97, two of them with the checkouts the other way round, and the same code against itself 1.00
+     and 1.01. **One comparison can still be off by a tenth**: do that before believing a gain of a few percent.
+   - Tried and left out: the same for units and bullets, with all their constant fields (1.00 and 1.05) and with those a server
+     hardly touches (1.11 and 1.05). What is read each tick is slower to find on the class. And `updateConsumption` with fewer
+     field reads and a local `min`: no gain. A pass over all buildings takes it 2 ms, most of it fetching memory.
+
 ## What clients cost
 
 `lune run bench clients`, four clients who join late:
@@ -183,7 +193,8 @@ close to what a tick really spends. Whose a function is follows from its folder 
 ## Next
 
 1. A join's other half: `BuildingComp.writeBase`, `Writes` and `DataOutputStream`, by `lune run bench joins serpulo`.
-2. `BuildingComp` and `core/World`, as long as the lists above have them.
+2. `BuildingComp` and `core/World`, as long as the lists above have them. What is left there is memory more than work: fewer
+   fields for a conveyor (42) and a drill (34), which are half of a large map's buildings.
 
 ## For the other lanes
 
