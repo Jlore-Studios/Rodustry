@@ -356,6 +356,8 @@ See [LANES.md](../LANES.md).
     a point, and upstream's phones have 1.5 units to a point, so a dialog was half again too large: a custom game's Play
     button was below the screen. `HostGraphics.phoneScale` is 2/3, or less where Roblox's top bar leaves under 500 units
     of height, but at least 1/2. `Interface` multiplies the UI Scaling setting by it, so 100% is what fits.
+  - The coordinator ran it in Studio at 874 by 402 with touch: the menu, Settings, the map list, a map's dialog, Join Game
+    and the game fit and read well, with no errors and 4.3 ms a frame. `getSafeInsets` gives a top of 58 there.
   - A small icon in a text has its font's shadow (`Letters.down`, `ScreenSprite.shade`), and one in the outlined font its
     border: the icon again on eight sides (`ScreenSprite.rim`).
   - The play tool's phone is 844 by 390 points with Roblox's top bar of 58, and its touches are from below the bar, as
@@ -428,7 +430,8 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
   empty.
 - That `LEVEL_HEIGHT` keeps clear parts in order under a camera 1 degree wide.
 - That a character stands in the middle of its TextLabel's line, and `Faces.LETTERS`: how a Roblox font's line divides.
-- What `GetGuiInset` gives on a phone with a notch, and whether a phone's texts are large enough (`phoneScale`).
+- What `GetGuiInset` gives on a phone with a notch, and how a phone in the hand reads (`phoneScale`): Studio's own
+  phone was fine.
 - That a touch's `InputObject.Position` is from below the top bar while `GetMouseLocation` is from the window's top.
 - That Backspace and pasted text change the hidden TextBox as `Typing` expects, and that a phone's keyboard comes up for
   `TextPrompt`.
