@@ -1,0 +1,149 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What the players are told of a round in Rodustry's own modes, Hex PvP and Tower Defense (docs/API.md, "Rounds"): their
+-- events in words, the line on every screen that says how the round stands, and the command that lets the players of
+-- Tower Defense vote on taking down a building that another one built.
+--
+-- Upstream's clients show all of it as it is: they are packets that its own servers' plugins send.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local Vars = require(core:WaitForChild("Vars")) :: any
+
+local Modes = {}
+
+-- The command: "/break" calls a vote on the building under the player's cursor, "/break y" and "/break n" are votes.
+Modes.COMMAND = "break"
+-- How many places the end of a Hex PvP round lists, and for how many seconds a player sees what befell them.
+Modes.PLACES, Modes.TOAST_SECONDS = 10, 5
+
+local OVER = {
+	timer = "The time is up.",
+	lastPlayer = "One player is left.",
+	empty = "Nobody is left.",
+}
+
+local function time(ticks: number): string
+	local seconds = math.max(0, math.ceil(ticks / 60))
+	return string.format("%d:%02d", seconds // 60, seconds % 60)
+end
+
+-- How the round ended, or nil if this event isn't the end of one.
+function Modes.over(event: any): string?
+	if event.type == "towerRoundOver" then
+		local waves = if event.waves == 1 then "1 wave" else `{event.waves} waves`
+		return `[scarlet]The core has fallen.[]\nYou held off {waves} on {event.map}, for {time(event.elapsed)}.`
+	elseif event.type ~= "hexRoundOver" then
+		return nil
+	end
+	local lines = { `[accent]The round is over.[] {OVER[event.reason] or ""}` }
+	for i, row in event.placements do
+		if i > Modes.PLACES then
+			table.insert(lines, `[lightgray]and {#event.placements - Modes.PLACES} more[]`)
+			break
+		end
+		local held = if row.fell ~= nil
+			then `[lightgray]out at {time(row.fell)}[]`
+			elseif row.hexes == 1 then "1 hex"
+			else `{row.hexes} hexes`
+		table.insert(lines, `[accent]{row.place}.[] {row.name}: {held}`)
+	end
+	return table.concat(lines, "\n")
+end
+
+local function nameOf(players: { any }, id: string): string
+	for _, player in players do
+		if player.id == id then
+			return player.name
+		end
+	end
+	return "someone who left"
+end
+
+-- What an event tells everyone in the chat, or nil.
+function Modes.chat(event: any, players: { any }): string?
+	if event.type == "breakVote" then
+		local who = nameOf(players, event.player)
+		return `[accent]{who}[] wants to take down the building at {event.x}, {event.y}, which another player built. `
+			.. `It takes {event.needed} votes: [accent]/{Modes.COMMAND} y[] or [accent]/{Modes.COMMAND} n[].`
+	elseif event.type == "breakVoteOver" then
+		return if event.passed
+			then `The vote passed: anyone may take down the building at {event.x}, {event.y}.`
+			else `The vote failed: the building at {event.x}, {event.y} stays its builder's.`
+	end
+	return nil
+end
+
+-- What an event tells this player, one of world:players(), or nil.
+function Modes.toast(event: any, player: any): string?
+	if event.type == "playerOut" and event.player == player.id then
+		return "[scarlet]You are out.[] You watch until the next round."
+	elseif event.type == "hexCaptured" and event.to == player.team then
+		return "[accent]A hex is yours.[]"
+	elseif event.type == "hexCaptured" and event.from == player.team then
+		return "[scarlet]You lost a hex.[]"
+	end
+	return nil
+end
+
+-- How the round stands for each of these players, by id: the time left and their hexes. Nil in other modes, whose waves
+-- the game shows by itself.
+function Modes.standing(world: any, players: { any }): { [string]: string }?
+	local round = world:status().round
+	if round == nil or round.left == nil then
+		return nil
+	end
+	local held: { [string]: number } = {}
+	for _, hex in world:hexes() do
+		held[hex.team] = (held[hex.team] or 0) + 1
+	end
+	local clock = if round.running then `{time(round.left)} left` else "The round is over"
+	local out = {}
+	for _, player in players do
+		local hexes = held[player.team] or 0
+		local own = if hexes > 0
+			then `Your hexes: [accent]{hexes}[]`
+			elseif round.running then "[lightgray]You are watching. The next round has a place for you.[]"
+			else ""
+		out[player.id] = `{clock}\n{own}`
+	end
+	return out
+end
+
+-- Puts the command on a new world's server, if its mode has votes.
+function Modes.serve(world: any)
+	local round = world:status().round
+	if round == nil or round.mode ~= "towerDefense" then
+		return
+	end
+	Vars.netServer.clientCommands:register(
+		Modes.COMMAND,
+		"[y/n]",
+		"Vote to let anyone take down the building under your cursor.",
+		function(args: { string }, player: any)
+			local answer = if args[1] == nil then nil else string.lower(args[1])
+			local intent: any
+			if answer == nil then
+				local tilesize = Vars.tilesize
+				-- Tile's middles are whole numbers of tiles (World.toTile).
+				local x, y = math.round(player.mouseX / tilesize), math.round(player.mouseY / tilesize)
+				if x < 0 or y < 0 or x >= Vars.world:width() or y >= Vars.world:height() then
+					player:sendMessage("[scarlet]Point at a building first.")
+					return
+				end
+				intent = { type = "breakVote", tile = { x = x, y = y } }
+			elseif answer == "y" or answer == "n" then
+				intent = { type = "castBreakVote", yes = answer == "y" }
+			else
+				player:sendMessage("[scarlet]Vote either 'y' (yes) or 'n' (no).")
+				return
+			end
+			local ok, why = world:apply(player:uuid(), intent)
+			if not ok then
+				player:sendMessage(`[scarlet]There is no vote: {why}.`)
+			end
+		end
+	)
+end
+
+return table.freeze(Modes)

@@ -15,11 +15,11 @@ local Game = require("@self/Game")
 local Kept = require("@self/Kept")
 local Link = require("@self/Link")
 local Packs = require("@self/Packs")
+local Playlist = require("@self/Playlist")
 local Runner = require("@self/Runner")
 local Store = require("@self/Store")
 local TextFilter = require("@self/TextFilter")
 local Texts = require("@self/Texts")
-local rounds = require("@self/Rounds")
 
 -- How often what players changed is looked at. Kept says how often it is saved.
 local KEEP_SECONDS = 5
@@ -45,10 +45,17 @@ current = Game.new({
 	link = link,
 	texts = texts,
 	clock = os.clock,
-	rounds = rounds,
+	rounds = Playlist.new({
+		mode = ServerStorage:GetAttribute(Playlist.MODE) :: any,
+		maps = ServerStorage:GetAttribute(Playlist.MAPS) :: any,
+		read = Files.read,
+		seed = Random.new():NextInteger(0, 2 ^ 31 - 1),
+	}),
 	name = "Rodustry",
 	most = Players.MaxPlayers,
 })
+-- With a world the content is there, and from here on nothing changes a class.
+Rodustry.settleClasses()
 Packs.new(Packs.read(ServerStorage:FindFirstChild("RodustryPacks")), function(_player: Player): { string }?
 	return current:planets()
 end, os.clock):serve()
