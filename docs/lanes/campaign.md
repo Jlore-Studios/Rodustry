@@ -86,6 +86,12 @@ local campaign = world:campaign() -- sectors, research, items: plain data
 
 - **Travel happens in `apply`**, at once, between two steps, as `startRound` does. The load can take seconds on Roblox: it
   rests in `Threads.rest()`.
+- **An owner's client is told why an intent of theirs was refused** (`tellWhy` in `src/api/Campaign.luau`), by upstream's
+  `infoToast`: "The server refused this: beryllium isn't known on serpulo." It needs nothing from `roblox/server`. The one
+  exception is a rename without a name, which a place's server asks in the owner's name once the text filter has refused one.
+- **What a launch can bring is asked in one place** by the server and by the owner's loadout screen: `takesItem` and
+  `loadoutProblem` in `src/core/net/OwnedCampaign.luau`. Upstream's screen takes along whatever the core has, so on the
+  player's own machine it still does.
 - **No launch animation**: upstream's own way with `skipcoreanimation`.
 - **No autosave by time.** The host asks for the buffer when it wants one. A captured and a lost sector are saved in the
   campaign at once, as upstream does.
@@ -129,6 +135,9 @@ local campaign = world:campaign() -- sectors, research, items: plain data
     launch with its loadout, a way back, a sector given up, and the player's own campaign afterwards.
     `tests/view/OwnerCampaign.spec.luau` and `CampaignOwner.spec` have the rest. `tools/play` with `OWNERS=Ana` was looked at
     on Serpulo (computer) and Erekir (phone).
+  - `tests/roblox/RefusedCampaign.spec.luau` has what the server refuses, as the client shows it, and the loadout screen.
+    `tests/roblox/OwnerButtons.spec.luau` has a landing pad's button and "Continue" after a loss. `tests/roblox/owning.luau` is
+    what both begin with.
 - **Slice 6** (`lane/campaign-06-server-start`): a place starts a campaign through `Server.start`. See "A place's server".
 - **Slice 7** (`lane/campaign-07-onset`): a landing takes half the time. See "How long a landing takes".
 
@@ -236,6 +245,3 @@ generated sectors (23 seconds to 18), for 0.92 MB.
   while a game is played, too. In Studio, going to frozenForest stopped the server for 1.8 seconds and a save took 0.1.
 - **What only Studio shows**: how long sector 27 and a generated sector take there. With the host's pauses, The Onset's launch
   stands still for 1.5 seconds at most.
-- **A refused intent says nothing to the owner's client** (launch, travel, research, launchPadDestination), and the loadout
-  dialog offers items the server refuses. That is the next slice.
-- **Only the server's side is tested** of the landing pad's button that redirects exports, and of "Continue" after a lost sector.

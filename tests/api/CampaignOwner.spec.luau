@@ -142,6 +142,41 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal({ #told("a"), #told("b") }, { 0, 0 })
 	end),
 
+	["the client of the owner who is refused something is told why"] = hostcampaign.closing(function()
+		local world = hostcampaign.create()
+		world:join({ id = "a", name = "Ana", client = true, owner = true })
+		world:join({ id = "b", name = "Ben", client = true })
+		world:apply("a", { type = "connectConfirm" })
+		world:apply("b", { type = "connectConfirm" })
+		world:step(2)
+		local function notices(id: string): { any }
+			local out = {}
+			for _, one in world:packets(id) do
+				local packet = Api.readPacket(one.data)
+				if packet.call == "infoToast" then
+					packet:handled()
+					table.insert(out, { packet.message, packet.duration })
+				end
+			end
+			return out
+		end
+		notices("a")
+		notices("b")
+		local research = { type = "research", content = "junction" }
+		assert.equal((world:apply("a", research)), false)
+		assert.equal(notices("a"), { { "The server refused this: junction can't be researched yet.", 5 } } :: { any })
+		-- Whoever isn't the owner has no screen for it.
+		assert.equal((world:apply("b", research)), false)
+		assert.equal({ notices("a"), notices("b") }, { {}, {} })
+		-- What was done, and what a place's server asks in their name, to have them told the name.
+		hostcampaign.stock({ copper = 1000 })
+		assert.equal((world:apply("a", { type = "research", content = "conveyor" })), true)
+		assert.equal((world:apply("a", { type = "renameSector", sector = "groundZero" })), false)
+		assert.equal(notices("a"), {})
+		assert.equal((world:apply("a", { type = "renameSector", sector = "groundZero", name = "" })), false)
+		assert.equal(#notices("a"), 1)
+	end),
+
 	["what one sector launches comes in on another's landing pad"] = hostcampaign.closing(function()
 		local world, ask = twoBases({ "serpulo", "erekir" })
 		local x, y = core():tileX() + 8, core():tileY()
