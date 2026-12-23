@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/Payload.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the interface defaults and the write/read statics; no unit payloads out of a stream.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: read's generics are gone; the two payload classes and EntityMapping load on first use.
 
 -- Something a building or a unit can carry: a built block (BuildPayload) or a
 -- unit (UnitPayload), moved between payload blocks and dumped back into the
@@ -10,11 +10,6 @@
 -- copies the ones it doesn't define (CLAUDE.md, rule 3). The statics are this
 -- module's: write(payload, write) writes the flag and the payload, read(read)
 -- reads them back.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - A unit payload out of a stream: EntityMapping, upstream's entity id to
---     class map, comes with the units (M9). A block payload's building errors
---     from Block's buildType until the buildings land.
 local Vars = require("../../../Vars")
 
 local Payload = {}
@@ -23,10 +18,6 @@ export type Payload = any
 
 Payload.payloadUnit = 0
 Payload.payloadBlock = 1
-
-local function notPorted(what: string): never
-	error(`Payload: not yet ported ({what})`, 3)
-end
 
 -- update this payload inside a container unit or building. either can be null.
 function Payload.update(_self: Payload, _unitHolder: any?, _buildingHolder: any?) end
@@ -91,8 +82,14 @@ function Payload.read(read: any): Payload?
 		payload.build.tile = Vars.emptyTile
 		return payload
 	elseif type == Payload.payloadUnit then
-		read:b()
-		return notPorted("EntityMapping")
+		local id = read:b()
+		local constructor = (require :: any)("../../../gen/EntityMapping").mapInt(id)
+		if constructor == nil then
+			error(`RuntimeException: No type with ID {id} found.`, 2)
+		end
+		local unit = constructor()
+		unit:read(read)
+		return (require :: any)("./UnitPayload").new(unit)
 	end
 	error(`IllegalArgumentException: Unknown payload type: {type}`, 2)
 end

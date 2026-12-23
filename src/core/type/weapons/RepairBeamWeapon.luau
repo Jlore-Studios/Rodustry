@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/RepairBeamWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but findTarget and addStats' row.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but addStats' row.
 
 -- Repairs allies with a beam. Requires a bullet with a positive maxRange; rotation must be set to true. Fixed
 -- repair points are not supported.
@@ -9,7 +9,6 @@
 -- nil, as Weapon's sounds do.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - findTarget searches with Units (the bullets lane).
 --   - Stats: addStats starts a row of the UI table, then its repair-speed line in bundle text.
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
@@ -20,6 +19,7 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local Time = require("../../arc/util/Time")
+local Units = require("../../entities/Units")
 local Vars = require("../../Vars")
 local Vec2 = require("../../arc/math/geom/Vec2")
 local Weapon = require("../Weapon")
@@ -133,15 +133,25 @@ function RepairBeamWeapon.shootUnit(
 end
 
 function RepairBeamWeapon.findTarget(
-	_self: RepairBeamWeapon,
-	_unit: any,
-	_x: number,
-	_y: number,
-	_range: number,
+	self: RepairBeamWeapon,
+	unit: any,
+	x: number,
+	y: number,
+	range: number,
 	_air: boolean,
 	_ground: boolean
 ): any
-	return notPorted("Units")
+	local out = if self.targetUnits
+		then Units.closest(unit.team, x, y, range, function(u: any): boolean
+			return u ~= unit and u:damaged()
+		end)
+		else nil
+	if out ~= nil or not self.targetBuildings then
+		return out
+	end
+	return Units.findAllyTile(unit.team, x, y, range, function(b: any): boolean
+		return b:damaged()
+	end)
 end
 
 function RepairBeamWeapon.checkTarget(

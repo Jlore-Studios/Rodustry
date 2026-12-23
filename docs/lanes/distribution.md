@@ -13,7 +13,19 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
   `data/upstream/vectors/distribution{items,bridges,storage}.json`. `tests/distributionreplay.luau` replays them on the
   port's own Building, Tile and World, from `ItemsReplay`, `BridgesReplay` and `StorageReplay`. Every sample is held to
   the bit: each building's save bytes, the fields it doesn't save, the update order and the random numbers' state.
-- What stays partial: drawing, the UI, Placement's paths, and what Needs lists.
+- What stays partial there: drawing, the UI, Placement's paths, and what Needs lists.
+
+`lane/distribution-04-drawing` (on top of `train/1223-0434`):
+
+- Every `draw*`, `load` and `icons` of the three folders' blocks but a core's launch and landing, `Autotiler`'s
+  slices, and `Block.findPlan`.
+- A dragged line of belts and a path of bridges, through the ui lane's `Placement` (`handlePlacementLine`,
+  `changePlacementPath`). Java's answers are `Placement.spec`'s.
+- The harness's `View` draws the buildings of every world after each step, with the game's sprite sizes, and what
+  placing a bridge or a mass driver shows. `tests/distributiondraws.luau` draws the same on the port's buildings. To keep
+  the logs small, `View` leaves out a building that draws the same sprites as an earlier one of its block and rotation.
+- The world "plans" draws random plans, which tile and link with those around them. A world's `client()` lets stack
+  conveyors look at their neighbors as a client's do, which a headless game skips.
 
 ## Conventions and decisions
 
@@ -26,35 +38,39 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 - The harness steps a world as `Logic.updateEntities` does, but skips `updateTeamStats` (the port's isn't there yet).
   The logs are the same with it and without.
 - No upstream block is a `DuctJunction`, so the harness and the replay each make one.
+- `Block.findPlan` finds in a list whose `isQueryEachable` is true, which stands for `instanceof QueryEachable`. The ui
+  lane's `InputHandler.QueryEachable` must set it.
+- `src/core/core/Renderer.luau` has only the three opacities, which blocks read as statics. The rest is the view lane's.
+- A server never learns which sprites aren't square, so the worlds "round neighbors" mark some (`square`).
 - A sound isn't played, but its random pitch is still drawn, so the random numbers stay Java's.
 
 ## Next
 
-1. The parity scenarios. With `updateEntities` wired into `Logic.update` by hand, and the harness headless, all of
-   `conveyor-*` (but `conveyor`), `duct*`, `bridge-conveyor`, `bridge-phase`, `routers`, `sorters`, `overflow-gates`,
-   `unloaders`, `core`, `sandbox-items` and `sandbox-power` agree with Java. Once the two items under Needs land, run
-   `lune run tools/parity settle`.
-2. Drawing, on the view lane's Draw, as the payloads lane did it (`tests/drawn.luau`).
-3. The mass driver's shot, once `BulletType.create` is in: `BridgesReplay.spec` fails then, to say so.
+1. What the last trains unlock: `Units.getCap` (`sense(maxUnits)`), `Damage` (a captured core), `UnitType.spawn`.
+2. A core's `drawLaunch`, `drawLanding`, `zoomLaunch` and `updateLaunch`.
+3. The mass driver's shot, once a bolt updates: `BridgesReplay.spec` fails then, to say so. `mass-driver`, the parity
+   scenario, waits for the same. `conveyor` waits for `Logic.play`'s loadout. The lane's other scenarios agree with Java.
 
 ## Needs
 
-- `game`: `Logic.updateEntities`, and `Logic.play` giving each core its loadout. Every scenario with a building waits
-  for the first, in every lane.
-- `api`: `Vars.headless = true` in `tools/parity/lib.luau`'s launch, as `ParityRun.java` has it. Without it the first
-  block with `drawCached` stops at the renderer.
-- `bullets`: `BulletType.create` (the mass driver), `Damage.dynamicExplosion` (a captured core), `Effect.shockwaveDust`.
+- `game`: `Logic.play` giving each core its loadout.
+- `bullets`: a mass driver's bolt updating, and `Effect.shockwaveDust`.
 - `units`: `UnitType.spawn` and players (a core's spawn), `Units.getCap` (`sense(maxUnits)`), BlockUnitUnit (a router's
   `unit()`).
-- `ui`: Placement and InputHandler (`handlePlacementLine`, `changePlacementPath`, `Block.findPlan`), ItemSelection.
+- `ui`: ItemSelection's table, and fonts for the reason a core can't be placed.
+- `view`: the Renderer's landing time and display scale, for a core's launch and landing.
 - `liquids`: `LiquidBridge`, the only bridge that uses `ItemBridgeBuild.acceptLiquid`.
 
 ## Open problems
 
-- A mass driver's shot isn't proven: one world stops at `BulletType.create`. What a shot does as it lands is.
+- A mass driver's shot isn't proven: one world stops where the bolt would fly. What a shot does as it lands is.
 - Unproven for the same kind of reason: `onDestroyed` of a core under `coreCapture`, a core's spawning, units riding
-  conveyors, `Autotiler.getTiling` (it needs plans), and a sector's core leaving its spawn is only a spec, not Java's.
+  conveyors, and a sector's core leaving its spawn is only a spec, not Java's.
 
-**Mutation check:** a random sample of 373 of the 1,494 one-token mutants, over every file but the drawing. What it found
-missing has a world now. By reading them, the survivors that are left change nothing a server shows (a client's
-branches, effects, roundings of exact values, sentinels) or wait for units or bullets. The other mutants weren't run.
+**Mutation check:** random samples: 373 of the 1,494 one-token mutants of slice 3, and 130 of the drawing's 772 for slice
+4 (two earlier runs were stopped part way). What they found missing has a world now. By reading them, the survivors that are left change nothing a server or
+the draw list shows (equal angles, factors of 1, alphas over 1, sentinels, effects), or wait for units or bullets. The
+other mutants weren't run.
+
+**Memory:** the suite needs about 4 GB for each of `--jobs 4`'s parts, so a 16 GB machine can kill one. `--part k/12`,
+three at a time, stays under 7 GB.

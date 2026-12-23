@@ -1,16 +1,19 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/LiquidBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data and the constructor; no entities, drawing or the world.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the constructors are one.
 
 -- A flying droplet: applies its liquid on hit.
 --
 -- The translation: LiquidBulletType(liquid) and LiquidBulletType() (nil) are new(liquid?).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": update, draw, despawned and hit, which
--- boil, puddle, smoke and burn off the bullet entity and the world; willBoil is the liquid's (Attribute), hit's
--- fire calls the world's.
+-- Partial (port/status.json): draw errors "not yet ported (rendering)".
+local Fires = require("../Fires")
 local Fx = require("../../content/Fx")
+local Geometry = require("../../arc/math/geom/Geometry")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Puddles = require("../Puddles")
+local Vars = require("../../Vars")
 local BulletType = require("./BulletType")
 
 local f32 = Num.f32
@@ -28,6 +31,9 @@ end
 function LiquidBulletType.construct(self: LiquidBulletType, liquid: any?)
 	BulletType.construct(self, 3.5, 0)
 	self.liquid = nil
+	self.puddleSize = 6
+	self.orbSize = 3
+	self.boilTime = 5
 
 	if liquid ~= nil then
 		self.liquid = liquid
@@ -55,20 +61,53 @@ function LiquidBulletType.new(liquid: any?): LiquidBulletType
 	return self
 end
 
-function LiquidBulletType.update(_self: LiquidBulletType, _b: any)
-	notPorted("entities (M9)")
+function LiquidBulletType.update(self: LiquidBulletType, b: any)
+	BulletType.update(self, b)
+
+	if self.liquid:willBoil() and b.time >= Mathf.randomSeed(b.id, self.boilTime) then
+		Fx.vaporSmall:at(b.x, b.y, self.liquid.gasColor)
+		b:remove()
+		return
+	end
+
+	if self.liquid:canExtinguish() then
+		local tile = Vars.world:tileWorld(b.x, b.y)
+		if tile ~= nil and Fires.has(tile.x, tile.y) then
+			Fires.extinguish(tile, 100)
+			b:remove()
+			self:hit(b)
+		end
+	end
 end
 
 function LiquidBulletType.draw(_self: LiquidBulletType, _b: any)
-	notPorted("entities (M9)")
+	notPorted("rendering")
 end
 
-function LiquidBulletType.despawned(_self: LiquidBulletType, _b: any)
-	notPorted("entities (M9)")
+function LiquidBulletType.despawned(self: LiquidBulletType, b: any)
+	BulletType.despawned(self, b)
+
+	--don't create liquids when the projectile despawns
+	if not self.liquid:willBoil() then
+		self.hitEffect:at(b.x, b.y, b:rotation(), self.liquid.color)
+	end
 end
 
-function LiquidBulletType.hit(_self: LiquidBulletType, _b: any, _x: number, _y: number, _createFrags: boolean?)
-	notPorted("entities (M9)")
+function LiquidBulletType.hit(self: LiquidBulletType, b: any, x: number?, y: number?, _createFrags: boolean?)
+	local hitx: number, hity: number = if x == nil then b.x else x, if y == nil then b.y else y
+	local liquid, world = self.liquid, Vars.world
+
+	self.hitEffect:at(hitx, hity, liquid.color)
+	Puddles.deposit(world:tileWorld(hitx, hity), liquid, self.puddleSize)
+
+	if liquid.temperature <= 0.5 and liquid.flammability < f32(0.3) then
+		local intensity = f32(f32(400 * f32(liquid.heatCapacity / f32(0.4))) * f32(self.puddleSize / 6))
+		Fires.extinguish(world:tileWorld(hitx, hity), intensity)
+		for _, p in Geometry.d4Field do
+			local tile = world:tileWorld(f32(hitx + p.x * Vars.tilesize), f32(hity + p.y * Vars.tilesize))
+			Fires.extinguish(tile, intensity)
+		end
+	end
 end
 
 function LiquidBulletType.instanceOf(x: any): boolean

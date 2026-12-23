@@ -1,15 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ThermalGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats, canPlaceOn and ThermalGeneratorBuild; no rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A generator fed by the ground's heat attribute under it, optionally turning some of it
 -- into an output liquid.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlace's efficiency text and the building's drawLight.
 local Attribute = require("../../meta/Attribute")
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
+local Color = require("../../../arc/graphics/Color")
+local Core = require("../../../arc/Core")
+local Drawf = require("../../../graphics/Drawf")
 local Fx = require("../../../content/Fx")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -24,10 +24,6 @@ local ThermalGenerator = setmetatable({}, PowerGenerator)
 ThermalGenerator.__index = ThermalGenerator
 
 export type ThermalGenerator = any
-
-local function notPorted(what: string): never
-	error(`ThermalGenerator: not yet ported ({what})`, 3)
-end
 
 function ThermalGenerator.construct(self: ThermalGenerator, name: string)
 	PowerGenerator.construct(self, name)
@@ -100,8 +96,21 @@ function ThermalGenerator.setStats(self: ThermalGenerator)
 	end
 end
 
-function ThermalGenerator.drawPlace(_self: ThermalGenerator, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function ThermalGenerator.drawPlace(self: ThermalGenerator, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	if self.displayEfficiency then
+		self:drawPlaceText(
+			Core.bundle:formatFloat(
+				"bar.efficiency",
+				f32(f32(self:sumAttribute(self.attribute, x, y) * 100) * self.displayEfficiencyScale),
+				1
+			),
+			x,
+			y,
+			valid
+		)
+	end
 end
 
 function ThermalGenerator.canPlaceOn(self: ThermalGenerator, tile: any, _team: any, _rotation: number): boolean
@@ -151,8 +160,14 @@ function ThermalGeneratorBuild.totalProgress(self: any): number
 	return if self.enabled and self.sum > 0 then Building.totalProgress(self) else 0
 end
 
-function ThermalGeneratorBuild.drawLight(_self: any)
-	notPorted("rendering")
+function ThermalGeneratorBuild.drawLight(self: any)
+	Drawf.light(
+		self.x,
+		self.y,
+		f32(f32(f32(40 + Mathf.absin(10, 5)) * Num.min(self.productionEfficiency, 2)) * self.block.size),
+		Color.scarlet,
+		f32(0.4)
+	)
 end
 
 function ThermalGeneratorBuild.onProximityAdded(self: any)

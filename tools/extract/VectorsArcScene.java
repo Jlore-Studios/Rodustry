@@ -1,6 +1,6 @@
 // Rodustry: original file (GPL-3.0).
 // The arc lane's test vectors for Arc's scene graph (docs/LANES.md): what arc.scene and arc.util.viewport answer, written
-// to RODUSTRY_OUT/vectors/scene.json for tests/core/arc/scene. Run it alone:
+// to RODUSTRY_OUT/vectors/scene.json, scene-actions.json, scene-classes.json and scene-style.json for tests/core/arc/scene. Run it alone:
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsArcScene.java
 //
@@ -15,6 +15,7 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.mock.*;
 import arc.scene.*;
+import arc.scene.actions.*;
 import arc.scene.event.*;
 import arc.scene.event.EventListener;
 import arc.scene.ui.layout.*;
@@ -50,6 +51,9 @@ public class VectorsArcScene{
         try{
             String text = "{\"viewports\": " + viewports() + ",\n\"scl\": " + scl() + ",\n\"scripts\": " + scripts() + "}\n";
             java.nio.file.Files.write(dir.resolve("scene.json"), text.getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("scene-actions.json"), (ActionScripts.scripts() + "\n").getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("scene-classes.json"), (classes() + "\n").getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("scene-style.json"), (Styles.cases() + "\n").getBytes(StandardCharsets.UTF_8));
         }finally{
             Core.app = app;
             Core.graphics = graphics;
@@ -773,6 +777,443 @@ public class VectorsArcScene{
         }
         ClickListener.visualPressedDuration = 0.1f;
         ClickListener.clicked = () -> {};
+        return out.toString();
+    }
+
+    /** Scripts of actions: trees of them, built at random, acting on a few elements. */
+    static class ActionScripts{
+        static final Interp[] interps = {null, Interp.linear, Interp.smooth, Interp.pow2In, Interp.exp5Out, Interp.bounce, Interp.swing};
+        static final String[] leaves = {"moveTo", "moveToAligned", "moveBy", "translateTo", "translateBy", "sizeTo", "sizeBy", "scaleTo", "scaleBy", "rotateTo", "rotateBy", "color", "alpha", "fadeOut", "fadeIn",
+            "show", "hide", "visible", "touchable", "remove", "delay", "run", "run", "run", "layout", "addListener", "removeListener", "originCenter", "float", "int", "rotateShort", "scaleToOne", "scaleByOne", "removeAction", "removeAction", "tell", "tell"};
+        static final String[] branches = {"addAction", "delayed", "timeScale", "sequence", "sequence", "parallel", "parallel", "repeat", "repeat", "forever", "after"};
+        static final Class<?>[] types = {AddAction.class, AddListenerAction.class, AfterAction.class, AlphaAction.class, ColorAction.class, DelayAction.class, LayoutAction.class, MoveByAction.class, MoveToAction.class, ParallelAction.class,
+            RemoveAction.class, RemoveActorAction.class, RemoveListenerAction.class, RepeatAction.class, RotateByAction.class, RotateToAction.class, RunnableAction.class, ScaleByAction.class, ScaleToAction.class, SequenceAction.class, SizeByAction.class,
+            SizeToAction.class, TimeScaleAction.class, TouchableAction.class, TranslateByAction.class, VisibleAction.class};
+
+        static final java.util.Random r = new java.util.Random(64);
+        /** Every action made, in the order they are finished. */
+        static final Seq<Action> made = new Seq<>();
+        static final EventListener[] heard = {e -> false, e -> false};
+
+        static String bit(float f){
+            return bits(f);
+        }
+
+        /** An action's tree and, in json, how to build it: [name, floats, ints, children]. */
+        static Action build(int depth, boolean repeated, StringJoiner json){
+            boolean leaf = depth == 0 || r.nextInt(5) < 2;
+            String kind = leaf ? leaves[r.nextInt(leaves.length)] : branches[r.nextInt(branches.length)];
+            // added twice, an action would be freed twice
+            if(repeated && kind.equals("addAction")) kind = "sequence";
+            float a = r.nextFloat() * 200 - 50, b = r.nextFloat() * 200 - 50, c = r.nextFloat(), d = r.nextInt(5) == 0 ? 0 : r.nextFloat() * 2;
+            if(r.nextInt(4) == 0) d = r.nextInt(3) * 0.5f;
+            // how many of the duration and the interpolation are given
+            int given = r.nextInt(3), interp = r.nextInt(interps.length), n = r.nextInt(9), on = r.nextInt(6);
+            Interp in = interps[interp];
+            StringJoiner children = inline();
+            Action[] sub = new Action[leaf ? 0 : kind.equals("sequence") || kind.equals("parallel") ? r.nextInt(7) : 1];
+            for(int i = 0; i < sub.length; i++) sub[i] = build(depth - 1, repeated || kind.equals("repeat") || kind.equals("forever"), children);
+            Element target = on < 3 ? elements[on] : null;
+            json.add("[" + str(kind) + ", " + bit(a) + ", " + bit(b) + ", " + bit(c) + ", " + bit(d) + ", " + given + ", " + interp + ", " + n + ", " + on + ", " + children + "]");
+            Action out = make(kind, a, b, c, d, given, in, n, target, sub);
+            made.add(out);
+            return out;
+        }
+
+        static Action make(String kind, float a, float b, float c, float d, int given, Interp in, int n, Element target, Action[] sub){
+            int id = made.size;
+            switch(kind){
+                case "moveTo": return given == 0 ? Actions.moveTo(a, b) : given == 1 ? Actions.moveTo(a, b, d) : Actions.moveTo(a, b, d, in);
+                case "moveToAligned": return given == 0 ? Actions.moveToAligned(a, b, aligns[n]) : given == 1 ? Actions.moveToAligned(a, b, aligns[n], d) : Actions.moveToAligned(a, b, aligns[n], d, in);
+                case "moveBy": return given == 0 ? Actions.moveBy(a, b) : given == 1 ? Actions.moveBy(a, b, d) : Actions.moveBy(a, b, d, in);
+                case "translateTo": return Actions.translateTo(a, b);
+                case "translateBy": return given == 0 ? Actions.translateBy(a, b) : given == 1 ? Actions.translateBy(a, b, d) : Actions.translateBy(a, b, d, in);
+                case "sizeTo": return given == 0 ? Actions.sizeTo(a, b) : given == 1 ? Actions.sizeTo(a, b, d) : Actions.sizeTo(a, b, d, in);
+                case "sizeBy": return given == 0 ? Actions.sizeBy(a, b) : given == 1 ? Actions.sizeBy(a, b, d) : Actions.sizeBy(a, b, d, in);
+                case "scaleTo": return given == 0 ? Actions.scaleTo(a, b) : given == 1 ? Actions.scaleTo(a, b, d) : Actions.scaleTo(a, b, d, in);
+                case "scaleBy": return given == 0 ? Actions.scaleBy(a, b) : given == 1 ? Actions.scaleBy(a, b, d) : Actions.scaleBy(a, b, d, in);
+                case "rotateTo": return given == 0 ? Actions.rotateTo(a) : given == 1 ? Actions.rotateTo(a, d) : Actions.rotateTo(a, d, in);
+                case "rotateBy": return given == 0 ? Actions.rotateBy(a) : given == 1 ? Actions.rotateBy(a, d) : Actions.rotateBy(a, d, in);
+                case "color":{
+                    Color color = new Color(c, a / 200, b / 200, 1 - c);
+                    return given == 0 ? Actions.color(color) : given == 1 ? Actions.color(color, d) : Actions.color(color, d, in);
+                }
+                case "alpha": return given == 0 ? Actions.alpha(c) : given == 1 ? Actions.alpha(c, d) : Actions.alpha(c, d, in);
+                case "fadeOut": return given == 0 ? Actions.fadeOut(d) : Actions.fadeOut(d, in);
+                case "fadeIn": return given == 0 ? Actions.fadeIn(d) : Actions.fadeIn(d, in);
+                case "show": return Actions.show();
+                case "hide": return Actions.hide();
+                case "visible": return Actions.visible(n < 5);
+                case "touchable": return Actions.touchable(touchables[n % 4]);
+                case "remove": return target == null ? Actions.remove() : Actions.remove(target);
+                case "delay": return Actions.delay(d);
+                case "run": return Actions.run(() -> {
+                    log.add("run " + id);
+                    if(n == 0) elements[0].clearActions();
+                    if(n == 1) elements[1].clearActions();
+                    if(n == 2) elements[2].remove();
+                });
+                case "layout": return Actions.layout(n < 5);
+                case "addListener": return target == null ? Actions.addListener(heard[n % 2], n < 5) : Actions.addListener(heard[n % 2], n < 5, target);
+                case "removeListener": return target == null ? Actions.removeListener(heard[n % 2], n < 5) : Actions.removeListener(heard[n % 2], n < 5, target);
+                case "originCenter": return Actions.originCenter();
+                case "tell": return new Tell(id, n);
+                case "float": return n < 5 ? new FloatAction() : new FloatAction(a, b);
+                case "int": return n < 5 ? new IntAction() : new IntAction((int)a, (int)b);
+                case "rotateShort":{
+                    RotateToAction action = new RotateToAction(n < 7);
+                    action.setRotation(a * 5);
+                    action.setDuration(d);
+                    return action;
+                }
+                case "scaleToOne":{
+                    ScaleToAction action = new ScaleToAction();
+                    action.setScale(a);
+                    return action;
+                }
+                case "scaleByOne": return new ScaleByAction(a);
+                case "removeAction":{
+                    Action gone = id == 0 ? null : made.get((int)(c * id));
+                    return target == null ? Actions.removeAction(gone) : Actions.removeAction(gone, target);
+                }
+                case "addAction": return target == null ? Actions.addAction(sub[0]) : Actions.addAction(sub[0], target);
+                case "delayed": return Actions.delay(d, sub[0]);
+                case "timeScale": return Actions.timeScale(c * 3, sub[0]);
+                case "repeat": return Actions.repeat(n % 4, sub[0]);
+                case "forever": return Actions.forever(sub[0]);
+                case "after": return Actions.after(sub[0]);
+                case "sequence":
+                    if(n == 8) return sequenceOf(sub);
+                    switch(sub.length){
+                        case 0: return Actions.sequence();
+                        case 1: return Actions.sequence(sub[0]);
+                        case 2: return Actions.sequence(sub[0], sub[1]);
+                        case 3: return Actions.sequence(sub[0], sub[1], sub[2]);
+                        case 4: return Actions.sequence(sub[0], sub[1], sub[2], sub[3]);
+                        case 5: return Actions.sequence(sub[0], sub[1], sub[2], sub[3], sub[4]);
+                        default: return Actions.sequence(sub);
+                    }
+                case "parallel":
+                    switch(sub.length){
+                        case 0: return Actions.parallel();
+                        case 1: return Actions.parallel(sub[0]);
+                        case 2: return Actions.parallel(sub[0], sub[1]);
+                        case 3: return Actions.parallel(sub[0], sub[1], sub[2]);
+                        case 4: return Actions.parallel(sub[0], sub[1], sub[2], sub[3]);
+                        case 5: return Actions.parallel(sub[0], sub[1], sub[2], sub[3], sub[4]);
+                        default: return Actions.parallel(sub);
+                    }
+            }
+            throw new IllegalArgumentException(kind);
+        }
+
+        static Action sequenceOf(Action[] sub){
+            switch(sub.length){
+                case 1: return new SequenceAction(sub[0]);
+                case 2: return new SequenceAction(sub[0], sub[1]);
+                case 3: return new SequenceAction(sub[0], sub[1], sub[2]);
+                case 4: return new SequenceAction(sub[0], sub[1], sub[2], sub[3]);
+                case 5: return new SequenceAction(sub[0], sub[1], sub[2], sub[3], sub[4]);
+                default: return Actions.sequence(sub);
+            }
+        }
+
+        static String value(Object v){
+            if(v == null) return "null";
+            if(v instanceof Float) return bits((Float)v);
+            if(v instanceof Color) return bits(((Color)v).r, ((Color)v).g, ((Color)v).b, ((Color)v).a);
+            if(v instanceof Element) return "element " + name((Element)v);
+            if(v instanceof Seq) return "seq " + ((Seq<?>)v).size;
+            if(v instanceof Interp){
+                for(int i = 1; i < interps.length; i++) if(interps[i] == v) return "interp " + i;
+            }
+            if(v instanceof Action || v instanceof Number || v instanceof Boolean || v instanceof Touchable) return v.toString();
+            return "some";
+        }
+
+        /** Says how long it's told each step is, for a few steps. */
+        static class Tell extends Action{
+            final int id, steps;
+            int left;
+            Tell(int id, int steps){
+                this.id = id;
+                this.steps = left = steps;
+            }
+            @Override public boolean act(float delta){
+                log.add("tell " + id + " " + left + " " + bits(delta));
+                return left-- <= 0;
+            }
+            @Override public void restart(){ left = steps; }
+        }
+
+        /** What an action's getters say: [name, value], sorted by name. */
+        static String getters(Action action) throws Exception{
+            TreeMap<String, String> all = new TreeMap<>();
+            for(java.lang.reflect.Method m : action.getClass().getMethods()){
+                if(m.getParameterCount() == 0 && !m.getName().equals("getClass") && (m.getName().startsWith("get") || m.getName().startsWith("is"))) all.put(m.getName(), value(m.invoke(action)));
+            }
+            StringJoiner s = inline();
+            for(Map.Entry<String, String> e : all.entrySet()) s.add("[" + str(e.getKey()) + ", " + str(e.getValue()) + "]");
+            return s.toString();
+        }
+
+        /** Its setters that take one float, int, boolean, color, interpolation or touchability, sorted. */
+        static List<java.lang.reflect.Method> setters(Action action){
+            List<java.lang.reflect.Method> all = new ArrayList<>();
+            for(java.lang.reflect.Method m : action.getClass().getMethods()){
+                if(m.getParameterCount() != 1 || !(m.getName().startsWith("set") || m.getName().equals("touchable"))) continue;
+                Class<?> type = m.getParameterTypes()[0];
+                if(type == float.class || type == int.class || type == boolean.class || type == Color.class || type == Interp.class || type == Touchable.class) all.add(m);
+            }
+            all.sort(Comparator.comparing(m -> m.getName() + m.getParameterTypes()[0].getName()));
+            return all;
+        }
+
+        static String is(Element e) throws Exception{
+            Color c = e.color;
+            return state(e) + " " + bits(c.r, c.g, c.b, c.a) + " " + e.getListeners().size + " " + e.getCaptureListeners().size + " " + field(Element.class, "layoutEnabled").getBoolean(e);
+        }
+
+        static String freed() throws Exception{
+            ObjectMap<?, ?> pools = (ObjectMap<?, ?>)field(arc.util.pooling.Pools.class, "typePools").get(null);
+            StringJoiner s = new StringJoiner(" ");
+            for(Class<?> type : types){
+                Object pool = ((ObjectMap)pools).get(type);
+                s.add((pool == null ? 0 : ((arc.util.pooling.Pool<?>)pool).getFree()) + "");
+            }
+            return s.toString();
+        }
+
+        static String scripts() throws Exception{
+            Core.input = new Pointer();
+            StringJoiner out = list();
+            for(int script = 0; script < 90; script++){
+                Core.scene = scene = new Scene();
+                root = scene.root;
+                elements = new Element[]{new Branch(1), new Leaf(5), new Leaf(6)};
+                made.clear();
+                ((ObjectMap<?, ?>)field(arc.util.pooling.Pools.class, "typePools").get(null)).clear();
+                for(Element e : elements) scene.add(e);
+                String[] states = new String[elements.length];
+                for(int i = 0; i < elements.length; i++) states[i] = is(elements[i]);
+                String free = freed();
+                StringJoiner steps = list();
+                for(int k = 0; k < 50; k++){
+                    log = new StringJoiner(";");
+                    int kind = k < 3 ? 0 : r.nextInt(20), i = k < 3 ? k : r.nextInt(elements.length), n = r.nextInt(1000);
+                    float delta = r.nextInt(6) == 0 ? 0.5f * r.nextInt(4) : r.nextFloat() * 0.6f;
+                    Element e = elements[i];
+                    String op, args = "[]", result = "[]";
+                    if(kind < 4){
+                        op = "add";
+                        StringJoiner built = inline();
+                        Action action = build(k % 4, false, built);
+                        e.addAction(action);
+                        args = built.toString();
+                        result = str(action.toString());
+                    }else if(kind == 4){
+                        op = "actions";
+                        StringJoiner built = inline();
+                        Action[] all = new Action[n % 4];
+                        for(int j = 0; j < all.length; j++) all[j] = build(1, false, built);
+                        e.actions(all);
+                        args = built.toString();
+                    }else if(kind == 5){
+                        op = n < 300 ? "clearActions" : "readd";
+                        if(n < 300) e.clearActions();
+                        else for(Element o : elements) if(o.parent == null) scene.add(o);
+                    }else if(kind == 6 && e.getActions().any()){
+                        op = "removeAction";
+                        e.removeAction(e.getActions().get(n % e.getActions().size));
+                    }else if((kind == 7 || kind == 9) && made.any()){
+                        op = "set";
+                        Action action = made.get(n % made.size);
+                        // the nearest one with a setter
+                        for(int j = 0; j < made.size && setters(action).isEmpty(); j++) action = made.get((n + j) % made.size);
+                        List<java.lang.reflect.Method> all = setters(action);
+                        if(all.isEmpty()){
+                            args = "[\"getActor\", 0, 0]";
+                        }else{
+                            java.lang.reflect.Method m = all.get((n / 7) % all.size());
+                            Class<?> type = m.getParameterTypes()[0];
+                            Object v = type == float.class ? (Object)delta : type == int.class ? (Object)aligns[n % 9] : type == boolean.class ? (Object)(n % 2 == 0) : type == Color.class ? new Color(delta, 0.5f, 1f, 0.25f)
+                                : type == Interp.class ? interps[n % interps.length] : touchables[n % 4];
+                            m.invoke(action, v);
+                            args = "[" + str(m.getName()) + ", " + str(type.getSimpleName()) + ", " + made.indexOf(action, true) + "]";
+                            result = getters(action);
+                        }
+                    }else if(kind == 8 && made.any()){
+                        op = "poke";
+                        Action action = made.get(n % made.size);
+                        if(n % 3 == 0) action.restart();
+                        else if(action instanceof TemporalAction) ((TemporalAction)action).finish();
+                        else if(action instanceof DelayAction) ((DelayAction)action).finish();
+                        else if(action instanceof RepeatAction) ((RepeatAction)action).finish();
+                    }else if(kind < 12 && made.any()){
+                        op = "getters";
+                        result = getters(made.get(n % made.size));
+                    }else{
+                        op = "act";
+                        // an action freed twice is two actions at once, and may lose its element: the script ends there
+                        try{
+                            scene.act(delta);
+                        }catch(NullPointerException ex){
+                            result = "\"null\"";
+                            k = 50;
+                        }
+                    }
+                    StringJoiner changed = inline();
+                    for(int j = 0; j < elements.length; j++){
+                        String now = is(elements[j]);
+                        if(!now.equals(states[j])) changed.add(str(j + ": " + (states[j] = now)));
+                    }
+                    if(!free.equals(freed())) changed.add(str("free: " + (free = freed())));
+                    steps.add("[" + str(op) + ", " + i + ", " + n + ", " + bits(delta) + ", " + args + ", " + result + ", " + str(log.toString()) + ", " + changed + "]");
+                }
+                out.add(steps.toString());
+            }
+            return out.toString();
+        }
+    }
+
+    /** The drawables of arc.scene.style: their sizes, and what they draw. */
+    static class Styles{
+        static final java.util.Random r = new java.util.Random(65);
+
+        /** A texture with a size and no image. */
+        static final class Tex extends Texture{
+            Tex(int width, int height){
+                this.width = width;
+                this.height = height;
+            }
+            @Override public boolean isDisposed(){ return false; }
+        }
+
+        /** What is drawn: a region is "r" with its numbers, vertices "q" with theirs. Colors are bits. */
+        static class Recorder extends Batch{
+            StringJoiner out = inline();
+            @Override protected void draw(Texture texture, float[] v, int offset, int count){
+                StringJoiner s = inline().add("\"q\"");
+                for(int i = offset; i < offset + count; i++) s.add(i % 6 == 2 || i % 6 == 5 ? bits(v[i]) : v[i] + "");
+                out.add(s.toString());
+            }
+            @Override protected void draw(TextureRegion t, float x, float y, float originX, float originY, float width, float height, float rotation){
+                StringJoiner s = inline().add("\"r\"").add(bits(colorPacked));
+                for(float f : new float[]{x, y, originX, originY, width, height, rotation, t.u, t.v, t.u2, t.v2}) s.add(f + "");
+                out.add(s.toString());
+            }
+            @Override protected void flush(){}
+        }
+
+        static final String[] kinds = {"base", "nine", "scaled", "scaledBy", "region", "regionScale", "tiled", "copyBase", "copyNine", "copyScaled", "copyRegion", "copyTiled"};
+
+        static String sizes(arc.scene.style.BaseDrawable d){
+            return str(bits(d.getLeftWidth(), d.getRightWidth(), d.getTopHeight(), d.getBottomHeight(), d.getMinWidth(), d.getMinHeight()) + " " + d);
+        }
+
+        static String draws(arc.scene.style.BaseDrawable d, float... a){
+            Recorder batch = (Recorder)Core.batch;
+            batch.out = inline();
+            Draw.color(1f, 0.5f, 0.25f, 0.75f);
+            d.draw(a[0], a[1], a[2], a[3]);
+            String s = batch.out.toString();
+            batch.out = inline();
+            Draw.color(1f, 0.5f, 0.25f, 0.75f);
+            try{
+                d.draw(a[0], a[1], a[4], a[5], a[2], a[3], a[6], a[7], a[8]);
+                return s + ", " + batch.out;
+            }catch(UnsupportedOperationException e){
+                return s + ", null";
+            }
+        }
+
+        static String cases(){
+            // the scripts before this leave a phone's
+            ((App)Core.app).type = Application.ApplicationType.desktop;
+            Batch before = Core.batch;
+            Core.batch = new Recorder();
+            StringJoiner out = list();
+            for(int i = 0; i < 120; i++){
+                String kind = kinds[i % kinds.length];
+                int tw = 64 + r.nextInt(200), th = 64 + r.nextInt(200), rx = r.nextInt(16), ry = r.nextInt(16), rw = 17 + r.nextInt(30), rh = 17 + r.nextInt(30), left = 1 + r.nextInt(7), right = 1 + r.nextInt(7), top = 1 + r.nextInt(7), bottom = 1 + r.nextInt(7);
+                float by = 0.25f + r.nextFloat() * 3, set = r.nextFloat() * 20, product = 0.5f + r.nextInt(5) / 4f;
+                Scl.setProduct(product);
+                TextureRegion region = new TextureRegion(new Tex(tw, th), rx, ry, rw, rh);
+                NinePatch patch = new NinePatch(region, left, right, top, bottom);
+                arc.scene.style.BaseDrawable d, from = null;
+                switch(kind){
+                    case "base": d = new arc.scene.style.BaseDrawable(); break;
+                    case "nine": d = new arc.scene.style.NinePatchDrawable(patch); break;
+                    case "scaled": d = new arc.scene.style.ScaledNinePatchDrawable(patch); break;
+                    case "scaledBy": d = new arc.scene.style.ScaledNinePatchDrawable(patch, by); break;
+                    case "region": d = new arc.scene.style.TextureRegionDrawable(region); break;
+                    case "regionScale": d = new arc.scene.style.TextureRegionDrawable(region, by); break;
+                    case "tiled": d = new arc.scene.style.TiledDrawable(region); break;
+                    case "copyBase":
+                        from = new arc.scene.style.TextureRegionDrawable(region, by);
+                        from.setName("named");
+                        from.setLeftWidth(set);
+                        d = new arc.scene.style.BaseDrawable(from);
+                        break;
+                    case "copyNine":
+                        from = new arc.scene.style.ScaledNinePatchDrawable(patch, by);
+                        d = new arc.scene.style.NinePatchDrawable((arc.scene.style.NinePatchDrawable)from);
+                        break;
+                    case "copyScaled":
+                        from = new arc.scene.style.NinePatchDrawable(patch);
+                        from.setName("patch");
+                        d = new arc.scene.style.ScaledNinePatchDrawable((arc.scene.style.NinePatchDrawable)from);
+                        break;
+                    case "copyRegion":
+                        from = (arc.scene.style.BaseDrawable)new arc.scene.style.TextureRegionDrawable(region, by).tint(0.5f, 1f, 0.5f, 1f);
+                        from.setTopHeight(set);
+                        d = new arc.scene.style.TextureRegionDrawable((arc.scene.style.TextureRegionDrawable)from);
+                        break;
+                    default:
+                        from = new arc.scene.style.TextureRegionDrawable(region, by);
+                        from.setBottomHeight(set);
+                        d = new arc.scene.style.TiledDrawable((arc.scene.style.TextureRegionDrawable)from);
+                }
+                String made = sizes(d);
+                d.setLeftWidth(set);
+                d.setTopHeight(set / 2);
+                d.setMinHeight(set * 3);
+                if(d instanceof arc.scene.style.TiledDrawable && i % 24 > 11) ((arc.scene.style.TiledDrawable)d).setTileSize(18 + by * 5, 16 + set);
+                float[] a = {r.nextFloat() * 100, r.nextFloat() * 100, 10 + r.nextFloat() * 110, 10 + r.nextFloat() * 110, r.nextFloat() * 20, r.nextFloat() * 20, 0.5f + r.nextFloat(), 0.5f + r.nextFloat(), i % 2 == 0 ? 0 : r.nextFloat() * 360};
+                // whole tiles, now and then
+                if(kind.equals("tiled") && i % 24 < 12) a[2] = rw * 3;
+                if(kind.equals("tiled") && i % 36 < 24) a[3] = rh * 2;
+                String tinted = "null";
+                Color tint = new Color(r.nextFloat(), r.nextFloat(), 0.25f, 0.5f);
+                arc.scene.style.Drawable t = d instanceof arc.scene.style.NinePatchDrawable ? ((arc.scene.style.NinePatchDrawable)d).tint(tint)
+                    : d instanceof arc.scene.style.TextureRegionDrawable ? ((arc.scene.style.TextureRegionDrawable)d).tint(tint) : null;
+                String drawn = kind.endsWith("ase") ? "[], []" : draws(d, a);
+                if(t != null) tinted = "[" + sizes((arc.scene.style.BaseDrawable)t) + ", " + draws((arc.scene.style.BaseDrawable)t, a) + "]";
+                out.add("[" + str(kind) + ", [" + tw + ", " + th + ", " + rx + ", " + ry + ", " + rw + ", " + rh + ", " + left + ", " + right + ", " + top + ", " + bottom + "], [" + String.join(", ", bits(by, set, product, tint.r, tint.g).split(" ")) + "], ["
+                    + String.join(", ", bits(a).split(" ")) + "], " + made + ", " + sizes(d) + ", " + bits(d.imageSize()) + ", " + (d instanceof arc.scene.style.TransformDrawable) + ", " + drawn + ", " + tinted + "]");
+            }
+            Scl.setProduct(1f);
+            Core.batch = before;
+            return out.toString();
+        }
+    }
+
+    /** The classes the port describes to Class.luau: [name, kind, what it extends, what it implements, whether new() takes nothing]. */
+    static String classes(){
+        List<Class<?>> all = new ArrayList<>(List.of(ActionScripts.types));
+        all.addAll(List.of(Action.class, DelegateAction.class, FloatAction.class, IntAction.class, OriginAction.class, RelativeTemporalAction.class, TemporalAction.class,
+            arc.scene.style.BaseDrawable.class, arc.scene.style.NinePatchDrawable.class, arc.scene.style.ScaledNinePatchDrawable.class, arc.scene.style.TextureRegionDrawable.class, arc.scene.style.TiledDrawable.class, arc.scene.style.TransformDrawable.class,
+            Cell.class, Collapser.class, Spacer.class, arc.scene.ui.layout.Stack.class, WrapTable.class));
+        all.sort(Comparator.comparing(Class::getName));
+        StringJoiner out = list();
+        for(Class<?> c : all){
+            boolean make = false;
+            for(java.lang.reflect.Constructor<?> made : c.getDeclaredConstructors()) make |= made.getParameterCount() == 0;
+            StringJoiner interfaces = inline();
+            for(Class<?> i : c.getInterfaces()) interfaces.add(str(i.getName()));
+            out.add("[" + str(c.getName()) + ", " + str(c.isInterface() ? "interface" : java.lang.reflect.Modifier.isAbstract(c.getModifiers()) ? "abstract" : "class") + ", "
+                + (c.getSuperclass() == null || c.getSuperclass() == Object.class ? "null" : str(c.getSuperclass().getName())) + ", " + interfaces + ", " + make + "]");
+        }
         return out.toString();
     }
 }

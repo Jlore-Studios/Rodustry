@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no UI, sounds or unit payloads; the renames are listed below.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no UI or sounds; the renames are listed below.
 
 -- A building's data and behavior (docs/ENTITY_COMPONENTS.md): the mixin every Building assembles. It holds the comp's
 -- fields as a fields table of defaults and its methods as functions taking the entity first. A method calls the
@@ -28,8 +28,7 @@
 -- - configured looks a value's handler up by its Java class: configurationKey says which key stands for which.
 --
 -- Partial, each missing path erroring "not yet ported (<what>)":
--- - The UI methods, drawDisabled (its icon), Sounds (so a building that dies errors at onDestroyed's end unless headless) and the
---   units' payload grab.
+-- - The UI methods, drawDisabled (its icon), and Sounds (so a building that dies errors at onDestroyed's end unless headless).
 -- - A hosted game's health updates (netServer), and fog, once either is asked: Vars.fogControl is nil until it is
 --   ported.
 -- Vars.indexer and Vars.pathfinder are nil until they are ported. What only tells them of a change is skipped until
@@ -38,6 +37,7 @@ local BlockFlag = require("../../world/meta/BlockFlag")
 local BlockRenderer = require("../../graphics/BlockRenderer")
 local BlockStatus = require("../../world/meta/BlockStatus")
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Drawf = require("../../graphics/Drawf")
 local Events = require("../../arc/Events")
@@ -866,8 +866,30 @@ function BuildingComp.getCommandPosition(_entity: any): any
 end
 
 -- Removes the unit from the world, gives it a new id and hands grabber its UnitPayload.
-function BuildingComp.handleUnitPayload(_entity: any, _unit: any, _grabber: (any) -> ())
-	notPorted("Unit, EntityGroup.nextId")
+function BuildingComp.handleUnitPayload(_entity: any, unit: any, grabber: (any) -> ())
+	Fx().spawn:at(unit)
+
+	if unit:isPlayer() then
+		unit:getPlayer():clearUnit()
+	end
+
+	unit:remove()
+
+	--needs new ID as it is now a payload
+	local function renew()
+		unit.id = (require :: any)("../EntityGroup").nextId()
+	end
+	if vars().net:client() then
+		renew()
+	elseif Core.app ~= nil then
+		--server-side, this needs to be delayed until next frame because otherwise the packets sent out right after this event would have the wrong unit ID, leading to ghosts
+		Core.app:post(renew)
+	else
+		Time.run(0, renew)
+	end
+
+	grabber((require :: any)("../../world/blocks/payloads/UnitPayload").new(unit))
+	Fx().unitDrop:at(unit)
 end
 
 function BuildingComp.canWithdraw(_entity: any): boolean

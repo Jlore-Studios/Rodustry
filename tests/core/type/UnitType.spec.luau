@@ -4,26 +4,35 @@
 -- contentstats vectors, stats.json), and the data-only methods; every
 -- path that needs the unit entity, AI, weapons, abilities, drawing, sounds or pathfinding errors.
 
-local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder") :: any
-local Pathfinder = require("../../../src/core/ai/Pathfinder") :: any
 local LAccess = require("../../../src/core/logic/LAccess")
 local assert = require("../../assert")
+local Core = require("../../../src/core/arc/Core") :: any
 local ContentType = require("../../../src/core/ctype/ContentType")
+local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder")
+local EntityMapping = require("../../../src/core/gen/EntityMapping")
 local Env = require("../../../src/core/world/meta/Env")
 local ErekirUnitType = require("../../../src/core/type/unit/ErekirUnitType")
 local Fx = require("../../../src/core/content/Fx")
+local GroundAI = require("../../../src/core/ai/types/GroundAI")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local Items = require("../../../src/core/content/Items")
+local MissileAI = require("../../../src/core/ai/types/MissileAI")
 local MissileUnitType = require("../../../src/core/type/unit/MissileUnitType")
 local NeoplasmUnitType = require("../../../src/core/type/unit/NeoplasmUnitType")
 local Num = require("../../../src/core/java/Num")
 local ObjectSet = require("../../../src/core/arc/struct/ObjectSet")
 local Pal = require("../../../src/core/graphics/Pal")
+local Pathfinder = require("../../../src/core/ai/Pathfinder")
 local RegenAbility = require("../../../src/core/entities/abilities/RegenAbility")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local StatusEffect = require("../../../src/core/type/StatusEffect")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local TankUnitType = require("../../../src/core/type/unit/TankUnitType")
+local Team = require("../../../src/core/game/Team")
+local DrawList = require("../../../src/view/DrawList")
+local LiquidExplodeAbility = require("../../../src/core/entities/abilities/LiquidExplodeAbility")
+local LiquidRegenAbility = require("../../../src/core/entities/abilities/LiquidRegenAbility")
+local Liquids = require("../../../src/core/content/Liquids") :: any
 local UnitType = require("../../../src/core/type/UnitType")
 local Vars = require("../../../src/core/Vars")
 local Weapon = require("../../../src/core/type/Weapon")
@@ -263,7 +272,7 @@ return {
 		assert.equal(u:isHidden(), true)
 	end,
 
-	["requirements are none until the factory blocks land"] = function()
+	["a type no block builds has no requirements"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
 		assert.equal(u:getRequirements(), nil)
@@ -286,22 +295,29 @@ return {
 		local u = UnitType.new("dagger")
 		u:setEnginesMirror({ UnitEngine.new(1, -5, 2.5, -90) })
 		assert.equal(u.engines.size, 2)
+		-- as Java's floats: 180 - 0.1f, and 180 - 200.3f + 360
+		u:setEnginesMirror({ UnitEngine.new(0, 0, 1, f32(0.1)), UnitEngine.new(0, 0, 1, f32(200.3)) })
+		assert.equal(u.engines:get(3).rotation, f32(180 - f32(0.1)))
+		assert.equal(u.engines:get(5).rotation, f32(f32(180 - f32(200.3)) + 360))
 		local base = u.engines:get(0)
 		local mirror = u.engines:get(1)
 		assert.equal({ base.x, base.y, base.radius, base.rotation }, { 1, -5, 2.5, -90 })
 		assert.equal({ mirror.x, mirror.y, mirror.radius, mirror.rotation }, { -1, -5, 2.5, 270 })
 	end,
 
-	["a UnitEngine news, copies and draws nothing yet"] = function()
+	["a UnitEngine news, copies, and draws nothing for a unit on the ground"] = function()
 		local e: any = UnitEngine.new(1, 2, 3, 4)
 		assert.equal({ e.x, e.y, e.radius, e.rotation }, { 1, 2, 3, 4 })
 		assert.equal(e.color, nil)
 		local out: any = e:copy()
 		assert.truthy(out ~= e)
 		assert.equal({ out.x, out.y, out.radius, out.rotation }, { 1, 2, 3, 4 })
-		assert.errors(function()
-			e:draw({})
-		end, "rendering")
+		local batch = Core.batch
+		local list = DrawList.new(16)
+		Core.batch = list :: any
+		e:draw({ type = { useEngineElevation = true }, elevation = 0 })
+		Core.batch = batch
+		assert.equal(list.count, 0)
 	end,
 
 	["allowCommand reads the commands, and the queries read the flags"] = function()
@@ -315,7 +331,7 @@ return {
 		assert.equal(u:isHittable({}), true)
 		u.targetable = false
 		u.vulnerableWithPayloads = true
-		-- No Payloadc until M9: no unit has one.
+		-- this one carries no payloads
 		assert.equal(u:isTargetable({}, {}), false)
 	end,
 
@@ -383,8 +399,7 @@ return {
 		assert.equal(u.defaultCommand, u.commands:first())
 		assert.equal(u.stances.size > 0, true)
 		assert.truthy(u.treadEffect ~= nil, "init makes a tread effect")
-		-- The example unit and its kind wait for M9.
-		assert.equal(u.sample, nil)
+		assert.equal((u.sample :: any).className, "MechUnit")
 		assert.equal(u.allowLegStep, false)
 	end,
 
@@ -479,54 +494,28 @@ return {
 		assert.equal(seen, 3, "the Java unit type cases replayed")
 	end,
 
-	["the entity, AI, drawing, sound, logic and UI paths error"] = function()
+	["a type makes units of the class its name has, and packing icons and UI error"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
+		local made = u:create(Team.crux)
+		assert.equal({ made.className, made.type, made.team, made.health }, { "MechUnit", u, Team.crux, u.health })
+		assert.truthy(not made:isAdded())
+		assert.equal(MissileUnitType.new("quell-missile").constructor().className, "TimedKillUnit")
+		-- A name that isn't mapped is a plain unit's, until the check maps it.
+		local other = UnitType.new("unmapped-rodustry")
+		assert.equal(other.constructor().className, "UnitEntity")
+		other:checkEntityMapping(other.constructor())
+		assert.equal(EntityMapping.map("unmapped-rodustry"), other.constructor)
+		EntityMapping.nameMap:remove("unmapped-rodustry")
+		other.constructor = nil :: any
 		assert.errors(function()
-			u:create({})
-		end, "units (M9)")
-		assert.errors(function()
-			u:spawn({}, 0, 0)
-		end, "units (M9)")
-		assert.errors(function()
-			u:createController({})
-		end, "units (M9)")
-		assert.errors(function()
-			u:getUnitStances({}, nil)
-		end, "units (M9)")
-		assert.errors(function()
-			u:allowStance({}, {})
-		end, "units (M9)")
-		assert.errors(function()
-			u:checkEntityMapping({})
-		end, "units (M9)")
-		assert.errors(function()
-			u.constructor()
-		end, "units (M9)")
-		assert.errors(function()
-			u.aiController()
-		end, "AI")
-		assert.errors(function()
-			u:draw({})
-		end, "rendering")
-		assert.errors(function()
-			u:drawUnitBody({})
-		end, "rendering")
-		assert.errors(function()
-			u:drawUnitCell({})
-		end, "rendering")
-		assert.errors(function()
-			u:drawTank({})
-		end, "rendering")
-		assert.errors(function()
-			u:load()
-		end, "rendering")
+			other:checkEntityMapping(made)
+		end, "No constructor set up for unit 'unmapped-rodustry'")
+		assert.truthy(GroundAI.instanceOf(u.aiController()))
 		assert.errors(function()
 			u:createIcons(nil)
 		end, "rendering")
-		assert.errors(function()
-			u:sense(LAccess.payloadCapacity)
-		end, "not yet ported (sample, M9)")
+		assert.equal(u:sense(LAccess.payloadCapacity), 0)
 		assert.equal(u:sense(LAccess.health), u.health)
 		assert.equal(u:senseObject(LAccess.name), u.name)
 		assert.errors(function()
@@ -551,6 +540,7 @@ return {
 		local u = UnitType.new("dagger")
 		u.totalRequirements = {}
 		u.flowfieldPathType = 5
+		u.pathCostId = 5
 		u:afterPatch()
 		assert.equal(u.totalRequirements, nil)
 		assert.equal(u.flowfieldPathType, Pathfinder.costGround)
@@ -626,12 +616,7 @@ return {
 		assert.equal(missile.loopSound, nil)
 		assert.equal(missile.loopSoundVolume, f32(0.05))
 		assert.equal(missile.drawMinimap, false)
-		assert.errors(function()
-			missile.controller({})
-		end, "AI")
-		assert.errors(function()
-			missile.constructor()
-		end, "units (M9)")
+		assert.truthy(MissileAI.instanceOf(missile.controller({})))
 		assert.truthy(UnitType.instanceOf(missile))
 		assert.truthy(MissileUnitType.instanceOf(missile))
 
@@ -643,7 +628,15 @@ return {
 		assert.equal(neo.drawCell, false)
 		assert.equal(neo.healFlash, true)
 		assert.equal(neo.healColor, Pal.neoplasm1)
-		assert.equal(neo.abilities.size, 0)
+		assert.equal(neo.abilities.size, 3)
+		assert.truthy(RegenAbility.instanceOf(neo.abilities:get(0)))
+		-- what the dump has for renale's
+		assert.equal(neo.abilities:get(0).percentAmount, 0.02380952425301075)
+		assert.truthy(LiquidExplodeAbility.instanceOf(neo.abilities:get(1)))
+		assert.equal(neo.abilities:get(1).liquid, Liquids.neoplasm)
+		assert.truthy(LiquidRegenAbility.instanceOf(neo.abilities:get(2)))
+		assert.equal(neo.abilities:get(2).liquid, Liquids.neoplasm)
+		assert.equal(neo.abilities:get(2).slurpEffect, Fx.neoplasmHeal)
 		assert.truthy(UnitType.instanceOf(neo))
 		assert.truthy(NeoplasmUnitType.instanceOf(neo))
 	end,

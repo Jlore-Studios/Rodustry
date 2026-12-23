@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/unit/MissileUnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data; the AI controller and loop sound wait for AI and sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: no loop sound.
 
 -- Field template for unit types. No new functionality.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": controller, which makes the MissileAI
--- (AI); the missile trail loop sound (sounds).
+-- The missile trail's loop sound is nil (LICENSES.md).
 local Env = require("../../world/meta/Env")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
@@ -17,10 +16,6 @@ local MissileUnitType = setmetatable({}, UnitType)
 MissileUnitType.__index = MissileUnitType
 
 export type MissileUnitType = any
-
-local function notPorted(what: string): never
-	error(`MissileUnitType: not yet ported ({what})`, 3)
-end
 
 function MissileUnitType.construct(self: MissileUnitType, name: string)
 	UnitType.construct(self, name)
@@ -34,12 +29,10 @@ function MissileUnitType.construct(self: MissileUnitType, name: string)
 	self.drawCell = false
 	self.allowedInPayloads = false
 	self.controller = function(_u: any): any
-		return notPorted("AI")
+		return (require :: any)("../../ai/types/MissileAI").new()
 	end
 	self.flying = true
-	self.constructor = function(): any
-		return notPorted("units (M9)")
-	end
+	self.constructor = UnitType.constructorOf(nil, "TimedKillUnit")
 	self.envEnabled = Env.any
 	self.envDisabled = Env.none
 	self.physics = false

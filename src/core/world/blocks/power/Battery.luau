@@ -1,16 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/Battery.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, the drawer and BatteryBuild; no rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- Stores power in its buffered consumer and gives it back: it never needs to update, and
 -- its light shifts from the empty color to the full one as it charges.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: the building's draw and drawLight.
---   - checkDrawDefault installs its DrawMulti in init as upstream's does (its DrawPower is
---     upstream's field-setting anonymous subclass as one instance, holding these same two
---     colors), so a content battery's drawer matches the initialized dump. load, icons and
---     drawPlanRegion delegate to it and error where Block's load and the atlas do.
+-- The translation: checkDrawDefault's DrawPower, an anonymous subclass that sets two fields upstream, is one instance
+-- with those fields set.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockStatus = require("../../meta/BlockStatus")
@@ -98,12 +94,13 @@ BatteryBuild.__index = BatteryBuild
 Battery.BatteryBuild = BatteryBuild
 Battery.buildClass = BatteryBuild
 
-function BatteryBuild.draw(_self: any)
-	error("Battery: not yet ported (rendering)", 2)
+function BatteryBuild.draw(self: any)
+	self.block.drawer:draw(self)
 end
 
-function BatteryBuild.drawLight(_self: any)
-	error("Battery: not yet ported (rendering)", 2)
+function BatteryBuild.drawLight(self: any)
+	Building.drawLight(self)
+	self.block.drawer:drawLight(self)
 end
 
 function BatteryBuild.warmup(self: any): number

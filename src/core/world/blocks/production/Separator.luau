@@ -1,15 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Separator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the output stat's display and what the drawer draws.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the output stat's display.
 
 -- Extracts a random item from its results (weighted by their amounts) from an input item
 -- and an input liquid, one every craftTime ticks.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: SeparatorBuild is whole.
---     tests/productionreplay.luau holds it to Java, update by update.
---   - The drawer: load, icons and drawPlanRegion delegate to it (DrawBlock's header).
---   - Stats: the output value's display needs the UI tables, as every StatValue's does.
+-- Partial (port/status.json), erroring "not yet ported": the output stat's display, which needs the UI's tables.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local ConsumeItems = require("../../consumers/ConsumeItems")

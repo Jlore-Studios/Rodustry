@@ -6,6 +6,7 @@
 -- each step.
 
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local Events = require("../../../../src/core/arc/Events")
 local EventType = require("../../../../src/core/game/EventType")
 local HealthComp = require("../../../../src/core/entities/comp/HealthComp")
@@ -317,7 +318,7 @@ local function replay()
 	assert.truthy(steps > 3000, `only {steps} steps`)
 end
 
-return {
+return keep({}, {
 	["effects, shields, armor and damage do what Java's do, step by step"] = headless(replay),
 
 	["armor takes from damage what Java's does"] = headless(function()
@@ -526,4 +527,4 @@ return {
 		wet:applied(unit, 5, true)
 		assert.equal(shown[2], { 5, 3, 4, 0, wet.applyColor, unit } :: { any })
 	end),
-}
+})

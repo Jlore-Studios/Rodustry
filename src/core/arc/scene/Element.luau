@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/Element.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: actions(...) waits for Actions.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a field with a method's name has the suffix Field.
 
 -- A node of the scene graph: a position, a size, a rotation and a scale, listeners for its events and actions that change
 -- it over time. It draws nothing itself: a subclass's draw() does.
@@ -375,8 +375,10 @@ function Element.addAction(self: Element, action: any)
 end
 
 -- Adds the actions, an array, as one sequence.
-function Element.actions(_self: Element, _actions: { any })
-	error("Element: not yet ported (actions, which needs Actions.sequence)", 2)
+function Element.actions(self: Element, actions: { any })
+	-- Required here, since the actions' module needs this one's to be there first.
+	local Actions = require("./actions/Actions")
+	self:addAction(Actions.sequence(table.unpack(actions)))
 end
 
 function Element.removeAction(self: Element, action: any)

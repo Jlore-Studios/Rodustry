@@ -26,7 +26,9 @@ return {
 		for _, typeName in { "item", "liquid", "status", "bullet", "unit", "block", "weather", "planet", "sector" } do
 			local entries = data.entries(typeName)
 			local seq = Vars.content:getBy(ContentType[typeName])
-			assert.equal(seq.size, #entries, `{typeName} count`)
+			-- the build tower's init makes the last unit type, which the content's own files don't declare
+			local made = if typeName == "unit" then 1 else 0
+			assert.equal(seq.size, #entries + made, `{typeName} count`)
 			for i, entry in entries do
 				local content = seq:get(i - 1)
 				assert.equal(content.id, i - 1, `{typeName} {i - 1}'s id`)
@@ -35,6 +37,7 @@ return {
 				end
 			end
 		end
+		assert.equal(Vars.content:units():peek().name, "turret-unit-build-tower")
 		assert.equal(Vars.content:item(0), Items.copper)
 		assert.equal(Vars.content:item("copper"), Items.copper)
 		assert.equal(Vars.content:liquid("water"), Liquids.water)
@@ -143,6 +146,27 @@ return {
 		assert.equal(Vars.content:items().size, 1, "the copy's lists are its own")
 	end,
 
+	["a temporary mapper gives a save's ids, for the types it has"] = function()
+		build()
+		local loader = Vars.content
+		local mapper = {}
+		for _, type in ContentType.all do
+			mapper[type.ordinal + 1] = { n = 0 }
+		end
+		mapper[ContentType.item.ordinal + 1] = { n = 3, [1] = Items.lead, [3] = Items.coal }
+		loader:setTemporaryMapper(mapper)
+		assert.equal(loader:item(0), Items.lead)
+		assert.equal(loader:item(1), Items.copper, "content the game no longer has is id 0's")
+		assert.equal(loader:item(2), Items.coal)
+		assert.equal(loader:item(3), Items.copper, "an id past the save's is id 0's")
+		assert.equal(loader:item(-1), nil)
+		assert.equal(loader:liquid(0), Liquids.water, "a type the save has none of keeps its ids")
+		assert.equal(loader:copy():item(0), Items.lead)
+		loader:setTemporaryMapper(nil)
+		assert.equal(loader:item(0), Items.copper)
+		assert.equal(loader:statusEffect("boss").name, "boss")
+	end,
+
 	["transformName prefixes the current mod's name"] = function()
 		local loader = ContentLoader.new()
 		assert.equal(loader:transformName("thing"), "thing")
@@ -231,9 +255,6 @@ return {
 				end,
 				function()
 					loader:loadColors()
-				end,
-				function()
-					loader:setTemporaryMapper({})
 				end,
 			}
 		do
