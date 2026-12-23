@@ -27,8 +27,8 @@ Where the port stands on 2026-12-23. Every session reads this first. The coordin
 
 ## Required checks
 
-`main`'s branch protection should require these CI jobs: `format`, `lint`, `types`, `test`, `test-2`, `build`, `tracker`,
-`content`, `content-again`, `parity` and `bench`.
+`main`'s branch protection should require these CI jobs: `format`, `lint`, `types`, `test`, `test-2`, `test-3`, `build`,
+`tracker`, `content`, `content-again`, `parity` and `bench`.
 
 ## For the person
 

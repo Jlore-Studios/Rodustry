@@ -5,7 +5,7 @@
 --   lune run tests/run                 every spec
 --   lune run tests/run Purity Rand     only the specs whose name contains one of these words
 --   lune run tests/run --jobs 4        every spec, split over processes of which four run at once
---   lune run tests/run --jobs 4 --machine 1/2   the first of two machines' share of those processes (what CI does)
+--   lune run tests/run --jobs 4 --machine 1/3   the first of three machines' share of those processes (what CI does)
 --   lune run tests/run --part 2/16     one of those parts, to run what a failing process ran
 --
 -- A spec is any tests/**/<Name>.spec.luau. It returns a table of named test functions, and a test fails by erroring
@@ -32,6 +32,43 @@ local task = require("@lune/task")
 -- How many parts --jobs makes for each process it runs at once.
 local PARTS_PER_JOB = 4
 
+-- The specs that take 40 seconds or more in CI, the longest first. The parts take turns with these, so that no machine has
+-- most of them, and start with the longest. CI's log has the times ("slow: ..."). A new long one works without its name
+-- here, and only makes one part longer.
+local LONG = {
+	"Parity",
+	"upstream/mindustry/SectorValidity6",
+	"upstream/mindustry/SectorValidity3",
+	"upstream/mindustry/SectorValidity7",
+	"core/io/BundledMaps5",
+	"upstream/mindustry/SectorValidity5",
+	"core/io/BundledMaps2",
+	"upstream/mindustry/SectorValidity4",
+	"upstream/mindustry/SectorValidity8",
+	"upstream/mindustry/ApplicationTests",
+	"upstream/mindustry/SectorValidity1",
+	"core/io/BundledMaps8",
+	"core/net/PlayedMaps1",
+	"core/io/BundledMaps6",
+	"core/io/BundledMaps4",
+	"upstream/mindustry/SectorValidity2",
+	"core/logic/LogicEditor",
+	"core/io/MapIO",
+	"core/io/BundledMaps7",
+	"core/io/BundledMaps1",
+	"roblox/Demo",
+	"core/io/BundledMaps3",
+	"core/maps/planet/PlanetSectors",
+	"api/Files",
+	"core/maps/planet/PlanetGenerators",
+	"roblox/Join",
+	"core/net/PlayedMaps3",
+	"core/net/PlayedMaps4",
+	"core/net/PlayedMaps2",
+	"core/editor/EditorScreen",
+	"roblox/Game",
+}
+
 local filters: { string } = {}
 local jobs, part, parts = 1, 1, 1
 local machine, machines = 1, 1
@@ -52,8 +89,8 @@ do
 		elseif arg == "--machine" then
 			i += 1
 			local a, b = string.match(args[i] or "", "^(%d+)/(%d+)$")
-			machine, machines = assert(tonumber(a), "--machine takes one of how many, like 1/2"), tonumber(b) :: number
-			assert(machine >= 1 and machine <= machines, "--machine takes one of how many, like 1/2")
+			machine, machines = assert(tonumber(a), "--machine takes one of how many, like 1/3"), tonumber(b) :: number
+			assert(machine >= 1 and machine <= machines, "--machine takes one of how many, like 1/3")
 		else
 			table.insert(filters, arg)
 		end
@@ -115,6 +152,10 @@ end
 -- The part that a spec is in: by a hash of its name, so that a new spec joins one part and leaves the others as they
 -- were. Specs that share a part can break each other, and a spec that does should fail in the change that brings it.
 local function partOf(spec: string, count: number): number
+	local long = table.find(LONG, (string.gsub(spec, "%.spec$", "")))
+	if long ~= nil then
+		return (long - 1) % count + 1
+	end
 	local hash = 5381
 	for i = 1, #spec do
 		hash = (hash * 33 + string.byte(spec, i)) % 2 ^ 32
@@ -127,6 +168,9 @@ end
 -- failure.
 local function runParts(count: number)
 	local ran, passed, failed, started, done = 0, 0, 0, 0, 0
+	for _, name in if #filters == 0 then LONG else {} do
+		assert(table.find(specs, `{name}.spec`), `LONG has "{name}", and there is no such spec`)
+	end
 	local mine: { number } = {}
 	for k = machine, count, machines do
 		table.insert(mine, k)
