@@ -1,10 +1,9 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- TechTree (src/core/content/TechTree.luau): the builders over a small tree, the node's data and wiring, and its
--- objectives, and the settings, bundle and icon paths erroring.
+-- objectives, and the settings and icon paths erroring. TechTrees.spec has the game's own trees.
 
 local assert = require("../../assert")
-local keep = require("../../keep")
 local Item = require("../../../src/core/type/Item")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local ObjectFloatMap = require("../../../src/core/arc/struct/ObjectFloatMap")
@@ -16,19 +15,16 @@ local Vars = require("../../../src/core/Vars")
 
 local TechNode = TechTree.TechNode
 
--- Fresh items and an empty tree, so each test owns its content and no node of one stays in the game's tree.
+-- Fresh items, so each test owns its content.
 local function items(): (any, any, any)
 	Vars.init()
-	for _, list: any in { TechTree.all, TechTree.roots } do
-		list.items, list.size = {}, 0
-	end
 	local copper = Item.new("copper")
 	local lead = Item.new("lead")
 	local thorium = Item.new("thorium")
 	return copper, lead, thorium
 end
 
-return keep({ TechTree.all, TechTree.roots }, {
+local tests: { [string]: () -> () } = {
 	["nodeRoot makes a root, and node nests under the context"] = function()
 		local copper, lead, thorium = items()
 		local root: any
@@ -105,6 +101,8 @@ return keep({ TechTree.all, TechTree.roots }, {
 		parent.researchCostMultipliers = mults
 		local child = TechNode.new(parent, lead, { ItemStack.new(lead, 10) })
 		assert.equal(child.requirements[1].amount, 20)
+		-- An item the map hasn't got costs what it does.
+		assert.equal(TechNode.new(parent, lead, { ItemStack.new(copper, 7) }).requirements[1].amount, 7)
 		-- The caller's stacks are untouched: the node copies them first.
 		assert.truthy(parent.requirements ~= child.requirements)
 	end,
@@ -197,17 +195,25 @@ return keep({ TechTree.all, TechTree.roots }, {
 		assert.equal(produced.objectives.size, 1)
 		assert.truthy(getmetatable(produced.objectives:get(0)) == Objectives.Produce)
 		assert.truthy(rawequal(produced.objectives:get(0).content, copper))
+
+		-- With objectives of its own, those come first, and its children are made too.
+		produced = TechTree.nodeProduce(copper, Seq.with(mine), function()
+			child = TechTree.node(lead)
+		end)
+		assert.equal(produced.objectives.size, 2)
+		assert.truthy(rawequal(produced.objectives:get(0), mine))
+		assert.truthy(getmetatable(produced.objectives:get(1)) == Objectives.Produce)
+		assert.truthy(child.parent == produced)
 	end,
 
-	["localizedName and the icon need the bundle and rendering"] = function()
+	["a node's icon is its own, and its content's needs rendering"] = function()
 		local copper = items()
 		local node = TechTree.node(copper)
 		assert.errors(function()
-			node:localizedName()
-		end, "bundle")
-		assert.errors(function()
 			node:getIcon()
 		end, "rendering")
+		node.icon = "an icon"
+		assert.equal(node:getIcon(), "an icon")
 	end,
 
 	["a detached node skips the content wiring"] = function()
@@ -219,4 +225,19 @@ return keep({ TechTree.all, TechTree.roots }, {
 		assert.equal(#node.finishedRequirements, 0)
 		assert.truthy(TechTree.all:contains(node))
 	end,
-})
+}
+
+-- Each test takes its nodes off the tree again: specs after this one run in the same process, and look through all of it.
+for name, test in tests do
+	tests[name] = function()
+		local all, roots = TechTree.all:copy(), TechTree.roots:copy()
+		local ok, err = pcall(test)
+		TechTree.all:set(all)
+		TechTree.roots:set(roots)
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+return tests

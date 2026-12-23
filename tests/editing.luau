@@ -6,8 +6,8 @@ local EditorTool = require("../src/core/editor/EditorTool")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local Num = require("../src/core/java/Num")
-local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Point2 = require("../src/core/arc/math/geom/Point2")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
 local latest = require("./latest")
@@ -100,7 +100,6 @@ function editing.within(fn: () -> ())
 	for _, name in { "colored-floor", "colored-wall" } do
 		content:block(name).lastConfig = -1
 	end
-	-- Each power node that joins a world raises maxRange.
 	local world, headless, maxRange = Vars.world, Vars.headless, PowerNode.maxRange
 	Vars.world = World.new()
 	Vars.headless = false

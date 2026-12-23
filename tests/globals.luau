@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The port's globals that specs of one process share: the fields of Vars and Core, Events' listeners, and the length of
--- a frame (Time.delta, and the provider updateGlobal() takes it from). The runner (tests/run.luau) compares them before
+-- The port's globals that specs of one process share: the fields of Vars and Core, Events' listeners, the length of a
+-- frame (Time.delta, and the provider updateGlobal() takes it from), the entities in Groups, and the statics of other
+-- modules that have leaked from one spec into another (STATICS: add the next one there). The runner (tests/run.luau) compares them before
 -- and after each spec, and tests/keep.luau puts them back after a test.
 --
 -- Two things may stay behind. They are not a spec's own:
@@ -12,6 +13,10 @@
 local Core = require("../src/core/arc/Core")
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
+local GroupDefs = require("../src/core/entities/GroupDefs")
+local Groups = require("../src/core/gen/Groups")
+local PathClock = require("../src/core/ai/PathClock")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Time = require("../src/core/arc/util/Time")
 local Vars = require("../src/core/Vars")
 
@@ -22,6 +27,9 @@ export type Snapshot = {
 	entries: { Entry },
 	delta: number,
 	provider: () -> number,
+	statics: { any },
+	-- how many entities each group holds
+	groups: { [string]: number },
 }
 
 local globals = {}
@@ -33,11 +41,18 @@ globals.MADE_BY_INIT = {
 	"assetCacheDirectory",
 	"asyncCore",
 	"avoidance",
+	"bases",
 	"content",
 	"logicVars",
 	"state",
 	"unitPhysics",
 	"waves",
+}
+
+local STATICS: { { name: string, module: any, field: string } } = {
+	-- Each power node that joins a world raises it.
+	{ name = "PowerNode.maxRange", module = PowerNode, field = "maxRange" },
+	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
 }
 
 local mayChange: { [string]: boolean } = {}
@@ -122,12 +137,31 @@ local function eventName(class: any): string
 	return if type(class) == "table" and type(class.name) == "string" then `Trigger.{class.name}` else tostring(class)
 end
 
+local function groupSizes(): { [string]: number }
+	local sizes = {}
+	for _, def in GroupDefs.groups do
+		sizes[def.name] = (Groups :: any)[def.name]:size()
+	end
+	return sizes
+end
+
 function globals.snapshot(): Snapshot
 	local fields = {}
 	for name, module in MODULES do
 		fields[name] = table.clone(module)
 	end
-	return { fields = fields, entries = table.clone(entries), delta = Time.delta, provider = provider }
+	local statics = {}
+	for i, static in STATICS do
+		statics[i] = static.module[static.field]
+	end
+	return {
+		fields = fields,
+		entries = table.clone(entries),
+		delta = Time.delta,
+		provider = provider,
+		statics = statics,
+		groups = groupSizes(),
+	}
 end
 
 local function show(value: any): string
@@ -167,6 +201,18 @@ function globals.changes(before: Snapshot): { string }
 		table.insert(out, `Time's delta provider gives {step}, and gave {stepWas}`)
 	end
 
+	for i, static in STATICS do
+		local value = static.module[static.field]
+		if value ~= before.statics[i] then
+			table.insert(out, `{static.name} is {show(value)}, and was {show(before.statics[i])}`)
+		end
+	end
+	for name, size in groupSizes() do
+		if size ~= before.groups[name] then
+			table.insert(out, `Groups.{name} holds {size}, and held {before.groups[name]}`)
+		end
+	end
+
 	local seen: { [string]: boolean } = {}
 	local function listener(entry: Entry, what: string)
 		local line = `a listener of {eventName(entry.class)} is {what}, added at {entry.from}`
@@ -193,11 +239,20 @@ function globals.changes(before: Snapshot): { string }
 	return out
 end
 
--- Puts back what no module's field holds: the listeners, in their order, with those that stay after them, and the length
--- of a frame.
+-- Puts back what a spec has no other way to: the listeners, in their order, with those that stay after them, the length
+-- of a frame and the statics. The groups are emptied if one holds more than it did.
 function globals.restoreHidden(before: Snapshot)
 	setDeltaProvider(before.provider)
 	Time.delta = before.delta
+	for i, static in STATICS do
+		static.module[static.field] = before.statics[i]
+	end
+	for name, size in groupSizes() do
+		if size > before.groups[name] then
+			Groups.clear()
+			break
+		end
+	end
 
 	local had: { [Entry]: boolean } = {}
 	for _, entry in before.entries do

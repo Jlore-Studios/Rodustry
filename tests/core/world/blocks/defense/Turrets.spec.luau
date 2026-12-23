@@ -13,7 +13,9 @@
 -- skip.
 
 local assert = require("../../../../assert")
+local drawn = require("../../../../drawn")
 local Blocks = require("../../../../../src/core/content/Blocks")
+local Building: any = require("../../../../../src/core/entities/Building")
 local Bullets = require("../../../../../src/core/content/Bullets")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local ConsumeCoolant = require("../../../../../src/core/world/consumers/ConsumeCoolant")
@@ -27,6 +29,7 @@ local DrawTurret = require("../../../../../src/core/world/draw/DrawTurret")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fx = require("../../../../../src/core/content/Fx")
 local ItemTurret = require("../../../../../src/core/world/blocks/defense/turrets/ItemTurret")
+local LAccess: any = require("../../../../../src/core/logic/LAccess")
 local LaserTurret = require("../../../../../src/core/world/blocks/defense/turrets/LaserTurret")
 local LiquidTurret = require("../../../../../src/core/world/blocks/defense/turrets/LiquidTurret")
 local Num = require("../../../../../src/core/java/Num")
@@ -146,12 +149,18 @@ return {
 		assert.equal(turret.trackingRange, 80, "raised to the range after Block's init")
 		turret:setStats()
 		assert.equal(turret.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			turret:icons()
-		end, "not yet ported (Core.atlas)", "no regions loaded, so finalIcons reaches for the atlas")
-		assert.errors(function()
-			turret:placeEnded({}, nil, 0, nil)
-		end, "not yet ported")
+		drawn.withAtlas({ turret.name, "block-3" }, function()
+			assert.equal(drawn.regionNames(turret:icons()), { "error" }, "no regions loaded")
+			turret:load()
+			assert.equal(drawn.regionNames(turret:icons()), { "block-3", turret.name }, "its base, then its preview")
+		end)
+		-- Placed facing up, the turret's own building starts turned up. Any other is left as it is.
+		local placed: any = setmetatable({ rotation = 1, rotationField = 0 }, Turret.TurretBuild)
+		turret:placeEnded({ build = placed }, nil, 1, nil)
+		assert.equal(placed.rotationField, 90)
+		local other: any = { rotation = 1, rotationField = 0 }
+		turret:placeEnded({ build = other }, nil, 1, nil)
+		assert.equal(other.rotationField, 0)
 	end,
 
 	["a ground-blind turret skips the overlap check, and a negative cooldown takes the reload"] = function()
@@ -216,12 +225,13 @@ return {
 		assert.equal(consumer.filter(copper), true)
 		assert.equal(consumer.filter(coal), false)
 		consumer:display({}) -- upstream's anonymous override shows nothing
-		local fakeBuild: any = {
+		-- Upstream's filter asks for an ItemTurretBuild.
+		local fakeBuild: any = setmetatable({
 			ammo = Seq.new(),
 			cheating = function(_self: any): boolean
 				return false
 			end,
-		}
+		}, ItemTurret.ItemTurretBuild)
 		assert.equal(consumer:efficiency(fakeBuild), 0, "no ammo held")
 		fakeBuild.ammo:add({ amount = 2 })
 		assert.equal(consumer:efficiency(fakeBuild), 0, "less than a shot held")
@@ -603,5 +613,38 @@ return {
 			string.find(statshape.shape(harmless.stats), "status", 1, true) == nil,
 			"no status line at no chance"
 		)
+	end,
+
+	["a turret's building hands on what Building does too, and stops its sound as it goes"] = function()
+		build()
+		local calls: { string } = {}
+		local before = {}
+		for _, name in { "remove", "onDestroyed", "placed", "controlObject" } do
+			before[name] = Building[name]
+			Building[name] = function()
+				table.insert(calls, name)
+			end
+		end
+		local ok, err = pcall(function()
+			local turret: any = setmetatable({
+				block = { activationTime = 30 },
+				activationTimer = 0,
+				soundLoop = {
+					stop = function()
+						table.insert(calls, "stop")
+					end,
+				},
+			}, Turret.TurretBuild)
+			turret:remove()
+			turret:onDestroyed()
+			turret:placed()
+			assert.equal(turret.activationTimer, 30)
+			turret:controlObject(LAccess.config, nil, 0, 0, 0)
+		end)
+		for name, func in before do
+			Building[name] = func
+		end
+		assert.truthy(ok, err)
+		assert.equal(table.concat(calls, " "), "remove stop onDestroyed stop placed controlObject")
 	end,
 }

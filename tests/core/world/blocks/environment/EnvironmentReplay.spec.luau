@@ -250,7 +250,7 @@ return keep({}, {
 		end)
 	end,
 
-	["the drawing and the player's input still error"] = function()
+	["the player's input and what a client recaches still error"] = function()
 		withMap(function(tiles)
 			assert.errors(function()
 				block("character-overlay"):onPicked(tiles[1])

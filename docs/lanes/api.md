@@ -49,6 +49,10 @@ CI splits the specs over four processes, and the split moves as specs are added,
    clocks (`Time.time`, `Time.globalTime`, `PathClock.ticks`), which only grow.
 
 5. `lane/api-05-spec-guard`: the runner holds every spec to that, by name.
+   It watches `Vars`, `Core`, listeners, a frame's length, the entities in `Groups`, and the statics in `STATICS`
+   (`tests/globals.luau`): when another module's static leaks from one spec into another, add it there.
+   A spec that replaces a class (`BaseTurret.BaseTurretBuild`) must make the content first: a module that loads while
+   it is replaced keeps the stand-in as its parent class.
    To look for what it can't see, run the specs in shuffled orders, each split over four processes. More than four at
    once run out of memory.
 6. `lane/api-07-runner-memory`: `tests/run --jobs 4` splits the specs into 16 parts and runs four at a time. A process

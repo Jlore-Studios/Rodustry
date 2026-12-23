@@ -221,7 +221,7 @@ return {
 		assert.equal(stack.item, copper)
 	end,
 
-	["settings, icons, the bundle and the universe error"] = function()
+	["settings, icons and the bundle error, and the light needs a universe"] = function()
 		local planet = world()
 		local sector = planet.sectors:get(0)
 		assert.errors(function()
@@ -242,6 +242,15 @@ return {
 		end, "bundle")
 		assert.errors(function()
 			sector:getLight()
-		end, "universe")
+		end, "secondsf")
+		-- Universe.spec holds it to Java's.
+		Vars.universe = {
+			secondsf = function(): number
+				return 0
+			end,
+		}
+		local light = sector:getLight()
+		assert.truthy(light >= 0 and light <= 1)
+		Vars.universe = nil
 	end,
 }

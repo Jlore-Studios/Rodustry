@@ -5,13 +5,16 @@
 -- doesn't, and where the game's random numbers end. The first difference is an error that names the scenario, the tick,
 -- the building and the field. The payloads lane's tests/worldreplay.luau reads the same format with that lane's own ops.
 
+local BlockIndexer = require("../src/core/ai/BlockIndexer")
 local Blocks = require("../src/core/content/Blocks")
+local Building: any = require("../src/core/entities/Building")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
 local ContentLoader = require("../src/core/core/ContentLoader")
 local ContentType = require("../src/core/ctype/ContentType")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
+local distributiondraws = require("./distributiondraws")
 local DuctJunction = require("../src/core/world/blocks/distribution/DuctJunction")
 local EntityGroup = require("../src/core/entities/EntityGroup")
 local GameState = require("../src/core/core/GameState")
@@ -27,6 +30,7 @@ local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Reads = require("../src/core/arc/util/io/Reads")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
+local StackConveyor: any = require("../src/core/world/blocks/distribution/StackConveyor")
 local Team = require("../src/core/game/Team")
 local Time = require("../src/core/arc/util/Time")
 local Unloader = require("../src/core/world/blocks/storage/Unloader")
@@ -37,8 +41,9 @@ local Writes = require("../src/core/arc/util/io/Writes")
 local check = require("./assert")
 local fs = require("@lune/fs")
 local json = require("../tools/json")
-local longhex = require("./longhex")
 local latest = require("./latest")
+local listeners = require("../tools/listeners")
+local longhex = require("./longhex")
 
 local replay = {}
 
@@ -70,24 +75,10 @@ local function toBits(value: number): number
 end
 
 local logic: any = nil
--- The content it was launched with: another spec in the process may replace that.
+-- The replay's own world, and the content it was launched with: another spec in the process may replace that.
+local ownWorld: any = nil
 local launched: any = nil
 local junction: any = nil
-
--- The launch: the content and one Logic, as the Java harness's setup makes them.
-local function launch()
-	if Vars.content ~= launched or not latest(launched) then
-		Vars.init()
-		Vars.world = World.new()
-		Vars.content:createBaseContent()
-		logic = Logic.new()
-		Vars.content:init()
-		launched = Vars.content
-		junction = nil
-	end
-	-- A world for each test, as what it listens with goes with the test (tests/keep.luau).
-	Vars.world = World.new()
-end
 
 -- The duct junction: no upstream block is one, so the harness and the replay each make one. A content loader of its own
 -- keeps it out of the game's.
@@ -100,6 +91,32 @@ local function ductJunction(): any
 		junction:init()
 	end
 	return junction
+end
+
+-- The indexer that the replays use, and what it and the world listen with, which are only there while a scenario runs.
+local indexer: any = nil
+local listening: listeners.Listeners = {}
+
+-- The launch: the content and one Logic, as the Java harness's setup makes them.
+local function launch()
+	if Vars.content ~= launched or not latest(launched) then
+		Vars.init()
+		local _, worlds = listeners.capture(function()
+			ownWorld = World.new()
+		end)
+		Vars.world = ownWorld
+		Vars.content:createBaseContent()
+		logic = Logic.new()
+		Vars.content:init()
+		local _, registered = listeners.capture(function()
+			indexer = BlockIndexer.new()
+		end)
+		listening = table.move(registered, 1, #registered, #worlds + 1, worlds)
+		launched = Vars.content
+		junction = nil
+		distributiondraws.load(ductJunction())
+	end
+	Vars.world = ownWorld
 end
 
 local function block(name: string): any
@@ -291,6 +308,30 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		Vars.state.rules[op.name] = if type(op.value) == "table" then toFloat(op.value.f) else op.value
 	elseif kind == "cheat" then
 		Vars.state.rules.teams:get(Team.get(op.team)).cheat = true
+	elseif kind == "client" then
+		-- As a client's: the belts look at their neighbors, and power is short. Recaching is the renderer's.
+		local recache = Building.recache
+		Building.recache = function() end
+		Vars.headless = false
+		local ok, err = pcall(function()
+			for _, b in everyBuilding() do
+				if Building.instanceOf(b, StackConveyor.StackConveyorBuild) then
+					b:onProximityUpdate()
+				end
+				if b.power ~= nil then
+					b.power.status = toFloat(op.status)
+				end
+			end
+		end)
+		Vars.headless = true
+		Building.recache = recache
+		if not ok then
+			error(err, 0)
+		end
+	elseif kind == "square" then
+		for _, name in op.blocks do
+			block(name).squareSprite = op.value
+		end
 	elseif kind == "place" then
 		wake()
 		Vars.world:tile(op.x, op.y):setBlock(block(op.block), Team.get(op.team), op.rot)
@@ -442,6 +483,10 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 				same(`tick {clock.tick}: buildings`, index, #expected.builds)
 			end
 		end
+	elseif kind == "draws" then
+		distributiondraws.run(op)
+	elseif kind == "plans" then
+		distributiondraws.plans(op, configValue)
 	elseif kind == "reread" then
 		local index = 0
 		for _, b in everyBuilding() do
@@ -462,7 +507,6 @@ end
 
 -- Runs a scenario from the log, and errors at the first thing that differs from Java's.
 local function play(scenario: Scenario)
-	launch()
 	logic:reset()
 	Groups.clear()
 	-- An earlier spec's entities may still wait to be pooled, and a fire draws new timers as it is.
@@ -505,13 +549,17 @@ end
 
 -- Runs the scenario, and leaves the port's globals as it found them, for the next spec.
 function replay.run(scenario: Scenario)
-	local world, headless, state = Vars.world, Vars.headless, Vars.state
+	local world, headless, state, wasIndexer = Vars.world, Vars.headless, Vars.state, Vars.indexer
 	-- Java's static, which a placed node raises.
 	local maxRange = PowerNode.maxRange
 	Vars.headless = true
+	launch()
+	Vars.indexer = indexer
+	listeners.add(listening)
 	local ok, err = pcall(play, scenario)
 	Groups.clear()
-	Vars.world, Vars.headless, Vars.state = world, headless, state
+	listeners.remove(listening)
+	Vars.world, Vars.headless, Vars.state, Vars.indexer = world, headless, state, wasIndexer
 	PowerNode.maxRange = maxRange
 	if not ok then
 		error(err, 0)

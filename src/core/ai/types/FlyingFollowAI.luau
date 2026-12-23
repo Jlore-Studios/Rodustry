@@ -56,7 +56,7 @@ function FlyingFollowAI.updateMovement(self: any)
 			unit.y,
 			Num.max(unit.type.range, 400),
 			function(u: any): boolean
-				return not u.dead and not FlyingFollowAI.instanceOf(u:controller()) and u.type ~= unit.type
+				return not u.dead and not FlyingFollowAI.instanceOf(u.controller) and u.type ~= unit.type
 			end,
 			function(u: any, tx: number, ty: number): number
 				return f32(-u.maxHealth + f32(Mathf.dst2(u.x, u.y, tx, ty) / 6400))

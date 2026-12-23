@@ -7,6 +7,10 @@
 local LAccess = require("../../../src/core/logic/LAccess")
 local Senseable = require("../../../src/core/logic/Senseable")
 local assert = require("../../assert")
+local json = require("../../../tools/json")
+local fs = require("@lune/fs")
+local drawcases = require("../../drawcases")
+local drawn = require("../../drawn")
 local Attribute = require("../../../src/core/world/meta/Attribute")
 local Block = require("../../../src/core/world/Block")
 local BlockFlag = require("../../../src/core/world/meta/BlockFlag")
@@ -26,6 +30,7 @@ local ConsumePowerCondition = require("../../../src/core/world/consumers/Consume
 local ConsumePowerDynamic = require("../../../src/core/world/consumers/ConsumePowerDynamic")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Env = require("../../../src/core/world/meta/Env")
+local InputHandler = require("../../../src/core/input/InputHandler")
 local Item = require("../../../src/core/type/Item")
 local Planet = require("../../../src/core/type/Planet")
 local ItemStack = require("../../../src/core/type/ItemStack")
@@ -34,6 +39,13 @@ local Rect = require("../../../src/core/arc/math/geom/Rect")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local TargetPriority = require("../../../src/core/entities/TargetPriority")
 local Team = require("../../../src/core/game/Team")
+local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
+local Core = require("../../../src/core/arc/Core")
+local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
+local Num = require("../../../src/core/java/Num")
+local Tile = require("../../../src/core/world/Tile")
+local Time = require("../../../src/core/arc/util/Time")
+local Sprites = require("../../../src/view/Sprites")
 local Vars = require("../../../src/core/Vars")
 
 -- Runs fn with a fresh loader and state, then puts the old ones back.
@@ -855,14 +867,51 @@ return {
 			assert.errors(function()
 				block:percentSolid(0, 0)
 			end, "not yet ported (World)")
-			assert.errors(function()
-				block:getDisplayName(nil)
-			end, "not yet ported (Tile)")
+			assert.equal(block:getDisplayName({}), block.localizedName)
+			block.uiIcon = "icon"
+			assert.equal(block:getDisplayIcon({}), "icon")
+			local shown: any = {
+				getDisplayName = function()
+					return "its own"
+				end,
+				getDisplayIcon = function()
+					return "its icon"
+				end,
+			}
+			assert.equal(block:getDisplayName({ build = shown }), "its own", "a building has the say")
+			assert.equal(block:getDisplayIcon({ build = shown }), "its icon")
 			assert.equal(#block:getEdges(), 4, "a size-1 block's edges are Edges' ring")
 			assert.equal(#block:getInsideEdges(), 4)
-			assert.errors(function()
-				Block.findPlan(nil, 0, 0, nil)
-			end, "not yet ported (InputHandler)")
+			-- Only InputHandler's QueryEachable finds, in a square a tile wide unless told. LiquidDraws.spec holds what
+			-- it finds to Java's.
+			local none: any = function(): boolean
+				return false
+			end
+			assert.equal(Block.findPlan(nil, 0, 0, none), nil, "no list")
+			assert.equal(Block.findPlan(Seq.with({ x = 0, y = 0 }), 0, 0, none), nil, "a list that can't find")
+			local query: any = setmetatable({}, InputHandler.QueryEachable)
+			function query.find(_self: any, x: number, y: number, size: number, check: any): any
+				return { x, y, size, check }
+			end
+			assert.equal(Block.findPlan(query, 2, 3, none), { 2, 3, 1, none })
+			assert.equal(Block.findPlan(query, 2, 3, 5, none), { 2, 3, 5, none })
+			assert.equal(
+				Block.findPlan(Seq.with({}), 0, 0, function()
+					return true
+				end),
+				nil
+			)
+			local asked: any = {}
+			local tree = InputHandler.QueryEachable.new({
+				find = function(_self: any, x: number, y: number, w: number, h: number)
+					asked = { x, y, w, h }
+					return "a plan"
+				end,
+			}, {})
+			assert.equal(Block.findPlan(tree, 3, 4, function() end), "a plan")
+			assert.equal(asked, { 20, 28, 8, 8 })
+			assert.equal(Block.findPlan(tree, 3, 4, 2, function() end), "a plan")
+			assert.equal(asked, { 16, 24, 16, 16 })
 			assert.equal(block:isFloor(), false)
 			assert.equal(block:isOverlay(), false)
 			assert.equal(block:environmentBuildable(), true, "shown on every planet while the set is empty")
@@ -881,56 +930,123 @@ return {
 		end)
 	end,
 
-	["rendering, Tmp and Json paths error by name"] = function()
+	["a block's own methods draw what Java's do"] = function()
+		withWorld(function()
+			Vars.content:createBaseContent()
+			Vars.content:init()
+			local list = drawn.setupRenderer()
+			Core.atlas = Sprites.atlas()
+			local globalTime = Time.globalTime
+			Time.globalTime = 37.5
+			local block: any = newBlock()
+			block.fullIcon = Core.atlas:find("router")
+			local failures = {}
+			for i, case in json.decode(fs.readFile("data/upstream/vectors/blockmethods.json")) do
+				block.size = case.size
+				block.offset = (case.size + 1) % 2 * Vars.tilesize / 2
+				block.region = Core.atlas:find(case.region)
+				block.variants = case.variants
+				block.variantRegions =
+					{ Core.atlas:find("router"), Core.atlas:find("container"), Core.atlas:find("silicon-smelter") }
+				block.lightRadius = Num.f32(case.lightRadius)
+				block.lightColor = drawcases.color(case.lightColor)
+				block.rotate, block.rotateDraw = case.rotate, case.rotateDraw
+				local tile: any = Tile.new(case.tile[1], case.tile[2])
+				tile.blockField = block
+				local plan = BuildPlan.new(case.plan[1], case.plan[2], case.plan[3], block)
+				plan.animScale = Num.f32(case.plan[4])
+				local calls: { [string]: () -> () } = {
+					drawBase = function()
+						block:drawBase(tile)
+					end,
+					drawBaseCached = function()
+						block:drawBaseCached(tile)
+					end,
+					drawEnvironmentLight = function()
+						block:drawEnvironmentLight(tile)
+						drawn.lights()
+					end,
+					drawPlace = function()
+						block:drawPlace(3, 4, case.rotation, true)
+					end,
+					drawSideRegion = function()
+						block:drawSideRegion(block.region, case.x, case.y, case.rotation)
+					end,
+					drawOtherPlayerPlan = function()
+						block:drawOtherPlayerPlan(plan, Seq.new(), Num.f32(case.alpha))
+					end,
+					drawPlanConfigCenter = function()
+						local water, duo = Vars.content:liquid("water"), Vars.content:block("duo")
+						block:drawPlanConfigCenter(plan, Vars.content:item(case.item), "unloader-center")
+						block:drawPlanConfigCenter(plan, water, "unloader-center", true)
+						block:drawPlanConfigCenter(plan, nil, "unloader-center", true)
+						block:drawPlanConfigCenter(plan, nil, "unloader-center")
+						block:drawPlanConfigCenter(plan, duo, "unloader-center", true)
+					end,
+				}
+				for name, want in case.drawn do
+					list:begin()
+					Draw.reset()
+					Draw.z(30)
+					calls[name]()
+					list:finish()
+					local why = drawn.difference(list, want)
+					if why ~= nil then
+						table.insert(failures, `{i} {name}: {why}`)
+					end
+				end
+			end
+			Time.globalTime = globalTime
+			Draw.z(0)
+			drawn.teardownRenderer()
+			assert.equal(failures, {})
+		end)
+	end,
+
+	["the regions, icons and colors of a block answer as Java's do"] = function()
 		withWorld(function()
 			local block = newBlock()
-			for _, name in
+			drawn.withAtlas({ block.name, `{block.name}1`, `{block.name}2`, `{block.name}-team` }, function()
+				block:loadIcon()
+				block:load()
+				assert.equal(block.region.name, block.name)
+				assert.equal(block.teamRegion.name, `{block.name}-team`)
+				assert.equal(#block.teamRegions, #Team.all)
+				assert.equal(drawn.regionNames(block:icons()), { block.name, `{block.name}-team` })
+				assert.truthy(rawequal(block:getGeneratedIcons(), block:getGeneratedIcons()), "made once")
+				assert.equal(block:makeIconRegions(), {})
+				local plan = { block = block }
+				assert.truthy(rawequal(block:getPlanRegion(plan, nil), block.fullIcon))
+				block.variants = 2
+				block:load()
+				assert.equal(drawn.regionNames(block:getVariantRegions()), { `{block.name}1`, `{block.name}2` })
+				block:resetGeneratedIcons()
+				assert.equal(drawn.regionNames(block:getGeneratedIcons()), { `{block.name}1`, `{block.name}-team` })
+			end)
+			assert.truthy(rawequal(block:getColor(nil), block.mapColor))
+			block.minimapColor = function()
+				return 0x336699ff
+			end
+			assert.equal(block:getColor(nil):toString(), "336699ff")
+		end)
+	end,
+
+	["drawing with a font or a pixmap errors by name"] = function()
+		withWorld(function()
+			local block = newBlock()
+			for name, what in
 				{
-					"drawBase",
-					"drawBaseCached",
-					"drawShadow",
-					"drawEnvironmentLight",
-					"drawPotentialLinks",
-					"drawOtherPlayerPlan",
-					"drawPlanRegion",
-					"drawDefaultPlanRegion",
-					"getPlanRegion",
-					"getDisplayIcon",
-					"icons",
-					"makeIconRegions",
-					"getGeneratedIcons",
-					"getVariantRegions",
-					"createIcons",
-					"load",
+					createIcons = "Pixmap",
+					drawPlaceText = "fonts",
 				}
 			do
 				assert.errors(function()
-					Block[name](block, nil)
-				end, "not yet ported (rendering)", name)
+					block[name](block, nil)
+				end, `not yet ported ({what})`, name)
 			end
-			assert.errors(function()
-				block:drawPlace(0, 0, 0, false)
-			end, "not yet ported (rendering)")
-			assert.errors(function()
-				block:drawSideRegion(nil, 0, 0, 0)
-			end, "not yet ported (rendering)")
-			assert.errors(function()
-				block:drawPlaceText("x", 0, 0, false)
-			end, "not yet ported (rendering)")
-			assert.errors(function()
-				block:drawPlan(nil, nil, false)
-			end, "not yet ported (rendering)")
-			assert.errors(function()
-				block:drawPlanConfigCenter(nil, nil, "x")
-			end, "not yet ported (rendering)")
+			block:drawPotentialLinks(0, 0)
 			block:setStats()
 			assert.equal(block.stats.useCategories, true, "setStats runs")
-			block.minimapColor = function()
-				return 5
-			end
-			assert.errors(function()
-				block:getColor(nil)
-			end, "not yet ported (Tmp)")
 		end)
 	end,
 

@@ -455,6 +455,8 @@ for name, case in cases do
 	cases[name] = function()
 		local vars, delta = table.clone(Vars), Time.delta
 		local ok, err = pcall(case)
+		-- Its displays leave the entity groups while they are still on the list, which each one's remove() takes it off.
+		Groups.clear()
 		for key in table.clone(Vars) do
 			Vars[key] = vars[key]
 		end

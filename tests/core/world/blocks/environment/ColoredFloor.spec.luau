@@ -1,10 +1,12 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The editor-tinted floors and overlays (src/core/world/blocks/environment/): ColoredFloor's white default,
--- CharacterOverlay's character codec, RuneOverlay's rune codec, and the tiled constructors. UI and
--- rendering paths error "not yet ported".
+-- CharacterOverlay's character codec, RuneOverlay's rune codec, and the tiled constructors. What each
+-- draws is held to Java's (tests/productiondraws.luau). UI paths error "not yet ported".
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
+local draws = require("../../../../productiondraws")
 local CharacterOverlay = require("../../../../../src/core/world/blocks/environment/CharacterOverlay")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local ColoredFloor = require("../../../../../src/core/world/blocks/environment/ColoredFloor")
@@ -17,7 +19,7 @@ local function setup()
 	Vars.init()
 end
 
-return {
+return keep({}, {
 	["a colored floor saves its color, defaulting to white"] = function()
 		setup()
 		local floor = ColoredFloor.new("colored-floor")
@@ -28,9 +30,7 @@ return {
 		assert.equal(floor.defaultColor, Color.white)
 		assert.equal(floor.defaultColorRgba, Color.white:rgba())
 		assert.equal(floor.lastConfig, Color.white:rgba())
-		assert.errors(function()
-			floor:drawBase(nil)
-		end, "ColoredFloor: not yet ported (rendering)")
+		draws.of("colored-floor")
 	end,
 
 	["CharacterOverlay holds upstream's 64 characters"] = function()
@@ -76,9 +76,6 @@ return {
 		assert.equal(overlay.saveConfig, true)
 		assert.equal(overlay.editorConfigurable, true)
 		assert.equal(overlay.color, Color.white)
-		assert.errors(function()
-			overlay:drawBase(nil)
-		end, "CharacterOverlay: not yet ported (rendering)")
 
 		local runes = RuneOverlay.new("rune-overlay")
 		assert.equal(runes.saveData, true)
@@ -86,9 +83,8 @@ return {
 		assert.equal(runes.saveConfig, true)
 		assert.equal(runes.editorConfigurable, true)
 		assert.equal(runes.color, Color.white)
-		assert.errors(function()
-			runes:drawBase(nil)
-		end, "RuneOverlay: not yet ported (rendering)")
+		draws.of("character-overlay")
+		draws.of("rune-overlay")
 	end,
 
 	["tiled floors and walls take their variants and size"] = function()
@@ -98,17 +94,13 @@ return {
 		local big = TiledFloor.new("big-floor", 2, 5)
 		assert.equal(big.variants, 2)
 		assert.equal(big.maxSize, 5)
-		assert.errors(function()
-			big:drawMain(nil)
-		end, "TiledFloor: not yet ported (rendering)")
 
 		local wall = TiledWall.new("tiled-wall")
 		assert.equal(wall.maxSize, 3)
 		local tall = TiledWall.new("tall-wall", 2, 4)
 		assert.equal(tall.variants, 2)
 		assert.equal(tall.maxSize, 4)
-		assert.errors(function()
-			tall:drawBase(nil)
-		end, "TiledWall: not yet ported (rendering)")
+		draws.of("test-tiles")
+		draws.of("test-tiled-wall")
 	end,
-}
+})

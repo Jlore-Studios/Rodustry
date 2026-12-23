@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitAssembler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but AssemblerAI, rendering and the UI; progress and warmup take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but AssemblerAI, the build shader and the UI; progress and warmup take a Field suffix.
 
 -- Assembles a big unit in the open area in front of it from payload,
 -- item and liquid inputs, its drones carrying the parts. Which plan it
@@ -14,7 +14,7 @@
 -- Not yet ported, each path erroring so (port/status.json):
 --   - AssemblerAI (ai's lane): updateTile and shouldConsume, and the drones.
 --     canPlaceOn until Vars.indexer is there (pathfinding's lane).
---   - Rendering: drawPlace, drawPlanRegion, draw, drawSelect and the side regions. UI: the bars' and the output value's
+--   - Rendering: draw past isPayload (Shaders, view's lane). UI: the bars' and the output value's
 --     contents, display.
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -24,6 +24,8 @@ local ConstructBlock = require("../ConstructBlock")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
 local ConsumeLiquidsDynamic = require("../../consumers/ConsumeLiquidsDynamic")
 local ConsumePayloadDynamic = require("../../consumers/ConsumePayloadDynamic")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local EntityProcess = require("../../../entities/EntityProcess")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Events = require("../../../arc/Events")
@@ -34,9 +36,11 @@ local Groups = require("../../../gen/Groups")
 local IntSeq = require("../../../arc/struct/IntSeq")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local LiquidStack = require("../../../type/LiquidStack")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local PayloadBlock = require("../payloads/PayloadBlock")
 local PayloadSeq = require("../../../type/PayloadSeq")
 local Rules = require("../../../game/Rules")
@@ -146,8 +150,12 @@ function UnitAssembler.getRect(self: UnitAssembler, rect: any, x: number, y: num
 	return rect
 end
 
-function UnitAssembler.drawPlace(_self: UnitAssembler, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function UnitAssembler.drawPlace(self: UnitAssembler, x: number, y: number, rotation: number, valid: boolean)
+	PayloadBlock.drawPlace(self, x, y, rotation, valid)
+
+	local rect = self:getRect(Tmp.r1, x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset, rotation)
+
+	Drawf.dashRect(if valid then Pal.accent else Pal.remove, rect)
 end
 
 function UnitAssembler.canPlaceOn(self: UnitAssembler, tile: any, team: any, rotation: number): boolean
@@ -195,8 +203,15 @@ function UnitAssembler.setBars(self: UnitAssembler)
 	end)
 end
 
-function UnitAssembler.drawPlanRegion(_self: UnitAssembler, _plan: any, _list: any)
-	notPorted("rendering")
+function UnitAssembler.drawPlanRegion(self: UnitAssembler, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(
+		if plan.rotation >= 2 then self.sideRegion2 else self.sideRegion1,
+		plan:drawx(),
+		plan:drawy(),
+		plan.rotation * 90
+	)
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy())
 end
 
 function UnitAssembler.icons(self: UnitAssembler): { any }
@@ -409,8 +424,16 @@ function UnitAssemblerBuild.shouldConsume(self: UnitAssemblerBuild): boolean
 		and self.team:activateUnitFactories()
 end
 
-function UnitAssemblerBuild.drawSelect(_self: UnitAssemblerBuild)
-	notPorted("rendering")
+function UnitAssemblerBuild.drawSelect(self: UnitAssemblerBuild)
+	(PayloadBlockBuild :: any).drawSelect(self)
+	for _, module in self.modules :: any do
+		Drawf.selected(module, Pal.accent)
+	end
+
+	Drawf.dashRect(
+		Tmp.c1:set(Pal.accent):lerp(Pal.remove, self.invalidWarmup),
+		self.block:getRect(Tmp.r1, self.x, self.y, self.rotation)
+	)
 end
 
 function UnitAssemblerBuild.display(_self: UnitAssemblerBuild, _table: any)
@@ -451,7 +474,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 	end
 
 	drones:removeAll(function(u: any): boolean
-		return not u:isAdded() or u.dead or not isAssemblerAI(u:controller())
+		return not u:isAdded() or u.dead or not isAssemblerAI(u.controller)
 	end)
 
 	--unsupported
@@ -481,7 +504,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 			local unit = block.droneType:create(self.team)
 			--If a unit isn't using AssemblerAI, it's bugged, likely because of an incorrect data patch or mod.
 			--In that case, just ignore it and don't spawn anything
-			if isAssemblerAI(unit:controller()) then
+			if isAssemblerAI(unit.controller) then
 				if EntityProcess.is(unit, "BuildingTetherComp") then
 					unit.building = self
 				end
@@ -509,7 +532,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 
 	--arrange units around perimeter
 	for i = 0, drones.size - 1 do
-		local ai = drones:get(i):controller()
+		local ai = drones:get(i).controller
 
 		ai.targetPos
 			:trns(f32(i * 90 + 45), f32(f32(f32(block.areaSize / 2) * Mathf.sqrt2) * Vars.tilesize))
@@ -520,7 +543,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 	self.wasOccupied = self:checkSolid(spawnAt, false)
 	local visualOccupied = self:checkSolid(spawnAt, true)
 	local eff = f32(drones:count(function(u: any): boolean
-		return u:controller():inPosition()
+		return u.controller:inPosition()
 	end) / block.dronesCreated)
 
 	self.sameTypeWarmup =
@@ -584,8 +607,34 @@ function UnitAssemblerBuild.spawned(self: UnitAssemblerBuild)
 	Events.fire(EventType.UnitCreateEvent.new(unit, self))
 end
 
-function UnitAssemblerBuild.draw(_self: UnitAssemblerBuild)
-	notPorted("rendering")
+function UnitAssemblerBuild.draw(self: UnitAssemblerBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+
+	--draw input conveyors
+	for i = 0, 3 do
+		if self:blends(i) and i ~= self.rotation then
+			Draw.rect(block.inRegion, self.x, self.y, i * 90 - 180)
+		end
+	end
+
+	Draw.rect(if self.rotation >= 2 then block.sideRegion2 else block.sideRegion1, self.x, self.y, self:rotdeg())
+
+	Draw.z(Layer.blockOver)
+
+	self.payRotation = self:rotdeg()
+	self:drawPayload()
+
+	Draw.z(Layer.blockOver + 0.1)
+
+	Draw.rect(block.topRegion, self.x, self.y)
+
+	if self:isPayload() then
+		return
+	end
+
+	--draw drone construction
+	notPorted("Shaders.build")
 end
 
 function UnitAssemblerBuild.checkSolid(self: UnitAssemblerBuild, v: any, same: boolean): boolean

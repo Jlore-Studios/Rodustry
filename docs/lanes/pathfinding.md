@@ -12,13 +12,21 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
 - Slice 3 (`lane/pathfinding-03-control`, stacked on slice 2): `ControlPathfinder`, held to Java's clusters, rays and
   every step of 33 units crossing four worlds that change as they go, and `UnitGroup`, held to Java's places to the
   bit. Left out: the overlay `showDebug` draws, which needs `Drawf.text`.
+- Slice 4 (`lane/pathfinding-04-world`, on slice 3, `lane/world-04-indexer`, `lane/ai-01-controllers` and merge train
+  6): the specs run on the port's own `World`, `Tile` and `Building`, `WaveSpawner`'s shockwave does its damage,
+  `BlockIndexer` sorts a prebuild AI's plans, and `Vars.initWorld()` makes `controlPath` too.
+- Slice 5 (`lane/pathfinding-05-bases`, on slice 4 and merge train 1223-0420): `BaseRegistry`, held to how Java sorts all
+  210 base parts, and `BaseBuilderAI`, held to Java's runs in six worlds, to thousands of tries at placing a part and to
+  the units its cores make. Both wait only for `Schematics`: until then `BaseRegistry.schematics` is nil and loading or
+  placing errors "not yet ported". `tests/baseparts.luau` puts a stand-in there that holds what Java read.
 
 ## Next
 
-1. When the lanes below have landed: `BlockIndexer`'s `PrebuildAI.sortPlans`, `WaveSpawner`'s `Damage.damage`.
-2. `BaseRegistry`, `BaseBuilderAI`, the rest of `ItemUnitStance`, and a parity scenario with a wave walking to a core.
-3. `Vars.init` making `spawner`, `indexer`, `pathfinder` and `controlPath`, in upstream's order. A second `Vars.init`
-   in one process must not leave the first one's listeners behind.
+1. A parity scenario with a wave walking to a core.
+2. The renderers in `graphics/` and `core/Renderer` (`lane/pathfinding-06-renderers`), which the coordinator gave this
+   lane. They draw as [view.md](view.md) says.
+3. Once `Schematics` is in: have `BaseRegistry` and `BaseBuilderAI` require it in place of `BaseRegistry.schematics`,
+   and give `Core.files` the files `basepartnames` and `baseparts/`. Then the rest of `ItemUnitStance`.
 
 ## Decisions
 
@@ -44,21 +52,23 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
   set that hashes requests by identity, so Java's own differs. Here it is the order they were found invalid in.
 - **What the mutation check leaves.** Two changes to `getPathPosition` that no test sees: skipping its case for a unit
   on its destination's tile (the walls that stop the direct ray stop the search's first step too), and calling a step
-  of 3 in a field flat.
+  of 3 in a field flat. In `BaseBuilderAI`: asking `validPlace` with another rotation, and flooring the rotated center
+  in place of cutting it, which is a whole number anyway.
+- **Payload blocks look at the wrong place.** Before placing a payload block, upstream looks for buildings about its
+  position in the schematic, not in the world. The port keeps that, and the vectors show it.
+- **Loading the base parts twice** makes the ores count as floors, in upstream too.
 
 ## Needs
 
 - `units`: nothing from here is in the way of `UnitType.initPathType` now: both pathfinders and their cost functions are
   in. `pathCost` is a function of `ControlPathfinder.costTypes`, and `pathCostId` its index there.
 - `view`: `Drawf.text`, for `ControlPathfinder`'s debug overlay.
-- `world`: `Tile.nearby`, `setBlock`, `getLinkedTiles` and `solid` with buildings, the tile events, `World.beginMapLoad`
-  and `endMapLoad`, `Building.status`, `checkSolid`, `hitSize`, `damaged`, `within` and `dst`. Until then the specs run on
-  `tests/pathworlds.luau`, a stand-in to replace with the real calls.
+- `distribution` and `defense`: `CoreBuild`, `DoorBuild` and the turrets' buildings. Until a block names its own,
+  `tests/pathworlds.luau` gives it a small stand-in, which goes away by itself.
 - `entities`: `AvoidanceProcess.getAvoidance()` must return a buffer of i32 (4 bytes a tile, from tile 0), or nil.
-- `ai`: `PrebuildAI.sortPlans` (on `lane/ai-01-controllers`), for `BlockIndexer`.
-- `bullets`: `Damage.damage(team, x, y, radius, damage, complete)`, for `WaveSpawner.doShockwave`. Until it lands,
-  `spawnEnemies` errors on a map with ground spawns.
-- `saves`: `Schematics`, for `BaseRegistry` and `BaseBuilderAI`.
+- `saves`: `Schematics` (`read`, `rotate`), for `BaseRegistry` and `BaseBuilderAI`.
+- `game`: `Logic.update`'s part that makes and updates each team's `buildAi` (and `rtsAi`). Both classes are in.
+- `units`: `UnitType.create`, for the units a builder's cores make.
 
 ## Open problems
 

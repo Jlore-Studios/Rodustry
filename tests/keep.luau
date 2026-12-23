@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- For a spec whose tests set the port's globals: wraps each test so that, however it ends, the fields of the modules
--- named are what they were before it, the listeners it added to Events are gone (a World's constructor adds three), and
--- a frame is as long as it was (Time.setDeltaProvider).
+-- named are what they were before it, and so is what tests/globals.luau watches besides: the listeners it added to Events
+-- are gone (a World's constructor adds three), and so are its entities, and a frame is as long as it was.
 -- Specs share a process, so what one leaves in Core or Vars, the next one reads. The runner fails a spec that does.
 --
 --   return keep({ Core, Vars }, { ["a test"] = function() ... end })

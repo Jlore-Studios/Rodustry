@@ -13,11 +13,14 @@ local ConstructBlock = require("../../../../src/core/world/blocks/ConstructBlock
 local ContentData = require("../../../../src/core/content/ContentData")
 local ExplosionShield = require("../../../../src/core/world/blocks/ExplosionShield")
 local ItemSelection = require("../../../../src/core/world/blocks/ItemSelection")
+local Core: any = require("../../../../src/core/arc/Core")
 local TileBitmask = require("../../../../src/core/world/blocks/TileBitmask")
 local UnitTetherBlock = require("../../../../src/core/world/blocks/UnitTetherBlock")
 local Time = require("../../../../src/core/arc/util/Time")
 local Vars = require("../../../../src/core/Vars")
 local assert = require("../../../assert")
+local keep = require("../../../keep")
+local draws = require("../../../productiondraws")
 local fs = require("@lune/fs")
 local json = require("../../../../tools/json")
 local lib = require("../../../../tools/content/lib")
@@ -38,7 +41,7 @@ local function initializedBlock(name: string): { [string]: any }
 	error(`no block {name} in the initialized dump`, 2)
 end
 
-return {
+return keep({}, {
 	["ConstructBlock has upstream's defaults and size registry"] = function()
 		build()
 		assert.equal(Vars.maxBlockSize, 16)
@@ -126,7 +129,7 @@ return {
 		Time.setMillis(millis)
 	end,
 
-	["TileBitmask's table is Java's, and its loads wait for the atlas"] = function()
+	["TileBitmask's table is Java's, and its loads cut the atlas's sprites"] = function()
 		local vectors = json.decode(fs.readFile("data/upstream/vectors/tilebitmask.json"))
 		assert.equal(#vectors.values, 256)
 		assert.equal(#TileBitmask.values, 256)
@@ -135,12 +138,14 @@ return {
 		end
 		assert.equal(TileBitmask.values[1], 39, "no like neighbours")
 		assert.equal(TileBitmask.values[256], 13, "every neighbour alike")
-		assert.errors(function()
-			TileBitmask.load("stone")
-		end, "not yet ported (Core.atlas)")
-		assert.errors(function()
-			TileBitmask.loadVariants("stone", 3)
-		end, "not yet ported (Core.atlas)")
+		draws.with(function()
+			local one, two = TileBitmask.load("colored-floor"), TileBitmask.loadVariants("metal-tiles", 2)
+			assert.equal(#one, 47)
+			assert.equal(one[47], Core.atlas:find("colored-floor-46"))
+			assert.equal(#two, 2)
+			assert.equal(#two[2], 47)
+			assert.equal(two[2][1], Core.atlas:find("metal-tiles-2-0"))
+		end)
 	end,
 
 	["ItemSelection's table waits for the scene, and the interfaces are types"] = function()
@@ -226,4 +231,4 @@ return {
 		assert.equal((content:block("build1") :: any).health, initializedBlock("build1").health)
 		assert.equal((content:block("build16") :: any).sync, true)
 	end,
-}
+})

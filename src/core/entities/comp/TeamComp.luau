@@ -6,11 +6,12 @@
 -- readers. inFogTo() reads Vars.fogControl, which isn't ported yet, and errors past its same-team term.
 local PosComp = require("./PosComp")
 local Team = require("../../game/Team")
+local lazy = require("../../java/lazy")
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
-end
+end)
 
 local TeamComp = {}
 

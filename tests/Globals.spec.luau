@@ -4,6 +4,9 @@
 local Core = require("../src/core/arc/Core")
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
+local Groups = require("../src/core/gen/Groups")
+local PathClock = require("../src/core/ai/PathClock")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Time = require("../src/core/arc/util/Time")
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
@@ -120,6 +123,22 @@ return keep({ Vars, Core }, {
 		assert.equal(globals.changes(before), {})
 		Time.updateGlobal()
 		assert.equal(Time.delta, 1)
+	end,
+
+	["entities left in Groups and the statics that leak are named, and put back"] = function()
+		local before = globals.snapshot()
+		local maxRange, maxSteps = PowerNode.maxRange, PathClock.maxSteps
+		PowerNode.maxRange = maxRange + 15
+		PathClock.maxSteps = 7
+		Groups.powerGraph:add({ remove = function() end } :: any)
+		assert.equal(globals.changes(before), {
+			`Groups.powerGraph holds 1, and held 0`,
+			`PathClock.maxSteps is 7, and was {maxSteps}`,
+			`PowerNode.maxRange is {maxRange + 15}, and was {maxRange}`,
+		})
+		globals.restoreHidden(before)
+		assert.equal(globals.changes(before), {})
+		assert.equal(PowerNode.maxRange, maxRange)
 	end,
 
 	["keep drops a test's listeners, however it ends"] = function()

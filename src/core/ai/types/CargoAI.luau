@@ -1,18 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/CargoAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Call, not yet ported.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A cargo loader's unit: it carries the loader's items to the unload points that ask for them.
 local AIController = require("../../entities/units/AIController")
 local BlockFlag = require("../../world/meta/BlockFlag")
 local EntityProcess = require("../../entities/EntityProcess")
 local Num = require("../../java/Num")
-local Pending = require("../Pending")
 local Seq = require("../../arc/struct/Seq")
 local Structs = require("../../arc/util/Structs")
 local Vars = require("../../Vars")
 
-local Call = Pending.module("Call")
+local Call = require("../../gen/Call")
 
 local f32, imod = Num.f32, Num.imod
 local timerTarget2 = AIController.timerTarget2

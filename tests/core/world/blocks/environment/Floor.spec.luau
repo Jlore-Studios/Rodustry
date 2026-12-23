@@ -6,8 +6,11 @@
 -- UI paths error "not yet ported"; the content check holds the base game's entries after init.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
+local draws = require("../../../../productiondraws")
 local AirBlock = require("../../../../../src/core/world/blocks/environment/AirBlock")
 local Blocks = require("../../../../../src/core/content/Blocks")
+local Core: any = require("../../../../../src/core/arc/Core")
 local EmptyFloor = require("../../../../../src/core/world/blocks/environment/EmptyFloor")
 local Floor = require("../../../../../src/core/world/blocks/environment/Floor")
 local Mathf = require("../../../../../src/core/arc/math/Mathf")
@@ -27,7 +30,7 @@ local function setup()
 	Vars.content:createBaseContent()
 end
 
-return {
+return keep({}, {
 	["Floor(name) has upstream's defaults and variants, Floor(name, variants) keeps its count"] = function()
 		setup()
 		local floor = Floor.new("sand")
@@ -79,9 +82,12 @@ return {
 			)
 		end
 		assert.equal(floor:variant(3, 7, 1), 0, "max 1 always draws 0")
-		assert.errors(function()
-			floor:variant(3, 7)
-		end, "Floor: not yet ported (rendering)")
+		draws.with(function()
+			local sand: any = draws.block("sand-floor")
+			for x = 0, 9 do
+				assert.equal(sand:variant(x, 7), sand:variant(x, 7, #sand.variantRegions), "drawn from its regions")
+			end
+		end)
 	end,
 
 	["Floor.damages, isDeep and hasSurface read the damage, drowning and surface flags"] = function()
@@ -168,9 +174,7 @@ return {
 		assert.equal(ore.useColor, false)
 		assert.equal(ore:canPlaceOn(nil, nil, 0), true, "not a wall ore places anywhere")
 		ore.wallOre = true
-		assert.errors(function()
-			ore:drawBase(nil)
-		end, "OverlayFloor: not yet ported (rendering)")
+		draws.of("ore-copper")
 	end,
 
 	["RemoveOre and RemoveWall are editor tools with editor defaults"] = function()
@@ -179,9 +183,7 @@ return {
 		assert.equal(removeOre.variants, 0)
 		assert.equal(removeOre.inEditor, false)
 		assert.equal(removeOre:canReplace(nil), true)
-		assert.errors(function()
-			removeOre:drawPlan(nil, nil, false)
-		end, "RemoveOre: not yet ported (rendering)")
+		draws.with(draws.plans)
 
 		local air = Vars.content:block("air")
 		local removeWall = RemoveWall.new("test-remove-wall")
@@ -219,24 +221,20 @@ return {
 		assert.equal(air.wall, air, "init does not run Floor's")
 		air:drawBase(nil)
 		air:load()
-		assert.errors(function()
-			air:getVariantRegions()
-		end, "AirBlock: not yet ported (rendering)")
 
 		local empty = EmptyFloor.new("test-empty")
 		assert.equal(empty.variants, 0)
 		assert.equal(empty.solid, true)
 		assert.equal(empty.drawEdgeOut, false)
 		assert.equal(empty.supportsBeingOverlaid, false)
-		assert.errors(function()
-			empty:drawBase(nil)
-		end, "EmptyFloor: not yet ported (rendering)")
 
 		local spawn = SpawnBlock.new("test-spawn")
 		assert.equal(spawn.variants, 0)
 		assert.equal(spawn.needsSurface, false)
-		assert.errors(function()
-			spawn:drawBase(nil)
-		end, "SpawnBlock: not yet ported (rendering)")
+		draws.with(function()
+			assert.equal(draws.block("air"):getVariantRegions(), { Core.atlas:find("clear") })
+		end)
+		draws.of("empty")
+		draws.of("spawn")
 	end,
-}
+})

@@ -1,13 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weather.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the nested WeatherStateComp as a mixin; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the nested WeatherStateComp as a mixin.
 
 -- Weather that is happening. Upstream nests the component in Weather. The @EntityDef assembles in
 -- entities/WeatherState.luau.
---
--- Partial (port/status.json): draw, which has the weather draw over and under everything, errors "not yet ported" until
--- the renderer is.
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawComp = require("./DrawComp")
+local Layer = require("../../graphics/Layer")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local SyncComp = require("./SyncComp")
@@ -76,8 +76,21 @@ function WeatherStateComp.update(entity: any)
 	end
 end
 
-function WeatherStateComp.draw(_entity: any)
-	error("WeatherStateComp: not yet ported (rendering)", 2)
+function WeatherStateComp.draw(entity: any)
+	local renderer = (require :: any)("../../Vars").renderer
+	if renderer.weatherAlpha > f32(0.0001) and renderer.drawWeather and Core.settings:getBool("showweather") then
+		Draw.draw(Layer.weather, function()
+			Draw.alpha(f32(f32(renderer.weatherAlpha * entity.opacity) * entity.weather.opacityMultiplier))
+			entity.weather:drawOver(entity)
+			Draw.reset()
+		end)
+
+		Draw.draw(Layer.debris, function()
+			Draw.alpha(f32(f32(renderer.weatherAlpha * entity.opacity) * entity.weather.opacityMultiplier))
+			entity.weather:drawUnder(entity)
+			Draw.reset()
+		end)
+	end
 end
 
 return WeatherStateComp
