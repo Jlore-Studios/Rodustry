@@ -181,6 +181,8 @@ local function standing(): any
 					b.team.id,
 					if b.block.name == "world-switch" then NULL else encode(b:config()),
 					if b.power == nil then -1 else b.power.links.size,
+					if b.power == nil then -1 else b.power.graph.all.size,
+					b.proximity.size,
 				} :: { any }
 			)
 		end
@@ -333,6 +335,9 @@ local function realReloader(): any
 			if self.began then
 				return
 			end
+			if now.client then
+				Vars.net:reset()
+			end
 			Vars.logic:reset()
 			if now.server then
 				Call.worldDataBegin()
@@ -416,6 +421,9 @@ local current = {
 	end,
 	toFront = sayer("dialog front"),
 }
+
+-- The rules there were as a map was loaded.
+local loaded: any = nil
 
 -- A game around a control: what it reaches is a stand-in, but for the content, the world and the settings.
 local function game()
@@ -509,7 +517,7 @@ local function game()
 			)
 		end,
 		dispose = sayer("net dispose"),
-		reset = function() end,
+		reset = sayer("net reset"),
 	}
 	local world = Vars.world
 	world.loadSector = function(_: any, sector: any, params: any)
@@ -518,6 +526,7 @@ local function game()
 	end
 	world.loadMap = function()
 		say("load map")
+		loaded = Vars.state.rules
 		build()
 	end
 	world.isInvalidMap = answer("invalidMap")
@@ -621,7 +630,16 @@ local function start(life: number): any
 	for _, key in { "skipcoreanimation", "backgroundpause", "fullscreen", "showperformance", "musicvol", "savecreate" } do
 		Core.settings:remove(key)
 	end
-	local made, heard = listeners.capture(Control.new)
+	local made, heard = listeners.capture(function(): any
+		local made = Control.new()
+		Events.on(EventType.RulesLoadEvent, function(e: any)
+			say("rules", e.rules == Vars.state.rules, e.fromSave)
+		end)
+		Events.on(EventType.SectorLaunchEvent, function(e: any)
+			say("launched", e.sector.id)
+		end)
+		return made
+	end)
 	made.saves = newSaves()
 	made.input = newInput(life % 3 ~= 2)
 	made.newReloader = realReloader
@@ -738,8 +756,12 @@ local does: { [string]: (arg: any, at: string) -> () } = {
 		fire(EventType.Trigger.newGame)
 		assert.equal(if arg[1] then bits(sector.info.importRateCache[1]) else 0, arg[2], at)
 	end,
-	saveWrite = function()
+	saveWrite = function(arg, at)
+		local serpulo, erekir = "serpulo-campaign-stats", "erekir-campaign-stats"
+		Core.settings:remove(serpulo)
+		Core.settings:remove(erekir)
 		fire(EventType.SaveWriteEvent.new())
+		assert.equal({ Core.settings:has(serpulo), Core.settings:has(erekir) }, arg, at)
 	end,
 	host = function()
 		fire(EventType.HostEvent.new())
@@ -794,8 +816,9 @@ local does: { [string]: (arg: any, at: string) -> () } = {
 				Vars.state.playtestingMap == chart,
 				rules.sector == nil,
 				rules.editor,
+				rules.spawns == loaded.spawns,
 			} :: { any },
-			{ arg[2], arg[3], arg[4], arg[5] } :: { any },
+			{ arg[2], arg[3], arg[4], arg[5], arg[6] } :: { any },
 			at
 		)
 	end,
@@ -1109,6 +1132,126 @@ tests["it makes the sound first, so that hears of things before it does"] = func
 		fire(EventType.WaveEvent.new())
 		listeners.remove(heard)
 		assert.equal(order, { "sound", "control" })
+	end)
+end
+
+tests["what it tells others of what happens"] = function()
+	playing(function()
+		local heard = start(0)
+		listeners.add(heard)
+		local state = Vars.state
+
+		-- What can be unlocked is, as a client loads and once a captured sector's listeners have run.
+		local node = TechTree.roots:first().children:first()
+		local content, requirements, objectives = node.content, node.requirements, node.objectives
+		node.requirements, node.objectives = {}, Seq.new()
+		now.skipMods = false
+		assert.equal(content:isUnlocked(), false)
+		fire(EventType.ClientLoadEvent.new())
+		local loadedIt = content:isUnlocked()
+		content:clearUnlock()
+		table.clear(posted)
+		fire(EventType.SectorCaptureEvent.new(places[1], false))
+		local atOnce = content:isUnlocked()
+		posted[1]()
+		local captured = content:isUnlocked()
+		node.requirements, node.objectives = requirements, objectives
+		assert.equal({ loadedIt, atOnce, captured }, { true, false, true })
+
+		-- How many waves a game lasted is known before anyone else hears that it is over.
+		local lasted: any = nil
+		Remote.runs.gameOver = function()
+			lasted = state.stats.wavesLasted
+		end
+		state.wave, state.stats.wavesLasted = 17, 0
+		fire(EventType.GameOverEvent.new(Team.crux))
+		assert.equal(lasted, 17)
+		Remote.runs.gameOver = gameOver
+
+		control:loadAsync()
+		assert.equal(
+			{
+				Core.settings:getDefault("ip"),
+				Core.settings:getDefault("color-0"),
+				Core.settings:getDefault("name"),
+				Core.settings:getDefault("lastBuild"),
+			} :: { any },
+			{ "localhost", Vars.playerColors[9]:rgba(), "", 0 } :: { any }
+		)
+		listeners.remove(heard)
+	end)
+end
+
+tests["a building that lands is picked up, and dropped where it was"] = function()
+	playing(function()
+		local heard = start(0)
+		listeners.add(heard)
+		local state = Vars.state
+		state.rules = Rules.new()
+		state.rules.sector = places[1]
+		worlds = { { { { "core-shard", 20, 20, 0, 1, NULL }, { "router", 28, 20, 0, 1, NULL } }, {}, {} } }
+		build()
+		local router = Vars.world:build(28, 20)
+		local order: { string } = {}
+		for _, name in { "pickedUp", "dropped" } do
+			local own = router[name]
+			router[name] = function(self: any)
+				table.insert(order, `{name} {self.tile.build == self}`)
+				own(self)
+			end
+		end
+		fire(EventType.Trigger.newGame)
+		assert.equal(order, { "pickedUp true" })
+		control:forcePlaceAll()
+		assert.equal(order, { "pickedUp true", "dropped true" })
+		assert.equal(Vars.world:build(28, 20) == router, true)
+		listeners.remove(heard)
+	end)
+end
+
+tests["its indicators go on as the game does, and a game in the background stays paused"] = function()
+	playing(function()
+		start(0)
+		local state = Vars.state
+		control.indicators:add(3, 4)
+		state.state = State.paused
+		Time.delta = 100000
+		control:update()
+		assert.equal(control.indicators:list().size > 0, true)
+		state.state = State.playing
+		control:update()
+		assert.equal(control.indicators:list().size, 0)
+
+		control.backgroundPaused = true
+		control:update()
+		assert.equal(state:isPaused(), false)
+		Core.settings:put("backgroundpause", true)
+		state.rules.pauseDisabled = true
+		control:update()
+		assert.equal(state:isPaused(), false)
+		state.rules.pauseDisabled = false
+		control:update()
+		assert.equal(state:isPaused(), true)
+	end)
+end
+
+tests["a save that is broken is logged"] = function()
+	playing(function()
+		start(0)
+		control.newReloader = newReloader
+		local logged: { string } = {}
+		Log.logger = function(_: any, text: string)
+			table.insert(logged, text)
+		end
+		local s = places[5]
+		s.save = newSlot()
+		s.save.broken = true
+		s.info.hasCore = true
+		worlds = { { { { "core-shard", 20, 20, 0, 1, NULL } }, {}, {} } }
+		control:playSector(s)
+		assert.equal(s.save, nil)
+		assert.equal(#logged, 1)
+		assert.equal(string.find(logged[1], "SaveException", 1, true) ~= nil, true)
 	end)
 end
 

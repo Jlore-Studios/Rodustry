@@ -68,7 +68,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   None of 17 mutants survives. The planets' generators there are stand-ins with upstream's default loadouts.
 - Slice 8 (`lane/liquids-08-control`): `core/Control`, the state of `core/Renderer` that isn't drawing (the camera's scale
   and shake, a core's landing and launch, what it reads of the settings), and what planets and sectors keep in the settings.
-  - `Control.spec` replays `liquids-control.json`: ten lives of a control, 1,100 steps, with stand-ins on both sides for the
+  - `Control.spec` replays `liquids-control.json`: ten lives of a control, 1,300 steps, with stand-ins on both sides for the
     saves, the sound, the input, the screens and the network. The worlds, the tech tree and the settings are the game's own.
     `Renderer.spec` replays 768 steps and `PlanetSettings.spec` 160, with 24 games' rules.
   - A host, or the lane whose class it is, sets Control's `saves`, `input` and `newReloader`.
