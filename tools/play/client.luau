@@ -1,40 +1,67 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The demo place's client for tools/play (run.sh starts it): `lune run tools/play/client <port> <script> [folder]`. It
--- loads the game, joins the server on that port, runs the script, and prints what the log warned of. Environment: PHONE=1
--- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end,
--- and at each photo(), goes there for picture.js.
+-- loads the game, joins the server on that port, runs the script, and prints what the log warned of. With a folder, what
+-- is on the screen at the end, and at each photo(), goes there for picture.js. Environment: MENU=1 to stay in the main
+-- menu, and PHONE for a player who only has fingers, held sideways. Its size is in points, as Roblox measures it:
 --
--- A script is Luau that plays. It has these at hand, besides Vars, Core, Groups, Vec2 and core("gen/Call"), a module
--- of src/core:
+--   PHONE=1            844 by 390
+--   PHONE=small        667 by 375, an iPhone SE's
+--   PHONE=large        851 by 392 with a notch, the one that Roblox's docs measure (GuiService:GetInsetArea)
+--   PHONE=tablet       1180 by 820, an iPad Air's
+--   PHONE=640x360      any other
+--
+-- With "-" for the script, it runs one after another, each named by a line of its input, until that has an empty one. To
+-- look around, `node tools/play/picture.js draw <folder>` draws what they took with photo meanwhile.
+--
+-- A script is Luau that plays. It has these at hand, besides Vars, Core, Groups and Vec2:
 --
 --   play(n)                   n ticks of the server, each with a frame of the client
+--   pass(n)                   the same without drawing any but the last, which is faster, to wait for something. What only
+--                             a drawn frame moves on, like a landing, waits
 --   server(code)              what the server's /eval answers
 --   at(x, y)                  where a tile is in the window, as two numbers
 --   move(x, y), click(x, y)   the mouse
 --   down(), up()              its left button, where it is
 --   drag(x, y, x2, y2)        with the button held
 --   right(x, y)               a click with the right button
+--   scroll(n)                 the wheel, n turns away from the player, or toward them if n is below 0
 --   key(name)                 a key pressed and let go: Enum.KeyCode's name of it
---   hold(name, n)             a key held for n ticks
+--   hold(name, n)             a key held for n ticks, or while a function runs
 --   keyDown(name), keyUp(name)   its two halves, for what the mouse does meanwhile
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
---   press(icon)               a click, or a phone's tap, on the first button with that icon (Icon's name)
+--   finger(n, x, y)           finger n (from 1) goes down at a place, or moves there; without a place it lets go
+--   pinch(x, y, from, to)     two fingers about a place, so far apart and then so far
+--   press(icon)               a click, or a phone's tap, on the last button with that icon (Icon's name) or
+--                             picture (a sprite's name, as "block-conveyor-ui")
 --   say(text)                 a click, or a tap, on the button with that text
---   answer(text)              what a phone's prompt asks for, and its OK. Pictures don't show the prompt.
+--   answer(text)              answers the prompt that a phone asks for a text with, and presses its OK
+--   buttons()                 the names of the buttons there are now, as press() and say() take them, for a script's writer
+--   check(name)               prints what a finger can't well touch now: buttons that are small, off the screen, under
+--                             Roblox's top bar or notch, or covered. The name is the heading
+--   longest(n)                the milliseconds that the longest frames took since it was last asked, at most 5. With a
+--                             number, also where the ones that took longer than that ended
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
 --   look(x, y, zoom)          the camera over a tile, 1 being the usual zoom; without a tile, back to the player
 --   hud(on)                   the interface over the world, or not
+--   texts()                   every text on the screen, a line each
+--   module(path)              a module of the game, by its path under src/core: "content/Blocks"
+--   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
+--                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
+--   load(path)                a module as the client has it: load("bench/Profiler")
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
 --   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
+--   kept                      a table for what the next script, with "-", is to have
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
 local process = require("@lune/process") :: any
 local roblox = require("@lune/roblox") :: any
 local serde = require("@lune/serde") :: any
+local stdio = require("@lune/stdio") :: any
+local task = require("@lune/task")
 
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder") :: any
 local clients = require("../../tests/roblox/clients")
@@ -48,20 +75,35 @@ local pixels = require("../../tests/roblox/pixels") :: any
 local PixmapIO = require("../../src/core/arc/graphics/PixmapIO") :: any
 local players = require("../../tests/roblox/players")
 local sounds = require("../../tests/roblox/sounds") :: any
+local Touchable = require("../../src/core/arc/scene/event/Touchable") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
--- As Roblox measures a phone, in points.
+-- The screen, and what a phone's edges take of it: left, top, right, bottom.
 local WIDTH, HEIGHT = 960, 600
-if process.env.PHONE ~= nil then
-	WIDTH, HEIGHT = 844, 390
-end
+local EDGES = { 0, 0, 0, 0 }
 local ASSETS = "upstream/mindustry/core/assets/"
 
+local PICTURE: string? = process.args[4]
+local capture: (name: string) -> ()
+
 local URL = `http://127.0.0.1:{process.args[1]}`
-local script = fs.readFile(process.args[2])
+local script = process.args[2]
 local out: string? = process.args[3]
 local phone = process.env.PHONE ~= nil
+if phone then
+	local screens: { [string]: { any } } = {
+		["1"] = { 844, 390, EDGES },
+		small = { 667, 375, EDGES },
+		large = { 851, 392, { 59, 0, 59, 21 } },
+		tablet = { 1180, 820, { 0, 0, 0, 20 } },
+	}
+	local width, height = string.match(process.env.PHONE, "^(%d+)x(%d+)$")
+	local size = if width ~= nil then { tonumber(width), tonumber(height), EDGES } else screens[process.env.PHONE]
+	WIDTH, HEIGHT, EDGES = table.unpack(assert(size, "PHONE: 1, small, large, tablet, or 640x360") :: any)
+end
+-- Roblox's top bar, and how far its own buttons go from the left (the docs' example).
+local BAR, BAR_BUTTONS = 58, 164
 
 local player = players.setup()
 local world = player.world
@@ -121,11 +163,6 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
 player.world.date = os.time() * 1000
--- Roblox's top bar. A finger's place is from below it.
-local BAR = 58
-function player.world.services.GuiService.GetGuiInset(): (any, any)
-	return roblox.Vector2.new(0, BAR), roblox.Vector2.zero
-end
 if phone then
 	player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 end
@@ -211,7 +248,8 @@ function service.CreateDataModelContentAsync(self: any, content: any): (any, any
 	return result, fixed
 end
 local folder = clients.scenery(player, function() end)
-player.camera.ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT)
+player.camera.ViewportSize = roblox.Vector2.new(WIDTH - EDGES[1] - EDGES[3], HEIGHT - EDGES[2] - EDGES[4])
+player.edges, player.bars = EDGES, { 0, BAR, 0, 0 }
 world.workspace.CurrentCamera = player.camera
 sounds.use(world, {})
 -- What the floor is painted with is noted, for picture.js to draw.
@@ -221,11 +259,15 @@ world.load("roblox/client/render/FloorBaker").paint = function(
 	left: number,
 	top: number,
 	sharp: number,
-	assets: any
+	assets: any,
+	_sources: any,
+	_pause: any,
+	order: { number }?
 ): boolean
 	image.painted = {}
 	for _, list in lists do
-		for i = 0, list.count - 1 do
+		for n = 1, if order ~= nil then #order else list.count do
+			local i = if order ~= nil then order[n] else n - 1
 			local source = if list:kind(i) == list.SPRITE then list:source(i) else nil
 			local a = source and assets:get(source.name)
 			if a then
@@ -242,34 +284,50 @@ world.load("roblox/client/render/FloorBaker").paint = function(
 	end
 	return false
 end
--- And what has only its shape left, white.
-world.load("roblox/client/render/Sources").fresh = function(
-	self: any,
-	name: string,
-	u: number,
-	v: number,
-	u2: number,
-	v2: number
-): any
-	local a = self.assets:get(name)
-	if a == nil then
-		return nil
-	end
-	local size = roblox.Vector2.new(math.round((u2 - u) * a.width), math.round((v2 - v) * a.height))
-	local image = service:CreateEditableImage({ Size = size })
-	image.white = true
-	image.painted = {
-		{
-			image = a.image,
-			from = { (a.left or 0) + u * a.width, (a.top or 0) + v * a.height },
-			size = { size.X, size.Y },
-			to = { size.X / 2, size.Y / 2, size.X, size.Y, 0 },
-		},
-	}
-	return image
-end
 world.load("roblox/client/render/Assets").new = function(): any
 	return player.assets
+end
+
+-- The boxes and buttons of a prompt (HostInput's), which aren't Instances here.
+local typed: { any } = {}
+for _, class in { "TextBox", "TextButton" } do
+	local make = world.makers[class]
+	world.makers[class] = function(): any
+		local object = make()
+		table.insert(typed, object)
+		return object
+	end
+end
+
+-- While stretches() listens: when a frame could last go by, and where in the code that was.
+local least: number? = nil
+local since, came = 0, ""
+local waits: { { seconds: number, from: string, to: string } } = {}
+
+local function could(place: string)
+	local now = os.clock()
+	if now - since > (least :: number) then
+		table.insert(waits, { seconds = now - since, from = came, to = place })
+	end
+end
+
+-- Every place that lets a frame go by, the core's Threads.rest or the client's own.
+local Breaks = world.load("roblox/client/Breaks")
+local rest = Breaks.rest
+function Breaks.rest()
+	-- Where a thread can't wait, no frame goes by.
+	if least == nil or not coroutine.isyieldable() then
+		rest()
+		return
+	end
+	local file, line = debug.info(2, "sl")
+	if string.find(file, "arc/util/Threads", 1, true) ~= nil then
+		file, line = debug.info(3, "sl")
+	end
+	local place = `{string.match(file, '[^/]*/[^/"]*"?%]?$') or file}:{line}`
+	could(place)
+	rest()
+	since, came = os.clock(), place
 end
 
 local rendered = clients.entry(player)
@@ -281,11 +339,58 @@ player.hear = function(intent: any)
 end
 
 local function ask(path: string, body: string): string
-	local answer = net.request({ url = URL .. path, method = "POST", body = body })
+	local ok, answer
+	-- The server says that it is ready a moment before it listens.
+	for _ = 1, if ticks == 0 then 50 else 1 do
+		ok, answer = pcall(net.request, { url = URL .. path, method = "POST", body = body })
+		if ok then
+			break
+		end
+		task.wait(0.1)
+	end
+	if not ok then
+		error(answer, 0)
+	end
 	if not answer.ok then
 		error(`the server: {answer.body}`, 0)
 	end
 	return answer.body
+end
+
+-- A frame that waits (Breaks) is several of Roblox's.
+type Time = { took: number, ended: string }
+local times: { Time } = {}
+local began = 0
+local function timed()
+	local took = math.round((os.clock() - began) * 1000)
+	local ended = if took > 40 then string.split(debug.traceback("", 3), "\n") else {}
+	table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
+	began = os.clock()
+end
+function player.world.task.wait()
+	timed()
+end
+local function step()
+	began = os.clock()
+	rendered.fire(1 / 60)
+	timed()
+end
+
+local function longest(over: number?): string
+	table.sort(times, function(a: Time, b: Time): boolean
+		return a.took > b.took
+	end)
+	local most = {}
+	for i = 1, math.min(5, #times) do
+		most[i] = tostring(times[i].took)
+	end
+	for _, one in times do
+		if over ~= nil and one.took > over then
+			table.insert(most, `\n{one.took}: {one.ended}`)
+		end
+	end
+	table.clear(times)
+	return table.concat(most, " ")
 end
 
 local function play(count: number)
@@ -300,11 +405,40 @@ local function play(count: number)
 		for _, one in heard.fired do
 			player.remotes[one.remote]:fire(table.unpack(one.args))
 		end
-		rendered.fire(1 / 60)
+		since, came = os.clock(), "a frame"
+		step()
+		if least ~= nil then
+			could("its end")
+		end
 		if player.kicked ~= nil then
 			error(`out of the place: {player.kicked}\n{table.concat(world.warnings, "\n")}`, 0)
 		end
 	end
+end
+
+local function stretches(run: () -> (), least_: number?): { any }
+	least, waits = least_ or 0.1, {}
+	run()
+	least = nil
+	return waits
+end
+
+-- What draws, which a wait goes without.
+local drawing = { { world.load("roblox/client/Stage"), "game" }, { world.load("roblox/client/Screen"), "frame" } }
+local function pass(count: number)
+	local before = {}
+	for i, one in drawing do
+		before[i] = one[1][one[2]]
+		one[1][one[2]] = function() end
+	end
+	local ok, fault = pcall(play, count)
+	for i, one in drawing do
+		one[1][one[2]] = before[i]
+	end
+	if not ok then
+		error(fault, 0)
+	end
+	play(1)
 end
 
 local function server(code: string): string
@@ -350,6 +484,13 @@ local function right(x: number, y: number)
 	button("MouseButton2", false)
 end
 
+local function scroll(turns: number)
+	for _ = 1, math.abs(turns) do
+		uis.InputChanged:fire(players.event("MouseWheel", nil, 0, 0, math.sign(turns)), false)
+		play(1)
+	end
+end
+
 local function keyDown(name: string)
 	uis.InputBegan:fire(players.event("Keyboard", name), false)
 	play(3)
@@ -358,28 +499,64 @@ local function keyUp(name: string)
 	uis.InputEnded:fire(players.event("Keyboard", name), false)
 	play(3)
 end
-local function hold(name: string, count: number)
-	uis.InputBegan:fire(players.event("Keyboard", name), false)
-	play(count)
+local function hold(name: string, long: number | () -> ())
+	if type(long) == "number" then
+		uis.InputBegan:fire(players.event("Keyboard", name), false)
+		play(long)
+	else
+		keyDown(name)
+		long()
+	end
 	keyUp(name)
 end
 local function key(name: string)
 	hold(name, 3)
 end
 
+-- The fingers that are down. Roblox tells their places from the corner of what nothing covers.
+local fingers: { [number]: any } = {}
+local function finger(n: number, x: number?, y: number?)
+	local touching = fingers[n]
+	if x == nil or y == nil then
+		fingers[n] = nil
+		uis.InputEnded:fire(touching, false)
+		return
+	end
+	local left, top = x - EDGES[1], y - EDGES[2] - BAR
+	if touching == nil then
+		-- Roblox's own buttons take what lies on them.
+		if top < 0 and left < BAR_BUTTONS then
+			print(`Roblox's own button is at {math.round(x)}, {math.round(y)}`)
+		end
+		fingers[n] = players.event("Touch", nil, left, top)
+		uis.InputBegan:fire(fingers[n], false)
+	else
+		touching.Position = roblox.Vector3.new(left, top, 0)
+		uis.InputChanged:fire(touching, false)
+	end
+end
+
 local function swipe(x: number, y: number, x2: number, y2: number)
-	y, y2 = y - BAR, y2 - BAR
-	local finger = players.event("Touch", nil, x, y)
-	uis.InputBegan:fire(finger, false)
+	finger(1, x, y)
 	play(3)
 	if x ~= x2 or y ~= y2 then
 		for i = 1, 20 do
-			finger.Position = roblox.Vector3.new(x + (x2 - x) * i / 20, y + (y2 - y) * i / 20, 0)
-			uis.InputChanged:fire(finger, false)
+			finger(1, x + (x2 - x) * i / 20, y + (y2 - y) * i / 20)
 			play(1)
 		end
 	end
-	uis.InputEnded:fire(finger, false)
+	finger(1)
+	play(10)
+end
+local function pinch(x: number, y: number, from: number, to: number)
+	for i = 0, 20 do
+		local half = (from + (to - from) * i / 20) / 2
+		finger(1, x - half, y)
+		finger(2, x + half, y)
+		play(1)
+	end
+	finger(1)
+	finger(2)
 	play(10)
 end
 local function tap(x: number, y: number)
@@ -397,7 +574,7 @@ end
 local function buttonOf(group: any, is: (button: any) -> boolean): any
 	local last = nil
 	for _, child in group:getChildren() do
-		if child.visible ~= false then
+		if child.visibleField ~= false then
 			last = (if is(child) then child else nil)
 				or (if child.getChildren ~= nil then buttonOf(child, is) else nil)
 				or last
@@ -405,39 +582,140 @@ local function buttonOf(group: any, is: (button: any) -> boolean): any
 	end
 	return last
 end
+-- What a button is called: its text or its icon.
+local function nameOf(button_: any): string
+	if button_.getChildren == nil then
+		return tostring(button_.name)
+	end
+	if button_.getText ~= nil then
+		return `"{button_:getText()}"`
+	end
+	local labels = {}
+	local function walk(group: any)
+		for _, child in group:getChildren() do
+			local drawable = if child.getDrawable ~= nil then child:getDrawable() else nil
+			if child.getText ~= nil then
+				table.insert(labels, `"{child:getText()}"`)
+			elseif drawable ~= nil then
+				for name, icon in Icon do
+					if icon == drawable then
+						table.insert(labels, name)
+					end
+				end
+				if #labels == 0 then
+					local region = if drawable.getRegion ~= nil then drawable:getRegion() else nil
+					table.insert(labels, if region ~= nil then tostring(region.name) else "a picture")
+				end
+			elseif child.getChildren ~= nil then
+				walk(child)
+			end
+		end
+	end
+	walk(button_)
+	return if #labels > 0 then table.concat(labels, " ") else tostring(button_.name)
+end
+
 local function press(icon: string)
-	local drawable = assert(Icon[icon], icon)
+	local drawable = Icon[icon]
 	local found = buttonOf(Core.scene.root, function(child: any): boolean
-		return child.getImage ~= nil and child:getImage() ~= nil and child:getImage():getDrawable() == drawable
+		local image = if child.getImage ~= nil then child:getImage() else nil
+		local shown = if image ~= nil then image:getDrawable() else nil
+		if shown == nil or drawable ~= nil then
+			return shown ~= nil and shown == drawable
+		end
+		return shown.getRegion ~= nil and shown:getRegion() ~= nil and shown:getRegion().name == icon
 	end)
 	assert(found ~= nil, `no button with the icon {icon}`)
 	touch(found)
 end
 local function say(text: string)
 	local found = buttonOf(Core.scene.root, function(child: any): boolean
-		if child.isChecked == nil then
-			return false
-		elseif child.getText ~= nil then
-			return tostring(child:getText()) == text
-		end
-		-- A phone's menu has buttons with a label in them (MobileButton).
-		for _, inner in child:getChildren() do
-			if inner.getText ~= nil and tostring(inner:getText()) == text then
-				return true
-			end
-		end
-		return false
+		return child.isChecked ~= nil
+			and (
+				child.getText ~= nil and tostring(child:getText()) == text
+				or string.find(nameOf(child), `"{text}"`, 1, true) ~= nil
+			)
 	end)
 	assert(found ~= nil, `no button says {text}`)
 	touch(found)
 end
 
+-- Upstream's smallest buttons are 40 units, which are 25 pixels on a small phone (HostGraphics.phoneScale).
+local SMALL = 25
+-- Upstream's own layouts go a little over the edge.
+local NEAR = 4
+local function check(heading: string)
+	print(`-- {heading}`)
+	local scene = Core.scene
+	local function walk(group: any, scrolled: boolean)
+		for _, child in group:getChildren() do
+			if not child.visibleField or child.touchableField == Touchable.disabled then
+				continue
+			end
+			local touched = child.isChecked ~= nil or child.getStyle ~= nil and child.typed ~= nil
+			if touched and not (child.isDisabled ~= nil and child:isDisabled()) then
+				local width, height = child:getWidth(), child:getHeight()
+				local low = child:localToStageCoordinates(Vec2.new(0, 0))
+				local left, bottom = low.x, low.y
+				local x, y = left + width / 2, bottom + height / 2
+				local faults = {}
+				if math.min(width, height) < SMALL then
+					table.insert(faults, "small")
+				end
+				-- What a pane hides now, it shows when scrolled.
+				local hit = scene:hit(x, y, true)
+				local reached = hit ~= nil and (hit == child or hit:isDescendantOf(child))
+				if not (scrolled and not reached) then
+					if
+						left < -NEAR
+						or bottom < -NEAR
+						or left + width > WIDTH + NEAR
+						or bottom + height > HEIGHT + NEAR
+					then
+						table.insert(faults, "off the screen")
+					elseif
+						left < EDGES[1] - NEAR
+						or left + width > WIDTH - EDGES[3] + NEAR
+						or bottom < EDGES[4] - NEAR
+					then
+						table.insert(faults, "under the edge")
+					elseif bottom + height > HEIGHT - EDGES[2] - BAR + NEAR then
+						table.insert(faults, "under the top bar")
+					end
+					if not reached then
+						table.insert(faults, `covered by {if hit == nil then "nothing" else nameOf(hit)}`)
+					end
+				end
+				if #faults > 0 then
+					local size = `{math.round(width)} by {math.round(height)}`
+					local place = `{math.round(x)}, {math.round(HEIGHT - y)}`
+					print(`   {nameOf(child)}, {size} at {place}: {table.concat(faults, ", ")}`)
+				end
+			elseif child.getChildren ~= nil then
+				walk(child, scrolled or child.getScrollY ~= nil)
+			end
+		end
+	end
+	-- A dialog has all the touches.
+	walk(scene:getDialog() or scene.root, false)
+end
+
 local function answer(text: string)
 	assert(Core.input:isShowingTextInput(), "nothing asks for a text")
 	player.boxes[#player.boxes].Text = text
-	-- The last button that was made is the prompt's OK (TextPrompt).
 	player.buttons[#player.buttons].Activated:fire()
-	play(10)
+	play(20)
+end
+
+local function buttons(): string
+	local names = {}
+	buttonOf(Core.scene:getDialog() or Core.scene.root, function(child: any): boolean
+		if child.isChecked ~= nil then
+			table.insert(names, nameOf(child))
+		end
+		return false
+	end)
+	return table.concat(names, "; ")
 end
 
 local function pick(name: string?)
@@ -457,6 +735,21 @@ local function built(where: string?): string
 	return if where == "server" then server(BUILT) else luau.load(BUILT, { environment = { Vars = Vars } })()
 end
 
+local function texts(): string
+	local all = {}
+	buttonOf(Core.scene.root, function(child: any): boolean
+		if child.getText ~= nil and child.isChecked == nil and tostring(child:getText()) ~= "" then
+			table.insert(all, tostring(child:getText()))
+		end
+		return false
+	end)
+	return table.concat(all, "\n")
+end
+
+local function module(path: string): any
+	return (require :: any)(`../../src/core/{path}`)
+end
+
 local function parts(class: string): number
 	local count = 0
 	for _, object in folder:GetDescendants() do
@@ -469,7 +762,7 @@ for _ = 1, 1000 do
 	if Vars.clientLoaded or player.kicked ~= nil then
 		break
 	end
-	rendered.fire(1 / 60)
+	step()
 end
 if not Vars.clientLoaded then
 	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
@@ -496,76 +789,12 @@ local function hud(on: boolean)
 	play(1)
 end
 
--- Writes what is on the screen, for picture.js.
-local shoot: (name: string) -> ()
-local function photo(name: string)
-	if out ~= nil then
-		shoot(`-{name}`)
-	end
-end
-
-local function run()
-	luau.load(script, {
-		debugName = process.args[2],
-		environment = {
-			Vars = Vars,
-			Core = Core,
-			Groups = Groups,
-			Icon = Icon,
-			Vec2 = Vec2,
-			player = player,
-			print = print,
-			play = play,
-			server = server,
-			at = at,
-			move = move,
-			click = click,
-			down = down,
-			up = up,
-			drag = drag,
-			right = right,
-			key = key,
-			hold = hold,
-			keyDown = keyDown,
-			keyUp = keyUp,
-			tap = tap,
-			swipe = swipe,
-			press = press,
-			say = say,
-			answer = answer,
-			pick = pick,
-			built = built,
-			parts = parts,
-			photo = photo,
-			look = look,
-			hud = hud,
-			core = function(path: string): any
-				return (require :: any)(`../../src/core/{path}`)
-			end,
-		},
-	})()
-end
-
-local function report()
-	print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
-	for _, text in world.warnings do
-		-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
-		local known = false
-		for _, part_ in { "a planet has no mesh" } do
-			known = known or string.find(text, part_, 1, true) ~= nil
-		end
-		if not known then
-			print(`warned: {text}`)
-		end
-	end
-end
-
 local function color(of: any): { number }
 	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
 end
 local pictures: { [string]: any } = {}
--- What the files of the picture that is being written begin with.
-local prefix = ""
+-- The files of the pixels, numbered: an image can hold others by the next picture.
+local written = 0
 local function read(object: any, property: string): string?
 	-- Lune can refuse to give the property, when what it was given last is a content.
 	local ok, uri: any = pcall(function(): string
@@ -576,11 +805,11 @@ local function read(object: any, property: string): string?
 	end
 	local image = if uri ~= nil then contents[uri] else nil
 	if image ~= nil and pictures[uri] == nil then
-		local picture: any =
-			{ width = image.Size.X, height = image.Size.Y, painted = image.painted or {}, white = image.white }
+		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
 		-- One that is painted has nothing else.
 		if image.painted == nil then
-			picture.file = `{prefix}{string.gsub(uri, ":", "")}.rgba`
+			written += 1
+			picture.file = `{written}.rgba`
 			fs.writeFile(`{out}/{picture.file}`, image.data)
 		end
 		pictures[uri] = picture
@@ -592,7 +821,13 @@ local function screen(object: any): any
 	local of: any = { class = object.ClassName, children = {} }
 	if object:IsA("GuiObject") then
 		local position, size = object.Position, object.Size
-		of.position = { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset }
+		local anchor = object.AnchorPoint
+		of.position = {
+			position.X.Scale,
+			position.X.Offset - anchor.X * size.X.Offset,
+			position.Y.Scale,
+			position.Y.Offset - anchor.Y * size.Y.Offset,
+		}
 		of.size = { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset }
 		of.rotation, of.z, of.visible = object.Rotation, object.ZIndex, object.Visible
 		of.clips = object.ClipsDescendants
@@ -614,6 +849,26 @@ local function screen(object: any): any
 	end
 	for _, child in object:GetChildren() do
 		table.insert(of.children, screen(child))
+	end
+	for _, child in typed do
+		if child.Parent == object then
+			local position, size, back = child.Position, child.Size, child.BackgroundColor3
+			table.insert(of.children, {
+				class = child.ClassName or "TextBox",
+				children = {},
+				position = { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset },
+				size = { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset },
+				rotation = 0,
+				z = 1,
+				visible = true,
+				back = color(back),
+				backClear = 0,
+				text = child.Text,
+				color = color(child.TextColor3),
+				clear = 0,
+				textSize = child.TextSize,
+			})
+		end
 	end
 	return of
 end
@@ -659,12 +914,25 @@ local function part(object: any): any
 	return of
 end
 
-function shoot(name: string)
+-- Writes what is on the screen for picture.js, which draws it once all is played.
+local shots: { any } = {}
+function capture(name: string)
 	for image, content in world.contents do
 		contents[content.Uri] = image
 	end
-	pictures, prefix = {}, `shown{name}-`
+	pictures = {}
 	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+	shown.window = { WIDTH, HEIGHT }
+	local prompt = player.parent:FindFirstChild("RodustryPrompt")
+	if prompt ~= nil then
+		-- In what nothing covers, and with a keyboard below it.
+		shown.prompt = screen(prompt)
+		shown.free = { EDGES[1], EDGES[2] + BAR, WIDTH - EDGES[1] - EDGES[3], HEIGHT - EDGES[2] - EDGES[4] - BAR }
+	end
+	if phone then
+		shown.bar = { EDGES[1], EDGES[2], BAR_BUTTONS, BAR }
+		shown.edges = EDGES
+	end
 	local camera = player.camera.CFrame
 	-- The menu has no world, and so no camera over it.
 	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
@@ -674,11 +942,102 @@ function shoot(name: string)
 			table.insert(shown.parts, part(object))
 		end
 	end
-	fs.writeFile(`{out}/shown{name}.json`, serde.encode("json", shown))
+	table.insert(
+		shots,
+		{ file = if name == "" then PICTURE else string.gsub(PICTURE :: string, "%.png$", `-{name}.png`) }
+	)
+	fs.writeFile(`{out}/shown{#shots}.json`, serde.encode("json", shown))
+	fs.writeFile(`{out}/shots.json`, serde.encode("json", shots))
 end
 
-run()
-report()
+-- kept is what a script leaves for the next one, which has its own globals.
+local environment = {
+	kept = {},
+	Vars = Vars,
+	Core = Core,
+	Groups = Groups,
+	Icon = Icon,
+	Vec2 = Vec2,
+	player = player,
+	print = print,
+	play = play,
+	pass = pass,
+	server = server,
+	at = at,
+	move = move,
+	click = click,
+	down = down,
+	up = up,
+	drag = drag,
+	right = right,
+	scroll = scroll,
+	key = key,
+	hold = hold,
+	keyDown = keyDown,
+	keyUp = keyUp,
+	tap = tap,
+	swipe = swipe,
+	finger = finger,
+	pinch = pinch,
+	check = check,
+	photo = function(name: string)
+		if out ~= nil then
+			capture(name)
+		end
+	end,
+	answer = answer,
+	buttons = buttons,
+	press = press,
+	say = say,
+	pick = pick,
+	built = built,
+	parts = parts,
+	longest = longest,
+	stretches = stretches,
+	load = world.load,
+	texts = texts,
+	module = module,
+	look = look,
+	hud = hud,
+}
+local function run(path: string): (boolean, any)
+	return xpcall(function()
+		luau.load(fs.readFile(path), { debugName = path, environment = environment })()
+	end, debug.traceback :: any)
+end
+
+local ran, fault = true, nil :: any
+if script == "-" then
+	while true do
+		local line = string.gsub(stdio.readLine(), "%s+$", "")
+		if line == "" then
+			break
+		end
+		local ok, problem = run(line)
+		if not ok then
+			print(`the script failed: {problem}`)
+		end
+		print("done")
+	end
+else
+	ran, fault = run(script)
+end
+
+print(`{ticks} ticks, {math.round(bytes / math.max(ticks, 1) * 60 / 1024 * 10) / 10} kB a second from the server`)
+for _, text in world.warnings do
+	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
+	local known = false
+	for _, part_ in { "a planet has no mesh" } do
+		known = known or string.find(text, part_, 1, true) ~= nil
+	end
+	if not known then
+		print(`warned: {text}`)
+	end
+end
+
 if out ~= nil then
-	shoot("")
+	capture("")
+end
+if not ran then
+	error(fault, 0)
 end

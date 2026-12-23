@@ -1,7 +1,7 @@
 -- How units look: one in a factory, one with a shield, one that is hit, and one that builds. units-1.png to units-7.png.
 hud(false)
 server([[
-local rules, Call = Vars.state.rules, core("gen/Call")
+local rules = Vars.state.rules
 rules.waveTimer, rules.canGameOver = false, false
 rules.teams:get(Team.sharded).cheat = true
 Call.setRules(rules)
@@ -19,7 +19,7 @@ kept.unit("fortress", 68, 96, "crux")
 for _, item in Vars.content:items() do
 	Team.sharded:core().items:set(item, 4000)
 end
-local BuildPlan = core("entities/units/BuildPlan")
+local BuildPlan = module("entities/units/BuildPlan")
 kept.unit("poly", 57, 98):addBuild(BuildPlan.new(56, 100, 0, Vars.content:block("ripple")))
 ]])
 look(59, 101, 1)

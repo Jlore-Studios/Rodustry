@@ -49,6 +49,8 @@ local Tmp = require("../arc/util/Tmp")
 local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
 
 local tilesize = 8
+-- How many shadows to draw between two calls of Threads.rest: a fill of the map editor's has one for each tile.
+local REST = 2048
 
 local BlockRenderer = {}
 BlockRenderer.__index = BlockRenderer
@@ -60,6 +62,9 @@ BlockRenderer.maxCrackSize = 7
 BlockRenderer.chunkSize = 30
 BlockRenderer.maxSpritesPerCacheTile = 6
 BlockRenderer.drawQuadtreeDebug = false
+-- Not upstream's: whether the shadows and the darkness of a world just loaded are drawn with fewer rectangles, for a host
+-- to say. The pixels are the same.
+BlockRenderer.joins = false
 
 BlockRenderer.shadowColor = Color.new(0, 0, 0, f32(0.71))
 BlockRenderer.blendShadowColor = Color.white:cpy():lerp(Color.black, BlockRenderer.shadowColor.a)
@@ -176,6 +181,8 @@ function BlockRenderer.new(): BlockRenderer
 	-- A tile, or false for one that isn't in the world, which upstream's holds as null.
 	self.shadowEvents = Seq.new()
 	self.darkEvents = IntSet.new()
+	-- Where recacheWall was last asked for, in which tiles, and how often the minimap had been emptied then.
+	self.wallX, self.wallY, self.wallTiles, self.wallEmptied = math.huge, math.huge, nil, nil
 	self.procLinks, self.procLights = IntSet.new(), IntSet.new()
 
 	self.blockTree = BlockQuadtree.new(Rect.new(0, 0, 1, 1))
@@ -383,6 +390,31 @@ local function pixel(tile: any)
 	Fill.rect(tile.x + 0.5, tile.y + 0.5, 1, 1)
 end
 
+-- The pixels of a whole world, given row by row. With BlockRenderer.joins, neighbors of one color are one rectangle, where
+-- upstream draws each. A map has tens of thousands. `color` is anything that differs when the color does, and `use` makes it Draw's.
+local function rows(use: ((color: number) -> ())?): ((x: number, y: number, color: number) -> (), () -> ())
+	local fromX, toX, atY, last = 0, 0, -1, 0
+	local joins = BlockRenderer.joins
+	local function finish()
+		if atY >= 0 then
+			if use ~= nil then
+				use(last)
+			end
+			Fill.rect((fromX + toX) / 2, atY + 0.5, toX - fromX, 1)
+			atY = -1
+		end
+	end
+	return function(x: number, y: number, color: number)
+		if joins and y == atY and x == toX and color == last then
+			toX = x + 1
+			return
+		end
+		finish()
+		fromX, toX, atY, last = x, x + 1, y, color
+	end,
+		finish
+end
+
 function BlockRenderer.reload(self: BlockRenderer)
 	Threads.rest()
 	local world, state = Vars().world, Vars().state
@@ -429,7 +461,11 @@ function BlockRenderer.reload(self: BlockRenderer)
 
 	local UpdateRenderState = (require :: any)("../world/blocks/environment/Floor").UpdateRenderState
 	local flagHi, flagLo = Long.shl(0, 1, pteam.id % 64) -- as Java shifts
+	local add, finish = rows()
 	for _, tile in world.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		self:recordIndex(tile)
 
 		if tile:floor():updateRender(tile) then
@@ -449,10 +485,11 @@ function BlockRenderer.reload(self: BlockRenderer)
 		end
 
 		if tile:block():displayShadow(tile) and (build == nil or build.wasVisible) then
-			pixel(tile)
+			add(tile.x, tile.y, 0)
 		end
 	end
 
+	finish()
 	Draw.flush()
 	Draw.color()
 	shadows:end_()
@@ -470,7 +507,11 @@ function BlockRenderer.updateShadows(self: BlockRenderer, ignoreBuildings: boole
 
 	Draw.color(BlockRenderer.blendShadowColor)
 
+	local add, finish = rows()
 	for _, tile in world.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		local block = tile:block()
 		if
 			block:displayShadow(tile)
@@ -478,10 +519,11 @@ function BlockRenderer.updateShadows(self: BlockRenderer, ignoreBuildings: boole
 			and not (ignoreBuildings and not block:isStatic())
 			and not (ignoreTerrain and block:isStatic())
 		then
-			pixel(tile)
+			add(tile.x, tile.y, 0)
 		end
 	end
 
+	finish()
 	Draw.flush()
 	Draw.color()
 	shadows:end_()
@@ -508,7 +550,13 @@ function BlockRenderer.updateDarkness(self: BlockRenderer)
 		Fill.crect(rules.limitX, rules.limitY, rules.limitWidth, rules.limitHeight)
 	end
 
+	local add, finish = rows(function(darkness: number)
+		Draw.colorl(brightness(darkness))
+	end)
 	for _, tile in world.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		-- skip lighting outside rect
 		if
 			rules.limitMapArea
@@ -527,11 +575,11 @@ function BlockRenderer.updateDarkness(self: BlockRenderer)
 		local darkness = world:getDarkness(tile.x, tile.y)
 
 		if darkness > 0 then
-			Draw.colorl(brightness(darkness))
-			pixel(tile)
+			add(tile.x, tile.y, darkness)
 		end
 	end
 
+	finish()
 	Draw.flush()
 	Draw.color()
 	dark:end_()
@@ -611,17 +659,40 @@ function BlockRenderer.recordIndex(self: BlockRenderer, tile: any)
 end
 
 function BlockRenderer.recacheWall(self: BlockRenderer, tile: any)
-	local world, minimap = Vars().world, Vars().renderer.minimap
+	local tiles, minimap = Vars().world.tiles, Vars().renderer.minimap
 	local darkRadius = Vars().darkRadius
-	for cx = tile.x - darkRadius, tile.x + darkRadius do
-		for cy = tile.y - darkRadius, tile.y + darkRadius do
-			local other = world:tile(cx, cy)
+	local x, y = tile.x, tile.y
+	-- A fill comes here for each of its tiles, one beside the last, whose surroundings are nearly the same. What the last
+	-- call added is still there unless a set was emptied since, and to add it again does nothing.
+	local lastX, lastY = self.wallX, self.wallY
+	local emptied = minimap.emptied
+	if self.wallTiles ~= tiles or emptied == nil or self.wallEmptied ~= emptied or self.darkEvents:isEmpty() then
+		lastX, lastY = math.huge, math.huge
+	end
+	self.wallX, self.wallY, self.wallTiles, self.wallEmptied = x, y, tiles, emptied
+
+	local minX, maxX = math.max(x - darkRadius, 0), math.min(x + darkRadius, tiles.width - 1)
+	local minY, maxY = math.max(y - darkRadius, 0), math.min(y + darkRadius, tiles.height - 1)
+	for cx = minX, maxX do
+		local near = math.abs(cx - lastX) <= darkRadius
+		for cy = minY, maxY do
+			if near and math.abs(cy - lastY) <= darkRadius then
+				continue
+			end
+			local other = tiles:get(cx, cy)
 			if other ~= nil then
 				self.darkEvents:add(other:pos())
-				self.floor:recacheTile(other)
 				minimap:updatePixel(other)
 			end
 		end
+	end
+	-- The floor only notes the chunk, and a chunk is wider than this: its corners are in all there are.
+	if minX <= maxX and minY <= maxY then
+		local floor = self.floor
+		floor:recacheTile(minX, minY)
+		floor:recacheTile(maxX, minY)
+		floor:recacheTile(minX, maxY)
+		floor:recacheTile(maxX, maxY)
 	end
 end
 
@@ -713,7 +784,10 @@ function BlockRenderer.processShadows(self: BlockRenderer, ignoreBuildings: bool
 		shadows:begin()
 		Draw.proj(0, 0, shadows:getWidth(), shadows:getHeight())
 
-		for _, tile in shadowEvents do
+		for n, tile in shadowEvents do
+			if n % REST == REST - 1 then
+				Threads.rest()
+			end
 			if not tile then
 				continue
 			end

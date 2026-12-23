@@ -98,7 +98,9 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   `Shields` stayed. Fixed, all in what Roblox shows (`roblox/client/render`) but the last:
   - A unit's own shield flash (`Fill.light`) is clear in the middle and strong at the rim: one image for each (`Discs`).
   - `Draw.mixcol` turns pixels toward a color, which a tint can't: units flash white when hit and green when healed, by a
-    white copy of the sprite over it (`Whites`, 8 MB of them at most).
+    white copy of the sprite over it (`Whites`, 8 MB of them at most, beside the 20 MB of `Prints` and out of the same
+    80 MB of a client). They stay images that can be edited. One kind takes 0.02 MB (dagger) to 0.75 (oct); ten kinds, five
+    of them among the largest, take 2.7. `Sources.fresh` and `repaint` make them, and `tinted`'s copies.
   - A unit in a factory shows in the build shader's color, and a block that is built fades in inside its border
     (`SpriteFrame.shaded`).
   - `ConstructBlock`'s `draw` gave the shader its method `progress` where the field is `progressField`. `WorldDraws.spec` had the same

@@ -41,14 +41,8 @@ function Whites.new(sources: Sources.Sources): Whites
 	}, Whites)
 end
 
--- An image's pixels, made white. The caller's alone.
-function Whites.whiten(image: EditableImage)
-	local size = image.Size
-	local pixels = image:ReadPixelsBuffer(Vector2.zero, size)
-	for at = 0, buffer.len(pixels) - 4, 4 do
-		buffer.writeu32(pixels, at, bit32.bor(buffer.readu32(pixels, at), 0xffffff))
-	end
-	image:WritePixelsBuffer(Vector2.zero, size, pixels)
+local function white(pixel: number): number
+	return bit32.bor(pixel, 0xffffff)
 end
 
 local function work(self: Whites)
@@ -60,7 +54,7 @@ local function work(self: Whites)
 		local image = self.sources:fresh(kept.name, kept.u, kept.v, kept.u2, kept.v2)
 		if image ~= nil then
 			self.pixels += image.Size.X * image.Size.Y
-			Whites.whiten(image)
+			Sources.repaint(image, white)
 			kept.image = image
 		end
 	end

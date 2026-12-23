@@ -66,6 +66,7 @@ Building.suppressColor = BuildingComp.fields.suppressColor
 Building.lastDamageTime = BuildingComp.fields.lastDamageTime
 Building.sleeping = BuildingComp.fields.sleeping
 Building.sleepTime = BuildingComp.fields.sleepTime
+Building.dumpAccum = BuildingComp.fields.dumpAccum
 Building.wasDamaged = BuildingComp.fields.wasDamaged
 Building.lastDisabler = BuildingComp.fields.lastDisabler
 Building.lastAccessed = BuildingComp.fields.lastAccessed
@@ -97,7 +98,6 @@ function Building.construct(self: any, _block: any?)
 	self.shouldConsumePower = BuildingComp.fields.shouldConsumePower
 	self.timeScale = BuildingComp.fields.timeScale
 	self.timeScaleDuration = BuildingComp.fields.timeScaleDuration
-	self.dumpAccum = BuildingComp.fields.dumpAccum
 	self.initialized = BuildingComp.fields.initialized
 	self.indexerBuildIndex = BuildingComp.fields.indexerBuildIndex
 	self.indexerBuildTypeIndex = BuildingComp.fields.indexerBuildTypeIndex

@@ -12,6 +12,7 @@
 -- - Anything else is compared by identity. Java's identity hash is arbitrary and differs from run to run; here it is
 --   the order in which an object was first hashed, so a run that does the same things hashes the same way.
 --   resetIdentities() starts the count again, for code that needs hashes to depend only on what it has done since.
+local JavaString = require("./JavaString")
 local Num = require("./Num")
 
 local Obj = {}
@@ -35,41 +36,35 @@ local function method(x: any, name: string): any
 	return if type(found) == "function" then found else nil
 end
 
--- The UTF-16 code units of a string, as Java holds it: Java's s.length() is their count and s.charAt(i) is unit i + 1.
-local function utf16(s: string): { number }
-	local units = {}
-	local ok = pcall(function()
-		for _, cp in utf8.codes(s) do
-			if cp >= 0x10000 then
-				cp -= 0x10000
-				table.insert(units, 0xd800 + cp // 0x400)
-				table.insert(units, 0xdc00 + cp % 0x400)
-			else
-				table.insert(units, cp)
-			end
-		end
-	end)
-	if not ok then
-		-- Not UTF-8: one unit per byte.
-		table.clear(units)
-		for i = 1, #s do
-			units[i] = string.byte(s, i)
-		end
-	end
-	return units
-end
-
 -- Whether Obj reads x as an Integer or a Long: an integer within 2^53, and not -0, which only a float can be.
 local function isIntegral(x: number): boolean
 	return x == math.floor(x) and math.abs(x) < 2 ^ 53 and (x ~= 0 or 1 / x > 0)
 end
 
+-- Whether every byte is ASCII, so the string's UTF-16 units are its bytes.
 local function isAscii(s: string): boolean
 	return not string.find(s, "[\128-\255]")
 end
 
+-- The UTF-16 code units of a string, as Java holds it: Java's s.length() is their count and s.charAt(i) is unit i + 1.
+-- JavaString says how a Luau string holds them.
+local function utf16(s: string): { number }
+	if isAscii(s) then
+		local units = table.create(#s)
+		for i = 1, #s do
+			units[i] = string.byte(s, i)
+		end
+		return units
+	end
+	local chars, count = JavaString.toChars(s)
+	local units = table.create(count)
+	for i = 0, count - 1 do
+		units[i + 1] = buffer.readu16(chars, 2 * i)
+	end
+	return units
+end
+
 Obj.utf16 = utf16
--- Whether every byte is ASCII, so the string's UTF-16 units are its bytes.
 Obj.isAscii = isAscii
 
 -- System.identityHashCode: the order in which x was first hashed, from 1.

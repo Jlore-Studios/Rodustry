@@ -43,6 +43,18 @@ return {
 		assert.equal((pixels.at(sources:get("s1", 0.25, 0, 0.75, 1), 0, 3)), 0x10)
 	end,
 
+	["it is made from pixels that are here already, and they and their colored copies stay"] = function()
+		local whites, service, sources = setup(1)
+		local plain = sources:get("s1", 0, 0, 1, 1)
+		local red = sources:tinted("s1", 0, 0, 1, 1, 255, 0, 0, 255)
+		whites:get("s1", 0, 0, 1, 1)
+		local white = whites:get("s1", 0, 0, 1, 1)
+		assert.equal(#service.read, 1)
+		assert.equal({ pixels.at(white, 1, 0) }, { 255, 255, 255, 1 })
+		assert.equal({ pixels.at(plain, 1, 0) }, { 0x10, 0x20, 0x30, 1 })
+		assert.equal({ pixels.at(red, 1, 0) }, { 0x10, 0, 0, 1 })
+	end,
+
 	["what can't be had is asked for again only once there are more images"] = function()
 		local whites, service = setup(1)
 		assert.equal(whites:get("none", 0, 0, 1, 1), nil)

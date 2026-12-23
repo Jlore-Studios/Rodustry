@@ -6,8 +6,9 @@
 --   sources:get(name, u, v, u2, v2)           the pixels, or nil if they can't be had. Yields the first time.
 --                                             u2 below u gives them mirrored left to right, and v2 below v top to
 --                                             bottom: Roblox doesn't say that it draws an image by a scale below 0.
+--   sources:tinted(name, u, v, u2, v2, r, g, b, a)    the same in a color
 --   sources:ask(name, u, v, u2, v2, done)     calls done(pixels) now if they are here, or once they are. Never yields.
---   sources:fresh(name, u, v, u2, v2)         the pixels as the caller's own, to change. Yields each time.
+--   sources:fresh(name, u, v, u2, v2)         the pixels as the caller's own, to change (repaint). Yields.
 --
 -- An EditableImage can only load images whose owner owns the experience too. One that can't be read is told once in the
 -- output, and is nil from then on. So is a sprite without an image, which isn't told.
@@ -21,6 +22,9 @@ local Assets = require("./Assets")
 local Sources = {}
 Sources.__index = Sources
 
+-- How many colored parts to keep.
+local TINTS = 256
+
 type Known = { pixels: EditableImage? }
 
 export type Sources = typeof(setmetatable(
@@ -32,6 +36,9 @@ export type Sources = typeof(setmetatable(
 		-- The last page that was read, and by image, the ones who wait for a page.
 		page: { image: string, pixels: EditableImage }?,
 		reading: { [string]: { thread } },
+		-- What tinted made.
+		tints: { [string]: EditableImage },
+		tintCount: number,
 	},
 	Sources
 ))
@@ -43,6 +50,8 @@ function Sources.new(assets: Assets.Assets): Sources
 		waiting = {},
 		page = nil :: { image: string, pixels: EditableImage }?,
 		reading = {},
+		tints = {},
+		tintCount = 0,
 	}, Sources)
 end
 
@@ -178,7 +187,68 @@ function Sources.get(self: Sources, name: string, u: number, v: number, u2: numb
 end
 
 function Sources.fresh(self: Sources, name: string, u: number, v: number, u2: number, v2: number): EditableImage?
+	local known = self.known[`{name}\0{u}\0{v}\0{u2}\0{v2}`]
+	if known ~= nil and known.pixels ~= nil then
+		return Sources.copy(known.pixels, Vector2.zero, known.pixels.Size, false, false)
+	end
 	return load(self, name, u, v, u2, v2)
+end
+
+-- Changes an image's pixels, each a number with red in its lowest 8 bits, then green, blue and alpha.
+function Sources.repaint(image: EditableImage, change: (pixel: number) -> number)
+	local size = image.Size
+	local pixels = image:ReadPixelsBuffer(Vector2.zero, size)
+	for at = 0, buffer.len(pixels) - 4, 4 do
+		buffer.writeu32(pixels, at, change(buffer.readu32(pixels, at)))
+	end
+	image:WritePixelsBuffer(Vector2.zero, size, pixels)
+end
+
+-- What get gives, in a color, whose parts are from 0 to 255. Yields as that does.
+function Sources.tinted(
+	self: Sources,
+	name: string,
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
+	red: number,
+	green: number,
+	blue: number,
+	alpha: number
+): EditableImage?
+	local plain = self:get(name, u, v, u2, v2)
+	if plain == nil then
+		return nil
+	end
+	local key = `{name}\0{u}\0{v}\0{u2}\0{v2}\0{red}\0{green}\0{blue}\0{alpha}`
+	local known: EditableImage? = self.tints[key]
+	if known ~= nil then
+		return known
+	end
+	if self.tintCount >= TINTS then
+		-- A map can have any number of colors. Who has one now has drawn it before this can be called again.
+		for _, image in self.tints do
+			image:Destroy()
+		end
+		table.clear(self.tints)
+		self.tintCount = 0
+	end
+	local made = self:fresh(name, u, v, u2, v2)
+	if made == nil then
+		return plain
+	end
+	Sources.repaint(made, function(pixel: number): number
+		return bit32.bor(
+			math.round(bit32.band(pixel, 0xff) * red / 255),
+			bit32.lshift(math.round(bit32.extract(pixel, 8, 8) * green / 255), 8),
+			bit32.lshift(math.round(bit32.extract(pixel, 16, 8) * blue / 255), 16),
+			bit32.lshift(math.round(bit32.rshift(pixel, 24) * alpha / 255), 24)
+		)
+	end)
+	self.tints[key] = made
+	self.tintCount += 1
+	return made
 end
 
 function Sources.ask(

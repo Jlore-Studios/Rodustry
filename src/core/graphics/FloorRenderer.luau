@@ -350,6 +350,8 @@ function FloorRenderer.drawFloor(self: FloorRenderer, processChanges: boolean?, 
 
 			if #cache[x + 1][y + 1] == 0 or (dirty[x + 1][y + 1] and process) then
 				dirty[x + 1][y + 1] = false
+				-- A fill of the map editor's changes them all.
+				Threads.rest()
 				cacheChunk(self, x, y, cacheIgnoreWalls == true)
 			end
 
@@ -413,6 +415,7 @@ function FloorRenderer.drawLayer(self: FloorRenderer, layer: any, checkChanges: 
 
 			if dirty[x + 1][y + 1] and checkChanges then
 				dirty[x + 1][y + 1] = false
+				Threads.rest()
 				cacheChunk(self, x, y, false)
 			end
 
@@ -441,6 +444,7 @@ function FloorRenderer.drawLayer(self: FloorRenderer, layer: any, checkChanges: 
 end
 
 function FloorRenderer.reload(self: FloorRenderer, ignoreWalls: boolean?)
+	Threads.rest()
 	-- dispose all old meshes
 	if self.cache ~= nil then
 		for _, x in self.cache do

@@ -41,21 +41,14 @@ Where this list differs from the table above, this list wins. Every file is port
 
 | Lane | Now |
 |---|---|
-| `liquids` | Repeating textures: weather, clouds and the schematics' background |
-| `production` | Plays Erekir; the longest stretch without a pause while a sector loads |
 | `entities` | How units, their weapons, abilities, deaths and effects look |
-| `power` | Plays with power, light and research, and the Serpulo campaign |
-| `defense` | Plays every turret, waves, and the core lost |
 | `maps` | Plays custom games: every map, the rules, Map Info in the editor |
-| `world` | Plays on a phone's screen, with fingers |
 | `bullets` | Several players in one place, in every mode; a team's plans |
-| `view` | The editor's buildings and the menu as images; seams between sectors |
-| `ui` | The menus at a phone's size; the icons' shadows |
-| `api` | Appearance: a skin and a name's style, which the renderer reads (docs/API.md, "To come") |
-| `arc` | The old open problems (docs/HISTORY.md, at its end), then a second reading, next to the Java, of `arc/{struct,math,util,files}` |
+| `ui` | The logic editor: `LogicDialog`, `LCanvas` and `GlobalVarsDialog` as real dialogs and tables |
+| `arc` | A second reading, next to the Java, of `arc/{struct,math,util,files}` |
 | `bench` | M17: the server's tick, and what clients cost |
 | `pathfinding` | Mutation checks of `ai` |
-| `game`, `units`, `systems`, `saves`, `payloads`, `mod`, `ai` | Done; bugs that others find in their folders |
+| `game`, `units`, `systems`, `saves`, `payloads`, `mod`, `ai`, `api`, `defense`, `liquids`, `power`, `production`, `view`, `world` | Done; bugs that others find in their folders |
 | `distribution` | Closed: its work is on `main` |
 
 - **A pull request that is joined on a train is done:** leave it. Merging `main` or the train into it, or pushing to it

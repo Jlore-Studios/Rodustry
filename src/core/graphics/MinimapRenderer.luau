@@ -59,6 +59,8 @@ export type MinimapRenderer = typeof(setmetatable(
 		rect: Rect.Rect,
 		zoom: number,
 		updates: IntSet.IntSet,
+		-- How often updates was emptied, which BlockRenderer.recacheWall asks.
+		emptied: number,
 		updateCounter: number,
 	},
 	MinimapRenderer
@@ -73,6 +75,7 @@ function MinimapRenderer.new(): MinimapRenderer
 		rect = Rect.new(),
 		zoom = 4,
 		updates = IntSet.new(),
+		emptied = 0,
 		updateCounter = 0,
 	}, MinimapRenderer)
 
@@ -177,6 +180,7 @@ function MinimapRenderer.update(self: MinimapRenderer, tile: any?)
 		end
 
 		self.updates:clear()
+		self.emptied += 1
 	end
 end
 
@@ -204,6 +208,7 @@ end
 
 function MinimapRenderer.reset(self: MinimapRenderer)
 	self.updates:clear()
+	self.emptied += 1
 	if self.pixmap ~= nil then
 		self.pixmap:dispose()
 		self.texture:dispose()
