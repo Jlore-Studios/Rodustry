@@ -277,5 +277,9 @@ generated sectors (23 seconds to 18), for 0.92 MB.
 - **Loading is in one piece**, within `apply`, until the server sets `Threads.setRest`, which the host lane is doing. Then it
   mustn't tick, apply or let anyone in until `apply` has returned, and it should take the rest away again: path search rests
   while a game is played, too. In Studio, going to frozenForest stopped the server for 1.8 seconds and a save took 0.1.
-- **What only Studio shows**: how long sector 27 and a generated sector take there. With the host's pauses, The Onset's launch
-  stands still for 1.5 seconds at most.
+- **What only Studio shows**: how long a generated sector takes there. With slices 8 and 9, The Onset took 8.2 seconds from the
+  launch until it could be played (12.8 before) and sector 27 took 40, with the server standing still for 3.5 at most.
+- **Those 3.5 seconds aren't explained.** No piece of the landing is that long in `src`. The likely reason is the ticks after it
+  (above), if a frame that is late runs several of them.
+- **A tick of sector 27 is too slow for a real server too**: up to 0.46 seconds with native code. That is the work of 15,000
+  buildings, not of the campaign: conveyors, bridges, turrets, menders and what each consumes.
