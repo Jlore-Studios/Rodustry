@@ -75,8 +75,8 @@ function Profiler.wrap(self: Profiler, name: string, fn: (...any) -> ...any): (.
 	end
 end
 
--- What the loader calls with each module.
-function Profiler.watch(self: Profiler, file: string, module: any)
+-- What the loader calls with each module. With only, a function gets a clock if its name, "Logic.update", is in that.
+function Profiler.watch(self: Profiler, file: string, module: any, only: { [string]: boolean }?)
 	if type(module) ~= "table" or table.isfrozen(module) or string.sub(file, 1, 6) == "bench/" then
 		return
 	end
@@ -99,7 +99,9 @@ function Profiler.watch(self: Profiler, file: string, module: any)
 			if type(value) == "function" and debug.info(value, "s") == debug.info(1, "s") then
 				continue
 			elseif type(value) == "function" and debug.info(value, "s") ~= "[C]" then
-				holder[name] = self:wrap(`{prefix}.{name}`, value)
+				if only == nil or only[`{prefix}.{name}`] then
+					holder[name] = self:wrap(`{prefix}.{name}`, value)
+				end
 			elseif type(value) == "table" and depth < 1 and rawget(value, "__index") ~= nil then
 				-- A nested class: Conveyor.ConveyorBuild.
 				wrapAll(if name == "buildClass" then `{short}Build` else name, value, depth + 1)
