@@ -50,12 +50,17 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - Slice 15 (`lane/pathfinding-15-budget`, on slice 14 and merge train 1223-1900): a pass of `ControlPathfinder` rests
   when its searches have looked at `PathClock.maxSearch` nodes in an update, and goes on in the next. `serpulo`'s worst
   tick is 60 ms, from 411, and none after the first is over 48 ms.
+- Slice 16 (`lane/pathfinding-16-fields`): the flow fields and the rays. Both `updateFrontier` and `updateFields` work on
+  the queue's own fields in place, and `raycast` and `raycastRect` ask a tile's cost only when it holds something else
+  than the last. On `serpulo`: `Pathfinder.run` 1.6 to 0.7 ms a tick, `getPathPosition` 1.25 to 0.8, and the control
+  fields of the first 120 ticks 146 to 53 ms.
 
 ## Next
 
 Every file of `ai/` that is this lane's is `tested`, and so are the renderers. The coordinator gave the lane performance
-in `src/core/ai`: the searches are done (slices 12 to 15). Small things left: `Pathfinder.run` (2 to 4 ms a tick on
-`serpulo`) and `getPathPosition` (1 to 2 ms).
+in `src/core/ai`: the searches are done (slices 12 to 15), and so are the fields and rays (16). What is left of
+`getPathPosition` is about 5 µs a call for its own bookkeeping. Tried there without a gain, so left as upstream has it:
+no hitbox before it is needed, and the target loop without looking a tile up twice.
 
 ## Decisions
 

@@ -489,11 +489,6 @@ local function passable(team: number, cost: PathCost, pos: number): boolean
 	return amount ~= impassable and amount < solidCap
 end
 
-local function nearPassable(initialCost: number, team: number, cost: PathCost, pos: number): boolean
-	local amount = cost(team, packedTile(pos))
-	return amount ~= impassable and amount < math.min(math.max(50, initialCost + 1), solidCap)
-end
-
 local function solid(team: number, type_: PathCost, x: number, y: number): boolean
 	if x < 0 or y < 0 or x >= Pathfinder.wwidth or y >= Pathfinder.wheight then
 		return true
@@ -502,15 +497,32 @@ local function solid(team: number, type_: PathCost, x: number, y: number): boole
 	return cost == impassable or cost >= solidCap
 end
 
+-- Whether avoid() holds for a tile on the way, which it asks in place: a unit does this for each tile it crosses, over
+-- all of its way, and most tiles on it hold the same as the one before.
 local function raycast(team: number, type_: PathCost, x1: number, y1: number, x2: number, y2: number): boolean
+	local Vars = vars()
+	local tiles, limited = Vars.pathfinder.tiles, Vars.state.rules.limitMapArea
+	local clear: number? = nil
 	local ww, wh = Pathfinder.wwidth, Pathfinder.wheight
 	local x, dx, sx = x1, math.abs(x2 - x1), if x1 < x2 then 1 else -1
 	local y, dy, sy = y1, math.abs(y2 - y1), if y1 < y2 then 1 else -1
 	local err = dx - dy
 
 	while x >= 0 and y >= 0 and x < ww and y < wh do
-		if avoid(team, type_, x + y * ww) then
-			return true
+		local pos = x + y * ww
+		if limited then
+			if avoid(team, type_, pos) then
+				return true
+			end
+		else
+			local tile = readi32(tiles, pos * 4)
+			if tile ~= clear then
+				local cost = type_(team, tile)
+				if cost == impassable or cost >= 2 then
+					return true
+				end
+				clear = tile
+			end
 		end
 		if x == x2 and y == y2 then
 			return false
@@ -569,10 +581,8 @@ function ControlPathfinder.raycastFastAvoid(
 	return 0
 end
 
+-- Whether the way of a square of rectSize from one point to another touches it when it stands on a tile.
 local function overlap(
-	initialCost: number,
-	team: number,
-	type_: PathCost,
 	x: number,
 	y: number,
 	startX: number,
@@ -581,25 +591,22 @@ local function overlap(
 	endY: number,
 	rectSize: number
 ): boolean
-	if x < 0 or y < 0 or x >= Pathfinder.wwidth or y >= Pathfinder.wheight then
-		return false
-	end
-	if not nearPassable(initialCost, team, type_, x + y * Pathfinder.wwidth) then
-		local half = f32(rectSize / 2)
-		return Intersector.intersectSegmentRectangleFast(
-			startX,
-			startY,
-			endX,
-			endY,
-			f32(x * tilesize - half),
-			f32(y * tilesize - half),
-			rectSize,
-			rectSize
-		)
-	end
-	return false
+	local half = f32(rectSize / 2)
+	return Intersector.intersectSegmentRectangleFast(
+		startX,
+		startY,
+		endX,
+		endY,
+		f32(x * tilesize - half),
+		f32(y * tilesize - half),
+		rectSize,
+		rectSize
+	)
 end
 
+-- Upstream asks nearPassable of each tile on the way and, in overlap, of the four around it. This asks it in place, and
+-- not again of a tile that holds the same as the last one it passed: a unit does this up to 30 times when it looks for
+-- its next target.
 local function raycastRect(
 	initialCost: number,
 	startX: number,
@@ -618,16 +625,36 @@ local function raycastRect(
 	local x, dx, sx = x1, math.abs(x2 - x1), if x1 < x2 then 1 else -1
 	local y, dy, sy = y1, math.abs(y2 - y1), if y1 < y2 then 1 else -1
 	local err = dx - dy
+	local tiles = vars().pathfinder.tiles
+	-- nearPassable's: a tile is passable if it costs less.
+	local limit = math.min(math.max(50, initialCost + 1), solidCap)
+	local clear: number? = nil
 
 	while x >= 0 and y >= 0 and x < ww and y < wh do
-		if
-			not nearPassable(initialCost, team, type_, x + y * ww)
-			or overlap(initialCost, team, type_, x + 1, y, startX, startY, endX, endY, rectSize)
-			or overlap(initialCost, team, type_, x - 1, y, startX, startY, endX, endY, rectSize)
-			or overlap(initialCost, team, type_, x, y + 1, startX, startY, endX, endY, rectSize)
-			or overlap(initialCost, team, type_, x, y - 1, startX, startY, endX, endY, rectSize)
-		then
-			return true
+		local pos = x + y * ww
+		local tile = readi32(tiles, pos * 4)
+		if tile ~= clear then
+			local amount = type_(team, tile)
+			if amount == impassable or amount >= limit then
+				return true
+			end
+			clear = tile
+		end
+		for d = 1, 7, 2 do
+			local ox, oy = nextOffsets[d], nextOffsets[d + 1]
+			local nx, ny = x + ox, y + oy
+			if nx < 0 or ny < 0 or nx >= ww or ny >= wh then
+				continue
+			end
+			local near = readi32(tiles, (nx + ny * ww) * 4)
+			if near ~= clear then
+				local amount = type_(team, near)
+				if amount ~= impassable and amount < limit then
+					clear = near
+				elseif overlap(nx, ny, startX, startY, endX, endY, rectSize) then
+					return true
+				end
+			end
 		end
 
 		if x == x2 and y == y2 then
@@ -650,7 +677,6 @@ local function raycastRect(
 	return true
 end
 
--- Starts or restarts the loop.
 local function start(self: ControlPathfinder)
 	if vars().net:client() or self.running then
 		return
@@ -1794,21 +1820,34 @@ end
 -- Takes at most stepsToRun tiles off a field's frontier (any number if it is negative).
 local function updateFields(self: ControlPathfinder, cache: FieldCache, stepsToRun: number)
 	local frontier, fields = cache.frontier, cache.fields
+	if frontier.size == 0 then
+		return
+	end
+
+	-- The frontier's own fields, with addFirst and removeLast in place: a tile takes one of each.
+	local values, size, head, tail = frontier.values, frontier.size, frontier.head, frontier.tail
+	local capacity = #values
 	local goalPos, pcost, team = cache.goalPos, cache.cost, cache.team
 	local wwidth, wheight, cwidth = Pathfinder.wwidth, Pathfinder.wheight, self.cwidth
 	local tiles = vars().pathfinder.tiles
 
 	local steps = 0
+	-- What the last tile looked at holds, and its cost: the next one mostly holds the same.
+	local lastTile: number? = nil
+	local otherCost = 0
 
 	-- actually do the flow field part
-	while frontier.size > 0 do
+	while size > 0 do
 		-- Upstream checks its clock every 200 tiles, after them.
 		if stepsToRun >= 0 and steps >= stepsToRun then
-			return
+			break
 		end
 		steps += 1
 
-		local tile = frontier:removeLast()
+		tail = (if tail == 0 then capacity else tail) - 1
+		local tile = values[tail + 1]
+		values[tail + 1] = 0
+		size -= 1
 		local baseX, baseY = tile % wwidth, tile // wwidth
 		local curWeightIndex = (baseX // clusterSize) + (baseY // clusterSize) * cwidth
 
@@ -1845,7 +1884,11 @@ local function updateFields(self: ControlPathfinder, cache: FieldCache, stepsToR
 					continue
 				end
 
-				local otherCost = pcost(team, readi32(tiles, newPos * 4))
+				local other = readi32(tiles, newPos * 4)
+				if other ~= lastTile then
+					otherCost = pcost(team, other)
+					lastTile = other
+				end
 				if otherCost == impassable then
 					continue
 				end
@@ -1856,12 +1899,21 @@ local function updateFields(self: ControlPathfinder, cache: FieldCache, stepsToR
 
 				-- a cost of 0 means uninitialized, OR it means we're at the goal position, but that's handled above
 				if oldCost == 0 or oldCost > newCost then
-					frontier:addFirst(newPos)
+					if size == capacity then
+						frontier.size, frontier.head, frontier.tail = size, head, tail
+						frontier:resize(capacity * 2)
+						values, head, tail = frontier.values, frontier.head, frontier.tail
+						capacity = #values
+					end
+					head = (if head == 0 then capacity else head) - 1
+					values[head + 1] = newPos
+					size += 1
 					writei32(weights, at, newCost)
 				end
 			end
 		end
 	end
+	frontier.size, frontier.head, frontier.tail = size, head, tail
 end
 
 -- Lets a field into one more cluster, if it isn't yet: addFlowCluster(cache, cx, cy, addingFrontier).
