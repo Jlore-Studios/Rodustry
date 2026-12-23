@@ -180,7 +180,7 @@ local function stage(steps: { any }, build: (any) -> (), act: (number) -> (), op
 				Vars.mobile = n > 0
 			end,
 			hud = function(n)
-				Vars.ui.hudfrag.shown = n > 0
+				Vars.ui.hudfrag.shownField = n > 0
 			end,
 			info = function(n)
 				info.visibleField = n > 0
@@ -241,7 +241,7 @@ local function stage(steps: { any }, build: (any) -> (), act: (number) -> (), op
 				end,
 			}
 			ui.hudfrag = {
-				shown = true,
+				shownField = true,
 				setHudText = function(_: any, text: string)
 					tell("setHudText", text)
 				end,
