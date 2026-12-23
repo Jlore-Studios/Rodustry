@@ -86,7 +86,7 @@ local KEYS = {
 	KeyCode.i,
 }
 
-local TYPED = { "", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60", "600", "599" }
+local TYPED = { "", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60", "600", "599", "." }
 
 -- What's written in a map's information.
 local WRITTEN = {
@@ -293,6 +293,10 @@ local function screenSteps(): { [string]: (number) -> () }
 		end,
 		resetSaved = function()
 			screen:resetSaved()
+		end,
+		moved = function(v)
+			local view = screen:getView()
+			view.offsetx, view.offsety = v, -v
 		end,
 		slide = function(v)
 			dialogs.all(Slider)[1]:setValue(v)

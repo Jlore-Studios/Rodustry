@@ -221,7 +221,7 @@ public class VectorsEditorScreen{
         Vars.player = Player.create();
     }
 
-    static final String[] TYPED = {"", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60", "600", "599"};
+    static final String[] TYPED = {"", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60", "600", "599", "."};
 
     static Case screened(Object... steps){
         Case c = acted(TYPED);
@@ -236,6 +236,14 @@ public class VectorsEditorScreen{
         c.ops.put("again", v -> screen.resumeAfterPlaytest(new Map(files()[(int)v], 9, 7, new StringMap(), true)));
         c.ops.put("dispose", v -> screen.dispose());
         c.ops.put("resetSaved", v -> screen.resetSaved());
+        c.ops.put("moved", v -> {
+            try{
+                VectorsEditorGenerate.set(MapView.class, screen.getView(), "offsetx", v);
+                VectorsEditorGenerate.set(MapView.class, screen.getView(), "offsety", -v);
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+        });
         c.ops.put("slide", v -> all(Slider.class, b -> true).get(0).setValue(v));
         c.ops.put("rebuild", v -> screen.rebuildBlockSelection());
         c.ops.put("generateDialog", v -> told.append(screen.getGenerateDialog().isShown()).append(' '));
@@ -409,15 +417,15 @@ public class VectorsEditorScreen{
             // each size of brush, one past the last, and one that's there when it's shown again
             repeat(0, 11, i -> new Object[]{"slide", i, "act", 0.1, "state", 0}), "slide", 3, "act", 0.1,
             // what's shown, and the middle of the map
-            "checks", 0, "act", 0.1, "state", 0, "checks", 0, "state", 0, "choice", 3, "state", 0,
-            "x", 400, "y", 300, "act", 0.1, "state", 0, "hide", 0, CLOSED, "state", 0, "show", 0, "act", 0.1, "state", 0);
+            "checks", 0, "act", 0.1, "state", 0, "checks", 0, "state", 0, "moved", 30, "state", 0, "choice", 3, "state", 0,
+            "x", 400, "y", 300, "act", 0.1, "state", 0, "hide", 0, "act", 0, "act", 0, "act", 0, "state", 0, CLOSED, "state", 0, "show", 0, "act", 0.1, "state", 0);
     }
 
     /** The blocks on the right: one is chosen, some are looked for, and what a block has to set. */
     static Case blocks(){
         return screened("show", 0, "act", 0.5, "small", 0, "write", 0,
             repeat(20, 40, i -> new Object[]{"icon", i * 7, "act", 0.1, "state", 0}),
-            repeat(0, 5, i -> new Object[]{"write", i, "act", 0.1, "draw", 0}), "write", 0, "rebuild", 0, "act", 0.1,
+            repeat(0, 5, i -> new Object[]{"write", i, "act", 0.1, "draw", 0}), "write", 12, "act", 0.1, "write", 0, "rebuild", 0, "act", 0.1,
             repeat(0, 6, i -> new Object[]{"block", i, "act", 0.1, "draw", 0, "act", 0.5, "draw", 0, "icon", 1000, "act", 0.1}),
             // the wheel goes back to the map once the mouse leaves the list
             "scroll", 0, "state", 0, "gone", 0, "state", 0, "gone", 0, "state", 0);
@@ -480,7 +488,7 @@ public class VectorsEditorScreen{
 
     /** In the game, and back in the editor. */
     static Case ingame(){
-        return screened("show", 0, "act", 0.5, "small", 0, "team", 2, "unit", 0, "unit", 3, "weather", 0, "units", 0, "player", 0, "icon", 0, "act", 0.5, "choice", 6, "state", 0, "units", 0, "player", 1, CLOSED, "resume", 0, "few", 0, "state", 0, "act", 0.5, "state", 0, "units", 0,
+        return screened("show", 0, "act", 0.5, "small", 0, "team", 2, "unit", 0, "unit", 3, "weather", 0, "units", 0, "player", 0, "slide", 4, "icon", 0, "act", 0.5, "choice", 6, "state", 0, "units", 0, "player", 1, CLOSED, "resume", 0, "few", 0, "state", 0, "act", 0.5, "state", 0, "units", 0,
             "small", 0, "core", 0, "team", 1, "icon", 0, "act", 0.5, "choice", 6, "state", 0, "units", 0, CLOSED, "resume", 0, "few", 0, "act", 0.1, "small", 0, "env", 0, "icon", 0, "act", 0.5, "choice", 6, "units", 0, CLOSED, "resume", 0, "few", 0, "act", 0.1, "resume", 0, "few", 0, "state", 0);
     }
 
