@@ -23,6 +23,7 @@ local Mathf = require("../src/core/arc/math/Mathf")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local Pools = require("../src/core/arc/util/pooling/Pools")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Reads = require("../src/core/arc/util/io/Reads")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
@@ -494,10 +495,13 @@ end
 -- Runs the scenario, and leaves the port's globals as it found them, for the next spec.
 function replay.run(scenario: Scenario)
 	local world, headless, state = Vars.world, Vars.headless, Vars.state
+	-- Java's static, which a placed node raises.
+	local maxRange = PowerNode.maxRange
 	Vars.headless = true
 	local ok, err = pcall(play, scenario)
 	Groups.clear()
 	Vars.world, Vars.headless, Vars.state = world, headless, state
+	PowerNode.maxRange = maxRange
 	if not ok then
 		error(err, 0)
 	end

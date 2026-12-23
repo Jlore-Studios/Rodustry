@@ -50,6 +50,7 @@ local ReusableByteOutStream = require("../../../../../src/core/arc/util/io/Reusa
 local Seq = require("../../../../../src/core/arc/struct/Seq")
 local SingleBlockProducer = require("../../../../../src/core/world/blocks/production/SingleBlockProducer")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
+local Team = require("../../../../../src/core/game/Team")
 local UnitPayload = require("../../../../../src/core/world/blocks/payloads/UnitPayload")
 local Vars = require("../../../../../src/core/Vars")
 local Writes = require("../../../../../src/core/arc/util/io/Writes")
@@ -180,13 +181,24 @@ return {
 				rw:b(3)
 			end))
 		end, "not yet ported (EntityMapping)")
-		assert.errors(function()
-			Payload.read(readsOf(function(rw: any)
-				rw:bool(true)
-				rw:b(Payload.payloadBlock)
-				rw:s(Vars.content:block("router").id)
-			end))
-		end, "not yet ported (RouterBuild)")
+
+		-- A block payload comes back as it was written, on the empty tile.
+		local router = Vars.content:block("router") :: any
+		local kept: any = BuildPayload.new(router, Team.sharded)
+		kept.build.items:add(Items.copper, 1)
+		kept.build.health = 17
+		local w3, bytes3 = writesTo()
+		Payload.write(kept, w3)
+		local loaded: any = Payload.read(readsOf(function(rw: any)
+			Payload.write(kept, rw)
+		end))
+		assert.truthy(rawequal(loaded:block(), router))
+		assert.truthy(rawequal(loaded.build.team, Team.sharded), "the saved team, not derelict")
+		assert.equal(loaded.build.items:get(Items.copper), 1)
+		assert.truthy(rawequal(loaded.build.tile, Vars.emptyTile))
+		local w4, bytes4 = writesTo()
+		Payload.write(loaded, w4)
+		assert.equal(bytes4(), bytes3())
 	end,
 
 	["BuildPayload reads its building and writes its header bytes"] = function()
@@ -273,9 +285,10 @@ return {
 		assert.errors(function()
 			payload:draw()
 		end, "not yet ported (rendering)")
-		assert.errors(function()
-			BuildPayload.new(router, (require :: any)("../../../../../src/core/game/Team").sharded)
-		end, "not yet ported (RouterBuild)")
+
+		local made: any = BuildPayload.new(router, Team.sharded)
+		assert.truthy(rawequal(made:block(), router) and rawequal(made.build.team, Team.sharded))
+		assert.truthy(rawequal(made.build.tile, Vars.emptyTile))
 	end,
 
 	["UnitPayload reads its unit, flashes its overlay, and writes its header bytes"] = function()
