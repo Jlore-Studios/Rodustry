@@ -495,10 +495,10 @@ local function part(object: any): any
 	local wedge = object.ClassName == "WedgePart"
 	-- A wedge is as high as it gets at its back, and has its right angle at the bottom there.
 	local along = if wedge then -frame.LookVector else frame.RightVector
-	local up = frame.UpVector
+	local top = frame.UpVector
 	local of: any = {
 		wedge = wedge,
-		flipped = wedge and up.Z * along.X - up.X * along.Z > 0,
+		flipped = wedge and top.Z * along.X - top.X * along.Z > 0,
 		at = { frame.X, frame.Y, frame.Z },
 		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
 		along = { along.X, along.Z },
