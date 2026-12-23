@@ -7,12 +7,16 @@ local serde = require("@lune/serde")
 local assert = require("../../assert")
 local savefiles = require("../../savefiles")
 local Administration = require("../../../src/core/net/Administration")
+local Blocks = require("../../../src/core/content/Blocks") :: any
+local BundleAsset = require("../../../src/core/mod/data/BundleAsset")
 local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")
 local ByteBuffer = require("../../../src/core/java/ByteBuffer")
 local Core: any = require("../../../src/core/arc/Core")
+local DataAssetCache = require("../../../src/core/mod/DataAssetCache")
 local DataInputStream = require("../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../src/core/java/DataOutputStream")
+local Fi = require("../../../src/core/arc/files/Fi")
 local Gamemode = require("../../../src/core/game/Gamemode") :: any
 local GlobalVars = require("../../../src/core/logic/GlobalVars")
 local Groups: any = require("../../../src/core/gen/Groups")
@@ -28,17 +32,24 @@ local Planets = require("../../../src/core/content/Planets") :: any
 local Player = require("../../../src/core/entities/Player") :: any
 local Rules = require("../../../src/core/game/Rules") :: any
 local SaveIO = require("../../../src/core/io/SaveIO")
+local SaveVersion = require("../../../src/core/io/SaveVersion") :: any
 local Settings = require("../../../src/core/arc/Settings")
 local StringMap = require("../../../src/core/arc/struct/StringMap")
 local Team = require("../../../src/core/game/Team") :: any
+local Time = require("../../../src/core/arc/util/Time")
 local Vars: any = require("../../../src/core/Vars")
 local Version = require("../../../src/core/core/Version")
 
 local same = savefiles.same
 
 local function sent(player: any): buffer
-	local bytes = ByteArrayOutputStream.new()
+	local bytes: any = ByteArrayOutputStream.new()
+	local closed = false
+	function bytes.close()
+		closed = true
+	end
 	NetworkIO.writeWorld(player, bytes)
+	assert.equal(closed, true, "the stream is closed")
 	return bytes:toByteArray()
 end
 
@@ -63,12 +74,26 @@ local function parts(world: buffer): { any }
 	}
 end
 
+-- A server's own files, which it knows by their hash.
+local function cache()
+	Vars.assetCacheDirectory = Fi.new("assets-by-hash")
+	Vars.assetCache = DataAssetCache.new()
+end
+
 -- A scene, with a player in it for whom the world is written.
 local function scene(seed: number): any
 	savefiles.scene(seed)
-	-- a sector's world has the campaign's research with it
+	-- a sector's world has the campaign's research with it, and only that
 	if seed % 5 == 1 then
 		Vars.state.rules.sector = Planets.serpulo.sectors:get(15)
+		Vars.state.rules.researched:add(Blocks.stone)
+	end
+	-- an asset that is kept by its hash is sent as that
+	if seed % 6 == 2 then
+		local bundle = BundleAsset.new() :: any
+		bundle:setPath("bundle.properties")
+		bundle:updateData(buffer.fromstring(`world = {seed}\n`))
+		Vars.state.data:getAllAssets():add(bundle)
 	end
 	local hi, lo = Long.fromNumber(seed * 1234567890123)
 	local hi1, lo1 = Long.fromNumber(-seed - 1)
@@ -91,6 +116,8 @@ local function load(seed: number, world: buffer)
 	savefiles.begin(seed)
 	Vars.netClient = NetClient.new()
 	Vars.player = Player.create()
+	Vars.player.textFadeTime = 1
+	Vars.player.lastPreviewPlanGroup = 5
 	NetworkIO.loadWorld(ByteArrayInputStream.new(world))
 end
 
@@ -203,11 +230,44 @@ return savefiles.inGame({
 		local vectors = savefiles.vectors("worlds").worlds
 		assert.equal(#vectors, 24)
 		local before = Core.settings
+		cache()
+		local ran, read = 0, { sent = 0, here = 0 }
+		SaveVersion.addCustomChunk("rodustry-sent", {
+			write = function(_: any, stream: any)
+				stream:writeInt(Vars.state.wave)
+			end,
+			read = function(_: any, stream: any)
+				read.sent = stream:readInt()
+			end,
+		})
+		SaveVersion.addCustomChunk("rodustry-local", {
+			write = function(_: any, stream: any)
+				stream:writeInt(-1)
+			end,
+			read = function(_: any, stream: any)
+				read.here = stream:readInt()
+			end,
+			writeNet = function(): boolean
+				return false
+			end,
+		})
 		for i, row in vectors do
 			local seed = i - 1
 			local world = sent(scene(seed))
 			assert.equal(parts(world), row.sent, `world {seed}: sent`)
+			ran, read.sent, read.here = 0, 0, 0
+			Time.run(0, function()
+				ran += 1
+			end)
 			load(seed, world)
+			Time.update()
+			local bits = buffer.create(4)
+			buffer.writef32(bits, 0, Vars.player.textFadeTime)
+			assert.equal(
+				`{ran} {read.sent} {read.here} {buffer.readi32(bits, 0)} {Vars.player.lastPreviewPlanGroup}`,
+				row.rest,
+				`world {seed}: the rest`
+			)
 			assert.equal(Vars.state.rules.sector ~= nil, seed % 5 == 1, `world {seed}: its sector`)
 			-- Saving a sector's world keeps the sector's info in the settings.
 			Core.settings = Settings.new()
@@ -216,7 +276,6 @@ return savefiles.inGame({
 			Core.settings = before
 			local p = Vars.player
 			local unit = p.unit
-			local bits = buffer.create(4)
 			buffer.writef32(bits, 0, p.mouseX)
 			assert.equal(
 				table.concat({
@@ -243,11 +302,13 @@ return savefiles.inGame({
 			assert.equal(parts(sent(p)), row.again, `world {seed}: sent again`)
 			Vars.netClient, Vars.player = nil, nil
 		end
+		SaveVersion.customChunks:clear()
 	end,
 
 	["a world that is cut short throws as in Java"] = function()
 		local vectors = savefiles.vectors("worlds").cut
 		assert.equal(#vectors, 40)
+		cache()
 		for i, row in vectors do
 			local world = sent(scene(row[1]))
 			local short = buffer.create(row[2])

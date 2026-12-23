@@ -104,6 +104,7 @@ local function run(blocks: any, map: any, where: string): { string }
 		editor:beginEdit(map.width, map.height)
 		local frame = frames.new(list)
 		local lists: { [string]: any } = {}
+		local steps: { [string]: any } = {}
 		for number, want in map.frames do
 			local label = `{where}, frame {number - 1}`
 			editor.showFloor, editor.showTerrain, editor.showBuildings = want.show[1], want.show[2], want.show[3]
@@ -136,12 +137,17 @@ local function run(blocks: any, map: any, where: string): { string }
 			local views = 0
 			local got = frames.events(frame, function(source: any): { any }?
 				if source.list.count == 0 then
+					assert.equal(getmetatable(source) == EditorSpriteCache, false, `{label}: a chunk of nothing`)
 					return nil
 				end
 				assert.equal(source.disposed, false, `{label}: a list out of use is drawn`)
 				assert.equal(frame.transform, IDENTITY, `{label}: a list is moved`)
 				local chunk = chunkOf(blocks, editor.renderer, source)
 				local key = table.concat(chunk, " ")
+				if steps[key] ~= nil and steps[key] ~= source then
+					assert.equal(steps[key].disposed, true, `{label}: {key} was there before`)
+				end
+				steps[key] = source
 				views += 1
 				local view, m = want.views[views], frame.projection
 				for i, at in { 1, 5, 7, 8 } do
@@ -163,6 +169,9 @@ local function run(blocks: any, map: any, where: string): { string }
 			end)
 			table.insert(failures, frames.difference(label, got, want.drawn))
 			assert.equal(views, #want.views, `{label}: lists`)
+			if frameId % 2 == 0 then
+				assert.equal(editor.renderer.recacheChunks.size, 0, `{label}: chunks to come`)
+			end
 			local at, trans, proj = Core.camera.position, Draw.trans().val, Draw.proj().val
 			local after: { any } = {
 				at.x,
