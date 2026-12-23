@@ -2285,6 +2285,17 @@ function BuildingComp.hitbox(entity: any, out: any)
 	out:setCentered(entity.x, entity.y, size, size)
 end
 
+-- Tells the renderer to draw this building anew. Without a Vars.renderer it errors, unless the game is headless.
+function BuildingComp.recache(entity: any)
+	if not vars().headless then
+		local renderer = vars().renderer
+		if renderer == nil then
+			notPorted("recache, a client's")
+		end
+		renderer.blocks:recacheBuilding(entity.block.buildingCacheLayer, entity.tile)
+	end
+end
+
 function BuildingComp.toString(entity: any): string
 	return `Building#{entity.id}[{entity:tileX()},{entity:tileY()}]:{entity.block:toString()}`
 end
@@ -2300,7 +2311,6 @@ BuildingComp.clientOnly = table.freeze({
 	"drawDisabled",
 	"draw",
 	"drawCached",
-	"recache",
 	"payloadDraw",
 	"drawTeamTop",
 	"drawLight",

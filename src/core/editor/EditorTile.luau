@@ -128,8 +128,8 @@ function EditorTile.setBlock(self: EditorTile, type: any, team_: any?, rotation_
 		self:getLinkedTiles(function(tile: any)
 			renderer:updateBlock(tile)
 		end)
-	elseif Vars.renderer ~= nil then
-		Vars.renderer.blocks:updateShadowTile(self)
+	else
+		renderer:updateShadowTile(self)
 	end
 
 	if self.build ~= nil then

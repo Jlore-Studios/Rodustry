@@ -1,12 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Tile.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no renderer calls or display.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no display.
 
 -- A tile in the world grid.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": a client's renderer (recache, recacheWall
--- and setFloor's index, which a headless game skips) and the display (UI). Vars.pathfinder and Vars.indexer are nil
--- until they are ported, and what only tells them of a change is skipped until then.
+-- Partial (port/status.json): the display (UI) errors "not yet ported", and so does what tells a client's renderer of a
+-- change while there is no Vars.renderer (a headless game skips it). Vars.pathfinder and Vars.indexer are nil until they
+-- are ported, and what only tells them of a change is skipped until then.
 --
 -- Where the port differs from Java:
 -- - block, floor and overlay are both fields and methods in Java; here the fields take a Field suffix (CLAUDE.md,
@@ -95,6 +95,15 @@ local function world(): any
 	local found = vars().world
 	if found == nil then
 		return notPorted("Vars.world")
+	end
+	return found
+end
+
+-- Vars.renderer: nil until a client makes one (view, roblox).
+local function renderer(): any
+	local found = vars().renderer
+	if found == nil then
+		return notPorted("renderer")
 	end
 	return found
 end
@@ -458,7 +467,7 @@ function Tile.setFloor(self: Tile, type: any, overlay: any?)
 	self.floorField = type
 
 	if not vars().headless and not world():isGenerating() and not self:isEditorTile() then
-		notPorted("renderer")
+		renderer().blocks:removeFloorIndex(self)
 	end
 
 	self:recache()
@@ -505,15 +514,26 @@ function Tile.getFloorColor(self: Tile): any
 	return self.floorField:getColor(self)
 end
 
-function Tile.recacheWall(_self: Tile)
+function Tile.recacheWall(self: Tile)
 	if not vars().headless and not world():isGenerating() then
-		notPorted("renderer")
+		renderer().blocks:recacheWall(self)
 	end
 end
 
-function Tile.recache(_self: Tile)
+function Tile.recache(self: Tile)
 	if not vars().headless and not world():isGenerating() then
-		notPorted("renderer")
+		local found = renderer()
+		found.blocks.floor:recacheTile(self)
+		found.minimap:update(self)
+		found.blocks:invalidateTile(self)
+		found.blocks:addFloorIndex(self)
+		--update neighbor tiles as well
+		for _, p in Geometry.d8Field do
+			local other = world():tile(self.x + p.x, self.y + p.y)
+			if other ~= nil then
+				found.blocks.floor:recacheTile(other)
+			end
+		end
 	end
 end
 
