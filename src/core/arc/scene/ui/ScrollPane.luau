@@ -1312,10 +1312,4 @@ function ScrollPane.setCancelTouchFocus(self: ScrollPane, cancelTouchFocus: bool
 	self.cancelTouchFocusField = cancelTouchFocus
 end
 
-Class.define(ScrollPane, {
-	name = "arc.scene.ui.ScrollPane",
-	kind = "class",
-	super = "arc.scene.ui.layout.WidgetGroup",
-	opaque = true,
-})
 return table.freeze(ScrollPane) :: any

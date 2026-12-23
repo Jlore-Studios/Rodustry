@@ -330,10 +330,4 @@ Class.define(Tooltips, {
 })
 table.freeze(Tooltips)
 
-Class.define(Tooltip, {
-	name = "arc.scene.ui.Tooltip",
-	kind = "class",
-	super = "arc.scene.event.InputListener",
-	opaque = true,
-})
 return table.freeze(Tooltip) :: any

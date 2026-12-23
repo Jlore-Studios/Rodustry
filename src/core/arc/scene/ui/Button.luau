@@ -345,12 +345,4 @@ function Button.getMinHeight(self: Button): number
 	return self:getPrefHeight()
 end
 
-Class.define(Button, {
-	name = "arc.scene.ui.Button",
-	kind = "class",
-	super = "arc.scene.ui.layout.Table",
-	interfaces = { "arc.scene.utils.Disableable" },
-	make = "0",
-	opaque = true,
-})
 return table.freeze(Button) :: any

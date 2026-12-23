@@ -7,8 +7,9 @@
 -- the ButtonStyle's up, down, and checked nine patches define the image.
 -- @author Nathan Sweet
 --
--- The translation: upstream's has a style of its own beside Button's private one. They are always the same, so they are one
--- here.
+-- The translation:
+-- - Upstream's has a style of its own beside Button's private one. They are always the same, so they are one here.
+-- - The field image is imageField: Table has a method of that name.
 local Button = require("./Button")
 local Class = require("../../../java/Class")
 local Core = require("../../Core")
@@ -198,11 +199,4 @@ function ImageButton.resizeImage(self: ImageButton, size: number)
 	self:getImageCell():size(size)
 end
 
-Class.define(ImageButton, {
-	name = "arc.scene.ui.ImageButton",
-	kind = "class",
-	super = "arc.scene.ui.Button",
-	make = "0",
-	opaque = true,
-})
 return table.freeze(ImageButton) :: any
