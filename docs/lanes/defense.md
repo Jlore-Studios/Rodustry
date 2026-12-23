@@ -109,6 +109,8 @@ font can't show.
   a move alone, whether a saved map is the workshop's, and a simulation with a big block, a team without a core and an
   item that isn't its planet's. Freed pictures, what's logged, and `Dialog`'s own `show` and `hide` are the spec's checks.
 - The recorder's content isn't `init`ed, so a block that asks `consumesItem` (a drill) can't run in the simulation.
+- A spec that reads `Time.time` starts with `Time.setInternalTime`. `Time` counts apart from that field, so another spec's
+  ticks come back at the next update.
 - What stays alive: clearing what's clear already, a focus or an origin set again to what it is, a default for a text that
   the field's check has refused, and limits that no map or tool reaches.
 
