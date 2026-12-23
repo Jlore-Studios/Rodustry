@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/BulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but drawing, sounds and bullets that are units; create's overloads are one method.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but sounds and bullets that are units; create's overloads are one method.
 --
 -- A bullet type: what a turret or a unit shoots. It is content, but unnamed: the dump names it bullet#id, and the
 -- content check compares it by id.
@@ -19,14 +19,16 @@
 --     content check skips. unitSort (UnitSorts.closest) and shootPattern aren't ported either: the fields stay nil,
 --     which the dump reads back as a lambda marker.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": load, every draw method and a client's trail
--- (rendering), a client's sounds, a bullet that is a unit (spawnUnit, which needs MissileAI), and what heals or burns the
--- buildings around a hit, until Vars has the block indexer.
+-- Partial (port/status.json), each missing path erroring "not yet ported": a client's sounds, a bullet that is a unit
+-- (spawnUnit, which needs MissileAI), and what heals or burns the buildings around a hit, until Vars has the block indexer.
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Content = require("../../ctype/Content")
 local ContentType = require("../../ctype/ContentType")
 local Damage = require("../Damage")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Drawf = require("../../graphics/Drawf")
+local DrawPart = require("../part/DrawPart")
 local Effect = require("../Effect")
 local EntityProcess = require("../EntityProcess")
 local Events = require("../../arc/Events")
@@ -46,6 +48,7 @@ local Seq = require("../../arc/struct/Seq")
 local StatusEffects = require("../../content/StatusEffects")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
+local Trail = require("../../graphics/Trail")
 local Units = require("../Units")
 local Vars = require("../../Vars")
 local Vec2 = require("../../arc/math/geom/Vec2")
@@ -499,8 +502,11 @@ function BulletType.afterPatch(self: BulletType)
 	self.range = self:calculateRange()
 end
 
-function BulletType.load(_self: BulletType)
-	notPorted("DrawPart")
+function BulletType.load(self: BulletType)
+	for _, part in self.parts do
+		part.turretShading = false
+		part:load(nil)
+	end
 end
 
 -- @return estimated damage per shot. this can be very inaccurate.
@@ -853,20 +859,39 @@ function BulletType.shieldDamage(self: BulletType, b: any): number
 	return f32(b.damage * self.shieldDamageMultiplier)
 end
 
-function BulletType.draw(_self: BulletType, _b: any)
-	notPorted("rendering")
+function BulletType.draw(self: BulletType, b: any)
+	self:drawTrail(b)
+	self:drawParts(b)
 end
 
-function BulletType.drawTrail(_self: BulletType, _b: any)
-	notPorted("rendering")
+function BulletType.drawTrail(self: BulletType, b: any)
+	if self.trailLength > 0 and b.trail ~= nil then
+		--draw below bullets
+		local z = Draw.z()
+		Draw.z(f32(z - f32(0.0001)))
+		b.trail:draw(self.trailColor, self.trailWidth)
+		Draw.z(z)
+	end
 end
 
-function BulletType.drawParts(_self: BulletType, _b: any)
-	notPorted("rendering")
+function BulletType.drawParts(self: BulletType, b: any)
+	local parts = self.parts
+	if parts.size > 0 then
+		local params = DrawPart.params
+		params:set(b:fin(), 0, 0, 0, 0, 0, b.x, b.y, b:rotation())
+		params.life = b:fin()
+
+		for i = 1, parts.size do
+			parts.items[i]:draw(params)
+		end
+	end
 end
 
-function BulletType.drawLight(_self: BulletType, _b: any)
-	notPorted("rendering")
+function BulletType.drawLight(self: BulletType, b: any)
+	if self.lightOpacity <= 0 or self.lightRadius <= 0 then
+		return
+	end
+	Drawf.light(b, self.lightRadius, self.lightColor, self.lightOpacity)
 end
 
 -- init(bullet).
@@ -1041,9 +1066,14 @@ function BulletType.updateTrailEffects(self: BulletType, b: any)
 	end
 end
 
-function BulletType.updateTrail(self: BulletType, _b: any)
+function BulletType.updateTrail(self: BulletType, b: any)
 	if not Vars.headless and self.trailLength > 0 then
-		notPorted("Trail")
+		if b.trail == nil then
+			b.trail = Trail.new(self.trailLength)
+		end
+		b.trail.length = self.trailLength
+		local wave = if self.trailSinMag > 0 then Mathf.absin(Time.time, self.trailSinScl, self.trailSinMag) else 0
+		b.trail:update(b.x, b.y, f32(self.trailInterp(b:fin()) * f32(1 + wave)))
 	end
 end
 

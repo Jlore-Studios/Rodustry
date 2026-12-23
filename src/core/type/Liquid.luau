@@ -1,25 +1,28 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Liquid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data, setStats and logic's senses; no drawing; barColor() renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: barColor() renamed.
 
 -- A better name for this class would be "fluid", but it's too late for that.
 --
 -- The method barColor() shares its name with the field barColor, which a Luau table can't: the field keeps its name,
 -- which the content dump uses, and the method is getBarColor.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": drawPuddle and its random generator
--- (rendering).
 local Attribute = require("../world/meta/Attribute")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
+local Draw = require("../arc/graphics/g2d/Draw")
+local Drawf = require("../graphics/Drawf")
+local Fill = require("../arc/graphics/g2d/Fill")
 local Fx = require("../content/Fx")
+local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local LAccess = require("../logic/LAccess")
+local Rand = require("../arc/math/Rand")
 local Senseable = require("../logic/Senseable")
 local Stat = require("../world/meta/Stat")
 local StatusEffects = require("../content/StatusEffects")
 local Time = require("../arc/util/Time")
+local Tmp = require("../arc/util/Tmp")
 local UnlockableContent = require("../ctype/UnlockableContent")
 
 local f32 = Num.f32
@@ -29,16 +32,18 @@ Liquid.__index = Liquid
 
 export type Liquid = any
 
-local function notPorted(what: string): never
-	error(`Liquid: not yet ported ({what})`, 3)
-end
-
 -- must be static and global so conduits don't conflict - DO NOT INTERACT WITH THESE IN MODS OR I WILL PERSONALLY YELL AT
 -- YOU
 Liquid.animationFrames = 50
 Liquid.animationScaleGas = 190
 Liquid.animationScaleLiquid = 230
 
+-- Shared with CellLiquid's drawing.
+local rand = Rand.new()
+Liquid.rand = rand
+
+-- Puddles.maxLiquid, which needs the content to load.
+local MAX_LIQUID = 70
 local LOW_FLAMMABILITY = f32(0.1)
 local ROOM_TEMPERATURE = 0.5
 
@@ -143,8 +148,39 @@ function Liquid.getBarColor(self: Liquid): any
 end
 
 -- Draws a puddle of this liquid on the floor.
-function Liquid.drawPuddle(_self: Liquid, _puddle: any)
-	notPorted("rendering")
+function Liquid.drawPuddle(self: Liquid, puddle: any)
+	local x, y = puddle.x, puddle.y
+	local f = Mathf.clamp(puddle.amount / (MAX_LIQUID / 1.5))
+	local smag = if puddle.tile:floor().isLiquid then f32(0.8) else 0
+	local sscl = 25
+
+	Draw.color(Tmp.c1:set(self.color):shiftValue(f32(-0.05)))
+	Fill.circle(
+		x + Mathf.sin(f32(Time.time + self.id * 532), sscl, smag),
+		y + Mathf.sin(f32(Time.time + self.id * 53), sscl, smag),
+		f * 8
+	)
+
+	local length = f32(f * 6)
+	rand:setSeed(self.id)
+	for i = 0, 2 do
+		local angle = rand:random(360)
+		Tmp.v1:trns(angle, rand:random(length))
+		local vx = x + Tmp.v1.x
+		local vy = y + Tmp.v1.y
+
+		Fill.circle(
+			vx + Mathf.sin(f32(Time.time + i * 532), sscl, smag),
+			vy + Mathf.sin(f32(Time.time + i * 53), sscl, smag),
+			f * 5
+		)
+	end
+
+	Draw.color()
+
+	if self.lightColor.a > f32(0.001) and f > 0 then
+		Drawf.light(x, y, 30 * f, self.lightColor, self.color.a * f * f32(0.8))
+	end
 end
 
 -- Runs when puddles update.

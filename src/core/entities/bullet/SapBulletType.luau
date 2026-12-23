@@ -1,18 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/SapBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but loading and drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the inits are one.
 
 -- A sap beam: short, draining, and slow.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": load (the atlas) and draw (rendering).
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
 local Damage = require("../Damage")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Drawf = require("../../graphics/Drawf")
 local EntityProcess = require("../EntityProcess")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local StatusEffects = require("../../content/StatusEffects")
+local Tmp = require("../../arc/util/Tmp")
 local Vec2 = require("../../arc/math/geom/Vec2")
 local BulletType = require("./BulletType")
 
@@ -23,10 +25,6 @@ local SapBulletType = setmetatable({}, BulletType)
 SapBulletType.__index = SapBulletType
 
 export type SapBulletType = any
-
-local function notPorted(what: string): never
-	error(`SapBulletType: not yet ported ({what})`, 3)
-end
 
 function SapBulletType.construct(self: SapBulletType)
 	BulletType.construct(self, nil, nil)
@@ -61,12 +59,26 @@ function SapBulletType.new(): SapBulletType
 	return self
 end
 
-function SapBulletType.load(_self: SapBulletType)
-	notPorted("rendering")
+function SapBulletType.load(self: SapBulletType)
+	BulletType.load(self)
+
+	self.laserRegion = Core.atlas:find(self.sprite)
+	self.laserEndRegion = Core.atlas:find(self.sprite .. "-end")
 end
 
-function SapBulletType.draw(_self: SapBulletType, _b: any)
-	notPorted("rendering")
+function SapBulletType.draw(self: SapBulletType, b: any)
+	local data = b.data
+	-- data instanceof Position
+	if type(data) == "table" and data.getX ~= nil then
+		Tmp.v1:set(data):lerp(b, b:fin())
+
+		Draw.color(self.color)
+		Drawf.laser(self.laserRegion, self.laserEndRegion, b.x, b.y, Tmp.v1.x, Tmp.v1.y, self.width * b:fout())
+
+		Draw.reset()
+
+		Drawf.light(b.x, b.y, Tmp.v1.x, Tmp.v1.y, 15 * b:fout(), self.lightColor, self.lightOpacity)
+	end
 end
 
 function SapBulletType.drawLight(_self: SapBulletType, _b: any) end

@@ -1,7 +1,8 @@
 // Rodustry: original file (GPL-3.0).
 // The bullets lane's test vectors (docs/LANES.md): what upstream's status effects, damage and bullets do for fixed
 // inputs, written to RODUSTRY_OUT/vectors/bullets-<name>.json. Run it as Vectors.java is run:
-//   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsBullets.java
+//   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsBullets.java tools/extract/VectorsView.java
+// VectorsView is there for what it draws into.
 //
 // Floats are written as their bits (Float.floatToRawIntBits), so the specs compare them exactly.
 package rodustry;
@@ -9,6 +10,7 @@ package rodustry;
 import arc.*;
 import arc.files.*;
 import arc.func.*;
+import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
@@ -20,6 +22,7 @@ import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.entities.*;
 import mindustry.entities.bullet.*;
+import mindustry.entities.part.*;
 import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.game.EventType.*;
@@ -64,6 +67,7 @@ public class VectorsBullets{
                     save(dir, "flight", flight());
                     save(dir, "lines", lines());
                     save(dir, "kinds", kinds());
+                    save(dir, "drawn", drawn());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -1726,6 +1730,280 @@ public class VectorsBullets{
         Vars.indexer = indexer;
         Vars.state.envAttrs.clear();
         Groups.clear();
+        return rows(cases);
+    }
+
+    // ---- drawing ----
+
+    /** A part that draws what it is told. */
+    static class ShownPart extends DrawPart{
+        int loads;
+
+        @Override
+        public void draw(PartParams params){
+            Fill.square(params.x + params.life, params.y + params.warmup, 1f + params.warmup + params.reload + params.heat + params.recoil + params.charge, params.rotation);
+        }
+
+        @Override
+        public void load(String name){
+            loads++;
+        }
+    }
+
+    static final Interp[] interps = {Interp.linear, Interp.slope, Interp.pow2In, Interp.pow3Out, Interp.one};
+    static final String[] interpNames = {"linear", "slope", "pow2In", "pow3Out", "one"};
+
+    static arc.graphics.Color randomColor(Rand rand){
+        return new arc.graphics.Color(rand.random(1f), rand.random(1f), rand.random(1f), rand.chance(0.5) ? 1f : rand.random(0.2f, 1f));
+    }
+
+    static Raw colorBits(arc.graphics.Color c){
+        return new Raw(row(c.r, c.g, c.b, c.a));
+    }
+
+    /** Changes about half of the fields a class declares, by their types. */
+    static void vary(BulletType t, Class<?> type, Rand rand, List<String> f) throws Exception{
+        for(Field field : type.getDeclaredFields()){
+            if(!java.lang.reflect.Modifier.isPublic(field.getModifiers()) || java.lang.reflect.Modifier.isStatic(field.getModifiers()) || rand.chance(0.5)) continue;
+            String name = field.getName();
+            Object is = field.get(t);
+            // a whole layer, since the draws are written with four decimals
+            if(name.equals("flareLayer")) put(t, f, name, (float)rand.random(80, 120));
+            else if(field.getType() == float.class) put(t, f, name, (float)is * rand.random(0.4f, 1.8f) + (rand.chance(0.3) ? rand.random(0.5f) : 0f));
+            else if(field.getType() == boolean.class) put(t, f, name, rand.chance(0.5));
+            else if(name.equals("divisions")) put(t, f, name, rand.random(4, 9));
+            else if(name.equals("serrations")) put(t, f, name, rand.random(3, 10));
+            else if(field.getType() == arc.graphics.Color.class){
+                arc.graphics.Color c = randomColor(rand);
+                field.set(t, c);
+                f.add(row("color", name, colorBits(c)));
+            }else if(field.getType() == arc.graphics.Color[].class){
+                arc.graphics.Color[] colors = new arc.graphics.Color[rand.random(2, 4)];
+                List<String> shown = new ArrayList<>();
+                for(int i = 0; i < colors.length; i++){
+                    colors[i] = randomColor(rand);
+                    shown.add(colorBits(colors[i]).text);
+                }
+                field.set(t, colors);
+                f.add(row("colors", name, new Raw("[" + String.join(",", shown) + "]")));
+            }else if(field.getType() == Interp.class){
+                int i = rand.random(interps.length - 1);
+                field.set(t, interps[i]);
+                f.add(row("interp", name, interpNames[i]));
+            }else if(name.equals("sprite") || name.equals("backSprite")){
+                String sprite = name.equals("sprite") ? "shot" : "wide";
+                field.set(t, sprite);
+                f.add(row("s", name, sprite));
+            }
+        }
+    }
+
+    /** The sprites these draw: name, width and height. */
+    static final Object[][] sprites = {{"shot", 20, 26}, {"shot-back", 24, 30}, {"shot-end", 18, 22}, {"laser", 1, 48}, {"laser-end", 72, 72}};
+
+    static final Class<?>[] drawnKinds = {BulletType.class, BasicBulletType.class, LaserBoltBulletType.class, LaserBulletType.class,
+        FireBulletType.class, SpaceLiquidBulletType.class, LiquidBulletType.class, ContinuousLaserBulletType.class,
+        ContinuousFlameBulletType.class, ShrapnelBulletType.class, SapBulletType.class, PointLaserBulletType.class};
+
+    static void addSprite(String name, int width, int height){
+        Core.atlas.addRegion(name, new VectorsView.Tex(name, width, height), 0, 0, width, height);
+    }
+
+    /** What was drawn and lit since the last call, in VectorsView's words. */
+    static String seen() throws Exception{
+        String drawn = VectorsView.take();
+        VectorsView.lights();
+        return "\"drawn\":" + drawn + ",\"lights\":" + VectorsView.take();
+    }
+
+    static String drawn() throws Exception{
+        var batch = Core.batch;
+        var camera = Core.camera;
+        var atlas = Core.atlas;
+        var renderer = Vars.renderer;
+        var player = Vars.player;
+        float time = Time.time;
+        VectorsView.setup();
+        try{
+            VectorsView.renderer();
+            for(Object[] s : sprites) addSprite((String)s[0], (int)s[1], (int)s[2]);
+            for(int i = 0; i < Fire.frames; i++) addSprite("fire" + i, 8 + i, 9);
+            Arrays.fill(Fire.regions, null);
+            VectorsView.brief = true;
+            return "{\"bullets\":" + drawnBullets() + ",\n\"fires\":" + drawnFires() + ",\n\"puddles\":" + drawnPuddles() + ",\n\"statuses\":" + shownStatuses() + "}";
+        }finally{
+            VectorsView.brief = false;
+            Arrays.fill(Fire.regions, null);
+            Core.batch = batch;
+            Core.camera = camera;
+            Core.atlas = atlas;
+            Vars.renderer = renderer;
+            Vars.player = player;
+            Vars.headless = true;
+            Time.time = time;
+            Groups.clear();
+        }
+    }
+
+    /** A new world, still lit. */
+    static void litWorld(){
+        emptyWorld(16, 16);
+        Vars.state.rules.lighting = true;
+        Vars.state.rules.ambientLight = new arc.graphics.Color(0f, 0f, 0f, 0.5f);
+    }
+
+    /** Each kind of bullet that draws, with random fields, at three moments of its life. */
+    static String drawnBullets() throws Exception{
+        Rand rand = new Rand(seed + 8);
+        List<String> cases = new ArrayList<>();
+        Liquid[] liquids = {Liquids.water, Liquids.oil, Liquids.slag, Liquids.hydrogen};
+        for(int c = 0; c < drawnKinds.length * 6; c++){
+            Class<?> kind = drawnKinds[c % drawnKinds.length];
+            litWorld();
+            float heat = rand.chance(0.5) ? 1f : 0f;
+            Vars.state.envAttrs.set(Attribute.heat, heat);
+            Liquid liquid = liquids[rand.random(liquids.length - 1)];
+            BulletType type = kind == LiquidBulletType.class ? new LiquidBulletType(liquid) : (BulletType)kind.getConstructor().newInstance();
+            List<String> f = new ArrayList<>();
+            // the first of each kind is as it was made
+            if(c >= drawnKinds.length){
+                for(Class<?> k = kind; k != BulletType.class; k = k.getSuperclass()) vary(type, k, rand, f);
+                put(type, f, "layer", (float)rand.random(80, 120));
+            }
+            put(type, f, "lightRadius", rand.chance(0.2) ? 0f : rand.random(10f, 60f));
+            put(type, f, "lightOpacity", rand.chance(0.2) ? 0f : rand.random(0.1f, 1f));
+            if(rand.chance(0.5)){
+                put(type, f, "trailLength", rand.random(2, 6));
+                put(type, f, "trailWidth", rand.random(1f, 4f));
+                if(rand.chance(0.5)){
+                    put(type, f, "trailSinMag", rand.random(0.1f, 0.6f));
+                    put(type, f, "trailSinScl", rand.random(1f, 5f));
+                }
+                int i = rand.random(interps.length - 1);
+                type.trailInterp = interps[i];
+                f.add(row("interp", "trailInterp", interpNames[i]));
+            }
+            ShownPart part = new ShownPart();
+            part.turretShading = true;
+            boolean parts = rand.chance(0.4);
+            if(parts) type.parts.add(part);
+            type.load();
+            if(part.loads != (parts ? 1 : 0) || parts && part.turretShading) throw new IllegalStateException("load");
+            boolean wall = rand.chance(0.4);
+            if(wall) addBuild(Blocks.plastaniumWall, Team.crux, 12, 8, 100f);
+            float x = 64f + rand.range(3f), y = 64f + rand.range(3f), angle = rand.random(-6f, 6f), life = rand.random(20f, 60f);
+            if(rand.chance(0.5)) angle += 180f;
+            freshIds(c + 4000);
+            Bullet b = Bullet.create();
+            b.type = type;
+            b.id = rand.random(100000);
+            b.team = Team.sharded;
+            b.lifetime = life;
+            type.lifetime = rand.chance(0.5) ? life : life + 5f;
+            b.set(x, y);
+            b.initVel(angle, 1f);
+            b.fdata = rand.random(20f, 120f);
+            b.aimX = x + rand.range(50f);
+            b.aimY = y + rand.range(50f);
+            int data = rand.random(3);
+            if(data == 1) b.data = new Vec2(b.aimX, b.aimY);
+            if(data == 2) b.data = liquid;
+            if(kind == SapBulletType.class && data != 0) b.data = new Vec2(b.aimX, b.aimY);
+            if(kind == SpaceLiquidBulletType.class && data != 0) b.data = liquid;
+            int given = b.data instanceof Vec2 ? 1 : b.data instanceof Liquid ? 2 : 0;
+            List<String> moments = new ArrayList<>();
+            Time.delta = 1.25f;
+            for(int m = 0; m < 3; m++){
+                b.time = life * (m == 0 ? rand.random(0.02f, 0.2f) : m == 1 ? rand.random(0.3f, 0.6f) : rand.random(0.75f, 0.98f));
+                float at = Time.time = rand.random(500f);
+                Vars.headless = false;
+                for(int i = 0; i < 4; i++){
+                    b.set(b.x + 2.5f, b.y + 1.5f);
+                    b.aimX += 1.5f;
+                    type.updateTrail(b);
+                }
+                Vars.headless = true;
+                VectorsView.take();
+                b.draw();
+                moments.add("{\"at\":" + row(b.time, at) + "," + seen() + "}");
+            }
+            cases.add("{\"kind\":\"" + kind.getSimpleName() + "\",\"liquid\":\"" + liquid.name + "\",\"heat\":" + row(heat) + ",\"type\":" + "[" + String.join(",", f) + "],\"with\":"
+                + row(parts, wall, b.id, x, y, angle, life, type.lifetime, b.fdata, b.aimX - 18f, b.aimY, given) + ",\"moments\":[" + String.join(",\n", moments) + "]}");
+        }
+        return rows(cases);
+    }
+
+    static String drawnFires() throws Exception{
+        Rand rand = new Rand(seed + 9);
+        List<String> cases = new ArrayList<>();
+        litWorld();
+        for(int c = 0; c < 12; c++){
+            Fire fire = Fire.create();
+            // the last one is past its last frame
+            float animation = c == 11 ? 40.5f : rand.random(39.9f), warmup = rand.random(30f);
+            VectorsView.set(fire, "animation", animation);
+            VectorsView.set(fire, "warmup", warmup);
+            fire.set(rand.random(128f), rand.random(128f));
+            Time.time = rand.random(500f);
+            Draw.z(3f);
+            fire.draw();
+            cases.add("{\"with\":" + row(animation, warmup, fire.x, fire.y, Time.time) + "," + seen() + "}");
+        }
+        return rows(cases);
+    }
+
+    static String drawnPuddles() throws Exception{
+        Rand rand = new Rand(seed + 10);
+        List<String> cases = new ArrayList<>();
+        Liquid[] liquids = {Liquids.water, Liquids.oil, Liquids.slag, Liquids.cryofluid, Liquids.neoplasm, Liquids.arkycite};
+        for(int c = 0; c < 30; c++){
+            litWorld();
+            // in full: a cell's layer is a fraction of its id
+            VectorsView.brief = false;
+            Liquid liquid = c % 3 == 0 ? Liquids.neoplasm : liquids[rand.random(liquids.length - 1)];
+            boolean wet = rand.chance(0.5);
+            int on = rand.random(2);
+            Tile tile = new Tile(5, 6, wet ? Blocks.water : Blocks.stone, Blocks.air, on == 1 ? Blocks.stoneWall : Blocks.air);
+            Vars.world.tiles.set(5, 6, tile);
+            if(on == 2) addBuild(Blocks.copperWall, Team.crux, 5, 6, 100f);
+            Puddle puddle = Puddle.create();
+            puddle.id = rand.random(100000);
+            puddle.liquid = liquid;
+            puddle.tile = tile;
+            puddle.amount = c == 1 ? 0f : rand.random(70f);
+            puddle.set(rand.random(128f), rand.random(128f));
+            Time.time = rand.random(500f);
+            puddle.draw();
+            cases.add("{\"with\":" + row(liquid.name, wet, on, puddle.id, puddle.amount, puddle.x, puddle.y, Time.time) + "," + seen() + "}");
+        }
+        return rows(cases);
+    }
+
+    /** The effect a client shows around a unit that has a status. */
+    static String shownStatuses() throws Exception{
+        Rand rand = new Rand(seed + 11);
+        List<String> cases = new ArrayList<>();
+        for(int c = 0; c < 20; c++){
+            emptyWorld(16, 16);
+            LoggedUnit unit = addUnit(UnitTypes.dagger, Team.crux, rand.random(128f), rand.random(128f), 0f, 8f, 1000f);
+            unit.type = c % 2 == 0 ? UnitTypes.dagger : UnitTypes.fortress;
+            Vars.player = Player.create();
+            Vars.player.team(c % 4 == 3 ? Team.crux : Team.sharded);
+            // upstream asks the fog, which hides nothing while it is off
+            Vars.state.rules.fog = false;
+            StatusEffect effect = new StatusEffect("shown-" + c);
+            effect.effect = c == 5 ? Fx.none : new LoggedEffect("shown");
+            effect.effectChance = rand.random(0.2f, 1f);
+            effect.parentizeEffect = rand.chance(0.5);
+            effect.color = randomColor(rand);
+            StatusEntry entry = new StatusEntry().set(effect, 100f);
+            Mathf.rand.setSeed(c);
+            Time.delta = 1f;
+            Vars.headless = false;
+            for(int i = 0; i < 6; i++) effect.update(unit, entry);
+            Vars.headless = true;
+            cases.add(row(unit.type.name, unit.x, unit.y, effect.effect == Fx.none, effect.effectChance, effect.parentizeEffect, colorBits(effect.color), takeLog(), (int)(Mathf.rand.seed0 ^ Mathf.rand.seed1)));
+        }
         return rows(cases);
     }
 }
