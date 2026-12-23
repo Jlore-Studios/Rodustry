@@ -13,15 +13,18 @@ local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local Core = require("../src/core/arc/Core")
 local EntityGroup = require("../src/core/entities/EntityGroup")
+local Fi = require("../src/core/arc/files/Fi")
 local FileSystem = require("../src/core/java/FileSystem")
 local Fires = require("../src/core/entities/Fires")
 local Items = require("../src/core/content/Items")
+local InflaterInputStream = require("../src/core/java/InflaterInputStream")
 local JavaArray = require("../src/core/java/JavaArray")
 local JavaNumber = require("../src/core/java/JavaNumber")
 local Liquids = require("../src/core/content/Liquids")
 local Logic = require("../src/core/core/Logic")
 local MapObjectives = require("../src/core/game/MapObjectives") :: any
 local Mathf = require("../src/core/arc/math/Mathf")
+local MockFiles = require("../src/core/arc/mock/MockFiles")
 local Num = require("../src/core/java/Num")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
@@ -67,6 +70,8 @@ function savefiles.inGame(tests: { [string]: () -> () }): { [string]: () -> () }
 			for field, value in made do
 				Vars[field] = value
 			end
+			-- The game's own maps are in maps/ too (savefiles.assets).
+			Vars.customMapDirectory = Fi.new("data/maps")
 			Vars.initWorld()
 			Vars.logic = Logic.new()
 			-- Upstream's tests run from a build that isn't a release.
@@ -80,6 +85,20 @@ function savefiles.inGame(tests: { [string]: () -> () }): { [string]: () -> () }
 		end
 	end
 	return keep({ Core, Vars, Version, EntityGroup, FileSystem }, wrapped)
+end
+
+-- The game's own files, copied from upstream's when they are asked for.
+function savefiles.assets(): any
+	local files = MockFiles.new()
+	local internal = files.internal
+	function files.internal(self: any, path: string): any
+		local source = `upstream/mindustry/core/assets/{path}`
+		if not Fi.new(path):exists() and fs.isFile(source) then
+			Fi.new(path):writeBytes(buffer.fromstring(fs.readFile(source)), false)
+		end
+		return internal(self, path)
+	end
+	return files
 end
 
 -- What loading depends on besides the save: random numbers, and the next entity's ID.
@@ -221,6 +240,93 @@ end
 -- Loads what write() gave.
 function savefiles.load(save: buffer)
 	SaveIO.load(ByteArrayInputStream.new(save), Vars.world.context)
+end
+
+-- One of upstream's files of a save, inflated.
+function savefiles.inflated(path: string): buffer
+	local input: any =
+		InflaterInputStream.new(ByteArrayInputStream.new(buffer.fromstring(fs.readFile(`upstream/mindustry/{path}`))))
+	local parts = {}
+	local chunk = buffer.create(65536)
+	while true do
+		local count = input:read(chunk)
+		if count == -1 then
+			return buffer.fromstring(table.concat(parts))
+		end
+		table.insert(parts, buffer.readstring(chunk, 0, count))
+	end
+end
+
+-- VectorsSaves.remade: a save's bytes with another version, and with some of its regions, by their place from 0,
+-- replaced.
+function savefiles.remade(save: buffer, version: number, regions: { [number]: buffer }): buffer
+	local parts = { buffer.readstring(save, 0, 4), string.pack(">i4", version) }
+	local input = DataInputStream.new(ByteArrayInputStream.new(save))
+	input:readInt()
+	input:readInt()
+	local i = 0
+	while input:available() > 0 do
+		local region = buffer.create(input:readInt())
+		input:readFully(region)
+		region = regions[i] or region
+		table.insert(parts, string.pack(">i4", buffer.len(region)))
+		table.insert(parts, buffer.tostring(region))
+		i += 1
+	end
+	return buffer.fromstring(table.concat(parts))
+end
+
+-- The names of a folder's files, in order.
+function savefiles.names(folder: any): string
+	local list = {}
+	for _, file in folder:list() do
+		table.insert(list, file:name())
+	end
+	table.sort(list)
+	return table.concat(list, ",")
+end
+
+-- VectorsSaves.step: what a step gives, or what it raises, is what Java's row of the same place gives. finish checks that
+-- no row is left.
+function savefiles.steps(vectors: string): ((name: string, body: () -> any) -> (), () -> ())
+	local rows = savefiles.vectors(vectors)
+	local at = 0
+	local function step(name: string, body: () -> any)
+		at += 1
+		assert.equal(name, rows[at][1], `step {at}`)
+		local ok, result = pcall(body)
+		if not ok then
+			result = savefiles.causes(result)
+		end
+		-- Java names the system's exception for a missing file as the cause. Fi's error here has none.
+		local want = string.gsub(rows[at][2], " < java%.io%.FileNotFoundException.*$", "")
+		-- What is wrong with bytes that aren't deflated is in Zlib's own words (InflaterInputStream's header).
+		local function plain(text: string): string
+			return (string.gsub(text, "ZipException: [%a ]+", "ZipException"))
+		end
+		assert.equal(plain(tostring(result)), plain(want), name)
+	end
+	return step, function()
+		assert.equal(at, #rows, "steps")
+	end
+end
+
+-- VectorsSaves.image: a picture's size, and the SHA-256 of its pixels. It is disposed.
+function savefiles.image(pixmap: any): string
+	local result = `{pixmap.width}x{pixmap.height} {sha(buffer.tostring(pixmap:getPixels()))}`
+	pixmap:dispose()
+	return result
+end
+
+-- VectorsSaves.teams: a map's teams, in order.
+function savefiles.teams(map: any): string
+	local teams = {}
+	local iterator = map.teams:iterator()
+	while iterator.hasNext do
+		table.insert(teams, iterator:next())
+	end
+	table.sort(teams)
+	return table.concat(teams, " ")
 end
 
 -- VectorsSaves.scene(seed), line by line. Returns how it is saved.

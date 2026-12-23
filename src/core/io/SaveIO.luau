@@ -76,7 +76,7 @@ function SaveIO.saveException(err: any): Throwable.Throwable
 end
 
 -- Whether what was thrown is one of Java's IOExceptions.
-local function isIOException(err: any): boolean
+function SaveIO.isIOException(err: any): boolean
 	local name = Throwable.of(err).className
 	return name == "java.util.zip.ZipException"
 		or (string.sub(name, 1, 8) == "java.io." and name ~= "java.io.UncheckedIOException")
@@ -174,7 +174,7 @@ function SaveIO.getMeta(from: any): any
 		return meta
 	end)
 	if not ok then
-		error(if isIOException(result) then runtimeException(result) else result, 0)
+		error(if SaveIO.isIOException(result) then runtimeException(result) else result, 0)
 	end
 	return result
 end

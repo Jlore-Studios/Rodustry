@@ -7,6 +7,7 @@
 package rodustry;
 
 import arc.*;
+import arc.assets.*;
 import arc.backend.headless.*;
 import arc.files.*;
 import arc.graphics.Color;
@@ -32,6 +33,7 @@ import mindustry.io.TypeIO.*;
 import mindustry.io.versions.*;
 import mindustry.logic.*;
 import mindustry.maps.Map;
+import mindustry.maps.Maps;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.world.*;
@@ -42,6 +44,7 @@ import java.io.*;
 import java.lang.reflect.*;
 import java.nio.charset.*;
 import java.nio.file.*;
+import java.security.*;
 import java.util.*;
 import java.util.zip.*;
 
@@ -63,6 +66,8 @@ public class VectorsSaves{
             save(dir, "maps", maps());
             save(dir, "steps", steps());
             save(dir, "broken", broken());
+            save(dir, "previews", previews());
+            save(dir, "list", list());
         });
     }
 
@@ -519,6 +524,223 @@ public class VectorsSaves{
         return rows(rows);
     }
 
+    static String image(arc.graphics.Pixmap pixmap) throws Exception{
+        byte[] bytes = new byte[pixmap.width * pixmap.height * 4];
+        for(int i = 0; i < bytes.length; i++) bytes[i] = pixmap.pixels.get(i);
+        String result = pixmap.width + "x" + pixmap.height + " " + hex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        pixmap.dispose();
+        return result;
+    }
+
+    static String teams(Map map){
+        IntSeq teams = map.teams.iterator().toArray();
+        teams.sort();
+        return teams.toString(" ");
+    }
+
+    /**
+     * For each file, its preview (or why there is none), spawns and teams. A tile asks the world for its place in it, so
+     * every third file has a world of another size, too narrow or too wide. Every fifth also has the picture and the image of the loaded
+     * world, and the blocks a world that image is read into has.
+     */
+    static String previews() throws Exception{
+        List<String> rows = new ArrayList<>();
+        ColorMapper.load();
+        for(String path : filePaths()){
+            int i = rows.size();
+            Map map = MapIO.createMap(new Fi("../../" + path), false);
+            Vars.logic.reset();
+            Vars.world.resize(i % 3 != 2 ? map.width : i % 2 == 0 ? map.width - 7 : map.width + 7, map.height);
+            String preview;
+            try{
+                preview = image(MapIO.generatePreview(map));
+            }catch(Throwable t){
+                preview = causes(t);
+            }
+            StringJoiner row = new StringJoiner(", ", "[", "]");
+            row.add(quote(preview)).add(map.spawns + "").add(quote(teams(map)));
+            if(i % 5 == 0){
+                begin(i);
+                MapIO.loadMap(map);
+                row.add(quote(image(MapIO.generatePreview(Vars.world.tiles))));
+                arc.graphics.Pixmap written = MapIO.writeImage(Vars.world.tiles);
+                Vars.logic.reset();
+                Vars.world.loadGenerator(written.width, written.height, tiles -> {
+                    tiles.fill();
+                    MapIO.readImage(written, tiles);
+                });
+                StringBuilder blocks = new StringBuilder();
+                for(Tile tile : Vars.world.tiles) blocks.append(tile.floorID()).append(' ').append(tile.overlayID()).append(' ').append(tile.blockID()).append(',');
+                row.add(quote(image(written))).add(shaOf(blocks.toString()));
+            }
+            rows.add(row.toString());
+        }
+        Vars.logic.reset();
+        return rows(rows);
+    }
+
+    /** The maps, each its name, whether it is custom and its file's name. */
+    static String listed(Seq<Map> maps){
+        return maps.toString(", ", m -> m.plainName() + (m.custom ? "* " : " ") + m.file.name());
+    }
+
+    static String looked(Map map){
+        return map == null ? "null" : map.plainName() + " " + map.spawns + " [" + teams(map) + "] " + (map.texture == null ? "none" : map.texture.width + "x" + map.texture.height);
+    }
+
+    /** What the game posted for its next frame. */
+    static void frame() throws Exception{
+        posted().run();
+    }
+
+    static TaskQueue posted() throws Exception{
+        Field posted = HeadlessApplication.class.getDeclaredField("runnables");
+        posted.setAccessible(true);
+        return (TaskQueue)posted.get(Core.app);
+    }
+
+    /** A client's Control with what a save asks of it, the saves and the control groups: its constructor needs a whole client. */
+    static Control control() throws Exception{
+        Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        sun.misc.Unsafe unsafe = (sun.misc.Unsafe)field.get(null);
+        Control control = (Control)unsafe.allocateInstance(Control.class);
+        control.saves = new Saves();
+        control.input = (mindustry.input.InputHandler)unsafe.allocateInstance(mindustry.input.DesktopInput.class);
+        control.input.controlGroups = new IntSeq[10];
+        return control;
+    }
+
+    /** Waits for the thread that writes a map's picture and then its cache. */
+    static void pictured(Map map) throws Exception{
+        for(int i = 0; i < 500 && !(map.previewFile().exists() && map.cacheFile().exists()); i++) Thread.sleep(10);
+        Thread.sleep(100);
+    }
+
+    /** Maps' list: loading, finding, saving, importing and removing maps, the next one to play, and previews. */
+    static String list() throws Exception{
+        List<String> rows = new ArrayList<>();
+        Maps maps = Vars.maps;
+        Fi custom = Vars.customMapDirectory;
+        custom.mkdirs();
+        frame();
+        maps.all().clear();
+        step(rows, "loaded", () -> { maps.load(); return listed(maps.all()); });
+        step(rows, "internal", () -> { Map map = maps.loadInternalMap("serpulo/frozenForest"); return map.name() + " " + map.width + " " + maps.all().size; });
+        step(rows, "internal missing", () -> maps.loadInternalMap("nope").name());
+        String[] saved = {"Mine", "Mine", "a/b:c", "a/b?c", "", "CON", "Labyrinth map"};
+        for(int i = 0; i < saved.length; i++){
+            int seed = i;
+            step(rows, "saved " + i, () -> {
+                scene(seed);
+                StringMap tags = StringMap.of("name", saved[seed]);
+                Map map = maps.saveMap(tags);
+                return map.name() + " " + map.file.name() + " " + map.width + "x" + map.height + " " + (map.tags == tags) + " " + maps.all().size + " " + names(custom);
+            });
+        }
+        step(rows, "saved without a name", () -> maps.saveMap(new StringMap()).name());
+        custom.child("broken.msav").writeString("not a map");
+        custom.child("folder").child("copy.MSAV").writeBytes(custom.child("Mine.msav").readBytes());
+        custom.child("other.txt").writeString("no map");
+        step(rows, "reloaded", () -> { maps.reload(); return listed(maps.all()); });
+        step(rows, "kinds", () -> listed(maps.customMaps()) + " " + maps.defaultMaps().size + " " + maps.moddedMaps().size);
+        step(rows, "by name", () -> looked(maps.byName("Mine")) + " " + looked(maps.byName("nothing")));
+
+        for(Gamemode mode : Gamemode.values()){
+            for(Maps.ShuffleMode shuffle : Maps.ShuffleMode.values()){
+                step(rows, "next " + mode.name() + " " + shuffle.name(), () -> {
+                    Mathf.rand.setSeed(mode.ordinal() * 4 + shuffle.ordinal());
+                    maps.setShuffleMode(shuffle);
+                    StringJoiner next = new StringJoiner(", ");
+                    Map map = null;
+                    for(int i = 0; i < 6; i++){
+                        map = maps.getNextMap(mode, map);
+                        next.add(map == null ? "null" : map.file.name());
+                    }
+                    return maps.getShuffleMode() + " " + next;
+                });
+            }
+        }
+        step(rows, "next overridden", () -> {
+            maps.setMapProvider((mode, previous) -> previous == null ? maps.all().peek() : null);
+            maps.setNextMapOverride(maps.byName("Mine"));
+            return looked(maps.getNextMap(Gamemode.pvp, null)) + ", " + looked(maps.getNextMap(Gamemode.pvp, null)) + ", " + looked(maps.getNextMap(Gamemode.pvp, maps.all().first()));
+        });
+        maps.setMapProvider(null);
+
+        // What needs a client: textures, and the assets.
+        Vars.logic.reset();
+        arc.graphics.GL20 gl = Core.gl, gl20 = Core.gl20;
+        AssetManager assets = Core.assets;
+        Core.gl = Core.gl20 = new arc.mock.MockGL20();
+        try{
+            Fi from = Vars.saveDirectory.child("import.msav");
+            from.writeBytes(new Fi("../../core/assets/maps/serpulo/frozenForest.msav").readBytes());
+            step(rows, "imported", () -> { Vars.world.resize(200, 200); Map map = maps.importMap(from); pictured(map); return looked(map) + " " + names(custom) + " " + names(Vars.mapPreviewDirectory); });
+            step(rows, "imported again", () -> { Vars.world.resize(200, 200); Map map = maps.importMap(from); pictured(map); return map.file.name() + " " + maps.all().size; });
+            // It has a map's tags, and no content to make a preview of.
+            byte[] damaged = remade(new InflaterInputStream(from.read()).readAllBytes(), 11, null, new byte[]{1, 0});
+            try(OutputStream out = new DeflaterOutputStream(from.write(false))){
+                out.write(damaged);
+            }
+            step(rows, "import failed", () -> maps.importMap(from).file.name());
+            step(rows, "import broken", () -> maps.importMap(custom.child("broken.msav")).file.name());
+            step(rows, "after imports", () -> maps.all().size + " " + names(custom));
+            step(rows, "removed", () -> { Map map = maps.byName("Mine"); maps.removeMap(map); return maps.all().size + " " + names(custom); });
+
+            // A client's save of a map has its picture.
+            Core.assets = new AssetManager(Fi::new);
+            Core.assets.loadRun("contentcreate", Content.class, () -> {});
+            Core.assets.setLoader(arc.graphics.Texture.class, ".msav", new mindustry.maps.MapPreviewLoader(){
+                @Override public Fi resolve(String fileName){ return new Fi(fileName); }
+            });
+            Vars.control = control();
+            step(rows, "saved by a client", () -> {
+                scene(4);
+                Vars.headless = false;
+                try{
+                    Map map = maps.saveMap(StringMap.of("name", "Seen"));
+                    pictured(map);
+                    return looked(map) + " " + hex(map.cacheFile().readBytes()) + " " + image(new arc.graphics.Pixmap(map.previewFile()));
+                }finally{
+                    Vars.headless = true;
+                }
+            });
+
+            // Previews of four maps: one that has a picture, one whose picture is broken, one whose cache is, and one with none.
+            Seq<Map> four = Seq.with(maps.byName("Seen"), maps.byName("CON"), maps.byName("a/b:c"), maps.byName("a/b?c"));
+            step(rows, "previews loaded", () -> {
+                posted().clear();
+                maps.all().set(four);
+                Fi seen = maps.byName("Seen").previewFile();
+                for(int i = 1; i <= 2; i++) four.get(i).previewFile().writeBytes(i == 1 ? new byte[]{1, 2, 3} : seen.readBytes());
+                four.get(1).cacheFile().writeBytes(maps.byName("Seen").cacheFile().readBytes());
+                four.get(2).cacheFile().writeBytes(new byte[]{0, 0});
+                for(Map map : four){ map.texture = null; map.teams.clear(); map.spawns = 0; }
+                maps.loadPreviews();
+                Core.assets.finishLoading();
+                return four.toString(", ", VectorsSaves::looked);
+            });
+            step(rows, "previews made", () -> {
+                Vars.world.resize(64, 64);
+                Method create = Maps.class.getDeclaredMethod("createAllPreviews");
+                create.setAccessible(true);
+                frame();
+                create.invoke(maps);
+                frame();
+                frame();
+                return four.toString(", ", VectorsSaves::looked);
+            });
+        }finally{
+            Core.gl = gl;
+            Core.gl20 = gl20;
+            Core.assets = assets;
+            Vars.control = null;
+        }
+        Vars.logic.reset();
+        return rows(rows);
+    }
+
     static String shaOf(String s) throws Exception{
         return quote(sha(ordered(s).getBytes(StandardCharsets.UTF_8)));
     }
@@ -565,6 +787,7 @@ public class VectorsSaves{
         try{
             result = step.get();
         }catch(Throwable t){
+            t.printStackTrace();
             result = causes(t);
         }
         rows.add("[" + quote(name) + ", " + quote(result.replace(Vars.dataDirectory.path(), "data")) + "]");

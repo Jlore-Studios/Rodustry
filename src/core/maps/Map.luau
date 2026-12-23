@@ -295,4 +295,8 @@ end
 
 Map.__tostring = Map.toString
 
+function Map.instanceOf(x: any): boolean
+	return type(x) == "table" and getmetatable(x) == Map
+end
+
 return Map
