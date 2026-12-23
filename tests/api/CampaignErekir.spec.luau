@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Erekir's campaign with a server as its host, from onset to aegis with a client along, and beside Serpulo's.
+-- Erekir's campaign with a server as its host, from onset to aegis with a client along.
 local Call: any = require("../../src/core/gen/Call")
 local ContentType: any = require("../../src/core/ctype/ContentType")
 local Core: any = require("../../src/core/arc/Core")
@@ -11,29 +11,11 @@ local gameclient = require("../gameclient")
 local hostcampaign = require("../hostcampaign")
 local keep = require("../keep")
 
-local function has(world: any, content: string): boolean
-	return table.find(world:campaign().researched, content) ~= nil
-end
-
-local create, stock = hostcampaign.create, hostcampaign.stock
-
--- To make onset takes longer than all else here, so both tests go on from one that has just begun.
-local begun: buffer? = nil
-
--- A campaign's state on the first sector of its first planet, which has Serpulo beside it.
-local function onset(): buffer
-	if begun == nil then
-		local world = create({ planets = { "erekir", "serpulo" } })
-		assert.equal(world:campaign().sector.name, "onset")
-		begun = world:saveCampaign()
-		world:close()
-	end
-	return begun :: buffer
-end
+local stock = hostcampaign.stock
 
 return keep({ Core, Vars, FileSystem }, {
 	["Erekir's campaign goes from onset to aegis, and a client along"] = hostcampaign.closing(function()
-		local world = create({ planets = { "erekir" }, campaign = { state = onset() } })
+		local world = hostcampaign.create({ planets = { "erekir" } })
 		assert.equal(world:campaign().sector.name, "onset")
 		world:join({ id = "a", name = "Ana", owner = true })
 		world:join({ id = "b", name = "Ben", client = true })
@@ -103,36 +85,6 @@ return keep({ Core, Vars, FileSystem }, {
 		gameclient.play(moments, function(loads)
 			assert.equal(loads, 2)
 		end)
-		assert.equal(create({ campaign = { state = state }, planets = { "erekir" } }):campaign(), status)
+		assert.equal(hostcampaign.create({ campaign = { state = state }, planets = { "erekir" } }):campaign(), status)
 	end),
-
-	["what a state holds of a planet that isn't in the campaign stays in it, and no one is told of it"] = hostcampaign.closing(
-		function()
-			local both = create({ planets = { "erekir", "serpulo" }, campaign = { state = onset() } })
-			assert.equal(both:campaign().sector.name, "onset")
-			stock({ beryllium = 100 })
-			both:step(2)
-			assert.truthy(has(both, "beryllium"))
-			local data = both:saveCampaign()
-			both:close()
-
-			local world = create({ campaign = { state = data } })
-			assert.equal(world:campaign().sector.name, "groundZero")
-			assert.equal(has(world, "beryllium"), false)
-			assert.equal(#world:campaign().sectors, 1)
-			assert.equal({ world:join({ id = "a", name = "Ana", client = true }) }, { true })
-			local researched = Vars.state.rules.researched
-			assert.truthy(researched.size > 0)
-			for _, content in researched do
-				assert.truthy(content:isOnPlanet(Vars.content:planet("serpulo")), content.name)
-			end
-			data = world:saveCampaign()
-			world:close()
-
-			local back = create({ campaign = { state = data, sector = "onset" }, planets = { "serpulo", "erekir" } })
-			assert.truthy(has(back, "beryllium"))
-			assert.equal(#back:campaign().sectors, 2)
-			assert.equal(back:campaign().sector.items.beryllium, 100)
-		end
-	),
 })

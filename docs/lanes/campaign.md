@@ -150,9 +150,9 @@ local campaign = world:campaign() -- sectors, research, items: plain data
   newest. A server holds the campaign and says so every two minutes. After five without a word the next one may have it.
 - `tests/roblox/ServerCampaign.spec.luau` and `CampaignStore.spec.luau`.
 
-The specs of a campaign are slow for what a sector takes to make: onset's map filters go over 262,144 tiles each. So a spec makes one
-once and goes on from its state (`hostcampaign.twoBases`, `CampaignErekir.spec`), and waits run in long steps where nothing depends
-on each tick.
+The specs of a campaign are slow for what a sector takes to make: onset's map filters go over 262,144 tiles each. So
+`CampaignOwner.spec` makes its two bases once and goes on from their state (`hostcampaign.twoBases`), and Erekir has a file of its
+own, for `--jobs` to spread.
 
 In the host lane's files: `init.luau` has the option, two functions of the handle and the last save in `BindToClose`. `Game.luau`
 asks `isOwner` as it does `isAdmin`, pushes `world` for each sector, and drops what the filter still had as the sector changed (each

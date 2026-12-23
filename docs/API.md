@@ -350,8 +350,8 @@ What is wrong with a pack is an error of `createWorld` that says which pack and 
 A pack isn't code, but it can still make a world slow or a game unfair. Take packs only from people you trust with that. Its
 texts (`localizedName`, `description`) go to every client as they are, so what a player wrote has to be filtered before.
 
-This repository's client puts the sprites it was sent in its atlas with `src/view/PackSprites`, before or after the world
-has loaded.
+This repository's server sends the players of its world those sprites, and its client has them in its atlas
+(`src/view/PackSprites`) for as long as the player is in that world.
 
 ## Players
 
@@ -496,7 +496,8 @@ On the client:
   between two frames, in the order they came, as `roblox/client/host/HostNet`'s `receive` does. In this repository,
   `src/net/PacketCodec`'s `read(data, true)` is the same. Its arguments are read as it is handled, so bytes that are
   wrong raise their error there. Upstream then shows it and closes the connection.
-- `Rodustry.packetReader()`: for a player who joined with `deltas`, a new one each time they join. Its `read(data)` takes every
+- `Rodustry.packetReader()`: for a player who joined with `deltas`, a new one each time their client connects. It goes on from one
+  world of this server to the next, and from one sector of a campaign to another. Its `read(data)` takes every
   packet, as `readPacket` does, and returns `nil` too for a snapshot that came so late that newer ones have replaced it. Its
   `received()` is the intent `packetsReceived`, for what came since the last call, or `nil`. Send it once for each batch of
   packets, some five times a second, over the `RemoteEvent`. Snapshots that are lost, late or doubled do no harm: nothing is
@@ -742,7 +743,28 @@ is the user id as a text. You may do anything to the server as you hear of one. 
 - `campaignNotKept`: the campaign couldn't be saved. `problem` says why, and `over` whether another server has it by now, so
   that this one won't save it any more. If not, it tries again.
 
-#### A campaign's server
+#### Packs of a place
+
+One is `{ name, planets?, sprites?, instances? }`: `sprites` is by the names of the game's sprites,
+`{ image, width, height, left?, top? }` each, and `instances` a list. A player's client gets those whose content their world has.
+As a ModuleScript in a folder, it returns the table, its Name is the pack's and its children are the `instances`.
+
+These packs show the content of the game. New content is a content pack ("Packs", above), an option of a round's world, and brings
+its sprites itself.
+
+#### How much a server does for its players
+
+The server is tried with 30 simulated players (`tools/place`), not yet with as many real ones. These limits are there so that
+no player costs the others the game, and none can be set:
+
+- In that trial, two minutes of survival, each player was sent some 12 KB a second. If the snapshots grow, they come less often.
+- Of players who all come at once, five get the world at once, and one more in each tick after it. Nobody waits for them.
+- A player's machine may send 120 intents and 128 KB a second. Of what a player does, but for moving and building, the server
+  takes 64 KB at once and 8 KB a second. The rest is dropped, and their client shows the building as it is.
+- A player may enter the world three times in a row, and then once in ten seconds.
+- What a player had is let go when they leave the place: their seat, looks and texts at once, their files once they are saved.
+
+### A campaign's server
 
 A server can play one player's campaign, or a group's ("The campaign", above): one sector at a time, with everyone who is
 there. In a private server, whose owner Roblox names, that may be:
@@ -792,16 +814,10 @@ that a launch brings. One that isn't taken is left out, and the launch goes.
 
 The demo place is such a server if the attributes of its `ServerStorage` say so: `roblox/demo/server.server.luau` has them.
 
-#### Packs of a place
-
-One is `{ name, planets?, sprites?, instances? }`: `sprites` is by the names of the game's sprites,
-`{ image, width, height, left?, top? }` each, and `instances` a list. A player's client gets those whose content their world has.
-As a ModuleScript in a folder, it returns the table, its Name is the pack's and its children are the `instances`.
-
 ### Which names are yours to use
 
-- `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the seven functions above.
+- `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
+  menus' entries. Of what `start` returns, the nine functions above.
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 

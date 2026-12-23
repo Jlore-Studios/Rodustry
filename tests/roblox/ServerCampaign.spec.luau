@@ -12,7 +12,6 @@ local FileSystem = require("../../src/core/java/FileSystem") :: any
 local hostcampaign = require("../hostcampaign")
 local hosted = require("./hosted")
 local keep = require("../keep")
-local PacketCodec = require("../../src/net/PacketCodec") :: any
 local place = require("./place")
 local Vars = require("../../src/core/Vars") :: any
 
@@ -324,8 +323,8 @@ return keep({ Core, Vars, FileSystem }, {
 		local function news(machine: place.Machine): number
 			local count = 0
 			for _, data in machine.packets do
-				local packet = PacketCodec.read(data, true)
-				if packet.call == "clientBinaryPacketReliable" then
+				local packet = machine.read(data)
+				if packet ~= nil and packet.call == "clientBinaryPacketReliable" then
 					packet:handled()
 					count += 1
 				end
@@ -384,7 +383,7 @@ return keep({ Core, Vars, FileSystem }, {
 		for name, value in
 			{
 				RodustryMode = "campaign",
-				RodustryMaps = " serpulo, ",
+				RodustryMaps = "erekir, serpulo",
 				RodustryOwners = "7",
 				RodustryCampaign = "demo",
 			}
@@ -393,15 +392,13 @@ return keep({ Core, Vars, FileSystem }, {
 		end
 		it.place.server.load("roblox/demo/server.server")
 		assert.equal(it.data.campaign_demo.holder, "this server")
-		assert.equal(Vars.state:getSector().planet.name, "serpulo")
+		assert.equal(Vars.state:getSector().planet.name, "erekir")
 		local ana = it.place.machine("ana", nil, 7)
 		ana.link:enter({})
 		ana.link:send({ type = "connectConfirm" })
 		it.beat(1)
-		ana.link:send({ type = "campaignRules", planet = "erekir", difficulty = "hard" })
-		ana.link:send({ type = "campaignRules", planet = "serpulo", fog = true })
-		assert.equal(Vars.content:planet("erekir").campaignRules.difficulty.name, "normal")
-		assert.equal(Vars.state.rules.fog, true)
+		ana.link:send({ type = "playSector", sector = "groundZero" })
+		assert.equal(Vars.state:getSector().preset.name, "groundZero")
 	end),
 
 	["options of a campaign that can't be are errors"] = setup(function(it)

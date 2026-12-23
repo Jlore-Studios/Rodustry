@@ -15,6 +15,9 @@
 --
 -- Models and other Instances are its children, and go into a folder of the player's PlayerGui, where no other player
 -- gets them. A sprite or an Instance that shows content the world doesn't have is left out, whatever the pack says.
+--
+-- A world's own content packs (docs/API.md, "Content packs") have sprites too. They are listed as one pack, whose name is
+-- WORLD, for as long as that world is on.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ContentFilter = require("./ContentFilter")
@@ -27,6 +30,8 @@ Packs.__index = Packs
 Packs.REMOTE = "RodustryPacks"
 -- The folder of the PlayerGui that holds packs' Instances, a folder each.
 Packs.FOLDER = "RodustryPacks"
+-- What the sprites of the world's own packs are listed as. No Instance of the place's has to have it as its name.
+Packs.WORLD = ""
 -- How often a player may ask: a burst, and how many more each second.
 Packs.ASKS, Packs.ASKS_PER_SECOND = 40, 1
 
@@ -43,12 +48,16 @@ export type Pack = {
 export type Listed = { name: string, key: string }
 export type Sent = { sprites: { [string]: Asset }, sounds: { [string]: string }, instances: number }
 
+-- The world that is on, by a key that no other has, and its packs: World.packs.
+export type World = { key: string, packs: { { sprites: { [string]: Asset } } } }
+
 export type Packs = typeof(setmetatable(
 	{} :: {
 		packs: { Pack },
 		-- The planets, by name, whose content a player may have now; nil for all.
 		planets: (player: Player) -> { string }?,
 		clock: () -> number,
+		world: (() -> World?)?,
 		filter: ContentFilter.ContentFilter,
 		asks: any,
 	},
@@ -78,11 +87,17 @@ function Packs.read(folder: Instance?): { Pack }
 end
 
 -- The content has to be loaded: make the first world before.
-function Packs.new(packs: { Pack }, planets: (player: Player) -> { string }?, clock: () -> number): Packs
+function Packs.new(
+	packs: { Pack },
+	planets: (player: Player) -> { string }?,
+	clock: () -> number,
+	world: (() -> World?)?
+): Packs
 	return setmetatable({
 		packs = packs,
 		planets = planets,
 		clock = clock,
+		world = world,
 		filter = ContentFilter.new(),
 		asks = RateLimit.new(Packs.ASKS, Packs.ASKS_PER_SECOND),
 	}, Packs)
@@ -109,6 +124,21 @@ local function keyOf(planets: { string }?): string
 	return table.concat(sorted, " ")
 end
 
+-- The sprites of the world's own packs, and the key of that world; nil if it has none.
+local function ofWorld(self: Packs): ({ [string]: Asset }?, string)
+	local world = if self.world ~= nil then self.world() else nil
+	if world == nil then
+		return nil, ""
+	end
+	local sprites: { [string]: Asset } = {}
+	for _, pack in world.packs do
+		for name, sprite in pack.sprites do
+			sprites[name] = sprite
+		end
+	end
+	return if next(sprites) ~= nil then sprites else nil, world.key
+end
+
 function Packs.list(self: Packs, player: Player): { Listed }
 	local planets = self.planets(player)
 	local listed: { Listed } = {}
@@ -116,6 +146,10 @@ function Packs.list(self: Packs, player: Player): { Listed }
 		if isFor(pack, planets) then
 			table.insert(listed, { name = pack.name, key = keyOf(planets) })
 		end
+	end
+	local sprites, key = ofWorld(self)
+	if sprites ~= nil then
+		table.insert(listed, { name = Packs.WORLD, key = key })
 	end
 	return listed
 end
@@ -155,6 +189,10 @@ end
 -- What a player gets of a pack; nil if there is no such pack for them. How many Instances it has says when all of them
 -- have arrived.
 function Packs.get(self: Packs, player: Player, name: string): Sent?
+	if name == Packs.WORLD then
+		local sprites = ofWorld(self)
+		return if sprites ~= nil then { sprites = sprites, sounds = {}, instances = 0 } else nil
+	end
 	local planets = self.planets(player)
 	for _, pack in self.packs do
 		if pack.name == name and isFor(pack, planets) then

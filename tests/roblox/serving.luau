@@ -54,6 +54,7 @@ function serving.play(rounds: any, play: (served: Served) -> any, owners: { stri
 			rounds = rounds,
 			name = "Rodustry",
 			most = 30,
+			deltas = true,
 			isOwner = function(player: any): boolean
 				return owners ~= nil and table.find(owners, player.DisplayName) ~= nil
 			end,
@@ -73,7 +74,14 @@ function serving.play(rounds: any, play: (served: Served) -> any, owners: { stri
 			tick = function(): { Fired }
 				it.now += 1 / 60
 				game:tick()
-				return take()
+				local all = take()
+				-- Ana's client says what came, for the snapshots to be of what has changed. All of them have to be readable.
+				for _, data in ana.packets do
+					assert(ana.read(data) ~= nil, "a packet that can't be read")
+				end
+				table.clear(ana.packets)
+				ana.confirm()
+				return all
 			end,
 		})
 	end, debug.traceback)

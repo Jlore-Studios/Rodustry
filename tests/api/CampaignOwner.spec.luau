@@ -160,7 +160,7 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal(to("groundZero", { x = x + 3, y = y }), { false, "build: no launch pad is there" } :: { any })
 		assert.equal((world:apply("b", { type = "launchPadDestination", build = pad, sector = "groundZero" })), false)
 		-- Two minutes, in which the pad launches twice, and what is left of the first turn of the universe.
-		world:step(7200, 4)
+		world:step(7200, 1)
 		local rate = world:campaign().sector.exports.copper
 		assert.truthy(rate ~= nil and rate > 1, `{rate}`)
 		assert.equal(to("frozenForest"), { true })
@@ -178,11 +178,11 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal(ask({ type = "tileConfig", build = { x = x, y = y }, value = { item = "lead" } }), { true })
 		assert.equal(ask(redirect), { false, "no other sector sends lead elsewhere" } :: { any })
 		assert.equal(ask({ type = "tileConfig", build = { x = x, y = y }, value = { item = "copper" } }), { true })
-		world:step(600, 4)
+		world:step(600)
 		assert.equal(landing.items:total(), 0)
 		assert.equal(ask(redirect), { true })
 		assert.equal(of(world, "frozenForest").destination.name, "groundZero")
-		world:step(5400, 4)
+		world:step(5400, 2)
 		assert.truthy(landing.items:get(Vars.content:item("copper")) > 0, "copper came in")
 		-- It is all in the state.
 		local state, before = world:saveCampaign(), of(world, "frozenForest")
@@ -211,7 +211,7 @@ return keep({ Core, Vars, FileSystem }, {
 		for _, stack in block.launchBlock.requirements do
 			accelerator.items:add(stack.item, stack.amount + 100)
 		end
-		world:step(600, 4)
+		world:step(600)
 		assert.truthy(accelerator:canLaunch(), "it is ready")
 		assert.equal(launch("groundZero")[1], false)
 		assert.equal(launch("frozenForest"), { true })
@@ -221,5 +221,56 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.truthy((sector.items.copper or 0) >= 100, "with what was left in it")
 		assert.equal(ask({ type = "playSector", sector = "groundZero" }), { true })
 		assert.equal(Vars.world:build(x, y).progressField < 0.5, true)
+	end),
+
+	["a client that is sent what has changed goes along to another sector"] = hostcampaign.closing(function()
+		local world, ask = twoBases()
+		assert.equal({ world:join({ id = "c", name = "Cy", client = true, deltas = true }) }, { true })
+		local reader = Api.packetReader()
+		-- What Cy's reader makes of what came has to be what Ben is sent, who gets everything whole.
+		local function follow(name: string)
+			assert.equal(world:campaign().sector.preset, name)
+			for _, id in { "b", "c" } do
+				for _, one in world:packets(id) do
+					if id == "c" then
+						reader:read(one.data)
+					end
+				end
+				assert.equal({ world:apply(id, { type = "connectConfirm" }) }, { true })
+			end
+			local bytes, whole = 0, 0
+			for i = 1, 12 do
+				local before = Vars.netServer.snapshotSyncTime
+				repeat
+					world:step(1)
+				until Vars.netServer.snapshotSyncTime ~= before
+				local ben, cy = {}, {}
+				for _, one in world:packets("b") do
+					local packet = Api.readPacket(one.data)
+					if packet.call == "entitySnapshot" then
+						packet:handled()
+						table.insert(ben, buffer.tostring(packet.data))
+					end
+				end
+				for _, one in world:packets("c") do
+					local packet = reader:read(one.data)
+					if buffer.readu8(one.data, 0) == 255 then
+						assert.truthy(packet ~= nil, `{name}: snapshot {i} can't be read`)
+						table.insert(cy, buffer.tostring(packet.data))
+						bytes += if i > 2 then buffer.len(one.data) else 0
+						whole += if i > 2 then buffer.len(packet.data) else 0
+					end
+				end
+				assert.truthy(#ben > 0, name)
+				assert.truthy(table.concat(ben) == table.concat(cy), `{name}: snapshot {i} differs`)
+				assert.equal({ world:apply("c", reader:received()) }, { true })
+			end
+			assert.truthy(bytes < whole / 2, `{name}: {bytes} of {whole}`)
+		end
+		follow("frozenForest")
+		assert.equal(ask({ type = "playSector", sector = "groundZero" }), { true })
+		follow("groundZero")
+		assert.equal(ask({ type = "playSector", sector = "frozenForest" }), { true })
+		follow("frozenForest")
 	end),
 })

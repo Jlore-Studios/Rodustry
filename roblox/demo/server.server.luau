@@ -24,15 +24,6 @@ local function said(name: string): any
 	return if value == "" then nil else value
 end
 
--- The names in a list with commas.
-local function splitNames(text: string): { string }
-	local out = {}
-	for name in string.gmatch(text, "[%w_%-]+") do
-		table.insert(out, name)
-	end
-	return out
-end
-
 local mode, maps, kept = said("RodustryMode"), said("RodustryMaps"), said("RodustryCampaign")
 -- Another one for each server, so that no two play the same rounds.
 local seed = Random.new():NextInteger(0, 2 ^ 31 - 1)
@@ -42,7 +33,7 @@ Server.start({
 	campaign = if mode == "campaign"
 		then {
 			isOwner = Server.admins(said("RodustryOwners")),
-			planets = if maps == nil then nil else splitNames(maps),
+			planets = if maps == nil then nil else string.split(string.gsub(maps, "%s", ""), ","),
 			store = if kept == nil then nil else Server.campaignStore(kept),
 			seed = seed,
 		}

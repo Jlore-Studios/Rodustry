@@ -168,6 +168,36 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal({ loaded:apply("a", { type = "research", content = "duo" }) }, { true })
 	end),
 
+	["what a state holds of a planet that isn't in the campaign stays in it, and no one is told of it"] = closing(
+		function()
+			local both = create({ planets = { "erekir", "serpulo" } })
+			assert.equal(both:campaign().sector.name, "onset")
+			stock({ beryllium = 100 })
+			both:step(2)
+			assert.truthy(has(both, "beryllium"))
+			local data = both:saveCampaign()
+			both:close()
+
+			local world = create({ campaign = { state = data } })
+			assert.equal(world:campaign().sector.name, "groundZero")
+			assert.equal(has(world, "beryllium"), false)
+			assert.equal(#world:campaign().sectors, 1)
+			assert.equal({ world:join({ id = "a", name = "Ana", client = true }) }, { true })
+			local researched = Vars.state.rules.researched
+			assert.truthy(researched.size > 0)
+			for _, content in researched do
+				assert.truthy(content:isOnPlanet(Vars.content:planet("serpulo")), content.name)
+			end
+			data = world:saveCampaign()
+			world:close()
+
+			local back = create({ campaign = { state = data, sector = "onset" }, planets = { "serpulo", "erekir" } })
+			assert.truthy(has(back, "beryllium"))
+			assert.equal(#back:campaign().sectors, 2)
+			assert.equal(back:campaign().sector.items.beryllium, 100)
+		end
+	),
+
 	["a sector that is lost stays, with everyone in it, until its owner lands again"] = closing(function()
 		local world = create()
 		world:join({ id = "a", name = "Ana", owner = true })
