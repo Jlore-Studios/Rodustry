@@ -1,12 +1,13 @@
 # Benchmarks
 
-How long the port takes for a tick (docs/PLAN.md, M17), on three worlds of `src/api` that are the same every time:
+How long the port takes for a tick (docs/PLAN.md, M17), on four worlds of `src/api` that are the same every time:
 
 | Scenario | World |
 |---|---|
 | `serpulo` | A large map late in a game: 400 by 400 tiles, 16 bases with about 6,600 buildings, 316 units, 4 players |
 | `hex` | A round of Hex PvP: 37 hexes, 16 players, each with a base and an army of 14 |
 | `tower` | Wave 40 of Tower Defense: 44 enemies against 360 buildings along the path, 4 players |
+| `logic` | 300 processors with six programs, 3,400 instructions a tick: math, memory, sensors, messages, turrets, 50 units, and 200 displays that are drawn |
 
 ```sh
 lune run bench                      # each once, against bench/baseline.json
@@ -28,6 +29,8 @@ A target of 60 ticks a second leaves 16.7 ms for everything.
   was meanwhile, so two machines can be compared, roughly.
 
 It fails when a scenario takes more than twice the baseline's time, and when its world ends with another hash.
+
+A scenario whose work isn't all in the world adds a hash of its own: `logic`'s has what its displays drew.
 
 **Another hash** means that the game plays another way. If your change was only to make it faster, it is wrong. If it was
 meant to change the game, run `lune run bench save` and commit the baseline with it.

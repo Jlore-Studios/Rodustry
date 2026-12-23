@@ -15,7 +15,7 @@ local loader = require("@self/loader")
 local Profiler = require("@self/Profiler")
 local stats = require("@self/stats")
 
-local SCENARIOS = { "serpulo", "hex", "tower" }
+local SCENARIOS = { "serpulo", "hex", "tower", "logic" }
 local BASELINE = "bench/baseline.json"
 
 type Scenario = {
@@ -27,6 +27,8 @@ type Scenario = {
 	stop: (world: any) -> (),
 	standing: () -> number,
 	act: (world: any, tick: number) -> (),
+	-- Of what a scenario does outside of the world, to go with the world's hash.
+	hash: (() -> string)?,
 }
 
 local function fail(message: string): never
@@ -78,7 +80,7 @@ local function measure(name: string, kind: loader.Kind): (stats.Run, { number })
 		start = start,
 		buildings = scenario.standing(),
 		units = world:status().units,
-		hash = world:hash(),
+		hash = world:hash() .. (if scenario.hash ~= nil then `-{scenario.hash()}` else ""),
 		speed = stats.percentile(pulses, 0.5),
 	}
 	scenario.stop(world)
