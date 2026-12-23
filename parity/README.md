@@ -104,7 +104,7 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
 - The clock moves a sixtieth of a second a frame and stands still within one. The port's is `Time.millis()`.
 - Upstream's threads run between frames, to completion: the pathfinder's loop once a frame, the control pathfinder's
   every second frame, the fog's when it has work. In the port the pathfinders do this themselves at the end of the
-  game's update (`PathClock`), and `Host.frame` calls `FogControl.run()`, one turn of the fog's threads.
+  game's update (`PathClock`), and the fog inside `FogControl.update()`.
 - A scenario starts at game time 0, with `Mathf.rand` and `GlobalVars.rand` seeded, `Lightning.lastSeed` and entity ids
   from 0, and the entity pools empty.
 - `Building.updateProximity` and `Tile.changeBuild` collect the buildings around in a set that Java iterates by identity

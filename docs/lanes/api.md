@@ -68,6 +68,14 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - Java: `tools/upstream-test.gradle` runs the vector classes in as many JVMs at once as there are cores, and the
      second run, for comparing, in the same build. `lib.decode` freezes what it returns, since specs share it.
    - A vector must not depend on how long a call takes: the classes now share the machine. `net-admin.json` did.
+8. `lane/api-06-host`: the host is upstream's dedicated server, held to Java's order of calls.
+   - `src/api/HeadlessApplication.luau` (Arc's, tested) and `ServerLauncher.luau` (partial) make `Core`'s application, its
+     posted tasks and its listeners. `Host.launch()` starts one, and `host:frame()` runs a frame.
+   - `host:leave()` steps out of `Core`, `Vars` and `Events` and `host:enter()` steps back in, so a host can live in a
+     process that does other things. A VM still runs one game at a time.
+   - The parity harness runs on it, and a run leaves nothing behind. Four modules listen from the moment they load, for
+     good; `Host` requires them first, and its spec fails when there is a fifth.
+   - `server/src` and Arc's headless backend are in the tracker's scope. `ServerControl`, the console, is skipped.
 
 ## For CI: changes to `.github` I'd make
 
@@ -93,23 +101,14 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-1. The API: worlds, intents, snapshots, events, content filter, presets, appearance, schematics (docs/API.md). First
-   the host's application, which keeps the listeners and runs `Core.app`'s posted tasks at the start of a frame.
+1. The API on `Host`: worlds, intents, snapshots, events, content filter, presets, appearance, schematics (docs/API.md).
+   `ServerLauncher` then adds `NetServer` and `bases.load()` where the API's worlds need them.
 2. `bench/`: the runner and its scenarios, once worlds run.
 
 ## Needs
 
-- `world`: `Vars.world` made by `Vars.init()`, `World.beginMapLoad` and `endMapLoad`, `Tile.setFloor`, `setOverlay`,
-  `setBlock` and `remove`. Then `needsWorld` in `tools/parity/lib.luau` goes. `BuildingComp`'s `tmpTiles` and `Tile`'s
-  `tileSet` as an `OrderedSet`: Java's order there is by identity hash, so arbitrary, and the harness gives Java
-  insertion order (parity/README.md, "What a run holds still"). An `ObjectSet` would put `proximity` in another order.
-- `entities`: a way to set `EntityGroup`'s last id back to 0, as ParityRun does. The harness then clears the groups and
-  their pools between scenarios (`lib.run` marks the place). `Vars.asyncCore` with `begin()` and `end_()`.
-- `pathfinding`: `Vars.pathfinder` and `Vars.controlPath` made by `Vars.init()`. Java's control pathfinder takes a turn
-  every second frame, the other one every frame.
-- `game`: `Vars.fogControl`, whose `run()` is `updateStatic()` and `updateDynamic()` where they have events, no threads.
-- `bullets`: `Lightning.lastSeed` as a field of the module, for a run to reset.
-- `logic`: `LogicBlock.compress(code, links)` as it is, and a processor that takes its buffer as a config.
+- `game`: `Logic`'s fog (`fog` and `radar` stop there). What the other pending scenarios wait for is in
+  `lune run tools/parity check`: most differ first in a building or a unit that Java has and the port hasn't placed.
 
 ## Open problems
 

@@ -1,13 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry server/src/mindustry/server/ServerLauncher.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: no console, mods or sockets; end() is end_().
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the frame's listeners and the content; no NetServer, enemy bases, icons or mods yet.
 
 -- What the dedicated server's application does as it starts: loads the content, then adds the listeners that make up a
 -- frame, in upstream's order. Host starts it.
 --
 -- Left out, for a host has its own: main()'s platform, log and crash handler, ServerControl's console, the settings'
--- folder and the mods. Not yet ported: UI.loadColors, Fonts.loadContentIconsHeadless, NetServer, and bases.load(), which
--- reads the schematics that enemy bases are built from.
+-- folder and the mods. asyncCore.end() is end_().
+--
+-- Partial, each left out here though a game that needs it would miss it:
+--   - NetServer, a listener between the logic and the end: the API's players and intents come first.
+--   - bases.load(), which reads the schematics that enemy bases are built from out of the game's assets.
+--   - UI.loadColors and Fonts.loadContentIconsHeadless (not yet ported): names of colors and icons in text.
 local ApplicationListener = require("../core/arc/ApplicationListener")
 local Core = require("../core/arc/Core")
 local EventType = require("../core/game/EventType")
