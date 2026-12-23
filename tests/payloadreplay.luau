@@ -525,7 +525,7 @@ local function run(scenario: Scenario)
 	Mathf.rand:setSeed(20261223)
 	Lightning.lastSeed = 0
 	-- The next id only goes up, but past the last int it starts at 0 again.
-	EntityGroup.checkNextId(2147483647)
+	EntityGroup.checkNextId(2147483647 - 1)
 	EntityGroup.nextId()
 	EntityGroup.checkNextId(scenario.id - 1)
 	local tiles = Vars.world:resize(scenario.w, scenario.h)

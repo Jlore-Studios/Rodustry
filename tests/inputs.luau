@@ -688,7 +688,7 @@ end
 local function withGame(fn: (handler: any, player: any, pointer: any, config: any) -> ())
 	local realNet = Vars.net
 	-- The game's entities have ids from 0, below FIRST, whatever ran before: past the last int, the next starts over.
-	EntityGroup.checkNextId(2147483647)
+	EntityGroup.checkNextId(2147483647 - 1)
 	Vars.headless = true
 	Core.settings = Settings.new()
 	Vars.init()
