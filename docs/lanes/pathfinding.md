@@ -15,11 +15,18 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
 - Slice 4 (`lane/pathfinding-04-world`, on slice 3, `lane/world-04-indexer`, `lane/ai-01-controllers` and merge train
   6): the specs run on the port's own `World`, `Tile` and `Building`, `WaveSpawner`'s shockwave does its damage,
   `BlockIndexer` sorts a prebuild AI's plans, and `Vars.initWorld()` makes `controlPath` too.
+- Slice 5 (`lane/pathfinding-05-bases`, on slice 4 and merge train 1223-0420): `BaseRegistry`, held to how Java sorts all
+  210 base parts, and `BaseBuilderAI`, held to Java's runs in six worlds, to thousands of tries at placing a part and to
+  the units its cores make. Both wait only for `Schematics`: until then `BaseRegistry.schematics` is nil and loading or
+  placing errors "not yet ported". `tests/baseparts.luau` puts a stand-in there that holds what Java read.
 
 ## Next
 
 1. A parity scenario with a wave walking to a core.
-2. `BaseRegistry` and `BaseBuilderAI`, once `Schematics` is in, and the rest of `ItemUnitStance`.
+2. The renderers in `graphics/` and `core/Renderer` (`lane/pathfinding-06-renderers`), which the coordinator gave this
+   lane. They draw as [view.md](view.md) says.
+3. Once `Schematics` is in: have `BaseRegistry` and `BaseBuilderAI` require it in place of `BaseRegistry.schematics`,
+   and give `Core.files` the files `basepartnames` and `baseparts/`. Then the rest of `ItemUnitStance`.
 
 ## Decisions
 
@@ -45,7 +52,11 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
   set that hashes requests by identity, so Java's own differs. Here it is the order they were found invalid in.
 - **What the mutation check leaves.** Two changes to `getPathPosition` that no test sees: skipping its case for a unit
   on its destination's tile (the walls that stop the direct ray stop the search's first step too), and calling a step
-  of 3 in a field flat.
+  of 3 in a field flat. In `BaseBuilderAI`: asking `validPlace` with another rotation, and flooring the rotated center
+  in place of cutting it, which is a whole number anyway.
+- **Payload blocks look at the wrong place.** Before placing a payload block, upstream looks for buildings about its
+  position in the schematic, not in the world. The port keeps that, and the vectors show it.
+- **Loading the base parts twice** makes the ores count as floors, in upstream too.
 
 ## Needs
 
@@ -55,7 +66,9 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
 - `distribution` and `defense`: `CoreBuild`, `DoorBuild` and the turrets' buildings. Until a block names its own,
   `tests/pathworlds.luau` gives it a small stand-in, which goes away by itself.
 - `entities`: `AvoidanceProcess.getAvoidance()` must return a buffer of i32 (4 bytes a tile, from tile 0), or nil.
-- `saves`: `Schematics`, for `BaseRegistry` and `BaseBuilderAI`.
+- `saves`: `Schematics` (`read`, `rotate`), for `BaseRegistry` and `BaseBuilderAI`.
+- `game`: `Logic.update`'s part that makes and updates each team's `buildAi` (and `rtsAi`). Both classes are in.
+- `units`: `UnitType.create`, for the units a builder's cores make.
 
 ## Open problems
 

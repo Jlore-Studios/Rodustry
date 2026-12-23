@@ -27,6 +27,7 @@ import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
+import arc.util.pooling.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
@@ -455,6 +456,8 @@ public class VectorsPower{
         final String name;
         boolean first = true, balance;
         int tick = 0;
+        /** What end() puts back. */
+        final Seq<Runnable> restore = new Seq<>();
         /** How often each event fired since the scenario began. */
         static final int[] fired = new int[2];
         static final EventType.Trigger[] TRIGGERS = {EventType.Trigger.impactPower, EventType.Trigger.thoriumReactorOverheat};
@@ -471,6 +474,14 @@ public class VectorsPower{
             logic.reset();
             Arrays.fill(fired, 0);
             Groups.clear();
+            // A new fire or puddle asks for random numbers that one from its pool doesn't, so the pools start empty.
+            Groups.updatePooling();
+            Fire.create();
+            Pools.get(Fire.class, null).clear();
+            Puddle.create();
+            Pools.get(Puddle.class, null).clear();
+            Bullet.create();
+            Pools.get(Bullet.class, null).clear();
             Time.clear();
             Time.setInternalTime(0);
             Time.time = 0f;
@@ -646,6 +657,19 @@ public class VectorsPower{
             op("tap", at(x, y) + ", \"x2\": " + x2 + ", \"y2\": " + y2 + ", \"out\": " + result);
         }
 
+        /** A generator's own explosion, without its building being destroyed. */
+        void explode(int x, int y){
+            sort();
+            ((PowerGenerator.GeneratorBuild)build(x, y)).onExplosion();
+            op("explode", at(x, y));
+        }
+
+        void kill(int x, int y){
+            sort();
+            build(x, y).kill();
+            op("kill", at(x, y));
+        }
+
         void enabled(int x, int y, boolean on){
             build(x, y).enabled = on;
             op("enabled", at(x, y) + ", \"value\": " + on);
@@ -688,6 +712,47 @@ public class VectorsPower{
         void color(int x, int y, double packed){
             build(x, y).control(LAccess.color, packed, 0, 0, 0);
             op("color", at(x, y) + ", \"value\": " + quote(Long.toHexString(Double.doubleToLongBits(packed))));
+        }
+
+        /** Sets a number of a block's class for the scenario, or a boolean, as 1 or 0. */
+        void blockField(String name, String field, float value) throws Exception{
+            Field f = findField(block(name).getClass(), field);
+            float before = f.getType() == boolean.class ? (f.getBoolean(block(name)) ? 1 : 0) : f.getType() == int.class ? f.getInt(block(name)) : f.getFloat(block(name));
+            restore.add(() -> setNumber(f, block(name), before));
+            setNumber(f, block(name), value);
+            op("blockField", "\"block\": " + quote(name) + ", \"field\": " + quote(field) + ", \"value\": " + bits(value));
+        }
+
+        static void setNumber(Field f, Object of, float value){
+            if(f.getType() == int.class && value != (int)value) throw new IllegalArgumentException(f.getName() + " is an int");
+            try{
+                if(f.getType() == boolean.class) f.setBoolean(of, value != 0); else if(f.getType() == int.class) f.setInt(of, (int)value); else f.setFloat(of, value);
+            }catch(IllegalAccessException e){
+                throw new RuntimeException(e);
+            }
+        }
+
+        /** Puts a block with no building down over an area, on every so many tiles. */
+        void props(String name, int x, int y, int x2, int y2, int every){
+            for(int cy = y; cy <= y2; cy += every){
+                for(int cx = x; cx <= x2; cx += every){
+                    if(world.tile(cx, cy).build == null) world.tile(cx, cy).setBlock(block(name));
+                }
+            }
+            op("props", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"x2\": " + x2 + ", \"y2\": " + y2 + ", \"every\": " + every);
+        }
+
+        /** What an explosion leaves: fires [tile, lifetime], puddles [tile, liquid, amount, accepting] and blocks with no building [tile, block]. */
+        void left(){
+            StringJoiner fires = new StringJoiner(", ", "[", "]"), puddles = new StringJoiner(", ", "[", "]"), props = new StringJoiner(", ", "[", "]");
+            for(Tile tile : world.tiles){
+                Fire fire = Fires.get(tile);
+                if(fire != null) fires.add("[" + tile.pos() + ", " + bits(fire.lifetime) + "]");
+                Puddle puddle = Puddles.get(tile);
+                if(puddle != null) puddles.add("[" + tile.pos() + ", " + quote(puddle.liquid.name) + ", " + bits(puddle.amount) + ", " + bits(puddle.accepting) + "]");
+                if(tile.build == null && tile.block() != Blocks.air) props.add("[" + tile.pos() + ", " + quote(tile.block().name) + "]");
+            }
+            op("left", "\"fires\": " + fires + ", \"puddles\": " + puddles + ", \"props\": " + props + ", \"rand\": " + rand() + bullets());
         }
 
         /** Whether one node could link to a building. */
@@ -765,9 +830,22 @@ public class VectorsPower{
                 Time.update();
                 Groups.powerGraph.update();
                 Groups.build.update();
+                Groups.bullet.update();
                 if(i % every == 0 || i == n) samples.add(sample());
             }
             op("step", "\"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
+        }
+
+        /** The bullets there are, if any: fireballs, and the lightning of a battery that dies charged. */
+        String bullets(){
+            if(Groups.bullet.isEmpty()) return "";
+            StringJoiner out = new StringJoiner(", ", ", \"bullets\": [", "]");
+            for(Bullet b : Groups.bullet){
+                StringJoiner one = new StringJoiner(", ", "[", "]").add(b.type.id + "").add(b.team.id + "");
+                for(float f : new float[]{b.x, b.y, b.vel.x, b.vel.y, b.rotation(), b.damage, b.time, b.lifetime}) one.add(bits(f));
+                out.add(one.toString());
+            }
+            return out.toString();
         }
 
         String sample() throws Exception{
@@ -798,7 +876,7 @@ public class VectorsPower{
                 listed += g.all.size;
             }
             return "{\"tick\": " + tick + ", \"builds\": " + builds + ", \"graphs\": " + graphs + ", \"updaters\": " + Groups.powerGraph.size()
-                + ", \"rand\": " + rand() + "}";
+                + ", \"rand\": " + rand() + bullets() + "}";
         }
 
         static String rand(){
@@ -886,6 +964,7 @@ public class VectorsPower{
         String end() throws Exception{
             ask();
             reread();
+            for(Runnable r : restore) r.run();
             return json + "\n], \"rand\": " + rand() + "}";
         }
     }
@@ -1581,6 +1660,176 @@ public class VectorsPower{
         s.step(40, 5, 1f);
         s.tap(3, 3, 3, 3);
         s.tap(3, 3, 5, 3);
+        out.add(s.end());
+
+        // Every explosion on its own, too weak to destroy anything: damage by distance and through what is in the way,
+        // fires as they spread, puddles and broken boulders.
+        for(String name : new String[]{"thorium-reactor", "flux-reactor", "neoplasia-reactor", "impact-reactor"}){
+            s = new Scenario("explosion, " + name, 60, 60);
+            s.blockField(name, "explosionDamage", 41);
+            s.floor("deep-water", 0, 0, 59, 22);
+            s.floor("sand-floor", 0, 40, 59, 59);
+            s.props("boulder", 1, 1, 58, 58, 3);
+            s.put(name, 30, 30);
+            s.put("battery-large", 36, 30);
+            s.put("battery-large", 24, 31);
+            s.put("battery", 30, 36);
+            s.put("battery", 30, 39);
+            s.put("thorium-reactor", 38, 38, 0, Team.crux);
+            s.put("battery", 34, 34);
+            s.explode(30, 30);
+            s.left();
+            s.step(1, 1, 1f);
+            s.left();
+            s.step(70, 10, 0.7f);
+            s.left();
+            s.explode(30, 30);
+            s.step(2, 1, 1f);
+            s.left();
+            out.add(s.end());
+        }
+
+        // At its least and at fields no upstream block has: fire at an even chance, over all of it at once.
+        s = new Scenario("explosion, odd", 50, 50);
+        s.blockField("solar-panel", "explosionIgnitionChance", 0.3f);
+        s.blockField("solar-panel", "explosionSpeed", 0.07f);
+        s.blockField("solar-panel", "explosionRadius", 7);
+        s.blockField("solar-panel-large", "explosionIgnitionChance", 0.5f);
+        s.rule("fire", false);
+        s.props("boulder", 5, 5, 45, 45, 2);
+        s.put("solar-panel", 20, 20);
+        s.put("solar-panel-large", 32, 32);
+        s.explode(32, 32);
+        s.step(40, 40, 1f);
+        s.rule("fire", true);
+        s.explode(20, 20);
+        for(int i = 0; i < 6; i++){
+            s.step(20, 20, 1f);
+            s.left();
+        }
+        // off the edge of the world
+        s.put("solar-panel", 1, 48);
+        s.explode(1, 48);
+        s.step(120, 120, 1f);
+        s.left();
+        out.add(s.end());
+
+        // The same chance of fire everywhere, and boulders left alone; then neither, which does nothing at all.
+        s = new Scenario("explosion, even", 50, 50);
+        s.blockField("solar-panel-large", "explosionIgnitionChance", 0.4f);
+        s.blockField("solar-panel-large", "explosionScaleIgnitionChance", 0);
+        s.blockField("solar-panel-large", "explosionBreaksProps", 0);
+        s.blockField("solar-panel", "explosionBreaksProps", 0);
+        s.props("boulder", 5, 5, 45, 45, 2);
+        s.put("solar-panel-large", 24, 24);
+        s.put("solar-panel", 34, 34);
+        s.explode(34, 34);
+        s.left();
+        s.explode(24, 24);
+        s.step(40, 40, 1f);
+        s.left();
+        out.add(s.end());
+
+        // A thorium reactor with no coolant melts down, between walls of batteries, boulders and another reactor.
+        s = new Scenario("meltdown", 70, 60);
+        s.floor("sand-floor", 0, 0, 69, 20);
+        s.props("boulder", 2, 2, 66, 56, 3);
+        s.put("thorium-reactor", 30, 30);
+        s.put("thorium-reactor", 44, 30);
+        s.put("battery", 33, 30);
+        s.put("battery-large", 25, 30);
+        s.put("battery-large", 30, 36, 0, Team.crux);
+        s.put("test-generator", 30, 27);
+        s.put("combustion-generator", 12, 30);
+        s.items(30, 30, Items.thorium, 30);
+        s.items(44, 30, Items.thorium, 11);
+        s.step(220, 40, 1f);
+        s.left();
+        s.step(120, 10, 1f);
+        s.left();
+        s.ask();
+        out.add(s.end());
+
+        // The rules an explosion reads: no reactor explosions, no fire, no damage from explosions.
+        for(int i = 0; i < 3; i++){
+            s = new Scenario("meltdown, rule " + i, 50, 50);
+            s.rule(new String[]{"reactorExplosions", "fire", "damageExplosions"}[i], false);
+            s.props("boulder", 5, 5, 45, 45, 4);
+            s.put("thorium-reactor", 25, 25);
+            s.put("battery-large", 25, 29);
+            s.put("neoplasia-reactor", 34, 25);
+            s.items(25, 25, Items.thorium, 30);
+            s.items(34, 25, Items.phaseFabric, 8);
+            s.liquid(34, 25, Liquids.arkycite, 60f);
+            s.step(300, 60, 1.3f);
+            s.left();
+            out.add(s.end());
+        }
+
+        // The fields only a mod's generator sets together: an even chance of fire, no broken boulders, puddles of oil.
+        s = new Scenario("odd explosion", 50, 50);
+        s.blockField("thorium-reactor", "explosionIgnitionChance", 0.3f);
+        s.blockField("thorium-reactor", "explosionDamage", 0f);
+        s.blockField("thorium-reactor", "explosionSpeed", 0.07f);
+        s.blockField("thorium-reactor", "explosionRadius", 7);
+        s.props("boulder", 5, 5, 45, 45, 2);
+        s.put("thorium-reactor", 25, 25);
+        s.put("battery", 29, 25);
+        s.items(25, 25, Items.thorium, 30);
+        s.step(260, 13, 1f);
+        s.left();
+        s.step(100, 20, 1f);
+        s.left();
+        out.add(s.end());
+
+        // A flux reactor with heat and no cyanogen goes unstable, over slag's own reactions with what is on the ground.
+        s = new Scenario("flux instability", 60, 60);
+        s.floor("deep-water", 0, 0, 24, 59);
+        s.props("boulder", 26, 5, 55, 55, 3);
+        s.put("flux-reactor", 30, 30);
+        s.put("battery-large", 36, 30);
+        s.put("test-heater", 30, 33);
+        s.liquid(30, 30, Liquids.cyanogen, 30f);
+        s.items(30, 33, Items.copper, 60);
+        s.step(700, 50, 1f);
+        s.left();
+        s.step(60, 10, 1f);
+        s.left();
+        s.ask();
+        out.add(s.end());
+
+        // Broken before it is warm enough, a reactor doesn't go off; warm, it does. A flux reactor goes by its heat.
+        s = new Scenario("broken", 90, 80);
+        s.put("neoplasia-reactor", 15, 20);
+        s.put("neoplasia-reactor", 55, 20);
+        s.put("flux-reactor", 15, 60);
+        s.put("flux-reactor", 55, 60);
+        s.set(15, 20, "warmup", 0.49f);
+        s.set(55, 20, "warmup", 0.5f);
+        s.set(55, 60, "heat", 1f);
+        s.kill(15, 20);
+        s.kill(15, 60);
+        s.left();
+        s.kill(55, 20);
+        s.kill(55, 60);
+        s.step(3, 1, 1f);
+        s.left();
+        out.add(s.end());
+
+        // A neoplasia reactor with nowhere to put its neoplasm fills up and bursts.
+        s = new Scenario("neoplasia", 50, 50);
+        s.props("boulder", 5, 5, 45, 45, 3);
+        s.put("neoplasia-reactor", 25, 25);
+        s.put("battery", 28, 25);
+        s.items(25, 25, Items.phaseFabric, 10);
+        s.liquid(25, 25, Liquids.arkycite, 80f);
+        s.liquid(25, 25, Liquids.water, 80f);
+        s.liquid(25, 25, Liquids.neoplasm, 70f);
+        s.step(80, 10, 1f);
+        s.left();
+        s.step(40, 10, 1f);
+        s.left();
+        s.ask();
         out.add(s.end());
 
         return out.toString();
