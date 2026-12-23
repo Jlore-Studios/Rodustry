@@ -339,13 +339,13 @@ function UnitAssemblerBuild.moduleFits(
 	local dx = f32(ox + f32(f32(Geometry.d4x(rotation) * forward) * Vars.tilesize))
 	local dy = f32(oy + f32(f32(Geometry.d4y(rotation) * forward) * Vars.tilesize))
 
-	local spawn = self:getUnitSpawn()
+	local spawnAt = self:getUnitSpawn()
 
-	if Tile.relativeTo(ox, oy, spawn.x, spawn.y) ~= rotation then
+	if Tile.relativeTo(ox, oy, spawnAt.x, spawnAt.y) ~= rotation then
 		return false
 	end
 
-	local dst = Num.max(math.abs(f32(dx - spawn.x)), math.abs(f32(dy - spawn.y)))
+	local dst = Num.max(math.abs(f32(dx - spawnAt.x)), math.abs(f32(dy - spawnAt.y)))
 	return Mathf.equal(dst, f32(Vars.tilesize * self.block.areaSize / 2 - Vars.tilesize / 2))
 end
 
@@ -490,7 +490,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 		self.droneProgress = 0
 	end
 
-	local spawn = self:getUnitSpawn()
+	local spawnAt = self:getUnitSpawn()
 
 	if self:moveInPayload() and not self.wasOccupied then
 		self:yeetPayload(self.payload)
@@ -501,12 +501,14 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 	for i = 0, drones.size - 1 do
 		local ai = drones:get(i):controller()
 
-		ai.targetPos:trns(f32(i * 90 + 45), f32(f32(f32(block.areaSize / 2) * Mathf.sqrt2) * Vars.tilesize)):add(spawn)
+		ai.targetPos
+			:trns(f32(i * 90 + 45), f32(f32(f32(block.areaSize / 2) * Mathf.sqrt2) * Vars.tilesize))
+			:add(spawnAt)
 		ai.targetAngle = i * 90 + 45 + 180
 	end
 
-	self.wasOccupied = self:checkSolid(spawn, false)
-	local visualOccupied = self:checkSolid(spawn, true)
+	self.wasOccupied = self:checkSolid(spawnAt, false)
+	local visualOccupied = self:checkSolid(spawnAt, true)
 	local eff = f32(drones:count(function(u: any): boolean
 		return u:controller():inPosition()
 	end) / block.dronesCreated)
@@ -542,15 +544,15 @@ end
 
 function UnitAssemblerBuild.spawned(self: UnitAssemblerBuild)
 	local plan = self:plan()
-	local spawn = self:getUnitSpawn()
+	local spawnAt = self:getUnitSpawn()
 	self:consume()
 
 	local unit = plan.unit:create(self.team)
 	if unit:isCommandable() and self.commandPos ~= nil then
 		unit:command():commandPosition(self.commandPos)
 	end
-	local ux = f32(spawn.x + Mathf.range(f32(0.001)))
-	unit:set(ux, f32(spawn.y + Mathf.range(f32(0.001))))
+	local ux = f32(spawnAt.x + Mathf.range(f32(0.001)))
+	unit:set(ux, f32(spawnAt.y + Mathf.range(f32(0.001))))
 	unit.rotation = self:rotdeg()
 	local targetBuild = unit:buildOn()
 	--'source' is the target build instead of this building; this is because some blocks only accept things from certain angles, and this is a non-standard payload
@@ -566,7 +568,7 @@ function UnitAssemblerBuild.spawned(self: UnitAssemblerBuild)
 	Mathf.range(f32(0.06))
 
 	self.progressField = 0
-	Fx.unitAssemble:at(spawn.x, spawn.y, f32(self:rotdeg() - 90), plan.unit)
+	Fx.unitAssemble:at(spawnAt.x, spawnAt.y, f32(self:rotdeg() - 90), plan.unit)
 	self.blocks:clear()
 
 	Events.fire(EventType.UnitCreateEvent.new(unit, self))
@@ -604,11 +606,11 @@ function UnitAssemblerBuild.ready(self: UnitAssemblerBuild): boolean
 end
 
 function UnitAssemblerBuild.yeetPayload(self: UnitAssemblerBuild, payload: any)
-	local spawn = self:getUnitSpawn()
+	local spawnAt = self:getUnitSpawn()
 	self.blocks:add(payload:content(), 1)
-	local rot = payload:angleTo(spawn)
+	local rot = payload:angleTo(spawnAt)
 	Fx.shootPayloadDriver:at(payload:x(), payload:y(), rot)
-	Fx.payloadDeposit:at(payload:x(), payload:y(), rot, YeetData.new(spawn:cpy(), payload:content()))
+	Fx.payloadDeposit:at(payload:x(), payload:y(), rot, YeetData.new(spawnAt:cpy(), payload:content()))
 	-- Sounds.shootPayload.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
 	Mathf.range(f32(0.1))
 end
