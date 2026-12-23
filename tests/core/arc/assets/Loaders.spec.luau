@@ -276,6 +276,8 @@ return {
 		assert.equal({ image.texture, image.textureData, image.loadedCallback }, {})
 		assert.equal(TextureAtlasLoader.TextureAtlasParameter.new().flip, false)
 		withFiles(function()
+			local made = Texture.new(Texture.fileData(at("fonts/one.png")))
+			assert.equal(made.name, "one.png", "a file's data names its texture")
 			local linear = Texture.TextureFilter.linear
 			font.genMipMaps, font.minFilter, font.magFilter = true, Texture.TextureFilter.mipMap, linear
 			local file = at("fonts/g.fnt")
