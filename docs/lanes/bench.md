@@ -9,14 +9,14 @@ where a file says `--!native`), on a cloud container's 2.3 GHz Xeon, the middle 
 
 | Scenario | mean | p95 | worst | opening | against 16.7 ms |
 |---|---|---|---|---|---|
-| `serpulo`: 6,600 buildings, 280 units | 36.5 | 41.9 | 75 | 598 | 2.2 times too slow |
-| `hex`: 16 players with a base and 14 units each | 31.9 | 47.6 | 82 | 163 | 1.9 times too slow |
-| `tower`: wave 40, 44 enemies, 360 buildings | 5.5 | 7.2 | 11 | 18 | holds, with room |
-| `logic`: 300 processors, 200 displays (of `systems`) | 17.0 | 20.3 | 25 | 19 | just over, with nothing else in the world |
+| `serpulo`: 6,600 buildings, 280 units | 30.7 | 37.2 | 55 | 83 | 1.8 times too slow |
+| `hex`: 16 players with a base and 14 units each | 28.8 | 44.0 | 84 | 61 | 1.7 times too slow |
+| `tower`: wave 40, 44 enemies, 360 buildings | 3.6 | 4.7 | 8 | 13 | holds, with room |
+| `logic`: 300 processors, 200 displays (of `systems`) | 14.2 | 16.6 | 21 | 20 | just holds, with nothing else in the world |
 
 So today a server could hold a full tower defense wave, but neither a full hex round nor a large late map: those would run at
-about 31 and 27 ticks a second. `serpulo` would also stand still for 0.6 s as it starts. The first baseline was 113, 88 and
-11 ms. Clients cost more on top: see "What clients cost".
+about 35 and 33 ticks a second. No tick stands still for long any more. The first baseline was 113, 88 and 11 ms. Clients cost
+more on top: see "What clients cost".
 
 These are not Roblox's own numbers: nobody has run the port on a Roblox server yet. Its processors and its native code
 differ, so take them as a guide to size, not as a promise.
@@ -62,17 +62,32 @@ differ, so take them as a guide to size, not as a promise.
    - The loader fails for a missing module in Lune's words. `java/Class` looks for modules by that message, so a client's join
      broke in the bench, and only there.
 
+5. `lane/bench-07-buildings`: a building's table is smaller, and a tick takes about 0.95 of the time in `serpulo` and `hex`.
+   - Fifteen fields that most buildings never change are on the class until one writes its own (`Building.luau` says which). A
+     smelter, a mender, an unloader and a solar panel take 1 KB instead of 2, a `duo` 2 instead of 4. Luau's tables double, so what counts is
+     to get under 32 or 64 fields. A drill has 34.
+   - Five comparisons gave 0.92 to 0.97, two of them with the checkouts the other way round, and the same code against itself 1.00
+     and 1.01. **One comparison can still be off by a tenth**: do that before believing a gain of a few percent.
+   - Tried and left out: the same for units and bullets, with all their constant fields (1.00 and 1.05) and with those a server
+     hardly touches (1.11 and 1.05). What is read each tick is slower to find on the class. And `updateConsumption` with fewer
+     field reads and a local `min`: no gain. A pass over all buildings takes it 2 ms, most of it fetching memory.
+
+6. `lane/bench-08-rules-json`: the rules are written as JSON in 3.7 ms instead of 9.3, so every join is 5 ms shorter.
+   - `Json.writeFields` made the list of a class's fields again for each object, by hashing, and the rules have 256 teams' rules
+     with 24 fields each. `Json` keeps the list now. The text is the same.
+   - A `Seq` counts from 0 when it is iterated. Copy one with `table.insert`, not by its index.
+
 ## What clients cost
 
 `lune run bench clients`, four clients who join late:
 
-| Scenario | a join, before | now (each the best of 42) | bytes of the world | `NetServer.sync` a tick | to each client |
+| Scenario | a join, before | now, with slice 8 (the best of 28 or more) | bytes of the world | `NetServer.sync` a tick | to each client |
 |---|---|---|---|---|---|
-| `serpulo` | 243 ms | 163 ms | 69 KB | 0.8 ms | 159 KB/s |
-| `hex` | 176 ms | 121 ms | 54 KB | 0.5 ms | 105 KB/s |
-| `tower` | 25 ms | 23 ms (of 8) | 10 KB | 0.1 ms | 20 KB/s |
+| `serpulo` | 243 ms | 150 ms | 69 KB | 0.8 ms | 159 KB/s |
+| `hex` | 176 ms | 107 ms | 54 KB | 0.5 ms | 105 KB/s |
+| `tower` | 25 ms | 15 ms | 10 KB | 0.1 ms | 20 KB/s |
 
-- **A join is still too long**: a server misses 7 ticks in `hex` and 10 in `serpulo` for each. What is left is mostly deflate (about 45 ms of
+- **A join is still too long**: a server misses 6 ticks in `hex` and 9 in `serpulo` for each. What is left is mostly deflate (about 45 ms of
   300 KB) and the buildings. It could only go away by spreading it over ticks, and the world must not change meanwhile.
 - **Snapshots are cheap to make and dear to send.** Roblox's documentation once gave 50 KB/s for each player as a limit and no
   longer gives any number. If that is still about right, `hex` sends two times and `serpulo` three times too much.
@@ -86,7 +101,7 @@ This lane has `BuildingComp`, `core/World`, `Teams`, `BlockIndexer`, `src/core/l
 
 ## The hottest functions
 
-From `lune run bench profile <name>`, on `train/1223-1900` (79ab2184) with slice 6, ticks 61 to the end. A tick's milliseconds in the
+From `lune run bench profile <name>`, on `train/1223-1900` (79ab2184) with slice 6, before slice 7, ticks 61 to the end. A tick's milliseconds in the
 function itself, then with all it calls, then its calls a tick. Since slice 5 the profiler takes its own cost off, so these are
 close to what a tick really spends. Whose a function is follows from its folder (docs/LANES.md).
 
@@ -182,15 +197,14 @@ close to what a tick really spends. Whose a function is follows from its folder 
 
 ## Next
 
-1. A join's other half: `BuildingComp.writeBase`, `Writes` and `DataOutputStream`, by `lune run bench joins serpulo`.
-2. `BuildingComp` and `core/World`, as long as the lists above have them.
+1. The rest of a join, by `lune run bench joins serpulo`: deflate's search is near what its algorithm allows, so what is left is
+   the calls for each byte through `Writes` and `DataOutputStream`.
+2. `BuildingComp` and `core/World`, as long as the lists above have them. What is left there is memory more than work: fewer
+   fields for a conveyor (42) and a drill (34), which are half of a large map's buildings.
 
 ## For the other lanes
 
-- `pathfinding`: upstream searches for the units' paths on a thread, and the port does every request in the tick it is made.
-  Making a search faster makes the stall shorter, but a big order will always be felt in one tick. Spreading the requests
-  over ticks would change when units get their paths, so it isn't this lane's to do.
-- `pathfinding`: your searches (slices 12 to 14) took `serpulo`'s opening from 6 s to 0.6. `lane/bench-02-paths` isn't needed any more.
+- `pathfinding`: your searches (slices 12 to 15) took `serpulo`'s opening from 6 s to less than 0.1. `lane/bench-02-paths` isn't needed any more.
 - `bullets` (the server on Roblox): call `Rodustry.settleClasses()` once, after the first `createWorld`.
 - A building's table is large and there are thousands, so most of what a building's update costs is fetching its fields and
   its `block`'s from memory: a second call right after the first takes half as long. Read a field once into a local, and look

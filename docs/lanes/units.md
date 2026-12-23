@@ -144,6 +144,20 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
       null and ours doesn't. A `basepartnames` file must not end in a newline (Java's `split` drops the empty last name).
     - Every `round`, `ceil`, `floor` and `(int)` of a product outside of drawing was looked at in all of `src/core`: no
       other lacks its rounding.
+16. **`lane/units-16-second-reading`: a second reading next to the Java** of the payload and campaign blocks and of the
+    input, which other lanes ported. One difference, a case of `Reading.spec` that failed first, held to
+    `VectorsUnitsReading.java`:
+    - `BuildPayload.draw` worked out a carried building's layers in doubles, and a layer is the part of drawing that is
+      rounded at each step (docs/lanes/defense.md). Some came out one float off, and a layer that ties with another in
+      Java, where the first drawn stays under, didn't tie here: what is asked for at 35 and at 35.0001 on a belt.
+    - **Read whole, both sides, so nobody has to again:** all of `src/core/world/blocks/payloads` (`BlockProducer`,
+      `BuildPayload`, `Constructor`, `Payload`, `PayloadBlock`, `PayloadConveyor`, `PayloadDeconstructor`,
+      `PayloadLoader`, `PayloadMassDriver`, `PayloadRouter`, `PayloadSource`, `PayloadUnloader`, `PayloadVoid`,
+      `UnitPayload`), of `src/core/world/blocks/campaign` (`Accelerator`, `LandingPad`, `LaunchPad`) and of
+      `src/core/input` (`Binding`, `DesktopInput`, `InputHandler`, `MobileInput`, `Placement`, `PlaceMode`).
+    - Left as they are, since nothing shows them: `InputHandler.flipPlans` makes a config's 0 a -0, which packs, prints
+      and compares as 0; `DesktopInput` draws the plans of a line with the answer `validPlace` has just given instead of
+      asking again; positions and sizes in drawing are doubles on purpose.
 
 ## Decisions
 
