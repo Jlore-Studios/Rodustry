@@ -165,7 +165,9 @@ return {
 			build.power.graph:addGraph(other.power.graph)
 			-- changeTeam cuts the link above; one to a building of the new team is the repair's to cut.
 			world:tile(2, 5):setBlock(block, Team.sharded, 0)
-			build.power.links:add(world:build(2, 5):pos())
+			local far = world:build(2, 5)
+			build.power.links:add(far:pos())
+			far.power.links:add(build:pos())
 			build.enabled = false
 			local changes = world.tileChanges
 			Build.beginPlace(nil, block, Team.sharded, 2, 2, 1)
@@ -173,6 +175,7 @@ return {
 			assert.truthy(rawequal(build.team, Team.sharded))
 			assert.equal(build.rotation, 1)
 			assert.equal(build.power.links.size, 0)
+			assert.equal(far.power.links.size, 1, "upstream clears its links first, so the far end keeps its own")
 			assert.equal(build.enabled, true)
 			assert.equal(world.tileChanges, changes + 1)
 

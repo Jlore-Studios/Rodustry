@@ -19,8 +19,10 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 
 ## Next
 
-1. `BuildingTetherComp`, once the entities lane has a unit to despawn and the units lane `Call.unitDespawn`.
-2. World's sectors and maps; the rest of the `world/blocks` root files, Block, ContentLoader and Vars.
+1. `Vars.init()` makes the BlockIndexer (ported now), and both world replays run with it. It keeps the per-team counts
+   that `Block.isOverPlacementLimit` reads.
+2. `BuildingTetherComp`, once the entities lane has a unit to despawn and the units lane `Call.unitDespawn`.
+3. World's sectors and maps; the rest of the `world/blocks` root files, Block, ContentLoader and Vars.
 
 ## Decisions
 
@@ -40,7 +42,6 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 
 ## Needs
 
-- `bullets`: `Units.anyEntities`, without which `Build.validPlace` errors for a solid block.
-- `bullets`: `Damage.dynamicExplosion` (until then a dying building errors in `onDestroyed`), Puddles, Units.
-- `power`: `PowerNode.getNodeLinks`, which `placed()` calls for a block with power.
-- `pathfinding`: BlockIndexer. `game`: FogControl. `liquids`: Conduit's building.
+- `bullets`: `Units.anyEntities`, without which `Build.validPlace` errors for a solid block; `Damage.dynamicExplosion`,
+  without which a dying building errors in `onDestroyed`; Puddles.
+- `game`: FogControl.
