@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LVar.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: syncTime is a tick count, as the core has no clock.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A variable of a logic program: a number (numval) or, while isobj is set, an object (objval, null when it holds none).
 -- objval keeps its Java object as the port holds it: a string, content, a building, a unit, a team, an enum constant.
@@ -39,7 +39,7 @@ function LVar.new(name: string, id: number?, constant: boolean?): LVar
 			constant = constant or false,
 			objval = nil,
 			numval = 0,
-			syncTime = -math.huge,
+			syncTime = 0,
 		} :: Fields,
 		LVar
 	)

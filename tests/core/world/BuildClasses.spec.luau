@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- BuildClasses (src/core/world/BuildClasses.luau) against upstream's Java files, and what it does: a block class whose
--- Java version declares a building that isn't ported errors, and never makes its superclass's building.
+-- Java version declares a building has it, under Java's name, and never makes its superclass's.
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
@@ -49,7 +49,7 @@ return {
 		assert.truthy(count > 100, "the scan read the Java files")
 	end,
 
-	["every listed block has its building ported under Java's name, or errors"] = function()
+	["every listed block has its building ported under Java's name"] = function()
 		local oldState, oldContent = Vars.state, Vars.content
 		Vars.init()
 		local ok, err = pcall(function()
@@ -59,14 +59,9 @@ return {
 				local block = setmetatable({}, class) :: any
 				Block.initBuilding(block)
 				local declared = rawget(class, "buildClass")
-				if declared == nil then
-					assert.errors(function()
-						block:newBuilding()
-					end, `not yet ported ({name})`)
-				else
-					assert.equal(class[name], declared, path)
-					assert.truthy(Building.instanceOf(setmetatable({}, declared)), path)
-				end
+				assert.truthy(declared ~= nil, path)
+				assert.equal(class[name], declared, path)
+				assert.truthy(Building.instanceOf(setmetatable({}, declared)), path)
 			end
 		end)
 		Vars.state, Vars.content = oldState, oldContent

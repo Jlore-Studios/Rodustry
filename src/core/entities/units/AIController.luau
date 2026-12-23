@@ -88,11 +88,9 @@ function AIController.sizeOf(x: any): number
 end
 local sizeOf = AIController.sizeOf
 
--- Whether x is a building of blockClass's building class, by its Java name (`x instanceof ConstructBuild`). A class that
--- isn't ported yet makes no buildings, so nothing is one.
+-- Whether x is a building of blockClass's building class, by its Java name (`x instanceof ConstructBuild`).
 function AIController.isBuild(x: any, blockClass: any, name: string): boolean
-	local class = blockClass[name]
-	return class ~= nil and Building.instanceOf(x, class)
+	return Building.instanceOf(x, blockClass[name])
 end
 
 function AIController.construct(self: AIController)

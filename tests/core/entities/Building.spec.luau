@@ -514,7 +514,7 @@ return keep({}, {
 			Vars.headless = false
 			assert.errors(function()
 				Building.recache({})
-			end, "not yet ported (recache, a client's)")
+			end, "Vars.renderer isn't set")
 		end)
 		Vars.headless = headless
 		if not ok then

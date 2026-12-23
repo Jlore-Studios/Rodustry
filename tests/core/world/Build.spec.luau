@@ -209,7 +209,7 @@ return keep({}, {
 		varsAny.world = nil
 		assert.errors(function()
 			Build.validBreak(Team.sharded, 0, 0)
-		end, "not yet ported (Vars.world)")
+		end, "Vars.world isn't set")
 
 		runCase(caseByName("open"), function(_world: any)
 			-- A solid block's overlap check reads Units (BuildingRuin.spec has units in the way); the fog and
@@ -218,18 +218,18 @@ return keep({}, {
 			assert.equal(Build.validPlace(block("copper-wall"), Team.sharded, 4, 4, 0), true)
 			assert.errors(function()
 				Build.getEnemyOverlap(block("copper-wall"), Team.sharded, 4, 4)
-			end, "not yet ported (indexer)")
+			end, "Vars.indexer isn't set")
 
 			local rules: any = Vars.state.rules
 			rules.fog = true
 			assert.errors(function()
 				Build.validPlaceIgnoreUnits(block("copper-wall"), Team.sharded, 4, 4, 0, true, true)
-			end, "not yet ported (fogControl)", "static fog from the start")
+			end, "Vars.fogControl isn't set", "static fog from the start")
 			rules.fog = false
 			rules.placeRangeCheck = true
 			assert.errors(function()
 				Build.validPlaceIgnoreUnits(block("copper-wall"), Team.sharded, 4, 4, 0, true, true)
-			end, "not yet ported (indexer)", "the place-range term is last")
+			end, "Vars.indexer isn't set", "the place-range term is last")
 			-- With no core-radius check, the place-range term is never reached.
 			assert.equal(
 				Build.validPlaceIgnoreUnits(block("copper-wall"), Team.sharded, 4, 4, 0, true, false),

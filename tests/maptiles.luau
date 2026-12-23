@@ -74,7 +74,6 @@ function GenTile.remove(self: any)
 	self.build = nil
 end
 
--- Tile.solid stops at a building until Building lands.
 function GenTile.solid(self: any): boolean
 	return self.blockField.solid or self.floorField.solid or (self.build ~= nil and self.build:checkSolid())
 end
@@ -125,7 +124,7 @@ function maptiles.differences(palette: { string }, tiles: any, want: any): (numb
 end
 
 -- Runs f with every Tile writing as these do, for a generator that makes its own tiles: Tile.new reports the change to
--- the world, which isn't ported. Returns what pcall(f) does.
+-- the world, which isn't there. Returns what pcall(f) does.
 function maptiles.quietly(f: () -> ()): (boolean, any)
 	local class = Tile :: any
 	local kept: { [string]: any } = {}

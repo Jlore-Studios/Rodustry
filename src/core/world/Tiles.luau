@@ -8,8 +8,6 @@
 -- - A long is two unsigned 32-bit halves (Long): getTmpFloorState and getTmpBlockState return hi, lo, and
 --   setTmpFloorState and setTmpBlockState take pos, hi, lo. Each state's long array is a Luau buffer, 8 bytes an
 --   entry, zeroed on creation as Java's new long[] is; a state never set reads back 0, 0.
--- - The puddle and fire arrays hold their entities as they are; Puddle and Fire are not ported yet, so the port
---   never reads them as anything but values the caller stored.
 -- - iterator() is TileIterator's: hasNext, next and remove, which removes the item next last returned. A for loop
 --   over the Tiles (__iter, below) is the for-each loop.
 local Num = require("../java/Num")
@@ -27,7 +25,7 @@ type Fields = {
 	height: number,
 	-- Java's Tile[], from 1 here: array[i + 1] is Java's array[i].
 	array: { any },
-	-- Java's Puddle[] and Fire[], from 1 here. Their entities aren't ported; the arrays only store.
+	-- Java's Puddle[] and Fire[], from 1 here.
 	puddles: { any },
 	fires: { any },
 	-- Java's long[] tmp states, 8 bytes an entry, or nil until first set.

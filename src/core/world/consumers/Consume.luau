@@ -10,8 +10,7 @@
 --     is optionalBool, update(update) is updateBool, and the per-tick hook update(build) is updateBuilding.
 --   - multiplier (Floatf<Building>) is a Luau function taking a building. Java's default lambda is one function
 --     shared by every instance, as a non-capturing lambda is; the content dump's $lambda entry keeps it.
---   - build(build, table) and display(stats) are empty here, as upstream's are; Arc's Table and Mindustry's Stats
---     aren't ported, and no body here reads them. Subclasses that do (ConsumePower.display) say what they wait for.
+--   - build(build, table) and display(stats) are empty here, as upstream's are.
 local Consume = {}
 Consume.__index = Consume
 

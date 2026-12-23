@@ -28,8 +28,9 @@ TeamComp.component = {
 	depends = { PosComp } :: { any },
 }
 
-local function notPorted(what: string): never
-	error(`TeamComp: not yet ported ({what})`, 3)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`TeamComp: {what} isn't set`, 3)
 end
 
 function TeamComp.cheating(entity: any): boolean
@@ -43,7 +44,7 @@ function TeamComp.inFogTo(entity: any, viewer: any): boolean
 	end
 	local fogControl = vars().fogControl
 	if fogControl == nil then
-		return notPorted("fogControl")
+		return missing("Vars.fogControl")
 	end
 	return not fogControl:isVisible(viewer, entity.x, entity.y)
 end

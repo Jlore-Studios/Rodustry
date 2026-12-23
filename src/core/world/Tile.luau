@@ -70,8 +70,9 @@ type Fields = {
 
 export type Tile = typeof(setmetatable({} :: Fields, Tile))
 
-local function notPorted(what: string): never
-	error(`Tile: not yet ported ({what})`, 3)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`Tile: {what} isn't set`, 3)
 end
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
@@ -100,7 +101,7 @@ end
 local function world(): any
 	local found = vars().world
 	if found == nil then
-		return notPorted("Vars.world")
+		return missing("Vars.world")
 	end
 	return found
 end
@@ -109,7 +110,7 @@ end
 local function renderer(): any
 	local found = vars().renderer
 	if found == nil then
-		return notPorted("renderer")
+		return missing("Vars.renderer")
 	end
 	return found
 end
@@ -147,7 +148,7 @@ function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: 
 	if floor == nil then
 		local a = air()
 		if a == nil then
-			notPorted("content")
+			missing("Vars.content")
 		end
 		self.blockField = a
 		self.floorField = a
@@ -159,7 +160,7 @@ function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: 
 	local function resolve(value: any): any
 		if type(value) == "number" then
 			if content == nil then
-				return notPorted("content")
+				return missing("Vars.content")
 			end
 			return content:block(value)
 		end
