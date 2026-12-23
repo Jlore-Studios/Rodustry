@@ -156,6 +156,19 @@ See [LANES.md](../LANES.md).
     `Host` drops a pack's effects with its game, so every machine gives the next pack's the same ids.
   - HANDOFF.md's open problem about a constructor that makes other content is settled by this: `MassDriver` makes its
     bolt, and what the base content's constructors make is dropped for the dump's when `ContentData.finish` ends.
+- **Slice 15, a second reading** (`lane/mod-15-second-reading`): every Java file of the lane read again next to its module,
+  with `core/NetServer`, `NetClient`, `FileTree`, `PerfCounter` and `Version`. What differed, each now fixed and tested:
+  - `ContentParser`: a unit with a `template` and no `type` lost its template's constructor (a missile's unit was a plain
+    one). `VectorsMod` now writes the classes of the unit, its controller and its AI. A path of only slashes, and an
+    object or a field that isn't there, fail with Java's messages.
+  - `ContentParser.spec` checks the other way round too: a field of a pack's new content that Java doesn't list as changed
+    has to be what the port's constructor gives it.
+  - `Mods`: a mod's internal name was lowered as ASCII only (`Äther МОД`). `VectorsMods` has such a name now. A mod file
+    without a name fails to import with Java's message.
+  - `Net.connect` and `NetServer.openServer` take an `IOException` of any class, and no other exception. `Net` has
+    `handleException`, for a provider to call. `Throwable.isIOException` knows the classes of `java.net` and
+    `java.nio.channels`.
+  - `Administration.isAdmin` without a usid is false. It was true for an admin who has none saved, where Java throws.
 - **Found on train/1223-1700, for other lanes** (each fails there without slice 14;
   `lane/units-15-second-reading` has newer versions of all three specs):
   - `Damage.spec`, "an explosion has its limits" and the random worlds: `Damage.dynamicExplosion` now makes fireballs with
@@ -167,7 +180,8 @@ See [LANES.md](../LANES.md).
 
 ## Next
 
-Nothing of its own is left on the lane's list. What is under Needs waits for other lanes.
+Nothing of its own is left on the lane's list, and its files have been read twice against Java. What is under Needs waits
+for other lanes.
 
 ## For api
 
@@ -207,13 +221,9 @@ To have an API pack in a world:
 - For `Http`, from the entities lane: Java's `getContentLength()` is -1 for a length over the largest int, or one that isn't
   decimal digits. The port's `tonumber(length) or -1` takes `0x10` and `1e3`.
 
-- For `GameService`, from the maps lane: a preset's `Sector.info` is the content dump's table and not a whole `SectorInfo` (its `production` is
-  no `ObjectMap`), which `Planet.init` could make it.
-
 - For a host (api lane): it makes `Vars.net` with a provider, `Vars.netServer` and `Vars.logic`, sets `Version`, and gives
   the settings upstream's defaults (`Vars.loadSettings`: `blocksync` is true), or no block snapshots go out. On a
-  client it makes `Vars.netClient` too, and gives `NetClient.randomBytes`. `ServerLauncher.init` doesn't load the mods'
-  content yet: `Vars.mods:loadContent()`, then upstream's exit if `Vars.mods:hasContentErrors()`.
+  client it makes `Vars.netClient` too, and gives `NetClient.randomBytes`.
 
 ## Open problems
 
