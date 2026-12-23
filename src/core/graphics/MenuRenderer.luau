@@ -329,13 +329,13 @@ function MenuRenderer.eachFlyer(self: MenuRenderer, cons: (x: number, y: number)
 	local th = f32(self.height * tilesize + tilesize)
 	local range = 500
 	local offset = -100
-	local time = self.time
+	local now = self.time
 
 	for i = 0, self.flyers - 1 do
-		Tmp.v1:trns(self.flyerRot, f32(time * self.flyerType.speed))
+		Tmp.v1:trns(self.flyerRot, f32(now * self.flyerType.speed))
 
-		local sway = Mathf.absin(f32(time + Mathf.randomSeedRange(i + 2, 500)), 10, f32(3.4))
-		local bob = Mathf.absin(f32(time + Mathf.randomSeedRange(i + 3, 500)), 10, f32(3.4))
+		local sway = Mathf.absin(f32(now + Mathf.randomSeedRange(i + 2, 500)), 10, f32(3.4))
+		local bob = Mathf.absin(f32(now + Mathf.randomSeedRange(i + 3, 500)), 10, f32(3.4))
 		cons(
 			math.fmod(
 				f32(f32(f32(Mathf.randomSeedRange(i, range) + Tmp.v1.x) + sway) + offset),

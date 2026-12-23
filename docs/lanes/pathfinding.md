@@ -29,16 +29,16 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - Slice 8 (`lane/pathfinding-08-fog`, on slice 7): `FogRenderer`, `EnvRenderers`, `ParticleRenderer` and
   `OverlayRenderer`, each held to Java's step by step. `tests/frames.luau` is the comparison all the renderers' specs
   share.
-- Slice 9 (`lane/pathfinding-09-menus`, on slice 8 and merge train 1223-0730): `MenuRenderer`, held to Java's tile by tile
-  over ten seeds, with its lists and frames, and `DebugCollisionRenderer`.
+- Slice 9 (`lane/pathfinding-09-menus`, on slice 8 and merge train 1223-0730): `MenuRenderer`, held to Java's tile by
+  tile over ten seeds, with its lists and frames, and `DebugCollisionRenderer`.
 
 ## Next
 
 1. `MinimapRenderer`. It needs `MapIO.colorFor` (`lane/production-06-saves`), and `Fonts.outline` and `Icon`
    (`lane/view-08-fonts`).
 2. `LoadRenderer`. It needs `Camera3D` and `MeshBuilder` (`lane/maps-05-planet-drawing`) and the fonts.
-3. What is partial in `entities/bullet`'s and `world/consumers`' drawing and display, with the bullets lane's branches in:
-   the coordinator gave it to this lane. `core/Renderer` is the liquids lane's.
+3. What is partial in `entities/bullet`'s and `world/consumers`' drawing and display, with the bullets lane's branches
+   in: the coordinator gave it to this lane. `core/Renderer` is the liquids lane's.
 4. A parity scenario with a wave walking to a core.
 
 ## Decisions
