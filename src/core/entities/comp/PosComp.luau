@@ -6,7 +6,7 @@
 -- An entity's position. set(float, float) and set(Position), and trns' two, are one method each, telling a Position
 -- (a table with getX) from two numbers as it runs. Position's default methods are copied, as CLAUDE.md rule 3 says.
 local EntityComp = require("./EntityComp")
-local Position = require("../../arc/math/geom/Position")
+local Angles = require("../../arc/math/Angles")
 local lazy = require("../../java/lazy")
 
 local vars = lazy(function(): any
@@ -43,10 +43,36 @@ PosComp.component = {
 	syncLocal = { x = true, y = true },
 }
 
-PosComp.angleTo = Position.angleTo
-PosComp.dst2 = Position.dst2
-PosComp.dst = Position.dst
-PosComp.within = Position.within
+-- Position's, with an entity's fields for its own getX and getY.
+function PosComp.angleTo(entity: any, a: any, b: number?): number
+	if b == nil then
+		return Angles.angle(entity.x, entity.y, a:getX(), a:getY())
+	end
+	return Angles.angle(entity.x, entity.y, a, b)
+end
+
+local function dst2(entity: any, a: any, b: number?): number
+	local x, y = a, b
+	if y == nil then
+		x, y = a:getX(), a:getY()
+	end
+	local xd = f32(entity.x - x)
+	local yd = f32(entity.y - y :: number)
+	return f32(f32(xd * xd) + f32(yd * yd))
+end
+
+PosComp.dst2 = dst2
+
+function PosComp.dst(entity: any, a: any, b: number?): number
+	return f32(math.sqrt(dst2(entity, a, b)))
+end
+
+function PosComp.within(entity: any, a: any, b: number, c: number?): boolean
+	if c == nil then
+		return dst2(entity, a) < f32(b * b)
+	end
+	return dst2(entity, a, b) < f32(c * c)
+end
 
 -- Vars, World and the air block, on first use: they load the game state and the content.
 local function world(): any

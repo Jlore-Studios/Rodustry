@@ -22,12 +22,12 @@ local Num = require("../../java/Num")
 local Rand = require("./Rand")
 local Time = require("../util/Time")
 
-local toInt, int32, imod = Num.toInt, Num.int32, Num.imod
+local int32, imod = Num.int32, Num.imod
 local band, bor, arshift, countlz = bit32.band, bit32.bor, bit32.arshift, bit32.countlz
 local abs, sqrt, fmod = math.abs, math.sqrt, math.fmod
 local readf32, writef32 = buffer.readf32, buffer.writef32
 
--- Num.f32, Num.min and Num.max, which the compiler inlines only from their own module.
+-- Num.f32, Num.min, Num.max and Num.toInt, which the compiler inlines only from their own module.
 local function f32(x: number): number
 	return vector.create(x, 0, 0).x
 end
@@ -48,6 +48,26 @@ local function jmax(a: number, b: number): number
 		return b
 	end
 	return if a >= b then a else b
+end
+
+local function toInt(x: number): number
+	if x ~= x then
+		return 0
+	elseif x >= 2147483647 then
+		return 2147483647
+	elseif x <= -2147483648 then
+		return -2147483648
+	end
+	return (if x < 0 then math.ceil(x) else math.floor(x)) + 0
+end
+
+-- Mathf.clamp of three floats and Mathf.lerp, inlined into what is built on them.
+local function clampTo(value: number, min: number, max: number): number
+	return jmax(jmin(value, max), min)
+end
+
+local function lerpTo(fromValue: number, toValue: number, progress: number): number
+	return f32(fromValue + f32(f32(toValue - fromValue) * progress))
 end
 
 local Mathf = {}
@@ -483,22 +503,23 @@ end
 
 -- Approaches a value at linear speed.
 function Mathf.approach(from: number, to: number, speed: number): number
-	return f32(from + Mathf.clamp(f32(to - from), -speed, speed))
+	return f32(from + clampTo(f32(to - from), -speed, speed))
 end
 
 -- Approaches a value at linear speed, multiplied by the delta.
 function Mathf.approachDelta(from: number, to: number, speed: number): number
-	return Mathf.approach(from, to, f32(Time.delta * speed))
+	local step = f32(Time.delta * speed)
+	return f32(from + clampTo(f32(to - from), -step, step))
 end
 
 -- Linearly interpolates between fromValue to toValue on progress position.
 function Mathf.lerp(fromValue: number, toValue: number, progress: number): number
-	return f32(fromValue + f32(f32(toValue - fromValue) * progress))
+	return lerpTo(fromValue, toValue, progress)
 end
 
 -- Linearly interpolates between two values, with the progress multiplied by the delta.
 function Mathf.lerpDelta(fromValue: number, toValue: number, progress: number): number
-	return Mathf.lerp(fromValue, toValue, Mathf.clamp(f32(progress * Time.delta)))
+	return lerpTo(fromValue, toValue, clampTo(f32(progress * Time.delta), 0, 1))
 end
 
 -- Linearly interpolates between two angles in radians. Takes into account that angles wrap at two pi and always

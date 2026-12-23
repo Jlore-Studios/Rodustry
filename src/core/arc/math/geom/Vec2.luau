@@ -29,6 +29,8 @@ end
 
 local abs, sqrt = math.abs, math.sqrt
 
+local degreesToRadians = Mathf.degreesToRadians
+
 local Vec2 = {}
 Vec2.__index = Vec2
 
@@ -398,7 +400,13 @@ end
 
 -- Rotates the Vec2 by the given angle, counter-clockwise assuming the y-axis points up.
 function Vec2.rotate(self: Vec2, degrees: number): Vec2
-	return self:rotateRad(f32(degrees * Mathf.degreesToRadians))
+	-- rotateRad, in place
+	local radians = f32(degrees * degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	local x, y = self.x, self.y
+	self.x = f32(f32(x * cos) - f32(y * sin))
+	self.y = f32(f32(x * sin) + f32(y * cos))
+	return self
 end
 
 -- Rotates the Vec2 by the given angle around reference vector, counter-clockwise assuming the y-axis points up.
