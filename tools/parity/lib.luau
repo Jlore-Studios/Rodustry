@@ -957,11 +957,11 @@ function lib.compare(
 			table.insert(problems, text)
 		end
 	end
-	local own = scenario.tolerances or {}
+	local ofScenario = scenario.tolerances or {}
 	local function tolerance(path: string): Tolerance?
 		local at: string? = path
 		while at do
-			local found = own[at] or tolerances[at]
+			local found = ofScenario[at] or tolerances[at]
 			if found then
 				return found
 			end
