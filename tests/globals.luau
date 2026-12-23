@@ -98,6 +98,7 @@ local Lightning = require("../src/core/entities/Lightning")
 local Musics = require("../src/core/gen/Musics")
 local Obj = require("../src/core/java/Obj")
 local PathClock = require("../src/core/ai/PathClock")
+local PerfCounter = require("../src/core/core/PerfCounter") :: any
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Rect = require("../src/core/arc/math/geom/Rect")
 local RegenProjector = require("../src/core/world/blocks/defense/RegenProjector") :: any
@@ -106,7 +107,9 @@ local Styles = require("../src/core/ui/Styles")
 local Team = require("../src/core/game/Team")
 local Tex = require("../src/core/gen/Tex")
 local Time = require("../src/core/arc/util/Time")
+local Tooltips = (require("../src/core/arc/scene/ui/Tooltip") :: any).Tooltips
 local Vars = require("../src/core/Vars")
+local WindowedMean = require("../src/core/arc/math/WindowedMean")
 
 -- One of the maps of what is loaded: the map, its fields, and its arrays of keys and values.
 type MapState = { name: string, map: any, fields: { [string]: any }, keys: { any }, values: { any } }
@@ -161,6 +164,8 @@ local STATICS: { { name: string, module: any, field: string } } = {
 	-- How many links the last count of them found.
 	{ name = "PowerNode.returnInt", module = PowerNode, field = "returnInt" },
 	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
+	-- The clock that a host gives the counters.
+	{ name = "PerfCounter.nanos", module = PerfCounter, field = "nanos" },
 }
 
 -- The icon by which text shows a team, which Fonts gives it with the others.
@@ -269,6 +274,14 @@ function globals.fresh()
 	Rect.tmp2:set(0, 0, 0, 0)
 	RegenProjector.lastUpdateFrameHi, RegenProjector.lastUpdateFrameLo = 4294967295, 4294967295
 	BaseShield.paramBuild = nil
+	for _, counter in PerfCounter.all do
+		if counter.lastUpdateFrame ~= -1 then
+			counter.lastUpdateFrame, counter.partValue, counter.began = -1, 0, false
+			counter.valueRefreshTime, counter.refreshValue = 0, 0
+			counter.mean = WindowedMean.new(120)
+		end
+	end
+	Tooltips.forgetInstance()
 	Time.nextMinute()
 end
 
