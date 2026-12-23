@@ -24,6 +24,7 @@ local Env = require("../../meta/Env")
 local Intersector = require("../../../arc/math/geom/Intersector")
 local IntSeq = require("../../../arc/struct/IntSeq")
 local Layer = require("../../../graphics/Layer")
+local JavaArray = require("../../../java/JavaArray")
 local Num = require("../../../java/Num")
 local Obj = require("../../../java/Obj")
 local ObjectSet = require("../../../arc/struct/ObjectSet")
@@ -540,7 +541,7 @@ function PowerNodeBuild.config(self: any): any
 	for i = 0, self.power.links.size - 1 do
 		out[i + 1] = Point2.unpack(self.power.links:get(i)):sub(self.tile.x, self.tile.y)
 	end
-	return out
+	return JavaArray.of("Point2", out)
 end
 
 -- Whether x is a PowerNode: its class, or a superclass of its class, is PowerNode.

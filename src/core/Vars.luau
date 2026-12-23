@@ -22,6 +22,18 @@ local Vars = {}
 -- The tile size in pixels. Java's constant 8.
 Vars.tilesize = 8
 
+-- Maximum extra padding around deployment schematics. Java's constant 5.
+Vars.maxLoadoutSchematicPad = 5
+
+-- Maximum schematic size.
+Vars.maxSchematicSize = 64
+
+-- All schematic base64 starts with this string.
+Vars.schematicBaseStart = "bXNjaA"
+
+-- schematic file extension
+Vars.schematicExtension = "msch"
+
 -- The largest a block can be, in tiles: the construct blocks run from 1 to this. Java's constant 16.
 Vars.maxBlockSize = 16
 -- icon sizes for UI
@@ -112,6 +124,21 @@ Vars.logicVars = nil :: any
 -- same here. A host may set a directory of its own with MemoryFi's methods (src/core/mod/data).
 Vars.assetCacheDirectory = nil :: any
 Vars.assetCache = nil :: any
+
+-- Where schematics and the workshop's temporary files are kept. Null in upstream until init() runs, from its data
+-- directory; a host sets them here.
+Vars.schematicDirectory = nil :: any
+Vars.tmpDirectory = nil :: any
+
+-- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
+Vars.schematics = nil :: any
+
+-- The campaign's clock, and what the last launch took along. Upstream's init() makes it; nil until Universe is ported.
+Vars.universe = nil :: any
+
+-- What finds the workshop's content, and the mods. Nil until a host has them.
+Vars.platform = nil :: any
+Vars.mods = nil :: any
 
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000
