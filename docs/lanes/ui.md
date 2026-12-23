@@ -238,13 +238,43 @@ See [LANES.md](../LANES.md).
   - Two lanes had ported `ZipOutputStream`. The `arc` lane's stays, since it keeps an entry's time as Java does:
     `putNextEntry` takes a `ZipOutputStream.ZipEntry.new(name)`.
 
+- Slice 18, `lane/ui-19-launcher` (on slice 17, train 1223-1330, `lane/ai-08-desktop`, `lane/mod-10-mods` and
+  `lane/production-07-savegames`): the demo place runs the game, from its loading screen to its main menu.
+  - `client/Launcher` is upstream's `ClientLauncher`: the same steps in the same order, a 20th of a second of loading to a
+    frame. Its header lists where it differs. `Demo.spec` runs the place's own entry script through all of it, clicks, and
+    has a phone.
+  - `Vars.renderer` draws into `Stage`'s list and the interface into `Screen`'s, each with its own sprites.
+  - `Textures` gives the pictures that aren't in the atlas (`sprites/clouds.png`) a name and a size, no pixels.
+    `host/Silence` is a sound engine without sounds, until `view` has one. `host/HostPlatform` is `Vars.platform`.
+  - The menu says "Rodustry" where upstream has its logo, which isn't ours to use (LICENSES.md), and `Version.RODUSTRY` is
+    the version of both ends: **the server calls `Version.init(Version.RODUSTRY)` too**.
+  - A click on a dialog nobody has ported errors once in the log, and the game goes on.
+  - `SpriteFrame`'s `culled` makes only what is on the screen of a kept list: the menu's world is 13,700 sprites, and some
+    2,900 show.
+  - `DemoScene` and `DemoScreen` are for the specs now: a scene and a dialog without a game.
+
+## Trying it in Studio
+
+Once, on a computer with this repository, Roblox Studio and an account that may edit the place:
+
+1. `sh tools/install-tools.sh && . tools/env.sh`, then `sh tools/fetch-upstream.sh`.
+2. `lune run tools/files`: the game's texts, maps and base parts, into `build/files`. **Without it the client stops and says
+   so.** CI's own artifact is built without them.
+3. `rojo build demo.project.json -o build/RodustryDemo.rbxl`, open that in Studio, and press Play.
+4. For a published place: Game Settings, Security, "Allow Mesh / Image APIs". Shadows, fog, baked floors and sloped shapes
+   are images made as the game runs (`EditableImage`), which a published game may only make with it on.
+5. The sprites: until they are uploaded to Roblox, each shows as a plain rectangle, and an icon in a text as a magenta
+   box. Slice 19 has the tool for that.
+
+After a change to the code, step 3 is enough.
+
 ## Next
 
 The coordinator shared the menus out. This lane still has:
 
-1. The Roblox client: the modules of upstream's `ClientLauncher`, in its order, so that the main menu shows in place of
-   `DemoScreen`. It needs `lane/view-10-world`, which has `Renderer.draw` and what shows it. Then `HostNet` on the server's
-   `Link`, once the server has a world to join and `api` its snapshots.
+1. `tools/upload`: the sprites onto Roblox, and their ids into the place (slice 19).
+   Then the client in the server's world: `HostNet` on `Link`, with `api`'s packets (`lane/api-13-snapshots`) and the
+   server's side of it (`lane/server-02-game`).
 2. The dialogs that `UI.init` has a stand-in for, as the other lanes' branches come in.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
@@ -258,7 +288,11 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
   `client/Link` sends buffers, and `Outbox` makes tables: either end may turn one into the other.
 - `api`: `menuChoose` and `textInputResult` as intents, now that `ui/Menus` is in.
 - `saves`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and a map's preview colors (`colorFor`).
-- `view`: the world's renderer, for `EditorRenderer.draw` and `Vars.renderer`.
+- `view`: `sprites/block_colors.png`, which upstream's packer makes: without it `ContentLoader.loadColors` is skipped, and
+  the minimap has no colors of its own for blocks. Also the loading screen's planet, glow and stencils, which `Screen`
+  doesn't show, and sounds in the place of `host/Silence`.
+- `ai`: `MobileInput`. Until then a phone has the menus and a plain `InputHandler`.
+- The server: `Version.init(Version.RODUSTRY)`, so that both ends name the same version.
 
 ## Only Roblox Studio can show
 

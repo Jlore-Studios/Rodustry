@@ -1,0 +1,23 @@
+{
+  "about": "Waves of crawlers, atraxes and fortresses against a core walled in whole: the ground's flow field goes through the walls, and legs go over them.",
+  "map": {"width": 44, "height": 36, "floor": "stone", "tiles": [
+    {"x": 38, "y": 18, "overlay": "spawn"},
+    {"x": 20, "x2": 21, "y": 0, "y2": 12, "block": "stone-wall"},
+    {"x": 20, "x2": 21, "y": 24, "y2": 35, "block": "stone-wall"},
+    {"x": 28, "x2": 30, "y": 14, "y2": 22, "floor": "deep-water"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": true, "waveSpacing": 400, "initialWaveSpacing": 30, "dropZoneRadius": 40, "spawns": [{"type": "crawler", "end": 10, "unitScaling": 1, "max": 4}, {"type": "atrax", "end": 10, "max": 2}, {"type": "fortress", "begin": 1, "end": 10, "max": 2}]},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 18},
+    {"block": "titanium-wall", "x": 20, "y": 13, "y2": 23},
+    {"block": "copper-wall", "x": 14, "y": 10, "y2": 26}
+  ],
+  "ticks": 1200,
+  "sample": 60,
+  "metrics": ["wave", "wavetime", "enemies", "unitList", "builds", "puddles", "rand"],
+  "probe": {
+    "crawler": ["vel.x", "vel.y"],
+    "atrax": ["vel.x", "vel.y", "baseRotation()"],
+    "fortress": ["vel.x", "vel.y", "baseRotation()"]
+  }
+}

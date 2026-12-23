@@ -1,10 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/World.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no sectors; the inner contexts are tables of functions.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the inner contexts are tables of functions.
 
 -- The world grid and the queries over it.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": loadSector, and the campaign rules it reaches.
 --
 -- Where the port differs from Java:
 -- - A Java byte[] is a buffer: addDarkness works over two Luau buffers, read and written a byte at a time.
@@ -24,9 +22,11 @@ local MapException = require("../maps/MapException")
 local Mathf = require("../arc/math/Mathf")
 local Noise = require("../arc/util/noise/Noise")
 local ObjectMap = require("../arc/struct/ObjectMap")
+local ObjectSet = require("../arc/struct/ObjectSet")
 local Point2 = require("../arc/math/geom/Point2")
 local Rect = require("../arc/math/geom/Rect")
 local Rules = require("../game/Rules")
+local Structs = require("../arc/util/Structs")
 local Throwable = require("../java/Throwable")
 local Tile = require("../world/Tile")
 local Tiles = require("../world/Tiles")
@@ -51,10 +51,6 @@ type Fields = {
 }
 
 export type World = typeof(setmetatable({} :: Fields, World))
-
-local function notPorted(what: string): never
-	error(`World: not yet ported ({what})`, 2)
-end
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
 local varsModule: any = nil
@@ -231,11 +227,7 @@ function World.floor(self: World, x: number, y: number): any
 	if tile ~= nil then
 		return tile:floor()
 	end
-	local a = air()
-	if a == nil then
-		return notPorted("content")
-	end
-	return a:asFloor()
+	return air():asFloor()
 end
 
 function World.floorWorld(self: World, x: number, y: number): any
@@ -243,11 +235,7 @@ function World.floorWorld(self: World, x: number, y: number): any
 	if tile ~= nil then
 		return tile:floor()
 	end
-	local a = air()
-	if a == nil then
-		return notPorted("content")
-	end
-	return a:asFloor()
+	return air():asFloor()
 end
 
 -- tile(x, y) reads the grid; tile(pos) unpacks a packed position first.
@@ -399,8 +387,110 @@ function World.loadGenerator(self: World, width: number, height: number, generat
 	self:endMapLoad()
 end
 
-function World.loadSector(_self: World, _sector: any, _params: any?)
-	return notPorted("Sector")
+local function setSectorRules(self: World, sector: any, saveInfo: boolean)
+	local Vars = vars()
+	local state = Vars.state
+	local preset, planet = sector.preset, sector.planet
+	local Map = (require :: any)("../maps/Map")
+	local StringMap = (require :: any)("../arc/struct/StringMap")
+	state.map = Map.new(
+		StringMap.of(
+			"name",
+			if preset == nil then `{planet.localizedName}; Sector {sector.id}` else preset.localizedName
+		)
+	)
+	state.rules.sector = sector
+
+	planet.generator:addWeather(sector, state.rules)
+
+	local content = ObjectSet.new()
+
+	-- resources can be outside area
+	local border = state.rules.limitMapArea
+	state.rules.limitMapArea = false
+
+	for _, tile in self.tiles do
+		if self:getDarkness(tile.x, tile.y) >= 3 then
+			continue
+		end
+
+		local static = tile:block():isStatic()
+		local liquid = tile:floor().liquidDrop
+		if tile:floor().itemDrop ~= nil and not static then
+			content:add(tile:floor().itemDrop)
+		end
+		if tile:overlay().itemDrop ~= nil and not static then
+			content:add(tile:overlay().itemDrop)
+		end
+		if tile:wallDrop() ~= nil then
+			content:add(tile:wallDrop())
+		end
+		if liquid ~= nil and not static then
+			content:add(liquid)
+		end
+	end
+	state.rules.limitMapArea = border
+
+	state.rules.cloudColor = planet.landCloudColor
+	state.rules.env = planet.defaultEnv
+	state.rules.planet = planet
+	planet:applyRules(state.rules, not saveInfo)
+	sector.info.resources = content:toSeq()
+	sector.info.resources:sort(Structs.comps(
+		Structs.comparingInt(function(c: any): number
+			return c:getContentType().ordinal
+		end),
+		Structs.comparingInt(function(c: any): number
+			return c.id
+		end)
+	))
+
+	if saveInfo then
+		sector:saveInfo()
+	end
+end
+
+function World.loadSector(self: World, sector: any, params: any?)
+	local with = params or (require :: any)("../world/WorldParams").new()
+	setSectorRules(self, sector, with.saveInfo)
+
+	local size = sector:getSize()
+	self:loadGenerator(size, size, function(tiles: any)
+		if sector.preset ~= nil then
+			sector.preset.generator:generate(tiles, with)
+			sector.preset.rules(vars().state.rules) -- apply extra rules
+		elseif sector.planet.generator ~= nil then
+			sector.planet.generator:generateTilesSector(tiles, sector, with)
+		else
+			error(
+				`RuntimeException: Sector {sector.id} on planet {sector.planet.name} has no generator or preset defined. `
+					.. "Provide a planet generator or preset map.",
+				0
+			)
+		end
+		-- just in case
+		vars().state.rules.sector = sector
+	end)
+
+	-- a preset's map makes a new state as it loads
+	local state = vars().state
+
+	if with.saveInfo and state.rules.waves then
+		sector.info.waves = state.rules.waves
+	end
+
+	-- postgenerate for bases
+	if sector.preset == nil and sector.planet.generator ~= nil then
+		sector.planet.generator:postGenerate(self.tiles)
+	end
+
+	-- reset rules
+	setSectorRules(self, sector, with.saveInfo)
+
+	local core = state.rules.defaultTeam:core()
+	if core ~= nil then
+		sector.info.spawnPosition = core:pos()
+	end
 end
 
 -- World context that applies filters after generation end.
