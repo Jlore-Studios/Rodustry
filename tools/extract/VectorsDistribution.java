@@ -867,6 +867,29 @@ public class VectorsDistribution{
             op("unstack", at(x, y) + ", \"item\": " + quote(item) + ", \"amount\": " + amount + ", \"out\": " + removed);
         }
 
+        /** Units that stand on a building at offsets from its middle, how each then moves. */
+        void ride(int x, int y, String type, float... offsets) throws Exception{
+            StringJoiner out = new StringJoiner(", ", "[", "]"), at = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < offsets.length; i += 2){
+                Building b = build(x, y);
+                Unit unit = ((UnitType)named(ContentType.unit, type)).create(Team.sharded);
+                unit.set(b.x + offsets[i], b.y + offsets[i + 1]);
+                b.unitOn(unit);
+                b.unitOn(unit);
+                at.add("" + bits(offsets[i])).add("" + bits(offsets[i + 1]));
+                out.add("" + bits(unit.vel.x)).add("" + bits(unit.vel.y));
+            }
+            op("ride", at(x, y) + ", \"unit\": " + quote(type) + ", \"offsets\": " + at + ", \"out\": " + out);
+        }
+
+        /** The unit a router is. */
+        void being(int x, int y){
+            Router.RouterBuild b = (Router.RouterBuild)build(x, y);
+            Unit unit = b.unit();
+            op("being", at(x, y) + ", \"out\": [" + quote(unit.type.name) + ", " + unit.team.id + ", " + (unit == b.unit()) + ", " + b.canControl() + ", " + b.isControlled() + ", "
+                + (((BlockUnitc)unit).tile() == b) + ", " + b.shouldAutoTarget() + "]");
+        }
+
         /** What an overdrive projector does. */
         void boost(int x, int y, float intensity, float duration){
             build(x, y).applyBoost(intensity, duration);
@@ -1929,6 +1952,7 @@ public class VectorsDistribution{
             "surge-conveyor", "surge-conveyor", "surge-router", "item-source", "item-source", "reinforced-container", "item-void"};
         String[] stacks = {"plastanium-conveyor", "plastanium-conveyor", "plastanium-conveyor", "surge-conveyor", "surge-conveyor", "surge-router", "conveyor", "router", "item-source", "container", "item-void"};
         String[] stores = {"unloader", "unloader", "unloader", "container", "vault", "conveyor", "router", "graphite-press", "silicon-smelter", "kiln", "bridge-conveyor", "item-source", "sorter"};
+        out.add(ridden());
         String[] liquids = {"bridge-conduit", "bridge-conduit", "phase-conduit", "phase-conduit", "reinforced-bridge-conduit", "liquid-source", "liquid-source", "liquid-router", "liquid-void", "conduit"};
         for(int i = 0; i < 3; i++) out.add(jumble("belts " + i, 100 + i, 13, 64, belts));
         for(int i = 0; i < 3; i++) out.add(jumble("ducts " + i, 200 + i, 13, 64, ducts));
@@ -1936,6 +1960,42 @@ public class VectorsDistribution{
         for(int i = 0; i < 3; i++) out.add(jumble("stores " + i, 400 + i, 16, 60, stores));
         for(int i = 0; i < 2; i++) out.add(jumble("bridged liquids " + i, 500 + i, 13, 50, liquids));
         return out;
+    }
+
+    /** Belts that carry units: every way, empty and full, clogged, off, sped up, and the kinds that don't push. */
+    static String ridden() throws Exception{
+        Scenario s = start("units on belts", 40, 24);
+        s.plain = true;
+        s.cheat(Team.sharded);
+        String[] belts = {"conveyor", "titanium-conveyor", "armored-conveyor", "conveyor"};
+        java.util.Random rand = new java.util.Random(31);
+        for(int row = 0; row < 4; row++) for(int rot = 0; rot < 4; rot++){
+            int x = 3 + rot * 8, y = 3 + row * 5;
+            s.place(belts[row], x, y, rot);
+            if(row > 0) s.place(belts[row], x + Geometry.d4x(rot), y + Geometry.d4y(rot), rot);
+            if(row == 3) s.place("item-void", x + 2 * Geometry.d4x(rot), y + 2 * Geometry.d4y(rot), 0);
+        }
+        s.place("plastanium-conveyor", 36, 4, 0);
+        s.place("duct", 36, 8, 1);
+        s.place("router", 36, 12, 0);
+        s.place("distributor", 36, 16, 0);
+        for(int round = 0; round < 7; round++){
+            for(int row = 0; row < 4; row++) for(int rot = 0; rot < 4; rot++){
+                int x = 3 + rot * 8, y = 3 + row * 5;
+                s.ride(x, y, rand.nextBoolean() ? "dagger" : "fortress", 0f, 0f, 1f, -1f, -1f, 1f, 0.99f, 0.3f, 0.2f, -0.98f, rand.nextFloat() * 8f - 4f, rand.nextFloat() * 8f - 4f, rand.nextFloat() - 0.5f, rand.nextFloat() - 0.5f);
+                if(round < 5 && world.build(x, y).acceptItem(world.build(x, y), content.item("copper")) || round % 2 == 0) s.stack(x, y, "copper", 1 + rand.nextInt(2));
+                if(round == 3 && row == 1) s.boost(x, y, 1.5f + rot, 90f);
+                if(round == 4 && row == 2) s.enabled(x, y, false);
+            }
+            s.step(rand.nextInt(3) == 0 ? 60 : 9, 60, new float[]{1f, 0.6f, 1.7f}[rand.nextInt(3)]);
+        }
+        s.ride(36, 4, "dagger", 1f, 2f);
+        s.ride(36, 8, "dagger", 1f, 2f);
+        s.ride(36, 12, "dagger", 1f, 2f);
+        s.being(36, 12);
+        s.being(36, 16);
+        s.reread();
+        return s.end();
     }
 
     static List<String> storage() throws Exception{

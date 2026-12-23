@@ -548,6 +548,30 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		same("leaves", table.move(data.items, 1, #op.items, 1, {}), op.out)
 	elseif kind == "set" then
 		buildAt(op.x, op.y):setPropContent(named(ContentType.item, op.item), op.amount)
+	elseif kind == "ride" then
+		local out = {}
+		for i = 1, #op.offsets, 2 do
+			local b = buildAt(op.x, op.y)
+			local unit = named(ContentType.unit, op.unit):create(Team.sharded)
+			unit:set(toFloat(toBits(b.x + toFloat(op.offsets[i]))), toFloat(toBits(b.y + toFloat(op.offsets[i + 1]))))
+			b:unitOn(unit)
+			b:unitOn(unit)
+			table.insert(out, toBits(unit.vel.x))
+			table.insert(out, toBits(unit.vel.y))
+		end
+		same("the units' speeds", out, op.out)
+	elseif kind == "being" then
+		local b = buildAt(op.x, op.y)
+		local unit = b:unit()
+		same("the router's unit", {
+			unit.type.name,
+			unit.team.id,
+			unit == b:unit(),
+			b:canControl(),
+			b:isControlled(),
+			unit.tile == b,
+			b:shouldAutoTarget(),
+		}, op.out)
 	elseif kind == "unstack" then
 		local removed = buildAt(op.x, op.y):removeStack(named(ContentType.item, op.item), op.amount)
 		same(`gives a stack of {op.item}`, removed, op.out)
