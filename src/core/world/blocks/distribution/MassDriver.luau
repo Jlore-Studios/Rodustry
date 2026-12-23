@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/MassDriver.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, DriverState, DriverBulletData and icons; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing.
 
 -- Shoots its items in a bolt to a linked driver up to range away: the two align,
 -- the shooter fires a full minDistribute, and the receiver takes them on landing.
@@ -13,25 +13,33 @@
 -- upstream's field initializer sizes them.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: MassDriverBuild, upstream's inner class (a RotBlock), comes
---     with the buildings, and with it the aiming, firing and receiving.
---   - Rendering: load (the bolt's too) and drawPlace. The base region stays nil,
---     and icons hands the regions back unset, as DirectionBridge's does.
---     The sounds are nil, as every block's are.
+--   - Rendering: load (the bolt's too), drawPlace and the building's drawing. The
+--     base region stays nil, and icons hands the regions back unset, as
+--     DirectionBridge's does. The sounds are nil, as every block's are.
+--   - UI: the reload stat's text.
 --   - The bolt: upstream's field initializer makes a MassDriverBolt, which registers
 --     as bullet content. Here bullet stays nil in a hand-made driver, as a turret's
 --     drawer does: a content build's dump carries the bolt as its own bullet entry
 --     and the reference to it replaces the nil, where making one in construct would
 --     register a second, orphan bolt in that build (HANDOFF.md, Open problems).
+local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
+local Building: any = require("../../../entities/Building")
+local Effect: any = require("../../../entities/Effect")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local JavaEnum = require("../../../java/JavaEnum")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local OrderedSet = require("../../../arc/struct/OrderedSet")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Pool = require("../../../arc/util/pooling/Pool")
+local Pools = require("../../../arc/util/pooling/Pools")
+local RotBlock = require("../RotBlock")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -139,6 +147,284 @@ end
 
 function MassDriver.drawPlace(_self: MassDriver, _x: number, _y: number, _rotation: number, _valid: boolean)
 	notPorted("rendering")
+end
+
+-- Java's MassDriver.MassDriverBuild. Its rotation, a float, hides Building's, the int every save starts with, so here
+-- it is rotationField and Building's keeps the name.
+local MassDriverBuild: any = setmetatable({}, Building)
+MassDriverBuild.__index = MassDriverBuild
+MassDriverBuild[RotBlock] = true
+MassDriver.MassDriverBuild = MassDriverBuild
+MassDriver.buildClass = MassDriverBuild
+
+function MassDriverBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.link = -1
+	self.rotationField = 90
+	self.reloadCounter = 0
+	self.state = DriverState.idle
+	--TODO use queue? this array usually holds about 3 shooters max anyway
+	self.waitingShooters = OrderedSet.new()
+end
+
+function MassDriverBuild.buildRotation(self: any): number
+	return self.rotationField
+end
+
+function MassDriverBuild.currentShooter(self: any): any?
+	return if self.waitingShooters:isEmpty() then nil else self.waitingShooters:first()
+end
+
+function MassDriverBuild.updateTile(self: any)
+	local block, items, waitingShooters = self.block, self.items, self.waitingShooters
+	local itemCapacity, minDistribute = block.itemCapacity, block.minDistribute
+	local link = Vars.world:build(self.link)
+	local hasLink = self:linkValid()
+
+	if hasLink then
+		self.link = link:pos()
+	end
+
+	--reload regardless of state
+	if self.reloadCounter > 0 then
+		self.reloadCounter = Mathf.clamp(f32(self.reloadCounter - f32(self:edelta() / block.reload)))
+	end
+
+	local current = self:currentShooter()
+
+	--cleanup waiting shooters that are not valid
+	if current ~= nil and not self:shooterValid(current) then
+		waitingShooters:remove(current)
+	end
+
+	--switch states
+	if self.state == DriverState.idle then
+		--start accepting when idle and there's space
+		if not waitingShooters:isEmpty() and itemCapacity - items:total() >= minDistribute then
+			self.state = DriverState.accepting
+		elseif hasLink then --switch to shooting if there's a valid link.
+			self.state = DriverState.shooting
+		end
+	end
+
+	--dump when idle or accepting
+	if self.state == DriverState.idle or self.state == DriverState.accepting then
+		self:dumpAccumulate()
+	end
+
+	--skip when there's no power
+	if self.efficiency <= 0 then
+		return
+	end
+
+	if self.state == DriverState.accepting then
+		--if there's nothing shooting at this, bail - OR, items full
+		if self:currentShooter() == nil or itemCapacity - items:total() < minDistribute then
+			self.state = DriverState.idle
+			return
+		end
+
+		--align to shooter rotation
+		self.rotationField = Angles.moveToward(
+			self.rotationField,
+			self:angleTo(self:currentShooter()),
+			f32(block.rotateSpeed * self.efficiency)
+		)
+	elseif self.state == DriverState.shooting then
+		--if there's nothing to shoot at OR someone wants to shoot at this thing, bail
+		if not hasLink or (not waitingShooters:isEmpty() and itemCapacity - items:total() >= minDistribute) then
+			self.state = DriverState.idle
+			return
+		end
+
+		local targetRotation = self:angleTo(link)
+
+		if
+			items:total() >= minDistribute --must shoot minimum amount of items
+			and link.block.itemCapacity - link.items:total() >= minDistribute --must have minimum amount of space
+		then
+			local other = link
+			other.waitingShooters:add(self)
+
+			if self.reloadCounter <= f32(0.0001) then
+				--align to target location
+				self.rotationField =
+					Angles.moveToward(self.rotationField, targetRotation, f32(block.rotateSpeed * self.efficiency))
+
+				--fire when it's the first in the queue and angles are ready.
+				if
+					other:currentShooter() == self
+					and other.state == DriverState.accepting
+					and Angles.near(self.rotationField, targetRotation, 2)
+					and Angles.near(other.rotationField, f32(targetRotation + 180), 2)
+				then
+					--actually fire
+					self:fire(other)
+					local timeToArrive = Num.min(
+						f32(block.bulletLifetime / self.timeScale),
+						f32(self:dst(other) / f32(block.bulletSpeed * self.timeScale))
+					)
+					Time.run(timeToArrive, function()
+						--remove waiting shooters, it's done firing
+						other.waitingShooters:remove(self)
+						other.state = DriverState.idle
+					end)
+					--driver is immediately idle
+					self.state = DriverState.idle
+				end
+			end
+		end
+	end
+end
+
+function MassDriverBuild.sense(self: any, sensor: any): number
+	if sensor == LAccess.progress then
+		return Mathf.clamp(f32(1 - self.reloadCounter))
+	end
+	return Building.sense(self, sensor)
+end
+
+function MassDriverBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function MassDriverBuild.drawConfigure(_self: any)
+	notPorted("rendering")
+end
+
+function MassDriverBuild.onConfigureBuildTapped(self: any, other: any): boolean
+	if self == other then
+		if self.link == -1 then
+			self:deselect()
+		end
+		self:configure(-1)
+		return false
+	end
+
+	if self.link == other:pos() then
+		self:configure(-1)
+		return false
+	elseif other.block == self.block and other:dst(self.tile) <= self.block.range and other.team == self.team then
+		self:configure(other:pos())
+		return false
+	end
+
+	return true
+end
+
+function MassDriverBuild.acceptItem(self: any, _source: any, _item: any): boolean
+	--mass drivers that output only cannot accept items
+	return self.items:total() < self.block.itemCapacity and self:linkValid()
+end
+
+function MassDriverBuild.fire(self: any, target: any)
+	local block, items, content = self.block, self.items, Vars.content
+	--reset reload, use power.
+	self.reloadCounter = 1
+
+	local data = Pools.obtain(DriverBulletData, DriverBulletData.new)
+	data.from = self
+	data.to = target
+	local totalUsed = 0
+	for i = 0, content:items().size - 1 do
+		local item = content:item(i)
+		local maxTransfer = math.min(items:get(item), self.tile:block().itemCapacity - totalUsed)
+		data.items[i + 1] = maxTransfer
+		totalUsed += maxTransfer
+		items:remove(item, maxTransfer)
+	end
+
+	local angle = self.tile:angleTo(target)
+	local fromX = f32(self.x + Angles.trnsx(angle, block.translation))
+	local fromY = f32(self.y + Angles.trnsy(angle, block.translation))
+
+	block.bullet:create(
+		self,
+		self.team,
+		fromX,
+		fromY,
+		angle,
+		f32(totalUsed / 2),
+		f32(block.bulletSpeed * self.timeScale),
+		f32(block.bulletLifetime / self.timeScale),
+		data
+	)
+
+	block.shootEffect:at(fromX, fromY, angle)
+
+	block.smokeEffect:at(fromX, fromY, angle)
+
+	Effect.shake(block.shake, block.shake, self)
+
+	-- shootSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
+	Mathf.range(f32(0.2))
+end
+
+function MassDriverBuild.handlePayload(self: any, bullet: any, data: any)
+	local block, items, content = self.block, self.items, Vars.content
+	local itemCapacity = block.itemCapacity
+	local totalItems = items:total()
+
+	--add all the items possible
+	for i = 0, #data.items - 1 do
+		local maxAdd = math.min(data.items[i + 1], itemCapacity * 2 - totalItems)
+		items:add(content:item(i), maxAdd)
+		data.items[i + 1] -= maxAdd
+		totalItems += maxAdd
+
+		if totalItems >= itemCapacity * 2 then
+			break
+		end
+	end
+
+	Effect.shake(block.shake, block.shake, self)
+	block.receiveEffect:at(bullet)
+	-- receiveSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
+	Mathf.range(f32(0.2))
+
+	self.reloadCounter = 1
+	bullet:remove()
+end
+
+function MassDriverBuild.shooterValid(self: any, other: any): boolean
+	return Building.instanceOf(other, MassDriverBuild)
+		and other:isValid()
+		and other.efficiency > 0
+		and other.block == self.block
+		and other.link == self:pos()
+		and self:within(other, self.block.range)
+end
+
+function MassDriverBuild.linkValid(self: any): boolean
+	if self.link == -1 then
+		return false
+	end
+	local other = Vars.world:build(self.link)
+	return Building.instanceOf(other, MassDriverBuild)
+		and other.block == self.block
+		and other.team == self.team
+		and self:within(other, self.block.range)
+end
+
+function MassDriverBuild.config(self: any): any
+	if self.tile == nil then
+		return nil
+	end
+	return Point2.unpack(self.link):sub(self.tile.x, self.tile.y)
+end
+
+function MassDriverBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:i(self.link)
+	write:f(self.rotationField)
+	write:b(self.state.ordinal)
+end
+
+function MassDriverBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	self.link = read:i()
+	self.rotationField = read:f()
+	self.state = DriverState.all[read:b() + 1]
 end
 
 -- Whether x is a MassDriver: its class, or a superclass of its class, is MassDriver.

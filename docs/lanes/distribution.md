@@ -1,11 +1,54 @@
 # Lane: distribution
 
-See [LANES.md](../LANES.md). Nothing done in this lane yet.
+See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/storage` and `world/blocks/sandbox`.
 
 ## Done
 
+`lane/distribution-03-storage` (it contains `-01-items` and `-02-bridges`, so the three are one pull request):
+
+- Every building class of the three folders, each in its block's module: conveyors, stack conveyors, ducts, junctions,
+  routers, sorters, gates, bridges, mass drivers, unloaders, containers, cores and the sandbox sources and voids.
+  `ChainedBuilding`, and `Autotiler`'s blending.
+- `tools/extract/VectorsDistribution.java` runs 40 small headless worlds in Java (scripted ones and random ones) into
+  `data/upstream/vectors/distribution{items,bridges,storage}.json`. `tests/distributionreplay.luau` replays them on the
+  port's own Building, Tile and World, from `ItemsReplay`, `BridgesReplay` and `StorageReplay`. Every sample is held to the bit: each building's
+  save bytes, the fields it doesn't save, the update order and the random numbers' state.
+- What stays partial: drawing, the UI, Placement's paths, and what Needs lists.
+
+## Conventions and decisions
+
+- A building's field that hides one of Building's takes the `Field` suffix, and Building's keeps the name:
+  MassDriverBuild's float `rotation` is `rotationField`.
+- Java keeps `proximity`, the wake-up order and the `ContainerStat` pool in the order of identity hashes, so two runs of
+  upstream can differ. The harness sorts them (`wake()`, `settle()`), and the replay does the same. To check that a log
+  doesn't depend on hashes, run the harness with `JAVA_TOOL_OPTIONS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=0"`:
+  the files must come out the same.
+- The harness steps a world as `Logic.updateEntities` does, but skips `updateTeamStats` (the port's isn't there yet).
+  The logs are the same with it and without.
+- No upstream block is a `DuctJunction`, so the harness and the replay each make one.
+- A sound isn't played, but its random pitch is still drawn, so the random numbers stay Java's.
+
 ## Next
+
+1. The parity scenarios. With `updateEntities` wired into `Logic.update` by hand, and the harness headless, all of
+   `conveyor-*` (but `conveyor`), `duct*`, `bridge-conveyor`, `bridge-phase`, `routers`, `sorters`, `overflow-gates`,
+   `unloaders`, `core`, `sandbox-items` and `sandbox-power` agree with Java. Once the two items under Needs land, run
+   `lune run tools/parity settle`.
+2. Drawing, on the view lane's Draw, as the payloads lane did it (`tests/drawn.luau`).
+3. The mass driver's shot, once `BulletType.create` is in: `BridgesReplay.spec` fails then, to say so.
 
 ## Needs
 
+- `game`: `Logic.updateEntities`, and `Logic.play` giving each core its loadout. Every scenario with a building waits
+  for the first, in every lane.
+- `api`: `Vars.headless = true` in `tools/parity/lib.luau`'s launch, as `ParityRun.java` has it. Without it the first
+  block with `drawCached` stops at the renderer.
+- `bullets`: `BulletType.create` (the mass driver), `Damage.dynamicExplosion` (a captured core), `Effect.shockwaveDust`.
+- `units`: `UnitType.spawn` and players (a core's spawn), `Units.getCap` (`sense(maxUnits)`), BlockUnitUnit (a router's
+  `unit()`).
+- `ui`: Placement and InputHandler (`handlePlacementLine`, `changePlacementPath`, `Block.findPlan`), ItemSelection.
+- `liquids`: `LiquidBridge`, the only bridge that uses `ItemBridgeBuild.acceptLiquid`.
+
 ## Open problems
+
+MUTATION

@@ -6,6 +6,7 @@
 local assert = require("../../../../assert")
 local json = require("../../../../../tools/json")
 local Building: any = require("../../../../../src/core/entities/Building")
+local Groups = require("../../../../../src/core/gen/Groups")
 local ByteArrayInputStream = require("../../../../../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../../../../src/core/java/ByteArrayOutputStream")
 local CanvasBlock = require("../../../../../src/core/world/blocks/logic/CanvasBlock")
@@ -446,8 +447,8 @@ cases["a reset takes the displays away"] = function()
 	assert.equal(LogicDisplay.displays.size, 0)
 end
 
--- Each case puts back what it set: Vars' fields (its world, state, content and headless), the time a tick takes, and the
--- displays that wait to be drawn. Specs after this one run in the same process.
+-- Each case puts back what it set: Vars' fields (its world, state, content and headless), the time a tick takes, the entity
+-- groups, and the displays that wait to be drawn. Specs after this one run in the same process.
 for name, case in cases do
 	cases[name] = function()
 		local vars, delta = table.clone(Vars), Time.delta
@@ -459,6 +460,8 @@ for name, case in cases do
 			Vars[key] = was
 		end
 		Time.delta = delta
+		-- A display that stayed in the groups would fail when a later spec clears them.
+		Groups.init()
 		LogicDisplay.displays:clear()
 		if not ok then
 			error(err, 0)

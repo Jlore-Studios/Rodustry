@@ -17,15 +17,19 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 - Slice 3 (`lane/world-03-construct`): `ConstructBlock.ConstructBuild` and its world calls, so `Build.beginPlace` and
   `beginBreak` run whole. `world-construct.json` holds 4,000 of Java's operations on construction sites.
 
+- Slice 4 (`lane/world-04-indexer`): `Vars.initWorld()`, and the indexer, the teams' registries, the plans of destroyed
+  blocks and the placement limits in both world replays.
+
 ## Next
 
-1. `Vars.init()` makes the BlockIndexer (ported now), and both world replays run with it. It keeps the per-team counts
-   that `Block.isOverPlacementLimit` reads.
-2. `BuildingTetherComp`, once the entities lane has a unit to despawn and the units lane `Call.unitDespawn`.
-3. World's sectors and maps; the rest of the `world/blocks` root files, Block, ContentLoader and Vars.
+1. `BuildingTetherComp`, once the entities lane has a unit to despawn and the units lane `Call.unitDespawn`.
+2. World's sectors and maps; the rest of the `world/blocks` root files, Block, ContentLoader and Vars.
 
 ## Decisions
 
+- `Vars.initWorld()` makes the world, the wave spawner, the indexer and the pathfinder, which listen to `Events`. It is
+  apart from `Vars.init()`, which specs call many times without a world. The next call of either drops the last one's
+  listeners (`Events.collect`); one left over would index every building twice.
 - `Vars.headless` is false by default, as Java's static is. A host or a spec without a renderer sets it, or a tile write
   errors "not yet ported (renderer)".
 - Upstream collects a building's neighbors in an `ObjectSet` hashed by identity, whose order is arbitrary. The port keeps
@@ -44,4 +48,5 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 
 - `bullets`: `Units.anyEntities`, without which `Build.validPlace` errors for a solid block; `Damage.dynamicExplosion`,
   without which a dying building errors in `onDestroyed`; Puddles.
-- `game`: FogControl.
+- `game`: FogControl, and `Logic`'s constructor listeners. Until then a destroyed block leaves no plan in a real game;
+  `tests/worldreplay.luau` stands in for two of them (`listenAsLogic`), which should go once `Logic` has them.

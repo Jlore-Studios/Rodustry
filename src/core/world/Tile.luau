@@ -1,12 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Tile.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no renderer calls or display.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no display.
 
 -- A tile in the world grid.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": a client's renderer (recache, recacheWall
--- and setFloor's index, which a headless game skips) and the display (UI). Vars.pathfinder and Vars.indexer are nil
--- until they are ported, and what only tells them of a change is skipped until then.
+-- Partial (port/status.json): the display (UI) errors "not yet ported", and so does what tells a client's renderer of a
+-- change while there is no Vars.renderer (a headless game skips it). Vars.pathfinder and Vars.indexer are nil until they
+-- are ported, and what only tells them of a change is skipped until then.
 --
 -- Where the port differs from Java:
 -- - block, floor and overlay are both fields and methods in Java; here the fields take a Field suffix (CLAUDE.md,
@@ -99,6 +99,15 @@ local function world(): any
 	return found
 end
 
+-- Vars.renderer: nil until a client makes one (view, roblox).
+local function renderer(): any
+	local found = vars().renderer
+	if found == nil then
+		return notPorted("renderer")
+	end
+	return found
+end
+
 local function Call(): any
 	return (require :: any)("../gen/Call")
 end
@@ -116,32 +125,30 @@ local function tilesize(): number
 end
 
 function Tile.new(x: number, y: number, floor: any?, overlay: any?, wall: any?): Tile
-	local self = setmetatable(
-		{
-			data = 0,
-			floorData = 0,
-			overlayData = 0,
-			extraData = 0,
-			build = nil,
-			x = int16(x),
-			y = int16(y),
-			blockField = nil,
-			floorField = nil,
-			overlayField = nil,
-			changing = false,
-		} :: Fields,
-		Tile
-	)
+	local self = setmetatable({} :: Fields, Tile)
+	Tile.construct(self, x, y, floor, overlay, wall)
+	return self
+end
+
+-- The constructor, for a subclass (EditorTile) to run on its own instance: it calls the subclass's changeBuild.
+function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: any?, wall: any?)
+	self.data = 0
+	self.floorData = 0
+	self.overlayData = 0
+	self.extraData = 0
+	self.x = int16(x)
+	self.y = int16(y)
+	self.changing = false
 
 	if floor == nil then
 		local a = air()
 		if a == nil then
-			return notPorted("content")
+			notPorted("content")
 		end
 		self.blockField = a
 		self.floorField = a
 		self.overlayField = a
-		return self
+		return
 	end
 
 	local content = vars().content
@@ -163,7 +170,18 @@ function Tile.new(x: number, y: number, floor: any?, overlay: any?, wall: any?):
 		return self.blockField:newBuilding()
 	end, 0)
 	self:changed()
-	return self
+end
+
+-- Whether x is a Tile: its class, or a superclass of its class, is Tile.
+function Tile.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == Tile then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
 end
 
 -- Returns this tile's position as a packed point.
@@ -340,7 +358,7 @@ end
 -- Do not call unless you know what you are doing! This does not update the indexer! The static
 -- setTeam(build, team) is the @Remote one; one method covers both, told apart by the receiver's metatable.
 function Tile.setTeam(self: any, a: any)
-	if getmetatable(self) ~= Tile then
+	if not Tile.instanceOf(self) then
 		-- The static form, for a building.
 		if self ~= nil then
 			self:changeTeam(a)
@@ -449,7 +467,7 @@ function Tile.setFloor(self: Tile, type: any, overlay: any?)
 	self.floorField = type
 
 	if not vars().headless and not world():isGenerating() and not self:isEditorTile() then
-		notPorted("renderer")
+		renderer().blocks:removeFloorIndex(self)
 	end
 
 	self:recache()
@@ -496,15 +514,26 @@ function Tile.getFloorColor(self: Tile): any
 	return self.floorField:getColor(self)
 end
 
-function Tile.recacheWall(_self: Tile)
+function Tile.recacheWall(self: Tile)
 	if not vars().headless and not world():isGenerating() then
-		notPorted("renderer")
+		renderer().blocks:recacheWall(self)
 	end
 end
 
-function Tile.recache(_self: Tile)
+function Tile.recache(self: Tile)
 	if not vars().headless and not world():isGenerating() then
-		notPorted("renderer")
+		local found = renderer()
+		found.blocks.floor:recacheTile(self)
+		found.minimap:update(self)
+		found.blocks:invalidateTile(self)
+		found.blocks:addFloorIndex(self)
+		--update neighbor tiles as well
+		for _, p in Geometry.d8Field do
+			local other = world():tile(self.x + p.x, self.y + p.y)
+			if other ~= nil then
+				found.blocks.floor:recacheTile(other)
+			end
+		end
 	end
 end
 
