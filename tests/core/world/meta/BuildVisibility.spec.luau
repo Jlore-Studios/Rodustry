@@ -150,9 +150,12 @@ return {
 
 	["coreZoneOnly errors without an indexer, and the Rules conditions read the new fields"] = function()
 		withState(function()
+			local indexer = Vars.indexer
+			Vars.indexer = nil
 			assert.errors(function()
 				BuildVisibility.coreZoneOnly:visible()
 			end, "not yet ported")
+			Vars.indexer = indexer
 			assert.equal(BuildVisibility.worldProcessorOnly:visible(), false)
 			assert.equal(BuildVisibility.sandboxOnly:visible(), false)
 			assert.equal(BuildVisibility.lightingOnly:visible(), true)
