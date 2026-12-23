@@ -2,27 +2,20 @@
 -- Rodustry: original file (GPL-3.0).
 -- The Luau side of the parity harness (docs/PLAN.md, M2; parity/README.md): runs a scenario in the port and compares
 -- its digest with the one real Mindustry wrote (tools/parity/ParityRun.java, whose steps this follows one for one).
--- It reads no file but to see whether a module another lane is porting is there, so a spec can run it.
+-- It reads no file, so a spec can run it.
 --
 -- A scenario that needs something the port doesn't have yet errors, and never passes silently. One another lane is
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
-local fs = require("@lune/fs")
 local ContentType = require("../../src/core/ctype/ContentType")
-local EntityGroup = require("../../src/core/entities/EntityGroup")
 local Events = require("../../src/core/arc/Events")
 local EventType = require("../../src/core/game/EventType")
-local Groups: any = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
 local PathClock = require("../../src/core/ai/PathClock")
-local Mathf = require("../../src/core/arc/math/Mathf")
 local Num = require("../../src/core/java/Num")
 local Point2 = require("../../src/core/arc/math/geom/Point2")
-local PowerNode = require("../../src/core/world/blocks/power/PowerNode")
-local Pools = require("../../src/core/arc/util/pooling/Pools")
 local Rules = require("../../src/core/game/Rules")
 local Team = require("../../src/core/game/Team")
-local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
 local digest = require("./digest")
 
@@ -644,44 +637,12 @@ local function short(text: string): string
 	return (string.gsub(string.split(text, "\n")[1], "^.-/?(src/[%w_/]+%.?%w*:%d+)", "%1"))
 end
 
--- A module of src/core, or nil until its lane's pull request is in.
-local function landed(path: string): any
-	return if fs.isFile(`src/core/{path}.luau`) then (require :: any)(`../../src/core/{path}`) else nil
-end
-
 -- ParityRun.runScenario(), step for step, in Vars.world.
 local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	local current = game.logic
-	current:reset()
-	-- What was posted for a next frame that never came.
-	game.app.runnables:run()
-	-- A pooled entity draws its random fields when it's made and when it's freed, so none carries over, nor waits to be
-	-- freed.
-	Groups.updatePooling()
-	Pools.clear()
-	-- Entity ids from 0, as Java's run sets lastId: past the last int, the next one starts over.
-	EntityGroup.checkNextId(2147483647)
-	-- Each scenario starts at game time 0, whatever ran before it, and an hour of clock after it.
-	Time.setInternalTime(0)
-	Time.setDeltaProvider(function()
-		return 60 * 60 * 60
-	end)
-	Time.updateGlobal()
-	Time.setDeltaProvider(function()
-		return 1
-	end)
-	Mathf.rand:setSeed(scenario.seed or 1)
+	game:reset(scenario.seed or 1)
 	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass.
 	PathClock.maxSteps = -1
-	local Lightning = landed("entities/Lightning")
-	if Lightning then
-		assert(type(Lightning.lastSeed) == "number", "Lightning.lastSeed is a field of the module, for this to reset")
-		Lightning.lastSeed = 0
-	end
-	local GlobalVars = landed("logic/GlobalVars")
-	if GlobalVars then
-		GlobalVars.rand:setSeed(scenario.seed or 1)
-	end
 	table.clear(placed)
 	table.clear(digest.overs)
 
@@ -747,7 +708,6 @@ end
 -- Runs `scenario` in the port and returns its digest.
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
-	local steps, maxRange = PathClock.maxSteps, PowerNode.maxRange
 	local game = enter()
 	local ok, result
 	local stop = Events.collect(function()
@@ -758,10 +718,6 @@ function lib.run(name: string, scenario: Scenario): Digest
 	end)
 	stop()
 	game:leave()
-	PathClock.maxSteps, PowerNode.maxRange = steps, maxRange
-	Time.setDeltaProvider(function()
-		return 1
-	end)
 	if not ok then
 		error(result, 0)
 	end

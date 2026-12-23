@@ -4,6 +4,7 @@
 -- frame at a time. Whatever steps a world steps it through here: the API's worlds, and the parity harness.
 --
 --   local host = Host.launch()     loads the content and makes the empty game, as the server does when it starts
+--   host:reset(seed)               an empty game, the same every time for the same seed
 --   host:frame()                   one frame: the posted tasks, the clock, the async processes, the logic
 --   host:leave(), host:enter()     steps out of the port's globals, and back in
 --   host:close()                   leaves for good
@@ -11,7 +12,7 @@
 -- Upstream keeps its one game in statics (Core, Vars, Groups, Events), and so does the port, so a Luau VM runs one host
 -- at a time: launch() and enter() error while another is in. leave() empties the entity groups and the timers, puts
 -- Core and Vars back as they were, and stops the host's listeners. What a host keeps while it is out is its content and
--- its empty game: after enter() it needs a new map, as after Logic.reset().
+-- its empty game: after enter(), reset() it and load a map.
 --
 -- Upstream also runs threads: the flow-field pathfinder's, the control pathfinder's and the fog's. The core has none.
 -- The pathfinders make a pass of their thread's loop at the end of each game update (core/ai/PathClock), and the fog a
@@ -19,9 +20,16 @@
 -- compared.
 local Blocks = require("../core/content/Blocks")
 local Core = require("../core/arc/Core")
+local EntityGroup = require("../core/entities/EntityGroup")
 local Events = require("../core/arc/Events")
+local GlobalVars: any = require("../core/logic/GlobalVars")
 local Groups = require("../core/gen/Groups")
 local HeadlessApplication = require("./HeadlessApplication")
+local Lightning = require("../core/entities/Lightning")
+local Mathf = require("../core/arc/math/Mathf")
+local PathClock = require("../core/ai/PathClock")
+local Pools = require("../core/arc/util/pooling/Pools")
+local PowerNode = require("../core/world/blocks/power/PowerNode")
 local ServerLauncher = require("./ServerLauncher")
 local Time = require("../core/arc/util/Time")
 local Vars = require("../core/Vars")
@@ -37,8 +45,8 @@ local Host = {}
 Host.__index = Host
 
 type Module = { [string]: any }
--- The fields of Core and Vars.
-type Globals = { core: Module, vars: Module }
+-- The fields of Core and Vars, and the statics a game changes.
+type Globals = { core: Module, vars: Module, maxSteps: number, maxRange: number }
 
 export type Host = typeof(setmetatable(
 	{} :: {
@@ -53,6 +61,8 @@ export type Host = typeof(setmetatable(
 		drop: () -> (),
 		listen: () -> (),
 		closed: boolean,
+		-- PowerNode.maxRange before any node was built
+		maxRange: number,
 	},
 	Host
 ))
@@ -60,7 +70,12 @@ export type Host = typeof(setmetatable(
 local current: Host? = nil
 
 local function take(): Globals
-	return { core = table.clone(Core) :: any, vars = table.clone(Vars) :: any }
+	return {
+		core = table.clone(Core) :: any,
+		vars = table.clone(Vars) :: any,
+		maxSteps = PathClock.maxSteps,
+		maxRange = PowerNode.maxRange,
+	}
 end
 
 local function putBack(module: Module, before: Module)
@@ -77,6 +92,11 @@ end
 local function put(globals: Globals)
 	putBack(Core :: any, globals.core)
 	putBack(Vars :: any, globals.vars)
+	PathClock.maxSteps, PowerNode.maxRange = globals.maxSteps, globals.maxRange
+end
+
+local function aTick(): number
+	return 1
 end
 
 local function checkFree(level: number)
@@ -112,6 +132,7 @@ function Host.launch(): Host
 		drop = drop,
 		listen = listen :: any,
 		closed = false,
+		maxRange = PowerNode.maxRange,
 	}, Host)
 	current = host
 	return host
@@ -129,6 +150,34 @@ local function checkIn(host: Host)
 	end
 end
 
+-- An empty game in the menu state, with new Rules, that knows nothing of the one before it: the same seed and the same
+-- steps from here on give the same game. Set its rules and load a map, then call logic:play().
+function Host.reset(self: Host, seed: number)
+	checkIn(self)
+	self.logic:reset()
+	-- What was posted for a next frame that never came.
+	self.app.runnables:run()
+	-- A pooled entity draws its random fields when it's made and when it's freed, so none carries over, nor waits to be
+	-- freed.
+	Groups.updatePooling()
+	Pools.clear()
+	-- Entity ids from 0: past the last int, the next one starts over.
+	EntityGroup.checkNextId(2147483647)
+	-- Game time 0, and a clock an hour on, so that nothing timed before is still recent, on a whole minute, so that
+	-- milliseconds round the same way.
+	Time.setInternalTime(0)
+	local ticks = math.round(Time.nanos() * 60 / 1e9)
+	Time.setDeltaProvider(function()
+		return 60 * 60 * 60 + -ticks % (60 * 60)
+	end)
+	Time.updateGlobal()
+	Time.setDeltaProvider(aTick)
+	Mathf.rand:setSeed(seed)
+	GlobalVars.rand:setSeed(seed)
+	Lightning.lastSeed = 0
+	PowerNode.maxRange = self.maxRange
+end
+
 -- One frame of the game, as long as Time's delta provider says (a tick, unless the host sets another).
 function Host.frame(self: Host)
 	checkIn(self)
@@ -144,10 +193,11 @@ function Host.leave(self: Host)
 	local inside = take()
 	put(self.swapped)
 	self.swapped = inside
+	Time.setDeltaProvider(aTick)
 	current = nil
 end
 
--- Steps back in. Its game has no entities, so load a map next.
+-- Steps back in. Its game has no entities, so reset() it and load a map next.
 function Host.enter(self: Host)
 	if self.closed then
 		error("Host: this host is closed", 2)
