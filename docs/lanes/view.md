@@ -140,7 +140,7 @@ See [LANES.md](../LANES.md).
       (`BasicGenerator`, `PlanetGenerator`, `Astar`, `World`, `Pathfinder`, `BlockIndexer`, `BlockRenderer`), and is cheaper:
       `Simplex` looks its permutation up (eight times as fast, for the planets' meshes as well), a path asks for no tile twice, the
       caves are a buffer, and a tile's distance to the sector's edge is worked out once. In the play tool that sector
-      takes 14 s where it took 43 and ground zero 2.8 s where it took 3.2, and no launch has a stretch of 0.12 s without a rest.
+      takes 14 s where it took 43 and ground zero 2.8 s where it took 3.2, and no launch has a stretch of 0.15 s without a rest.
       The shadows' and the darkness's first picture is a rectangle for each run of tiles, where upstream draws each tile
       (`BlockRenderer.joins`, which only the client sets, since `Renderers.spec` holds each step to Java's).
     - Two tools: `lune run tools/frame/sector <id> [planet] [top]` times a sector's making and its longest stretch without a
