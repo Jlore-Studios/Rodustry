@@ -12,22 +12,24 @@
 --   provider:quit()                        the player is done with the place's server (Place)
 --   provider:lost("closed")                the server is gone
 --
--- As upstream's, it hands what comes to the game between two frames.
+-- As upstream's, it hands what comes to the game between two frames. The snapshots of entities come as what has changed
+-- since those that the server knows to have arrived (docs/API.md, packetReader), so it says what has.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Outbox = require("./Outbox")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local Api = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local ByteBuffer = require(core:WaitForChild("java"):WaitForChild("ByteBuffer")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
+local EntityDeltas =
+	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("EntityDeltas")) :: any
 local Gamemode = require(core:WaitForChild("game"):WaitForChild("Gamemode")) :: any
 local net = core:WaitForChild("net")
 local Host = require(net:WaitForChild("Host")) :: any
 local Net = require(net:WaitForChild("Net")) :: any
 local NetworkIO = require(net:WaitForChild("NetworkIO")) :: any
-local PacketCodec =
-	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("PacketCodec")) :: any
 local Packets = require(net:WaitForChild("Packets")) :: any
 local Throwable = require(core:WaitForChild("java"):WaitForChild("Throwable")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -59,6 +61,9 @@ function HostNet.new(link: Link): HostNet
 		-- Which connection this is: what an earlier one still had to hand over is not for this one.
 		number = 0,
 		connected = false,
+		-- What reads this connection's packets, and whether it is about to say which came.
+		reader = nil,
+		confirming = false,
 	}, HostNet)
 end
 
@@ -120,6 +125,7 @@ end
 function HostNet.connectClient(self: HostNet, ip: string, _port: number, success: () -> ())
 	self.number += 1
 	self.connected = true
+	self.reader, self.confirming = Api.packetReader(), false
 	local packet = Packets.Connect.new()
 	packet.addressTCP = ip
 	success()
@@ -141,6 +147,26 @@ function HostNet.sendClient(self: HostNet, object: any, _reliable: boolean)
 	end
 end
 
+-- Tells the server once all of a batch are read, which come one after another and are handled in the next frame.
+local function confirm(self: HostNet)
+	if self.confirming then
+		return
+	end
+	self.confirming = true
+	post(self, function()
+		post(self, function()
+			self.confirming = false
+			local intent = self.reader:received()
+			if intent ~= nil then
+				self.link:send(intent)
+			end
+		end)
+	end)
+end
+
+-- What a snapshot of changes has before its first entity. A shorter one is cut off, and not late.
+local DELTA_HEAD = 5
+
 -- A packet that can't be read or handled is shown, and ends the connection, as ArcNetProvider's listener has it.
 function HostNet.receive(self: HostNet, data: buffer)
 	if not self.connected then
@@ -148,8 +174,13 @@ function HostNet.receive(self: HostNet, data: buffer)
 	end
 	post(self, function()
 		local ok, thrown: any = xpcall(function()
-			local packet = PacketCodec.read(data, true)
+			local delta = buffer.len(data) > 0 and buffer.readu8(data, 0) == EntityDeltas.PACKET
+			local packet = if delta and buffer.len(data) < DELTA_HEAD then nil else self.reader:read(data)
 			if packet == nil then
+				if delta and buffer.len(data) >= DELTA_HEAD then
+					-- One that came so late that newer ones have replaced it.
+					return
+				end
 				error(Throwable.new("java.io.IOException", "mismatch"), 0)
 			end
 			Vars.net:handleClientReceived(packet)
@@ -161,6 +192,9 @@ function HostNet.receive(self: HostNet, data: buffer)
 			Vars.net:showError(Throwable.of(thrown))
 		end
 	end)
+	if buffer.len(data) > 0 and buffer.readu8(data, 0) == EntityDeltas.PACKET then
+		confirm(self)
+	end
 end
 
 function HostNet.lost(self: HostNet, reason: string)

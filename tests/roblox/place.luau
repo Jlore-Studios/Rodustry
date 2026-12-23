@@ -8,7 +8,17 @@ local host = require("./host")
 
 local place = {}
 
-export type Machine = { player: any, world: any, link: any, packets: { buffer }, events: { { any } } }
+-- read: what a packet is, by the reader of this visit to the world, as the client's HostNet has it. nil for a late snapshot.
+-- confirm: tells the server which ones that reader got.
+export type Machine = {
+	player: any,
+	world: any,
+	link: any,
+	packets: { buffer },
+	events: { { any } },
+	read: (data: buffer) -> any,
+	confirm: () -> (),
+}
 
 export type Place = {
 	server: any,
@@ -132,6 +142,21 @@ function place.new(): Place
 				table.insert(machine.events, { "notKept", file })
 			end,
 		})
+		local reader = Api.packetReader()
+		local enter = machine.link.enter
+		function machine.link.enter(link: any, as: any)
+			reader = Api.packetReader()
+			enter(link, as)
+		end
+		function machine.read(data: buffer): any
+			return reader:read(data)
+		end
+		function machine.confirm()
+			local intent = reader:received()
+			if intent ~= nil then
+				machine.link:send(intent)
+			end
+		end
 		return machine
 	end
 	function self.gone(player: any)

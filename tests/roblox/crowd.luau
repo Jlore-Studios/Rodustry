@@ -24,6 +24,7 @@ local Host = require("../../src/api/Host")
 local Log = require("../../src/core/arc/util/Log") :: any
 local LogicBlock = require("../../src/core/world/blocks/logic/LogicBlock") :: any
 local NetServer = require("../../src/core/core/NetServer") :: any
+local EntityDeltas = require("../../src/net/EntityDeltas") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local Rand = require("../../src/core/arc/math/Rand") :: any
 local Seq = require("../../src/core/arc/struct/Seq") :: any
@@ -253,7 +254,8 @@ local function timed(self: Crowd, on: any, name: string, as: string)
 	end)
 end
 
-local names: { [number]: string } = {}
+-- A snapshot of what changed is one of entities too (src/net/EntityDeltas).
+local names: { [number]: string } = { [EntityDeltas.PACKET] = "entitySnapshot" }
 
 local function nameOf(data: buffer): string
 	local id = buffer.readu8(data, 0)
@@ -799,6 +801,9 @@ local function hear(self: Crowd, visitor: Visitor)
 	local machine = visitor.machine :: place.Machine
 	for _, packet in machine.packets do
 		local name = nameOf(packet)
+		if name == "entitySnapshot" then
+			machine.read(packet)
+		end
 		if name == "WorldStream" then
 			-- A client takes its time to load it.
 			visitor.till = self.ticks + 30 + self:part(120)
@@ -813,6 +818,7 @@ local function hear(self: Crowd, visitor: Visitor)
 		end
 	end
 	table.clear(machine.packets)
+	machine.confirm()
 	self.refused += #machine.events
 	table.clear(machine.events)
 end

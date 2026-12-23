@@ -22,7 +22,7 @@ local setup, options = hosted.setup, hosted.options
 local function told(machine: place.Machine, call: string): { any }
 	local out = {}
 	for _, data in machine.packets do
-		local packet = PacketCodec.read(data, true)
+		local packet = machine.read(data)
 		if packet.call == call then
 			packet:handled()
 			table.insert(out, packet)
@@ -129,6 +129,14 @@ return keep({ Core, Vars }, {
 					{ { rounds = noting({}), menu = { "join", "workshop" } }, `"menu" has no entry "workshop"` },
 					{ { rounds = noting({}), paused = { "join" } }, `"paused" has no entry "join"` },
 					{ { save = buffer.create(5) }, "World" },
+					{
+						{
+							rounds = function()
+								return { save = "a save" }
+							end,
+						},
+						"a round's save is a buffer",
+					},
 					{
 						{
 							rounds = function()
@@ -860,6 +868,110 @@ return keep({ Core, Vars }, {
 			assert.equal(it.server:status().number, 2)
 			assert.equal(names(it), { "ana", "bo" })
 			assert.truthy(it.server:save() ~= nil)
+		end)
+	end,
+
+	["players who all come at once get the world one after another, and it doesn't wait for them"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local machines = {}
+			for i = 1, 16 do
+				machines[i] = it.place.machine(`player{i}`)
+				machines[i].link:enter({})
+			end
+			local function loaded(): number
+				local count = 0
+				for _, machine in machines do
+					count += if #machine.packets > 0 then 1 else 0
+				end
+				return count
+			end
+			assert.equal(loaded(), 5)
+			-- One who doesn't want to wait, and one who is in line and leaves the place.
+			machines[7].link:leave()
+			it.leave(machines[8])
+			for tick = 1, 9 do
+				it.beat(1)
+				assert.equal(loaded(), 5 + tick)
+				assert.equal(it.server:status().tick, tick)
+			end
+			assert.equal(#machines[7].packets + #machines[8].packets, 0)
+			for _, machine in machines do
+				machine.link:send({ type = "connectConfirm" })
+			end
+			assert.equal(#it.server:players(), 14)
+
+			-- Those who come as a new round begins are after those who go along, and the world stands still for the latter alone.
+			it.server:nextRound()
+			local late = {}
+			for i = 1, 8 do
+				late[i] = it.place.machine(`late{i}`)
+				late[i].link:enter({})
+			end
+			it.beat(14)
+			assert.equal(it.server:status().tick, 0)
+			local function waiting(): number
+				local count = 0
+				for _, machine in late do
+					count += if #machine.packets == 0 then 1 else 0
+				end
+				return count
+			end
+			assert.equal(waiting(), 3)
+			it.beat(3)
+			assert.equal({ it.server:status().tick, waiting() }, { 3, 0 })
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
+	["what is still on its way from one who has left the place brings nobody back"] = function()
+		setup(function(it)
+			local quits = 0
+			it.start({
+				rounds = noting({}),
+				store = it.Server.dataStore(),
+				onLeave = function()
+					quits += 1
+				end,
+			})
+			local ana = it.enter("ana")
+			it.beat(1)
+			local get = it.place.functions.RodustryKept
+			assert.equal(select(3, get.OnServerInvoke(ana.player, 1)), true)
+			it.leave(ana)
+			ana.link:enter({})
+			ana.link:send({ type = "quit" })
+			assert.equal({ #it.server.game.seats, quits }, { 0, 0 })
+			assert.equal({ get.OnServerInvoke(ana.player, 1) } :: any, { nil, 0, false } :: any)
+			assert.equal(next(it.server.kept.shelves), nil)
+			-- No server holds their files, or the next one would wait for this one.
+			local json = it.data[`player_{ana.player.UserId}`]
+			assert.equal(json ~= nil and json.holder, nil)
+		end)
+	end,
+
+	["who is an admin is for the place to say, and nobody is if it doesn't"] = function()
+		setup(function(it)
+			it.start({
+				rounds = noting({}),
+				mayEnter = function(player: any): boolean
+					return player.Name ~= "bo"
+				end,
+			})
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			assert.equal(it.server:players()[1].admin, false)
+			assert.equal(reasons(bo), { "You can't enter this world now." })
+			-- One who was turned away isn't there to be let out, nor told twice.
+			assert.equal(it.server:letOut(bo.player, "again"), false)
+			assert.equal(reasons(bo), {})
+			assert.equal(it.server:letOut(ana.player, "bye"), true)
+		end)
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana = it.enter("ana")
+			assert.equal(it.server:players()[1].admin, false)
+			assert.equal(it.server:letOut(ana.player, "bye"), true)
+			assert.equal(it.server:letOut(ana.player, "bye"), false)
 		end)
 	end,
 
