@@ -115,7 +115,7 @@ font can't show.
   the field's check has refused, and limits that no map or tool reaches.
 
 `lane/defense-16-speed`: `BlockIndexer` and `Teams.updateTeamStats` take less of a tick, and the worlds end in the same
-hashes.
+hashes. By `lune run bench compare`, `hex` takes 0.93 of the time, `serpulo` and `tower` 0.97, and `logic` as long as before.
 
 - A turret or a unit that looks for an enemy's building asks every team's tree. Each tree has its reach now, the edges of all
   that was put in it, and one that's out of reach isn't walked. A reach only grows until its tree is empty again.
