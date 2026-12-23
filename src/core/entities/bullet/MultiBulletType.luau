@@ -1,15 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/MultiBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, estimateDPS and calculateRange; no entities.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the constructors are one new(); create is createFull.
 
 -- A fake bullet type that spawns multiple sub-bullets when "fired".
 --
 -- The translation: MultiBulletType(BulletType...), MultiBulletType(repeat, BulletType...) and MultiBulletType()
 -- are new(bullets?, repeat?): with a number first, the repeat; otherwise the bullets array. Java's varargs are a
 -- Luau array.
---
--- Partial (port/status.json): create, which fires every sub-bullet off the entity, errors "not yet ported
--- (entities (M9))".
 local Num = require("../../java/Num")
 local BulletType = require("./BulletType")
 
@@ -17,10 +14,6 @@ local MultiBulletType = setmetatable({}, BulletType)
 MultiBulletType.__index = MultiBulletType
 
 export type MultiBulletType = any
-
-local function notPorted(what: string): never
-	error(`MultiBulletType: not yet ported ({what})`, 3)
-end
 
 -- MultiBulletType(bullets...), MultiBulletType(repeat, bullets...) and MultiBulletType().
 function MultiBulletType.construct(self: MultiBulletType, bullets: { any }?, rep: number?)
@@ -57,8 +50,28 @@ function MultiBulletType.calculateRange(self: MultiBulletType): number
 	return max
 end
 
-function MultiBulletType.create(_self: MultiBulletType)
-	notPorted("entities (M9)")
+-- create in its longest form (BulletType says how the others reach it).
+function MultiBulletType.createFull(
+	self: MultiBulletType,
+	owner: any?,
+	shooter: any?,
+	team: any,
+	x: number,
+	y: number,
+	angle: number,
+	...: any
+): any?
+	angle = Num.f32(angle + self.angleOffset)
+
+	local last: any = nil
+
+	for _ = 1, self["repeat"] do
+		for _, bullet in self.bullets do
+			last = bullet:create(owner, shooter, team, x, y, angle, ...)
+		end
+	end
+
+	return last
 end
 
 function MultiBulletType.instanceOf(x: any): boolean

@@ -28,9 +28,8 @@
 --   its class with those pairs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - Plans from the input handler (findPlan).
---   - Rendering: drawShadow (BlockRenderer), drawPotentialLinks (the nodes' lasers), drawPlaceText (fonts) and
---     createIcons (Pixmap). The TextureRegion fields are nil until load, which a headless game never calls.
+--   - Rendering: drawPotentialLinks (the nodes' lasers), drawPlaceText (fonts) and createIcons (Pixmap). The
+--     TextureRegion fields are nil until load, which a headless game never calls.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
 --     unit cap stat are live; their bundle text errors where it is read.
 --   - Consumers (world/consumers): the power, liquid and item consumers are ported (consumePower*,
@@ -40,6 +39,7 @@
 --     errors rather than guessing at them.
 local BlockFlag = require("./meta/BlockFlag")
 local BlockGroup = require("./meta/BlockGroup")
+local BlockRenderer = require("../graphics/BlockRenderer")
 local BuildingCacheLayer = require("../graphics/BuildingCacheLayer")
 local BuildVisibility = require("./meta/BuildVisibility")
 local CacheLayer = require("../graphics/CacheLayer")
@@ -662,8 +662,14 @@ function Block.drawBaseCached(self: Block, tile: any)
 	end
 end
 
-function Block.drawShadow(_self: Block, _tile: any)
-	notPorted("BlockRenderer.shadowColor")
+function Block.drawShadow(self: Block, tile: any)
+	Draw.color(0, 0, 0, BlockRenderer.shadowColor.a)
+	Draw.rect(
+		if self.variants == 0 then self.customShadowRegion else variant(tile, self.variantShadowRegions),
+		tile:drawx(),
+		tile:drawy()
+	)
+	Draw.color()
 end
 
 function Block.percentSolid(self: Block, x: number, y: number): number
@@ -1056,9 +1062,15 @@ function Block.drawDefaultPlanRegion(self: Block, plan: any, list: any)
 	self:drawPlanConfig(plan, list)
 end
 
--- findPlan(list, x, y, predicate) and findPlan(list, x, y, size, predicate): the input handler's plans.
-function Block.findPlan(_list: any, _x: number, _y: number, _a: any, _b: any?): any
-	return notPorted("InputHandler")
+-- findPlan(list, x, y, predicate) and findPlan(list, x, y, size, predicate): the input handler's plans. Any other list
+-- has none.
+function Block.findPlan(list: any, x: number, y: number, a: any, b: any?): any
+	-- On first use: InputHandler is the input's, which needs the blocks.
+	local QueryEachable = (require :: any)("../input/InputHandler").QueryEachable
+	if QueryEachable.instanceOf(list) then
+		return if b == nil then list:find(x, y, 1, a) else list:find(x, y, a, b)
+	end
+	return nil
 end
 
 function Block.getPlanRegion(self: Block, _plan: any, _list: any): any
