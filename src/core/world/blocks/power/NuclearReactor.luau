@@ -1,14 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/NuclearReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the heat bar slot and NuclearReactorBuild; no bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field heat is heatField.
 
 -- A reactor whose output goes by how full of thorium it is, heating as it runs: coolant
 -- carries the heat away, and at full heat it melts down.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: setBars' heat bar is stored under its name, its contents error.
 -- fuelItem reads Items.thorium as upstream's field initializer does: the holder's field is
 -- nil until the items load, and a content build's dumped reference replaces it either way.
+local Bar = require("../../../ui/Bar")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
@@ -27,6 +26,7 @@ local Items = require("../../../content/Items")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Planets = require("../../../content/Planets")
 local PowerGenerator = require("./PowerGenerator")
 local Sounds = require("../../../gen/Sounds")
@@ -43,10 +43,6 @@ local NuclearReactor = setmetatable({}, PowerGenerator)
 NuclearReactor.__index = NuclearReactor
 
 export type NuclearReactor = any
-
-local function notPorted(what: string): never
-	error(`NuclearReactor: not yet ported ({what})`, 3)
-end
 
 function NuclearReactor.construct(self: NuclearReactor, name: string)
 	PowerGenerator.construct(self, name)
@@ -154,8 +150,10 @@ end
 
 function NuclearReactor.setBars(self: NuclearReactor)
 	PowerGenerator.setBars(self)
-	self:addBar("heat", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("heat", function(entity: any): any
+		return Bar.new("bar.heat", Pal.lightOrange, function(): number
+			return entity.heatField
+		end)
 	end)
 end
 

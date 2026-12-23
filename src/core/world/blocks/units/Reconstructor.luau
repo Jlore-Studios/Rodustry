@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/Reconstructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the fields progress and constructing take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the fields progress and constructing take a Field suffix.
 
 -- Takes a unit in as a payload and rebuilds it as its upgrade, each pair
 -- held in upgrades as {from, to}. Its item capacity comes from its
@@ -13,19 +13,21 @@
 -- first puts each dumped consumer back in its class
 -- (Block.convertConsumers), as PayloadLoader's init does; upstream's are
 -- born instances.
---
--- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents,
--- buildConfiguration.
+local Bar = require("../../../ui/Bar")
 local BlockStatus = require("../../meta/BlockStatus")
+local ButtonGroup = require("../../../arc/scene/ui/ButtonGroup")
 local ConsumeItems = require("../../consumers/ConsumeItems")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Effect = require("../../../entities/Effect")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Fonts = require("../../../ui/Fonts")
 local Fx = require("../../../content/Fx")
 local Graphics = require("../../../arc/Graphics")
 local Icon = require("../../../gen/Icon")
+local Iconc = require("../../../gen/Iconc")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
@@ -38,11 +40,13 @@ local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Strings = require("../../../arc/util/Strings")
 local Styles = require("../../../ui/Styles")
 local TypeIO = require("../../../io/TypeIO")
 local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
 local UnitPayload = require("../payloads/UnitPayload")
+local Units = require("../../../entities/Units")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -52,10 +56,6 @@ local Reconstructor = setmetatable({}, UnitBlock)
 Reconstructor.__index = Reconstructor
 
 export type Reconstructor = any
-
-local function notPorted(what: string): never
-	error(`Reconstructor: not yet ported ({what})`, 3)
-end
 
 function Reconstructor.construct(self: Reconstructor, name: string)
 	UnitBlock.construct(self, name)
@@ -100,12 +100,34 @@ end
 function Reconstructor.setBars(self: Reconstructor)
 	UnitBlock.setBars(self)
 
-	self:addBar("progress", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("progress", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.progress", { Strings.autoFixed(f32(e:fraction() * 100), 0) })
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return e:fraction()
+		end)
 	end)
 
-	self:addBar("units", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("units", function(e: any): any
+		return Bar.new(function(): string
+			return if e:unit() == nil
+				then "[lightgray]" .. utf8.char(Iconc.cancel)
+				else Core.bundle:format("bar.unitcap", {
+					Fonts.getUnicodeStr(e:unit().name),
+					e.team:data():countType(e:unit()),
+					if e:unit().useUnitCap then Units.getStringCap(e.team) else "∞",
+				})
+		end, function(): any
+			return Pal.power
+		end, function(): number
+			return if e:unit() == nil
+				then 0
+				else if e:unit().useUnitCap
+					then f32(e.team:data():countType(e:unit()) / Units.getCap(e.team))
+					else 1
+		end)
 	end)
 end
 
@@ -267,8 +289,40 @@ function ReconstructorBuild.shouldShowConfigure(self: ReconstructorBuild, _playe
 	return self:canSetCommand()
 end
 
-function ReconstructorBuild.buildConfiguration(_self: ReconstructorBuild, _table: any)
-	notPorted("UI")
+function ReconstructorBuild.buildConfiguration(self: ReconstructorBuild, into: any)
+	local unit = self:unit()
+
+	if not self.block.showAllCommands and unit == nil then
+		return
+	end
+
+	local group = ButtonGroup.new()
+	group:setMinCheckCount(0)
+	local i, columns = 0, 5
+
+	into:background(Styles.black6)
+
+	local list = if unit == nil then Vars.content:unitCommands():copy() else (self:unit() :: any).commands
+	for _, item in list do
+		local button = into:button(item:getIcon(), Styles.clearNoneTogglei, 44, function()
+			self:configure(item)
+			self:deselect()
+		end)
+			:tooltip(item:localized())
+			:group(group)
+			:get()
+
+		button:update(function()
+			button:setChecked(
+				self.command == item or (self.command == nil and unit ~= nil and unit.defaultCommand == item)
+			)
+		end)
+
+		i += 1
+		if i % columns == 0 then
+			into:row()
+		end
+	end
 end
 
 function ReconstructorBuild.acceptPayload(self: ReconstructorBuild, source: any, payload: any): boolean
@@ -286,17 +340,15 @@ function ReconstructorBuild.acceptPayload(self: ReconstructorBuild, source: any,
 	local upgrade = self:upgrade(payload.unit.type)
 
 	if upgrade ~= nil then
-		-- The icons an overlay shows are drawing: showOverlay(Icon.tree) and showOverlay(Icon.cancel) do nothing for
-		-- a nil one.
 		if not upgrade:unlockedNowHost() and not self.team:isAI() then
 			--flash "not researched"
-			payload:showOverlay(nil)
+			payload:showOverlay(Icon.tree)
 			Events.fire(EventType.Trigger.cannotUpgrade)
 		end
 
 		if upgrade:isBanned() then
 			--flash an X, meaning 'banned'
-			payload:showOverlay(nil)
+			payload:showOverlay(Icon.cancel)
 		end
 	end
 

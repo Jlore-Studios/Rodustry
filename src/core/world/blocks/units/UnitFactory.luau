@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitFactory.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field progress is progressField.
 
 -- Builds the unit of the configured plan from the plan's items and slides
 -- it out as a payload. Neither the player nor the content sets its item
@@ -16,11 +16,10 @@
 -- its unit, its time and its item requirements; a content build's plans
 -- are the dump's plain values of that shape. The dynamic consumer is live
 -- over a fake building's currentPlan, clamped to the last plan.
---
--- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents,
--- buildConfiguration, display.
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
+local ButtonGroup = require("../../../arc/scene/ui/ButtonGroup")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
 local Core = require("../../../arc/Core")
@@ -28,7 +27,10 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Fonts = require("../../../ui/Fonts")
 local Icon = require("../../../gen/Icon")
+local Iconc = require("../../../gen/Iconc")
+local ItemSelection = require("../ItemSelection")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
@@ -44,11 +46,15 @@ local StatValues = require("../../meta/StatValues")
 local Strings = require("../../../arc/util/Strings")
 local Structs = require("../../../arc/util/Structs")
 local Styles = require("../../../ui/Styles")
+local Table = require("../../../arc/scene/ui/layout/Table")
+local Tex = require("../../../gen/Tex")
+local TextureRegionDrawable = require("../../../arc/scene/style/TextureRegionDrawable")
 local TypeIO = require("../../../io/TypeIO")
 local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
 local UnitPayload = require("../payloads/UnitPayload")
 local UnitType = require("../../../type/UnitType")
+local Units = require("../../../entities/Units")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -70,10 +76,6 @@ function UnitPlan.new(unit: any?, planTime: number?, requirements: { any }?): Un
 	self.time = planTime
 	self.requirements = requirements
 	return self
-end
-
-local function notPorted(what: string): never
-	error(`UnitFactory: not yet ported ({what})`, 3)
 end
 
 -- What a building's plan takes: Java's lambda in the constructor.
@@ -199,12 +201,34 @@ end
 
 function UnitFactory.setBars(self: UnitFactory)
 	UnitBlock.setBars(self)
-	self:addBar("progress", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("progress", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.progress", { Strings.autoFixed(f32(e:fraction() * 100), 0) })
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return e:fraction()
+		end)
 	end)
 
-	self:addBar("units", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("units", function(e: any): any
+		return Bar.new(function(): string
+			return if e:unit() == nil
+				then "[lightgray]" .. utf8.char(Iconc.cancel)
+				else Core.bundle:format("bar.unitcap", {
+					Fonts.getUnicodeStr(e:unit().name),
+					e.team:data():countType(e:unit()),
+					if e:unit().useUnitCap then Units.getStringCap(e.team) else "∞",
+				})
+		end, function(): any
+			return Pal.power
+		end, function(): number
+			return if e:unit() == nil
+				then 0
+				else if e:unit().useUnitCap
+					then f32(e.team:data():countType(e:unit()) / Units.getCap(e.team))
+					else 1
+		end)
 	end)
 end
 
@@ -361,16 +385,115 @@ function UnitFactoryBuild.sense(self: UnitFactoryBuild, sensor: any): number
 	return UnitBuild.sense(self, sensor)
 end
 
-function UnitFactoryBuild.buildConfiguration(_self: UnitFactoryBuild, _table: any)
-	notPorted("UI")
+function UnitFactoryBuild.buildConfiguration(self: UnitFactoryBuild, into: any)
+	local block = self.block
+	local units = block.plans
+		:map(function(u: any): any
+			return u.unit
+		end)
+		:retainAll(function(u: any): boolean
+			return u:unlockedNow() and not u:isBanned()
+		end)
+
+	if units:any() then
+		ItemSelection.buildTable(block, into, units, function(): any
+			return if self.currentPlan == -1 then nil else block.plans:get(self.currentPlan).unit
+		end, function(unit: any)
+			self:configure(block.plans:indexOfBoolf(function(u: any): boolean
+				return u.unit == unit
+			end))
+		end, block.selectionRows, block.selectionColumns)
+
+		into:row()
+
+		local commands: any = Table.new()
+		commands:top():left()
+
+		local function rebuildCommands()
+			commands:clear()
+			commands:background(nil)
+			local unit = self:unit()
+			if unit ~= nil and self:canSetCommand() then
+				commands:background(Styles.black6)
+				local group = ButtonGroup.new()
+				group:setMinCheckCount(0)
+				local i, columns = 0, Mathf.clamp(units.size, 2, block.selectionColumns)
+				local list = unit.commands
+
+				commands:image(Tex.whiteui, Pal.gray):height(4):growX():colspan(columns):row()
+
+				for _, item in list do
+					local button = commands
+						:button(item:getIcon(), Styles.clearNoneTogglei, 40, function()
+							self:configure(item)
+						end)
+						:tooltip(item:localized())
+						:group(group)
+						:get()
+
+					button:update(function()
+						button:setChecked(self.command == item or (self.command == nil and unit.defaultCommand == item))
+					end)
+
+					i += 1
+					if i % columns == 0 then
+						commands:row()
+					end
+				end
+
+				if list.size < columns then
+					for _ = 0, columns - list.size - 1 do
+						commands:add():size(40)
+					end
+				end
+			end
+		end
+
+		rebuildCommands()
+
+		-- Since the menu gets hidden when a new unit is selected, rebuilding it when the unit changes is unnecessary.
+
+		into:row()
+
+		into:add(commands):fillX():left()
+	else
+		into:table(Styles.black3, function(t: any)
+			t:add("@none"):color(Color.lightGray)
+		end)
+	end
 end
 
 function UnitFactoryBuild.acceptPayload(_self: UnitFactoryBuild, _source: any, _payload: any): boolean
 	return false
 end
 
-function UnitFactoryBuild.display(_self: UnitFactoryBuild, _table: any)
-	notPorted("UI")
+function UnitFactoryBuild.display(self: UnitFactoryBuild, into: any)
+	(UnitBuild :: any).display(self, into)
+
+	local plans = self.block.plans
+	local reg = TextureRegionDrawable.new()
+
+	into:row()
+	into:tableCons(function(t: any)
+		t:left()
+		t:image()
+			:update(function(i: any)
+				i:setDrawable(
+					if self.currentPlan == -1 then Icon.cancel else reg:set(plans:get(self.currentPlan).unit.uiIcon)
+				)
+				i:setScaling(Scaling.fit)
+				i:setColor(if self.currentPlan == -1 then Color.lightGray else Color.white)
+			end)
+			:size(32)
+			:padBottom(-4)
+			:padRight(2)
+		t:label(function(): string
+			return if self.currentPlan == -1 then "@none" else plans:get(self.currentPlan).unit.localizedName
+		end)
+			:wrap()
+			:width(230)
+			:color(Color.lightGray)
+	end):left()
 end
 
 function UnitFactoryBuild.config(self: UnitFactoryBuild): any?

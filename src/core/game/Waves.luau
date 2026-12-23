@@ -1,11 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Waves.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: generate waits for UnitType.naval; a group's initializer is a table of its fields.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a group's initializer is a table of its fields.
 
 -- The default waves, and random ones for a difficulty.
---
--- Partial (port/status.json): generate tells naval species from the rest by UnitType.naval, which UnitType.init sets
--- from the unit entities. Until it does, generate errors "not yet ported".
 --
 -- The translation:
 --   - new SpawnGroup(type){{ field = value; }} is group(type, { field = value }).
@@ -282,9 +279,6 @@ function Waves.generate(
 	local UnitTypes = (require :: any)("../content/UnitTypes")
 	local StatusEffects = (require :: any)("../content/StatusEffects")
 	local u = UnitTypes
-	if not u.risso.naval then
-		error("Waves: not yet ported (UnitType.naval, which UnitType.init sets with the unit entities)", 2)
-	end
 
 	local species: { { any } } = {
 		{ u.dagger, u.mace, u.fortress, u.scepter, u.reign },

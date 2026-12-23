@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerNode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, links, both configs and PowerNodeBuild; no bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: statics are module fields, and drawLaser's two forms one.
 
 -- Joins power graphs with laser links, up to maxNodes of them inside laserRange: placed
 -- nodes link themselves, and a tap links or unlinks by hand.
@@ -10,12 +10,12 @@
 -- Block.POINT2_ARRAY (Block's header). makePowerBalance and makeBatteryBalance, upstream's
 -- statics, are module functions handing back the bar function Block stores, as Turret's bars
 -- are; BeamNode's setBars uses them too. drawLaser's two forms are one function, with light true by default.
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: the bars' contents error, as every bar's do.
 local Angles = require("../../../arc/math/Angles")
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Edges = require("../../Edges")
@@ -41,6 +41,7 @@ local Structs = require("../../../arc/util/Structs")
 local Team = require("../../../game/Team")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
+local UI = require("../../../core/UI")
 local Vars = require("../../../Vars")
 local World = require("../../../core/World")
 
@@ -55,10 +56,6 @@ PowerNode.returnInt = 0
 PowerNode.graphs = ObjectSet.new()
 -- The maximum range of all power nodes on the map
 PowerNode.maxRange = 0
-
-local function notPorted(what: string): never
-	error(`PowerNode: not yet ported ({what})`, 3)
-end
 
 function PowerNode.construct(self: PowerNode, name: string)
 	PowerBlock.construct(self, name)
@@ -157,20 +154,55 @@ function PowerNode.setBars(self: PowerNode)
 	self:addBar("power", PowerNode.makePowerBalance())
 	self:addBar("batteries", PowerNode.makeBatteryBalance())
 
-	self:addBar("connections", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("connections", function(entity: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.powerlines", { entity.power.links.size, self.maxNodes })
+		end, function(): any
+			return Pal.items
+		end, function(): number
+			return f32(entity.power.links.size / self.maxNodes)
+		end)
 	end)
 end
 
+-- Java's cast of a float to a long.
+local function toLong(x: number): number
+	if x ~= x then
+		return 0
+	end
+	return math.clamp(if x < 0 then math.ceil(x) else math.floor(x), -0x8000000000000000, 0x8000000000000000)
+end
+
 function PowerNode.makePowerBalance(): (any) -> any
-	return function(_entity: any): any
-		return notPorted("UI")
+	return function(entity: any): any
+		return Bar.new(function(): string
+			local balance = entity.power.graph:getPowerBalance()
+			return Core.bundle:format("bar.powerbalance", {
+				(if balance >= 0 then "+" else "") .. UI.formatAmount(toLong(f32(balance * 60))),
+			})
+		end, function(): any
+			return Pal.powerBar
+		end, function(): number
+			local graph = entity.power.graph
+			return Mathf.clamp(f32(graph:getLastPowerProduced() / graph:getLastPowerNeeded()))
+		end)
 	end
 end
 
 function PowerNode.makeBatteryBalance(): (any) -> any
-	return function(_entity: any): any
-		return notPorted("UI")
+	return function(entity: any): any
+		return Bar.new(function(): string
+			local graph = entity.power.graph
+			return Core.bundle:format("bar.powerstored", {
+				UI.formatAmount(toLong(graph:getLastPowerStored())),
+				UI.formatAmount(toLong(graph:getLastCapacity())),
+			})
+		end, function(): any
+			return Pal.powerBar
+		end, function(): number
+			local graph = entity.power.graph
+			return Mathf.clamp(f32(graph:getLastPowerStored() / graph:getLastCapacity()))
+		end)
 	end
 end
 
@@ -200,7 +232,7 @@ function PowerNode.drawPlace(self: PowerNode, x: number, y: number, _rotation: n
 	Draw.color(Pal.placing)
 	Drawf.circles(px, py, self.laserRange * tilesize)
 
-	self:getPotentialLinks(tile, Vars.player:team(), function(other: any)
+	self:getPotentialLinks(tile, Vars.player.team, function(other: any)
 		Draw.color(self.laserColor1, f32(Renderer.laserOpacity * 0.5))
 		self:drawLaser(px, py, other.x, other.y, self.size, other.block.size)
 

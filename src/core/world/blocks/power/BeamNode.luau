@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/BeamNode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, links and BeamNodeBuild; no bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the static maxRange is a module field.
 
 -- Erekir's node: it shoots a beam down each row and column to the first powered block in
 -- range, and relinks whenever the world changes. PowerNodes are invisible to it.
 --
 -- The translation: the private static maxRange, the preview bound getNodeLinks searches
 -- within, is a module field, as statics are.
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: setBars stores PowerNode's balance bars, their contents error.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
 local Building: any = require("../../../entities/Building")
@@ -109,7 +107,7 @@ function BeamNode.drawPlace(self: BeamNode, x: number, y: number, _rotation: num
 			if
 				other ~= nil
 				and other.block.hasPower
-				and other.team == Vars.player:team()
+				and other.team == Vars.player.team
 				and not PowerNode.instanceOf(other.block)
 			then
 				maxLen = j
