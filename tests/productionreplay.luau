@@ -31,6 +31,8 @@ local Num = require("../src/core/java/Num")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Separator = require("../src/core/world/blocks/production/Separator")
 local Team = require("../src/core/game/Team")
+local TiledFloor = require("../src/core/world/blocks/environment/TiledFloor")
+local TiledWall = require("../src/core/world/blocks/environment/TiledWall")
 local Time = require("../src/core/arc/util/Time")
 local Vars: any = require("../src/core/Vars")
 local WallCrafter = require("../src/core/world/blocks/production/WallCrafter")
@@ -290,6 +292,10 @@ local function testBlocks()
 		boostItemUseTime = 19,
 	})
 	grinder.itemConsumer = grinder:consumeItem(Items.graphite):boost()
+	-- for EnvironmentReplay.spec: no content block is tiled
+	TiledFloor.new("test-tiles", 2, 4).mapColor:set(f32(0.31), f32(0.52), f32(0.93))
+	TiledFloor.new("test-tiles-small")
+	TiledWall.new("test-tiled-wall", 0, 5)
 end
 
 -- What the blocks' effects and sounds did since the last sample, and the recorders that note it.
@@ -349,9 +355,8 @@ end
 local content: any = nil
 
 -- The content, with the test blocks: made once, and again if another spec has made its own since.
-local function launch()
+function replay.launch()
 	if content == nil or Vars.content ~= content then
-		Vars.headless = true
 		Vars.init()
 		Vars.content:createBaseContent()
 		testBlocks()
@@ -729,7 +734,9 @@ replay.STATIC =
 -- Runs a scenario from the log, and errors at the first thing that differs from Java's. With static, only the
 -- operations that need no running building run, on tiles set in place.
 function replay.run(scenario: Scenario, static: boolean?)
-	launch()
+	replay.launch()
+	local headless = Vars.headless
+	Vars.headless = true
 	Vars.state.rules.teams:get(Team.sharded).cheat = false
 	Vars.state.envAttrs = Attributes.new()
 	Time.clear()
@@ -765,6 +772,7 @@ function replay.run(scenario: Scenario, static: boolean?)
 		end
 	end)
 	Vars.world = nil
+	Vars.headless = headless
 	if not ok then
 		error(err, 0)
 	end
