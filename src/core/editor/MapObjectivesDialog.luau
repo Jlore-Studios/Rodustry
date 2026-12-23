@@ -794,7 +794,7 @@ setInterpreter(COLOR, function(cont, name, _type, _field, remover, indexer, get,
 				end,
 				Styles.squarei,
 				function()
-					Vars.ui.picker:show(out, function(res)
+					Vars.ui.picker:showColor(out, function(res)
 						set(out:set(res))
 					end)
 				end

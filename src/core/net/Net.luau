@@ -133,6 +133,13 @@ local function toClient(packet: any): boolean
 	return class == Packets.Streamable or class == Packets.StreamBegin
 end
 
+-- Packet.handled(): one that came as bytes (src/net/PacketCodec.luau) takes its arguments from them now.
+local function handled(packet: any)
+	if packet.handled ~= nil then
+		packet:handled()
+	end
+end
+
 local function priority(packet: any): number
 	if Remote.is(packet) then
 		return Remote.priority(packet)
@@ -335,6 +342,8 @@ function Net.handleClientReceived(self: Net, object: any)
 		return
 	end
 
+	handled(object)
+
 	if getmetatable(object) == Packets.StreamBegin then
 		-- whatever is loaded
 		local listener = self.clientListeners:get(Packets.StreamBegin)
@@ -372,6 +381,8 @@ function Net.handleServerReceived(self: Net, connection: any, object: any)
 	end
 
 	local ok, thrown: any = pcall(function()
+		handled(object)
+
 		-- handle object normally
 		local listener = self.serverListeners:get(kind(object))
 		if listener ~= nil then

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Universe.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no sector saves yet; fields that share a method's name are renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: fields that share a method's name are renamed.
 
 -- Updates and handles state of the campaign universe. Has no relevance to other gamemodes.
 --
@@ -8,9 +8,6 @@
 --   - The private fields seconds and turn are secondsField and turnField, beside the methods.
 --   - updateLoadout(block, schem?) is both overloads.
 --   - It loads from and saves to Core.settings, which the host makes: make a Universe after it, as Vars.init does.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Sector.saveInfo errors in its own module until it is ported.
 local Core = require("../arc/Core")
 local EventType = require("./EventType")
 local Events = require("../arc/Events")

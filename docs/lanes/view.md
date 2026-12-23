@@ -98,7 +98,8 @@ See [LANES.md](../LANES.md).
   round glow, by a formula within 0.04 of `circle-shadow`'s alpha, whatever region it has.
 - **The interface** (`Screen`) shares the stage's `images`, for the menu's shadows and the minimap. The menu's floor and
   walls are kept lists without a place in the world, so they are cut to the screen and stay: 5,727 labels at 1920 by 1080,
-  made once in 21 ms (10,839 in 36 ms uncut), and then a frame of the menu takes 0.3 ms.
+  made once in 21 ms (10,839 in 36 ms uncut), and then a frame of the menu takes 0.3 ms. There is no option for it: a kept
+  list's step with a `spot` is made whole, one without is cut.
 - **Sounds:** `src/view/SoundEngine` sets the functions of `arc/audio/Soloud`: voices, buses, fades, limits and
   priorities. `roblox/client/audio/Speakers` plays each voice on a `Sound`. `SoundPack` says which sounds there are.
   - Upstream's may not be shipped (LICENSES.md), so the pack is empty and the game silent. Whoever owns the place uploads
@@ -175,7 +176,9 @@ See [LANES.md](../LANES.md).
    a schematic's picture and `Renderer`'s minimap (`lane/ui-19-launcher`).
 2. Steps that no host shows yet: planets (meshes in a frame buffer, `graphics/g3d`), and a frame buffer's pixels read back
    (`ScreenUtils`: a map's screenshot, a schematic's preview as a file).
-3. On Roblox, only Studio can show: that an image drawn into another turns clockwise in degrees, that a sound around a fixed
+3. What `ui` asks for: `sprites/block_colors.png`, which upstream's packer makes, and the loading screen's planet, glow and
+   stencils.
+4. On Roblox, only Studio can show: that an image drawn into another turns clockwise in degrees, that a sound around a fixed
    listener pans, and which tones an equalizer's bands hold. Roblox's docs say none of it.
 
 `ParticleRenderer`'s "points" have no host: nothing upstream uses them.
@@ -195,7 +198,8 @@ See [LANES.md](../LANES.md).
 
 ## Needs
 
-- `ui`: call `stage:game()` once the client has a `Vars.renderer`, in place of `DemoScene`.
+- `ui`: `docs/lanes/ui.md` still names `host/Silence` and `SpriteFrame`'s `culled`. Both are gone: `HostApplication` has a
+  sound engine, the `Launcher` loads the sounds and the music where upstream does, and `SpriteFrame` cuts by itself.
 
 ## Open problems
 

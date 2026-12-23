@@ -70,6 +70,10 @@ export type WorldView = typeof(setmetatable(
 -- Which of the renderer's buffers are masks. Darkness.frag shows black whatever the color, and fog.frag the color.
 local function maskOf(buffer: any): Images.Mask?
 	local renderer = Vars.renderer
+	-- The loading screen comes before it.
+	if renderer == nil then
+		return nil
+	end
 	local blocks, fog = renderer.blocks, renderer.fog
 	if buffer == blocks.dark or buffer == blocks.shadows then
 		return { black = true, every = 0 }

@@ -6,93 +6,25 @@ local fs = require("@lune/fs")
 local assert = require("../../assert")
 local dialogs = require("../../editordialogs")
 local json = require("../../../tools/json")
-local scenes = require("../../scenes")
 local screens = require("../../screens")
-local BlockIndexer: any = require("../../../src/core/ai/BlockIndexer")
 local Blocks: any = require("../../../src/core/content/Blocks")
-local Button = require("../../../src/core/arc/scene/ui/Button")
-local CheckBox = require("../../../src/core/arc/scene/ui/CheckBox")
-local ClickListener = require("../../../src/core/arc/scene/event/ClickListener")
 local Class: any = require("../../../src/core/java/Class")
-local Color = require("../../../src/core/arc/graphics/Color")
-local Core = require("../../../src/core/arc/Core")
-local Image = require("../../../src/core/arc/scene/ui/Image")
-local ImageButton = require("../../../src/core/arc/scene/ui/ImageButton")
 local InputEvent = require("../../../src/core/arc/scene/event/InputEvent")
 local Items: any = require("../../../src/core/content/Items")
 local JsonIO: any = require("../../../src/core/io/JsonIO")
-local KeyCode = require("../../../src/core/arc/input/KeyCode")
 local MapObjectives: any = require("../../../src/core/game/MapObjectives")
 local MapObjectivesCanvas: any = require("../../../src/core/editor/MapObjectivesCanvas")
 local MapObjectivesDialog: any = require("../../../src/core/editor/MapObjectivesDialog")
-local Obj = require("../../../src/core/java/Obj")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
-local TextButton = require("../../../src/core/arc/scene/ui/TextButton")
-local TextField = require("../../../src/core/arc/scene/ui/TextField")
-local Time = require("../../../src/core/arc/util/Time")
 local UnitTypes: any = require("../../../src/core/content/UnitTypes")
-local UnlockableContent: any = require("../../../src/core/ctype/UnlockableContent")
 local Vars = require("../../../src/core/Vars")
-local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 
-local vectors = json.decode(fs.readFile("data/upstream/vectors/editor-objectives.json"))
+local vectors = dialogs.shared(json.decode(fs.readFile("data/upstream/vectors/editor-objectives.json")))
 local tell = dialogs.tell
 local EventType = InputEvent.InputEventType
 local Connector = MapObjectivesCanvas.Connector
-
--- Puts each element where its number is. One comes after those that it has.
-for _, element in vectors.elements do
-	if element.children ~= nil then
-		for i, child in element.children do
-			element.children[i] = vectors.elements[child + 1]
-		end
-	end
-	if element.tooltip ~= nil then
-		element.tooltip = vectors.elements[element.tooltip + 1]
-	end
-end
-for _, case in vectors.cases do
-	for _, step in case do
-		if type(step) == "table" and type(step[3]) == "number" then
-			step[3] = vectors.elements[step[3] + 1]
-		end
-	end
-end
-
-local function clicks(e: any): boolean
-	for _, l in e:getListeners() do
-		if Obj.instanceOf(l, ClickListener) then
-			return true
-		end
-	end
-	return false
-end
-
--- The elements of a class in the dialog on top.
-local function all(class: any, filter: ((any) -> boolean)?): { any }
-	local found = {}
-	Core.scene:getDialog():forEach(function(e)
-		if Obj.instanceOf(e, class) and (filter == nil or filter(e)) then
-			table.insert(found, e)
-		end
-	end)
-	return found
-end
-
-local function click(class: any, n: number, filter: ((any) -> boolean)?)
-	local found = all(class, filter)
-	if #found == 0 then
-		tell("none")
-	else
-		found[n % #found + 1]:fireClick()
-	end
-end
-
-local function other(e: any): boolean
-	return not (Obj.instanceOf(e, ImageButton) or Obj.instanceOf(e, TextButton) or Obj.instanceOf(e, Connector))
-end
 
 local function where(objectives: any): string
 	local s = {}
@@ -112,161 +44,33 @@ local function at(o: any, x: number, y: number): any
 end
 
 local function play(name: string, lists: (number) -> any, typed: { string }, mobile: boolean?)
-	dialogs.hosted(vectors, function()
-		local vars = Vars :: any
-		local time, mobileBefore, indexer = Time.time, vars.mobile, vars.indexer
-		vars.indexer = BlockIndexer.new()
-		local had: { [any]: any } = {}
-		for _, content in Vars.content:getContentMap() do
-			for _, u in content do
-				if Obj.instanceOf(u, UnlockableContent) then
-					had[u] = { u.uiIcon, u.localizedName }
-					u.uiIcon = (Core.atlas :: any):find(u.name)
-					u.localizedName = u.name
-				end
-			end
-		end
-		local dialog: any
-		local clipboard: string?
-		local tapped: any
-		local app, input = scenes.app, scenes.pointer
-		function app.getClipboardText(): string?
-			return clipboard
-		end
-		function app.setClipboardText(_self: any, text: string)
-			clipboard = text
-			tell("clipboard", text)
-		end
-		input.mouseReturn = Vec2.new()
-		function input.ctrl(): boolean
-			return tapped ~= nil
-		end
-		function input.keyTap(_self: any, key: any): boolean
-			return key == tapped
-		end
-		local ui = vars.ui
-		function ui.showInfoFade(_self: any, info: string)
-			tell("info", info)
-		end
-		function ui.showErrorMessage(_self: any, text: string)
-			tell("error", text)
-		end
-		function ui.showConfirm(_self: any, title: string, text: string, confirmed: () -> ())
-			tell("confirm", title, text)
-			confirmed()
-		end
-		ui.picker = {
-			show = function(_self: any, color: any, consumer: (any) -> ())
-				tell("picker", color:toString())
-				consumer(Color.new(0.25, 0.5, 0.75, 1))
-			end,
-		}
-		ui.logic = {
-			show = function(_self: any, code: string?, executor: any, privileged: boolean, modified: (string) -> ())
-				tell("logic", code or "null", executor or "null", privileged)
-				modified("end")
-			end,
-		}
-		local millis, duration = Time.millis(), ClickListener.visualPressedDuration
-		ClickListener.visualPressedDuration = 0
-		local ok, e = pcall(dialogs.play, vectors.cases[name], typed, function()
-			vars.mobile = mobile == true
-			dialog = MapObjectivesDialog.new()
-		end, {
-			x = function(v)
-				input.x = v
-			end,
-			y = function(v)
-				input.y = v
-			end,
-			down = function(v)
-				tell(Core.scene:touchDown(input.x, input.y, v, KeyCode.mouseLeft))
-			end,
-			right = function(v)
-				tell(Core.scene:touchDown(input.x, input.y, v, KeyCode.mouseRight))
-			end,
-			drag = function(v)
-				Core.scene:touchDragged(input.x, input.y, v)
-			end,
-			up = function(v)
-				Core.scene:touchUp(input.x, input.y, v, KeyCode.mouseLeft)
-			end,
-			held = function() end,
-			wait = function()
-				Time.setMillis(Time.millis() + 120)
-			end,
-			time = function(v)
-				Time.time = v
-			end,
-			key = function(v)
-				tapped = if v == 0 then nil elseif v == 1 then KeyCode.c else KeyCode.v
-			end,
-			clip = function(v)
-				clipboard = if v < 0 then nil else typed[v + 1]
-			end,
-			over = function(v)
-				screens.pointer(dialogs.nth(Connector, v), EventType.enter)
-			end,
-			out = function(v)
-				screens.pointer(dialogs.nth(Connector, v), EventType.exit)
-			end,
-			icon = function(v)
-				click(ImageButton, v)
-			end,
-			choice = function(v)
-				click(TextButton, v)
-			end,
-			pick = function(v)
-				click(TextButton, v, function(b)
-					return string.find(b:getText(), "back", 1, true) == nil
-				end)
-			end,
-			image = function(v)
-				click(Image, v, clicks)
-			end,
-			other = function(v)
-				click(Button, v, other)
-			end,
-			checks = function()
-				for _, box in all(CheckBox) do
-					box:fireClick()
-				end
-			end,
-			fill = function(v)
-				for i, field in all(TextField) do
-					field:setProgrammaticChangeEvents(true)
-					field:setText(typed[(v + i - 1) % #typed + 1])
-					tell(field:isValid())
-				end
-			end,
-			tell = function()
-				local objectives = dialog.canvas.objectives
-				tell(string.sub(`{JsonIO.write(MapObjectives.new(objectives))} {where(objectives)}`, 1, -2))
-			end,
-			show = function(v)
-				dialog:showObjectives(lists(v), function(out)
-					tell(string.sub(`out {where(out)}`, 1, -2))
-				end)
-			end,
-			mobile = function(v)
-				vars.mobile = v > 0
-			end,
-			team = function(v)
-				MapObjectivesDialog.showTeamSelect(v > 0, function(team)
-					tell(if team == nil then "null" else team:toString())
-				end)
-			end,
-		})
-		for u, was in had do
-			u.uiIcon, u.localizedName = was[1], was[2]
-		end
-		Time.setMillis(millis)
-		ClickListener.visualPressedDuration = duration
-		Time.time, vars.mobile, vars.indexer = time, mobileBefore, indexer
-		if not ok then
-			error(e, 0)
-		end
-	end)
+	local dialog: any
+	dialogs.acting(vectors, name, typed, function()
+		(Vars :: any).mobile = mobile == true
+		dialog = MapObjectivesDialog.new()
+	end, {
+		held = function() end,
+		over = function(v)
+			screens.pointer(dialogs.nth(Connector, v), EventType.enter)
+		end,
+		out = function(v)
+			screens.pointer(dialogs.nth(Connector, v), EventType.exit)
+		end,
+		tell = function()
+			local objectives = dialog.canvas.objectives
+			tell(string.sub(`{JsonIO.write(MapObjectives.new(objectives))} {where(objectives)}`, 1, -2))
+		end,
+		show = function(v)
+			dialog:showObjectives(lists(v), function(out)
+				tell(string.sub(`out {where(out)}`, 1, -2))
+			end)
+		end,
+		team = function(v)
+			MapObjectivesDialog.showTeamSelect(v > 0, function(team)
+				tell(if team == nil then "null" else team:toString())
+			end)
+		end,
+	})
 end
 
 local function markers(): { any }
@@ -386,7 +190,9 @@ return {
 			elseif n == 2 then
 				return Seq.with(at(O.TimerObjective.new("abc", 60), 9, 5), at(O.FlagObjective.new(), 0, -999))
 			elseif n == 3 then
-				return Seq.with(at(O.ResearchObjective.new(nil), 0, 2), at(O.BuildCountObjective.new(nil, 2), 0, 5))
+				local research, count = O.ResearchObjective.new(), O.BuildCountObjective.new(nil, 2)
+				research.content, count.block = nil, nil
+				return Seq.with(at(research, 0, 2), at(count, 0, 5))
 			end
 			local o = O.FlagObjective.new()
 			if n == 0 then

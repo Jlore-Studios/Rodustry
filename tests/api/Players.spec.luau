@@ -491,10 +491,8 @@ return keep({ Core, Vars }, {
 				"clientPlanSnapshot",
 				"connectConfirm",
 				"menuBuilderChoose",
-				"menuChoose",
 				"ping",
 				"requestAssets",
-				"requestBlockSnapshot",
 				"requestDebugStatus",
 				"requestWorld",
 				"serverBinaryPacketReliable",
@@ -502,7 +500,6 @@ return keep({ Core, Vars }, {
 				"serverPacketReliable",
 				"serverPacketUnreliable",
 				"setPlayerTeamEditor",
-				"textInputResult",
 			}
 		do
 			assert.truthy(not taken[name], name)

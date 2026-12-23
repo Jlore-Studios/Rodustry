@@ -7,6 +7,7 @@ local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local drawn = require("./drawn")
 local DrawList = require("../src/view/DrawList")
+local latest = require("./latest")
 local Lines = require("../src/core/arc/graphics/g2d/Lines")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Num = require("../src/core/java/Num")
@@ -117,7 +118,7 @@ end
 -- Runs body with the content, and an atlas of the regions. A spec that calls it keeps Core and Vars (tests/keep.luau).
 function unitdraws.view(regions: { any }, body: () -> ())
 	Vars.init()
-	if content == nil then
+	if content == nil or not latest(content) then
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		content = Vars.content

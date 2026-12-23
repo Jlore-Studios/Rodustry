@@ -1,0 +1,376 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Starts the game on a client, as upstream's ClientLauncher does and in its order: each frame loads some of the assets
+-- and shows the loading screen, and once all are there the modules start, and the main menu is up.
+--
+--   Interface.prepare()
+--   app:addListener(Launcher.new(stage, screen, send))     send(intent) takes it to the server
+--
+-- What differs from upstream's setup():
+--   - Interface.prepare() has done what waits for the server's files: the settings, the texts and the atlas.
+--   - Vars.renderer draws into Stage's list, and the interface into Screen's. What a module draws as it starts goes into
+--     the list of the frames it draws.
+--   - The sounds and the music are those of the place's SoundPack, through HostFiles. One that isn't in it is silent.
+--   - Maps and the enemies' base parts are the server's, which makes every world: a client doesn't get the files.
+--   - block_colors.png is made by upstream's packer, and nothing here makes it yet, so a block's color on a map is its
+--     own only where the code says it.
+--   - There is no code in a mod (Mods), no OpenGL to describe and no limit on frames but Roblox's.
+--   - Fingers have no MobileInput yet. The menus work without it, so a phone has the plain InputHandler and a warning.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local HostPlatform = require("./host/HostPlatform")
+local Screen = require("./Screen")
+local Stage = require("./Stage")
+local Textures = require("./Textures")
+
+local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local arc, coreCore = core:WaitForChild("arc"), core:WaitForChild("core")
+local game_, graphics = core:WaitForChild("game"), core:WaitForChild("graphics")
+local ApplicationCore = require(arc:WaitForChild("ApplicationCore")) :: any
+local ApplicationListener = require(arc:WaitForChild("ApplicationListener")) :: any
+local Class = require(core:WaitForChild("java"):WaitForChild("Class")) :: any
+local Color = require(arc:WaitForChild("graphics"):WaitForChild("Color")) :: any
+local Content = require(core:WaitForChild("ctype"):WaitForChild("Content")) :: any
+local ContentLoader = require(coreCore:WaitForChild("ContentLoader")) :: any
+local Control = require(coreCore:WaitForChild("Control")) :: any
+local Core = require(arc:WaitForChild("Core")) :: any
+local DesktopInput = require(core:WaitForChild("input"):WaitForChild("DesktopInput")) :: any
+local Draw = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Draw")) :: any
+local Events = require(arc:WaitForChild("Events")) :: any
+local EventType = require(game_:WaitForChild("EventType")) :: any
+local FileTree = require(coreCore:WaitForChild("FileTree")) :: any
+local Fill = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Fill")) :: any
+local Fonts = require(core:WaitForChild("ui"):WaitForChild("Fonts")) :: any
+local InputHandler = require(core:WaitForChild("input"):WaitForChild("InputHandler")) :: any
+local LoadRenderer = require(graphics:WaitForChild("LoadRenderer")) :: any
+local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
+local Logic = require(coreCore:WaitForChild("Logic")) :: any
+local MapEditor = require(core:WaitForChild("editor"):WaitForChild("MapEditor")) :: any
+local MapPreviewLoader = require(core:WaitForChild("maps"):WaitForChild("MapPreviewLoader")) :: any
+local Mods = require(core:WaitForChild("mod"):WaitForChild("Mods")) :: any
+local Net = require(core:WaitForChild("net"):WaitForChild("Net")) :: any
+local Music = require(arc:WaitForChild("audio"):WaitForChild("Music")) :: any
+local MusicLoader = require(arc:WaitForChild("assets"):WaitForChild("loaders"):WaitForChild("MusicLoader")) :: any
+local Musics = require(core:WaitForChild("gen"):WaitForChild("Musics")) :: any
+local NetClient = require(coreCore:WaitForChild("NetClient")) :: any
+local NetServer = require(coreCore:WaitForChild("NetServer")) :: any
+local PerfCounter = require(coreCore:WaitForChild("PerfCounter")) :: any
+local PixmapPacker = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("PixmapPacker")) :: any
+local Renderer = require(coreCore:WaitForChild("Renderer")) :: any
+local Schematics = require(game_:WaitForChild("Schematics")) :: any
+local Sound = require(arc:WaitForChild("audio"):WaitForChild("Sound")) :: any
+local SoundLoader = require(arc:WaitForChild("assets"):WaitForChild("loaders"):WaitForChild("SoundLoader")) :: any
+local Sounds = require(core:WaitForChild("gen"):WaitForChild("Sounds")) :: any
+local SoundPriority = require(core:WaitForChild("audio"):WaitForChild("SoundPriority")) :: any
+local Texture = require(arc:WaitForChild("graphics"):WaitForChild("Texture")) :: any
+local Throwable = require(core:WaitForChild("java"):WaitForChild("Throwable")) :: any
+local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
+local UI = require(coreCore:WaitForChild("UI")) :: any
+local Vars = require(core:WaitForChild("Vars")) :: any
+local Version = require(coreCore:WaitForChild("Version")) :: any
+
+local Launcher = setmetatable({}, ApplicationCore)
+Launcher.__index = Launcher
+
+local LOADING_FPS = 20
+
+-- Core.assets tells what it loads apart by its class, whose names Class has only for what content is made of.
+for name, module in
+	{
+		["mindustry.core.ContentLoader"] = ContentLoader,
+		["mindustry.core.Control"] = Control,
+		["mindustry.core.UI"] = UI,
+		["mindustry.ctype.Content"] = Content,
+		["mindustry.game.Schematics"] = Schematics,
+		["mindustry.mod.Mods"] = Mods,
+		["arc.graphics.g2d.PixmapPacker"] = PixmapPacker,
+	} :: { [string]: any }
+do
+	if Class.ofModule(module) == nil then
+		Class.define(module, { name = name, kind = "class", opaque = true })
+	end
+end
+
+export type Launcher = any
+
+function Launcher.new(stage: Stage.Stage, screen: Screen.Screen, send: (intent: any) -> ()): Launcher
+	local self: any = setmetatable({}, Launcher)
+	ApplicationCore.construct(self)
+	self.stage, self.screen, self.send = stage, screen, send
+	self.finished = false
+	self.loader = nil
+	self.beginTime = 0
+	return self
+end
+
+-- A module as a listener. Not all have every method, and what one draws goes where around() has it.
+local function listener(module: any, around: ((run: () -> ()) -> ())?, update: (() -> ())?): any
+	local out = {}
+	for _, name in { "init", "resize", "update", "pause", "resume", "dispose" } do
+		out[name] = function(_self: any, ...: any)
+			(module[name] or ApplicationListener[name])(module, ...)
+		end
+	end
+	if around ~= nil then
+		local init = out.init
+		function out.init(self: any)
+			around(function()
+				init(self)
+			end)
+		end
+	end
+	if update ~= nil then
+		function out.update(_self: any)
+			update()
+		end
+	end
+	return setmetatable(out, { __index = ApplicationListener })
+end
+
+-- Loads a sound when it is first played.
+local function sounds(resolver: (name: string) -> any): any
+	local loader = SoundLoader.new(resolver)
+	function loader.loadAsync() end
+	function loader.loadSync(_self: any, _manager: any, _fileName: string, file: any, parameter: any?): any
+		local sound = if parameter ~= nil and parameter.sound ~= nil then parameter.sound else Sound.new()
+		sound:loadLazy(file)
+		return sound
+	end
+	return loader
+end
+
+-- Loads music apart from the rest.
+local function music(resolver: (name: string) -> any): any
+	local loader = MusicLoader.new(resolver)
+	function loader.loadAsync() end
+	function loader.loadSync(_self: any, _manager: any, _fileName: string, file: any, parameter: any?): any
+		local loaded = if parameter ~= nil and parameter.music ~= nil then parameter.music else Music.new()
+		Core.executor:submit(function(): any
+			local ok, thrown = pcall(loaded.load, loaded, file)
+			if not ok then
+				Log.errThrowable(`Error loading music: {file:path()}`, Throwable.of(thrown))
+			end
+			return nil
+		end)
+		return loaded
+	end
+	return loader
+end
+
+function Launcher.init(self: Launcher)
+	self:setup()
+end
+
+function Launcher.setup(self: Launcher)
+	if not Core.files:internal("sprites/error.png"):exists() then
+		error("This place has none of upstream's files: run tools/files before it's built (docs/lanes/ui.md)", 0)
+	end
+	Vars.checkLaunch()
+	Vars.loadLogger()
+
+	self.loader = LoadRenderer.new()
+	Events.fire(EventType.ClientCreateEvent.new())
+
+	Vars.loadFileLogger()
+	PerfCounter.nanos = function(): number
+		return os.clock() * 1e9
+	end
+	Vars.platform = HostPlatform.new(self.send)
+	NetClient.randomBytes = HostPlatform.randomBytes
+	self.beginTime = Time.millis()
+
+	local assets = Core.assets
+	Vars.tree = FileTree.new()
+	local function resolver(name: string): any
+		return Vars.tree:resolve(name)
+	end
+	assets:setLoader(Texture, Textures.new(resolver))
+	assets:setLoader(Texture, "." .. Vars.mapExtension, MapPreviewLoader.new())
+
+	assets:setLoader(Sound, sounds(resolver))
+	assets:setLoader(Music, music(resolver))
+
+	assets:load("sprites/error.png", Texture)
+	Vars.net = Net.new(Vars.platform:getNet())
+	MapPreviewLoader.setupLoaders()
+	Vars.mods = Mods.new()
+
+	Version.init(Version.RODUSTRY)
+	Vars.init()
+	Vars.initWorld()
+	Vars.editor = MapEditor.new()
+	Vars.modDirectory:mkdirs()
+	Vars.mods:load()
+	Vars.schematics = Schematics.new()
+
+	Fonts.loadDefaultFont()
+
+	Musics.load()
+	Sounds.load()
+
+	assets:loadRun("contentcreate", Content, function()
+		Vars.content:createBaseContent()
+		if Core.files:internal("sprites/block_colors.png"):exists() then
+			Vars.content:loadColors()
+		end
+	end, function()
+		Vars.content:createModContent()
+	end)
+
+	assets:load(Vars.mods)
+
+	local stage: Stage.Stage, screen: Screen.Screen = self.stage, self.screen
+	local function add(name: string, module: any, around: ((run: () -> ()) -> ())?, update: (() -> ())?)
+		Vars[name] = module
+		self:add(listener(module, around, update))
+		-- Autoloads modules when necessary.
+		if module.loadAsync ~= nil then
+			assets:load(module)
+		end
+	end
+	add("logic", Logic.new())
+	Control.DesktopInput = DesktopInput
+	if Vars.mobile then
+		Log.warn("Fingers have only the menus so far: MobileInput isn't ported.")
+		Control.MobileInput = {
+			new = function(): any
+				local input = setmetatable({}, InputHandler)
+				InputHandler.construct(input)
+				return input
+			end,
+		}
+	end
+	add("control", Control.new())
+	add("renderer", Renderer.new(), nil, function()
+		stage:game()
+	end)
+	local ui = UI.new()
+	-- Upstream queues this before the interface's fonts. HostFonts puts the icons on a font's page, so they come first.
+	assets:loadRun("mergeUI", PixmapPacker, function() end, function()
+		Fonts.mergeFontAtlas(Core.atlas)
+	end)
+	add("ui", ui, function(run)
+		screen:into(run)
+	end, function()
+		screen:frame(function()
+			Vars.ui:update()
+		end)
+	end)
+	add("netServer", NetServer.new())
+	add("netClient", NetClient.new())
+
+	assets:load(Vars.schematics)
+
+	assets:loadRun("contentinit", ContentLoader, function()
+		Vars.content:init()
+	end, function()
+		Vars.content:load()
+		Vars.mods:loadModPatches()
+	end)
+
+	assets:load("sprites/schematic-background.png", Texture).loaded = function(texture: any)
+		texture:setWrap(Texture.TextureWrap["repeat"])
+	end
+end
+
+function Launcher.resize(self: Launcher, width: number, height: number)
+	-- The loading screen reads the size as it draws.
+	if self.finished then
+		ApplicationCore.resize(self, width, height)
+	end
+end
+
+local function start(self: Launcher)
+	self.loader:dispose()
+	self.loader = nil
+	SoundPriority.init()
+	for _, module in self.modules do
+		module:init()
+	end
+	self.finished = true
+	Events.fire(EventType.ClientLoadEvent.new())
+	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })
+	Vars.clientLoaded = true
+	local function resize()
+		ApplicationCore.resize(self, Core.graphics:getWidth(), Core.graphics:getHeight())
+	end
+	resize()
+
+	-- Four frames on, it is up.
+	local function after(frames: number, run: () -> ())
+		if frames == 0 then
+			run()
+			return
+		end
+		Core.app:post(function()
+			after(frames - 1, run)
+		end)
+	end
+	after(4, function()
+		resize()
+		-- Marks the start as done.
+		Vars.finishLaunch()
+	end)
+end
+
+function Launcher.update(self: Launcher)
+	PerfCounter.update:begin()
+
+	if not self.finished then
+		self.screen:frame(function()
+			-- What the glow's clear color does upstream.
+			Draw.color(Color.black)
+			Fill.crect(0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
+			Draw.color()
+			self.loader:draw()
+		end)
+		-- Core.assets:update(1000 / LOADING_FPS), but for the clock: the game's own stands still while a frame runs.
+		local before = os.clock()
+		repeat
+			local done = Core.assets:update()
+			if done then
+				start(self)
+			end
+		until done or os.clock() - before > 1 / LOADING_FPS
+	else
+		Vars.asyncCore:begin()
+		ApplicationCore.update(self)
+		Vars.asyncCore:end_()
+	end
+
+	PerfCounter.update:end_()
+
+	local rawUpdate = PerfCounter.update:latestValueNs()
+	for _, other in PerfCounter.displayedCounters do
+		if other ~= PerfCounter.other then
+			rawUpdate -= other:latestValueNs()
+		end
+	end
+	PerfCounter.other:add(rawUpdate)
+
+	for _, counter in PerfCounter.all do
+		counter:checkUpdate()
+	end
+end
+
+function Launcher.exit(_self: Launcher)
+	Vars.finishLaunch()
+end
+
+function Launcher.pause(self: Launcher)
+	-- A phone's player may leave for good, without another word.
+	if Vars.mobile then
+		Vars.finishLaunch()
+	end
+	if self.finished then
+		ApplicationCore.pause(self)
+	end
+end
+
+function Launcher.resume(self: Launcher)
+	if self.finished then
+		ApplicationCore.resume(self)
+	end
+end
+
+return Launcher
