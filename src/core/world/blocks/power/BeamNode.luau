@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/BeamNode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, links and BeamNodeBuild; no rendering, Placement or bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, links and BeamNodeBuild; no Placement or bar contents.
 
 -- Erekir's node: it shoots a beam down each row and column to the first powered block in
 -- range, and relinks whenever the world changes. PowerNodes are invisible to it.
@@ -8,22 +8,29 @@
 -- The translation: the private static maxRange, the preview bound getNodeLinks searches
 -- within, is a module field, as statics are.
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlace, drawLaser and the building's draw; changePlacementPath, which is Placement's.
---     UI: setBars stores PowerNode's balance bars, their contents error.
---     The beam regions stay nil, as every block's do.
+--   - changePlacementPath, which is Placement's.
+--   - UI: setBars stores PowerNode's balance bars, their contents error.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Env = require("../../meta/Env")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Layer = require("../../../graphics/Layer")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local PowerBlock = require("./PowerBlock")
 local PowerGraph = require("./PowerGraph")
 local PowerNode = require("./PowerNode")
+local Renderer = require("../../../core/Renderer")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Team = require("../../../game/Team")
+local Tile = require("../../Tile")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
@@ -88,8 +95,47 @@ function BeamNode.init(self: BeamNode)
 	self:updateClipRadius(f32((self.range + 1) * Vars.tilesize))
 end
 
-function BeamNode.drawPlace(_self: BeamNode, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function BeamNode.drawPlace(self: BeamNode, x: number, y: number, _rotation: number, _valid: boolean)
+	local tilesize, range = Vars.tilesize, self.range
+	local offset = Num.idiv(self.size, 2)
+	for i = 0, 3 do
+		local maxLen = range + offset
+		local dest: any = nil
+		local dir = Geometry.d4(i)
+		local dx, dy = dir.x, dir.y
+		for j = 1 + offset, range + offset do
+			local other = (Vars.world :: any):build(x + j * dx, y + j * dy)
+
+			if other ~= nil then
+				--hit insulated wall
+				if other:isInsulated() then
+					break
+				end
+
+				if
+					other.block.hasPower
+					and other.team == Vars.player:team()
+					and not PowerNode.instanceOf(other.block)
+				then
+					maxLen = j
+					dest = other
+					break
+				end
+			end
+		end
+
+		Drawf.dashLine(
+			Pal.placing,
+			x * tilesize + dx * (tilesize * self.size / 2 + 2),
+			y * tilesize + dy * (tilesize * self.size / 2 + 2),
+			x * tilesize + dx * maxLen * tilesize,
+			y * tilesize + dy * maxLen * tilesize
+		)
+
+		if dest ~= nil then
+			Drawf.square(dest.x, dest.y, dest.block.size * tilesize / 2 + 2.5, 0)
+		end
+	end
 end
 
 function BeamNode.changePlacementPath(_self: BeamNode, _points: any, _rotation: number, _diagonalOn: boolean?)
@@ -135,15 +181,33 @@ end
 
 -- Note that x1 and y1 are expected to be coordinates of the node to draw the beam from.
 function BeamNode.drawLaser(
-	_self: BeamNode,
-	_x1: number,
-	_y1: number,
-	_x2: number,
-	_y2: number,
-	_size1: number,
-	_size2: number
+	self: BeamNode,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	size1: number,
+	size2: number
 )
-	notPorted("rendering")
+	local tilesize = Vars.tilesize
+	local w = self.laserWidth
+	local dst = math.max(math.abs(x1 - x2), math.abs(y2 - y1)) / tilesize
+	local sizeOff = dst * tilesize - (size1 + size2) * tilesize / 2
+
+	--don't draw lasers for adjacent blocks
+	if dst > 1 + Num.idiv(self.size, 2) then
+		local point = Geometry.d4(Tile.relativeTo(x1, y1, x2, y2))
+		local poff = tilesize / 2 * self.size
+		Drawf.laser(
+			self.laser,
+			self.laserEnd,
+			x1 + poff * point.x,
+			y1 + poff * point.y,
+			x1 + (poff + sizeOff) * point.x,
+			y1 + (poff + sizeOff) * point.y,
+			w
+		)
+	end
 end
 
 -- Upstream's inner class BeamNodeBuild. links and dests are arrays of four, one per direction,
@@ -220,8 +284,54 @@ function BeamNodeBuild.status(self: any): any
 	return BlockStatus.noInput
 end
 
-function BeamNodeBuild.draw(_self: any)
-	notPorted("rendering")
+function BeamNodeBuild.draw(self: any)
+	Building.draw(self)
+
+	if Mathf.zero(Renderer.laserOpacity) or self.team == Team.derelict then
+		return
+	end
+
+	local block = self.block
+	Draw.z(Layer.power)
+	Draw.color(
+		block.laserColor1,
+		block.laserColor2,
+		f32(f32(f32(1 - self.power.graph:getSatisfaction()) * f32(0.86)) + Mathf.absin(3, f32(0.1)))
+	)
+	Draw.alpha(Renderer.laserOpacity)
+	local w = block.laserWidth + Mathf.absin(block.pulseScl, block.pulseMag)
+
+	for i = 1, 4 do
+		local dest, link = self.dests[i], self.links[i]
+		if
+			dest ~= nil
+			and link.wasVisible
+			and (
+				not BeamNode.instanceOf(link.block)
+				or (link:tileX() ~= self:tileX() and link:tileY() ~= self:tileY())
+				or (link.id > self.id and block.range >= link.block.range)
+				or block.range > link.block.range
+			)
+		then
+			local dst = math.max(math.abs(dest.x - self.tile.x), math.abs(dest.y - self.tile.y))
+			--don't draw lasers for adjacent blocks
+			if dst > 1 + Num.idiv(block.size, 2) then
+				local point = Geometry.d4(i - 1)
+				local poff = Vars.tilesize / 2
+				Drawf.laser(
+					block.laser,
+					block.laserEnd,
+					self.x + poff * block.size * point.x,
+					self.y + poff * block.size * point.y,
+					dest:worldx() - poff * point.x,
+					dest:worldy() - poff * point.y,
+					w
+				)
+			end
+		end
+	end
+
+	Draw.reset()
 end
 
 function BeamNodeBuild.pickedUp(self: any)

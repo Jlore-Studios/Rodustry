@@ -22,6 +22,11 @@ local IntSet = require("../arc/struct/IntSet")
 local QuadTree = require("../arc/math/geom/QuadTree")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
+local lazy = require("../java/lazy")
+
+local vars = lazy(function(): any
+	return (require :: any)("../Vars")
+end)
 
 local EntityGroup = {}
 EntityGroup.__index = EntityGroup
@@ -95,7 +100,7 @@ end
 
 -- Vars.collisions, on first use: Vars requires the groups.
 local function collisions(): any
-	return ((require :: any)("../Vars") :: any).collisions
+	return vars().collisions
 end
 
 function EntityGroup.collide(self: EntityGroup)

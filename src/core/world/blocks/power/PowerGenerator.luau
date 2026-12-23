@@ -1,13 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, stats, drawer and GeneratorBuild; no rendering or bars.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, stats, drawer and GeneratorBuild; no bars.
 
 -- A block that makes power: powerProduction a tick at full efficiency, and an explosion on
 -- destruction shaped by the explosion fields.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: draw and drawLight.
---   - The drawer: load, icons and drawPlanRegion delegate to it (DrawBlock's header).
 --   - UI: setBars' power bar is stored under its name, its contents error, as every bar's
 --     do. The sounds are nil, as every block's are.
 local Block = require("../../Block")
@@ -136,8 +134,8 @@ function GeneratorBuild.construct(self: any, block: any)
 	self.productionEfficiency = 0
 end
 
-function GeneratorBuild.draw(_self: any)
-	notPorted("rendering")
+function GeneratorBuild.draw(self: any)
+	self.block.drawer:draw(self)
 end
 
 function GeneratorBuild.warmup(self: any): number
@@ -233,8 +231,9 @@ function GeneratorBuild.onExplosion(self: any)
 	end
 end
 
-function GeneratorBuild.drawLight(_self: any)
-	notPorted("rendering")
+function GeneratorBuild.drawLight(self: any)
+	Building.drawLight(self)
+	self.block.drawer:drawLight(self)
 end
 
 function GeneratorBuild.ambientVolume(self: any): number

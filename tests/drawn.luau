@@ -10,6 +10,7 @@ local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local DrawList = require("../src/view/DrawList")
 local LightRenderer = require("../src/core/graphics/LightRenderer")
+local Liquid = require("../src/core/type/Liquid")
 local Num = require("../src/core/java/Num")
 local Texture = require("../src/core/arc/graphics/Texture")
 local TextureAtlas = require("../src/core/arc/graphics/g2d/TextureAtlas")
@@ -71,6 +72,19 @@ function drawn.setup(): any
 	return list
 end
 
+-- Renderer.getFluidFrames and loadFluidFrames, by the atlas there is on first use.
+local function getFluidFrames(self: any): { { any } }
+	if self.fluidFrames == nil then
+		self.fluidFrames = { {}, {} }
+		for i, kind in { "liquid", "gas" } do
+			for j = 0, Liquid.animationFrames - 1 do
+				self.fluidFrames[i][j + 1] = Core.atlas:find(`fluid-{kind}-{j}`)
+			end
+		end
+	end
+	return self.fluidFrames
+end
+
 -- VectorsView.renderer: also a renderer that holds what drawing reads, with lighting on. Returns the list.
 function drawn.setupRenderer(): any
 	local list = drawn.setup()
@@ -87,6 +101,7 @@ function drawn.setupRenderer(): any
 		enableEffects = true,
 		animateShields = false,
 		bubbles = bubbles,
+		getFluidFrames = getFluidFrames,
 	}
 	Vars.state.rules.lighting = true
 	Vars.state.rules.ambientLight = Color.new(0, 0, 0, 0.5)
@@ -213,30 +228,52 @@ local function show(command: { any }): string
 	return table.concat(out, " ")
 end
 
--- The first difference between the list's commands and Java's, or nil. skipLayer leaves the layers out.
-function drawn.difference(list: any, want: { any }, skipLayer: boolean?): string?
+-- How the list's command i differs from Java's, or nil. skipLayer leaves the layers out.
+local function commandDifference(list: any, i: number, expected: { any }, skipLayer: boolean?): string?
+	local got = drawn.command(list, i)
+	for k = 1, math.max(#got, #expected) do
+		local layer = k == (if got[1] == "r" then 12 else 3)
+		local same
+		if layer then
+			same = skipLayer == true or got[k] == f32(expected[k])
+		elseif near(got[1], k) and type(got[k]) == "number" then
+			same = drawn.near(got[k], expected[k])
+		else
+			same = got[k] == expected[k]
+		end
+		if not same then
+			return `draw {i}, entry {k}: got {show(got)}, Java {show(expected)}`
+		end
+	end
+	return nil
+end
+
+-- The first difference between the list's commands and Java's, or nil. skipLayer leaves the layers out. Of a long list,
+-- VectorsView.sampled writes how many commands there are and only some of them, evenly.
+function drawn.difference(list: any, want: any, skipLayer: boolean?): string?
+	if want.count ~= nil then
+		if list.count ~= want.count then
+			return `drew {list.count}, Java {want.count}`
+		end
+		for i, expected in want.some do
+			local why = commandDifference(list, (i - 1) * want.every, expected, skipLayer)
+			if why ~= nil then
+				return why
+			end
+		end
+		return nil
+	end
 	for i = 0, math.max(list.count, #want) - 1 do
 		local expected = want[i + 1]
 		if i >= list.count then
 			return `drew {list.count}, Java {#want}; the first missing is {show(expected)}`
 		end
-		local got = drawn.command(list, i)
 		if expected == nil then
-			return `drew {list.count}, Java {#want}; the first extra is {show(got)}`
+			return `drew {list.count}, Java {#want}; the first extra is {show(drawn.command(list, i))}`
 		end
-		for k = 1, math.max(#got, #expected) do
-			local layer = k == (if got[1] == "r" then 12 else 3)
-			local same
-			if layer then
-				same = skipLayer == true or got[k] == f32(expected[k])
-			elseif near(got[1], k) and type(got[k]) == "number" then
-				same = drawn.near(got[k], expected[k])
-			else
-				same = got[k] == expected[k]
-			end
-			if not same then
-				return `draw {i}, entry {k}: got {show(got)}, Java {show(expected)}`
-			end
+		local why = commandDifference(list, i, expected, skipLayer)
+		if why ~= nil then
+			return why
 		end
 	end
 	return nil
