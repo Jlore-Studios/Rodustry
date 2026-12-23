@@ -255,6 +255,12 @@ function UnlockableContent.quietUnlock(self: UnlockableContent)
 	end
 end
 
+-- Whether the player is in someone else's game: what the host has researched counts there. There may be no network yet.
+local function isClient(): boolean
+	local net: any = Vars.net
+	return net ~= nil and net:client()
+end
+
 function UnlockableContent.unlockedNowHost(self: UnlockableContent): boolean
 	return not Vars.state:isCampaign() or self:unlockedHost()
 end
@@ -262,8 +268,7 @@ end
 -- In multiplayer, whether this is unlocked for the host player, otherwise, whether it is unlocked for the local
 -- player (same as unlocked()).
 function UnlockableContent.unlockedHost(self: UnlockableContent): boolean
-	return self.alwaysUnlocked
-		or (if Vars.net ~= nil and Vars.net:client() then Vars.state.rules.researched:contains(self) else self.unlocked)
+	return self.alwaysUnlocked or (if isClient() then Vars.state.rules.researched:contains(self) else self.unlocked)
 end
 
 -- Whether this content is unlocked, or the player is in a custom (non-campaign) game.
@@ -273,9 +278,7 @@ end
 
 -- Java's unlocked(), renamed since the unlocked field shares its name.
 function UnlockableContent.isUnlocked(self: UnlockableContent): boolean
-	return self.unlocked
-		or self.alwaysUnlocked
-		or (Vars.net ~= nil and Vars.net:client() and Vars.state.rules.researched:contains(self))
+	return self.unlocked or self.alwaysUnlocked or (isClient() and Vars.state.rules.researched:contains(self))
 end
 
 -- Locks this content again.
