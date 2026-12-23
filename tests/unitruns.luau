@@ -1,0 +1,1305 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Whole units at work: every unit type of the base game that can join it, on a map with ponds, walls, ore and both
+-- teams' buildings, moved, hurt, healed, drowned, boosted, loaded, given ore to mine and plans to build, and killed at
+-- random, held to Java's run bit for bit (tools/extract/VectorsEntities.java, units). Each tick logs the unit's state,
+-- its legs and payloads; each death, pickup, drop and finished block is logged as it happens, and the map and the
+-- random source at the end. The file mirrors the Java methods of the same names, one draw for one.
+
+local entities = require("./entities")
+local latest = require("./latest")
+local units = require("./units")
+local AIController = require("../src/core/entities/units/AIController")
+local Blocks = require("../src/core/content/Blocks")
+local BuildPayload = require("../src/core/world/blocks/payloads/BuildPayload")
+local BuildPlan = require("../src/core/entities/units/BuildPlan")
+local Call = require("../src/core/gen/Call")
+local ConstructBlock = require("../src/core/world/blocks/ConstructBlock")
+local Core = require("../src/core/arc/Core")
+local EntityGroup = require("../src/core/entities/EntityGroup")
+local Events = require("../src/core/arc/Events")
+local EventType = require("../src/core/game/EventType")
+local Fire = require("../src/core/entities/Fire")
+local GameState = require("../src/core/core/GameState")
+local Groups = require("../src/core/gen/Groups")
+local Items = require("../src/core/content/Items")
+local ItemStack = require("../src/core/type/ItemStack")
+local LAccess = require("../src/core/logic/LAccess")
+local Mathf = require("../src/core/arc/math/Mathf")
+local MockApplication = require("../src/core/arc/mock/MockApplication")
+local Num = require("../src/core/java/Num")
+local Pools = require("../src/core/arc/util/pooling/Pools")
+local Puddle = require("../src/core/entities/Puddle")
+local Rand = require("../src/core/arc/math/Rand")
+local Rules = require("../src/core/game/Rules")
+local Seq = require("../src/core/arc/struct/Seq")
+local SpawnGroup = require("../src/core/game/SpawnGroup")
+local StatusEffects = require("../src/core/content/StatusEffects")
+local Team = require("../src/core/game/Team")
+local Time = require("../src/core/arc/util/Time")
+local Tmp = require("../src/core/arc/util/Tmp")
+local Units = require("../src/core/entities/Units")
+local UnitPayload = require("../src/core/world/blocks/payloads/UnitPayload")
+local UnitTypes = require("../src/core/content/UnitTypes")
+local Vars = require("../src/core/Vars")
+local Vec2 = require("../src/core/arc/math/geom/Vec2")
+
+local row = units.row
+local f32 = Num.f32
+
+local SEED = 20261223
+local MAP, TICKS = 50, 260
+-- What a row is: its first value.
+local OP, UNIT, COMP, LEG, EVENT, ASK, SENSE, TILE, END = 1, 2, 3, 4, 5, 6, 7, 8, 9
+
+local SENSORS = {
+	"totalItems",
+	"itemCapacity",
+	"rotation",
+	"health",
+	"shield",
+	"maxHealth",
+	"flying",
+	"x",
+	"y",
+	"velocityX",
+	"velocityY",
+	"dead",
+	"team",
+	"shooting",
+	"boosting",
+	"range",
+	"shootX",
+	"shootY",
+	"mining",
+	"mineX",
+	"mineY",
+	"buildX",
+	"buildY",
+	"armor",
+	"flag",
+	"speed",
+	"controlled",
+	"payloadCount",
+	"totalPayload",
+	"payloadCapacity",
+	"size",
+	"selectedRotation",
+	"cameraX",
+	"ammo",
+	"heat",
+}
+
+-- A float's bits: every NaN as Java's one.
+local function bits(v: any): number
+	return if v ~= v then 0x7fc00000 else units.bits(v)
+end
+
+local vectors: { any } = entities.vectors("units")
+
+local function idOf(of: any): number
+	return if of == nil then -1 else of.id
+end
+
+local function posOf(tile: any): number
+	return if tile == nil then -1 else tile:pos()
+end
+
+local function makeMap(rand: any)
+	Groups.clear()
+	Vars.initWorld()
+	Vars.state.rules = Rules.new()
+	Time.clear()
+	local B = Blocks :: any
+	Vars.world:loadGenerator(MAP, MAP, function(tiles: any)
+		tiles:fill()
+		for _, tile in tiles do
+			tile:setFloor(B.stone:asFloor())
+		end
+		local floors = {
+			B.deepwater,
+			B.deepwater,
+			B.water,
+			B.sandWater,
+			B.tar,
+			B.slag,
+			B.ice,
+			B.sand,
+			B.deepTaintedWater,
+		}
+		local world = Vars.world
+		for i = 0, 26 do
+			local floor = floors[i % #floors + 1]
+			local cx = rand:randomInt(MAP - 1)
+			local cy = rand:randomInt(MAP - 1)
+			local r = rand:randomInt(2, 5)
+			for x = cx - r, cx + r do
+				for y = cy - r, cy + r do
+					local tile = world:tile(x, y)
+					if tile ~= nil and (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r then
+						tile:setFloor(floor:asFloor())
+					end
+				end
+			end
+		end
+		local function anywhere(): any
+			local x = rand:randomInt(MAP - 1)
+			return world:tile(x, rand:randomInt(MAP - 1))
+		end
+		local overlays = { B.oreCopper, B.oreLead, B.oreTitanium, B.oreCoal }
+		for i = 0, 259 do
+			local tile = anywhere()
+			if not tile:floor().isLiquid then
+				tile:setOverlay(overlays[i % #overlays + 1])
+			end
+		end
+		world:tile(3, MAP - 4):setOverlay(B.spawn)
+		local walls = { B.stoneWall, B.stoneWall, B.boulder, B.sandWall }
+		for i = 0, 199 do
+			anywhere():setBlock(walls[i % #walls + 1])
+		end
+		world:tile(12, 12):setBlock(B.coreShard, Team.sharded, 0)
+		world:tile(37, 36):setBlock(B.coreShard, Team.crux, 0)
+		local built = { B.titaniumWallLarge, B.copperWall, B.thoriumWall, B.copperWallLarge, B.titaniumWall }
+		for i = 0, 89 do
+			local tx = rand:randomInt(1, MAP - 3)
+			local tile = world:tile(tx, rand:randomInt(1, MAP - 3))
+			local block = built[i % 5 + 1]
+			local team = Team.get(rand:randomInt(1, 2))
+			local free = true
+			for x = 0, block.size - 1 do
+				for y = 0, block.size - 1 do
+					free = free and tile:nearby(x, y).build == nil
+				end
+			end
+			if free then
+				tile:setBlock(block, team, 0)
+			end
+		end
+	end)
+	for _, team in { Team.sharded, Team.crux } do
+		for _, item in Vars.content:items() do
+			team:core().items:set(item, 500)
+		end
+	end
+	Vars.state:set(GameState.State.playing)
+end
+
+-- An AI that leaves its unit to the run. Carriers take only units that have one.
+local IdleAI: any = setmetatable({}, AIController)
+IdleAI.__index = IdleAI
+function IdleAI.updateUnit(_self: any) end
+
+-- Takes a unit's AI away, and the weapons that shoot by themselves or at death: bullets have vectors of their own.
+local function tame(u: any)
+	if not AIController.isA(u.controller, IdleAI) then
+		local ai: any = setmetatable({}, IdleAI)
+		AIController.construct(ai)
+		u:setController(ai)
+	end
+	local kept = {}
+	for _, m in u.mounts do
+		if m.weapon.controllable and not m.weapon.alwaysShooting and not m.weapon.shootOnDeath then
+			table.insert(kept, m)
+		end
+	end
+	if #kept ~= #u.mounts then
+		u.mounts = kept
+	end
+end
+
+local function make(type_: any, team: any, x: number, y: number, rand: any): any
+	local u = type_:create(team)
+	tame(u)
+	u:set(x, y)
+	u.rotation = rand:random(360)
+	if u.components.BuildingTetherComp or u.components.TargetDummyComp then
+		u.building = team:core()
+	end
+	u:add()
+	return u
+end
+
+local function flags(...: any): ...number
+	local out = { ... }
+	for i, v in out do
+		out[i] = if v then 1 else 0
+	end
+	return table.unpack(out)
+end
+
+local function logUnit(u: any)
+	local b = bits
+	row(
+		UNIT,
+		u.id,
+		u.type.id,
+		b(u.x),
+		b(u.y),
+		b(u.rotation),
+		b(u.vel.x),
+		b(u.vel.y),
+		b(u.health),
+		b(u.shield),
+		b(u.elevation),
+		b(u.drownTime),
+		b(u.drag),
+		b(u.hitTime),
+		b(u.healTime),
+		b(u.speedMultiplier),
+		b(u.healthMultiplier),
+		b(u.armor),
+		u.stack.item.id,
+		u.stack.amount,
+		b(u.splashTimer),
+		b(u.mineTimer),
+		posOf(u.mineTile),
+		u.plans.size,
+		b(u.buildAlpha),
+		b(u.dead),
+		u:statusBits():length(),
+		u.team.id,
+		b(u.isShooting),
+		b(u.deltaX),
+		b(u.deltaY),
+		b(u.shieldAlpha),
+		b(u.disarmed)
+	)
+	local has = u.components
+	if has.MechComp then
+		row(COMP, 0, b(u.baseRotation), b(u.walkTime), b(u.walkExtension))
+	end
+	if has.LegsComp then
+		row(
+			COMP,
+			1,
+			b(u.baseRotation),
+			b(u.totalLength),
+			b(u.moveSpace),
+			b(u.curMoveOffset.x),
+			b(u.curMoveOffset.y),
+			b(u.lastDeepFloor == nil)
+		)
+		for _, leg in u.legs do
+			row(
+				LEG,
+				b(leg.joint.x),
+				b(leg.joint.y),
+				b(leg.base.x),
+				b(leg.base.y),
+				leg.group,
+				b(leg.moving),
+				b(leg.stage)
+			)
+		end
+	end
+	if has.TankComp then
+		row(COMP, 2, b(u.treadTime), b(u.walked), b(u.lastDeepFloor == nil))
+	end
+	if has.CrawlComp then
+		row(COMP, 3, b(u.segmentRot), b(u.crawlTime), b(u.lastCrawlSlowdown), b(u.lastDeepFloor == nil))
+	end
+	if has.TimedKillComp then
+		row(COMP, 4, b(u.time), b(u.lifetime))
+	end
+	if has.PayloadComp then
+		row(COMP, 5, u.payloads.size, b(u:payloadUsed()))
+		for _, pay in u.payloads do
+			local held = if UnitPayload.instanceOf(pay) then pay.unit else pay.build
+			row(COMP, 6, b(pay:x()), b(pay:y()), b(pay:rotation()), b(pay:size()), b(held.health))
+		end
+	end
+	if u.plans.size > 0 then
+		local plan = u.plans:first()
+		row(COMP, 7, plan.x, plan.y, b(plan.breaking), b(plan.progress), b(plan.stuck), b(plan.initialized))
+	end
+end
+
+local function ask(u: any, rand: any)
+	local b = bits
+	local on = u:tileOn()
+	local values = {
+		b(u:speed()),
+		b(u:floorSpeedMultiplier()),
+		b(u:canDrown()),
+		b(u:canShoot()),
+		b(u:isFlying()),
+		b(u:isGrounded()),
+		b(u:physicSize()),
+		b(if u:isBuilding() then -1 else u:clipSize()),
+		b(u:prefRotation()),
+		b(u:bounds()),
+		u:collisionLayer(),
+		b(u:solidity() == nil),
+		b(u:canPassOn()),
+		b(u:canLand()),
+		b(u:range()),
+	}
+	for _, v in
+		{
+			flags(u:moving(), u:isAI(), u:isCommandable(), u:allowCommand()),
+		}
+	do
+		table.insert(values, v)
+	end
+	table.insert(values, u:count())
+	table.insert(values, u:cap())
+	for _, v in
+		{
+			flags(
+				u:isValid(),
+				u:killable(),
+				u:hittable(),
+				u:targetable(Team.crux),
+				u:playerControllable(),
+				u:isMissile(),
+				u:hasWeapons(),
+				u:isEnemy()
+			),
+		}
+	do
+		table.insert(values, v)
+	end
+	table.insert(values, u:itemCapacity())
+	for _, v in
+		{
+			flags(u:canMine(), u:offloadImmediately(), u:mining(), u:canBuild(), u:activelyBuilding(), u:isBuilding()),
+		}
+	do
+		table.insert(values, v)
+	end
+	table.insert(values, u:floorOn().id)
+	table.insert(values, posOf(on))
+	table.insert(values, b(u:onSolid()))
+	local px = rand:randomInt(MAP)
+	table.insert(values, b(u:isPathImpassable(px, rand:randomInt(MAP))))
+	table.insert(values, b(u:damaged()))
+	table.insert(values, b(u:healthf()))
+	table.insert(values, b(u:canMine((Items :: any).titanium)))
+	table.insert(values, idOf(u:drownFloor()))
+	table.insert(values, posOf(u:closestCore()))
+	table.insert(values, posOf(u:closestEnemyCore()))
+	table.insert(values, b(u:checkTarget(true, false)))
+	table.insert(values, b(u:checkTarget(false, true)))
+	table.insert(values, b(u:ammof()))
+	row(ASK, table.unpack(values))
+
+	for _ = 1, 4 do
+		local sensor = (LAccess :: any)[SENSORS[rand:randomInt(#SENSORS - 1) + 1]]
+		row(SENSE, sensor.ordinal, b(f32(u:sense(sensor))))
+	end
+	local item = Vars.content:item(rand:randomInt(6))
+	row(
+		SENSE,
+		b(f32(u:senseContent(item))),
+		b(f32(u:senseContent((StatusEffects :: any).wet))),
+		b(f32(u:senseContent((UnitTypes :: any).dagger))),
+		b(f32(u:senseContent((Blocks :: any).copperWall))),
+		b(u:senseObject(LAccess.type) == u.type),
+		b(u:senseObject(LAccess.firstItem) == nil),
+		b(u:senseObject(LAccess.payloadType) == nil)
+	)
+end
+
+local STATUSES =
+	{ "wet", "burning", "freezing", "overdrive", "slow", "electrified", "boss", "tarred", "disarmed", "unmoving" }
+local PLANS = { "copperWall", "titaniumWall", "copperWallLarge", "thoriumWall" }
+
+local function someStatus(rand: any): any
+	return (StatusEffects :: any)[STATUSES[rand:randomInt(#STATUSES - 1) + 1]]
+end
+
+local function spot(rand: any): number
+	return rand:randomInt(MAP * 8)
+end
+
+-- What is done to a unit on each job, by act()'s numbers: any of them, building, mining and carrying.
+local JOBS = {
+	{},
+	{ 13, 13, 13, 14, 15, 16, 0 },
+	{ 11, 11, 31, 31, 10, 0 },
+	{ 17, 17, 18, 18, 19, 19, 20, 0, 23 },
+}
+
+-- What act() does, by the number it draws.
+local acts: { [number]: (u: any, rand: any) -> () } = {}
+acts[0] = function(u, rand)
+	local x = rand:range(400)
+	u:impulse(x, rand:range(400))
+end
+acts[1] = function(u, rand)
+	u:damage(rand:random(f32(u.maxHealth * f32(0.4))))
+end
+acts[2] = function(u, rand)
+	u:damagePierce(rand:random(f32(u.maxHealth * f32(0.2))))
+end
+acts[3] = function(u, rand)
+	u:heal(rand:random(f32(u.maxHealth * 0.5)))
+end
+acts[4] = function(u, rand)
+	u:healFract(rand:random(f32(0.3)))
+end
+acts[5] = function(u, rand)
+	u:damageContinuous(rand:random(20))
+end
+acts[6] = function(u, rand)
+	local status = someStatus(rand)
+	u:apply(status, rand:random(200))
+end
+acts[7] = acts[6]
+acts[8] = function(u, rand)
+	u:unapply(someStatus(rand))
+end
+acts[9] = function(u, rand)
+	local item = Vars.content:item(rand:randomInt(3))
+	if u:acceptsItem(item) then
+		u:addItem(item, math.min(rand:randomInt(1, 20), u:maxAccepted(item)))
+	end
+end
+acts[10] = function(u)
+	u:clearItem()
+end
+acts[11] = function(u, rand)
+	local tx, ty = u:tileX(), u:tileY()
+	local best: any = nil
+	for _ = 1, 40 do
+		if best ~= nil then
+			break
+		end
+		local x = tx + rand:randomInt(-7, 7)
+		local tile = Vars.world:tile(x, ty + rand:randomInt(-7, 7))
+		if tile ~= nil and u:validMine(tile) then
+			best = tile
+		end
+	end
+	u.mineTile = best
+	row(TILE, posOf(best))
+end
+acts[12] = acts[11]
+acts[13] = function(u, rand)
+	local bx = u:tileX() + rand:randomInt(-6, 6)
+	local by = u:tileY() + rand:randomInt(-6, 6)
+	local tile = Vars.world:tile(bx, by)
+	local plan: any
+	if rand:randomInt(2) == 0 and tile ~= nil and tile.build ~= nil then
+		plan = BuildPlan.new(tile.build:tileX(), tile.build:tileY())
+	else
+		local rotation = rand:randomInt(3)
+		plan = BuildPlan.new(bx, by, rotation, (Blocks :: any)[PLANS[rand:randomInt(3) + 1]])
+	end
+	u:addBuild(plan, rand:randomInt(1) == 0)
+	row(TILE, plan.x, plan.y, bits(plan.breaking))
+end
+acts[14], acts[15] = acts[13], acts[13]
+acts[16] = function(u, rand)
+	if rand:randomInt(3) == 0 then
+		u:clearBuilding()
+	else
+		u.updateBuilding = not u.updateBuilding
+	end
+end
+acts[17] = function(u)
+	if u.components.PayloadComp then
+		local target = Units.closest(u.team, u.x, u.y, 60, function(o: any): boolean
+			return o ~= u and u:canPickup(o)
+		end)
+		row(TILE, idOf(target))
+		if target ~= nil then
+			Call.pickedUnitPayload(u, target)
+		end
+	end
+end
+acts[18] = function(u, rand)
+	if u.components.PayloadComp then
+		local near: any = nil
+		for _ = 1, 40 do
+			if near ~= nil then
+				break
+			end
+			local x = u:tileX() + rand:randomInt(-5, 5)
+			local build = Vars.world:build(x, u:tileY() + rand:randomInt(-5, 5))
+			if build ~= nil and u:canPickup(build) then
+				near = build
+			end
+		end
+		row(TILE, posOf(near))
+		if near ~= nil then
+			Call.pickedBuildPayload(u, near, true)
+		end
+	end
+end
+acts[19] = function(u, rand)
+	if u.components.PayloadComp then
+		row(TILE, bits(u:canDropPayload()))
+		if rand:randomInt(1) == 0 then
+			row(TILE, bits(u:dropLastPayload()))
+		else
+			local x = f32(u.x + rand:range(20))
+			Call.payloadDropped(u, x, f32(u.y + rand:range(20)))
+		end
+	end
+end
+acts[20] = acts[19]
+acts[21] = function(u, rand)
+	local x = spot(rand)
+	u:set(x, spot(rand))
+end
+acts[22] = acts[21]
+acts[23] = function(u, rand)
+	u.elevation = rand:random(1)
+end
+acts[24] = function(u, rand)
+	u.shield = rand:random(60)
+end
+acts[25] = function(u, rand)
+	u:setProp(LAccess.health, rand:random(u.maxHealth) + 0.3)
+end
+acts[26] = function(u, rand)
+	u:setProp(LAccess.velocityX, rand:range(20))
+	u:setProp(LAccess.speed, rand:random(2))
+	u:setProp(LAccess.armor, rand:random(9))
+end
+acts[27] = function(u, rand)
+	u:setPropContent((Items :: any).lead, rand:random(30))
+	u:setPropContent((StatusEffects :: any).wet, rand:random(3))
+	u:setProp(LAccess.flag, 1.5)
+end
+acts[28] = function(u, rand)
+	if rand:randomInt(2) == 0 then
+		u:kill()
+	end
+end
+acts[29] = function(u, rand)
+	local x = if rand:randomInt(1) == 0 then -rand:random(400) else f32(MAP * 8 + rand:random(400))
+	u:set(x, spot(rand))
+end
+acts[31] = function(u, rand)
+	local item = u:getMineResult(u.mineTile)
+	if item ~= nil and u:acceptsItem(item) then
+		u:addItem(item, rand:randomInt(1, u:maxAccepted(item)))
+	end
+end
+acts[30] = function(u)
+	local other = if u.team == Team.sharded then Team.crux else Team.sharded
+	u:setProp(LAccess.team, other.id)
+	if u.components.BuildingTetherComp or u.components.TargetDummyComp then
+		u.building = other:core()
+	end
+end
+
+local function steer(u: any, mode: number, vec: any, angle: number)
+	if mode == 0 then
+		u:moveAt(vec)
+	elseif mode == 1 or mode == 2 then
+		u:movePref(vec)
+	elseif mode == 3 then
+		u:approach(vec)
+	elseif mode == 4 then
+		u:rotateMove(vec)
+		u:updateBoosting(true)
+	elseif mode == 5 then
+		u:movePref(vec)
+		u:lookAt(angle)
+		u:updateBoosting(false)
+	elseif mode == 6 then
+		u:moveAt(vec, f32(0.2))
+		u:lookAt(f32(vec.x * 1000), f32(vec.y * 1000))
+	end
+end
+
+-- The next ID is 5000: past the greatest one the counter starts over.
+local function startIds()
+	EntityGroup.checkNextId(2147483647 - 3)
+	EntityGroup.nextId()
+	EntityGroup.checkNextId(4999)
+end
+
+local function unitCase(case: any): string?
+	local type_ = Vars.content:unit(case.unit)
+	local delta, job = units.float(case.delta), case.job
+	local rand = Rand.new(case.seed)
+	units.startLog(case.log)
+	Mathf.rand:setSeed(case.seed)
+	Time.clear()
+	Time.time = 0
+	-- PayloadComp.canDropPayload reads what this was last used for
+	Tmp.v1:setZero()
+	Time.setDeltaProvider(function(): number
+		return delta
+	end)
+	Groups.unit:each(function(u: any)
+		u:remove()
+	end)
+	Groups.unit:clear()
+	startIds()
+	local rules = Rules.new()
+	Vars.state.rules = rules
+	rules.unitCap = 1000
+	rules.waves = rand:randomInt(1) == 0
+	rules.infiniteResources = rand:randomInt(4) == 0
+	rules.unitPayloadsExplode = rand:randomInt(2) == 0
+	rules.unitCrashDamageMultiplier = rand:random(1)
+	rules.teams:get(Team.sharded).unitDamageMultiplier = 1.5
+	rules.dragMultiplier = if rand:randomInt(3) == 0 then 0.5 else 1
+	rules.dropZoneRadius = 80
+	rules.enemyCoreBuildRadius = 60
+	if rand:randomInt(4) == 0 then
+		rules.limitMapArea = true
+		rules.limitX, rules.limitY, rules.limitWidth, rules.limitHeight = 3, 4, 40, 38
+	end
+
+	local u: any = nil
+	local mode, left = 0, 0
+	local vec = Vec2.new()
+	local angle = 0
+	for at = 0, TICKS - 1 do
+		Time.update()
+		for _, o in Groups.unit do
+			tame(o)
+		end
+		if u == nil or not u:isAdded() then
+			if at > TICKS - 40 then
+				break
+			end
+			local team = Team.get(rand:randomInt(1, 2))
+			if job == 0 then
+				local x = spot(rand)
+				u = make(type_, team, x, spot(rand), rand)
+			else
+				local core = team:core()
+				local x = f32(core.x + rand:range(60))
+				u = make(type_, team, x, f32(core.y + rand:range(60)), rand)
+			end
+			for _ = 1, if job == 3 then 7 else 3 do
+				local kind = if rand:randomInt(1) == 0 then "dagger" else "flare"
+				local side = if rand:randomInt(3) == 0 then Team.crux else team
+				local nx = f32(u.x + rand:range(40))
+				logUnit(make((UnitTypes :: any)[kind], side, nx, f32(u.y + rand:range(40)), rand))
+			end
+			ask(u, rand)
+			left = 0
+		end
+		left -= 1
+		if left < 0 then
+			if job == 0 then
+				mode = rand:randomInt(7)
+			else
+				mode = if rand:randomInt(1) == 0 then 7 else rand:randomInt(3)
+			end
+			left = rand:randomInt(5, 40)
+			local towards = rand:random(360)
+			vec:trns(towards, if rand:randomInt(1) == 0 then u:speed() else rand:random(4))
+			angle = rand:random(360)
+			row(OP, 100 + mode)
+		end
+		if not u.dead then
+			steer(u, mode, vec, angle)
+		end
+		if rand:randomInt(if job == 0 then 5 else 12) == 0 and not u.dead then
+			local op = if job == 0 then rand:randomInt(30) else JOBS[job + 1][rand:randomInt(#JOBS[job + 1] - 1) + 1]
+			row(OP, op)
+			acts[op](u, rand)
+		end
+		Groups.unit:updatePhysics()
+		Vars.state.teams:updateTeamStats()
+		Vars.asyncCore:begin()
+		Groups.unit:update()
+		Vars.asyncCore:end_()
+		if at % 16 == 0 then
+			ask(u, rand)
+		end
+		logUnit(u)
+		if at % 20 == 0 then
+			for _, o in Groups.unit do
+				if o ~= u then
+					logUnit(o)
+				end
+			end
+		end
+	end
+	for _, tile in Vars.world.tiles do
+		local build = tile.build
+		if build ~= nil and tile:isCenter() then
+			row(TILE, tile:pos(), tile:block().id, build.team.id, bits(build.health), build.rotation)
+		end
+	end
+	for _, team in { Team.sharded, Team.crux } do
+		for _, item in Vars.content:items() do
+			row(TILE, team:core().items:get(item))
+		end
+	end
+	local _, low0 = Mathf.rand:getState(0)
+	local _, low1 = Mathf.rand:getState(1)
+	row(END, Groups.unit:size(), Groups.all:size(), Num.int32(low0), Num.int32(low1))
+	return units.endLog(case.log)
+end
+
+-- Runs the cases from..to of one map: maps change as the cases go, so a map's ten cases go together.
+-- Runs a test as a headless server with its own game, whose events are logged, and puts back what it changed.
+local content: any = nil
+local function play(test: () -> ())
+	-- A reused entity takes its ID as it is freed, so what earlier specs freed would shift the IDs.
+	Pools.get(Fire, Fire.new):clear()
+	Pools.get(Puddle, Puddle.new):clear()
+	local headless, app = Vars.headless, Core.app
+	Vars.headless = true
+	local played = ConstructBlock.lastPlayed
+	ConstructBlock.lastPlayed = math.huge -- no build sound is due
+	Vars.init()
+	if content == nil or not latest(content.content) then
+		Vars.content:createBaseContent()
+		Vars.content:init()
+		content = { content = Vars.content, logicVars = Vars.logicVars }
+	end
+	Vars.content, Vars.logicVars = content.content, content.logicVars
+	local E = EventType :: any
+	local drop = Events.collect(function()
+		Events.on(E.UnitDestroyEvent, function(e: any)
+			row(EVENT, 0, e.unit.id)
+		end)
+		Events.on(E.UnitDrownEvent, function(e: any)
+			row(EVENT, 1, e.unit.id)
+		end)
+		Events.on(E.PickupEvent, function(e: any)
+			row(EVENT, 2, e.carrier.id, idOf(e.unit), if e.build == nil then -1 else e.build.block.id)
+		end)
+		Events.on(E.PayloadDropEvent, function(e: any)
+			row(EVENT, 3, e.carrier.id, idOf(e.unit), posOf(e.build))
+		end)
+		Events.on(E.BlockBuildEndEvent, function(e: any)
+			row(EVENT, 4, e.tile:pos(), bits(e.breaking), e.tile:block().id)
+		end)
+		Events.on(E.BuildSelectEvent, function(e: any)
+			row(EVENT, 5, e.tile:pos(), bits(e.breaking))
+		end)
+	end)
+	local ok, err = pcall(test)
+	drop()
+	Time.setDeltaProvider(function(): number
+		return 1
+	end)
+	Time.clear()
+	Time.delta = 1
+	Groups.clear()
+	Vars.init()
+	Vars.headless, Core.app = headless, app
+	ConstructBlock.lastPlayed = played
+	if not ok then
+		error(err, 0)
+	end
+end
+
+local function runMap(map: number)
+	play(function()
+		makeMap(Rand.new(SEED + 1000 + map))
+		for i = map * 10 + 1, math.min(map * 10 + 10, #vectors) do
+			local case = vectors[i]
+			local fine, bad = pcall(unitCase, case)
+			if not fine or bad ~= nil then
+				error(`{case.unit} ({case.class}), job {case.job}: {bad}`, 0)
+			end
+		end
+	end)
+end
+
+local unitruns = {}
+
+-- What wave groups make, under caps and in environments that kill it, as VectorsEntities.waves does.
+function unitruns.waves()
+	local want = entities.vectors("waves")
+	play(function()
+		makeMap(Rand.new(SEED + 6000))
+		local rand = Rand.new(SEED + 6001)
+		Mathf.rand:setSeed(SEED + 6002)
+		units.startLog(want)
+		local posted: { () -> () } = {}
+		local app: any = MockApplication.new()
+		function app.post(_: any, runnable: () -> ())
+			table.insert(posted, runnable)
+		end
+		Core.app = app
+		local types, carriers = {}, {}
+		for _, type_ in Vars.content:units() do
+			local has = type_.constructor().components
+			if not (has.BlockUnitComp or has.BuildingTetherComp or has.TargetDummyComp) then
+				table.insert(types, type_)
+			end
+			if has.PayloadComp and not has.BuildingTetherComp then
+				table.insert(carriers, type_)
+			end
+		end
+		local function some(of: { any }): any
+			return of[rand:randomInt(#of - 1) + 1]
+		end
+		local function logTeams()
+			row(
+				SENSE,
+				#posted,
+				Groups.unit:size(),
+				(Team.sharded:data() :: any).unitCount,
+				(Team.crux:data() :: any).unitCount
+			)
+		end
+		local envs = { 1 + 8 + 32 + 64 + 128, 1 + 16, 2, 4 + 8 }
+		Time.clear()
+		Time.time = 0
+		Time.setDeltaProvider(function(): number
+			return 1
+		end)
+		for _ = 1, 40 do
+			Groups.unit:each(function(u: any)
+				u:remove()
+			end)
+			Groups.unit:clear()
+			startIds()
+			Tmp.v1:setZero()
+			local rules = Rules.new()
+			Vars.state.rules = rules
+			rules.unitCap = rand:randomInt(0, 3)
+			rules.unitCapVariable = false
+			rules.enemyCoreBuildRadius = 60
+			rules.env = envs[if rand:randomInt(5) < 4 then 1 else rand:randomInt(1, 3) + 1]
+			for _ = 1, 3 do
+				local carries = rand:randomInt(2) == 0
+				local group = SpawnGroup.new(some(if carries then carriers else types))
+				group.shields = rand:randomInt(3) * 10
+				group.shieldScaling = rand:random(5)
+				if rand:randomInt(2) == 0 then
+					group.effect = someStatus(rand)
+				end
+				if rand:randomInt(2) == 0 then
+					local item = Vars.content:item(rand:randomInt(5))
+					group.items = ItemStack.new(item, rand:randomInt(1, 40))
+				end
+				if rand:randomInt(1) == 0 then
+					local payloads = Seq.new()
+					payloads:add(some(types))
+					payloads:add(nil)
+					payloads:add((UnitTypes :: any).dagger)
+					group.payloads = payloads
+				end
+				local team = Team.get(rand:randomInt(1, 2))
+				rules.waveTeam = Team.get(rand:randomInt(1, 2))
+				local wave = rand:randomInt(30)
+				for _ = 1, rand:randomInt(1, 3) do
+					local x = rand:random(20, 300)
+					local y = rand:random(20, 300)
+					local rotation = rand:random(360)
+					row(OP, wave, team.id)
+					if rand:randomInt(4) == 0 then
+						logUnit(group:createUnit(team, wave))
+					else
+						logUnit(group:createUnitAt(team, x, y, rotation, wave, function(u: any)
+							row(ASK, u.id, bits(u:isAdded()))
+						end))
+					end
+				end
+			end
+			for _ = 1, 8 do
+				Time.update()
+				for _, o in Groups.unit do
+					tame(o)
+				end
+				Groups.unit:updatePhysics()
+				Vars.state.teams:updateTeamStats()
+				Groups.unit:update()
+				logTeams()
+				for _, o in Groups.unit do
+					logUnit(o)
+				end
+				local run = posted
+				posted = {}
+				for _, runnable in run do
+					runnable()
+				end
+				logTeams()
+			end
+		end
+		local _, low0 = Mathf.rand:getState(0)
+		local _, low1 = Mathf.rand:getState(1)
+		row(END, Num.int32(low0), Num.int32(low1))
+		local bad = units.endLog(want)
+		if bad ~= nil then
+			error(bad, 0)
+		end
+	end)
+end
+
+-- Puts a block where none stands, in up to 30 tries.
+local function put(block: any, team: any, rotation: number, rand: any): any
+	for _ = 1, 30 do
+		local x = rand:randomInt(4, MAP - 5)
+		local y = rand:randomInt(4, MAP - 5)
+		local free = true
+		for dx = -3, 3 do
+			for dy = -3, 3 do
+				free = free and Vars.world:tile(x + dx, y + dy).build == nil
+			end
+		end
+		if free then
+			Vars.world:tile(x, y):setBlock(block, team, rotation)
+			return Vars.world:tile(x, y).build
+		end
+	end
+	return nil
+end
+
+-- What a carrier can take and put down, what a builder skips when items are short, how a mech strides and what a miner
+-- may mine, as VectorsEntities.moments does.
+function unitruns.moments()
+	local want = entities.vectors("moments")
+	local b = bits
+	play(function()
+		local rand = Rand.new(SEED + 7000)
+		makeMap(rand)
+		Mathf.rand:setSeed(SEED + 7001)
+		units.startLog(want)
+		Time.clear()
+		Time.time = 0
+		Time.setDeltaProvider(function(): number
+			return 1
+		end)
+		local B, U = Blocks :: any, UnitTypes :: any
+		local carriers, builders, mechs, miners = {}, {}, {}, {}
+		for _, type_ in Vars.content:units() do
+			local has = type_.constructor().components
+			if has.BlockUnitComp or has.BuildingTetherComp then
+				continue
+			end
+			if has.PayloadComp then
+				table.insert(carriers, type_)
+			end
+			if type_.buildSpeed > 0 then
+				table.insert(builders, type_)
+			end
+			if has.MechComp then
+				table.insert(mechs, type_)
+			end
+			if type_.mineTier >= 0 then
+				table.insert(miners, type_)
+			end
+		end
+		local function some(of: { any }): any
+			return of[rand:randomInt(#of - 1) + 1]
+		end
+		local function clear()
+			Groups.unit:each(function(u: any)
+				u:remove()
+			end)
+			Groups.unit:clear()
+		end
+		local takers = { B.payloadConveyor, B.payloadVoid, B.payloadRouter, B.additiveReconstructor, B.payloadVoid }
+		local stands = {}
+		for i = 0, 14 do
+			local team = Team.get(rand:randomInt(1, 2))
+			table.insert(stands, put(takers[i % #takers + 1], team, rand:randomInt(3), rand))
+		end
+		local loads = {
+			B.copperWall,
+			B.titaniumWallLarge,
+			B.thoriumWall,
+			B.coreShard,
+			B.air,
+			U.dagger,
+			U.fortress,
+			U.flare,
+			U.nova,
+			U.scepter,
+			U.crawler,
+			U.risso,
+		}
+		local crowd = { U.dagger, U.fortress, U.scepter, U.flare, U.fortress }
+		local I = Items :: any
+		local costs = { I.copper, I.lead, I.titanium, I.thorium }
+		local plans = { B.copperWall, B.titaniumWall, B.copperWallLarge, B.thoriumWall, B.conveyor, B.titaniumConveyor }
+		for i = 0, 199 do
+			row(OP, i)
+			Time.clear()
+			clear()
+			startIds()
+			Tmp.v1:setZero()
+			local rules = Rules.new()
+			Vars.state.rules = rules
+			rules.unitCap = 1000
+			rules.enemyCoreBuildRadius = 60
+			local team = Team.get(rand:randomInt(1, 2))
+			local taker = some(stands)
+			local carrier = some(carriers)
+			local cx = f32(taker.x + rand:range(14))
+			local u = make(carrier, team, cx, f32(taker.y + rand:range(14)), rand)
+			if taker.block == B.payloadVoid then
+				taker.payload = nil
+			end
+			for _ = 1, rand:randomInt(1, 6) do
+				u:setPropObject(LAccess.payloadType, some(loads))
+				row(COMP, u.payloads.size, b(u:payloadUsed()), b(u:hasPayload()))
+			end
+			for _ = 1, rand:randomInt(4) do
+				local type_ = some(crowd)
+				local x = f32(u.x + rand:range(8))
+				make(type_, team, x, f32(u.y + rand:range(8)), rand)
+			end
+			Groups.unit:updatePhysics()
+			local kind = Vars.content:unit(rand:randomInt(30))
+			local other = make(kind, Team.get(rand:randomInt(1, 2)), 20, 20, rand)
+			row(ASK, b(u:canPickup(other)), b(u:canPickupPayload(UnitPayload.new(other))))
+			for _ = 1, 6 do
+				local x = rand:randomInt(MAP - 1)
+				local build = Vars.world:build(x, rand:randomInt(MAP - 1))
+				if build ~= nil then
+					row(ASK, build:pos(), b(u:canPickup(build)), b(u:canPickupPayload(BuildPayload.new(build))))
+				end
+			end
+			for _ = 1, 2 do
+				local can, dropped = u:canDropPayload(), u:dropLastPayload()
+				row(ASK, b(can), b(dropped), u.payloads.size, b(taker:getPayload() ~= nil), Groups.unit:size())
+			end
+			u:setPropObject(LAccess.payloadType, nil)
+			u:setPropObject(LAccess.team, if rand:randomInt(1) == 0 then Team.get(rand:randomInt(1, 2)) else I.copper)
+			logUnit(u)
+
+			local mech = make(some(mechs), team, 200, 200, rand)
+			for _ = 1, 4 do
+				mech.walkTime = rand:random(400)
+				row(ASK, b(mech:walkExtend(true)), b(mech:walkExtend(false)))
+			end
+
+			local mines = some(miners)
+			local mx = rand:random(400)
+			local miner = make(mines, team, mx, rand:random(400), rand)
+			rules.unitMineSpeedMultiplier = rand:randomInt(2)
+			row(
+				ASK,
+				b(miner:canMine()),
+				b(miner:canMine(I.copper)),
+				b(miner:canMine(I.titanium)),
+				b(miner:canMine(I.coal))
+			)
+			for _ = 1, 8 do
+				local x = rand:randomInt(-1, MAP)
+				local tile = Vars.world:tile(x, rand:randomInt(-1, MAP))
+				local result = miner:getMineResult(tile)
+				row(
+					TILE,
+					posOf(tile),
+					idOf(result),
+					b(miner:validMine(tile, false)),
+					b(miner:validMine(tile, true)),
+					b(miner:validMine(tile))
+				)
+			end
+
+			-- the drop zone pushes the other team out, and fog hides what no one sees
+			rules.waves = rand:randomInt(4) ~= 0
+			rules.dropZoneRadius = 80
+			local some30 = Vars.content:unit(rand:randomInt(30))
+			local side = Team.get(rand:randomInt(1, 2))
+			local px = f32(3 * 8 + rand:range(90))
+			local pushed = make(some30, side, px, f32((MAP - 4) * 8 + rand:range(30)), rand)
+			for _ = 1, 3 do
+				pushed:update()
+			end
+			logUnit(pushed)
+			rules.waves = false
+			rules.fog = rand:randomInt(3) ~= 0
+			local sharded, crux = Team.sharded, Team.crux
+			row(ASK, b(pushed:inFogTo(sharded)), b(pushed:inFogTo(crux)), b(u:inFogTo(sharded)), b(u:inFogTo(crux)))
+			rules.fog = false
+
+			-- a unit takes another type, and a dummy goes with its building
+			local before = Vars.content:unit(rand:randomInt(30))
+			local swapped = make(before, team, 100, 100, rand)
+			swapped:setType(Vars.content:unit(rand:randomInt(30)))
+			row(
+				ASK,
+				swapped.type.id,
+				#swapped.mounts,
+				#swapped.abilities,
+				b(swapped.maxHealth),
+				b(swapped.armor),
+				b(swapped.hitSize),
+				b(swapped.drag),
+				b(swapped.health)
+			)
+			local dummy = make(U.dummy, team, 100, 100, rand)
+			local which = rand:randomInt(3)
+			dummy.building = if which == 0
+				then nil
+				elseif which == 1 then taker
+				else BuildPayload.new(B.copperWall, team).build
+			if which == 3 then
+				local gone = put(B.copperWall, team, 0, rand)
+				if gone ~= nil then
+					gone.tile:remove()
+				end
+				dummy.building = gone
+			end
+			dummy:update()
+			row(ASK, which, b(dummy:isAdded()), b(dummy:canLand()))
+
+			if i % 3 ~= 0 then
+				continue
+			end
+			clear()
+			local core = team:core()
+			for _, item in costs do
+				core.items:set(item, if rand:randomInt(1) == 0 then rand:randomInt(30) else 200)
+			end
+			rules.buildCostMultiplier = if rand:randomInt(4) == 0 then 0 else 1
+			rules.infiniteResources = rand:randomInt(9) == 0
+			local builds = some(builders)
+			local bx = f32(core.x + rand:range(50))
+			local builder = make(builds, team, bx, f32(core.y + rand:range(50)), rand)
+			for j = 0, 4 do
+				local x = math.clamp(builder:tileX() + Num.idiv(rand:randomInt(-30, 30), j % 2 + 1), 0, MAP - 1)
+				local y = math.clamp(builder:tileY() + rand:randomInt(-8, 8), 0, MAP - 1)
+				local plan: any
+				if rand:randomInt(5) == 0 then
+					plan = BuildPlan.new(x, y)
+				else
+					local rotation = rand:randomInt(3)
+					plan = BuildPlan.new(x, y, rotation, some(plans))
+				end
+				builder:addBuild(plan, rand:randomInt(1) == 0)
+			end
+			local cut = builder.plans:get(rand:randomInt(builder.plans.size - 1))
+			builder:removeBuild(cut.x, cut.y + rand:randomInt(1), cut.breaking)
+			row(TILE, builder.plans.size)
+			for _ = 1, 40 do
+				Time.update()
+				for _, o in Groups.unit do
+					tame(o)
+				end
+				Groups.unit:updatePhysics()
+				Vars.state.teams:updateTeamStats()
+				Groups.unit:update()
+				local plan = builder:buildPlan()
+				row(
+					TILE,
+					builder.plans.size,
+					if plan == nil then -1 else plan.x,
+					if plan == nil then -1 else plan.y,
+					b(plan ~= nil and plan.stuck),
+					b(plan ~= nil and plan.initialized),
+					b(if plan == nil then -1.0 else plan.progress),
+					b(builder:activelyBuilding())
+				)
+			end
+			row(
+				COMP,
+				core.items:get(I.copper),
+				core.items:get(I.lead),
+				core.items:get(I.titanium),
+				core.items:get(I.thorium)
+			)
+		end
+		local _, low0 = Mathf.rand:getState(0)
+		local _, low1 = Mathf.rand:getState(1)
+		row(END, Num.int32(low0), Num.int32(low1))
+		local bad = units.endLog(want)
+		if bad ~= nil then
+			error(bad, 0)
+		end
+	end)
+end
+
+-- The unit a block lends its controller, as VectorsEntities.blockUnit does.
+function unitruns.blockUnit()
+	local want = entities.vectors("blockunit")
+	local b = bits
+	local walls = { "thoriumWall", "copperWallLarge", "titaniumWall" }
+	play(function()
+		makeMap(Rand.new(SEED + 5000))
+		Vars.state.rules = Rules.new()
+		Mathf.rand:setSeed(SEED)
+		local rand = Rand.new(SEED + 5001)
+		units.startLog(want)
+		for i = 0, 39 do
+			local u = (UnitTypes :: any).block:create(Team.derelict)
+			row(ASK, b(u:isDead()), b(u:isValid()), b(u:isAdded()), b(u.x), b(u.y))
+			local x = rand:randomInt(1, MAP - 3)
+			local tile = Vars.world:tile(x, rand:randomInt(1, MAP - 3))
+			tile:setBlock((Blocks :: any)[walls[i % 3 + 1]], Team.crux, 0)
+			local build = tile.build
+			build.health = rand:random(1, build.maxHealth)
+			u:setTile(build)
+			row(
+				UNIT,
+				b(u.x),
+				b(u.y),
+				b(u.health),
+				b(u.maxHealth),
+				b(u.hitSize),
+				u.team.id,
+				b(u:isDead()),
+				b(u:isValid()),
+				b(u:isAdded()),
+				b(u.tile == build)
+			)
+			for _ = 1, 6 do
+				local op = rand:randomInt(5)
+				row(OP, op)
+				if op == 0 then
+					local amount = rand:random(30)
+					u:damage(amount, rand:randomInt(1) == 0)
+				elseif op == 1 then
+					u:setTeam(Team.get(rand:randomInt(1, 2)))
+				elseif op == 2 then
+					u:update()
+				elseif op == 3 then
+					u.ammo = rand:random(9)
+					u.rotation = rand:random(360)
+				elseif op == 4 then
+					if rand:randomInt(3) == 0 then
+						u:killed()
+					end
+				else
+					build:damage(rand:random(50))
+				end
+				row(
+					UNIT,
+					b(u.x),
+					b(u.y),
+					b(u.rotation),
+					b(u.health),
+					u.team.id,
+					b(u:isDead()),
+					b(u.dead),
+					b(u:isValid()),
+					b(u:isAdded()),
+					b(u:ammof()),
+					b(build.health),
+					build.team.id,
+					b(build.dead)
+				)
+			end
+		end
+		local _, low0 = Mathf.rand:getState(0)
+		local _, low1 = Mathf.rand:getState(1)
+		row(END, Num.int32(low0), Num.int32(low1))
+		local bad = units.endLog(want)
+		if bad ~= nil then
+			error(bad, 0)
+		end
+	end)
+end
+
+local WORK = { "move, fight and die", "build", "mine", "carry" }
+
+-- The tests of the maps from..to, from 0: a map and its ten units are one test. Three specs share the maps out, so that
+-- they run at once.
+function unitruns.maps(from: number, to: number): { [string]: () -> () }
+	local tests: { [string]: () -> () } = {}
+	for map = from, math.min(to, (#vectors - 1) // 10) do
+		local first, last = vectors[map * 10 + 1], vectors[math.min(map * 10 + 10, #vectors)]
+		local what = if first.job == last.job
+			then WORK[first.job + 1]
+			else `{WORK[first.job + 1]} or {WORK[last.job + 1]}`
+		tests[`map {map + 1}: the units {first.unit} to {last.unit} {what} as Java's do`] = function()
+			runMap(map)
+		end
+	end
+	return tests
+end
+
+return unitruns

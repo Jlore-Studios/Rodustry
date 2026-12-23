@@ -292,11 +292,19 @@ return keep({ Vars }, {
 		ability:update(nil)
 		assert.equal(ability.timer, 30)
 		local unit = { team = Team.sharded, x = 8, y = 16, rotation = 90 }
-		assert.errors(function()
-			ability:update(unit)
-			ability:update(unit)
-		end, "not yet ported (Damage.applySuppression)")
+		local suppressed = 0
+		local damage = Needs.Damage
+		Needs.Damage = {
+			applySuppression = function(team: any)
+				assert.equal(team, Team.sharded)
+				suppressed += 1
+			end,
+		}
+		ability:update(unit)
+		ability:update(unit)
+		Needs.Damage = damage
 		Time.delta = delta
+		assert.equal(suppressed, 1)
 	end,
 
 	["what other lanes own isn't ported"] = function()
@@ -341,13 +349,6 @@ return keep({ Vars }, {
 		bullet.shootEffect = lightning.shootEffect
 		bullet.bullet = BulletType.new(1, 1)
 		local cases: { { any } } = {
-			{ EnergyFieldAbility.new(), "Units.nearby" },
-			{ RepairFieldAbility.new(), "Units.nearby" },
-			{ ShieldRegenFieldAbility.new(), "Units.nearby" },
-			{ StatusFieldAbility.new({}, 1, 1, 1), "Units.nearby" },
-			{ arc, "Units.nearbyEnemies" },
-			{ UnitSpawnAbility.new({}, 1, 0, 0), "Units.canCreate" },
-			{ LiquidRegenAbility.new(), "Puddles.get" },
 			{ lightning, "Lightning.create" },
 		}
 		for _, case in cases do
@@ -361,19 +362,31 @@ return keep({ Vars }, {
 		bullet:update(unit)
 		assert.equal(Groups.bullet:size(), 1)
 		Groups.clear()
-		assert.errors(function()
-			LiquidExplodeAbility.new():death(unit)
-		end, "not yet ported (Puddles.deposit)")
-		assert.errors(function()
-			SpawnDeathAbility.new(Vars.content:unit("dagger"), 1, 1):death(unit)
-		end, "not yet ported (units (M9))")
-		assert.errors(function()
-			Needs.Call.unitSafeDeath(unit)
-		end, "not yet ported (Call.unitSafeDeath)")
+		Vars.world = world
 		assert.errors(function()
 			ForceFieldAbility.new():displayBars(nil, nil)
 		end, "not yet ported (the UI bars)")
 		Vars.world = world
+	end,
+
+	["a unit's death spawns what its ability says, on its team and around it"] = function()
+		build()
+		Vars.initWorld()
+		Vars.world:resize(4, 4)
+		Vars.world.tiles:fill()
+		Groups.clear()
+		Vars.state.rules.unitCap = 10
+		local ability = SpawnDeathAbility.new(Vars.content:unit("dagger"), 3, 1)
+		ability:death({ team = Team.crux, x = 16, y = 16, rotation = 90 })
+		Groups.unit:update()
+		assert.equal(Groups.unit:size(), 3)
+		for _, spawned in Groups.unit do
+			assert.equal({ spawned.className, spawned.type.name, spawned.team.id }, { "MechUnit", "dagger", 2 })
+			assert.truthy(spawned:within(16, 16, 1.001))
+			assert.truthy(not spawned.dead)
+		end
+		Groups.clear()
+		Vars.init()
 	end,
 
 	["a client's MoveEffect makes effects, and a server's does nothing"] = function()

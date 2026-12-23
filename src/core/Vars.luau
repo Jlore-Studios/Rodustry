@@ -36,6 +36,12 @@ Vars.iconSmall = 8 * 3
 -- The world the game runs in. Null in upstream until the game loads a map, and the same here.
 Vars.world = (nil :: any) :: World.World
 
+-- The longest text a ping shows, in characters. Java's constant 40.
+Vars.maxPingTextLength = 40
+
+-- How far a player reaches to give and take items, in world units. Java's constant 220f.
+Vars.itemTransferRange = 220
+
 -- Units are circles of this part of their hit size to each other's physics. Java's 0.6f.
 Vars.unitCollisionRadiusScale = 0.6000000238418579
 
@@ -64,8 +70,20 @@ Vars.steam = false
 -- content-init event, at Short.MAX_VALUE - 20 in both axes; BuildPayload makes it on first use here.
 Vars.emptyTile = nil :: any
 
--- The fog-of-war controller. Upstream's launcher makes it in Vars.init(); nil until it is ported.
+-- The fog-of-war controller, which initWorld() makes; nil in a game without a world.
 Vars.fogControl = nil :: any
+
+-- The campaign's universe, which initWorld() makes where the host has made Core.settings; nil without them.
+Vars.universe = nil :: any
+
+-- Duration of one turn in ticks. Java's 2 * Time.toMinutes.
+Vars.turnDuration = 2 * 3600
+
+-- Chance of an invasion per turn, 1 = 100%. Java's 1f / 100f.
+Vars.baseInvasionChance = 0.009999999776482582
+
+-- How many minutes have to pass before invasions in a *captured* sector start.
+Vars.invasionGracePeriod = 20
 
 -- The block indexer, which initWorld() makes; nil in a game without a world.
 Vars.indexer = nil :: any
@@ -124,6 +142,8 @@ Vars.assetCache = nil :: any
 
 -- The port a server listens on, unless its config says otherwise. Java's constant 6567.
 Vars.port = 6567
+-- Maximum distance between mine and core that supports automatic transferring.
+Vars.mineTransferRange = 220
 
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000
@@ -139,6 +159,7 @@ function Vars.init()
 		dropWorld = nil
 		Vars.world, Vars.spawner, Vars.indexer = nil :: any, nil, nil
 		Vars.pathfinder, Vars.controlPath = nil, nil
+		Vars.fogControl, Vars.universe = nil :: any, nil
 	end
 	Rules.clearHolders()
 	Vars.state = GameState.new()
@@ -159,13 +180,17 @@ end
 
 -- The rest of upstream's Vars.init(): the world and what listens for its events, made in upstream's order. It is apart
 -- since most users of the content alone need no world. The last call's objects stop listening.
--- Not yet ported: the unit pathfinder and the fog.
+-- The universe reads its time from the settings, so it is made only where the host has made those.
+-- Not yet ported: the unit pathfinder.
 function Vars.initWorld()
 	if dropWorld ~= nil then
 		dropWorld()
 	end
 	dropWorld = (require :: any)("./arc/Events").collect(function()
 		Vars.world = (require :: any)("./core/World").new()
+		Vars.universe = if (require :: any)("./arc/Core").settings ~= nil
+			then (require :: any)("./game/Universe").new()
+			else nil
 		Vars.spawner = (require :: any)("./ai/WaveSpawner").new()
 		Vars.indexer = (require :: any)("./ai/BlockIndexer").new()
 		Vars.pathfinder = (require :: any)("./ai/Pathfinder").new()
@@ -173,6 +198,7 @@ function Vars.initWorld()
 		-- Its listeners are static, and went with the last world's.
 		ControlPathfinder.initialized = false
 		Vars.controlPath = ControlPathfinder.new()
+		Vars.fogControl = (require :: any)("./game/FogControl").new()
 	end)
 end
 
