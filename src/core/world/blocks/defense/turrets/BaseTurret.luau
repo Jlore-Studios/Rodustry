@@ -1,14 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/BaseTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the activation bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- The base of every turret: a range, a rotation speed and an optional coolant consumer.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
--- of the activation bar, which setBars stores for a turret with an activationTime.
 -- The building's float rotation hides Building's int one in Java. Here it is rotationField, and rotation stays Building's.
 -- init gives the dumped consumers their classes first (Block.convertConsumers), since the coolant lookup
 -- reads them before Block's init runs; upstream's are born instances.
+local Bar = require("../../../../ui/Bar")
+local Core: any = require("../../../../arc/Core")
 local Block = require("../../../Block")
 local BlockStatus = require("../../../meta/BlockStatus")
 local Building: any = require("../../../../entities/Building")
@@ -34,10 +34,6 @@ local BaseTurret = setmetatable({}, Block)
 BaseTurret.__index = BaseTurret
 
 export type BaseTurret = any
-
-local function notPorted(what: string): never
-	error(`BaseTurret: not yet ported ({what})`, 3)
-end
 
 function BaseTurret.construct(self: BaseTurret, name: string)
 	Block.construct(self, name)
@@ -134,8 +130,16 @@ function BaseTurret.setBars(self: BaseTurret)
 	Block.setBars(self)
 
 	if self.activationTime > 0 then
-		self:addBar("activationtimer", function(_entity: any): any
-			return notPorted("UI")
+		self:addBar("activationtimer", function(entity: any): any
+			return Bar.new(function(): string
+				return if entity.activationTimer > 0
+					then Core.bundle:format("bar.activationtimer", { Mathf.ceil(f32(entity.activationTimer / 60)) })
+					else Core.bundle:get("bar.activated")
+			end, function(): any
+				return if entity.activationTimer > 0 then Pal.lightOrange else Pal.techBlue
+			end, function(): number
+				return f32(1 - f32(entity.activationTimer / self.activationTime))
+			end)
 		end)
 	end
 end

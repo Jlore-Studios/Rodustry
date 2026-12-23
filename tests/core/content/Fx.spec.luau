@@ -3,6 +3,8 @@
 -- The content effects (src/core/content/Fx.luau and the classes that make their own) against what upstream's drew:
 -- every effect at three moments of its life, with no data and with each kind that changes it, then what creating each
 -- adds to the world, by effects.json (tools/extract/VectorsView.java).
+local Icon = require("../../../src/core/gen/Icon")
+local TextureRegionDrawable = require("../../../src/core/arc/scene/style/TextureRegionDrawable")
 local assert = require("../../assert")
 local Blocks = require("../../../src/core/content/Blocks")
 local Color = require("../../../src/core/arc/graphics/Color")
@@ -148,10 +150,8 @@ local makers: { [string]: () -> any } = {
 	end,
 }
 
--- What the port can't draw yet, by why it errors: Java's has no icon without a font either, and throws.
+-- What the port can't draw yet, by why it errors.
 local PENDING: { [string]: string } = {
-	["Fx.unitCapKill"] = "Fx: not yet ported (Icon)",
-	["Fx.unitEnvKill"] = "Fx: not yet ported (Icon)",
 	["Fx.fireRemove"] = "Fx: not yet ported (FireComp)",
 }
 
@@ -183,6 +183,7 @@ local function setup(): any
 	Vars.content:createBaseContent()
 	Vars.content:init()
 	local list = drawn.setupRenderer()
+	share(Icon)
 	for _, effect in ContentData.effects() do
 		share(effect)
 	end
@@ -196,6 +197,8 @@ local function setup(): any
 	UnitTypes.dagger.fullIcon = Core.atlas:find("half")
 	UnitTypes.block.fullIcon = Core.atlas:find("wide")
 	Items.copper.fullIcon = Core.atlas:find("half")
+	Icon.warning = TextureRegionDrawable.new(Core.atlas:find("plain"))
+	Icon.cancel = TextureRegionDrawable.new(Core.atlas:find("wide"))
 	Time.time = 37.5
 	Time.delta = 1.25
 	return list

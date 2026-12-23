@@ -1,13 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Build.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: static fog and what a client shows and plays error.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the three validPlace forms are one function.
 
 -- Placing and breaking blocks: the validity checks, and the server calls that start a placement or a break.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - Fog: the static-fog clause of validPlaceIgnoreUnits (Vars.fogControl).
---   - The indexer: getEnemyOverlap, and with it the place-range check's last term.
---   - What a client shows and plays: the effects (Effect.at).
+-- A check that reads the world, the fog or the indexer errors in a game that has made none (Vars.initWorld() makes them).
 --
 -- Where the port differs from Java:
 --   - The three validPlace forms are one function; checkVisible and checkCoreRadius default true, as the shorter
@@ -67,7 +64,6 @@ local function liquids(): any
 	return liquidsModule
 end
 
--- Vars.world, which lands with the rest of the world wiring.
 local function world(): any
 	local found = vars().world
 	if found == nil then
@@ -77,11 +73,7 @@ local function world(): any
 end
 
 local function tilesize(): number
-	local found = vars().tilesize
-	if found == nil then
-		return notPorted("Vars.tilesize")
-	end
-	return found
+	return vars().tilesize
 end
 
 local function fogControl(): any

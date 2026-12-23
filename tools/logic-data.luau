@@ -76,11 +76,12 @@ function logicData.iconc(): string
 	table.insert(out, "")
 	table.insert(out, "-- The names in codes, in the font's order.")
 	table.insert(out, "Iconc.NAMES = {")
-	local used = {}
+	local used, characters = {}, {}
 	for _, glyph in config.glyphs do
 		local name = Strings.kebabToCamel(glyph.css)
 		assert(not used[name], `two glyphs are called {name}`)
-		used[name] = true
+		assert(not characters[glyph.code], `two glyphs are the character {glyph.code}`)
+		used[name], characters[glyph.code] = true, true
 		table.insert(out, `\t"{name}",`)
 	end
 	table.insert(out, "}")

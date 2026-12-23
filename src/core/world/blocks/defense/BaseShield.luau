@@ -110,7 +110,7 @@ function BaseShield.drawPlace(self: BaseShield, x: number, y: number, rotation: 
 		x * Vars.tilesize + self.offset,
 		y * Vars.tilesize + self.offset,
 		self.radius,
-		Vars.player:team().color
+		Vars.player.team.color
 	)
 end
 

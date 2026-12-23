@@ -188,9 +188,7 @@ function ops.player(a)
 		dead = function(): boolean
 			return mine == nil
 		end,
-		unit = function(): any
-			return mine
-		end,
+		unit = mine,
 		core = function(self: any): any
 			return self.team:core()
 		end,
@@ -654,7 +652,8 @@ return keep({ Core, Vars }, {
 			service:init()
 		end)
 		SStat.mapsMade:add()
-		local now = Time.millis()
+		-- The timer's clock, which another spec's Time.setMillis doesn't move.
+		local now = Time.nanosToMillis(Time.nanos())
 		Timer.instance():update(now + 1900, 0)
 		posts()
 		assert.equal(happened, {})

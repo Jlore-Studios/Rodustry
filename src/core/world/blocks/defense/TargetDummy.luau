@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/TargetDummy.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the damage bar's contents, the configuration table, and fonts for its text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- Tethers an invulnerable dummy unit and reports the damage per second it takes: a DPS meter for
 -- testing turrets.
@@ -12,9 +12,11 @@
 --   - The static maxDummySize is a module field, as statics are.
 --   - unitType reads UnitTypes.dummy at construction, upstream's field initializer: a hand-made
 --     dummy before a content build has none, as Door's effects read Fx the same way.
--- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
--- of the dps bar, which setBars stores in place of the health bar, and buildConfiguration. The building's draw ends in
--- Drawf.text, which errors until fonts are there.
+local Bar = require("../../../ui/Bar")
+local Pal = require("../../../graphics/Pal")
+local StatUnit = require("../../meta/StatUnit")
+local Styles: any = require("../../../ui/Styles")
+local TextField: any = require("../../../arc/scene/ui/TextField")
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Core: any = require("../../../arc/Core")
@@ -34,16 +36,15 @@ local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
+-- Float.MAX_VALUE
+local FLOAT_MAX = 3.4028234663852886e38
+
 local TargetDummy = setmetatable({}, Block)
 TargetDummy.__index = TargetDummy
 
 export type TargetDummy = any
 
 TargetDummy.maxDummySize = 30
-
-local function notPorted(what: string): never
-	error(`TargetDummy: not yet ported ({what})`, 3)
-end
 
 -- The entity groups, required on first use.
 local function groups(): any
@@ -104,8 +105,14 @@ function TargetDummy.setBars(self: TargetDummy)
 	Block.setBars(self)
 	self:removeBar("health")
 
-	self:addBar("dps", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("dps", function(entity: any): any
+		return Bar.new(function(): string
+			return entity:displayDPS(false)
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return f32(1 - f32(entity.reset / entity.resetTime))
+		end)
 	end)
 end
 
@@ -307,8 +314,57 @@ function TargetDummyBuild.damage(self: any, amount: number, withEffect: boolean?
 	--just in case
 end
 
-function TargetDummyBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+function TargetDummyBuild.buildConfiguration(self: any, root: any)
+	root
+		:tableCons(function(t)
+			local filters, parseInt, parseFloat = TextField.TextFieldFilter, Strings.parseInt, Strings.parseFloat
+			t:background(Styles.black6)
+			t:defaults():left()
+
+			t:check(Core.bundle:get("rules.enemyteam"), self.unitTeam ~= self.team, function(b)
+				self:configureInt(0, Mathf.num(b))
+			end)
+				:colspan(3)
+				:row()
+			t:check(Core.bundle:get("stat.flying"), self.boosting, function(b)
+				self:configureInt(1, Mathf.num(b))
+			end)
+				:colspan(3)
+				:row()
+			t:add(Core.bundle:get("stat.armor"))
+			t:fieldFilter(tostring(Num.toInt(self.unitArmor)), filters.digitsOnly, function(s)
+				self:configureInt(2, parseInt(s))
+			end)
+				:valid(function(val: string): boolean
+					return parseInt(val, 2147483647) < 100000
+				end)
+				:width(200)
+				:padLeft(8)
+				:colspan(2)
+				:row()
+			t:add(Core.bundle:get("stat.resettime"))
+			t:fieldFilter(Strings.autoFixed(f32(self.resetTime / 60), 2), filters.floatsOnly, function(s)
+				self:configureInt(3, Num.toInt(f32(parseFloat(s) * 60)))
+			end)
+				:valid(Strings.canParsePositiveFloat)
+				:padLeft(8)
+				:growX()
+			t:add(StatUnit.seconds:localized()):padLeft(8):row()
+			t:add(Core.bundle:get("stat.hitsize"))
+			t:fieldFilter(Num.floatToString(f32(self.dummySize / Vars.tilesize)), filters.floatsOnly, function(s)
+				self:configureInt(4, Num.floatToIntBits(f32(parseFloat(s) * Vars.tilesize)))
+			end)
+				:valid(function(val: string): boolean
+					local parsed = parseFloat(val, FLOAT_MAX)
+					return parsed >= f32(0.1) and parsed <= TargetDummy.maxDummySize
+				end)
+				:padLeft(8)
+				:growX()
+			t:add(StatUnit.blocks:localized()):padLeft(8)
+		end)
+		:top()
+		:grow()
+		:margin(8)
 end
 
 --helper to send the rest of values, since config does not support arrays
