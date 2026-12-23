@@ -168,8 +168,8 @@ local function play(name: string)
 		-- What Android says of a jar it can't load, and an error that says nothing.
 		local MESSAGES: { [string]: string } = { ["0"] = "ab Writable Dex ab", ["1"] = "writable-dex" }
 		local own: any = mods
-		function own.importMod(_self: any, file: any)
-			error(Throwable.new("java.io.IOException", MESSAGES[file:name()]), 0)
+		function own.importMod(_self: any, from: any)
+			error(Throwable.new("java.io.IOException", MESSAGES[from:name()]), 0)
 		end
 	end
 	local ui: any = setmetatable({}, UI)

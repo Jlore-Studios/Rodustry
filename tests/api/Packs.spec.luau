@@ -354,7 +354,7 @@ return keep({ Core, Vars }, {
 		refuses({ TIN, TIN }, 'two packs are "tin"')
 		shape("[1]", "a pack is an object")
 		shape('{"name": "x", "content": [}', "it is no JSON: Found a punctuator")
-		shape("\xff", "it is no UTF-8")
+		shape(string.char(255), "it is no UTF-8")
 		shape("{}", 'a pack has a name of up to 50 letters, digits, "-" and "_"')
 		for _, name in { '""', '"a b"', '"-a"', '"é"', "3", `"{string.rep("a", 51)}"`, '"../a"' } do
 			shape(`\{"name": {name}}`, "a pack has a name")
