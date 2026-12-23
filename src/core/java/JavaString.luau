@@ -238,6 +238,34 @@ function JavaString.equalsIgnoreCase(a: string, b: string): boolean
 	return true
 end
 
+-- s.substring(from, to), to its end without a to. Both count chars from 0.
+function JavaString.substring(s: string, from: number, to: number?): string
+	local units, n = JavaString.toChars(s)
+	local stop = to or n
+	if from < 0 or stop > n or from > stop then
+		error(`StringIndexOutOfBoundsException: begin {from}, end {stop}, length {n}`, 0)
+	end
+	return JavaString.fromChars(units, from, stop - from)
+end
+
+-- String.CASE_INSENSITIVE_ORDER, and a.compareToIgnoreCase(b): by the first chars that differ in the lowercase of their
+-- uppercase, and then by length. Below 0 if a is first, and what Java gives, but that a letter past U+FFFF with a case is
+-- compared by its two chars.
+function JavaString.compareToIgnoreCase(a: string, b: string): number
+	local ca, count = JavaString.toChars(a)
+	local cb, other = JavaString.toChars(b)
+	for i = 0, math.min(count, other) - 1 do
+		local x, y = readu16(ca, 2 * i), readu16(cb, 2 * i)
+		if x ~= y then
+			x, y = Character.toLowerCase(Character.toUpperCase(x)), Character.toLowerCase(Character.toUpperCase(y))
+			if x ~= y then
+				return x - y
+			end
+		end
+	end
+	return count - other
+end
+
 -- s.trim(): without the chars up to a space at both ends.
 function JavaString.trim(s: string): string
 	local first, last = 1, #s

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no tables; the renames are listed below.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the renames listed below.
 
 -- A building's data and behavior (docs/ENTITY_COMPONENTS.md): the mixin every Building assembles. It holds the comp's
 -- fields as a fields table of defaults and its methods as functions taking the entity first. A method calls the
@@ -27,14 +27,14 @@
 --   from run to run. The port keeps the order the edges are walked in, so a world replays the same.
 -- - configured looks a value's handler up by its Java class: configurationKey says which key stands for which.
 --
--- Partial, each missing path erroring "not yet ported (<what>)":
--- - The tables a player is shown (display and its parts).
 -- Vars.indexer and Vars.pathfinder are nil in a game without Vars.initWorld(). What only tells them of a change is skipped
 -- there (each rebuilds itself from the world when it loads).
 local Align = require("../../arc/util/Align")
+local Bits = require("../../arc/struct/Bits")
 local BlockFlag = require("../../world/meta/BlockFlag")
 local BlockRenderer = require("../../graphics/BlockRenderer")
 local BlockStatus = require("../../world/meta/BlockStatus")
+local Category = require("../../type/Category")
 local Color = require("../../arc/graphics/Color")
 local Core = require("../../arc/Core")
 local Displayable = require("../../ui/Displayable")
@@ -47,6 +47,7 @@ local Geometry = require("../../arc/math/geom/Geometry")
 local Graphics = require("../../arc/Graphics")
 local HeatBlock = require("../../world/blocks/heat/HeatBlock")
 local Icon = require("../../gen/Icon")
+local Image = require("../../arc/scene/ui/Image")
 local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
 local ItemModule = require("../../world/modules/ItemModule")
@@ -64,9 +65,12 @@ local Point2 = require("../../arc/math/geom/Point2")
 local PowerGraph = require("../../world/blocks/power/PowerGraph")
 local PowerModule = require("../../world/modules/PowerModule")
 local Rect = require("../../arc/math/geom/Rect")
+local Scaling = require("../../arc/util/Scaling")
 local Senseable = require("../../logic/Senseable")
 local Seq = require("../../arc/struct/Seq")
 local Sounds = require("../../gen/Sounds")
+local StatUnit = require("../../world/meta/StatUnit")
+local Strings = require("../../arc/util/Strings")
 local Team = require("../../game/Team")
 local Time = require("../../arc/util/Time")
 
@@ -1741,6 +1745,132 @@ end
 -- Displayable's default.
 BuildingComp.displayable = Displayable.displayable
 
+-- A row for each content a module's flow has shown so far, with its icon and its rate, which adds rows as more flow.
+--
+-- has, rate: the module's, for one content. icon: sets an icon's cell.
+local function displayFlow(
+	table: any,
+	contents: () -> any,
+	has: (any) -> boolean,
+	rate: (any) -> number,
+	icon: (any) -> any
+)
+	local ps = " " .. StatUnit.perSecond:localized()
+
+	table:row()
+	table:left()
+	table
+		:tableCons(function(l)
+			local current = Bits.new()
+
+			local function rebuild()
+				l:clearChildren()
+				l:left()
+				for _, content in contents() do
+					if has(content) then
+						icon(l:image(content.uiIcon):scaling(Scaling.fit)):padRight(3)
+						l:label(function(): string
+							return if rate(content) < 0 then "..." else Strings.fixed(rate(content), 1) .. ps
+						end):color(Color.lightGray)
+						l:row()
+					end
+				end
+			end
+
+			rebuild()
+			l:update(function()
+				for _, content in contents() do
+					if has(content) and not current:get(content.id) then
+						current:set(content.id)
+						rebuild()
+					end
+				end
+			end)
+		end)
+		:left()
+end
+
+function BuildingComp.display(entity: any, table: any)
+	local block = entity.block
+	-- display the block stuff
+	-- TODO duplicated code?
+	table
+		:tableCons(function(t)
+			t:left()
+			t:add(Image.new(block:getDisplayIcon(entity.tile))):scaling(Scaling.fit):size(8 * 4)
+			t:labelWrapString(block:getDisplayName(entity.tile)):left():width(190):padLeft(5)
+		end)
+		:growX()
+		:left()
+
+	table:row()
+
+	-- only display everything else if the team is the same
+	if entity.team == vars().player.team then
+		table
+			:tableCons(function(bars)
+				bars:defaults():growX():height(18):pad(4)
+
+				entity:displayBars(bars)
+			end)
+			:growX()
+		table:row()
+		table
+			:tableCons(function(t)
+				entity:displayConsumption(t)
+			end)
+			:growX()
+
+		local showsFlow = (block.category == Category.distribution or block.category == Category.liquid)
+			and block.displayFlow
+
+		if showsFlow then
+			local flowItems = entity:flowItems()
+
+			if flowItems ~= nil then
+				displayFlow(table, function(): any
+					return vars().content:items()
+				end, function(item)
+					return flowItems:hasFlowItem(item)
+				end, function(item)
+					return flowItems:getFlowRate(item)
+				end, function(cell)
+					return cell
+				end)
+			end
+
+			if entity.liquids ~= nil then
+				displayFlow(table, function(): any
+					return vars().content:liquids()
+				end, function(liquid)
+					return entity.liquids:hasFlowLiquid(liquid)
+				end, function(liquid)
+					return entity.liquids:getFlowRate(liquid)
+				end, function(cell)
+					return cell:size(32)
+				end)
+			end
+		end
+
+		if vars().net:active() and entity.lastAccessed ~= nil then
+			table:row()
+			table:add(Core.bundle:format("lastaccessed", { entity.lastAccessed })):width(260):wrap():left()
+		end
+
+		table:marginBottom(-5)
+	end
+end
+
+function BuildingComp.displayConsumption(entity: any, table: any)
+	table:left()
+	for _, cons in entity.block.consumers do
+		if cons.optional and cons.booster then
+			continue
+		end
+		cons:build(entity, table)
+	end
+end
+
 function BuildingComp.displayBars(self: any, root: any)
 	for _, bar in self.block:listBars() do
 		local result = bar(self)
@@ -2655,17 +2785,6 @@ function BuildingComp.getCursor(entity: any): any
 	return if entity.block.configurable and entity:interactable(vars().player.team)
 		then SystemCursor.hand
 		else SystemCursor.arrow
-end
-
--- What only a client calls, and isn't ported: the block's UI.
-BuildingComp.clientOnly = table.freeze({
-	"display",
-	"displayConsumption",
-})
-for _, name in BuildingComp.clientOnly do
-	(BuildingComp :: any)[name] = function(): never
-		return notPorted(`{name}, a client's`)
-	end
 end
 
 return BuildingComp

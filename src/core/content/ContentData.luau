@@ -34,6 +34,7 @@ local Bits = require("../arc/struct/Bits")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local DrawBlock = require("../world/draw/DrawBlock")
+local FloatingDecimal = require("../java/FloatingDecimal")
 local Interp: any = require("../arc/math/Interp")
 local KeyBind = require("../arc/input/KeyBind")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
@@ -1504,7 +1505,7 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 	elseif value["$float"] ~= nil then
 		return FLOATS[value["$float"]]
 	elseif value["$double"] ~= nil then
-		return tonumber(value["$double"])
+		return FloatingDecimal.parseDouble(value["$double"])
 	elseif value["$effect"] ~= nil then
 		local effect = effects[value["$effect"] + 1]
 		if effect == nil then

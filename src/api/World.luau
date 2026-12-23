@@ -7,6 +7,7 @@
 --
 -- The port keeps its game in statics, as upstream does, so a Luau VM has one world at a time: close() one before
 -- create() makes the next. The host stays for it, since loading the content is the slow part.
+local Administration = require("../core/net/Administration")
 local ByteArrayOutputStream = require("../core/java/ByteArrayOutputStream")
 local ContentType = require("../core/ctype/ContentType")
 local CRC32 = require("../core/java/CRC32")
@@ -16,11 +17,18 @@ local Events = require("../core/arc/Events")
 local Gamemode = require("../core/game/Gamemode")
 local GlobalVars: any = require("../core/logic/GlobalVars")
 local Groups: any = require("../core/gen/Groups")
+local Color = require("../core/arc/graphics/Color")
 local Host = require("./Host")
+local Intents = require("./Intents")
 local Mathf = require("../core/arc/math/Mathf")
+local Packets = require("../core/net/Packets")
+local Remote = require("../core/gen/Remote")
 local Rules = require("../core/game/Rules")
+local Seq = require("../core/arc/struct/Seq")
 local Team = require("../core/game/Team")
+local Time = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
+local Version: any = require("../core/core/Version")
 local Writes = require("../core/arc/util/io/Writes")
 
 local World = {}
@@ -60,6 +68,9 @@ export type Options = {
 export type Event =
 	{ type: "wave", tick: number, wave: number }
 	| { type: "teamOut", tick: number, team: string }
+	| { type: "joined", tick: number, player: string, team: string }
+	| { type: "left", tick: number, player: string, reason: string }
+	| { type: "chat", tick: number, player: string, text: string }
 	| { type: "roundOver", tick: number, wave: number, winner: string, placements: { { string } } }
 
 export type Status = {
@@ -70,11 +81,41 @@ export type Status = {
 	waveCountdown: number,
 	enemies: number,
 	gameOver: boolean,
+	-- no update runs: a "pvp" world without players on two teams waits, unless the rule pvpAutoPause is false
+	paused: boolean,
 	units: number,
 	buildings: number,
 	-- the teams with a core, by id
 	teams: { string },
 }
+
+export type JoinOptions = {
+	-- who it is, by a name of the host's that never changes, such as a user id
+	id: string,
+	-- what the others see
+	name: string,
+	-- the mode's pick if nil; "derelict" watches
+	team: string?,
+	-- "rrggbb", white if nil
+	color: string?,
+	admin: boolean?,
+	mobile: boolean?,
+	-- "en" if nil
+	locale: string?,
+}
+
+export type Player = {
+	id: string,
+	name: string,
+	team: string,
+	admin: boolean,
+	-- the unit they are, by id; nil while they have none
+	unit: number?,
+	x: number,
+	y: number,
+}
+
+export type Intent = Intents.Intent
 
 export type World = typeof(setmetatable({} :: {}, World))
 
@@ -340,6 +381,27 @@ local function placements(world: Game, winner: any): { { string } }
 end
 
 local function listen(world: Game)
+	Events.on(EventType.PlayerJoin, function(e: any)
+		local player = e.player
+		push(world, {
+			type = "joined",
+			tick = Vars.state.updateId,
+			player = player.con.uuid,
+			team = player.team.name,
+		})
+	end)
+	Events.on(EventType.PlayerLeave, function(e: any)
+		local con = e.player.con
+		push(world, { type = "left", tick = Vars.state.updateId, player = con.uuid, reason = con.refusal })
+	end)
+	Events.on(EventType.PlayerChatEvent, function(e: any)
+		push(world, {
+			type = "chat",
+			tick = Vars.state.updateId,
+			player = e.player.con.uuid,
+			text = e.message,
+		})
+	end)
 	Events.on(EventType.WaveEvent, function()
 		push(world, { type = "wave", tick = Vars.state.updateId, wave = Vars.state.wave })
 	end)
@@ -396,6 +458,20 @@ local function start(world: Game, options: Options)
 	end)
 	host.logic:play()
 	world.seen = teamsWithCores()
+
+	local server = Vars.netServer
+	-- How many may play, and what is told of them, is the host's to say.
+	server.admins:setPlayerLimit(0)
+	Administration.Config.showConnectMessages:set(false)
+	-- The world itself, which upstream streams to a player who joins or says /sync, is the API's to give.
+	server.sendWorldAndAssets = function() end
+	server.sendWorldData = function() end
+	local assign = server.assigner
+	server.assigner = function(player: any, players: any): any
+		-- Where no team can take a player, they watch.
+		return player.con.team or assign(player, players) or Team.derelict
+	end
+	Vars.net:host(Vars.port)
 end
 
 -- Makes a world and starts its game. Errors, saying what is wrong, when an option can't be.
@@ -440,6 +516,86 @@ function World.step(self: World, ticks: number?)
 	end
 end
 
+local JOIN = { id = true, name = true, team = true, color = true, admin = true, mobile = true, locale = true }
+
+-- Lets a player in. Returns whether the server took them, and if not why: upstream's KickReason ("nameInUse"), or a text.
+function World.join(self: World, options: JoinOptions): (boolean, string?)
+	local running = open(self)
+	known("a player", options, JOIN)
+	local id, color = options.id, options.color or "ffffff"
+	for _, field in { "id", "name" } do
+		local value = (options :: any)[field]
+		if type(value) ~= "string" or value == "" or utf8.len(value) == nil then
+			fail(`a player's {field} is a text`)
+		end
+	end
+	if type(color) ~= "string" or string.match(color, "^%x%x%x%x%x%x$") == nil then
+		fail(`a player's color is "rrggbb", not {color}`)
+	end
+	local team = if options.team == nil then nil else teamOf(options.team)
+
+	if options.admin then
+		Vars.netServer.admins:adminPlayer(id, id)
+	end
+	local con = running.host.connections:connect(id)
+	con.team = team
+	local connect = Packets.Connect.new()
+	connect.addressTCP = id
+	Vars.net:handleServerReceived(con, connect)
+	local packet = Packets.ConnectPacket.new()
+	packet.version, packet.versionType, packet.mods = Version.build, Version.type, Seq.new()
+	packet.name, packet.locale, packet.mobile = options.name, options.locale, options.mobile == true
+	packet.uuid, packet.usid = id, id
+	packet.color = Color.valueOf(color):rgba()
+	Vars.net:handleServerReceived(con, packet)
+	if con.player == nil then
+		running.host.connections:remove(con)
+		return false, con.refusal or "refused"
+	end
+	Remote.handleServer({ call = "connectConfirm" }, con)
+	return true
+end
+
+-- Takes a player out, if they are there.
+function World.leave(self: World, player: string)
+	local con = open(self).host.connections:find(player)
+	if con ~= nil then
+		con:disconnect("left")
+	end
+end
+
+-- Those who play, in the order they joined.
+function World.players(self: World): { Player }
+	local out: { Player } = {}
+	for _, con in open(self).host.connections:getConnections() do
+		local player = con.player
+		if player ~= nil then
+			table.insert(
+				out,
+				table.freeze({
+					id = con.uuid,
+					name = player.name,
+					team = player.team.name,
+					admin = player.admin,
+					unit = if player:dead() then nil else player.unit.id,
+					x = player.x,
+					y = player.y,
+				})
+			)
+		end
+	end
+	return table.freeze(out)
+end
+
+-- Does what a player asks, now (docs/API.md lists the intents). Returns whether the server took it, and if not, why.
+function World.apply(self: World, player: string, intent: Intent): (boolean, string?)
+	local con = open(self).host.connections:find(player)
+	if con == nil then
+		return false, "no such player"
+	end
+	return Intents.apply(con, intent)
+end
+
 function World.status(self: World): Status
 	open(self)
 	local state = Vars.state
@@ -453,6 +609,7 @@ function World.status(self: World): Status
 		waveCountdown = state.wavetime,
 		enemies = state.enemies,
 		gameOver = state.gameOver,
+		paused = state:isPaused(),
 		units = Groups.unit:size(),
 		buildings = Groups.build:size(),
 		teams = table.freeze(teams),
@@ -512,6 +669,18 @@ function World.hash(self: World): string
 			end
 		end
 	end
+	for _, player in Groups.player do
+		out:str(player:uuid())
+		out:i(player.team.id)
+		out:i(if player.unit == nil then -1 else player.unit.id)
+		for _, value in { player.x, player.y, player.mouseX, player.mouseY, player.deathTimer } do
+			out:f(value)
+		end
+		out:bool(player.shooting)
+		out:bool(player.boosting)
+		-- How far they may have gone since.
+		out:i(math.min(Time.timeSinceMillis(player.con.lastReceivedClientTime), 1500))
+	end
 	-- Groups.all leaves units and bullets out. Effects only show, but draw from the random state above.
 	for _, group in { Groups.all, Groups.unit, Groups.bullet } do
 		out:i(group:size())
@@ -553,6 +722,7 @@ function World.close(self: World)
 	games[self] = nil
 	running.drop()
 	if Host.current() == running.host then
+		Vars.net:closeServer()
 		running.host:leave()
 	end
 end
