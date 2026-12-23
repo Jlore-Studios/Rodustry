@@ -72,6 +72,8 @@ font can't show. Only `TargetDummy` is still partial in the lane's own folders, 
   `data/upstream/vectors/editor-dialogs.json`, and `EditorDialogs.spec.luau` replays it with `tests/editordialogs.luau`.
   A new dialog is a `Case` there and a test here. Buttons and fields are named by their number in the scene.
 - `SectorGenerateDialog` calls `World.loadSector`, which still errors as not ported (`systems`).
+- What a dialog leaves with takes three frames: one long enough to fade it, and two more until it's gone. A case that
+  closes one and goes on acts that often, or the next step finds the closed dialog on top.
 
 ## Conventions and decisions
 
