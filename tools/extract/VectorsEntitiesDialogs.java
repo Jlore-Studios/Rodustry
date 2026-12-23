@@ -88,6 +88,7 @@ public class VectorsEntitiesDialogs{
         pages.put("wrong", "{\"name\": 1}");
         pages.put("colon", "[{\"name\": \"Bad\", \"address\": [\"a.b:\"]}]");
         pages.put("text", "abc \u00e9\u4e2d");
+        pages.put("bare", "bare");
     }
 
     // What the dialogs talk to ----------------------------------------------------------------------------------------
@@ -159,8 +160,19 @@ public class VectorsEntitiesDialogs{
         }
         @Override public OutputStream getOutputStream(){ return sent; }
         @Override public int getResponseCode(){ return Integer.parseInt(reply.split(" ")[0]); }
-        @Override public String getHeaderField(String name){ return name.equalsIgnoreCase("content-length") ? "" + body().length : name.equalsIgnoreCase("X-Kind") ? "last" : null; }
-        @Override public int getContentLength(){ return body().length; }
+        @Override public String getHeaderField(String name){ return name.equalsIgnoreCase("content-length") ? bare() ? null : "" + body().length : name.equalsIgnoreCase("X-Kind") ? "last" : null; }
+        @Override public int getContentLength(){ return bare() ? -1 : body().length; }
+        // as the JDK's own connection has them: the status line under null, names as they came, values in order
+        @Override public java.util.Map<String, List<String>> getHeaderFields(){
+            java.util.Map<String, List<String>> out = new HashMap<>();
+            out.put(null, List.of("HTTP/1.1 200 OK"));
+            if(!bare()) out.put("Content-Length", List.of("" + body().length));
+            out.put("x-kind", List.of("first", "again"));
+            out.put("X-Kind", List.of("last"));
+            return out;
+        }
+        // a page that says nothing of its length
+        boolean bare(){ return reply.split(" ")[1].equals("bare"); }
         byte[] body(){ return pages.get(reply.split(" ")[1]).getBytes(StandardCharsets.UTF_8); }
         @Override public InputStream getInputStream() throws IOException{
             if(getResponseCode() >= 400) throw new IOException("no body");
@@ -339,7 +351,11 @@ public class VectorsEntitiesDialogs{
                 tell("answered " + response.getStatus() + " " + response.getStatus().code + " " + response.getContentLength() + " " + response.getHeader("x-kind") + " " + response.getHeader("none"));
                 if(at[4].equals("text")) tell(response.getResultAsString());
                 if(at[4].equals("bytes")) tell("" + response.getResult().length);
-                if(!at[4].equals("text") && !at[4].equals("bytes")) throw new IllegalStateException("thrown");
+                if(at[4].equals("headers")){
+                    var headers = response.getHeaders();
+                    for(String name : headers.keys().toSeq().sort()) tell(name + "=" + headers.get(name));
+                }
+                if(!at[4].equals("text") && !at[4].equals("bytes") && !at[4].equals("headers")) throw new IllegalStateException("thrown");
             });
         });
         named.put("httplog", v -> Http.get(v, response -> tell("answered")));
@@ -506,7 +522,7 @@ public class VectorsEntitiesDialogs{
         c.put("http", play(() -> {},
             "http GET http://a.b/c null true text; reply 200 text; http GET http://a.b/c?d x=1 true text; reply 200 text; http GET https://a.b/c?d x=1 false bytes; reply 299 text; http POST http://a.b/c some true text; reply 201 text; http POST http://a.b null true text; reply 200 text; http STREAM http://a.b streamed true text; reply 200 text",
             "http GET http://a.b/c null true text; reply 404 text; http GET http://a.b/c q=1 true text; reply 599 text; http GET http://a.b/c null true throws; reply 200 text; http GET http://a.b/c null true twice; reply 200 text; http GET http://a.b/c null true twice; reply 418 text; http GET http://a.b/c null true twice; reply fail no route; http GET http://a.b/c null true always; reply 200 text; http GET http://a.b/c null true always; reply 418 text; http GET http://a.b/c null true always; reply fail no route; http GET http://a.b/c null true text; reply fail no route",
-            "httplog http://a.b; reply 200 text; httplog http://a.b; reply 451 text; httplog http://a.b; reply fail gone; httpboth http://a.b; reply 200 text; httpboth http://a.b; reply 300 text; httpboth http://a.b; reply 400 text; httppost http://a.b; reply 200 text; httpnone; httpcodes"));
+            "httplog http://a.b; reply 200 text; httplog http://a.b; reply 451 text; httplog http://a.b; reply fail gone; httpboth http://a.b; reply 200 text; httpboth http://a.b; reply 300 text; httpboth http://a.b; reply 400 text; httppost http://a.b; reply 200 text; httpnone; httpcodes; http GET http://a.b/c null true headers; reply 200 text; http GET http://a.b/c null true headers; reply 200 bare; http GET http://a.b/c null true bytes; reply 200 bare"));
         return c;
     }
 

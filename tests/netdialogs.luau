@@ -315,11 +315,11 @@ local ops: { [string]: (string) -> () } = {
 			sent.fail(thrown("java.io.IOException", string.sub(v, 6)))
 		else
 			local body = buffer.fromstring(load().pages[words[2]])
-			sent.respond(tonumber(words[1]), body, {
-				{ "Content-Length", tostring(buffer.len(body)) },
-				{ "x-kind", "first" },
-				{ "X-Kind", "last" },
-			})
+			local headers = { { "x-kind", "first" }, { "x-kind", "again" }, { "X-Kind", "last" } }
+			if words[2] ~= "bare" then
+				table.insert(headers, 1, { "Content-Length", tostring(buffer.len(body)) })
+			end
+			sent.respond(tonumber(words[1]), body, headers)
 		end
 		-- a transport's own, as the recorder's connection has it
 		if method == "POST" then
@@ -483,6 +483,13 @@ local ops: { [string]: (string) -> () } = {
 				tell(response:getResultAsString())
 			elseif mode == "bytes" then
 				tell(tostring(buffer.len(response:getResult())))
+			elseif mode == "headers" then
+				local headers = response:getHeaders()
+				local names = headers:keys():toSeq()
+				names:sort()
+				for _, header in names do
+					tell(`{header}={Obj.toString(headers:get(header))}`)
+				end
 			else
 				error(thrown("java.lang.IllegalStateException", "thrown"), 0)
 			end
