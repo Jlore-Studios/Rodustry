@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Arc arc-core/src/arc/util/Structs.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: arrays and varargs as Luau arrays, overloads by type renamed.
 --

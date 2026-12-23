@@ -200,6 +200,39 @@ tests["a server handles what a client may send, once it has connected"] = functi
 	net:handleServerReceived(con, Packets.Disconnect.new())
 end
 
+tests["servers are looked for through the provider, and without one there are none"] = function()
+	local net = launch()
+	local got: { any } = {}
+	local function cons(host: any)
+		table.insert(got, host)
+	end
+	local function done()
+		table.insert(got, "done")
+	end
+	local searched = Net.new(setmetatable({
+		discoverServers = function(_self: any, callback: any, after: () -> ())
+			callback("near")
+			after()
+		end,
+		pingHost = function(_self: any, address: string, port: number, valid: any, failed: any)
+			valid(`{address} {port}`)
+			failed("late")
+		end,
+	}, { __index = (net :: any).provider }) :: any)
+	searched:discoverServers(cons, done)
+	searched:pingHost("a.b", 7000, cons, cons)
+	assert.equal(got, { "near", "done", "a.b 7000", "late" })
+
+	table.clear(got)
+	local nobody = Net.new(nil)
+	nobody:discoverServers(cons, done)
+	assert.equal(got, { "done" })
+	nobody:pingHost("a.b", 7000, cons, function(thrown: any)
+		table.insert(got, thrown:toString())
+	end)
+	assert.equal(got[2], "java.net.UnknownHostException: a.b")
+end
+
 tests["an invalid action is only logged, and another error isn't caught"] = function()
 	local net = launch()
 	net:host(1000)

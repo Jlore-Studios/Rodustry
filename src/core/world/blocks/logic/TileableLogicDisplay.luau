@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/TileableLogicDisplay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: all but display's label (UI).
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: a screen's layer is told from others' by Obj's identity hash, spread out.
 
 -- A display that tiles: a rectangle of these links into one screen,
 -- rooted at its bottom-left building, of 32 pixels a tile inside a
@@ -13,10 +13,8 @@
 -- buffer's identity hash in it, so that screens don't share one. Java's
 -- is arbitrary. Obj's counts from 1, which would be too little for a
 -- float to tell apart, so it is spread out by the golden ratio.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - display (UI), which says that a screen is too large.
 local Blending = require("../../../arc/graphics/Blending")
+local Color = require("../../../arc/graphics/Color")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local FrameBuffer = require("../../../arc/graphics/gl/FrameBuffer")
@@ -70,10 +68,6 @@ function MergeBuffer.toString(self: MergeBuffer): string
 	return `MergeBuffer\{x={self.x}, y={self.y}, width={self.width}, height={self.height}\}`
 end
 MergeBuffer.__tostring = MergeBuffer.toString
-
-local function notPorted(what: string): never
-	error(`TileableLogicDisplay: not yet ported ({what})`, 3)
-end
 
 function TileableLogicDisplay.construct(self: TileableLogicDisplay, name: string)
 	LogicDisplay.construct(self, name)
@@ -192,8 +186,13 @@ function TileableLogicDisplayBuild.sense(self: any, sensor: any): number
 	return LogicDisplayBuild.sense(self, sensor)
 end
 
-function TileableLogicDisplayBuild.display(_self: any, _table: any)
-	notPorted("UI")
+function TileableLogicDisplayBuild.display(self: any, table_: any)
+	LogicDisplayBuild.display(self, table_)
+
+	local max = self.block.maxDisplayDimensions
+	if self.tilesWidth > max or self.tilesHeight > max then
+		table_:row():add(Core.bundle:format("bar.displaytoolarge", { max, max })):color(Color.scarlet):growX():wrap()
+	end
 end
 
 -- Whether a tile holds another display of this block and team.

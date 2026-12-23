@@ -8,6 +8,7 @@ local calls = require("../../calls")
 local json = require("../../../tools/json")
 local Long = require("../../../src/core/java/Long")
 local Num = require("../../../src/core/java/Num")
+local Rand = require("../../../src/core/arc/math/Rand")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/num.json"))
 local shortest = json.decode(fs.readFile("data/upstream/vectors/doubletostring.json"))
@@ -30,6 +31,38 @@ return {
 		assert.equal(Num.f32(240), 240, "small integers are exact")
 		assert.equal(Num.f32(3.4028235e38), 3.4028234663852886e38, "Float.MAX_VALUE's literal")
 		assert.equal(Num.f32(3.4028235677973366e38), math.huge, "halfway past MAX_VALUE rounds to infinity, to even")
+	end,
+
+	["f32 gives the bits a buffer's 32-bit float has, for any double"] = function()
+		local float, a, b = buffer.create(4), buffer.create(8), buffer.create(8)
+		local wrong = {}
+		local function check(x: number)
+			buffer.writef32(float, 0, x)
+			buffer.writef64(a, 0, buffer.readf32(float, 0))
+			buffer.writef64(b, 0, Num.f32(x))
+			if buffer.tostring(a) ~= buffer.tostring(b) then
+				table.insert(wrong, tostring(x))
+			end
+		end
+		-- the zeros, the infinities, NaN, the floats' ends and what lies halfway past them, and the least double
+		local ends = { 0, math.huge, 0 / 0, 2 ^ -149, 2 ^ -150, 2 ^ -126, 2 ^ 128, 2 ^ 128 - 2 ^ 103, 2 ^ -1074 }
+		for _, x in ends do
+			check(x)
+			check(-x)
+		end
+		local rand = Rand.new(32)
+		local bits = buffer.create(8)
+		for i = 1, 20000 do
+			-- any bits at all
+			buffer.writei32(bits, 0, rand:nextInt())
+			buffer.writei32(bits, 4, rand:nextInt())
+			check(buffer.readf64(bits, 0))
+			-- a double in the floats' range, halfway between two of them or one bit past
+			buffer.writeu32(bits, 0, rand:nextInt(8) * 2 ^ 29 + i % 2)
+			buffer.writeu32(bits, 4, (rand:nextInt(280) + 873) * 2 ^ 20 + rand:nextInt(2 ^ 20) + (i // 2 % 2) * 2 ^ 31)
+			check(buffer.readf64(bits, 0))
+		end
+		assert.none(wrong, "doubles that round otherwise")
 	end,
 
 	["idiv truncates toward zero like Java's int division"] = function()

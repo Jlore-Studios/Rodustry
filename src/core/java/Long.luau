@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- Java's long (a 64-bit two's complement integer) on Luau's doubles, which hold only 53 bits exactly. A long is a pair
 -- of unsigned 32-bit numbers, hi and lo, passed and returned as two values so no table is allocated: Long.add(ahi,

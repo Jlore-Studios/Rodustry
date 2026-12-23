@@ -9,6 +9,7 @@ local json = require("../../../tools/json")
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Button = require("../../../src/core/arc/scene/ui/Button")
 local ClickListener = require("../../../src/core/arc/scene/event/ClickListener")
+local ContentLoader = require("../../../src/core/core/ContentLoader") :: any
 local Core = require("../../../src/core/arc/Core")
 local InputEvent = require("../../../src/core/arc/scene/event/InputEvent")
 local KeyCode = require("../../../src/core/arc/input/KeyCode")
@@ -114,6 +115,10 @@ return {
 		}
 		local spawner = Vars.spawner
 		local waves: any
+		-- Its own content, since an earlier spec's may have been through init, which adds a unit: the graph's colors go by
+		-- how many there are.
+		Vars.content = ContentLoader.new()
+		Vars.content:createBaseContent()
 		local ok, e = pcall(dialogs.acting, vectors, "waves", typed, function()
 			(Core :: any).bundle:setProperties(StringMap.of("waves.none", string.rep("abc ", 20)))
 			Vars.world = World.new()

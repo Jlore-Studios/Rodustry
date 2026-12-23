@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- java.io.ByteArrayOutputStream: an OutputStream into a buffer that grows (a byte[]; InputStream's header says how the
 -- stream modules translate Java). Its protected fields buf and count are fields here too, which subclasses (Arc's

@@ -32,4 +32,11 @@ end
 for _, name in lib.FILES do
 	pack((string.gsub(name, "/$", "")))
 end
+for _, name in lib.MADE do
+	if fs.isFile(`{lib.SOURCE}/{name}`) then
+		pack(name)
+	else
+		print(`files: no {name}: sh tools/sprites/run.sh makes it`)
+	end
+end
 print(`files: wrote {count} files of {size // 1024} KB to {lib.OUT}`)

@@ -170,8 +170,7 @@ return {
 		assert.equal(u.pathCost, nil)
 		assert.equal(u.pathCostId, 0)
 		assert.equal(u.sample, nil)
-		-- Java's {null}
-		assert.equal(u.targetFlags, { n = 1 })
+		assert.equal(u.targetFlags, { n = 1 }, "one null")
 		assert.equal(u.allowChangeCommands, true)
 		assert.equal(u.commands.size, 0)
 		assert.equal(u.defaultCommand, nil)

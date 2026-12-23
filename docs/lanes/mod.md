@@ -153,7 +153,12 @@ What slice 12 changed in `src/api`:
 
 ## For the server (bullets)
 
-To have a pack in a world, on `lane/server-04-packs`:
+There are two kinds of pack. `roblox/server/Packs` has the Roblox assets that show content there already is. The API's have
+new content, and changes, as data. They meet in the sprites. There is one `ContentFilter`, the server's
+(`roblox/server/ContentFilter`): the API's packs only ask whether a world allows one of the pack's planets, once, as it
+starts, and sort nothing by a sprite's name.
+
+To have an API pack in a world:
 
 - `Rounds` returns `packs = { text, ... }` with a round's options. Where the texts come from is the place's to say: a
   `StringValue` or a ModuleScript that returns one. `Rodustry.readPack(text)` checks one as the server starts, so that a bad
