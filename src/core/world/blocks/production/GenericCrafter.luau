@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/GenericCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents, the overlay and what the drawer draws.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents and what the drawer draws.
 
 -- A block that crafts items and liquids over craftTime ticks: the consumers feed it, and
 -- outputItem(s) and outputLiquid(s) are what a finished craft (and, for liquids, the
@@ -12,7 +12,7 @@
 --   - The drawer: load, icons, drawPlanRegion and getRegionsToOutline delegate to it and
 --     error where Block's load and the atlas do (DrawBlock's header).
 --   - UI: setBars' liquid bars are stored by Block's addLiquidBar, their
---     contents error, as every bar's do. Rendering: drawOverlay past a directed output.
+--     contents error, as every bar's do.
 --     rotatedOutput errors over a built destination until the liquids lane's ConduitBuild.
 --   - The sounds are nil, as every block's are.
 local Block = require("../../Block")

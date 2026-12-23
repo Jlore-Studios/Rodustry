@@ -331,11 +331,15 @@ public class VectorsProduction{
         }};
         // no content block is one
         new WobbleProp("test-wobble"){{
+            variants = 2;
             wscl = 17f;
             wmag = 0.7f;
             wtscl = 1.3f;
             wmag2 = 1.9f;
         }};
+        // no content block has these variants
+        new TreeBlock("test-tree").variants = 3;
+        new TallBlock("test-tall").variants = 1;
     }
 
     /** The fields each building class adds to what a save holds, by the class that declares them. */
@@ -1506,7 +1510,9 @@ public class VectorsProduction{
 
         static Object[][] extra = {{"test-tiling-tile1", 128, 128}, {"test-tiling-tile2", 128, 128}, {"test-tiling1", 32, 32}, {"test-tiling-edge", 96, 96},
             {"test-tiling-uneven-tile1", 128, 128}, {"test-tiling-uneven-tile2", 96, 96}, {"test-tiling-uneven", 32, 32}, {"test-tiling-uneven-edge", 64, 96},
-            {"test-wobble", 48, 40}, {"test-tiles1", 32, 32}, {"test-tiles2", 32, 32}, {"test-tiles-1-0", 32, 32}, {"test-tiles-1-1", 32, 32}, {"test-tiles-2-0", 64, 64}, {"test-tiles-2", 64, 64}, {"test-tiles-3", 96, 96},
+            {"test-wobble1", 48, 40}, {"test-wobble2", 40, 48},
+            {"test-tree1", 160, 160}, {"test-tree2", 128, 160}, {"test-tree3", 160, 128}, {"test-tree-shadow", 64, 64}, {"test-tree-shadow1", 160, 160}, {"test-tree-shadow2", 128, 160}, {"test-tree-shadow3", 160, 128},
+            {"test-tall1", 96, 96}, {"test-tall-shadow1", 64, 96}, {"test-tiles1", 32, 32}, {"test-tiles2", 32, 32}, {"test-tiles-1-0", 32, 32}, {"test-tiles-1-1", 32, 32}, {"test-tiles-2-0", 64, 64}, {"test-tiles-2", 64, 64}, {"test-tiles-3", 96, 96},
             {"test-tiles-small1", 32, 32}, {"test-tiles-small2", 32, 32}, {"test-tiles-small3", 32, 32}, {"test-tiles-small-3-1", 96, 96},
             {"test-tiled-wall", 32, 32}, {"test-tiled-wall-2", 64, 64}, {"test-tiled-wall-3-0", 96, 96}, {"test-tiled-wall-5", 160, 160}};
 
@@ -1653,28 +1659,44 @@ public class VectorsProduction{
                     Tile from = tiles.get(rand.random(w - 1), rand.random(h - 1));
                     set(tile, "floor", from.floor());
                 }
-                Time.time = rand.random(0f, 5000f);
-                StringJoiner draws = new StringJoiner(",\n", "[\n", "\n]");
-                String map = map(tiles);
-                for(Tile tile : tiles){
-                    start();
-                    tile.floor().drawBase(tile);
-                    draws.add("[\"floor\", " + tile.x + ", " + tile.y + ", " + batch.take() + "]");
-                    if(tile.block() != Blocks.air){
-                        start();
-                        tile.block().drawBase(tile);
-                        draws.add("[\"block\", " + tile.x + ", " + tile.y + ", " + batch.take() + "]");
-                    }
-                    for(CacheLayer layer : new CacheLayer[]{CacheLayer.water, CacheLayer.normal}){
-                        if(rand.random(3) != 0) continue;
-                        start();
-                        tile.floor().drawNonLayer(tile, layer);
-                        draws.add("[" + quote(layer == CacheLayer.water ? "water" : "normal") + ", " + tile.x + ", " + tile.y + ", " + batch.take() + "]");
-                    }
-                }
-                out.add("{\"w\": " + w + ", \"h\": " + h + ", \"time\": " + bits(Time.time) + ", \"map\": " + map + ",\n\"draws\": " + draws + "}");
+                out.add(draw(tiles, w, h));
             }
+            // what takes many tiles at once: tilings, tiled squares and a wall's quarters, each over a wide area
+            Tiles tiles = resize(w, h);
+            Object[][] areas = {{"floor", "test-tiling", 0, 0, 17, 13}, {"floor", "test-tiles", 0, 14, 11, 19}, {"overlay", "test-tiles", 12, 14, 23, 19}, {"floor", "test-tiles-small", 18, 0, 23, 6}, {"block", "test-tiled-wall", 0, 0, 10, 8},
+                {"block", "sand-wall", 12, 0, 17, 9}, {"block", "test-tree", 18, 0, 20, 3}, {"block", "test-tall", 21, 0, 23, 3}, {"block", "test-wobble", 18, 5, 23, 7}, {"block", "stone-wall", 0, 10, 9, 13}};
+            for(Tile tile : tiles) set(tile, "floor", block("stone").asFloor());
+            for(Object[] area : areas){
+                for(int y = (int)area[3]; y <= (int)area[5]; y++){
+                    for(int x = (int)area[2]; x <= (int)area[4]; x++) set(tiles.get(x, y), (String)area[0], block((String)area[1]));
+                }
+            }
+            out.add(draw(tiles, w, h));
             return out.toString();
+        }
+
+        /** The map, and what each of its tiles draws. */
+        static String draw(Tiles tiles, int w, int h){
+            Time.time = rand.random(0f, 5000f);
+            StringJoiner draws = new StringJoiner(",\n", "[\n", "\n]");
+            String map = map(tiles);
+            for(Tile tile : tiles){
+                start();
+                tile.floor().drawBase(tile);
+                draws.add("[\"floor\", " + tile.x + ", " + tile.y + ", " + batch.take() + "]");
+                if(tile.block() != Blocks.air){
+                    start();
+                    tile.block().drawBase(tile);
+                    draws.add("[\"block\", " + tile.x + ", " + tile.y + ", " + batch.take() + "]");
+                }
+                for(CacheLayer layer : new CacheLayer[]{CacheLayer.water, CacheLayer.normal}){
+                    if(rand.random(3) != 0) continue;
+                    start();
+                    tile.floor().drawNonLayer(tile, layer);
+                    draws.add("[" + quote(layer == CacheLayer.water ? "water" : "normal") + ", " + tile.x + ", " + tile.y + ", " + batch.take() + "]");
+                }
+            }
+            return "{\"w\": " + w + ", \"h\": " + h + ", \"time\": " + bits(Time.time) + ", \"map\": " + map + ",\n\"draws\": " + draws + "}";
         }
 
         static String vents() throws Exception{
@@ -1720,7 +1742,7 @@ public class VectorsProduction{
 
         static final int spacing = 14, spots = 4;
 
-        /** Ground to build on: a clear square at every spot, over ore, with walls and wall ore strewn between. */
+        /** Ground to build on: a clear square at every spot, a small one in every second column, over ore, with walls and wall ore strewn between. */
         static Tiles ground() throws Exception{
             Tiles tiles = resize(spacing * spots, spacing * spots);
             String[] floors = {"stone", "sand-floor", "moss", "darksand"};
@@ -1729,7 +1751,7 @@ public class VectorsProduction{
             String[] wallOres = {"air", "ore-wall-beryllium", "ore-wall-tungsten", "ore-wall-thorium"};
             for(Tile tile : tiles){
                 int x = tile.x % spacing - spacing / 2, y = tile.y % spacing - spacing / 2;
-                boolean clear = Math.max(Math.abs(x), Math.abs(y)) <= 3;
+                boolean clear = Math.max(Math.abs(x), Math.abs(y)) <= (tile.x / spacing % 2 == 0 ? 3 : 1);
                 set(tile, "floor", block(floors[rand.random(floors.length - 1)]).asFloor());
                 if(clear || !rand.chance(0.4)){
                     set(tile, "overlay", block(ores[rand.random(ores.length - 1)]).asFloor());
@@ -1751,7 +1773,7 @@ public class VectorsProduction{
             for(String name : names){
                 for(int i = 0; i < 8; i++){
                     Block b = block(name);
-                    int at = spot++ % (spots * spots), x = at % spots * spacing + spacing / 2, y = at / spots * spacing + spacing / 2;
+                    int at = (b.size > 3 ? spot++ * 2 : spot++) % (spots * spots), x = at % spots * spacing + spacing / 2, y = at / spots * spacing + spacing / 2;
                     int rotation = i % 4;
                     tiles.get(x, y).setBlock(b, Team.sharded, rotation);
                     Building build = tiles.get(x, y).build;

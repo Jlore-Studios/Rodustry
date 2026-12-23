@@ -1,11 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/RemoveOre.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- The editor's tool that removes an overlay (an ore) from a tile.
---
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawPlan
--- (rendering).
 local Blocks = require("../../../content/Blocks")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")

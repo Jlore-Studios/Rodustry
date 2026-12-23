@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/BeamDrill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents, the booster stat and the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents, the booster stat and the loading of its regions.
 
 -- A drill that mines walls ahead of it with beams, one per tile of its facing side, up to
 -- range tiles away: its building gathers each facing wall's drop every getDrillTime ticks.
@@ -10,10 +10,10 @@
 -- (Rand's header); a content build's dump keeps the constructor's (the $rand marker).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: BeamDrillBuild is whole but for its drawing.
+--   - The building: BeamDrillBuild is whole.
 --     tests/productionreplay.luau holds it to Java, update by update.
---   - Rendering: the regions stay nil, and drawPlanRegion and drawPlace draw. icons hands
---     the regions back unset.
+--   - Rendering: the @Load regions are Block.load's to fill, which isn't ported. What is drawn with
+--     them is whole, and tests/productiondraws.luau holds it to Java.
 --   - Stats: setStats' booster line reads the bundle text, as Drill's does.
 --     UI: setBars' drill-speed bar is stored under its name, its contents
 --     error, as every bar's do. The sounds are nil, as every block's are.

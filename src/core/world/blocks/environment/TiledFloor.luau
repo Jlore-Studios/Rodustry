@@ -1,14 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/TiledFloor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but what a client's scan redraws.
 
 -- A floor drawn in packed square tiles, as large as the area allows.
 --
 -- TiledState is the packer upstream's annotation processor generates from TiledStateStruct: a long, here hi, lo, that
 -- holds x and y in 4 bits each, size in 8 and the world's change count in 32, from the low bit up.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": load and
--- drawMain (rendering), and what a client's scan redraws. The sized regions stay nil.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": what a client's scan redraws,
+-- through the floor renderer.
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Floor = require("./Floor")

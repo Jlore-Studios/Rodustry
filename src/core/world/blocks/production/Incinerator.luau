@@ -1,13 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Incinerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A powered block that burns whatever items and incinerable liquids are fed into it once
 -- its building is hot, with a flame drawn in flameColor.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: IncineratorBuild is whole but for its drawing.
---     tests/productionreplay.luau holds it to Java, update by update.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
 local Building: any = require("../../../entities/Building")

@@ -1,13 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/ColoredFloor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing and the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the UI.
 
 -- A floor whose color each tile holds (in its extra data), set in the editor.
 --
 -- The translation: a config that is an Integer in Java is a whole number here.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawing
--- (drawBase, drawOverlay, drawPlanRegion) and the editor's color picker (buildEditorConfig, showColorEdit).
+-- drawBase's blended corners are the floor renderer's vertices, five numbers each with no mix color, so only its
+-- batch can take them (Draw.vert), as upstream.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's color picker
+-- (buildEditorConfig, showColorEdit).
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Floor = require("./Floor")

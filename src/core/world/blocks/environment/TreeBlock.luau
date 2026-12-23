@@ -1,11 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/TreeBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the loading of its shadow.
 
 -- A tree that sways, drawn above units with its own shadow.
 --
--- Partial (port/status.json): drawBase (rendering) errors "not yet ported". drawShadow does nothing, as upstream's
--- does. The shadow region stays nil.
+-- Partial (port/status.json): shadow is an @Load field, which Block.load fills once that is ported. drawShadow does
+-- nothing, as upstream's does.
 local Block = require("../../Block")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Layer = require("../../../graphics/Layer")

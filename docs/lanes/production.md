@@ -38,6 +38,22 @@ See [LANES.md](../LANES.md). It owns `world/blocks/production` but the pumps, `w
   already 0), and exact boundaries no case lands on (`heat` at 0.5). Of 94 dropped roundings, 64 survive, most of them
   because the result is rounded again. They follow the Java's float steps.
 
+`lane/production-04-drawing` (contains slice 3, and `lane/view-03-sprites`, pull request 82, for `Draw`, `Core.atlas` and
+the sprite manifest):
+
+- **What the lane's blocks draw is proven against Java**: every floor, overlay and wall (`drawBase`, `drawMain`,
+  `drawOverlay`, `drawNonLayer`, the edges, autotiling and tiled squares, `load`, `icons`), the vents' `renderUpdate`,
+  the drills', beam drills', wall crafters' and incinerators' `draw`, `drawPlace`, `drawPlanRegion` and
+  `drawPlanConfig`, and `GenericCrafter.drawOverlay`. What a crafter's, separator's or heat block's drawer draws is the
+  view lane's. `TileBitmask`'s loads came along, since floors and walls need them.
+- `VectorsProduction.java`'s `Draws` writes `data/upstream/vectors/productiondraws.json` over upstream's own sprites (the
+  view lane's `data/upstream/sprites.json`), and `tests/productiondraws.luau` replays it. `draws.of(name)` replays one
+  block's tiles, for a spec about that block.
+- `Block.load`, `drawBase`, `drawPlace`, `drawPlaceText`, `drawPlan` and `drawPlanRegion`, `BuildingComp.draw` and
+  `drawCracks`, and the `@Load` fields aren't ported. `STANDINS` in `tests/productiondraws.luau` takes their place in the
+  tests. Take each off as its lane lands it.
+@MUT@
+
 ## Conventions and decisions
 
 - The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md).
@@ -57,22 +73,30 @@ See [LANES.md](../LANES.md). It owns `world/blocks/production` but the pumps, `w
 
 ## Next
 
-1. This lane's parity scenarios: `drills`, `drills-beam`, `drills-burst`, `cliff-crushers`, `crafters`,
-   `crafters-attribute`, `heat`, `heat-router`, `separators` and `incinerators`. Each stops at a sandbox source, a
-   conveyor or a conduit. Run `lune run tools/parity settle` on them once those are in.
-2. "rotated output", once `ConduitBuild` is in: take it off `WAITING` in `ProductionBuildings.spec`.
+1. This lane's parity scenarios. In a trial merge of slice 3 with `lane/power-02-proofs`,
+   `lane/distribution-03-storage` and `lane/liquids-02-buildings`, nine of the ten agreed with Java and the port needed no
+   change: `drills`, `drills-beam`, `drills-burst`, `cliff-crushers`, `crafters-attribute`, `heat`, `heat-router`,
+   `separators` and `incinerators`. Run `lune run tools/parity settle` on them once those three are in. `crafters` stops
+   at `Puddles` (bullets).
+2. "rotated output", once `ConduitBuild` is in: it passed whole in the same trial. Take it off `WAITING` in
+   `ProductionBuildings.spec`. `lane/liquids-02-buildings` (pull request 75) edits that spec and `ProductionBlocks.spec`
+   too, so whichever merges second does this.
 3. `SingleBlockProducerBuild`, once `BlockProducerBuild` is in.
-4. The drawing, the bars and the bundle text, as `view`, `ui` and `arc` land them.
+4. The bars, the booster stats' text, the editor's UI, `onPicked`, `createIcons` and what a client's `scan` redraws, as
+   `ui`, `control` and `view` land what they need.
 
 ## Needs
 
 - **distribution**: `ItemSourceBuild`, `ItemVoidBuild`, `LiquidSourceBuild`, `PowerSourceBuild` and `ConveyorBuild`, for the
   parity scenarios.
+- **power**: `Logic.updateEntities` in the parity harness (`lane/power-02-proofs`).
+- **bullets**: `Puddles`, for the `crafters` scenario.
 - **payloads**: `BlockProducer.BlockProducerBuild`.
 - **liquids**: `Conduit.ConduitBuild`, for `GenericCrafter.rotatedOutput`.
-- **view**: `Effect.at` and `Effect.shake` where there is a renderer. Headless, they do nothing, as upstream's do.
-- **arc** and **ui**: `Core.bundle` and the bars, for the stats' booster lines and the blocks' bars.
-- **view**: Draw.
+- **view** or **world**: `Block`'s and `BuildingComp`'s own drawing, `Block.load` with the fields upstream marks `@Load`
+  (its generated `ContentRegions`), `MultiPacker`, and the floor renderer's batch, which must take `ColoredFloor`'s
+  vertices of five numbers.
+- **ui**: `Bar`, the editor's tables and `Vars.control`.
 
 ## Open problems
 

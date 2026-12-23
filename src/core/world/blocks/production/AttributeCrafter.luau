@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/AttributeCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents and drawPlace.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents.
 
 -- A crafter that gains efficiency from the attribute of the floors under it: its building
 -- crafts (and, with outputScale, yields) at baseEfficiency plus the floors' summed
@@ -13,7 +13,6 @@
 --   - The building: AttributeCrafterBuild is whole; its multipliers read
 --     Attribute.env (its header).
 --     tests/productionreplay.luau holds it to Java, update by update.
---   - Rendering: drawPlace draws its efficiency text.
 --   - UI: setBars' efficiency and yield bars are stored under their names, their contents
 --     error, as every bar's do.
 local Attribute = require("../../meta/Attribute")

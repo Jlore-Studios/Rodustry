@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/Floor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but createIcons.
 
 -- A floor: the ground a tile has under its block, and what units walk or swim on.
 --
@@ -11,10 +11,9 @@
 --   getEdgesAt (Block has a getEdges of its own) and getEdge.
 -- - The walk sound is nil (sounds aren't ported), so init's choice of the water step sound does nothing.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": rendering
--- (load, icons, createIcons, every draw method, the edges and autotiling, variant without a max, which counts the
--- variant regions). getDisplayName for a floor that drops nothing is Block's. The texture fields stay nil, as a
--- headless game's do.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": createIcons, which paints the
+-- edge sprites into the packer. getDisplayName for a floor that drops nothing is Block's. The texture fields stay nil
+-- until load, as a headless game's do.
 local Bits = require("../../../arc/struct/Bits")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")

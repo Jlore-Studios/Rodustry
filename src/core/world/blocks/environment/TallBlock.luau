@@ -1,11 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/TallBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- A tall block (a crystal, a spire) drawn above units, rotated a little at random, with its own shadow.
---
--- Partial (port/status.json): drawBase and icons (rendering) error "not yet ported". drawShadow does nothing, as
--- upstream's does.
 local Block = require("../../Block")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")

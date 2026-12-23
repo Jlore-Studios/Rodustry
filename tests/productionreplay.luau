@@ -36,10 +36,12 @@ local Num = require("../src/core/java/Num")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Separator = require("../src/core/world/blocks/production/Separator")
 local SteamVent: any = require("../src/core/world/blocks/environment/SteamVent")
+local TallBlock = require("../src/core/world/blocks/environment/TallBlock")
 local Team = require("../src/core/game/Team")
 local TiledFloor = require("../src/core/world/blocks/environment/TiledFloor")
 local TiledWall = require("../src/core/world/blocks/environment/TiledWall")
 local Time = require("../src/core/arc/util/Time")
+local TreeBlock = require("../src/core/world/blocks/environment/TreeBlock")
 local Vars: any = require("../src/core/Vars")
 local WallCrafter = require("../src/core/world/blocks/production/WallCrafter")
 local WobbleProp = require("../src/core/world/blocks/environment/WobbleProp")
@@ -327,7 +329,9 @@ local function testBlocks()
 	tiling.tilingVariants = 2
 	local uneven = Floor.new("test-tiling-uneven", 0)
 	uneven.tilingVariants = 2
-	def(WobbleProp.new("test-wobble"), { wscl = 17, wmag = 0.7, wtscl = 1.3, wmag2 = 1.9 })
+	def(WobbleProp.new("test-wobble"), { variants = 2, wscl = 17, wmag = 0.7, wtscl = 1.3, wmag2 = 1.9 })
+	def(TreeBlock.new("test-tree"), { variants = 3 })
+	def(TallBlock.new("test-tall"), { variants = 1 })
 end
 
 -- What the blocks' effects and sounds did since the last sample, and the recorders that note it.

@@ -1,10 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/Seaweed.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- Seaweed that sways in the water.
---
--- Partial (port/status.json): drawBase (rendering) errors "not yet ported".
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")

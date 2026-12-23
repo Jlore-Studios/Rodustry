@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/Prop.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing; the break sound is nil.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the break sound is nil.
 
 -- A prop: a boulder, a bush, anything units break as they pass.
 --
--- Partial (port/status.json): drawBase and icons (rendering) error "not yet ported". The break sound,
--- Sounds.rockBreak, is nil: sounds aren't ported.
+-- Partial (port/status.json): the break sound, Sounds.rockBreak, is nil: sounds aren't ported.
 local Block = require("../../Block")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")

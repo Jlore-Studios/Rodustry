@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/RuneOverlay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the drawing, the UI and onPicked.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the UI, onPicked and the loading of its letters.
 
 -- A floor overlay that draws runes per tile, set in the editor.
 --
@@ -12,9 +12,9 @@
 -- byte as a Byte in Java, which is no Integer: placeEnded and the editor's field then ignore it. Here it is a table
 -- that holds the byte, so they do too.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase
--- and drawPlanRegion (rendering), the editor's number field (buildEditorConfig) and onPicked, which sets the player's
--- input (Vars.control). The letter regions stay nil.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's number field
+-- (buildEditorConfig) and onPicked, which sets the player's input (Vars.control). letterRegions is an @Load field:
+-- Block.load fills it, once that is ported.
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Integer = require("../../../java/Integer")

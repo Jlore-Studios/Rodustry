@@ -1,11 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/TiledWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but what a client's scan redraws.
 
 -- A wall drawn in packed square tiles, as large as the area allows.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": load and
--- drawBase (rendering), and what a client's scan redraws. The sized regions stay nil.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": what a client's scan redraws,
+-- through the floor renderer.
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Mathf = require("../../../arc/math/Mathf")

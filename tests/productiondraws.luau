@@ -29,6 +29,7 @@ local Sprites = require("../src/view/Sprites")
 local Team = require("../src/core/game/Team")
 local Texture = require("../src/core/arc/graphics/Texture")
 local Tile: any = require("../src/core/world/Tile")
+local Tiles: any = require("../src/core/world/Tiles")
 local Time = require("../src/core/arc/util/Time")
 local Vars: any = require("../src/core/Vars")
 local World = require("../src/core/core/World")
@@ -349,6 +350,8 @@ end
 
 local function setMap(w: number, h: number, map: { any })
 	local world = Vars.world
+	-- as Logic.reset does
+	world.tiles = Tiles.new(0, 0)
 	world:resize(w, h)
 	world.tiles:fill()
 	world.floorChanges, world.tileChanges = 1, 1

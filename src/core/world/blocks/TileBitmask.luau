@@ -1,15 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/TileBitmask.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the autotile bitmask table; the region loads wait for the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: none.
 
 -- Which of the 47 autotile sprites an 8-directional tile draws, by the bitmask of its like
 -- neighbours: floors, static walls and tileable displays look their tile's bits up here when they
 -- draw. (The table's upstream comment credits the tile-gen project for the layout.)
 --
 -- The translation: values is a Luau array, so Java's values[bits] is values[bits + 1] here, as
--- every Java array port does (CLAUDE.md, rule 3). load and loadVariants fetch TextureRegions from
--- Core.atlas, which the pure core doesn't have: they error "not yet ported" until the atlas (the
--- view's sprite manifest) lands. The table itself is held to Java's by
+-- every Java array port does (CLAUDE.md, rule 3). The table is held to Java's by
 -- data/upstream/vectors/tilebitmask.json.
 local Core = require("../../arc/Core")
 

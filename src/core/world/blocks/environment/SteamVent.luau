@@ -1,11 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/SteamVent.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- A vent: a 3x3 patch of floor that steams from its centre, which units and vent condensers use.
---
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawMain and
--- renderUpdate (rendering).
 local BlockFlag = require("../../meta/BlockFlag")
 local Blocks = require("../../../content/Blocks")
 local Draw = require("../../../arc/graphics/g2d/Draw")
