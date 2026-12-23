@@ -76,6 +76,14 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      multiplied, a texture's scale is 1, a clamp or a reset already gives the value, a half turn of the dummy's spinning
      sprite is the same sprite, or upstream passes `Tmp.c1` to a `Draw.color` that mixes into it.
    - Left: createIcons, and the count of items a local player's unit carries, which needs `Fonts.outline`. Both error.
+9. **`lane/units-09-stats`: what abilities, weapons and unit types say in their stats.** Every ability's `addStats`, its
+   name and its bundle key; the rows of `Weapon`, `PointDefenseWeapon` and `RepairBeamWeapon`; `UnitType`'s leg splash.
+   They only call the table they are given (`add`, `row`, a cell's `wrap`, `width` and `with`), so they didn't have to
+   wait for the ui lane's labels. Ten abilities and two weapons are whole with it.
+   - Proof: `UnitStats.spec`. 384 abilities of all 16 kinds and 90 weapons of random fields, all 70 types' own, and 20
+     leg splashes, each against what upstream told its table, with a whole bundle and one that lacks keys.
+   - Mutation check: all 213 mutants fail the spec.
+   - A weapon's last line is `StatValues.ammo`, which errors until `StatValues` has it.
 
 ## Decisions
 
@@ -104,11 +112,13 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-9. The abilities' bars and stats, `Weapon.addStats`' rows and `UnitType.display`, on the ui lane's tables. `createIcons`,
-   once something packs the atlas's images.
+10. On the ui lane's `Bar`, `Styles` and `Image`: `ForceFieldAbility` and `ShieldArcAbility`'s bars, `Ability.displayTable`
+    and `UnitType.display`.
+11. `createIcons`, once something packs the atlas's images.
 
 ## Needs
 
+- **ui:** `mindustry/ui/Bar` and `Styles`, and `Label` and `Image` for the tables.
 - **view:** `Shaders.armor`, and `Drawf.construct`'s `Shaders.build`. `Fonts.outline`, for the count of items a local
   player's unit carries. `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
 - **systems:** `Logic.updateWeather` and the weather part of `play` can use `Weather` now: `Weather.createWeather`,

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds and addStats' rows.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds.
 
 -- A unit's weapon: what it shoots, how fast, and from where on the body. Its state on a unit is a WeaponMount.
 --
@@ -19,8 +19,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Sounds: a weapon given an active or a continuous shoot sound errors on a client.
---   - Stats: addStats writes its inaccuracy and reload rows to a UI table with bundle text, so each
---     errors at its row, in upstream's order; past both, the ammo display errors the same way.
+--   - Stats: addStats' last line, the ammo, errors until StatValues has it.
 local Angles = require("../arc/math/Angles")
 local Blending = require("../arc/graphics/Blending")
 local Bullets = require("../content/Bullets")
@@ -37,8 +36,11 @@ local Pal = require("../graphics/Pal")
 local Predict = require("../entities/Predict")
 local Seq = require("../arc/struct/Seq")
 local ShootPattern = require("../entities/pattern/ShootPattern")
+local Stat = require("../world/meta/Stat")
+local StatUnit = require("../world/meta/StatUnit")
 local StatusEffects = require("../content/StatusEffects")
 local StatValues = require("../world/meta/StatValues")
+local Strings = require("../arc/util/Strings")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local Units = require("../entities/Units")
@@ -238,12 +240,17 @@ end
 
 function Weapon.addStats(self: Weapon, u: any, t: any)
 	if self.inaccuracy > 0 then
-		-- A row of the table, then the inaccuracy line in bundle text.
-		notPorted("UI")
+		t:row()
+		t:add(
+			`[lightgray]{Stat.inaccuracy:localized()}: [white]{Num.toInt(self.inaccuracy)} {StatUnit.degrees:localized()}`
+		)
 	end
 	if not self.alwaysContinuous and self.reload > 0 and not self.bullet.killShooter then
-		-- A row of the table, then the reload line in bundle text.
-		notPorted("UI")
+		t:row()
+		t:add(
+			`[lightgray]{Stat.reload:localized()}: {if self.mirror then "2x " else ""}[white]`
+				.. `{Strings.autoFixed(f32(f32(60 / self.reload) * self.shoot.shots), 2)} {StatUnit.perSecond:localized()}`
+		)
 	end
 
 	StatValues.ammo(ObjectMap.of(u, self.bullet))(t)

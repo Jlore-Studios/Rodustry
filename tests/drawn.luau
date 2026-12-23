@@ -3,6 +3,7 @@
 -- For the drawing specs: the atlas tools/extract/VectorsView.java draws from, and what a draw list holds against what
 -- its Recorder wrote down (that file says how). Places and sizes match within a tolerance, since the port draws in
 -- doubles where Java rounds to floats (Draw's header); colors, layers, regions and blendings match exactly.
+local AirBlock = require("../src/core/world/blocks/environment/AirBlock")
 local Blending = require("../src/core/arc/graphics/Blending")
 local Camera = require("../src/core/arc/graphics/Camera")
 local Color = require("../src/core/arc/graphics/Color")
@@ -14,7 +15,10 @@ local Liquid = require("../src/core/type/Liquid")
 local Num = require("../src/core/java/Num")
 local Texture = require("../src/core/arc/graphics/Texture")
 local TextureAtlas = require("../src/core/arc/graphics/g2d/TextureAtlas")
+local Tile = require("../src/core/world/Tile")
+local Tiles = require("../src/core/world/Tiles")
 local Vars = require("../src/core/Vars")
+local World = require("../src/core/core/World")
 
 local f32 = Num.f32
 
@@ -123,12 +127,39 @@ function drawn.withAtlas(regions: { string }, body: (any) -> ())
 	for _, name in regions do
 		Core.atlas:addRegion(name, Texture.new(name, 32, 32), 0, 0, 32, 32)
 	end
+	local world = Vars.world
 	local ok, why = pcall(body, list)
+	Vars.world = world
 	Draw.reset()
 	Core.batch, Core.camera, Core.atlas = nil :: any, nil :: any, nil :: any
 	if not ok then
 		error(why, 0)
 	end
+end
+
+-- The names of what body draws, in order, with an atlas of withAtlas and an empty world of 8 by 8 that is being made,
+-- so that its tiles tell no one of themselves.
+function drawn.drawnBy(regions: { string }, body: () -> ()): { string }
+	local out = {}
+	drawn.withAtlas(regions, function(list)
+		local map: any = World.new()
+		map.generating = true
+		map.tiles = Tiles.new(8, 8)
+		Vars.world = map
+		list:begin()
+		body()
+		list:finish()
+		for i = 0, list.count - 1 do
+			out[i + 1] = list:source(i).name
+		end
+	end)
+	return out
+end
+
+-- A tile at 3, 4 with these blocks, or air, for drawnBy's world.
+function drawn.tileOf(floor: any?, overlay: any?, block: any?): any
+	local air = Vars.content:block("air") or AirBlock.new("air")
+	return Tile.new(3, 4, floor or air, overlay or air, block or air)
 end
 
 -- The names of a list of regions.
@@ -230,13 +261,14 @@ local function show(command: { any }): string
 	return table.concat(out, " ")
 end
 
--- How the list's command i differs from Java's, or nil. skipLayer leaves the layers out.
-local function commandDifference(list: any, i: number, expected: { any }, skipLayer: boolean?): string?
-	local got = drawn.command(list, i)
+-- The first entry in which a command (drawn.command) isn't what Java wrote, or nil. skipLayer leaves the layer out.
+function drawn.unlike(got: { any }, expected: { any }, skipLayer: boolean?): number?
 	for k = 1, math.max(#got, #expected) do
 		local layer = k == (if got[1] == "r" then 12 else 3)
 		local same
-		if layer then
+		if got[k] == nil or expected[k] == nil then
+			same = false
+		elseif layer then
 			same = skipLayer == true or got[k] == f32(expected[k])
 		elseif near(got[1], k) and type(got[k]) == "number" then
 			same = drawn.near(got[k], expected[k])
@@ -244,10 +276,17 @@ local function commandDifference(list: any, i: number, expected: { any }, skipLa
 			same = got[k] == expected[k]
 		end
 		if not same then
-			return `draw {i}, entry {k}: got {show(got)}, Java {show(expected)}`
+			return k
 		end
 	end
 	return nil
+end
+
+-- How the list's command i differs from Java's, or nil. skipLayer leaves the layers out.
+local function commandDifference(list: any, i: number, expected: { any }, skipLayer: boolean?): string?
+	local got = drawn.command(list, i)
+	local k = drawn.unlike(got, expected, skipLayer)
+	return if k == nil then nil else `draw {i}, entry {k}: got {show(got)}, Java {show(expected)}`
 end
 
 -- The first difference between the list's commands and Java's, or nil. skipLayer leaves the layers out. Of a long list,

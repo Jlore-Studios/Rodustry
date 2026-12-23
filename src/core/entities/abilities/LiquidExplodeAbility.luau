@@ -1,15 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/LiquidExplodeAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Deposits its liquid in puddles around the unit when it dies.
 --
 -- The translation: liquid (Liquids.water) is the holder's field, nil until the content build sets it, as
 -- BulletType's status is.
---
--- Puddles is another lane's, and errors until it lands (entities/units/Needs).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Liquids = require("../../content/Liquids")
 local Mathf = require("../../arc/math/Mathf")
@@ -39,6 +35,11 @@ function LiquidExplodeAbility.new(): LiquidExplodeAbility
 	local self = setmetatable({}, LiquidExplodeAbility)
 	LiquidExplodeAbility.construct(self)
 	return self
+end
+
+function LiquidExplodeAbility.addStats(self: LiquidExplodeAbility, t: any)
+	Ability.addStats(self, t)
+	t:add((if self.liquid:hasEmoji() then self.liquid:emoji() else "") .. "[stat]" .. self.liquid.localizedName)
 end
 
 function LiquidExplodeAbility.death(self: LiquidExplodeAbility, unit: any)
