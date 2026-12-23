@@ -21,15 +21,19 @@
 -- upstream's does; MirrorFilter's, the only override, waits for the renderer.
 local Blocks = require("../../content/Blocks")
 local Floor = require("../../world/blocks/environment/Floor")
+local Long = require("../../java/Long")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local OreBlock = require("../../world/blocks/environment/OreBlock")
 local Pack = require("../../arc/util/Pack")
+local Rand = require("../../arc/math/Rand")
 local Ridged = require("../../arc/util/noise/Ridged")
 local Simplex = require("../../arc/util/noise/Simplex")
 local Vars = require("../../Vars")
 
 local f32, int32, toInt = Num.f32, Num.int32, Num.toInt
+
+local seedr = Rand.new()
 
 local GenerateFilter = {}
 GenerateFilter.__index = GenerateFilter
@@ -182,7 +186,10 @@ function GenerateFilter.rnoise(
 end
 
 function GenerateFilter.getChance(self: any, x: number, y: number): number
-	return Mathf.randomSeedLong(Pack.longInt(x, int32(y + self.seed)))
+	-- Mathf.randomSeed(long): Mathf's takes a number, which doesn't hold every long.
+	local hi, lo = Pack.longInt(x, int32(y + self.seed))
+	seedr:setSeedLong(Long.mul(hi, lo, 0, 99999))
+	return seedr:nextFloat()
 end
 
 function GenerateFilter.copy(self: any): any

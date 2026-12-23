@@ -272,6 +272,12 @@ public class VectorsMaps{
             cases.add(filterCase(p, f, 27, 17, 500 + n, data));
             n++;
         }
+        // one tile across: MirrorFilter's axis has nowhere to go
+        for(int angle : new int[]{45, 90, 180}){
+            cases.add(filterCase(p, with(new MirrorFilter(), 0, "angle", angle), 1, 9, 900 + angle, true));
+            cases.add(filterCase(p, with(new MirrorFilter(), 0, "angle", angle, "axisX", 0.3f, "axisY", 0.8f), 2, 9, 901 + angle, true));
+            cases.add(filterCase(p, with(new MirrorFilter(), 0, "angle", angle), 9, 1, 902 + angle, true));
+        }
 
         // Every class: its defaults, its flags and its options, with what each setter leaves behind.
         StringJoiner classes = new StringJoiner(",\n", "[\n", "\n]");

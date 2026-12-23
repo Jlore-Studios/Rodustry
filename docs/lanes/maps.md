@@ -37,7 +37,19 @@ See [LANES.md](../LANES.md). Milestone M12. The lane's Java vectors come from `t
   Replace it with `Tile` once they are.
 - `GenerateFilter.apply(tiles, input)` is the pass over the grid, `applyGenerateInput(input)` the one for a tile.
   `getChance` for OreFilter's kind of `chance()`, because a map file stores a filter's fields by name.
-- `Mathf.randomSeedLong(hi, lo)` is new in Arc's `Mathf`: the filters seed it with a packed position.
+- `GenerateFilter.getChance` seeds a `Rand` of its own: `Mathf.randomSeed` takes a number, and this seed is a packed
+  position, a whole long.
+
+## Mutants that survive
+
+A mutation run (each operator, constant and `f32` changed in turn) leaves these; the rest fail a test.
+
+- `OreMedianFilter`'s check of the 2x2 square: upstream's last line overwrites what it decides.
+- `BlendFilter`, `MedianFilter`, `OreMedianFilter`: the offsets' signs, since the area is symmetric.
+- `DistortFilter`, `MedianFilter`: the `synthetic` checks, which `GenerateFilter.apply` repeats.
+- `GenerateFilter.noise`: the persistence of one octave, and a second octave at persistence 0.
+- `FilterOption`'s predicates past `hasIcon`: a headless game has no icons. Check them once there is an atlas.
+- An `f32` or a `>=` that no tile of the vectors' maps lands exactly on.
 
 ## Open problems
 
