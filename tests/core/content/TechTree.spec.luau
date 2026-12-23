@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- TechTree (src/core/content/TechTree.luau): the builders over a small tree, the node's data and wiring, and its
--- objectives, and the settings, bundle and icon paths erroring.
+-- objectives, and the settings and icon paths erroring. TechTrees.spec has the game's own trees.
 
 local assert = require("../../assert")
 local Item = require("../../../src/core/type/Item")
@@ -195,15 +195,14 @@ local tests: { [string]: () -> () } = {
 		assert.truthy(rawequal(produced.objectives:get(0).content, copper))
 	end,
 
-	["localizedName and the icon need the bundle and rendering"] = function()
+	["a node's icon is its own, and its content's needs rendering"] = function()
 		local copper = items()
 		local node = TechTree.node(copper)
 		assert.errors(function()
-			node:localizedName()
-		end, "bundle")
-		assert.errors(function()
 			node:getIcon()
 		end, "rendering")
+		node.icon = "an icon"
+		assert.equal(node:getIcon(), "an icon")
 	end,
 
 	["a detached node skips the content wiring"] = function()
