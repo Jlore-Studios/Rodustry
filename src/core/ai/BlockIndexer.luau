@@ -807,6 +807,7 @@ function BlockIndexer.process(self: BlockIndexer, tile: any)
 		-- insert the new tile into the quadtree for targeting
 		if data.buildingTree == nil then
 			data.buildingTree = QuadTree.new(Rect.new(0, 0, Vars.world:unitWidth(), Vars.world:unitHeight()))
+			data.buildingTree.tileSize = Vars.tilesize
 		end
 		insert(self, team, data.buildingTree, build)
 
