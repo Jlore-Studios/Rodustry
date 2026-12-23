@@ -31,10 +31,6 @@ Universe.__index = Universe
 
 export type Universe = any
 
-local function notPorted(what: string): never
-	error(`Universe: not yet ported ({what})`, 3)
-end
-
 local function load(self: Universe)
 	self.secondsField = Core.settings:getInt("utimei")
 	self.turnField = Core.settings:getInt("turn")
@@ -174,11 +170,7 @@ function Universe.getLastLoadout(self: Universe): any
 	if self.lastLoadout == nil then
 		local sector = Vars.state.rules.sector
 		local generator = if sector == nil then nil else sector.planet.generator
-		local default = if generator == nil then basicShard() else generator.defaultLoadout
-		if type(default) == "table" and default["$class"] ~= nil then
-			return notPorted(generator["$class"])
-		end
-		self.lastLoadout = default
+		self.lastLoadout = if generator == nil then basicShard() else generator.defaultLoadout
 	end
 	return self.lastLoadout
 end

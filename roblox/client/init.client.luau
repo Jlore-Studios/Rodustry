@@ -1,22 +1,21 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The demo place's client entry (demo.project.json): the camera and the renderer, on a scene of shapes until the port
--- draws a world of its own, and the interface over it, with a dialog of its elements until the game's own menus run.
+-- The demo place's client entry (demo.project.json): the game, from its loading screen to its main menu, on Roblox's
+-- camera, screen, keyboard and mouse. There is no world to join yet, so nothing goes to the server.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 
-local DemoScene = require("@self/DemoScene")
-local DemoScreen = require("@self/DemoScreen")
+local Files = require("@self/Files")
 local HostApplication = require("@self/host/HostApplication")
+local HostFiles = require("@self/host/HostFiles")
 local Interface = require("@self/Interface")
+local Launcher = require("@self/Launcher")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
 local Stage = require("@self/Stage")
-
-local TICKS_PER_SECOND = 60
 
 print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
@@ -35,26 +34,15 @@ end
 local camera = workspace.CurrentCamera or workspace:WaitForChild("Camera") :: Camera
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 local stage = Stage.new(camera, workspace)
-local app = HostApplication.new(playerGui, camera, stage.assets)
+local files = Files.new()
+local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(nil, files.resource))
 local screen = Screen.new(stage.assets, playerGui)
-local ticks = 0
-Interface.load()
-app:addListener({
-	init = DemoScreen.show,
-	update = function()
-		stage:frame(0, 0, function()
-			DemoScene.draw(ticks)
-		end)
-		screen:frame(Interface.update)
-	end,
-	resize = function(_self: any, width: number, height: number)
-		Interface.resize(width, height)
-	end,
-	pause = function() end,
-	resume = function() end,
-})
+Interface.prepare()
+files.close()
+app:addListener(Launcher.new(stage, screen, function(intent: any)
+	error(`There is no world to send "{intent.type}" to yet`, 0)
+end))
 app:init()
 RunService.RenderStepped:Connect(function(seconds: number)
-	ticks += seconds * TICKS_PER_SECOND
 	app:frame(seconds)
 end)

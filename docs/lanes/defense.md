@@ -7,11 +7,11 @@ See [LANES.md](../LANES.md). It owns `world/blocks/defense` and `world/blocks/de
 The coordinator gave this lane the editor's dialogs. It does these, so leave them alone, in this order:
 
 1. Done: `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `SectorGenerateDialog` (`lane/defense-09-dialogs`).
-2. `MapObjectivesCanvas`, `MapObjectivesDialog` (`lane/defense-10-objectives`).
-3. `MapLocalesDialog`, `MapInfoDialog`, `MapEditorDialog`, `MapProcessorsDialog` (which waits for `arc`'s
-   `IconSelectDialog`).
-4. `WaveInfoDialog`, once `ui` has `WaveGraph` as an element, and `MapGenerateDialog`, once `maps` has
-   `FilterOption.build`.
+2. Done: `MapObjectivesCanvas`, `MapObjectivesDialog` (`lane/defense-10-objectives`).
+3. Done, on a branch: `MapLocalesDialog`, `MapProcessorsDialog` (`lane/defense-11-locales`), `WaveInfoDialog`
+   (`lane/defense-12-waves`, on `ui`'s `lane/ui-14-minimap`).
+4. `MapInfoDialog`, once `CustomRulesDialog` is there, `MapEditorDialog`, and `MapGenerateDialog`, once a train has
+   `lane/maps-07-filter-options`.
 
 `mindustry/editor/data` is the `saves` lane's. The dialogs these open are other lanes': `CustomRulesDialog`,
 `IconSelectDialog`, `MapPlayDialog`. So is `BaseDialog` (`arc-12`), which they all extend.
@@ -74,6 +74,23 @@ font can't show. Only `TargetDummy` is still partial in the lane's own folders, 
 - `SectorGenerateDialog` calls `World.loadSector`, which still errors as not ported (`systems`).
 - What a dialog leaves with takes three frames: one long enough to fade it, and two more until it's gone. A case that
   closes one and goes on acts that often, or the next step finds the closed dialog on top.
+
+`lane/defense-10-objectives`: the canvas of a map's objectives and the dialog that edits each field of one.
+
+- `MapObjectivesDialog` finds how to edit a field by its Java type and annotations. `JsonIO`'s fields have the types;
+  the annotations are a table in the module, and a test holds it to each field of every objective and marker in Java.
+- `VectorsEditorObjectives` adds a mouse, a clipboard and an interface that talks to the harness. Its elements are written
+  once and named by number, since most stay as they are from step to step.
+- What looks pressed for a while after a click does so by the machine's clock, so a slow recording could differ from a
+  fast one. The harness sets that while to none, and `held` keeps the canvas's own until `wait`.
+
+`lane/defense-11-locales`: the dialog of a map's texts in each language, and the one of its world processors.
+
+- A language's name is `Locale:getDisplayName`'s, which Java takes from Unicode's CLDR. `src/core/java/LocaleNames.luau`
+  has the names the game can ask for, made by `tools/locale-data.luau` from Java's own; `LICENSES.md` has their row.
+- Upstream's search for an icon goes through a map that it removes from, and throws at almost any text when every icon is
+  there. The port searches a copy. The vectors search among a few icons, where Java's doesn't throw.
+- `VectorsEditorLocales` and `VectorsEditorProcessors` play them on `VectorsEditorObjectives`' harness.
 
 ## Conventions and decisions
 

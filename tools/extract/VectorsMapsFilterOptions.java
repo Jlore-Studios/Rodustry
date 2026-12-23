@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // The maps lane's vectors for the widgets of the map filters' options (docs/LANES.md): each case builds options into a
-// table, then drags, presses and picks from them in a scene. "offered" is which blocks they offer. Written to RODUSTRY_OUT/vectors/filteroptions.json, in the
-// form of VectorsArcDialogs' cases, whose scene, fonts and steps these use, for
+// table, then drags, presses and picks from them in a scene. "offered" is which blocks they offer. Written to
+// RODUSTRY_OUT/vectors/filteroptions.json, in the form of VectorsArcDialogs' cases, whose steps these use, for
 // tests/core/maps/filters/FilterOptions.spec.luau.
 package rodustry;
 
@@ -9,6 +9,7 @@ import arc.*;
 import arc.backend.headless.*;
 import arc.files.*;
 import arc.func.*;
+import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.input.*;
 import arc.math.geom.*;
@@ -17,12 +18,16 @@ import arc.scene.*;
 import arc.scene.event.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
+import arc.struct.*;
+import arc.util.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.gen.*;
 import mindustry.logic.*;
 import mindustry.maps.filters.*;
+import mindustry.graphics.*;
+import mindustry.ui.*;
 import mindustry.ui.dialogs.*;
 import mindustry.world.*;
 import org.junit.jupiter.api.*;
@@ -32,6 +37,7 @@ import java.nio.charset.*;
 import java.util.*;
 
 import static rodustry.VectorsArcDialogs.*;
+import static rodustry.VectorsUiScreens.Recorder;
 import static rodustry.VectorsUiStyles.*;
 
 public class VectorsMapsFilterOptions{
@@ -234,14 +240,52 @@ public class VectorsMapsFilterOptions{
     }
 
     static String json() throws Exception{
-        // its fonts, atlas and scene, which stay as it left them, and the fonts' text
-        String text = VectorsArcDialogs.json();
-        String fonts = text.substring(text.indexOf("\"small\": "), text.indexOf("\"regions\": "));
+        // as VectorsArcDialogs sets its scene, whose own cases use a folder that two of them can't at once
+        r = new Random(61);
+        names.clear();
+        arc.util.Timer.instance().stop();
+        // a pressed button looks it for 0.1 s of the real clock, which the port's specs stop and a busy machine doesn't
+        ClickListener.visualPressedDuration = 1000000f;
         Core.app = new MockApplication(){
             @Override public void post(Runnable run){ posted.add(run); }
             @Override public String getClipboardText(){ return clipboard; }
             @Override public void setClipboardText(String text){ clipboard = text; told.append("copied:").append(text).append(' '); }
         };
+        Core.graphics = new MockGraphics(){
+            @Override public int getWidth(){ return width; }
+            @Override public int getHeight(){ return height; }
+            @Override public int getBackBufferWidth(){ return width; }
+            @Override public int getBackBufferHeight(){ return height; }
+        };
+        Core.input = new MockInput();
+        Core.gl = Core.gl20 = new MockGL20();
+        Core.batch = new Recorder(){
+            @Override protected void draw(Texture texture, float[] v, int offset, int count){
+                super.draw(texture, v, offset, count);
+                if(count == 24 && v[offset + 2] != v[offset + 14]) told.append(bits(v[offset + 14])).append(' ');
+            }
+        };
+        Core.camera = new Camera();
+        Core.bundle = I18NBundle.createEmptyBundle();
+        Core.bundle.setProperties(ObjectMap.of((Object[])BUNDLE));
+        Scl.setProduct(1.25f);
+        Time.delta = 1.5f;
+        Atlas atlas = new Atlas();
+        Core.atlas = atlas;
+        String small = fontFile(23, false), large = fontFile(30, true);
+        Fonts.def = font(small, 0);
+        Fonts.outline = font(small, 0);
+        Fonts.icon = font(large, 2);
+        Fonts.iconLarge = font(large, 2);
+        Fonts.tech = font(large, 0);
+        Fonts.logic = font(small, 0);
+        Fonts.monospace = font(small, 0);
+        for(char ch : "0123456789def".toCharArray()) Fonts.def.getData().setGlyph(ch, Fonts.def.getData().getGlyph('a'));
+        Tex.load();
+        Icon.load();
+        Styles.load();
+        for(Class<?> from : new Class<?>[]{Fonts.class, Tex.class, Icon.class, Styles.class})
+            for(Field f : from.getFields()) if(!(f.get(null) instanceof ObjectMap)) names.put(f.get(null), from.getSimpleName() + "." + f.getName());
         Vars.ui = unsafe(ToldUI.class);
         Vars.ui.logic = unsafe(ToldLogic.class);
         for(Block b : Vars.content.blocks()) if(b.id < 120) b.uiIcon = Core.atlas.find("block-" + b.name + "-ui");
@@ -264,7 +308,7 @@ public class VectorsMapsFilterOptions{
         String offered = offered();
         StringJoiner bundle = new StringJoiner(", ", "{", "}");
         for(int i = 0; i < BUNDLE.length; i += 2) bundle.add(str(BUNDLE[i]) + ": " + str(BUNDLE[i + 1]));
-        return "{\n\"offered\": " + offered + ",\n\"cases\": " + cases + ",\n\"bundle\": " + bundle + ",\n" + fonts + "\"regions\": " + ((Atlas)Core.atlas).made + "\n}\n";
+        return "{\n\"offered\": " + offered + ",\n\"cases\": " + cases + ",\n\"bundle\": " + bundle + ",\n\"small\": " + str(small) + ",\n\"large\": " + str(large) + ",\n\"regions\": " + atlas.made + "\n}\n";
     }
 
     /** Which blocks each kind of option offers, when three blocks of four have an icon: a digit for each block, by id. */

@@ -1,0 +1,98 @@
+{"scenario": "waves-naval", "samples": [
+{"tick": 0, "wave": 1, "wavetime": 30.0, "enemies": 0, "unitList": [], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 60, "wave": 2, "wavetime": 390.0, "enemies": 1, "unitList": [
+  {"type": "risso", "team": "crux", "x": 326.27988, "y": 268.67715, "rotation": 216.68344, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.8513683, "vel.y": -0.6468048}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "0b86d4640c4c5ec2,8de30ea50ab309e5"},
+{"tick": 120, "wave": 2, "wavetime": 330.0, "enemies": 1, "unitList": [
+  {"type": "risso", "team": "crux", "x": 265.10074, "y": 209.10025, "rotation": 224.98904, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -1.011356, "vel.y": -1.0109689}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "f85e16a13f919df7,716ac3655911f28a"},
+{"tick": 180, "wave": 2, "wavetime": 270.0, "enemies": 1, "unitList": [
+  {"type": "risso", "team": "crux", "x": 232.00562, "y": 138.07088, "rotation": 269.96698, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -2.7386448E-4, "vel.y": -1.43}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1255.5, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "9779c585b9d294d6,7c58ecedec046e36"},
+{"tick": 240, "wave": 2, "wavetime": 210.0, "enemies": 1, "unitList": [
+  {"type": "risso", "team": "crux", "x": 228.38452, "y": 52.936874, "rotation": 233.70012, "health": 264.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.7786649, "vel.y": -1.1994083}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1212.92, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "d8e0f8150e849add,ab3a37a5fd524b0d"},
+{"tick": 300, "wave": 2, "wavetime": 150.0, "enemies": 1, "unitList": [
+  {"type": "risso", "team": "crux", "x": 158.16483, "y": 74.18159, "rotation": 136.6589, "health": 248.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -1.0400119, "vel.y": 0.9814657}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 0, "health": 184.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1194.8401, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "894b6a4b4b804250,cc7ab9873230e90e"},
+{"tick": 360, "wave": 2, "wavetime": 90.0, "enemies": 1, "unitList": [
+  {"type": "risso", "team": "crux", "x": 100.34848, "y": 136.75967, "rotation": 98.711105, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.2975106, "vel.y": 1.3987092}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 1, "health": 135.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1194.8401, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1075.5, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "9abfbcc828c3ba47,2067e2c3c31fb4ed"},
+{"tick": 420, "wave": 2, "wavetime": 30.0, "enemies": 1, "unitList": [
+  {"type": "risso", "team": "crux", "x": 103.99151, "y": 188.42976, "rotation": 90.120895, "health": 168.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -4.02334E-5, "vel.y": 0.019073572}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 1, "health": 135.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1161.3401, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 990.5, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "b4d9fbcbe5f59e11,f0c6d204f0a2b09a"},
+{"tick": 480, "wave": 3, "wavetime": 390.0, "enemies": 4, "unitList": [
+  {"type": "risso", "team": "crux", "x": 103.99122, "y": 188.57574, "rotation": 90.120895, "health": 136.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 326.1976, "y": 242.69131, "rotation": 218.24098, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.8822125, "vel.y": -0.6030085},
+  {"type": "risso", "team": "crux", "x": 321.37973, "y": 271.84793, "rotation": 219.91342, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.82547516, "vel.y": -0.67963624},
+  {"type": "bryde", "team": "crux", "x": 339.65515, "y": 271.81277, "rotation": 221.42915, "health": 910.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.31421715, "vel.y": -0.25450644}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 1, "health": 135.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1161.3401, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 896.5, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "c66ced33321b0de0,b4c3a1e0501571cc"},
+{"tick": 540, "wave": 3, "wavetime": 330.0, "enemies": 4, "unitList": [
+  {"type": "risso", "team": "crux", "x": 103.99122, "y": 188.57574, "rotation": 90.120895, "health": 104.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 264.13254, "y": 184.13278, "rotation": 225.011, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -1.0109684, "vel.y": -1.0113566},
+  {"type": "risso", "team": "crux", "x": 260.2248, "y": 212.22452, "rotation": 224.98904, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -1.0109684, "vel.y": -1.0113566},
+  {"type": "bryde", "team": "crux", "x": 296.84637, "y": 224.8476, "rotation": 225.011, "health": 910.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.78120285, "vel.y": -0.78150284}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 1, "health": 135.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1161.3401, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 787.0, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "d4d8769ecdc9b2de,e2eecd79d010b64e"},
+{"tick": 600, "wave": 3, "wavetime": 270.0, "enemies": 4, "unitList": [
+  {"type": "risso", "team": "crux", "x": 103.99122, "y": 188.57574, "rotation": 90.120895, "health": 56.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 232.25543, "y": 112.725105, "rotation": 268.31915, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.04194622, "vel.y": -1.4293846},
+  {"type": "risso", "team": "crux", "x": 232.04994, "y": 139.09114, "rotation": 269.7473, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.02330596, "vel.y": -1.42981},
+  {"type": "bryde", "team": "crux", "x": 249.96606, "y": 177.96588, "rotation": 224.98904, "health": 910.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.7815024, "vel.y": -0.78120327}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 1, "health": 135.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1161.3401, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 541.0, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "5b30f230034d6895,a70352c803be999f"},
+{"tick": 660, "wave": 3, "wavetime": 210.0, "enemies": 4, "unitList": [
+  {"type": "risso", "team": "crux", "x": 103.99122, "y": 188.57574, "rotation": 90.120895, "health": 24.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 206.85332, "y": 41.423725, "rotation": 174.30034, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -1.4287393, "vel.y": 0.060031734},
+  {"type": "risso", "team": "crux", "x": 228.38441, "y": 53.957325, "rotation": 233.70012, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.7786649, "vel.y": -1.1994083},
+  {"type": "bryde", "team": "crux", "x": 229.75652, "y": 121.18352, "rotation": 291.58856, "health": 910.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.43866953, "vel.y": -1.0141963}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 1, "health": 135.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1143.3401, "efficiency": 0.0},
+  {"at": "8,30", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 206.7, "efficiency": 1.0, "items": {"copper": 100}}], "rand": "64b3d98253a22401,60cc93751d1a31ff"},
+{"tick": 720, "wave": 3, "wavetime": 150.0, "enemies": 3, "unitList": [
+  {"type": "bryde", "team": "crux", "x": 233.33403, "y": 105.21593, "rotation": 275.38867, "health": 910.0, "shield": 20.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 185.2824, "y": 50.685574, "rotation": 144.60045, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -9.972547E-4, "vel.y": 6.253604E-4},
+  {"type": "risso", "team": "crux", "x": 209.43108, "y": 40.106438, "rotation": 204.00023, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.0010459931, "vel.y": -5.3990097E-4}], "builds": [
+  {"at": "10,12", "block": "duo", "team": "sharded", "rotation": 0, "health": 51.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1143.3401, "efficiency": 0.0}], "rand": "b7e6fa50fdfb2150,393431ca197fd490"},
+{"tick": 780, "wave": 3, "wavetime": 90.0, "enemies": 3, "unitList": [
+  {"type": "bryde", "team": "crux", "x": 233.33403, "y": 105.21593, "rotation": 275.38867, "health": 910.0, "shield": 20.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 185.27547, "y": 50.689938, "rotation": 144.60045, "health": 248.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 209.42378, "y": 40.102676, "rotation": 204.00023, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0}], "builds": [
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1125.2601, "efficiency": 0.0}], "rand": "c816f70d8df751ed,96068705c116e9d0"},
+{"tick": 840, "wave": 3, "wavetime": 30.0, "enemies": 3, "unitList": [
+  {"type": "bryde", "team": "crux", "x": 233.33403, "y": 105.21593, "rotation": 275.38867, "health": 910.0, "shield": 20.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 185.27547, "y": 50.689938, "rotation": 144.60045, "health": 248.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 209.42378, "y": 40.102676, "rotation": 204.00023, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0}], "builds": [
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1100.7601, "efficiency": 0.0}], "rand": "c9ebc5c5563cdd7e,f0f68e5b48882df3"},
+{"tick": 900, "wave": 4, "wavetime": 390.0, "enemies": 7, "unitList": [
+  {"type": "bryde", "team": "crux", "x": 233.33403, "y": 105.21593, "rotation": 275.38867, "health": 910.0, "shield": 20.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 185.27547, "y": 50.689938, "rotation": 144.60045, "health": 248.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 209.42378, "y": 40.102676, "rotation": 204.00023, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 353.63135, "y": 261.52197, "rotation": 210.39752, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 321.09766, "y": 261.8241, "rotation": 218.26425, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "risso", "team": "crux", "x": 360.33905, "y": 251.57187, "rotation": 208.88464, "health": 280.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "bryde", "team": "crux", "x": 344.85016, "y": 242.40178, "rotation": 208.72801, "health": 910.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0}], "builds": [
+  {"at": "10,20", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 646.26013, "efficiency": 0.0}], "rand": "bd6a6e692cb22619,4ac02d061f30a814"}
+]}

@@ -20,6 +20,8 @@ return keep({ Core }, {
 		local buffer = FrameBuffer.new()
 		assert.equal({ buffer:getWidth(), buffer:getHeight() }, { 2, 2 })
 		local first = buffer:getTexture()
+		assert.equal(first:getMinFilter(), Texture.TextureFilter.linear)
+		assert.equal(first:getMagFilter(), Texture.TextureFilter.linear)
 		first:setFilter(Texture.TextureFilter.linear, Texture.TextureFilter.nearest)
 
 		buffer:resize(0, 1)

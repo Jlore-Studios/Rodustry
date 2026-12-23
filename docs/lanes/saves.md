@@ -40,10 +40,15 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
   | `save-maps.json` | `Map` | what a map says of itself, and the order maps sort in |
   | `save-list.json` | `Maps` | the list of maps, the next one to play, imports and previews |
   | `save-previews.json` | `MapIO` | maps' pictures |
+  | `save-slots.json` | `Saves` | a client's saves: slots, playtime, autosaving, pictures, importing, what a client keeps of itself, and which save is which sector's |
 
   Some checks take seconds a file, so the specs take a sample: a second load and a play of every eighth file
   (`AGAIN`, `PLAYED`), and the pictures of every seventh (`EVERY`). Set those to 1 to check every file, as was done when
   they were written.
+- `game/Saves`. `Control` makes one, saves the game that is played as it closes, and saves a new one under its map's name
+  and the date; `Logic.sectorCapture` saves the sector on a client. A host that knows the device's language and time zone
+  sets `Saves.dateFormat` and `Saves.nameFormat`, which are English and UTC without one.
+- An array with nulls in it has its length as `n` (`Json`), and `InputHandler.controlGroups` is one.
 - In saves, the port differs from Java in this only: a patch from before patches had names is named by its text and not
   at random, and `Reads` raises an `IOException` without a `RuntimeException` around it (`savefiles.plainCauses`).
   Content-keyed sets have another order in every run of Java, so the comparison sorts them.
@@ -95,8 +100,6 @@ lane's.
 - `ui`: `UI`'s `showConfirm`, `showInfo`, `showInfoFade`, `showErrorMessage`, `showException`, `showTextInput` and
   `loadAnd`, which `editor/data` calls. Its spec has stand-ins for them.
 - `ui`: `JoinDialog.Server`, for `LegacyIO.readServers`.
-- `maps`: the planets' generators. `SectorInfo.prepare`, as `Logic`, passes over the ones that aren't there in a headless
-  game, and errors in any other.
 - `mod`: `DataImagePacker`, for an image's region.
 - Any lane whose buildings have a config:
   - `config()` returns arrays through `JavaArray.of("Point2", ...)`: an empty one has no type otherwise, and
