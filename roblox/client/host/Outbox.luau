@@ -15,6 +15,7 @@ local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local arc = core:WaitForChild("arc")
 local CallData = require(core:WaitForChild("gen"):WaitForChild("CallData")) :: any
 local JavaArray = require(core:WaitForChild("java"):WaitForChild("JavaArray")) :: any
+local MenuResult = require(core:WaitForChild("ui"):WaitForChild("builder"):WaitForChild("MenuResult")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
 local Point2 = require(arc:WaitForChild("math"):WaitForChild("geom"):WaitForChild("Point2")) :: any
 local TypeIO = require(core:WaitForChild("io"):WaitForChild("TypeIO")) :: any
@@ -168,6 +169,17 @@ local function shownPlans(seq: any): any
 	return out
 end
 
+-- As TypeIO.writeMenuResult, no more values than so many.
+local function menuResult(result: any): any
+	local values = {}
+	for _, entry in result.values do
+		if #values < MenuResult.maxTotalValues then
+			table.insert(values, { id = entry.key, value = entry.value })
+		end
+	end
+	return { token = { result.tokenHi, result.tokenLo }, result = result.result, values = values }
+end
+
 -- How each Java type is told.
 local WRITES: { [string]: Write } = {
 	Block = named,
@@ -175,7 +187,12 @@ local WRITES: { [string]: Write } = {
 		return point(build.tile)
 	end,
 	Item = named,
+	MenuResult = menuResult,
 	Object = config,
+	["Packets.AdminAction"] = named,
+	Player = function(player: any): any
+		return player.id
+	end,
 	["Queue<BuildPlan>"] = plans,
 	String = same,
 	Tile = point,
@@ -202,6 +219,8 @@ local ids: Write = each(same)
 
 -- The calls that are intents.
 local KINDS: { [string]: Kind } = {
+	-- A team, to switch to.
+	adminRequest = { writes = { params = named } },
 	buildingControlSelect = {},
 	clientPlanSnapshot = {},
 	clientSnapshot = { hidden = { snapshotID = true, unitID = true, dead = true } },
@@ -210,6 +229,7 @@ local KINDS: { [string]: Kind } = {
 	connectConfirm = {},
 	deletePlans = { writes = { positions = each(packed) } },
 	dropItem = {},
+	menuBuilderChoose = {},
 	menuChoose = {},
 	pingLocation = {},
 	requestBlockSnapshot = { writes = { pos = packed } },
@@ -237,7 +257,9 @@ for name, kind in KINDS do
 	for _, param in CallData[name][1].params do
 		local java, field = string.match(param, "^(%S+) (%S+)$")
 		assert(java ~= nil and field ~= nil, param)
-		if java == "Player" or (kind.hidden ~= nil and kind.hidden[field]) then
+		if
+			(java == "Player" and string.sub(field, 1, 6) == "player") or (kind.hidden ~= nil and kind.hidden[field])
+		then
 			continue
 		end
 		local write = (if kind.writes ~= nil then kind.writes[field] else nil) or WRITES[java]

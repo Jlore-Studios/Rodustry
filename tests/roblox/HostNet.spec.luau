@@ -14,6 +14,7 @@ local Core = require("../../src/core/arc/Core") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local JavaArray = require("../../src/core/java/JavaArray") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
+local MenuResult = require("../../src/core/ui/builder/MenuResult") :: any
 local Net = require("../../src/core/net/Net") :: any
 local Packets = require("../../src/core/net/Packets") :: any
 local NetworkIO = require("../../src/core/net/NetworkIO") :: any
@@ -133,7 +134,11 @@ return keep({ Core, Vars }, {
 			it.world:step(60)
 			local build, tile = Vars.world:build(14, 10), Vars.world:tile(3, 4)
 			local move, stop = Vars.content:unitCommand("move"), Vars.content:unitStance("stop")
+			local ana = it.unit:getPlayer()
+			ana.admin = true
 			local calls: { any } = {
+				{ call = "adminRequest", other = ana, action = Packets.AdminAction.wave },
+				{ call = "adminRequest", other = ana, action = Packets.AdminAction.switchTeam, params = Team.crux },
 				{ call = "buildingControlSelect", build = build },
 				{ call = "commandBuilding", buildings = { build:pos() }, target = Vec2.new(1.5, -2) },
 				{ call = "deletePlans", positions = { Point2.pack(1, 2), Point2.pack(49, 4) } },
@@ -218,7 +223,14 @@ return keep({ Core, Vars }, {
 				end
 			end
 			-- The rest have cases of their own, need a unit that carries, or wait for the API.
-			local apart = { "clientSnapshot", "requestBuildPayload", "requestDropPayload", "requestUnitPayload" }
+			local apart = {
+				"clientPlanSnapshot",
+				"clientSnapshot",
+				"menuBuilderChoose",
+				"requestBuildPayload",
+				"requestDropPayload",
+				"requestUnitPayload",
+			}
 			for _, name in apart do
 				assert.truthy(CallData[name] ~= nil and not named[name], name)
 			end
@@ -385,6 +397,28 @@ return keep({ Core, Vars }, {
 				counts[i] = #intent.plans
 			end
 			assert.equal(counts, { 75, 75, 75, 1, 74, 0 })
+		end)
+	end,
+
+	["what was chosen in a menu comes as it was"] = function()
+		setup(function(it)
+			local got: any
+			Remote.handleServer = function(packet: any)
+				got = packet
+			end
+			it.client.connected = true
+			local result = MenuResult.new("buy")
+			result.tokenHi, result.tokenLo = 7, 4000000000
+			result.values:put("name", "x")
+			result.values:put("count", 2.5)
+			result.values:put("on", false)
+			it.client:sendClient({ call = "menuBuilderChoose", menuId = 3, results = result }, true)
+			assert.equal({ it.world:apply("a", it.sent[1]) }, { true })
+			assert.equal({ got.menuId, got.results:toString() }, { 3, result:toString() } :: { any })
+			-- Closed.
+			it.client:sendClient({ call = "menuBuilderChoose", menuId = 3, results = MenuResult.new() }, true)
+			assert.equal({ it.world:apply("a", it.sent[2]) }, { true })
+			assert.truthy(got.results:wasCancelled())
 		end)
 	end,
 

@@ -31,6 +31,7 @@ local StringMap = require(core:WaitForChild("arc"):WaitForChild("struct"):WaitFo
 local Team = require(core:WaitForChild("game"):WaitForChild("Team")) :: any
 local Modes = require("./Modes")
 local Texts = require("./Texts")
+local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Game = {}
@@ -100,6 +101,10 @@ export type Game = typeof(setmetatable(
 		-- When the world last wrote its snapshots.
 		synced: number,
 		enters: any,
+		-- When the world's date was last seen to.
+		dated: number,
+		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
+		out: { [string]: number },
 		-- In the order they came.
 		seats: { Seat },
 	},
@@ -118,6 +123,8 @@ function Game.new(options: Options): Game
 		told = 0,
 		synced = 0,
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
+		dated = options.clock(),
+		out = {},
 		seats = {},
 	}, Game)
 	self:begin()
@@ -201,15 +208,52 @@ local function tell(self: Game)
 	self.options.link:about(self:about())
 end
 
+-- A world that stands still has no time, but whoever was kicked from it waits for theirs to be up. So the date moves on by
+-- what it missed, if that is more than `least` seconds.
+local function keepDate(self: Game, least: number)
+	local now = self.options.clock()
+	if now - self.dated > least then
+		Time.setMillis(Time.millis() + math.floor((now - self.dated) * 1000))
+	end
+	self.dated = now
+end
+
+-- The players whom the world keeps out. The next one wouldn't: it knows nothing of this one.
+local function rememberKicked(self: Game)
+	local now = self.options.clock()
+	for _, info in Vars.netServer.admins.playerInfo:values() do
+		local left = (info.lastKicked - Time.millis()) / 1000
+		if info.banned or left > 0 then
+			self.out[info.id] = if info.banned then math.huge else now + left
+		end
+	end
+end
+
+local function keepOut(self: Game)
+	local admins, now = Vars.netServer.admins, self.options.clock()
+	for id, till in self.out do
+		if till == math.huge then
+			admins:banPlayerID(id)
+		elseif till > now then
+			admins:handleKicked(id, id, math.ceil((till - now) * 1000))
+		else
+			self.out[id] = nil
+		end
+	end
+end
+
 -- Ends the round, if there is one, and begins the next with the same players.
 function Game.begin(self: Game)
 	if self.world ~= nil then
+		keepDate(self, 0)
+		rememberKicked(self)
 		self.world:close()
 	end
 	self.round += 1
 	self.age, self.left = 0, nil
 	local options, name = self.options.rounds(self.round)
 	self.world = Api.createWorld(options)
+	keepOut(self)
 	-- The world forgot what the one before it was told.
 	if self.options.name ~= nil then
 		Config.serverName:set(self.options.name)
@@ -365,6 +409,7 @@ local function enter(self: Game, player: Player, intent: any)
 	end
 	local seated = seat :: Seat
 	leave(self, seated)
+	keepDate(self, 0)
 	seated.session = intent.session
 	seated.mobile = intent.mobile == true
 	seated.color = if isColor(intent.color) then intent.color else nil
@@ -473,6 +518,7 @@ function Game.tick(self: Game)
 		end
 	end
 	self.age += 1
+	keepDate(self, 1)
 	local ok, problem = xpcall(update :: any, debug.traceback, self)
 	if ok then
 		return

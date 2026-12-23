@@ -277,6 +277,8 @@ the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its i
 | `packetsReceived` | `ranges`: what a client with `deltas` got, as `packetReader():received()` makes it. Taken while they load, too. |
 | `requestBlockSnapshot` | `pos` (a tile): sends the client this building's state |
 | `menuChoose` | `menuId`, `option` |
+| `menuBuilderChoose` | `menuId`, `results`: what they chose in a menu that the server built (`MenuBuilder`). `results` is `{ token?, result?, values? }`: the menu's `token` as two halves, `{ hi, lo }`, the button's `result` (left out: they closed it), and `values`, a list of `{ id, value }` with a text, a number, true or false |
+| `adminRequest` | `other` (a player, by the id their entity has in the game), `action` (`"kick"`, `"ban"`, `"trace"`, `"wave"` or `"switchTeam"`), `params` (the team, for `"switchTeam"`). Only from a player who joined with `admin = true`. Kicks and bans last as long as the world. |
 | `textInputResult` | `textInputId`, `text?` (left out: they closed it) |
 | `pingLocation` | `x`, `y`, `text?` |
 | `breakVote` | `tile`: calls a vote to let anyone take this building down (`"towerDefense"`) |
@@ -356,5 +358,4 @@ What to count on:
 
 ## To come
 
-- Menus built by a server (`menuBuilderChoose`).
 - Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.

@@ -62,13 +62,13 @@ local ASSETS = "upstream/mindustry/core/assets/"
 
 local URL = `http://127.0.0.1:{process.args[1]}`
 -- Who plays: a friend's client has a name, and gets its scripts from the server.
-local name: string = process.env.PLAYER or "Ana"
+local me: string = process.env.PLAYER or "Ana"
 local lead = process.env.PLAYER == nil
 local out: string? = process.args[3]
 local phone = process.env.PHONE ~= nil
 
 local function ask(path: string, body: string, as: string?): string
-	local answer = net.request({ url = URL .. path, method = "POST", body = body, headers = { player = as or name } })
+	local answer = net.request({ url = URL .. path, method = "POST", body = body, headers = { player = as or me } })
 	if not answer.ok then
 		error(`the server: {answer.body}`, 0)
 	end
@@ -77,7 +77,7 @@ end
 
 local player = players.setup()
 local world = player.world
-world.services.Players.LocalPlayer.DisplayName = name
+world.services.Players.LocalPlayer.DisplayName = me
 world.services.Players.LocalPlayer.UserId = tonumber(ask("/hello", ""))
 
 -- What tools/upload would put on Roblox, whose ids are here the pictures' numbers.
@@ -404,7 +404,7 @@ local function read(object: any, property: string): string?
 		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
 		-- One that is painted has nothing else.
 		if image.painted == nil then
-			picture.file = `{name}{shots}-{string.gsub(uri, ":", "")}.rgba`
+			picture.file = `{me}{shots}-{string.gsub(uri, ":", "")}.rgba`
 			fs.writeFile(`{out}/{picture.file}`, image.data)
 		end
 		pictures[uri] = picture
@@ -681,7 +681,7 @@ else
 		end
 		local one = table.remove(runs, 1)
 		local ok, answer = xpcall(function(): any
-			return luau.load(one.code, { debugName = name, environment = environment })()
+			return luau.load(one.code, { debugName = me, environment = environment })()
 		end, debug.traceback :: any)
 		table.insert(answered, { number = one.number, ok = ok, text = tostring(answer) })
 	end

@@ -348,6 +348,69 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["who is kicked or banned stays out in the next round too, as long as was said"] = function()
+		setup(function(it)
+			local ana, bo, boss = it.enter("ana"), it.enter("bo"), it.enter("Boss")
+			it.tick(1)
+			local KickReason = (require("../../src/core/net/Packets") :: any).KickReason
+			Groups.player:index(0):kick(KickReason.vote, 60 * 60 * 1000)
+			-- As the button of the list of players does.
+			boss.link:send({ type = "adminRequest", other = Groups.player:index(1).id, action = "ban" })
+			it.tick(1)
+			assert.equal(names(it), { "Boss" })
+			-- They still try, once in a while.
+			local function tries(machine: any): boolean
+				it.place.now += 60
+				machine.link:enter({})
+				machine.link:send({ type = "connectConfirm" })
+				return table.find(names(it), machine.player.Name) ~= nil
+			end
+			it.game:begin()
+			assert.truthy(not tries(ana) and not tries(bo) and tries(boss))
+			it.place.now += 1800
+			it.game:begin()
+			assert.truthy(not tries(ana) and not tries(bo))
+			it.place.now += 1800
+			it.game:begin()
+			assert.truthy(tries(ana) and not tries(bo))
+		end)
+	end,
+
+	["who is kicked from a world that then stands still may be back in time"] = function()
+		setup(function(it)
+			local ana = it.enter("ana")
+			it.tick(1)
+			Groups.player:index(0):kick("enough", 30000)
+			it.tick(2)
+			assert.equal(names(it), {})
+			ana.link:enter({})
+			assert.equal(it.game.seats[1].inside, false)
+			it.tick(29 * 60)
+			ana.link:enter({})
+			assert.equal(it.game.seats[1].inside, false)
+			it.tick(60)
+			ana.link:enter({})
+			assert.equal(it.game.seats[1].inside, true)
+		end)
+	end,
+
+	["the place's owner says who is an admin"] = function()
+		setup(function(it)
+			local Admins = it.place.server.load("roblox/server/Admins")
+			local isAdmin = Admins.of("12, 34,")
+			assert.equal(
+				{ isAdmin({ UserId = 12 }), isAdmin({ UserId = 34 }), isAdmin({ UserId = 3 }) },
+				{ true, true, false }
+			)
+			assert.equal(Admins.of("")({ UserId = 12 }), false)
+			assert.equal(Admins.of(nil)({ UserId = 12 }), false)
+			assert.equal(Admins.of(12)({ UserId = 12 }), true)
+			assert.errors(function()
+				Admins.of("12, ana")
+			end, "RodustryAdmins")
+		end)
+	end,
+
 	["a player's texts reach the world filtered, and what isn't taken is put right"] = function()
 		setup(function(it)
 			local ana = it.enter("ana")

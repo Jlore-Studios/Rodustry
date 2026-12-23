@@ -372,7 +372,7 @@ return keep({ Core, Vars }, {
 					packet:handled()
 					assert.truthy(one.reliable)
 					local plans = {}
-					for i, plan in packet.plans or {} do
+					for _, plan in packet.plans or {} do
 						table.insert(plans, `{plan.block.name} {plan.x}`)
 					end
 					table.insert(out, `{packet.player.name}: {table.concat(plans, ", ")}`)
