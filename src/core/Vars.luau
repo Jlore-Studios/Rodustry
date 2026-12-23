@@ -9,7 +9,7 @@
 --
 -- Partial (port/status.json). Not yet ported:
 -- - locales, the languages a player can pick: init() sorts them by the names LanguageDialog has for them.
--- - becontrol, whose class isn't.
+-- - The globals whose classes aren't: becontrol.
 -- charset, mainExecutor, javaPath, the caches of the server list and the web addresses are Java's own, or the platform's.
 local Color = require("./arc/graphics/Color")
 local ContentLoader = require("./core/ContentLoader")
@@ -48,6 +48,8 @@ Vars.minModGameVersion = 136
 Vars.minJavaModGameVersion = 154
 -- If true, a button to view sector submission threads is shown.
 Vars.showSectorSubmissions = false
+-- List of all locales that can be switched to. Null in upstream until init() reads them, and the same here: a host sets it.
+Vars.locales = nil :: any
 -- Default accessible content types used for player-selectable icons.
 Vars.defaultContentIcons =
 	{ ContentType.item, ContentType.liquid, ContentType.block, ContentType.unit, ContentType.status }

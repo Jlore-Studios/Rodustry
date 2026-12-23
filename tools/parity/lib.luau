@@ -662,8 +662,6 @@ local function setSector(rules: any, values: Object)
 	end
 	setFields(planet.campaignRules, "CampaignRules field", values.rules)
 	setFields(sector.info, "SectorInfo field", values.info)
-	local universe: any = Vars.universe
-	universe.secondsField, universe.turnField, universe.secondCounter, universe.turnCounter = 0, 0, 0, 0
 	rules.sector = sector
 	planet:applyRules(rules)
 end
