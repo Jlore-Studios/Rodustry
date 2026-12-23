@@ -38,8 +38,8 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 
 ## Next
 
-The row is done but for what is under Needs. `ContentLoader` waits for `Mods.handleContentError`, which
-`lane/mod-10-mods` has, with the call in place.
+Nothing: every file in the row is `tested` and none of it waits on another lane. A new session takes the bugs that others
+find here, or a new row.
 
 ## Decisions
 
@@ -73,8 +73,5 @@ The row is done but for what is under Needs. `ContentLoader` waits for `Mods.han
 
 ## Needs
 
-- `mod`: `Mods.handleContentError` (`lane/mod-10-mods`), all `ContentLoader` lacks.
-- `liquids`: the consumers' `build` (`lane/liquids-09-previews`), which `displayConsumption` calls and which errors until
-  then.
-- Any lane with a building whose `getCursor` errors (LaunchPad, LandingPad, Accelerator, Reconstructor, LogicBlock,
-  MessageBlock): `Building.getCursor` works now, so theirs can call it.
+- `ui`: `tests/core/ui/Maps.spec.luau` fails when a spec that has run `content:init()` ran before it in the same process,
+  since init adds a 70th unit and the graph's colors count them. It should make its own content, as `UIInit.spec` does.
