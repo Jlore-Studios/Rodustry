@@ -782,7 +782,8 @@ end
 -- Runs a scenario from the log, and errors at the first thing that differs from Java's.
 function replay.run(scenario: Scenario)
 	replay.launch()
-	local headless = Vars.headless
+	-- The first payload makes the empty tile that all buildings in payloads stand on.
+	local headless, emptyTile = Vars.headless, Vars.emptyTile
 	Vars.headless = true
 	Vars.state.rules.teams:get(Team.sharded).cheat = false
 	Vars.state.envAttrs = Attributes.new()
@@ -815,7 +816,7 @@ function replay.run(scenario: Scenario)
 		same(`{scenario.name}: the random state at the end`, randState(), scenario.rand)
 	end)
 	Vars.world = nil
-	Vars.headless = headless
+	Vars.headless, Vars.emptyTile = headless, emptyTile
 	if not ok then
 		error(err, 0)
 	end

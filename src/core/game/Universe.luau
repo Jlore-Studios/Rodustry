@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Universe.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no setRules call yet; fields that share a method's name are renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no sector saves yet; fields that share a method's name are renamed.
 
 -- Updates and handles state of the campaign universe. Has no relevance to other gamemodes.
 --
@@ -19,8 +19,10 @@ local Events = require("../arc/Events")
 local ItemSeq = require("../type/ItemSeq")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local Schematic = require("./Schematic") :: any
 local SectorInfo = require("./SectorInfo")
-local Seq = require("../arc/struct/Seq")
+local Seq = require("../arc/struct/Seq") :: any
+local StringMap = require("../arc/struct/StringMap") :: any
 local Time = require("../arc/util/Time")
 local Vars = require("../Vars")
 
@@ -154,24 +156,18 @@ function Universe.updateLaunchResources(self: Universe, stacks: any)
 	Core.settings:putJson("launch-resources-seq", self.lastLaunchResources)
 end
 
-local function loneCore(block: any): any
-	local Schematic = (require :: any)("./Schematic")
-	return Schematic.new(
-		Seq.with(Schematic.Stile.new(block, 0, 0, nil, 0)),
-		(require :: any)("../arc/struct/StringMap").new(),
-		block.size,
-		block.size
-	)
-end
-
 -- Updates selected loadout for future deployment. Without a schematic, it's an empty one with a single core block.
 function Universe.updateLoadout(self: Universe, block: any, schem: any?)
-	local chosen = schem or loneCore(block)
-	local file = chosen.file
-	Core.settings:put("lastloadout-" .. block.name, if file == nil then "" else file:nameWithoutExtension())
-	self.lastLoadout = chosen
+	if schem == nil then
+		local stile = Schematic.Stile.new(block, 0, 0, nil, 0)
+		return self:updateLoadout(block, Schematic.new(Seq.with(stile), StringMap.new(), block.size, block.size))
+	end
+	Core.settings:put("lastloadout-" .. block.name, if schem.file == nil then "" else schem.file:nameWithoutExtension())
+	self.lastLoadout = schem
+	return
 end
 
+-- On first use: the loadouts are blocks'.
 local function basicShard(): any
 	return (require :: any)("../content/Loadouts").basicShard
 end
@@ -192,7 +188,7 @@ end
 -- @return the last selected loadout for this specific core type.
 function Universe.getLoadout(_self: Universe, core: any): any?
 	-- for tools - schem
-	local schematics = Vars.schematics
+	local schematics = (Vars :: any).schematics
 	if schematics == nil then
 		return basicShard()
 	end
@@ -206,7 +202,7 @@ function Universe.getLoadout(_self: Universe, core: any): any?
 		return s.file ~= nil and s.file:nameWithoutExtension() == file
 	end)
 
-	return if schem == nil then if all:any() then all:first() else nil else schem
+	return if schem == nil then (if all:any() then all:first() else nil) else schem
 end
 
 -- Runs possible events. Resets event counter.
