@@ -4,12 +4,16 @@
 -- second Logic does to the first, and the partial port refusing what it can't do yet.
 
 local assert = require("../../assert")
+local Blocks: any = require("../../../src/core/content/Blocks")
 local Core = require("../../../src/core/arc/Core")
 local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
 local GameState = require("../../../src/core/core/GameState")
 local Groups: any = require("../../../src/core/gen/Groups")
+local Items: any = require("../../../src/core/content/Items")
 local Logic = require("../../../src/core/core/Logic")
+local Team = require("../../../src/core/game/Team")
+local Teams: any = require("../../../src/core/game/Teams")
 local Time = require("../../../src/core/arc/util/Time")
 local UnitTypes: any = require("../../../src/core/content/UnitTypes")
 local Vars = require("../../../src/core/Vars")
@@ -77,6 +81,26 @@ return games({
 		assert.truthy(Vars.state:isPlaying())
 		start(logic, { waves = true, canGameOver = false, waveSpacing = 100, initialWaveSpacing = 30 })
 		assert.equal(Vars.state.wavetime, 30)
+		start(logic, { waves = true, canGameOver = false, waveSpacing = 100, initialWaveSpacing = 1 })
+		assert.equal(Vars.state.wavetime, 1)
+	end,
+
+	["state.tick counts the frame's length, and nothing for one that has none"] = function(logic)
+		start(logic, { waves = false, canGameOver = false })
+		local seconds = 0.5
+		Core.graphics = {
+			getDeltaTime = function()
+				return seconds
+			end,
+		} :: any
+		logic:update()
+		assert.equal(Vars.state.tick, 30)
+		seconds = 0 / 0
+		logic:update()
+		seconds = math.huge
+		logic:update()
+		assert.equal(Vars.state.tick, 30)
+		assert.equal(Vars.state.updateId, 3)
 	end,
 
 	["the timer waits for enemies when waitEnemies is on"] = function(logic)
@@ -109,6 +133,10 @@ return games({
 		unit:remove()
 		logic:update()
 		assert.equal(logic:isWaitingWave(), false)
+		Vars.state.rules.winWave = 1
+		Vars.state.wave = 1
+		Vars.state.enemies = 1
+		assert.truthy(logic:isWaitingWave(), "the first wave can be the last")
 	end,
 
 	["a unit that isn't of the wave team is no enemy to wait for"] = function(logic)
@@ -187,6 +215,102 @@ return games({
 		logic:update()
 		assert.equal(over, { "crux" }, "once")
 		assert.truthy(Vars.state.gameOver)
+	end,
+
+	["a payload set down takes the plans under it off its own team's queue"] = function(logic)
+		start(logic, { waves = false, canGameOver = false })
+		local team = Vars.state.rules.defaultTeam
+		local plans = team:data().plans
+		local function plan(x: number, y: number)
+			plans:addLast(Teams.BlockPlan.new(x, y, 0, Blocks.copperWall, nil))
+		end
+		plan(5, 5)
+		plan(9, 9)
+		plan(6, 6)
+		local under = plans:last()
+		Vars.world:tile(5, 5):setBlock(Blocks.container, team)
+		Events.fire(EventType.PayloadDropEvent.newBuilding(nil, Vars.world:tile(5, 5).build))
+		assert.equal(plans.size, 1)
+		assert.equal(plans:first().x, 9)
+		assert.equal({ under.removed, plans:first().removed }, { true, false }, "whoever holds the plan sees it went")
+		-- a unit set down has no build
+		Events.fire(EventType.PayloadDropEvent.new(nil, enemy()))
+		assert.equal(plans.size, 1)
+	end,
+
+	["only what can be rebuilt is queued, and only when it falls with ghostBlocks on"] = function(logic)
+		start(logic, { waves = false, canGameOver = false })
+		local team = Vars.state.rules.defaultTeam
+		local function fall(block: any): number
+			local tile = Vars.world:tile(5, 5)
+			tile:setBlock(block, team)
+			Events.fire(EventType.BlockDestroyEvent.new(tile))
+			tile:remove()
+			return team:data().plans.size
+		end
+		assert.equal(fall(Blocks.shockMine), 1)
+		Blocks.copperWall.rebuildable = false
+		local ok, queued = pcall(fall, Blocks.copperWall)
+		Blocks.copperWall.rebuildable = true
+		assert.truthy(ok)
+		assert.equal(queued, 1)
+		Vars.state.rules.ghostBlocks = false
+		assert.equal(fall(Blocks.copperWall), 1)
+		Vars.state.rules.ghostBlocks = true
+		assert.equal(fall(Blocks.copperWall), 1, "in the place of the plan that was there")
+		assert.equal(team:data().plans:first().block, Blocks.copperWall)
+	end,
+
+	["the stats count what the player's team builds and takes down, and no other's"] = function(logic)
+		start(logic, { waves = false, canGameOver = false })
+		local rules, stats = Vars.state.rules, Vars.state.stats
+		local tile = Vars.world:tile(5, 5)
+		tile:setBlock(Blocks.copperWall, rules.defaultTeam)
+		local function finished(unit: any, team: any, breaking: boolean)
+			Events.fire(EventType.BlockBuildEndEvent.new(tile, unit, team, breaking, nil))
+		end
+		finished(nil, rules.waveTeam, false)
+		finished(enemy(), rules.waveTeam, true)
+		assert.equal({ stats.buildingsBuilt, stats.buildingsDeconstructed }, { 0, 0 })
+		assert.equal(stats.placedBlockCount:get(Blocks.copperWall), 0)
+		finished(nil, rules.defaultTeam, false)
+		finished(enemy(), rules.defaultTeam, true)
+		assert.equal({ stats.buildingsBuilt, stats.buildingsDeconstructed }, { 1, 1 })
+		assert.equal(stats.placedBlockCount:get(Blocks.copperWall), 1)
+		-- a unit of the player's that takes a derelict block down
+		finished({ team = rules.defaultTeam }, Team.derelict, true)
+		assert.equal(stats.buildingsDeconstructed, 2)
+	end,
+
+	["the stats count the units the player's team makes"] = function(logic)
+		start(logic, { waves = false, canGameOver = false })
+		local rules, stats = Vars.state.rules, Vars.state.stats
+		Events.fire(EventType.UnitCreateEvent.new({ team = rules.waveTeam }))
+		assert.equal(stats.unitsCreated, 0)
+		Events.fire(EventType.UnitCreateEvent.new({ team = rules.defaultTeam }))
+		assert.equal(stats.unitsCreated, 1)
+	end,
+
+	["buildAi gives a team one builder, but not in PvP"] = function(logic)
+		start(logic, { waves = false, canGameOver = false })
+		local rules = Vars.state.rules
+		local data = rules.waveTeam:data()
+		Vars.world:tile(10, 10):setBlock(Blocks.coreShard, rules.waveTeam)
+		rules.waveTeam:rules().buildAi = true
+		rules.pvp = true
+		logic:update()
+		assert.equal(data.buildAi, nil)
+		rules.pvp = false
+		logic:update()
+		local builder = data.buildAi
+		assert.truthy(builder ~= nil)
+		assert.equal(
+			data:core().items:get(Items.copper),
+			data:core():getMaximumAccepted(Items.copper),
+			"it fills the core"
+		)
+		logic:update()
+		assert.truthy(rawequal(data.buildAi, builder))
 	end,
 
 	["what isn't ported yet errors instead of diverging"] = function(logic)

@@ -936,11 +936,11 @@ function lib.compare(
 			table.insert(problems, text)
 		end
 	end
-	local own = scenario.tolerances or {}
+	local overrides = scenario.tolerances or {}
 	local function tolerance(path: string): Tolerance?
 		local at: string? = path
 		while at do
-			local found = own[at] or tolerances[at]
+			local found = overrides[at] or tolerances[at]
 			if found then
 				return found
 			end
