@@ -351,8 +351,10 @@ list what only Studio can show.
 
 The coordinator shared the menus out. This lane still has:
 
-1. More playing alone with `tools/play`: the editor, saves and loads, the settings kept between visits.
-2. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
+1. **The map editor's view** (`lane/ui-24-editor`): its floor is one Roblox image for each tile, 40,000 on a map of 200 by
+   200, since only the world's `SpriteFrame` has `Floors`. It needs the floor's chunks as baked images on the screen.
+2. More playing alone with `tools/play`: the editor, loads, the settings kept between visits.
+3. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as
