@@ -32,6 +32,9 @@
 --     "bufferBegin"  what follows, to "bufferEnd", goes into buffer (FrameBuffer), which is first filled with the color
 --                    clear if there is one. "bufferEnd" goes back to what was drawn into before.
 --     "lightBegin", "lightEnd"  LightRenderer's.
+--     "mesh"         a mesh in 3D space (src/core/arc/graphics/Mesh says what it holds): the planets are drawn with these.
+--     "gl"           what OpenGL does for the meshes from here on: depth, blending, a texture (src/core/arc/graphics/Gl).
+--     "bloomBegin", "bloomPause", "bloomEnd"  the scene between them glows (src/core/arc/graphics/g2d/Bloom).
 --
 -- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So
 -- a host reads every frame's list, and calls begin() for the next as soon as it has read one.

@@ -451,7 +451,7 @@ local function deepLiquid(tile: any): boolean
 end
 
 -- The ruins: base parts of nobody's, over scrap.
-function SerpuloPlanetGenerator.generateRuins(self: any, spawn: any, difficulty: number, ruinCount: number)
+function SerpuloPlanetGenerator.generateRuins(self: any, spawnRoom: any, difficulty: number, ruinCount: number)
 	local tiles, rand, width, height = self.tiles, self.rand, self.width, self.height
 	local bases: any = (Vars :: any).bases
 	local ints = IntSeq.new(idiv(width * height, 4))
@@ -481,7 +481,7 @@ function SerpuloPlanetGenerator.generateRuins(self: any, spawn: any, difficulty:
 		local x, y = Point2.x(val), Point2.y(val)
 
 		-- do not overwrite player spawn
-		if Mathf.within(x, y, spawn.x, spawn.y, 18) then
+		if Mathf.within(x, y, spawnRoom.x, spawnRoom.y, 18) then
 			continue
 		end
 
@@ -559,7 +559,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 	end
 
 	-- check positions on the map to place the player spawn. this needs to be in the corner of the map
-	local spawn: any = nil
+	local spawnRoom: any = nil
 	local enemies = Seq.new()
 	local enemySpawns = rand:randomInt(1, math.max(toInt(f32(sector.threat * 4)), 1))
 	local offset = rand:nextInt(360)
@@ -584,8 +584,8 @@ function SerpuloPlanetGenerator.generate_(self: any)
 		end
 
 		if waterTiles <= 4 or (i + angleStep >= 360) then
-			spawn = Room.new(self, cx, cy, rand:randomInt(8, 15))
-			roomseq:add(spawn)
+			spawnRoom = Room.new(self, cx, cy, rand:randomInt(8, 15))
+			roomseq:add(spawnRoom)
 
 			for _ = 1, enemySpawns do
 				local enemyOffset = rand:range(60)
@@ -615,7 +615,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 	end
 
 	for _, room in roomseq do
-		spawn:connect(room)
+		spawnRoom:connect(room)
 	end
 
 	self:cells(1)
@@ -638,7 +638,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 	-- create water pathway if the map is flooded
 	if naval then
 		for _, room in enemies do
-			room:connectLiquid(spawn)
+			room:connectLiquid(spawnRoom)
 		end
 	end
 
@@ -657,8 +657,9 @@ function SerpuloPlanetGenerator.generate_(self: any)
 		local value = f32(f32(Ridged.noise3d(2, v.x, v.y, v.z, 1, f32(1 / 55)) + rr) - f32(self:rawHeight(v) * 0))
 		local rrscl = f32(f32(rr * 44) - 2)
 
-		if value > f32(0.17) and not Mathf.within(x, y, spawn.x, spawn.y, f32(12 + rrscl)) then
-			local deep = value > f32(f32(0.17) + f32(0.1)) and not Mathf.within(x, y, spawn.x, spawn.y, f32(15 + rrscl))
+		if value > f32(0.17) and not Mathf.within(x, y, spawnRoom.x, spawnRoom.y, f32(12 + rrscl)) then
+			local deep = value > f32(f32(0.17) + f32(0.1))
+				and not Mathf.within(x, y, spawnRoom.x, spawnRoom.y, f32(15 + rrscl))
 			local floor = self.floor
 			local spore = floor ~= Blocks.sand and floor ~= Blocks.salt
 			-- do not place rivers on ice, they're frozen
@@ -765,7 +766,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 
 	self:median(2)
 
-	self:inverseFloodFill(tiles:getn(spawn.x, spawn.y))
+	self:inverseFloodFill(tiles:getn(spawnRoom.x, spawnRoom.y))
 
 	self:tech()
 
@@ -876,7 +877,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 	local ruinCount = rand:randomInt(-2, 4)
 
 	if ruinCount > 0 then
-		self:generateRuins(spawn, difficulty, ruinCount)
+		self:generateRuins(spawnRoom, difficulty, ruinCount)
 	end
 
 	-- remove invalid ores
@@ -886,7 +887,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 		end
 	end
 
-	notPorted("Schematics").placeLaunchLoadout(spawn.x, spawn.y)
+	notPorted("Schematics").placeLaunchLoadout(spawnRoom.x, spawnRoom.y)
 
 	for _, espawn in enemies do
 		tiles:getn(espawn.x, espawn.y):setOverlay(Blocks.spawn)
@@ -899,7 +900,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 			enemies:map(function(r: any): any
 				return tiles:getn(r.x, r.y)
 			end),
-			tiles:get(spawn.x, spawn.y),
+			tiles:get(spawnRoom.x, spawnRoom.y),
 			rules.waveTeam,
 			sector,
 			difficulty

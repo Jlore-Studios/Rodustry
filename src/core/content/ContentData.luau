@@ -349,6 +349,18 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.graphics.g3d.PlanetGrid"] = function()
 		return (require :: any)("../graphics/g3d/PlanetGrid")
 	end,
+	["mindustry.maps.planet.AsteroidGenerator"] = function()
+		return (require :: any)("../maps/planet/AsteroidGenerator")
+	end,
+	["mindustry.maps.planet.ErekirPlanetGenerator"] = function()
+		return (require :: any)("../maps/planet/ErekirPlanetGenerator")
+	end,
+	["mindustry.maps.planet.SerpuloPlanetGenerator"] = function()
+		return (require :: any)("../maps/planet/SerpuloPlanetGenerator")
+	end,
+	["mindustry.maps.planet.TantrosPlanetGenerator"] = function()
+		return (require :: any)("../maps/planet/TantrosPlanetGenerator")
+	end,
 	["mindustry.type.Category"] = function()
 		return (require :: any)("../type/Category")
 	end,
@@ -1581,9 +1593,13 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 			return current
 		end
 		-- A drawn part and what it holds: its class, which init gives nothing else a unit, a weapon or a bullet holds.
-		-- A tech node's objectives have only their class to say what they ask.
+		-- A tech node's objectives have only their class to say what they ask, and a planet's generator to say what to make.
 		local name = if value["$anon"] and #value["$overrides"] == 0 then value["$extends"] else value["$class"]
-		if string.find(name, "^mindustry%.entities%.part%.") or string.find(name, "^mindustry%.game%.Objectives%$") then
+		if
+			string.find(name, "^mindustry%.entities%.part%.")
+			or string.find(name, "^mindustry%.game%.Objectives%$")
+			or string.find(name, "^mindustry%.maps%.planet%.")
+		then
 			local class = ContentData.module(name)
 			if class ~= nil then
 				local part = class.new()

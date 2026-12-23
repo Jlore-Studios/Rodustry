@@ -84,7 +84,7 @@ function BaseGenerator.generate(
 	self: any,
 	tiles: any,
 	cores: any,
-	spawn: any,
+	spawnTile: any,
 	team: any,
 	sector: any,
 	difficulty: number
@@ -175,7 +175,7 @@ function BaseGenerator.generate(
 				end
 
 				for _, p in Geometry.d8Field do
-					if Angles.angleDist(Angles.angle(p.x, p.y), spawn:angleTo(tile)) > wallAngle then
+					if Angles.angleDist(Angles.angle(p.x, p.y), spawnTile:angleTo(tile)) > wallAngle then
 						continue
 					end
 
@@ -223,7 +223,7 @@ function BaseGenerator.generate(
 	-- clear path for ground units
 	local waveTeam = Vars.state.rules.waveTeam
 	for _, tile in cores do
-		Astar.pathfind(tile, spawn, function(t: any): number
+		Astar.pathfind(tile, spawnTile, function(t: any): number
 			return if t:team() == waveTeam and not t:within(tile, coreDst)
 				then 100000
 				elseif t:floor():hasSurface() then 1
