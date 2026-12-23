@@ -491,7 +491,7 @@ function FontData.load(self: FontData, fontFile: any, flip: boolean)
 	end
 
 	local reader = BufferedReader.new(InputStreamReader.new(fontFile:read()), 512)
-	local ok, _e = pcall(read, self, reader, fontFile, flip)
+	local ok = pcall(read, self, reader, fontFile, flip)
 	Streams.close(reader)
 	if not ok then
 		error(`ArcRuntimeException: Error loading font file: {fontFile:toString()}`, 0)
