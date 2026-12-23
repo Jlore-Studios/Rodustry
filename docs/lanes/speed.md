@@ -197,7 +197,14 @@ The profile is flat: no function has more than 2 ms of its own, few more than 0.
 
 - Turrets without a target could wait for the frame that doesn't draw, as units do: some 0.3 ms. They would find a target a frame
   later, so what they shoot on this client would too.
-- `QuadTree.intersect`, for what turrets look for, 0.7 ms.
+- **By kind of frame**, 60 frames in each of three runs: one that draws the world takes about 14.5 ms, one that draws the
+  interface 15.5, both 24, neither 9.5 (only 5 of 60, so a rough figure). The simulation runs in all of them. By these, the world
+  in every third frame, not every second, would save some 0.8 ms of 14.7, and what moves by itself would step more coarsely.
+- `QuadTree.intersect`, 0.8 ms with the functions timed. Most of it is needed. The 1,380 calls for a unit's hitbox could be done
+  in place, as for buildings (`tileSize`), for an estimated 0.1 to 0.2 ms.
+- The interface as a drawn list: no frame is the same as the last. Of 623 commands some 420 are, but the first that differs is the
+  14th: the minimap's 121 units, which do move, come before nearly all else. To skip the rest its order and overlaps would have to
+  be kept, for 0.5 ms at best.
 - The interface could have 15 frames a second in place of 30 while nobody touches it (`Screen`'s STANDS). That gains only above 30
   frames a second, some 2 ms a frame at 60, and its bars would move in coarser steps.
 - What a draw command costs, about 14 microseconds from `UnitType.draw` to `PartBackend`, is spread over many functions.
