@@ -504,13 +504,13 @@ local function part(object: any): any
 	local wedge = object.ClassName == "WedgePart"
 	-- A wedge's right angle is at its back, at the bottom (PartBackend's lying).
 	local along = if wedge then -frame.LookVector else frame.RightVector
-	local up = frame.UpVector
+	local top = frame.UpVector
 	local of: any = {
 		wedge = wedge,
 		at = { frame.X, frame.Y, frame.Z },
 		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
 		along = { along.X, along.Z },
-		flipped = wedge and along.X * up.Z - along.Z * up.X > 0,
+		flipped = wedge and along.X * top.Z - along.Z * top.X > 0,
 	}
 	local decal, surface = object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
 	if decal ~= nil then

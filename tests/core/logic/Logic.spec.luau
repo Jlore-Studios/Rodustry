@@ -10,6 +10,7 @@ local keep = require("../../keep")
 local json = require("../../../tools/json")
 local Groups = require("../../../src/core/gen/Groups")
 local Mathf = require("../../../src/core/arc/math/Mathf")
+local Pools = require("../../../src/core/arc/util/pooling/Pools")
 local Rand = require("../../../src/core/arc/math/Rand")
 local ConditionOp = require("../../../src/core/logic/ConditionOp")
 local ContentType = require("../../../src/core/ctype/ContentType")
@@ -608,6 +609,8 @@ return keep({}, {
 		withContent()
 		Vars.logicVars:init()
 		Groups.init()
+		-- A weather state that another spec left there keeps its wind, where a new one draws it.
+		Pools.clear()
 		local rand = Mathf.rand
 		Mathf.rand = Rand.new(11)
 		local ok, err = pcall(function()
