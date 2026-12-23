@@ -6,6 +6,7 @@ local assert = require("../assert")
 local busyworld = require("./busyworld")
 local host = require("./host")
 local keep = require("../keep")
+local meshes = require("./meshes")
 local pixels = require("./pixels")
 local roblox: any = require("@lune/roblox")
 local Assets = require("../../roblox/client/render/Assets")
@@ -16,6 +17,9 @@ local Color = require("../../src/core/arc/graphics/Color") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local MenuRenderer = require("../../src/core/graphics/MenuRenderer") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local PlanetParams = require("../../src/core/graphics/g3d/PlanetParams") :: any
+local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
+local Planets = require("../../src/core/content/Planets") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local WIDTH, HEIGHT = 1280, 720
@@ -39,7 +43,7 @@ type Shown = {
 -- Every sprite has an image, if images is true.
 local function setup(images: boolean, rules: { [string]: any }?): Shown
 	local world = host.new()
-	local self: any = { host = world, service = pixels.service(), moved = 0 }
+	local self: any = { host = world, service = meshes.service(world.contents), moved = 0 }
 	world.services.AssetService = self.service
 	world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
 		self.moved += #parts
@@ -231,6 +235,62 @@ local tests = {
 				shown.frame(240, 360)
 			end
 			assert.equal(seen.writes - writes, 2)
+		end)
+	end,
+
+	["a map's planet is behind all of it, and stays there"] = function()
+		with(false, nil, function(shown)
+			local params = PlanetParams.new()
+			params.planet = Planets.gier
+			-- Meshes keep the shader they were made with, and busyworld has made others. The rest take a while to make.
+			local visible = {}
+			for _, planet in Vars.content:planets() do
+				visible[planet] = planet.visible
+				planet.visible = planet == Planets.gier or planet == Planets.sun
+				if planet.visible then
+					planet:load()
+				end
+			end
+			Vars.state.rules.planetBackground = params
+			-- Renderer.init makes it.
+			Vars.renderer.planets = PlanetRenderer.new()
+			shown.frame(200, 160, 1)
+			for planet, was in visible do
+				planet.visible = was
+			end
+			local buffer = Vars.renderer.backgroundBuffer
+			assert.equal(buffer:getWidth(), WIDTH)
+			local function behind(): any
+				local out = nil
+				for _, part in shown.parts() do
+					local gui = part:FindFirstChildOfClass("SurfaceGui")
+					if gui ~= nil and gui:FindFirstChild("Background") ~= nil then
+						assert.equal(out, nil)
+						out = part
+					end
+				end
+				return out
+			end
+			local part = behind()
+			assert.truthy(part ~= nil and part.CFrame.Y > 0)
+			-- As wide as the camera sees, and square.
+			assert.near(part.Size.X, WIDTH * Space.STUDS_PER_UNIT, 0.01)
+			assert.near(part.Size.Z, WIDTH * Space.STUDS_PER_UNIT, 0.01)
+			for _, other in shown.parts() do
+				assert.truthy(other == part or other.CFrame.Y < 0 or other.CFrame.Y > part.CFrame.Y)
+			end
+			assert.truthy(next(shown.service.meshes) ~= nil)
+			-- It is drawn once, and goes where the camera does.
+			local at = part.CFrame.Position
+			shown.frame(240, 160, 1)
+			assert.equal(Vars.renderer.backgroundBuffer, buffer)
+			assert.equal(behind(), part)
+			assert.near(part.CFrame.X - at.X, 40 * Space.STUDS_PER_UNIT, 1e-3)
+			-- Nothing behind a menu, and it is there again afterwards.
+			shown.view:hide(shown.busy.list)
+			assert.equal(behind(), nil)
+			shown.frame(240, 160, 1)
+			assert.truthy(behind() ~= nil)
 		end)
 	end,
 

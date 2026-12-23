@@ -9,6 +9,7 @@ local newBackend = require("./backend")
 local Core = require("../../src/core/arc/Core")
 local Color = require("../../src/core/arc/graphics/Color")
 local Draw = require("../../src/core/arc/graphics/g2d/Draw")
+local Gl = require("../../src/core/arc/graphics/Gl")
 local Fill = require("../../src/core/arc/graphics/g2d/Fill")
 local Levels = require("../../roblox/client/render/Levels")
 local Mat = require("../../src/core/arc/math/Mat")
@@ -722,6 +723,91 @@ return {
 			Draw.rect(region, 18, 8, 8, 8)
 		end)
 		assert.equal(table.concat(backend.visible()[1].cut, " "), "0 0 0 0")
+		cleanup()
+	end,
+
+	["a stencil's mask doesn't show, and cuts what follows to its box"] = function()
+		local list, sprites, backend = setup()
+		local function boxes(draw: () -> ()): string
+			frame(list, sprites, draw)
+			local out = {}
+			for _, s in backend.visible() do
+				table.insert(out, `{s.x} {s.y} {s.width} {s.height}`)
+			end
+			table.sort(out)
+			return table.concat(out, ", ")
+		end
+		local function masked()
+			Draw.beginStencil()
+			Fill.rect(10, 10, 10, 4)
+			Fill.tri(12, 0, 20, 5, 12, 10)
+			-- Turned a quarter: from 2 to 4 across, and 5 to 15 up.
+			Draw.rect(Core.atlas:find("wide"), 3, 10, 10, 2, 90)
+			Draw.beginStenciled()
+			Fill.rect(0, 0, 60, 60)
+			Draw.endStencil()
+		end
+		-- The mask is from (2, 0) to (20, 15).
+		assert.equal(
+			boxes(function()
+				Fill.rect(50, 50, 1, 1)
+				masked()
+				Fill.rect(40, 40, 2, 2)
+			end),
+			"11 7.5 18 15, 40 40 2 2, 50 50 1 1"
+		)
+		-- A scissor cuts it too, and is there again afterwards.
+		assert.equal(
+			boxes(function()
+				list:call({ name = "scissor", x = 0, y = 0, width = 10, height = 10 })
+				masked()
+				Fill.rect(5, 5, 60, 60)
+				list:call({ name = "scissor" })
+				Fill.rect(40, 40, 2, 2)
+			end),
+			boxes(function()
+				list:call({ name = "scissor", x = 0, y = 0, width = 10, height = 10 })
+				Fill.rect(11, 7.5, 18, 15)
+				Fill.rect(5, 5, 60, 60)
+				list:call({ name = "scissor" })
+				Fill.rect(40, 40, 2, 2)
+			end)
+		)
+		-- One that is moved, by a transform.
+		assert.equal(
+			boxes(function()
+				Draw.trans(Mat.new():setToTranslation(5, 1))
+				Draw.beginStencil()
+				Fill.rect(10, 10, 4, 4)
+				Draw.beginStenciled()
+				Draw.trans()
+				Fill.rect(0, 0, 60, 60)
+				Draw.endStencil()
+			end),
+			"15 11 4 4"
+		)
+		cleanup()
+	end,
+
+	["a viewport is where a projection's box goes"] = function()
+		local list, sprites, backend = setup()
+		list:begin()
+		Draw.reset()
+		Gl.viewport(20, 40, 100, 50)
+		Draw.proj(0, 0, 10, 10)
+		Fill.rect(5, 5, 2, 2)
+		Gl.viewport(0, 0, 200, 200)
+		Draw.proj(0, 0, 100, 100)
+		Fill.rect(50, 50, 10, 10)
+		list:finish()
+		-- Two pixels to a unit.
+		sprites:show(list, 0, 0, 100, 100, 2)
+		local out = {}
+		for _, s in backend.visible() do
+			table.insert(out, string.format("%.3f %.3f %.3f %.3f", s.x, s.y, s.width, s.height))
+		end
+		table.sort(out)
+		assert.equal(out, { "35.000 32.500 10.000 5.000", "50.000 50.000 10.000 10.000" })
 		cleanup()
 	end,
 

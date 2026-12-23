@@ -16,6 +16,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
+local Background = require("./Background")
 local FloorBaker = require("./FloorBaker")
 local Floors = require("./Floors")
 local Images = require("./Images")
@@ -59,6 +60,7 @@ export type WorldView = typeof(setmetatable(
 		images: Images.Images,
 		sources: Sources.Sources,
 		lights: Lights.Lights,
+		background: Background.Background,
 		floors: Floors.Floors,
 		sprites: SpriteFrame.SpriteFrame,
 		hidden: boolean,
@@ -124,6 +126,9 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 			pause = pause,
 		})
 	self.lights = Lights.new(LIGHTS_EVERY)
+	self.background = Background.new(assets, function(): any
+		return if Vars.renderer ~= nil then Vars.renderer.backgroundBuffer else nil
+	end, pause or task.wait :: any)
 	self.sprites = SpriteFrame.new(self.backend, {
 		find = HostFonts.find,
 		shift = HALF_TILE,
@@ -131,6 +136,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		images = self.images,
 		floors = self.floors,
 		lights = self.lights :: any,
+		background = self.background :: any,
 		fades = self.fades,
 	})
 	return setmetatable(self, WorldView) :: any

@@ -5,14 +5,17 @@
 --
 --   local shown = scene:step(source, left, bottom, width, height)    a "gl", "mesh" or bloom step, and the box it goes in
 --
+-- Lines apart from a scene (the loading screen's planet) are flat, and shown at once: there is only shown.list then.
 -- The step that ends a scene gives what to show, one over the other: shown.frame, shown.airs and shown.list.
+--
+--   scene:settled()    whether there is nothing left to do for the last scene
+--   scene:again()      does some more for it, and gives what to show
 --
 -- A body's mesh is made once. It takes a while, a part of it each frame, and the body shows when all of it is there. The
 -- light is Globe's, a color to a tile: the frame itself lights nothing. Each frame works out some tiles anew, and only
 -- while the light or the camera moves. So the light may be some frames late.
 --
--- What it doesn't show as upstream has it: nothing glows (bloom), an atmosphere lies over a moon that is before it, and
--- what is drawn into a buffer, a map's background, isn't shown at all.
+-- What it doesn't show as upstream has it: nothing glows (bloom), and an atmosphere lies over a moon that is before it.
 local AssetService = game:GetService("AssetService")
 
 local Air = require("./Air")
@@ -86,7 +89,7 @@ type Picture = {
 }
 
 export type Shown = {
-	frame: ViewportFrame,
+	frame: ViewportFrame?,
 	-- The atmospheres, and their boxes in the list's units: the middle, the width and the height.
 	airs: { { image: EditableImage, x: number, y: number, width: number, height: number } },
 	list: any,
@@ -104,12 +107,18 @@ export type Scene = typeof(setmetatable(
 		pictures: { [number]: Picture },
 		sky: Sky?,
 		list: any,
+		lines: any,
 		count: number,
 		-- The scene that is being drawn.
 		open: boolean,
 		texture: any,
 		culls: boolean,
 		wait: { any },
+		-- The meshes of the last one, and how it was seen.
+		done: { any },
+		view: Flat.View?,
+		-- Whether all of it was there when it was shown last.
+		whole: boolean,
 		skyDrawn: boolean,
 		airs: number,
 	},
@@ -138,11 +147,15 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 		pictures = {},
 		sky = nil :: Sky?,
 		list = DrawList.new(),
+		lines = DrawList.new(),
 		count = 0,
 		open = false,
 		texture = nil :: any,
 		culls = false,
 		wait = {},
+		done = {},
+		view = nil :: Flat.View?,
+		whole = false,
 		skyDrawn = false,
 		airs = 0,
 	}, Scene)
@@ -354,7 +367,7 @@ local function showSky(self: Scene, eye: Eye.Eye, folder: string)
 		end
 		local new: Sky = { folder = folder, parts = {} }
 		for _, side in SIDES do
-			local asset = self.assets:get(folder .. side.image)
+			local asset = self.assets:get(`{folder}{side.image}.png`)
 			if asset ~= nil then
 				local part = Instance.new("Part")
 				plain(part)
@@ -450,23 +463,24 @@ end
 
 local BODIES = { planet = true, clouds = true, unlit = true, unlitwhite = true, mesh = true }
 
--- Shows the meshes that were drawn, in their order.
+-- Shows the last scene's meshes, in their order.
 local function finish(self: Scene, view: Flat.View): Shown
-	local eye = view.eye
+	local eye, steps = view.eye, self.done
 	self.count += 1
-	self.airs, self.skyDrawn = 0, false
+	self.airs, self.skyDrawn, self.whole = 0, false, true
 	table.clear(view.balls)
 	local list = self.list
 	list:begin()
 	local airs = {}
 	local budget, airBudget = LIT_AT_ONCE, AIR_AT_ONCE
-	for _, step in self.wait do
+	for _, step in steps do
 		local shader = step.shader
 		local uniforms = shader.uniforms
 		if BODIES[shader.name] then
 			local body = bodyOf(self, step)
 			body.seen = self.count
 			budget -= light(body, shader, budget)
+			self.whole = self.whole and body.ready and body.left <= 0
 			local m = uniforms.u_trans
 			if shader.name ~= "clouds" then
 				table.insert(view.balls, { x = m[13], y = m[14], z = m[15], radius = body.globe.radius })
@@ -502,6 +516,7 @@ local function finish(self: Scene, view: Flat.View): Shown
 		elseif shader.name == "atmosphere" then
 			local drawn, picture = drawAir(self, step, view, airBudget)
 			airBudget -= drawn
+			self.whole = self.whole and (picture == nil or picture.image == nil or picture.left <= 0)
 			if picture ~= nil and picture.image ~= nil then
 				local box = picture.box
 				table.insert(airs, {
@@ -518,7 +533,7 @@ local function finish(self: Scene, view: Flat.View): Shown
 		end
 	end
 	-- What is flat comes over them all, once every body that may hide it is known.
-	for _, step in self.wait do
+	for _, step in steps do
 		view.texture, view.culls = step.texture, step.culls
 		if step.shader.name == "planetgrid" then
 			Flat.grid(list, view, step)
@@ -527,7 +542,6 @@ local function finish(self: Scene, view: Flat.View): Shown
 		end
 	end
 	list:finish()
-	table.clear(self.wait)
 
 	for key, body in self.bodies do
 		if body.seen ~= self.count then
@@ -566,7 +580,7 @@ local function finish(self: Scene, view: Flat.View): Shown
 end
 
 -- OpenGL's, in src/core/arc/graphics/Gl.
-local DEPTH_BUFFER, DEPTH_TEST, CULL_FACE = 0x100, 0x0B71, 0x0B44
+local DEPTH_BUFFER, DEPTH_TEST, CULL_FACE, TRIANGLES = 0x100, 0x0B71, 0x0B44, 4
 
 -- Heeds a step, for a box in the list's units. Gives what to show once a scene has ended.
 function Scene.step(self: Scene, source: any, left: number, bottom: number, width: number, height: number): Shown?
@@ -575,6 +589,21 @@ function Scene.step(self: Scene, source: any, left: number, bottom: number, widt
 			local held = table.clone(source)
 			held.texture, held.culls = self.texture, self.culls
 			table.insert(self.wait, held)
+		elseif source.shader.name == "mesh" and source.primitive ~= TRIANGLES then
+			local list = self.lines
+			list:begin()
+			Flat.mesh(list, {
+				eye = Eye.of(source.shader.uniforms.u_proj),
+				balls = {},
+				left = left,
+				bottom = bottom,
+				width = width,
+				height = height,
+				culls = false,
+				texture = nil,
+			}, source)
+			list:finish()
+			return { frame = nil, airs = {}, list = list }
 		end
 	elseif source.name == "gl" then
 		local call = source.call
@@ -592,7 +621,9 @@ function Scene.step(self: Scene, source: any, left: number, bottom: number, widt
 			-- The camera that the bodies were drawn with. The sky's is in the middle of the space.
 			for _, held in self.wait do
 				if BODIES[held.shader.name] then
-					return finish(self, {
+					self.wait, self.done = self.done, self.wait
+					table.clear(self.wait)
+					local view: Flat.View = {
 						eye = Eye.of(held.shader.uniforms.u_proj),
 						balls = {},
 						left = left,
@@ -601,12 +632,22 @@ function Scene.step(self: Scene, source: any, left: number, bottom: number, widt
 						height = height,
 						culls = false,
 						texture = nil,
-					})
+					}
+					self.view = view
+					return finish(self, view)
 				end
 			end
 		end
 	end
 	return nil
+end
+
+function Scene.settled(self: Scene): boolean
+	return self.whole and not (self.skyDrawn and self.version ~= self.assets.version)
+end
+
+function Scene.again(self: Scene): Shown?
+	return if self.view ~= nil then finish(self, self.view) else nil
 end
 
 function Scene.destroy(self: Scene)
