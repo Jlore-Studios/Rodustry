@@ -126,6 +126,10 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   `TractorBeamTurret.draw` gives `absin` 0.6 as a double, which changes the last bit of the float, but no color of two
   million moments. No float product, int division or null of the others differs.
 
+  Checked: the full run gave 4695 passed and 1 failed, and content parity and all 159 parity scenarios agree. The one was
+  `Turrets.spec`'s stand-in for a `PayloadAmmoTurret`'s building, a table of no class, for which upstream's `instanceof`
+  gives 0. It is of that class now, with the same numbers expected, and passes.
+
 ## Next
 
 No file of the lane is `partial` or `todo`. The lane's functions are no longer among the ones that take most of a tick, but
