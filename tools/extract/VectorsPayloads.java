@@ -556,7 +556,6 @@ public class VectorsPayloads{
             Object input = control.input;
             control = (Play)unmade(Play.class);
             control.input = (mindustry.input.InputHandler)input;
-            kind.powerBufferRequirement = 800f;
             Time.setDeltaProvider(() -> delta);
             // What Time.runTask schedules would run by the wall clock, on another thread. It runs by hand at its time.
             arc.util.Timer timer = arc.util.Timer.instance();
@@ -580,10 +579,14 @@ public class VectorsPayloads{
 
             // Not built, short of power, just short, idle, with just enough, and with more.
             StringJoiner opened = new StringJoiner(", ", "[", "]");
-            Building battery = build(x + 4, y);
-            for(float[] state : new float[][]{{0.99f, 1f, 1f}, {1f, 0.5f, 1f}, {1f, 0.7995f, 1f}, {1f, 0.9f, 0f}, {1f, 0.8f, 1f}, {1f, 0.9f, 1f}}){
+            var graph = b.power.graph;
+            for(Building battery : graph.batteries) battery.power.status = 0.8f;
+            // What they hold when they are at 0.8, to the bit.
+            kind.powerBufferRequirement = graph.getBatteryStored();
+            float needs = kind.powerBufferRequirement;
+            for(float[] state : new float[][]{{0.99f, 1f, 1f}, {1f, 0.5f, 1f}, {1f, 0.7999f, 1f}, {1f, 0.9f, 0f}, {1f, 0.8f, 1f}, {1f, 0.9f, 1f}}){
                 b.progress = state[0];
-                battery.power.status = state[1];
+                for(Building battery : graph.batteries) battery.power.status = state[1];
                 b.efficiency = state[2];
                 used[0] = false;
                 b.buildConfiguration(null);
@@ -597,7 +600,7 @@ public class VectorsPayloads{
             b.progress = 1f;
             int carried = b.items.total();
             Pick.listener.get(target);
-            String begun = "[" + carried + ", " + b.items.total() + ", " + bits(b.progress) + ", " + bits(battery.power.status) + ", " + b.launching + ", " + bits((Float)field(b, "cloudSeed")) + "]";
+            String begun = "[" + carried + ", " + b.items.total() + ", " + bits(b.progress) + ", " + bits(graph.getBatteryStored()) + ", " + b.launching + ", " + bits((Float)field(b, "cloudSeed")) + "]";
             arc.scene.Element image = Core.scene.root.getChildren().peek();
             String fade = "[" + quote(image.touchable.name()) + ", " + image.fillParent + ", " + bits(image.color.a) + "]";
             // Something else is put over them, until they next act.
@@ -677,7 +680,7 @@ public class VectorsPayloads{
             kind.powerBufferRequirement = (Float)was[6];
             for(int i = 0; i < 4; i++) set(kind, names[i], was[7 + i]);
             universe = (Universe)was[11];
-            op("launch", at(x, y) + ", \"delta\": " + bits(delta) + ", \"opened\": " + opened + ", \"begun\": " + begun + ", \"due\": " + bits(due[0]) + ", \"fade\": " + fade + ", \"ticks\": " + ticks
+            op("launch", at(x, y) + ", \"delta\": " + bits(delta) + ", \"needs\": " + bits(needs) + ", \"opened\": " + opened + ", \"begun\": " + begun + ", \"due\": " + bits(due[0]) + ", \"fade\": " + fade + ", \"ticks\": " + ticks
                 + ", \"calls\": " + Pick.calls + ", \"ended\": " + ended + ", \"after\": [" + landing + ", " + shown + ", " + over0 + ", " + gone + "]");
         }
 

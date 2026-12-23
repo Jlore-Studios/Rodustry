@@ -12,7 +12,7 @@
 {"tick": 1, "builds": [[20, 20, "interplanetary-accelerator", "45750000800103010b0004000000001f7c0001000000280004000000070009000013a100003f800000ffff3c088889", []]]},
 {"tick": 2, "builds": [[20, 20, "interplanetary-accelerator", "45750000800103010b0004000000001f7c0001000000280004000000070009000013a100003f800000ffff3c888889", []]]}
 ]},
-{"op": "launch", "x": 20, "y": 20, "delta": 1065353216, "opened": [[1065185444, 1065353216, 1065353216, false, false, false, null], [1065353216, 1056964608, 1065353216, true, true, true, "hand"], [1065353216, 1061989384, 1065353216, true, true, true, "hand"], [1065353216, 1063675494, 0, false, false, true, null], [1065353216, 1061997773, 1065353216, true, true, true, "hand"], [1065353216, 1063675494, 1065353216, true, true, true, "hand"]], "begun": [13132, 0, 0, 1060320051, true, 1060235939], "due": 1085415970, "fade": ["disabled", true, 0], "ticks": [
+{"op": "launch", "x": 20, "y": 20, "delta": 1065353216, "needs": 1162346496, "opened": [[1065185444, 1065353216, 1065353216, false, false, false, null], [1065353216, 1056964608, 1065353216, false, false, false, null], [1065353216, 1061996095, 1065353216, false, false, false, null], [1065353216, 1063675494, 0, false, false, false, null], [1065353216, 1061997773, 1065353216, true, true, true, "hand"], [1065353216, 1063675494, 1065353216, true, true, true, "hand"]], "begun": [13132, 0, 0, 1137180671, true, 1060235939], "due": 1085415970, "fade": ["disabled", true, 0], "ticks": [
 [[["chargeSound", 1126170624, 1126170624, 1065353216, 1065353216], ["constructSound", 1126170624, 1126170624, 1065353216, 1065353216], ["coreLaunchConstruct", 1126170624, 1126170624, 1084227584, 4294967295, []]], 0, 1082130432, 1126170624, 1126170624, 0, true, 1, 2],
 [[], 1065353216, 1082130432, 1126170624, 1126170624, 0, true, 1, 2],
 [[], 1073741824, 1082130432, 1126170624, 1126170624, 0, true, 1, 2],
@@ -353,7 +353,7 @@
 [[], 1135116288, 1017371213, 1126170624, 1126170624, 1063190831, false, 1, 2],
 [[], 1135149056, 1017370543, 1126170624, 1126170624, 1064253389, false, 1, 2],
 [[], 1135181824, 1017370388, 1126170624, 1126170624, 1065353216, false, 1, 2]
-], "calls": [["showPlanetLaunch", 15, "serpulo", 0], ["showPlanetLaunch", 15, "serpulo", 0], ["showPlanetLaunch", 15, "serpulo", 0], ["showPlanetLaunch", 15, "serpulo", 0], ["showLaunch"], ["playSector", 10, "erekir", [["copper", 60], ["sand", 7], ["silicon", 25]], "core-nucleus", 1, 5, 5, true, false]], "ended": [false, 0, 7], "after": [false, true, true, true]}
+], "calls": [["showPlanetLaunch", 15, "serpulo", 0], ["showPlanetLaunch", 15, "serpulo", 0], ["showLaunch"], ["playSector", 10, "erekir", [["copper", 60], ["sand", 7], ["silicon", 25]], "core-nucleus", 1, 5, 5, true, false]], "ended": [false, 0, 7], "after": [false, true, true, true]}
 ], "rand": ["602543644a0f797f", "1623c35e887d2047"]},
 {"name": "accelerator launch 1.7", "w": 50, "h": 40, "id": 21000000, "ops": [
 {"op": "campaign", "sector": 15, "destination": 20, "item": "copper", "rate": 1119092736},
@@ -368,7 +368,7 @@
 {"tick": 1, "builds": [[20, 20, "interplanetary-accelerator", "45750000800103010b0004000000001f7c0001000000280004000000070009000013a100003f800000ffff3c088889", []]]},
 {"tick": 2, "builds": [[20, 20, "interplanetary-accelerator", "45750000800103010b0004000000001f7c0001000000280004000000070009000013a100003f800000ffff3c888889", []]]}
 ]},
-{"op": "launch", "x": 20, "y": 20, "delta": 1071225242, "opened": [[1065185444, 1065353216, 1065353216, false, false, false, null], [1065353216, 1056964608, 1065353216, true, true, true, "hand"], [1065353216, 1061989384, 1065353216, true, true, true, "hand"], [1065353216, 1063675494, 0, false, false, true, null], [1065353216, 1061997773, 1065353216, true, true, true, "hand"], [1065353216, 1063675494, 1065353216, true, true, true, "hand"]], "begun": [13132, 0, 0, 1060320051, true, 1060235939], "due": 1085415970, "fade": ["disabled", true, 0], "ticks": [
+{"op": "launch", "x": 20, "y": 20, "delta": 1071225242, "needs": 1162346496, "opened": [[1065185444, 1065353216, 1065353216, false, false, false, null], [1065353216, 1056964608, 1065353216, false, false, false, null], [1065353216, 1061996095, 1065353216, false, false, false, null], [1065353216, 1063675494, 0, false, false, false, null], [1065353216, 1061997773, 1065353216, true, true, true, "hand"], [1065353216, 1063675494, 1065353216, true, true, true, "hand"]], "begun": [13132, 0, 0, 1137180671, true, 1060235939], "due": 1085415970, "fade": ["disabled", true, 0], "ticks": [
 [[["chargeSound", 1126170624, 1126170624, 1065353216, 1065353216], ["constructSound", 1126170624, 1126170624, 1065353216, 1065353216], ["coreLaunchConstruct", 1126170624, 1126170624, 1084227584, 4294967295, []]], 0, 1082130432, 1126170624, 1126170624, 0, true, 1, 2],
 [[], 1071225344, 1082130432, 1126170624, 1126170624, 0, true, 1, 2],
 [[], 1079613952, 1082130432, 1126170624, 1126170624, 0, true, 1, 2],
@@ -569,6 +569,6 @@
 [[], 1135047484, 1017377348, 1126170624, 1126170624, 1060697539, false, 1, 2],
 [[], 1135103190, 1017371755, 1126170624, 1126170624, 1062367618, false, 1, 2],
 [[], 1135158895, 1017370464, 1126170624, 1126170624, 1064145444, false, 1, 2]
-], "calls": [["showPlanetLaunch", 15, "serpulo", 0], ["showPlanetLaunch", 15, "serpulo", 0], ["showPlanetLaunch", 15, "serpulo", 0], ["showPlanetLaunch", 15, "serpulo", 0], ["showLaunch"], ["playSector", 10, "erekir", [["copper", 60], ["sand", 7], ["silicon", 25]], "core-nucleus", 1, 5, 5, true, false]], "ended": [false, 0, 6], "after": [false, true, true, true]}
+], "calls": [["showPlanetLaunch", 15, "serpulo", 0], ["showPlanetLaunch", 15, "serpulo", 0], ["showLaunch"], ["playSector", 10, "erekir", [["copper", 60], ["sand", 7], ["silicon", 25]], "core-nucleus", 1, 5, 5, true, false]], "ended": [false, 0, 6], "after": [false, true, true, true]}
 ], "rand": ["3e37a058476ab53a", "7e730f07b9beff4b"]}
 ]}

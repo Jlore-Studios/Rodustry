@@ -127,10 +127,18 @@ local function play(op: any, b: any, clock: any)
 	Events.run(EventType.Trigger.acceleratorUse, use)
 
 	-- Not built, short of power, just short, idle, with just enough, and with more.
-	local battery = Vars.world:build(op.x + 4, op.y)
+	local graph = b.power.graph
+	local function charge(status: number)
+		for _, battery in graph.batteries do
+			battery.power.status = status
+		end
+	end
+	charge(Num.f32(0.8))
+	assert.equal(bits(graph:getBatteryStored()), op.needs, "what the batteries hold")
+	b.block.powerBufferRequirement = graph:getBatteryStored()
 	for i, opened in op.opened do
 		b.progressField = fromBits(opened[1])
-		battery.power.status = fromBits(opened[2])
+		charge(fromBits(opened[2]))
 		b.efficiency = fromBits(opened[3])
 		used = false
 		b:buildConfiguration(nil)
@@ -147,11 +155,14 @@ local function play(op: any, b: any, clock: any)
 	b.progressField = 1
 	local carried = b.items:total()
 	pick(target)
-	assert.equal(
-		{ carried, b.items:total(), bits(b.progressField), bits(battery.power.status), b.launching, bits(b.cloudSeed) },
-		op.begun,
-		"begun"
-	)
+	assert.equal({
+		carried,
+		b.items:total(),
+		bits(b.progressField),
+		bits(graph:getBatteryStored()),
+		b.launching,
+		bits(b.cloudSeed),
+	}, op.begun, "begun")
 	assert.equal(bits(task.due), op.due, "when it arrives")
 	local children = Core.scene.root:getChildren()
 	local image = children:peek()
@@ -280,7 +291,6 @@ return function(op: any, b: any, clock: any)
 			end,
 		},
 	} :: any
-	kind.powerBufferRequirement = 800
 	Vars.headless = false
 
 	local ok, err = xpcall(play, function(message: any): string

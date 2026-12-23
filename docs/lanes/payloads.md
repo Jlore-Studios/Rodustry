@@ -36,21 +36,29 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   `unit-assembler-module`, `unit-cargo` and `unit-factory`, and with the whole `Logic` 130 of all 132. A building that
   holds a unit saves Java's bytes, and reads them back, in every world. Nothing of the unit blocks' worlds is exempt.
 
+- Slice 7, `lane/payloads-07-displays` (contains slice 6, `train/1223-0700`, `lane/power-06-stats` and
+  `lane/distribution-05-core`):
+  - the accelerator's launch, whole: `buildConfiguration` with the sector it's given, and the launch cutscene from
+    `beginLaunch` to `endLaunch`. `acceleratorlaunch.json` records one tick by tick at two frame rates: its effects,
+    bullets, sounds, shakes, camera, the image that fades in, and what it hands the sector. `AcceleratorLaunch.spec`
+    replays it, and `CampaignDraws.spec` has what it draws;
+  - the tables of what a factory, reconstructor and assembler make (`unitoutputs.json`, `UnitOutputs.spec`): in and out
+    of a campaign, with units banned and units unknown, and with assembler plans that no content has;
+  - the warnings' icons, a unit taken apart (`UnitPayload` is whole), and the mouse cursors.
+
 ## Next
 
-1. The accelerator's launch cutscene, in `lane/payloads-07-displays` with the unit blocks' output tables.
-2. A unit taken apart by a deconstructor (`UnitPayload.drawShadow`), once `UnitType.drawSoftShadow` is ported: add its
-   case to `Draws.payloads`.
-3. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
+1. The configuration menus, in `lane/payloads-08-menus` on top of `lane/ui-09-text`: `ItemSelection`, and every
+   `buildConfiguration` of the lane.
+2. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
 
 ## Needs
 
 - `bullets`: a bullet that is a unit, for the two parity scenarios still pending, `ai-follow` and `turret-scathe`.
-- `units`: `UnitType.drawSoftShadow`.
-- `ui`: `gen.Icon`, for the warnings of a deconstructor and a unit payload; every `buildConfiguration`, `setBars` and
-  `display`; fonts, for `Block.drawPlaceText`.
-- `view`: the renderer's launch cutscene, for the accelerator's `beginLaunch`, `zoomLaunch`, `updateLaunch` and
-  `drawLaunch`.
+- `ui`: `Bar`, for every `setBars`; `Styles` and `Tex`, for the menus and every `display`; fonts, for
+  `Block.drawPlaceText`.
+- `entities`: `BuildingComp`'s `getCursor`, `display` and `deselect`, which are stand-ins.
+- `liquids`: `Control`, for the line a payload mass driver draws where it's placed.
 
 ## Decisions
 
@@ -69,13 +77,17 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   gives it parameters. So the draw tests record its parameters for each draw on that layer.
 - A `UnitType`'s `drawSoftShadow` is a boolean field that hides the method of that name: `UnitPayload` calls the
   class's, as `Fx` does.
+- `Time.runTask` runs by the wall clock on a thread of its own. The recorded launch has a `Timer` that only keeps the
+  task and its delay, and both sides run it by hand once that many ticks have passed.
+- The launch's sounds may be nil, as every sound is until the `systems` lane's land: nothing plays then.
+- A planet's `unlockedOnLand` holds a core, which is always unlocked, so the recorded launch adds a turret to see that
+  what's on it is unlocked.
 
 ## Mutation checks
 
 Saves: 126 changes, none survives (`PayloadRevisions.spec` caught the last 30). Drawing: 634 changes. What survives draws
 the same: a color, stroke or layer that the next call sets again, an offset that is 0 for the block's size, a half turn
-either way, a layer bound that nothing draws near. The deconstructor's warning isn't covered until `gen.Icon` is
-ported. What is under construction: 387 changes to the seven `draw`s that have it, and again only what draws the same
+either way, a layer bound that nothing draws near. What is under construction: 387 changes to the seven `draw`s that have it, and again only what draws the same
 survives (a rounding too small to see, a flush the draw list has no use for).
 
 ## Open problems
