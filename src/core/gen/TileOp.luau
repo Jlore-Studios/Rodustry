@@ -1,7 +1,7 @@
 --!strict
--- Rodustry: derived from Mindustry core/src/mindustry/editor/DrawOperation.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: what upstream generates from TileOpStruct; the long is hi, lo.
-
+-- Rodustry: original file (GPL-3.0).
+-- What upstream generates from DrawOperation.java's TileOpStruct (@Struct).
+--
 -- One change to a tile, packed into a long: x in the lowest 14 bits, then y in 14, the type in 3 and the value in 32.
 local Num = require("../java/Num")
 

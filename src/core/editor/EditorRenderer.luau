@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/EditorRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: what changed, and the darkness it clears; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no draw; a chunk is a list.
 -- Keeps what the editor's changes make out of date: tiles of the floor, which Vars.renderer's floor renderer redraws,
 -- and chunks of buildings and props, in recacheChunks. With no Vars.renderer, a headless game (Vars.headless) skips the
 -- floor's part, and any other errors.

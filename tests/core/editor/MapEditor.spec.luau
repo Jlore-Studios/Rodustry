@@ -219,6 +219,42 @@ tests["a tile operation packs as Java's"] = function()
 	end
 end
 
+tests["undoing goes back 30 operations at most, and redoing forward again"] = function()
+	local did: { string } = {}
+	local stack = OperationStack.new()
+	assert.equal(stack:canUndo(), false)
+	assert.equal(stack:canRedo(), false)
+	for i = 1, 35 do
+		stack:add({
+			undo = function()
+				table.insert(did, `-{i}`)
+			end,
+			redo = function()
+				table.insert(did, `+{i}`)
+			end,
+		})
+	end
+	while stack:canUndo() do
+		stack:undo()
+	end
+	stack:undo()
+	assert.equal(#did, 30)
+	assert.equal(did[1], "-35")
+	assert.equal(did[30], "-6")
+	table.clear(did)
+	while stack:canRedo() do
+		stack:redo()
+	end
+	stack:redo()
+	assert.equal(#did, 30)
+	assert.equal(did[1], "+6")
+	assert.equal(did[30], "+35")
+	stack:undo()
+	stack:clear()
+	assert.equal(stack:canUndo(), false)
+	assert.equal(stack:canRedo(), false)
+end
+
 -- A chunk's sprites as VectorsUi's chunkSprites writes them, where a block's icon is 32 units across for each tile of its
 -- size and the border 32.
 local function chunkSprites(editor: any, cx: number, cy: number): { string }

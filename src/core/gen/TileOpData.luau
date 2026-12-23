@@ -1,7 +1,7 @@
 --!strict
--- Rodustry: derived from Mindustry core/src/mindustry/editor/DrawOperation.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: what upstream generates from TileOpDataStruct.
-
+-- Rodustry: original file (GPL-3.0).
+-- What upstream generates from DrawOperation.java's TileOpDataStruct (@Struct).
+--
 -- A tile's three data bytes in an int: data lowest, then floorData and overlayData.
 local TileOpData = {}
 
