@@ -19,6 +19,7 @@ local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
 local ContentData = require("../../../../../src/core/content/ContentData")
 local CoreBlock = require("../../../../../src/core/world/blocks/storage/CoreBlock")
 local Env = require("../../../../../src/core/world/meta/Env")
+local Fx = require("../../../../../src/core/content/Fx")
 local Interp = require("../../../../../src/core/arc/math/Interp")
 local Item = require("../../../../../src/core/type/Item")
 local ItemModule = require("../../../../../src/core/world/modules/ItemModule")
@@ -323,7 +324,7 @@ return {
 		assert.equal(core:canPlaceOn(fakeTile(false, small, team), team, 0), true, "free with infinite resources")
 	end,
 
-	["the spawn and upgrade hooks stop at their guards"] = function()
+	["the spawn hook stops at its guard, and an upgrade keeps the items less its cost"] = function()
 		build()
 		local core = CoreBlock.new("guardcorish")
 		CoreBlock.playerSpawn(nil, {})
@@ -331,18 +332,59 @@ return {
 		CoreBlock.playerSpawn({ build = nil }, {})
 		CoreBlock.playerSpawn({ build = { block = Block.new("notcorish") } }, {})
 		assert.errors(function()
-			CoreBlock.playerSpawn({ build = { block = core } }, {})
+			CoreBlock.playerSpawn({ build = setmetatable({ block = core }, CoreBlock.CoreBuild) }, {})
 		end, "not yet ported (units)")
 
 		core:placeBegan({}, Block.new("plainish"))
-		assert.errors(function()
-			core:placeBegan({}, CoreBlock.new("prevcorish"))
-		end, "not yet ported (World)")
 		core:beforePlaceBegan({ build = nil }, nil)
 		core:beforePlaceBegan({ build = { block = Block.new("plainish2") } }, nil)
-		assert.errors(function()
-			core:beforePlaceBegan({ build = { block = core } }, nil)
-		end, "not yet ported (buildings)")
+
+		-- An upgrade: before it, the old core's items less the new one's cost are kept; it then sets the block at once,
+		-- plays its effects and hands the team those items.
+		local previous = CoreBlock.new("prevcorish")
+		core.requirements = ItemStack.with(Items.copper, 30)
+		local team = Team.sharded
+		local old = ItemModule.new()
+		old:add(Items.copper, 100)
+		old:add(Items.lead, 5)
+		local rules: any = Vars.state.rules
+		rules.infiniteResources = false
+		rules.buildCostMultiplier = 2
+		local upgraded = { items = ItemModule.new() }
+		Vars.state.teams:get(team).cores:add(upgraded)
+		local tile: any = { build = setmetatable({ block = previous, items = old }, CoreBlock.CoreBuild) }
+		local current, played = previous, 0
+		function tile.team(_self: any): any
+			return team
+		end
+		function tile.block(_self: any): any
+			return current
+		end
+		function tile.setBlock(_self: any, block: any, owner: any)
+			current = block
+			assert.truthy(rawequal(owner, team))
+		end
+		function tile.drawx(_self: any): number
+			return 0
+		end
+		tile.drawy = tile.drawx
+		local effect: any = {
+			at = function()
+				played += 1
+			end,
+		}
+		core.placeEffect = effect
+		local fx: any = Fx
+		local upgradeCore, upgradeCoreBloom = fx.upgradeCore, fx.upgradeCoreBloom
+		fx.upgradeCore, fx.upgradeCoreBloom = effect, effect
+		core:beforePlaceBegan(tile, previous)
+		core:placeBegan(tile, previous)
+		fx.upgradeCore, fx.upgradeCoreBloom = upgradeCore, upgradeCoreBloom
+		assert.truthy(rawequal(current, core))
+		assert.equal(played, 3)
+		assert.equal(old:get(Items.copper), 100, "the old core's own are a copy's source, untouched")
+		assert.equal(upgraded.items:get(Items.copper), 40)
+		assert.equal(upgraded.items:get(Items.lead), 5)
 	end,
 
 	["Unloader has upstream's defaults, config, item cache and no items bar"] = function()
