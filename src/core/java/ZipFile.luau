@@ -4,6 +4,8 @@
 -- whole file and its central directory, and errors as Java's does for a file that isn't a zip ("ZipException: zip END
 -- header not found"). entries() is a Luau array of the entries in the directory's order, which is Java's.
 --
+-- ZipOutputStream writes one, and an entry's setTime is for it.
+--
 -- An entry's bytes are stored or deflated, the two ways Java reads. As in Java, their CRC isn't checked. Zip64 archives
 -- (over 65535 files or 4 GB) aren't ported, and error.
 local File = require("./File")
@@ -20,7 +22,7 @@ ZipEntry.__index = ZipEntry
 ZipFile.ZipEntry = ZipEntry
 
 export type ZipEntry = typeof(setmetatable(
-	{} :: { name: string, size: number, compressedSize: number, method: number, offset: number },
+	{} :: { name: string, size: number, compressedSize: number, method: number, offset: number, time: number? },
 	ZipEntry
 ))
 export type ZipFile = typeof(setmetatable({} :: { data: buffer, list: { ZipEntry }, closed: boolean }, ZipFile))
@@ -35,6 +37,16 @@ local LOC_SIGNATURE, LOC_SIZE = 0x04034b50, 30
 
 local function zipError(message: string): never
 	return error(`ZipException: {message}`, 0)
+end
+
+-- An entry to write (ZipOutputStream). A zip that is read makes its own.
+function ZipEntry.new(name: string): ZipEntry
+	return setmetatable({ name = name, size = -1, compressedSize = -1, method = -1, offset = 0 }, ZipEntry)
+end
+
+-- When it was last changed, in milliseconds as Java counts them, for a zip that is written.
+function ZipEntry.setTime(self: ZipEntry, time: number)
+	self.time = time
 end
 
 function ZipEntry.getName(self: ZipEntry): string
