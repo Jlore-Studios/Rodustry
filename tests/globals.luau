@@ -377,6 +377,17 @@ local function putFields(name: string, module: any, was: { [string]: any })
 	end
 end
 
+-- Empties the groups if one holds more than it did. Some entities need their world as they go, so this comes before
+-- Vars.world is put back.
+function globals.clearGroups(before: Snapshot)
+	for name, size in groupSizes() do
+		if size > before.groups[name] then
+			Groups.clear()
+			break
+		end
+	end
+end
+
 -- Puts back what a spec has no other way to: the listeners, in their order, with those that stay after them, the length
 -- of a frame, the date, what is loaded and the statics. The groups are emptied if one holds more than it did.
 function globals.restoreHidden(before: Snapshot)
@@ -406,12 +417,7 @@ function globals.restoreHidden(before: Snapshot)
 	for i, static in STATICS do
 		static.module[static.field] = before.statics[i]
 	end
-	for name, size in groupSizes() do
-		if size > before.groups[name] then
-			Groups.clear()
-			break
-		end
-	end
+	globals.clearGroups(before)
 
 	local had: { [Entry]: boolean } = {}
 	for _, entry in before.entries do
@@ -432,6 +438,7 @@ end
 
 -- Puts back everything changes() names.
 function globals.restore(before: Snapshot)
+	globals.clearGroups(before)
 	for name, module in MODULES do
 		putFields(name, module, before.fields[name])
 	end
