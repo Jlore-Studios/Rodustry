@@ -130,7 +130,7 @@ return {
 			-- The dump's planets have no sectors of the port's, nor generators, of which this asks for a sector's size.
 			local had = {}
 			for _, planet in Vars.content:planets() do
-				had[planet] = { planet.localizedName, planet.sectors, planet.generator }
+				had[planet] = { planet.localizedName, planet.sectors, planet.generator, planet.accessible }
 				planet.localizedName = planet.name
 			end
 			for planet, make in
@@ -151,6 +151,13 @@ return {
 					sector.preset = presets:get(sector.id).preset
 					planet.sectors:add(sector)
 				end
+			end
+			-- Enough planets for a second row, and one short of each thing that it takes to be there.
+			local P = Planets :: any
+			for _, planet in { P.sun, P.tantros, P.gier, P.notva, P.verilus } do
+				planet.accessible = true
+				planet.sectors = if planet == P.gier then Seq.new() else P.serpulo.sectors
+				planet.generator = if planet == P.sun then nil else P.serpulo.generator
 			end
 			local vars = Vars :: any
 			vars.world = {
@@ -178,7 +185,7 @@ return {
 				end,
 			}
 			local d: any
-			local typed = { "", "0", "1", "17", "-1", "271", "272", "99999", "ab", "15", "-8" }
+			local typed = { "", "0", "1", "17", "-1", "271", "272", "99999", "ab", "15", "-8", "91", "92" }
 			local ok, e = pcall(dialogs.play, vectors.cases.sector, typed, function()
 				d = SectorGenerateDialog.new()
 			end, {
@@ -194,7 +201,7 @@ return {
 				end,
 			})
 			for planet, was in had do
-				planet.localizedName, planet.sectors, planet.generator = was[1], was[2], was[3]
+				planet.localizedName, planet.sectors, planet.generator, planet.accessible = table.unpack(was, 1, 4)
 			end
 			if not ok then
 				error(e, 0)
