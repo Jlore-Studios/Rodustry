@@ -81,6 +81,8 @@ DrawList.STENCIL = 5
 DrawList.BLIT = 6
 DrawList.CALL = 7
 
+-- Whether an entity that is to draw can be seen, or nil: then it is drawn (Reach.sees, which a client sets).
+DrawList.sees = nil :: ((entity: any) -> boolean)?
 -- The look of what draws now, or nil.
 DrawList.who = nil :: { skin: string?, nameStyle: string? }?
 
@@ -289,14 +291,17 @@ function DrawList.drawVertices(self: DrawList, texture: any, vertices: { number 
 	end
 end
 
-function DrawList.own(self: DrawList, entity: any?)
+function DrawList.own(self: DrawList, entity: any?): boolean
 	if entity == nil then
 		self.owner = 0
-		return
+		return true
+	elseif DrawList.sees ~= nil and not DrawList.sees(entity) then
+		return false
 	end
 	local n = self.owned + 1
 	self.owned, self.owner = n, n
 	self.entities[n], self.entityX[n], self.entityY[n] = entity, entity.x, entity.y
+	return true
 end
 
 function DrawList.drawRunnable(self: DrawList, request: () -> ())

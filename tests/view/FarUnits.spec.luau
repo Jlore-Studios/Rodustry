@@ -188,6 +188,44 @@ local tests = {
 		assert.truthy(seenOnce >= 4, `{seenOnce} were seen`)
 	end,
 
+	["in view, a unit waits for one frame if it is asked to, and is where it was in each"] = function()
+		local waits, frame = true, 0
+		local function some()
+			frame += 1
+			FarUnits.update(waits and frame % 2 == 1)
+		end
+		-- The flare draws a trail.
+		local function trail(units: { any })
+			units[5].type = setmetatable({ trailLength = 3 }, { __index = units[5].type })
+		end
+		local want, got = walk(60, 100, 200, all, trail), walk(60, 100, 200, some, trail)
+		for at, units in want do
+			for i, unit in units do
+				local own = got[at][i]
+				assert.equal(
+					{ own.x, own.y, own.rotation },
+					{ unit.x, unit.y, unit.rotation },
+					`{KINDS[i]}, frame {at}`
+				)
+				-- It has each.
+				local each = KINDS[i] == "flare"
+				assert.equal(own.updates, if each then at else at // 2)
+				assert.near(own.ticks, if each then at else at // 2 * 2, 1e-6)
+				if at % 2 == 0 then
+					assert.near(own.walk, unit.walk, 0.5, `{KINDS[i]}'s walk, frame {at}`)
+					assert.near(own.base, unit.base, 0.5, `{KINDS[i]}'s legs, frame {at}`)
+				end
+			end
+		end
+		-- Asked in every frame, it goes without every other one.
+		local always = walk(48, 100, 200, function()
+			FarUnits.update(true)
+		end, trail)
+		for i, name in KINDS do
+			assert.equal(always[48][i].updates, if name == "flare" then 48 else 24)
+		end
+	end,
+
 	["what shoots, falls or is the player's has each frame, and so has every unit where there is no server"] = function()
 		local function counts(change: ((units: { any }) -> ())?): { number }
 			local last = walk(48, 4000, 200, FarUnits.update, change)[48]

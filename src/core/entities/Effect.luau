@@ -55,6 +55,9 @@ export type Listener = {
 
 Effect.listener = nil :: Listener?
 
+-- The port's: whether an effect is left out, as a client may have it while its frames are late (roblox/client/Detail).
+Effect.spares = nil :: ((effect: any) -> boolean)?
+
 local shakeFalloff = 10000
 
 -- Every effect, by id from 1: Java's static all, which the constructor appends to.
@@ -196,6 +199,9 @@ function Effect.create(self: Effect, x: number, y: number, rotation: number, col
 		listener.create(self, x, y, rotation, color, data)
 	end
 	if headless() or not Vars().renderer.enableEffects then
+		return
+	end
+	if Effect.spares ~= nil and Effect.spares(self) then
 		return
 	end
 

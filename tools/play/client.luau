@@ -449,6 +449,7 @@ local function play(count: number)
 		ticks += 1
 		local heard = Plain.decode(buffer.fromstring(answer))
 		player.about.Value = heard.about
+		player.about:SetAttribute("Interval", heard.interval)
 		for _, one in heard.run do
 			table.insert(runs, one)
 		end

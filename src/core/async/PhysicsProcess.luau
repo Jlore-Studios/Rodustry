@@ -136,14 +136,30 @@ function PhysicsWorld.remove(self: PhysicsWorld, body: PhysicsBody)
 	self.bodies:remove(body)
 end
 
+local function hasLocal(bodies: Seq.Seq): boolean
+	for i = 1, bodies.size do
+		if bodies.items[i].local_ then
+			return true
+		end
+	end
+	return false
+end
+
 function PhysicsWorld.update(self: PhysicsWorld)
 	local begin = PerfCounter.nanos()
+	local client = vars().net:client()
 
 	local bodyItems = self.bodies.items
 	local bodySize = self.bodies.size
+
+	-- The port's: on a client only its own unit's body collides, so in most layers nothing asks the tree.
+	if client and not hasLocal(self.bodies) then
+		return
+	end
+
 	local tree, seq, vec = self.tree, self.seq, self.vec
 
-	local iterations = if vars().net:client() then mobileIterations else desktopIterations
+	local iterations = if client then mobileIterations else desktopIterations
 
 	for _ = 1, iterations do
 		tree:fill(self.bodies)
@@ -278,7 +294,12 @@ function PhysicsProcess.begin(self: PhysicsProcess)
 	for i = 1, refs.size do
 		local ref = refs.items[i]
 		-- move by delta
-		ref.entity:move(f32(ref.body.x - ref.startX), f32(ref.body.y - ref.startY))
+		local body = ref.body
+		local dx, dy = f32(body.x - ref.startX), f32(body.y - ref.startY)
+		-- A client's, which mostly didn't collide, don't move.
+		if isLocal or dx ~= 0 or dy ~= 0 then
+			ref.entity:move(dx, dy)
+		end
 	end
 
 	local i = 0

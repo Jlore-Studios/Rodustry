@@ -36,8 +36,6 @@ local CELL = 32
 -- How long, in seconds, the interface stands while nobody touches it and nothing in it moves: its bars, numbers and the
 -- minimap's dots change too little for more. It has 30 frames a second at most, and every other one of the game's.
 local STANDS = 1 / 30
--- The longest that it stands for the other one's sake.
-local LONGEST = Turns.LONGEST
 -- How long after it was held or scrolled a list may still slide.
 local SETTLES = 1
 
@@ -173,7 +171,7 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 	self.ticks += ticks
 	local turns = self.rested and not rests
 	self.rested = rests == true
-	local due = self.seconds + seconds / 2 >= STANDS and self.stood and not turns or self.seconds + seconds > LONGEST
+	local due = self.seconds + seconds / 2 >= STANDS and self.stood and not turns
 	local lively = Core.scene == nil or moving(self, seconds)
 	if not due and not lively and not Vars.state:isMenu() and not touched() then
 		self.stood = true

@@ -41,7 +41,7 @@ meter.profiler = nil :: Profiler.Profiler?
 meter.told = nil :: { [string]: number }?
 
 -- Of what a SpriteFrame showed, in all the frames: the draw list's commands, and the sprites that showed them.
-type Drawn = { commands: number, sprites: number }
+type Drawn = { name: string, commands: number, sprites: number }
 type Frames = { times: { number }, yards: { number }, drawn: { Drawn }, of: { [any]: Drawn } }
 
 local listening: Frames? = nil
@@ -66,14 +66,15 @@ local function yardstick(): number
 	return os.clock() - began
 end
 
--- tools/frame/client: a SpriteFrame has shown a list. The world's comes before the interface's in a frame.
+-- tools/frame/client: a SpriteFrame has shown a list, the world's or the interface's, which has no light.
 function meter.shown(frame: any, list: any)
 	if listening == nil then
 		return
 	end
 	local drawn = listening.of[frame]
 	if drawn == nil then
-		drawn = { commands = 0, sprites = 0 }
+		local name = if frame.options.lights ~= nil then "the world" else "the interface"
+		drawn = { name = name, commands = 0, sprites = 0 }
 		listening.of[frame] = drawn
 		table.insert(listening.drawn, drawn)
 	end
@@ -137,11 +138,11 @@ function meter.measure(name: string, count: number, play: (count: number) -> ())
 	)
 	local yards, middle = sorted(frames.yards), math.ceil(#times / 2)
 	print(string.format("  %.1f yardsticks of %.3f ms", times[middle] / yards[middle], yards[middle] * 1000))
-	for i, drawn in frames.drawn do
+	for _, drawn in frames.drawn do
 		print(
 			string.format(
 				"  %s: %d commands on %d sprites",
-				if i == 1 then "the world" else "the interface",
+				drawn.name,
 				drawn.commands // count,
 				drawn.sprites // count
 			)

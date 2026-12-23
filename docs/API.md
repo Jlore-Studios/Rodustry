@@ -36,6 +36,7 @@ world:close()
 | `readMap(data)` | What a map's file or a save says of itself, or `nil` and what is wrong with it. |
 | `mapSuits(data, mode)` | Whether a map's file is one for `"survival"`, `"attack"`, `"sandbox"` or `"pvp"`, as upstream decides which maps it offers for a mode: `attack` and `pvp` want cores of two teams, and `survival` a place where waves begin. It reads the whole map, which takes about half a second. |
 | `useFiles(read)` | Before the first world: how to read the game's own files. `read(path)` returns the bytes of a file of Mindustry's `core/assets` (`"baseparts/x.msch"`), or `nil`. Worlds play without, but for what needs one, which says so. |
+| `setRest(run)` | What `createWorld` and `loadWorld` call as they go, many times a second, or nil for nothing. Roblox stops a script for good that runs about ten seconds without a pause: have `run` do a `task.wait()` when the last one is 0.1 s ago. Set it to nil once the world is there, for a step may call it too, and do nothing with the world meanwhile. `Server.start` ("Places", below) sees to all of this. |
 | `settleClasses()` | Once, after a server's first `createWorld`: a tick takes up to a tenth less from then on, in this and every later world. The game plays the same. Not for a test that replaces a method of a class: the classes below it no longer see that. |
 | `readSchematic(text)`, `writeSchematic(schematic)` | Mindustry's schematics, as plain data and back ("Schematics", below), or `nil` and what is wrong. |
 | `readPack(text)` | What a content pack says of itself ("Packs", below), or `nil` and what is wrong with it. |
@@ -513,7 +514,8 @@ What to count on:
 - A snapshot packet holds 800 bytes (upstream's `maxSnapshotSize`) and what goes over with its last entity. Send one that
   the unreliable event can't carry over the reliable one. The world is one buffer, as large as a save: split it if the
   transport has a limit.
-- A player is sent snapshots every `Administration.Config.snapshotInterval` milliseconds, 200 unless set.
+- A player is sent snapshots every `Administration.Config.snapshotInterval` milliseconds, 200 unless set. Have the client know it, in
+  `EntityIO.leastSpacing`: two snapshots that arrive at once would have a fast unit jump otherwise. Rodustry's own host does.
 
 ## Places
 
@@ -656,7 +658,10 @@ end)
 `Server.start(options)` makes the first world, starts the game, and returns the running server. It is for once in a server. An
 option or a first world that can't be is an error that says why: then nothing has begun, no client has seen anything of
 it, and you may call it again with something else. It turns `Players.CharacterAutoLoads` off, for players are units of the game.
-It yields only if `rounds` does, or a campaign's store.
+**It yields**, for some seconds, more on a busy server: Roblox stops a script for good that runs about ten without a pause, so it
+rests ten times a second as it loads the content and makes the first world. Connect what your script mustn't miss before it.
+Players who come meanwhile read that the server is starting. If it still hasn't after 40 seconds, they are told, and get a button
+to leave.
 
 | Option | What it is |
 |---|---|
@@ -690,6 +695,9 @@ error is a warning in the server's log:
 
 - While `rounds` has no answer, the round that is over stays on. If it fails, or what it returns can't be a world, the next
   round is what the last one was.
+- The next round's world, or a campaign's next sector, is made the same way, a tenth of a second at a time, and the game stands
+  still until it is there: nothing ticks, who comes or goes waits, and the players see that a world loads. The functions below
+  yield until then.
 - While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
   and may try again. If `isAdmin` fails, they are no admin.
 
@@ -697,15 +705,15 @@ error is a warning in the server's log:
 
 | Function | What it does |
 |---|---|
-| `server:status()` | The world's `status()`, and `number` (the round's), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`. |
+| `server:status()` | The world's `status()`, and `number` (the round's), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`, and once no world can be made any more (`failed`). |
 | `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. |
-| `server:save()` | The game as it is now, a buffer. Nil after `stop`, or in the moment between a world that failed and the next. |
+| `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ("The campaign", above). Nil if none is played. |
-| `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. Nil if none is played. |
+| `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none. Nil if none is played, and when its world has failed. |
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
-| `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. |
-| `server:stop(reason?)` | For a shutdown: everyone is let out and told the reason, the world is gone, and the players' files are saved, for which it yields. For good. |
+| `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
+| `server:stop(reason?)` | For a shutdown: everyone is let out and told the reason, the world is gone, and the players' files are saved, for which it yields. If a world is being made, it waits for that first. For good. |
 
 The players' files are also saved as a player leaves and, whatever your script does, as Roblox closes the server. The world isn't.
 To keep it, save it in time, as the script above does.
@@ -740,7 +748,8 @@ is the user id as a text. You may do anything to the server as you hear of one. 
 
 - `world`: another one has begun. `round`, its number, and `map`, its map's name. Units and buildings of the last one are
   gone, and whatever looks you gave them. Each sector of a campaign is one, in the same round.
-- `failed`: the game has failed three times in a row, each within a minute, and stands still. `problem` says how.
+- `failed`: the game stands still, for it has failed three times in a row, each within a minute, or neither the next round's world
+  nor the last one's can be made. `problem` says how.
   `server:nextRound(...)` starts it again.
 - `campaignNotKept`: the campaign couldn't be saved. `problem` says why, and `over` whether another server has it by now, so
   that this one won't save it any more. If not, it tries again.

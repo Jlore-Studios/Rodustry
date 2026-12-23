@@ -230,9 +230,9 @@ What made it quicker:
 sector's resources and where `Mathf.rand` ended. One thing in a save differs from before slice 8: the order of `researched` in the
 rules, a set, which goes by identity hashes and so by how many objects asked for one earlier.
 
-**A host can pause** (`Threads.setRest`) at each row of tiles, at every 32nd run or building of a map that is read, and between
-the blocks of a landing's deflated saves and worlds (`DeflaterOutputStream.withRest`; the bytes are gathered by then, so a
-pause can't tear them). The longest piece was half a second alone, for sector 27. Other saves are still written in one piece.
+**A host can pause** (`Threads.setRest`) at each row of tiles, at every 32nd run or building of a map that is read, and in
+`Zlib`, each 8192 bytes. A stream's bytes are gathered before they are deflated, so a pause can't tear a save or a world. The
+longest piece was half a second alone, for sector 27.
 
 **Tried and left**: deflating the sent world at level 2 would save about 0.4 of sector 247's seconds, and make what each player
 downloads a quarter larger. Native code for `BasicGenerator`, `SerpuloPlanetGenerator`, `Vec3` and `Noise` helps real servers with

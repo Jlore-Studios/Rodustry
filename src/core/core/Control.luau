@@ -22,7 +22,6 @@ local Build = require("../world/Build") :: any
 local Building = require("../entities/Building") :: any
 local Core = require("../arc/Core")
 local CoreBlock = require("../world/blocks/storage/CoreBlock") :: any
-local DeflaterOutputStream = require("../java/DeflaterOutputStream")
 local Dialog = require("../arc/scene/ui/Dialog") :: any
 local Draw = require("../arc/graphics/g2d/Draw") :: any
 local Effect = require("../entities/Effect") :: any
@@ -658,9 +657,7 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 	Vars.ui:loadAnd(function()
 		local world = Vars.world
 		if self.saves:getCurrent() ~= nil and Vars.state:isGame() then
-			DeflaterOutputStream.withRest(Threads.rest, function()
-				self.saves:getCurrent():save()
-			end)
+			self.saves:getCurrent():save()
 			self.saves:resetSave()
 			Threads.rest()
 		end
@@ -790,9 +787,7 @@ function Control.playNewSector(
 	Events.fire(EventType.RulesLoadEvent.new(Vars.state.rules))
 	Vars.logic:play()
 	Threads.rest()
-	DeflaterOutputStream.withRest(Threads.rest, function()
-		self.saves:saveSector(sector)
-	end)
+	self.saves:saveSector(sector)
 	Threads.rest()
 	Events.fire(EventType.SectorLaunchEvent.new(sector))
 	Events.fire(Trigger.newGame)
