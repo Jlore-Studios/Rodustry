@@ -1,13 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/net/Net.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: no pings, packet ids or chunks of streams, which are transport.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: no packet ids or chunks of streams, which are transport.
 
 -- The network module: whether this game is a server, a client or neither, who is sent what, and what becomes of what
 -- arrives. How packets travel is its NetProvider's, which a host makes out of Roblox's remotes (docs/PLAN.md, M16).
 --
 -- A packet is one of Remote.luau's (a call), or an instance of a class of Packets. handleClient and handleServer take
 -- that class, a call's name, or a stream's kind (Packets.WorldStream). Java's streams cut big packets into chunks: here a
--- host hands over the whole packet, so those, and the packet ids, pings and server lists, are transport and not here.
+-- host hands over the whole packet, so those, and the packet ids, are transport and not here.
 --
 -- send(object, reliable) and send(object, connections, reliable) are one method, as are NetProvider.sendAllServer's.
 local Call = require("../gen/Call")
@@ -60,8 +60,18 @@ function NetProvider.sendExceptServer(self: NetProvider, except: any, object: an
 end
 
 -- connectClient(ip, port, success), sendClient(object, reliable), disconnectClient(), hostServer(port),
--- getConnections() and closeServer()
-for _, name in { "connectClient", "sendClient", "disconnectClient", "hostServer", "getConnections", "closeServer" } do
+-- getConnections(), closeServer(), and what finds servers:
+-- - discoverServers(callback, done) gives callback each server nearby, a Host, and runs done after, whether any servers
+--   are found or not.
+-- - pingHost(address, port, valid, failed) asks the server there what it says of itself, for valid to take, a Host. If an
+--   error occurred, it calls failed with the exception.
+-- They can answer before they return or later, but on the main thread: what they call changes the interface.
+-- stylua: ignore
+local ABSTRACT = {
+	"connectClient", "sendClient", "disconnectClient", "hostServer", "getConnections", "closeServer", "discoverServers",
+	"pingHost",
+}
+for _, name in ABSTRACT do
 	NetProvider[name] = function()
 		error(`NetProvider.{name} is abstract: a host's provider has it`, 2)
 	end
@@ -88,6 +98,12 @@ local nobody = setmetatable({
 	closeServer = function() end,
 	disconnectClient = function() end,
 	sendClient = function() end,
+	discoverServers = function(_self: any, _callback: any, done: () -> ())
+		done()
+	end,
+	pingHost = function(_self: any, address: string, _port: number, _valid: any, failed: (any) -> ())
+		failed(Throwable.new("java.net.UnknownHostException", address))
+	end,
 }, NetProvider)
 
 local Net = {}
@@ -297,6 +313,11 @@ function Net.disconnect(self: Net)
 	self.activeField = false
 end
 
+-- Starts discovering servers. cons gets each, a Host, and done runs once there are no more.
+function Net.discoverServers(self: Net, cons: (any) -> (), done: () -> ())
+	self.provider:discoverServers(cons, done)
+end
+
 -- Returns a list of all connections.
 function Net.getConnections(self: Net): any
 	return self.provider:getConnections()
@@ -400,6 +421,11 @@ end
 
 function Net.getConnectFilter(self: Net): ((string) -> boolean)?
 	return self.provider:getConnectFilter()
+end
+
+-- Pings a host. If an error occurred, failed() is called with the exception.
+function Net.pingHost(self: Net, address: string, port: number, valid: (any) -> (), failed: (any) -> ())
+	self.provider:pingHost(address, port, valid, failed)
 end
 
 -- Whether the net is active, e.g. whether this is a multiplayer game.

@@ -111,6 +111,7 @@ globals.MADE_BY_INIT = {
 	"mapPreviewDirectory",
 	"maps",
 	"saveDirectory",
+	"serverCacheFile",
 	"state",
 	"unitPhysics",
 	"waves",

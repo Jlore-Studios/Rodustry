@@ -10,7 +10,7 @@
 -- Partial (port/status.json). Not yet ported:
 -- - locales, the languages a player can pick: init() sorts them by the names LanguageDialog has for them.
 -- - The globals whose classes aren't: becontrol.
--- charset, mainExecutor, javaPath, the caches of the server list and the web addresses are Java's own, or the platform's.
+-- charset, mainExecutor, javaPath, and the other web addresses are Java's own, or the platform's.
 local Color = require("./arc/graphics/Color")
 local ContentLoader = require("./core/ContentLoader")
 local ContentType = require("./ctype/ContentType")
@@ -24,6 +24,7 @@ local Net = require("./net/Net")
 local Num = require("./java/Num")
 local PhysicsProcess = require("./async/PhysicsProcess")
 local Rules = require("./game/Rules")
+local Seq = require("./arc/struct/Seq")
 local Throwable = require("./java/Throwable")
 local Waves = require("./game/Waves")
 local Version = require("./core/Version")
@@ -50,6 +51,8 @@ Vars.minJavaModGameVersion = 154
 Vars.showSectorSubmissions = false
 -- List of all locales that can be switched to. Null in upstream until init() reads them, and the same here: a host sets it.
 Vars.locales = nil :: any
+-- If true, the BE server list is always used.
+Vars.forceBeServers = false
 -- Default accessible content types used for player-selectable icons.
 Vars.defaultContentIcons =
 	{ ContentType.item, ContentType.liquid, ContentType.block, ContentType.unit, ContentType.status }
@@ -57,6 +60,24 @@ Vars.defaultContentIcons =
 Vars.defaultEnv = bit32.bor(Env.terrestrial, Env.spores, Env.groundOil, Env.groundWater, Env.oxygen)
 -- main application name, capitalized
 Vars.appName = "Mindustry"
+-- URLs to the JSON file containing all the BE servers. Only queried in BE.
+Vars.serverJsonBeURLs = {
+	"https://raw.githubusercontent.com/Anuken/MindustryServerList/master/servers_be.json",
+	"https://cdn.jsdelivr.net/gh/anuken/mindustryserverlist/servers_be.json",
+}
+-- URLs to the JSON file containing all the stable servers.
+Vars.serverJsonURLs = {
+	"https://raw.githubusercontent.com/Anuken/MindustryServerList/master/servers_v8.json",
+	"https://cdn.jsdelivr.net/gh/anuken/mindustryserverlist/servers_v8.json",
+}
+-- list of built-in servers, ServerGroups
+Vars.defaultServers = Seq.new()
+-- cached server list - only used if defaultServers have not been fetched
+Vars.cachedServers = Seq.new()
+-- Whether the cached server list was read.
+Vars.loadedServerCache = false
+-- Whether the server list has been fetched from Github.
+Vars.fetchedServers = false
 -- maximum openGL errors logged
 Vars.maxGlErrors = 100
 -- default range for building
@@ -290,6 +311,8 @@ Vars.tmpDirectory = nil :: any
 Vars.customMapDirectory = nil :: any
 Vars.mapPreviewDirectory = nil :: any
 Vars.saveDirectory = nil :: any
+-- The community's servers as they were last fetched.
+Vars.serverCacheFile = nil :: any
 
 -- Map file extension.
 Vars.mapExtension = "msav"
@@ -399,6 +422,7 @@ function Vars.init()
 	Vars.customMapDirectory = directory("maps/")
 	Vars.mapPreviewDirectory = directory("previews/")
 	Vars.saveDirectory = directory("saves/")
+	Vars.serverCacheFile = directory("server_list.json")
 	Vars.emptyMap = (require :: any)("./maps/Map").new((require :: any)("./arc/struct/StringMap").new())
 	GameState.emptyMap = Vars.emptyMap
 	initDirectories()
