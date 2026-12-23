@@ -1,17 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/StaticWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing, World or Tile.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing.
 
 -- A wall of the map itself: solid, cached with the walls, and replaced only by another static wall.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase and load (rendering),
--- checkAutotileSame (the Tile's block), and eq, which reads the world's tiles. The texture fields stay nil.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase and
+-- load (rendering). The texture fields stay nil.
 local Block = require("../../Block")
 local CacheLayer = require("../../../graphics/CacheLayer")
 local Fx = require("../../../content/Fx")
 local Mathf = require("../../../arc/math/Mathf")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Prop = require("./Prop")
+local Vars: any = require("../../../Vars")
 
 local StaticWall = setmetatable({}, Prop)
 StaticWall.__index = StaticWall
@@ -61,9 +62,8 @@ function StaticWall.variant(_self: StaticWall, x: number, y: number, max: number
 	return Mathf.randomSeedInt(Point2.pack(x, y), 0, math.max(0, max - 1))
 end
 
-function StaticWall.checkAutotileSame(_self: StaticWall, _tile: any, _other: any): boolean
-	-- other != null && other.block() == this
-	return notPorted("Tile")
+function StaticWall.checkAutotileSame(self: StaticWall, _tile: any, other: any): boolean
+	return other ~= nil and other:block() == self
 end
 
 function StaticWall.load(_self: StaticWall)
@@ -74,8 +74,14 @@ function StaticWall.canReplace(self: StaticWall, other: any): boolean
 	return StaticWall.instanceOf(other) or Block.canReplace(self, other)
 end
 
-function StaticWall.eq(_self: StaticWall, _rx: number, _ry: number): boolean
-	return notPorted("World")
+function StaticWall.eq(self: StaticWall, rx: number, ry: number): boolean
+	local world = Vars.world
+	return rx < world:width() - 1
+		and ry < world:height() - 1
+		and world:tile(rx + 1, ry):block() == self
+		and world:tile(rx, ry + 1):block() == self
+		and world:tile(rx, ry):block() == self
+		and world:tile(rx + 1, ry + 1):block() == self
 end
 
 function StaticWall.instanceOf(x: any): boolean

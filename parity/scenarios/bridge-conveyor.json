@@ -1,0 +1,27 @@
+{
+  "about": "A chain of three bridge conveyors, fed from behind and from the side, whose first link is cut and tied again.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 3, "y": 8, "config": {"item": "copper"}},
+    {"block": "conveyor", "x": 4, "y": 8, "rotation": 0},
+    {"block": "bridge-conveyor", "x": 5, "y": 8, "config": {"point": [3, 0]}},
+    {"block": "bridge-conveyor", "x": 8, "y": 8, "config": {"point": [0, 3]}},
+    {"block": "bridge-conveyor", "x": 8, "y": 11},
+    {"block": "conveyor", "x": 9, "x2": 11, "y": 11, "rotation": 0},
+    {"block": "item-void", "x": 12, "y": 11},
+    {"block": "item-source", "x": 8, "y": 6, "config": {"item": "lead"}},
+    {"block": "conveyor", "x": 8, "y": 7, "rotation": 1}
+  ],
+  "actions": [
+    {"tick": 150, "do": "config", "x": 5, "y": 8, "config": -1},
+    {"tick": 240, "do": "config", "x": 5, "y": 8, "config": {"pos": [8, 8]}}
+  ],
+  "ticks": 400,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "bridge-conveyor": ["link", "incoming", "warmup", "moved", "hadValidLink", "buffer.index"]
+  }
+}

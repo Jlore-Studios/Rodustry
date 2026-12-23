@@ -2,7 +2,7 @@
 -- Rodustry: derived from Arc arc-core/src/arc/util/serialization/JsonWriter.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the writer is a sink function.
 --
--- valueLong writes a long, hi and lo; valueChar writes a code.
+-- valueLong writes a long, hi and lo; valueFloat writes a float; valueChar writes a code.
 --
 -- Builder style API for emitting JSON. The sink takes each piece of text in one call, as Jval's writers hand theirs
 -- to a function. A Java char is a character code here: valueChar takes one. OutputType is Java's nested enum: json,
@@ -287,6 +287,18 @@ function JsonWriter.valueLong(self: JsonWriter, hi: number, lo: number): JsonWri
 	end
 	requireCommaOrName(self)
 	self.sink(Long.toDecimal(hi, lo))
+	return self
+end
+
+-- Java's value(Object) of a Float: an integral one as its long, as value does, anything else as the float's own
+-- (shortest) text, where value takes the number for a double.
+function JsonWriter.valueFloat(self: JsonWriter, value: number): JsonWriter
+	value = Num.f32(value)
+	if value % 1 == 0 then
+		return self:value(value)
+	end
+	requireCommaOrName(self)
+	self.sink(Num.floatToString(value))
 	return self
 end
 
