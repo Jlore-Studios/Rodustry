@@ -55,6 +55,8 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   and `OverlayRenderer` read them so. Much of the older code here still calls `player:team()`.
 - **What `OverlayRenderer` asks for and doesn't have yet:** the input handler's and the HUD's methods it calls (ui),
   `Block.drawPlaceText` (fonts), and `drawDisabled` (the interface's icons). The last two error "not yet ported".
+- **`MenuRenderer.spec`'s player** has a `team` that is a field and can be called, since `UnitType.draw` still calls it.
+  Once the entities lane's `Player` is in `main` (#175), a plain field does.
 - **A menu belongs where no game runs.** `MenuRenderer.new()` puts its world in `Vars.world` and draws from
   `Mathf.rand`, as upstream's does. Once it is made, drawing it asks for no random number.
 - **Particles are never culled.** `ParticleRenderer.add` means to leave out what is off the screen, but upstream centers
