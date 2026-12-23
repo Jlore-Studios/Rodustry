@@ -88,7 +88,11 @@ local blockClass = lazy(function(): any
 	return (require :: any)("../../world/Block")
 end)
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
 local NAN = 0 / 0
 local MAX_VALUE = 3.4028234663852886e38
 -- GlobalVars.ctrlProcessor, ctrlPlayer and ctrlCommand

@@ -17,7 +17,11 @@ local Tmp = require("../../arc/util/Tmp")
 local UnitComp = require("./UnitComp")
 local lazy = require("../../java/lazy")
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
 -- Vars.tilesize
 local tilesize = 8
 

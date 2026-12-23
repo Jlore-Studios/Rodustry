@@ -37,7 +37,11 @@ local PhysicsProcess = require("../../async/PhysicsProcess")
 local Predict = require("../Predict")
 local Units = require("../Units")
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
 local is = EntityProcess.is
 
 local AIController = {}

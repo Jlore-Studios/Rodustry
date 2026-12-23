@@ -232,7 +232,8 @@ See [LANES.md](../LANES.md).
     add to the screen isn't in it, since both sides have a plain `InputHandler`.
   - A dialog that no lane has ported stands in for itself: `absent("JoinDialog")` says it isn't shown, and errors "not yet
     ported" on anything else. **Whoever ports one** puts `(require :: any)("../ui/dialogs/JoinDialog").new()` in its place
-    in `UI.init`, and takes its line out of `ABSENT` in `UIInit.spec`.
+    in `UI.init`, takes its line out of `ABSENT` in `UIInit.spec`, and adds a step that opens it to
+    `VectorsUiInit.java` and to the spec's `acts`.
   - `EffectsDialog` measures each effect on a batch of its own, and upstream leaves that batch in `Core.batch` if an effect
     throws. It does so where the regions are missing, as in a recorder.
   - Two lanes had ported `ZipOutputStream`. The `arc` lane's stays, since it keeps an entry's time as Java does:

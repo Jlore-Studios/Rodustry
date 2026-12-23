@@ -6,21 +6,26 @@ local fs = require("@lune/fs")
 local assert = require("../../assert")
 local Blending = require("../../../src/core/arc/graphics/Blending")
 local Color = require("../../../src/core/arc/graphics/Color")
+local CRC32 = require("../../../src/core/java/CRC32")
 local Core: any = require("../../../src/core/arc/Core")
 local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
 local drawn = require("../../drawn")
 local Fi = require("../../../src/core/arc/files/Fi")
 local FileSystem = require("../../../src/core/java/FileSystem")
 local frames = require("../../frames")
+local I18NBundle = require("../../../src/core/arc/util/I18NBundle") :: any
 local json = require("../../../tools/json")
 local keep = require("../../keep")
 local Log = require("../../../src/core/arc/util/Log") :: any
+local MockGraphics = require("../../../src/core/arc/mock/MockGraphics")
 local Mat = require("../../../src/core/arc/math/Mat")
+local Renderer: any = require("../../../src/core/core/Renderer")
 local Schematics = require("../../../src/core/game/Schematics") :: any
 local Settings = require("../../../src/core/arc/Settings")
 local Sprites = require("../../../src/view/Sprites")
 local Team = require("../../../src/core/game/Team")
 local Tile = require("../../../src/core/world/Tile") :: any
+local Tiles: any = require("../../../src/core/world/Tiles")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars: any = require("../../../src/core/Vars")
 
@@ -88,6 +93,28 @@ local function readAll(): { any }
 		end
 	end
 	return all
+end
+
+-- A host whose pixels are the generator's pattern(). What it returns lists what was read, and from where.
+local function readable(): { any }
+	local reads: { any } = {}
+	local graphics: any = MockGraphics.new()
+	function graphics.readPixels(_: any, from: any, x: number, y: number, w: number, h: number): buffer
+		table.insert(reads, { if from == nil then "screen" else `{from:getWidth()} {from:getHeight()}`, x, y, w, h })
+		local pixels = buffer.create(w * h * 4)
+		for j = 0, h - 1 do
+			for i = 0, w - 1 do
+				local px, py, at = x + i, y + j, (j * w + i) * 4
+				buffer.writeu8(pixels, at, (px * 7 + py * 3) % 256)
+				buffer.writeu8(pixels, at + 1, py * 11 % 256)
+				buffer.writeu8(pixels, at + 2, bit32.bxor(px, py) % 256)
+				buffer.writeu8(pixels, at + 3, 255 - px % 16)
+			end
+		end
+		return pixels
+	end
+	Core.graphics = graphics
+	return reads
 end
 
 return keep({ Core, Vars, FileSystem, Log }, {
@@ -211,18 +238,100 @@ return keep({ Core, Vars, FileSystem, Log }, {
 		end)
 	end,
 
-	["a preview's picture isn't saved yet"] = function()
+	["a preview is saved as Java's file is"] = function()
 		game(function(list, made)
-			local s = readAll()[1]
-			list:begin()
-			assert.errors(function()
-				made:savePreview(s, Vars.schematicDirectory:child("one.png"))
-			end, "not yet ported")
-			assert.errors(function()
-				s:createSteamPreview("1")
-			end, "not yet ported")
-			list:finish()
-			assert.equal(made:hasPreview(s), true)
+			local all = readAll()
+			local reads = readable()
+			local frame: any = frames.new(list)
+			frame.moved = { 0, 0, 0, 0 }
+			local shadow = made.shadowBuffer:getTexture()
+			frame.buffers[shadow] = `{shadow.width} {shadow.height}`
+			for n, step in java.saved do
+				local s = all[step[1] + 1]
+				local label = `schematic {n}`
+				if n % 2 == 1 then
+					list:begin()
+					local texture = made:getPreview(s)
+					list:finish()
+					frame.buffers[texture] = `{texture.width} {texture.height}`
+					frames.events(frame)
+				end
+				table.clear(reads)
+				list:begin()
+				local file = Vars.schematicDirectory:child("saved.png")
+				if n <= 4 then
+					made:savePreview(s, file)
+				else
+					file = s:createSteamPreview(tostring(step[1]))
+				end
+				list:finish()
+				local texture = made:getPreview(s)
+				frame.buffers[texture] = `{texture.width} {texture.height}`
+				-- Java's list has the matrices only as they change, and a frame of its own begins here with none.
+				local why = frames.difference(label, frames.events(frame), step[2])
+				if why ~= nil then
+					error(why, 0)
+				end
+				local bytes = file:readBytes()
+				assert.equal(
+					{ table.clone(reads), file:name(), buffer.len(bytes), CRC32.of(bytes) } :: { any },
+					{ step[3], step[4], step[5], step[6] } :: { any },
+					label
+				)
+			end
+		end)
+	end,
+
+	["a picture of the map is saved as Java's file is"] = function()
+		game(function(list)
+			local reads = readable()
+			local told: { any } = {}
+			local renderer = setmetatable({
+				drawWeather = true,
+				draw = function()
+					Core.batch:stencil("draw")
+				end,
+			}, Renderer)
+			Vars.screenshotDirectory = Fi.new("/pictures")
+			Vars.ui = {
+				showInfoFade = function(_: any, text: string)
+					table.insert(told, { "told", (string.gsub(string.gsub(text, "/pictures", ""), "%d", "")) })
+				end,
+			}
+			Core.bundle = I18NBundle.createEmptyBundle()
+			Core.bundle:getProperties():put("screenshot", "saved to {0}")
+			Core.app = {
+				post = function(_: any, run: () -> ())
+					run()
+				end,
+			}
+			for n, want in java.pictures do
+				local label = `picture {n}`
+				Vars.world.tiles = Tiles.new(want[1], want[2])
+				table.clear(reads)
+				table.clear(told)
+				list:begin()
+				renderer:takeMapScreenshot()
+				list:finish()
+				local files = Vars.screenshotDirectory:list()
+				assert.equal(#files, 1, label)
+				local happened = {}
+				for _, event in want[3] do
+					if event[1] == "told" then
+						table.insert(happened, event)
+					end
+				end
+				local bytes, hex = files[1]:readBytes(), {}
+				for i = 0, buffer.len(bytes) - 1 do
+					hex[i + 1] = string.format("%02x", buffer.readu8(bytes, i))
+				end
+				assert.equal(
+					{ told, table.clone(reads), string.gsub(files[1]:name(), "%d", ""), table.concat(hex) } :: { any },
+					{ happened, want[4], want[5], want[6] } :: { any },
+					label
+				)
+				files[1]:delete()
+			end
 		end)
 	end,
 })

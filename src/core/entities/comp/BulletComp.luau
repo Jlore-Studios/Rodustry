@@ -31,7 +31,11 @@ local TimerComp = require("./TimerComp")
 local Tmp = require("../../arc/util/Tmp")
 local Vec2 = require("../../arc/math/geom/Vec2")
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
 local is = EntityProcess.is
 
 local BulletComp = {}
