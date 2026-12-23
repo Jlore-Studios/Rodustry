@@ -52,6 +52,9 @@ Vars.ui = nil :: any
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 
+-- The global logic variables. Null in upstream until init() runs, and the same here. (GlobalVars requires this module.)
+Vars.logicVars = nil :: any
+
 -- Vars.init()'s setup of what is ported so far: a fresh game state and an empty content loader.
 function Vars.init()
 	Vars.state = GameState.new()
@@ -59,6 +62,7 @@ function Vars.init()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	Vars.logicVars = (require :: any)("./logic/GlobalVars").new()
 end
 
 return Vars

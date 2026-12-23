@@ -66,10 +66,10 @@ return {
 			lib.run("s", scenario)
 		end, "entity groups")
 		scenario = table.clone(SCENARIO)
-		scenario.rules = { unitCap = 10 }
+		scenario.rules = { coreIncinerates = false }
 		assert.errors(function()
 			lib.run("s", scenario)
-		end, [[rule "unitCap" is not ported yet]])
+		end, [[rule "coreIncinerates" is not ported yet]])
 		scenario = table.clone(SCENARIO)
 		scenario.map = { width = 8, height = 8, floor = "stone", blocks = {} } :: any
 		assert.errors(function()

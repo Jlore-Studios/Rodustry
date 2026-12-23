@@ -16,7 +16,7 @@
 --   setRequirementsBool.
 -- - Overloads by arity are optional arguments: rotatedOutput(x, y, destination?), placeBegan(tile, previous,
 --   builder?), changePlacementPath(points, rotation, diagonalOn?), consumeItem(item, amount?), consumeCoolant(amount,
---   allowLiquid?, allowGas?). addLiquidBar(Func) is addLiquidBarFunc. sense(LAccess) and sense(Content) are one sense.
+--   allowLiquid?, allowGas?). addLiquidBar(Func) is addLiquidBarFunc. sense(Content) is senseContent.
 -- - Java's ItemStack[], boolean[] and Consume[] fields are Luau arrays; a Class key (configurations) is the class's
 --   module, void.class, the key a null config is handled under, is Block.VOID, Boolean.class is Block.BOOLEAN,
 --   int[].class is Block.INT_ARRAY, Integer.class is Block.INTEGER, and Point2[].class is Block.POINT2_ARRAY.
@@ -38,7 +38,6 @@
 --     init first puts each dumped consumer back in its class
 --     (convertConsumers, as UnitType's init does its weapons), and a block whose consumers aren't all ported
 --     errors rather than guessing at them.
---   - Logic: sense and senseObject.
 local BlockFlag = require("./meta/BlockFlag")
 local BlockGroup = require("./meta/BlockGroup")
 local BuildingCacheLayer = require("../graphics/BuildingCacheLayer")
@@ -60,7 +59,9 @@ local DrawBlock = require("./draw/DrawBlock")
 local EnumSet = require("../arc/struct/EnumSet")
 local Env = require("./meta/Env")
 local Fx = require("../content/Fx")
+local Item = require("../type/Item")
 local ItemStack = require("../type/ItemStack")
+local LAccess = require("../logic/LAccess")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
@@ -68,6 +69,7 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local OrderedMap = require("../arc/struct/OrderedMap")
 local Rules = require("../game/Rules")
 local Seq = require("../arc/struct/Seq")
+local Senseable = require("../logic/Senseable")
 local Sort = require("../arc/struct/Sort")
 local Stat = require("./meta/Stat")
 local StatUnit = require("./meta/StatUnit")
@@ -912,7 +914,6 @@ function Block.changePlacementPath(_self: Block, _points: any, _rotation: number
 function Block.handlePlacementLine(_self: Block, _plans: any) end
 
 function Block.configSenseable(self: Block): boolean
-	local Item = (require :: any)("../type/Item")
 	local Liquid = (require :: any)("../type/Liquid")
 	-- UnitType's module, once it is ported: until then no configuration can be keyed by it.
 	local UnitType = (require :: any)("../content/ContentData").module("mindustry.type.UnitType")
@@ -1653,13 +1654,52 @@ function Block.getPlanConfigs(self: Block, options: any)
 	end
 end
 
--- sense(LAccess) and sense(Content).
-function Block.sense(_self: Block, _x: any): number
-	return notPorted("logic")
+function Block.sense(self: Block, sensor: any): number
+	if sensor == LAccess.color then
+		return self.mapColor:toDoubleBits()
+	elseif sensor == LAccess.health or sensor == LAccess.maxHealth then
+		return self.health
+	elseif sensor == LAccess.armor then
+		return self.armor
+	elseif sensor == LAccess.solid then
+		return if self.solid then 1 else 0
+	elseif sensor == LAccess.size then
+		return self.size
+	elseif sensor == LAccess.itemCapacity then
+		return self.itemCapacity
+	elseif sensor == LAccess.liquidCapacity then
+		return self.liquidCapacity
+	elseif sensor == LAccess.powerCapacity then
+		return if self.consPower ~= nil and self.consPower.buffered then self.consPower.capacity else 0
+	elseif sensor == LAccess.id then
+		return self:getLogicId()
+	end
+	return 0 / 0
 end
 
-function Block.senseObject(_self: Block, _sensor: any): any
-	return notPorted("logic")
+-- Java's sense(Content): how much of an item the block costs.
+function Block.senseContent(self: Block, content: any): number
+	if Item.instanceOf(content) then
+		if Vars.state.rules.infiniteResources then
+			return 0
+		end
+
+		for _, r in self.requirements do
+			if r.item == content then
+				-- Math.round of a float
+				return math.floor(Num.f32(r.amount * Vars.state.rules.buildCostMultiplier) + 0.5)
+			end
+		end
+		return 0
+	end
+	return 0 / 0
+end
+
+function Block.senseObject(self: Block, sensor: any): any
+	if sensor == LAccess.name then
+		return self.name
+	end
+	return Senseable.noSensed
 end
 
 -- Whether x is a Block: its class, or a superclass of its class, is Block.
