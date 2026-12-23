@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/TargetDummy.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the drawn text, the dps bar and the configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the damage bar's contents, the configuration table, and fonts for its text.
 
 -- Tethers an invulnerable dummy unit and reports the damage per second it takes: a DPS meter for
 -- testing turrets.

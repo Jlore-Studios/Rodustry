@@ -33,12 +33,22 @@ building now.
 - What mutating these files leaves alive in `BuildTurret`: marking it a `ControlBlock`, clearing what it follows a second
   time, and giving its unit a place and a team that it already has.
 
+`lane/defense-04-drawing`: what `BaseTurret`, `Turret`, `PointDefenseTurret`, `TractorBeamTurret` and `BuildTurret` draw,
+the text of a shock mine's damage, and a second proof of what the lane's other blocks draw (`view`'s slice 6 ported that).
+
+- `tools/extract/VectorsDefenseDraws.java` writes `data/upstream/vectors/defensedraws.json`, and `DefenseDraws.spec.luau`
+  replays it with `tests/blockdraws.luau`: set states where `WorldDraws.spec` has random ones, shields with and without
+  their shader, and the second level of detail fading and gone. It runs with `VectorsDefense.java`,
+  `VectorsPayloads.java` and `VectorsView.java`, whose classes it uses.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
   draws for it is still drawn.
 - `RegenProjector` keeps the last update's id as two halves, since upstream's is a `long`.
-- Drawing errors as "not yet ported (rendering)".
+- A block is `tested` with its sounds nil, since its code plays one that is there. What still errors is said in the header:
+  bars (UI), a door's cursor, looping sounds, and the target dummy's text (fonts).
+- Drawing is in doubles, but for a layer, which is rounded at each step (`Draw`'s header).
 - `PayloadAmmoTurret` fires its payloads in the order of a Java map keyed by address, so a run's order is its own. The
   vectors set the order on both sides.
 - `with(...)` in the vector spec stands in for a module another lane hasn't landed. While it is missing, the test asserts
@@ -48,17 +58,15 @@ building now.
 
 ## Next
 
-1. The blocks' drawing, with `view`'s `Drawf` and drawers.
-2. Take `pending` off the turret parity scenarios as units land, and write a blast door that units open.
-3. `BuildTurret`'s unit type is written on `lane/entities-04-unitcomp`. When it lands, keep that branch's `init` and
-   `afterPatch` and this lane's building.
+1. `lane/defense-05-worlds`: turrets and the rest in whole worlds, against Java. It merges the game lane's `Logic`.
+2. The bars, a door's cursor and the target dummy's settings, once the UI is there.
 
 ## Needs
 
-- units: `UnitType.create`. A turret makes itself a unit (`UnitTypes.block`), so none can be built in a world until then,
-  and every turret scenario waits for it. `BuildTurret` also needs `BuilderComp` on that unit.
-- game: `FogControl` (on `lane/game-03-universe`): a radar's scan errors without it, and `defense-support` waits for it.
-- pathfinding: `Vars.pathfinder` made where Java's `Vars.init()` makes it, for `defense-doors`.
+- bullets: a bullet that is a unit (`BulletType.create`'s `spawnUnit`), for `turret-scathe`.
+- ui: `Bar`, for the bars of `BaseTurret`, `Turret`, `ItemTurret`, `PayloadAmmoTurret`, `ForceProjector`,
+  `OverdriveProjector` and `TargetDummy`.
+- arc: fonts, for `Drawf.text`.
 
 ## Open problems
 

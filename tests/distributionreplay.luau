@@ -115,7 +115,10 @@ local function launch()
 		end)
 		Vars.world = ownWorld
 		Vars.content:createBaseContent()
-		logic = Logic.new()
+		-- What a Logic listens for stops at once: only its own methods are wanted, and its listeners would outlive the spec.
+		Events.collect(function()
+			logic = Logic.new()
+		end)()
 		Vars.content:init()
 		local _, registered = listeners.capture(function()
 			indexer = BlockIndexer.new()
