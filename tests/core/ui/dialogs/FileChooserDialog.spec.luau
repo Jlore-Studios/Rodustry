@@ -4,11 +4,21 @@
 local dialogs = require("../../../dialogs")
 local Core = require("../../../../src/core/arc/Core")
 local Fi = require("../../../../src/core/arc/files/Fi")
+local FileChooser = require("../../../../src/core/ui/FileChooser")
 local FileChooserDialog = require("../../../../src/core/ui/dialogs/FileChooserDialog")
 local FileSystem = require("../../../../src/core/java/FileSystem")
 local ImageButton = require("../../../../src/core/arc/scene/ui/ImageButton")
 local MockFiles = require("../../../../src/core/arc/mock/MockFiles")
 local TextButton = require("../../../../src/core/arc/scene/ui/TextButton")
+
+-- One of the game's own choosers.
+local function chooser(open: boolean, extensions: { string }): any
+	local params = FileChooser.FileChooserParams.new():open(open):extensions(extensions):title("abc")
+	params.handler = function(file: any)
+		dialogs.tell("chooses " .. file:toString())
+	end
+	return FileChooser.createFallbackFileChooser(params)
+end
 
 return {
 	["it goes through folders, and opens and saves files"] = function()
@@ -55,6 +65,8 @@ return {
 				FileChooserDialog.new("abc", filter, true, chosen("opens")),
 				FileChooserDialog.new("cab", filter, false, chosen("saves")),
 				FileChooserDialog.new("cab", filter, false),
+				chooser(true, { "x", "c" }),
+				chooser(false, { "c", "x" }),
 			}
 		end, {
 			name = function(v)

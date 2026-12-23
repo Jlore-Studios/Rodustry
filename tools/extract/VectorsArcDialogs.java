@@ -33,6 +33,7 @@ import arc.struct.*;
 import arc.util.*;
 import arc.util.serialization.*;
 import mindustry.*;
+import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.core.GameState.*;
 import mindustry.ctype.*;
@@ -60,12 +61,71 @@ public class VectorsArcDialogs{
     static final int PAUSED = State.paused.ordinal(), PLAYING = State.playing.ordinal(), MENU = State.menu.ordinal();
 
     static final String[] BUNDLE = {"back", "bac", "link.wiki.title", "A wiki", "link.wiki.description", "abc abc cab bca abc cab bca abc cab bca abc bca cab", "credits.text", "abc\ncab bca",
-        "keybind.title", "abc", "keybind.move_x.name", "Cab Bca", "keybind.boost.name", "aMb", "category.general.name", "bcab", "keybind.press", "a key", "keybind.press.axis", "a key or two"};
+        "keybind.title", "abc", "keybind.move_x.name", "Cab Bca", "keybind.boost.name", "aMb", "category.general.name", "bcab", "keybind.press", "a key", "keybind.press.axis", "a key or two",
+        "setting.hints.name.windows", "aMb", "setting.hints.name", "cab", "setting.hints.description", "abc cab", "setting.sfxvol.description", "bca", "setting.seconds", "{0} abc", "setting.fpscap.none", "cab", "setting.fpscap.text", "{0} cab",
+        "settings.planetselect", "abc {0}", "settings.clearplanetresearch.confirm", "a {0}", "settings.clearplanetcampaignsaves.confirm", "b {0}", "settings.data", "bcab"};
 
     /** The interface, of which only what a dialog tells the player is there. */
     static class Told extends UI{
         @Override public void showInfo(String info){ told.append("info ").append(info).append(' '); }
         @Override public void showErrorMessage(String text){ told.append("error ").append(text).append(' '); }
+        @Override public void showException(Throwable e){ told.append("exception ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).append(' '); }
+        @Override public void showConfirm(String title, String text, Runnable run){
+            told.append("confirm ").append(title).append(' ').append(text).append(' ');
+            confirmed = run;
+        }
+        @Override public void loadAnd(Runnable run){
+            told.append("loads ");
+            run.run();
+        }
+    }
+
+    static Runnable confirmed;
+
+    static class ToldLanguage extends LanguageDialog{
+        @Override public Dialog show(){ told.append("language "); return this; }
+    }
+
+    static class ToldControls extends KeybindDialog{
+        @Override public Dialog show(){ told.append("controls "); return this; }
+    }
+
+    static class ToldConsole extends mindustry.ui.fragments.ConsoleFragment{
+        @Override public void close(){ told.append("closes "); }
+    }
+
+    static class ToldRenderer extends Renderer{
+        @Override public void toggleBloom(boolean on){ told.append("bloom ").append(on).append(' '); }
+    }
+
+    static class ToldSaves extends Saves{
+        Seq<SaveSlot> slots;
+        @Override public void deleteAll(){ told.append("deletes all "); }
+        @Override public void resetSave(){ told.append("resets "); }
+        @Override public Seq<SaveSlot> getSaveSlots(){ return slots; }
+
+        SaveSlot slot(Sector sector, String name){
+            return new SaveSlot(null){
+                @Override public boolean isSector(){ return sector != null; }
+                @Override public Sector getSector(){ return sector; }
+                @Override public void delete(){
+                    told.append("deletes ").append(name).append(' ');
+                    slots.remove(this);
+                }
+            };
+        }
+    }
+
+    /** One of a class, without its constructor. */
+    @SuppressWarnings("unchecked")
+    static <T> T blank(Class<T> type){
+        try{
+            Field unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+            unsafe.setAccessible(true);
+            return (T)((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(type);
+        }catch(Exception e){
+            throw new RuntimeException(e);
+        }
     }
 
     static class Play{
@@ -125,7 +185,9 @@ public class VectorsArcDialogs{
     /** The nth element of a class in the last tree. */
     static <T extends Element> T nth(Class<T> type, int n){
         for(int i = 0; i < VectorsUiScreens.count; i++) if(type.isInstance(order[i]) && n-- == 0) return type.cast(order[i]);
-        throw new IllegalArgumentException(type.getSimpleName());
+        StringBuilder has = new StringBuilder(type.getSimpleName());
+        for(int i = 0; i < VectorsUiScreens.count; i++) if(order[i] instanceof TextButton b) has.append(", ").append(b.getText());
+        throw new IllegalArgumentException(has.toString());
     }
 
     static void type(int n, String text){
@@ -169,13 +231,17 @@ public class VectorsArcDialogs{
             float n = ((Number)c.steps[i + 1]).floatValue();
             drawn = new StringJoiner(";");
             told.setLength(0);
-            switch(name){
-                case "act" -> Core.scene.act(n);
-                case "draw" -> Core.scene.draw();
-                case "click" -> order[(int)n].fireClick();
-                case "hover" -> pointer(order[(int)n], InputEvent.InputEventType.enter);
-                case "leave" -> pointer(order[(int)n], InputEvent.InputEventType.exit);
-                default -> c.ops.getThrow(name, () -> new IllegalArgumentException(name)).get(n);
+            try{
+                switch(name){
+                    case "act" -> Core.scene.act(n);
+                    case "draw" -> Core.scene.draw();
+                    case "click" -> order[(int)n].fireClick();
+                    case "hover" -> pointer(order[(int)n], InputEvent.InputEventType.enter);
+                    case "leave" -> pointer(order[(int)n], InputEvent.InputEventType.exit);
+                    default -> c.ops.getThrow(name, () -> new IllegalArgumentException(name)).get(n);
+                }
+            }catch(RuntimeException e){
+                throw new RuntimeException("step " + i / 2 + ", " + name + " " + n, e);
             }
             while(posted.size > 0) posted.remove(0).run();
             VectorsUiScreens.count = 0;
@@ -374,6 +440,12 @@ public class VectorsArcDialogs{
         return c;
     }
 
+    static Dialog chooser(boolean open, String... extensions){
+        FileChooser.FileChooserParams params = new FileChooser.FileChooserParams().open(open).extensions(extensions).title("abc");
+        params.handler = file -> told.append("chooses ").append(file).append(' ');
+        return FileChooser.createFallbackFileChooser(params);
+    }
+
     static Play files() throws Exception{
         Play c = new Play();
         // the names a dialog shows are its files' paths, so the folder has a fixed one
@@ -390,7 +462,9 @@ public class VectorsArcDialogs{
             dialogs = new Dialog[]{
                 new FileChooserDialog("abc", filter, true, file -> told.append("opens ").append(file).append(' ')),
                 new FileChooserDialog("cab", filter, false, file -> told.append("saves ").append(file).append(' ')),
-                new FileChooserDialog("cab", filter, false, null)};
+                new FileChooserDialog("cab", filter, false, null),
+                // the game's own choosers
+                chooser(true, "x", "c"), chooser(false, "c", "x")};
         };
         String[] texts = {"", "a.x", "  ", " c", "a b.x", "M", "none"};
         c.ops.put("name", v -> type(0, texts[(int)v]));
@@ -409,7 +483,222 @@ public class VectorsArcDialogs{
             "file", 0, "act", 0.1, "kept", 0, "go", 1, "act", 0.1, "go", 1, "go", 1, "go", 1, "act", 0.1, "go", 2, "act", 0.1, "go", 3, "act", 0.1, "kept", 0, "go", 2, "go", 2, "act", 0.1, "go", 0, "act", 0.1, "kept", 0, "file", 1, "act", 0.1, "go", 0, "act", 0.1, "kept", 0, "go", 1, "go", 1, "go", 1, "act", 0.1,
             "width", 500, "act", 0.1, "act", 0.1, "file", 5, "act", 0.1, "draw", 0, "key", enter, "act", 0.6, "act", 0.1,
             "last", 0, "else", 0, "last", 0, "gone", 0, "last", 0, "show", 1, "act", 0.5, "act", 0.1, "draw", 0, "key", enter, "name", 1, "act", 0.1, "name", 2, "act", 0.1, "name", 3, "file", 5, "act", 0.1, "file", 1, "act", 0.1, "file", 1, "act", 0.1, "file", 0, "act", 0.1, "name", 4, "act", 0.1, "draw", 0, "key", enter, "act", 0.6, "act", 0.1,
-            "show", 2, "act", 0.5, "name", 1, "key", enter, "act", 0.6, "act", 0.1, "show", 0, "act", 0.1, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1, "done", 0};
+            "show", 2, "act", 0.5, "name", 1, "key", enter, "act", 0.6, "act", 0.1, "show", 0, "act", 0.1, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1,
+            "last", 0, "show", 3, "act", 0.5, "act", 0.1, "file", 6, "act", 0.1, "key", enter, "act", 0.6, "act", 0.1, "show", 4, "act", 0.5, "act", 0.1, "name", 4, "act", 0.1, "key", enter, "act", 0.6, "act", 0.1, "done", 0};
+        return c;
+    }
+
+    static String hex(byte[] bytes){
+        StringBuilder b = new StringBuilder();
+        for(byte x : bytes) b.append(String.format("%02x", x & 0xff));
+        return b.toString();
+    }
+
+    static Play settings() throws Exception{
+        Play c = new Play();
+        Fi root = new Fi("/tmp/abcFM");
+        if(root.exists()) throw new IllegalStateException(root + " exists");
+        folder = root;
+        FileChooser.FileChooserParams[] asked = {null};
+        String[] built = {null};
+        ToldSaves saves = blank(ToldSaves.class);
+        Planet serpulo = Planets.serpulo, erekir = Planets.erekir;
+        c.build = () -> {
+            told.setLength(0);
+            root.child("maps/a.msav").writeString("a");
+            root.child("saves/1.msav").writeString("b");
+            root.child("saves/sub/2.msav").writeString("c");
+            root.child("mods/m.zip").writeString("d");
+            root.child("cache/c.png").writeString("e");
+            root.child("tmp/t").writeString("f");
+            root.child("previews/p").writeString("g");
+            Core.settings = new Settings();
+            Core.settings.setDataDirectory(root);
+            Core.settings.load();
+            Vars.dataDirectory = root;
+            Vars.customMapDirectory = root.child("maps");
+            Vars.saveDirectory = root.child("saves");
+            Vars.modDirectory = root.child("mods");
+            Vars.schematicDirectory = root.child("schematics");
+            Vars.assetCacheDirectory = root.child("cache");
+            Vars.tmpDirectory = root.child("tmp");
+            Vars.mapPreviewDirectory = root.child("previews");
+            Core.files = new MockFiles(){
+                @Override public Fi get(String name, FileType type){ return root.child("local/" + name); }
+            };
+            Log.logger = (level, text) -> told.append(level).append(' ').append(text.split("\n")[0]).append(' ');
+            Vars.ui.language = blank(ToldLanguage.class);
+            Vars.ui.controls = blank(ToldControls.class);
+            Vars.ui.settings = null;
+            Vars.ui.consolefrag = null;
+            Vars.renderer = blank(ToldRenderer.class);
+            Vars.control = blank(Control.class);
+            Vars.control.saves = saves;
+            Vars.universe = new Universe(){
+                @Override public void clearLoadoutInfo(){ told.append("loadout "); }
+            };
+            Vars.platform = new Platform(){
+                @Override public void updateLobby(){ told.append("lobby "); }
+                @Override public void beginForceLandscape(){ told.append("landscape "); }
+                @Override public void endForceLandscape(){ told.append("portrait "); }
+                @Override public void showFileChooser(FileChooser.FileChooserParams params){
+                    told.append("asks ").append(params.open).append(' ').append(params.fileName).append(' ').append(String.join(",", params.extensions)).append(' ');
+                    asked[0] = params;
+                }
+            };
+            for(Planet planet : Vars.content.planets()) planet.localizedName = planet.name;
+            for(Texture tex : Core.atlas.getTextures()) tex.setFilter(Texture.TextureFilter.nearest, Texture.TextureFilter.nearest);
+            Events.run(Trigger.enablePixelation, () -> told.append("pixels "));
+            // a phone's, another's, then a computer's, whose defaults stay
+            dialogs = new Dialog[3];
+            Vars.mobile = true;
+            Core.settings.put("landscape", true);
+            dialogs[1] = new SettingsMenuDialog();
+            Vars.ios = true;
+            Core.settings.put("fpscap", 245);
+            dialogs[2] = new SettingsMenuDialog();
+            Vars.mobile = Vars.ios = false;
+            Vars.steam = OS.isWindows = OS.isMac = true;
+            Core.settings.put("fullscreen", true);
+            dialogs[0] = new SettingsMenuDialog();
+            Vars.steam = OS.isWindows = OS.isMac = false;
+            SettingsMenuDialog dialog = (SettingsMenuDialog)dialogs[0];
+            dialog.addCategory("abc", "liquid-water", t -> {
+                t.checkPref("a", true);
+                t.textPref("b", "cab");
+                t.textPref("c", "a", v -> told.append("c ").append(v).append(' '));
+                t.areaTextPref("ab", "abc\nbca");
+                t.areaTextPref("bc", "b", v -> told.append("bc ").append(v).append(' '));
+                told.append(t.sliderPref("ca", 3, 1, 9, 2, i -> i + "a", v -> told.append("ca ").append(v).append(' ')).title).append(' ');
+                t.sliderPref("cb", 5, 1, 9, i -> i + "b");
+                told.append(t.getSettings().size).append(' ');
+            });
+            dialog.addCategory("bca", (String)null, t -> t.pref(new SettingsMenuDialog.SettingsTable.Setting("hints"){
+                @Override public void add(SettingsMenuDialog.SettingsTable table){
+                    addDesc(table.add(title).get());
+                    table.row();
+                }
+            }));
+            dialog.addCategory("cab", Icon.play, t -> {});
+            dialog.addCategory("ccc", t -> {});
+            told.append(dialog.getCategories().size).append(' ');
+            built[0] = told.toString();
+        };
+        c.ops.put("built", v -> told.append(built[0]));
+        int[] slider = {0};
+        c.ops.put("button", v -> {
+            int count = 0;
+            for(int i = 0; i < VectorsUiScreens.count; i++) if(order[i] instanceof TextButton) count++;
+            nth(TextButton.class, v < 0 ? count + (int)v : (int)v).fireClick();
+        });
+        // a check box of the settings is a button of no subclass
+        c.ops.put("check", v -> {
+            int n = (int)v;
+            for(int i = 0; i < VectorsUiScreens.count; i++) if(order[i].getClass() == Button.class && n-- == 0){
+                ((Button)order[i]).fireClick();
+                return;
+            }
+            throw new IllegalArgumentException("check box");
+        });
+        c.ops.put("slider", v -> slider[0] = (int)v);
+        c.ops.put("slide", v -> told.append(nth(Slider.class, slider[0]).setValue(v)).append(' '));
+        String[] texts = {"", "bca", "a\nb"};
+        c.ops.put("text", v -> type(0, texts[(int)v]));
+        c.ops.put("text2", v -> type(1, texts[(int)v]));
+        c.ops.put("area", v -> type(3, texts[(int)v]));
+        c.ops.put("made", v -> {
+            Vars.ui.settings = (SettingsMenuDialog)dialogs[0];
+            Vars.ui.consolefrag = blank(ToldConsole.class);
+        });
+        c.ops.put("mobile", v -> Vars.mobile = v > 0);
+        c.ops.put("ios", v -> Vars.ios = v > 0);
+        c.ops.put("filters", v -> { for(Texture tex : Core.atlas.getTextures()) told.append(tex.getMinFilter()).append(' ').append(tex.getMagFilter()).append(' '); });
+        c.ops.put("yes", v -> confirmed.run());
+        c.ops.put("choose", v -> {
+            Fi[] files = {root.child("out/a.zip"), root.child("out/b.txt"), root.child("out/c.zip"), new Fi("/tmp/abcFM/out/none.zip"){
+                @Override public void copyTo(Fi to){ throw new RuntimeException("it is too short"); }
+            }, new Fi("/tmp/abcFM/out/none.zip"){
+                @Override public void copyTo(Fi to){ throw new RuntimeException("no"); }
+            }};
+            asked[0].handleChooseResult(files[(int)v]);
+        });
+        c.ops.put("folder", v -> {
+            Seq<String> paths = new Seq<>();
+            // a backup is named for when it was made
+            root.walk(f -> paths.add(f.path().replaceAll("backups/\\d+", "backups/n") + "=" + (f.extEquals("zip") ? "" : hex(f.readBytes()))));
+            told.append(paths.sort().toString("\n")).append(' ');
+        });
+        c.ops.put("zip", v -> {
+            Seq<String> entries = new Seq<>();
+            try(java.util.zip.ZipFile zip = new java.util.zip.ZipFile("/tmp/abcFM/out/a.zip")){
+                for(var e : Collections.list(zip.entries())) entries.add(e.getName() + "=" + hex(zip.getInputStream(e).readAllBytes()));
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+            told.append(entries.sort().toString("\n")).append(' ');
+        });
+        c.ops.put("save", v -> Core.settings.forceSave());
+        c.ops.put("empty", v -> {
+            try(var zip = new java.util.zip.ZipOutputStream(root.child("out/c.zip").write(false))){
+                zip.putNextEntry(new java.util.zip.ZipEntry("a"));
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+        });
+        c.ops.put("forget", v -> root.child("settings.bin").delete());
+        c.ops.put("crash", v -> root.child(v == 0 ? "last_log.txt" : "crashes/a.txt").writeString("abc"));
+        c.ops.put("keep", v -> {
+            Core.settings.put("abuuid", "a");
+            Core.settings.put("usid-b", "b");
+            Core.settings.put("unlocks", "c");
+        });
+        c.ops.put("keys", v -> {
+            Seq<String> keys = new Seq<>();
+            for(String key : Core.settings.keys()) keys.add(key);
+            for(String key : keys.sort()) told.append(key).append('=').append(Core.settings.get(key, null) instanceof byte[] b ? hex(b) : Core.settings.get(key, null)).append(' ');
+        });
+        c.ops.put("research", v -> {
+            for(var node : TechTree.all){
+                if(node.content != Blocks.conveyor && node.content != Blocks.turbineCondenser) continue;
+                for(ItemStack stack : node.finishedRequirements) stack.amount = 5;
+                node.save();
+            }
+            Items.titanium.databaseTabs.add(serpulo);
+            Items.beryllium.databaseTabs.add(erekir);
+            Items.titanium.quietUnlock();
+            Items.beryllium.quietUnlock();
+        });
+        c.ops.put("sectors", v -> {
+            Sector a = serpulo.sectors.get(3), b = erekir.sectors.get(1);
+            if(v > 0){
+                saves.slots = Seq.with(saves.slot(a, "a"), saves.slot(b, "b"), saves.slot(null, "c"));
+                a.save = saves.slots.get(0);
+                b.save = saves.slots.get(1);
+                a.info.name = b.info.name = "abc";
+            }
+            told.append(a.save != null).append(b.save != null).append(a.info.name).append(b.info.name).append(saves.slots.size).append(' ');
+        });
+        int escape = KeyCode.escape.ordinal(), back = KeyCode.back.ordinal();
+        // the menu's buttons are 0 to 11, the data's from 12, a planet's from 22 and the planets from 26; -1 is the last, back
+        c.steps = new Object[]{"built", 0, "kept", 0, "filters", 0, "state", PLAYING, "show", 0, "act", 0.5, "act", 0.1, "draw", 0, "button", 3, "button", 4,
+            // the game's
+            "button", 0, "act", 0.1, "draw", 0, "slider", 0, "slide", 300, "slider", 1, "slide", 7, "check", 0, "check", 3, "check", 4, "act", 0.1, "kept", 0, "button", -2, "act", 0.1, "kept", 0, "button", -1, "act", 0.1,
+            // the graphics', before the game has its settings' dialog and after
+            "button", 1, "act", 0.1, "draw", 0, "slider", 7, "slide", 50, "made", 0, "slide", 55, "slider", 10, "slide", 125, "slider", 11, "slide", 275, "slider", 0, "slide", 7, "slider", 1, "slide", 125, "kept", 0, "slide", 100, "slider", 2, "slide", 3, "slider", 3, "slide", 5, "slider", 4, "slide", 9,
+            "slider", 5, "slide", 245, "ios", 1, "slide", 200, "slide", 245, "ios", 0, "check", 0, "check", 1, "check", 21, "check", 21, "check", 22, "check", 23, "filters", 0, "check", 23, "filters", 0, "check", 26, "act", 0.1, "kept", 0, "width", 500, "act", 0.1, "act", 0.1, "draw", 0, "key", escape, "act", 0.1,
+            // the sound's, the developers' and the added ones
+            "button", 2, "act", 0.1, "draw", 0, "key", back, "act", 0.1, "button", 6, "act", 0.1, "check", 0, "check", 0, "act", 0.1, "button", -1, "act", 0.1, "button", 7, "act", 0.1, "act", 0.1, "draw", 0, "text", 1, "text2", 1, "area", 2, "act", 0.1, "text", 0, "slider", 0, "slide", 7, "slider", 1, "slide", 9, "check", 0, "draw", 0, "width", 800, "act", 0.1, "button", -2, "act", 0.1, "kept", 0,
+            "button", -1, "act", 0.1, "button", 8, "act", 0.1, "button", -2, "act", 0.1, "button", -1, "act", 0.1, "button", 9, "act", 0.1, "button", -1, "button", 10, "act", 0.1, "button", -1, "act", 0.1,
+            // the data's
+            "button", 5, "act", 0.5, "act", 0.1, "draw", 0, "button", 17, "choose", 2, "forget", 0, "button", 17, "choose", 2, "save", 0, "button", 17, "choose", 0, "zip", 0, "folder", 0, "button", 20, "crash", 0, "button", 20, "choose", 1, "crash", 1, "button", 20, "choose", 1, "folder", 0,
+            "button", 19, "button", 18, "yes", 0, "choose", 3, "choose", 4, "choose", 1, "empty", 0, "choose", 2, "folder", 0, "keep", 0, "kept", 0, "choose", 0, "folder", 0, "kept", 0,
+            "sectors", 1, "research", 0, "keep", 0, "keys", 0, "button", 14, "yes", 0, "button", 16, "yes", 0, "sectors", 0, "sectors", 1, "keys", 0, "button", 15, "yes", 0, "keys", 0,
+            // one planet's
+            "research", 0, "keep", 0, "button", 13, "act", 0.5, "act", 0.1, "draw", 0, "button", 23, "yes", 0, "keys", 0, "button", 24, "yes", 0, "sectors", 0, "sectors", 1, "button", 22, "act", 0.5, "act", 0.1, "draw", 0, "button", 27, "act", 0.6, "act", 0.1, "act", 0.1,
+            "research", 0, "keep", 0, "button", 23, "yes", 0, "keys", 0, "button", 24, "yes", 0, "sectors", 0, "keys", 0, "button", 22, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "sectors", 1, "button", 16, "yes", 0, "button", 15, "yes", 0, "button", 12, "yes", 0, "folder", 0, "kept", 0,
+            "key", escape, "act", 0.6, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1,
+            // a phone's
+            "mobile", 1, "show", 1, "act", 0.5, "act", 0.1, "button", 0, "act", 0.1, "key", escape, "button", 1, "act", 0.1, "check", 0, "check", 0, "kept", 0, "hide", 1, "act", 0.6, "act", 0.1, "show", 1, "act", 0.1, "hide", 1, "act", 0.6, "act", 0.1, "ios", 1, "show", 2, "act", 0.1, "button", 1, "act", 0.1, "button", -1, "act", 0.1, "button", 5, "act", 0.1, "key", escape, "button", 4, "act", 0.1, "ios", 0, "mobile", 0};
         return c;
     }
 
@@ -458,6 +747,11 @@ public class VectorsArcDialogs{
                 return opens[0];
             }
             @Override public void setClipboardText(String text){ told.append("copies ").append(text).append(' '); }
+            @Override public boolean openFolder(String file){
+                told.append("folder ").append(file).append(' ');
+                return true;
+            }
+            @Override public void exit(){ told.append("exits "); }
         };
         Field unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
         unsafe.setAccessible(true);
@@ -469,6 +763,12 @@ public class VectorsArcDialogs{
             @Override public int getHeight(){ return height; }
             @Override public int getBackBufferWidth(){ return width; }
             @Override public int getBackBufferHeight(){ return height; }
+            @Override public void setVSync(boolean on){ told.append("vsync ").append(on).append(' '); }
+            @Override public boolean setFullscreen(boolean on){
+                told.append("fullscreen ").append(on).append(' ');
+                return true;
+            }
+            @Override public void setPreferredFPS(int fps){ told.append("fps ").append(fps).append(' '); }
         };
         Core.input = new MockInput(){
             @Override public boolean isShowingTextInput(){ return typing[0]; }
@@ -534,6 +834,7 @@ public class VectorsArcDialogs{
             cases.add("\"about\": " + play(about()));
             cases.add("\"keys\": " + play(keys()));
             cases.add("\"files\": " + play(files()));
+            cases.add("\"settings\": " + play(settings()));
         }finally{
             Sounds.uiBack = back;
             if(folder != null) folder.deleteDirectory();

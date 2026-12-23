@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/FileChooser.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the fallback chooser, a FileChooserDialog.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a FileWriter is a function.
 
 -- Asks the player for a file, through the host's Vars.platform: showFileChooser(params) gives params the files that were
 -- chosen (handleChooseResult), and shareFile(file) is iOS's.
@@ -140,10 +140,28 @@ function FileChooser.export(name: string, extension: string, writer: (any) -> ()
 	end
 end
 
--- Not yet ported: the game's own chooser waits for FileChooserDialog (the arc lane's), whose filter is the params'
--- extensions, and which gives a file that is saved the first of them.
-function FileChooser.createFallbackFileChooser(_params: FileChooserParams): any
-	return error("FileChooser: not yet ported (FileChooserDialog)", 2)
+-- The game's own chooser.
+function FileChooser.createFallbackFileChooser(params: FileChooserParams): any
+	local extensions: { string } = params.extensionsField
+	return (require :: any)("./dialogs/FileChooserDialog").new(
+		params.titleField,
+		function(file: any): boolean
+			for _, extension in extensions do
+				if file:extEquals(extension) then
+					return true
+				end
+			end
+			return false
+		end,
+		params.openField,
+		function(file: any)
+			if not params.openField then
+				params:handleChooseResult({ file:parent():child(`{file:nameWithoutExtension()}.{extensions[1]}`) })
+			else
+				params:handleChooseResult({ file })
+			end
+		end
+	)
 end
 
 function FileChooser.showFallbackFileChooser(params: FileChooserParams)

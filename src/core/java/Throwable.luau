@@ -112,6 +112,8 @@ local PACKAGES: { [string]: string } = {
 	NoSuchElementException = "java.util.",
 	BufferOverflowException = "java.nio.",
 	BufferUnderflowException = "java.nio.",
+	NoSuchFileException = "java.nio.file.",
+	ZipException = "java.util.zip.",
 	ArcRuntimeException = "arc.util.",
 	JsonParseException = "arc.util.serialization.Jval$",
 }

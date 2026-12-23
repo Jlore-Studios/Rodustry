@@ -24,6 +24,7 @@ local Net = require("./net/Net")
 local Num = require("./java/Num")
 local PhysicsProcess = require("./async/PhysicsProcess")
 local Rules = require("./game/Rules")
+local Seq = require("./arc/struct/Seq")
 local Throwable = require("./java/Throwable")
 local Waves = require("./game/Waves")
 local Version = require("./core/Version")
@@ -50,6 +51,8 @@ Vars.minJavaModGameVersion = 154
 Vars.showSectorSubmissions = false
 -- List of all locales that can be switched to. Null in upstream until init() reads them, and the same here: a host sets it.
 Vars.locales = nil :: any
+-- list of built-in servers: JoinDialog's ServerGroups.
+Vars.defaultServers = Seq.new()
 -- Default accessible content types used for player-selectable icons.
 Vars.defaultContentIcons =
 	{ ContentType.item, ContentType.liquid, ContentType.block, ContentType.unit, ContentType.status }
