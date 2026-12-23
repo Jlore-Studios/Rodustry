@@ -39,7 +39,8 @@ public class VectorsLiquidsSchematics{
     static final String[] pool = {"conveyor", "junction", "router", "sorter", "inverted-sorter", "bridge-conveyor", "mass-driver", "item-source",
         "liquid-source", "unloader", "conduit", "bridge-conduit", "power-node", "power-node-large", "battery", "combustion-generator", "solar-panel",
         "silicon-smelter", "mender", "overdrive-projector", "thermal-generator", "vault", "illuminator", "switch", "message", "copper-wall-large", "thorium-wall-large",
-        "mechanical-drill", "laser-drill", "ground-factory", "additive-reconstructor", "micro-processor", "diode", "thorium-reactor", "liquid-tank"};
+        "mechanical-drill", "laser-drill", "ground-factory", "additive-reconstructor", "micro-processor", "diode", "thorium-reactor", "liquid-tank",
+        "impact-reactor", "duo", "hail"};
 
     @Test
     public void write() throws Exception{
@@ -331,7 +332,7 @@ public class VectorsLiquidsSchematics{
                 stream.writeInt(0);
             }));
         }
-        for(int total : new int[]{128 * 128, 128 * 128 + 1, 1}){
+        for(int total : new int[]{128 * 128, 128 * 128 + 1, 1, -1}){
             all.add(stream("msch", 1, stream -> {
                 head(stream, 3, 3);
                 stream.writeByte(1);
@@ -340,6 +341,18 @@ public class VectorsLiquidsSchematics{
                 if(total > 1) for(int i = 0; i < 128 * 128; i++) stream.write(new byte[]{0, 0, 0, 0, 0, 0, 0});
             }));
         }
+        // A building, which is looked up as it is read: there is none.
+        all.add(stream("msch", 1, stream -> {
+            head(stream, 3, 3);
+            stream.writeByte(1);
+            stream.writeUTF("router");
+            stream.writeInt(1);
+            stream.writeByte(0);
+            stream.writeInt(0);
+            stream.writeByte(12);
+            stream.writeInt(0);
+            stream.writeByte(0);
+        }));
         // More blocks than a signed byte counts, and more tags.
         all.add(stream("msch", 1, stream -> {
             String[] tags = new String[400];

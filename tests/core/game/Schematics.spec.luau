@@ -541,6 +541,42 @@ return {
 		end)
 	end,
 
+	["placeLoadout removes what is in the way of all but a core, unless it is told not to"] = function()
+		game(function()
+			local s = Schematic.new(
+				Seq.with(
+					Schematic.Stile.new(Blocks.coreShard, 2, 2, nil, 0),
+					Schematic.Stile.new(Blocks.battery, 6, 2, nil, 0),
+					Schematic.Stile.new(Blocks.vault, 6, 6, nil, 0)
+				),
+				StringMap.new(),
+				8,
+				8
+			)
+			local function removed(check: boolean?): { string }
+				world(40)
+				Vars.world:tile(11, 11):setBlock(Blocks.boulder)
+				Vars.world:tile(16, 12):setBlock(Blocks.boulder)
+				-- One of two tiles a side, whose other tiles go with the first.
+				Vars.world:tile(15, 15):setBlock(block("copper-wall-large"), Team.sharded, 0)
+				local out = {}
+				for _, tile in Vars.world.tiles do
+					local remove = tile.remove
+					tile.remove = function(self: any)
+						table.insert(out, `{self.x} {self.y} {self:block().name}`)
+						remove(self)
+					end
+				end
+				Schematics.placeLoadout(s, 12, 12, Team.sharded, check)
+				return sorted(out)
+			end
+			local expected = { "15 15 copper-wall-large", "16 12 boulder" }
+			assert.equal(removed(), expected)
+			assert.equal(removed(true), expected)
+			assert.equal(removed(false), {})
+		end)
+	end,
+
 	["placeLaunchLoadout places the universe's last loadout with its resources"] = function()
 		game(function()
 			world(40)

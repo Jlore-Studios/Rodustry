@@ -663,6 +663,10 @@ local function readStream(input: any): any
 			error("IOException: Invalid schematic: Too many blocks.", 0)
 		end
 
+		if total < 0 then
+			error(`NegativeArraySizeException: {total}`, 0)
+		end
+
 		local read = Reads.new(stream)
 
 		local tiles = Seq.new(total)
