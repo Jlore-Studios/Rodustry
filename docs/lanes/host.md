@@ -30,6 +30,16 @@ aren't a net client, the game's state is the menu's, nothing loads and no dialog
 client sends the intent `quit`, the server takes them out of the world and tells the place (`onLeave`). If the player is still
 here after 15 seconds, the loading screen's button brings them back.
 
+### On the screen
+
+- **How a Hex PvP round stands** is the `mission` of the player's rules (`Modes.standing`, by upstream's `setRule`), so it is in
+  the box at the top left, on a screen of any size. Upstream's `setHudText` leaves room for a boss's health above its text, which
+  puts it over the player's core on a small screen. What it takes the place of there is the number of enemy cores.
+- **A notice that waits for an OK** (`infoMessage`) closes as another world comes, by `HostNet`, which has the packets in their
+  order. Upstream's stays over the next round.
+- **`client/MenuKey`** puts a button for the menu over the box with the waves at a computer, with its key, Backspace. It goes into
+  the hud from outside, so the ported `HudFragment` stays upstream's.
+
 ### Many players
 
 Found by reading for what grows with players, what a hostile machine can send and what isn't let go, and by `lune run
@@ -78,6 +88,10 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
 3. `lane/host-03-crowd`: "Many players", above. The numbers are from 30 simulated players in two minutes of survival, on a cloud
    container. Its mutation check and the next slice's: 161 faults, 34 of which the specs didn't catch at first. Tests hold what
    a player or a place could notice of them.
+
+4. `lane/host-05-screen`: "On the screen", above, from the first game on a real screen. Looked at with `tools/play` at 911 by 416,
+   960 by 600 and the sizes of `PHONE`. Mutation check: 32 faults, 6 missed at first, of which those
+   left change a line's look at most.
 
 ## Needs a person
 

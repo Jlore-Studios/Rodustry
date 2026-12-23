@@ -164,7 +164,7 @@ return {
 				-- 7 ticks, so that few of these end on a multiple of 60.
 				it.game:tick(4)
 				it.game:tick(3)
-				told += games.count(it.heard(ada), "setHudTextReliable")
+				told += games.count(it.heard(ada), "setRule")
 			end
 			-- 2 ticks and 700 more.
 			assert.equal(told, 702 // 60)

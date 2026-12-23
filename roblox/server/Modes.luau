@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local Groups = require(core:WaitForChild("gen"):WaitForChild("Groups")) :: any
+local JsonIO = require(core:WaitForChild("io"):WaitForChild("JsonIO")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Modes = {}
@@ -129,9 +130,16 @@ function Modes.toast(event: any, player: any): string?
 	return nil
 end
 
--- How the round stands for each of these players, by id: the time left and their hexes. Nil in other modes, whose waves
--- the game shows by itself.
-function Modes.standing(world: any, players: { any }): { [string]: string }?
+-- What has a player's client show how the round stands: the mission of its rules, which the box in the corner has in place
+-- of the waves, on a screen of any size. Upstream's setHudText would stand over the player's core on a small one, since that
+-- keeps room for a boss's health above it. The next world's rules have none.
+local function mission(text: string): any
+	return { call = "setRule", rule = "mission", jsonData = JsonIO.write(text) }
+end
+
+-- How the round stands for each of these players, by id, as the packet that shows it: the time left and their hexes. Nil in
+-- other modes, whose waves the game shows by itself.
+function Modes.standing(world: any, players: { any }): { [string]: any }?
 	local round = world:status().round
 	if round == nil or round.left == nil then
 		return nil
@@ -148,7 +156,7 @@ function Modes.standing(world: any, players: { any }): { [string]: string }?
 			then `Your hexes: [accent]{hexes}[]`
 			elseif round.running then "[lightgray]You are watching. The next round has a place for you.[]"
 			else ""
-		out[player.id] = `{clock}\n{own}`
+		out[player.id] = mission(`{clock}\n{own}`)
 	end
 	return out
 end
