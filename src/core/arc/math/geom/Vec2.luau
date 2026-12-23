@@ -70,10 +70,13 @@ Vec2.ZERO = Vec2.new(0, 0)
 
 -- trns(angle, amount): (amount, 0) rotated by angle degrees. trns(angle, x, y): (x, y) rotated by angle degrees.
 function Vec2.trns(self: Vec2, angle: number, a: number, b: number?): Vec2
-	if b ~= nil then
-		return self:set(a, b):rotate(angle)
-	end
-	return self:set(a, 0):rotate(angle)
+	-- set(a, b or 0), then rotate(angle).
+	local y = b or 0
+	local radians = f32(angle * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	self.x = f32(f32(a * cos) - f32(y * sin))
+	self.y = f32(f32(a * sin) + f32(y * cos))
+	return self
 end
 
 function Vec2.trnsExact(self: Vec2, angle: number, amount: number): Vec2
@@ -401,7 +404,13 @@ end
 
 -- Rotates the Vec2 by the given angle, counter-clockwise assuming the y-axis points up.
 function Vec2.rotate(self: Vec2, degrees: number): Vec2
-	return self:rotateRad(f32(degrees * Mathf.degreesToRadians))
+	-- rotateRad of it, as Java's is.
+	local radians = f32(degrees * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	local x, y = self.x, self.y
+	self.x = f32(f32(x * cos) - f32(y * sin))
+	self.y = f32(f32(x * sin) + f32(y * cos))
+	return self
 end
 
 -- Rotates the Vec2 by the given angle around reference vector, counter-clockwise assuming the y-axis points up.

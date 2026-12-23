@@ -106,7 +106,7 @@ function Lines.line(a: any, b: any, c: any, d: any, e: any, f: any, g: any, h: a
 	if type(a) == "number" then
 		if type(c) == "number" then
 			-- (x, y, x2, y2) and (x, y, x2, y2, cap).
-			local color = Core.batch:getPackedColor()
+			local color = Core.batch.colorPacked
 			lineRegion(Core.atlas:white(), a, b, color, c, d, color, e ~= false)
 		else
 			-- (x, y, Color, x2, y2, Color).
@@ -114,7 +114,7 @@ function Lines.line(a: any, b: any, c: any, d: any, e: any, f: any, g: any, h: a
 		end
 	elseif g == nil then
 		-- (region, x, y, x2, y2, cap).
-		local color = Core.batch:getPackedColor()
+		local color = Core.batch.colorPacked
 		lineRegion(a, b, c, color, d, e, color, f)
 	else
 		-- (region, x, y, color1, x2, y2, color2, cap).
@@ -439,10 +439,16 @@ function Lines.poly(a: any, y: number, sides: number, radius: number, startAngle
 	local hstep = stroke / 2 / Mathf.cosDeg(f32(space / 2))
 	local r1, r2 = radius - hstep, radius + hstep
 
+	local a2: number, cos2: number, sin2: number = math.huge, 0, 0
 	for i = 0, sides - 1 do
 		local a1 = f32(f32(space * i) + first)
-		local a2 = f32(a1 + space)
-		local cos, sin, cos2, sin2 = Mathf.cosDeg(a1), Mathf.sinDeg(a1), Mathf.cosDeg(a2), Mathf.sinDeg(a2)
+		-- A side starts at the angle the one before it ended at, but for a float's rounding.
+		local cos, sin = cos2, sin2
+		if a1 ~= a2 then
+			cos, sin = Mathf.cosDeg(a1), Mathf.sinDeg(a1)
+		end
+		a2 = f32(a1 + space)
+		cos2, sin2 = Mathf.cosDeg(a2), Mathf.sinDeg(a2)
 		Fill.quad(
 			x + r1 * cos,
 			y + r1 * sin,

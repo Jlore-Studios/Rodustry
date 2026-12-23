@@ -76,6 +76,17 @@ local f32 = Num.f32
 local is = EntityProcess.is
 -- Java's static legOffset, which draw and the legs share.
 local legOffset = Vec2.new()
+
+-- White mixed in by nothing, packed.
+local WHITE_UNMIXED = Color.toFloatBits(1, 1, 1, 0)
+
+-- How fast a walking mech sways from side to side, and to the front.
+local SCL_SIDE, SCL_FRONT = f32(2 / Mathf.PI), f32(1 / Mathf.PI)
+
+-- draw's thresholds, rounded to floats as Java's constants are.
+local F_001, F_002 = f32(0.01), f32(0.02)
+
+local NO_COMPONENTS: { [string]: boolean } = table.freeze({})
 -- Vars.itemSize
 local itemSize = 5
 -- Vars.tilePayload
@@ -1951,7 +1962,11 @@ function UnitType.draw(self: UnitType, unit: any)
 		self:drawMining(unit)
 	end
 
-	local mech = if is(unit, "MechComp") then unit else nil
+	-- What is(unit, name) reads, once.
+	local components: { [string]: boolean } = if type(unit.components) == "table"
+		then unit.components
+		else NO_COMPONENTS
+	local mech = if components.MechComp then unit else nil
 	local z
 	if isPayload then
 		z = Draw.z()
@@ -1959,12 +1974,12 @@ function UnitType.draw(self: UnitType, unit: any)
 		-- dead flying units are assumed to be falling, and to prevent weird clipping issue with the dark "fog", they
 		-- always draw above it
 		z = self.flyingLayer
-	elseif is(unit, "SegmentComp") then
+	elseif components.SegmentComp then
 		local order = self.segmentLayerOrder
 		z = f32(self.groundLayer + f32(f32(unit.segmentIndex / 4000) * (if order then 1 else -1)))
-		z = f32(z + (if not order then f32(0.01) else 0))
+		z = f32(z + (if not order then F_001 else 0))
 	else
-		z = f32(self.groundLayer + Mathf.clamp(f32(self.hitSize / 4000), 0, f32(0.01)))
+		z = f32(self.groundLayer + Mathf.clamp(f32(self.hitSize / 4000), 0, F_001))
 	end
 
 	if not isPayload and (unit:isFlying() or self.shadowElevation > 0) then
@@ -1972,33 +1987,33 @@ function UnitType.draw(self: UnitType, unit: any)
 		self:drawShadow(unit)
 	end
 
-	Draw.z(f32(z - f32(0.02)))
+	Draw.z(f32(z - F_002))
 
 	if mech ~= nil then
 		self:drawMech(mech)
 
 		-- side
-		local side = f32(Mathf.sin(mech:walkExtend(true), f32(2 / Mathf.PI), 1) * self.mechSideSway)
+		local side = f32(Mathf.sin(mech:walkExtend(true), SCL_SIDE, 1) * self.mechSideSway)
 		legOffset:trns(mech.baseRotation, 0, Mathf.lerp(side, 0, unit.elevation))
 
 		-- front
-		local front = f32(Mathf.sin(mech:walkExtend(true), f32(1 / Mathf.PI), 1) * self.mechFrontSway)
+		local front = f32(Mathf.sin(mech:walkExtend(true), SCL_FRONT, 1) * self.mechFrontSway)
 		legOffset:add(Tmp.v1:trns(f32(mech.baseRotation + 90), 0, Mathf.lerp(front, 0, unit.elevation)))
 
 		unit:trns(legOffset.x, legOffset.y)
 	end
 
-	if is(unit, "TankComp") then
+	if components.TankComp then
 		self:drawTank(unit)
 	end
 
-	if is(unit, "LegsComp") and not isPayload then
+	if components.LegsComp and not isPayload then
 		self:drawLegs(unit)
 	end
 
-	Draw.z(Num.min(f32(z - f32(0.01)), Layer.bullet - 1))
+	Draw.z(Num.min(f32(z - F_001), Layer.bullet - 1))
 
-	if is(unit, "PayloadComp") then
+	if components.PayloadComp then
 		self:drawPayload(unit)
 	end
 
@@ -2008,7 +2023,7 @@ function UnitType.draw(self: UnitType, unit: any)
 
 	Draw.z(z)
 
-	if is(unit, "CrawlComp") then
+	if components.CrawlComp then
 		if isPayload then
 			unit.segmentRot = unit.rotation
 		end
@@ -2032,7 +2047,7 @@ function UnitType.draw(self: UnitType, unit: any)
 	if self.drawBody then
 		self:drawUnitBody(unit)
 	end
-	if self.drawCell and not is(unit, "CrawlComp") then
+	if self.drawCell and not components.CrawlComp then
 		self:drawUnitCell(unit)
 	end
 	Draw.scl(scl) --TODO this is a hack for neoplasm turrets
@@ -2317,6 +2332,12 @@ end
 
 function UnitType.cellColor(_self: UnitType, unit: any): any
 	local f = Mathf.clamp(unit:healthf())
+	if f == 1 then
+		-- Unhurt: all of the team's color, which is what the lerp comes to.
+		local c1, color = Tmp.c1, unit.team.color
+		c1.r, c1.g, c1.b, c1.a = color.r, color.g, color.b, f32(1 + f32(color.a - 1))
+		return c1
+	end
 	return Tmp.c1
 		:set(Color.black)
 		:lerp(unit.team.color, f32(f + Mathf.absin(Time.time, Num.max(f32(f * 5), 1), f32(1 - f))))
@@ -2479,7 +2500,7 @@ function UnitType.drawMech(self: UnitType, mech: any)
 
 	local e = unit.elevation
 
-	local sin = Mathf.lerp(Mathf.sin(mech:walkExtend(true), f32(2 / Mathf.PI), 1), 0, e)
+	local sin = Mathf.lerp(Mathf.sin(mech:walkExtend(true), SCL_SIDE, 1), 0, e)
 	local extension = Mathf.lerp(mech:walkExtend(false), 0, e)
 	local boostTrns = f32(e * 2)
 
@@ -2490,29 +2511,36 @@ function UnitType.drawMech(self: UnitType, mech: any)
 	end
 
 	local legRegion = self.legRegion
+	local hitTime, baseRotation = unit.hitTime, mech.baseRotation
+	local legWidth, legHeight = f32(legRegion.width * legRegion:scl()), f32(legRegion.height * legRegion:scl())
+	local legColor = Tmp.c1:set(self.mechLegColor):lerp(Color.white, Mathf.clamp(hitTime))
+	-- Angles.trnsx and trnsy of the one angle.
+	local radians = f32(baseRotation * Mathf.degreesToRadians)
+	local cos, sine = Mathf.cos(radians), Mathf.sin(radians)
 	for _, i in Mathf.signs do
-		Draw.mixcol(
-			Tmp.c1:set(self.mechLegColor):lerp(Color.white, Mathf.clamp(unit.hitTime)),
-			Num.max(Num.max(0, f32(f32(i * extension) / self.mechStride)), unit.hitTime)
-		)
+		Draw.mixcol(legColor, Num.max(Num.max(0, f32(f32(i * extension) / self.mechStride)), hitTime))
 
 		local along, across = f32(f32(extension * i) - boostTrns), f32(-boostTrns * i)
 		Draw.rect(
 			legRegion,
-			f32(unit.x + Angles.trnsx(mech.baseRotation, along, across)),
-			f32(unit.y + Angles.trnsy(mech.baseRotation, along, across)),
-			f32(f32(legRegion.width * legRegion:scl()) * i),
-			f32(f32(legRegion.height * legRegion:scl()) * f32(1 - f32(Num.max(f32(-sin * i), 0) * 0.5))),
-			f32(f32(mech.baseRotation - 90) + f32(35 * i * e))
+			f32(unit.x + f32(f32(along * cos) - f32(across * sine))),
+			f32(unit.y + f32(f32(along * sine) + f32(across * cos))),
+			f32(legWidth * i),
+			f32(legHeight * f32(1 - f32(Num.max(f32(-sin * i), 0) * 0.5))),
+			f32(f32(baseRotation - 90) + f32(35 * i * e))
 		)
 	end
 
-	Draw.mixcol(Color.white, unit.hitTime)
+	if hitTime <= 0 then
+		Draw.mixcol(WHITE_UNMIXED)
+	else
+		Draw.mixcol(Color.white, hitTime)
+	end
 
 	if unit.lastDrownFloor ~= nil then
 		Draw.color(Color.white, Tmp.c1:set(unit.lastDrownFloor.mapColor):mul(f32(0.83)), f32(unit.drownTime * f32(0.9)))
 	else
-		Draw.color(Color.white)
+		Draw.color()
 	end
 
 	Draw.rect(self.baseRegion, unit, f32(mech.baseRotation - 90))
@@ -2526,12 +2554,33 @@ function UnitType.applyOutlineColor(_self: UnitType, unit: any)
 	end
 end
 
+-- The heal flash healFlashColor mixed last: how far to which color, how much of it, and what that came to.
+local flashBy, flashR, flashG, flashB, flashA, flashAlpha = -1, 0, 0, 0, 0, 0
+local flash, flashPacked = Color.new(), 0
+
+-- applyColor's Tmp.c1.set(Color.white).lerp(healColor, clamp(healTime - hitTime)), and its mixcol. Nearly every unit of
+-- a frame comes to the same color, and one unit asks for its own once a layer, so the last one is kept.
+local function healFlashColor(healColor: any, hitTime: number, healTime: number)
+	local by = Mathf.clamp(f32(healTime - hitTime))
+	local alpha = Num.max(hitTime, Mathf.clamp(healTime))
+	local r, g, b, a = healColor.r, healColor.g, healColor.b, healColor.a
+	local c1 = Tmp.c1
+	if by ~= flashBy or alpha ~= flashAlpha or r ~= flashR or g ~= flashG or b ~= flashB or a ~= flashA then
+		flash:set(Color.white):lerp(healColor, by)
+		flashPacked = Color.toFloatBits(flash.r, flash.g, flash.b, Mathf.clamp(f32(alpha)))
+		flashBy, flashAlpha, flashR, flashG, flashB, flashA = by, alpha, r, g, b, a
+	end
+	c1.r, c1.g, c1.b, c1.a = flash.r, flash.g, flash.b, flash.a
+	Draw.mixcol(flashPacked)
+end
+
 function UnitType.applyColor(self: UnitType, unit: any)
 	Draw.color()
 	if self.healFlash then
-		Tmp.c1:set(Color.white):lerp(self.healColor, Mathf.clamp(f32(unit.healTime - unit.hitTime)))
+		healFlashColor(self.healColor, unit.hitTime, unit.healTime)
+	else
+		Draw.mixcol(Tmp.c1, Num.max(unit.hitTime, 0))
 	end
-	Draw.mixcol(Tmp.c1, Num.max(unit.hitTime, if not self.healFlash then 0 else Mathf.clamp(unit.healTime)))
 
 	if unit.drownTime > 0 and unit.lastDrownFloor ~= nil then
 		Draw.mixcol(Tmp.c1:set(unit.lastDrownFloor.mapColor):mul(f32(0.83)), f32(unit.drownTime * f32(0.9)))

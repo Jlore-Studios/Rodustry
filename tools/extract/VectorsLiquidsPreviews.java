@@ -17,6 +17,11 @@
 //   ["trans", x scale, y scale, x, y]  the transform, the same way
 //   ["dispose"]                        a buffer is gone
 //   ["r" ...] and ["q" ...]            VectorsView's sprites and quads. The shadow buffer's texture is named by its size.
+// "saved" is what savePreview writes of small ones, on an OpenGL whose pixels are pattern()'s: [s, what happened, what was read, the
+// file's name, its length, its CRC-32]. What was read is [the framebuffer's "width height" or "screen", x, y, w, h] each.
+// "pictures" is Renderer.takeMapScreenshot() of an empty world: [width, height, what happened, what was read, the file's name without its digits,
+// its bytes].
+// "screens" is ScreenUtils on such a screen: [the method, its arguments, what was read, what it gave].
 package rodustry;
 
 import arc.*;
@@ -29,6 +34,7 @@ import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
 import mindustry.content.*;
+import mindustry.core.*;
 import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.game.Schematic.*;
@@ -52,6 +58,7 @@ public class VectorsLiquidsPreviews{
         if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
         java.nio.file.Path dir = Paths.get(out, "vectors");
         java.nio.file.Files.createDirectories(dir);
+        System.load(root("upstream/arc/natives/natives-desktop/libs/libarc" + (System.getProperty("os.arch").equals("aarch64") ? "arm" : "") + "64.so").getPath());
         VectorsView.setup();
         GL20 before = Core.gl, before20 = Core.gl20;
         Graphics graphics = Core.graphics;
@@ -70,7 +77,38 @@ public class VectorsLiquidsPreviews{
         }
     }
 
+    static java.io.File root(String path){
+        java.io.File folder = new java.io.File("").getAbsoluteFile();
+        while(!new java.io.File(folder, path).exists()) folder = folder.getParentFile();
+        return new java.io.File(folder, path);
+    }
+
     static int ids, bound, clearColor;
+    static String target = "screen";
+    static final Seq<String> reads = new Seq<>();
+    static byte[] uploaded;
+
+    /** Byte c of the pixel at (x, y), whatever is drawn there. */
+    static byte pattern(int x, int y, int c){
+        return (byte)switch(c){
+            case 0 -> x * 7 + y * 3;
+            case 1 -> y * 11;
+            case 2 -> x ^ y;
+            default -> 255 - (x & 15);
+        };
+    }
+
+    static void read(int x, int y, int w, int h, ByteBuffer to){
+        reads.add("[\"" + target + "\", " + x + ", " + y + ", " + w + ", " + h + "]");
+        int at = to.position();
+        for(int j = 0; j < h; j++) for(int i = 0; i < w; i++) for(int c = 0; c < 4; c++) to.put(at++, pattern(x + i, y + j, c));
+    }
+
+    static String read(){
+        String out = "[" + reads.toString(", ") + "]";
+        reads.clear();
+        return out;
+    }
 
     static void gl(){
         InvocationHandler driver = (self, method, args) -> {
@@ -79,7 +117,17 @@ public class VectorsLiquidsPreviews{
                 case "glCheckFramebufferStatus" -> { return GL20.GL_FRAMEBUFFER_COMPLETE; }
                 case "glBindFramebuffer" -> bound = (int)args[1];
                 // What a FrameBuffer does as it begins, and as it ends, and never else.
-                case "glViewport" -> events.add(bound == 0 ? "[\"target\", \"screen\"]" : "[\"target\", \"" + args[2] + " " + args[3] + "\"]");
+                case "glViewport" -> {
+                    target = bound == 0 ? "screen" : args[2] + " " + args[3];
+                    events.add("[\"target\", \"" + target + "\"]");
+                }
+                case "glReadPixels" -> read((int)args[0], (int)args[1], (int)args[2], (int)args[3], (ByteBuffer)args[6]);
+                case "glTexImage2D" -> {
+                    if(args[8] instanceof ByteBuffer from){
+                        uploaded = new byte[from.remaining()];
+                        from.duplicate().get(uploaded);
+                    }
+                }
                 case "glClearColor" -> clearColor = Float.floatToRawIntBits(new Color((float)args[0], (float)args[1], (float)args[2], (float)args[3]).toFloatBits());
                 case "glClear" -> events.add("[\"clear\", " + Integer.toUnsignedString(clearColor) + "]");
                 case "glDeleteFramebuffer" -> events.add("[\"dispose\"]");
@@ -192,9 +240,128 @@ public class VectorsLiquidsPreviews{
             }
         }
         Vars.mobile = false;
+        List<String> saved = new ArrayList<>();
+        for(int s = 0; saved.size() < 6; s++){
+            // As it was read: the steps have changed the others.
+            Schematic schematic = Schematics.readBase64(texts.get(s).substring(1, texts.get(s).length() - 1));
+            if(schematic.width > 8 || schematic.height > 8) continue;
+            int n = saved.size();
+            // One with a preview, and one without.
+            if(n % 2 == 0) made.getPreview(schematic);
+            events.clear();
+            arc.files.Fi file = Vars.schematicDirectory.child("saved.png");
+            if(n < 4) made.savePreview(schematic, file);
+            else file = schematic.createSteamPreview("" + s);
+            saved.add(VectorsLiquidsSchematics.row(s, happened(), read(), "\"" + file.name() + "\"", file.length(), crc(file)));
+        }
+        List<String> screens = screens(), pictures = new ArrayList<>();
+        for(int[] size : new int[][]{{1, 1}, {3, 2}, {2, 5}}) pictures.add(picture(size[0], size[1], posted));
         Vars.headless = true;
         Core.app = app;
-        return "{\n\"schematics\": " + VectorsLiquidsSchematics.rows(texts) + ",\n\"steps\": " + VectorsLiquidsSchematics.rows(steps) + "\n}\n";
+        return "{\n\"schematics\": " + VectorsLiquidsSchematics.rows(texts) + ",\n\"steps\": " + VectorsLiquidsSchematics.rows(steps)
+            + ",\n\"saved\": " + VectorsLiquidsSchematics.rows(saved) + ",\n\"screens\": " + VectorsLiquidsSchematics.rows(screens) + ",\n\"pictures\": " + VectorsLiquidsSchematics.rows(pictures) + "\n}\n";
+    }
+
+    static long crc(arc.files.Fi file){
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(file.readBytes());
+        return crc.getValue();
+    }
+
+    static class Blank extends Renderer{
+        @Override public void draw(){
+            events.add("[\"draw\"]");
+        }
+    }
+
+    static class Told extends UI{
+        @Override public void showInfoFade(String info){
+            events.add("[\"told\", \"" + info.replace(Vars.screenshotDirectory.toString(), "").replaceAll("[0-9]+", "") + "\"]");
+        }
+    }
+
+    /** Renderer.takeMapScreenshot() of a world that size, with nothing in it. */
+    static String picture(int width, int height, Seq<Runnable> posted) throws Exception{
+        Renderer renderer = (Renderer)VectorsView.unsafe(Blank.class);
+        World world = Vars.world;
+        UI ui = Vars.ui;
+        Camera camera = Core.camera;
+        I18NBundle bundle = Core.bundle;
+        java.util.concurrent.ExecutorService executor = Vars.mainExecutor;
+        Vars.world = new World();
+        Vars.world.tiles = new Tiles(width, height);
+        Vars.ui = (UI)VectorsView.unsafe(Told.class);
+        Core.camera = new Camera();
+        Core.bundle = I18NBundle.createEmptyBundle();
+        Core.bundle.getProperties().put("screenshot", "saved to {0}");
+        Vars.screenshotDirectory = new arc.files.Fi(java.nio.file.Files.createTempDirectory("rodustry-pictures").toFile());
+        Vars.mainExecutor = new java.util.concurrent.AbstractExecutorService(){
+            @Override public void execute(Runnable run){ run.run(); }
+            @Override public void shutdown(){}
+            @Override public List<Runnable> shutdownNow(){ return new ArrayList<>(); }
+            @Override public boolean isShutdown(){ return false; }
+            @Override public boolean isTerminated(){ return false; }
+            @Override public boolean awaitTermination(long time, java.util.concurrent.TimeUnit unit){ return true; }
+        };
+        posted.clear();
+        events.clear();
+        reads.clear();
+        renderer.takeMapScreenshot();
+        posted.each(Runnable::run);
+        posted.clear();
+        arc.files.Fi file = Vars.screenshotDirectory.list()[0];
+        String out = VectorsLiquidsSchematics.row(width, height, happened(), read(), "\"" + file.name().replaceAll("[0-9]+", "") + "\"", hex(file.readBytes()));
+        Vars.world = world;
+        Vars.ui = ui;
+        Core.camera = camera;
+        Core.bundle = bundle;
+        Vars.mainExecutor = executor;
+        return out;
+    }
+
+    static String hex(byte[] bytes){
+        return "\"" + HexFormat.of().formatHex(bytes) + "\"";
+    }
+
+    static String hex(Pixmap pixmap){
+        byte[] bytes = new byte[pixmap.width * pixmap.height * 4];
+        pixmap.pixels.duplicate().position(0).get(bytes);
+        return "[" + pixmap.width + ", " + pixmap.height + ", " + hex(bytes) + "]";
+    }
+
+    static String hex(TextureRegion region){
+        return "[" + VectorsView.f(region.u) + ", " + VectorsView.f(region.v) + ", " + VectorsView.f(region.u2) + ", " + VectorsView.f(region.v2) + ", "
+            + region.width + ", " + region.height + ", " + region.texture.width + ", " + region.texture.height + ", " + hex(uploaded) + "]";
+    }
+
+    static List<String> screens(){
+        Graphics before = Core.graphics;
+        Core.graphics = new MockGraphics(){
+            @Override public int getWidth(){ return 4; }
+            @Override public int getHeight(){ return 2; }
+            @Override public int getBackBufferWidth(){ return 5; }
+            @Override public int getBackBufferHeight(){ return 3; }
+        };
+        List<String> out = new ArrayList<>();
+        arc.files.Fi file = Vars.schematicDirectory.child("screen.png");
+        for(boolean flip : new boolean[]{false, true}){
+            screen(out, "getFrameBufferPixels", flip, hex(ScreenUtils.getFrameBufferPixels(flip)));
+            screen(out, "getFrameBufferPixels", "1, 2, 3, 4, " + flip, hex(ScreenUtils.getFrameBufferPixels(1, 2, 3, 4, flip)));
+            screen(out, "getFrameBufferPixmap", "2, 0, 4, 3, " + flip, hex(ScreenUtils.getFrameBufferPixmap(2, 0, 4, 3, flip)));
+        }
+        screen(out, "getFrameBufferPixmap", "0, 1, 2, 5", hex(ScreenUtils.getFrameBufferPixmap(0, 1, 2, 5)));
+        screen(out, "getFrameBufferTexture", "", hex(ScreenUtils.getFrameBufferTexture()));
+        screen(out, "getFrameBufferTexture", "3, 1, 4, 8", hex(ScreenUtils.getFrameBufferTexture(3, 1, 4, 8)));
+        ScreenUtils.saveScreenshot(file);
+        screen(out, "saveScreenshot", "", hex(file.readBytes()));
+        ScreenUtils.saveScreenshot(file, 3, 2, 6, 5);
+        screen(out, "saveScreenshot", "3, 2, 6, 5", hex(file.readBytes()));
+        Core.graphics = before;
+        return out;
+    }
+
+    static void screen(List<String> out, String method, Object arguments, String gave){
+        out.add(VectorsLiquidsSchematics.row("\"" + method + "\"", "[" + arguments + "]", read(), gave));
     }
 
     static void ready(Block block){
