@@ -22,6 +22,7 @@ local Log = require("../../../src/core/arc/util/Log")
 local Fi = require("../../../src/core/arc/files/Fi")
 local Num = require("../../../src/core/java/Num")
 local Seq = require("../../../src/core/arc/struct/Seq")
+local FileSystem = require("../../../src/core/java/FileSystem")
 local FileTree = require("../../../src/core/core/FileTree")
 local Maps = require("../../../src/core/maps/Maps")
 local MockFiles = require("../../../src/core/arc/mock/MockFiles")
@@ -158,9 +159,11 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 	Log.useColors = false
 	local base = Vars.content
 	-- The game has its maps when a pack loads, so a preset's generator asks them for its file, which isn't there.
-	local anyVars, anyCore = Vars :: any, Core :: any
-	local maps, tree, files = anyVars.maps, anyVars.tree, anyCore.files
-	anyVars.maps, anyVars.tree, anyCore.files = setmetatable({}, Maps) :: any, FileTree.new(), MockFiles.new()
+	local maps, tree, files, system = Vars.maps, Vars.tree, Core.files, FileSystem.current
+	FileSystem.current = FileSystem.memory()
+	Core.files = MockFiles.new()
+	-- Maps.new listens for events, which would outlive the test.
+	Vars.maps, Vars.tree = setmetatable({}, Maps) :: any, FileTree.new()
 	local failures = {}
 	for i, pack in packs do
 		Vars.content = base:copy()
@@ -190,7 +193,7 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 		end
 	end
 	restore()
-	anyVars.maps, anyVars.tree, anyCore.files = maps, tree, files
+	Vars.maps, Vars.tree, Core.files, FileSystem.current = maps, tree, files, system
 	assert.equal(table.concat(failures, "\n"), "")
 end
 

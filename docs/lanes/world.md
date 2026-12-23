@@ -33,8 +33,8 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   `BuildingComp` and `ConstructBlock` are complete.
 
 - Slice 9 (`lane/world-09-sectors`): `World.loadSector`, on four of the game's preset maps and five generated sectors, one
-  with an enemy base, held to Java by `world-sectors.json`; `FileMapGenerator` loads its map's file; `Vars.locales`.
-  `World` and `Vars` are complete.
+  with an enemy base, held to Java by `world-sectors.json`; and `Vars.locales`. `World` and
+  `Vars` are complete.
 
 ## Next
 
@@ -67,8 +67,6 @@ The row is done but for what is under Needs. `ContentLoader` waits for `Mods.han
   has only the ones made anywhere (`maps/`, `previews/`, `saves/`, `assetCache`).
 - `Vars.init()` reads `Vars.locales` where the host has the game's `locales` file, and leaves them nil without it: Java's
   init throws there, and few hosts here have the game's files.
-- A preset from the content dump has its map's name and tags but no file. `FileMapGenerator.generate` finds the file, so
-  content can be made before there are files.
 - Loading a map makes a new `Vars.state` (`Logic.reset`). What goes on after a load reads `Vars.state` again.
 - `Vars.loadLogger` prints with Luau's `print`, as `Log`'s own handler does.
 - `Vars.player` is read as the entities lane's Player will be: `team` is its field.

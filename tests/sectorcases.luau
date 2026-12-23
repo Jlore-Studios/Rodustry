@@ -39,6 +39,10 @@ function sectorcases.check(case: any)
 	local planet = Planets[case.planet]
 	local sector = planet.sectors:get(case.sector)
 	local was = { planet.generator, sector.info, sector.generateEnemyBase, Vars.bases }
+	if sector.preset ~= nil then
+		-- which puts it there
+		Core.files:internal(sector.preset.generator.map.file:path())
+	end
 	if case.size > 0 then
 		planet.generator = planetmaps.generatorOf(case.planet)
 		planet.generator.getSectorSize = function()

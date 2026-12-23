@@ -23,10 +23,10 @@
 local fs = require("@lune/fs")
 
 local Bits = require("../../src/core/arc/struct/Bits")
-local IntSet = require("../../src/core/arc/struct/IntSet")
 local ContentData = require("../../src/core/content/ContentData")
 local ContentType = require("../../src/core/ctype/ContentType")
 local DrawPart = require("../../src/core/entities/part/DrawPart")
+local IntSet = require("../../src/core/arc/struct/IntSet")
 local Vars = require("../../src/core/Vars")
 local json = require("../json")
 local lib = require("./lib")
@@ -118,7 +118,6 @@ end
 -- where one Luau table holds one of them under the plain name and the other under the port's own
 -- (ConsumePowerDynamic's header: usage the number, usageFunc the function).
 local RENAMED: { [string]: { [string]: string } } = {
-	-- Fi has methods file and type too.
 	["arc.files.Fi"] = { file = "fileField", type = "typeField" },
 	-- BasicGenerator has a method ore too.
 	["mindustry.maps.planet.AsteroidGenerator"] = {
@@ -206,7 +205,15 @@ local function compareObject(expected: { [string]: any }, actual: any, path: str
 end
 
 local function itemsOf(actual: any): { any }?
-	if isCollection(actual) then
+	if IntSet.instanceOf(actual) then
+		-- Its members, sorted, as the dump has them.
+		local out = {}
+		actual:each(function(member: number)
+			table.insert(out, member)
+		end)
+		table.sort(out)
+		return out
+	elseif isCollection(actual) then
 		if type(actual.items) == "table" and type(actual.get) == "function" and actual.keyTable == nil then
 			-- A Seq (or kin): its items in order.
 			local out = {}
@@ -290,19 +297,7 @@ local function compareArray(expected: { any }, actual: any, path: string, seen: 
 		for _, item in expected do
 			want[expectedKey(item)] = true
 		end
-		local members = {}
-		if getmetatable(actual :: any) == IntSet then
-			-- A set of ints has an iterator alone.
-			local it = (actual :: any):iterator()
-			while it.hasNext do
-				table.insert(members, it:next())
-			end
-		else
-			for _, item in actual do
-				table.insert(members, item)
-			end
-		end
-		for _, item in members do
+		for _, item in actual do
 			if not want[actualKey(item)] then
 				return `{path}: has {actualKey(item)}, which upstream's doesn't`
 			end

@@ -48,20 +48,25 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 - The six blocks with an item picker call `ItemSelection` with Java's arguments (`Pickers.spec`).
 - What still says it isn't ported is `CoreBlock`'s, in Next.
 
-`lane/distribution-07-planets` (on `train/1223-0600`, with `lane/maps-03-planets` and `lane/maps-04-g3d` merged in, and
-then `train/1223-0730`): the maps lane's open work, which the coordinator asked this lane to take over.
+`lane/distribution-07-planets` (on `train/1223-1230`, with `lane/maps-03-planets` and `lane/maps-04-g3d` merged in): the maps lane's open work, which the coordinator asked this lane to take over.
 
 - **The maps lane is awake again.** It pushed `80dec15f` to `lane/maps-04-g3d` at 05:51 UTC, which is merged here, and
   `lane/maps-05-planet-drawing` since, which is built on this branch's merge of both. It has `graphics/g3d` and what
   draws a planet. This lane has the planets' generators, g3d's math, `SectorDamage`, `FileMapGenerator` and
   `MapPreviewLoader`.
 - The generators of Serpulo, Erekir and Tantros to their ends: the core, the waves and the enemy's base.
-  `PlanetSectors.spec` makes 11 whole sectors, six of them with a base (up to 1,162 buildings), and holds each row, every
-  building's bytes, the rules, the waves and the next random numbers to Java.
+  `PlanetSectors.spec` makes 13 whole sectors, six of them with a base (up to 1,162 buildings), and holds each row, every
+  building's bytes, the rules, the waves and the next random numbers to Java. Two are asteroids, whose background is a
+  `PlanetParams`. `PlanetGenerators.spec` has two flooded sectors (112 and 256), which few are.
+- A headless Java has no map colors, which are the icons', so the globes' vectors give each block one of its own.
 - `SectorDamage`: 20 bases, attacked over and over, in `data/upstream/vectors/sectordamage.json`.
-- `FileMapGenerator`, on 16 maps that Java's `SaveIO` wrote; `LogicFilter.apply`; `MirrorFilter.draw`;
+- `FileMapGenerator`, whole: 16 small maps that each side writes, loads and lands on; the file that a name finds; and five
+  presets' own maps from upstream's assets, with their filters. Loading a save makes a new `Vars.state`, so what follows
+  a load must ask for it again. `LogicFilter.apply`; `MirrorFilter.draw`;
   `GenerateFilter.name`. `MapPreviewLoader`, whose guards of a server's rules run against Java's for 1,200 operations.
-- The content's own planets and presets get their generators' classes (`ContentData`, `SectorPreset`).
+- The content's own planets and presets get their generators' classes (`ContentData`, `SectorPreset`). A dumped preset's
+  map is a `Map` of the dump's size and tags, with the file `FileMapGenerator.find` finds, so that content loads without
+  reading 60 files, as Java does. A host that sets `Vars.tree` does it before the content's `init`.
 - Vectors: `VectorsMaps.java` has the sectors, the bases, the file maps and the scripts. `VectorsDistribution.java` has
   the attacks, the mirror's guides and the preview's guards.
 
@@ -92,10 +97,7 @@ then `train/1223-0730`): the maps lane's open work, which the coordinator asked 
    bar, the unit stat's table and `beginLaunch`'s fade. `lane/distribution-08-core-ui` starts on them.
 2. Replay the pickers against Java's elements, as `VectorsPayloads.java`'s `MenuScenario` does its own blocks'.
 3. A router that a player controls: `RouterBuild`'s aim, now that `Player` is in.
-4. `AsteroidGenerator` past its core: its background is a `PlanetParams` (`lane/maps-05-planet-drawing`). The rest of
-   its `generate` is in its Java file's last ten lines.
-5. `FileMapGenerator.load`, `named` and `new(preset)`: SaveIO, `Maps.loadInternalMap`, `Vars.emptyMap`, and
-   `World.FilterContext` (`lane/world-06-root` has it). The spec's `load` stands in for them and says what each does.
+4. The filters' option widgets: `FilterOption.build` and `LogicFilter`'s button.
 
 ## Needs
 
@@ -110,7 +112,9 @@ slice 4, and all 160 of slice 5's in CoreBlock. For slice 6 the 271 that had sur
 again, and what still survived was read one by one. Each real gap has a world now. The rest change nothing a server or the
 draw list shows (angles a whole turn apart, factors of 1, alphas over 1, thresholds met exactly, guards against repeated
 work), or are in what a player does to a router or a core, which Next has. 533 of that run's mutants haven't
-been tried.
+been tried. For slice 7, 272 of the planets', the maps' and g3d's: each real gap has a case now. What still survives
+changes no result: a capacity, a product with 0, a shortcut for equal objects, an index past a clamp, `insanity`, which
+nothing sets, and an oil extractor in a base, which no base has.
 
 **Memory:** the suite needs about 4 GB for each of `--jobs 4`'s parts, so a 16 GB machine can kill one. `--part k/12`,
 three at a time, stays under 7 GB.
