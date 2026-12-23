@@ -1719,9 +1719,17 @@ local function positionsOf(rand: any): { number }
 	return out
 end
 
+-- The unit to pick up, unless units would carry each other in a ring, which no game gets to.
+local function carried(by: any, unit: any): any
+	return if unit == by or (unit ~= nil and unit.components.PayloadComp and unit.payloads:any()) then nil else unit
+end
+
 local function stanceOf(rand: any): any
 	local all = Vars.content:unitStances()
-	return all:get(rand:randomInt(all.size - 1))
+	if rand:randomInt(3) == 0 then
+		return UnitStance.stop
+	end
+	return all:get(rand:randomInt(if rand:randomInt(1) == 0 then 7 else all.size - 1))
 end
 
 -- VectorsAi.remote's calls, by number: the case's draw, then what is asked of whom.
@@ -1841,13 +1849,13 @@ local REMOTES: { (Rand.Rand, Ask) -> () } = {
 		end
 	end,
 	function(_, a)
-		Call.requestUnitPayload(a.player, a.target)
+		Call.requestUnitPayload(a.player, carried(if a.player == nil then nil else a.player:unit(), a.target))
 	end,
 	function(_, a)
 		Call.requestBuildPayload(a.player, a.build)
 	end,
 	function(_, a)
-		Call.pickedUnitPayload(a.unit, a.target)
+		Call.pickedUnitPayload(a.unit, carried(a.unit, a.target))
 	end,
 	function(_, a)
 		Call.pickedBuildPayload(if a.unit == nil then units[2] else a.unit, a.build, a.flag)
@@ -1909,7 +1917,24 @@ local function remote(rand: any, call: number, team: any)
 	local player, build = ask.player, ask.build
 	if player ~= nil and build ~= nil and rand:randomInt(1) == 0 then
 		player.x, player.y = f32(build.x + 20), build.y
-		player.of:set(f32(build.x + 12), build.y)
+		player.of:set(f32(build.x + rand:random(90)), build.y)
+	end
+	if player ~= nil and ask.target ~= nil and rand:randomInt(1) == 0 then
+		ask.target:set(f32(player.of.x + rand:random(90)), player.of.y)
+	end
+	for _, u in units do
+		local ai = u.controller
+		if not CommandAI.instanceOf(ai) or rand:randomInt(2) ~= 0 then
+			continue
+		end
+		ai.targetPos = Vec2.new(ask.y, ask.x)
+		if rand:randomInt(1) == 0 then
+			ai.commandQueueField:add(Vec2.new(ask.x, ask.y))
+		end
+		ai.stances:set(rand:randomInt(7))
+		if rand:randomInt(2) == 0 then
+			ai.commandField = UnitCommand.enterPayloadCommand
+		end
 	end
 	row(REMOTE, call, code(player), code(build), code(ask.unit), code(ask.target))
 	REMOTES[call + 1](rand, ask)
@@ -2003,7 +2028,7 @@ local function logState(dock: any)
 			bits(p.deathTimer)
 		)
 	end
-	for _, e: any in Groups.all:copy(Seq.new()) do
+	for _, e: any in Groups.effect:copy(Seq.new()) do
 		if e.effect ~= nil then
 			row(
 				EFFECT,

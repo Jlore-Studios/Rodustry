@@ -1557,7 +1557,17 @@ public class VectorsAi{
         // now and then, a player next to what they ask about
         if(player != null && build != null && rand.random(1) == 0){
             player.set(build.x + 20f, build.y);
-            player.of.set(build.x + 12f, build.y);
+            player.of.set(build.x + rand.random(90f), build.y);
+        }
+        // or a unit about as far as they can pick it up from
+        if(player != null && target != null && rand.random(1) == 0) target.set(player.of.x + rand.random(90f), player.of.y);
+        // and orders to cancel, with stances the next command may not allow
+        for(Unit u : units){
+            if(!(u.controller() instanceof CommandAI ai) || rand.random(2) != 0) continue;
+            ai.targetPos = new Vec2(y, x);
+            if(rand.random(1) == 0) ai.commandQueue.add(new Vec2(x, y));
+            ai.stances.set(rand.random(7));
+            if(rand.random(2) == 0) ai.command = UnitCommand.enterPayloadCommand;
         }
         log.row(REMOTE, call, code(player), code(build), code(unit), code(target));
         switch(call){
@@ -1599,9 +1609,9 @@ public class VectorsAi{
             case 20 -> Call.requestItem(player, build, item, amount);
             case 21 -> Call.transferInventory(player, build);
             case 22 -> { if(Vars.player != null) mindustry.input.InputHandler.removeQueueBlock(amount, amount + 1, flag); }
-            case 23 -> Call.requestUnitPayload(player, target);
+            case 23 -> Call.requestUnitPayload(player, carried(player == null ? null : player.unit(), target));
             case 24 -> Call.requestBuildPayload(player, build);
-            case 25 -> Call.pickedUnitPayload(unit, target);
+            case 25 -> Call.pickedUnitPayload(unit, carried(unit, target));
             case 26 -> Call.pickedBuildPayload(unit == null ? units[1] : unit, build, flag); // the sound needs a place
             case 27 -> { if(player == null || player.unit() instanceof Payloadc) Call.requestDropPayload(player, x, y); }
             case 28 -> Call.payloadDropped(unit, x, y);
@@ -1617,7 +1627,15 @@ public class VectorsAi{
         }
     }
 
-    static UnitStance stanceOf(Rand rand){ return Vars.content.unitStances().get(rand.random(Vars.content.unitStances().size - 1)); }
+    /** The unit to pick up, unless units would carry each other in a ring, which no game gets to. */
+    static Unit carried(Unit by, Unit unit){
+        return unit == by || (unit instanceof Payloadc p && p.payloads().any()) ? null : unit;
+    }
+
+    static UnitStance stanceOf(Rand rand){
+        var all = Vars.content.unitStances();
+        return rand.random(3) == 0 ? UnitStance.stop : all.get(rand.random(rand.random(1) == 0 ? 7 : all.size - 1));
+    }
 
     static void logState(UnitType dock){
         log.row(STATE, 99, (int)Mathf.rand.getState(0));
@@ -1645,8 +1663,7 @@ public class VectorsAi{
             if(p.pingText != null) for(char c : p.pingText.toCharArray()) chars = chars * 31 + c;
             log.row(STATE, 90 + p.index, p.x, p.y, code(p.of), p.pingX, p.pingY, p.pingTime, text, chars, p.deathTimer);
         }
-        for(Entityc e : Groups.all.copy(new Seq<>())){
-            if(!(e instanceof EffectState s)) continue;
+        for(EffectState s : Groups.effect.copy(new Seq<>())){
             log.row(EFFECT, s.effect.id, s.x, s.y, s.rotation, s.color.rgba(), code(s.data), s.lifetime);
             s.remove();
         }
