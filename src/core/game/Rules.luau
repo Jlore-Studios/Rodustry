@@ -6,6 +6,7 @@
 --
 -- Partial (port/status.json): the fields the ported game loop reads, in upstream's order, with upstream's defaults.
 -- The rest come with the systems that read them.
+local Color = require("../arc/graphics/Color")
 local Num = require("../java/Num")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
@@ -159,6 +160,36 @@ export type Rules = {
 	staticFog: boolean,
 	-- If true, the map uses lighting.
 	lighting: boolean,
+	-- Ambient light color, used when lighting is enabled.
+	ambientLight: Color.Color,
+	-- Whether units produce light when lighting is enabled.
+	unitLight: boolean,
+	-- Whether the waves can be manually summoned with the play button.
+	waveSending: boolean,
+	-- Whether pause is enabled or not in singleplayer
+	pauseDisabled: boolean,
+	-- Radius around enemy wave drop zones. A float.
+	dropZoneRadius: number,
+	-- Base unit cap. Can still be increased by blocks. An int.
+	unitCap: number,
+	-- Multiplies power output of solar panels. A float.
+	solarMultiplier: number,
+	-- Environment drag multiplier. A float.
+	dragMultiplier: number,
+	-- Multiplier for music volume (max value is 1). A float.
+	musicVolume: number,
+	-- Whether to allow logic to control units.
+	logicUnitControl: boolean,
+	-- Whether to allow units to build with logic.
+	logicUnitBuild: boolean,
+	-- Whether to allow units to deconstruct blocks with logic.
+	logicUnitDeconstruct: boolean,
+	-- If the `data` instruction is allowed for world processors
+	allowLogicData: boolean,
+	-- Flags set by objectives. Used in world processors. An ObjectSet of strings.
+	objectiveFlags: ObjectSet.ObjectSet,
+	-- Mission string displayed instead of wave/core counter. Nil to disable.
+	mission: string?,
 	-- If true, the map uses border darkness.
 	borderDarkness: boolean,
 	-- If true, the map is limited to a rectangle.
@@ -271,6 +302,21 @@ function Rules.new(): Rules
 		fog = false,
 		staticFog = true,
 		lighting = false,
+		ambientLight = Color.new(Num.f32(0.01), Num.f32(0.01), Num.f32(0.04), Num.f32(0.99)),
+		unitLight = true,
+		waveSending = true,
+		pauseDisabled = false,
+		dropZoneRadius = 300,
+		unitCap = 0,
+		solarMultiplier = 1,
+		dragMultiplier = 1,
+		musicVolume = 1,
+		logicUnitControl = true,
+		logicUnitBuild = true,
+		logicUnitDeconstruct = false,
+		allowLogicData = false,
+		objectiveFlags = ObjectSet.new(),
+		mission = nil,
 		borderDarkness = true,
 		limitMapArea = false,
 		limitX = 0,

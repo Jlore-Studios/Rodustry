@@ -4,6 +4,7 @@
 -- contentstats vectors, stats.json), and the data-only methods; every
 -- path that needs the unit entity, AI, weapons, abilities, drawing, sounds or pathfinding errors.
 
+local LAccess = require("../../../src/core/logic/LAccess")
 local assert = require("../../assert")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Env = require("../../../src/core/world/meta/Env")
@@ -522,8 +523,10 @@ return {
 			u:createIcons(nil)
 		end, "rendering")
 		assert.errors(function()
-			u:sense({})
-		end, "logic")
+			u:sense(LAccess.payloadCapacity)
+		end, "not yet ported (sample, M9)")
+		assert.equal(u:sense(LAccess.health), u.health)
+		assert.equal(u:senseObject(LAccess.name), u.name)
 		assert.errors(function()
 			u:display({}, nil)
 		end, "UI")

@@ -4,6 +4,8 @@
 -- vectors, stats.json) and what it says of itself. Its base content's values
 -- after init are the content check's (tests/ContentParity.spec.luau).
 
+local LAccess = require("../../../src/core/logic/LAccess")
+local Senseable = require("../../../src/core/logic/Senseable")
 local assert = require("../../assert")
 local Color = require("../../../src/core/arc/graphics/Color")
 local ContentType = require("../../../src/core/ctype/ContentType")
@@ -87,11 +89,15 @@ return {
 		assert.errors(function()
 			item:createIcons(nil)
 		end, "not yet ported")
-		assert.errors(function()
-			item:sense(nil)
-		end, "not yet ported (logic)")
-		assert.errors(function()
-			item:senseObject(nil)
-		end, "not yet ported (logic)")
+	end,
+
+	["logic senses its color and name"] = function()
+		Vars.init()
+		local item = Item.new("thing", Color.white)
+		assert.equal(item:sense(LAccess.color), Color.white:toDoubleBits())
+		assert.truthy(item:sense(LAccess.health) ~= item:sense(LAccess.health), "NaN for what an item hasn't")
+		assert.equal(item:senseObject(LAccess.name), "thing")
+		assert.truthy(rawequal(item:senseObject(LAccess.color), Senseable.noSensed))
+		assert.equal(item:senseContent(item), 0)
 	end,
 }
