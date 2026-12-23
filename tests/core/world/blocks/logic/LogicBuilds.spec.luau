@@ -13,6 +13,7 @@ local DataInputStream = require("../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../src/core/java/DataOutputStream")
 local fs = require("@lune/fs")
 local GlobalVars = require("../../../../../src/core/logic/GlobalVars")
+local Groups = require("../../../../../src/core/gen/Groups")
 local LAccess = require("../../../../../src/core/logic/LAccess")
 local LExecutor = require("../../../../../src/core/logic/LExecutor")
 local Logic = require("../../../../../src/core/core/Logic")
@@ -447,11 +448,13 @@ cases["a reset takes the displays away"] = function()
 end
 
 -- Each case puts back what it set: Vars' fields (its world, state, content and headless), the time a tick takes, and the
--- displays that wait to be drawn. Specs after this one run in the same process.
+-- buildings in Groups, before the list of displays: a display takes itself off it. Specs after this one run in the same process.
 for name, case in cases do
 	cases[name] = function()
 		local vars, delta = table.clone(Vars), Time.delta
 		local ok, err = pcall(case)
+		Groups.clear()
+		LogicDisplay.displays:clear()
 		for key in table.clone(Vars) do
 			Vars[key] = vars[key]
 		end
@@ -459,7 +462,6 @@ for name, case in cases do
 			Vars[key] = was
 		end
 		Time.delta = delta
-		LogicDisplay.displays:clear()
 		if not ok then
 			error(err, 0)
 		end
