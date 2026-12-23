@@ -74,17 +74,20 @@ function ContentLoader.copy(self: ContentLoader): ContentLoader
 	return result
 end
 
--- Creates all base types. Each holder's load(), or ContentData.load for a type with no holder module yet, constructs its
--- type's content from the dump in upstream's order, which gives each its id; ContentData.finish then sets every value.
+-- Creates all base types. Each holder's load() constructs its type's content from the dump in upstream's order, which
+-- gives each its id; ContentData.finish then sets every value.
 -- (Required here, on first use: the content classes require Vars, which holds this loader.)
 function ContentLoader.createBaseContent(_self: ContentLoader)
 	local Blocks = (require :: any)("../content/Blocks")
 	local Bullets = (require :: any)("../content/Bullets")
 	local ContentData = (require :: any)("../content/ContentData")
+	local ErekirTechTree = (require :: any)("../content/ErekirTechTree")
 	local Fx = (require :: any)("../content/Fx")
 	local Items = (require :: any)("../content/Items")
 	local Liquids = (require :: any)("../content/Liquids")
 	local Planets = (require :: any)("../content/Planets")
+	local SectorPresets = (require :: any)("../content/SectorPresets")
+	local SerpuloTechTree = (require :: any)("../content/SerpuloTechTree")
 	local StatusEffects = (require :: any)("../content/StatusEffects")
 	local TeamEntries = (require :: any)("../content/TeamEntries")
 	local UnitCommand = (require :: any)("../ai/UnitCommand")
@@ -109,8 +112,9 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	-- Loadouts.load() makes schematics, not content: it comes with schematics.
 	Weathers.load()
 	Planets.load()
-	ContentData.load("sector") -- SectorPresets.load()
-	ContentData.load("techtree") -- SerpuloTechTree.load() and ErekirTechTree.load()
+	SectorPresets.load()
+	SerpuloTechTree.load()
+	ErekirTechTree.load()
 	ContentData.finish()
 	Blocks.sorts()
 end

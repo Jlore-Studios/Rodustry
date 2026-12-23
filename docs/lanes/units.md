@@ -34,6 +34,15 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      `update` and a client's sounds itself.
    - 32 of 33 mutants fail the spec. The last, `<=` for `<` on the least aim distance, sets a length to what it already is.
 
+5. **`lane/units-05-unittype`: `UnitType` makes its units.** create, spawn, the controllers, stances and commands, the
+   payload queries, init's example unit, path types, the entity mapping's checks, requirements and what logic senses;
+   `MissileUnitType`'s controller and constructor, and the controllers `UnitTypes.java` sets. `UnitType` stays partial
+   for drawing and `display`. The abilities call the real `Units`, `Damage`, `Puddles` and `Call`.
+   - Proof: `UnitTypeVectors.spec`, to the bit, with upstream's unit classes assembled from the ported comps
+     (`tests/unitclasses.luau`). With them installed, init gives all 69 unit types Java's value in every field.
+   - 114 of 116 mutants fail their specs. The two left change nothing: init's second example unit is made as its first,
+     and `CommandAI`'s own init sets the command that `create` sets.
+   - `lane/entities-04-unitcomp` holds it, with the real unit classes in place of the assembled ones.
 7. **`lane/units-07-drawing`: weather, weapons and abilities draw.** `Weather`'s particles, rain, splashes and noise,
    `ParticleWeather` and `RainWeather` (whole now), and `WeatherStateComp.draw`; `Weapon`'s load, draw and drawOutline,
    `BuildWeapon` and `MineWeapon` (whole now) and the repair beam; the seven abilities that draw; and what weapons need
@@ -60,9 +69,11 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   `Mathf.rand` stays in step with Java's.
 - **A dumped weapon's `mountType`** is a lambda the dump can only mark: `UnitType.init` gives it its class's `newMount`.
 
-- **What other lanes haven't ported** is called through `src/core/entities/units/Needs.luau`, whose classes error "not
-  yet ported" for every method. When a lane lands one, set its field there to the lane's module, drop its stand-in from
-  `AbilityVectors.spec`, and the abilities run as they are.
+- **`src/core/entities/units/Needs.luau`** is how the abilities and `UnitType` reach the classes that would load in a
+  circle, or that no lane has ported: those error "not yet ported" for every method (`Lightning`), or are nil
+  (`EntityMapping`). When a lane lands one, set its field there and drop its stand-in from `AbilityVectors.spec`.
+- **Until `EntityMapping` lands**, a type's constructor errors, and init skips its example unit, so
+  `port/content-pending.json` keeps what the example gives.
 - **A getter that only returns its field** is a read of the field (docs/ENTITY_COMPONENTS.md): `unit.isShooting`.
   A building's `damage(Team, float)` is `damageTeam`, since `damage(amount, withEffect)` is HealthComp's.
 
@@ -77,28 +88,16 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-5. `UnitType`'s behavior: create, spawn, the controllers, stances, payload queries, sense and init's example unit. The
-   unit comps are on `lane/entities-03-unitcomp`, the controllers on `lane/ai-01-controllers` and `Units` on
-   `lane/bullets-02-damage`.
-6. `UnitType`'s own drawing: load, the icons, and the body, legs, mech, tank, engines, trail, shadow and items. It goes on
-   top of slices 5, 6 and 7. Then the abilities' bars and stats, `Weapon.addStats`' rows and `UnitType.display`, on the ui
-   lane's tables.
+6. The weapons' targeting (`lane/units-06-targeting`): findTarget, checkTarget, predictTarget and a missile's shooter.
+7. `UnitType`'s own drawing: load, the icons, and the body, legs, mech, tank, engines, trail, shadow and items. Then the
+   abilities' bars and stats, `Weapon.addStats`' rows and `UnitType.display`, on the ui lane's tables.
 
 ## Needs
 
-- **bullets:** `Units`: closestTarget, invalidateTarget, closest and findAllyTile for the weapons' findTarget and
-  checkTarget; nearby(team or nil, x, y, range, cons), nearbyEnemies(team, x, y, width, height, cons), nearbyBuildings,
-  canCreate and notifyUnitSpawn for the abilities. `Damage.findAbsorber` and `applySuppression`,
-  `Puddles.get(tile)` and `deposit(tile, liquid, amount)`, `Lightning.create(team, color, damage, x, y, angle, length)`,
-  `BulletType.shieldDamage`. `Predict.intercept` for predictTarget; `BulletType.create` in its 14-argument form (owner,
-  shooter, team, x, y, angle, damage, velocityScl, lifetimeScl, data, mover, aimX, aimY, target); `setRotation` and
-  `getRotation` on a bullet.
-- **world:** a building's `damageTeam(team, amount)`.
-- **mod** (or whoever ports `Call`): `Call.unitSafeDeath(unit)`.
-- **view:** `Shaders.armor`, and `Drawf.construct`'s `Shaders.build`. `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
+- **view:** `Shaders.armor`, and `Drawf.construct`'s `Shaders.build`. `Effect.at` and `Effect.shake` on a client.
+  Headless they do nothing, as Java's do.
 - **systems:** `Logic.updateWeather` and the weather part of `play` can use `Weather` now: `Weather.createWeather`,
   `isActive`, and `Groups.weather` for the environment's attributes.
-- **ai:** `MissileAI`: a missile's bullets take its shooter (`Weapon.bulletUnit`).
 
 ## Open problems
 
@@ -106,4 +105,3 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   Making a Puddle draws twice.
 - `EntityGroup.intersect` finds nothing while the group is empty, whatever its tree holds. A vector that fills only
   `Groups.bullet`'s tree agrees with Java while testing nothing; the mutants showed it. Keep one entity in the group.
-- The point defense weapons' findTarget can use `Groups.bullet` now that the entity base is in.

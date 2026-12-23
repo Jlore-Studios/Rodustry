@@ -29,11 +29,11 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 4. **`lane/ai-04-input`: `InputHandler`'s remote methods.** Every `@Remote` method, `createItemTransfer`, and the
    chunked orders, called through `gen/Call`. That settles the last four AI types: `CargoAI`, `CommandAI`, `MinerAI` and
    `PrebuildAI`. `QueryEachable` is `lane/liquids-04-drawing`'s, copied, and waits for slice 5's tests.
-   - Proof: the 458 cases of slice 1 now run the real methods, and `ai-remotes.json` has 80 cases more: 4,800 calls to
+   - Proof: the 458 cases of slice 1 now run the real methods, and `ai-remotes.json` has 112 cases more: 6,720 calls to
      all 38 methods, on units, buildings and players in every state, with nulls, orders to cancel and pickups at the
-     edge of reach. Events, effects, items, liquids, orders, formations and draws are held to Java's to the bit.
-   - `InputHandler.spec` has what a hosted game refuses, in upstream's words. What `netServer.admins` would decide
-     errors "not yet ported".
+     edge of reach. The last 32 cases are a hosted game, whose admins (the real `Administration`) refuse some of what is
+     asked. Events, effects, items, liquids, orders, formations, what the admins are told, refusals and draws are held
+     to Java's to the bit.
 
 ## Decisions
 
@@ -47,6 +47,7 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   ported: `allowLegStep` and its kin, `flowfieldPathType`, `pathCostId` and the payload commands.
 - **A case in `VectorsAi.java` is one stream of draws.** The spec makes the same draws in the same order. To find where
   the two part, set `STEP` to 1 in a copy of the Java file: the log then keeps every row.
+- **A pooled `PlayerAction` keeps some fields**, as upstream's `reset` leaves them, so a hosted case empties the pool first.
 - **What a remote case can't ask for**, since upstream throws or never ends on it: `pickedBuildPayload` with no unit (its
   sound needs a place), and units that carry each other in a ring.
 - **`texts()` runs last in `VectorsAi`.** It makes a `UnitCommand`, which joins the content that other cases draw from.
@@ -55,20 +56,16 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 The coordinator gave this lane all of `mindustry/input` but `Placement` and `PlaceMode`, which ui ported.
 
-5. `InputHandler`'s placement, plans and config code, held to Java, with `QueryEachable`. `Binding` is ui's, on
-   `lane/ui-05-editor-dialogs`: take that file.
+5. `InputHandler`'s placement, plans and config code, held to Java, with `QueryEachable`. `Binding` is ported (ui).
+   Before it: real units under `ControllerVectors`' probes, now that every unit class is in.
 6. `DesktopInput` and `MobileInput`, as far as they can be tested without a screen.
 7. The generated `Icon`, built like `Iconc`, once arc's `TextureRegionDrawable` lands. It settles `UnitCommand.getIcon`
    and `UnitStance.getIcon`.
 
 ## Needs
 
-- **units:** `UnitType.getUnitStances` and `allowStance` in main (they are on `lane/units-05-unittype`). The spec stands in
-  for them: drop its two once they land.
-- **a net lane:** `Administration.allowAction`, for every request a hosted game's players make.
 - **arc:** `TextureRegionDrawable`, for `Icon`.
 - **pathfinding:** `Vars.init` making `Vars.pathfinder`, `Vars.controlPath`, `Vars.spawner` and `Vars.indexer`.
-- **entities, units:** a real unit from `UnitType.create`, and what `UnitType.init` reads off its class.
 - **world, distribution, payloads, defense:** `ConstructBlock.ConstructBuild`, `CoreBlock.CoreBuild`,
   `UnitCargoUnloadPoint`'s building and `BaseTurret.BaseTurretBuild`, by those names. `Tile.solid` and `getLinkedTilesAs`
   with a building or a block bigger than a tile.

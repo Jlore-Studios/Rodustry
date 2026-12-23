@@ -145,7 +145,7 @@ end
 
 -- The class that drives a unit, and the one a command gave it: "CommandAI/MinerAI".
 local function ai(unit: any): string
-	local controller = unit:controller()
+	local controller = unit.controller
 	local name = aiName(controller)
 	if name == "CommandAI" and controller.commandController ~= nil then
 		name ..= "/" .. aiName(controller.commandController)
@@ -163,6 +163,10 @@ local function step(value: any, part: string): any
 			if type(value[candidate]) == "function" then
 				return value[candidate](value)
 			end
+		end
+		-- an entity's getter reads a field that holds it here (docs/ENTITY_COMPONENTS.md)
+		if value[name] ~= nil and type(value[name]) ~= "function" then
+			return value[name]
 		end
 		error(`no method {name}() in the port`, 0)
 	end

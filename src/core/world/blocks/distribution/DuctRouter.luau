@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DuctRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing or configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the configuration table.
 
 -- The ducts' sorter and router in one: unconfigured it sends what it takes to the
 -- sides in turn; configured with an item, that item goes straight.
@@ -10,12 +10,11 @@
 -- anything holding that field, as LightBlock's are.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlanRegion and the building's drawing. The regions stay nil, and
---     icons hands them back unset, as DirectionBridge's does.
 --   - UI: buildConfiguration (ItemSelection).
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
 local Item = require("../../../type/Item")
@@ -83,8 +82,9 @@ function DuctRouter.icons(self: DuctRouter): { any }
 	return { self.region, self.topRegion }
 end
 
-function DuctRouter.drawPlanRegion(_self: DuctRouter, _plan: any, _list: any)
-	notPorted("rendering")
+function DuctRouter.drawPlanRegion(self: DuctRouter, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
 end
 
 function DuctRouter.minimapColor(_self: DuctRouter, tile: any): number
@@ -110,12 +110,21 @@ function DuctRouterBuild.construct(self: any, block: any)
 	self.current = nil
 end
 
-function DuctRouterBuild.draw(_self: any)
-	notPorted("rendering")
+function DuctRouterBuild.draw(self: any)
+	local block, x, y = self.block, self.x, self.y
+	Draw.rect(block.region, x, y)
+	if self.sortItem ~= nil then
+		Draw.color(self.sortItem.color)
+		Draw.rect("center", x, y)
+		Draw.color()
+	else
+		Draw.rect(block.topRegion, x, y, self:rotdeg())
+	end
 end
 
-function DuctRouterBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function DuctRouterBuild.drawSelect(self: any)
+	Building.drawSelect(self)
+	self:drawItemSelection(self.sortItem)
 end
 
 function DuctRouterBuild.updateTile(self: any)

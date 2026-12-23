@@ -32,6 +32,8 @@ import mindustry.game.EventType.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
 import mindustry.logic.*;
+import mindustry.net.*;
+import mindustry.net.Administration.*;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.world.*;
@@ -149,7 +151,7 @@ public class VectorsAi{
     }
 
     // What a row is: its first value.
-    static final int MOVE = 1, MOVEAT = 2, LOOK = 3, CALL = 4, UNIT = 5, MOUNT = 6, FIELDS = 7, OTHER = 8, DRAWS = 9, EVENT = 10, EFFECT = 11, REMOTE = 12, STATE = 13;
+    static final int MOVE = 1, MOVEAT = 2, LOOK = 3, CALL = 4, UNIT = 5, MOUNT = 6, FIELDS = 7, OTHER = 8, DRAWS = 9, EVENT = 10, EFFECT = 11, REMOTE = 12, STATE = 13, HOST = 14;
 
     static Log log;
 
@@ -1445,8 +1447,21 @@ public class VectorsAi{
         Events.run(Trigger.unitCommandAttack, () -> log.row(EVENT, 8));
         Events.run(Trigger.unitCommandPosition, () -> log.row(EVENT, 9));
 
+        // the admins of a hosted game, who refuse some of what players do
+        Net quiet = Vars.net;
+        Vars.netServer = (NetServer)((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(NetServer.class);
+        Administration admins = new Administration();
+        set(Vars.netServer, "admins", admins);
+        admins.actionFilters.clear();
+        admins.addActionFilter(a -> {
+            log.row(HOST, 1, code(a.player), a.type.ordinal(), code(a.tile), a.rotation, a.config == null ? -1 : (Integer)a.config, code(a.item), a.itemAmount, code(a.unit),
+                a.payload == null ? -1 : a.payload instanceof UnitPayload p ? code(p.unit) : code(((BuildPayload)a.payload).build),
+                hash(a.plans), hash(a.unitIDs), code(a.unitCommand), hash(a.buildingPositions), a.pingText == null ? -1 : a.pingText.length(), a.pingX, a.pingY);
+            return (pass + a.type.ordinal()) % 3 != 0;
+        });
+
         List<String> cases = new ArrayList<>();
-        for(int number = 0; number < 80; number++){
+        for(int number = 0; number < 112; number++){
             int caseSeed = seed + 9000 + number;
             Rand rand = new Rand(caseSeed);
             log = new Log();
@@ -1488,6 +1503,16 @@ public class VectorsAi{
                 players[i].team(units[i * 3].team);
             }
             Vars.player = rand.random(3) == 0 ? null : players[0];
+            boolean hosted = number >= 80;
+            Vars.net = hosted ? new HostNet() : quiet;
+            if(hosted){
+                Vars.state.rules.possessionAllowed = rand.random(3) != 0;
+                // so long that the real clock never lets a third deposit through
+                Vars.state.rules.itemDepositCooldown = 1000000f;
+                players[1].con = new HostConnection();
+                // a used action keeps some of its fields
+                arc.util.pooling.Pools.get(PlayerAction.class, PlayerAction::new).clear();
+            }
             Mathf.rand.setSeed(caseSeed + 1);
             for(int i = 0; i < units.length; i++){
                 boolean played = rand.random(1) == 0, ground = rand.random(4) == 0;
@@ -1511,7 +1536,12 @@ public class VectorsAi{
                         units[3].stack.amount = rand.random(60);
                     }
                     call = rand.random(4) == 0 ? 23 + rand.random(1) : rand.random(37);
-                    remote(rand, call, team);
+                    try{
+                        remote(rand, call, team);
+                    }catch(ValidateException e){
+                        if(!hosted) throw e;
+                        log.row(HOST, 3, code(e.player), e.getMessage().length(), e.getMessage().hashCode());
+                    }
                 }catch(Throwable t){
                     throw new RuntimeException("remote " + call + " in " + caseSeed + ", tick " + tick, t);
                 }
@@ -1526,7 +1556,31 @@ public class VectorsAi{
             cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + "}");
         }
         shard.unitType = alpha;
+        Vars.net = quiet;
         return "{\"ticks\": " + remoteTicks + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+    }
+
+    static int hash(int[] values){ return values == null ? -1 : Arrays.hashCode(values); }
+
+    /** A hosted game's network, which sends nothing. */
+    static class HostNet extends Net{
+        HostNet(){ super(null); }
+        @Override public boolean server(){ return true; }
+        @Override public boolean active(){ return true; }
+        @Override public boolean client(){ return false; }
+        @Override public void send(Object object, boolean reliable){}
+        @Override public void send(Object object, Iterable<NetConnection> connections, boolean reliable){}
+        @Override public void sendExcept(NetConnection except, Object object, boolean reliable){}
+    }
+
+    /** A remote player's connection. */
+    static class HostConnection extends NetConnection{
+        HostConnection(){ super("nowhere"); }
+        @Override public void close(){}
+        @Override public void send(Object object, boolean reliable){
+            TileConfigCallPacket p = (TileConfigCallPacket)object;
+            log.row(HOST, 2, code(p.player), code(p.build), code(p.value), reliable);
+        }
     }
 
     static int[] positions(Rand rand){

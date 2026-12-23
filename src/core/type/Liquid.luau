@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Liquid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data, setStats and sensing; no drawing; barColor() renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but drawing; barColor() renamed.
 
 -- A better name for this class would be "fluid", but it's too late for that.
 --

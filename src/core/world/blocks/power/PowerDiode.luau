@@ -1,17 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerDiode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, bar, the bar slots and PowerDiodeBuild; no rendering or bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, bar, the bar slots and PowerDiodeBuild; no bar contents.
 
 -- A one-way bridge between two graphs: insulated itself, it moves stored power from the
 -- graph behind it to the emptier graph in front, half the gap at a time.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlanRegion and the building's draw. UI: setBars' back and front bars are stored under their
+--   - UI: setBars' back and front bars are stored under their
 --     names, their contents error, though the fraction they show is bar's, which is live.
---     The arrow region stays nil, as every block's does.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -58,8 +58,9 @@ function PowerDiode.setBars(self: PowerDiode)
 	end)
 end
 
-function PowerDiode.drawPlanRegion(_self: PowerDiode, _plan: any, _list: any)
-	notPorted("rendering")
+function PowerDiode.drawPlanRegion(self: PowerDiode, plan: any, _list: any)
+	Draw.rect(self.fullIcon, plan:drawx(), plan:drawy())
+	Draw.rect(self.arrow, plan:drawx(), plan:drawy(), if not self.rotate then 0 else plan.rotation * 90)
 end
 
 -- battery % of the graph on either side, defaults to zero
@@ -75,8 +76,9 @@ PowerDiodeBuild.__index = PowerDiodeBuild
 PowerDiode.PowerDiodeBuild = PowerDiodeBuild
 PowerDiode.buildClass = PowerDiodeBuild
 
-function PowerDiodeBuild.draw(_self: any)
-	notPorted("rendering")
+function PowerDiodeBuild.draw(self: any)
+	Draw.rect(self.block.region, self.x, self.y, 0)
+	Draw.rect(self.block.arrow, self.x, self.y, if self.block.rotate then self:rotdeg() else 0)
 end
 
 function PowerDiodeBuild.updateTile(self: any)

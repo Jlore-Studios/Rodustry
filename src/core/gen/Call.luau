@@ -29,6 +29,15 @@ function Call.setOverlay(tile: any, overlay: any)
 	(require :: any)("../world/Tile").setOverlay(tile, overlay)
 end
 
+function Call.setTeams(positions: { number }, team: any)
+	(require :: any)("../world/Tile").setTeams(positions, team)
+end
+
+-- Teams'
+function Call.destroyPayload(build: any)
+	(require :: any)("../game/Teams").destroyPayload(build)
+end
+
 -- ConstructBlock's
 function Call.deconstructFinish(tile: any, block: any, builder: any)
 	(require :: any)("../world/blocks/ConstructBlock").deconstructFinish(tile, block, builder)
@@ -53,6 +62,29 @@ local function remote(name: string, load: () -> any)
 	Call[name] = function(...: any): ...any
 		return load()[name](...)
 	end
+end
+
+-- A call to one client, which only a server makes: it runs nothing here, and sends the connection a packet with the
+-- method's name in call, and the arguments under their names. How they travel is the host's connection's to say.
+local function sendTo(connection: any, packet: { call: string, [string]: any }, unreliable: boolean?)
+	if (require :: any)("../Vars").net:server() then
+		connection:send(packet, not unreliable)
+	end
+end
+
+-- NetClient's: a chat message, already formatted, with what the player who sent it wrote.
+function Call.sendMessage(playerConnection: any, message: string, unformatted: string?, playersender: any?)
+	sendTo(playerConnection, {
+		call = "sendMessage",
+		message = message,
+		unformatted = unformatted,
+		playersender = playersender,
+	})
+end
+
+-- NetClient's. The reason is a KickReason or a string.
+function Call.kick(playerConnection: any, reason: any)
+	sendTo(playerConnection, { call = "kick", reason = reason })
 end
 
 local function units(): any
