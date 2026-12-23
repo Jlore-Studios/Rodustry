@@ -1,0 +1,17 @@
+{
+  "about": "Air units raid a large enemy base of upstream's, and scepters come at it from the ground.",
+  "map": {"file": "serpulo/frontier"},
+  "units": [
+    {"type": "zenith", "team": "sharded", "x": 190, "y": 100, "rotation": 90, "ai": "FlyingAI"},
+    {"type": "zenith", "team": "sharded", "x": 200, "y": 102, "rotation": 90, "ai": "FlyingAI"},
+    {"type": "horizon", "team": "sharded", "x": 195, "y": 104, "rotation": 90, "ai": "FlyingAI"},
+    {"type": "horizon", "team": "sharded", "x": 199, "y": 104, "rotation": 90, "ai": "FlyingAI"},
+    {"type": "antumbra", "team": "sharded", "x": 205, "y": 110, "rotation": 90, "ai": "FlyingAI"},
+    {"type": "scepter", "team": "sharded", "x": 205, "y": 92, "rotation": 90, "ai": "GroundAI"},
+    {"type": "mace", "team": "sharded", "x": 203, "y": 90, "rotation": 90, "ai": "GroundAI"},
+    {"type": "mace", "team": "sharded", "x": 207, "y": 90, "rotation": 90, "ai": "GroundAI"}
+  ],
+  "ticks": 900,
+  "sample": 100,
+  "metrics": ["game", "objectives", "wave", "enemies", "updateId", "rand", "cores", "bases", "unitList", "bulletList", "fires", "puddles", "weather"]
+}

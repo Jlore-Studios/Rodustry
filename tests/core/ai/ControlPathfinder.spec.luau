@@ -440,7 +440,7 @@ local function reached(path: any): { [number]: { number } }
 		return NodeIndex.get(slot // (4 * portals), slot // portals % 4, slot % portals)
 	end
 	for slot = 0, path.cwidth * path.cheight * 4 * portals - 1 do
-		if buffer.readi32(path.nodeSearch, slot * 4) == path.searches then
+		if buffer.readf32(path.nodeCosts, slot * 4) < 1e38 then
 			out[node(slot)] =
 				{ buffer.readf32(path.nodeCosts, slot * 4), node(buffer.readi32(path.nodeFrom, slot * 4)) }
 		end
@@ -469,9 +469,11 @@ end
 return tests({
 	["a search takes upstream's own steps, over large random worlds that change unseen"] = function()
 		local found, lost = 0, 0
-		for seed = 1, 4 do
+		for seed = 1, 6 do
 			local rand = Rand.new(seed)
-			local w, h = 70 + seed * 3, 59 + seed
+			-- The last two are small, where a search comes back to a node after it made a cluster beside it.
+			local small = seed > 4
+			local w, h = if small then 40 else 70 + seed * 3, if small then 36 else 59 + seed
 			local world: any = {
 				w = w,
 				h = h,
@@ -482,15 +484,15 @@ return tests({
 				spawns = {},
 				builds = {},
 			}
-			local density = 0.12 + seed * 0.07
+			local density = if small then 0.3 else 0.12 + seed * 0.07
 			for i = 1, w * h do
 				world.floor[i] = if rand:nextFloat() < 0.9 then 0 else rand:randomInt(1, 2)
 				world.wall[i] = if rand:nextFloat() < density then 1 else 0
 			end
 			-- Each makes its own clusters, as its searches reach them.
 			local path, upstream = load(world), ControlPathfinder.new()
-			for n = 1, 30 do
-				if n % 2 == 0 then
+			for n = 1, if small then 300 else 30 do
+				if n % 2 == 0 or small then
 					path, upstream = ControlPathfinder.new(), ControlPathfinder.new()
 				end
 				local cost = if n % 5 == 0 then 1 else 0
@@ -504,8 +506,13 @@ return tests({
 						table.insert(ends, path:makeNodeIndex(cx, cy, dir, rand:randomInt(0, portals.size - 1)))
 					end
 				end
+				for _ = 1, if small then 5 else 0 do
+					local i = rand:randomInt(0, path.cwidth * path.cheight - 1)
+					path:getCreateClusterAt(1, cost, i)
+					upstream:getCreateClusterAt(1, cost, i)
+				end
 				-- No pass comes, so what the search makes sees other tiles than the ends' clusters did.
-				for _ = 1, 1500 do
+				for _ = 1, if small then 500 else 1500 do
 					local tile = Vars.world:tile(rand:randomInt(0, w - 1), rand:randomInt(0, h - 1))
 					tile:setBlock(Vars.content:block(if rand:nextFloat() < density then "stone-wall" else "air"))
 				end
@@ -655,7 +662,8 @@ return tests({
 					for b = a + 1, 7 do
 						local from, to = connections[a // 2 + 1], connections[b // 2 + 1]
 						if from ~= nil and to ~= nil then
-							local cost = rand:randomInt(2, 3) * 6
+							-- Past 2^24 a sum of costs is rounded, and can come out as one that is there already.
+							local cost = if n > 120 then 5000000 + rand:randomInt(0, 2) else rand:randomInt(2, 3) * 6
 							from[a % 2 + 1]:add(IntraEdge.get(b // 2, b % 2, cost))
 							to[b % 2 + 1]:add(IntraEdge.get(a // 2, a % 2, cost))
 						end
@@ -681,6 +689,91 @@ return tests({
 		end)
 		assert.truthy(buffer.len(pathfinder.heapSlots) >= 16, "it grew")
 		assert.equal(buffer.len(pathfinder.heapWeights), buffer.len(pathfinder.heapSlots))
+	end,
+
+	["units a pass sends the same way share a search, until a cluster is calculated"] = function()
+		local world: any = {
+			w = 96,
+			h = 96,
+			floors = { "stone" },
+			floor = table.create(96 * 96, 0),
+			wall = {},
+			wallBlock = "stone-wall",
+			spawns = {},
+			builds = {},
+		}
+		-- A wall between the units and where they go, with a gap at its end: a unit with nothing in between asks for no way.
+		for i = 1, 96 * 96 do
+			world.wall[i] = if (i - 1) % 96 == 60 and i <= 92 * 96 then 1 else 0
+		end
+		local path = load(world)
+		local searches = 0
+		path.clusterAstar = function(...)
+			searches += 1
+			return ControlPathfinder.clusterAstar(...)
+		end
+		-- Units at tiles 2, 2 and so on, to a tile each; how many searches their pass made.
+		local function send(
+			units: { { x: number, y: number, tx: number, ty: number, cost: number?, team: number? } }
+		): any
+			searches = 0
+			local requests = {}
+			for i, u in units do
+				local unit = newUnit(worlds[1].units[1])
+				unit.x, unit.y, unit.team = u.x * 8, u.y * 8, Team.get(u.team or 1)
+				unit.type.pathCostId = u.cost or 0
+				unit.type.pathCost = ControlPathfinder.costTypes:get(u.cost or 0)
+				path:getPathPosition(unit, Vec2.new(u.tx * 8, u.ty * 8))
+				requests[i] = path.unitRequests:get(unit)
+			end
+			path:run()
+			return requests
+		end
+		for i = 0, path.cwidth * path.cheight - 1 do
+			for cost = 0, 1 do
+				for team = 1, 2 do
+					path:getCreateClusterAt(team, cost, i)
+				end
+			end
+		end
+
+		local here = { x = 2, y = 2, tx = 90, ty = 88 }
+		local requests = send({ here, here, { x = 3, y = 2, tx = 90, ty = 88 } })
+		assert.equal(searches, 1)
+		assert.truthy(requests[1].resultPath.size > 5, "a way of several nodes")
+		for i = 2, 3 do
+			assert.equal(ints(requests[i].resultPath), ints(requests[1].resultPath))
+			assert.truthy(requests[i].resultPath ~= requests[1].resultPath, "each has a list of its own")
+		end
+
+		-- The next pass searches again. Another start, goal, cost or team is another search.
+		send({
+			here,
+			{ x = 40, y = 2, tx = 90, ty = 88 },
+			{ x = 2, y = 2, tx = 90, ty = 40 },
+			{ x = 2, y = 2, tx = 90, ty = 88, cost = 1 },
+			{ x = 2, y = 2, tx = 90, ty = 88, team = 2 },
+			here,
+		})
+		assert.equal(searches, 5)
+
+		-- A third team's unit has clusters made, so what was found before it is asked again.
+		send({ here, { x = 2, y = 2, tx = 90, ty = 88, team = 3 }, here, here })
+		assert.equal(searches, 3)
+
+		-- No way there is an answer too.
+		for i = 50, 82 do
+			for _, at in { { i, 50 }, { i, 82 }, { 50, i }, { 82, i } } do
+				Vars.world:tile(at[1], at[2]):setBlock(Vars.content:block("stone-wall"))
+			end
+		end
+		path:run()
+		local shut = { x = 2, y = 2, tx = 66, ty = 66 }
+		requests = send({ shut, shut, shut })
+		assert.equal(searches, 1)
+		for i = 1, 3 do
+			assert.equal(requests[i].notFound, true, `unit {i}`)
+		end
 	end,
 
 	["a unit whose way ends beside a wall stays on the tile, and one can start at tile 0"] = function()
