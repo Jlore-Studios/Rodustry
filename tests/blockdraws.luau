@@ -138,8 +138,9 @@ local function value(v: any): any
 	error("a field's value of no known kind", 0)
 end
 
--- Runs a file's cases, and errors at the first draw that differs from Java's.
-local function run(file: any, case: any)
+-- Runs a file's cases, and errors at the first draw that differs from Java's. before sets up what else a case needs, once
+-- the game is there.
+local function run(file: any, case: any, before: ((case: any) -> ())?)
 	local list = setup(file.regions)
 	local kind = block(case.block)
 	local tile = Tile.new(case.x, case.y)
@@ -167,6 +168,9 @@ local function run(file: any, case: any)
 	end
 	Vars.control = { input = { config = config } }
 	Time.time = fromBits(case.time)
+	if before ~= nil then
+		before(case)
+	end
 	local build = kind:newBuilding():create(kind, Team.sharded)
 	build.blends = function(_self: any, side: number): boolean
 		return case.blends[side + 1]
@@ -187,7 +191,7 @@ local function run(file: any, case: any)
 			elseif name == "rotation" then
 				-- A repair turret's own rotation, which hides Building's.
 				build.rotationField = value(v)
-			elseif name == "waitingShooters" or name == "modules" then
+			elseif name == "waitingShooters" or name == "modules" or name == "targets" then
 				build[name]:clear()
 				build[name]:add(value(v))
 			elseif v.v ~= nil then
@@ -380,14 +384,14 @@ blockdraws.pods = scoped(pods)
 blockdraws.beam = scoped(beam)
 
 -- A spec's tests: one for each case, by its block and its place among that block's.
-function blockdraws.tests(file: any): { [string]: () -> () }
+function blockdraws.tests(file: any, before: ((case: any) -> ())?): { [string]: () -> () }
 	local tests: { [string]: () -> () } = {}
 	local counts: { [string]: number } = {}
 	for _, case in file.cases do
 		local n = (counts[case.block] or 0) + 1
 		counts[case.block] = n
 		tests[`{case.block} draws as Java's does, {n}`] = function()
-			blockdraws.run(file, case)
+			blockdraws.run(file, case, before)
 		end
 	end
 	if file.warnings ~= nil then

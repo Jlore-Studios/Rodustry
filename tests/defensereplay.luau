@@ -357,11 +357,16 @@ end
 local bullets = group({})
 
 -- Runs one scenario of Java's, in a world of its own, and puts back what it changed.
-local function scenario(file: string, name: string, seed: number, body: () -> ())
-	-- Another spec may have taken its content away again, or made it without its init, until when this health is -1.
+-- The port's content, made again if need be: another spec may have taken its own away again, or made it without its init,
+-- until when this health is -1.
+local function content()
 	if Vars.content == nil or Blocks.forceProjector == nil or Blocks.forceProjector.health < 0 then
 		parity.build()
 	end
+end
+
+local function scenario(file: string, name: string, seed: number, body: () -> ())
+	content()
 	if files[file] == nil then
 		files[file] = json.decode(fs.readFile(`data/upstream/vectors/{file}.json`))
 	end
@@ -527,6 +532,7 @@ return {
 	S = S,
 	row = row,
 	call = call,
+	content = content,
 	rand = rand,
 	step = step,
 	copy = copy,
