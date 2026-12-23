@@ -102,8 +102,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 
 ## Next
 
-1. A router that a player controls: `RouterBuild`'s aim, now that `Player` is in.
-2. The filters' option widgets: `FilterOption.build` and `LogicFilter`'s button.
+1. The filters' option widgets: `FilterOption.build` and `LogicFilter`'s button.
 
 ## Needs
 
@@ -117,7 +116,7 @@ None.
 slice 4, and all 160 of slice 5's in CoreBlock. For slice 6 the 271 that had survived a wider run of the three folders ran
 again, and what still survived was read one by one. Each real gap has a world now. The rest change nothing a server or the
 draw list shows (angles a whole turn apart, factors of 1, alphas over 1, thresholds met exactly, guards against repeated
-work), or are in what a player does to a router or a core, which Next has. 533 of that run's mutants haven't
+work), or are in what a player does to a router or a core, which slice 8 has worlds and menus for. 533 of that run's mutants haven't
 been tried. For slice 7, 272 of the planets', the maps' and g3d's: each real gap has a case now. What still survives
 changes no result: a capacity, a product with 0, a shortcut for equal objects, an index past a clamp, `insanity`, which
 nothing sets, and an oil extractor in a base, which no base has.

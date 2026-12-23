@@ -836,6 +836,35 @@ public class VectorsDistribution{
             op("tap", at(x, y) + ", \"ox\": " + ox + ", \"oy\": " + oy + ", \"out\": " + result);
         }
 
+        /** The player who controls a router, once one does. */
+        Player pilot;
+
+        /** A player takes a router, or has it, and aims at a point, shooting or not. */
+        void steer(int x, int y, float tx, float ty, boolean shoot){
+            if(pilot == null){
+                pilot = Player.create();
+                pilot.team(Team.sharded);
+            }
+            var router = (mindustry.world.blocks.ControlBlock)build(x, y);
+            Unit unit = router.unit();
+            pilot.unit(unit);
+            unit.aim(tx, ty);
+            unit.isShooting(shoot);
+            op("steer", at(x, y) + ", \"tx\": " + bits(tx) + ", \"ty\": " + bits(ty) + ", \"shoot\": " + shoot + ", \"out\": [" + router.isControlled() + ", " + router.canControl() + ", "
+                + router.shouldAutoTarget() + "]");
+        }
+
+        /** The unit of a router: its health, ammo, team, and where it is and aims. */
+        void steered(int x, int y){
+            Unit unit = ((mindustry.world.blocks.ControlBlock)build(x, y)).unit();
+            op("steered", at(x, y) + ", \"out\": [" + bits(unit.health) + ", " + bits(((mindustry.gen.BlockUnitc)unit).ammo()) + ", " + unit.team.id + ", " + bits(unit.x) + ", " + bits(unit.y) + ", " + bits(unit.aimX) + ", " + bits(unit.aimY) + "]");
+        }
+
+        void letGo(){
+            pilot.clearUnit();
+            op("letGo", "\"y\": 0");
+        }
+
         /** What a building does once a player placed it. */
         void placed(int x, int y){
             build(x, y).playerPlaced(null);
@@ -2330,6 +2359,7 @@ public class VectorsDistribution{
         out.add(cored());
         out.add(left());
         out.add(oldSaves());
+        out.add(steeredRouters());
         String[] liquids = {"bridge-conduit", "bridge-conduit", "phase-conduit", "phase-conduit", "reinforced-bridge-conduit", "liquid-source", "liquid-source", "liquid-router", "liquid-void", "conduit"};
         for(int i = 0; i < 3; i++) out.add(jumble("belts " + i, 100 + i, 13, 64, belts));
         for(int i = 0; i < 3; i++) out.add(jumble("ducts " + i, 200 + i, 13, 64, ducts));
@@ -2372,6 +2402,39 @@ public class VectorsDistribution{
         s.being(36, 12);
         s.being(36, 16);
         s.reread();
+        return s.end();
+    }
+
+    /** Routers that a player steers: to each side, by the angles between them, at nothing, at a full one, and let go. */
+    static String steeredRouters() throws Exception{
+        Scenario s = start("steered routers", 24, 24);
+        java.util.Random rand = new java.util.Random(77);
+        int[][] routers = {{6, 6}, {16, 6}, {6, 16}, {16, 16}};
+        for(int i = 0; i < routers.length; i++){
+            int x = routers[i][0], y = routers[i][1];
+            s.place(i == 3 ? "distributor" : "router", x, y, 0);
+            int far = i == 3 ? 2 : 1;
+            for(int side = 0; side < 4; side++){
+                Point2 d = Geometry.d4[side];
+                int nx = x + d.x * (d.x > 0 ? far : 1), ny = y + d.y * (d.y > 0 ? far : 1);
+                if(i == 1 && side == 0) s.place("router", nx, ny, 0);
+                else if(i == 2 && side == 1) s.place("copper-wall", nx, ny, 0);
+                else s.place(side % 2 == 0 ? "conveyor" : "container", nx + (side % 2 == 1 && d.y < 0 ? 0 : 0), ny - (side == 3 ? 1 : 0), side);
+            }
+        }
+        for(int round = 0; round < 60; round++){
+            int[] at = routers[rand.nextInt(3)];
+            float x = at[0] * 8f, y = at[1] * 8f, angle = round % 3 == 0 ? 45f + 90f * rand.nextInt(4) + rand.nextInt(3) - 1 : rand.nextInt(361), far = 3 + rand.nextInt(60);
+            if(rand.nextInt(6) == 0) s.health(at[0], at[1], world.build(at[0], at[1]).health * 0.75f);
+            s.steer(at[0], at[1], x + arc.math.Angles.trnsx(angle, far), y + arc.math.Angles.trnsy(angle, far), rand.nextInt(5) != 0);
+            for(int[] each : routers) if(world.build(each[0], each[1]).items.total() == 0) s.offer(each[0], each[1] - 1, each[0], each[1], rand.nextBoolean() ? "sand" : "coal", 1);
+            s.step(rand.nextInt(14) + 1, 7, 1f);
+            s.steered(at[0], at[1]);
+            if(round % 9 == 8){
+                s.letGo();
+                s.step(12, 6, 1f);
+            }
+        }
         return s.end();
     }
 
