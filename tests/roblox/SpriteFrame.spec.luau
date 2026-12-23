@@ -726,6 +726,120 @@ return {
 		cleanup()
 	end,
 
+	["a scissor cuts a turned line by its length"] = function()
+		local list, sprites, backend = setup()
+		frame(list, sprites, function()
+			-- The box from (0, 0) to (20, 10).
+			list:call({ name = "scissor", x = 1000, y = 1000, width = 20, height = 10 })
+			Lines.stroke(1)
+			Lines.line(-5, 0, 15, 20) -- through the left side, at (0, 5), and the top, at (5, 10)
+			Lines.line(12, 5, 16, 8) -- inside
+			Lines.line(2, 40, 2.001, -40) -- through the top and the bottom, its middle outside or not
+			Lines.line(2, 41, 2.001, 4)
+			Lines.line(-20, 0, 0, 20) -- past a corner
+			Lines.line(30, 40, 30.001, -40) -- beside it
+		end)
+		local shown = {}
+		for _, s in backend.visible() do
+			local angle = math.rad(s.rotation)
+			local dx, dy = math.cos(angle) * s.width / 2, math.sin(angle) * s.width / 2
+			local ends =
+				{ `{math.round(s.x - dx)},{math.round(s.y - dy)}`, `{math.round(s.x + dx)},{math.round(s.y + dy)}` }
+			table.sort(ends)
+			assert.near(s.height, 1, 1e-3)
+			table.insert(shown, table.concat(ends, " "))
+		end
+		table.sort(shown)
+		assert.equal(shown, { "0,5 5,10", "12,5 16,8", "2,0 2,10", "2,10 2,4" })
+		cleanup()
+	end,
+
+	["a scissor cuts a rectangle that's turned by a quarter"] = function()
+		local list, sprites, backend = setup()
+		frame(list, sprites, function()
+			list:call({ name = "scissor", x = 1000, y = 1000, width = 20, height = 10 })
+			Fill.quad(4, 4, 4, 30, 16, 30, 16, 4)
+			Fill.quad(16, -30, 4, -30, 4, 2, 16, 2)
+		end)
+		local shown = {}
+		for _, s in backend.visible() do
+			local over = math.round(s.rotation / 90) % 2 == 1
+			local width, height = if over then s.height else s.width, if over then s.width else s.height
+			table.insert(shown, `{s.look.kind} {s.x} {s.y} {width} {height}`)
+		end
+		table.sort(shown)
+		assert.equal(shown, { "rect 10 1 12 2", "rect 10 7 12 6" })
+		cleanup()
+	end,
+
+	["a line's segment between two bends is a rectangle and its ends"] = function()
+		local list, sprites, backend = setup()
+		frame(list, sprites, function()
+			-- Upright, 4 thick and 100 long on one side, less on the other.
+			Fill.quad(0, 0, 0, 100, 4, 97, 4, 5)
+			Fill.quad(50, 0, 90, 0, 93, 2, 48, 2)
+		end)
+		local kinds, area = {}, 0
+		for _, s in backend.visible() do
+			kinds[s.look.kind] = (kinds[s.look.kind] or 0) + 1
+			area += s.width * s.height / (if s.look.kind == "rect" then 1 else 2)
+		end
+		assert.equal(kinds.rect, 2)
+		assert.near(area, (100 + 92) / 2 * 4 + (40 + 45) / 2 * 2, 1e-3)
+		cleanup()
+	end,
+
+	["a scissor cuts a shape that isn't a rectangle"] = function()
+		local list, sprites, backend = setup()
+		local function area(draw: () -> ()): number
+			frame(list, sprites, function()
+				list:call({ name = "scissor", x = 1000, y = 1000, width = 20, height = 10 })
+				draw()
+			end)
+			local sum = 0
+			for _, s in backend.visible() do
+				assert.equal(s.look.kind, "triangle")
+				assert.truthy(
+					s.x >= 0 and s.x <= 20 and s.y >= 0 and s.y <= 10,
+					`{s.x} {s.y} {s.width} {s.height} {s.rotation}`
+				)
+				sum += s.width * s.height / 2
+			end
+			return sum
+		end
+		assert.near(
+			area(function()
+				Fill.tri(2, 2, 8, 2, 5, 6)
+			end),
+			12,
+			1e-3
+		)
+		-- Of a triangle from (0, -10) and (20, -10) to (10, 10), what is above the bottom.
+		assert.near(
+			area(function()
+				Fill.tri(0, -10, 20, -10, 10, 10)
+			end),
+			50,
+			1e-3
+		)
+		-- One that holds the whole box, and one whose middle is inside only of its bounds.
+		assert.near(
+			area(function()
+				Fill.tri(-100, -50, 120, -50, 10, 200)
+			end),
+			200,
+			1e-3
+		)
+		assert.near(
+			area(function()
+				Fill.tri(-20, 2, -20, 30, 18, 30)
+			end),
+			0,
+			1e-3
+		)
+		cleanup()
+	end,
+
 	["a stencil's mask doesn't show, and cuts what follows to its box"] = function()
 		local list, sprites, backend = setup()
 		local function boxes(draw: () -> ()): string
