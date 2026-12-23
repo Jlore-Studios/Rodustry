@@ -6,6 +6,8 @@ local assert = require("../../assert")
 local Blocks: any = require("../../../src/core/content/Blocks")
 local Core: any = require("../../../src/core/arc/Core")
 local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
+local EventType: any = require("../../../src/core/game/EventType")
+local Events: any = require("../../../src/core/arc/Events")
 local Fill = require("../../../src/core/arc/graphics/g2d/Fill")
 local GameState = require("../../../src/core/core/GameState")
 local Mathf: any = require("../../../src/core/arc/math/Mathf")
@@ -21,6 +23,7 @@ local drawn = require("../../drawn")
 local frames = require("../../frames")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
+local listeners = require("../../../tools/listeners")
 
 local f32 = Num.f32
 
@@ -60,6 +63,8 @@ local function run(list: any, want: any, failures: { string })
 	Draw.blend()
 	Draw.z(0)
 	local menu = MenuRenderer.new()
+	-- How it leaves the batch.
+	Fill.rect(10, 20, 30, 40)
 	list:finish()
 	assert.equal(Mathf.rand:nextInt(), want.next, `{where}: how many numbers it asked for`)
 	frame.buffers[menu.shadows:getTexture()] = "menu"
@@ -91,7 +96,7 @@ local function run(list: any, want: any, failures: { string })
 	-- The shadows: a black pixel for each wall, which the harness checks Java's to be.
 	local opened: { any }, pixels: { any }, walls: { any } = {}, {}, {}
 	for _, event in frames.events(frame) do
-		table.insert(if event[1] == "r" then pixels else opened, event)
+		table.insert(if event[1] == "r" and event[7] == 1 then pixels else opened, event)
 	end
 	local black = 0xFE000000
 	for _, tile in tiles do
@@ -127,6 +132,7 @@ local function run(list: any, want: any, failures: { string })
 		list:begin()
 		Draw.reset()
 		Draw.z(0)
+		Draw.color(1, 0.5, 0, 0.5)
 		Draw.proj():setOrtho(0, 0, 100, 50)
 		menu:render()
 		-- How it leaves the batch.
@@ -134,7 +140,7 @@ local function run(list: any, want: any, failures: { string })
 		list:finish()
 		local events = frames.events(frame, function(source: any): { any }?
 			assert.equal(source.disposed, false)
-			return { "list", assert.ok(table.find(kept, source)) - 1 }
+			return { "list", (table.find(kept, source) :: number) - 1 }
 		end)
 		table.insert(failures, frames.difference(`{where}, frame {f}`, events, now.drawn))
 	end
@@ -155,7 +161,15 @@ return keep({ Core, Vars, Time, Mathf }, {
 		local scl = Draw.sclField
 		Draw.sclField = 1 / Core.atlas:find("scale_marker").width
 		Vars.world = World.new()
-		Vars.player = { team = Team.sharded }
+		-- UnitType still calls team() (#175 has it read the field), so this is both. There is no fog to ask it about.
+		Vars.player = {
+			team = setmetatable({}, {
+				__index = Team.sharded,
+				__call = function()
+					return Team.sharded
+				end,
+			}),
+		}
 		for _, name in vectors.names do
 			local block = Vars.content:block(name)
 			if block ~= nil then
@@ -164,14 +178,26 @@ return keep({ Core, Vars, Time, Mathf }, {
 			end
 		end
 		local failures: { string } = {}
+		-- Making a menu is no game's change of a tile.
+		local changes = 0
+		local _, registered = listeners.capture(function()
+			for _, class in { EventType.TileChangeEvent, EventType.TilePreChangeEvent, EventType.WorldLoadEvent } do
+				Events.on(class, function()
+					changes += 1
+				end)
+			end
+		end)
+		listeners.add(registered)
 		local ok, err = xpcall(function()
 			for _, want in vectors.runs do
 				run(list, want, failures)
 			end
 		end, debug.traceback)
+		listeners.remove(registered)
 		Draw.sclField = scl
 		drawn.teardownRenderer()
 		assert.equal(ok, true, tostring(err))
 		assert.equal(failures, {})
+		assert.equal(changes, 0)
 	end,
 })

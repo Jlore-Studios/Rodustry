@@ -10,6 +10,7 @@ local Fill = require("../../../src/core/arc/graphics/g2d/Fill")
 local GameState = require("../../../src/core/core/GameState")
 local Groups: any = require("../../../src/core/gen/Groups")
 local Num = require("../../../src/core/java/Num")
+local Puddle: any = require("../../../src/core/entities/Puddle")
 local Sprites = require("../../../src/view/Sprites")
 local Team: any = require("../../../src/core/game/Team")
 local Vars: any = require("../../../src/core/Vars")
@@ -53,6 +54,12 @@ local function run(list: any, w: any, name: string, failures: { string })
 		unit.elevation = entry[5]
 		unit:add()
 	end
+	-- Something that is drawn and collides with nothing.
+	local puddle = Puddle.create()
+	puddle.tile = world:tile(9, 9)
+	puddle.liquid = Vars.content:liquid("water")
+	puddle:set(76, 76)
+	puddle:add()
 	for f, now in w.frames do
 		local camera = Core.camera
 		camera.position:set(f32(now.camera[1]), f32(now.camera[2]))
@@ -90,6 +97,10 @@ return keep({ Core, Vars }, {
 		-- A unit too many goes in the next frame, which never comes.
 		Core.app = { post = function() end }
 		Vars.player = { team = Team.sharded }
+		-- As a game has them: a type that is loaded is seen from as far as its sprite reaches.
+		for _, name in { "dagger", "flare", "fortress", "crawler", "mono", "atrax" } do
+			Vars.content:unit(name):load()
+		end
 		local failures: { string } = {}
 		local ok, err = xpcall(function()
 			for i, w in worlds do

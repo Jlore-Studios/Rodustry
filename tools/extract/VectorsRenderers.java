@@ -1625,6 +1625,8 @@ public class VectorsRenderers{
             opening = true;
             MenuRenderer made = new MenuRenderer();
             opening = false;
+            // How it leaves the batch.
+            Fill.rect(10f, 20f, 30f, 40f);
             long next = Mathf.rand.nextInt();
             buffers.put("menu", (FrameBuffer)read(made, MenuRenderer.class, "shadows"));
             menu = made;
@@ -1671,7 +1673,7 @@ public class VectorsRenderers{
                 Time.delta = f == 0 ? 1f : rand.random(0f, 3000f);
                 Time.time = rand.random(0f, 5000f);
                 Time.globalTime = Time.time;
-                int width = rand.random(200, 1500), height = rand.random(200, 1500);
+                int width = rand.random(200, f == 2 ? 6000 : 1500), height = rand.random(200, 1500);
                 Core.graphics = new arc.mock.MockGraphics(){
                     @Override public int getWidth(){ return width; }
                     @Override public int getHeight(){ return height; }
@@ -1680,6 +1682,7 @@ public class VectorsRenderers{
                 events.clear();
                 Draw.reset();
                 Draw.z(0f);
+                Draw.color(1f, 0.5f, 0f, 0.5f);
                 Draw.proj().setOrtho(0f, 0f, 100f, 50f);
                 made.render();
                 Fill.rect(10f, 20f, 30f, 40f);
@@ -1717,6 +1720,8 @@ public class VectorsRenderers{
         String[] types = {"dagger", "flare", "fortress", "crawler", "mono", "atrax"};
         Vars.player = Player.create();
         Vars.avoidance = new Avoid();
+        // As a game has them: a type that is loaded is seen from as far as its sprite reaches.
+        for(String name : types) Vars.content.unit(name).load();
         for(int w = 0; w < 2; w++){
             int width = 30 + w * 9, height = 33 - w * 12;
             Groups.clear();
@@ -1739,9 +1744,15 @@ public class VectorsRenderers{
                 unit.add();
                 units.add("[\"" + type.name + "\", " + unit.team.id + ", " + full(unit.x) + ", " + full(unit.y) + ", " + full(unit.elevation) + "]");
             }
+            // Something that is drawn and collides with nothing.
+            Puddle puddle = Puddle.create();
+            puddle.tile = Vars.world.tile(9, 9);
+            puddle.liquid = Liquids.water;
+            puddle.set(76f, 76f);
+            puddle.add();
             for(int f = 0; f < 8; f++){
                 Core.camera.position.set(rand.random(-20f, width * 8f), rand.random(-20f, height * 8f));
-                Core.camera.resize(rand.random(30f, f == 7 ? 900f : 200f), rand.random(30f, f == 7 ? 900f : 200f));
+                Core.camera.resize(rand.random(f == 7 ? 600f : 30f, f == 7 ? 900f : 200f), rand.random(f == 7 ? 600f : 30f, f == 7 ? 900f : 200f));
                 Core.camera.update();
                 Vars.debugDrawAvoidance = f % 3 == 1;
                 Avoid.none = f == 4;
