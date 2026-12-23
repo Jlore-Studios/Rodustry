@@ -67,7 +67,7 @@ local function vars(): any
 end
 
 local function indexer(): any
-	return vars().indexer or notPorted("the block indexer")
+	return vars().indexer
 end
 
 --prevents allocations in anyEntities

@@ -146,10 +146,6 @@ return keep({}, {
 		local pred = function(): boolean
 			return true
 		end
-		fails(function()
-			Units.findEnemyTile(Team.crux, 1, 2, 3, pred)
-		end, "not yet ported (the block indexer)")
-
 		local asked: { any } = {}
 		local function answer(name: string): any
 			return function(_: any, ...: any): any

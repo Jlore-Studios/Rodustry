@@ -243,8 +243,6 @@ bullets.builds = {} :: { any }
 function bullets.emptyWorld(width: number, height: number)
 	Groups.clear()
 	Vars.state.rules = Rules.new()
-	-- adding a unit over the cap kills it
-	Vars.state.rules.disableUnitCap = true
 	Vars.state.teams = Teams.new()
 	Vars.state.envAttrs = Attributes.new()
 	local world: any = World.new()

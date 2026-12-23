@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/BulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but sounds and bullets that are units; create's overloads are one method.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but sounds; create's overloads are one method.
 --
 -- A bullet type: what a turret or a unit shoots. It is content, but unnamed: the dump names it bullet#id, and the
 -- content check compares it by id.
@@ -19,8 +19,7 @@
 --     content check skips. unitSort is a function, which the dump only marks as one: titan's bullets get theirs in
 --     Blocks.sorts.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": a client's sounds, a bullet that is a unit
--- (spawnUnit, which needs MissileAI), and what heals or burns the buildings around a hit, until Vars has the block indexer.
+-- Partial (port/status.json), erroring "not yet ported": a client's sounds.
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Content = require("../../ctype/Content")
@@ -90,10 +89,6 @@ local function missileAI(): any
 		missileAIModule = (require :: any)("../../ai/types/MissileAI")
 	end
 	return missileAIModule
-end
-
-local function indexer(): any
-	return Vars.indexer or notPorted("the block indexer")
 end
 
 -- sound.at(...): the sounds aren't ported, so on a headless server, which plays none, this only takes the pitch, which
@@ -783,14 +778,14 @@ function BulletType.createSplashDamage(self: BulletType, b: any, x: number, y: n
 		end
 
 		if self:heals() then
-			indexer():eachBlock(b.team, x, y, self.splashDamageRadius, damaged, function(other: any)
+			Vars.indexer:eachBlock(b.team, x, y, self.splashDamageRadius, damaged, function(other: any)
 				self.healEffect:at(other.x, other.y, 0, self.healColor, other.block)
 				other:heal(f32(f32(f32(self.healPercent / 100) * other.maxHealth) + self.healAmount))
 			end)
 		end
 
 		if self.makeFire then
-			indexer():eachBlock(nil, x, y, self.splashDamageRadius, function(other: any): boolean
+			Vars.indexer:eachBlock(nil, x, y, self.splashDamageRadius, function(other: any): boolean
 				return other.team ~= b.team
 			end, function(other: any)
 				Fires.create(other.tile)

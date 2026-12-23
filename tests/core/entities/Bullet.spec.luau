@@ -22,6 +22,7 @@ local LAccess: any = require("../../../src/core/logic/LAccess")
 local Lightning = require("../../../src/core/entities/Lightning")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local MassDriver: any = require("../../../src/core/world/blocks/distribution/MassDriver")
+local EmpBulletType: any = require("../../../src/core/entities/bullet/EmpBulletType")
 local MissileAI: any = require("../../../src/core/ai/types/MissileAI")
 local MultiBulletType = require("../../../src/core/entities/bullet/MultiBulletType")
 local Num = require("../../../src/core/java/Num")
@@ -31,6 +32,7 @@ local Pools = require("../../../src/core/arc/util/pooling/Pools")
 local Puddle: any = require("../../../src/core/entities/Puddle")
 local Puddles = require("../../../src/core/entities/Puddles")
 local QuadTree = require("../../../src/core/arc/math/geom/QuadTree")
+local Rand = require("../../../src/core/arc/math/Rand")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local Team = require("../../../src/core/game/Team")
@@ -691,6 +693,7 @@ return keep({}, {
 		end
 		for c, case in bullets.vectors("spawns") do
 			bullets.emptyWorld(32, 32)
+			Vars.state.rules.disableUnitCap = true -- adding a unit over the cap kills it
 			local spawn = Vars.content:unit(case.unit)
 			local type_: any = BulletType.new()
 			type_[if case.leaves then "despawnUnit" else "spawnUnit"] = spawn
@@ -774,6 +777,89 @@ return keep({}, {
 			bullets.takeLog()
 			Time.clear()
 		end
+	end),
+
+	["hits find through the game's own indexer every building in reach"] = bullets.headless(function()
+		local rand, touched = Rand.new(20261223), 0
+		local BLOCKS = { "copper-wall", "battery", "power-node", "battery-large", "thorium-wall-large" }
+		for case = 1, 60 do
+			local placed: { any } = {}
+			for i = 1, 9 do
+				placed[i] = {
+					3 + (i - 1) % 3 * 5 + rand:randomInt(1),
+					3 + (i - 1) // 3 * 5 + rand:randomInt(1),
+					BLOCKS[rand:randomInt(#BLOCKS - 1) + 1],
+					if rand:chance(0.5) then Team.crux else Team.sharded,
+					rand:random(0.1, 1),
+				}
+			end
+			local type_: any = if case % 2 == 0 then EmpBulletType.new() else BulletType.new(2, 10)
+			if case % 2 == 0 then
+				type_.radius = rand:random(20, 90)
+			else
+				type_.splashDamage, type_.splashDamageRadius = 5, rand:random(20, 90)
+				type_.healPercent, type_.healAmount = 10, 3
+				type_.makeFire = case % 4 == 1
+			end
+			type_.hitEffect, type_.despawnEffect = Fx.none, Fx.none
+			local x, y = rand:random(40, 100), rand:random(40, 100)
+			local function run(plain: boolean): { any }
+				bullets.emptyWorld(4, 4)
+				Vars.initWorld()
+				local world: any = Vars.world
+				world:loadGenerator(18, 18, function(tiles: any)
+					tiles:fill()
+					tiles:eachTile(function(tile: any)
+						tile:setFloor(Vars.content:block("stone"):asFloor())
+					end)
+				end)
+				local builds: { any } = {}
+				for i, at in placed do
+					local tile = world:tile(at[1], at[2])
+					tile:setBlock(Vars.content:block(at[3]), at[4], 0)
+					builds[i] = tile.build
+					tile.build.health = f32(tile.build.maxHealth * at[5])
+				end
+				local game = Vars.indexer
+				bullets.builds = builds
+				ready(case) -- which puts the plain list in its place
+				-- every building within reach of its edge, as Java's indexer has it. Buildings tell it of their
+				-- health besides, which the list has no use for.
+				local list: any = setmetatable({}, { __index = game })
+				function list.allBuildings(_: any, wx: number, wy: number, range: number, cons: (any) -> ())
+					for _, build in builds do
+						if build:within(wx, wy, range + build:hitSize() / 2) then
+							cons(build)
+						end
+					end
+				end
+				function list.eachBlock(_: any, team: any, wx: any, wy: any, range: any, pred: any, cons: any): boolean
+					local any = false
+					list:allBuildings(wx, wy, range, function(build: any)
+						if (team == nil or build.team == team) and pred(build) then
+							any = true
+							cons(build)
+						end
+					end)
+					return any
+				end
+				Vars.indexer = if plain then list else game
+				local b = type_:create(nil, Team.crux, x, y, 0)
+				type_:hit(b, x, y, false)
+				local out: { any } = {}
+				for i, build in builds do
+					local tile = build.tile
+					out[i] = { bits(build.health), bits(build.timeScale), Fires.has(tile.x, tile.y) }
+					local before = bits(f32(build.maxHealth * placed[i][5]))
+					if out[i][1] ~= before or build.timeScale ~= 1 or out[i][3] then
+						touched += 1
+					end
+				end
+				return out
+			end
+			assert.equal(run(false), run(true), `case {case}`)
+		end
+		assert.truthy(touched > 100, `only {touched} buildings were hit`)
 	end),
 
 	["each kind's constructor sets what Java's does"] = bullets.headless(function()
@@ -1130,10 +1216,6 @@ return keep({}, {
 		type_.hitEffect = Fx.none
 		type_:init()
 		local b = type_:create(nil, Team.crux, 8, 8, 0)
-		type_.makeFire, type_.splashDamageRadius = true, 8
-		assert.errors(function()
-			type_:createSplashDamage(b, 8, 8)
-		end, "not yet ported (the block indexer)")
 		Vars.headless = false
 		assert.errors(function()
 			type_:hit(b)
