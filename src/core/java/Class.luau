@@ -407,6 +407,15 @@ end
 
 -- Modules --------------------------------------------------------------------------------------------------------------
 
+-- Whether require says with this message that there is no such module. Lune says "error requiring module "x": could not
+-- resolve ...", and Roblox "error requiring "x": could not resolve child component ...". What is wrong inside a module
+-- that is there reads otherwise.
+function Class.isMissing(message: string): boolean
+	-- The second is a folder with no module of its own: entities/bullet, where a disk ignores case, for entities/Bullet.
+	return string.match(message, "error requiring .*could not resolve") ~= nil
+		or string.find(message, "no module present at resolved path", 1, true) ~= nil
+end
+
 -- Requires the module at this path under src/core, or gives nil if there is no such file. An error the module itself
 -- raises passes through.
 local function load(path: string): any
@@ -416,12 +425,7 @@ local function load(path: string): any
 	if ok then
 		return result
 	end
-	local message = tostring(result)
-	if
-		(string.find(message, "error requiring module", 1, true) and string.find(message, "could not resolve", 1, true))
-		-- a folder with no module of its own: entities/bullet, where a disk ignores case, for entities/Bullet
-		or string.find(message, "no module present at resolved path", 1, true)
-	then
+	if Class.isMissing(tostring(result)) then
 		return nil
 	end
 	return error(result, 0)
