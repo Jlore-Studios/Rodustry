@@ -70,7 +70,10 @@ local function load(self: any, encoded: buffer, offset: number, length: number, 
 	end)
 	if not ok then
 		local where = if file == nil then "" else ` ({file})`
-		error(`ArcRuntimeException: Failed to load PNG data{where}: {result}`, 0)
+		-- With its cause, which the editor shows.
+		local Throwable = (require :: any)("../../java/Throwable")
+		local message = "Failed to load PNG data" .. where
+		error(Throwable.new("arc.util.ArcRuntimeException", message, Throwable.of(result)), 0)
 	end
 	self.pixels = result
 	self.width = reader.width

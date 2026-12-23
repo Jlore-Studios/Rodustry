@@ -18,6 +18,7 @@
 --   - getPixmap(name) and getPixmap(region) are one method. A texture without pixels, as Sprites' are, has none to give,
 --     and errors, unless its host sets its data (Texture's header).
 --   - putRegion(region) is the port's, for PixmapPacker, which upstream has add to getRegions() and getRegionMap().
+--   - mapRegion(name, region?) is the port's, for what upstream does to getRegionMap() itself.
 --   - white() keeps its name, and the field it caches in is whiteField (CLAUDE.md, rule 3).
 local JavaEnum = require("../../../java/JavaEnum")
 local NinePatch = require("./NinePatch")
@@ -391,6 +392,16 @@ end
 -- Returns the region map in the atlas.
 function TextureAtlas.getRegionMap(self: TextureAtlas): any
 	return self.regionmap
+end
+
+-- The port's: getRegionMap().put(name, region), or getRegionMap().remove(name) without a region, for find to see.
+function TextureAtlas.mapRegion(self: TextureAtlas, name: string, region: AtlasRegion?)
+	if region == nil then
+		self.regionmap:remove(name)
+	else
+		self.regionmap:put(name, region)
+	end
+	self.byName[name] = region
 end
 
 -- Returns the blank 1x1 texture region, if it exists.

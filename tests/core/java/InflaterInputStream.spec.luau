@@ -124,7 +124,7 @@ return {
 		assert.equal(s:available(), 1)
 		io.raises(function()
 			s:read()
-		end, "ZipException: bad block type", "then a read errors with Zlib's message")
+		end, "ZipException: invalid block type", "then a read errors with Zlib's message")
 	end,
 
 	["a stream that stops in its checksum ends early, after its last byte"] = function()

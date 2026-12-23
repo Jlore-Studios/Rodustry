@@ -38,6 +38,8 @@ Vars.minModGameVersion = 136
 Vars.minJavaModGameVersion = 154
 -- If true, a button to view sector submission threads is shown.
 Vars.showSectorSubmissions = false
+-- List of all locales that can be switched to. Null in upstream until init() reads them, and the same here: a host sets it.
+Vars.locales = nil :: any
 -- Default accessible content types used for player-selectable icons.
 Vars.defaultContentIcons =
 	{ ContentType.item, ContentType.liquid, ContentType.block, ContentType.unit, ContentType.status }

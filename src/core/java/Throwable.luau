@@ -114,6 +114,8 @@ local PACKAGES: { [string]: string } = {
 	BufferOverflowException = "java.nio.",
 	BufferUnderflowException = "java.nio.",
 	ArcRuntimeException = "arc.util.",
+	DataFormatException = "java.util.zip.",
+	ZipException = "java.util.zip.",
 	JsonParseException = "arc.util.serialization.Jval$",
 }
 
@@ -148,6 +150,7 @@ local IO = {
 	FileNotFoundException = true,
 	UTFDataFormatException = true,
 	UnsupportedEncodingException = true,
+	ZipException = true,
 }
 
 -- Whether what pcall caught is a java.io.IOException, one of those the port throws: Java's catch(IOException).
