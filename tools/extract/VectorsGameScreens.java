@@ -289,7 +289,7 @@ public class VectorsGameScreens{
             "show", 1, "act", 0.5, "draw", 0, "tell", 0, "text", 1, "act", 0.5, "act", 0.1, "show", 2, "act", 0.5, "draw", 0, "tell", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5, "show", 101, "act", 0.5, "draw", 0, "text", 1, "tell", 0, "act", 0.5, "act", 0.1,
             "launch", 10, "show", 211, "act", 0.5, "draw", 0, "tell", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5, "launch", 10, "show", 214, "act", 0.5, "draw", 0, "tell", 0, "text", 1, "act", 0.5, "act", 0.1, "tell", 0, "launch", 10, "show", 213, "act", 0.5, "tell", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5,
             // as much of an item as the core costs, and one
-            "launch", 1000, "show", 3, "act", 0.1, "launch", 1, "show", 3, "act", 0.1, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1,
+            "show", 3, "text", 1, "launch", 1000, "show", 3, "act", 0.1, "launch", 1, "show", 3, "act", 0.1, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1,
             // a tall phone's buttons, on two rows
             "has", 0, "debug", 1, "mobile", 1, "show", 0, "act", 0.1, "draw", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5, "size", 500, "show", 0, "act", 0.1, "draw", 0, "debug", 0, "mobile", 0, "show", 0, "act", 0.1, "size", 800};
         return c;
