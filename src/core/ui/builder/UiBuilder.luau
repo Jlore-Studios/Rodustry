@@ -228,7 +228,7 @@ end
 local function keyAt(ordinal: number): JavaEnum.Value
 	local key = UiKey.all[ordinal + 1]
 	if key == nil then
-		error(`Index {ordinal} out of bounds for length {#UiKey.all}`, 3)
+		error(`ArrayIndexOutOfBoundsException: Index {ordinal} out of bounds for length {#UiKey.all}`, 0)
 	end
 	return key
 end

@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ShieldArcAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: its static consumers are the module's own.
 
 -- An arc shield in front of the unit that absorbs or deflects bullets and pushes enemy units out. The
 -- shield's remaining health is the synced data float.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
--- displayBars (the ui lane's Bar).
 local Ability = require("./Ability")
 local Angles = require("../../arc/math/Angles")
+local Bar = require("../../ui/Bar")
 local Color = require("../../arc/graphics/Color")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Fx = require("../../content/Fx")
@@ -18,6 +16,7 @@ local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
+local Pal = require("../../graphics/Pal")
 local Rules = require("../../game/Rules")
 local Sounds = require("../../gen/Sounds")
 local Strings = require("../../arc/util/Strings")
@@ -32,10 +31,6 @@ local ShieldArcAbility = setmetatable({}, Ability)
 ShieldArcAbility.__index = ShieldArcAbility
 
 export type ShieldArcAbility = any
-
-local function notPorted(what: string): never
-	error(`ShieldArcAbility: not yet ported ({what})`, 3)
-end
 
 local paramUnit: any = nil
 local paramField: any = nil
@@ -297,8 +292,10 @@ function ShieldArcAbility.draw(self: ShieldArcAbility, unit: any)
 	end
 end
 
-function ShieldArcAbility.displayBars(_self: ShieldArcAbility, _unit: any, _bars: any)
-	notPorted("the UI bars")
+function ShieldArcAbility.displayBars(self: ShieldArcAbility, unit: any, bars: any)
+	bars:add(Bar.new("stat.shieldhealth", Pal.accent, function(): number
+		return f32(self.data / self:scaledMax(unit))
+	end)):row()
 end
 
 function ShieldArcAbility.instanceOf(x: any): boolean

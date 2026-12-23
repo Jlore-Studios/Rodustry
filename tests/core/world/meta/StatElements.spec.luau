@@ -294,21 +294,8 @@ end
 -- whose setStats stops before the stat. Any other difference fails, and one that lands is compared from then on, so its
 -- line here can go whenever a lane sees it.
 local WAITS: { { string } } = {
-	-- world: Block.setStats' "none. unable to clog" line, for a block that holds items without a capacity.
-	{ "block", "electrolyzer" },
-	{ "block", "atmospheric-concentrator" },
-	{ "block", "vent-condenser" },
-	-- defense
-	{ "block", "ForceProjector: not yet ported (UI)" },
-	-- payloads
-	{ "block", "UnitFactory: not yet ported (UI)" },
-	{ "block", "Reconstructor: not yet ported (UI)" },
-	{ "block", "UnitAssembler: not yet ported (UI)" },
 	-- production
 	{ "block", "Separator: not yet ported (UI)" },
-	-- units: the panel an ability's text is in, and the ores a unit mines.
-	{ "unit", "Ability: not yet ported" },
-	{ "unit", "UnitType: not yet ported (UI)" },
 }
 
 local function waits(kind: string, what: string): boolean

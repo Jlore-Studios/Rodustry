@@ -108,12 +108,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 - **world**: `Block`'s own bars, and `Block.drawPlaceText`, now that `Bar` and the fonts are in.
 - **ui**: `Vars.ui.picker`, a `ColorPicker`, which a light's button asks for.
-- Tables other lanes' stats build, which can be ported now (`StatElements.spec`'s `WAITS`; its vectors have Java's trees):
-  **defense**, `ForceProjector`; **payloads**, `UnitFactory`, `Reconstructor` and `UnitAssembler`; **production**,
-  `Separator`; **units**, `Ability.display`'s panel (`Styles.grayPanel` is here now), and the ores a unit mines.
-  A core's list of units needs `TextButton`.
-- Stat text any lane can port now, in its own files (`StatTexts.spec`'s `WAITS`): **world**, `Block.setStats`' "none"
-  line; **distribution**, `Junction`'s capacity and `MassDriver`'s reload; **defense**, `ShockMine`'s damage.
+- **production**: `Separator`'s output table (`StatElements.spec`'s `WAITS`; its vectors have Java's trees).
+- **distribution**: `Junction`'s capacity and `MassDriver`'s reload (`StatTexts.spec`'s `WAITS`).
 - **production**: `Pump.setStats` rounds `60 * pumpAmount * size * size` once, and Java rounds each step: an impulse pump
   shows 118.8 where Java shows 118.799.
 
