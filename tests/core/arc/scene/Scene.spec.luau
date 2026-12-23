@@ -42,6 +42,7 @@ local MockInput = require("../../../../src/core/arc/mock/MockInput")
 local Application = require("../../../../src/core/arc/Application")
 local Num = require("../../../../src/core/java/Num")
 local Obj = require("../../../../src/core/java/Obj")
+local Pools = require("../../../../src/core/arc/util/pooling/Pools")
 local Rect = require("../../../../src/core/arc/math/geom/Rect")
 local ResizeListener = require("../../../../src/core/arc/scene/event/ResizeListener")
 local Scaling = require("../../../../src/core/arc/util/Scaling")
@@ -70,11 +71,15 @@ local function float(x: number): number
 	return buffer.readf32(scratch, 0)
 end
 
--- Floats' bits, apart by spaces, as the vectors write them.
+-- Floats' bits, apart by spaces, as the vectors write them. A number no float has was never rounded.
 local function bits(...: number): string
 	local out = {}
 	for i = 1, select("#", ...) do
-		out[i] = string.format("%d", Num.floatToIntBits((select(i, ...))) % 4294967296)
+		local x = (select(i, ...))
+		if x == x and f32(x) ~= x then
+			error(`{x} isn't a float`, 2)
+		end
+		out[i] = string.format("%d", Num.floatToIntBits(x) % 4294967296)
 	end
 	return table.concat(out, " ")
 end
@@ -217,7 +222,8 @@ end
 
 local function drawn(e: any)
 	local t = Draw.trans()
-	tell("draw", name(e), bits(e.x, e.y, e.parentAlpha), bits(table.unpack(t.val, 1, 9)))
+	local own = `{bits(e.x, e.y, e.parentAlpha)} {bits(table.unpack(t.val, 1, 9))}`
+	tell("draw", name(e), if e.parent == nil then own else `{own} {bits(e.parent.x, e.parent.y)}`)
 end
 
 -- An element that tells what its methods are asked.
@@ -425,7 +431,7 @@ end
 
 local function kept(l: any): string
 	if Obj.instanceOf(l, ClickListener) then
-		return `{l:isPressed()} {l:isOver()} {l:isVisualPressed()} {l:inTapSquare()} {l:inTapSquare(3, 4)} {l:getTapCount()} {l:getPressedPointer()} {ordinal(
+		return `{l.overAny} {l:isPressed()} {l:isOver()} {l:isVisualPressed()} {l:inTapSquare()} {l:inTapSquare(3, 4)} {l:getTapCount()} {l:getPressedPointer()} {ordinal(
 			l:getPressedButton()
 		)} {ordinal(l:getButton())} {bits(l:getTouchDownX(), l:getTouchDownY(), l:getTapSquareSize())}`
 	end
@@ -537,7 +543,11 @@ local function besides(method: string): (o: Args) -> any
 		if not o.g:hasChildren() or o.g:getChildren():first() == o.f then
 			return "none"
 		end
-		o.g[method](o.g, o.g:getChildren():first(), o.f)
+		local child = o.g:getChildren():get(o.n % o.g:getChildren().size)
+		if child == o.f then
+			return "same"
+		end
+		o.g[method](o.g, child, o.f)
 		return nil
 	end)
 end
@@ -620,10 +630,10 @@ function ops.setScaleOne(o)
 	o.e:setScale(if o.x then 1 else o.c)
 end
 function ops.scaleBy(o)
-	o.e:scaleBy(o.c, o.d)
+	o.e:scaleBy(f32(o.c / 3), f32(o.d / 3))
 end
 function ops.scaleByOne(o)
-	o.e:scaleBy(o.c)
+	o.e:scaleBy(f32(o.c / 3))
 end
 function ops.setRotation(o)
 	o.e:setRotation(if o.x then 0 else o.a)
@@ -761,7 +771,9 @@ function ops.cullable(o)
 	o.e.cullable = o.x
 end
 function ops.cullingArea(o)
-	o.g:setCullingArea(if o.n < 5 then nil else Rect.new(f32(o.c * 30), f32(o.d * 30), math.abs(o.a), math.abs(o.b)))
+	o.g:setCullingArea(
+		if o.n < 5 then nil else Rect.new(f32(o.c * 40), f32(o.d * 40), f32(math.abs(o.a) / 5), f32(math.abs(o.b) / 5))
+	)
 	return o.g:getCullingArea() == nil
 end
 function ops.transform(o)
@@ -840,6 +852,8 @@ function ops.helper(o)
 		e:scrolled(function(s: number)
 			tell("scrolled", bits(s))
 		end)
+		scene:setScrollFocus(e)
+		return scene:scrolled(o.c, o.d)
 	elseif n == 2 then
 		e:keyDown(KeyCode.a, function()
 			tell("key a")
@@ -885,6 +899,7 @@ function ops.helper(o)
 			end)
 		end
 	end
+	return nil
 end
 function ops.fireClick(o)
 	o.e:fireClick()
@@ -923,16 +938,22 @@ function ops.drag(o)
 	event.stageX = o.a
 	event.stageY = o.b
 	local s = ""
-	if o.n < 3 then
-		s = tostring(drag:touchDownInt(event, o.c, o.d, o.j % 2, o.n - 1))
-	elseif o.n < 7 then
-		drag:touchDragged(event, f32(o.c * 9), f32(o.d * 9), o.j % 2)
-	elseif o.n < 8 then
-		drag:touchUpInt(event, o.c, o.d, o.j % 2, 0)
-	else
-		drag:setButton(o.j - 1)
+	for q = 0, 7 do
+		local m = (o.n + q * (o.j + 1)) % 9
+		local dx = f32((if q % 3 == 1 then -o.c else o.c) * 9)
+		local dy = if q % 4 == 1 then f32(-o.d * 9) else o.d
+		if m < 3 then
+			s ..= `{drag:touchDownInt(event, dx, dy, o.j // 6, m - 1)} `
+		elseif m < 6 then
+			drag:touchDragged(event, dy, dx, o.j // 6)
+		elseif m < 8 then
+			drag:touchUpInt(event, dx, dy, o.j // 6, 0)
+		else
+			drag:setButton(o.j - 1)
+		end
+		s ..= kept(drag) .. " "
 	end
-	return s .. kept(drag)
+	return s
 end
 function ops.addAction(o)
 	local action = Count.new(#actions, o.n % 3, o.j % 5)
@@ -1017,7 +1038,27 @@ function ops.cancelTouchFocusExcept(o)
 	scene:cancelTouchFocusExcept(o.l, o.e)
 end
 function ops.removeTouchFocus(o)
-	scene:removeTouchFocus(o.l, o.e, o.f, o.n % 2, o.button)
+	local focuses = scene.touchFocuses
+	if focuses.size == 0 then
+		return "none"
+	end
+	-- one there is, or all of it but one part
+	local focus, j = focuses:get(o.n % focuses.size), o.j
+	scene:removeTouchFocus(
+		if j == 1 then nil else focus.listener,
+		if j == 2 then nil else focus.listenerActor,
+		if j == 3 then nil else focus.target,
+		if j == 4 then 7 else focus.pointer,
+		if j == 5 then KeyCode.unknown else focus.button
+	)
+	return focuses.size
+end
+function ops.rootTouch(o)
+	local before = root.touchableField
+	root.touchableField = Touchable.enabled
+	local handled = scene:touchDown(o.sx, o.sy, 0, o.button)
+	root.touchableField = before
+	return handled
 end
 function ops.act(o)
 	if o.x then
@@ -1082,6 +1123,17 @@ function ops.requestRendering(o)
 	return scene:getActionsRequestRendering()
 end
 
+-- Scene's class for a touch focus, which is its own.
+local TouchFocus: any
+
+-- How many objects each pool has free.
+local function free(): string
+	local FocusEvent = FocusListener.FocusEvent
+	return `{Pools.get(InputEvent, InputEvent.new):getFree()} {Pools.get(FocusEvent, FocusEvent.new):getFree()} {Pools
+		.get(TouchFocus, TouchFocus.new)
+		:getFree()}`
+end
+
 -- What an element is, for a script to tell when it changes.
 local function state(e: any): string
 	local t = e.translation
@@ -1129,6 +1181,10 @@ local function replay(script: any, number: number)
 		for id = 1, 8 do
 			table.insert(elements, if id < 5 then Branch.new(id) else Leaf.new(id))
 		end
+		scene:addTouchFocus(nil, nil, nil, 0, nil)
+		TouchFocus = getmetatable(scene.touchFocuses:pop())
+		Pools.clear()
+		local freed = free()
 		local states = {}
 		for i, element in elements do
 			element.name = `n{i - 1}`
@@ -1174,6 +1230,10 @@ local function replay(script: any, number: number)
 					states[id] = now
 					table.insert(changed, `{id - 1}: {now}`)
 				end
+			end
+			if free() ~= freed then
+				freed = free()
+				table.insert(changed, `free: {freed}`)
 			end
 			assert.equal(table.concat(changed, "\n"), table.concat(step[12], "\n"), where)
 		end
@@ -1338,6 +1398,9 @@ return {
 			assert.equal({ l.scrollUp:isScheduled(), l.scrollDown:isScheduled() }, { true, false })
 			l.scrollUp.run()
 			assert.near(y, 85, 1e-4)
+			for _ = 1, 60 do
+				Time.updateGlobal()
+			end
 			-- below it: down
 			l:drag(nil, 199, -1, 0)
 			assert.equal({ l.scrollUp:isScheduled(), l.scrollDown:isScheduled() }, { false, true })
@@ -1410,7 +1473,15 @@ return {
 			assert.errors(function()
 				Scene.new():table()
 			end, "not yet ported")
+			assert.errors(function()
+				e:addListener(nil)
+			end, "IllegalArgumentException: listener cannot be null.")
+			assert.errors(function()
+				e:isDescendantOf(nil)
+			end, "IllegalArgumentException: actor cannot be null.")
 			assert.equal({ e:toString(), g:toString() }, { "Element", "Group" })
+			local detector = ElementGestureListener.new():getGestureDetector()
+			assert.equal({ detector.longPressSeconds, detector.tapRectangleWidth }, { f32(1.1), 20 })
 			local plain: any = setmetatable({}, Action)
 			assert.equal(plain:toString(), "")
 
@@ -1443,6 +1514,7 @@ return {
 			})
 			v:setMinWorldWidth(400)
 			v:setMinWorldHeight(100)
+			assert.equal(v:getMinWorldHeight(), 100)
 			v:setMaxWorldWidth(0)
 			v:setMaxWorldHeight(0)
 			v:update(800, 400)
