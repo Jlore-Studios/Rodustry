@@ -89,6 +89,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 - `BlockDisplays.spec` replays `block-displays.json` (`tools/extract/VectorsPowerBlocks.java`): four screens, on
   `VectorsUiScreens`' host, with every kind of config and typed text, and the bars of 1,000 buildings, whose fields run
   from nothing to infinity and NaN and include the sums that only a rounded step gets right.
+- The stats that multiply by a block's size (`Pump`, `Drill`, `BeamDrill`, `WallCrafter`, `AttributeCrafter`) round at
+  each step, as Java does. They rounded once. No `WAITS` line is left in `StatTexts.spec` or `StatElements.spec`.
 - Mutation of the new code: what survives shows nothing different (a bar rounds its fraction itself, a base-10 digit
   can't be out of range).
 - `ColorPicker.show` is `showColor` in the port, which `LightBlock` calls now.
@@ -115,17 +117,14 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 ## Next
 
 `type/ItemSeq`, `type/SectorPreset`, `ctype/UnlockableContent`, `game/Universe` and `game/Schematics`, on
-`lane/power-09-content`. The rest of the lane's files are ported and tested. `powerdraws.luau` notes what `Block.drawPlaceText` is given instead of
-drawing it, as `VectorsPower.java`'s recorder does, and `Fonts.spec` holds the method itself to Java. When a line of
-`WAITS` under Needs lands, drop it.
+`lane/power-09-content`. The rest of the lane's files are ported and tested. `powerdraws.luau` notes what
+`Block.drawPlaceText` is given instead of drawing it, as `VectorsPower.java`'s recorder does, and `Fonts.spec` holds the
+method itself to Java.
 
 ## Needs
 
 - **ui**: `UI.init` making `Vars.ui.picker`, which a light's button and a colored floor's ask for.
 - **systems**: `LStatement` (`logic/LStatement.luau`) calls `picker:show`, which is `picker:showColor` in the port.
-- **distribution**: `Junction`'s capacity and `MassDriver`'s reload (`StatTexts.spec`'s `WAITS`).
-- **production**: `Pump.setStats` rounds `60 * pumpAmount * size * size` once, and Java rounds each step: an impulse pump
-  shows 118.8 where Java shows 118.799.
 
 ## Open problems
 
