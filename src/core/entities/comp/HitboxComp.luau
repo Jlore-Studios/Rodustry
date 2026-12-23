@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/HitboxComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin; floats rounded per step.
 

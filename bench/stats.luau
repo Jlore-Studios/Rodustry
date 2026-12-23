@@ -63,6 +63,15 @@ function stats.median(runs: { Run }): Run
 	return sorted[(#sorted + 1) // 2]
 end
 
+-- What each tick took at least, of two runs of the same ticks.
+function stats.least(a: { number }, b: { number }): { number }
+	local out = table.create(#a)
+	for i, value in a do
+		out[i] = math.min(value, b[i])
+	end
+	return out
+end
+
 -- How many times the baseline's time a run took, as if both had been on one machine.
 function stats.ratio(run: Run, baseline: Run): number
 	return (run.mean / run.speed) / (baseline.mean / baseline.speed)

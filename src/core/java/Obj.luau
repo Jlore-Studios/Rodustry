@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- Java's Object methods on Luau values: equals, hashCode, toString and Comparable's compareTo, as upstream's
 -- collections call them on whatever they hold (CLAUDE.md, rule 3).
