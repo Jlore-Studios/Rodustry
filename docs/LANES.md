@@ -41,9 +41,7 @@ Where this list differs from the table above, this list wins. Every file is port
 
 | Lane | Now |
 |---|---|
-| `bench` | M17: longer steps for a server that is late, in `src/api` and `roblox/server` too |
-| `pathfinding` | Mutation checks of `ai` |
-| `game`, `units`, `systems`, `saves`, `payloads`, `mod`, `ai`, `api`, `arc`, `maps`, `defense`, `entities`, `bullets`, `ui`, `liquids`, `power`, `production`, `view`, `world` | Done; bugs that others find in their folders |
+| `bench`, `pathfinding`, `game`, `units`, `systems`, `saves`, `payloads`, `mod`, `ai`, `api`, `arc`, `maps`, `defense`, `entities`, `bullets`, `ui`, `liquids`, `power`, `production`, `view`, `world` | Done; bugs that others find in their folders |
 | `distribution` | Closed: its work is on `main` |
 
 - **A pull request that is joined on a train is done:** leave it. Merging `main` or the train into it, or pushing to it

@@ -3,27 +3,37 @@
 Where the port stands on 2026-12-23. Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
+**Part 1 is complete** by docs/PLAN.md's list, on 3700d20 (#357), but for its tag, which a person decides about:
+
+- No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
+  replaced and 86 skipped, each with its reason (`port/status.json`).
+- CI passes: 5,000 tests, upstream's own among them, the content parity with nothing pending, and 180 parity scenarios, with
+  one or more for each block class and each AI type. The worlds' hashes and the scenarios are the same on every run.
+- The demo place builds, and `docs/API.md` has nothing "To come".
+- What still says "not yet ported" in `src/` was read through on 2026-12-23. It guards corners of Java's library that nothing
+  here uses (zip64 archives, some of a pattern's classes), or a class that isn't ported, of which there is none left. All 156
+  calls of the net have code, and all 36 languages their names and numbers.
+
 ## Done
 
 - **Every upstream file in scope is settled**: 1,264 of 1,264 (`PORT_STATUS.md`), since #322.
-- M0 to M14: the port, held to Java by vectors (`data/upstream/vectors/`), the content dump, upstream's own tests and 171
+- M0 to M14: the port, held to Java by vectors (`data/upstream/vectors/`), the content dump, upstream's own tests and 180
   parity scenarios, with at least one for each block class and each AI type (`tests/Parity.spec.luau`).
 - M15, the public API: worlds, rounds of Hex PvP and Tower Defense, intents, snapshots with deltas, maps, saves, content
   packs and schematics (`docs/API.md`).
 - M16, the Roblox layer: the demo place's server and client. It was played in Roblox Studio on 2026-12-23, from inside its
   client: joining, building, waves, the campaign on both planets, custom games, the map editor, schematics, saves, a
   round of Tower Defense, Hex PvP alone, a sandbox server with a processor and its logic editor, a round of attack on
-  Glacier to its end, and building by touch at a phone's size.
+  Glacier to its end, building by touch at a phone's size, and a server held up by 30 and 50 ms a Heartbeat, which kept its
+  60 ticks a second.
 - M17: the bench (`bench/README.md`), native code where it helps, and its check in CI.
 
 ## Next
 
-1. A server that is late takes longer steps, of up to 4 ticks, as upstream's does, instead of slowing the game down (lane
-   `bench`, slice 11). The parity scenarios agree with Java at 2, 3 and 4 ticks a step.
-2. What the mutation checks of `ai` found (lane `pathfinding`): tests only.
-3. Several real players at once and a real phone are still to be tried, and nobody has watched the demo place on a screen.
+1. A person's word on the `v0.1.0` tag (below).
+2. Several real players at once and a real phone are still to be tried, and nobody has watched the demo place on a screen.
    Two and three players were played with `tools/play`, in every mode; PvP with one in Studio only waits for another.
-4. Then Part 1 is done (docs/PLAN.md), and a person decides about its tag.
+3. What a game built on this port finds wrong in it is fixed here, with a test.
 
 ## Required checks
 
@@ -32,8 +42,8 @@ Where the port stands on 2026-12-23. Every session reads this first. The coordin
 
 ## For the person
 
-- The `v0.1.0` tag was made on 50a1b53 while 944 files were still to do. Decide whether it stays as a pre-release, or moves
-  once Part 1 is done.
+- The `v0.1.0` tag was made on 50a1b53 while 944 files were still to do. Part 1 is done now: move the tag to it, as
+  docs/PLAN.md has it, or leave it and give this another number.
 - Sounds and music: their terms are unclear ([LICENSES.md](LICENSES.md)), so the port has none. Ask Anuke, or decide to
   replace them.
 - Who may kick, ban and skip waves on a server: `ServerStorage`'s attribute `RodustryAdmins` takes user ids, and names
