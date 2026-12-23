@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- The type of a Java array, for the few places that ask an Object which array it is (TypeIO.writeObject, a block's
 -- config). A Java array is a Luau array (CLAUDE.md, rule 3), and a byte[] is a buffer, so nothing says whether an empty

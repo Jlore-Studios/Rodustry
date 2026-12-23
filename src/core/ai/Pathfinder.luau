@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/Pathfinder.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the thread's loop runs in the game update, on PathClock's ticks and steps.
 
@@ -564,6 +565,8 @@ local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: num
 	local w, h = path.width, path.height
 	local tiles, weights, searches = self.tiles, path.weights, path.searches
 	local cost, team, search = path.cost, path.team.id, path.search
+	-- A cost depends on nothing but the team and what the tile holds, and a map's tiles hold few different things.
+	local costs: { [number]: number } = {}
 
 	while frontier.size > 0 do
 		-- Upstream checks its clock every 200 tiles, after them.
@@ -608,7 +611,12 @@ local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: num
 					newPos = tile - w
 				end
 
-				local otherCost = cost(team, readi32(tiles, newPos * 4))
+				local other = readi32(tiles, newPos * 4)
+				local otherCost = costs[other]
+				if otherCost == nil then
+					otherCost = cost(team, other)
+					costs[other] = otherCost
+				end
 				if otherCost ~= impassable then
 					local newCost = tileCost + otherCost
 					if readi32(weights, newPos * 4) > newCost or readi16(searches, newPos * 2) < search then
@@ -688,10 +696,7 @@ function Pathfinder.new(): Pathfinder
 		self.mainList = Seq.new()
 		clearCache(self)
 
-		for i = 0, self.tileCount - 1 do
-			local tile = world.tiles:geti(i)
-			writei32(self.tiles, i * 4, self:packTile(tile))
-		end
+		self:packTiles(world.tiles)
 
 		-- don't bother setting up paths unless necessary
 		if state.rules.waveTeam:needsFlowField() and not isClient() then
@@ -880,6 +885,138 @@ function Pathfinder.packTile(self: Pathfinder, tile: any): number
 		nearDeep,
 		tile:block().teamPassable
 	)
+end
+
+-- What packTile asks of a tile's neighbors, as bits.
+local SOLID, DEEP, LEG_SOLID, LIQUID, PASSABLE = 1, 2, 4, 8, 16
+
+-- Not upstream's: packTile of every tile, for the loop of WorldLoadEvent. packTile asks each tile the same questions for
+-- each of its neighbors. This asks each tile once, which takes a third of the time: a big map's load was half that loop.
+-- Marking the neighbors of a solid tile as near a solid one isn't needed here, since each of them finds that by itself.
+function Pathfinder.packTiles(self: Pathfinder, tiles: any)
+	local width, count = Pathfinder.wwidth, self.tileCount
+	local height = Pathfinder.wheight
+	local out = self.tiles
+	local facts = buffer.create(count)
+	for i = 0, count - 1 do
+		local tile = tiles:geti(i)
+		buffer.writeu8(
+			facts,
+			i,
+			(if tile:solid() then SOLID else 0)
+				+ (if tile:isDeep() then DEEP else 0)
+				+ (if tile:legSolid() then LEG_SOLID else 0)
+				+ (if tile:floor().isLiquid then LIQUID else 0)
+				+ (if tile:block().teamPassable then PASSABLE else 0)
+		)
+	end
+
+	CoreBlock = CoreBlock or (require :: any)("../world/blocks/storage/CoreBlock")
+	local coreCapture = vars().state.rules.coreCapture
+	-- PathTile.get's answers for tiles without health, by its other parameters: a map has few different ones.
+	local packed: { [number]: number } = {}
+	for i = 0, count - 1 do
+		local tile = tiles:geti(i)
+		local x = i % width
+		local y = i // width
+		local fact = buffer.readu8(facts, i)
+		local isSolid, isDeep = band(fact, SOLID) ~= 0, band(fact, DEEP) ~= 0
+		local isNearLiquid, isNearSolid, isNearLegSolid, isNearGround = false, false, false, false
+		local allDeep, nearDeep = isDeep, isDeep
+		for side = 0, 3 do
+			local at
+			if side == 0 then
+				at = if x + 1 < width then i + 1 else -1
+			elseif side == 1 then
+				at = if y + 1 < height then i + width else -1
+			elseif side == 2 then
+				at = if x > 0 then i - 1 else -1
+			else
+				at = if y > 0 then i - width else -1
+			end
+			if at ~= -1 then
+				local other = buffer.readu8(facts, at)
+				if band(other, LIQUID + DEEP) == LIQUID + DEEP then
+					isNearLiquid = true
+				end
+				if band(other, SOLID + PASSABLE) == SOLID then
+					isNearSolid = true
+				end
+				if band(other, LIQUID) == 0 then
+					isNearGround = true
+				end
+				if band(other, DEEP) == 0 then
+					allDeep = false
+				else
+					nearDeep = true
+				end
+				if band(other, LEG_SOLID) ~= 0 then
+					isNearLegSolid = true
+				end
+			end
+		end
+		if allDeep then
+			for dy = -1, 1, 2 do
+				for dx = -1, 1, 2 do
+					local ox, oy = x + dx, y + dy
+					if
+						ox >= 0
+						and oy >= 0
+						and ox < width
+						and oy < height
+						and band(buffer.readu8(facts, ox + oy * width), DEEP) == 0
+					then
+						allDeep = false
+					end
+				end
+			end
+		end
+
+		local tid, build, block, floor = tile:getTeamID(), tile.build, tile:block(), tile:floor()
+		local life = if build == nil
+				or not isSolid
+				or CoreBlock.instanceOf(block)
+			then 0
+			else math.min(Num.toInt(Num.f32(build.health / 40)), 80)
+		if tid == 0 and build ~= nil and coreCapture then
+			tid = 255
+		end
+		local isLiquid = floor.isLiquid and not block.solid
+		local hurts = floor:damages()
+		local key = tid * 32 + fact
+		key = key * 2 + (if isLiquid then 1 else 0)
+		key = key * 2 + (if hurts then 1 else 0)
+		key = key * 2 + (if isNearLiquid then 1 else 0)
+		key = key * 2 + (if isNearGround then 1 else 0)
+		key = key * 2 + (if isNearSolid then 1 else 0)
+		key = key * 2 + (if isNearLegSolid then 1 else 0)
+		key = key * 2 + (if allDeep then 1 else 0)
+		key = key * 2 + (if nearDeep then 1 else 0)
+		local value: number? = if life == 0 then packed[key] else nil
+		if value == nil then
+			local made = PathTile.get(
+				life,
+				tid,
+				isSolid,
+				isLiquid,
+				band(fact, LEG_SOLID) ~= 0,
+				isNearLiquid,
+				isNearGround,
+				isNearSolid,
+				isNearLegSolid,
+				isDeep,
+				hurts,
+				allDeep,
+				nearDeep,
+				band(fact, PASSABLE) ~= 0
+			)
+			if life == 0 then
+				packed[key] = made
+			end
+			value = made
+		end
+		writei32(out, i * 4, value :: number)
+	end
 end
 
 function Pathfinder.get(self: Pathfinder, x: number, y: number): number
