@@ -35,6 +35,7 @@ local Groups = require("../../../../../src/core/gen/Groups")
 local Interp = require("../../../../../src/core/arc/math/Interp")
 local ItemStack = require("../../../../../src/core/type/ItemStack")
 local Items = require("../../../../../src/core/content/Items")
+local Needs = require("../../../../../src/core/entities/units/Needs")
 local Num = require("../../../../../src/core/java/Num")
 local Payload = require("../../../../../src/core/world/blocks/payloads/Payload")
 local PayloadBlock = require("../../../../../src/core/world/blocks/payloads/PayloadBlock")
@@ -191,6 +192,40 @@ return keep({ Vars }, {
 				rw:b(3)
 			end))
 		end, "not yet ported (EntityMapping)")
+		-- With the mapping, the id's class is made and reads itself from what follows. An id is a signed byte.
+		local mapping = Needs.EntityMapping
+		Needs.EntityMapping = {
+			mapInt = function(id: number): any
+				return if id == -3
+					then function()
+						return {
+							read = function(unit: any, read: any)
+								unit.was = read:s()
+							end,
+						}
+					end
+					else nil
+			end,
+		}
+		local ok, err = pcall(function()
+			local carried: any = Payload.read(readsOf(function(rw: any)
+				rw:bool(true)
+				rw:b(Payload.payloadUnit)
+				rw:b(-3)
+				rw:s(1234)
+			end))
+			assert.truthy(UnitPayload.instanceOf(carried), "a unit payload")
+			assert.equal(carried.unit.was, 1234)
+			assert.errors(function()
+				Payload.read(readsOf(function(rw: any)
+					rw:bool(true)
+					rw:b(Payload.payloadUnit)
+					rw:b(4)
+				end))
+			end, "No type with ID 4 found.")
+		end)
+		Needs.EntityMapping = mapping
+		assert.truthy(ok, err)
 		-- A block payload comes back as it was written, on the empty tile.
 		local router = Vars.content:block("router") :: any
 		local kept: any = BuildPayload.new(router, Team.sharded)

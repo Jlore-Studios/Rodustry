@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/Payload.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the interface defaults and the write/read statics; no unit payloads out of a stream.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: all but EntityMapping, which reading a unit needs.
 
 -- Something a building or a unit can carry: a built block (BuildPayload) or a
 -- unit (UnitPayload), moved between payload blocks and dumped back into the
@@ -12,9 +12,9 @@
 -- reads them back.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - A unit payload out of a stream: EntityMapping, upstream's entity id to
---     class map, comes with the units (M9). A block payload's building errors
---     from Block's buildType until the buildings land.
+--   - A unit payload out of a stream, until the entities lane's EntityMapping, upstream's entity id to class map, is in
+--     Needs and EntityIO reads a unit.
+local Needs = require("../../../entities/units/Needs")
 local Vars = require("../../../Vars")
 
 local Payload = {}
@@ -91,8 +91,15 @@ function Payload.read(read: any): Payload?
 		payload.build.tile = Vars.emptyTile
 		return payload
 	elseif type == Payload.payloadUnit then
-		read:b()
-		return notPorted("EntityMapping")
+		local id = read:b()
+		local EntityMapping = Needs.EntityMapping or notPorted("EntityMapping")
+		local constructor = EntityMapping.mapInt(id)
+		if constructor == nil then
+			error(`RuntimeException: No type with ID {id} found.`, 2)
+		end
+		local unit = constructor()
+		unit:read(read)
+		return (require :: any)("./UnitPayload").new(unit)
 	end
 	error(`IllegalArgumentException: Unknown payload type: {type}`, 2)
 end

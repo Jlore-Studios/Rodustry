@@ -10,20 +10,21 @@ local BlockIndexer = require("../src/core/ai/BlockIndexer")
 local BuildPayload = require("../src/core/world/blocks/payloads/BuildPayload")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
+local ControlPathfinder = require("../src/core/ai/ControlPathfinder")
 local Core = require("../src/core/arc/Core")
 local ContentType = require("../src/core/ctype/ContentType")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
 local EntityGroup = require("../src/core/entities/EntityGroup")
 local EntityProcess = require("../src/core/entities/EntityProcess")
-local Events = require("../src/core/arc/Events") :: any
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
 local Logic = require("../src/core/core/Logic")
 local Needs = require("../src/core/entities/units/Needs")
-local unitclasses = require("./unitclasses")
 local Mathf = require("../src/core/arc/math/Mathf")
+local Pathfinder = require("../src/core/ai/Pathfinder")
+local Pending = require("../src/core/ai/Pending")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local QuadTree = require("../src/core/arc/math/geom/QuadTree")
@@ -39,7 +40,9 @@ local Vars = require("../src/core/Vars")
 local Vec2 = require("../src/core/arc/math/geom/Vec2")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
+local listeners = require("../tools/listeners")
 local longhex = require("./longhex")
+local unitclasses = require("./unitclasses")
 
 local replay = {}
 
@@ -85,6 +88,33 @@ end
 local logic: any = nil
 local launched: { content: any, world: any } = { content = nil, world = nil }
 
+-- InputHandler's calls for a cargo drone, line by line, until the ui lane's port of it lands. Upstream's also send items
+-- flying, an effect, which a headless game doesn't make.
+local inputHandler = {}
+
+function inputHandler.takeItems(build: any, item: any, amount: number, to: any)
+	if to == nil or build == nil then
+		return
+	end
+	local removed = build:removeStack(item, math.min(to:maxAccepted(item), amount))
+	if removed == 0 then
+		return
+	end
+	to:addItem(item, removed)
+end
+
+function inputHandler.transferItemTo(unit: any, item: any, amount: number, _x: number, _y: number, build: any)
+	if build == nil or build.items == nil or item == nil then
+		return
+	end
+	if unit ~= nil and unit:item() == item then
+		unit.stack.amount = math.max(unit.stack.amount - amount, 0)
+	end
+	if amount > 0 then
+		build:handleStack(item, amount, unit)
+	end
+end
+
 -- The launch: the content and one Logic, as the Java harness's setup makes them. Once for a spec's scenarios, and again
 -- where a spec before this one in its process made Vars anew.
 local function launch()
@@ -103,25 +133,24 @@ end
 -- Runs a test in the launched game and leaves none of it to the next spec in its process but the content.
 local function launchedFor<T...>(test: () -> T...): T...
 	local headless, world, settings, indexer = Vars.headless, Vars.world, Core.settings, Vars.indexer
-	local mapping = Needs.EntityMapping
+	local mapping, pathfinder, controlPath = Needs.EntityMapping, Vars.pathfinder, Vars.controlPath
 	unitclasses.install()
+	Pending.provide("Call", inputHandler)
 	launch()
 	Core.settings = Settings.new()
-	-- The indexer listens for good, as nothing in Java makes a second one: what it adds here is taken away after.
-	local listening: { { any } } = {}
-	local on = Events.on
-	Events.on = function(class: any, listener: any)
-		table.insert(listening, { class, listener })
-		on(class, listener)
-	end
-	Vars.indexer = BlockIndexer.new()
-	Events.on = on
+	-- These listen for good, as nothing in Java makes a second one: what they add here is taken away after.
+	local _, listening = listeners.capture(function()
+		Vars.indexer = BlockIndexer.new()
+		Vars.pathfinder = Pathfinder.new()
+		Vars.controlPath = ControlPathfinder.new()
+	end)
+	listeners.add(listening)
 	local results = table.pack(pcall(test :: any))
-	for _, added in listening do
-		Events.remove(added[1], added[2])
-	end
+	listeners.remove(listening)
+	ControlPathfinder.initialized = false
 	Vars.headless, Vars.world, Core.settings, Vars.indexer = headless, world, settings, indexer
-	Needs.EntityMapping = mapping
+	Needs.EntityMapping, Vars.pathfinder, Vars.controlPath = mapping, pathfinder, controlPath
+	Pending.provide("Call", nil)
 	Groups.clear()
 	if not results[1] then
 		error(results[2], 0)
@@ -268,7 +297,7 @@ local function updateTeamStats()
 	local function count(unit: any)
 		unit.team:data():updateCount(unit.type, 1)
 		if EntityProcess.is(unit, "PayloadComp") then
-			for _, payload in unit:getPayloads() do
+			for _, payload in unit.payloads do
 				if UnitPayload.instanceOf(payload) then
 					count(payload.unit)
 				end
@@ -468,6 +497,10 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 				local input = DataInputStream.new(ByteArrayInputStream.new(longhex.hexToBytes(hex)))
 				other:readAll(Reads.new(input), b:version())
 				same(`{b.block.name} at {b.tile.x}, {b.tile.y} read again`, hexOf(other), op.out[index])
+			else
+				-- Java's read makes a unit and its controller, whose timers are random.
+				local unit = b.payload.unit.type.constructor()
+				unit:setType(b.payload.unit.type)
 			end
 		end
 		same("buildings read again", index, #op.out)
