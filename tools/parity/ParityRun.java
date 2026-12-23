@@ -82,6 +82,7 @@ public class ParityRun{
         METRICS.put("blocks", ParityRun::blocks);
         METRICS.put("game", ParityRun::game);
         METRICS.put("plans", ParityRun::plans);
+        METRICS.put("campaign", ParityRun::campaign);
     }
 
     /** The clock, in frames. It starts well past 0, where upstream's "time of the last ..." fields do. */
@@ -291,6 +292,7 @@ public class ParityRun{
         Rules rules = new Rules();
         setRules(rules, scenario.get("rules"));
         state.rules = rules;
+        if(scenario.get("sector") != null) setSector(rules, scenario.get("sector"));
 
         loadMap(name, scenario, map);
         stopThreads();
@@ -682,6 +684,23 @@ public class ParityRun{
     //endregion
     //region rules and fields
 
+    /** Makes the game a sector's, in a campaign that begins with it: what Control.playSector and Universe start from. */
+    static void setSector(Rules rules, Jval values) throws Exception{
+        Planet planet = named(ContentType.planet, values.getString("planet"));
+        Sector sector = planet.sectors.get(values.getInt("id", 0));
+        for(Sector other : planet.sectors) other.info = new SectorInfo();
+        field(Planet.class, "campaignStats").set(planet, new CampaignStats());
+        planet.campaignRules = new CampaignRules();
+        planet.applyDefaultRules(planet.campaignRules);
+        if(values.get("difficulty") != null) planet.campaignRules.difficulty = Difficulty.valueOf(values.getString("difficulty"));
+        setFields(planet.campaignRules, values.get("rules"));
+        setFields(sector.info, values.get("info"));
+        for(String name : new String[]{"seconds", "turn"}) field(Universe.class, name).setInt(universe, 0);
+        for(String name : new String[]{"secondCounter", "turnCounter"}) field(Universe.class, name).setFloat(universe, 0f);
+        rules.sector = sector;
+        planet.applyRules(rules);
+    }
+
     static void setRules(Rules rules, Jval values) throws Exception{
         if(values == null) return;
         for(var e : values.asObject()){
@@ -954,6 +973,52 @@ public class ParityRun{
         List<Object> cooldowns = new ArrayList<>();
         for(Weather.WeatherEntry entry : state.rules.weather) cooldowns.add(entry.cooldown);
         r.put("weatherCooldowns", cooldowns);
+        return r;
+    }
+
+    static Map<String, Object> unitCounts(ObjectIntMap<UnitType> map){
+        Map<String, Object> out = new TreeMap<>();
+        for(UnitType type : content.units()) if(map.get(type) != 0) out.put(type.name, map.get(type));
+        return out;
+    }
+
+    /** The campaign's side: the sector's info, the planet's stats, and the rules the campaign sets. */
+    static Object campaign(){
+        Map<String, Object> r = new LinkedHashMap<>();
+        SectorInfo info = state.rules.sector.info;
+        r.put("captured", info.wasCaptured);
+        r.put("infoWinWave", info.winWave);
+        r.put("seconds", universe.seconds());
+        CampaignStats stats = state.getPlanet().stats();
+        r.put("enemyUnitsDestroyed", unitCounts(stats.enemyUnitsDestroyed));
+        r.put("unitsDestroyed", unitCounts(stats.unitsDestroyed));
+        r.put("unitsProduced", unitCounts(stats.unitsProduced));
+        r.put("enemyBuildingsDestroyed", counts(stats.enemyBuildingsDestroyed));
+        r.put("buildingsDestroyed", counts(stats.buildingsDestroyed));
+        r.put("buildingsBuilt", counts(stats.buildingsBuilt));
+        r.put("buildingsDeconstructed", counts(stats.buildingsDeconstructed));
+        r.put("sectorsLost", stats.sectorsLost);
+        r.put("sectorsCaptured", stats.sectorsCaptured);
+        r.put("wavesLasted", stats.wavesLasted);
+        Rules rules = state.rules;
+        r.put("winWave", rules.winWave);
+        r.put("coreIncinerates", rules.coreIncinerates);
+        r.put("canGameOver", rules.canGameOver);
+        r.put("infiniteResources", rules.infiniteResources);
+        r.put("allowEditRules", rules.allowEditRules);
+        r.put("allowEditWorldProcessors", rules.allowEditWorldProcessors);
+        r.put("worldProcessorPlayerLink", rules.worldProcessorPlayerLink);
+        r.put("disableWorldProcessors", rules.disableWorldProcessors);
+        r.put("fog", rules.fog);
+        r.put("lighting", rules.lighting);
+        r.put("ambientLight", rules.ambientLight.a);
+        r.put("objectiveTimerMultiplier", rules.objectiveTimerMultiplier);
+        Rules.TeamRule enemy = rules.teams.get(rules.waveTeam);
+        r.put("enemy", new ArrayList<>(List.of(enemy.infiniteResources, enemy.fillItems, enemy.rtsAi, enemy.rtsMaxSquad, enemy.buildSpeedMultiplier,
+            enemy.unitFactoryActivationDelay, enemy.blockHealthMultiplier, enemy.unitHealthMultiplier, enemy.unitCostMultiplier, enemy.unitBuildSpeedMultiplier)));
+        Map<String, Object> floors = new TreeMap<>();
+        for(Tile tile : world.tiles) floors.merge(tile.floor().name, 1, (a, b) -> (Integer)a + (Integer)b);
+        r.put("floors", floors);
         return r;
     }
 

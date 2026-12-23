@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/UnitComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no trail or a local player's camera.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no trail.
 
 -- What every unit is: how it moves, flies, drowns and dies, what controls it, and what logic reads and sets on it.
 --
@@ -14,15 +14,14 @@
 --   - heal(amount) does nothing for a heal() without one: only HealthComp has that.
 --   - mounts and abilities are Java arrays, so Luau arrays.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": the camera of a player without a connection
--- (Core.camera), and the scorched pieces a client leaves of a wreck (Effect.decal). The trail is drawing's: nothing makes
--- one yet, so it stays nil.
+-- Partial (port/status.json): the trail is drawing's: nothing makes one yet, so it stays nil.
 local Angles = require("../../arc/math/Angles")
 local BlockFlag = require("../../world/meta/BlockFlag")
 local BuilderComp = require("./BuilderComp")
 local Building = require("../Building")
 local Call = require("../../gen/Call")
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
 local DrawComp = require("./DrawComp")
 local Effect = require("../Effect")
 local EmptyDataAbility = require("../abilities/EmptyDataAbility")
@@ -469,16 +468,13 @@ local function conv(coord: number): number
 end
 
 -- What of a player's view a sensor reads: 0 for a unit no player controls.
-local function view(name: string): (any) -> number
+local function view(name: string, ofCamera: () -> number): (any) -> number
 	return function(entity: any): number
 		local player = entity.controller
 		if not isPlayer(player) then
 			return 0
 		end
-		if player.con == nil then
-			notPorted("Core.camera")
-		end
-		return conv(player.con[name])
+		return conv(if player.con == nil then ofCamera() else player.con[name])
 	end
 end
 
@@ -536,10 +532,18 @@ end
 sensors[LAccess.shootY] = function(entity)
 	return conv(entity.aimY)
 end
-sensors[LAccess.cameraX] = view("viewX")
-sensors[LAccess.cameraY] = view("viewY")
-sensors[LAccess.cameraWidth] = view("viewWidth")
-sensors[LAccess.cameraHeight] = view("viewHeight")
+sensors[LAccess.cameraX] = view("viewX", function(): number
+	return Core.camera.position.x
+end)
+sensors[LAccess.cameraY] = view("viewY", function(): number
+	return Core.camera.position.y
+end)
+sensors[LAccess.cameraWidth] = view("viewWidth", function(): number
+	return Core.camera.width
+end)
+sensors[LAccess.cameraHeight] = view("viewHeight", function(): number
+	return Core.camera.height
+end)
 sensors[LAccess.mining] = function(entity)
 	return flag(entity:mining())
 end
@@ -1361,7 +1365,13 @@ function UnitComp.destroy(entity: any)
 	end
 
 	if not Vars.headless and type.createScorch then
-		notPorted("Effect.decal")
+		for _, wreck in type.wreckRegions do
+			if wreck:found() then
+				local range = f32(type.hitSize / 4)
+				Tmp.v1:rnd(range)
+				Effect.decal(wreck, f32(entity.x + Tmp.v1.x), f32(entity.y + Tmp.v1.y), f32(entity.rotation - 90))
+			end
+		end
 	end
 
 	for _, a in entity.abilities do

@@ -4,7 +4,7 @@
 -- the constructor of every entity class, by its save id and by name. A definition's names are its class's, its own (a
 -- unit type's field) and that in kebab case.
 --
--- map(int) is mapInt. An entity whose class isn't ported yet has a constructor that errors "not yet ported".
+-- map(int) is mapInt.
 -- tests/core/gen/EntityMapping.spec.luau holds ids and names to upstream's.
 local IntMap = require("../arc/struct/IntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
@@ -13,23 +13,17 @@ local EntityMapping = {}
 
 type Prov = () -> any
 
-local function notPorted(name: string): any
-	return {
-		new = function(): never
-			error(`EntityMapping: not yet ported ({name})`, 2)
-		end,
-	}
-end
-
 local BlockUnitUnit = require("../entities/BlockUnitUnit")
 local Building = require("../entities/Building")
 local Bullet = require("../entities/Bullet")
 local BuildingTetherPayloadUnit = require("../entities/BuildingTetherPayloadUnit")
 local CrawlUnit = require("../entities/CrawlUnit")
 local EffectState = require("../entities/EffectState")
+local Decal = require("../entities/Decal")
 local ElevationMoveUnit = require("../entities/ElevationMoveUnit")
 local Fire = require("../entities/Fire")
 local LaunchPad = require("../world/blocks/campaign/LaunchPad")
+local LaunchCore = require("../entities/LaunchCore")
 local LegsUnit = require("../entities/LegsUnit")
 local LegsUnitLegacyArkyid = require("../entities/LegsUnitLegacyArkyid")
 local LegsUnitLegacySpiroct = require("../entities/LegsUnitLegacySpiroct")
@@ -43,6 +37,7 @@ local PayloadUnitLegacyOct = require("../entities/PayloadUnitLegacyOct")
 local PayloadUnitLegacyQuad = require("../entities/PayloadUnitLegacyQuad")
 local PosTeam = require("../entities/PosTeam")
 local PowerGraphUpdater = require("../entities/PowerGraphUpdater")
+local Player = require("../entities/Player")
 local Puddle = require("../entities/Puddle")
 local TankUnit = require("../entities/TankUnit")
 local TargetDummyUnit = require("../entities/TargetDummyUnit")
@@ -55,6 +50,7 @@ local UnitEntityLegacyMono = require("../entities/UnitEntityLegacyMono")
 local UnitEntityLegacyPoly = require("../entities/UnitEntityLegacyPoly")
 local UnitWaterMove = require("../entities/UnitWaterMove")
 local WeatherState = require("../entities/WeatherState")
+local WorldLabel = require("../entities/WorldLabel")
 
 EntityMapping.idMap = {} :: { [number]: Prov }
 EntityMapping.nameMap = ObjectMap.new() :: any
@@ -81,11 +77,11 @@ local entities: { { id: number, class: any, names: { string } } } = {
 	},
 	{ id = 6, class = Building, names = { "Building", "building" } },
 	{ id = 7, class = Bullet, names = { "Bullet", "bullet" } },
-	{ id = 8, class = notPorted("Decal"), names = { "Decal", "decal" } },
+	{ id = 8, class = Decal, names = { "Decal", "decal" } },
 	{ id = 9, class = EffectState, names = { "EffectState", "effect-state" } },
 	{ id = 10, class = Fire, names = { "Fire", "fire" } },
-	{ id = 11, class = notPorted("LaunchCore"), names = { "LaunchCore", "launch-core" } },
-	{ id = 12, class = notPorted("Player"), names = { "Player", "player" } },
+	{ id = 11, class = LaunchCore, names = { "LaunchCore", "launch-core" } },
+	{ id = 12, class = Player, names = { "Player", "player" } },
 	{ id = 13, class = Puddle, names = { "Puddle", "puddle" } },
 	{ id = 14, class = WeatherState, names = { "WeatherState", "weather-state" } },
 	{ id = 15, class = LaunchPad.LaunchPayload, names = { "LaunchPayload", "launch-payload" } },
@@ -137,7 +133,7 @@ local entities: { { id: number, class: any, names: { string } } } = {
 		class = LegsUnitLegacyToxopid,
 		names = { "LegsUnitLegacyToxopid", "legs-unit-legacy-toxopid", "toxopid" },
 	},
-	{ id = 35, class = notPorted("WorldLabel"), names = { "WorldLabel", "world-label" } },
+	{ id = 35, class = WorldLabel, names = { "WorldLabel", "world-label" } },
 	{
 		id = 36,
 		class = BuildingTetherPayloadUnit,

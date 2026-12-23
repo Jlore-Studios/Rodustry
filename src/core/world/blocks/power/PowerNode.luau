@@ -200,7 +200,7 @@ function PowerNode.drawPlace(self: PowerNode, x: number, y: number, _rotation: n
 	Draw.color(Pal.placing)
 	Drawf.circles(px, py, self.laserRange * tilesize)
 
-	self:getPotentialLinks(tile, Vars.player:team(), function(other: any)
+	self:getPotentialLinks(tile, Vars.player.team, function(other: any)
 		Draw.color(self.laserColor1, f32(Renderer.laserOpacity * 0.5))
 		self:drawLaser(px, py, other.x, other.y, self.size, other.block.size)
 

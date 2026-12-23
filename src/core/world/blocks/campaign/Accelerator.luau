@@ -14,8 +14,7 @@
 -- upstream's one instance is. lightningLaunchChance is a double upstream.
 -- beginLaunch and updateLaunch both strike lightning from the edge, one method here (strike); the fins that three
 -- methods work out from the launch's time are liftFin and chargingFin.
--- Not yet ported, each path erroring so (port/status.json): the progress bar's contents (ui's lane). drawSelect's text
--- waits in Block.drawPlaceText, for fonts.
+-- Not yet ported, each path erroring so (port/status.json): the progress bar's contents (ui's lane).
 local Actions = require("../../../arc/scene/actions/Actions")
 local Angles = require("../../../arc/math/Angles")
 local Blending = require("../../../arc/graphics/Blending")

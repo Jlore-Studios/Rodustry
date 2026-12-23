@@ -1,15 +1,13 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- What upstream's annotation processor (AssetsProcess.java) generates as mindustry.gen.Icon: the icon font's characters as
--- drawables.
---
--- Icon.power is a character of Fonts.icon and Icon.powerSmall one of Fonts.def, for each name of Iconc. Each is nil until
--- load(), which needs both fonts.
+
+-- The interface's icons, which upstream generates as mindustry.gen.Icon: a TextureRegionDrawable by each of Iconc's names
+-- (Icon.warning), and a small one by the name and Small (Icon.warningSmall). As in Java, each is nil until load gives it.
 local Fonts = require("../ui/Fonts")
 local Iconc = require("./Iconc")
 local ObjectMap = require("../arc/struct/ObjectMap")
 
-local Icon = {} :: any
+local Icon: { [string]: any } = {}
 
 -- All of them, by name.
 Icon.icons = ObjectMap.new()
@@ -17,12 +15,19 @@ Icon.icons = ObjectMap.new()
 function Icon.load()
 	for _, name in Iconc.NAMES do
 		local code = Iconc.codes[name]
-		local small = Fonts.getGlyph(Fonts.def, code)
-		local icon = Fonts.getGlyph(Fonts.icon, code)
-		Icon[name .. "Small"], Icon[name] = small, icon
-		Icon.icons:put(name, icon)
-		Icon.icons:put(name .. "Small", small)
+		Icon[name .. "Small"] = Fonts.getGlyph(Fonts.def, code)
+		Icon[name] = Fonts.getGlyph(Fonts.icon, code)
+		Icon.icons:put(name, Icon[name])
+		Icon.icons:put(name .. "Small", Icon[name .. "Small"])
 	end
+end
+
+-- The port's: as before load. A test puts things back with it.
+function Icon.unload()
+	for _, name in Icon.icons:keys() do
+		Icon[name] = nil
+	end
+	Icon.icons:clear()
 end
 
 return Icon
