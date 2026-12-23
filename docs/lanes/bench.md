@@ -9,12 +9,13 @@ where a file says `--!native`), on a cloud container's 2.3 GHz Xeon, the middle 
 
 | Scenario | mean | p95 | worst | opening | against 16.7 ms |
 |---|---|---|---|---|---|
-| `serpulo`: 6,600 buildings, 280 units | 113.1 | 143.8 | 3,282 | 13,911 | 7 times too slow |
-| `hex`: 16 players with a base and 14 units each | 88.4 | 144.9 | 481 | 1,395 | 5 times too slow |
-| `tower`: wave 40, 44 enemies, 360 buildings | 11.0 | 16.9 | 30 | 27 | holds, with little room |
+| `serpulo`: 6,600 buildings, 280 units | 54.8 | 70.8 | 913 | 5,192 | 3.3 times too slow |
+| `hex`: 16 players with a base and 14 units each | 46.2 | 73.4 | 191 | 536 | 2.8 times too slow |
+| `tower`: wave 40, 44 enemies, 360 buildings | 5.7 | 8.4 | 13 | 16 | holds, with room |
 
 So today a server could hold a full tower defense wave, but neither a full hex round nor a large late map: those would run at
-about 11 and 9 ticks a second. `serpulo` would also stand still for 13 s as it starts, and for 3 s in the middle.
+about 22 and 18 ticks a second. `serpulo` would also stand still for 5 s as it starts, and for a second in the middle. The
+first baseline, before any of this, was 113, 88 and 11 ms.
 
 These are not Roblox's own numbers: nobody has run the port on a Roblox server yet. Its processors and its native code
 differ, so take them as a guide to size, not as a promise.
@@ -42,12 +43,9 @@ differ, so take them as a guide to size, not as a promise.
 
 ## Who makes what faster
 
-The coordinator split the work by area, so that no two lanes change the same files:
-
-- `pathfinding`: `src/core/ai` and the path threads.
-- `maps`: `src/core/entities` (units, bullets, collisions, quadtrees, groups, abilities, weapons), and Arc's structs and math.
-- `bench`: `src/core/world`, logic, `core/World`, and what crosses all of them, such as which modules say `--!native`.
-  Also `entities/comp/BuildingComp.luau`, since buildings are this lane's.
+docs/LANES.md has the split, by files: `pathfinding` the path threads, `maps` the entities and Arc's structs and math,
+`payloads` consumers, modules and most blocks, `distribution` conveyors, storage and power, `liquids` the client's frame.
+This lane has `BuildingComp`, `core/World`, `Teams`, `BlockIndexer`, `src/core/logic`, and what crosses them all.
 
 ## The hottest functions
 
@@ -131,7 +129,7 @@ The bench rows above, a slice each, and which modules should say `--!native`.
 - `pathfinding`: upstream searches for the units' paths on a thread, and the port does every request in the tick it is made.
   Making a search faster makes the stall shorter, but a big order will always be felt in one tick. Spreading the requests
   over ticks would change when units get their paths, so it isn't this lane's to do.
-- `pathfinding`: **`lane/bench-02-paths` is yours to take, or to leave.** It has no pull request. It was written before the
+- `pathfinding`: `lane/bench-02-paths` is yours. It has no pull request. It was written before the
   areas were split, and changes `ControlPathfinder.luau` and `PathfindQueue.luau`: `--!native`, plain tables for the costs and
   the way back in place of `IntFloatMap` and `IntIntMap`, and an entry of the queue is passed over when its cluster was already
   expanded at the same cost. `serpulo`'s opening went from 13,165 to 2,929 ms and its worst tick from 2,848 to 675 ms, with the
