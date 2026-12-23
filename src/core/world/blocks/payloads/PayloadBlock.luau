@@ -13,9 +13,12 @@ local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building = require("../../../entities/Building")
 local BuildPayload = require("./BuildPayload")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Groups = require("../../../gen/Groups")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Payload = require("./Payload")
@@ -32,10 +35,6 @@ local PayloadBlock = setmetatable({}, Block)
 PayloadBlock.__index = PayloadBlock
 
 export type PayloadBlock = any
-
-local function notPorted(what: string): never
-	error(`PayloadBlock: not yet ported ({what})`, 3)
-end
 
 function PayloadBlock.construct(self: PayloadBlock, name: string)
 	Block.construct(self, name)
@@ -60,12 +59,26 @@ function PayloadBlock.new(name: string): PayloadBlock
 	return self
 end
 
-function PayloadBlock.load(_self: PayloadBlock)
-	notPorted("rendering")
+function PayloadBlock.load(self: PayloadBlock)
+	Block.load(self)
+
+	self.topRegion = self:findFactoryRegion("-top")
+	self.outRegion = self:findFactoryRegion("-out")
+	self.inRegion = self:findFactoryRegion("-in")
 end
 
-function PayloadBlock.findFactoryRegion(_self: PayloadBlock, _suf: string): any
-	return notPorted("rendering")
+function PayloadBlock.findFactoryRegion(self: PayloadBlock, suf: string): any
+	local region = Core.atlas:find(self.name .. suf)
+
+	local mod = self.minfo.mod
+	if not region:found() and mod ~= nil then
+		region = Core.atlas:find(`{mod.name}-factory{suf}-{self.size}{self.regionSuffix}`)
+	end
+	if not region:found() then
+		region = Core.atlas:find(`factory{suf}-{self.size}{self.regionSuffix}`)
+	end
+
+	return region
 end
 
 -- Whether the building in the given direction feeds this one: it outputs
@@ -349,7 +362,10 @@ end
 
 function PayloadBlockBuild.drawPayload(self: PayloadBlockBuild)
 	if self.payload ~= nil then
-		notPorted("rendering")
+		self:updatePayload()
+
+		Draw.z(Layer.blockOver)
+		self.payload:draw()
 	end
 end
 

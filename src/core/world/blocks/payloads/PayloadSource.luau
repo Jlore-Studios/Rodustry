@@ -15,6 +15,7 @@
 --   - Rendering: drawPlanRegion and draw. UI: buildConfiguration.
 local Block = require("../../Block")
 local BuildPayload = require("./BuildPayload")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Mathf = require("../../../arc/math/Mathf")
@@ -101,8 +102,10 @@ function PayloadSource.icons(self: PayloadSource): { any }
 	return { self.region, self.outRegion, self.topRegion }
 end
 
-function PayloadSource.drawPlanRegion(_self: PayloadSource, _plan: any, _list: any)
-	notPorted("rendering")
+function PayloadSource.drawPlanRegion(self: PayloadSource, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.outRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy())
 end
 
 -- canProduce(block) and canProduce(unitType): what the source may make.
@@ -180,8 +183,15 @@ function PayloadSourceBuild.updateTile(self: PayloadSourceBuild)
 	self:moveOutPayload()
 end
 
-function PayloadSourceBuild.draw(_self: PayloadSourceBuild)
-	notPorted("rendering")
+function PayloadSourceBuild.draw(self: PayloadSourceBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+	Draw.rect(block.outRegion, self.x, self.y, self:rotdeg())
+	Draw.rect(block.topRegion, self.x, self.y)
+
+	Draw.scl(self.scl)
+	self:drawPayload()
+	Draw.reset()
 end
 
 function PayloadSourceBuild.version(_self: PayloadSourceBuild): number

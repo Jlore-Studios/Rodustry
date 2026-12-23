@@ -445,4 +445,8 @@ function replay.saves(scenario: Scenario, holdsUnits: { [string]: boolean }?): n
 	return held
 end
 
+-- For tests/blockdraws.luau.
+replay.launch = launch
+replay.RENAMED = RENAMED
+
 return replay

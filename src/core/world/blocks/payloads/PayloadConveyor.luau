@@ -18,9 +18,14 @@ local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building = require("../../../entities/Building")
 local BuildPayload = require("./BuildPayload")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Env = require("../../meta/Env")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Interp = require("../../../arc/math/Interp")
+local Intersector = require("../../../arc/math/geom/Intersector")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Payload = require("./Payload")
@@ -40,10 +45,6 @@ local PayloadConveyor = setmetatable({}, Block)
 PayloadConveyor.__index = PayloadConveyor
 
 export type PayloadConveyor = any
-
-local function notPorted(what: string): never
-	error(`PayloadConveyor: not yet ported ({what})`, 3)
-end
 
 function PayloadConveyor.construct(self: PayloadConveyor, name: string)
 	Block.construct(self, name)
@@ -73,12 +74,28 @@ function PayloadConveyor.new(name: string): PayloadConveyor
 	return self
 end
 
-function PayloadConveyor.icons(_self: PayloadConveyor): { any }
-	return notPorted("rendering")
+function PayloadConveyor.icons(self: PayloadConveyor): { any }
+	return { Core.atlas:find(self.name .. "-icon") }
 end
 
-function PayloadConveyor.drawPlace(_self: PayloadConveyor, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function PayloadConveyor.drawPlace(self: PayloadConveyor, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local ntrns = self.size
+
+	for i = 0, 3 do
+		local tile = Vars.world:tile(x + Geometry.d4x(i) * ntrns, y + Geometry.d4y(i) * ntrns)
+		if
+			tile ~= nil
+			and tile.build ~= nil
+			and tile:isCenter()
+			and tile.build.block.outputsPayload
+			and tile.build.block.size == self.size
+			and (i == rotation or tile:block().rotate and i == (tile.build.rotation + 2) % 4)
+		then
+			Drawf.selected(tile.x, tile.y, tile:block(), tile.build.team.color)
+		end
+	end
 end
 
 function PayloadConveyor.setStats(self: PayloadConveyor)
@@ -257,8 +274,8 @@ function PayloadConveyorBuild.moveFailed(_self: PayloadConveyorBuild) end
 
 function PayloadConveyorBuild.moved(_self: PayloadConveyorBuild) end
 
-function PayloadConveyorBuild.drawBottom(_self: PayloadConveyorBuild)
-	notPorted("rendering")
+function PayloadConveyorBuild.drawBottom(self: PayloadConveyorBuild)
+	Building.draw(self)
 end
 
 function PayloadConveyorBuild.onDestroyed(self: PayloadConveyorBuild)
@@ -268,12 +285,59 @@ function PayloadConveyorBuild.onDestroyed(self: PayloadConveyorBuild)
 	Building.onDestroyed(self)
 end
 
-function PayloadConveyorBuild.draw(_self: PayloadConveyorBuild)
-	notPorted("rendering")
+function PayloadConveyorBuild.draw(self: PayloadConveyorBuild)
+	Building.draw(self)
+
+	local block, tile = self.block, self.tile
+	local fract = self:fract()
+	local dst = f32(0.8)
+
+	local glow = Num.max(f32(f32(dst - f32(math.abs(f32(fract - 0.5)) * 2)) / dst), 0)
+	Draw.mixcol(self.team.color, glow)
+
+	local s = Vars.tilesize * block.size
+	local trnext, trprev, rot = s * fract, s * (fract - 1), self:rotdeg()
+
+	--next
+	local clipped = self:clipRegion(tile:getHitbox(Tmp.r1), tile:getHitbox(Tmp.r2):move(trnext, 0), block.topRegion)
+	local widthNext = (s - clipped.width * clipped:scl()) * 0.5
+	local heightNext = (s - clipped.height * clipped:scl()) * 0.5
+	Tmp.v1:set(widthNext, heightNext):rotate(rot)
+	Draw.rect(clipped, self.x + Tmp.v1.x, self.y + Tmp.v1.y, rot)
+
+	--prev
+	clipped = self:clipRegion(tile:getHitbox(Tmp.r1), tile:getHitbox(Tmp.r2):move(trprev, 0), block.topRegion)
+	local widthPrev = (clipped.width * clipped:scl() - s) * 0.5
+	local heightPrev = (clipped.height * clipped:scl() - s) * 0.5
+	Tmp.v1:set(widthPrev, heightPrev):rotate(rot)
+	Draw.rect(clipped, self.x + Tmp.v1.x, self.y + Tmp.v1.y, rot)
+
+	for i = 0, 3 do
+		if self:blends(i) and i ~= self.rotation then
+			Draw.alpha(f32(1 - Interp.pow5In(fract)))
+			--prev from back
+			Tmp.v1:set(widthPrev, heightPrev):rotate(i * 90 + 180)
+			Draw.rect(clipped, self.x + Tmp.v1.x, self.y + Tmp.v1.y, i * 90 + 180)
+		end
+	end
+
+	Draw.reset()
+
+	for i = 0, 3 do
+		if not self:blends(i) then
+			Draw.rect(block.edgeRegion, self.x, self.y, i * 90)
+		end
+	end
+
+	Draw.z(Layer.blockOver)
+
+	if self.item ~= nil then
+		self.item:draw()
+	end
 end
 
-function PayloadConveyorBuild.payloadDraw(_self: PayloadConveyorBuild)
-	notPorted("rendering")
+function PayloadConveyorBuild.payloadDraw(self: PayloadConveyorBuild)
+	Draw.rect(self.block.fullIcon, self.x, self.y)
 end
 
 function PayloadConveyorBuild.time(_self: PayloadConveyorBuild): number
@@ -379,8 +443,30 @@ function PayloadConveyorBuild.blends(self: PayloadConveyorBuild, direction: numb
 	return PayloadBlock.blends(self, direction)
 end
 
-function PayloadConveyorBuild.clipRegion(_self: PayloadConveyorBuild, _bounds: any, _sprite: any, _region: any): any
-	return notPorted("rendering")
+function PayloadConveyorBuild.clipRegion(_self: PayloadConveyorBuild, bounds: any, sprite: any, region: any): any
+	local over = Tmp.r3
+
+	local overlaps = Intersector.intersectRectangles(bounds, sprite, over)
+
+	local out = Tmp.tr1
+	out:set(region.texture)
+	out.scale = region.scale
+
+	if overlaps then
+		local w = f32(region.u2 - region.u)
+		local h = f32(region.v2 - region.v)
+		local x, y = region.u, region.v
+		local newX = f32(f32(f32(f32(over.x - sprite.x) / sprite.width) * w) + x)
+		local newY = f32(f32(f32(f32(over.y - sprite.y) / sprite.height) * h) + y)
+		local newW = f32(f32(over.width / sprite.width) * w)
+		local newH = f32(f32(over.height / sprite.height) * h)
+
+		out:set(newX, newY, f32(newX + newW), f32(newY + newH))
+	else
+		out:set(0, 0, 0, 0)
+	end
+
+	return out
 end
 
 function PayloadConveyorBuild.curStep(self: PayloadConveyorBuild): number

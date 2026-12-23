@@ -6,7 +6,9 @@
 --
 -- Not yet ported, each path erroring so (port/status.json):
 --   - Rendering: draw. The sound is nil, as every block's is.
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
+local Layer = require("../../../graphics/Layer")
 local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
 
@@ -16,10 +18,6 @@ local PayloadVoid = setmetatable({}, PayloadBlock)
 PayloadVoid.__index = PayloadVoid
 
 export type PayloadVoid = any
-
-local function notPorted(what: string): never
-	error(`PayloadVoid: not yet ported ({what})`, 3)
-end
 
 function PayloadVoid.construct(self: PayloadVoid, name: string)
 	PayloadBlock.construct(self, name)
@@ -54,8 +52,21 @@ PayloadVoid.buildClass = PayloadVoidBuild
 
 export type PayloadVoidBuild = any
 
-function PayloadVoidBuild.draw(_self: PayloadVoidBuild)
-	notPorted("rendering")
+function PayloadVoidBuild.draw(self: PayloadVoidBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+
+	--draw input
+	for i = 0, 3 do
+		if self:blends(i) then
+			Draw.rect(block.inRegion, self.x, self.y, i * 90 - 180)
+		end
+	end
+
+	Draw.rect(block.topRegion, self.x, self.y)
+
+	Draw.z(Layer.blockOver)
+	self:drawPayload()
 end
 
 function PayloadVoidBuild.acceptUnitPayload(_self: PayloadVoidBuild, _unit: any): boolean

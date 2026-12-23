@@ -14,6 +14,8 @@
 --   - UI: buildConfiguration. Rendering: drawSelect.
 local Block = require("../../Block")
 local BlockProducer = require("./BlockProducer")
+local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
@@ -116,8 +118,16 @@ function ConstructorBuild.config(self: ConstructorBuild): any?
 end
 
 function ConstructorBuild.drawSelect(self: ConstructorBuild)
-	if self.recipeField ~= nil then
-		notPorted("rendering")
+	local recipe = self.recipeField
+	if recipe ~= nil then
+		local size = self.block.size
+		local dx, dy = self.x - size * Vars.tilesize / 2, self.y + size * Vars.tilesize / 2
+		local icon = recipe.uiIcon
+		Draw.mixcol(Color.darkGray, 1)
+		--Fixes size because modded content icons are not scaled
+		Draw.rect(icon, dx - 0.7, dy - 1, Draw.sclField * Draw.xscl * 24, Draw.sclField * Draw.yscl * 24)
+		Draw.reset()
+		Draw.rect(icon, dx, dy, Draw.sclField * Draw.xscl * 24, Draw.sclField * Draw.yscl * 24)
 	end
 end
 

@@ -24,6 +24,7 @@ local ConsumeItemDynamic = require("../../../../../src/core/world/consumers/Cons
 local ConsumePower = require("../../../../../src/core/world/consumers/ConsumePower")
 local ConsumePowerDynamic = require("../../../../../src/core/world/consumers/ConsumePowerDynamic")
 local ContentData = require("../../../../../src/core/content/ContentData")
+local Core = require("../../../../../src/core/arc/Core")
 local DataInputStream = require("../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../src/core/java/DataOutputStream")
 local Env = require("../../../../../src/core/world/meta/Env")
@@ -286,9 +287,6 @@ return {
 		payload:set(1, 2, 3)
 		assert.equal(calls[6], "set 1, 2", "a block keeps its own rotation")
 		assert.errors(function()
-			payload:draw()
-		end, "not yet ported (rendering)")
-		assert.errors(function()
 			BuildPayload.new(router, (require :: any)("../../../../../src/core/game/Team").sharded)
 		end, "not yet ported (RouterBuild)")
 	end,
@@ -368,9 +366,6 @@ return {
 		assert.errors(function()
 			payload:dump()
 		end, "not yet ported (Units)")
-		assert.errors(function()
-			payload:draw()
-		end, "not yet ported (rendering)")
 	end,
 
 	["PayloadBlock is upstream's payload base, and blends reads the alignment"] = function()
@@ -460,9 +455,6 @@ return {
 		assert.equal(producer.rotate, true)
 		assert.equal(producer.regionRotated1, 1)
 		assert.equal(#producer:icons(), 0, "the regions, all nil yet")
-		assert.errors(function()
-			producer:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 
 		-- The recipe consumer, over a fake producing building.
 		local consumer = producer.consumeBuilder:get(0)
@@ -561,9 +553,15 @@ return {
 		assert.equal(belt.envEnabled, Num.int32(bit32.bor(Env.terrestrial, Env.space, Env.underwater)))
 		belt:init()
 		assert.equal(belt.clipSize, f32(3 * 8 * f32(2.1)), "init's clip for oversize loads")
-		assert.errors(function()
-			belt:icons()
-		end, "not yet ported (rendering)")
+		local atlas = Core.atlas
+		Core.atlas = {
+			find = function(_self: any, name: string): string
+				return `region {name}`
+			end,
+		} :: any
+		local icons = belt:icons()
+		Core.atlas = atlas
+		assert.equal(table.concat(icons, ", "), `region {belt.name}-icon`)
 
 		local sorter = PayloadRouter.new("sortish")
 		assert.truthy(PayloadRouter.instanceOf(sorter))
@@ -659,9 +657,6 @@ return {
 		assert.equal(usage(fakeB), 2, "not while exporting")
 		loader:setBars()
 		assert.equal(loader.barMap:containsKey("progress"), true)
-		assert.errors(function()
-			loader:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 
 		local drainer = PayloadUnloader.new("drainish")
 		assert.truthy(PayloadUnloader.instanceOf(drainer))
@@ -719,9 +714,6 @@ return {
 		source.configurations:get(Block.VOID)(make, nil)
 		assert.equal(make.unit, nil)
 		assert.equal(make.scl, 0)
-		assert.errors(function()
-			source:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 
 		local void = PayloadVoid.new("burnish")
 		assert.truthy(PayloadVoid.instanceOf(void))
@@ -796,9 +788,6 @@ return {
 
 		driver:init()
 		assert.equal(driver.clipSize, 216, "init's clip runs past its range")
-		assert.errors(function()
-			driver:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 
 		local single = SingleBlockProducer.new("oneish")
 		assert.truthy(SingleBlockProducer.instanceOf(single))

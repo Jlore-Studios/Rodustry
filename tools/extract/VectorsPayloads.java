@@ -17,6 +17,8 @@ package rodustry;
 import arc.*;
 import arc.backend.headless.*;
 import arc.files.*;
+import arc.graphics.*;
+import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
@@ -28,8 +30,10 @@ import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.ctype.*;
 import mindustry.entities.*;
+import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.graphics.Layer;
 import mindustry.logic.*;
 import mindustry.net.Net;
 import mindustry.type.*;
@@ -57,6 +61,7 @@ public class VectorsPayloads{
         java.nio.file.Files.write(dir.resolve("payloadblocks.json"), payloadBlocks().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("unitblocks.json"), unitBlocks().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("campaignblocks.json"), campaignBlocks().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("payloaddraws.json"), Draws.payloads().getBytes(StandardCharsets.UTF_8));
     }
 
     /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
@@ -872,5 +877,319 @@ public class VectorsPayloads{
         out.add(s.end());
 
         return out.toString();
+    }
+
+    // Drawing.
+    //
+    // payloaddraws.json: what a building draws, with its fields set by hand and no world around it. Core.batch writes down
+    // every call that reaches it, as VectorsView's does (tests/drawn.luau reads it), and every region of a block is a
+    // texture named "<block>.<field>" with a size and no image. A case is:
+    //   block, x, y (its tile), rot, time (Time.time), blends (what blends(0..3) answers), fields (the building's, set
+    //   before each call), regions ([name, w, h]) and draws ([method, what it drew] in order).
+    // A field's value is {"f": bits}, {"v": [bits, bits]}, {"i": int}, {"b": boolean}, {"content": [type, name]} or
+    // {"payload": block}, a new building of that block, whose fullIcon is all it draws.
+
+    static final class Tex extends Texture{
+        final String name;
+
+        Tex(String name, int width, int height){
+            this.name = name;
+            this.width = width;
+            this.height = height;
+        }
+
+        @Override
+        public boolean isDisposed(){
+            return false;
+        }
+
+        @Override
+        public String toString(){
+            return name;
+        }
+    }
+    static String f(float value){
+        if(Float.isNaN(value) || Float.isInfinite(value)) return "\"" + value + "\"";
+        return Float.toString(value);
+    }
+    static String blend(Blending b){
+        return b == Blending.normal ? "\"normal\"" : b == Blending.additive ? "\"additive\"" : b == Blending.disabled ? "\"disabled\"" : "\"other\"";
+    }
+    static String name(TextureRegion region){
+        return region instanceof TextureAtlas.AtlasRegion a ? a.name : region.texture == null ? "null" : region.texture.toString();
+    }
+    static String sprite(TextureRegion region, float x, float y, float ox, float oy, float w, float h, float rot, float color, float mix, float z, Blending blending){
+        return "[\"r\", \"" + name(region) + "\", " + f(x) + ", " + f(y) + ", " + f(ox) + ", " + f(oy) + ", " + f(w) + ", " + f(h)
+            + ", " + f(rot) + ", " + bits(color) + ", " + bits(mix) + ", " + f(z) + ", " + blend(blending) + "]";
+    }
+    static void quads(Seq<String> out, Texture texture, float[] v, int offset, int count, float z, Blending blending){
+        for(int i = offset; i < offset + count; i += 24){
+            StringBuilder s = new StringBuilder("[\"q\", \"" + texture + "\", " + f(z) + ", " + blend(blending) + ", " + bits(v[i + 5]));
+            for(int c = i; c < i + 24; c += 6){
+                s.append(", ").append(f(v[c])).append(", ").append(f(v[c + 1])).append(", ").append(bits(v[c + 2]))
+                    .append(", ").append(f(v[c + 3])).append(", ").append(f(v[c + 4]));
+            }
+            out.add(s.append("]").toString());
+        }
+    }
+    /** A batch that writes down what it is told to draw. */
+    static final class Recorder extends Batch{
+        final Seq<String> out = new Seq<>();
+
+        @Override
+        protected void draw(Texture texture, float[] vertices, int offset, int count){
+            quads(out, texture, vertices, offset, count, z, blending);
+        }
+
+        @Override
+        protected void draw(TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
+            out.add(sprite(region, x, y, originX, originY, width, height, rotation, colorPacked, mixColorPacked, z, blending));
+        }
+
+        @Override
+        protected void flush(){
+        }
+    }
+    static String take(){
+        Seq<String> out = ((Recorder)Core.batch).out;
+        String text = "[" + out.toString(", ") + "]";
+        out.clear();
+        return text;
+    }
+
+    static final class Draws{
+        final StringBuilder json = new StringBuilder("{\"cases\": [\n");
+        final Set<String> regions = new LinkedHashSet<>();
+        boolean first = true;
+
+        static Field field(Class<?> type, String name) throws Exception{
+            for(Class<?> c = type; c != null; c = c.getSuperclass()){
+                for(Field f : c.getDeclaredFields()){
+                    if(f.getName().equals(name)){
+                        f.setAccessible(true);
+                        return f;
+                    }
+                }
+            }
+            throw new IllegalArgumentException("no field " + name + " in " + type);
+        }
+
+        void region(String name, int w, int h){
+            Core.atlas.addRegion(name, new Tex(name, w, h), 0, 0, w, h);
+            regions.add("[" + quote(name) + ", " + w + ", " + h + "]");
+        }
+
+        /** Gives a block (or a unit type) its regions; those left out stay without a texture. */
+        void regions(UnlockableContent content, String... names) throws Exception{
+            int size = content instanceof Block b ? b.size * 32 : 40;
+            if(content instanceof Block b){
+                b.teamRegion = Core.atlas.find("none");
+                b.teamRegions = null;
+            }
+            for(int i = 0; i < names.length; i++){
+                String name = content.name + "." + names[i];
+                // Not square, and each its own size, so that no two could be taken for each other.
+                region(name, size + i * 2, size + i);
+                field(content.getClass(), names[i]).set(content, Core.atlas.find(name));
+            }
+        }
+
+        static BuildPayload payload(String name){
+            return new BuildPayload(block(name), Team.sharded);
+        }
+
+        String value(Object v){
+            if(v instanceof Float f) return "{\"f\": " + bits(f) + "}";
+            if(v instanceof Vec2 p) return "{\"v\": [" + bits(p.x) + ", " + bits(p.y) + "]}";
+            if(v instanceof Integer i) return "{\"i\": " + i + "}";
+            if(v instanceof Boolean b) return "{\"b\": " + b + "}";
+            if(v instanceof BuildPayload p) return "{\"payload\": " + quote(p.block().name) + "}";
+            if(v instanceof UnlockableContent c) return "{\"content\": [" + quote(c.getContentType().name()) + ", " + quote(c.name) + "]}";
+            throw new IllegalArgumentException("value " + v);
+        }
+
+        /** One case: calls are the building's methods, or "plan" for its block's drawPlanRegion. */
+        void add(Building b, int x, int y, int rot, float time, boolean[] blends, Object[] fields, String... calls) throws Exception{
+            Block block = b.block;
+            Tile tile = new Tile(x, y);
+            field(Tile.class, "block").set(tile, block);
+            Time.time = time;
+            StringJoiner sets = new StringJoiner(", ", "{", "}"), draws = new StringJoiner(",\n  ", "[", "]");
+            for(int i = 0; i < fields.length; i += 2) sets.add(quote((String)fields[i]) + ": " + value(fields[i + 1]));
+            for(String call : calls){
+                b.tile = tile;
+                b.rotation = rot;
+                b.set(tile.drawx(), tile.drawy());
+                for(int i = 0; i < fields.length; i += 2){
+                    Field f = field(b.getClass(), (String)fields[i]);
+                    if(fields[i + 1] instanceof Vec2 v) ((Vec2)f.get(b)).set(v);
+                    else f.set(b, fields[i + 1]);
+                }
+                Draw.reset();
+                Draw.z(Layer.block);
+                take();
+                if(call.equals("plan")){
+                    block.drawPlanRegion(new BuildPlan(x, y, rot, block), new Seq<>());
+                }else{
+                    b.getClass().getMethod(call).invoke(b);
+                }
+                draws.add("[" + quote(call) + ", " + take() + "]");
+            }
+            json.append(first ? "" : ",\n").append("{\"block\": ").append(quote(block.name)).append(", \"x\": ").append(x).append(", \"y\": ").append(y)
+                .append(", \"rot\": ").append(rot).append(", \"time\": ").append(bits(time)).append(", \"blends\": ").append(Arrays.toString(blends))
+                .append(", \"fields\": ").append(sets).append(",\n \"draws\": ").append(draws).append("}");
+            first = false;
+        }
+
+        /** A unit payload's warning over a unit type that draws nothing: [overlayTime, Time.delta, what it drew, overlayTime after]. */
+        void warnings() throws Exception{
+            region("warned", 50, 34);
+            UnitType blank = new UnitType("rodustry-blank"){
+                @Override public void draw(Unit unit){
+                    Draw.rect("warned", unit.x, unit.y, unit.elevation * 10f + 1f, Draw.xscl);
+                }
+            };
+            Unit unit = UnitTypes.mono.create(Team.sharded);
+            unit.type = blank;
+            unit.elevation = 0.75f;
+            unit.set(41.5f, -3f);
+            UnitPayload pay = new UnitPayload(unit);
+            pay.overlayRegion = Core.atlas.find("warned");
+            StringJoiner out = new StringJoiner(",\n ", "[", "]");
+            for(float[] at : new float[][]{{0f, 1f}, {1f, 1f}, {0.6f, 0.5f}, {0.35f, 1.7f}, {0.02f, 3f}}){
+                pay.overlayTime = at[0];
+                Time.delta = at[1];
+                Draw.reset();
+                Draw.scl(0.5f);
+                Draw.z(Layer.blockOver);
+                take();
+                pay.draw();
+                out.add("[" + bits(at[0]) + ", " + bits(at[1]) + ", " + take() + ", " + bits(pay.overlayTime) + ", " + bits(unit.elevation) + ", " + bits(Draw.z()) + "]");
+            }
+            Time.delta = 1f;
+            Draw.scl();
+            extra = ", \"warnings\": " + out;
+        }
+
+        String extra = "";
+
+        String end(){
+            return json + "\n]" + extra + ", \"regions\": [" + String.join(", ", regions) + "]}\n";
+        }
+
+        static boolean[] sides(int bits){
+            return new boolean[]{(bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0};
+        }
+
+        static Draws start(){
+            Core.batch = new Recorder();
+            Core.atlas = new TextureAtlas();
+            Core.camera = new Camera();
+            Draws d = new Draws();
+            d.region("error", 32, 32);
+            Core.atlas.setErrorRegion("error");
+            for(String s : new String[]{"white", "circle", "circle-shadow", "square-shadow", "block-select"}) d.region(s, s.equals("white") ? 1 : 60, s.equals("white") ? 1 : 60);
+            return d;
+        }
+
+        static <T extends Building> T made(T b, Block block){
+            b.create(block, Team.sharded);
+            return b;
+        }
+
+        static String payloads() throws Exception{
+            Draws d = start();
+            String cargo = "payload-conveyor", big = "reinforced-payload-conveyor";
+            d.regions(block(cargo), "region", "topRegion", "edgeRegion", "fullIcon", "uiIcon");
+            d.regions(block(big), "region", "topRegion", "edgeRegion", "fullIcon", "uiIcon");
+
+            for(int sides : new int[]{0, 5, 15}){
+                boolean[] on = sides(sides);
+                Block none = block("payload-void");
+                if(sides == 0) d.regions(none, "region", "topRegion", "inRegion");
+                PayloadVoid empty = (PayloadVoid)none;
+                Object[] held = sides == 0 ? new Object[0] : new Object[]{"payload", payload(cargo), "payVector", new Vec2(3.25f, -6.5f), "payRotation", 90f};
+                d.add(made(empty.new PayloadVoidBuild(){
+                    @Override public boolean blends(int i){ return on[i]; }
+                }, none), 9, 4, 0, 0f, on, held, "draw");
+            }
+
+            Block source = block("payload-source");
+            d.regions(source, "region", "topRegion", "outRegion");
+            for(int rot = 0; rot < 4; rot++){
+                d.add(made(source.newBuilding(), source), 6, 7, rot, 0f, sides(0),
+                    rot == 0 ? new Object[]{"scl", 0.4f} : new Object[]{"payload", payload(rot == 1 ? big : cargo), "scl", 0.3f * rot, "payVector", new Vec2(rot * 2.5f, 1f)}, "draw", "plan");
+            }
+
+            for(String name : new String[]{"payload-loader", "payload-unloader"}){
+                PayloadLoader loader = (PayloadLoader)block(name);
+                d.regions(loader, name.equals("payload-loader") ? new String[]{"region", "topRegion", "inRegion", "outRegion", "overRegion"} : new String[]{"region", "topRegion", "inRegion", "outRegion"});
+                if(name.equals("payload-unloader")) loader.overRegion = Core.atlas.find("none");
+                for(int sides : new int[]{0, 2, 11}){
+                    boolean[] on = sides(sides);
+                    d.add(made(loader.new PayloadLoaderBuild(){
+                        @Override public boolean blends(int i){ return on[i]; }
+                    }, loader), 12, 5, 1, 0f, on, sides == 0 ? new Object[0] : new Object[]{"payload", payload(cargo), "payVector", new Vec2(-4f, 2.125f)}, "draw", "plan");
+                }
+            }
+
+            for(String name : new String[]{"small-deconstructor", "deconstructor"}){
+                PayloadDeconstructor taker = (PayloadDeconstructor)block(name);
+                d.regions(taker, "region", "topRegion", "inRegion");
+                boolean[] on = sides(name.equals("deconstructor") ? 6 : 9);
+                d.add(made(taker.new PayloadDeconstructorBuild(){
+                    @Override public boolean blends(int i){ return on[i]; }
+                }, taker), 5, 5, 0, 0f, on, new Object[]{"payload", payload(cargo), "payVector", new Vec2(7f, 0f)}, "draw");
+            }
+
+            for(String name : new String[]{"constructor", "large-constructor"}){
+                Block maker = block(name);
+                d.regions(maker, "region", "topRegion", "outRegion");
+                d.add(made(maker.newBuilding(), maker), 8, 8, 3, 0f, sides(0), new Object[]{"payload", payload(cargo), "payVector", new Vec2(0f, -9f)}, "draw", "drawSelect", "plan");
+                d.add(made(maker.newBuilding(), maker), 8, 8, 2, 0f, sides(0), new Object[]{"recipe", block(big)}, "drawSelect");
+            }
+
+            for(String name : new String[]{"payload-mass-driver", "large-payload-mass-driver"}){
+                PayloadMassDriver driver = (PayloadMassDriver)block(name);
+                d.regions(driver, "region", "topRegion", "inRegion", "outRegion", "baseRegion", "capRegion", "leftRegion", "rightRegion", "capOutlineRegion",
+                    "leftOutlineRegion", "rightOutlineRegion", "arrow");
+                boolean[] on = sides(name.startsWith("large") ? 13 : 2);
+                Object[][] fields = {
+                    {"turretRotation", 90f, "curSize", 24f},
+                    {"turretRotation", 213.75f, "reloadCounter", 0.625f, "curSize", 31.3f, "payload", payload(cargo), "loaded", true},
+                    {"turretRotation", 5.5f, "reloadCounter", 0.1f, "curSize", 90f, "payload", payload(cargo), "loaded", false, "payVector", new Vec2(2f, 3f)},
+                    {"effectDelayTimer", 4f, "payload", payload(cargo)},
+                };
+                for(int i = 0; i < fields.length; i++){
+                    Building b = made(driver.new PayloadDriverBuild(){
+                        @Override public boolean blends(int side){ return on[side]; }
+                    }, driver);
+                    d.add(b, 10, 9, new int[]{0, 3, 1, 1}[i], new float[]{17f, 23.5f, 140.25f, 0f}[i], on, fields[i], i == 0 ? new String[]{"draw", "drawConfigure", "plan"} : new String[]{"draw"});
+                }
+            }
+
+            d.warnings();
+
+            // Belts: a router is one, and so are its rotations.
+            for(String name : new String[]{cargo, big, "payload-router", "reinforced-payload-router"}){
+                PayloadConveyor belt = (PayloadConveyor)block(name);
+                if(belt instanceof PayloadRouter) d.regions(belt, "region", "topRegion", "edgeRegion", "overRegion", "fullIcon");
+                for(int i = 0; i < 4; i++){
+                    boolean[] on = sides(new int[]{1, 6, 15, 8}[i]);
+                    Building b = belt instanceof PayloadRouter r ? r.new PayloadRouterBuild() : belt.new PayloadConveyorBuild(){
+                        @Override public boolean blends(int side){ return on[side]; }
+                    };
+                    Object[] fields = {"progress", belt.moveTime * new float[]{0f, 0.3f, 0.55f, 0.9f}[i]};
+                    if(belt instanceof PayloadRouter) fields = new Object[]{fields[0], fields[1], "smoothRot", i * 81.5f};
+                    if(i % 2 == 1){
+                        fields = Arrays.copyOf(fields, fields.length + 2);
+                        fields[fields.length - 2] = "item";
+                        fields[fields.length - 1] = payload(cargo);
+                    }
+                    d.add(made(b, belt), 11, 6, i, 0f, on, fields, "draw");
+                }
+            }
+            return d.end();
+        }
     }
 }

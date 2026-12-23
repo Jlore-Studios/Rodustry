@@ -12,13 +12,18 @@
 --   - Rendering: draw. UI: the progress bar's contents.
 local Angles = require("../../../arc/math/Angles")
 local BuildPayload = require("./BuildPayload")
+local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
+local Interp = require("../../../arc/math/Interp")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Payload = require("./Payload")
 local PayloadBlock = require("./PayloadBlock")
 local Rules = require("../../../game/Rules")
+local Time = require("../../../arc/util/Time")
 local UnitPayload = require("./UnitPayload")
 local Vars = require("../../../Vars")
 
@@ -96,8 +101,41 @@ function PayloadDeconstructorBuild.construct(self: PayloadDeconstructorBuild, bl
 	self.overlayTime = 0
 end
 
-function PayloadDeconstructorBuild.draw(_self: PayloadDeconstructorBuild)
-	notPorted("rendering")
+function PayloadDeconstructorBuild.draw(self: PayloadDeconstructorBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+
+	--draw input
+	for i = 0, 3 do
+		if self:blends(i) then
+			Draw.rect(block.inRegion, self.x, self.y, i * 90 - 180)
+		end
+	end
+
+	Draw.z(Layer.blockOver)
+	self:drawPayload()
+	if self.deconstructing ~= nil then
+		notPorted("Shaders.build")
+	end
+
+	--draw warning
+	if self.overlayTime > 0 and self.deconstructing == nil then
+		local z = Draw.z()
+		Draw.z(Layer.flyingUnitLow + 2)
+		local region = notPorted("Icon")
+		Draw.color(Color.scarlet)
+		Draw.alpha(f32(f32(0.8) * Interp.exp5Out(self.overlayTime)))
+
+		local size = 8
+		Draw.rect(region, self.x, self.y, size, size)
+
+		Draw.reset()
+
+		self.overlayTime = Num.max(f32(self.overlayTime - f32(Time.delta / self.overlayDuration)), 0)
+		Draw.z(z)
+	end
+
+	Draw.rect(block.topRegion, self.x, self.y)
 end
 
 function PayloadDeconstructorBuild.acceptUnitPayload(self: PayloadDeconstructorBuild, unit: any): boolean

@@ -27,13 +27,18 @@ local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Effect = require("../../../entities/Effect")
 local Fx = require("../../../content/Fx")
 local Interp = require("../../../arc/math/Interp")
 local JavaEnum = require("../../../java/JavaEnum")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local PayloadBlock = require("./PayloadBlock")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Queue = require("../../../arc/struct/Queue")
@@ -152,18 +157,47 @@ function PayloadMassDriver.icons(self: PayloadMassDriver): { any }
 	return { self.baseRegion, self.outRegion, self.region }
 end
 
-function PayloadMassDriver.drawPlanRegion(_self: PayloadMassDriver, _plan: any, _list: any)
-	notPorted("rendering")
+function PayloadMassDriver.drawPlanRegion(self: PayloadMassDriver, plan: any, _list: any)
+	Draw.rect(self.baseRegion, plan:drawx(), plan:drawy())
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy())
+	Draw.rect(self.outRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
 end
 
-function PayloadMassDriver.drawPlace(
-	_self: PayloadMassDriver,
-	_x: number,
-	_y: number,
-	_rotation: number,
-	_valid: boolean
-)
-	notPorted("rendering")
+function PayloadMassDriver.drawPlace(self: PayloadMassDriver, x: number, y: number, rotation: number, valid: boolean)
+	PayloadBlock.drawPlace(self, x, y, rotation, valid)
+
+	local tilesize = Vars.tilesize
+	Drawf.dashCircle(x * tilesize, y * tilesize, self.range, Pal.accent)
+
+	--check if a mass driver is selected while placing this driver
+	if (Vars :: any).control == nil then
+		notPorted("Control")
+	end
+	local config = (Vars :: any).control.input.config
+	if not config:isShown() then
+		return
+	end
+	local selected = config:getSelected()
+	if selected == nil or selected.block ~= self or not selected:within(x * tilesize, y * tilesize, self.range) then
+		return
+	end
+
+	--if so, draw a dotted line towards it while it is in range
+	local sin = Mathf.absin(Time.time, 6, 1)
+	Tmp.v1
+		:set(x * tilesize + self.offset, y * tilesize + self.offset)
+		:sub(selected.x, selected.y)
+		:limit((self.size / 2 + 1) * tilesize + sin + 0.5)
+	local x2, y2 = x * tilesize - Tmp.v1.x, y * tilesize - Tmp.v1.y
+	local x1, y1 = selected.x + Tmp.v1.x, selected.y + Tmp.v1.y
+	local segs = Num.toInt(f32(selected:dst(x * tilesize, y * tilesize) / tilesize))
+
+	Lines.stroke(4, Pal.gray)
+	Lines.dashLine(x1, y1, x2, y2, segs)
+	Lines.stroke(2, Pal.placing)
+	Lines.dashLine(x1, y1, x2, y2, segs)
+	Draw.reset()
 end
 
 function PayloadMassDriver.getRegionsToOutline(self: PayloadMassDriver, out: any)
@@ -464,12 +498,99 @@ function PayloadDriverBuild.updatePayload(self: PayloadDriverBuild, unitHolder: 
 	end
 end
 
-function PayloadDriverBuild.draw(_self: PayloadDriverBuild)
-	notPorted("rendering")
+function PayloadDriverBuild.draw(self: PayloadDriverBuild)
+	local block = self.block
+	local size, turretRotation = block.size, self.turretRotation
+	local tx = self.x + Angles.trnsx(turretRotation + 180, self.reloadCounter * block.knockback)
+	local ty = self.y + Angles.trnsy(turretRotation + 180, self.reloadCounter * block.knockback)
+	local r = turretRotation - 90
+
+	Draw.rect(block.baseRegion, self.x, self.y)
+
+	--draw input
+	for i = 0, 3 do
+		if self:blends(i) and i ~= self.rotation then
+			Draw.rect(block.inRegion, self.x, self.y, i * 90 - 180)
+		end
+	end
+
+	Draw.rect(block.outRegion, self.x, self.y, self:rotdeg())
+
+	if self.payload ~= nil then
+		self:updatePayload()
+
+		if self.effectDelayTimer <= 0 then
+			Draw.z(if self.loaded then Layer.blockOver + 0.2 else Layer.blockOver)
+			self.payload:draw()
+		end
+	end
+
+	Draw.z(Layer.blockOver + 0.1)
+	Draw.rect(block.topRegion, self.x, self.y)
+
+	Draw.z(Layer.turret)
+	Drawf.shadow(block.region, tx - size / 2, ty - size / 2, r)
+
+	Tmp.v1:trns(turretRotation, 0, -(self.curSize / 2 - block.grabWidth))
+	Tmp.v2:trns(turretRotation, -math.max(self.curSize / 2 - block.grabHeight - block.length, 0), 0)
+	local rx, ry = tx + Tmp.v1.x + Tmp.v2.x, ty + Tmp.v1.y + Tmp.v2.y
+	local lx, ly = tx - Tmp.v1.x + Tmp.v2.x, ty - Tmp.v1.y + Tmp.v2.y
+
+	Draw.rect(block.capOutlineRegion, tx, ty, r)
+	Draw.rect(block.leftOutlineRegion, lx, ly, r)
+	Draw.rect(block.rightOutlineRegion, rx, ry, r)
+
+	Draw.rect(block.leftRegion, lx, ly, r)
+	Draw.rect(block.rightRegion, rx, ry, r)
+	Draw.rect(block.capRegion, tx, ty, r)
+
+	Draw.z(Layer.effect)
+
+	if self.charge > 0 and self:linkValid() then
+		local link = Vars.world:build(self.link)
+
+		local fin = Interp.pow2Out(f32(self.charge / block.chargeTime))
+		local fout = 1 - fin
+		local len, w = block.length * 1.8, self.curSize / 2 + 7 * fout
+		local right = Tmp.v1:trns(turretRotation, len, w)
+		local left = Tmp.v2:trns(turretRotation, len, -w)
+
+		Lines.stroke(fin * 1.2, Pal.accent)
+		Lines.line(self.x + left.x, self.y + left.y, link.x - right.x, link.y - right.y)
+		Lines.line(self.x + right.x, self.y + right.y, link.x - left.x, link.y - left.y)
+
+		for i = 0, 3 do
+			Tmp.v3:set(self.x, self.y):lerp(link.x, link.y, 0.5 + (i - 2) * 0.1)
+			Draw.scl(fin * 1.1)
+			Draw.rect(block.arrow, Tmp.v3.x, Tmp.v3.y, turretRotation)
+			Draw.scl()
+		end
+
+		Draw.reset()
+	end
 end
 
-function PayloadDriverBuild.drawConfigure(_self: PayloadDriverBuild)
-	notPorted("rendering")
+function PayloadDriverBuild.drawConfigure(self: PayloadDriverBuild)
+	local tilesize, size = Vars.tilesize, self.block.size
+	local sin = Mathf.absin(Time.time, 6, 1)
+	local rad = (self.tile:block().size / 2 + 1) * tilesize + sin - 2
+
+	Draw.color(Pal.accent)
+	Lines.stroke(1)
+	Drawf.circles(self.x, self.y, rad, Pal.accent)
+
+	for _, shooter in self.waitingShooters do
+		Drawf.circles(shooter.x, shooter.y, rad, Pal.place)
+		Drawf.arrow(shooter.x, shooter.y, self.x, self.y, size * tilesize + sin, 4 + sin, Pal.place)
+	end
+
+	if self:linkValid() then
+		local target = Vars.world:build(self.link)
+		Drawf.circles(target.x, target.y, (target.block.size / 2 + 1) * tilesize + sin - 2, Pal.place)
+		Drawf.arrow(self.x, self.y, target.x, target.y, size * tilesize + sin, 4 + sin)
+	end
+
+	Drawf.dashCircle(self.x, self.y, self.block.range, Pal.accent)
 end
 
 function PayloadDriverBuild.onConfigureBuildTapped(self: PayloadDriverBuild, other: any): boolean

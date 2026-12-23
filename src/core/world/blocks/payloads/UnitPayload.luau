@@ -14,12 +14,17 @@
 --   - dump past its dead-type guard, until Units is there (bullets' lane).
 --   - Drawing: draw and drawShadow past their dead-type guards. Icon regions
 --     stay nil, as every block's do, so the overlay only ever sets its timer.
+local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Interp = require("../../../arc/math/Interp")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Payload = require("./Payload")
 local Position = require("../../../arc/math/geom/Position")
+local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 local World = require("../../../core/World")
@@ -164,22 +169,44 @@ function UnitPayload.dump(self: UnitPayload): boolean
 	return true
 end
 
-function UnitPayload.drawShadow(self: UnitPayload, _alpha: number)
+function UnitPayload.drawShadow(self: UnitPayload, alpha: number)
 	--TODO should not happen
 	if self.unit.type == nil then
 		return
 	end
 
-	notPorted("rendering")
+	self.unit.type:drawSoftShadow(self.unit, alpha)
 end
 
 function UnitPayload.draw(self: UnitPayload)
 	--TODO should not happen
-	if self.unit.type == nil then
+	local unit = self.unit
+	if unit.type == nil then
 		return
 	end
 
-	notPorted("rendering")
+	local e = unit.elevation
+	unit.elevation = 0
+	Draw.scl(1, 1)
+	unit.type:draw(unit)
+	unit.elevation = e
+
+	--draw warning
+	if self.overlayTime > 0 then
+		local z = Draw.z()
+		Draw.z(Layer.groundUnit + 1)
+		local region = if self.overlayRegion == nil then notPorted("Icon") else self.overlayRegion
+		Draw.color(Color.scarlet)
+		Draw.alpha(f32(f32(0.8) * Interp.exp5Out(self.overlayTime)))
+
+		local size = 8
+		Draw.rect(region, unit.x, unit.y, size, size)
+
+		Draw.reset()
+
+		self.overlayTime = Num.max(f32(self.overlayTime - f32(Time.delta / self.overlayDuration)), 0)
+		Draw.z(z)
+	end
 end
 
 function UnitPayload.icon(self: UnitPayload): any
