@@ -378,7 +378,7 @@ function UnitComp.handleSyncHidden(entity: any)
 	entity:remove()
 	local netClient = vars().netClient
 	if netClient == nil then
-		return notPorted("Vars.netClient")
+		notPorted("Vars.netClient")
 	end
 	netClient:clearRemovedEntity(entity.id)
 end
@@ -448,7 +448,7 @@ local function view(name: string): (any) -> number
 			return 0
 		end
 		if player.con == nil then
-			return notPorted("Core.camera")
+			notPorted("Core.camera")
 		end
 		return conv(player.con[name])
 	end

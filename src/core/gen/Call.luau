@@ -7,7 +7,7 @@
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 
-local Call = {}
+local Call: { [string]: any } = {}
 
 -- Tile.buildDestroyed
 function Call.buildDestroyed(build: any)
@@ -69,7 +69,7 @@ end
 -- The rest only pass their arguments on. The module that declares a call is required on the first one, since most of
 -- them load the content.
 local function remote(name: string, load: () -> any)
-	(Call :: any)[name] = function(...: any): ...any
+	Call[name] = function(...: any): ...any
 		return load()[name](...)
 	end
 end
