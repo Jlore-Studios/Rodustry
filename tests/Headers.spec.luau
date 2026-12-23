@@ -16,7 +16,7 @@ local fs = require("@lune/fs")
 local assert = require("./assert")
 local source = require("./source")
 
-local DIRS = { "src", "roblox", "tests", "tools" }
+local DIRS = { "src", "roblox", "tests", "tools", "bench" }
 
 local DERIVED = "^%-%- Rodustry: derived from (%a+) (%S+) at (%S+) %((.-)%)%.$"
 local TRANSLATED = "^%-%- Translated to Luau by Jlore Studios, %d%d%d%d%-%d%d%-%d%d%. Changes: .+%.$"

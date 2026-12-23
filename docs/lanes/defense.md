@@ -92,6 +92,11 @@ font can't show. Only `TargetDummy` is still partial in the lane's own folders, 
   there. The port searches a copy. The vectors search among a few icons, where Java's doesn't throw.
 - `VectorsEditorLocales` and `VectorsEditorProcessors` play them on `VectorsEditorObjectives`' harness.
 
+`lane/defense-12-waves`: the dialog of a map's waves, on `ui`'s `WaveGraph`.
+
+- Java's random waves are another set each time, so `VectorsEditorWaves` tells only that there are new ones and that each
+  has its card. The spec checks the difficulty that's asked for by itself.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream

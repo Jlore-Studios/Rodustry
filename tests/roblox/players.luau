@@ -65,11 +65,14 @@ export type Player = {
 	assets: any,
 	camera: any,
 	mouse: any,
+	files: { [string]: string },
+	asked: { string },
 }
 
 -- Roblox with a window of 200 by 100, whose top bar takes 10.
 -- Roblox's services, with what the player does in the test's hands: player.uis' events, player.mouse, player.boxes (the
--- TextBoxes made, from the first) and player.buttons.
+-- TextBoxes made, from the first) and player.buttons. player.files
+-- is what the server has of the game's own files.
 function players.setup(): Player
 	local world = host.new()
 	local player: any = { world = world, boxes = {}, buttons = {}, assets = Assets.new() }
@@ -96,6 +99,16 @@ function players.setup(): Player
 		end,
 	}
 	world.services.AssetService = {}
+	world.services.LocalizationService = { RobloxLocaleId = "en-us" }
+	-- The server's answers, player.files, and what was asked for.
+	player.files, player.asked = {}, {}
+	world.replicated.RodustryFiles = {
+		InvokeServer = function(_self: any, path: string): buffer?
+			table.insert(player.asked, path)
+			local text = player.files[path]
+			return if text ~= nil then buffer.fromstring(text) else nil
+		end,
+	}
 	-- Every character is half as wide as it is high.
 	world.services.TextService = {
 		GetTextSize = function(_self: any, text: string, size: number): any

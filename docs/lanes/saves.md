@@ -40,10 +40,15 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
   | `save-maps.json` | `Map` | what a map says of itself, and the order maps sort in |
   | `save-list.json` | `Maps` | the list of maps, the next one to play, imports and previews |
   | `save-previews.json` | `MapIO` | maps' pictures |
+  | `save-slots.json` | `Saves` | a client's saves: slots, playtime, autosaving, pictures, importing, what a client keeps of itself, and which save is which sector's |
 
   Some checks take seconds a file, so the specs take a sample: a second load and a play of every eighth file
   (`AGAIN`, `PLAYED`), and the pictures of every seventh (`EVERY`). Set those to 1 to check every file, as was done when
   they were written.
+- `game/Saves`. `Control` makes one, saves the game that is played as it closes, and saves a new one under its map's name
+  and the date; `Logic.sectorCapture` saves the sector on a client. A host that knows the device's language and time zone
+  sets `Saves.dateFormat` and `Saves.nameFormat`, which are English and UTC without one.
+- An array with nulls in it has its length as `n` (`Json`), and `InputHandler.controlGroups` is one.
 - In saves, the port differs from Java in this only: a patch from before patches had names is named by its text and not
   at random, and `Reads` raises an `IOException` without a `RuntimeException` around it (`savefiles.plainCauses`).
   Content-keyed sets have another order in every run of Java, so the comparison sorts them.
@@ -68,7 +73,7 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
 ## Next
 
 `SaveVersion` and every version, `SaveIO`, `MapIO`, `SaveMeta`, `Map`, `Maps` and `game/Saves` are the `production`
-lane's now, on `lane/production-06-saves`. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and
+lane's, on `lane/production-06-saves` and `lane/production-07-savegames`. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and
 `MapObjectivesCanvas` are the `defense` lane's.
 
 1. `lane/saves-07-worlds`, on top of `lane/production-06-saves`: what `MapEditor` lacks (`beginEdit(map)`,
