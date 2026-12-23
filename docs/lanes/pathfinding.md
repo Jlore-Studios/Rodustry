@@ -126,3 +126,4 @@ in `src/core/ai` next: `ControlPathfinder.clusterAstar` is nearly all of a large
 - Two specs of merge train 1223-1230 fail after another in one process, on the train itself too: `ContentParser.spec`
   after `EditorDialogs.spec`, which leaves the interface's icons loaded, and `Fragments.spec` after `PerfCounter.spec`,
   which leaves its times.
+- `NetClient.spec` fails after `Scene.spec` in one process, on merge train 1223-1330 too.
