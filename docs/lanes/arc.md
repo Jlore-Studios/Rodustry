@@ -2,7 +2,8 @@
 
 See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, `VectorsArcScene.java` for `scene`,
 `VectorsArcLayout.java` for its tables, `VectorsArcFont.java` for fonts, `VectorsArcLoaders.java` for the assets made of
-images, `VectorsArcSigma.java` for the case of a sigma and `VectorsArcReaders.java` for JSON's readers and writers.
+images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java` for JSON's readers and writers and
+`VectorsArcDialogs.java` for `mindustry/ui/dialogs`.
 
 ## Done
 
@@ -27,6 +28,12 @@ images, `VectorsArcSigma.java` for the case of a sigma and `VectorsArcReaders.ja
 - **arc-11, JSON's inputs and outputs.** `JsonReader`, `UBJsonReader`, `Json` and `Jval` read a `Reader`, a stream or a `Fi`,
   and `Json`, `JsonWriter`, `JsonValue` and `Jval` write to a `Writer` or a `Fi`. `Double.parseDouble` and `Float.parseFloat`,
   to the bit, are `src/core/java/FloatingDecimal.luau`, which `Num.parseFloat` uses.
+- **arc-12, `BaseDialog`.** **Every other dialog waited for it, in every lane: it's here.** A dialog sets its metatable to
+  `BaseDialog`, copies `__newindex` and calls `BaseDialog.construct(self, title, style?)`, then sets `shouldPause`.
+  - Its proof is a harness for any dialog. `VectorsArcDialogs.java` makes dialogs in a scene, and after each step (show,
+    hide, act, draw, click, hover, a key, a resize, the game's state, online or not) writes the whole tree, the drawing, who
+    has the focus and the game's state. `tests/dialogs.luau` replays that: `dialogs.play(case, build, ops)`. A new dialog is
+    one `Play` there and one spec here. Another lane that wants it copies the class into its own `Vectors<Lane>.java`.
 
 Decisions other lanes meet:
 
@@ -96,9 +103,15 @@ Decisions other lanes meet:
 
 ## Next
 
-The lane's own files are done. What's left in Arc is the ui lane's (`scene/ui`'s widgets, `utils/Elem`, `Selection` and
-`TextureAtlas`'s drawables, and what `Table`, `Cell` and `Scene` call not yet ported, which it fills in as each lands) and
-the g3d extension (maps and view).
+`mindustry/ui/dialogs`, at the coordinator's word, in this order:
+
+1. `FullTextDialog`, `ColorPicker`, `PaletteDialog`, `IconSelectDialog`, `FileChooserDialog`, `KeybindDialog`,
+   `LanguageDialog`, `SettingsMenuDialog`, `AboutDialog`.
+2. `LoadDialog`, `SaveDialog`, `MapListDialog`, `MapPlayDialog`, `EditorMapsDialog`, `CustomGameDialog`, `CustomRulesDialog`,
+   `PausedDialog`, `GameOverDialog`, `SchematicsDialog`.
+
+Not this lane's: content info, the database, effects and the canvas (`systems`), the campaign's (`game`), the network's and
+the mods' (`mod`), `mindustry/editor` (`defense`).
 
 ## Needs
 
