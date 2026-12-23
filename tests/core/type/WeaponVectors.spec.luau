@@ -15,6 +15,7 @@ local Blocks = require("../../../src/core/content/Blocks")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local BuildWeapon = require("../../../src/core/type/weapons/BuildWeapon")
 local BulletType = require("../../../src/core/entities/bullet/BulletType")
+local Bullets = require("../../../src/core/content/Bullets")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Effect = require("../../../src/core/entities/Effect")
 local Mathf = require("../../../src/core/arc/math/Mathf")
@@ -120,8 +121,8 @@ function Probe.set(self: any, x: number, y: number)
 	self.x = x
 	self.y = y
 end
-function Probe.isAdded(_self: any): boolean
-	return true
+function Probe.isAdded(self: any): boolean
+	return self.added
 end
 function Probe.isValid(_self: any): boolean
 	return true
@@ -168,7 +169,7 @@ function Probe.getRotation(self: any): number
 end
 
 local function probe(components: { string }, fields: { [string]: any }): any
-	local self: any = setmetatable({ x = 0, y = 0, rotation = 0, time = 0, components = {} }, Probe)
+	local self: any = setmetatable({ x = 0, y = 0, rotation = 0, time = 0, added = true, components = {} }, Probe)
 	for _, name in components do
 		self.components[name] = true
 	end
@@ -256,6 +257,9 @@ local function logMounts(unit: any)
 			bits(m.retarget),
 			bits(m.target ~= nil)
 		)
+		if m.lastEnd ~= nil then
+			row(MOUNT, bits(m.lastEnd.x), bits(m.lastEnd.y), bits(m.strength), bits(m.effectTimer))
+		end
 		if m.recoils ~= nil then
 			for _, r in m.recoils do
 				row(MOUNT, bits(r))
@@ -283,6 +287,9 @@ local DELTAS = { 1, 1, 0.5, 1.75, 3, 5 }
 -- The next tick's inputs, drawn as VectorsUnits.step draws them.
 local function step(rand: any, unit: any, tick: number)
 	local delta = DELTAS[rand:randomInt(#DELTAS - 1) + 1]
+	if unit.steady then
+		delta = 1
+	end
 	Time.setDeltaProvider(function()
 		return delta
 	end)
@@ -292,7 +299,13 @@ local function step(rand: any, unit: any, tick: number)
 	unit:set(x, rand:range(200))
 	unit.deltaX = rand:range(3)
 	unit.deltaY = rand:range(3)
-	unit.reloadMultiplier = rand:random(0.5, 3)
+	unit.reloadMultiplier = if rand:randomInt(1) == 0 then 1 else rand:random(0.5, 3)
+	if unit.steady then
+		unit.reloadMultiplier = 1
+	end
+	unit.added = rand:randomInt(8) ~= 0
+	unit.damageMultiplier = if rand:randomInt(1) == 0 then 1 else rand:random(0.5, 2)
+	local effects = rand:randomInt(4) ~= 0
 	unit.can = rand:randomInt(12) ~= 0
 	unit.mines = rand:randomInt(2) == 0
 	unit.builds = rand:randomInt(2) == 0
@@ -303,6 +316,7 @@ local function step(rand: any, unit: any, tick: number)
 	local len = rand:random(4, 240)
 	local aimX, aimY = f32(unit.x + Angles.trnsx(angle, len)), f32(unit.y + Angles.trnsy(angle, len))
 	for _, m in unit.mounts do
+		m.allowShootEffects = effects
 		if m.weapon.controllable then
 			m.shoot = shoot
 			m.rotate = rotate
@@ -312,7 +326,13 @@ local function step(rand: any, unit: any, tick: number)
 	end
 	for _, m in unit.mounts do
 		if m.bullet ~= nil then
-			m.bullet.time = if tick % 40 == 39 then m.bullet.lifetime else f32(m.bullet.time + delta)
+			if tick % 40 == 19 then
+				m.bullet.type = Bullets.placeholder
+			elseif tick % 40 == 39 then
+				m.bullet.time = m.bullet.lifetime
+			else
+				m.bullet.time = f32(m.bullet.time + delta)
+			end
 		end
 	end
 end
@@ -329,11 +349,12 @@ local function run(caseSeed: number, weapons: { any }, ticks: number, want: any,
 	local unit = probe({ "UnitComp", "HealthComp" }, {
 		vel = Vec2.new(),
 		team = Team.sharded,
-		hitSize = 10,
+		hitSize = 60,
 		damageMultiplier = 1,
 		plan = BuildPlan.new(7, -3, 1, Blocks.duo),
 		mineTile = Tile.new(5, 9),
 		mounts = {},
+		steady = caseSeed % 3 == 0,
 	})
 	for i, weapon in weapons do
 		unit.mounts[i] = weapon.mountType(weapon)
@@ -438,6 +459,8 @@ return {
 			for index, case in data.cases do
 				local bulletType = probeBulletType(BulletType.new(1, 1), float(case.bullet.life[2]))
 				local base = BulletType.new(1, 1)
+				base.hittable = case.hittable
+				Vars.state.rules.unitDamageMultiplier = float(case.rulesDamage)
 				setAll(bulletType, case.bullet)
 				local weapon = KINDS[case.kind].new()
 				weapon.bullet = bulletType

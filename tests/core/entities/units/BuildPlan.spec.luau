@@ -157,6 +157,9 @@ return {
 			Vars.state.rules.derelictRepair = false
 			assert.equal(plan:isDerelictRepair(), false)
 
+			tile = tileOf(Blocks.duo, Team.sharded, 2)
+			assert.equal(plan:isRotation(Team.sharded), false, "another block, turned otherwise")
+
 			tile = tileOf(Blocks.duo, Team.sharded, 1)
 			assert.equal(plan:isDone(), false)
 			assert.equal(plan:isRotation(Team.sharded), false)
