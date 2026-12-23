@@ -1377,6 +1377,9 @@ public class VectorsUiWidgets{
     }
 
     static String textScripts() throws Exception{
+        // the last of the other scripts' says nothing here
+        panes = false;
+        sx = sy = 0;
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         r = new java.util.Random(77);
         for(int i = 0; i < 4; i++) fontFiles.add(fontFile(i));
