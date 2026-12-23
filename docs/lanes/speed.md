@@ -43,8 +43,10 @@ the scene. Any script of `tools/play` can call `measure(name, frames)`.
   to look. Whether something is faster is for the stages to say, which the plain run prints. `BY=memory` counts kB made instead,
   and `ROWS=100` prints more of them.
 - **The yardstick.** A container's speed changes by a third within minutes. So after each frame the same small work is timed, and
-  the middle frame is also given in yardsticks, and scaled so that the baseline is Studio's 32.5 ms. Compare those: they differ
-  by some 3% from run to run. Run nothing else meanwhile.
+  the middle frame is also given in yardsticks. It does not carry over between machines: the same code took 35.2 on the
+  container that the baseline is from and 27.3 on a Windows PC. **Compare before and after on one machine only**, best in turn:
+  before, after, before, after. The line about ms in Studio is scaled to that one container, and means nothing on another machine.
+  The counts, and the stages' shares of a frame, do carry over. Run nothing else meanwhile.
 - **What Roblox was told** is counted, not timed: Roblox's objects are light stand-ins (`tools/frame/standins.luau`). In Studio a
   part moved cost about 2.5 µs and a part sized about 2.6 µs. The counts are the same in each run.
 

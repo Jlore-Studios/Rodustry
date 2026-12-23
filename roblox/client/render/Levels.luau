@@ -31,6 +31,8 @@ export type Levels = typeof(setmetatable(
 		cells: { [number]: number },
 		small: { [number]: number },
 		large: { [number]: number },
+		-- Whether there is one in this frame.
+		larges: boolean,
 		-- What everything is above, and the highest level so far.
 		base: number,
 		top: number,
@@ -50,6 +52,7 @@ function Levels.new(cell: number?, shift: number?): Levels
 		cells = {},
 		small = {},
 		large = {},
+		larges = false,
 		base = 0,
 		top = 0,
 		held = {},
@@ -62,6 +65,7 @@ function Levels.clear(self: Levels, base: number?)
 	table.clear(self.cells)
 	table.clear(self.small)
 	table.clear(self.large)
+	self.larges = false
 	self.base = base or 0
 	self.top = self.base
 	self.covers = 0
@@ -97,13 +101,23 @@ function Levels.place(self: Levels, x: number, y: number, width: number, height:
 		local cos, sin = math.abs(math.cos(math.rad(rotation))), math.abs(math.sin(math.rad(rotation)))
 		halfX, halfY = cos * halfX + sin * halfY, sin * halfX + cos * halfY
 	end
-	local cell = self.cell
-	x += self.shift
-	y += self.shift
-	-- A sprite that ends on a cell's edge doesn't touch the next cell.
+	return Levels.put(self, x, y, halfX, halfY)
+end
+
+-- place, of the box that a sprite is within, however it is turned: halfX to either side of x, and halfY of y.
+function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: number): number
+	local cell, shift = self.cell, self.shift
+	x += shift
+	y += shift
+	-- A sprite that ends on a cell's edge doesn't touch the next cell. -(-a // b) is a / b, rounded up.
 	local left, bottom = (x - halfX) // cell, (y - halfY) // cell
-	local right = math.max(left, math.ceil((x + halfX) / cell) - 1)
-	local up = math.max(bottom, math.ceil((y + halfY) / cell) - 1)
+	local right, up = -(-(x + halfX) // cell) - 1, -(-(y + halfY) // cell) - 1
+	if right < left then
+		right = left
+	end
+	if up < bottom then
+		up = bottom
+	end
 
 	local count = (right - left + 1) * (up - bottom + 1)
 	if count > MOST_CELLS then
@@ -113,48 +127,61 @@ function Levels.place(self: Levels, x: number, y: number, width: number, height:
 	local small, large = self.small, self.large
 	local blockLeft, blockBottom, blockRight, blockUp = left // BLOCK, bottom // BLOCK, right // BLOCK, up // BLOCK
 	local level = self.base
-	for cy = blockBottom, blockUp do
-		for cx = blockLeft, blockRight do
-			local under = large[cy * ACROSS + cx]
-			if under ~= nil and under > level then
-				level = under
+	if self.larges then
+		for cy = blockBottom * ACROSS, blockUp * ACROSS, ACROSS do
+			for key = cy + blockLeft, cy + blockRight do
+				local under = large[key]
+				if under ~= nil and under > level then
+					level = under
+				end
 			end
 		end
 	end
 	if count > FEW_CELLS then
-		for cy = blockBottom, blockUp do
-			for cx = blockLeft, blockRight do
-				local under = small[cy * ACROSS + cx]
+		for cy = blockBottom * ACROSS, blockUp * ACROSS, ACROSS do
+			for key = cy + blockLeft, cy + blockRight do
+				local under = small[key]
 				if under ~= nil and under > level then
 					level = under
 				end
 			end
 		end
 		level += 1
-		for cy = blockBottom, blockUp do
-			for cx = blockLeft, blockRight do
-				large[cy * ACROSS + cx] = level
+		self.larges = true
+		for cy = blockBottom * ACROSS, blockUp * ACROSS, ACROSS do
+			for key = cy + blockLeft, cy + blockRight do
+				large[key] = level
 			end
 		end
 	else
 		local cells = self.cells
-		for cy = bottom, up do
-			for cx = left, right do
-				local under = cells[cy * ACROSS + cx]
-				if under ~= nil and under > level then
-					level = under
+		local from, to = bottom * ACROSS + left, bottom * ACROSS + right
+		if count == 1 then
+			local under = cells[from]
+			if under ~= nil and under > level then
+				level = under
+			end
+			level += 1
+			cells[from] = level
+		else
+			local rows = (up - bottom) * ACROSS
+			for row = 0, rows, ACROSS do
+				for key = from + row, to + row do
+					local under = cells[key]
+					if under ~= nil and under > level then
+						level = under
+					end
+				end
+			end
+			level += 1
+			for row = 0, rows, ACROSS do
+				for key = from + row, to + row do
+					cells[key] = level
 				end
 			end
 		end
-		level += 1
-		for cy = bottom, up do
-			for cx = left, right do
-				cells[cy * ACROSS + cx] = level
-			end
-		end
-		for cy = blockBottom, blockUp do
-			for cx = blockLeft, blockRight do
-				local key = cy * ACROSS + cx
+		for cy = blockBottom * ACROSS, blockUp * ACROSS, ACROSS do
+			for key = cy + blockLeft, cy + blockRight do
 				local highest = small[key]
 				if highest == nil or highest < level then
 					small[key] = level

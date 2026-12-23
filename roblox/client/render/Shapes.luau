@@ -18,9 +18,37 @@ local SLACK = 1e-3
 -- How much longer one of a strip's parallel sides may be than the other, in the list's units.
 local STRIP = 1.5
 
--- The rectangle whose corners, in order around it, are the four points, or nil. The width runs from the first to the
--- last, the height from the first to the second: the order of a sprite's corners (bottom left, top left, top right,
--- bottom right).
+-- The rectangle whose corners, in order around it, are the four points, as Rect has it: x (nil if there is none), y, width,
+-- height, rotation and flipped. The width runs from the first to the last, the height from the first to the second: the
+-- order of a sprite's corners (bottom left, top left, top right, bottom right).
+function Shapes.box(
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
+	x4: number,
+	y4: number
+): (number?, number, number, number, number, boolean)
+	local wx, wy, hx, hy = x4 - x1, y4 - y1, x2 - x1, y2 - y1
+	local width, height = math.sqrt(wx * wx + wy * wy), math.sqrt(hx * hx + hy * hy)
+	if width < TINY or height < TINY then
+		return nil, 0, 0, 0, 0, false
+	end
+	local slack = SLACK * (if width > height then width else height)
+	if
+		math.abs(x1 + x3 - x2 - x4) > slack
+		or math.abs(y1 + y3 - y2 - y4) > slack
+		or math.abs(wx * hx + wy * hy) > SLACK * width * height
+	then
+		return nil, 0, 0, 0, 0, false
+	end
+	local rotation = if wy == 0 and wx > 0 then 0 else math.deg(math.atan2(wy, wx))
+	return (x1 + x3) / 2, (y1 + y3) / 2, width, height, rotation, wx * hy - wy * hx < 0
+end
+
+-- The same as a table, or nil.
 function Shapes.rect(
 	x1: number,
 	y1: number,
@@ -31,26 +59,10 @@ function Shapes.rect(
 	x4: number,
 	y4: number
 ): Rect?
-	local wx, wy, hx, hy = x4 - x1, y4 - y1, x2 - x1, y2 - y1
-	local width, height = math.sqrt(wx * wx + wy * wy), math.sqrt(hx * hx + hy * hy)
-	if width < TINY or height < TINY then
-		return nil
-	end
-	local slack = SLACK * math.max(width, height)
-	if math.abs(x1 + x3 - x2 - x4) > slack or math.abs(y1 + y3 - y2 - y4) > slack then
-		return nil
-	end
-	if math.abs(wx * hx + wy * hy) > SLACK * width * height then
-		return nil
-	end
-	return {
-		x = (x1 + x3) / 2,
-		y = (y1 + y3) / 2,
-		width = width,
-		height = height,
-		rotation = math.deg(math.atan2(wy, wx)),
-		flipped = wx * hy - wy * hx < 0,
-	}
+	local x, y, width, height, rotation, flipped = Shapes.box(x1, y1, x2, y2, x3, y3, x4, y4)
+	return if x == nil
+		then nil
+		else { x = x, y = y, width = width, height = height, rotation = rotation, flipped = flipped }
 end
 
 -- The rectangle nearest to a quad whose corners, in order as rect has them, are each a little off one's: a tree's sway.

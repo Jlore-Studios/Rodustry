@@ -101,6 +101,8 @@ export type Options = {
 	discs: Discs?,
 	-- Images' white shapes, for mix colors.
 	whites: Whites?,
+	-- How far off its place, in the screen's pixels, a sprite may stay before it is told: STILL if it's left out.
+	still: number?,
 }
 
 -- Whites.luau's side of this.
@@ -191,6 +193,25 @@ type Shown = {
 	next: Shown?,
 }
 
+-- What a sprite of a texture shows, by its own texture coordinates: one of a kind that has nothing more to ask. Its pool,
+-- whether the coordinates run backwards, and what Shown says of how it grows.
+type Quick = {
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
+	pool: Pool,
+	image: boolean,
+	backX: boolean,
+	backY: boolean,
+	grown: boolean,
+	moveX: number,
+	moveY: number,
+	growX: number,
+	growY: number,
+	next: Quick?,
+}
+
 -- A list that is kept: the step it was last shown for, and where.
 type Kept = {
 	frame: any,
@@ -245,6 +266,13 @@ export type SpriteFrame = typeof(setmetatable(
 		options: Options,
 		-- What each texture showed.
 		shown: { [any]: { [number]: Shown } },
+		quick: { [any]: Quick },
+		-- The pool of plain rectangles.
+		rects: Pool?,
+		-- Differences smaller than these aren't told: of a place or a size, in the list's units, and of a turn, in degrees
+		-- times the sprite's width and height together.
+		still: number,
+		stillTurn: number,
 		-- The transform now, as Mat.val holds it, or nil for none: the list's own, after the projection's.
 		transform: { number }?,
 		inner: { number }?,
@@ -284,6 +312,9 @@ export type SpriteFrame = typeof(setmetatable(
 -- Differences smaller than these aren't sent: a hundredth of a pixel, at 32 pixels to a tile.
 local STILL = 0.0025
 local STILL_TURN = 0.01
+-- A sprite's bytes in the draw list's data, which DrawList.luau lays out. Reading them here is several calls less for each.
+local STRIDE = 92
+local readu8, readu32, readf32 = buffer.readu8, buffer.readu32, buffer.readf32
 -- How far apart two corners of a disc's quads may be that are the same one, in the list's units.
 local AROUND = 0.01
 -- A mix color this faint, of 255, is only a tint: it isn't worth a sprite.
@@ -316,6 +347,10 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		pageCount = 0,
 		options = given,
 		shown = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Shown } },
+		quick = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Quick },
+		rects = nil :: Pool?,
+		still = STILL,
+		stillTurn = 0,
 		transform = nil :: { number }?,
 		inner = nil :: { number }?,
 		outer = nil :: { number }?,
@@ -371,10 +406,16 @@ local function nameOf(texture: any): string
 	return if texture == nil or texture.name == nil then "error" else texture.name
 end
 
+local function rectPool(self: SpriteFrame): Pool
+	local pool = self.rects or poolOf(self, "\0rect", "rect", nil, 0, 0, 1, 1)
+	self.rects = pool
+	return pool
+end
+
 -- The pool of an image between texture coordinates. The one white pixel is a plain rectangle.
 local function imagePool(self: SpriteFrame, image: string, u: number, v: number, u2: number, v2: number): Pool
 	if image == "white" then
-		return poolOf(self, "\0rect", "rect", nil, 0, 0, 1, 1)
+		return rectPool(self)
 	end
 	local key = if u == 0 and v == 0 and u2 == 1 and v2 == 1 then image else `{image}\0{u}\0{v}\0{u2}\0{v2}`
 	return poolOf(self, key, "image", image, u, v, u2, v2)
@@ -618,7 +659,9 @@ local function show(
 		}
 		pool.slots[used] = slot
 	end
-	if math.abs(slot.width - width) > STILL or math.abs(slot.height - height) > STILL then
+	local still = self.still
+	local dw, dh = slot.width - width, slot.height - height
+	if dw > still or dw < -still or dh > still or dh < -still then
 		slot.width, slot.height = width, height
 		backend:setSize(slot.sprite, width, height)
 	end
@@ -651,12 +694,19 @@ local function show(
 			backend:setPart(slot.sprite, part[1], part[2], part[3], part[4])
 		end
 	end
+	local dx, dy, turned = slot.x - x, slot.y - y, slot.rotation - rotation
 	if
-		not slot.shown
+		dx > still
+		or dx < -still
+		or dy > still
+		or dy < -still
 		or slot.level ~= level
-		or math.abs(slot.x - x) > STILL
-		or math.abs(slot.y - y) > STILL
-		or math.abs(slot.rotation - rotation) > STILL_TURN
+		or not slot.shown
+		or (
+			turned ~= 0
+			and math.abs(turned) > STILL_TURN
+			and math.abs(turned) * (math.abs(width) + math.abs(height)) > self.stillTurn
+		)
 	then
 		slot.shown = true
 		slot.x, slot.y, slot.level, slot.rotation = x, y, level, rotation
@@ -744,6 +794,36 @@ local function tint(list: any, color: number, mix: number): (number, number)
 	end
 	local packed = bit32.bor(math.round(r), bit32.lshift(math.round(g), 8), bit32.lshift(math.round(b), 16))
 	return packed, math.min(1, a / 255)
+end
+
+-- What a sprite shows whose texture is a plain one, which is kept by its coordinates, or nil.
+local function newQuick(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Quick?
+	if texture.name == "framebuffer" or repeated(texture, u, v, u2, v2) then
+		return nil
+	end
+	local shown = shownOf(self, texture, u, v, u2, v2)
+	local pool = shown.pool
+	if pool == nil then
+		return nil
+	end
+	local quick: Quick = {
+		u = u,
+		v = v,
+		u2 = u2,
+		v2 = v2,
+		pool = pool,
+		image = pool.look.kind == "image",
+		backX = u2 < u,
+		backY = v2 < v,
+		grown = shown.grown,
+		moveX = shown.moveX,
+		moveY = shown.moveY,
+		growX = shown.growX,
+		growY = shown.growY,
+		next = self.quick[texture],
+	}
+	self.quick[texture] = quick
+	return quick
 end
 
 local function finite(a: number, b: number, c: number, d: number, e: number): boolean
@@ -956,7 +1036,7 @@ local function ambient(self: SpriteFrame, color: any, left: number, bottom: numb
 		bit32.lshift(math.round(color.b * 255), 16)
 	)
 	local x, y = (left + right) / 2, (bottom + top) / 2
-	local pool = imagePool(self, "white", 0, 0, 1, 1)
+	local pool = rectPool(self)
 	show(self, pool, x, y, level, 0, right - left, top - bottom, false, false, packed, color.a)
 end
 
@@ -1104,7 +1184,7 @@ local function shield(self: SpriteFrame)
 				clipped(self, "rect", rect.x, rect.y, rect.width, rect.height, rect.rotation % 360)
 			if shown then
 				local level = self.levels:place(x, y, wide, high, rect.rotation)
-				local pool = imagePool(self, "white", 0, 0, 1, 1)
+				local pool = rectPool(self)
 				show(self, pool, x, y, level, rect.rotation % 360, wide, high, false, false, color, fade)
 			end
 			return
@@ -1130,7 +1210,7 @@ local function shield(self: SpriteFrame)
 		local shown, cx, cy, long, high = clipped(self, "rect", x, y, length, width, rotation)
 		if shown then
 			local level = self.levels:place(cx, cy, long, high, rotation)
-			local pool = imagePool(self, "white", 0, 0, 1, 1)
+			local pool = rectPool(self)
 			show(self, pool, cx, cy, level, rotation % 360, long, high, false, false, color, 1)
 		end
 	end)
@@ -1219,6 +1299,12 @@ function SpriteFrame.show(
 	pixels: number?
 )
 	self.frame += 1
+	local still = self.options.still
+	if still ~= nil then
+		-- A corner is half the width and the height from the middle at most.
+		self.still = still / (pixels or 1)
+		self.stillTurn = math.deg(self.still) * 2
+	end
 	self:draw(list, left, bottom, right, top, pixels or 1, 0, nil)
 
 	-- The kept lists that weren't in it.
@@ -1536,6 +1622,11 @@ function SpriteFrame.draw(
 	local images, whites = self.options.images, self.options.whites
 	local SPRITE, QUAD, CALL = list.SPRITE, list.QUAD, list.CALL
 	local rest = self.options.rest
+	local data, commands, sources, shaders, pixmaps = list.data, list.order, list.sources, list.shaders, list.images
+	local looks: { [number]: any }? = if list.looked then list.looks else nil
+	local quicks = self.quick
+	-- Whether a sprite is shown just where it is drawn, as nearly all of the world's are.
+	local plain, changed = false, true
 	for i = 0, list.count - 1 do
 		if rest ~= nil and i % REST == REST - 1 then
 			rest()
@@ -1543,8 +1634,98 @@ function SpriteFrame.draw(
 		if i < self.past then
 			continue
 		end
-		local kind = list:kind(i)
+		local r = commands[i + 1]
+		local at = r * STRIDE
+		local kind = readu8(data, at)
+		if changed and kind == SPRITE then
+			changed = false
+			plain = self.mode == "screen" and self.transform == nil and not self.scissored and self.edge == 0
+			if plain then
+				self.cut[1], self.cut[2], self.cut[3], self.cut[4] = 0, 0, 0, 0
+			end
+		end
+		if kind == SPRITE and plain then
+			local texture = sources[r + 1]
+			local quick: Quick? = if texture ~= nil then quicks[texture] else nil
+			local u, v, u2, v2 =
+				readf32(data, at + 44), readf32(data, at + 48), readf32(data, at + 52), readf32(data, at + 56)
+			while quick ~= nil and (quick.u ~= u or quick.v ~= v or quick.u2 ~= u2 or quick.v2 ~= v2) do
+				quick = quick.next
+			end
+			if quick == nil and texture ~= nil then
+				quick = newQuick(self, texture, u, v, u2, v2)
+			end
+			if
+				quick ~= nil
+				and readu8(data, at + 11) == 0
+				and not shaders[r + 1]
+				and not pixmaps[r + 1]
+				and (looks == nil or looks[r + 1] == nil)
+			then
+				if self.runLayer ~= nil then
+					-- As below.
+					self.runLayer = nil
+					levels:over()
+				end
+				local packed = readu32(data, at + 12)
+				local alpha = bit32.rshift(packed, 24) * (255 / 254) / 255 * self.fade
+				local x, y = readf32(data, at + 16), readf32(data, at + 20)
+				local width, height = readf32(data, at + 32), readf32(data, at + 36)
+				local rotation = readf32(data, at + 40)
+				if width == 0 or height == 0 or alpha <= 0 or (x + y + width + height + rotation) * 0 ~= 0 then
+					continue
+				end
+				local halfX, halfY = width / 2, height / 2
+				local cos, sin = 1, 0
+				if rotation > 1e-6 or rotation < -1e-6 then
+					local angle = math.rad(rotation)
+					cos, sin = math.cos(angle), math.sin(angle)
+					local offX, offY = readf32(data, at + 24), readf32(data, at + 28)
+					local dx, dy = halfX - offX, halfY - offY
+					x += offX + cos * dx - sin * dy
+					y += offY + sin * dx + cos * dy
+					rotation %= 360
+				else
+					x += halfX
+					y += halfY
+					rotation = 0
+				end
+				local flipX, flipY = quick.backX, quick.backY
+				if width < 0 then
+					width, halfX, flipX = -width, -halfX, not flipX
+				end
+				if height < 0 then
+					height, halfY, flipY = -height, -halfY, not flipY
+				end
+				-- Of the box it is within.
+				if rotation ~= 0 then
+					local overX, overY = if cos < 0 then -cos else cos, if sin < 0 then -sin else sin
+					halfX, halfY = overX * halfX + overY * halfY, overY * halfX + overX * halfY
+				end
+				if
+					(x + halfX < left or x - halfX > right or y + halfY < bottom or y - halfY > top)
+					and outside(x, y, width, height)
+				then
+					continue
+				end
+				local level = levels:put(x, y, halfX, halfY)
+				if quick.grown then
+					local moveX = quick.moveX * (if flipX then -width else width)
+					local moveY = quick.moveY * (if flipY then -height else height)
+					x += moveX * cos - moveY * sin
+					y += moveX * sin + moveY * cos
+					width *= quick.growX
+					height *= quick.growY
+				elseif not quick.image then
+					flipX, flipY = false, false
+				end
+				local color = bit32.band(packed, 0xffffff)
+				show(self, quick.pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+				continue
+			end
+		end
 		if kind == CALL and target(self, list, i, pixels) then
+			changed = true
 			continue
 		elseif self.mode ~= "screen" then
 			if self.mode == "draw" then
@@ -1559,6 +1740,7 @@ function SpriteFrame.draw(
 			-- A projection and a transform last after the buffer's end.
 			if kind == list.PROJECTION or kind == list.TRANSFORM or (self.mode == "mask" and kind == list.STENCIL) then
 				step(self, list, i, left, bottom, right, top, pixels)
+				changed = true
 			end
 			continue
 		end
@@ -1648,12 +1830,16 @@ function SpriteFrame.draw(
 			self:image(shown, texture, x, y, width, height, rotation, flipX, flipY, color, alpha)
 		elseif kind == QUAD then
 			local discs = self.options.discs
-			local count = if discs ~= nil then discAt(list, i) else 0
+			-- One of a single color is none.
+			local count = if discs ~= nil and readu32(data, at + 20) ~= readu32(data, at + 40)
+				then discAt(list, i)
+				else 0
 			if count == 0 or not disc(self, discs :: Discs, list, i, count) then
 				self:quad(list, i, outside)
 			end
 		else
 			step(self, list, i, left, bottom, right, top, pixels)
+			changed = true
 		end
 	end
 
@@ -1760,10 +1946,15 @@ function SpriteFrame.object(
 end
 
 function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (number, number, number, number) -> boolean)
-	local x1, y1, c1, u1, v1 = list:corner(i, 0)
-	local x2, y2, c2 = list:corner(i, 1)
-	local x3, y3, c3, u3, v3 = list:corner(i, 2)
-	local x4, y4, c4 = list:corner(i, 3)
+	local data, r = list.data, list.order[i + 1]
+	local at = r * STRIDE
+	local mix = readu32(data, at + 8)
+	local x1, y1, c1 = readf32(data, at + 12), readf32(data, at + 16), readu32(data, at + 20)
+	local x2, y2, c2 = readf32(data, at + 32), readf32(data, at + 36), readu32(data, at + 40)
+	local x3, y3, c3 = readf32(data, at + 52), readf32(data, at + 56), readu32(data, at + 60)
+	local x4, y4, c4 = readf32(data, at + 72), readf32(data, at + 76), readu32(data, at + 80)
+	local u1, v1, u3, v3 =
+		readf32(data, at + 24), readf32(data, at + 28), readf32(data, at + 64), readf32(data, at + 68)
 	local m = self.transform
 	if m ~= nil then
 		x1, y1 = m[1] * x1 + m[4] * y1 + m[7], m[2] * x1 + m[5] * y1 + m[8]
@@ -1771,7 +1962,7 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		x3, y3 = m[1] * x3 + m[4] * y3 + m[7], m[2] * x3 + m[5] * y3 + m[8]
 		x4, y4 = m[1] * x4 + m[4] * y4 + m[7], m[2] * x4 + m[5] * y4 + m[8]
 	end
-	if not finite(x1, x2, x3, x4, 0) or not finite(y1, y2, y3, y4, 0) then
+	if (x1 + x2 + x3 + x4 + y1 + y2 + y3 + y4) * 0 ~= 0 then
 		return
 	end
 	local minX, maxX = math.min(x1, x2, x3, x4), math.max(x1, x2, x3, x4)
@@ -1781,12 +1972,17 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		return
 	end
 
-	local color, alpha = tint(list, c1, list:mixColor(i))
+	local color, alpha = bit32.band(c1, 0xffffff), bit32.rshift(c1, 24) * (255 / 254) / 255
+	if bit32.rshift(mix, 24) ~= 0 then
+		color, alpha = tint(list, c1, mix)
+	elseif alpha > 1 then
+		alpha = 1
+	end
 	if c2 ~= c1 or c3 ~= c1 or c4 ~= c1 then
 		-- The average of the four, each weighed by its alpha, so that a clear corner gives no color.
 		local r, g, b, sum = 0, 0, 0, 0
 		for _, c in { c1, c2, c3, c4 } do
-			local tinted, a = tint(list, c, list:mixColor(i))
+			local tinted, a = tint(list, c, mix)
 			r += bit32.extract(tinted, 0, 8) * a
 			g += bit32.extract(tinted, 8, 8) * a
 			b += bit32.extract(tinted, 16, 8) * a
@@ -1812,9 +2008,22 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		return
 	end
 	alpha *= self.fade
+	if plain then
+		-- As shape begins, which has no need of a table when nothing cuts it.
+		local x, y, width, height, rotation = Shapes.box(x1, y1, x2, y2, x3, y3, x4, y4)
+		if x ~= nil and not self.scissored then
+			local cut = self.cut
+			cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+			local level = self.levels:put(centerX, centerY, (maxX - minX) / 2, (maxY - minY) / 2)
+			show(self, rectPool(self), x, y, level, rotation % 360, width, height, false, false, color, alpha)
+		else
+			self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, alpha, true)
+		end
+		return
+	end
 	local look = if list.looked then list:look(i) else nil
 	local texture = dressed(self, look, list:source(i))
-	local rect = if plain then nil else Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
+	local rect = Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
 	if rect ~= nil and texture ~= nil and repeated(texture, u1, v1, u3, v3) then
 		-- The first corner is the bottom left, where v is the larger of the two.
 		local flipX, flipY = u3 < u1, rect.flipped ~= (v1 < v3)
@@ -1823,7 +2032,7 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		return
 	end
 	local pool: Pool? = nil
-	if not plain then
+	do
 		local shown = shownOf(self, texture, u1, v1, u3, v3)
 		local at = shown.at
 		pool = if at ~= nil then imagePool(self, shown.image :: string, at[1], at[2], at[3], at[4]) else shown.pool
@@ -1855,7 +2064,7 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		end
 		return
 	end
-	self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, alpha, plain)
+	self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, alpha, false)
 end
 
 -- Shows a quad of one color. loose: a segment of a ring may be a rectangle that covers a little more than it does, and one
@@ -1886,7 +2095,7 @@ function SpriteFrame.shape(
 		end
 	end
 	if rect ~= nil then
-		local pool, rotation = imagePool(self, "white", 0, 0, 1, 1), rect.rotation % 360
+		local pool, rotation = rectPool(self), rect.rotation % 360
 		local left, x, y, width, height = clipped(self, "rect", rect.x, rect.y, rect.width, rect.height, rotation)
 		if left then
 			local level = self.levels:place(x, y, width, height, rotation)
@@ -1938,6 +2147,8 @@ function SpriteFrame.destroy(self: SpriteFrame)
 	table.clear(self.pools)
 	table.clear(self.order)
 	table.clear(self.shown)
+	table.clear(self.quick)
+	self.rects = nil
 	for _, kept in self.kept do
 		kept.frame:destroy()
 	end
