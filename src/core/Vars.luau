@@ -8,6 +8,7 @@
 -- Partial (port/status.json): the rest of upstream's globals (the modules, the constants) come with
 -- the systems that use them. The modules a launcher adds (logic, netServer, ...) are not globals here yet: the caller
 -- holds them.
+local Color = require("./arc/graphics/Color")
 local ContentLoader = require("./core/ContentLoader")
 local EntityCollisions = require("./entities/EntityCollisions")
 local GameState = require("./core/GameState")
@@ -174,6 +175,29 @@ Vars.schematics = nil :: any
 -- What finds the workshop's content, and the mods. Nil until a host has them.
 Vars.platform = nil :: any
 Vars.mods = nil :: any
+
+-- The colors a player can pick from.
+Vars.playerColors = {
+	Color.valueOf("82759a"),
+	Color.valueOf("c0c1c5"),
+	Color.valueOf("ffffff"),
+	Color.valueOf("7d2953"),
+	Color.valueOf("ff074e"),
+	Color.valueOf("ff072a"),
+	Color.valueOf("ff76a6"),
+	Color.valueOf("a95238"),
+	Color.valueOf("ffa108"),
+	Color.valueOf("feeb2c"),
+	Color.valueOf("ffcaa8"),
+	Color.valueOf("008551"),
+	Color.valueOf("00e339"),
+	Color.valueOf("423c7b"),
+	Color.valueOf("4b5ef1"),
+	Color.valueOf("2cabfe"),
+}
+
+-- Whether to clear a sector's save each time it is played, for testing.
+Vars.clearSectors = false
 
 -- Max chat message length.
 Vars.maxTextLength = 150
