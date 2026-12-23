@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but icons, the item count's font, sounds and the UI's display.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but sounds and the UI's display.
 --
 -- A unit type: dagger, flare, scepter: what its units are made from, and what they ask of it (docs/ENTITY_COMPONENTS.md:
 -- a type holds data and doesn't implement components).
@@ -26,9 +26,9 @@
 --     drawBody, is built as a UnitType (ContentData's note), and content/UnitTypes gives it its own.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The count drawItems writes for the local player (Fonts).
 --   - Stats: setStats' drillables filter runs only inside its display, so it errors there, as a drill's does.
 --   - UI: display.
+local Align = require("../arc/util/Align")
 local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
 local ContentData = require("../content/ContentData")
@@ -40,6 +40,7 @@ local DrawPart = require("../entities/part/DrawPart")
 local EntityProcess = require("../entities/EntityProcess")
 local Env = require("../world/meta/Env")
 local Fill = require("../arc/graphics/g2d/Fill")
+local Fonts = require("../ui/Fonts")
 local Fx = require("../content/Fx")
 local Items = require("../content/Items")
 local ItemSeq = require("./ItemSeq")
@@ -51,6 +52,7 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Pal = require("../graphics/Pal")
+local Scl = require("../arc/scene/ui/layout/Scl")
 local Senseable = require("../logic/Senseable")
 local Seq = require("../arc/struct/Seq")
 local Stat = require("../world/meta/Stat")
@@ -2090,7 +2092,15 @@ function UnitType.drawUnitItems(self: UnitType, unit: any)
 		Draw.rect(self.itemCircleRegion, x, y, size, size)
 
 		if unit:isLocal() and not Vars.renderer.pixelate then
-			notPorted("Fonts.outline")
+			Fonts.outline:draw(
+				tostring(unit.stack.amount),
+				x,
+				f32(y - 3),
+				Pal.accent,
+				f32(f32(0.25 * unit.itemTime) / Scl.scl(1)),
+				false,
+				Align.center
+			)
 		end
 
 		Draw.reset()

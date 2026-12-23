@@ -146,4 +146,35 @@ Iconc.codes = {
 	chartAlt = 59459,
 } :: { [string]: number }
 
+-- The names, by character.
+Iconc.codeToName = {} :: { [number]: string }
+for name, code in Iconc.codes do
+	Iconc.codeToName[code] = name
+end
+
+-- Every one of them, in the font's order: their code points, in hexadecimal.
+local all = {}
+for code in
+	string.gmatch(
+		[[
+F15C F15B F0F6 E802 E803 E804 E805 E807 E800 E808 E809 E80B
+E80F F300 F1C5 E813 E816 E819 E81A F0B0 E81D E822 E824 E825
+E826 E827 E823 E829 E806 E811 E815 E818 F120 E835 E836 F129
+E837 E839 E83A E83B E83E E83F F12D E801 F029 E812 E842 E844
+E80D F281 F308 E83D E845 F181 E80E E814 E817 E81B E81C E82A
+E82B E82C E82D E830 E84C E852 E853 E85B E85C E85D E85E E85F
+E861 E865 E867 E868 E869 E86A E86B E86C E86D E86E E86F E870
+E871 E872 E873 E874 E875 E876 E877 E878 E879 E87B E87C E87D
+E88A E88B E810 E88C E88D E88E E88F 26A0 E864 E84D E833 E834
+E80A F1C7 E80C E81F E820 E821 E828 F240 F241 F242 F243 F244
+F1C9 F1C8 F1C6 E82E F114 F115 E82F F0E8 E831 F0EE F0ED E832
+E838 E83C E840 E841 E81E E843
+]],
+		"%x+"
+	)
+do
+	table.insert(all, utf8.char(tonumber(code, 16) :: number))
+end
+Iconc.all = table.concat(all)
+
 return Iconc

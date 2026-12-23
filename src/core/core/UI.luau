@@ -1,13 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: roundAmount and formatIcons only.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: roundAmount, formatTime and formatIcons only.
 
 -- The game's user interface. Rodustry's own UI replaces it (src/view and the Roblox layer).
 --
 -- Partial (port/status.json): only the static helpers the simulation uses, roundAmount (Block's research costs) and
 -- formatIcons (a world processor's mission text). The rest is the client's interface, which comes with Rodustry's own.
+local Fonts = require("../ui/Fonts")
 local Iconc = require("../gen/Iconc")
 local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+
+local f32 = Num.f32
 
 local UI = {}
 
@@ -30,8 +34,26 @@ function UI.roundAmount(number: number): number
 	end
 end
 
--- s with the icon font's character in place of each :name: that names one. (Upstream also looks the name up among the
--- content's icons, which a headless game has none of.)
+-- Formats time with hours:minutes:seconds.
+function UI.formatTime(ticks: number): string
+	local seconds = Num.toInt(f32(ticks / 60))
+	if seconds < 60 then
+		return "0:" .. (if seconds < 10 then "0" else "") .. seconds
+	end
+
+	local minutes = seconds // 60
+	local modSec = seconds % 60
+	if minutes < 60 then
+		return minutes .. ":" .. (if modSec < 10 then "0" else "") .. modSec
+	end
+
+	local hours = minutes // 60
+	local modMinute = minutes % 60
+
+	return `{hours}:{if modMinute < 10 then "0" else ""}{modMinute}:{if modSec < 10 then "0" else ""}{modSec}`
+end
+
+-- s with the icon font's character in place of each :name: that names one.
 function UI.formatIcons(s: string): string
 	if string.find(s, ":", 1, true) == nil then
 		return s
@@ -51,6 +73,10 @@ function UI.formatIcons(s: string): string
 			local code = Iconc.codes[token]
 			if code ~= nil then
 				table.insert(out, utf8.char(code))
+				changed = true
+				checkIcon = false
+			elseif Fonts.hasUnicodeStr(token) then
+				table.insert(out, Fonts.getUnicodeStr(token))
 				changed = true
 				checkIcon = false
 			else

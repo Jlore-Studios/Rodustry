@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Block.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power, liquid and item consumers; no shadows, power node lasers, placement text, icon making, sounds, UI or payload consumers.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power, liquid and item consumers; no shadows, power node lasers, icon making, sounds, UI or payload consumers.
 
 -- The base of every block: a floor, a wall, a conveyor, a turret. A block is content; what is placed in the world is
 -- a Tile holding it, and a Building for a block that has one.
@@ -28,7 +28,7 @@
 --   its class with those pairs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - Rendering: drawPlaceText (fonts). The TextureRegion fields are nil until load, which a headless game never calls.
+--   - Rendering: The TextureRegion fields are nil until load, which a headless game never calls.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
 --     unit cap stat are live; their bundle text errors where it is read.
 --   - Consumers (world/consumers): the power, liquid and item consumers are ported (consumePower*,
@@ -36,6 +36,7 @@
 --     init first puts each dumped consumer back in its class
 --     (convertConsumers, as UnitType's init does its weapons), and a block whose consumers aren't all ported
 --     errors rather than guessing at them.
+local Align = require("../arc/util/Align")
 local BlockFlag = require("./meta/BlockFlag")
 local BlockGroup = require("./meta/BlockGroup")
 local BlockRenderer = require("../graphics/BlockRenderer")
@@ -61,11 +62,14 @@ local DrawBlock = require("./draw/DrawBlock")
 local Drawf = require("../graphics/Drawf")
 local EnumSet = require("../arc/struct/EnumSet")
 local Env = require("./meta/Env")
+local Fonts = require("../ui/Fonts")
 local Fx = require("../content/Fx")
 local Geometry = require("../arc/math/geom/Geometry")
+local GlyphLayout = require("../arc/graphics/g2d/GlyphLayout")
 local Item = require("../type/Item")
 local ItemStack = require("../type/ItemStack")
 local LAccess = require("../logic/LAccess")
+local Lines = require("../arc/graphics/g2d/Lines")
 local Mathf = require("../arc/math/Mathf")
 local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
@@ -75,7 +79,9 @@ local OrderedMap = require("../arc/struct/OrderedMap")
 local Pal = require("../graphics/Pal")
 local Pixmap = require("../arc/graphics/Pixmap")
 local Pixmaps = require("../arc/graphics/Pixmaps")
+local Pools = require("../arc/util/pooling/Pools")
 local Rules = require("../game/Rules")
+local Scl = require("../arc/scene/ui/layout/Scl")
 local Seq = require("../arc/struct/Seq")
 local Senseable = require("../logic/Senseable")
 local Sort = require("../arc/struct/Sort")
@@ -740,8 +746,46 @@ function Block.drawPotentialLinks(self: Block, x: number, y: number)
 end
 
 -- drawPlaceText(text, x, y, valid) and drawPlaceText(text, x, y, color, drawLine).
-function Block.drawPlaceText(_self: Block, _text: string, _x: number, _y: number, _a: any, _drawLine: boolean?): number
-	return notPorted("fonts")
+-- Returns the text's width.
+function Block.drawPlaceText(self: Block, text: string, x: number, y: number, a: any, drawLine: boolean?): number
+	if type(a) == "boolean" then
+		return self:drawPlaceText(text, x, y, if a then Pal.accent else Pal.remove, true)
+	end
+	if (Vars :: any).renderer.pixelate then
+		return 0
+	end
+
+	local color = a
+	local font = Fonts.outline
+	local layout = Pools.obtain(GlyphLayout, GlyphLayout.new :: any)
+	local ints = font:usesIntegerPositions()
+	font:setUseIntegerPositions(false)
+	font:getData():setScale(f32(0.25 / Scl.scl(1)))
+	layout:setText(font, text)
+
+	local width = layout.width
+
+	font:setColor(color)
+	local dx = f32(x * tilesize() + self.offset)
+	local dy = f32(f32(f32(y * tilesize() + self.offset) + self.size * tilesize() / 2) + 3)
+	font:draw(text, dx, f32(f32(dy + layout.height) + 1), Align.center)
+	dy = f32(dy - 1)
+	if drawLine then
+		local left = f32(f32(dx - f32(width / 2)) - 2)
+		local right = f32(f32(dx + f32(width / 2)) + 1.5)
+		Lines.stroke(2, Color.darkGray)
+		Lines.line(left, dy, right, dy)
+		Lines.stroke(1, color)
+		Lines.line(left, dy, right, dy)
+	end
+
+	font:setUseIntegerPositions(ints)
+	font:setColor(Color.white)
+	font:getData():setScale(1)
+	Draw.reset()
+	Pools.free(layout)
+
+	return width
 end
 
 -- Drawn when placing and when hovering over.

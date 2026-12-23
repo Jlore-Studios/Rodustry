@@ -12,9 +12,8 @@
 --   - The static maxDummySize is a module field, as statics are.
 --   - unitType reads UnitTypes.dummy at construction, upstream's field initializer: a hand-made
 --     dummy before a content build has none, as Door's effects read Fx the same way.
--- Partial (port/status.json), each missing path erroring "not yet ported": the
--- text its draw ends with (Drawf.text, which needs fonts) and UI (buildConfiguration, and the dps
--- bar, which setBars stores in place of the health bar).
+-- Partial (port/status.json), each missing path erroring "not yet ported":
+-- UI (buildConfiguration, and the dps bar, which setBars stores in place of the health bar).
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Core: any = require("../../../arc/Core")

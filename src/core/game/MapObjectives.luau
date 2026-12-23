@@ -27,9 +27,8 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - done() of an objective with completionLogicCode (LExecutor.runLogicScript).
---   - The timer's and the flag's "@" texts, and a marker's (MapLocales), and a marker text with icons in it
---     (UI.formatIcons with a ":").
---   - Drawing a marker's text (WorldLabel.drawAt) and its light (renderer.lights), and a texture that is a logic
+--   - The timer's and the flag's "@" texts, and a marker's (MapLocales)).
+--   - Drawing a marker's light (renderer.lights), and a texture that is a logic
 --     display or a canvas.
 --   - CommandModeObjective.update on a client (control.input).
 local Align = require("../arc/util/Align")
@@ -46,7 +45,9 @@ local Seq = require("../arc/struct/Seq")
 local Strings = require("../arc/util/Strings")
 local Team = require("./Team")
 local Time = require("../arc/util/Time")
+local UI = require("../core/UI")
 local Vec2 = require("../arc/math/geom/Vec2")
+local WorldLabelComp = require("../entities/comp/WorldLabelComp")
 
 local f32 = Num.f32
 local toInt = Num.toInt
@@ -927,13 +928,7 @@ function ObjectiveMarker.read(self: ObjectiveMarker, json: any, jsonData: any)
 	end
 end
 
--- UI.formatIcons.
-local function formatIcons(text: string): string
-	if not string.find(text, ":", 1, true) then
-		return text
-	end
-	return notPorted("UI.formatIcons")
-end
+local formatIcons = UI.formatIcons
 
 function ObjectiveMarker.fetchText(text: string?): string
 	if text == nil then
@@ -978,19 +973,7 @@ function PosMarker.control(self: ObjectiveMarker, type: any, p1: number, p2: num
 	end
 end
 
--- WorldLabel.drawAt.
-local function drawLabel(
-	_text: string,
-	_x: number,
-	_y: number,
-	_layer: number,
-	_flags: number,
-	_fontSize: number,
-	_align: number,
-	_lineAlign: number
-)
-	notPorted("WorldLabel")
-end
+local drawLabel = WorldLabelComp.drawAt
 
 -- (byte)Pack.bitmask(flags, flag, value).
 local function withFlag(flags: number, flag: number, value: boolean): number

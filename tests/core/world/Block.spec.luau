@@ -1031,12 +1031,9 @@ return {
 		end)
 	end,
 
-	["drawing with a font errors by name"] = function()
+	["a block without power has no links to draw, and stats"] = function()
 		withWorld(function()
 			local block = newBlock()
-			assert.errors(function()
-				block:drawPlaceText(nil)
-			end, "not yet ported (fonts)")
 			-- A block without power has no links to draw. PowerDraws.spec holds one with power to Java's.
 			block:drawPotentialLinks(0, 0)
 			block:setStats()

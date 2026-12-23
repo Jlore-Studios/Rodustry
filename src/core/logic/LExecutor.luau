@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LExecutor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: every instruction, but what needs a player, the map's locales, the logic font or a client.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: every instruction, but what needs a player, the map's locales or a client.
 
 -- Runs a logic program: the instructions, their variables, and what the instructions share (the text and graphics
 -- buffers, the links, the bound units).
@@ -20,11 +20,13 @@
 --   Java checks for headless, and errors "not yet ported" otherwise.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": fetch player once there is one; localeprint
--- and a mission text that names a line of the bundle (MapLocales); draw print, which needs the logic font's metrics;
+-- and a mission text that names a line of the bundle (MapLocales);
 -- and the client's side of message, playsound, cutscene and playmusic.
+local Align = require("../arc/util/Align")
 local BuildVisibility = require("../world/meta/BuildVisibility")
 local Call = require("../gen/Call")
 local EntityProcess = require("../entities/EntityProcess")
+local Fonts = require("../ui/Fonts")
 local Geometry = require("../arc/math/geom/Geometry")
 local LLocate = require("./LLocate")
 local LMarkerControl = require("./LMarkerControl")
@@ -1043,8 +1045,65 @@ function DrawI.run(self: any, exec: LExecutor)
 
 		exec.graphicsBuffer:add(DisplayCmd.get(LogicDisplay.commandColor, pack(r), pack(g), pack(b), pack(a), 0, 0))
 	elseif type == LogicDisplay.commandPrint then
-		if exec.textBuffer:length() > 0 then
-			notPorted("Fonts.logic, M14")
+		local str = exec.textBuffer
+		local length = str:length()
+
+		if length > 0 then
+			local data = Fonts.logic:getData()
+			local advance, lineHeight = Num.toInt(data.spaceXadvance), Num.toInt(data.lineHeight)
+
+			local align = self.p1:numi()
+
+			local maxWidth, lines, lineWidth = 0, 1, 0
+			for i = 0, length - 1 do
+				if str:charAt(i) == 10 then
+					maxWidth = math.max(maxWidth, lineWidth)
+					lineWidth = 0
+					lines += 1
+				else
+					lineWidth += 1
+				end
+			end
+			maxWidth = math.max(maxWidth, lineWidth)
+
+			local width = maxWidth * advance
+			local height = lines * lineHeight
+			local ha = ((if Align.isLeft(align) then -1 else 0) + 1 + (if Align.isRight(align) then 1 else 0)) / 2
+			local va = ((if Align.isBottom(align) then -1 else 0) + 1 + (if Align.isTop(align) then 1 else 0)) / 2
+
+			local xOffset = -Num.toInt(width * ha)
+			local yOffset = -Num.toInt(height * va) + (lines - 1) * lineHeight
+
+			local curX, curY = self.x:numi(), self.y:numi()
+			for i = 0, length - 1 do
+				local char = str:charAt(i)
+				if char == 10 then
+					--move Y down when newline is encountered
+					curY = Num.int32(curY - lineHeight)
+					curX = self.x:numi() --reset
+					continue
+				end
+				if Fonts.logic:getData():hasGlyph(char) then
+					exec.graphicsBuffer:add(
+						DisplayCmd.get(
+							LogicDisplay.commandPrint,
+							packSign(Num.int32(curX + xOffset)),
+							packSign(Num.int32(curY + yOffset)),
+							char,
+							0,
+							0,
+							0
+						)
+					)
+				end
+				curX = Num.int32(curX + advance)
+
+				if exec.graphicsBuffer.size >= maxGraphicsBuffer then
+					break
+				end
+			end
+
+			exec.textBuffer:setLength(0)
 		end
 	else
 		local num1, num4 = packSign(self.p1:numi()), packSign(self.p4:numi())
