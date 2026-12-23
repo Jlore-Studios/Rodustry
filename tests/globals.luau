@@ -10,60 +10,11 @@
 -- - The listeners a module of src/ adds as it loads. It loads once, so nothing would add them again.
 --
 -- Events keeps its listeners to itself, and Time its provider, so this wraps their functions and notes what they do.
-local Core = require("../src/core/arc/Core")
-local EventType = require("../src/core/game/EventType")
+-- Events is first: what the other modules listen for as they load is noted too.
 local Events = require("../src/core/arc/Events")
-local GroupDefs = require("../src/core/entities/GroupDefs")
-local Groups = require("../src/core/gen/Groups")
-local PathClock = require("../src/core/ai/PathClock")
-local PowerNode = require("../src/core/world/blocks/power/PowerNode")
-local Time = require("../src/core/arc/util/Time")
-local Vars = require("../src/core/Vars")
 
 type Listener = (any) -> ()
 type Entry = { class: any, listener: Listener, stays: boolean, from: string }
-export type Snapshot = {
-	fields: { [string]: { [string]: any } },
-	entries: { Entry },
-	delta: number,
-	provider: () -> number,
-	statics: { any },
-	-- how many entities each group holds
-	groups: { [string]: number },
-}
-
-local globals = {}
-
-local MODULES: { [string]: any } = { Core = Core, Vars = Vars }
-
-globals.MADE_BY_INIT = {
-	"assetCache",
-	"assetCacheDirectory",
-	"asyncCore",
-	"avoidance",
-	"bases",
-	"content",
-	"customMapDirectory",
-	"emptyMap",
-	"logicVars",
-	"mapPreviewDirectory",
-	"maps",
-	"saveDirectory",
-	"state",
-	"unitPhysics",
-	"waves",
-}
-
-local STATICS: { { name: string, module: any, field: string } } = {
-	-- Each power node that joins a world raises it.
-	{ name = "PowerNode.maxRange", module = PowerNode, field = "maxRange" },
-	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
-}
-
-local mayChange: { [string]: boolean } = {}
-for _, field in globals.MADE_BY_INIT do
-	mayChange[`Vars.{field}`] = true
-end
 
 local entries: { Entry } = {}
 local events = Events :: any
@@ -122,6 +73,60 @@ function events.clear()
 	table.clear(entries)
 	rawClear()
 end
+
+local Core = require("../src/core/arc/Core")
+local EventType = require("../src/core/game/EventType")
+local GroupDefs = require("../src/core/entities/GroupDefs")
+local Groups = require("../src/core/gen/Groups")
+local PathClock = require("../src/core/ai/PathClock")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
+local Time = require("../src/core/arc/util/Time")
+local Vars = require("../src/core/Vars")
+
+export type Snapshot = {
+	fields: { [string]: { [string]: any } },
+	entries: { Entry },
+	delta: number,
+	provider: () -> number,
+	statics: { any },
+	-- how many entities each group holds
+	groups: { [string]: number },
+}
+
+local globals = {}
+
+local MODULES: { [string]: any } = { Core = Core, Vars = Vars }
+
+globals.MADE_BY_INIT = {
+	"assetCache",
+	"assetCacheDirectory",
+	"asyncCore",
+	"avoidance",
+	"bases",
+	"content",
+	"customMapDirectory",
+	"emptyMap",
+	"logicVars",
+	"mapPreviewDirectory",
+	"maps",
+	"saveDirectory",
+	"state",
+	"unitPhysics",
+	"waves",
+}
+
+local STATICS: { { name: string, module: any, field: string } } = {
+	-- Each power node that joins a world raises it.
+	{ name = "PowerNode.maxRange", module = PowerNode, field = "maxRange" },
+	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
+}
+
+local mayChange: { [string]: boolean } = {}
+for _, field in globals.MADE_BY_INIT do
+	mayChange[`Vars.{field}`] = true
+end
+-- Made once the content is initialized, and dropped by Vars.init().
+mayChange["Vars.emptyTile"] = true
 
 -- Time's own to begin with: a tick a frame.
 local provider: () -> number = function()
