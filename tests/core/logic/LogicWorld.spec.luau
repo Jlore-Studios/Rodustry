@@ -463,6 +463,7 @@ local function runSite(site: any)
 			group.max = step.amount
 			group.unitScaling = SpawnGroup.never
 			group.spawn = step.spawn
+			group.begin = step.begin
 			group.shields = 20
 			group.effect = StatusEffects.boss
 			if step.team >= 0 then
