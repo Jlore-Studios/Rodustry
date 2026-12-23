@@ -46,6 +46,7 @@ local SaveFileReader = require("./SaveFileReader")
 local SaveMeta = require("./SaveMeta")
 local Seq = require("../arc/struct/Seq")
 local StringMap = require("../arc/struct/StringMap")
+local Threads = require("../arc/util/Threads")
 local Team = require("../game/Team")
 local TechTree = require("../content/TechTree")
 local Throwable = require("../java/Throwable")
@@ -440,6 +441,7 @@ function SaveVersion.readFloors(stream: any, context: any, width: number, height
 	local len = width * height
 	local i = 0
 	while i < len do
+		Threads.rest()
 		local floorid = stream:readShort()
 		local oreid = stream:readShort()
 		local consecutives = stream:readUnsignedByte()
@@ -494,6 +496,7 @@ function SaveVersion.readMap(self: SaveVersion, stream: any, saveState: any)
 	SaveVersion.readTiles(stream, context, function(width: number, height: number)
 		local i = 0
 		while i < width * height do
+			Threads.rest()
 			local block = content:block(stream:readShort())
 			local tile = context.tile(i)
 			if block == nil then
