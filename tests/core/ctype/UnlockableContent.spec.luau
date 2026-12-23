@@ -1,0 +1,88 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- UnlockableContent's unlocks (src/core/ctype/UnlockableContent.luau): what each saves to the settings, when it tells
+-- the game, and what a game whose host made no settings does.
+
+local Core = require("../../../src/core/arc/Core")
+local Events = require("../../../src/core/arc/Events")
+local EventType = require("../../../src/core/game/EventType")
+local Item = require("../../../src/core/type/Item")
+local Settings = require("../../../src/core/arc/Settings")
+local Vars = require("../../../src/core/Vars")
+local assert = require("../../assert")
+
+-- Runs a test with settings of its own and an empty content list, and with the unlocked content's names.
+local function withSettings(test: (told: { string }) -> ()): () -> ()
+	return function()
+		Vars.init()
+		local before = Core.settings
+		Core.settings = Settings.new()
+		local told = {}
+		Events.on(EventType.UnlockEvent, function(e: any)
+			table.insert(told, e.content.name)
+		end)
+		local ok, err = pcall(test, told)
+		Events.clear()
+		Core.settings = before
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+return {
+	["unlock saves, tells the content and then the game, once"] = withSettings(function(told)
+		local item = Item.new("thing")
+		assert.equal(item:isUnlocked(), false)
+		function item.onUnlock(self: any)
+			assert.equal(self.unlocked, true)
+			assert.equal(Core.settings:getBool("thing-unlocked", false), true)
+			table.insert(told, "itself")
+		end
+		item:unlock()
+		item:unlock()
+		assert.equal(item:isUnlocked(), true)
+		assert.equal(table.concat(told, " "), "itself thing")
+	end),
+
+	["content that is always unlocked isn't unlocked again"] = withSettings(function(told)
+		local item = Item.new("thing")
+		item.alwaysUnlocked = true
+		item:unlock()
+		item:quietUnlock()
+		assert.equal(item.unlocked, false)
+		assert.equal(Core.settings:has("thing-unlocked"), false)
+		assert.equal(#told, 0)
+	end),
+
+	["quietUnlock saves and tells nobody, and clearUnlock locks it again"] = withSettings(function(told)
+		local item = Item.new("thing")
+		item:clearUnlock()
+		assert.equal(Core.settings:has("thing-unlocked"), false, "it was locked")
+		item:quietUnlock()
+		assert.equal(item:isUnlocked(), true)
+		assert.equal(Core.settings:getBool("thing-unlocked", false), true)
+		item:clearUnlock()
+		assert.equal(item:isUnlocked(), false)
+		assert.equal(Core.settings:getBool("thing-unlocked", true), false)
+		assert.equal(#told, 0)
+	end),
+
+	["content starts as the settings say it was left"] = withSettings(function()
+		Core.settings:put("thing-unlocked", true)
+		assert.equal(Item.new("thing"):isUnlocked(), true)
+		assert.equal(Item.new("other"):isUnlocked(), false)
+	end),
+
+	["without settings, an unlock errors and changes nothing"] = function()
+		Vars.init()
+		local before = Core.settings
+		Core.settings = nil
+		local item = Item.new("thing")
+		local ok, err = pcall(item.unlock, item)
+		Core.settings = before
+		assert.equal(ok, false)
+		assert.truthy(string.find(tostring(err), "not yet ported (settings)", 1, true) ~= nil)
+		assert.equal(item:isUnlocked(), false)
+	end,
+}

@@ -14,11 +14,18 @@ local scenarios: { any } =
 
 local tests: { [string]: () -> () } = {}
 for _, scenario in scenarios do
-	tests[scenario.name] = function()
+	local function saves()
 		assert.truthy(
 			payloadreplay.saves(scenario, { ["unit-cargo-loader"] = true, ["tank-assembler"] = true }) > 0,
 			"it saved something"
 		)
 	end
+	-- A payload's unit is read by its class id, which gen.EntityMapping (entities' lane) names.
+	local waits = scenario.name == "factories" or scenario.name == "reconstructors"
+	tests[if waits then `{scenario.name} (waits for EntityMapping)` else scenario.name] = if waits
+		then function()
+			payloadreplay.waiting("EntityMapping", saves)
+		end
+		else saves
 end
 return tests

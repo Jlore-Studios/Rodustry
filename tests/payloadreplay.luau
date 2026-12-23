@@ -9,6 +9,7 @@ local Blocks = require("../src/core/content/Blocks")
 local BuildPayload = require("../src/core/world/blocks/payloads/BuildPayload")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
+local Core = require("../src/core/arc/Core")
 local ContentType = require("../src/core/ctype/ContentType")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
@@ -26,6 +27,7 @@ local Reads = require("../src/core/arc/util/io/Reads")
 local Rect = require("../src/core/arc/math/geom/Rect")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
+local Settings = require("../src/core/arc/Settings")
 local Team = require("../src/core/game/Team")
 local Time = require("../src/core/arc/util/Time")
 local UnitPayload = require("../src/core/world/blocks/payloads/UnitPayload")
@@ -435,7 +437,7 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 end
 
 -- Runs a scenario from the log, and errors at the first thing that differs from Java's.
-function replay.run(scenario: Scenario)
+local function run(scenario: Scenario)
 	launch()
 	logic:reset()
 	Groups.clear()
@@ -469,6 +471,23 @@ function replay.run(scenario: Scenario)
 		if text ~= scenario.rand[half + 1] then
 			error(`{scenario.name}: the random numbers' state {half} is {text}, not {scenario.rand[half + 1]}`, 0)
 		end
+	end
+end
+
+-- Runs a scenario, with settings of its own, as the Java harness has: what a campaign unlocks is saved there.
+function replay.run(scenario: Scenario)
+	launch()
+	local settings = Core.settings
+	Core.settings = Settings.new()
+	local ok, err = pcall(run, scenario)
+	Core.settings = settings
+	for _, list in { Vars.content:items(), Vars.content:liquids() } do
+		for _, content in list do
+			content.unlocked = false
+		end
+	end
+	if not ok then
+		error(err, 0)
 	end
 end
 
@@ -519,6 +538,15 @@ function replay.saves(scenario: Scenario, holdsUnits: { [string]: boolean }?): n
 		end
 	end
 	return held
+end
+
+-- A test that waits for a part of the port, which its errors name ("not yet ported (what)"), as a parity scenario's
+-- "pending" does: it may stop there and nowhere else. Once the part lands, whatever is wrong shows.
+function replay.waiting(what: string, test: () -> ())
+	local ok, err = pcall(test)
+	if not ok and string.find(tostring(err), `not yet ported ({what})`, 1, true) == nil then
+		error(err, 0)
+	end
 end
 
 return replay
