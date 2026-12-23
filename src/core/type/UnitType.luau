@@ -26,14 +26,17 @@
 --     (ContentData's note); its own spinning drawBody comes with drawing.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering and the atlas: load, getRegionsToOutline, createIcons and every draw method (regions stay nil).
+--   - Rendering and the atlas: load, getRegionsToOutline, createIcons and every draw method but
+--     the mining beam, applyColor, applyOutlineColor and cellColor (regions stay nil).
 --   - Stats: setStats' leg-splash value formats its text through the bundle inside its display, and its
 --     drillables filter runs only inside that display, so both error there, as a drill's do.
 --   - UI: display.
+local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
 local ContentData = require("../content/ContentData")
 local ContentType = require("../ctype/ContentType")
 local Draw = require("../arc/graphics/g2d/Draw")
+local Drawf = require("../graphics/Drawf")
 local EntityProcess = require("../entities/EntityProcess")
 local Env = require("../world/meta/Env")
 local Fill = require("../arc/graphics/g2d/Fill")
@@ -41,8 +44,9 @@ local Fx = require("../content/Fx")
 local Items = require("../content/Items")
 local ItemSeq = require("./ItemSeq")
 local ItemStack = require("./ItemStack")
-local Layer = require("../graphics/Layer")
 local LAccess = require("../logic/LAccess")
+local Layer = require("../graphics/Layer")
+local Lines = require("../arc/graphics/g2d/Lines")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
@@ -55,6 +59,7 @@ local StatValues = require("../world/meta/StatValues")
 local Strings = require("../arc/util/Strings")
 local Structs = require("../arc/util/Structs")
 local Team = require("../game/Team")
+local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local UI = require("../core/UI")
 local UnlockableContent = require("../ctype/UnlockableContent")
@@ -1099,6 +1104,10 @@ local function convertWeapons(self: UnitType)
 			-- a lambda, which the dump can only mark: every weapon's is its class's
 			weapon.mountType = weapon.newMount
 		end
+		-- A decode leaves the empty parts of a weapon inside a type plain.
+		if type(weapon.parts) == "table" and not Seq.instanceOf(weapon.parts) then
+			weapon.parts = Seq.new():addAll(weapon.parts)
+		end
 		self.weapons.items[i] = weapon
 	end
 end
@@ -1586,12 +1595,46 @@ function UnitType.draw(_self: UnitType, _unit: any)
 	notPorted("rendering")
 end
 
-function UnitType.drawMining(_self: UnitType, _unit: any)
-	notPorted("rendering")
+-- Java's static Renderer.unitLaserOpacity, which the renderer reads from the settings: 1 until it has.
+local function unitLaserOpacity(): number
+	local renderer = Vars.renderer
+	return if renderer ~= nil and renderer.unitLaserOpacity ~= nil then renderer.unitLaserOpacity else 1
 end
 
-function UnitType.drawMiningBeam(_self: UnitType, _unit: any, _px: number, _py: number)
-	notPorted("rendering")
+function UnitType.drawMining(self: UnitType, unit: any)
+	if self.drawMineBeam then
+		local focusLen = f32(self.mineBeamOffset + Mathf.absin(Time.time, f32(1.1), 0.5))
+		local px = f32(unit.x + Angles.trnsx(unit.rotation, focusLen))
+		local py = f32(unit.y + Angles.trnsy(unit.rotation, focusLen))
+
+		self:drawMiningBeam(unit, px, py)
+	end
+end
+
+function UnitType.drawMiningBeam(self: UnitType, unit: any, px: number, py: number)
+	if not unit:mining() then
+		return
+	end
+	local swingScl, swingMag = 12, Vars.tilesize / 8
+	local flashScl = f32(0.3)
+
+	local mineTile = unit.mineTile
+	local ex = f32(mineTile:worldx() + Mathf.sin(f32(Time.time + 48), swingScl, swingMag))
+	local ey = f32(mineTile:worldy() + Mathf.sin(f32(Time.time + 48), swingScl + 2, swingMag))
+
+	Draw.z(Layer.flyingUnit + f32(0.1))
+
+	Draw.color(Color.lightGray, Color.white, f32(f32(1 - flashScl) + Mathf.absin(Time.time, 0.5, flashScl)))
+
+	Draw.alpha(unitLaserOpacity())
+	Drawf.laser(self.mineLaserRegion, self.mineLaserEndRegion, px, py, ex, ey, 0.75)
+
+	if unit:isLocal() then
+		Lines.stroke(1, Pal.accent)
+		Lines.poly(mineTile:worldx(), mineTile:worldy(), 4, f32(Vars.tilesize / 2 * Mathf.sqrt2), Time.time)
+	end
+
+	Draw.color()
 end
 
 function UnitType.drawPayload(_self: UnitType, _unit: any)
@@ -1642,8 +1685,11 @@ function UnitType.drawUnitCell(_self: UnitType, _unit: any)
 	notPorted("rendering")
 end
 
-function UnitType.cellColor(_self: UnitType, _unit: any): any
-	return notPorted("rendering")
+function UnitType.cellColor(_self: UnitType, unit: any): any
+	local f = Mathf.clamp(unit:healthf())
+	return Tmp.c1
+		:set(Color.black)
+		:lerp(unit.team.color, f32(f + Mathf.absin(Time.time, Num.max(f32(f * 5), 1), f32(1 - f))))
 end
 
 function UnitType.drawLight(_self: UnitType, _unit: any)
@@ -1666,12 +1712,26 @@ function UnitType.drawMech(_self: UnitType, _mech: any)
 	notPorted("rendering")
 end
 
-function UnitType.applyOutlineColor(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.applyOutlineColor(_self: UnitType, unit: any)
+	if unit.drownTime > 0 and unit.lastDrownFloor ~= nil then
+		Draw.color(Color.white, Tmp.c1:set(unit.lastDrownFloor.mapColor):mul(f32(0.8)), f32(unit.drownTime * f32(0.9)))
+	end
 end
 
-function UnitType.applyColor(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.applyColor(self: UnitType, unit: any)
+	Draw.color()
+	if self.healFlash then
+		Tmp.c1:set(Color.white):lerp(self.healColor, Mathf.clamp(f32(unit.healTime - unit.hitTime)))
+	end
+	Draw.mixcol(Tmp.c1, Num.max(unit.hitTime, if not self.healFlash then 0 else Mathf.clamp(unit.healTime)))
+
+	if unit.drownTime > 0 and unit.lastDrownFloor ~= nil then
+		Draw.mixcol(Tmp.c1:set(unit.lastDrownFloor.mapColor):mul(f32(0.83)), f32(unit.drownTime * f32(0.9)))
+	end
+	-- this is horribly scuffed.
+	if Vars.renderer ~= nil and Vars.renderer.overlays ~= nil then
+		Vars.renderer.overlays:checkApplySelection(unit)
+	end
 end
 
 function UnitType.instanceOf(x: any): boolean

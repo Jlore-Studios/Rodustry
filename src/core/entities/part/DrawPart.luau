@@ -3,8 +3,7 @@
 -- Translated to Luau by Jlore Studios, 2026-12-21. Changes: PartProgress and PartFunc are Luau functions; the nested classes are fields.
 
 -- One animated piece of a weapon, turret or block sprite. Java's class is abstract: its draw has no body
--- there, and the subclasses' draws need the renderer, so each of theirs errors "not yet ported". What Java
--- defines here is whole: the fields, the empty load and getOutlines, and the nested PartParams (the values
+-- there, and errors here. What Java defines here: the fields, the empty load and getOutlines, and the nested PartParams (the values
 -- a draw reads), PartMove (one extra motion) and PartProgress (a function from PartParams to a 0-to-1-ish
 -- progress, with its combinators). The constructors' data and the progress functions are held to Java's by
 -- drawers.json (tools/extract/Vectors.java), sampled bit for bit.
@@ -19,8 +18,7 @@
 --   - PartMove's three constructors are one, told apart by how many numbers follow the progress.
 --   - adopt is port-only, as DrawBlock.adopt is: it gives a content dump's plain part table its ported
 --     class in a new table, its children, moves and childParam with it; a class not ported stays the table.
---     A dumped progress (a $lambda marker) stays that table, so the content check still compares it; a
---     hand-made part holds the function.
+--     ContentData builds the parts it decodes itself.
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Seq = require("../../arc/struct/Seq")
@@ -348,16 +346,20 @@ function DrawPart.construct(self: DrawPart)
 	self.recoilIndex = -1
 end
 
+-- Whether region was loaded and the atlas had it. A region is nil until load runs, which Java's drawing never sees.
+function DrawPart.found(region: any): boolean
+	return region ~= nil and region:found()
+end
+
 function DrawPart.new(): DrawPart
 	local self = setmetatable({}, DrawPart)
 	DrawPart.construct(self)
 	return self
 end
 
--- Java's is abstract: a part with no subclass draws nothing it can name. Each subclass's draw errors on
--- the renderer it needs, in its own module.
+-- Java's is abstract: a part with no subclass draws nothing it can name.
 function DrawPart.draw(_self: DrawPart, _params: PartParams)
-	error("DrawPart: not yet ported (abstract draw)", 2)
+	error("AbstractMethodError: DrawPart.draw", 2)
 end
 
 function DrawPart.load(_self: DrawPart, _name: string) end
@@ -408,31 +410,23 @@ function DrawPart.adopt(part: any): any
 	if type(out.childParam) == "table" and getmetatable(out.childParam) == nil and out.childParam["$class"] ~= nil then
 		out.childParam = adoptInto(out.childParam, PartParams)
 	end
-	if type(out.moves) == "table" then
-		if Seq.instanceOf(out.moves) then
-			for i = 0, out.moves.size - 1 do
-				local move = out.moves:get(i)
-				if type(move) == "table" and getmetatable(move) == nil and move["$class"] ~= nil then
-					out.moves:set(i, adoptInto(move, PartMove))
-				end
-			end
-		else
-			for i, move in out.moves do
-				if type(move) == "table" and getmetatable(move) == nil and move["$class"] ~= nil then
-					out.moves[i] = adoptInto(move, PartMove)
-				end
+	-- A decode leaves an empty list plain, or one inside a table it kept.
+	for _, name in { "moves", "children" } do
+		if type(out[name]) == "table" and not Seq.instanceOf(out[name]) then
+			out[name] = Seq.new():addAll(out[name])
+		end
+	end
+	if out.moves ~= nil then
+		for i = 0, out.moves.size - 1 do
+			local move = out.moves:get(i)
+			if type(move) == "table" and getmetatable(move) == nil and move["$class"] ~= nil then
+				out.moves:set(i, adoptInto(move, PartMove))
 			end
 		end
 	end
-	if type(out.children) == "table" then
-		if Seq.instanceOf(out.children) then
-			for i = 0, out.children.size - 1 do
-				out.children:set(i, DrawPart.adopt(out.children:get(i)))
-			end
-		else
-			for i, child in out.children do
-				out.children[i] = DrawPart.adopt(child)
-			end
+	if out.children ~= nil then
+		for i = 0, out.children.size - 1 do
+			out.children:set(i, DrawPart.adopt(out.children:get(i)))
 		end
 	end
 	return out
