@@ -83,7 +83,7 @@ function Globe.of(step: any): Globe
 		reach = max(reach, length)
 
 		-- A tile goes on for as long as all but the place stays the same.
-		local same = i > 0 and normalAt ~= nil
+		local same = i > 0
 		if same then
 			for byte = at + 12, at + size - 4, 4 do
 				if buffer.readu32(data, byte) ~= buffer.readu32(data, byte - size) then

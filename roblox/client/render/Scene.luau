@@ -38,7 +38,7 @@ local MOST_TRIANGLES = 9000
 local TILES_AT_ONCE, LIT_AT_ONCE = 250, 1500
 -- An atmosphere's image: its sides at least and at most, how many of the screen's pixels go to one of its own, and how
 -- many of its own are drawn a frame.
-local SMALL, LARGE, COARSE, AIR_AT_ONCE = 12, 96, 6, 1200
+local SMALL, LARGE, COARSE, AIR_AT_ONCE = 16, 128, 4, 1280
 -- How many frames a body that isn't drawn keeps its mesh.
 local KEEP = 1200
 
