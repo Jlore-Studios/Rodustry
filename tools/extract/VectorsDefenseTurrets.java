@@ -231,6 +231,7 @@ public class VectorsDefenseTurrets{
             b.recoilOffset.x, b.recoilOffset.y, b.targetPos.x, b.targetPos.y);
         row(STATE, b.totalAmmo, b.ammo.size, b.isShooting, b.wasShooting, b.totalShots, b.barrelCounter, b.queuedBullets, b.logicControlTime,
             b.activationTimer, b.heatReq, b.unit.aimX(), b.unit.aimY(), b.unit.rotation(), b.unit.ammo(), b.unit.hitSize());
+        row(STATE, b.status().ordinal(), b.isActive(), b.shouldConsume(), b.canConsume(), b.logicControlled(), b.controlled(), b.unit.team().id);
         if(b.curRecoils != null) for(float r : b.curRecoils) row(STATE, r);
     }
 
@@ -247,7 +248,8 @@ public class VectorsDefenseTurrets{
         values[0] = STATE;
         for(int i = 0; i < sensed.length; i++) values[i + 1] = b.sense(sensed[i]);
         row(values);
-        row(STATE, b.unit() == b.unit, b.unit().team.id, b.unit().maxHealth);
+        ((Unit)b.unit).team = Team.derelict;
+        row(STATE, b.unit() == b.unit, b.unit().team.id, b.unit().maxHealth, b.version());
     }
 
     static void efficient(Building b, int i){
@@ -299,6 +301,7 @@ public class VectorsDefenseTurrets{
     static void plain() throws Throwable{
         Ammo copper = new Ammo(2.5f, 9f, 110f), graphite = new Ammo(3.5f, 18f, 126f);
         copper.ammoMultiplier = 2f;
+        copper.inaccuracy = 1f;
         graphite.ammoMultiplier = 4.5f;
         graphite.reloadMultiplier = 0.6f;
         graphite.rangeChange = 16f;
@@ -311,6 +314,7 @@ public class VectorsDefenseTurrets{
         block.lifeRnd = 0.15f;
         block.xRand = 2f;
         block.recoil = 1.5f;
+        block.recoils = 1;
         block.rotateSpeed = 14f;
         block.init();
         scenario("turret-plain", 100, () -> {
@@ -326,28 +330,37 @@ public class VectorsDefenseTurrets{
     }
 
     static void charge() throws Throwable{
+        for(int kind = 0; kind < 3; kind++) charge(kind);
+    }
+
+    /** One that holds still as it charges, one that moves and reloads meanwhile, and one that aims without the delay. */
+    static void charge(int kind) throws Throwable{
         Ammo ammo = new Ammo(4f, 30f, 150f);
         ammo.ammoMultiplier = 3f;
         ammo.scaleLife = true;
         ammo.minRangeChange = 5f;
         ammo.rangeChange = -10f;
-        ItemTurret block = item("vectors-charge", Items.copper, ammo);
+        ItemTurret block = item("vectors-charge-" + kind, Items.copper, ammo);
         block.range = 150f;
         block.minRange = 40f;
         block.reload = 30f;
         block.extraLife = 0.05f;
         block.extraVelocity = 0.2f;
         block.scaleLifetimeOffset = 0.1f;
-        block.moveWhileCharging = false;
-        block.reloadWhileCharging = false;
+        block.moveWhileCharging = kind == 1;
+        block.reloadWhileCharging = kind == 1;
+        block.accurateDelay = kind != 2;
+        block.targetBlocks = kind != 1;
+        ammo.targetBlocks = kind != 2;
         block.shootCone = 30f;
         block.shoot = new ShootPattern();
         block.shoot.firstShotDelay = 12f;
         block.shoot.shotDelay = 5f;
         block.shoot.shots = 3;
         block.init();
-        scenario("turret-charge", 101, () -> {
+        scenario("turret-charge-" + kind, 110 + kind, () -> {
             ItemProbe b = ready(new ItemProbe(block), block, 1101);
+            indexed.add(put(Blocks.copperWall.newBuilding(), Blocks.copperWall, Team.crux, 240f, 160f));
             foe(UnitTypes.mace, true, false);
             foe(UnitTypes.horizon, false, false);
             run(b, 220, new Item[]{Items.copper}, i -> {
@@ -388,12 +401,16 @@ public class VectorsDefenseTurrets{
             ItemProbe b = ready(new ItemProbe(block), block, 1102);
             foe(UnitTypes.dagger, true, false);
             foe(UnitTypes.flare, false, true);
+            b.applyBoost(1.5f, 100f);
             run(b, 240, new Item[]{Items.graphite, Items.silicon, Items.silicon}, i -> {});
+            b.reloadCounter = block.reload;
+            b.isShooting = false;
+            state(b);
         });
     }
 
     static void heat() throws Throwable{
-        Ammo ammo = new Ammo(3f, 12f, 90f), far = new Ammo(3f, 12f, 90f);
+        Ammo ammo = new Ammo(3f, 12f, 90f), far = new Ammo(0.8f, 12f, 90f);
         ammo.unitSort = UnitSorts.strongest;
         far.rangeChange = 24f;
         ItemTurret block = item("vectors-heat", Items.copper, ammo, Items.graphite, far);
@@ -406,7 +423,7 @@ public class VectorsDefenseTurrets{
         block.maxHeatEfficiency = 2f;
         block.activationTime = 25f;
         block.fogRadiusMultiplier = 0.5f;
-        block.targetInterval = 10f;
+        block.targetInterval = 3f;
         block.newTargetInterval = 25f;
         block.init();
         scenario("turret-heat", 103, () -> {
@@ -429,7 +446,7 @@ public class VectorsDefenseTurrets{
             }
             cheats = false;
             b.heatReq = 0f;
-            run(b, 200, new Item[]{Items.copper, Items.copper, Items.graphite}, i -> {
+            run(b, 320, new Item[]{Items.copper, Items.copper, Items.graphite}, i -> {
                 heatIn = i % 80 < 10 ? 0f : 3f + i % 40;
                 row(STATE, get(Turret.TurretBuild.class, "lastRangeChange", b));
             });
@@ -441,6 +458,7 @@ public class VectorsDefenseTurrets{
         Ammo ammo = new Ammo(3f, 12f, 120f);
         ammo.collidesTeam = true;
         ammo.healPercent = 5f;
+        ammo.reloadMultiplier = 1.3f;
         ItemTurret block = item("vectors-heal", Items.silicon, ammo);
         block.range = 120f;
         block.reload = 25f;
@@ -461,7 +479,7 @@ public class VectorsDefenseTurrets{
             run(b, 220, new Item[]{Items.silicon}, i -> {
                 foes.first().seen &= i % 90 < 45;
                 if(i == 120) indexed.first().health = indexed.first().maxHealth;
-                b.optionalEfficiency = b.efficiency;
+                b.optionalEfficiency = i % 50 < 44 ? b.efficiency : 1f;
                 if(i % 20 == 2 && i < 160){
                     b.handleLiquid(null, i < 100 ? Liquids.water : Liquids.cryofluid, i == 102 ? 0f : 3f);
                     if(i == 82) b.liquids.clear();
@@ -515,6 +533,7 @@ public class VectorsDefenseTurrets{
         block.range = 100f;
         block.reload = 12f;
         block.playerControllable = false;
+        block.shoot = new ShootBarrel(){{ barrels = new float[]{-3f, 1.5f, 0f, 4f, -2.5f, 10f}; }};
         block.warmupMaintainTime = 5f;
         block.init();
         scenario("turret-controlled", 106, () -> {
@@ -522,6 +541,8 @@ public class VectorsDefenseTurrets{
             Gunner gunner = (Gunner)b.unit;
             foe(UnitTypes.dagger, true, false);
             run(b, 220, new Item[]{Items.copper}, i -> {
+                // Before it has ammo, a target is nothing to it.
+                if(i == 0) b.control(LAccess.shootp, foes.first().unit, 0, 0, 0);
                 if(i == 40) b.control(LAccess.shoot, 12.5, 30.25, 1, 0);
                 if(i == 60) b.control(LAccess.shoot, 25, 21, 0, 0);
                 if(i == 80) b.control(LAccess.shootp, foes.first().unit, 1, 0, 0);
