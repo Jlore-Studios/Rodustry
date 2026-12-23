@@ -131,12 +131,35 @@ function ShaderLayer.new(shader: any?, liquid: boolean?): CacheLayer
 	return self
 end
 
-function ShaderLayer.begin(_self: CacheLayer)
-	error("CacheLayer: not yet ported (rendering)", 2)
+-- Vars holds the renderer: it is required on first use (CLAUDE.md, rule 3).
+local vars: any
+
+local function renderer(): any
+	if vars == nil then
+		vars = (require :: any)("../Vars")
+	end
+	return vars.renderer
 end
 
-function ShaderLayer.end_(_self: CacheLayer)
-	error("CacheLayer: not yet ported (rendering)", 2)
+function ShaderLayer.begin(_self: CacheLayer)
+	local r = renderer()
+	if not r.animateWater then
+		return
+	end
+
+	r.effectBuffer:begin(Color.clear)
+	r.blocks.floor:beginDraw()
+end
+
+function ShaderLayer.end_(self: CacheLayer)
+	local r = renderer()
+	if not r.animateWater then
+		return
+	end
+
+	r.effectBuffer:end_()
+	r.effectBuffer:blit(self.shader)
+	r.blocks.floor:beginDraw()
 end
 
 makeDefaults()

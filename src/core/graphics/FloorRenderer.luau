@@ -1,0 +1,453 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/graphics/FloorRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a chunk's layer is a draw list, where upstream has a mesh.
+
+-- general implementation:
+--
+-- caching: for each chunk, cache each layer into a draw list of its own.
+-- rendering: iterate through visible chunks, and tell the frame's draw list to draw theirs.
+--
+-- A frame draws a cached list with the step { name = "list", list, bounds } (DrawList.CALL): its sprites, in world
+-- units, go where the step is. The step is the ChunkMesh itself, the same table each frame until its tiles change, so a
+-- host can bake one the first time it sees it and keep the result by the table. disposed says it is out of use.
+--
+-- The translation:
+--   - What only Gl needs is left out: the shader, vertex packing and with it the size of a chunk's buffer, and
+--     getVertexBuffer(). beginDraw() only flushes.
+--   - Upstream checks that a region is on the atlas's page for the environment, and draws an error in place of one that
+--     isn't. A sprite here is a texture of its own, and Texture.page says which page upstream has it on.
+--   - recacheTile(x, y) and recacheTile(tile) are one method.
+--   - underwaterBlend.apply() and its kin are the host's: a draw's blending says it.
+local Batch = require("../arc/graphics/g2d/Batch")
+local Blending = require("../arc/graphics/Blending")
+local CacheLayer = require("./CacheLayer")
+local Core = require("../arc/Core")
+local Draw = require("../arc/graphics/g2d/Draw")
+local EventType = require("../game/EventType")
+local Events = require("../arc/Events")
+local IntSeq = require("../arc/struct/IntSeq")
+local IntSet = require("../arc/struct/IntSet")
+local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+local Rect = require("../arc/math/geom/Rect")
+local Seq = require("../arc/struct/Seq")
+local Tmp = require("../arc/util/Tmp")
+
+local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
+
+-- Vars holds the renderer: it is required on first use (CLAUDE.md, rule 3).
+local vars: any
+
+local function Vars(): any
+	if vars == nil then
+		vars = (require :: any)("../Vars")
+	end
+	return vars
+end
+
+local tilesize = 8
+local chunksize = 30 -- todo 32?
+local chunkunits = chunksize * tilesize
+local pad = tilesize / 2
+-- if true, chunks are rendered on-demand; this causes small lag spikes and is generally not needed for most maps
+local dynamic = false
+
+local FloorRenderer = {}
+FloorRenderer.__index = FloorRenderer
+
+FloorRenderer.growSprites = true
+
+-- A chunk's layer: what it draws, and where.
+local ChunkMesh = {}
+ChunkMesh.__index = ChunkMesh
+
+function ChunkMesh.new(list: any, minX: number, minY: number, maxX: number, maxY: number): any
+	return setmetatable({
+		name = "list",
+		list = list,
+		bounds = Rect.new(minX, minY, maxX - minX, maxY - minY),
+		disposed = false,
+	}, ChunkMesh)
+end
+
+function ChunkMesh.dispose(self: any)
+	self.disposed = true
+end
+
+-- What a chunk draws into: list is the chunk's.
+local FloorRenderBatch = setmetatable({}, Batch)
+FloorRenderBatch.__index = FloorRenderBatch
+
+function FloorRenderBatch.new(): any
+	local self: any = setmetatable({}, FloorRenderBatch)
+	Batch.construct(self)
+	self.list = nil
+	self.texture = nil
+	self.error = nil
+	return self
+end
+
+function FloorRenderBatch.draw(
+	self: any,
+	region: any,
+	x: number,
+	y: number,
+	originX: number,
+	originY: number,
+	width: number,
+	height: number,
+	rotation: number
+)
+	-- substitute invalid regions with error
+	local texture, base = region.texture, self.texture
+	if texture ~= base and region ~= self.error and (texture.page == nil or texture.page ~= base.page) then
+		self:draw(self.error, x, y, originX, originY, width, height, rotation)
+		return
+	end
+
+	-- fixes graphical artifacting due to low precision positions/UVs. TODO: test for issues
+	local grow = if FloorRenderer.growSprites then f32(0.04) else 0
+	local list = self.list
+	list.colorPacked = self.colorPacked
+	list:draw(region, x - grow, y - grow, originX + grow, originY + grow, width + grow * 2, height + grow * 2, rotation)
+end
+
+function FloorRenderBatch.flush(_self: any) end
+
+function FloorRenderBatch.setShader(_self: any, _shader: any, _apply: boolean?)
+	error("IllegalArgumentException: cache shader unsupported", 2)
+end
+
+function FloorRenderBatch.drawVertices(self: any, texture: any, vertices: { number }, offset: number, _count: number)
+	if #vertices ~= 20 then
+		error(
+			"IllegalArgumentException: cached vertices must be in non-mixcolor format (20 per sprite, 5 per vertex)",
+			2
+		)
+	end
+	self.list:drawVertices(texture, vertices, offset, 20)
+end
+
+-- alpha value of pixels cannot exceed the alpha of the surface they're being drawn on
+local GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_DST_ALPHA = 0x0302, 0x0303, 0x0304
+FloorRenderer.underwaterBlend = Blending.new(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_DST_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+
+type Fields = {
+	batch: any,
+	texture: any,
+	error: any,
+	-- By chunk x and y, from 1: each layer's ChunkMesh by its id from 1, or false. Empty if it isn't cached.
+	cache: { { { any } } }?,
+	dirty: { { boolean } },
+	drawnLayerSet: IntSet.IntSet,
+	drawnLayers: IntSeq.IntSeq,
+	used: { [any]: boolean },
+	underwaterDraw: Seq.Seq,
+}
+
+export type FloorRenderer = typeof(setmetatable({} :: Fields, FloorRenderer))
+
+function FloorRenderer.new(): FloorRenderer
+	local self = setmetatable(
+		{
+			batch = FloorRenderBatch.new(),
+			texture = nil,
+			error = nil,
+			cache = nil,
+			dirty = {},
+			drawnLayerSet = IntSet.new(),
+			drawnLayers = IntSeq.new(),
+			used = {},
+			underwaterDraw = Seq.new(),
+		} :: Fields,
+		FloorRenderer
+	)
+	Events.on(EventType.WorldLoadEvent, function()
+		self:reload()
+	end)
+	return self
+end
+
+-- Queues up a cache change for a tile. Only runs in render loop. recacheTile(tile) or recacheTile(x, y).
+function FloorRenderer.recacheTile(self: FloorRenderer, a: any, b: number?)
+	local x: number, y: number
+	if b == nil then
+		x, y = a.x, a.y
+	else
+		x, y = a, b
+	end
+	if self.cache == nil then
+		return
+	end
+	local dirty = self.dirty
+	local cx, cy = idiv(x, chunksize), idiv(y, chunksize)
+	if cx >= 0 and cy >= 0 and cx < #dirty and cy < #dirty[1] then
+		dirty[cx + 1][cy + 1] = true
+	end
+end
+
+-- The chunks on screen, from 0: minx, miny, maxx, maxy. The last ones may be past the end of the cache.
+local function range(self: FloorRenderer): (number, number, number, number)
+	local camera, cache = Core.camera, self.cache :: any
+	local x, y, width, height = camera.position.x, camera.position.y, camera.width, camera.height
+	return math.max(toInt((x - width / 2 - pad) / chunkunits), 0),
+		math.max(toInt((y - height / 2 - pad) / chunkunits), 0),
+		math.min(Mathf.ceil((x + width / 2 + pad) / chunkunits), #cache),
+		math.min(Mathf.ceil((y + height / 2 + pad) / chunkunits), #cache[1])
+end
+
+local function inBounds(x: number, y: number, cache: any): boolean
+	return x >= 0 and y >= 0 and x < #cache and y < #cache[1]
+end
+
+-- A chunk's layer, drawn into a list of its own.
+local function cacheChunkLayer(self: FloorRenderer, cx: number, cy: number, layer: any, ignoreWalls: boolean): any
+	local world = Vars().world
+	local current = Core.batch
+	local list = current:newList()
+
+	local ok, why = pcall(function()
+		if layer == CacheLayer.walls then
+			FloorRenderer.growSprites = true
+		end
+		self.batch.list = list
+		Core.batch = self.batch
+
+		for tilex = cx * chunksize, (cx + 1) * chunksize - 1 do
+			for tiley = cy * chunksize, (cy + 1) * chunksize - 1 do
+				local tile = world:tile(tilex, tiley)
+				if tile == nil then
+					continue
+				end
+				local floor, block = tile:floor(), tile:block()
+
+				if
+					block.cacheLayer == layer
+					and layer == CacheLayer.walls
+					and not (tile:isDarkened() and tile.data >= 5)
+				then
+					block:drawBase(tile)
+				elseif
+					floor.cacheLayer == layer
+					and (
+						ignoreWalls
+						or world:isAccessible(tile.x, tile.y)
+						or block.cacheLayer ~= CacheLayer.walls
+						or not block.fillsTile
+					)
+				then
+					floor:drawBase(tile)
+				elseif floor.cacheLayer ~= layer and layer ~= CacheLayer.walls then
+					floor:drawNonLayer(tile, layer)
+				end
+			end
+		end
+	end)
+	Core.batch = current
+	FloorRenderer.growSprites = false
+	if not ok then
+		error(why, 0)
+	end
+
+	return ChunkMesh.new(
+		list,
+		cx * tilesize * chunksize - tilesize / 2,
+		cy * tilesize * chunksize - tilesize / 2,
+		(cx + 1) * tilesize * chunksize + tilesize / 2,
+		(cy + 1) * tilesize * chunksize + tilesize / 2
+	)
+end
+
+local function cacheChunk(self: FloorRenderer, cx: number, cy: number, ignoreWalls: boolean)
+	local world, used = Vars().world, self.used
+	table.clear(used)
+
+	for tilex = math.max(cx * chunksize - 1, 0), math.min((cx + 1) * chunksize, world:width() - 1) do
+		for tiley = math.max(cy * chunksize - 1, 0), math.min((cy + 1) * chunksize, world:height() - 1) do
+			local tile = world:rawTile(tilex, tiley)
+			local cacheLayer = tile:block().cacheLayer
+			local wall = not ignoreWalls and cacheLayer ~= CacheLayer.normal
+
+			if wall then
+				used[cacheLayer] = true
+			end
+
+			if not wall or world:isAccessible(tilex, tiley) then
+				used[tile:floor().cacheLayer] = true
+			end
+		end
+	end
+
+	local meshes = (self.cache :: any)[cx + 1][cy + 1]
+
+	for i in CacheLayer.all do
+		if meshes[i] then
+			meshes[i]:dispose()
+		end
+		meshes[i] = false
+	end
+
+	-- Upstream goes through the set of used layers in no order that lasts; each layer's list is its own.
+	for i, layer in CacheLayer.all do
+		if used[layer] then
+			meshes[i] = cacheChunkLayer(self, cx, cy, layer, ignoreWalls)
+		end
+	end
+end
+
+function FloorRenderer.drawFloor(self: FloorRenderer, processChanges: boolean?, cacheIgnoreWalls: boolean?)
+	local process = processChanges ~= false
+	local cache = self.cache
+	if cache == nil then
+		return
+	end
+
+	local minx, miny, maxx, maxy = range(self)
+	local layers = #CacheLayer.all
+	local drawnLayers, drawnLayerSet, dirty = self.drawnLayers, self.drawnLayerSet, self.dirty
+
+	drawnLayers:clear()
+	drawnLayerSet:clear()
+
+	local bounds = Core.camera:bounds(Tmp.r3)
+
+	-- preliminary layer check
+	for x = minx, maxx do
+		for y = miny, maxy do
+			if not inBounds(x, y, cache) then
+				continue
+			end
+
+			if #cache[x + 1][y + 1] == 0 or (dirty[x + 1][y + 1] and process) then
+				dirty[x + 1][y + 1] = false
+				cacheChunk(self, x, y, cacheIgnoreWalls == true)
+			end
+
+			local chunk = cache[x + 1][y + 1]
+
+			-- loop through all layers, and add layer index if it exists
+			for i = 0, layers - 1 do
+				local mesh = chunk[i + 1]
+				if mesh and i ~= CacheLayer.walls.id and mesh.bounds:overlaps(bounds) then
+					drawnLayerSet:add(i)
+				end
+			end
+		end
+	end
+
+	drawnLayerSet:each(function(i: number)
+		drawnLayers:add(i)
+	end)
+
+	drawnLayers:sort()
+
+	self:beginDraw()
+
+	for i = 0, drawnLayers.size - 1 do
+		self:drawLayer(CacheLayer.all[drawnLayers:get(i) + 1])
+	end
+
+	self.underwaterDraw:clear()
+end
+
+function FloorRenderer.drawUnderwater(self: FloorRenderer, run: () -> ())
+	self.underwaterDraw:add(run)
+end
+
+function FloorRenderer.beginDraw(self: FloorRenderer)
+	if self.cache == nil then
+		return
+	end
+
+	Draw.flush()
+end
+
+function FloorRenderer.drawLayer(self: FloorRenderer, layer: any, checkChanges: boolean?)
+	local cache = self.cache
+	if cache == nil then
+		return
+	end
+
+	local minx, miny, maxx, maxy = range(self)
+	local dirty = self.dirty
+
+	layer:begin()
+
+	local bounds = Core.camera:bounds(Tmp.r3)
+
+	for x = minx, maxx do
+		for y = miny, maxy do
+			if not inBounds(x, y, cache) or #cache[x + 1][y + 1] == 0 then
+				continue
+			end
+
+			if dirty[x + 1][y + 1] and checkChanges then
+				dirty[x + 1][y + 1] = false
+				cacheChunk(self, x, y, false)
+			end
+
+			local mesh = cache[x + 1][y + 1][layer.id + 1]
+
+			if mesh and mesh.bounds:overlaps(bounds) then
+				Core.batch:call(mesh)
+			end
+		end
+	end
+
+	-- every underwater object needs to be drawn once per cache layer, which sucks.
+	if layer.liquid and self.underwaterDraw.size > 0 then
+		Draw.blend(FloorRenderer.underwaterBlend)
+
+		for _, run in self.underwaterDraw do
+			run()
+		end
+
+		Draw.flush()
+		Draw.blend(Blending.normal)
+		self:beginDraw()
+	end
+
+	layer:end_()
+end
+
+function FloorRenderer.reload(self: FloorRenderer, ignoreWalls: boolean?)
+	-- dispose all old meshes
+	if self.cache ~= nil then
+		for _, x in self.cache do
+			for _, y in x do
+				for _, mesh in y do
+					if mesh then
+						mesh:dispose()
+					end
+				end
+			end
+		end
+	end
+
+	local world = Vars().world
+	local chunksx, chunksy = Mathf.ceil(world:width() / chunksize), Mathf.ceil(world:height() / chunksize)
+	local cache, dirty = table.create(chunksx), table.create(chunksx)
+	for x = 1, chunksx do
+		cache[x] = table.create(chunksy)
+		dirty[x] = table.create(chunksy, false)
+		for y = 1, chunksy do
+			cache[x][y] = if dynamic then {} else table.create(#CacheLayer.all, false)
+		end
+	end
+	self.cache, self.dirty = cache, dirty
+
+	self.texture = Core.atlas:find("grass1").texture
+	self.error = Core.atlas:find("env-error")
+	self.batch.texture, self.batch.error = self.texture, self.error
+
+	-- pre-cache chunks
+	if not dynamic then
+		for x = 0, chunksx - 1 do
+			for y = 0, chunksy - 1 do
+				cacheChunk(self, x, y, ignoreWalls == true)
+			end
+		end
+	end
+end
+
+return FloorRenderer
