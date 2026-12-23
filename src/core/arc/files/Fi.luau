@@ -394,8 +394,8 @@ function Fi.writer(self: Fi, append: boolean, charset: string?): any
 end
 
 -- See PixmapIO's writePng.
-function Fi.writePng(_self: Fi, _pixmap: any)
-	error("Not yet ported: Fi.writePng", 2)
+function Fi.writePng(self: Fi, pixmap: any)
+	(require :: any)("../graphics/PixmapIO").writePng(self, pixmap)
 end
 
 -- Writes the string to the file using the specified charset. Parent directories will be created if necessary. Errors as

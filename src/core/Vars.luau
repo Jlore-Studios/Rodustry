@@ -48,6 +48,9 @@ Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
 
+-- max GL texture size
+Vars.maxTextureSize = 2048
+
 -- Whether lights are drawn.
 Vars.enableLight = true
 
