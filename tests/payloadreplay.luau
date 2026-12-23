@@ -27,7 +27,6 @@ local Logic = require("../src/core/core/Logic")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Pathfinder = require("../src/core/ai/Pathfinder")
 local Pools = require("../src/core/arc/util/pooling/Pools")
-local Pending = require("../src/core/ai/Pending")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local PayloadSeq = require("../src/core/type/PayloadSeq")
@@ -92,46 +91,28 @@ local function toBits(value: number): number
 end
 
 local logic: any = nil
-local launched: { content: any, world: any } = { content = nil, world = nil }
-
--- InputHandler's calls for a cargo drone, line by line, until the ui lane's port of it lands. Upstream's also send items
--- flying, an effect, which a headless game doesn't make.
-local inputHandler = {}
-
-function inputHandler.takeItems(build: any, item: any, amount: number, to: any)
-	if to == nil or build == nil then
-		return
-	end
-	local removed = build:removeStack(item, math.min(to:maxAccepted(item), amount))
-	if removed == 0 then
-		return
-	end
-	to:addItem(item, removed)
-end
-
-function inputHandler.transferItemTo(unit: any, item: any, amount: number, _x: number, _y: number, build: any)
-	if build == nil or build.items == nil or item == nil then
-		return
-	end
-	if unit ~= nil and unit:item() == item then
-		unit.stack.amount = math.max(unit.stack.amount - amount, 0)
-	end
-	if amount > 0 then
-		build:handleStack(item, amount, unit)
-	end
-end
+-- Its listeners are the world's, which hear events only while a test runs: the world of a launch before
+-- it would count each tile's change again.
+local launched: { content: any, world: any, listeners: listeners.Listeners } =
+	{ content = nil, world = nil, listeners = {} }
 
 -- The launch: the content and one Logic, as the Java harness's setup makes them. Once for a spec's scenarios, and again
--- where a spec before this one in its process made Vars anew.
+-- where a spec before this one in its process loaded content: its Vars.content can be this launch's again, and
+-- Planets', and with it every other class of static content, still the later load's.
 local function launch()
 	Vars.headless = true
-	if logic == nil or Vars.content ~= launched.content then
+	if
+		logic == nil
+		or Vars.content ~= launched.content
+		or not rawequal(Planets.serpulo, launched.content:planet("serpulo"))
+	then
 		Vars.init()
-		Vars.world = World.new()
+		launched.world, launched.listeners = listeners.capture(World.new)
+		Vars.world = launched.world
 		Vars.content:createBaseContent()
 		logic = Logic.new()
 		Vars.content:init()
-		launched.content, launched.world = Vars.content, Vars.world
+		launched.content = Vars.content
 	end
 	Vars.world = launched.world
 end
@@ -143,7 +124,6 @@ local created: { any } = {}
 local function launchedFor<T...>(test: () -> T...): T...
 	local headless, world, settings, indexer = Vars.headless, Vars.world, Core.settings, Vars.indexer
 	local pathfinder, controlPath = Vars.pathfinder, Vars.controlPath
-	Pending.provide("Call", inputHandler)
 	-- Java's static, which a placed node raises.
 	local maxRange = PowerNode.maxRange
 	launch()
@@ -157,13 +137,14 @@ local function launchedFor<T...>(test: () -> T...): T...
 			table.insert(created, event)
 		end)
 	end)
+	listeners.add(launched.listeners)
 	listeners.add(listening)
 	local results = table.pack(pcall(test :: any))
 	listeners.remove(listening)
+	listeners.remove(launched.listeners)
 	ControlPathfinder.initialized = false
 	Vars.headless, Vars.world, Core.settings, Vars.indexer = headless, world, settings, indexer
 	Vars.pathfinder, Vars.controlPath = pathfinder, controlPath
-	Pending.provide("Call", nil)
 	PowerNode.maxRange = maxRange
 	Groups.clear()
 	if not results[1] then
