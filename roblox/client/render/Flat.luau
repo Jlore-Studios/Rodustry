@@ -194,7 +194,7 @@ local function apart(): (number?, number?)
 	return other, own
 end
 
-local function triangle(list: any, view: View, a: Point, b: Point, c: Point)
+local function triangle(list: any, a: Point, b: Point, c: Point)
 	corner(1, a.sx, a.sy, float(a.color))
 	corner(2, b.sx, b.sy, float(b.color))
 	corner(3, c.sx, c.sy, float(c.color))
@@ -242,7 +242,7 @@ local function triangles(list: any, view: View, step: any)
 			end
 		end
 		if seen(view, 3) then
-			triangle(list, view, a, b, c)
+			triangle(list, a, b, c)
 		end
 		n += 3
 	end
