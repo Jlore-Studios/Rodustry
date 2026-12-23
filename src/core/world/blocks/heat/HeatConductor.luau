@@ -1,13 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/heat/HeatConductor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, the heat bar slot and the drawer; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents and what the drawer draws.
 
 -- A block that carries heat from producers to consumers: its building takes in the heat
 -- of what faces it (split over its other sides if splitHeat) and counts as heat itself.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: HeatConductorBuild, upstream's inner class (a HeatBlock and a
---     HeatConsumer), comes with the buildings, and with it the heat flow.
+--   - The building: HeatConductorBuild is whole.
+--     It runs on Building's behavior, which the world lane is porting: until that lands
+--     an update errors, and tests/productionreplay.luau holds only the rest to Java.
 --   - The drawer: load, icons and drawPlanRegion delegate to it (DrawBlock's header).
 --   - UI: setBars' heat bar is stored under its name, its contents error, as every
 --     bar's do.

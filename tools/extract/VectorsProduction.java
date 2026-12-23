@@ -276,12 +276,12 @@ public class VectorsProduction{
         }};
         new BeamDrill("test-beam"){{
             size = 3;
-            tier = 2;
+            tier = 4;
             range = 4;
             drillTime = 23f;
             itemCapacity = 7;
-            blockedItem = Items.titanium;
-            drillMultipliers.put(Items.sand, 1.3f);
+            blockedItem = Items.beryllium;
+            drillMultipliers.put(Items.graphite, 1.3f);
             consumeLiquid(Liquids.water, 0.03f).boost();
         }};
         new WallCrafter("test-grinder"){{
@@ -484,6 +484,18 @@ public class VectorsProduction{
             ByteArrayInputStream stream = new ByteArrayInputStream(bytes);
             build(x, y).read(new Reads(new DataInputStream(stream)), (byte)revision);
             op("read", at(x, y) + ", \"revision\": " + revision + ", \"data\": " + quote(hex(bytes)) + ", \"left\": " + stream.available());
+        }
+
+        /** Reads a class's own save bytes at a revision, and writes the class's own bytes again. */
+        void save(int x, int y, int revision, int... data) throws IOException{
+            byte[] bytes = new byte[data.length * 4];
+            for(int i = 0; i < bytes.length; i++) bytes[i] = (byte)(data[i / 4] >> (24 - i % 4 * 8));
+            ByteArrayInputStream in = new ByteArrayInputStream(bytes);
+            build(x, y).read(new Reads(new DataInputStream(in)), (byte)revision);
+            ByteArrayOutputStream stream = new ByteArrayOutputStream();
+            build(x, y).write(new Writes(new DataOutputStream(stream)));
+            op("save", at(x, y) + ", \"revision\": " + revision + ", \"data\": " + quote(hex(bytes)) + ", \"left\": " + in.available()
+                + ", \"version\": " + build(x, y).version() + ", \"wrote\": " + quote(hex(stream.toByteArray())));
         }
 
         /** Where a block may stand, over every tile and rotation: a string of 0s and 1s, by rotation, y and x. */
@@ -787,8 +799,8 @@ public class VectorsProduction{
         s.put("atmospheric-concentrator", 12, 4, 0);
         s.power(12, 4, 1f);
         s.put("test-tank", 12, 6);
-        s.put("small-heat-redirector", 9, 7, 1);
-        s.put("test-overheat", 9, 9, 0);
+        s.put("small-heat-redirector", 9, 6, 1);
+        s.put("test-overheat", 9, 8, 0);
         s.put("test-coldheat", 20, 9);
         s.put("slag-heater", 20, 4, 1);
         s.liquid(20, 4, Liquids.slag, 100f);
@@ -808,7 +820,7 @@ public class VectorsProduction{
         s.ask();
         out.add(s.end());
 
-        // Conductors in a ring, which must not feed themselves.
+        // Conductors in a ring, which must not feed themselves, and the chain left when one goes.
         s = new Scenario("heat ring", 20, 20);
         s.put("heat-source", 4, 9, 0);
         s.put("heat-redirector", 6, 9, 0);
@@ -816,9 +828,15 @@ public class VectorsProduction{
         s.put("heat-redirector", 9, 12, 2);
         s.put("heat-redirector", 6, 12, 3);
         s.put("heat-router", 9, 6, 3);
-        s.put("test-overheat", 11, 9, 0);
+        s.put("test-overheat", 9, 14, 0);
         s.step(40, 3, 1f);
         s.ask();
+        s.remove(6, 12);
+        s.put("heat-redirector", 9, 12, 1);
+        s.step(40, 3, 1f);
+        s.ask();
+        s.enabled(6, 9, false);
+        s.step(40, 7, 1f);
         out.add(s.end());
 
         // Ores under drills: the most tiles win, then the higher id, and sand and coal come last.
@@ -882,14 +900,17 @@ public class VectorsProduction{
         // Walls ahead of beam drills: near, far, out of range, too hard, blocked and mixed.
         s = new Scenario("beam drills", 34, 22);
         s.tiles("wall", "stone-wall", 9, 2, 9, 5);
-        s.tiles("overlay", "wall-ore-beryllium", 9, 3, 9, 4);
-        s.tiles("wall", "sand-wall", 18, 2, 18, 4);
-        s.tiles("wall", "sand-wall", 17, 3, 17, 3);
+        s.tiles("overlay", "ore-wall-beryllium", 9, 3, 9, 4);
+        s.tiles("wall", "stone-wall", 18, 2, 18, 4);
+        s.tiles("overlay", "ore-wall-thorium", 18, 2, 18, 4);
+        s.tiles("wall", "stone-wall", 17, 3, 17, 3);
+        s.tiles("overlay", "ore-wall-graphite", 17, 3, 17, 3);
         s.tiles("wall", "stone-wall", 26, 2, 26, 5);
-        s.tiles("overlay", "wall-ore-graphite", 26, 2, 26, 2);
-        s.tiles("overlay", "wall-ore-beryllium", 26, 3, 26, 3);
-        s.tiles("overlay", "wall-ore-tungsten", 26, 4, 26, 4);
-        s.tiles("wall", "sand-wall", 3, 14, 6, 14);
+        s.tiles("overlay", "ore-wall-graphite", 26, 2, 26, 2);
+        s.tiles("wall", "sand-wall", 26, 3, 26, 3);
+        s.tiles("overlay", "ore-wall-tungsten", 26, 4, 26, 4);
+        s.tiles("wall", "stone-wall", 3, 14, 6, 14);
+        s.tiles("overlay", "ore-wall-graphite", 3, 14, 6, 14);
         for(String name : new String[]{"plasma-bore", "large-plasma-bore", "test-beam"}) s.canPlace(name);
         s.put("plasma-bore", 4, 3, 0);
         s.power(4, 3, 1f);
@@ -920,6 +941,9 @@ public class VectorsProduction{
         for(String name : new String[]{"cliff-crusher", "test-grinder", "large-cliff-crusher"}) s.canPlace(name);
         s.wallEfficiency("cliff-crusher", 6, 3);
         s.wallEfficiency("test-grinder", 6, 3);
+        s.tiles("wall", "stone-wall", 8, 7, 8, 7);
+        s.wallEfficiency("test-grinder", 6, 6);
+        s.wallEfficiency("test-grinder", 12, 3);
         s.wallEfficiency("large-cliff-crusher", 15, 11);
         s.wallEfficiency("cliff-crusher", 25, 19);
         s.put("cliff-crusher", 6, 3, 0);
@@ -1013,6 +1037,18 @@ public class VectorsProduction{
         s.read(9, 3, 0, 1, 2, 3);
         s.read(9, 3, 1, 1, 2, 3);
         s.step(2, 1, 1f);
+        out.add(json(s));
+
+        // Each class's own save bytes, at each revision it reads.
+        s = new Scenario("save pairs", 44, 16);
+        String[] saved = {"graphite-press", "cultivator", "atmospheric-concentrator", "electric-heater", "heat-redirector", "mechanical-drill", "test-burst",
+            "plasma-bore", "cliff-crusher", "separator", "incinerator", "slag-incinerator", "command-center", "legacy-mech-pad", "legacy-unit-factory"};
+        for(int i = 0; i < saved.length; i++){
+            int x = 3 + i % 10 * 4, y = 4 + i / 10 * 6;
+            s.put(saved[i], x, y);
+            s.save(x, y, 1, 0x3f0ccccd, 0x3e99999a, 0x41200001, 0x7ffffffe, 5);
+            s.save(x, y, 0, 0x3dcccccd, 0x3f7fffff, 0xc1200001, 0x80000001, 6);
+        }
         out.add(json(s));
 
         return out.toString();

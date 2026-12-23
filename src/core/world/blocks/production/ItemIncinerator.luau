@@ -1,13 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/ItemIncinerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and icons; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the drawing.
 
 -- An incinerator that accepts only items and optionally requires a liquid, e.g. slag:
 -- its building burns items while it has efficiency, over the liquid it holds.
 --
--- Partial (port/status.json): the building, ItemIncineratorBuild, upstream's inner
--- class, comes with the buildings, and with it the burning. The regions stay nil, and
--- icons hands them back unset, as LiquidBlock's does.
+-- Partial (port/status.json), each missing path erroring "not yet ported":
+--   - The building: ItemIncineratorBuild is whole but for its drawing.
+--     It runs on Building's behavior, which the world lane is porting: until that lands
+--     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--   - The regions stay nil, and icons hands them back unset, as LiquidBlock's does.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
 local Building: any = require("../../../entities/Building")

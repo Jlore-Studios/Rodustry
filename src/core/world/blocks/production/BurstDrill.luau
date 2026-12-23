@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/BurstDrill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, getDrillTime and setStats; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the booster stat, the shake and the drawing.
 
 -- A drill that charges along speedCurve and bursts its whole dominant count at once, with
 -- a shake and a flash: no hardness scaling, so getDrillTime is drillTime over the item's
@@ -11,8 +11,10 @@
 -- glowColor copies arrowColor as its initializer runs, after Drill's constructor.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: BurstDrillBuild, upstream's inner class, comes with the buildings,
---     and with it the burst, its sound and its shake.
+--   - The building: BurstDrillBuild is whole but for its drawing, and its shake errors
+--     until Effect.shake is ported.
+--     It runs on Building's behavior, which the world lane is porting: until that lands
+--     an update errors, and tests/productionreplay.luau holds only the rest to Java.
 --   - Rendering: the regions stay nil; icons hands them back unset, as Drill's does.
 --   - Stats: setStats' booster line reads the bundle text, as Drill's does. The sounds
 --     are nil, as every block's are.

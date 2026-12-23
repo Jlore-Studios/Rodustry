@@ -1,15 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/legacy/LegacyCommandCenter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the building's class is a table of its own.
 
 -- The old command center, kept as a LegacyBlock so a save that holds one
 -- still loads: the world removes it again (LegacyBlock.removeSelf). The
 -- content one is size 2 (Blocks' initializer, the dump's value).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: LegacyCommandBuild, upstream's inner class, comes
---     with the buildings, and with it its save pair, which writes one
---     zero byte (the old command) and reads it back to discard it.
+-- LegacyCommandBuild's save pair writes one zero byte (the old command) and reads it back
+-- to discard it.
 local Building: any = require("../../../entities/Building")
 local LegacyBlock = require("./LegacyBlock")
 

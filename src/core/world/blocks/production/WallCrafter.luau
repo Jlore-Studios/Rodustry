@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/WallCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the bar slot; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents, the booster stats and the drawing.
 
 -- A block that grinds its output out of the walls ahead of it: its building produces one
 -- output every drillTime ticks at the facing walls' summed attribute, faster with a
@@ -12,10 +12,11 @@
 -- crafter made before the content loads holds nil, as LiquidStack's default does.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: WallCrafterBuild, upstream's inner class, comes with the buildings.
---   - The world: getEfficiency walks Vars.world's tiles ahead of the block, and
---     canPlaceOn and drawPlace read it. Rendering: drawPlanRegion, and the regions stay
---     nil; icons hands them back unset.
+--   - The building: WallCrafterBuild is whole but for its drawing.
+--     It runs on Building's behavior, which the world lane is porting: until that lands
+--     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--   - Rendering: drawPlanRegion and drawPlace, and the regions stay nil; icons hands them
+--     back unset.
 --   - Stats: setStats' booster lines read the bundle text, as Drill's do. UI: setBars' drill-speed bar is stored under its name, its
 --     contents error, as every bar's do.
 local Attribute = require("../../meta/Attribute")

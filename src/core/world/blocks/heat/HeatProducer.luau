@@ -1,13 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/heat/HeatProducer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the heat bar slot and the drawer; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents and what the drawer draws.
 
 -- A crafter that puts out heat on its facing side instead of (or beside) items: its
 -- building warms toward heatOutput while it runs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: HeatProducerBuild, upstream's inner class (a HeatBlock), comes with
---     the buildings, and with it the warming and its save pair.
+--   - The building: HeatProducerBuild is whole.
+--     It runs on Building's behavior, which the world lane is porting: until that lands
+--     an update errors, and tests/productionreplay.luau holds only the rest to Java.
 --   - The drawer its constructor installs (a DrawMulti with a DrawHeatOutput).
 --     UI: setBars' heat bar is stored under its name, its contents error.
 local DrawDefault = require("../../draw/DrawDefault")

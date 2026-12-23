@@ -1,14 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/HeatCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the heat bar slot; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents.
 
 -- A crafter that requires contact from heater blocks to craft: its building's efficiency
 -- follows the heat it takes in, up to maxEfficiency past the requirement.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: HeatCrafterBuild, upstream's inner class (a HeatConsumer), comes with
---     the buildings, and with it the heat efficiency. Its heatRequirement() method is the
---     building's; this block's field of the name is only the data.
+--   - The building: HeatCrafterBuild is whole.
+--     It runs on Building's behavior, which the world lane is porting: until that lands
+--     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--     Its heatRequirement() method is the building's; this block's field of the name is
+--     only the data.
 --   - UI: setBars' heat bar is stored under its name, its contents
 --     error, as every bar's do.
 local BlockStatus = require("../../meta/BlockStatus")
