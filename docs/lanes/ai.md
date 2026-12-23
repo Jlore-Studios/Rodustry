@@ -1,7 +1,7 @@
 # Lane: ai
 
-See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extract/VectorsAi.java`, into
-`data/upstream/vectors/ai-*.json`.
+See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extract/VectorsAi.java` and
+`tools/extract/VectorsAiInput.java`, into `data/upstream/vectors/ai-*.json`.
 
 ## Done
 
@@ -28,12 +28,23 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 4. **`lane/ai-04-input`: `InputHandler`'s remote methods.** Every `@Remote` method, `createItemTransfer`, and the
    chunked orders, called through `gen/Call`. That settles the last four AI types: `CargoAI`, `CommandAI`, `MinerAI` and
-   `PrebuildAI`. `QueryEachable` is `lane/liquids-04-drawing`'s, copied, and waits for slice 5's tests.
+   `PrebuildAI`. `QueryEachable` is `lane/liquids-04-drawing`'s, copied, and slice 5 tests it.
    - Proof: the 458 cases of slice 1 now run the real methods, and `ai-remotes.json` has 112 cases more: 6,720 calls to
      all 38 methods, on units, buildings and players in every state, with nulls, orders to cancel and pickups at the
      edge of reach. The last 32 cases are a hosted game, whose admins (the real `Administration`) refuse some of what is
      asked. Events, effects, items, liquids, orders, formations, what the admins are told, refusals and draws are held
      to Java's to the bit.
+
+5. **`lane/ai-05-placement`, on slice 4: the rest of `InputHandler` but its drawing.** Plans, lines, schematics in hand,
+   flushing, rebuilding, taps, configs, mining, repairs, item drops, payloads, control groups, commands, `checkUnit`,
+   `update` and `updateState`.
+   - Proof: `InputHandler.spec` and `ai-input.json`. 120 cases, each a real world with real blocks, buildings and units,
+     and a real handler that takes 70 random operations. Its plans, its fields, its selections, its calls to the
+     fragments, the plans the admins are asked about, the world's events and the draws are held to Java's to the bit.
+     Probes stand for the player, the pointer, the scene, the renderer and the three block fragments.
+   - `ControllerVectors`' units are real ones now, with only what `VectorsAi`'s probes override on top.
+   - About 600 random mutants in five batches. Each gap a survivor showed was covered. Those still alive drop a rounding
+     step that is exact here, unset a field that starts as nil, or leave out a check that is made again later.
 
 ## Decisions
 
@@ -48,21 +59,35 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 - **A pooled `PlayerAction` keeps some fields**, as upstream's `reset` leaves them, so a hosted case empties the pool first.
 - **What a remote case can't ask for**, since upstream throws or never ends on it: `pickedBuildPayload` with no unit (its
   sound needs a place), and units that carry each other in a ring.
+- **`InputHandler` loads `Binding` with its first handler**, not with the module. Key bindings read the settings, and
+  whatever only wants `QueryEachable` or a remote method may have none.
+- **`InputHandler` is a class** whose instance is `Vars.control.input`, and its remote methods stay functions of the module.
+  The field `allPlans` is `allPlansField`, `removeSelection` with a flag is `removeSelectionBool`, and the fragments
+  (`inv`, `config`, `planConfig`) error by name until the ui lane's are set.
+- **What upstream carries over** between cases has to be reset by hand in both files: a line's rotation, `Tmp.v1` (which
+  `canDropPayload` reads before anything sets it) and the handler's own fields.
 - **`texts()` runs last in `VectorsAi`.** It makes a `UnitCommand`, which joins the content that other cases draw from.
 
 ## Next
 
 The coordinator gave this lane all of `mindustry/input` but `Placement` and `PlaceMode`, which ui ported.
 
-5. `InputHandler`'s placement, plans and config code, held to Java, with `QueryEachable`. `Binding` is ported (ui).
-   Before it: real units under `ControllerVectors`' probes, now that every unit class is in.
-6. `DesktopInput` and `MobileInput`, as far as they can be tested without a screen.
-7. The generated `Icon`, built like `Iconc`, once arc's `TextureRegionDrawable` lands. It settles `UnitCommand.getIcon`
-   and `UnitStance.getIcon`.
+6. `InputHandler`'s drawing (`drawSelection`'s text waits for `Font`), then `add` and `remove`, which put it in the scene.
+   `GestureDetector` calls `touchDown` with floats and `InputProcessor` with ints, under one name: give the detector a
+   listener of its own that forwards to the handler.
+7. `showSchematicSave`, once the ui lane has its dialog.
+8. `DesktopInput` and `MobileInput`, as far as they can be tested without a screen.
+9. `UnitCommand.getIcon` and `UnitStance.getIcon`, once `Icon` lands. The ui lane has it, held to Java, with `Fonts`
+   (`lane/ui-10-styles`), so this lane writes none. `lane/view-08-fonts` has a second `Icon` and `Fonts`.
+
+When entities' real `Player` lands (`lane/entities-06-player`, #175), `player.unit` is a field and there is no
+`player:unit()`. `InputHandler` and both specs' players have to follow, in whichever of the two merges second.
 
 ## Needs
 
-- **arc:** `TextureRegionDrawable`, for `Icon`.
+- **arc:** `Font`, for the sizes `drawSelection` writes.
+- **ui:** the three block fragments (`BlockInventoryFragment`, `BlockConfigFragment`, `PlanConfigFragment`).
+- **world:** `ConstructBuild.tapped` is ported here, since a tap on a site reaches it. `getCursor` is still that lane's.
 - **pathfinding:** `Vars.init` making `Vars.pathfinder`, `Vars.controlPath`, `Vars.spawner` and `Vars.indexer`.
 - **world, distribution, payloads, defense:** `ConstructBlock.ConstructBuild`, `CoreBlock.CoreBuild`,
   `UnitCargoUnloadPoint`'s building and `BaseTurret.BaseTurretBuild`, by those names. `Tile.solid` and `getLinkedTilesAs`
@@ -73,3 +98,7 @@ The coordinator gave this lane all of `mindustry/input` but `Placement` and `Pla
 
 - `FlyingAI` reads the end of `targetFlags` as Java's trailing null. A content pack whose list has no null can't say so
   (for the mod lane).
+- `player:team()` is called in 14 files of other lanes (`Teams`, `FogControl`, `Block`, `Placement`, `BuildingComp`,
+  `ConstructBlock`, the projectors, the power nodes, `UnitCargoLoader`, `UnitAssemblerModule`), and `player.team` read in 8.
+  `TeamComp` makes it a field, and docs/ENTITY_COMPONENTS.md says `team()` is a read of it, so the calls will fail on a
+  real `PlayerComp`.

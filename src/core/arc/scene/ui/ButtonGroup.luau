@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/ButtonGroup.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but setChecked, which finds a TextButton.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads that take arrays are renamed.
 
 -- Manages a group of buttons to enforce a minimum and maximum number of checked buttons. This enables "radio button"
 -- functionality and more. A button may only be in one group at a time.
@@ -10,7 +10,9 @@
 --
 -- The translation: add(T...) is addAll(buttons), and remove(T...) removeAll(buttons).
 local Class = require("../../../java/Class")
+local Obj = require("../../../java/Obj")
 local Seq = require("../../struct/Seq")
+local TextButton = require("./TextButton")
 
 local ButtonGroup: any = {}
 ButtonGroup.__index = ButtonGroup
@@ -135,11 +137,18 @@ function ButtonGroup.getChecked(self: ButtonGroup): any
 end
 
 -- Sets the first TextButton with the specified text to checked.
-function ButtonGroup.setChecked(_self: ButtonGroup, text: string)
+function ButtonGroup.setChecked(self: ButtonGroup, text: string)
 	if text == nil then
 		raise("text cannot be null.")
 	end
-	error("ButtonGroup: not yet ported (setChecked, which needs TextButton)", 2)
+	local buttons = self.buttons
+	for i = 0, buttons.size - 1 do
+		local button = buttons:get(i)
+		if Obj.instanceOf(button, TextButton) and button:getText() == text then
+			button:setChecked(true)
+			return
+		end
+	end
 end
 
 -- The first checked button index, or -1.

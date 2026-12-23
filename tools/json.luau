@@ -36,16 +36,26 @@ function json.decode(text: string, options: Options?): any
 		error(`json: {what} at byte {pos}`, 0)
 	end
 
+	-- Past white space, which most places have none of.
 	local function skip()
-		pos = string.find(text, "[^ \t\r\n]", pos) or #text + 1
+		local byte = string.byte(text, pos)
+		if byte == 32 or byte == 10 or byte == 13 or byte == 9 then
+			pos = string.find(text, "[^ \t\r\n]", pos) or #text + 1
+		end
 	end
 
 	local value: () -> any
 
 	local function str(): string
 		-- pos is at the opening quote.
-		local parts = {}
 		local i = pos + 1
+		local first = string.find(text, '["\\]', i)
+		if first ~= nil and string.byte(text, first) == 34 then
+			-- No escapes, as in nearly all of them.
+			pos = first + 1
+			return string.sub(text, i, first - 1)
+		end
+		local parts = {}
 		while true do
 			local stop = string.find(text, '["\\]', i)
 			if stop == nil then
@@ -85,42 +95,44 @@ function json.decode(text: string, options: Options?): any
 
 	value = function(): any
 		skip()
-		local c = string.sub(text, pos, pos)
-		if c == "{" then
+		local c = string.byte(text, pos)
+		if c == 34 then -- "
+			return str()
+		elseif c == 123 then -- {
 			pos += 1
 			local out = {}
 			skip()
-			if string.sub(text, pos, pos) == "}" then
+			if string.byte(text, pos) == 125 then -- }
 				pos += 1
 				return out
 			end
 			while true do
 				skip()
-				if string.sub(text, pos, pos) ~= '"' then
+				if string.byte(text, pos) ~= 34 then
 					return fail("expected a key")
 				end
 				local key = str()
 				skip()
-				if string.sub(text, pos, pos) ~= ":" then
+				if string.byte(text, pos) ~= 58 then -- :
 					return fail("expected ':'")
 				end
 				pos += 1
 				out[key] = value()
 				skip()
-				local sep = string.sub(text, pos, pos)
+				local sep = string.byte(text, pos)
 				pos += 1
-				if sep == "}" then
+				if sep == 125 then
 					return out
-				elseif sep ~= "," then
+				elseif sep ~= 44 then -- ,
 					return fail("expected ',' or '}'")
 				end
 			end
-		elseif c == "[" then
+		elseif c == 91 then -- [
 			pos += 1
 			local out = {}
 			local n = 0
 			skip()
-			if string.sub(text, pos, pos) == "]" then
+			if string.byte(text, pos) == 93 then -- ]
 				pos += 1
 				return out
 			end
@@ -128,23 +140,21 @@ function json.decode(text: string, options: Options?): any
 				n += 1
 				out[n] = value()
 				skip()
-				local sep = string.sub(text, pos, pos)
+				local sep = string.byte(text, pos)
 				pos += 1
-				if sep == "]" then
+				if sep == 93 then
 					return out
-				elseif sep ~= "," then
+				elseif sep ~= 44 then
 					return fail("expected ',' or ']'")
 				end
 			end
-		elseif c == '"' then
-			return str()
-		elseif string.sub(text, pos, pos + 3) == "true" then
+		elseif c == 116 and string.sub(text, pos, pos + 3) == "true" then
 			pos += 4
 			return true
-		elseif string.sub(text, pos, pos + 4) == "false" then
+		elseif c == 102 and string.sub(text, pos, pos + 4) == "false" then
 			pos += 5
 			return false
-		elseif string.sub(text, pos, pos + 3) == "null" then
+		elseif c == 110 and string.sub(text, pos, pos + 3) == "null" then
 			pos += 4
 			return null
 		end

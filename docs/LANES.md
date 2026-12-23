@@ -43,19 +43,22 @@ Where this list differs from the table above, this list wins.
 | `world` | What is still partial in `core/World`, `Tile`, `Build`, `Block`, `ConstructBlock` and `world/modules` |
 | `production` | The save format: `SaveVersion`, `io/versions`, `SaveIO`, `SaveMeta`, `MapIO`, `maps/Map`, `maps/Maps`, `game/Saves` |
 | `saves` | `mindustry/editor/data`, the rest of `TypeIO`, then `NetworkIO`'s worlds once `SaveIO` is in |
-| `entities` | `EntityIO` and what units save and sync, then decals |
+| `entities` | `Player`, decals, launching cores, world labels |
 | `distribution` | Planet generators, g3d math, `FileMapGenerator`, `SectorDamage` |
 | `maps` | `graphics/g3d` and what draws the planets |
-| `liquids` | `core/Control`, `Schematics.placeLaunchLoadout` |
-| `mod` | `FileTree`, `Version`, `PerfCounter`, `WorldReloader`, `mindustry/service`, then `NetClient` |
-| `pathfinding` | The renderers in `mindustry/graphics`, `core/Renderer` |
+| `liquids` | `core/Control`, `core/Renderer` |
+| `mod` | `NetClient`, then the mods, admins, bans, trace, host and join dialogs |
+| `pathfinding` | The renderers in `mindustry/graphics` (`core/Renderer` is `liquids`') |
 | `view` | Pixmaps, fonts on screen, what is left in `mindustry/graphics` |
-| `arc` | Fonts, loaders, the scene's layout, then what is left of Arc |
-| `ui` | Widgets, then `mindustry/ui`, fragments and dialogs |
-| `systems` | Sounds and music, what logic blocks draw, then the content info, database and effects dialogs |
+| `arc` | The general dialogs, on `BaseDialog`: about, settings, keys, language, colors, palette, files, icons, long texts, saves, loads, maps, custom games and rules, pause, game over, schematics |
+| `ui` | `Menus`, `Minimap`, `FileChooser`, `WaveGraph`; the chat, console, player list, menu, loading, fade and performance fragments; then the Roblox layer |
+| `systems` | What logic blocks draw, then the content info, database, effects and canvas dialogs |
 | `power` | `world/meta`'s stats |
 | `ai` | `mindustry/input` |
-| `units`, `bullets`, `payloads`, `defense`, `game`, `api` | As in the table |
+| `units` | Unit bars and displays, then the HUD, hints, placement, block config, block inventory, plan config and minimap fragments |
+| `defense` | Bars, then the editor's dialogs (`mindustry/editor`) |
+| `game` | The campaign, then its dialogs: planet, research, sectors, loadouts, campaign rules and completion |
+| `bullets`, `payloads`, `api` | As in the table |
 
 - **Your files:** the ones your row names, with their specs. If two rows seem to name a file, the more specific one wins.
 - **A file outside your lane:** change it only when your slice can't work without it, keep the change small, and name it

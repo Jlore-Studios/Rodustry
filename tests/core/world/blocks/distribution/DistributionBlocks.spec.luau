@@ -29,6 +29,8 @@ local Core = require("../../../../../src/core/arc/Core")
 local ContentType: any = require("../../../../../src/core/ctype/ContentType")
 local ControlBlock = require("../../../../../src/core/world/blocks/ControlBlock")
 local Conveyor = require("../../../../../src/core/world/blocks/distribution/Conveyor")
+local Core = require("../../../../../src/core/arc/Core")
+local I18NBundle = require("../../../../../src/core/arc/util/I18NBundle")
 local DirectionBridge = require("../../../../../src/core/world/blocks/distribution/DirectionBridge")
 local DirectionLiquidBridge = require("../../../../../src/core/world/blocks/distribution/DirectionLiquidBridge")
 local DirectionalUnloader = require("../../../../../src/core/world/blocks/distribution/DirectionalUnloader")
@@ -679,10 +681,14 @@ return {
 		assert.equal(unloader.isDuct, true)
 		assert.equal(unloader.envDisabled, Env.none)
 		assert.equal(unloader.centerRegion, nil)
-		-- A hand-made unloader holds items with no capacity: Block.setStats' "none" line reads the bundle.
-		assert.errors(function()
+		-- A hand-made unloader holds items with no capacity: Block.setStats' "none" line, which reads the bundle.
+		local bundle = Core.bundle
+		Core.bundle = I18NBundle.createEmptyBundle()
+		local ok, err = pcall(function()
 			unloader:setStats()
-		end, "not yet ported (Core.bundle)")
+		end)
+		Core.bundle = bundle
+		assert.truthy(ok, tostring(err))
 
 		local recached = 0
 		local fakeBuild: any = {

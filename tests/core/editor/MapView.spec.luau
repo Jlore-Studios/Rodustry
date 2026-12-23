@@ -135,7 +135,7 @@ end
 
 -- Performs one step.
 local function run(view: any, scene: any, did: { any })
-	local editor, listener, keyboard = Vars.editor, view.listener, Core.input:getKeyboard()
+	local editor, listener, keyboard = Vars.editor, view:getListeners():first(), Core.input:getKeyboard()
 	local kind = did[1]
 	if kind == "drag" then
 		listener:touchDragged(nil, float(did[2]), float(did[3]), 0)
@@ -250,7 +250,7 @@ for m, case in vectors.views do
 					float(case.bounds[4])
 				)
 
-				view.listener:enter(nil, 0, 0, 0, nil)
+				view:getListeners():first():enter(nil, 0, 0, 0, nil)
 				assert.equal(scene.scrollFocus, view)
 				scene.scrollFocus = nil
 
