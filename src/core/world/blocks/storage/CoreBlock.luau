@@ -531,7 +531,7 @@ function CoreBuild.playDestroySound(self: any)
 		-- play at full volume when doing a game over
 		local block = self.block
 		block.destroySound:play(
-			f32(block.destroySoundVolume * Core.audio.sfxVolume),
+			f32(block.destroySoundVolume * (if Core.audio == nil then 0 else Core.audio.sfxVolume)),
 			Mathf.random(block.destroyPitchMin, block.destroyPitchMax),
 			0
 		)

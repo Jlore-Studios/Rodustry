@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weather.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no sound; WeatherState is a module of its own.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: WeatherState is a module of its own.
 
 -- A kind of weather: rain, a sandstorm. Each one that is happening is a weather entity (a WeatherState), which the rules'
 -- weather entries (WeatherEntry, below) start.
 --
 -- Upstream nests the entity's component, WeatherStateComp, in this file. It is entities/comp/WeatherStateComp.luau here,
 -- and the class it generates is entities/WeatherState.luau.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
 local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
 local ContentType = require("../ctype/ContentType")

@@ -12,7 +12,7 @@
 --     would cycle, since Vars makes a Rules as it loads and the content modules require Vars. Each of them puts its
 --     table in Rules.holders in its load() instead, and Vars.init(), which starts a game over, takes them out. Before the
 --     content is made both fields are nil, as Java's statics are.
---   - MusicContainer, PlanetParams and Sector fields are typed any until their modules are ported. All are nil here.
+--   - PlanetParams and Sector fields are typed any until their modules are ported. All are nil here.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - copy (JsonIO), and TeamRules' write and read (Json's fields).
