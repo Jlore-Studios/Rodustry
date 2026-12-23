@@ -52,7 +52,7 @@ See [LANES.md](../LANES.md).
    Long lists (a dashed circle is hundreds of lines) are written as their length and every 13th draw (`sampled`).
 
 7. `lane/view-07-pixmaps`: `Pixmap`, `Pixmaps`, `PixmapRegion`, `PixmapIO` (PNGs), `PixmapPacker`, `MultiPacker`,
-   `createIcons` of all but units and the build tower, and the canvas's drawing. A `Texture` made of a pixmap has its
+   `createIcons` of all but the build tower (the defense lane's), and the canvas's drawing. A `Texture` made of a pixmap has its
    pixels in `image`, a new `Pixmap` at each change, and `DrawList.image(i)` is what a draw showed. `Pixmap.spec` replays
    some 1,300 cases, `PixmapPacker.spec` whole pages, and `CreateIcons.spec` every icon the content makes, on made-up
    pixels (`tests/images.luau`): the vectors hold only sizes and CRCs.
@@ -78,8 +78,9 @@ sounds and music the `systems` lane's.
 
 Each blocks folder's own lane draws its blocks. In order:
 
-1. Fonts (`Font`, `GlyphLayout`, `FontCache`, `ui/Fonts`), which `drawPlaceText`, `Drawf.text` and the world's labels
-   wait for.
+1. Slice 8, fonts: `ui/Fonts` on the arc lane's `Font`, `FontCache` and `GlyphLayout` (`lane/arc-09-fonts`), then what
+   waits for it: `drawPlaceText`, `Drawf.text`, `Fonts.logic` in `LExecutor`, `UnitType.drawItems`' count, the world's
+   labels. Also `Fx.payloadDriver` with real units, whose `drawSoftShadow` is there now.
 2. The last classes in `mindustry/graphics` that `lane/pathfinding-06-renderers` doesn't have.
 3. What is left of `arc/graphics`, with `graphics/g3d`.
 
@@ -102,7 +103,6 @@ Each blocks folder's own lane draws its blocks. In order:
 
 - `entities`: `Decal`, for `Effect.decal` with a renderer.
 - `bullets`: `FireComp`'s regions, for `Fx.fireRemove`.
-- `units`: `UnitType.createIcons` (all it calls is there now), and `UnitType.drawSoftShadow`, for `Fx.payloadDriver`'s thrown units, and units themselves (`Fx.spec` has stand-ins).
 - `ui`: `Icon` and fonts, for `Fx.unitCapKill`, `Fx.unitEnvKill` and `Drawf.text`.
 - `arc`: the rest of `Core`'s statics (`app`, `files`, `assets`, `bundle`), and `arc.scene.style` for
   `TextureAtlas.drawable`.

@@ -166,6 +166,38 @@ return {
 		assert.equal(images.result(pixels), images.result(small))
 		packer:forceDispose()
 		assert.truthy(packer:getPages():first().image:isDisposed())
+		assert.equal(packer:pack("late", Pixmap.new(2, 2)), nil, "a disposed packer packs nothing")
+	end,
+
+	["a region's offsets are what its image was stripped of, from below"] = function()
+		local packer = PixmapPacker.new(32, 32, 1, false)
+		packer:pack("a", images.image(5, 6, 1, 1))
+		local rect = packer:getRect("a") :: any
+		rect.offsetX, rect.offsetY, rect.originalWidth, rect.originalHeight = 2, 3, 9, 14
+		local region = packer:generateTextureAtlas(nearest, nearest, false):find("a")
+		assert.equal(
+			{ region.offsetX, region.offsetY, region.originalWidth, region.originalHeight },
+			{ 2, 14 - 6 - 3, 9, 14 }
+		)
+	end,
+
+	["a second mark on a nine-patch's side changes nothing, as in Arc, which looks for it and does no more"] = function()
+		local packer = PixmapPacker.new(64, 64, 1, false)
+		local function splitsOf(image: any): { any }
+			packer:pack("patch.9", image)
+			local rect = packer:getRect("patch") :: any
+			local result = { rect.splits, rect.pads }
+			packer = PixmapPacker.new(64, 64, 1, false)
+			return result
+		end
+		local marks = { 2, 4, 1, 5, 2, 4, 3, 5 }
+		local want = splitsOf(ninePatch(9, 9, 3, marks))
+		assert.truthy(want[1] ~= nil and want[2] ~= nil)
+		for _, at in { { 6, 0 }, { 0, 6 }, { 6, 8 }, { 8, 6 } } do
+			local image = ninePatch(9, 9, 3, marks)
+			image:setRaw(at[1], at[2], 255)
+			assert.equal(splitsOf(image), want)
+		end
 	end,
 
 	["MultiPacker keeps a packer for each type of page"] = function()

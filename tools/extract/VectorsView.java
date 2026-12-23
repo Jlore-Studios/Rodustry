@@ -2598,6 +2598,12 @@ public class VectorsView{
             pixmapCase(out, "outline", new int[]{color, rand.random(0, 4)}, (to, from, a) -> to.outline(a[0], a[1]));
             pixmapCase(out, "outlineRegion", new int[]{rand.random(0, 5), rand.random(0, 3)}, (to, from, a) -> Pixmaps.outline(new PixmapRegion(to), outlineColor, a[0], a[1]));
             pixmapCase(out, "outlineOne", new int[0], (to, from, a) -> Pixmaps.outline(to, outlineColor));
+            pixmapCase(out, "outlinePart", new int[]{n % 4}, (to, from, a) -> Pixmaps.outline(new PixmapRegion(to, to.width / 3, to.height / 4, to.width - to.width / 3, to.height - to.height / 4), outlineColor, a[0], 1));
+            // One with a hole in it, whose edges are full: a hole at the edge of a row is beside the next row's start.
+            pixmapCase(out, "outlineHole", new int[]{n % 5, n % 3, 1 + n % 4, 1 + n % 5}, (to, from, a) -> {
+                to.each((x, y) -> to.setRaw(x, y, x >= to.width - a[0] - a[2] && x < to.width - a[0] && y > a[1] && y <= a[1] + a[3] && y < to.height - 1 ? 0 : 0xff00ffff));
+                return Pixmaps.outline(to, outlineColor);
+            });
             pixmapCase(out, "median", new int[]{rand.random(1, 3), rand.random(0, 10)}, (to, from, a) -> Pixmaps.median(to, a[0], a[1] / 10.0));
             pixmapCase(out, "scale", new int[]{rand.random(1, 30), rand.random(1, 30), bit}, (to, from, a) -> Pixmaps.scale(to, a[0], a[1], on));
             pixmapCase(out, "scaleBy", new int[]{rand.random(1, 30)}, (to, from, a) -> Pixmaps.scale(to, a[0] / 10f));
@@ -2717,6 +2723,13 @@ public class VectorsView{
             }
             read.add("[\"" + hex(png) + "\", " + result + "]");
         }
+        // One with a chunk of a single byte before its data, as an sRGB chunk is.
+        byte[] plain = png(3, 3, 6, 8, 0, 0, false);
+        java.io.ByteArrayOutputStream srgb = new java.io.ByteArrayOutputStream();
+        srgb.write(plain, 0, 33);
+        srgb.write(new byte[]{0, 0, 0, 1, 's', 'R', 'G', 'B', 0, (byte)0xae, (byte)0xce, 0x1c, (byte)0xe9});
+        srgb.write(plain, 33, plain.length - 33);
+        read.add("[\"" + hex(srgb.toByteArray()) + "\", " + result(PixmapIO.readPNG(srgb.toByteArray())) + "]");
         return "{\"written\": " + written + ",\n\"read\": " + read + "}\n";
     }
 
@@ -2818,7 +2831,7 @@ public class VectorsView{
         return seed;
     }
 
-    /** What createIcons gives the packer, for all the content but the units, with sprites of the real sizes full of blocks of noise. */
+    /** What createIcons gives the packer, for all the content, with sprites of the real sizes full of blocks of noise. */
     static String contentIcons() throws Exception{
         sprites();
         ObjectMap<String, Pixmap> images = new ObjectMap<>();
