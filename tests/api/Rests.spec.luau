@@ -73,7 +73,7 @@ return keep({ Core, Vars }, {
 			return api.loadWorld(save)
 		end)
 		if fs.isFile(MAP) then
-			made("a map of upstream's", 2e6, function(): any
+			made("a map of upstream's", 1e6, function(): any
 				return api.createWorld({ map = buffer.fromstring(fs.readFile(MAP)), mode = "survival", seed = 1 })
 			end)
 		end
