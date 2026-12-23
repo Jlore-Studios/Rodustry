@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/ItemBridge.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing or placement path.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the placement path.
 
 -- A powered bridge: items cross a gap of up to range tiles to a linked bridge, one
 -- every transportTime ticks.
@@ -12,23 +12,34 @@
 -- last argument as an optional. The statics are module fields, as statics are.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlanConfigTop, drawBridge, drawPlace and the building's drawing.
---     The regions stay nil.
 --   - Placement: changePlacementPath, which is Placement's.
+local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Edges = require("../../Edges")
+local Geometry = require("../../../arc/math/geom/Geometry")
 local IntSeq = require("../../../arc/struct/IntSeq")
+local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
+local Lod = require("../../../graphics/Lod")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Point2 = require("../../../arc/math/geom/Point2")
+local Renderer = require("../../../core/Renderer")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local tilesize = Vars.tilesize
 
 local ItemBridge = setmetatable({}, Block)
 ItemBridge.__index = ItemBridge
@@ -117,16 +128,79 @@ function ItemBridge.setStats(self: ItemBridge)
 	end
 end
 
-function ItemBridge.drawPlanConfigTop(_self: ItemBridge, _plan: any, _list: any)
-	notPorted("rendering")
+function ItemBridge.drawPlanConfigTop(self: ItemBridge, plan: any, list: any)
+	local p, range = plan.config, self.range
+	if
+		getmetatable(p) == Point2 :: any
+		and (math.abs(p.x) <= range and math.abs(p.y) <= range and (p.x == 0 or p.y == 0))
+	then
+		-- Upstream's planFinder, currentFindX, currentFindY and currentPlan.
+		local findX, findY = plan.x + p.x, plan.y + p.y
+		local otherReq = Block.findPlan(list, findX, findY, function(other: any): boolean
+			return other.block == plan.block and plan ~= other and findX == other.x and findY == other.y
+		end)
+
+		if otherReq ~= nil then
+			self:drawBridge(plan, otherReq:drawx(), otherReq:drawy(), 0)
+		end
+	end
 end
 
-function ItemBridge.drawBridge(_self: ItemBridge, _req: any, _ox: number, _oy: number, _flip: number)
-	notPorted("rendering")
+function ItemBridge.drawBridge(self: ItemBridge, req: any, ox: number, oy: number, flip: number)
+	if Mathf.zero(Renderer.bridgeOpacity) then
+		return
+	end
+	Draw.alpha(Renderer.bridgeOpacity)
+
+	Lines.stroke(self.bridgeWidth)
+
+	Tmp.v1:set(ox, oy):sub(req:drawx(), req:drawy()):setLength(tilesize / 2)
+
+	Lines.line(self.bridgeRegion, req:drawx() + Tmp.v1.x, req:drawy() + Tmp.v1.y, ox - Tmp.v1.x, oy - Tmp.v1.y, false)
+
+	Draw.rect(
+		self.arrowRegion,
+		(req:drawx() + ox) / 2,
+		(req:drawy() + oy) / 2,
+		Angles.angle(req:drawx(), req:drawy(), ox, oy) + flip
+	)
+
+	Draw.reset()
 end
 
-function ItemBridge.drawPlace(_self: ItemBridge, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function ItemBridge.drawPlace(self: ItemBridge, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local link = self:findLink(x, y)
+
+	for i = 0, 3 do
+		local d = Geometry.d4(i)
+		Drawf.dashLine(
+			Pal.placing,
+			x * tilesize + d.x * (tilesize / 2 + 2),
+			y * tilesize + d.y * (tilesize / 2 + 2),
+			x * tilesize + d.x * self.range * tilesize,
+			y * tilesize + d.y * self.range * tilesize
+		)
+	end
+
+	Draw.reset()
+	Draw.color(Pal.placing)
+	Lines.stroke(1)
+	if link ~= nil and math.abs(link.x - x) + math.abs(link.y - y) > 1 then
+		local rot = link:absoluteRelativeTo(x, y)
+		local w = if link.x == x then tilesize else math.abs(link.x - x) * tilesize - tilesize
+		local h = if link.y == y then tilesize else math.abs(link.y - y) * tilesize - tilesize
+		Lines.rect((x + link.x) / 2 * tilesize - w / 2, (y + link.y) / 2 * tilesize - h / 2, w, h)
+
+		Draw.rect(
+			"bridge-arrow",
+			link.x * tilesize + Geometry.d4(rot).x * tilesize,
+			link.y * tilesize + Geometry.d4(rot).y * tilesize,
+			link:absoluteRelativeTo(x, y) * 90
+		)
+	end
+	Draw.reset()
 end
 
 function ItemBridge.linkValid(self: ItemBridge, tile: any, other: any, checkDouble: boolean?): boolean
@@ -254,12 +328,76 @@ function ItemBridgeBuild.playerPlaced(self: any, config: any)
 	block.lastBuild = self
 end
 
-function ItemBridgeBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function ItemBridgeBuild.drawSelect(self: any)
+	local world = Vars.world
+	if self.block:linkValid(self.tile, world:tile(self.link)) then
+		self:drawInput(world:tile(self.link))
+	end
+
+	self.incoming:each(function(pos: number)
+		self:drawInput(world:tile(pos))
+	end)
+
+	Draw.reset()
 end
 
-function ItemBridgeBuild.drawConfigure(_self: any)
-	notPorted("rendering")
+function ItemBridgeBuild.drawInput(self: any, other: any)
+	local tile = self.tile
+	if not self.block:linkValid(tile, other, false) then
+		return
+	end
+	local linked = other:pos() == self.link
+
+	Tmp.v2:trns(tile:angleTo(other), 2)
+	local tx, ty = tile:drawx(), tile:drawy()
+	local ox, oy = other:drawx(), other:drawy()
+	local alpha = math.abs((if linked then 100 else 0) - math.fmod(f32(Time.time * 2), 100)) / 100
+	local x = Mathf.lerp(ox, tx, alpha)
+	local y = Mathf.lerp(oy, ty, alpha)
+
+	local otherLink = if linked then other else tile
+	local rel = (if linked then tile else other):absoluteRelativeTo(otherLink.x, otherLink.y)
+
+	--draw "background"
+	Draw.color(Pal.gray)
+	Lines.stroke(2.5)
+	Lines.square(ox, oy, 2, 45)
+	Lines.stroke(2.5)
+	Lines.line(tx + Tmp.v2.x, ty + Tmp.v2.y, ox - Tmp.v2.x, oy - Tmp.v2.y)
+
+	local color = (if linked then Pal.place else Pal.accent):toFloatBits()
+
+	--draw foreground colors
+	Draw.color(color)
+	Lines.stroke(1)
+	Lines.line(tx + Tmp.v2.x, ty + Tmp.v2.y, ox - Tmp.v2.x, oy - Tmp.v2.y)
+
+	Lines.square(ox, oy, 2, 45)
+	Draw.mixcol(color)
+	Draw.color()
+	Draw.rect(self.block.arrowRegion, x, y, rel * 90)
+	Draw.mixcol()
+end
+
+function ItemBridgeBuild.drawConfigure(self: any)
+	local block, tile = self.block, self.tile
+	Drawf.select(self.x, self.y, tile:block().size * tilesize / 2 + 2, Pal.accent)
+
+	for i = 1, block.range do
+		for j = 0, 3 do
+			local other = tile:nearby(Geometry.d4(j).x * i, Geometry.d4(j).y * i)
+			if block:linkValid(tile, other) then
+				local linked = other:pos() == self.link
+
+				Drawf.select(
+					other:drawx(),
+					other:drawy(),
+					other:block().size * tilesize / 2 + 2 + (if linked then 0 else Mathf.absin(Time.time, 4, 1)),
+					if linked then Pal.place else Pal.breakInvalid
+				)
+			end
+		end
+	end
 end
 
 function ItemBridgeBuild.onConfigureBuildTapped(self: any, other: any): boolean
@@ -349,8 +487,75 @@ function ItemBridgeBuild.updateTransport(self: any, other: any)
 	end
 end
 
-function ItemBridgeBuild.draw(_self: any)
-	notPorted("rendering")
+function ItemBridgeBuild.draw(self: any)
+	Building.draw(self)
+
+	Draw.z(Layer.power)
+
+	local block, tile, x, y = self.block, self.tile, self.x, self.y
+	local other = Vars.world:tile(self.link)
+	if not block:linkValid(tile, other) then
+		return
+	end
+
+	if Mathf.zero(Renderer.bridgeOpacity) then
+		return
+	end
+
+	local i = self:relativeTo(other.x, other.y)
+
+	if block.pulse then
+		Draw.color(Color.white, Color.black, Mathf.absin(Time.time, 6, 0.07))
+	end
+
+	local warmup = if block.hasPower then self.warmupField else 1
+
+	Draw.alpha(f32((if block.fadeIn then math.max(warmup, 0.25) else 1) * Renderer.bridgeOpacity))
+
+	Draw.rect(block.endRegion, x, y, i * 90 + 90)
+	Draw.rect(block.endRegion, other:drawx(), other:drawy(), i * 90 + 270)
+
+	Lines.stroke(block.bridgeWidth)
+
+	Tmp.v1:set(x, y):sub(other:worldx(), other:worldy()):setLength(tilesize / 2):scl(-1)
+
+	Lines.line(
+		block.bridgeRegion,
+		x + Tmp.v1.x,
+		y + Tmp.v1.y,
+		other:worldx() - Tmp.v1.x,
+		other:worldy() - Tmp.v1.y,
+		false
+	)
+
+	local dist = math.max(math.abs(other.x - tile.x), math.abs(other.y - tile.y)) - 1
+
+	Draw.color()
+
+	if Lod.l1 then
+		local arrowSpacing, arrowOffset = block.arrowSpacing, block.arrowOffset
+		local arrows = Num.toInt(f32(dist * tilesize / arrowSpacing))
+		local dx, dy = Geometry.d4x(i), Geometry.d4y(i)
+
+		for a = 0, arrows - 1 do
+			Draw.alpha(
+				f32(
+					f32(
+						f32(Mathf.absin(f32(a - f32(self.time / block.arrowTimeScl)), block.arrowPeriod, 1) * warmup)
+							* Renderer.bridgeOpacity
+					) * Lod.alpha1
+				)
+			)
+			Draw.rect(
+				block.arrowRegion,
+				x + dx * (tilesize / 2 + a * arrowSpacing + arrowOffset),
+				y + dy * (tilesize / 2 + a * arrowSpacing + arrowOffset),
+				i * 90
+			)
+		end
+	end
+
+	Draw.reset()
 end
 
 function ItemBridgeBuild.acceptItem(self: any, source: any, _item: any): boolean

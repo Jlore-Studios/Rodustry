@@ -19,11 +19,18 @@
 // changed. A sleeping building joins Groups.build again when a neighbor changes, in that same order, and an unloader's
 // stats come from a pool that keeps what they last held. So settle() empties that pool too, and wake() wakes every
 // building in the order of the tiles before the op.
+//
+// After each step, "draws" is what this lane's buildings draw, and what a player who places one of the blocks sees
+// (View). A building is left out if one of its block and rotation has drawn the same sprites before, wherever that was.
+// The draws are VectorsView.java's lists, each with what is drawn next (View.probe), so that a color or a layer a method
+// leaves behind shows.
 package rodustry;
 
 import arc.*;
 import arc.backend.headless.*;
 import arc.files.*;
+import arc.graphics.*;
+import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
@@ -36,11 +43,13 @@ import mindustry.ctype.*;
 import mindustry.entities.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.graphics.*;
 import mindustry.logic.*;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.distribution.*;
+import mindustry.world.blocks.sandbox.*;
 import mindustry.world.blocks.storage.*;
 import org.junit.jupiter.api.*;
 
@@ -94,6 +103,7 @@ public class VectorsDistribution{
                 add(logic = new Logic());
                 add(netServer = new NetServer());
                 content.init();
+                View.load();
             }
 
             @Override
@@ -133,6 +143,296 @@ public class VectorsDistribution{
         UnlockableContent found = content.getByName(type, name);
         if(found == null) throw new IllegalArgumentException("no " + type + " " + name);
         return found;
+    }
+
+    /** What the lane's blocks draw, by a batch that writes down what it is told, with the game's sprites. */
+    static class View{
+        static final Set<String> seen = new HashSet<>();
+        static final Map<String, Integer> counts = new HashMap<>();
+        static final String[] placed = {"bridge-conveyor", "phase-conveyor", "duct-bridge", "reinforced-bridge-conduit", "mass-driver"};
+        static final java.util.Random rand = new java.util.Random(5);
+        static Renderer view;
+        static Player viewer;
+
+        /** A texture with a size and no image. */
+        static final class Tex extends Texture{
+            final String name;
+
+            Tex(String name, int width, int height){
+                this.name = name;
+                this.width = width;
+                this.height = height;
+            }
+
+            @Override
+            public boolean isDisposed(){
+                return false;
+            }
+
+            @Override
+            public String toString(){
+                return name;
+            }
+        }
+
+        static final class Recorder extends Batch{
+            final Seq<String> out = new Seq<>();
+            final StringBuilder names = new StringBuilder();
+
+            String blend(){
+                return blending == Blending.normal ? "\"normal\"" : blending == Blending.additive ? "\"additive\"" : "\"other\"";
+            }
+
+            @Override
+            protected void draw(Texture texture, float[] v, int offset, int count){
+                for(int i = offset; i < offset + count; i += 24){
+                    StringBuilder s = new StringBuilder("[\"q\", \"" + texture + "\", " + z + ", " + blend() + ", " + bits(v[i + 5]));
+                    for(int c = i; c < i + 24; c += 6){
+                        s.append(", ").append(f(v[c])).append(", ").append(f(v[c + 1])).append(", ").append(bits(v[c + 2])).append(", ").append(f(v[c + 3])).append(", ").append(f(v[c + 4]));
+                    }
+                    out.add(s.append("]").toString());
+                    names.append(texture).append(' ');
+                }
+            }
+
+            @Override
+            protected void draw(TextureRegion r, float x, float y, float originX, float originY, float width, float height, float rotation){
+                String name = r instanceof TextureAtlas.AtlasRegion a ? a.name : r.texture.toString();
+                out.add("[\"r\", \"" + name + "\", " + f(x) + ", " + f(y) + ", " + f(originX) + ", " + f(originY) + ", " + f(width) + ", " + f(height) + ", " + f(rotation)
+                    + ", " + bits(colorPacked) + ", " + bits(mixColorPacked) + ", " + z + ", " + blend()
+                    + (r.u == 0f && r.v == 0f && r.u2 == 1f && r.v2 == 1f ? "" : ", " + f(r.u) + ", " + f(r.v) + ", " + f(r.u2) + ", " + f(r.v2)) + "]");
+                names.append(name).append(' ');
+            }
+
+            @Override
+            protected void flush(){
+            }
+        }
+
+        /** Shows each light where it is added. */
+        static class Lights extends LightRenderer{
+            @Override
+            public void add(float x, float y, float radius, Color color, float opacity){
+                Draw.color(color, opacity);
+                Draw.rect("circle-shadow", x, y, radius, radius);
+            }
+        }
+
+        static String f(float value){
+            if(Float.isNaN(value) || Float.isInfinite(value)) return "\"" + value + "\"";
+            return new java.math.BigDecimal(value).setScale(4, java.math.RoundingMode.HALF_EVEN).stripTrailingZeros().toPlainString();
+        }
+
+        static Object unsafe(Class<?> type) throws Exception{
+            Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+            field.setAccessible(true);
+            return ((sun.misc.Unsafe)field.get(null)).allocateInstance(type);
+        }
+
+        static void set(Object object, String name, Object value) throws Exception{
+            for(Class<?> c = object.getClass(); c != null; c = c.getSuperclass()){
+                try{
+                    Field f = c.getDeclaredField(name);
+                    f.setAccessible(true);
+                    f.set(object, value);
+                    return;
+                }catch(NoSuchFieldException ignored){
+                }
+            }
+            throw new NoSuchFieldException(name);
+        }
+
+        /** Whether the block's class is this lane's. The game's blocks are anonymous classes of it. */
+        static boolean mine(Block block){
+            Class<?> type = block.getClass();
+            while(type.isAnonymousClass()) type = type.getSuperclass();
+            String name = type.getName();
+            // A power source is a power node, whose drawing is the power lane's.
+            if(block instanceof mindustry.world.blocks.power.PowerNode) return false;
+            return name.contains(".blocks.distribution.") || name.contains(".blocks.storage.") || name.contains(".blocks.sandbox.");
+        }
+
+        /** The atlas, as the sprite manifest has it (data/upstream/sprites.json), and the regions of what draws. */
+        static void load(){
+            try{
+                java.io.File folder = new java.io.File("").getAbsoluteFile();
+                while(!new java.io.File(folder, "data/upstream/sprites.json").exists()) folder = folder.getParentFile();
+                Core.atlas = new TextureAtlas();
+                for(arc.util.serialization.JsonValue s : new arc.util.serialization.JsonReader().parse(new Fi(new java.io.File(folder, "data/upstream/sprites.json")))){
+                    int w = s.getInt(2), h = s.getInt(3);
+                    arc.util.serialization.JsonValue crop = s.size > 4 ? s.get(4) : null;
+                    Core.atlas.addRegion(s.getString(0), new Tex(s.getString(0), w, h), crop == null ? 0 : crop.getInt(0), crop == null ? 0 : crop.getInt(1), crop == null ? w : crop.getInt(2), crop == null ? h : crop.getInt(3));
+                }
+                Core.atlas.setErrorRegion("error");
+                Core.batch = new Recorder();
+                view = (Renderer)unsafe(Renderer.class);
+                set(view, "lights", unsafe(Lights.class));
+                view.loadFluidFrames();
+                viewer = Player.create();
+                set(viewer, "team", Team.sharded);
+                for(Item item : content.items()) item.loadIcon();
+                for(Liquid liquid : content.liquids()) liquid.loadIcon();
+                for(Block b : content.blocks()){
+                    if(!mine(b)) continue;
+                    b.loadIcon();
+                    b.load();
+                }
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+        }
+
+        interface Job{ void run() throws Exception; }
+
+        /** What a job draws, and then a sprite and a line, which show the color, layer, scale and stroke that it left. */
+        static String drawn(Job job) throws Exception{
+            Recorder batch = (Recorder)Core.batch;
+            Draw.reset();
+            Draw.blend();
+            Draw.scl = 0.25f;
+            Draw.z(Layer.block);
+            batch.out.clear();
+            job.run();
+            Draw.rect("router", 1f, 2f);
+            Lines.line(3f, 4f, 5f, 6f);
+            return "[" + batch.out.toString(", ") + "]";
+        }
+
+        static String call(Building b, String name) throws Exception{
+            return "[" + quote(name) + ", " + drawn(() -> {
+                switch(name){
+                    case "draw" -> b.draw();
+                    case "drawCached" -> b.drawCached();
+                    case "drawSelect" -> b.drawSelect();
+                    case "drawConfigure" -> b.drawConfigure();
+                    case "payloadDraw" -> b.payloadDraw();
+                    case "drawCracks" -> b.drawCracks();
+                    case "drawLight" -> b.drawLight();
+                    case "landed" -> {
+                        CoreBlock.CoreBuild core = (CoreBlock.CoreBuild)b;
+                        Object was = Scenario.field(core, "thrusterTime");
+                        set(core, "thrusterTime", 0.45f);
+                        core.draw();
+                        set(core, "thrusterTime", was);
+                    }
+                    case "drawLandingThrusters" -> {
+                        java.lang.reflect.Method m = CoreBlock.CoreBuild.class.getDeclaredMethod(name, float.class, float.class, float.class, float.class);
+                        m.setAccessible(true);
+                        Draw.alpha(0.8f);
+                        m.invoke(b, 13f, -4f, 200.5f, 0.35f);
+                    }
+                }
+            }) + "]";
+        }
+
+        static void show(boolean on, Building selected) throws Exception{
+            renderer = on ? view : null;
+            player = on ? viewer : null;
+            control = null;
+            if(!on) return;
+            control = (Control)unsafe(Control.class);
+            control.input = (mindustry.input.InputHandler)unsafe(mindustry.input.DesktopInput.class);
+            Object config = unsafe(mindustry.ui.fragments.BlockConfigFragment.class), table = unsafe(arc.scene.ui.layout.Table.class);
+            set(table, "visible", selected != null);
+            set(config, "table", table);
+            set(config, "selected", selected);
+            set(control.input, "config", config);
+        }
+
+        static boolean fresh(String block, String key){
+            if(counts.getOrDefault(block, 0) >= 60 || !seen.add(block + "|" + key + "|" + ((Recorder)Core.batch).names)) return false;
+            counts.merge(block, 1, Integer::sum);
+            return true;
+        }
+
+        static final String[] planned = {"conveyor", "titanium-conveyor", "armored-conveyor", "plastanium-conveyor", "surge-conveyor", "duct", "armored-duct",
+            "bridge-conveyor", "phase-conveyor", "duct-bridge", "reinforced-bridge-conduit", "duct-router", "overflow-duct", "duct-unloader", "sorter", "unloader",
+            "item-source", "liquid-source", "surge-router", "mass-driver", "router", "junction", "container"};
+
+        /** What n plans at random draw, near each other and on what is built, each with those it finds around it. */
+        static void plans(Scenario s, int n) throws Exception{
+            float scl = Draw.scl, layer = Draw.z();
+            show(true, null);
+            Seq<mindustry.entities.units.BuildPlan> all = new Seq<>();
+            StringJoiner plans = new StringJoiner(", ", "[", "]"), draws = new StringJoiner(",\n", "[", "]");
+            for(int i = 0; i < n; i++){
+                // Runs of the same few blocks, so that they join.
+                Block block = block(planned[rand.nextInt(3) > 0 ? (n + rand.nextInt(4)) % planned.length : rand.nextInt(planned.length)]);
+                mindustry.entities.units.BuildPlan plan = new mindustry.entities.units.BuildPlan(rand.nextInt(9) + 1, rand.nextInt(6) + 1, rand.nextInt(4), block);
+                plan.worldContext = rand.nextInt(4) > 0;
+                String config = "0";
+                if(block instanceof ItemBridge && all.size > 0){
+                    var other = all.get(rand.nextInt(all.size));
+                    plan.config = new Point2(other.x - plan.x, other.y - plan.y);
+                    config = "{\"point\": [" + (other.x - plan.x) + ", " + (other.y - plan.y) + "]}";
+                }else if(rand.nextInt(3) > 0 && (block instanceof Sorter || block instanceof Unloader || block instanceof ItemSource || block instanceof DirectionalUnloader)){
+                    plan.config = content.item(rand.nextInt(6));
+                    config = "{\"item\": " + quote(((Item)plan.config).name) + "}";
+                }else if(rand.nextInt(3) > 0 && block instanceof LiquidSource){
+                    plan.config = content.liquid(rand.nextInt(4));
+                    config = "{\"liquid\": " + quote(((Liquid)plan.config).name) + "}";
+                }
+                all.add(plan);
+                plans.add("[" + quote(block.name) + ", " + plan.x + ", " + plan.y + ", " + plan.rotation + ", " + plan.worldContext + ", " + config + "]");
+            }
+            var list = new mindustry.input.InputHandler.QueryEachable(null, all);
+            for(var plan : all) draws.add(drawn(() -> {
+                plan.block.drawPlanRegion(plan, list);
+                plan.block.drawPlanConfigTop(plan, list);
+            }));
+            show(false, null);
+            Draw.reset();
+            Draw.scl = scl;
+            Draw.z(layer);
+            s.op("plans", "\"plans\": " + plans + ", \"draws\": " + draws);
+        }
+
+        /** The op after a step, or null when nothing in it is new. */
+        static String draws(Scenario s) throws Exception{
+            float scl = Draw.scl, layer = Draw.z();
+            StringBuilder names = ((Recorder)Core.batch).names;
+            StringJoiner builds = new StringJoiner(",\n", "[", "]"), places = new StringJoiner(",\n", "[", "]");
+            show(true, null);
+            boolean nodes = false;
+            for(Building b : Scenario.all()) nodes |= b.block instanceof mindustry.world.blocks.power.PowerNode;
+            for(Building b : Scenario.all()){
+                if(!mine(b.block)) continue;
+                boolean belt = b instanceof Conveyor.ConveyorBuild || b instanceof StackConveyor.StackConveyorBuild;
+                names.setLength(0);
+                StringJoiner calls = new StringJoiner(", ", "[", "]");
+                if(b.block.drawCached) calls.add(call(b, "drawCached"));
+                calls.add(call(b, "draw")).add(call(b, "drawSelect"));
+                if(b instanceof ItemBridge.ItemBridgeBuild || b instanceof MassDriver.MassDriverBuild) calls.add(call(b, "drawConfigure"));
+                if(belt || b instanceof Duct.DuctBuild) calls.add(call(b, "payloadDraw"));
+                // A damaged one's cracks are the block renderer's.
+                if(belt && !b.damaged()) calls.add(call(b, "drawCracks"));
+                if(b instanceof CoreBlock.CoreBuild) calls.add(call(b, "drawLight")).add(call(b, "landed")).add(call(b, "drawLandingThrusters"));
+                if(fresh(b.block.name, "" + b.rotation)) builds.add("[" + b.tile.x + ", " + b.tile.y + ", " + calls + "]");
+            }
+            for(String name : placed){
+                Block block = block(name);
+                Building one = null;
+                for(Building b : Scenario.all()) if(b.block == block && (one == null || rand.nextInt(3) == 0)) one = b;
+                // Placing a block that uses power also shows the lasers of the nodes near it.
+                if(one == null || (nodes && block.consumesPower)) continue;
+                for(int i = 0; i < 4; i++){
+                    int x = one.tile.x + (i == 0 ? 0 : rand.nextInt(7) - 3), y = one.tile.y + (i == 1 ? 0 : rand.nextInt(7) - 3), rotation = rand.nextInt(4);
+                    Building selected = rand.nextInt(3) > 0 ? one : null;
+                    show(true, selected);
+                    names.setLength(0);
+                    String text = drawn(() -> block.drawPlace(x, y, rotation, true));
+                    // Its dashes are all one sprite, so by all that is drawn.
+                    if(counts.getOrDefault(name + " placed", 0) < 12 && fresh(name + " placed", text)){
+                        places.add("[" + quote(name) + ", " + x + ", " + y + ", " + rotation + ", " + (selected == null ? "0, 0" : selected.tile.x + ", " + selected.tile.y) + ", " + (selected != null) + ", " + text + "]");
+                    }
+                }
+            }
+            show(false, null);
+            Draw.reset();
+            Draw.scl = scl;
+            Draw.z(layer);
+            return builds.length() + places.length() == 4 ? null : "\"builds\": " + builds + ", \"places\": " + places;
+        }
     }
 
     static class Scenario{
@@ -431,6 +731,8 @@ public class VectorsDistribution{
                 if(i % every == 0 || i == n) samples.add("{\"tick\": " + tick + ", \"builds\": " + sample() + "}");
             }
             op("step", "\"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
+            String draws = View.draws(this);
+            if(draws != null) op("draws", draws);
         }
 
         /** The buildings that update, in Groups.build's order, then the rest (a container, a sorter, a sleeping belt) by tile. */
@@ -505,6 +807,16 @@ public class VectorsDistribution{
                 return out.toString();
             }
             throw new IllegalArgumentException("can't write a " + v.getClass());
+        }
+
+        /** Whether blocks' sprites are square, which a client reads off their map color: belts reach under one that isn't. */
+        void square(boolean square, String... blocks){
+            StringJoiner names = new StringJoiner(", ", "[", "]");
+            for(String b : blocks){
+                block(b).squareSprite = square;
+                names.add(quote(b));
+            }
+            op("square", "\"value\": " + square + ", \"blocks\": " + names);
         }
 
         /** Each building's bytes read into a new building of its block and written again. */
@@ -834,6 +1146,25 @@ public class VectorsDistribution{
         }
         s.reread();
         out.add(s.end());
+        // Beside blocks whose sprites aren't square, which only shows in what is drawn.
+        for(long seed = 1; seed <= 3; seed++){
+            java.util.Random rand = new java.util.Random(seed + 900);
+            s = start("round neighbors " + seed, 14, 14);
+            String[] round = {"router", "duct-router", "junction", "surge-router", "item-source"};
+            s.square(false, round);
+            String[] lines = seed == 1 ? new String[]{"conveyor", "titanium-conveyor", "armored-conveyor"} : seed == 2 ? new String[]{"duct", "armored-duct"} : new String[]{"plastanium-conveyor", "surge-conveyor"};
+            for(int i = 0; i < 150; i++){
+                int x = rand.nextInt(12) + 1, y = rand.nextInt(12) + 1;
+                if(world.build(x, y) != null) continue;
+                String name = rand.nextInt(5) < 3 ? lines[rand.nextInt(lines.length)] : round[rand.nextInt(round.length)];
+                s.place(name, x, y, rand.nextInt(4));
+                if(name.equals("item-source")) s.config(x, y, content.item(rand.nextInt(4)));
+            }
+            s.step(3, 3, 1f);
+            s.step(40, 20, 1f);
+            s.square(true, round);
+            out.add(s.end());
+        }
         return out;
     }
 
@@ -1184,6 +1515,14 @@ public class VectorsDistribution{
         for(int seed = 1; seed <= 4; seed++) out.add(random("random bridges " + seed, 300 + seed, 8, net));
         for(int seed = 1; seed <= 3; seed++) out.add(random("random duct bridges " + seed, 400 + seed, 8, dirs));
         for(int seed = 1; seed <= 2; seed++) out.add(random("random liquid bridges " + seed, 500 + seed, 7, liquids));
+        // Plans, beside belts that are built and on them.
+        s = start("plans", 20, 14);
+        for(int i = 0; i < 12; i++){
+            int x = 1 + i % 6, y = 1 + i / 6 * 3;
+            s.place(new String[]{"conveyor", "duct", "plastanium-conveyor", "router"}[i % 4], x, y, i * 3 % 4);
+        }
+        for(int i = 0; i < 23; i++) View.plans(s, 23 + i);
+        out.add(s.end());
         return out;
     }
 

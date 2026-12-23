@@ -12,6 +12,7 @@ local ContentLoader = require("../src/core/core/ContentLoader")
 local ContentType = require("../src/core/ctype/ContentType")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
+local distributiondraws = require("./distributiondraws")
 local DuctJunction = require("../src/core/world/blocks/distribution/DuctJunction")
 local EntityGroup = require("../src/core/entities/EntityGroup")
 local GameState = require("../src/core/core/GameState")
@@ -74,21 +75,6 @@ local ownWorld: any = nil
 local launched: any = nil
 local junction: any = nil
 
--- The launch: the content and one Logic, as the Java harness's setup makes them.
-local function launch()
-	if logic == nil or Vars.content ~= launched then
-		Vars.init()
-		ownWorld = World.new()
-		Vars.world = ownWorld
-		Vars.content:createBaseContent()
-		logic = Logic.new()
-		Vars.content:init()
-		launched = Vars.content
-		junction = nil
-	end
-	Vars.world = ownWorld
-end
-
 -- The duct junction: no upstream block is one, so the harness and the replay each make one. A content loader of its own
 -- keeps it out of the game's.
 local function ductJunction(): any
@@ -100,6 +86,22 @@ local function ductJunction(): any
 		junction:init()
 	end
 	return junction
+end
+
+-- The launch: the content and one Logic, as the Java harness's setup makes them.
+local function launch()
+	if logic == nil or Vars.content ~= launched then
+		Vars.init()
+		ownWorld = World.new()
+		Vars.world = ownWorld
+		Vars.content:createBaseContent()
+		logic = Logic.new()
+		Vars.content:init()
+		launched = Vars.content
+		junction = nil
+		distributiondraws.load(ductJunction())
+	end
+	Vars.world = ownWorld
 end
 
 local function block(name: string): any
@@ -291,6 +293,10 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		Vars.state.rules[op.name] = if type(op.value) == "table" then toFloat(op.value.f) else op.value
 	elseif kind == "cheat" then
 		Vars.state.rules.teams:get(Team.get(op.team)).cheat = true
+	elseif kind == "square" then
+		for _, name in op.blocks do
+			block(name).squareSprite = op.value
+		end
 	elseif kind == "place" then
 		wake()
 		Vars.world:tile(op.x, op.y):setBlock(block(op.block), Team.get(op.team), op.rot)
@@ -442,6 +448,10 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 				same(`tick {clock.tick}: buildings`, index, #expected.builds)
 			end
 		end
+	elseif kind == "draws" then
+		distributiondraws.run(op)
+	elseif kind == "plans" then
+		distributiondraws.plans(op, configValue)
 	elseif kind == "reread" then
 		local index = 0
 		for _, b in everyBuilding() do

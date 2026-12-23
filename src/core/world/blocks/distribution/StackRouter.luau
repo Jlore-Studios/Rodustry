@@ -1,14 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/StackRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no glow drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A duct router that waits for a full stack: it holds up to ten of one item, then
 -- unloads them after its offload time, glowing while powered.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: the glow, whose region stays nil, as every block's regions do.
+local Blending = require("../../../arc/graphics/Blending")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local DuctRouter = require("./DuctRouter")
 local Edges = require("../../Edges")
+local Layer = require("../../../graphics/Layer")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 
@@ -18,10 +18,6 @@ local StackRouter = setmetatable({}, DuctRouter)
 StackRouter.__index = StackRouter
 
 export type StackRouter = any
-
-local function notPorted(what: string): never
-	error(`StackRouter: not yet ported ({what})`, 3)
-end
 
 function StackRouter.construct(self: StackRouter, name: string)
 	DuctRouter.construct(self, name)
@@ -101,8 +97,16 @@ function StackRouterBuild.drawCached(self: any)
 	DuctRouter.DuctRouterBuild.draw(self)
 end
 
-function StackRouterBuild.draw(_self: any)
-	notPorted("rendering")
+function StackRouterBuild.draw(self: any)
+	local block = self.block
+	if block.glowRegion:found() and self.power ~= nil and self.power.status > 0 then
+		Draw.z(Layer.blockAdditive)
+		Draw.color(block.glowColor, block.glowAlpha * self.power.status)
+		Draw.blend(Blending.additive)
+		Draw.rect(block.glowRegion, self.x, self.y, self.rotation * 90)
+		Draw.blend()
+		Draw.color()
+	end
 end
 
 function StackRouterBuild.acceptItem(self: any, source: any, item: any): boolean

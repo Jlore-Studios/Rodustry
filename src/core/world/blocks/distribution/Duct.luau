@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Duct.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing or placement line.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the placement line.
 
 -- Erekir's belt: one item at a time, an item every speed ticks, drawn under what it
 -- feeds. An armored one blends only head-on, as an armored conveyor does.
@@ -9,8 +9,6 @@
 -- defines blends and blendsArmored (Autotiler's header).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlanRegion, icons and the building's drawing read the regions,
---     which stay nil.
 --   - Placement: handlePlacementLine is Placement's.
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")
@@ -18,6 +16,8 @@ local BlockGroup = require("../../meta/BlockGroup")
 local Blocks = require("../../../content/Blocks")
 local Building: any = require("../../../entities/Building")
 local BuildingCacheLayer = require("../../../graphics/BuildingCacheLayer")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local DuctBridge = require("./DuctBridge")
 local DuctJunction = require("./DuctJunction")
 local Edges = require("../../Edges")
@@ -25,14 +25,19 @@ local Env = require("../../meta/Env")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local ItemBridge = require("./ItemBridge")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Tmp = require("../../../arc/util/Tmp")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local tilesize = Vars.tilesize
+local SliceMode = Autotiler.SliceMode
 
 local Duct = setmetatable({}, Block)
 Duct.__index = Duct
@@ -98,8 +103,19 @@ function Duct.init(self: Duct)
 	--if(junctionReplacement == null) junctionReplacement = Blocks.ductJunction;
 end
 
-function Duct.drawPlanRegion(_self: Duct, _plan: any, _list: any)
-	notPorted("rendering")
+function Duct.drawPlanRegion(self: Duct, plan: any, list: any)
+	local bits = self:getTiling(plan, list)
+
+	if bits == nil then
+		return
+	end
+
+	Draw.scl(bits[2], bits[3])
+	Draw.alpha(0.5)
+	Draw.rect(self.botRegions[bits[1] + 1], plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.color()
+	Draw.rect(self.topRegions[bits[1] + 1], plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.scl()
 end
 
 function Duct.blendsArmored(
@@ -145,8 +161,8 @@ function Duct.blends(
 	end
 end
 
-function Duct.icons(_self: Duct): { any }
-	return notPorted("rendering")
+function Duct.icons(self: Duct): { any }
+	return { Core.atlas:find("duct-bottom"), self.topRegions[1] }
 end
 
 function Duct.getReplacement(self: Duct, req: any, plans: any): any
@@ -228,12 +244,69 @@ function DuctBuild.drawCached(self: any)
 	self:drawUnder(true)
 end
 
-function DuctBuild.drawUnder(_self: any, _under: boolean)
-	notPorted("rendering")
+function DuctBuild.drawUnder(self: any, under: boolean)
+	local block, x, y = self.block, self.x, self.y
+	local rotation = self:rotdeg()
+	local r = self.rotation
+
+	Draw.z(Layer.blockUnder + 0.2)
+
+	--draw extra ducts facing this one for tiling purposes
+	for i = 0, 3 do
+		if bit32.band(self.blending, bit32.lshift(1, i)) ~= 0 then
+			local dir = r - i
+			local rot = if i == 0 then rotation else dir * 90
+			self:drawAt(
+				x + Geometry.d4x(dir) * tilesize * 0.75,
+				y + Geometry.d4y(dir) * tilesize * 0.75,
+				0,
+				rot,
+				if i ~= 0 then SliceMode.bottom else SliceMode.top,
+				under
+			)
+		end
+	end
+
+	--draw item
+	if not under and self.current ~= nil then
+		Draw.z(Layer.blockUnder + 0.1)
+		Tmp.v1:set(Geometry.d4x(self.recDir) * tilesize / 2, Geometry.d4y(self.recDir) * tilesize / 2):lerp(
+			Geometry.d4x(r) * tilesize / 2,
+			Geometry.d4y(r) * tilesize / 2,
+			Mathf.clamp((self.progressField + 1) / (2 - 1 / block.speed))
+		)
+
+		Draw.rect(self.current.fullIcon, x + Tmp.v1.x, y + Tmp.v1.y, Vars.itemSize, Vars.itemSize)
+	end
+
+	Draw.scl(self.xscl, self.yscl)
+	Draw.z(Layer.blockUnder + 0.2)
+	self:drawAt(x, y, self.blendbits, rotation, SliceMode.none, under)
+	Draw.reset()
+
+	if not under then
+		return
+	end
+
+	if self.capped and block.capRegion:found() then
+		Draw.rect(block.capRegion, x, y, self:rotdeg())
+	end
+	if self.backCapped and block.capRegion:found() then
+		Draw.rect(block.capRegion, x, y, self:rotdeg() + 180)
+	end
 end
 
-function DuctBuild.payloadDraw(_self: any)
-	notPorted("rendering")
+function DuctBuild.payloadDraw(self: any)
+	Draw.rect(self.block.fullIcon, self.x, self.y)
+end
+
+function DuctBuild.drawAt(self: any, x: number, y: number, bits: number, rotation: number, slice: any, under: boolean)
+	local block = self.block
+	if under then
+		Draw.rect(block:sliced(block.botRegions[bits + 1], slice), x, y, rotation)
+	else
+		Draw.rect(block:sliced(block.topRegions[bits + 1], slice), x, y, rotation)
+	end
 end
 
 function DuctBuild.updateTile(self: any)

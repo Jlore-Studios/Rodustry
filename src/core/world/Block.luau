@@ -28,7 +28,6 @@
 --   its class with those pairs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - Plans from the input handler (findPlan).
 --   - Rendering: drawShadow (BlockRenderer), drawPotentialLinks (the nodes' lasers), drawPlaceText (fonts) and
 --     createIcons (Pixmap). The TextureRegion fields are nil until load, which a headless game never calls.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
@@ -1056,9 +1055,16 @@ function Block.drawDefaultPlanRegion(self: Block, plan: any, list: any)
 	self:drawPlanConfig(plan, list)
 end
 
--- findPlan(list, x, y, predicate) and findPlan(list, x, y, size, predicate): the input handler's plans.
-function Block.findPlan(_list: any, _x: number, _y: number, _a: any, _b: any?): any
-	return notPorted("InputHandler")
+-- findPlan(list, x, y, predicate) and findPlan(list, x, y, size, predicate). Java's `list instanceof QueryEachable`,
+-- InputHandler's list of plans that finds by place, is a list whose isQueryEachable is true. Any other finds nothing.
+function Block.findPlan(list: any, x: number, y: number, a: any, b: any?): any
+	if list.isQueryEachable == true then
+		if b == nil then
+			return list:find(x, y, 1, a)
+		end
+		return list:find(x, y, a, b)
+	end
+	return nil
 end
 
 function Block.getPlanRegion(self: Block, _plan: any, _list: any): any

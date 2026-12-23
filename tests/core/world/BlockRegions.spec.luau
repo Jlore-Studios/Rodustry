@@ -13,8 +13,10 @@ local json = require("../../../tools/json")
 local Num = require("../../../src/core/java/Num")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Sprites = require("../../../src/view/Sprites")
+local Tiles = require("../../../src/core/world/Tiles")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
+local World = require("../../../src/core/core/World")
 
 local f32 = Num.f32
 
@@ -112,6 +114,11 @@ return {
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
+		-- The map that VectorsView.effectWorld leaves, which a belt's plan looks for its neighbors on.
+		local world = Vars.world
+		Vars.world = World.new()
+		Vars.world.tiles = Tiles.new(20, 20)
+		Vars.world.tiles:fill()
 		local list = drawn.setupRenderer()
 		local globalTime = Time.globalTime
 		Time.globalTime = 37.5
@@ -174,6 +181,7 @@ return {
 		end
 		Draw.z(0)
 		Time.globalTime = globalTime
+		Vars.world = world
 		drawn.teardownRenderer()
 		assert.equal(
 			#failures,
@@ -181,6 +189,6 @@ return {
 			`{#failures} of {#vectors} differ:\n{table.concat(failures, "\n", 1, math.min(#failures, 60))}`
 		)
 		-- 0 once the block classes' own load, icons and drawPlanRegion are ported.
-		assert.equal(waiting, { load = 200, icons = 37, plan = 35 }, "the blocks that wait for a method of their class")
+		assert.equal(waiting, { load = 200, icons = 29, plan = 16 }, "the blocks that wait for a method of their class")
 	end,
 }

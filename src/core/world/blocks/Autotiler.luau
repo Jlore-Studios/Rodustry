@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/Autotiler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the blending and facing; no regions to slice.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- How a block's sprite joins its neighbours: the blends() a block defines, and the default
 -- blending, slicing and facing reads around it.
@@ -10,22 +10,15 @@
 -- (the abstract blends(tile, rotation, otherx, othery, otherrot, otherblock) each class
 -- defines, so it isn't here), blendsBuildPlan (the BuildPlan[] one) and blendsInt (the
 -- direction one). SliceMode is the nested enum, and AutotilerHolder the nested holder.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: sliced, topHalf and botHalf cut TextureRegions through Tmp.tr1, and no
---     regions are ported.
 local Edges = require("../Edges")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Integer = require("../../java/Integer")
 local JavaEnum = require("../../java/JavaEnum")
 local Mathf = require("../../arc/math/Mathf")
 local Point2 = require("../../arc/math/geom/Point2")
+local Tmp = require("../../arc/util/Tmp")
 
 local Autotiler = {}
-
-local function notPorted(what: string): never
-	error(`Autotiler: not yet ported ({what})`, 3)
-end
 
 -- The mode to slice a texture at.
 Autotiler.SliceMode = table.freeze({
@@ -65,16 +58,29 @@ AutotilerHolder.blendFinder = function(other: any): boolean
 end
 Autotiler.AutotilerHolder = AutotilerHolder
 
-function Autotiler.sliced(_self: any, _input: any, _mode: any): any
-	return notPorted("rendering")
+function Autotiler.sliced(self: any, input: any, mode: any): any
+	return if mode == Autotiler.SliceMode.none
+		then input
+		elseif mode == Autotiler.SliceMode.bottom then self:botHalf(input)
+		else self:topHalf(input)
 end
 
-function Autotiler.topHalf(_self: any, _input: any): any
-	return notPorted("rendering")
+-- The top half of the input.
+function Autotiler.topHalf(_self: any, input: any): any
+	local region = Tmp.tr1
+	region:set(input)
+	region:setWidth(region.width // 2)
+	return region
 end
 
-function Autotiler.botHalf(_self: any, _input: any): any
-	return notPorted("rendering")
+-- The bottom half of the input.
+function Autotiler.botHalf(_self: any, input: any): any
+	local region = Tmp.tr1
+	region:set(input)
+	local width = region.width
+	region:setWidth(width // 2)
+	region:setX(region:getX() + width)
+	return region
 end
 
 function Autotiler.getTiling(self: any, plan: any, list: any): { number }?
