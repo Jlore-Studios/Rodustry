@@ -25,6 +25,7 @@ local Iconc = require(core:WaitForChild("gen"):WaitForChild("Iconc")) :: any
 local LanguageDialog = require(ui:WaitForChild("dialogs"):WaitForChild("LanguageDialog")) :: any
 local Locale = require(core:WaitForChild("java"):WaitForChild("Locale")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
+local Scl = require(arc:WaitForChild("scene"):WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Scl")) :: any
 local Sprites = require(view:WaitForChild("Sprites")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
@@ -78,6 +79,10 @@ function Interface.prepare()
 	UI.loadColors()
 	Vars.mobile = Core.app:isMobile()
 	loadSettings()
+	if Vars.mobile then
+		-- The setting is a part of this: 100% is what fits a phone.
+		Scl.setProduct(Scl.getProduct() * Core.graphics:phoneScale())
+	end
 	settle()
 	Core.atlas = Sprites.atlas()
 	Core.assets = AssetManager.new()
