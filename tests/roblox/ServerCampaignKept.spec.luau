@@ -10,7 +10,6 @@ local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Host = require("../../src/api/Host")
 local hosted = require("./hosted")
 local keep = require("../keep")
-local Threads = require("../../src/core/arc/util/Threads") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local setup, campaign, capture = campaigns.setup, campaigns.campaign, campaigns.capture
