@@ -44,20 +44,17 @@ export type Levels = typeof(setmetatable(
 -- cell: how wide the cells are, in the units of the sprites. shift: how far before 0 one of them starts. A tile's sprites
 -- start half a tile before it, so with that shift a block touches no more cells than it has tiles.
 function Levels.new(cell: number?, shift: number?): Levels
-	return setmetatable(
-		{
-			cell = cell or CELL,
-			shift = shift or 0,
-			cells = {},
-			small = {},
-			large = {},
-			base = 0,
-			top = 0,
-			held = {},
-			covers = 0,
-		},
-		Levels
-	)
+	return setmetatable({
+		cell = cell or CELL,
+		shift = shift or 0,
+		cells = {},
+		small = {},
+		large = {},
+		base = 0,
+		top = 0,
+		held = {},
+		covers = 0,
+	}, Levels)
 end
 
 -- Starts a frame. Its levels are above base, or from 1.

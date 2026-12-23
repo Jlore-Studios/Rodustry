@@ -110,7 +110,14 @@ local function frame(x: number, y: number): (number, number, number)
 	busyworld.frame(busy, x, y, SCALE)
 	local drawn = os.clock()
 	local commands = busy.list.count
-	sprites:show(busy.list, x - WIDTH / SCALE / 2, y - HEIGHT / SCALE / 2, x + WIDTH / SCALE / 2, y + HEIGHT / SCALE / 2, SCALE)
+	sprites:show(
+		busy.list,
+		x - WIDTH / SCALE / 2,
+		y - HEIGHT / SCALE / 2,
+		x + WIDTH / SCALE / 2,
+		y + HEIGHT / SCALE / 2,
+		SCALE
+	)
 	floors:finish(x - WIDTH / SCALE / 2, y - HEIGHT / SCALE / 2, x + WIDTH / SCALE / 2, y + HEIGHT / SCALE / 2)
 	local finish = os.clock()
 	busy.list:begin()
@@ -131,17 +138,19 @@ local function row(name: string, frames: number, run: (i: number) -> (number, nu
 	for _, key in { "created", "destroyed", "moves", "hidden", "sizes", "flips", "colors", "baked" } do
 		table.insert(parts, `{key} {string.format("%.1f", (told[key] or 0) / frames)}`)
 	end
-	print(string.format(
-		"%-22s draw %5.2f ms  show %5.2f ms  worst %6.2f ms  %5d commands  %5d parts (%d made)  %s",
-		name,
-		draw / frames * 1000,
-		show / frames * 1000,
-		worst * 1000,
-		commands // frames,
-		shown,
-		alive,
-		table.concat(parts, ", ")
-	))
+	print(
+		string.format(
+			"%-22s draw %5.2f ms  show %5.2f ms  worst %6.2f ms  %5d commands  %5d parts (%d made)  %s",
+			name,
+			draw / frames * 1000,
+			show / frames * 1000,
+			worst * 1000,
+			commands // frames,
+			shown,
+			alive,
+			table.concat(parts, ", ")
+		)
+	)
 end
 
 local X, Y = 60 * 8, 36 * 8

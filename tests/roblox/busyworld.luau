@@ -2,21 +2,11 @@
 -- Rodustry: original file (GPL-3.0).
 -- A game with much to draw, for the specs of roblox/client/render and tools/frame: the port's own server runs it
 -- (src/api/World), a base of conveyors, drills, turrets and walls between two rivers, with units of two teams that
--- fight in front of it, and the port's own renderers draw it into a real draw list.
---
--- frame() draws in the order of Renderer.draw (upstream's), which isn't ported yet.
-local BlockRenderer = require("../../src/core/graphics/BlockRenderer")
-local CacheLayer = require("../../src/core/graphics/CacheLayer")
+-- fight in front of it, and the port's own renderer draws it into a real draw list.
 local Core: any = require("../../src/core/arc/Core")
-local Draw: any = require("../../src/core/arc/graphics/g2d/Draw")
 local DrawList = require("../../src/view/DrawList")
 local EventType = require("../../src/core/game/EventType")
 local Events = require("../../src/core/arc/Events")
-local FogRenderer = require("../../src/core/graphics/FogRenderer")
-local FrameBuffer = require("../../src/core/arc/graphics/gl/FrameBuffer")
-local Groups: any = require("../../src/core/gen/Groups")
-local Layer = require("../../src/core/graphics/Layer")
-local LightRenderer = require("../../src/core/graphics/LightRenderer")
 local Lod = require("../../src/core/graphics/Lod")
 local Renderer: any = require("../../src/core/core/Renderer")
 local Shaders: any = require("../../src/core/graphics/Shaders")
@@ -116,6 +106,7 @@ function busyworld.new(count: number, width: number, height: number, rules: { [s
 		renderer = Vars.renderer,
 		player = Vars.player,
 		control = Vars.control,
+		input = Core.input,
 	}
 	Core.atlas = Sprites.atlas()
 	local list = DrawList.new()
@@ -139,11 +130,7 @@ function busyworld.new(count: number, width: number, height: number, rules: { [s
 	Shaders.init()
 	Vars.content:load()
 	local renderer = Renderer.new()
-	renderer.blocks = BlockRenderer.new()
-	renderer.fog = FogRenderer.new()
-	renderer.lights = LightRenderer.new()
 	renderer.minimap = { update = function() end, updatePixel = function() end, updateAll = function() end }
-	renderer.effectBuffer = FrameBuffer.new()
 	renderer.animateShields, renderer.animateWater, renderer.drawStatus = true, true, true
 	Vars.renderer = renderer
 	renderer.enableEffects = true
@@ -157,9 +144,23 @@ function busyworld.new(count: number, width: number, height: number, rules: { [s
 				return function() end
 			end,
 		}),
-		input = { isPlacing = no, isBreaking = no, isRebuildSelecting = no },
+		-- A player who only looks.
+		input = setmetatable({
+			isPlacing = no,
+			isBreaking = no,
+			isRebuildSelecting = no,
+			config = { isShown = no },
+		}, {
+			__index = function(): any
+				return function() end
+			end,
+		}),
 	}
 	Vars.player = { team = Team.sharded, unit = nil, x = 0, y = 0, name = "one", locale = "en" }
+	Vars.player.dead = function(): boolean
+		return true
+	end
+	Core.input = { keyDown = no }
 	list:begin()
 	Events.fire(EventType.ClientLoadEvent.new())
 	Events.fire(EventType.WorldLoadEvent.new())
@@ -178,7 +179,7 @@ function busyworld.new(count: number, width: number, height: number, rules: { [s
 			Core.batch, Core.atlas, Core.camera, Core.graphics =
 				before.batch, before.atlas, before.camera, before.graphics
 			Vars.headless, Vars.renderer, Vars.player = before.headless, before.renderer, before.player
-			Vars.control = before.control
+			Vars.control, Core.input = before.control, before.input
 			world:close()
 		end,
 	}
@@ -193,54 +194,11 @@ end
 -- as soon as it has been read.
 function busyworld.frame(busy: Busy, x: number, y: number, scale: number)
 	local list, renderer, camera = busy.list, busy.renderer, Core.camera
-	local blocks, rules = renderer.blocks, Vars.state.rules
 	renderer.camerascale = scale
 	camera.position:set(x, y)
 	camera:resize(Core.graphics.getWidth() / scale, Core.graphics.getHeight() / scale)
 	Lod.update()
-	Draw.reset()
-	renderer.effectBuffer:resize(Core.graphics.getWidth(), Core.graphics.getHeight())
-	Draw.proj(camera)
-	blocks:checkChanges()
-	blocks:processBlocks()
-	Draw.sort(true)
-	Draw.draw(Layer.floor, function()
-		blocks.floor:drawFloor()
-	end)
-	Draw.draw(Layer.block - 1, function()
-		blocks:drawShadows()
-	end)
-	Draw.draw(Layer.block - 0.09, function()
-		blocks.floor:beginDraw()
-		blocks.floor:drawLayer(CacheLayer.walls)
-	end)
-	if rules.lighting then
-		Draw.draw(Layer.light, function()
-			renderer.lights:draw()
-		end)
-	end
-	Draw.draw(Layer.darkness, function()
-		blocks:drawDarkness()
-	end)
-	Draw.drawRange(Layer.shields, 1, function()
-		renderer.effectBuffer:begin(require("../../src/core/arc/graphics/Color").clear)
-	end, function()
-		renderer.effectBuffer:end_()
-		renderer.effectBuffer:blit(Shaders.shield)
-	end)
-	Draw.reset()
-	if rules.fog then
-		Draw.draw(Layer.fogOfWar, function()
-			renderer.fog:drawFog()
-		end)
-	end
-	blocks:drawBlocks()
-	Groups.draw:draw(function(entity: any)
-		entity:draw()
-	end)
-	Draw.reset()
-	Draw.flush()
-	Draw.sort(false)
+	renderer:draw()
 	list:finish()
 end
 
