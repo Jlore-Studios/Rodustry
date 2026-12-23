@@ -467,9 +467,9 @@ function Waves.generate(
 	-- shift back waves on higher difficulty for a harder start
 	local shift = math.max(toInt(f32(f32(difficulty * 14) - 5)), 0)
 
-	for _, spawn in out do
-		spawn.begin -= shift
-		spawn["end"] -= shift
+	for _, made in out do
+		made.begin -= shift
+		made["end"] -= shift
 	end
 
 	return out

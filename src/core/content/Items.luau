@@ -10,14 +10,12 @@
 -- never sees (it loads once); here a process can build a game more than once (each spec does), and a list must hold
 -- this game's items.
 --
--- A new Rules reads Items.copper from Rules.holders, which this module fills as it loads (Rules' header says why).
+-- A new Rules reads Items.copper from Rules.holders, which load() sets (Rules' header says why).
 local ContentData = require("./ContentData")
 local Rules = require("../game/Rules")
 local Seq = require("../arc/struct/Seq")
 
 local Items: { [string]: any } = {}
-
-Rules.holders.Items = Items
 
 Items.serpuloItems = Seq.new()
 Items.erekirItems = Seq.new()
@@ -25,6 +23,7 @@ Items.erekirOnlyItems = Seq.new()
 
 function Items.load()
 	ContentData.load("item", "Items", Items)
+	Rules.holders.Items = Items
 	Items.serpuloItems:clear()
 	Items.erekirItems:clear()
 	Items.erekirOnlyItems:clear()

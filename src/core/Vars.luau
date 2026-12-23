@@ -10,6 +10,7 @@
 -- holds them.
 local ContentLoader = require("./core/ContentLoader")
 local GameState = require("./core/GameState")
+local Rules = require("./game/Rules")
 local Waves = require("./game/Waves")
 local World = require("./core/World")
 
@@ -58,6 +59,7 @@ Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 
 -- Vars.init()'s setup of what is ported so far: a fresh game state, an empty content loader and the default waves.
 function Vars.init()
+	Rules.clearHolders()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
 	Vars.waves = Waves.new()

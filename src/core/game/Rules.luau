@@ -10,7 +10,8 @@
 --   - isBanned(UnitType) is isBannedUnitType.
 --   - Two fields start from content: loadout (Items.copper) and planet (Planets.serpulo). Requiring those modules here
 --     would cycle, since Vars makes a Rules as it loads and the content modules require Vars. Each of them puts its
---     table in Rules.holders as it loads instead. Before the content is made both are nil, as Java's statics are.
+--     table in Rules.holders in its load() instead, and Vars.init(), which starts a game over, takes them out. Before the
+--     content is made both fields are nil, as Java's statics are.
 --   - MusicContainer, PlanetParams and Sector fields are typed any until their modules are ported. All are nil here.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
@@ -33,8 +34,15 @@ local f32 = Num.f32
 local Rules = {}
 Rules.__index = Rules
 
--- The content modules the defaults read: Items and Planets set themselves here as they load (above).
+-- The content modules the defaults read: Items and Planets set themselves here in load() (above).
 Rules.holders = { Items = {}, Planets = {} } :: { Items: any, Planets: any }
+
+-- Back to before the content is made. A process can build a game more than once (each spec does), and its first rules
+-- must not hold the last game's content.
+function Rules.clearHolders()
+	Rules.holders.Items = {}
+	Rules.holders.Planets = {}
+end
 
 local TeamRule = {}
 TeamRule.__index = TeamRule
