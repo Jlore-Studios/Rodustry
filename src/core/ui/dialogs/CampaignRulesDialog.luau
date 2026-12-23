@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/CampaignRulesDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(planet) is showPlanet.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(planet) is showPlanet; the campaign can be the player's own on a server (OwnedCampaign).
 
 -- Picks a planet's campaign rules: how hard it is, and what a player may leave out.
 local BaseDialog = require("./BaseDialog")
@@ -9,6 +9,7 @@ local Call = require("../../gen/Call")
 local Class = require("../../java/Class")
 local Core = require("../../arc/Core")
 local Difficulty = require("../../game/Difficulty")
+local OwnedCampaign = require("../../net/OwnedCampaign")
 local Styles = require("../Styles")
 local Tex = require("../../gen/Tex")
 local Vars = require("../../Vars")
@@ -29,6 +30,10 @@ function CampaignRulesDialog.construct(self: any)
 	self:hidden(function()
 		local planet = self.planet
 		if planet ~= nil then
+			if OwnedCampaign.ask ~= nil then
+				OwnedCampaign.ask({ type = "campaignRules", planet = planet })
+				return
+			end
 			planet:saveRules()
 
 			local state = Vars.state

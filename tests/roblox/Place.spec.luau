@@ -15,6 +15,7 @@ local GameState = require("../../src/core/core/GameState") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local players = require("./players")
 local Vars = require("../../src/core/Vars") :: any
+local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
 local State = GameState.State
 
@@ -313,6 +314,16 @@ tests["at a computer a player sees how to open the menu, and by which key"] = cl
 		shown.frame(60)
 		local paused = Vars.ui.paused
 		assert.truthy(shown.reads("MenuBackspace"))
+		-- Over the box with the waves, which begins right under it, both at the left edge.
+		local function corner(name: string): { number }
+			local at = Core.scene:find("overlaymarker"):find(name):localToStageCoordinates(Vec2.new(0, 0))
+			return { at.x, at.y }
+		end
+		local button, box = corner("menu"), corner("statustable")
+		local height = Core.scene:find("statustable").height
+		assert.equal(button[1], 0)
+		assert.equal(box[1], 0)
+		assert.truthy(button[2] >= box[2] + height and button[2] < box[2] + height + 10)
 		assert.equal(paused:isShown(), false)
 		shown.click("MenuBackspace")
 		assert.equal(paused:isShown(), true)

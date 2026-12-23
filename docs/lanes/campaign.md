@@ -71,7 +71,7 @@ local campaign = world:campaign() -- sectors, research, items: plain data
 - **The owner** is any player who joined with `owner = true`: upstream's host. More than one can be, or none while the
   owner is away: the sector goes on. Everyone else is upstream's guest, and the intents below are refused to them.
 - **Intents**: `research`, `playSector` (to a base, or a launch with `loadout` and `items`), `launchPadDestination`,
-  `redirectExports`, `accelerate`, `abandonSector`, `renameSector` and `campaignRules`.
+  `redirectExports`, `accelerate`, `abandonSector`, `renameSector`, `sectorIcon` and `campaignRules`.
 - **Events**: `sectorCaptured`, `sectorLost`, `sectorInvaded`, `unlocked`, `researched`, `sectorStarted` (a launch, or a
   return), and `saveBroken`.
 - **A lost sector** doesn't end the world. It stands as it is, with everyone in it, until the owner goes somewhere.
@@ -92,7 +92,6 @@ local campaign = world:campaign() -- sectors, research, items: plain data
 - **`rules`, `mode`, `map` and `packs` aren't for a campaign.** The planet and the sector make the rules.
 - **Saving is part of the game**: `SectorInfo.prepare` caps the production it measured. Two worlds that save at the same
   ticks stay the same.
-
 - **`Control.playSectorReloader`** has one change: without a view there is no minimap to update.
 
 ## Where it stands
@@ -109,4 +108,60 @@ local campaign = world:campaign() -- sectors, research, items: plain data
   objective, to its capture, launches to frozenForest and goes back and forth between the two saves. `campaign-trade` has
   one sector's launch pad fill another's landing pad. They go by `travel`, since a server's `reload` forgets the sector in
   Java too. Java can't say what the research tree spends: that is in `ResearchDialog`, which needs a scene.
-- **To do**: the client's part, notes for the host lane.
+- **Slice 4** (`lane/campaign-04-client`): the client of someone who joins. Upstream's code had all of it, so nothing in `src`
+  changed. `tests/roblox/JoinCampaign.spec.luau` gives the whole client what the demo place's server fired: the objectives,
+  the tree with the owner's research, "Only the host can view sectors.", a sector lost and landed on again, captured, and the
+  next one. The player's own campaign is as it was afterwards, but for what upstream does to it too: `info.wasCaptured` of the
+  same sector is set in their memory when the host's is captured, and a status effect they see is unlocked. `tools/play` has
+  `MODE=campaign`, with `OWNERS` and `PLANETS`: groundZero, frozenForest and onset were looked at, on a computer and a phone.
+- **Slice 5** (`lane/campaign-05-owner-client`): the owner's own screens. In upstream the owner always hosts. On a Roblox
+  server they are a client too, whom upstream's screens would treat as a guest: a tree without its costs, and no sectors.
+  - `src/api/OwnerNews.luau` tells the clients of the owners, and nobody else, what the campaign holds: `Core.settings`' keys of
+    it, and which sectors have a save. All of it once they are in, then what has changed, twice a second and after each intent.
+    It only reads. `src/net/CampaignNews.luau` is the message, `src/net/CampaignContent.luau` which settings are a campaign's
+    and how the content reads them again (it was in `Campaign.luau`).
+  - `src/view/OwnerCampaign.luau` puts that in place of the player's own campaign for as long as they are on the server.
+    `settings.bin` has their own all the while, and the content has it again once they leave.
+  - `src/core/net/OwnedCampaign.luau` is what upstream's screens ask: `isGuest()` where Java has `net.client()`, and `ask`, by
+    which the last step of each is an intent and isn't done on the client. Nil and unused in every other game.
+  - `sectorIcon` is a new intent, for the icon that `PlanetDialog` lets a player pick.
+  - `tests/roblox/JoinOwnCampaign.spec.luau` has the whole client: research, a part of it paid, the rules, a name, an icon, a
+    launch with its loadout, a way back, a sector given up, and the player's own campaign afterwards.
+    `tests/view/OwnerCampaign.spec.luau` and `CampaignOwner.spec` have the rest. `tools/play` with `OWNERS=Ana` was looked at
+    on Serpulo (computer) and Erekir (phone).
+
+## Decisions for the owner's screens
+
+- **The launch has no animation**, as for everyone on the server.
+- **The server decides.** A screen shows what was asked only once the server says so, but for a sector's name, its icon and a
+  pad's destination, which show at once.
+- **Clearing a campaign** in the settings' data menu is off while the player is on such a server: what is there isn't theirs.
+  Clearing everything clears their own, as it says.
+- **More than one owner** see the same, each as it changes.
+
+## For the host lane
+
+What `roblox/server` and `roblox/client`'s entry need for a campaign. `tools/play/server.luau` has the smallest version of the
+first two.
+
+- **A round that is a campaign**: `rounds` returns `{ campaign = { state = kept }, planets = { "serpulo" } }`. It never ends by
+  itself: there is no `roundOver`, and going from sector to sector is the same round. `planets` is what
+  `ContentFilter` asks for too, so the assets of the other planet stay on the server.
+- **Whose it is**: `Game`'s `join` has to pass `owner = true` for the campaign's owner. Everyone else's intents for it are
+  refused by the world, so nothing else has to check. With that, the owner's
+  client has upstream's screens for it: `roblox/client/Stage.luau` listens already, and `Outbox` passes on the intents.
+  `tests/roblox/owning.luau` does it for the specs and `tools/play`, and can go then.
+- **Its files**: `basepartnames`, `baseparts/` and `maps/`, which `roblox/server/Files.luau` gives already.
+- **Keeping it**: `saveCampaign()` after `sectorStarted`, `sectorCaptured` and `sectorLost`, every few minutes, and in
+  `BindToClose`. It takes about as long as a save of the map. The first of those events comes with the world itself. A key
+  of a data store holds 4 MB, and base 64 makes a third more of a buffer: many large sectors need more than one key. Two
+  servers must not play the same campaign: `Store`'s holder does that for a player's files.
+- **Loading** a sector takes seconds, within `apply` and in one piece, as each round's world does today. A piece of ten
+  seconds is stopped by Roblox. If the server ever sets `Threads.setRest`, it mustn't tick, apply or let anyone in until
+  `apply` has returned.
+- **Texts that wait** for the filter (`Texts.pass`) are applied if the round is still the same. In a campaign the sector can
+  have changed meanwhile, and another building be in that place: compare `world:campaign().sector` too.
+- **`renameSector`** has a text of a player's, `name`: `Texts` has to filter it before the world gets it.
+- **`Modes.goal`** says what a map's mode is about, which for a sector reads "Survival" or "Attack". A campaign has its own
+  objectives on the screen, so it needs nothing there.
+- **What only Studio shows**: how long groundZero, frozenForest and a generated sector take to load on a real server.

@@ -11,13 +11,15 @@
 -- arrives, so it goes only when the plans have changed: with the next packet, since a long list comes as several.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
+local core = rodustry:WaitForChild("core")
 local arc = core:WaitForChild("arc")
 local CallData = require(core:WaitForChild("gen"):WaitForChild("CallData")) :: any
 local EntityProcess = require(core:WaitForChild("entities"):WaitForChild("EntityProcess")) :: any
 local JavaArray = require(core:WaitForChild("java"):WaitForChild("JavaArray")) :: any
 local MenuResult = require(core:WaitForChild("ui"):WaitForChild("builder"):WaitForChild("MenuResult")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
+local OwnerCampaign = require(rodustry:WaitForChild("view"):WaitForChild("OwnerCampaign")) :: any
 local Point2 = require(arc:WaitForChild("math"):WaitForChild("geom"):WaitForChild("Point2")) :: any
 local TypeIO = require(core:WaitForChild("io"):WaitForChild("TypeIO")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -341,6 +343,11 @@ function Outbox.put(self: Outbox, packet: any)
 		self.sentText = ""
 	end
 	if name == nil or QUIET[name] then
+		return
+	end
+	if name == OwnerCampaign.CALL then
+		-- An intent already: upstream has no such call.
+		self.send(packet.intent)
 		return
 	end
 	local params = SPECS[name]
