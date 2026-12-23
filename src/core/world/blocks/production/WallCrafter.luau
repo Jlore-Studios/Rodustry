@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/WallCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the bar slot; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents, the booster stats and the drawing.
 
 -- A block that grinds its output out of the walls ahead of it: its building produces one
 -- output every drillTime ticks at the facing walls' summed attribute, faster with a
@@ -12,25 +12,30 @@
 -- crafter made before the content loads holds nil, as LiquidStack's default does.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: WallCrafterBuild, upstream's inner class, comes with the buildings.
---   - The world: getEfficiency walks Vars.world's tiles ahead of the block, and
---     canPlaceOn and drawPlace read it. Rendering: drawPlanRegion, and the regions stay
---     nil; icons hands them back unset.
+--   - The building: WallCrafterBuild is whole but for its drawing.
+--     It runs on Building's behavior, which the world lane is porting: until that lands
+--     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--   - Rendering: drawPlanRegion and drawPlace, and the regions stay nil; icons hands them
+--     back unset.
 --   - Stats: setStats' booster lines read the bundle text, as Drill's do. UI: setBars' drill-speed bar is stored under its name, its
 --     contents error, as every bar's do.
 local Attribute = require("../../meta/Attribute")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
+local Building: any = require("../../../entities/Building")
+local ConsumeItems = require("../../consumers/ConsumeItems")
 local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
+local Geometry = require("../../../arc/math/geom/Geometry")
 local Items = require("../../../content/Items")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
-local ConsumeItems = require("../../consumers/ConsumeItems")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -174,22 +179,134 @@ function WallCrafter.drawPlanRegion(_self: WallCrafter, _plan: any, _list: any)
 end
 
 function WallCrafter.drawPlace(_self: WallCrafter, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("World")
+	notPorted("rendering")
 end
 
-function WallCrafter.canPlaceOn(_self: WallCrafter, _tile: any, _team: any, _rotation: number): boolean
-	return notPorted("World")
+function WallCrafter.canPlaceOn(self: WallCrafter, tile: any, _team: any, rotation: number): boolean
+	return self:getEfficiency(tile.x, tile.y, rotation, nil, nil) > 0
 end
 
 function WallCrafter.getEfficiency(
-	_self: WallCrafter,
-	_tx: number,
-	_ty: number,
-	_rotation: number,
-	_ctile: ((any) -> ())?,
-	_cpos: ((number, number) -> ())?
+	self: WallCrafter,
+	tx: number,
+	ty: number,
+	rotation: number,
+	ctile: ((any) -> ())?,
+	cpos: ((number, number) -> ())?
 ): number
-	return notPorted("World")
+	local eff = 0
+	local size = self.size
+	local cornerX, cornerY, s = tx - Num.idiv(size - 1, 2), ty - Num.idiv(size - 1, 2), size
+
+	for i = 0, size - 1 do
+		local rx, ry = 0, 0
+
+		if rotation == 0 then
+			rx = cornerX + s
+			ry = cornerY + i
+		elseif rotation == 1 then
+			rx = cornerX + i
+			ry = cornerY + s
+		elseif rotation == 2 then
+			rx = cornerX - 1
+			ry = cornerY + i
+		elseif rotation == 3 then
+			rx = cornerX + i
+			ry = cornerY - 1
+		end
+
+		if cpos ~= nil then
+			cpos(rx, ry)
+		end
+
+		local other = (Vars.world :: any):tile(rx, ry)
+		if other ~= nil and other:solid() then
+			local at = other:block().attributes:get(self.attribute)
+			eff = f32(eff + at)
+			if at > 0 and ctile ~= nil then
+				ctile(other)
+			end
+		end
+	end
+	return eff
+end
+
+-- Java's WallCrafter.WallCrafterBuild. Its field warmup shares its name with a method, so it is warmupField.
+local WallCrafterBuild: any = setmetatable({}, Building)
+WallCrafterBuild.__index = WallCrafterBuild
+WallCrafter.WallCrafterBuild = WallCrafterBuild
+WallCrafter.buildClass = WallCrafterBuild
+
+function WallCrafterBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.time = 0
+	self.warmupField = 0
+	self.totalTime = 0
+	self.lastEfficiency = 0
+end
+
+function WallCrafterBuild.updateTile(self: any)
+	local block = self.block
+	Building.updateTile(self)
+
+	local cons = self:shouldConsume()
+	local itemValid = block.itemConsumer ~= nil and block.itemConsumer:efficiency(self) > 0
+
+	self.warmupField = Mathf.approachDelta(self.warmupField, Mathf.num(self.efficiency > 0), f32(1 / 40))
+	local dx, dy = f32(Geometry.d4x(self.rotation) * 0.5), f32(Geometry.d4y(self.rotation) * 0.5)
+
+	local eff = f32(
+		f32(
+			block:getEfficiency(self.tile.x, self.tile.y, self.rotation, function(dest: any)
+				--TODO make not chance based?
+				if self.wasVisible and cons and Mathf.chanceDelta(f32(block.updateEffectChance * self.warmupField)) then
+					local ex = f32(f32(dest:worldx() + Mathf.range(3)) - f32(dx * Vars.tilesize))
+					block.updateEffect:at(
+						ex,
+						f32(f32(dest:worldy() + Mathf.range(3)) - f32(dy * Vars.tilesize)),
+						dest:block().mapColor
+					)
+				end
+			end, nil)
+				* Mathf.lerp(
+					1,
+					block.liquidBoostIntensity,
+					if block.hasLiquidBooster then self.optionalEfficiency else 0
+				)
+		) * (if itemValid then block.itemBoostIntensity else 1)
+	)
+
+	if
+		itemValid
+		and f32(eff * self.efficiency) > 0
+		and self:timer(block.timerUse, f32(block.boostItemUseTime / self.timeScale))
+	then
+		self:consume()
+	end
+
+	self.lastEfficiency = f32(f32(eff * self.timeScale) * self.efficiency)
+
+	if cons then
+		self.time = f32(self.time + f32(self:edelta() * eff))
+		if self.time >= block.drillTime then
+			self:offload(block.output)
+			self.time = math.fmod(self.time, block.drillTime)
+		end
+	end
+
+	self.totalTime = f32(self.totalTime + f32(f32(self:edelta() * self.warmupField) * (if eff <= 0 then 0 else 1)))
+
+	if self:timer(block.timerDump, f32(block.dumpTime / self.timeScale)) then
+		self:dump(block.output)
+	end
+end
+
+function WallCrafterBuild.shouldConsume(self: any): boolean
+	return self.items:get(self.block.output) < self.block.itemCapacity
+end
+
+function WallCrafterBuild.draw(_self: any)
+	notPorted("rendering")
 end
 
 -- Whether x is a WallCrafter: its class, or a superclass of its class, is WallCrafter.
