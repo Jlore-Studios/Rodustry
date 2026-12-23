@@ -19,8 +19,20 @@ local baseLifetime = 1000
 
 -- Vars needs the content, which needs this module's users, so it is required on first use. So is Fire, whose component
 -- needs this module.
+local fireClassModule: any = nil
+local function fireClass(): any
+	if fireClassModule == nil then
+		fireClassModule = (require :: any)("./Fire")
+	end
+	return fireClassModule
+end
+
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
 local function set(tile: any, fire: any?)
@@ -38,7 +50,7 @@ function Fires.create(tile: any?)
 	local fire: any = Fires.get(tile)
 
 	if fire == nil then
-		fire = ((require :: any)("./Fire")).create()
+		fire = fireClass().create()
 		fire.tile = tile
 		fire.lifetime = baseLifetime
 		fire:set(tile:worldx(), tile:worldy())

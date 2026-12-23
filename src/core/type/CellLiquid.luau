@@ -26,17 +26,29 @@ local function notPorted(what: string): never
 end
 
 -- Vars needs the content loader, which needs this class (ContentData's MODULES), so it is required on first use.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
 -- Puddles and Liquids need the content too.
+local puddlesModule: any = nil
 local function puddles(): any
-	return (require :: any)("../entities/Puddles")
+	if puddlesModule == nil then
+		puddlesModule = (require :: any)("../entities/Puddles")
+	end
+	return puddlesModule
 end
 
+local liquidsModule: any = nil
 local function liquids(): any
-	return (require :: any)("../content/Liquids")
+	if liquidsModule == nil then
+		liquidsModule = (require :: any)("../content/Liquids")
+	end
+	return liquidsModule
 end
 
 -- CellLiquid(name, color), and CellLiquid(name), whose color is black, as on Liquid.
