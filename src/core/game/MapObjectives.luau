@@ -921,9 +921,9 @@ function ObjectiveMarker.read(self: ObjectiveMarker, json: any, jsonData: any)
 	end
 end
 
--- UI requires Vars, which requires this module's users, so it's required on first use.
-local function formatIcons(s: string): string
-	return (require :: any)("../core/UI").formatIcons(s)
+-- UI requires Vars, which holds the rules and these objectives, so it is required on first use.
+local function formatIcons(text: string): string
+	return (require :: any)("../core/UI").formatIcons(text)
 end
 
 function ObjectiveMarker.fetchText(text: string?): string
