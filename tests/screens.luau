@@ -87,6 +87,8 @@ function screens.loaded(vectors: any, record: (any) -> (), run: () -> ())
 	for _, module in { Fonts, Icon, Styles, Tex } :: { any } do
 		statics[module] = table.clone(module)
 	end
+	-- Icon.load fills the map there is, so it gets one of its own.
+	Icon.icons = ObjectMap.new()
 	local emojis = {}
 	for i, team in Team.baseTeams do
 		emojis[i] = team.emoji
