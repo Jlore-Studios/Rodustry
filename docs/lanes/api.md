@@ -118,6 +118,26 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - New intents: `connectConfirm`, `requestBlockSnapshot`, `menuChoose`, `textInputResult`.
    - `Pathfinder.packTiles` packs a whole map at once, for `test` had come to its limit on CI: planetaryTerminal loads in 6.3 s
      where it took 8.3. The rest of a load is mostly `updateProximity` (1.7 s) and setting the blocks (0.8 s).
+13. `lane/api-14-presets`: `mode = "hexPvp"` and `"towerDefense"`, whose rounds follow each other in one world.
+   - `src/api/Rounds.luau` runs `core/modes/ModeServer` and turns its events into the API's: roundStart, hexCaptured,
+     playerOut, hexRoundOver, coreReached, towerRoundOver, breakVote, breakVoteOver. `world:startRound()`, `world:hexes()`,
+     `status().round`, and the intents `breakVote` and `castBreakVote`. The options are checked before a world is touched.
+   - Content packs (`mod`) load again in each round, after the reset and before the mode's rules, whose config can name what is
+     in them. A pack for other planets than the config's is left out.
+   - The round's own state is in `world:hash()`: the same seed and intents give the same rounds.
+   - In a preset the mode picks a player's team, so `join` refuses one, and `teamOut` and `roundOver` don't come.
+   - A client goes with its world from round to round (`Clients.spec`). From the second round on, a player who is already
+     there has a unit after a second, as upstream's respawn does (`Player.deathDelay`), not at once.
+14. `lane/api-15-schematics`: `Rodustry.readSchematic(text)`, `writeSchematic(schematic)` and `world:schematicPlans(...)`, on the
+   port's own `Schematics`, which is held to Java's.
+   - `src/api/Plain.luau` has what `Intents` read plain data with, and now writes a config as plain data too. A target dummy's
+     config, a list of whole numbers, is `{ ints }`.
+   - A stranger's text is stopped at 4,000,000 bytes inflated (`Zlib.inflatePrefix`'s `most`): one of 6 kB can hold 5 MB.
+   - `World.inGame` runs what needs content but no world, `World.readMap` too.
+   - It has `production`'s files and saves merged in: `start` in `src/api/World.luau` goes to `startRounds` (a preset) or
+     `startMap` (a map to make, or a file), and `serve` lets the players in after either, and after a save. A preset's team
+     that builds its own bases needs the game's base parts, as a file's does. `Files.spec` takes turns between all three
+     with one pack, and saves a preset's world.
 
 ## For CI: changes to `.github` I'd make
 
@@ -144,8 +164,21 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-1. Deltas inside the snapshots' buffers, once measured: what a snapshot costs per player, and what a delta would save.
-2. The presets (`src/core/modes/HexPvp`, `TowerDefense`), schematics, appearance, `clientPlanSnapshot`, `menuBuilderChoose`.
+Of the three things in docs/API.md's "To come", this lane takes on two for v0.1.0, in this order:
+
+1. Deltas inside the snapshots' buffers. PLAN.md's M15 names them, and `server`'s place measures 40 KB a second to one player
+   in a large battle, by the coordinator's word. First a bench that says which packets those bytes are, then the delta.
+2. Appearance: ids of skins and name styles, which the game carries to clients and never reads. M15 names it too, and a
+   renderer outside this repository has no other way to learn them. It is small, and goes after the deltas since what it adds
+   to a snapshot should be sent only when it changes.
+
+v0.1.0 can do without the third, plans shown to the team and menus built by a server. M15 names neither, and nothing in the
+game stops working:
+
+- `clientPlanSnapshot` only draws a teammate's unbuilt plans on others' screens. A player's own plans, and what is being
+  built, are there without it. It is also more traffic for each player, at the very time the traffic is to go down.
+- `menuBuilderChoose` answers a menu that only a server's own code opens (`ui/builder/MenuBuilder`). Nothing in upstream's game
+  does, a content pack has no code, and the API has no call that opens one. The plain menus work (`menuChoose`).
 
 Other lanes have, by the coordinator's word: `bench/` and the Roblox server (`roblox/server`, `roblox/shared`), bullets;
 saving and loading a world, and maps from Mindustry's files, in `src/api`, production. A map that brings files of its own

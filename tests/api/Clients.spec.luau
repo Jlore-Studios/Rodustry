@@ -100,9 +100,12 @@ local function seen(): any
 		return a[1] < b[1]
 	end)
 	local cores = {}
-	for _, team in { Team.sharded, Team.crux } do
+	for _, team in Team.all do
 		local core = team:core()
-		table.insert(cores, { core.tile.x, core.tile.y, core.items:get(Vars.content:item("copper")) })
+		if core == nil then
+			continue
+		end
+		table.insert(cores, { team.id, core.tile.x, core.tile.y, core.items:get(Vars.content:item("copper")) })
 	end
 	local state = Vars.state
 	return { units = units, cores = cores, wave = state.wave, wavetime = state.wavetime, enemies = state.enemies }
@@ -115,6 +118,55 @@ local function silent(): any
 			return function() end
 		end,
 	})
+end
+
+-- A client in a game of its own, which is given what the server sent up to each of a few moments, and has its game then.
+local function play(moments: { { sent: { any }, game: any } }, check: (loads: number, confirmed: number) -> ())
+	local client = savefiles.inGame({
+		client = function()
+			local confirmed, posted = 0, {}
+			Core.app = MockApplication.new()
+			Core.app.post = function(_: any, later: () -> ())
+				table.insert(posted, later)
+			end
+			Core.settings = MockSettings.new()
+			Vars.universe = Universe.new()
+			local provider: any = setmetatable({}, Net.NetProvider)
+			function provider.sendClient(_: any, packet: any)
+				confirmed += if packet.call == "connectConfirm" then 1 else 0
+			end
+			function provider.disconnectClient() end
+			Vars.net = Net.new(provider)
+			Vars.ui = setmetatable({ loadfrag = silent(), join = silent(), chatfrag = silent() }, {
+				__index = function()
+					return function() end
+				end,
+			})
+			Vars.netClient = NetClient.new()
+			Vars.player = Player.create()
+			Vars.player.name = "Ana"
+			Vars.net:setClientConnected()
+			Vars.netClient:beginConnecting()
+			local loads = 0
+			Events.on(EventType.WorldLoadEvent, function()
+				loads += 1
+			end)
+			for i, moment in moments do
+				for _, one in moment.sent do
+					Vars.net:handleClientReceived(Api.readPacket(one.data))
+					local all = posted
+					posted = {}
+					for _, later in all do
+						later()
+					end
+				end
+				assert.equal(seen(), moment.game, `moment {i}`)
+			end
+			check(loads, confirmed)
+			Vars.net:disconnect()
+		end,
+	})
+	client.client()
 end
 
 return keep({ Core, Vars }, {
@@ -299,55 +351,56 @@ return keep({ Core, Vars }, {
 			end
 		end)()
 
-		-- The client's, in a game of its own.
-		local client = savefiles.inGame({
-			client = function()
-				local confirmed, posted = 0, {}
-				Core.app = MockApplication.new()
-				Core.app.post = function(_: any, later: () -> ())
-					table.insert(posted, later)
+		play(moments, function(loads, confirmed)
+			assert.equal({ loads, confirmed }, { 1, 1 })
+			assert.equal({ Vars.world:width(), Vars.world:height() }, { 60, 50 })
+			assert.equal(Vars.world:tile(16, 10).build.block.name, "router")
+			assert.equal(Vars.world:tile(5, 5):overlay().name, "ore-copper")
+			assert.truthy(Vars.player.unit ~= nil and not Vars.player:dead())
+		end)
+	end,
+
+	["a client follows a preset from round to round"] = function()
+		local moments: { { sent: { any }, game: any } } = {}
+		local hexes: { any } = {}
+		closing(function()
+			local world = Api.createWorld({
+				mode = "hexPvp",
+				config = { rings = 1, loadout = { { item = "dp-tin", amount = 60 } } },
+				packs = { '{"name": "tin", "content": [{"type": "item", "name": "tin", "data": {}}]}' },
+				seed = 3,
+			})
+			table.insert(open, world)
+			local function moment()
+				table.insert(moments, { sent = world:packets("a"), game = seen() })
+			end
+			world:join({ id = "a", name = "Ana", client = true })
+			for _ = 1, 2 do
+				world:apply("a", { type = "connectConfirm" })
+				-- In a later round, the core makes the player's unit after a second, as after any death.
+				for _ = 1, 7 do
+					local before = Vars.netServer.snapshotSyncTime
+					repeat
+						world:step(1)
+					until Vars.netServer.snapshotSyncTime ~= before
+					moment()
 				end
-				Core.settings = MockSettings.new()
-				Vars.universe = Universe.new()
-				local provider: any = setmetatable({}, Net.NetProvider)
-				function provider.sendClient(_: any, packet: any)
-					confirmed += if packet.call == "connectConfirm" then 1 else 0
-				end
-				function provider.disconnectClient() end
-				Vars.net = Net.new(provider)
-				Vars.ui = setmetatable({ loadfrag = silent(), join = silent(), chatfrag = silent() }, {
-					__index = function()
-						return function() end
-					end,
-				})
-				Vars.netClient = NetClient.new()
-				Vars.player = Player.create()
-				Vars.player.name = "Ana"
-				Vars.net:setClientConnected()
-				Vars.netClient:beginConnecting()
-				local loads = 0
-				Events.on(EventType.WorldLoadEvent, function()
-					loads += 1
-				end)
-				for i, moment in moments do
-					for _, one in moment.sent do
-						Vars.net:handleClientReceived(Api.readPacket(one.data))
-						local all = posted
-						posted = {}
-						for _, later in all do
-							later()
-						end
-					end
-					assert.equal(seen(), moment.game, `moment {i}`)
-				end
-				assert.equal({ loads, confirmed }, { 1, 1 })
-				assert.equal({ Vars.world:width(), Vars.world:height() }, { 60, 50 })
-				assert.equal(Vars.world:tile(16, 10).build.block.name, "router")
-				assert.equal(Vars.world:tile(5, 5):overlay().name, "ore-copper")
-				assert.truthy(Vars.player.unit ~= nil and not Vars.player:dead())
-				Vars.net:disconnect()
-			end,
-		})
-		client.client()
+				table.insert(hexes, world:hexes())
+				world:startRound()
+			end
+		end)()
+
+		play(moments, function(loads, confirmed)
+			assert.equal({ loads, confirmed }, { 2, 2 })
+			local mine = 0
+			assert.equal(#hexes[2], 7)
+			for _, hex in hexes[2] do
+				local core = Vars.world:build(hex.x, hex.y)
+				assert.equal({ core.block.name, core.team.name }, { "core-shard", hex.team })
+				mine += if core.team == Vars.player.team then 1 else 0
+			end
+			assert.equal({ mine, Vars.player:dead() }, { 1, false } :: { any })
+			assert.equal(Vars.player.team:core().items:get(Vars.content:item("dp-tin")), 60)
+		end)
 	end,
 })

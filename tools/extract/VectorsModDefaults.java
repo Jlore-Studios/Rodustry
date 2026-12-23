@@ -159,13 +159,7 @@ public class VectorsModDefaults{
         while(from != null && !NEW.containsKey(from)) from = from.getSuperclass();
         StringJoiner out = new StringJoiner(", ", "{", "}");
         if(from != null) out.add("\"from\": " + ContentDump.quote(from.getName()));
-        boolean named = false;
-        for(Constructor<?> k : c.getDeclaredConstructors()){
-            if(k.getParameterCount() > 1 || k.getParameterCount() == 1 && k.getParameterTypes()[0] != String.class) continue;
-            named = k.getParameterCount() == 1;
-            break;
-        }
-        if(named) out.add("\"named\": true");
+        if(VectorsMod.maker(c).getParameterCount() == 1) out.add("\"named\": true");
         out.add("\"new\": " + differing(all, from == null ? null : NEW.get(from)));
         if(made instanceof Content content){
             try{
