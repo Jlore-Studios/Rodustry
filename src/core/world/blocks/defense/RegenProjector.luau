@@ -1,21 +1,19 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/RegenProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the drawer; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the booster stat's bundle text.
 
 -- Heals every damaged allied block in a square range continuously, a percent of its health each
 -- tick, stacking with no other projector.
 --
--- The translation: the private statics taken, mendMap and lastUpdateFrame are module fields, as
--- statics are; lastUpdateFrame is a long, so it is two halves (lastUpdateFrameHi, lastUpdateFrameLo).
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: RegenProjectorBuild comes with the buildings, and with it the statics' use.
---   - The drawer: load, icons and drawPlanRegion delegate to it (DrawBlock's header).
---   - Rendering: drawPlace. Stats: setStats' booster line reads StatUnit.timesSpeed's
---     bundle text beside an item consumer, so it errors there. The ambient sound is nil,
---     as every sound is.
+-- The translation: the private statics taken, mendMap and lastUpdateFrame are module fields, as statics are.
+-- lastUpdateFrame is a long in Java and a number here, as GameState's updateId is.
+-- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace and the
+-- building's drawSelect; the rest delegates to the drawer) and stats (setStats' booster line reads StatUnit.timesSpeed's
+-- bundle text beside an item consumer). The ambient sound is nil, as every sound is.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building: any = require("../../../entities/Building")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local DrawDefault = require("../../draw/DrawDefault")
 local EnumSet = require("../../../arc/struct/EnumSet")
@@ -23,11 +21,16 @@ local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local IntFloatMap = require("../../../arc/struct/IntFloatMap")
 local IntSet = require("../../../arc/struct/IntSet")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -39,11 +42,19 @@ export type RegenProjector = any
 RegenProjector.taken = IntSet.new()
 --map building pos to mend amount (TODO just use buildings as keys? no lookup)
 RegenProjector.mendMap = IntFloatMap.new()
-RegenProjector.lastUpdateFrameHi = 4294967295
-RegenProjector.lastUpdateFrameLo = 4294967295
+RegenProjector.lastUpdateFrame = -1
 
 local function notPorted(what: string): never
 	error(`RegenProjector: not yet ported ({what})`, 3)
+end
+
+-- The block indexer, which a game with a world has.
+local function indexer(): any
+	local found: any = Vars.indexer
+	if found == nil then
+		return notPorted("Vars.indexer")
+	end
+	return found
 end
 
 function RegenProjector.construct(self: RegenProjector, name: string)
@@ -124,6 +135,141 @@ function RegenProjector.setStats(self: RegenProjector)
 			)
 		)
 	end
+end
+
+-- Upstream's inner class RegenProjectorBuild. Its fields warmup and totalTime: the first shares its name with the
+-- method, so it is warmupField.
+local RegenProjectorBuild: any = setmetatable({}, Building)
+RegenProjectorBuild.__index = RegenProjectorBuild
+RegenProjector.RegenProjectorBuild = RegenProjectorBuild
+RegenProjector.buildClass = RegenProjectorBuild
+
+function RegenProjectorBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.targets = Seq.new()
+	self.lastChange = -2
+	self.warmupField = 0
+	self.totalTime = 0
+	self.optionalTimer = 0
+	self.anyTargets = false
+	self.didRegen = false
+end
+
+function RegenProjectorBuild.updateTargets(self: any)
+	local targets = self.targets
+	targets:clear()
+	RegenProjector.taken:clear()
+	indexer():eachBlock(
+		self.team,
+		Tmp.r1:setCentered(self.x, self.y, self.block.range * Vars.tilesize),
+		function(_b: any): boolean
+			return true
+		end,
+		function(b: any)
+			targets:add(b)
+		end
+	)
+end
+
+function RegenProjectorBuild.updateTile(self: any)
+	local block = self.block
+	local world: any = Vars.world
+	if self.lastChange ~= world.tileChanges then
+		self.lastChange = world.tileChanges
+		self:updateTargets()
+	end
+
+	--TODO should warmup depend on didRegen?
+	self.warmupField = Mathf.approachDelta(self.warmupField, if self.didRegen then 1 else 0, f32(1 / 70))
+	self.totalTime = f32(self.totalTime + f32(self.warmupField * Time.delta))
+	self.didRegen = false
+	self.anyTargets = false
+
+	--no healing when suppressed
+	if self:checkSuppression() then
+		return
+	end
+
+	self.anyTargets = self.targets:containsBoolf(function(b: any): boolean
+		return b:damaged()
+	end)
+
+	local mendMap = RegenProjector.mendMap
+
+	if self.efficiency > 0 then
+		self.optionalTimer = f32(self.optionalTimer + f32(self:edelta() * self.optionalEfficiency))
+		if self.optionalTimer >= block.optionalUseTime then
+			self:consume()
+			self.optionalTimer = 0
+		end
+
+		local healAmount = f32(Mathf.lerp(1, block.optionalMultiplier, self.optionalEfficiency) * block.healPercent)
+
+		--use Math.max to prevent stacking
+		for _, build in self.targets do
+			if not build:damaged() or build:isHealSuppressed() then
+				continue
+			end
+
+			self.didRegen = true
+
+			local pos = build:pos()
+			--TODO periodic effect
+			local value = mendMap:get(pos)
+			local size, health = build.block.size, build.block.health
+			mendMap:put(
+				pos,
+				Num.min(
+					Num.max(value, f32(f32(f32(healAmount * self:edelta()) * health) / 100)),
+					f32(health - build.health)
+				)
+			)
+
+			if value <= 0 and Mathf.chanceDelta(f32(f32(block.effectChance * size) * size)) then
+				local half = f32(f32(size * Vars.tilesize / 2) - 1)
+				local ex = f32(build.x + Mathf.range(half))
+				block.effect:at(ex, f32(build.y + Mathf.range(half)))
+			end
+		end
+	end
+
+	if RegenProjector.lastUpdateFrame ~= Vars.state.updateId then
+		RegenProjector.lastUpdateFrame = Vars.state.updateId
+
+		for _, entry in mendMap:entries() do
+			local build = world:build(entry.key)
+			if build ~= nil then
+				build:heal(entry.value)
+				build:recentlyHealed()
+			end
+		end
+		mendMap:clear()
+	end
+end
+
+function RegenProjectorBuild.shouldConsume(self: any): boolean
+	return self.anyTargets
+end
+
+function RegenProjectorBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+function RegenProjectorBuild.warmup(self: any): number
+	return self.warmupField
+end
+
+function RegenProjectorBuild.totalProgress(self: any): number
+	return self.totalTime
+end
+
+function RegenProjectorBuild.draw(self: any)
+	self.block.drawer:draw(self)
+end
+
+function RegenProjectorBuild.drawLight(self: any)
+	Building.drawLight(self)
+	self.block.drawer:drawLight(self)
 end
 
 -- Whether x is a RegenProjector: its class, or a superclass of its class, is RegenProjector.

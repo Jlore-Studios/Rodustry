@@ -1,21 +1,28 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ShockwaveTower.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and setStats; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
 
 -- Emits a damaging shockwave at enemy bullets in range: each bullet loses wave damage, split past
 -- falloffCount bullets, and dies if that covers its own.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ShockwaveTowerBuild comes with the buildings, and with it the wave.
---   - Rendering: drawPlace and the heat region, which stays nil. The shoot sound is nil,
---     as every sound is.
+-- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and the
+-- building's draws; the heat region stays nil). The shoot sound is nil, as every sound is, but its random pitch is still
+-- drawn from the game's random numbers.
 local Block = require("../../Block")
+local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Effect = require("../../../entities/Effect")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -27,6 +34,11 @@ export type ShockwaveTower = any
 
 local function notPorted(what: string): never
 	error(`ShockwaveTower: not yet ported ({what})`, 3)
+end
+
+-- The entity groups, required on first use.
+local function groups(): any
+	return (require :: any)("../../../gen/Groups")
 end
 
 function ShockwaveTower.construct(self: ShockwaveTower, name: string)
@@ -75,6 +87,97 @@ function ShockwaveTower.setStats(self: ShockwaveTower)
 end
 
 function ShockwaveTower.drawPlace(_self: ShockwaveTower, _x: number, _y: number, _rotation: number, _valid: boolean)
+	notPorted("rendering")
+end
+
+-- Upstream's inner class ShockwaveTowerBuild.
+local ShockwaveTowerBuild: any = setmetatable({}, Building)
+ShockwaveTowerBuild.__index = ShockwaveTowerBuild
+ShockwaveTower.ShockwaveTowerBuild = ShockwaveTowerBuild
+ShockwaveTower.buildClass = ShockwaveTowerBuild
+
+function ShockwaveTowerBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.reloadCounter = Mathf.random(block.reload)
+	self.heat = 0
+	self.targets = Seq.new()
+end
+
+function ShockwaveTowerBuild.updateTile(self: any)
+	local block = self.block
+	local ready = false
+	if self.potentialEfficiency > 0 then
+		self.reloadCounter = f32(self.reloadCounter + self:edelta())
+		ready = self.reloadCounter >= block.reload and self:timer(block.timerCheck, block.checkInterval)
+	end
+	if ready then
+		local targets, range = self.targets, block.range
+		targets:clear()
+		groups().bullet:intersect(
+			f32(self.x - range),
+			f32(self.y - range),
+			f32(range * 2),
+			f32(range * 2),
+			function(b: any)
+				if b.team ~= self.team and b.type.hittable and b:within(self.x, self.y, f32(range + 1)) then
+					targets:add(b)
+				end
+			end
+		)
+
+		if targets.size > 0 then
+			self.heat = 1
+			self.reloadCounter = 0
+			block.waveEffect:at(self.x, self.y, range, block.waveColor)
+			-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
+			local pitch = f32(1 + Mathf.range(f32(0.15)))
+			if block.shootSound ~= nil then
+				block.shootSound:at(self.x, self.y, pitch, 1)
+			end
+			(Effect :: any).shake(block.shake, block.shake, self)
+			local waveDamage =
+				Num.min(block.bulletDamage, f32(f32(block.bulletDamage * block.falloffCount) / targets.size))
+
+			for _, target in targets do
+				if target.damage > waveDamage then
+					target.damage = f32(target.damage - waveDamage)
+				else
+					target:remove()
+				end
+				block.hitEffect:at(target.x, target.y, block.waveColor)
+			end
+
+			if self.team == Vars.state.rules.defaultTeam then
+				Events.fire(EventType.Trigger.shockwaveTowerUse)
+			end
+		end
+	end
+
+	self.heat = Mathf.clamp(f32(self.heat - f32(f32(Time.delta / block.reload) * block.cooldownMultiplier)))
+end
+
+function ShockwaveTowerBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.progress then
+		return f32(self.reloadCounter / self.block.reload)
+	elseif sensor == LAccess.heat then
+		return self.heat
+	end
+	return Building.sense(self, sensor)
+end
+
+function ShockwaveTowerBuild.warmup(self: any): number
+	return self.heat
+end
+
+function ShockwaveTowerBuild.shouldConsume(self: any): boolean
+	return self.reloadCounter < self.block.reload
+end
+
+function ShockwaveTowerBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function ShockwaveTowerBuild.drawSelect(_self: any)
 	notPorted("rendering")
 end
 
