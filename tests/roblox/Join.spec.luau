@@ -39,7 +39,14 @@ local function serve(ticks: number): ({ { Fired } }, any)
 	local link = server.load("roblox/server/Link").new(function(player: any, intent: buffer)
 		game:take(player, intent)
 	end, it.clock)
-	game = server.load("roblox/server/Game").new({ link = link, texts = texts, clock = it.clock, rounds = rounds })
+	game = server.load("roblox/server/Game").new({
+		link = link,
+		texts = texts,
+		clock = it.clock,
+		rounds = rounds,
+		name = "Rodustry",
+		most = 30,
+	})
 	local by: { { Fired } } = {}
 	local ok, err = xpcall(function()
 		local ana = it.machine("ana", "Ana")
