@@ -147,12 +147,17 @@ See [LANES.md](../LANES.md).
 
 ## Next
 
-1. The rest of `mindustry/ui`: `Minimap` (needs `MinimapRenderer`), `Menus` and `FileChooser`.
-   `WaveGraph` becomes an element.
-2. Its fragments (`HintsFragment`, `PlacementFragment`, `ChatFragment`, `HudFragment`, ...).
-3. Its dialogs, and the editor's. The `systems` lane takes `ContentInfoDialog`, `DatabaseDialog`, `EffectsDialog` and
-   `CanvasEditDialog`, and the `ai` lane the rest of `mindustry/input`.
-4. The Roblox layer: showing a scene, input to intents (needs `src/net`, the `api` lane).
+The coordinator shared the menus out. This lane keeps:
+
+1. `Menus` with `ui/builder`'s `UiTreeBuilder` and `UiStyleLookup`, `UI`'s own methods, `Minimap`, `FileChooser`, and
+   `WaveGraph` as an element.
+2. The chat, console, player list, menu, loading, fade and performance fragments.
+3. The Roblox layer: showing a scene, input to intents.
+
+The others start from `lane/ui-11-displays`, whose history stays as it is: `arc` takes `BaseDialog` and the general
+dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap fragments, `defense`
+the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as `Screens.spec` proves
+the displays: a `Case` in `VectorsUiScreens.java` and one in a spec, played by `tests/screens.luau`.
 
 ## Needs
 
