@@ -41,8 +41,7 @@ local LIBRARY = {
 
 -- Programs that reach what other lanes have still to port, by their first line, and the error each must stop at. When one
 -- lands, its program stops erroring, and the test asks for the line's removal here.
-local WAITS = {
-}
+local WAITS: { [string]: string } = {}
 
 -- The unit types upstream makes while loading that the port doesn't yet: a build tower's own unit.
 local MISSING_UNIT = "turret-unit-build-tower"
