@@ -1,0 +1,605 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The game on a Roblox server (roblox/server/Game): real worlds of the API, with players' machines at the other end of
+-- the remotes, and a client of the port's that is given nothing but what a machine hears.
+
+local assert = require("../assert")
+local Core = require("../../src/core/arc/Core") :: any
+local Events = require("../../src/core/arc/Events") :: any
+local EventType = require("../../src/core/game/EventType") :: any
+local Frames = require("../../roblox/shared/Frames")
+local Groups = require("../../src/core/gen/Groups") :: any
+local keep = require("../keep")
+local Logic = require("../../src/core/core/Logic") :: any
+local MockApplication = require("../../src/core/arc/mock/MockApplication") :: any
+local MockSettings = require("../../src/core/arc/mock/MockSettings") :: any
+local Net = require("../../src/core/net/Net") :: any
+local NetClient = require("../../src/core/core/NetClient") :: any
+local PacketCodec = require("../../src/net/PacketCodec") :: any
+local place = require("./place")
+local Player = require("../../src/core/entities/Player") :: any
+local savefiles = require("../savefiles")
+local Team = require("../../src/core/game/Team") :: any
+local Universe = require("../../src/core/game/Universe") :: any
+local Vars = require("../../src/core/Vars") :: any
+
+type Setup = {
+	place: place.Place,
+	game: any,
+	Game: any,
+	link: any,
+	events: { any },
+	-- What each round's world is made of, for the test to change.
+	options: { [string]: any },
+	machine: (name: string, shown: string?, id: number?) -> place.Machine,
+	-- A machine whose client has entered, and is in the world.
+	enter: (name: string, shown: string?) -> place.Machine,
+	-- The names of the packets a machine has heard since the last time.
+	heard: (machine: place.Machine) -> { string },
+	tick: (count: number) -> (),
+}
+
+local function setup(body: (it: Setup) -> ())
+	local it: any = { place = place.new(), events = {} }
+	it.options = {
+		map = {
+			width = 50,
+			height = 40,
+			blocks = {
+				{ block = "core-shard", x = 10, y = 10 },
+				{ block = "message", x = 14, y = 10 },
+				{ block = "micro-processor", x = 16, y = 10 },
+			},
+		},
+		seed = 3,
+	}
+	local server = it.place.server
+	it.Game = server.load("roblox/server/Game")
+	local texts = server
+		.load("roblox/server/Texts")
+		.new(server.load("roblox/server/TextFilter").new(), it.place.clock, function(...: any)
+			it.game:refuse(...)
+		end)
+	it.link = server.load("roblox/server/Link").new(function(player: any, intent: buffer)
+		it.game:take(player, intent)
+	end, it.place.clock)
+	function it.machine(name: string, shown: string?, id: number?): place.Machine
+		return it.place.machine(name, shown, id)
+	end
+	function it.enter(name: string, shown: string?): place.Machine
+		local machine = it.place.machine(name, shown)
+		machine.link:enter({})
+		machine.link:send({ type = "connectConfirm" })
+		return machine
+	end
+	function it.heard(machine: place.Machine): { string }
+		local out = {}
+		for i, data in machine.packets do
+			local packet = PacketCodec.read(data, true)
+			out[i] = packet.call or packet.kind.name
+		end
+		table.clear(machine.packets)
+		return out
+	end
+	function it.tick(count: number)
+		for _ = 1, count do
+			it.place.now += 1 / 60
+			it.game:tick()
+		end
+	end
+	local ok, err = xpcall(function()
+		it.game = it.Game.new({
+			link = it.link,
+			texts = texts,
+			clock = it.place.clock,
+			rounds = function(round: number): any
+				it.options.seed = round
+				return it.options
+			end,
+			isAdmin = function(player: any): boolean
+				return player.Name == "Boss"
+			end,
+			onEvent = function(event: any)
+				table.insert(it.events, event)
+			end,
+		})
+		body(it)
+	end, debug.traceback)
+	if it.game ~= nil then
+		it.game.world:close()
+	end
+	if not ok then
+		error(err, 0)
+	end
+end
+
+local function count(names: { string }, name: string): number
+	local n = 0
+	for _, one in names do
+		n += if one == name then 1 else 0
+	end
+	return n
+end
+
+local function names(it: Setup): { string }
+	local out = {}
+	for i, player in it.game.world:players() do
+		out[i] = player.name
+	end
+	return out
+end
+
+-- What a client is told of the game.
+local function seen(): any
+	local units = {}
+	for _, unit in Groups.unit do
+		if Vars.net:client() then
+			unit:snapSync()
+		end
+		table.insert(units, { unit.id, unit.type.name, unit.team.id, unit.x, unit.y } :: { any })
+	end
+	table.sort(units, function(a: any, b: any)
+		return a[1] < b[1]
+	end)
+	local core = Team.sharded:core()
+	return {
+		units = units,
+		core = { core.tile.x, core.tile.y, core.items:get(Vars.content:item("copper")) },
+		wave = Vars.state.wave,
+		width = Vars.world:width(),
+	}
+end
+
+local function silent(): any
+	return setmetatable({}, {
+		__index = function()
+			return function() end
+		end,
+	})
+end
+
+return keep({ Core, Vars }, {
+	["a player enters the world, plays, leaves it and comes back"] = function()
+		setup(function(it)
+			local ana = it.machine("ana", "Ana")
+			-- Nothing happens while nobody is in.
+			it.tick(10)
+			assert.equal(it.game.world:status().tick, 0)
+			-- Before they enter, a client can't do a thing.
+			ana.link:send({ type = "connectConfirm" })
+			ana.link:leave()
+			assert.equal(names(it), {})
+
+			ana.link:enter({ mobile = true, color = "ff0000" })
+			assert.equal(it.heard(ana), { "WorldStream" })
+			assert.equal(names(it), {})
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "Ana" })
+			assert.equal(it.game.world:players()[1].id, tostring(ana.player.UserId))
+			local player = Groups.player:index(0)
+			assert.equal({ player.con.mobile, player.locale, player.admin }, { true, "en-us", false } :: { any })
+			assert.equal(player.color:toString(), "ff0000ff")
+
+			it.tick(60)
+			assert.equal(it.game.world:status().tick, 60)
+			local heard = it.heard(ana)
+			assert.truthy(count(heard, "stateSnapshot") >= 4)
+			assert.truthy(count(heard, "entitySnapshot") >= 4)
+			assert.truthy(#it.place.loose >= 4)
+			for _, bundle in it.place.loose do
+				assert.truthy(buffer.len(bundle) <= 900)
+			end
+
+			ana.link:send({ type = "clientSnapshot", pointerX = 77 })
+			assert.equal(player.mouseX, 77)
+			ana.link:leave()
+			assert.equal(names(it), {})
+			-- Nothing waits for one who is gone.
+			assert.equal(it.game.world:packets(tostring(ana.player.UserId)), {})
+			it.tick(5)
+			assert.equal(it.game.world:status().tick, 60)
+			assert.equal(it.heard(ana), {})
+
+			-- Back at once: what they left before doesn't take them out again.
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			it.tick(1)
+			assert.equal(names(it), { "Ana" })
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			it.tick(1)
+			assert.equal(names(it), { "Ana" })
+			assert.equal(count(it.heard(ana), "WorldStream"), 2)
+
+			-- One who leaves before their client has loaded the world is out all the same.
+			ana.link:leave()
+			it.place.now += 10
+			ana.link:enter({})
+			assert.equal(it.game.seats[1].inside, true)
+			ana.link:leave()
+			assert.equal(it.game.seats[1].inside, false)
+			it.place.now += 10
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "Ana" })
+
+			-- And out of the place.
+			it.place.server.services.Players.PlayerRemoving:fire(ana.player)
+			it.game:remove(ana.player)
+			assert.equal(names(it), {})
+			assert.equal(#it.game.seats, 0)
+			assert.equal(it.game.options.texts.writers[ana.player], nil)
+			it.game:remove(ana.player)
+		end)
+	end,
+
+	["entering costs the server much, so only so often"] = function()
+		setup(function(it)
+			local ana = it.machine("ana")
+			for _ = 1, 10 do
+				ana.link:enter({})
+			end
+			assert.equal(count(it.heard(ana), "WorldStream"), it.Game.ENTERS)
+			-- Out of the place and in again is no way around it.
+			it.game:remove(ana.player)
+			ana.link:enter({})
+			assert.equal(it.heard(ana), {})
+			it.place.now += 10
+			ana.link:enter({})
+			assert.equal(it.heard(ana), { "WorldStream" })
+		end)
+	end,
+
+	["what makes no sense does nothing"] = function()
+		setup(function(it)
+			local ana = it.enter("ana")
+			local Plain = it.place.server.load("roblox/shared/Plain")
+			it.heard(ana)
+			for _, value in
+				{
+					5,
+					"enter",
+					{},
+					{ type = 5 },
+					{ type = "enter" },
+					{ type = "enter", session = "1" },
+					{ type = "nothing" },
+					{ type = "tileTap" },
+					{ type = "clientSnapshot", plans = 5 },
+					{ type = "sendChatMessage" },
+				} :: { any }
+			do
+				it.game:take(ana.player, Plain.encode(value))
+			end
+			it.game:take(ana.player, buffer.fromstring("noise"))
+			assert.equal(it.heard(ana), {})
+			assert.equal(names(it), { "ana" })
+			-- A color and a phone that are neither.
+			local bo = it.machine("bo")
+			it.game:take(bo.player, Plain.encode({ type = "enter", session = 0, color = "red", mobile = 5 }))
+			assert.equal(it.game.seats[2].inside, true)
+			assert.equal(it.place.server.warnings, {})
+		end)
+	end,
+
+	["two players who are shown by one name are told apart"] = function()
+		setup(function(it)
+			local first, second = it.enter("ana_1", "Ana"), it.enter("ana_2", "Ana")
+			it.enter("cy", "")
+			it.enter("dee", "\255")
+			it.enter("Boss")
+			it.tick(1)
+			assert.equal(names(it), { "Ana", "@ana_2", "cy", "dee", "Boss" })
+			assert.equal(it.game.world:players()[5].admin, true)
+			-- The second hears nothing of its first try.
+			assert.equal(it.heard(second)[1], "WorldStream")
+			assert.equal(count(it.heard(first), "kick"), 0)
+		end)
+	end,
+
+	["one who is kicked hears why, is out, and may not be back at once"] = function()
+		setup(function(it)
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.tick(1)
+			it.heard(ana)
+			local KickReason = (require("../../src/core/net/Packets") :: any).KickReason
+			Groups.player:index(0):kick(KickReason.kick)
+			it.tick(2)
+			assert.equal(count(it.heard(ana), "kick"), 1)
+			assert.equal(names(it), { "bo" })
+			assert.equal({ it.game.seats[1].inside, it.game.seats[2].inside }, { false, true })
+			assert.equal(it.events[#it.events].type, "left")
+			ana.link:enter({})
+			assert.equal(it.heard(ana), { "kick" })
+			assert.equal(it.game.seats[1].inside, false)
+			-- The last one out stops the world, but hears why first.
+			it.heard(bo)
+			Groups.player:index(0):kick("enough", 0)
+			it.tick(5)
+			assert.equal(count(it.heard(bo), "kick"), 1)
+			local tick = it.game.world:status().tick
+			it.tick(5)
+			assert.equal(it.game.world:status().tick, tick)
+		end)
+	end,
+
+	["a player's texts reach the world filtered, and what isn't taken is put right"] = function()
+		setup(function(it)
+			local ana = it.enter("ana")
+			it.tick(1)
+			it.heard(ana)
+			local message = Vars.world:tile(14, 10).build
+			ana.link:send({ type = "tileConfig", build = { x = 14, y = 10 }, value = "a bad sign" })
+			assert.equal(message.message:toString(), "a ### sign")
+			assert.equal(ana.events, {})
+			it.heard(ana)
+			ana.link:send({ type = "tileConfig", build = { x = 14, y = 10 }, value = "another" })
+			assert.equal(message.message:toString(), "a ### sign")
+			assert.equal(ana.events, { { "textRefused", "soon" } })
+			-- Their own machine has it as they wrote it until the server says what is there.
+			it.tick(1)
+			assert.equal(count(it.heard(ana), "blockSnapshot"), 1)
+			ana.link:send({ type = "sendChatMessage", message = "hello" })
+			assert.equal(ana.events[2], { "textRefused", "chat" })
+			it.tick(60)
+			assert.equal(count(it.heard(ana), "sendMessage"), 0)
+			-- A command works, and answers the one who gave it.
+			ana.link:send({ type = "sendChatMessage", message = "/help" })
+			it.tick(1)
+			assert.equal(count(it.heard(ana), "sendMessage"), 1)
+		end)
+	end,
+
+	["a text that was filtered once its round was over isn't for the next"] = function()
+		setup(function(it)
+			local waiting: thread
+			local ana = it.enter("ana")
+			it.tick(1)
+			it.game.options.texts.filter.hook = function(text: string): string
+				waiting = coroutine.running()
+				coroutine.yield()
+				return text
+			end
+			local applied = 0
+			local function write()
+				coroutine.wrap(function()
+					ana.link:send({ type = "tileConfig", build = { x = 14, y = 10 }, value = `sign {applied}` })
+				end)()
+			end
+			-- What the message says once the filter has answered, a tick after the player's client is back: without a unit
+			-- they couldn't write on it.
+			local function answered(): string
+				it.tick(2)
+				assert.equal(coroutine.resume(waiting), true)
+				return Vars.world:tile(14, 10).build.message:toString()
+			end
+			write()
+			it.game:begin()
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(answered(), "")
+			-- Nor for the player once they left and came back.
+			it.place.now += 60
+			applied += 1
+			write()
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(answered(), "")
+			-- When nothing changed meanwhile, it is taken.
+			it.place.now += 60
+			applied += 1
+			write()
+			assert.equal(answered(), "sign 2")
+			-- One who has left can't write, and hears nothing of a text that isn't taken.
+			it.place.now += 60
+			applied += 1
+			write()
+			ana.link:leave()
+			it.tick(2)
+			-- In place of the world, one that keeps what it is asked to do.
+			local did, world = {}, it.game.world
+			it.game.world = {
+				apply = function(_world: any, _id: string, intent: any)
+					table.insert(did, intent)
+				end,
+			}
+			assert.equal(coroutine.resume(waiting), true)
+			table.clear(ana.events)
+			it.game:refuse(ana.player, "chat", { type = "tileConfig", build = { x = 14, y = 10 } })
+			it.game.world = world
+			assert.equal(did, {})
+			assert.equal(ana.events, {})
+		end)
+	end,
+
+	["a round ends, and the next begins with the same players"] = function()
+		setup(function(it)
+			local ana, bo = it.enter("ana", "Ana"), it.enter("bo")
+			local cy = it.enter("cy")
+			cy.link:leave()
+			it.tick(5)
+			for _, machine in { ana, bo, cy } do
+				it.heard(machine)
+			end
+			Team.sharded:core():killed()
+			local before = it.game.world
+			it.tick(120)
+			local heard = it.heard(ana)
+			assert.equal(count(heard, "updateGameOver"), 1)
+			assert.equal(count(heard, "infoMessage"), 1)
+			assert.equal(it.events[#it.events].type, "roundOver")
+			-- By the way that loses nothing.
+			for _, bundle in it.place.loose do
+				for _, data in Frames.open(bundle) do
+					local call = PacketCodec.read(data, true).call
+					assert.truthy(call ~= "updateGameOver" and call ~= "infoMessage")
+				end
+			end
+			-- It shows a while longer. The ticks until its end are counted from the event.
+			assert.truthy(rawequal(it.game.world, before))
+			local over = it.events[#it.events].tick
+			local ran = before:status().tick
+			it.tick(it.Game.EXTRA_TICKS - (ran - over) - 1)
+			assert.truthy(rawequal(it.game.world, before))
+			it.heard(ana)
+			it.tick(1)
+			assert.truthy(before:isClosed())
+			assert.equal(it.game.round, 2)
+			assert.equal(it.options.seed, 2)
+			assert.equal(it.heard(ana), { "worldDataBegin", "WorldStream" })
+			assert.equal(it.heard(cy), {})
+			-- They play again once their clients have loaded it, and the clock starts anew.
+			it.tick(3)
+			assert.equal(names(it), {})
+			ana.link:send({ type = "connectConfirm" })
+			bo.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "Ana", "bo" })
+			it.tick(it.Game.EXTRA_TICKS + 5)
+			assert.equal(it.game.round, 2)
+		end)
+	end,
+
+	["the winner of a pvp round is told"] = function()
+		setup(function(it)
+			it.options.mode = "pvp"
+			table.insert(it.options.map.blocks, { block = "core-shard", x = 40, y = 30, team = "crux" })
+			it.game:begin()
+			local ana = it.enter("ana")
+			it.enter("bo")
+			it.tick(5)
+			table.clear(ana.packets)
+			Team.crux:core():killed()
+			it.tick(60)
+			local told: { any } = {}
+			for _, data in ana.packets do
+				local packet = PacketCodec.read(data, true)
+				if packet.call == "infoMessage" or packet.call == "updateGameOver" then
+					packet:handled()
+					table.insert(told, packet.message or packet.winner.name)
+				end
+			end
+			assert.equal(#told, 2)
+			assert.truthy(string.find(told[1], "sharded", 1, true) ~= nil, told[1])
+			assert.truthy(string.find(told[1], "victorious", 1, true) ~= nil, told[1])
+			assert.truthy(string.find(told[1], "in 12 seconds", 1, true) ~= nil, told[1])
+			assert.equal(told[2], "sharded")
+		end)
+	end,
+
+	["a world that fails is given up for a new one, but not for ever"] = function()
+		setup(function(it)
+			local ana = it.enter("ana")
+			it.tick(1)
+			local function breakDown()
+				Core.app:post(function()
+					error("a broken block")
+				end)
+			end
+			local warnings = it.place.server.warnings
+			breakDown()
+			it.tick(1)
+			assert.equal(it.game.round, 2)
+			assert.equal(#warnings, 1)
+			assert.truthy(string.find(warnings[1], "a broken block", 1, true) ~= nil)
+			ana.link:send({ type = "connectConfirm" })
+			it.tick(1)
+			assert.equal(names(it), { "ana" })
+			breakDown()
+			it.tick(1)
+			assert.equal(it.game.round, 3)
+			-- One that ran well for a while starts the count again.
+			it.game.age = it.Game.FAILED_EARLY
+			breakDown()
+			it.tick(1)
+			assert.equal(it.game.round, 4)
+			breakDown()
+			it.tick(1)
+			assert.equal(it.game.round, 5)
+			-- To the tick.
+			it.game.age = it.Game.FAILED_EARLY - 1
+			breakDown()
+			assert.errors(function()
+				it.tick(1)
+			end, "a broken block")
+			assert.equal(it.game.round, 5)
+		end)
+	end,
+
+	["a client has the server's game from what the remotes bring, in the next round too"] = function()
+		-- What the machine heard up to each of a few moments, and the server's game then.
+		local moments: { { packets: { buffer }, game: any } } = {}
+		setup(function(it)
+			local ana = it.machine("ana")
+			local function note()
+				table.insert(moments, { packets = table.clone(ana.packets), game = seen() })
+				table.clear(ana.packets)
+			end
+			local function play()
+				ana.link:send({ type = "connectConfirm" })
+				for i = 1, 3 do
+					Team.sharded:core().items:add(Vars.content:item("copper"), i * 7)
+					Vars.content:unit("flare"):spawn(Team.sharded, 100 + i * 8, 100)
+					local before = Vars.netServer.snapshotSyncTime
+					repeat
+						it.tick(1)
+					until Vars.netServer.snapshotSyncTime ~= before
+					note()
+				end
+			end
+			ana.link:enter({})
+			note()
+			play()
+			it.options.map.width = 64
+			it.game:begin()
+			note()
+			play()
+		end)
+
+		local client = savefiles.inGame({
+			client = function()
+				local confirmed, posted = 0, {}
+				Core.app = MockApplication.new()
+				Core.app.post = function(_: any, later: () -> ())
+					table.insert(posted, later)
+				end
+				Core.settings = MockSettings.new()
+				Vars.universe = Universe.new()
+				local provider: any = setmetatable({}, Net.NetProvider)
+				function provider.sendClient(_: any, packet: any)
+					confirmed += if packet.call == "connectConfirm" then 1 else 0
+				end
+				function provider.disconnectClient() end
+				Vars.net = Net.new(provider)
+				Vars.ui = setmetatable({ loadfrag = silent(), join = silent(), chatfrag = silent() }, {
+					__index = function()
+						return function() end
+					end,
+				})
+				-- Between two rounds the client's own logic empties its game.
+				Vars.logic = setmetatable({}, { __index = Logic })
+				Vars.netClient = NetClient.new()
+				Vars.player = Player.create()
+				Vars.player.name = "ana"
+				Vars.net:setClientConnected()
+				Vars.netClient:beginConnecting()
+				local loads = 0
+				Events.on(EventType.WorldLoadEvent, function()
+					loads += 1
+				end)
+				for i, moment in moments do
+					for _, data in moment.packets do
+						Vars.net:handleClientReceived(PacketCodec.read(data, true))
+						local all = posted
+						posted = {}
+						for _, later in all do
+							later()
+						end
+					end
+					assert.equal(seen(), moment.game, `moment {i}`)
+				end
+				assert.equal({ loads, confirmed }, { 2, 2 })
+				Vars.net:disconnect()
+			end,
+		})
+		client.client()
+	end,
+})

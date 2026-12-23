@@ -92,8 +92,8 @@ function dialogs.sectors(planet: any, size: number, scl: number)
 	end
 end
 
--- Runs as the recorder's cases do, then puts back what that set.
-function dialogs.hosted(vectors: any, run: () -> ())
+-- Runs as the recorder's cases do, then puts back what that set. texts: the bundle's, none if none are given.
+function dialogs.hosted(vectors: any, run: () -> (), texts: { [string]: string }?)
 	local vars = Vars :: any
 	entities.content()
 	local before = {}
@@ -113,7 +113,7 @@ function dialogs.hosted(vectors: any, run: () -> ())
 		vars.state = GameState.new()
 		vars.ui = setmetatable({}, UI)
 		remove = Events.collect(run)
-	end, {})
+	end, texts or {})
 	if remove ~= nil then
 		remove()
 	end

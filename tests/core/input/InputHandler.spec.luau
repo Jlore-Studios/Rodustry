@@ -1436,4 +1436,19 @@ return keep({ Core, Fonts, Icon, Vars }, {
 			end, "useSchematic is abstract")
 		end)
 	end,
+
+	["a finger takes hold of the player from further away than a mouse, whenever the game learns which it has"] = function()
+		local asked = {}
+		Vars.player = {
+			within = function(_: any, _x: number, _y: number, range: number): boolean
+				table.insert(asked, range)
+				return false
+			end,
+		}
+		for _, mobile in { false, true, false } do
+			Vars.mobile = mobile
+			assert.equal(InputHandler.canTapPlayer({}, 0, 0), false)
+		end
+		assert.equal(asked, { 11, 17, 11 })
+	end,
 })

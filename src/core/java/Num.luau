@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- Java's number semantics on Luau's doubles (CLAUDE.md, rule 3). Luau has one number type, a 64-bit double; Java has
 -- 32-bit floats and 32- and 64-bit integers that wrap. Upstream's arithmetic is translated with these wherever the
@@ -11,10 +12,10 @@ local Num = {}
 
 local scratch = buffer.create(4)
 
--- The nearest 32-bit float to x, as Java's (float) cast gives it.
+-- The nearest 32-bit float to x, as Java's (float) cast gives it. A Luau vector holds 32-bit floats, and making one takes
+-- less time than a buffer's write and read.
 function Num.f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0, 0).x
 end
 
 -- Java's int / int: truncates toward zero, where Luau's // floors.

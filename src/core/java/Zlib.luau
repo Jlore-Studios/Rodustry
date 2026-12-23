@@ -176,18 +176,25 @@ end
 -- Inflates a bare deflate stream, without zlib's header and checksum, as a zip file holds them. Returns the bytes, the
 -- offset after the stream, and nil; or for a stream that is cut short or malformed, the bytes before that, where it
 -- stopped, and what's wrong, in zlib's words, which Java's exceptions pass on.
-function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer, number, string?)
+--
+-- Java inflates only what is read of a stream, and this the whole of it. Where the data is a stranger's, `most` stops it
+-- at so many bytes ("too large"): a stream can grow a thousandfold.
+function Zlib.inflateRaw(data: buffer, offset: number, length: number, most: number?): (buffer, number, string?)
 	local pos = offset
 	local limit = pos + length
-	local out = buffer.create(math.max(1024, (limit - pos) * 4))
+	local out = buffer.create(math.min(math.max(1024, (limit - pos) * 4), most or math.huge))
 	local outLen = 0
 	local function ensure(extra: number)
 		local need = outLen + extra
 		if need > buffer.len(out) then
+			if most ~= nil and need > most then
+				error("zlib: too large", 0)
+			end
 			local size = buffer.len(out)
 			while size < need do
-				size *= 2
+				size = math.max(1, size * 2)
 			end
+			size = math.min(size, most or math.huge)
 			local grown = buffer.create(size)
 			buffer.copy(grown, 0, out, 0, outLen)
 			out = grown
@@ -367,7 +374,8 @@ end
 
 -- Inflates the zlib stream in `data` (from `offset`, for `length` bytes) as far as it can be read: returns the bytes,
 -- and what's wrong with the rest, in zlib's words where zlib has any, or nil for a good stream with the right checksum.
-function Zlib.inflatePrefix(data: buffer, offset: number?, length: number?): (buffer, string?)
+-- `most` is inflateRaw's.
+function Zlib.inflatePrefix(data: buffer, offset: number?, length: number?, most: number?): (buffer, string?)
 	local pos = offset or 0
 	local limit = pos + (length or (buffer.len(data) - pos))
 	if limit - pos < 2 then
@@ -386,7 +394,7 @@ function Zlib.inflatePrefix(data: buffer, offset: number?, length: number?): (bu
 	end
 	pos += 2
 
-	local result, stop, problem = Zlib.inflateRaw(data, pos, limit - pos)
+	local result, stop, problem = Zlib.inflateRaw(data, pos, limit - pos, most)
 	if problem ~= nil then
 		return result, problem
 	end

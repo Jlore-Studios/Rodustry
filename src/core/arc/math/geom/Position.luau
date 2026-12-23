@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/geom/Position.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: an interface's default methods, for classes to copy.
 
@@ -8,9 +9,11 @@
 -- define itself (Vec2.angleTo = Position.angleTo). Each default takes its overloads as one method: a Position, or x
 -- and y. Floats round at every step, as Java's do.
 local Mathf = require("../Mathf")
-local Num = require("../../../java/Num")
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local Position = {}
 
