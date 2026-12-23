@@ -1,0 +1,104 @@
+{"scenario": "ai-follow", "samples": [
+{"tick": 0, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 4500.0, "efficiency": 0.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 288.0, "y": 80.0, "rotation": 180.0, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": null, "controller().target": null},
+  {"type": "disrupt", "team": "crux", "x": 320.0, "y": 192.0, "rotation": 180.0, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": null, "controller().target": null},
+  {"type": "vanquish", "team": "crux", "x": 224.0, "y": 128.0, "rotation": 180.0, "health": 11000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "sharded", "x": 96.0, "y": 128.0, "rotation": 0.0, "health": 3000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "4fd24b8dcdb5dbe8,f85e16a13f919df7"},
+{"tick": 40, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 4300.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 284.62204, "y": 83.24303, "rotation": 168.54533, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 318.61218, "y": 189.5722, "rotation": 191.84052, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "vanquish", "team": "crux", "x": 224.0, "y": 128.0, "rotation": 180.0, "health": 10990.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "sharded", "x": 95.99916, "y": 127.99996, "rotation": 0.0, "health": 2739.119, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 75, "team": "crux", "x": 107.97731, "y": 126.9354, "rotation": 175.00116, "time": 11.0, "damage": 37.5},
+  {"type": 103, "team": "crux", "x": 230.37169, "y": 102.4649, "rotation": 171.00229, "time": 14.0, "damage": 52.5}], "rand": "8405befd7f385f06,3d972d4c8c7afb4b"},
+{"tick": 80, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 4300.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 271.87054, "y": 91.32201, "rotation": 169.87862, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 291.5194, "y": 170.73984, "rotation": 188.89525, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "vanquish", "team": "crux", "x": 223.2344, "y": 128.36984, "rotation": 153.4223, "health": 10980.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "sharded", "x": 95.98928, "y": 128.001, "rotation": 0.0, "health": 2513.5122, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 243.21173, "y": 177.05405, "rotation": 194.01257, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 228.76033, "y": 159.9485, "rotation": 193.70496, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 260.41608, "y": 192.50485, "rotation": 179.02231, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"}], "bulletList": [], "rand": "4cfc3c1b635d1e39,4029b88dcd621b92"},
+{"tick": 120, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 3925.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 257.9534, "y": 99.822136, "rotation": 171.44711, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 272.82318, "y": 163.15486, "rotation": 187.7532, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "vanquish", "team": "crux", "x": 200.69717, "y": 139.64384, "rotation": 153.42662, "health": 10980.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "sharded", "x": 95.98499, "y": 127.997314, "rotation": 0.0, "health": 2219.7656, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 65.447876, "y": 136.81503, "rotation": 192.65309, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 82.31238, "y": 144.7283, "rotation": 198.37782, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"}], "bulletList": [
+  {"type": 68, "team": "sharded", "x": 175.03352, "y": 138.56776, "rotation": 7.545165, "time": 20.0, "damage": 30.0},
+  {"type": 75, "team": "crux", "x": 125.74859, "y": 132.14867, "rotation": 187.44629, "time": 8.0, "damage": 37.5},
+  {"type": 74, "team": "crux", "x": 122.360115, "y": 128.53503, "rotation": 182.20982, "time": 6.0, "damage": 37.5}], "rand": "899e7f00d29e7efc,afeefc7c5fa7e60c"},
+{"tick": 160, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 3575.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 240.93884, "y": 112.513565, "rotation": 174.34915, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 255.61765, "y": 160.82684, "rotation": 187.7571, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "vanquish", "team": "crux", "x": 178.15994, "y": 150.91765, "rotation": 153.42949, "health": 10970.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "sharded", "x": 95.97692, "y": 128.00247, "rotation": 0.0, "health": 2093.7656, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 151.9341, "y": 116.979164, "rotation": 172.0773, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 168.46773, "y": 132.8973, "rotation": 180.413, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 190.63092, "y": 126.25037, "rotation": 177.79663, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"}], "bulletList": [
+  {"type": 103, "team": "crux", "x": 153.36514, "y": 124.68405, "rotation": 176.16568, "time": 23.0, "damage": 52.5},
+  {"type": 68, "team": "sharded", "x": 133.57619, "y": 141.02318, "rotation": 18.753725, "time": 10.0, "damage": 30.0},
+  {"type": 74, "team": "crux", "x": 159.88503, "y": 142.53459, "rotation": 193.39334, "time": 1.0, "damage": 37.5}], "rand": "c77b7751b67f7560,8aea9791ad31b14a"},
+{"tick": 200, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 3530.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 223.43326, "y": 117.034966, "rotation": 175.2324, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 240.55052, "y": 162.49089, "rotation": 188.81792, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "vanquish", "team": "crux", "x": 170.08437, "y": 154.9573, "rotation": 153.43243, "health": 10960.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "sharded", "x": 95.95268, "y": 127.96985, "rotation": 0.0, "health": 1379.3011, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 103, "team": "crux", "x": 190.86363, "y": 109.26303, "rotation": 171.20004, "time": 8.0, "damage": 52.5},
+  {"type": 75, "team": "crux", "x": 108.07831, "y": 129.90532, "rotation": 189.04134, "time": 6.0, "damage": 37.5}], "rand": "6f77e3b35af3a282,db6ee9f09c0aec93"},
+{"tick": 240, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 3530.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 213.01813, "y": 117.21437, "rotation": 175.00046, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 231.09277, "y": 162.64482, "rotation": 189.30206, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "vanquish", "team": "crux", "x": 170.08437, "y": 154.9573, "rotation": 153.43243, "health": 10950.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "sharded", "x": 95.940346, "y": 127.965225, "rotation": 0.0, "health": 1102.8011, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 78.98876, "y": 152.22424, "rotation": 210.02878, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 96.634705, "y": 144.49634, "rotation": 193.35573, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 117.63577, "y": 154.2961, "rotation": 196.84583, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"}], "bulletList": [], "rand": "73fdb8280471cd34,7a4699cd05a0863c"},
+{"tick": 280, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 3005.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 206.69258, "y": 118.66302, "rotation": 175.31349, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 225.78033, "y": 163.91302, "rotation": 189.9572, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "vanquish", "controller().target": "core-bastion@5,16"},
+  {"type": "vanquish", "team": "crux", "x": 170.08437, "y": 154.9573, "rotation": 153.43243, "health": 10940.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "sharded", "x": 95.93214, "y": 127.95428, "rotation": 0.0, "health": 728.47046, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 203.44246, "y": 151.31204, "rotation": 165.77263, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 225.16046, "y": 145.62904, "rotation": 171.04623, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"}], "bulletList": [
+  {"type": 75, "team": "crux", "x": 155.97266, "y": 151.06189, "rotation": 201.06079, "time": 3.0, "damage": 37.5}], "rand": "246d1d7f328e98a3,420417f546b80677"},
+{"tick": 320, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 2655.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 193.78789, "y": 119.253685, "rotation": 175.13603, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "disrupt-missile", "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 214.43542, "y": 163.12114, "rotation": 190.348, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "disrupt-missile", "controller().target": "core-bastion@5,16"},
+  {"type": "stell", "team": "sharded", "x": 95.93193, "y": 127.94342, "rotation": 0.0, "health": 533.15106, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 103, "team": "crux", "x": 131.95059, "y": 118.40203, "rotation": 171.22202, "time": 17.0, "damage": 52.5}], "rand": "3f6154964cb1f9c2,c102a235bfd04c8b"},
+{"tick": 360, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 2655.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 164.04828, "y": 116.05432, "rotation": 172.43391, "health": 5974.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "disrupt-missile", "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 186.42123, "y": 159.18564, "rotation": 190.80667, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "disrupt-missile", "controller().target": "core-bastion@5,16"},
+  {"type": "stell", "team": "sharded", "x": 95.91951, "y": 127.938354, "rotation": 0.0, "health": 382.65106, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 125.42769, "y": 163.1237, "rotation": 200.91812, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 148.41084, "y": 158.18597, "rotation": 206.3781, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"},
+  {"type": "disrupt-missile", "team": "crux", "x": 163.36705, "y": 176.81837, "rotation": 183.98814, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"}], "bulletList": [
+  {"type": 103, "team": "crux", "x": 161.48973, "y": 128.93553, "rotation": 178.51692, "time": 1.0, "damage": 52.5}], "rand": "37f87bad61d796b5,f8f3be732d3f1a81"},
+{"tick": 400, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 2051.88, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 136.38559, "y": 116.607956, "rotation": 170.5411, "health": 5948.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": null, "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 162.5713, "y": 157.92268, "rotation": 192.33228, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": null, "controller().target": "core-bastion@5,16"},
+  {"type": "stell", "team": "sharded", "x": 95.91788, "y": 127.92862, "rotation": 0.0, "health": 236.80188, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "c6720cbad8331096,367be3275e58487a"},
+{"tick": 440, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 1866.8799, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 127.77161, "y": 113.936295, "rotation": 167.83159, "health": 5922.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "disrupt-missile", "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 150.00476, "y": 157.21638, "rotation": 193.38086, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": "disrupt-missile", "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt-missile", "team": "crux", "x": 68.90438, "y": 152.57039, "rotation": 191.36584, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"}], "bulletList": [], "rand": "77a8a1eed70d4b38,92f6f087c9cb637d"},
+{"tick": 480, "builds": [
+  {"at": "5,16", "block": "core-bastion", "team": "sharded", "rotation": 0, "health": 1491.6799, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "quell", "team": "crux", "x": 124.80062, "y": 112.13193, "rotation": 166.18553, "health": 5922.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": null, "controller().target": "core-bastion@5,16"},
+  {"type": "disrupt", "team": "crux", "x": 142.60577, "y": 157.65865, "rotation": 194.5858, "health": 12000.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingFollowAI", "controller().following": null, "controller().target": "core-bastion@5,16"}], "bulletList": [
+  {"type": 103, "team": "crux", "x": 85.36056, "y": 128.56624, "rotation": 175.26482, "time": 10.0, "damage": 52.5}], "rand": "0610ae38d0befe6c,b133aac33e628297"}
+]}

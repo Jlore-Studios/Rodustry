@@ -84,14 +84,10 @@ elseif command == "coverage" then
 	end
 	local report = coverage.report(digests, coverage.classes())
 	for _, part in { { "block classes", report.blocks }, { "AI types", report.ai } } :: { any } do
-		local missing, total = {}, 0
-		for class, by in part[2] :: { [string]: { string } } do
+		local missing, total = coverage.missing(part[2]), 0
+		for _ in part[2] do
 			total += 1
-			if #by == 0 then
-				table.insert(missing, class)
-			end
 		end
-		table.sort(missing)
 		print(`{part[1]}: {total - #missing} of {total} covered. Without a scenario: {table.concat(missing, " ")}`)
 	end
 elseif command == "luau" and process.args[2] then
