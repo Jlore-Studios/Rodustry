@@ -8,7 +8,7 @@
 -- (bullet, color, damage, x, y, targetAngle, length). Use Team.derelict to damage everyone.
 --
 -- The branch's own random source is seeded by a count of the branches so far, as upstream's is, so what a branch does
--- depends on how many the process made before. resetSeed is the port's: whatever replays a world from its start calls it.
+-- depends on how many the process made before.
 local Angles = require("../arc/math/Angles")
 local EntityProcess = require("./EntityProcess")
 local Fx = require("../content/Fx")
@@ -26,6 +26,9 @@ local f32 = Num.f32
 
 local Lightning = {}
 
+-- The next bolt's seed. Whatever replays a world from its start sets it back to 0.
+Lightning.lastSeed = 0
+
 local random = Rand.new()
 local rect = Rect.new()
 local entities = Seq.new()
@@ -33,7 +36,6 @@ local hit = IntSet.new()
 local maxChain = 8
 local hitRange = 30
 local bhit = false
-Lightning.lastSeed = 0
 
 -- Vars, World and Bullets need the content, which needs this module's users, so they are required on first use.
 local varsModule: any = nil
@@ -158,7 +160,7 @@ end
 
 local function nextSeed(): number
 	local seed = Lightning.lastSeed
-	Lightning.lastSeed = Num.int32(Lightning.lastSeed + 1)
+	Lightning.lastSeed = Num.int32(seed + 1)
 	return seed
 end
 
@@ -172,10 +174,6 @@ function Lightning.create(a: any, b: any, c: any, d: number, e: number, f: numbe
 	else
 		createLightningInternal(nil, damageLightning(), nextSeed(), a, b, c, d, e, f, g)
 	end
-end
-
-function Lightning.resetSeed()
-	Lightning.lastSeed = 0
 end
 
 return Lightning
