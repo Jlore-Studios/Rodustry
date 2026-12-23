@@ -5,6 +5,7 @@
 
 local assert = require("../../assert")
 local Blocks: any = require("../../../src/core/content/Blocks")
+local Call: any = require("../../../src/core/gen/Call")
 local Core = require("../../../src/core/arc/Core")
 local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
@@ -12,6 +13,8 @@ local GameState = require("../../../src/core/core/GameState")
 local Groups: any = require("../../../src/core/gen/Groups")
 local Items: any = require("../../../src/core/content/Items")
 local Logic = require("../../../src/core/core/Logic")
+local MapObjectives: any = require("../../../src/core/game/MapObjectives")
+local MockSettings: any = require("../../../src/core/arc/mock/MockSettings")
 local Team = require("../../../src/core/game/Team")
 local Teams: any = require("../../../src/core/game/Teams")
 local Time = require("../../../src/core/arc/util/Time")
@@ -289,6 +292,45 @@ return games({
 		assert.equal(stats.unitsCreated, 0)
 		Events.fire(EventType.UnitCreateEvent.new({ team = rules.defaultTeam }))
 		assert.equal(stats.unitsCreated, 1)
+	end,
+
+	["the server's administration is saved with the settings, in the menu and as the game closes"] = function(logic)
+		local saved = 0
+		Vars.netServer = {
+			admins = {
+				forceSave = function(_self: any)
+					saved += 1
+				end,
+			},
+		} :: any
+		local settings = MockSettings.new()
+		local modified = true
+		settings.modified = function()
+			return modified
+		end
+		Core.settings = settings
+		logic:reset()
+		saved = 0
+		logic:update()
+		assert.equal(saved, 1)
+		modified = false
+		logic:update()
+		assert.equal(saved, 1, "nothing to save")
+		modified = true
+		start(logic, { waves = false, canGameOver = false })
+		saved = 0
+		logic:update()
+		assert.equal(saved, 0, "not while the game plays")
+		logic:dispose()
+		assert.equal(saved, 1)
+	end,
+
+	["a call to clear the objectives does"] = function(logic)
+		start(logic, { waves = false, canGameOver = false })
+		local objectives = Vars.state.rules.objectives
+		objectives.all:add(MapObjectives.TimerObjective.new("wait", 60))
+		Call.clearObjectives()
+		assert.equal(objectives.all.size, 0)
 	end,
 
 	["buildAi gives a team one builder, but not in PvP"] = function(logic)

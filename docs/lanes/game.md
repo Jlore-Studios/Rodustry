@@ -13,8 +13,8 @@ See [LANES.md](../LANES.md).
 - Slice 3 (`lane/game-03-universe`, on top of slice 2): Universe, FogControl, the rest of SectorInfo, Teams and
   CampaignRules. `Vars.initWorld()` makes `fogControl`, and `universe` where the host has made `Core.settings`. A
   planet's campaign rules and difficulty are the real classes, and its angles follow the universe (`type/Planet`).
-- Slice 4 (`lane/game-04-logic`, on top of slice 3 and `train/1223-0515`): Logic whole but for what waits on UI, Saves
-  and NetServer. It has every listener, `updateWeather`, `checkGameState`, the captures, wins and losses, and what the
+- Slice 4 (`lane/game-04-logic`, on top of slice 3 and `train/1223-0515`): Logic whole but for what waits on UI and
+  Saves. It has every listener, `updateWeather`, `checkGameState`, the captures, wins and losses, and what the
   rules do for a team (`fillItems`, `buildAi`, `rtsAi`, `prebuildAi`). The parity harness plays on the real world,
   spawner and pathfinders, and has two new metrics, `game` and `plans`. The nine `game-*` scenarios are the slice's
   proof: a win by waves, a lost core, attack mode won and lost, PvP, ghost blocks, weather, team rules, fog.
@@ -88,7 +88,6 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
   (Universe's loadouts).
 - `maps`: `Sector.saveInfo` and `loadInfo`, which need JsonIO. `SectorInfo.prepare` and `Universe.runTurn` call them.
 - `ui`: the game over screen (`Logic.gameOver`). `saves`: `Saves.saveSector` (`Logic.sectorCapture` on a client).
-  `mod`: NetServer, for the administration `Logic.dispose` and `Logic.update` save.
 - `entities` and `units`: `UnitType.naval`, which
   `UnitType.init` sets from the unit's entity (`Waves.generate` errors until then); `UnitType.spawn` and Payloadc
   (`SpawnGroup.createUnit`).
