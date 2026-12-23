@@ -2796,6 +2796,16 @@ local function runSteps(rand: any, want: any, list: any, types: { any })
 			if rand:randomInt(5) > 0 then
 				u:moveAt(way)
 			end
+			if u.components.WaterMoveComp then
+				-- one that flies leaves no wake, and one that is added again starts a new one
+				if i // #types % 3 == 1 and j >= 30 and j < 60 then
+					u.elevation = 1
+				end
+				if i // #types % 3 == 2 and j == 40 then
+					u:remove()
+					u:add()
+				end
+			end
 			Time.update()
 			u:update()
 			if u:isAdded() and j % 2 == 0 then
@@ -2807,7 +2817,7 @@ local function runSteps(rand: any, want: any, list: any, types: { any })
 			if u.components.WaterMoveComp and j % 15 == 14 then
 				-- in fog the type draws nothing, and the wake is there still
 				local fog, x, was = rules.fog, u.x, u.team
-				rules.fog, u.team, u.x = true, Team.crux, 100
+				rules.fog, u.team, u.x = true, Team.crux, if j % 30 == 29 then -100 else 100
 				list:begin()
 				Draw.reset()
 				Draw.z(5)
@@ -2838,6 +2848,9 @@ local function runBeams(rand: any, want: any, list: any, builders: { any }, own:
 	local B = Blocks :: any
 	local rules = Vars.state.rules
 	local blocks = { B.copperWall, B.titaniumWallLarge, B.itemBridge, B.copperWallLarge, B.thoriumWall }
+	-- the cores went with the units' ends
+	Vars.world:tile(12, 12):setBlock(B.coreShard, Team.sharded, 0)
+	Vars.world:tile(37, 36):setBlock(B.coreShard, Team.crux, 0)
 	for i = 0, 159 do
 		clearing()
 		local team = if rand:randomInt(3) == 0 then Team.crux else Team.sharded
@@ -2858,8 +2871,13 @@ local function runBeams(rand: any, want: any, list: any, builders: { any }, own:
 			local plan: any = if rand:randomInt(3) == 0
 				then BuildPlan.new(x, y)
 				else BuildPlan.new(x, y, rand:randomInt(3), block)
-			if rand:randomInt(12) == 0 then
+			local away = rand:randomInt(12)
+			if away == 0 then
 				plan.x += 60
+			elseif away <= 2 then
+				-- on the map, and mostly too far
+				plan.x = if u:tileX() < 25 then 48 else 1
+				plan.y = if u:tileY() < 25 then 48 else 1
 			end
 			u.plans:addLast(plan)
 			if plan.block == B.itemBridge then
@@ -3109,9 +3127,16 @@ function unitruns.looks()
 			sounds += 1
 			return heard(sounds)
 		end
+		local B = Blocks :: any
 		for _, block in Vars.content:blocks() do
 			if block:isFloor() and block.walkSound ~= Sounds.none then
 				set(block, "walkSound", nextSound())
+			end
+			-- a floor's colour comes from its sprite: one in four has none here, and gives water's
+			if block:isFloor() and block ~= B.air and (block == B.water or block.id % 4 ~= 0) then
+				local id = block.id
+				local red, green, blue = f32(id * 37 % 100 / 100), f32(id * 53 % 100 / 100), f32(id * 71 % 100 / 100)
+				set(block, "mapColor", Color.new(red, green, blue))
 			end
 			-- the port draws the look of rubble and scorches from a source of its own
 			if block.createRubble then
@@ -3134,7 +3159,6 @@ function unitruns.looks()
 		end
 		runSteps(rand, want, list, types)
 
-		local B = Blocks :: any
 		set(Renderer, "bridgeOpacity", 0.75)
 		for _, block in { B.copperWall, B.titaniumWallLarge, B.itemBridge, B.copperWallLarge, B.thoriumWall } do
 			set(block, "fullIcon", half)

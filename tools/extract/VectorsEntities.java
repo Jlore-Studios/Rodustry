@@ -2405,6 +2405,14 @@ public class VectorsEntities{
             Seq<Block> rubble = Vars.content.blocks().select(b -> b.createRubble);
             rubble.each(b -> b.createRubble = false);
             undo.add(() -> rubble.each(b -> b.createRubble = true));
+            // a floor's colour comes from its sprite: one in four has none here, and gives water's
+            for(Block block : Vars.content.blocks()){
+                if(block instanceof mindustry.world.blocks.environment.Floor f && f != Blocks.air && (f == Blocks.water || f.id % 4 != 0)){
+                    var old = f.mapColor;
+                    undo.add(() -> f.mapColor = old);
+                    f.mapColor = new Color(f.id * 37 % 100 / 100f, f.id * 53 % 100 / 100f, f.id * 71 % 100 / 100f);
+                }
+            }
             UnitType[] types = {UnitTypes.dagger, UnitTypes.fortress, UnitTypes.scepter, UnitTypes.reign, UnitTypes.vela, UnitTypes.atrax, UnitTypes.spiroct, UnitTypes.arkyid, UnitTypes.toxopid,
                 UnitTypes.merui, UnitTypes.anthicus, UnitTypes.tecta, UnitTypes.stell, UnitTypes.precept, UnitTypes.conquer, UnitTypes.risso, UnitTypes.sei, UnitTypes.aegires};
             for(UnitType type : types){
@@ -2435,6 +2443,14 @@ public class VectorsEntities{
                 for(int j = 0; j < 90 && u.isAdded(); j++){
                     if(j % 30 == 29) way.setAngle(rand.random(360f));
                     if(rand.random(5) > 0) u.moveAt(way);
+                    if(u instanceof WaterMovec){
+                        // one that flies leaves no wake, and one that is added again starts a new one
+                        if(i / types.length % 3 == 1 && j >= 30 && j < 60) u.elevation = 1f;
+                        if(i / types.length % 3 == 2 && j == 40){
+                            u.remove();
+                            u.add();
+                        }
+                    }
                     Time.update();
                     u.update();
                     if(u.isAdded() && j % 2 == 0) u.move(way.x, way.y);
@@ -2447,7 +2463,7 @@ public class VectorsEntities{
                         Vars.state.rules.fog = true;
                         Team was = u.team;
                         u.team = Team.crux;
-                        u.x = 100f;
+                        u.x = j % 30 == 29 ? -100f : 100f;
                         Draw.reset();
                         Draw.z(5f);
                         String drew = VectorsView.drawn(u::draw);
@@ -2478,6 +2494,9 @@ public class VectorsEntities{
             bridge.bridgeRegion = plain;
             bridge.arrowRegion = wide;
             UnitType[] builders = {UnitTypes.poly, UnitTypes.alpha, UnitTypes.nova, UnitTypes.mega};
+            // the cores went with the units' ends
+            Vars.world.tile(12, 12).setBlock(Blocks.coreShard, Team.sharded, 0);
+            Vars.world.tile(37, 36).setBlock(Blocks.coreShard, Team.crux, 0);
             for(int i = 0; i < 160; i++){
                 clearing();
                 Unit u = make(builders[i % builders.length], rand.random(3) == 0 ? Team.crux : Team.sharded, rand.random(100f, 300f), rand.random(100f, 300f), rand);
@@ -2493,7 +2512,13 @@ public class VectorsEntities{
                     Block block = blocks[rand.random(blocks.length - 1)];
                     int x = u.tileX() + rand.random(-6, 6), y = u.tileY() + rand.random(-6, 6);
                     BuildPlan plan = rand.random(3) == 0 ? new BuildPlan(x, y) : new BuildPlan(x, y, rand.random(3), block);
-                    if(rand.random(12) == 0) plan.x += 60;
+                    int away = rand.random(12);
+                    if(away == 0) plan.x += 60;
+                    if(away == 1 || away == 2){
+                        // on the map, and mostly too far
+                        plan.x = u.tileX() < 25 ? 48 : 1;
+                        plan.y = u.tileY() < 25 ? 48 : 1;
+                    }
                     u.plans.addLast(plan);
                     if(plan.block == Blocks.itemBridge){
                         BuildPlan other = new BuildPlan(x + 2, y, 0, Blocks.itemBridge);
