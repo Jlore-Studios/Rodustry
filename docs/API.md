@@ -259,8 +259,9 @@ Its events, beside those of any world (but `teamOut` and `roundOver`, which a ca
 `saveCampaign()` holds what is researched and paid for, every sector's save and state, the planets' rules and statistics, and
 the universe's time. It is a zip like the one that Mindustry's "export data" makes, with the campaign alone in it, and an
 export of Mindustry's is a `state` too: only its campaign is read. Nothing else saves a campaign, so keep it from time to
-time, and after `sectorCaptured`, `sectorLost` and `sectorStarted`. As with `save()`, a world made of it goes on from the
-same place but isn't the same to the bit.
+time, and after `sectorCaptured`, `sectorLost`, `sectorStarted` and `researched`. A world made of it begins on the sector
+that was played last, unless `sector` says otherwise. As with `save()`, a world made of it goes on from the same place but
+isn't the same to the bit.
 
 **What it weighs.** Hardly more than its sectors' maps, however much is built there. 10 of Serpulo's sectors with 1,500 buildings
 in each are 0.33 MB, and 0.43 MB as the Base64 text that a data store takes, a tenth of the 4 MB that one key holds. 26 sectors
@@ -813,8 +814,9 @@ local server = Server.start({
   base parts.
 - **The whole campaign is one round.** Going to another sector ends none: whoever is there comes along, and `onEvent` hears
   `world` and `sectorStarted`. The world stands still while nobody is in it, and so does the rest of the planet.
-- **It is saved** as a sector begins, is captured or lost, half a minute apart at least, every two minutes, and as the server
-  stops or closes, whatever your script does. One that closes while the campaign still loads lets go of it, and `start` errors. That takes the server about as long as a save of the sector's map.
+- **It is saved** as a sector begins, is captured or lost and as something is researched, half a minute apart at least,
+  every two minutes, and as the server stops or closes, whatever your script does. One that closes while the campaign still
+  loads lets go of it, and `start` errors. That takes the server about as long as a save of the sector's map.
 - **One server at a time plays a campaign.** `Server.campaignStore(id, name?)` is a data store, `"RodustryCampaigns"` if it has no
   name, and `id` the campaign's own, up to 30 letters. While another server has it, `start` waits ten seconds for it, and then it is
   an error, `"another server plays this campaign"`: bring the player there, or start something else. A server that crashed has it for

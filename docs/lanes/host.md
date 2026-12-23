@@ -149,6 +149,9 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
    `BindToClose`, which `start` binds before the place can have its handle. After 15 seconds, or if the launch fails, it gives what it gave
    before: the last whole campaign. After `stop` it is nil as ever, for the store or another server may have the campaign by
    then. It isn't for `save`: a round that has just begun is nothing to lose.
+10. `lane/host-12-small`: a campaign goes on in the sector played last, not the one landed on last (upstream notes only
+   landings: `src/api/Campaign.luau` sees to it), what is researched is saved within half a minute, and the client asks the
+   server for nothing before it is there, so that Roblox has no wait without an end to warn of.
 
 ## Needs a person
 
