@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/Turret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the heat bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- The turret most turrets extend: it tracks a target in range, turns toward it, warms up,
 -- reloads and fires its shoot pattern with whatever ammo its subclass keeps.
@@ -16,10 +16,10 @@
 --     isShootingField, and rotationField is BaseTurretBuild's.
 --   - The unit is UnitTypes.block's, made with the building as upstream's is, since it
 --     takes an entity id. unit.controller() instanceof Player is unit:isPlayer().
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: the contents of the heat bar, which setBars stores under its name.
 local BaseTurret = require("./BaseTurret")
 local Angles = require("../../../../arc/math/Angles")
+local Bar = require("../../../../ui/Bar")
+local Core: any = require("../../../../arc/Core")
 local Block = require("../../../Block")
 local BlockStatus = require("../../../meta/BlockStatus")
 local Building: any = require("../../../../entities/Building")
@@ -61,13 +61,13 @@ export type Turret = any
 -- After being logic-controlled and this much time passes, the turret resumes normal AI.
 Turret.logicControlCooldown = 60 * 2
 
-local function notPorted(what: string): never
-	error(`Turret: not yet ported ({what})`, 3)
-end
-
+local unitsModule: any = nil
 -- These modules use the turrets, or are other lanes' still, so they are required on first use.
 local function units(): any
-	return (require :: any)("../../../../entities/Units")
+	if unitsModule == nil then
+		unitsModule = (require :: any)("../../../../entities/Units")
+	end
+	return unitsModule
 end
 
 local function predict(): any
@@ -230,8 +230,18 @@ function Turret.setBars(self: Turret)
 	BaseTurret.setBars(self)
 
 	if self.heatRequirement > 0 then
-		self:addBar("heat", function(_entity: any): any
-			return notPorted("UI")
+		self:addBar("heat", function(entity: any): any
+			return Bar.new(function(): string
+				local efficiency = Num.min(f32(entity.heatReq / self.heatRequirement), self.maxHeatEfficiency)
+				return Core.bundle:format(
+					"bar.heatpercent",
+					{ Num.toInt(entity.heatReq), Num.toInt(f32(efficiency * 100)) }
+				)
+			end, function(): any
+				return Pal.lightOrange
+			end, function(): number
+				return f32(entity.heatReq / self.heatRequirement)
+			end)
 		end)
 	end
 end

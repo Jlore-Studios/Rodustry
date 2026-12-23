@@ -608,8 +608,7 @@ return {
 		assert.equal(seen, 6, "every Java unit case replayed")
 		assert.equal(reconstructor.stats.timePeriod, 600, "a reconstructor's period is its construct time")
 
-		-- The factories' and the assembler's output values are StatValues: calling one waits
-		-- for the UI tables.
+		-- What the output values make is UnitOutputs.spec's.
 		local function statValues(block: any, statName: string): any
 			for _, entry in block.stats:toMap():entries() do
 				for _, inner in entry.value:entries() do
@@ -623,9 +622,6 @@ return {
 		for _, name in { "unitFactory", "reconstructor", "unitAssembler" } do
 			local outputValues = statValues(byName[name], "output")
 			assert.equal(outputValues.size, 1, name)
-			assert.errors(function()
-				outputValues:get(0)({})
-			end, "not yet ported (UI)", `{name}'s output value`)
 		end
 
 		-- A repair turret that accepts coolant drops a boosting consumer's booster entry,

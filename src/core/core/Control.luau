@@ -17,8 +17,8 @@
 -- - A SaveException is an error whose class, as Throwable.of() reads it, is mindustry.io.SaveIO$SaveException.
 --
 -- Partial (port/status.json), each erroring "not yet ported" until a host or another lane sets it:
--- - saves (game/Saves) and input (input/DesktopInput, MobileInput) are fields that error when used. createPlayer() needs gen/Player, playSector() needs net/WorldReloader (playSectorReloader and playNewSector are
---   given one) and, for a base that was lost, SectorDamage. A changed UI scale's dialog needs BaseDialog.
+-- - saves (game/Saves) and input (input/DesktopInput, MobileInput) are fields that error when used. createPlayer() needs
+--   gen/Player, and a base that was lost needs SectorDamage. A changed UI scale's dialog isn't there either.
 local AttackIndicators = require("../game/AttackIndicators")
 local Build = require("../world/Build") :: any
 local Building = require("../entities/Building") :: any
@@ -47,6 +47,7 @@ local Throwable = require("../java/Throwable")
 local Time = require("../arc/util/Time")
 local Vars = require("../Vars")
 local WorldParams = require("../world/WorldParams") :: any
+local WorldReloader = require("../net/WorldReloader") :: any
 
 local f32 = Num.f32
 local State = GameState.State
@@ -276,10 +277,6 @@ function Control.construct(self: Control)
 	self.saves = missing("Saves")
 	self.sound = SoundControl.new()
 	self.input = missing("DesktopInput")
-	-- new WorldReloader().
-	self.newReloader = function(): any
-		return notPorted("WorldReloader")
-	end
 	self.indicators = AttackIndicators.new()
 	self.lastDamagedCore = nil
 
@@ -516,7 +513,7 @@ end
 
 -- playSector(sector) or playSector(origin, sector).
 function Control.playSector(self: Control, a: any, b: any?)
-	self:playSectorReloader(a, if b ~= nil then b else a, self.newReloader())
+	self:playSectorReloader(a, if b ~= nil then b else a, WorldReloader.new())
 end
 
 local function isSaveException(e: any): boolean

@@ -495,7 +495,7 @@ return {
 		assert.equal(seen, 3, "the Java unit type cases replayed")
 	end,
 
-	["a type makes units of the class its name has, and display errors"] = function()
+	["a type makes units of the class its name has"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
 		local made = u:create(Team.crux)
@@ -519,9 +519,6 @@ return {
 		assert.equal(u:sense(LAccess.payloadCapacity), 0)
 		assert.equal(u:sense(LAccess.health), u.health)
 		assert.equal(u:senseObject(LAccess.name), u.name)
-		assert.errors(function()
-			u:display({}, nil)
-		end, "UI")
 	end,
 
 	["beforeParse clears the caches"] = function()

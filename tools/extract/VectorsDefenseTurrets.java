@@ -9,6 +9,7 @@
 package rodustry;
 
 import arc.*;
+import arc.audio.*;
 import arc.func.*;
 import arc.graphics.*;
 import arc.math.*;
@@ -179,7 +180,12 @@ public class VectorsDefenseTurrets{
         block.coolEffect = new ProbeEffect(14);
         block.shootSound = new ProbeSound();
         block.chargeSound = new ProbeSound();
-        block.loopSound = Sounds.none;
+        block.loopSound = new ProbeSound();
+        block.loopSoundVolume = 0.8f;
+        Core.audio = new Audio(false){
+            @Override public void set(int id, float pan, float volume){ row(CALL, VOICE, id, pan, volume); }
+            @Override public void stop(int id){ row(CALL, STOP, id); }
+        };
         return block;
     }
 

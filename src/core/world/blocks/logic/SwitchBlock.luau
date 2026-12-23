@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/SwitchBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the boolean config, accessible, canBreak and SwitchBuild; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: translated to Luau.
 
 -- A switch logic can read and a player can flip: its building's enabled
 -- state is the switch, its config sets that state, and tapping it flips
@@ -10,12 +10,10 @@
 -- The translation: Boolean.class, the config key, is Block.BOOLEAN
 -- (Block's header), and the handler is upstream's assignment to the
 -- building's enabled, live on anything holding that field, as Door's is.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - SwitchBuild's draw. The on region stays nil.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
 local Sounds = require("../../../gen/Sounds")
 local Vars = require("../../../Vars")
@@ -85,8 +83,12 @@ function SwitchBuild.configTapped(self: any): boolean
 	return false
 end
 
-function SwitchBuild.draw(_self: any)
-	error("SwitchBlock: not yet ported (rendering)", 2)
+function SwitchBuild.draw(self: any)
+	Building.draw(self)
+
+	if self.enabled then
+		Draw.rect((self.block :: any).onRegion, self.x, self.y)
+	end
 end
 
 function SwitchBuild.config(self: any): boolean

@@ -1,6 +1,14 @@
 // Rodustry: original file (GPL-3.0).
-// The renderers' test vectors: voronoi.json, which borders Voronoi finds between points, and what upstream's FloorRenderer and BlockRenderer put on the screen, frame by frame, over
-// small worlds that change, written to RODUSTRY_OUT/vectors/renderers.json (tests/core/graphics/Renderers.spec.luau).
+// The renderers' test vectors, written to RODUSTRY_OUT/vectors:
+//   renderers.json      what FloorRenderer and BlockRenderer put on the screen, frame by frame, over worlds that change
+//   voronoi.json        which borders Voronoi finds between points
+//   fogrenderer.json    what FogRenderer puts on the screen and in its buffers
+//   envrenderers.json   what EnvRenderers draw, at many times
+//   particles.json      what ParticleRenderer makes of its particles
+//   overlays.json       what OverlayRenderer draws, and has the player's input draw (["told", what])
+//   menus.json          the worlds MenuRenderer makes up, and what it draws of them, its two kept lists as ["list", which]
+//   collisions.json     what DebugCollisionRenderer draws
+// tests/core/graphics has a spec for each.
 //
 // Upstream's own renderers run, on an OpenGL that does nothing but note what it is told: Gl's calls go through an
 // interface, so one that answers as a driver would (a shader compiles, a buffer has a number) is enough. A frame is what
@@ -10,7 +18,9 @@
 //   ["proj", x scale, y scale, x, y]   the projection of the sprites after it, when it isn't the one before
 //   ["floor", chunk x, chunk y, layer] a chunk's layer of the floor
 //   ["blocks", chunk x, chunk y, cache layer, z] a chunk of cached blocks
-//   ["blit", texture, shader]
+//   ["blit", texture, shader]          with a blending after it, if Gl was given another than the normal one
+//   ["scissor", x, y, width, height]   what is drawn from here on is cut to it, or ["scissor"], to nothing
+//   ["p", x, y, abgr, z]               one white pixel
 //   ["r" ...] and ["q" ...]            VectorsView's sprites and quads; one with a shader is ["shaded", shader, it]
 // A frame's "lists" say what is in the chunks it draws that it hasn't said yet, or that changed: the names of all sprites,
 // by their numbers in "names", and the corners of some, read back from the meshes. The floor's are packed to 16 bits, so
@@ -38,8 +48,10 @@ import mindustry.game.Teams.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.input.*;
+import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.environment.*;
+import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
 import java.lang.reflect.*;
@@ -77,6 +89,18 @@ public class VectorsRenderers{
                 gl();
                 save(dir, "renderers", renderers());
                 save(dir, "voronoi", voronoi());
+                save(dir, "fogrenderer", fogRenderer());
+                Graphics graphics = Core.graphics;
+                Core.graphics = new arc.mock.MockGraphics(){
+                    @Override public int getWidth(){ return 640; }
+                    @Override public int getHeight(){ return 400; }
+                };
+                save(dir, "envrenderers", envRenderers());
+                save(dir, "particles", particles());
+                save(dir, "overlays", overlays());
+                save(dir, "menus", menus());
+                save(dir, "collisions", collisions());
+                Core.graphics = graphics;
             });
         }finally{
             Core.gl = before;
@@ -125,7 +149,13 @@ public class VectorsRenderers{
 
     // OpenGL, as far as it is asked.
 
-    static int ids, unit, boundFrame, boundArray, program, clearColor;
+    static int ids, unit, boundFrame, boundArray, program, clearColor, blendTo = GL20.GL_ONE_MINUS_SRC_ALPHA;
+    static boolean scissor;
+    static float uniform;
+    /** How many points were drawn last. */
+    static int dots;
+    /** The frame buffers of what is drawn now, by name. */
+    static final ObjectMap<String, FrameBuffer> buffers = new ObjectMap<>();
     static final IntMap<Integer> boundTextures = new IntMap<>();
 
     static void gl(){
@@ -147,8 +177,24 @@ public class VectorsRenderers{
                 // A Tex has no target, and Gl keeps no count of it.
                 case "glBindTexture" -> { if((int)args[0] == GL20.GL_TEXTURE_2D) boundTextures.put(unit, (int)args[1]); }
                 case "glUseProgram" -> program = (int)args[0];
+                case "glUniform1f" -> uniform = (float)args[1];
+                case "glBlendFuncSeparate" -> blendTo = (int)args[1];
+                case "glEnable" -> { if((int)args[0] == GL20.GL_SCISSOR_TEST) scissor = true; }
+                case "glDisable" -> {
+                    if((int)args[0] == GL20.GL_SCISSOR_TEST){
+                        scissor = false;
+                        events.add("[\"scissor\"]");
+                    }
+                }
+                case "glScissor" -> {
+                    if(!scissor) throw new IllegalStateException("a scissor that does nothing");
+                    events.add("[\"scissor\", " + args[0] + ", " + args[1] + ", " + args[2] + ", " + args[3] + "]");
+                }
                 case "glDrawElements" -> drew((int)args[1], args[3] instanceof Integer at ? at : 0);
-                case "glDrawArrays" -> drew((int)args[2], (int)args[1]);
+                case "glDrawArrays" -> {
+                    if((int)args[0] == GL20.GL_POINTS) dots = (int)args[2];
+                    else drew((int)args[2], (int)args[1]);
+                }
             }
             Class<?> type = method.getReturnType();
             if(type == int.class) return name.startsWith("glGen") || name.startsWith("glCreate") ? ++ids : 0;
@@ -175,9 +221,17 @@ public class VectorsRenderers{
         return name.equals("effect") ? renderer.effectBuffer : (FrameBuffer)read(blocks, BlockRenderer.class, name);
     }
 
+    static ObjectMap<String, FrameBuffer> targets(){
+        ObjectMap<String, FrameBuffer> all = buffers.copy();
+        for(String name : new String[]{"shadows", "dark", "effect"}) all.put(name, buffer(name));
+        return all;
+    }
+
     static String target(){
         if(boundFrame == 0) return "screen";
-        for(String name : new String[]{"shadows", "dark", "effect"}) if(frame(buffer(name)) == boundFrame) return name;
+        // One whose buffer is still in the making.
+        if(opening) return "menu";
+        for(var entry : targets()) if(frame(entry.value) == boundFrame) return entry.key;
         throw new IllegalStateException("an unknown frame buffer");
     }
 
@@ -196,6 +250,7 @@ public class VectorsRenderers{
 
     /** A mesh was drawn: whose, by the buffer its vertices are in. */
     static void drew(int count, int offset){
+        if(drewMenu(offset)) return;
         Mesh[][][] cache = (Mesh[][][])read(floor, FloorRenderer.class, "cache");
         for(int x = 0; x < cache.length; x++) for(int y = 0; y < cache[0].length; y++) for(int i = 0; i < cache[x][y].length; i++){
             if(cache[x][y][i] == null || vertices(cache[x][y][i]) != boundArray) continue;
@@ -222,11 +277,14 @@ public class VectorsRenderers{
             }
             return;
         }
-        events.add("[\"blit\", \"" + textureName(boundTextures.get(0)) + "\", \"" + programName() + "\"]");
+        String shader = programName();
+        // One with no texture of its own: what is bound is whatever came last.
+        String texture = shader.equals("caustics") ? "none" : textureName(boundTextures.get(0));
+        events.add("[\"blit\", \"" + texture + "\", \"" + shader + "\"" + (blendTo == GL20.GL_ONE ? ", \"additive\"" : "") + "]");
     }
 
     static String textureName(int handle){
-        for(String name : new String[]{"shadows", "dark", "effect"}) if(buffer(name).getTexture().getTextureObjectHandle() == handle) return name;
+        for(var entry : targets()) if(entry.value.getTexture().getTextureObjectHandle() == handle) return entry.key;
         throw new IllegalStateException("an unknown texture");
     }
 
@@ -303,6 +361,10 @@ public class VectorsRenderers{
         tell(key, textures, all);
     }
 
+    static boolean indexed(SpriteCache sprites){
+        return ((Mesh)read(sprites, SpriteCache.class, "mesh")).getNumIndices() > 0;
+    }
+
     static void list(String key, SpriteCache sprites, Object made){
         FloatBuffer from = ((Mesh)read(sprites, SpriteCache.class, "mesh")).getVerticesBuffer();
         Class<?> type = made.getClass();
@@ -311,8 +373,17 @@ public class VectorsRenderers{
         Seq<Texture> textures = new Seq<>();
         for(int t = 0; t < (int)read(made, type, "textureCount"); t++){
             int quads = ((int[])read(made, type, "counts"))[t] / 6;
-            for(int i = 0; i < quads; i++) textures.add(((Texture[])read(made, type, "textures"))[t]);
-            for(int i = 0; i < quads * 20; i++) all.add(from.get(at++));
+            for(int i = 0; i < quads; i++){
+                textures.add(((Texture[])read(made, type, "textures"))[t]);
+                for(int c = 0; c < 20; c++) all.add(from.get(at++));
+                // Without indices, a quad is two triangles: its corners 0, 1, 2, 2, 3, 0.
+                if(!indexed(sprites)){
+                    float[] last = all.items;
+                    int start = all.size - 20;
+                    for(int c = 0; c < 5; c++) last[start + 15 + c] = from.get(at++);
+                    at += 5;
+                }
+            }
         }
         tell(key, textures, all);
     }
@@ -431,14 +502,18 @@ public class VectorsRenderers{
         }
     }
 
+    static Object fogData() throws Exception{
+        Constructor<?> make = Class.forName("mindustry.game.FogControl$FogData").getDeclaredConstructor();
+        make.setAccessible(true);
+        return make.newInstance();
+    }
+
     /** Whoever looks, and isn't the computer, sees what is at fogX or to the right of it. */
     static void fog(int width, int height) throws Exception{
         field(FogControl.class, "ww").setInt(null, width);
         field(FogControl.class, "wh").setInt(null, height);
-        Class<?> type = Class.forName("mindustry.game.FogControl$FogData");
-        Constructor<?> make = type.getDeclaredConstructor();
-        make.setAccessible(true);
-        Object data = make.newInstance();
+        Object data = fogData();
+        Class<?> type = data.getClass();
         Bits seen = (Bits)read(data, type, "read");
         for(int x = fogX; x < width; x++) for(int y = 0; y < height; y++) seen.set(x + y * width);
         Object all = java.lang.reflect.Array.newInstance(type, 256);
@@ -965,5 +1040,737 @@ public class VectorsRenderers{
 
     static String json(String[] list){
         return "[\"" + String.join("\", \"", list) + "\"]";
+    }
+
+    // FogRenderer.
+
+    /** Which tiles were discovered, by a rule both sides know: derelict has none. */
+    static void discovered(int width, int height, int seed) throws Exception{
+        fog(width, height);
+        Object all = read(Vars.fogControl, FogControl.class, "fog");
+        for(Team team : new Team[]{Team.sharded, Team.crux}){
+            // fog() gives every team the same one.
+            Object data = fogData();
+            Bits bits = (Bits)read(data, data.getClass(), "staticData");
+            for(int i = 0; i < width * height; i++) if((i * 7 + seed + team.id * 3) % 11 < 3) bits.set(i);
+            java.lang.reflect.Array.set(all, team.id, data);
+        }
+        java.lang.reflect.Array.set(all, Team.derelict.id, null);
+    }
+
+    static String fogRenderer() throws Exception{
+        Rand rand = new Rand(77);
+        Vars.fogControl = (FogControl)unsafe(FogControl.class);
+        Vars.player = Player.create();
+        FogRenderer fog = new FogRenderer();
+        buffers.put("static", (FrameBuffer)read(fog, FogRenderer.class, "staticFog"));
+        buffers.put("dynamic", (FrameBuffer)read(fog, FogRenderer.class, "dynamicFog"));
+        Rules rules = Vars.state.rules;
+        String[] names = {"radar", "duo", "core-shard", "router", "ripple", "copper-wall", "lancer"};
+        UnitType[] types = {UnitTypes.dagger, UnitTypes.flare, UnitTypes.fortress};
+        int[][] sizes = {{30, 24}, {30, 24}, {17, 40}, {50, 21}};
+        StringJoiner worlds = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(int w = 0; w < sizes.length; w++){
+            int width = sizes[w][0], height = sizes[w][1];
+            Groups.clear();
+            // Without them the unmoved world before this one would not be left.
+            rules.fog = false;
+            Vars.world.resize(width, height);
+            Vars.world.beginMapLoad();
+            Vars.world.tiles.fill();
+            for(Tile tile : Vars.world.tiles) tile.setFloor(block("stone").asFloor());
+            for(var data : Vars.state.teams.getActive()) data.units.clear();
+            Vars.world.endMapLoad();
+            StringJoiner puts = new StringJoiner(", ", "[", "]"), units = new StringJoiner(", ", "[", "]"), frames = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 0; i < 14; i++){
+                int x = rand.random(3, width - 4), y = rand.random(3, height - 4);
+                if(!free(x, y, 3) || Vars.world.tile(x, y).block() != Blocks.air) continue;
+                puts.add(put(x, y, block(names[i % names.length]), i % 3 == 2 ? Team.crux : Team.sharded, 0));
+            }
+            for(int i = 0; i < 7; i++){
+                UnitType type = types[i % types.length];
+                Unit unit = type.create(i % 3 == 1 ? Team.crux : Team.sharded);
+                unit.set(rand.random(0f, width * 8f), rand.random(0f, height * 8f));
+                unit.team.data().units.add(unit);
+                units.add("[\"" + type.name + "\", " + unit.team.id + ", " + full(unit.x) + ", " + full(unit.y) + "]");
+            }
+            rules.staticFog = w != 1;
+            Arrays.fill(((Noted)Core.batch).noted, 0f);
+            for(int f = 0; f < 10; f++){
+                // The world before this one was as large, and none has seen anything new.
+                Team team = f == 6 ? Team.derelict : f == 3 || f == 4 ? Team.crux : Team.sharded;
+                set(Vars.player, "team", team);
+                discovered(width, height, f);
+                if(f == 5) rules.staticFog = !rules.staticFog;
+                if(f == 7) rules.staticFog = w != 1;
+                float alpha = f == 0 ? Float.NaN : f % 2 == 0 ? 0.25f : 0.75f;
+                rules.dynamicColor.set(0.1f, 0.2f, 0.3f, 1f).a = alpha;
+                rules.staticColor.set(0.3f, 0f, 0.1f, 0.5f);
+                Core.camera.position.set(rand.random(0f, width * 8f), rand.random(0f, height * 8f));
+                Core.camera.resize(rand.random(60f, 300f), rand.random(60f, 200f));
+                Core.camera.update();
+                StringJoiner told = new StringJoiner(", ", "[", "]");
+                for(int i = 0; i < (f % 3 == 2 || f == 9 && w % 2 == 0 ? 0 : 4); i++){
+                    // Some at a building of an even size, some at the edge or off it.
+                    Building at = i < 2 ? Groups.build.find(b -> b.block.size == 2) : null;
+                    int x = at != null ? at.tile.x + i : rand.random(0, width + 2), y = at != null ? at.tile.y : rand.random(0, height + 2), radius = rand.random(1, 30);
+                    fog.handleEvent(FogEvent.get(x, y, radius, team.id));
+                    told.add("" + x).add("" + y).add("" + radius);
+                }
+                // Another size without another world.
+                if(f == 9) Vars.world.tiles = new Tiles(width + 3, height + 2);
+                events.clear();
+                Draw.reset();
+                Draw.z(0f);
+                Draw.color(0.5f, 0.25f, 1f, 0.5f);
+                Draw.proj(Core.camera);
+                fog.drawFog();
+                frames.add("{\"team\": " + team.id + ", \"static\": " + rules.staticFog + ", \"alpha\": " + (Float.isNaN(alpha) ? "\"NaN\"" : full(alpha)) + ", \"camera\": [" + full(Core.camera.position.x) + ", " + full(Core.camera.position.y) + ", "
+                    + full(Core.camera.width) + ", " + full(Core.camera.height) + "], \"events\": " + told + ",\n\"filters\": [\"" + fog.getStaticTexture().getMagFilter() + "\", \"" + fog.getDynamicTexture().getMagFilter() + "\"], \"drawn\": " + take(events) + "}");
+            }
+            worlds.add("{\"width\": " + width + ", \"height\": " + height + ", \"puts\": " + puts + ", \"units\": " + units + ",\n\"frames\": " + frames + "}");
+        }
+        for(var data : Vars.state.teams.getActive()) data.units.clear();
+        Groups.clear();
+        buffers.clear();
+        rules.staticFog = false;
+        Vars.player = null;
+        Vars.fogControl = null;
+        return worlds.toString();
+    }
+
+    // EnvRenderers.
+
+    /** Assets that are there once they are asked for. */
+    public static class Assets extends AssetManager{
+        final Seq<String> asked = new Seq<>();
+        final ObjectMap<String, Texture> textures = new ObjectMap<>();
+        final Seq<Runnable> loaded = new Seq<>();
+
+        Assets(){
+            super(Vars.tree);
+        }
+
+        @Override
+        public synchronized <T> AssetDescriptor<T> load(String name, Class<T> type, AssetLoaderParameters<T> parameters){
+            var p = (arc.assets.loaders.TextureLoader.TextureParameter)(Object)parameters;
+            asked.add("[\"" + name + "\"" + (p == null ? "" : ", \"" + p.minFilter + "\", \"" + p.magFilter + "\", \"" + p.wrapU + "\", \"" + p.wrapV + "\", " + p.genMipMaps) + "]");
+            int size = name.equals("sprites/rays.png") ? 512 : 128;
+            Texture texture = new VectorsView.Tex(name, size, size);
+            textures.put(name, texture);
+            AssetDescriptor<T> descriptor = new AssetDescriptor<>(name, type, parameters);
+            loaded.add(() -> descriptor.loaded.get((T)texture));
+            return descriptor;
+        }
+
+        @Override
+        public synchronized <T> AssetDescriptor<T> load(String name, Class<T> type){
+            return load(name, type, null);
+        }
+
+        @Override
+        public synchronized <T> T get(String name, Class<T> type){
+            return (T)textures.get(name);
+        }
+    }
+
+    static String envRenderers() throws Exception{
+        Rand rand = new Rand(78);
+        Assets assets = new Assets();
+        AssetManager before = Core.assets;
+        Core.assets = assets;
+        set(renderer, "envRenderers", new Seq<>());
+        // What drifting particles ask: how much of the world the screen can show.
+        renderer.minZoomInGame = 0.5f;
+        Vars.control = (Control)unsafe(Control.class);
+        Vars.control.input = (InputHandler)unsafe(Input.class);
+        EnvRenderers.init();
+        StringJoiner filters = new StringJoiner(", ", "[", "]"), frames = new StringJoiner(",\n", "[\n", "\n]"), masks = new StringJoiner(", ", "[", "]");
+        for(Runnable run : assets.loaded) run.run();
+        for(String name : new String[]{"sprites/rays.png", "sprites/distortAlpha.png"}) filters.add("\"" + assets.textures.get(name).getMagFilter() + "\"");
+        for(var env : renderer.envRenderers) masks.add("" + env.env);
+        for(int f = 0; f < 16; f++){
+            int width = rand.random(30, 200), height = rand.random(30, 200);
+            Vars.world.tiles = new Tiles(width, height);
+            Time.time = f == 0 ? 0f : rand.random(0f, f < 10 ? 5000f : 900000f);
+            Vars.state.rules.fog = f % 2 == 1;
+            Core.camera.position.set(rand.random(0f, width * 8f), rand.random(-200f, height * 8f));
+            Core.camera.resize(rand.random(100f, 700f), rand.random(100f, 500f));
+            Core.camera.update();
+            StringJoiner drawn = new StringJoiner(",\n", "[", "]");
+            for(var env : renderer.envRenderers){
+                events.clear();
+                Arrays.fill(((Noted)Core.batch).noted, 0f);
+                Draw.reset();
+                Draw.blend();
+                Draw.z(0f);
+                Draw.proj(Core.camera);
+                env.renderer.run();
+                // How it leaves the batch.
+                Fill.rect(10f, 20f, 30f, 40f);
+                drawn.add(take(events));
+            }
+            frames.add("{\"width\": " + width + ", \"height\": " + height + ", \"time\": " + full(Time.time) + ", \"fog\": " + Vars.state.rules.fog + ", \"camera\": [" + full(Core.camera.position.x) + ", " + full(Core.camera.position.y) + ", "
+                + full(Core.camera.width) + ", " + full(Core.camera.height) + "], \"drawn\": " + drawn + "}");
+        }
+        Core.assets = before;
+        String minScale = full(renderer.minScale());
+        Vars.control = null;
+        return "{\"minScale\": " + minScale + ", \"asked\": [" + assets.asked.toString(", ") + "], \"filters\": " + filters + ", \"masks\": " + masks + ", \"frames\": " + frames + "}\n";
+    }
+
+    // ParticleRenderer.
+
+    static String particles() throws Exception{
+        StringJoiner runs = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(int run = 0; run < 3; run++){
+            // The last has more particles than fit in a frame, and then more than fit at all.
+            Rand rand = new Rand(90 + run);
+            ParticleRenderer particles = new ParticleRenderer();
+            StringJoiner frames = new StringJoiner(",\n", "[\n", "\n]");
+            for(int f = 0; f < (run == 2 ? 9 : 40); f++){
+                Core.camera.position.set(rand.random(0f, 400f), rand.random(0f, 400f));
+                Core.camera.resize(rand.random(100f, 300f), rand.random(100f, 300f));
+                Core.camera.update();
+                Time.delta = run == 1 ? rand.random(0f, 30f) : 1f;
+                Vars.state.set(f % 9 == 7 ? GameState.State.paused : GameState.State.playing);
+                for(int i = 0; i < (run == 2 ? 26000 : f % 5); i++){
+                    float x = Core.camera.position.x + rand.range(run == 2 ? 100f : 240f), y = Core.camera.position.y + rand.range(run == 2 ? 100f : 240f);
+                    particles.add(x, y, run == 0 ? rand.random(1, 40) : rand.random(1f, run == 2 ? 200f : 40f), rand.range(3f), rand.range(3f), rand.random(0f, 20f), rand.random(0f, 20f), Tmp.c1.rgba8888(rand.nextInt()).toFloatBits());
+                }
+                dots = -1;
+                particles.updateAndRender();
+                java.util.concurrent.Future<?> task = (java.util.concurrent.Future<?>)read(particles, ParticleRenderer.class, "asyncTask");
+                if(task != null) task.get();
+                FloatBuffer from = ((Mesh)read(particles, ParticleRenderer.class, "mesh")).getVerticesBuffer();
+                StringJoiner some = new StringJoiner(", ", "[", "]");
+                int size = dots * 4, sum = 0;
+                for(int i = 0; i < size; i++) sum = sum * 31 + Float.floatToRawIntBits(from.get(i));
+                for(int i = 0; i < Math.min(size, 24); i++) some.add(bits(from.get(i)));
+                frames.add("[" + particles.count() + ", " + dots + ", " + Integer.toUnsignedString(sum) + ", " + full(uniform) + ", " + some + "]");
+            }
+            runs.add(frames.toString());
+        }
+        return runs.toString();
+    }
+
+    // OverlayRenderer.
+
+    /** The player's hands, and what is under the mouse, which says where it is in the world: all as a frame wants it. */
+    public static class Hands extends InputHandler{
+        static Unit unit;
+        static Building building;
+        static boolean placing, schematic, dropping, canDrop, canDeposit;
+        static float mouseX, mouseY;
+
+        static void told(String what){
+            events.add("[\"told\", \"" + what + "\"]");
+        }
+
+        @Override public void useSchematic(Schematic schem, boolean checkHidden){}
+        @Override public Unit selectedUnit(){ return unit; }
+        @Override public Building selectedControlBuild(){ return building; }
+        @Override public boolean isPlacing(){ return placing; }
+        @Override public boolean isUsingSchematic(){ return schematic; }
+        @Override public boolean isDroppingItem(){ return dropping; }
+        @Override public boolean canDropItem(){ return canDrop; }
+        @Override public boolean canDepositItem(Building build){ return canDeposit; }
+        @Override public float getMouseX(){ return mouseX; }
+        @Override public float getMouseY(){ return mouseY; }
+        @Override public void drawOtherBuildPlans(){ told("drawOtherBuildPlans"); }
+        @Override public void drawBuildPlans(){ told("drawBuildPlans"); }
+        @Override public void drawBottom(){ told("drawBottom"); }
+        @Override public void drawTop(){ told("drawTop"); }
+        @Override public void drawUnitSelection(){ told("drawUnitSelection"); }
+        @Override public void drawOverSelect(){ told("drawOverSelect"); }
+        @Override public void drawArrow(Block block, int x, int y, int rotation, boolean valid){ told("drawArrow " + block.name + " " + x + " " + y + " " + rotation + " " + valid); }
+    }
+
+    public static class Config extends mindustry.ui.fragments.BlockConfigFragment{
+        static Building at;
+        @Override public boolean isShown(){ return at != null; }
+        @Override public Building getSelected(){ return at; }
+    }
+
+    public static class Hover extends mindustry.ui.fragments.PlacementFragment{
+        static mindustry.ui.Displayable over;
+        @Override public mindustry.ui.Displayable hover(){ return over; }
+    }
+
+    public static class Mouse extends arc.scene.Scene{
+        static boolean over;
+        @Override public boolean hasMouse(){ return over; }
+    }
+
+    /** A container that says what it would write, or draw with an icon, since there are no fonts. */
+    public static class Told extends mindustry.world.blocks.storage.StorageBlock{
+        public Told(String name){
+            super(name);
+            size = 2;
+            health = 200;
+            itemCapacity = 300;
+            configurable = true;
+        }
+
+        @Override
+        public float drawPlaceText(String text, int x, int y, boolean valid){
+            Hands.told("drawPlaceText " + text + " " + x + " " + y + " " + valid);
+            return 0f;
+        }
+
+        public class ToldBuild extends StorageBuild{
+            @Override public void drawDisabled(){ Hands.told("drawDisabled"); }
+        }
+    }
+
+    static String at(Building build){
+        return build == null ? "[]" : "[" + build.tile.x + ", " + build.tile.y + "]";
+    }
+
+    static String overlays() throws Exception{
+        Rand rand = new Rand(79);
+        arc.Input input = Core.input;
+        boolean[] keys = {false, false};
+        Core.input = new arc.mock.MockInput(){
+            @Override public boolean keyDown(arc.input.KeyBind key){ return key == Binding.control ? keys[0] : key == Binding.rotatePlaced && keys[1]; }
+            @Override public Vec2 mouseWorld(float x, float y){ return new Vec2(x, y); }
+        };
+        Core.scene = (arc.scene.Scene)unsafe(Mouse.class);
+        Vars.control = (Control)unsafe(Control.class);
+        Hands hands = (Hands)unsafe(Hands.class);
+        set2(hands, InputHandler.class, "config", unsafe(Config.class));
+        Vars.control.input = hands;
+        Vars.ui = (UI)unsafe(UI.class);
+        Vars.ui.hudfrag = (mindustry.ui.fragments.HudFragment)unsafe(mindustry.ui.fragments.HudFragment.class);
+        Vars.ui.hudfrag.blockfrag = (Hover)unsafe(Hover.class);
+        Told told = new Told("told");
+        told.init();
+        Rules rules = Vars.state.rules;
+        rules.fog = rules.staticFog = false;
+        rules.spawns = Seq.with(new SpawnGroup(UnitTypes.dagger));
+        OverlayRenderer overlay = new OverlayRenderer();
+        Seq<Tile> spawns = (Seq<Tile>)read(Vars.spawner, mindustry.ai.WaveSpawner.class, "spawns");
+        Team[] teams = {Team.sharded, Team.crux, Team.malis, Team.derelict};
+        String[] names = {"told", "told", "duo", "conveyor", "copper-wall", "told", "micro-processor", "world-processor"};
+        String[] types = {"alpha", "dagger", "flare", "fortress", "dagger", "nova", "flare", "mono"};
+        for(String name : new String[]{"duo", "conveyor"}) block(name).fullIcon = Core.atlas.find(name);
+        Items.copper.fullIcon = Core.atlas.find("item-copper");
+        Items.lead.fullIcon = Core.atlas.find("item-lead");
+        StringJoiner worlds = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(int w = 0; w < 3; w++){
+            int width = 40 + w * 10, height = 50 - w * 8;
+            Groups.clear();
+            rules.fog = false;
+            Vars.player = Player.create();
+            Vars.state.teams = new Teams();
+            Vars.world.resize(width, height);
+            Vars.world.beginMapLoad();
+            Vars.world.tiles.fill();
+            for(Tile tile : Vars.world.tiles) tile.setFloor(block("stone").asFloor());
+            Vars.world.endMapLoad();
+            StringJoiner puts = new StringJoiner(", ", "[", "]"), units = new StringJoiner(", ", "[", "]"), others = new StringJoiner(", ", "[", "]"), from = new StringJoiner(", ", "[", "]"), frames = new StringJoiner(",\n", "[\n", "\n]");
+            Seq<Building> builds = new Seq<>();
+            for(int i = 0; i < 34; i++){
+                boolean core = i < 6;
+                int x = rand.random(3, width - 4), y = rand.random(3, height - 4);
+                if(!free(x, y, 3)) continue;
+                Block block = core ? block("core-shard") : names[i % 8].equals("told") ? told : block(names[i % 8]);
+                Team team = core ? teams[i % (w == 0 ? 2 : 3)] : i % 8 >= 6 ? Team.crux : i % 5 == 4 ? teams[rand.random(1, 3)] : Team.sharded;
+                puts.add(put(x, y, block, team, rand.random(0, 3)));
+                builds.add(Vars.world.build(x, y));
+            }
+            spawns.clear();
+            for(int i = 0; i < 3; i++){
+                Tile tile = Vars.world.tile(rand.random(0, width - 1), rand.random(0, height - 1));
+                spawns.add(tile);
+                from.add("[" + tile.x + ", " + tile.y + "]");
+            }
+            Player player = Vars.player;
+            Groups.player.add(player);
+            Seq<Player> all = Seq.with(player);
+            for(int i = 0; i < 4; i++){
+                Player other = Player.create();
+                set(other, "team", i == 3 ? Team.crux : Team.sharded);
+                other.x = rand.random(0f, width * 8f);
+                other.y = rand.random(0f, height * 8f);
+                Groups.player.add(other);
+                all.add(other);
+                others.add("[" + other.team().id + ", " + full(other.x) + ", " + full(other.y) + "]");
+            }
+            Seq<Unit> made = new Seq<>();
+            Seq<Building> logic = builds.select(b -> b instanceof mindustry.world.blocks.logic.LogicBlock.LogicBuild);
+            for(int i = 0; i < types.length * 2; i++){
+                Unit unit = Vars.content.unit(types[i % types.length]).create(i == 0 || i % 3 == 1 ? Team.sharded : teams[rand.random(1, 3)]);
+                unit.set(rand.random(0f, width * 8f), rand.random(0f, height * 8f));
+                unit.add();
+                // What a processor controls, some of them close to it.
+                Building by = i % 4 == 3 && logic.any() ? logic.get(i / 4 % logic.size) : null;
+                if(by != null){
+                    mindustry.ai.types.LogicAI ai = new mindustry.ai.types.LogicAI();
+                    if(i != 7) ai.controller = by;
+                    unit.controller(ai);
+                    if(i % 8 == 3) unit.set(by.x + 3f, by.y - 2f);
+                }
+                made.add(unit);
+                units.add("[\"" + unit.type.name + "\", " + unit.team.id + ", " + full(unit.x) + ", " + full(unit.y) + ", " + (by == null ? "[]" : i == 7 ? "[-1, -1]" : at(by)) + "]");
+            }
+            // What the player is: a builder in two of the worlds.
+            Unit own = made.get(w == 1 ? 1 : 0);
+            set(player, "unit", own);
+            own.controller(player);
+            for(Team team : teams) rules.teams.get(team).protectCores = false;
+            Arrays.fill(((Noted)Core.batch).noted, 0f);
+            for(int f = 0; f < 36; f++){
+                StringBuilder out = new StringBuilder("{");
+                boolean dead = f % 11 == 5;
+                set(player, "unit", dead ? null : own);
+                Team team = f % 9 == 8 ? Team.crux : f % 13 == 12 ? Team.malis : Team.sharded;
+                set(player, "team", team);
+                player.x = rand.random(0f, width * 8f);
+                player.y = rand.random(0f, height * 8f);
+                Time.time = rand.random(0f, 20000f);
+                Time.delta = rand.random(0.5f, 6f);
+                Core.camera.position.set(rand.chance(0.7) ? player.x : rand.random(0f, width * 8f), rand.chance(0.7) ? player.y : rand.random(0f, height * 8f));
+                Core.camera.resize(rand.random(80f, 400f), rand.random(80f, 300f));
+                Core.camera.update();
+                out.append("\"dead\": ").append(dead).append(", \"team\": ").append(team.id).append(", \"at\": [").append(full(player.x)).append(", ").append(full(player.y)).append("]");
+                out.append(", \"time\": ").append(full(Time.time)).append(", \"delta\": ").append(full(Time.delta));
+                out.append(", \"camera\": [").append(full(Core.camera.position.x)).append(", ").append(full(Core.camera.position.y)).append(", ").append(full(Core.camera.width)).append(", ").append(full(Core.camera.height)).append("]");
+
+                boolean[] flags = new boolean[20];
+                for(int i = 0; i < flags.length; i++) flags[i] = rand.chance(i == 0 || i == 2 || i >= 16 ? 0.75 : i == 6 || i == 7 ? 0.25 : 0.5);
+                Vars.ui.hudfrag.shown = flags[0];
+                Core.settings.put("playerindicators", flags[1]);
+                Core.settings.put("indicators", flags[2]);
+                rules.fog = false;
+                rules.possessionAllowed = f % 10 != 9;
+                keys[0] = f / 4 % 2 == 0;
+                keys[1] = flags[3];
+                Hands.placing = f / 5 % 2 == 1 && flags[4];
+                Hands.schematic = f / 5 % 2 == 1 && flags[5];
+                Mouse.over = flags[6];
+                hands.block = flags[7] ? told : null;
+                rules.editor = flags[8];
+                rules.waves = flags[9];
+                Hands.dropping = flags[11];
+                renderer.showOtherBuildPlans = flags[12];
+                rules.polygonCoreProtection = flags[13];
+                Hands.canDrop = flags[16];
+                Hands.canDeposit = flags[17];
+                out.append(", \"flags\": ").append(Arrays.toString(flags));
+                out.append(", \"fog\": ").append(f % 7 == 6).append(", \"possession\": ").append(rules.possessionAllowed).append(", \"control\": ").append(keys[0]);
+                out.append(", \"placing\": ").append(Hands.placing).append(", \"schematic\": ").append(Hands.schematic);
+                rules.dropZoneRadius = rand.random(8f, 24f);
+                rules.enemyCoreBuildRadius = rand.random(6f, 24f);
+                out.append(", \"zone\": ").append(full(rules.dropZoneRadius)).append(", \"radius\": ").append(full(rules.enemyCoreBuildRadius));
+                StringJoiner protects = new StringJoiner(", ", "[", "]");
+                for(Team t : teams){
+                    rules.teams.get(t).protectCores = f > 2 && (f > 20 || rand.chance(0.6));
+                    protects.add("" + rules.teams.get(t).protectCores);
+                }
+                out.append(", \"protects\": ").append(protects);
+
+                // Another core, or word of one, at times.
+                boolean changed = f % 6 == 3 && f > 3;
+                String core = "[]";
+                if(f == 15 || f == 27){
+                    for(int i = 0; i < 40; i++){
+                        int x = rand.random(3, width - 4), y = rand.random(3, height - 4);
+                        if(!free(x, y, 3)) continue;
+                        core = put(x, y, block("core-shard"), teams[f == 15 ? 3 : rand.random(0, 2)], 0);
+                        break;
+                    }
+                }
+                if(changed) Events.fire(new CoreChangeEvent((mindustry.world.blocks.storage.CoreBlock.CoreBuild)Vars.state.teams.active.first().cores.first()));
+                out.append(", \"changed\": ").append(changed).append(", \"core\": ").append(core);
+
+                // A processor goes, and what it controlled stays.
+                String gone = "[]";
+                if(f == 20 && logic.any()){
+                    Building build = logic.first();
+                    gone = at(build);
+                    builds.remove(build);
+                    build.tile.setBlock(Blocks.air);
+                }
+                out.append(", \"gone\": ").append(gone);
+
+                // A unit, one the player has, a building, or what a turret is to be controlled as.
+                int select = f % 5 == 4 ? 4 : rand.random(0, 4);
+                Hands.unit = null;
+                Hands.building = null;
+                String selected = "[]";
+                if(select == 1 || select == 2){
+                    int index = select == 2 && w == 0 ? 0 : rand.random(0, made.size - 1);
+                    Hands.unit = made.get(index);
+                    selected = "[\"unit\", " + index + "]";
+                }else if(select == 3){
+                    Hands.building = builds.random(rand);
+                    selected = "[\"build\", " + Hands.building.tile.x + ", " + Hands.building.tile.y + "]";
+                }else if(select == 4){
+                    Building turret = builds.find(b -> b.block == Blocks.duo);
+                    if(turret != null){
+                        Hands.unit = ((mindustry.world.blocks.ControlBlock)turret).unit();
+                        selected = "[\"block\", " + turret.tile.x + ", " + turret.tile.y + "]";
+                    }
+                }
+                out.append(", \"select\": ").append(selected);
+                Config.at = rand.chance(0.3) ? builds.select(b -> b.block == told).random(rand) : null;
+                out.append(", \"config\": ").append(at(Config.at));
+
+                Building on = rand.chance(0.85) ? builds.random(rand) : null;
+                // Some that the player can drop into.
+                if(f % 4 == 1) on = builds.find(b -> b.block == told && b.team == team);
+                if(f % 4 == 3) on = builds.find(b -> b.block == Blocks.conveyor && b.team == team);
+                Hands.mouseX = on == null ? rand.random(-9f, width * 8f) : on.x + rand.range(3f);
+                Hands.mouseY = on == null ? rand.random(-9f, height * 8f) : on.y + rand.range(3f);
+                // What a turret or a processor draws of its own isn't this renderer's.
+                Building under = Vars.world.buildWorld(Hands.mouseX, Hands.mouseY);
+                if(under != null && (under.block == Blocks.duo || under instanceof mindustry.world.blocks.logic.LogicBlock.LogicBuild)){
+                    under = null;
+                    Hands.mouseX = Hands.mouseY = -50f;
+                }
+                // Only a container can say that it takes nothing.
+                rules.onlyDepositCore = (flags[10] || f % 4 == 1) && (under == null || under.block == told);
+                out.append(", \"onlyCore\": ").append(rules.onlyDepositCore);
+                // Nor can another that it is disabled.
+                for(Building b : builds) b.enabled = b.block != told || flags[14];
+                if(f % 3 == 1) told.drawDisabled = flags[15];
+                own.stack.item = flags[18] ? Items.copper : Items.lead;
+                own.stack.amount = f % 5;
+                if(f % 4 == 1) player.x = Hands.mouseX + rand.range(350f);
+                if(f % 4 == 1) player.y = Hands.mouseY + rand.range(350f);
+                out.append(", \"mouse\": [").append(full(Hands.mouseX)).append(", ").append(full(Hands.mouseY)).append("], \"drawDisabled\": ").append(told.drawDisabled).append(", \"amount\": ").append(own.stack.amount);
+                out.append(", \"then\": [").append(full(player.x)).append(", ").append(full(player.y)).append("]");
+                int over = rand.random(-2, made.size - 1);
+                if(f % 3 == 0) over = 3 + 4 * rand.random(0, 3);
+                Hover.over = over == -2 ? null : over == -1 ? builds.first() : made.get(over);
+                out.append(", \"over\": ").append(over);
+
+                rules.fog = f % 7 == 6;
+                events.clear();
+                Draw.reset();
+                Draw.z(0f);
+                Draw.proj(Core.camera);
+                overlay.drawBottom();
+                overlay.drawTop();
+                // How it leaves the batch.
+                Fill.rect(10f, 20f, 30f, 40f);
+                Lines.line(0f, 0f, 9f, 9f);
+                out.append(", \"drawn\": ").append(take(events));
+                StringJoiner mixes = new StringJoiner(", ", "[", "]");
+                for(int i = 0; i < 6; i++){
+                    if(i < 2) Draw.mixcol();
+                    else Draw.mixcol(Tmp.c4.set(rand.random(1f), rand.random(1f), rand.random(1f)), i < 4 ? 0.5f : 1f);
+                    String mix = bits(Draw.getMixColorPacked());
+                    Unit of = i % 2 == 0 && Hands.unit != null ? Hands.unit : made.get(i);
+                    overlay.checkApplySelection(of);
+                    mixes.add("[" + (of instanceof BlockUnitc ? -1 : made.indexOf(of)) + ", " + mix + ", " + bits(Draw.getMixColorPacked()) + "]");
+                }
+                Draw.reset();
+                frames.add(out + ", \"mixes\": " + mixes + "}");
+            }
+            worlds.add("{\"width\": " + width + ", \"height\": " + height + ", \"own\": " + (w == 1 ? 1 : 0) + ", \"puts\": " + puts + ", \"units\": " + units + ", \"players\": " + others + ", \"spawns\": " + from + ",\n\"frames\": " + frames + "}");
+        }
+        Groups.clear();
+        Core.input = input;
+        Core.scene = null;
+        Vars.control = null;
+        Vars.player = null;
+        Vars.ui = null;
+        Time.delta = 1f;
+        return worlds.toString();
+    }
+
+    // MenuRenderer.
+
+    /** The menu that is drawn, if one is, and the key of what its lists hold. */
+    static MenuRenderer menu;
+    static String menuKey;
+    static boolean opening;
+
+    /** Whether what is bound is one of the menu's two lists, as drew() asks. */
+    static boolean drewMenu(int offset){
+        if(menu == null) return false;
+        SpriteCache sprites = ((CacheBatch)read(menu, MenuRenderer.class, "batch")).cache;
+        if(vertices((Mesh)read(sprites, SpriteCache.class, "mesh")) != boundArray) return false;
+        Seq<?> made = (Seq<?>)read(sprites, SpriteCache.class, "caches");
+        for(int i = 0; i < made.size; i++){
+            // In as many calls as it has runs of a texture: its first says it all. offset is in vertices.
+            if((int)read(made.get(i), made.get(i).getClass(), "offset") / 5 != offset) continue;
+            events.add("[\"list\", " + i + "]");
+            list(menuKey + " " + i, sprites, made.get(i));
+        }
+        return true;
+    }
+
+    static String menus() throws Exception{
+        Rand rand = new Rand(80);
+        names.clear();
+        nameIds.clear();
+        lists.clear();
+        StringJoiner runs = new StringJoiner(",\n", "[\n", "\n]");
+        Rand before = Mathf.rand;
+        Vars.player = Player.create();
+        for(int run = 0; run < 10; run++){
+            Vars.mobile = run % 4 == 3;
+            // Ones that have heat, tendrils and tech among them.
+            int seed = 40 + run * 7;
+            Mathf.rand = new Rand(seed);
+            events.clear();
+            Draw.reset();
+            Draw.blend();
+            Draw.z(0f);
+            menu = null;
+            Arrays.fill(((Noted)Core.batch).noted, 0f);
+            opening = true;
+            MenuRenderer made = new MenuRenderer();
+            opening = false;
+            // How it leaves the batch.
+            Fill.rect(10f, 20f, 30f, 40f);
+            long next = Mathf.rand.nextInt();
+            buffers.put("menu", (FrameBuffer)read(made, MenuRenderer.class, "shadows"));
+            menu = made;
+            menuKey = "menu " + run;
+            // Its pixels are the walls, in the tiles' order: that is checked here, and their count written.
+            int pixels = 0;
+            Seq<String> solid = new Seq<>();
+            for(Tile tile : Vars.world.tiles){
+                if(tile.block() != Blocks.air) solid.add("[\"p\", " + VectorsView.f(tile.x) + ", " + VectorsView.f(tile.y) + ", " + bits(Color.black.toFloatBits()) + ", 0.0]");
+            }
+            StringJoiner opened = new StringJoiner(", ", "[", "]");
+            for(String event : events){
+                if(event.startsWith("[\"p\"")){
+                    if(!event.equals(solid.get(pixels++))) throw new IllegalStateException(event + " " + solid.get(pixels - 1));
+                }
+                else opened.add(event);
+            }
+            if(pixels != solid.size) throw new IllegalStateException(pixels + " pixels");
+            Tiles tiles = Vars.world.tiles;
+            StringJoiner floors = new StringJoiner(", ", "[", "]"), walls = new StringJoiner(", ", "[", "]"), ores = new StringJoiner(", ", "[", "]");
+            // Runs of one name, by count.
+            for(int kind = 0; kind < 3; kind++){
+                StringJoiner to = kind == 0 ? floors : kind == 1 ? walls : ores;
+                String last = null;
+                int count = 0;
+                for(Tile tile : tiles){
+                    String name = (kind == 0 ? tile.floor() : kind == 1 ? tile.block() : tile.overlay()).name;
+                    if(last != null && !name.equals(last)){
+                        to.add("" + nameId(last)).add("" + count);
+                        count = 0;
+                    }
+                    last = name;
+                    count++;
+                }
+                to.add("" + nameId(last)).add("" + count);
+            }
+            UnitType type = (UnitType)read(made, MenuRenderer.class, "flyerType");
+            type.loadIcon();
+            type.load();
+            type.sample.id = 5;
+            // From here on nothing may ask it for a number.
+            StringJoiner frames = new StringJoiner(",\n", "[\n", "\n]");
+            for(int f = 0; f < 4; f++){
+                Time.delta = f == 0 ? 1f : rand.random(0f, 3000f);
+                Time.time = rand.random(0f, 5000f);
+                Time.globalTime = Time.time;
+                int width = rand.random(200, f == 2 ? 6000 : 1500), height = rand.random(200, 1500);
+                Core.graphics = new arc.mock.MockGraphics(){
+                    @Override public int getWidth(){ return width; }
+                    @Override public int getHeight(){ return height; }
+                };
+                Arrays.fill(((Noted)Core.batch).noted, 0f);
+                events.clear();
+                Draw.reset();
+                Draw.z(0f);
+                Draw.color(1f, 0.5f, 0f, 0.5f);
+                Draw.proj().setOrtho(0f, 0f, 100f, 50f);
+                made.render();
+                Fill.rect(10f, 20f, 30f, 40f);
+                frames.add("{\"delta\": " + full(Time.delta) + ", \"time\": " + full(Time.time) + ", \"width\": " + width + ", \"height\": " + height + ", \"drawn\": " + take(events) + "}");
+            }
+            runs.add("{\"seed\": " + seed + ", \"mobile\": " + Vars.mobile + ", \"next\": " + next + ", \"width\": " + tiles.width + ", \"height\": " + tiles.height + ", \"flyer\": \"" + type.name + "\", \"flyers\": " + read(made, MenuRenderer.class, "flyers")
+                + ",\n\"opened\": " + opened + ", \"pixels\": " + pixels + ",\n\"floors\": " + floors + ",\n\"walls\": " + walls + ",\n\"ores\": " + ores + ",\n\"lists\": " + take(lists) + ",\n\"frames\": " + frames + "}");
+        }
+        menu = null;
+        Vars.mobile = false;
+        Vars.player = null;
+        Mathf.rand = before;
+        Time.delta = 1f;
+        buffers.clear();
+        return "{\"names\": " + json(names.toArray(String.class)) + ",\n\"runs\": " + runs + "}\n";
+    }
+
+    // DebugCollisionRenderer.
+
+    /** Tiles to avoid that follow a rule, or none yet. */
+    static class Avoid extends mindustry.async.AvoidanceProcess{
+        static boolean none;
+
+        @Override
+        public int[] getAvoidance(){
+            int[] all = new int[Vars.world.width() * Vars.world.height()];
+            for(int i = 0; i < all.length; i++) all[i] = i % 7 == 0 ? i + 1 : i % 11 == 0 ? Integer.MIN_VALUE : 0;
+            return none ? null : all;
+        }
+    }
+
+    static String collisions() throws Exception{
+        Rand rand = new Rand(81);
+        StringJoiner worlds = new StringJoiner(",\n", "[\n", "\n]\n");
+        String[] types = {"dagger", "flare", "fortress", "crawler", "mono", "atrax"};
+        Vars.player = Player.create();
+        Vars.avoidance = new Avoid();
+        // As a game has them: a type that is loaded is seen from as far as its sprite reaches.
+        for(String name : types) Vars.content.unit(name).load();
+        for(int w = 0; w < 2; w++){
+            int width = 30 + w * 9, height = 33 - w * 12;
+            Groups.clear();
+            Vars.world.resize(width, height);
+            Vars.world.beginMapLoad();
+            Vars.world.tiles.fill();
+            for(Tile tile : Vars.world.tiles) tile.setFloor(block("stone").asFloor());
+            Vars.world.endMapLoad();
+            StringJoiner puts = new StringJoiner(", ", "[", "]"), units = new StringJoiner(", ", "[", "]"), frames = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 0; i < 60; i++){
+                int x = rand.random(0, width - 1), y = rand.random(0, height - 1);
+                if(Vars.world.tile(x, y).block() != Blocks.air) continue;
+                puts.add(put(x, y, block(i % 3 == 0 ? "stone-wall" : i % 3 == 1 ? "copper-wall" : "conveyor"), i % 2 == 0 ? Team.sharded : Team.crux, 0));
+            }
+            for(int i = 0; i < 12; i++){
+                UnitType type = Vars.content.unit(types[i % types.length]);
+                Unit unit = type.create(i % 2 == 0 ? Team.sharded : Team.crux);
+                unit.set(rand.random(0f, width * 8f), rand.random(0f, height * 8f));
+                unit.elevation = i % 5 == 4 ? 1f : type.flying ? 1f : 0f;
+                unit.add();
+                units.add("[\"" + type.name + "\", " + unit.team.id + ", " + full(unit.x) + ", " + full(unit.y) + ", " + full(unit.elevation) + "]");
+            }
+            // Something that is drawn and collides with nothing.
+            Puddle puddle = Puddle.create();
+            puddle.tile = Vars.world.tile(9, 9);
+            puddle.liquid = Liquids.water;
+            puddle.set(76f, 76f);
+            puddle.add();
+            for(int f = 0; f < 8; f++){
+                Core.camera.position.set(rand.random(-20f, width * 8f), rand.random(-20f, height * 8f));
+                Core.camera.resize(rand.random(f == 7 ? 600f : 30f, f == 7 ? 900f : 200f), rand.random(f == 7 ? 600f : 30f, f == 7 ? 900f : 200f));
+                Core.camera.update();
+                Vars.debugDrawAvoidance = f % 3 == 1;
+                Avoid.none = f == 4;
+                Arrays.fill(((Noted)Core.batch).noted, 0f);
+                events.clear();
+                Draw.reset();
+                Draw.z(0f);
+                Draw.proj(Core.camera);
+                DebugCollisionRenderer.draw();
+                Fill.rect(10f, 20f, 30f, 40f);
+                frames.add("{\"camera\": [" + full(Core.camera.position.x) + ", " + full(Core.camera.position.y) + ", " + full(Core.camera.width) + ", " + full(Core.camera.height) + "], \"avoidance\": " + Vars.debugDrawAvoidance + ", \"none\": " + Avoid.none + ", \"drawn\": " + take(events) + "}");
+            }
+            worlds.add("{\"width\": " + width + ", \"height\": " + height + ", \"puts\": " + puts + ", \"units\": " + units + ",\n\"frames\": " + frames + "}");
+        }
+        Groups.clear();
+        Vars.debugDrawAvoidance = false;
+        Vars.avoidance = null;
+        Vars.player = null;
+        return worlds.toString();
     }
 }

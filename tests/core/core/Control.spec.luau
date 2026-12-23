@@ -328,26 +328,6 @@ local function newReloader(): any
 	return { begin = sayer("begin"), end_ = sayer("end") }
 end
 
--- net/WorldReloader, as far as a game without other players goes.
-local function realReloader(): any
-	return {
-		begin = function(self: any)
-			if self.began then
-				return
-			end
-			if now.client then
-				Vars.net:reset()
-			end
-			Vars.logic:reset()
-			if now.server then
-				Call.worldDataBegin()
-			end
-			self.began = true
-		end,
-		end_ = function() end,
-	}
-end
-
 local function newChart(best: number): any
 	return {
 		best = best,
@@ -631,18 +611,17 @@ local function start(life: number): any
 		Core.settings:remove(key)
 	end
 	local made, heard = listeners.capture(function(): any
-		local made = Control.new()
+		local own = Control.new()
 		Events.on(EventType.RulesLoadEvent, function(e: any)
 			say("rules", e.rules == Vars.state.rules, e.fromSave)
 		end)
 		Events.on(EventType.SectorLaunchEvent, function(e: any)
 			say("launched", e.sector.id)
 		end)
-		return made
+		return own
 	end)
 	made.saves = newSaves()
 	made.input = newInput(life % 3 ~= 2)
-	made.newReloader = realReloader
 	function made.applySectorDamage(_: any, fraction: number)
 		-- What SectorDamage does without an enemy to come from anywhere: every core goes.
 		assert.equal(fraction, 1)
@@ -1041,9 +1020,6 @@ tests["what isn't ported errors until a host has it"] = function()
 		without("Player", function()
 			made:loadSync()
 		end)
-		without("WorldReloader", function()
-			made:playSector(places[1])
-		end)
 		without("SectorDamage", function()
 			made:applySectorDamage(1)
 		end)
@@ -1083,7 +1059,6 @@ tests["a sector is played from itself unless it says from where, and an error th
 		start(0)
 		local s, from = places[5], places[6]
 		local core = { { { "core-shard", 20, 20, 0, 1, NULL } }, {}, {} }
-		control.newReloader = newReloader
 		worlds = { core, core }
 		control:playSector(s)
 		assert.equal(s.info.origin == s, true)
@@ -1311,7 +1286,6 @@ end
 tests["a save that is broken is logged"] = function()
 	playing(function()
 		start(0)
-		control.newReloader = newReloader
 		local logged: { string } = {}
 		Log.logger = function(_: any, text: string)
 			table.insert(logged, text)

@@ -149,7 +149,7 @@ return {
 		assert.truthy(rawequal(liquid:senseObject(LAccess.color), Senseable.noSensed))
 	end,
 
-	["what isn't ported errors, and what upstream leaves empty is empty"] = function()
+	["it boils in enough heat, and what upstream leaves empty is empty"] = function()
 		Vars.init()
 		local liquid = Liquid.new("thing")
 		-- it boils once the environment's heat reaches its boiling point
@@ -157,9 +157,6 @@ return {
 		assert.equal(liquid:willBoil(), false)
 		Vars.state.envAttrs:set(Attribute.heat, 0.5)
 		assert.equal(liquid:willBoil(), true)
-		assert.errors(function()
-			liquid:drawPuddle(nil)
-		end, "not yet ported (rendering)")
 		liquid:update(nil)
 		assert.equal(liquid:react(liquid, 1, nil, 0, 0), 0)
 		assert.equal(liquid:isHidden(), false)

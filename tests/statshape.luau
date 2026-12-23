@@ -34,6 +34,7 @@ function statshape.shown(value: (any) -> ()): { { any } }
 				end,
 			}
 		end,
+		row = function() end,
 	})
 	return out
 end
