@@ -1,0 +1,17 @@
+{
+  "about": "Rain and a sandstorm over a flare and a dagger: their opacity, wind and effects.",
+  "pending": "weather and units (units)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "units": [
+    {"type": "flare", "x": 12, "y": 12},
+    {"type": "dagger", "x": 8, "y": 8}
+  ],
+  "actions": [
+    {"tick": 1, "do": "weather", "weather": "rain", "intensity": 0.8, "duration": 400},
+    {"tick": 30, "do": "weather", "weather": "sandstorm", "intensity": 1, "duration": 300}
+  ],
+  "ticks": 480,
+  "sample": 60,
+  "metrics": ["weather", "unitList", "fires", "rand"]
+}

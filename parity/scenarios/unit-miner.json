@@ -1,0 +1,25 @@
+{
+  "about": "Two monos that mine copper and lead for the core on their own.",
+  "pending": "units (units, ai), the world's tiles and buildings (world)",
+  "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
+    {"x": 4, "x2": 6, "y": 4, "y2": 6, "overlay": "ore-copper"},
+    {"x": 18, "x2": 20, "y": 4, "y2": 6, "overlay": "ore-lead"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 12, "y": 12}
+  ],
+  "cores": [
+    {"items": {"copper": 50, "lead": 20}}
+  ],
+  "units": [
+    {"type": "mono", "x": 12, "y": 14},
+    {"type": "mono", "x": 14, "y": 12}
+  ],
+  "ticks": 900,
+  "sample": 60,
+  "metrics": ["cores", "unitList", "rand"],
+  "probe": {
+    "mono": ["mineTile", "mineTimer", "controller().commandController.targetItem", "controller().commandController.mining"]
+  }
+}

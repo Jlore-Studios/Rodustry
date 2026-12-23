@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/content/StatusEffects.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the effects' values are data, and the reactions with tarred error at Effect.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the effects' values are data; their init blocks are code.
 
 -- The base game's status effects. Upstream's load() constructs each with its values in code. Here load() has
 -- ContentData build them from the content dump (./data/status.luau), which sets these fields, upstream's names
@@ -11,8 +11,8 @@
 -- code, so load() gives each its block once ContentData has made it; finish keeps a block the port already set. A
 -- TransitionHandler's third parameter, Java's time, is duration here.
 --
--- Partial (port/status.json): the burning and melting reactions with tarred deal their damage, then error "not yet
--- ported" where they would show Fx.burning (Effect).
+-- The burning and melting reactions with tarred show Fx.burning at a random point of the unit. The point draws on
+-- Mathf.rand on a server too, as Java's does.
 local ContentData = require("./ContentData")
 local EventType = require("../game/EventType")
 local Events = require("../arc/Events")
@@ -25,15 +25,6 @@ local f32 = Num.f32
 
 local StatusEffects: { [string]: any } = {}
 
-local function notPorted(what: string): never
-	error(`StatusEffects: not yet ported ({what})`, 3)
-end
-
--- effect.at(x, y): Fx's effects are stand-ins until Effect is ported.
-local function effectAt(_effect: any, _x: number, _y: number)
-	notPorted("Effect")
-end
-
 function StatusEffects.load()
 	ContentData.load("status", "StatusEffects", StatusEffects)
 
@@ -42,8 +33,7 @@ function StatusEffects.load()
 		burning:opposite({ StatusEffects.wet, StatusEffects.freezing })
 		burning:affinity(StatusEffects.tarred, function(unit: any, result: any, duration: number)
 			unit:damagePierce(burning.transitionDamage)
-			effectAt(
-				Fx.burning,
+			Fx.burning:at(
 				f32(unit.x + Mathf.range(f32(unit:bounds() / 2))),
 				f32(unit.y + Mathf.range(f32(unit:bounds() / 2)))
 			)
@@ -90,8 +80,7 @@ function StatusEffects.load()
 		melting:opposite({ StatusEffects.wet, StatusEffects.freezing })
 		melting:affinity(StatusEffects.tarred, function(unit: any, result: any, duration: number)
 			unit:damagePierce(8)
-			effectAt(
-				Fx.burning,
+			Fx.burning:at(
 				f32(unit.x + Mathf.range(f32(unit:bounds() / 2))),
 				f32(unit.y + Mathf.range(f32(unit:bounds() / 2)))
 			)

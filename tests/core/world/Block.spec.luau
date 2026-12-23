@@ -1,9 +1,11 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Block (src/core/world/Block.luau) against Block.java: the data-only surface and the power, liquid and item
--- consumers. The world, rendering, UI, payload consumers and logic paths error not yet ported (see the
+-- consumers. The world, rendering, UI and payload consumer paths error not yet ported (see the
 -- module's header).
 
+local LAccess = require("../../../src/core/logic/LAccess")
+local Senseable = require("../../../src/core/logic/Senseable")
 local assert = require("../../assert")
 local Attribute = require("../../../src/core/world/meta/Attribute")
 local Block = require("../../../src/core/world/Block")
@@ -872,12 +874,10 @@ return {
 			assert.equal(block:environmentBuildable(), true)
 			Vars.state.rules.planet = nil
 			assert.equal(block:environmentBuildable(), true, "no planet set: buildable")
-			assert.errors(function()
-				block:sense(nil)
-			end, "not yet ported (logic)")
-			assert.errors(function()
-				block:senseObject(nil)
-			end, "not yet ported (logic)")
+			assert.equal(block:sense(LAccess.size), block.size)
+			assert.truthy(block:sense(LAccess.range) ~= block:sense(LAccess.range), "NaN for what a block hasn't")
+			assert.equal(block:senseObject(LAccess.name), block.name)
+			assert.truthy(rawequal(block:senseObject(LAccess.size), Senseable.noSensed))
 		end)
 	end,
 

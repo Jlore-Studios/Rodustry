@@ -4,6 +4,10 @@
 # way Mindustry's tests do: sh tools/upstream-test.sh <path to Class.java> [...]. The classes are in package rodustry;
 # environment variables pass through to them. tools/extract and tools/parity use this.
 #
+# RODUSTRY_OVERLAY names a folder of more Java sources, laid out by package, compiled into the tests module too. A class
+# there comes before the one of the same name in upstream or Arc: tools/parity replaces Arc's Time that way, to hold the
+# clock still.
+#
 # Needs upstream/ (sh tools/fetch-upstream.sh) and JDK 21, as CI uses: Java's float-to-text changed in JDK 19, so an
 # older JDK writes different digits for the same numbers. Gradle downloads Mindustry's dependencies on first run; a
 # refused download (Maven Central answers 429 to bursts) is retried.
@@ -18,10 +22,16 @@ if [ ! -x upstream/mindustry/gradlew ]; then
 	echo "upstream-test: no upstream/mindustry: run sh tools/fetch-upstream.sh" >&2
 	exit 1
 fi
-copies=upstream/mindustry/tests/src/test/java/rodustry
+tests=upstream/mindustry/tests/src/test/java
+copies="$tests/rodustry"
+overlay="$tests/rodustry-overlay"
 log="$(mktemp)"
-trap 'rm -rf "$log" "$copies"' EXIT
+trap 'rm -rf "$log" "$copies" "$overlay"' EXIT
 mkdir -p "$copies"
+rm -rf "$overlay"
+if [ -n "${RODUSTRY_OVERLAY:-}" ]; then
+	cp -R "$RODUSTRY_OVERLAY" "$overlay"
+fi
 filters=""
 for class_file in "$@"; do
 	class="$(basename "$class_file" .java)"
