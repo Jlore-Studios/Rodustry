@@ -63,6 +63,10 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
     one read from a save does, and a power node with no links had a config that couldn't be written.
   - A game's host sets `Vars.schematicDirectory`, `Vars.tmpDirectory` and `Vars.schematics`, then calls its `load()`.
   - The worlds hold no turret: one makes its `BlockUnit` as it is built, which waits for the units lane.
+- Slice 7 (`lane/liquids-07-loadouts`): `Schematics.placeLaunchLoadout`, on the game lane's `Universe`. `Schematics.spec`
+  replays `liquids-loadouts.json`: 120 steps of what a universe remembers to launch, and of launching it into worlds.
+- `lane/liquids-06-services` has no pull request: it is `mindustry/service`, `FileTree` and `PerfCounter`, held to Java
+  (`liquids-services.json`, 14 lives of a service), which turned out to be the mod lane's. That lane may take what it wants.
 
 ## Decisions
 
@@ -75,11 +79,11 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. `Schematics`' previews (`savePreview`, `getPreview`, `getBuffer`), once there is a `FrameBuffer`, and a real
-   `Universe` (`lane/game-03-universe`) in `Vars.universe` for `placeLaunchLoadout`.
-2. `liquid-reactions`, the last liquids world pending: see its `pending`.
-3. The consumers' `build(Building, Table)`, on the ui lane's tables.
-4. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
+1. `core/Control`, and what it needs of `core/Renderer`'s plain logic that the pathfinding lane doesn't have.
+2. `Schematics`' previews (`savePreview`, `getPreview`, `getBuffer`): `lane/pathfinding-07-schematics` has a `FrameBuffer`.
+3. `liquid-reactions`, the last liquids world pending: see its `pending`.
+4. The consumers' `build(Building, Table)`, on the ui lane's tables.
+5. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
 
 ## Needs
 
@@ -87,6 +91,9 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 - **view**, **power**: fonts for `Block.drawPlaceText` and the nodes' lasers for `Block.drawPotentialLinks`. A pump's
   `drawPlace` reaches both, and they error until then. `BuildingComp.drawLight`, for a pump's own light.
 - **ui**: tables and `Bar`.
+- **world**: planet generators. `Universe.getLastLoadout` errors for a sector until its planet has a ported one.
+- **entities**: a player's team is a field (docs/ENTITY_COMPONENTS.md), and `InputHandler` reads `player.team`, but `Block`,
+  `Teams`, `FogControl`, `Placement`, `UnitType` and several blocks' drawings still call `player:team()`.
 
 ## Open problems
 
