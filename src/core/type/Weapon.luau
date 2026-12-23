@@ -249,20 +249,37 @@ function Weapon.shotsPerSec(self: Weapon): number
 	return f32(f32(self.shoot.shots * 60) / self.reload)
 end
 
+-- Where a mounted weapon is drawn, with its recoil, and its rotation: what drawOutline and draw both work out. Each
+-- offset is Angles.trnsx and trnsy of one angle, whose sine and cosine this looks up once.
+local function place(self: Weapon, unit: any, mount: any): (number, number, number)
+	local rotation = f32(unit.rotation - 90)
+	local realRecoil = f32(Mathf.pow(mount.recoil, self.recoilPow) * self.recoil)
+	local weaponRotation = f32(rotation + (if self.rotate then mount.rotation else self.baseRotation))
+	local x, y, back = self.x, self.y, -realRecoil
+
+	local radians = f32(rotation * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	radians = f32(weaponRotation * Mathf.degreesToRadians)
+	local wcos, wsin = Mathf.cos(radians), Mathf.sin(radians)
+
+	return f32(f32(unit.x + f32(f32(x * cos) - f32(y * sin))) + f32(f32(0 * wcos) - f32(back * wsin))),
+		f32(f32(unit.y + f32(f32(x * sin) + f32(y * cos))) + f32(f32(0 * wsin) + f32(back * wcos))),
+		weaponRotation
+end
+
+local function outline(self: Weapon, wx: number, wy: number, weaponRotation: number)
+	Draw.xscl = -(if self.flipSprite then 1 else -1)
+	Draw.rect(self.outlineRegion, wx, wy, weaponRotation)
+	Draw.xscl = 1
+end
+
 function Weapon.drawOutline(self: Weapon, unit: any, mount: any)
 	if not self.outlineRegion:found() then
 		return
 	end
 
-	local rotation = f32(unit.rotation - 90)
-	local realRecoil = f32(Mathf.pow(mount.recoil, self.recoilPow) * self.recoil)
-	local weaponRotation = f32(rotation + (if self.rotate then mount.rotation else self.baseRotation))
-	local wx = f32(f32(unit.x + Angles.trnsx(rotation, self.x, self.y)) + Angles.trnsx(weaponRotation, 0, -realRecoil))
-	local wy = f32(f32(unit.y + Angles.trnsy(rotation, self.x, self.y)) + Angles.trnsy(weaponRotation, 0, -realRecoil))
-
-	Draw.xscl = -(if self.flipSprite then 1 else -1)
-	Draw.rect(self.outlineRegion, wx, wy, weaponRotation)
-	Draw.xscl = 1
+	local wx, wy, weaponRotation = place(self, unit, mount)
+	outline(self, wx, wy, weaponRotation)
 end
 
 function Weapon.draw(self: Weapon, unit: any, mount: any)
@@ -270,18 +287,18 @@ function Weapon.draw(self: Weapon, unit: any, mount: any)
 	local z = Draw.z()
 	Draw.z(f32(z + self.layerOffset))
 
-	local rotation = f32(unit.rotation - 90)
-	local realRecoil = f32(Mathf.pow(mount.recoil, self.recoilPow) * self.recoil)
-	local weaponRotation = f32(rotation + (if self.rotate then mount.rotation else self.baseRotation))
-	local wx = f32(f32(unit.x + Angles.trnsx(rotation, self.x, self.y)) + Angles.trnsx(weaponRotation, 0, -realRecoil))
-	local wy = f32(f32(unit.y + Angles.trnsy(rotation, self.x, self.y)) + Angles.trnsy(weaponRotation, 0, -realRecoil))
+	local wx, wy, weaponRotation = place(self, unit, mount)
 
 	if self.shadow > 0 then
 		Drawf.shadow(wx, wy, self.shadow)
 	end
 
 	if self.top then
-		self:drawOutline(unit, mount)
+		if self.drawOutline ~= Weapon.drawOutline then
+			self:drawOutline(unit, mount)
+		elseif self.outlineRegion:found() then
+			outline(self, wx, wy, weaponRotation)
+		end
 	end
 
 	local parts = self.parts

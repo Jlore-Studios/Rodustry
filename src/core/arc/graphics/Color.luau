@@ -48,7 +48,8 @@ local Vec3 = require("../math/geom/Vec3")
 local f32, toInt, int32 = Num.f32, Num.toInt, Num.int32
 local jmin, jmax = Num.min, Num.max
 local band, bor, lshift, rshift = bit32.band, bit32.bor, bit32.lshift, bit32.rshift
-local abs, fmod = math.abs, math.fmod
+local abs, floor, fmod = math.abs, math.floor, math.fmod
+local readf32, writeu32 = buffer.readf32, buffer.writeu32
 
 local Color = {}
 Color.__index = Color
@@ -177,6 +178,29 @@ function Color.toFloatBits(r: any, g: number?, b: number?, a: number?): number
 	if type(r) ~= "number" then
 		local self = r :: Color
 		r, g, b, a = self.r, self.g, self.b, self.a
+	end
+	local red, green, blue, alpha = r :: number, g :: number, b :: number, a :: number
+	if
+		red >= 0
+		and red <= 1
+		and green >= 0
+		and green <= 1
+		and blue >= 0
+		and blue <= 1
+		and alpha >= 0
+		and alpha <= 1
+	then
+		-- What the rest comes to for a color in range, as nearly all are, in one step. The alpha loses its lowest bit.
+		local top = floor(f32(alpha * 255))
+		writeu32(
+			scratch,
+			0,
+			(top - top % 2) * 0x1000000
+				+ floor(f32(blue * 255)) * 0x10000
+				+ floor(f32(green * 255)) * 0x100
+				+ floor(f32(red * 255))
+		)
+		return readf32(scratch, 0)
 	end
 	return Color.intToFloatColor(
 		pack(scaled(a :: number, 255), scaled(b :: number, 255), scaled(g :: number, 255), scaled(r, 255))
