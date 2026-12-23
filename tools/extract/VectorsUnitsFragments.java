@@ -2,7 +2,7 @@
 // The units lane's vectors for its part of mindustry.ui.fragments: what each builds, step by step, with what it tells the
 // building it shows, the server and the events. Written to RODUSTRY_OUT/vectors/units-fragments.json for the specs in
 // tests/core/ui/fragments (tests/screens.luau replays them). VectorsUiStyles makes the fonts and the atlas, and
-// VectorsUiScreens takes the steps. A tree that is the last step's is written "=" (tests/fragments.luau reads it):
+// VectorsUiScreens takes the steps. What is the same as in the last step's tree is written "=" (tests/fragments.luau reads it):
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java tools/extract/VectorsUnitsScreens.java tools/extract/VectorsUnitsFragments.java
 //
@@ -27,6 +27,7 @@ import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.game.EventType.*;
 import mindustry.game.*;
+import mindustry.entities.units.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.input.*;
@@ -103,10 +104,72 @@ public class VectorsUnitsFragments{
         return c;
     }
 
-    /** Steps whose tree is the last one's have "=" for it. */
+    /** Where a JSON value of text ends, which starts at from. */
+    static int end(String text, int from){
+        int depth = 0;
+        boolean quoted = false;
+        for(int i = from; i < text.length(); i++){
+            char c = text.charAt(i);
+            if(quoted){
+                if(c == '\\') i++;
+                else if(c == '"') quoted = false;
+            }else if(c == '"') quoted = true;
+            else if(c == '{' || c == '[') depth++;
+            else if((c == '}' || c == ']') && --depth == 0) return i + 1;
+        }
+        throw new IllegalArgumentException(text);
+    }
+
+    static final String CHILDREN = "\"children\": [";
+
+    /** Where a tree's own children start in its text, or -1: a tooltip's, which has children too, comes before them. */
+    static int childrenAt(String tree){
+        int depth = 0;
+        boolean quoted = false;
+        for(int i = 0; i < tree.length(); i++){
+            char c = tree.charAt(i);
+            if(quoted){
+                if(c == '\\') i++;
+                else if(c == '"') quoted = false;
+            }else if(depth == 1 && tree.startsWith(CHILDREN, i)) return i + CHILDREN.length();
+            else if(c == '"') quoted = true;
+            else if(c == '{' || c == '[') depth++;
+            else if(c == '}' || c == ']') depth--;
+        }
+        return -1;
+    }
+
+    static Seq<String> children(String tree){
+        Seq<String> out = new Seq<>();
+        int at = childrenAt(tree);
+        if(at == -1) return out;
+        for(int i = at; tree.charAt(i) != ']';){
+            if(tree.charAt(i) != '{'){
+                i++;
+                continue;
+            }
+            int to = end(tree, i);
+            out.add(tree.substring(i, to));
+            i = to;
+        }
+        return out;
+    }
+
+    /** A tree, with "=" for each part that is the last tree's at the same place. */
+    static String shorter(String tree, String last){
+        if(tree.equals(last)) return "\"=\"";
+        Seq<String> now = children(tree), then = children(last);
+        if(now.isEmpty() || then.isEmpty()) return tree;
+        StringJoiner out = new StringJoiner(", ", tree.substring(0, childrenAt(tree)), "]}");
+        for(int i = 0; i < now.size; i++) out.add(i < then.size ? shorter(now.get(i), then.get(i)) : now.get(i));
+        return out.toString();
+    }
+
+    /** Steps whose tree, or a part of it, is the last one's have "=" for it. */
     static String shorter(String steps){
         StringBuilder out = new StringBuilder();
         String last = "";
+        Seq<String> trees = new Seq<>();
         for(String step : steps.split("(?=\\n\\[\")")){
             int from = step.indexOf(", ", step.indexOf(", ") + 2) + 2, to = step.lastIndexOf(", \"", step.lastIndexOf(", \"") - 1);
             if(!step.startsWith("\n[")){
@@ -114,9 +177,11 @@ public class VectorsUnitsFragments{
                 continue;
             }
             String tree = step.substring(from, to);
-            boolean same = tree.equals(last);
+            // play writes a whole scene that an earlier step had as that step's number
+            if(Character.isDigit(tree.charAt(0))) tree = trees.get(Integer.parseInt(tree));
+            trees.add(tree);
+            out.append(step, 0, from).append(tree.equals("null") ? tree : shorter(tree, last)).append(step.substring(to));
             if(!tree.equals("null")) last = tree;
-            out.append(step, 0, from).append(same ? "\"=\"" : tree).append(step.substring(to));
         }
         return out.toString();
     }
@@ -274,6 +339,105 @@ public class VectorsUnitsFragments{
         return c;
     }
 
+    static class Config extends BlockConfigFragment{ @Override public void hideConfig(){ tell("hideConfig"); } }
+
+    /** The configuration of a plan. The world is 20 tiles on a side, and every plan but the last waits in the unit's queue. */
+    static Case plan(int seed) throws Exception{
+        Case c = fragment();
+        java.util.Random rand = new java.util.Random(seed);
+        Vars.state = new GameState();
+        Vars.state.set(GameState.State.playing);
+        Vars.world.resize(20, 20).fill();
+        Vars.control = blank(Control.class);
+        Vars.control.input = blank(Pans.class);
+        Vars.control.input.selectPlans = new Seq<>();
+        field(InputHandler.class, Vars.control.input, "config", new Config());
+        Unit unit = UnitTypes.alpha.create(Team.sharded);
+        unit.spawnedByCore = true;
+        unit.add();
+        Player player = Vars.player = Player.create();
+        player.team(Team.sharded);
+        player.unit(unit);
+        for(Liquid liquid : Vars.content.liquids()) shown(liquid);
+        for(UnitType type : Vars.content.units()) shown(type);
+        Block[] blocks = {Blocks.sorter, Blocks.groundFactory, Blocks.liquidSource, Blocks.copperWall, Blocks.powerNode, null, Blocks.sorter, Blocks.unloader};
+        BuildPlan[] plans = new BuildPlan[blocks.length];
+        for(int i = 0; i < blocks.length; i++){
+            plans[i] = new BuildPlan(2 + i * 2, 3 + i, 0, blocks[i], i == 6 ? Items.lead : i == 1 ? (Integer)1 : null);
+            if(i < 7) unit.plans.addLast(plans[i]);
+        }
+        PlanConfigFragment f = new PlanConfigFragment();
+        c.build = f::build;
+        c.ops.put("show", v -> f.showConfig(plans[(int)v]));
+        c.ops.put("hide", v -> f.hide());
+        c.ops.put("force", v -> f.forceHide());
+        c.ops.put("reset", v -> Events.fire(new ResetEvent()));
+        c.ops.put("built", v -> { try{ field(Tile.class, plans[(int)v].tile(), "block", plans[(int)v].block); }catch(Exception e){ throw new RuntimeException(e); } });
+        c.ops.put("razed", v -> { try{ field(Tile.class, plans[(int)v].tile(), "block", Blocks.air); }catch(Exception e){ throw new RuntimeException(e); } });
+        c.ops.put("queue", v -> { if(!unit.plans.remove(plans[(int)v])) unit.plans.addLast(plans[(int)v]); });
+        c.ops.put("select", v -> { if(!Vars.control.input.selectPlans.remove(plans[(int)v])) Vars.control.input.selectPlans.add(plans[(int)v]); });
+        c.ops.put("move", v -> plans[(int)v / 100].x = (int)v % 100);
+        c.ops.put("dead", v -> unit.dead = v > 0);
+        // upstream throws for a button of a table that is hiding: it has no plan by then
+        c.ops.put("pick", v -> {
+            if(order[(int)v] == null || !order[(int)v].isDescendantOf(order[1])) return;
+            try{ order[(int)v].fireClick(); }catch(NullPointerException e){ tell("threw"); }
+        });
+        c.ops.put("tell", v -> {
+            try{
+                Object selected = field(PlanConfigFragment.class, f, "selected");
+                StringBuilder configs = new StringBuilder();
+                for(BuildPlan plan : plans) configs.append(plan.config).append(",");
+                Element table = (Element)field(PlanConfigFragment.class, f, "table");
+                tell(table.visible, table.originX, table.originY, selected == null ? -1 : Structs.indexOf(plans, (BuildPlan)selected), configs);
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+        });
+        Object[] steps;
+        if(seed == 0){
+            steps = new Object[]{"act", 0.1, "show", 3, "act", 0.1, "show", 5, "act", 0.1, "show", 0, "act", 0.02, "draw", 0, "act", 0.03, "act", 0.1, "draw", 0, "pick", 6, "act", 0.02, "draw", 0, "act", 0.1,
+                "show", 0, "act", 0.1, "draw", 0, "pick", 6, "act", 0.1, "act", 0.1, "show", 0, "act", 0.1, "show", 0, "act", 0.03, "act", 0.1, "show", 6, "act", 0.1, "draw", 0, "move", 619, "act", 0.1, "draw", 0, "show", 1, "act", 0.1, "act", 0.1, "draw", 0, "pick", 7, "act", 0.1, "act", 0.1, "show", 1, "act", 0.1, "act", 0.1, "draw", 0,
+                "show", 2, "act", 0.1, "act", 0.1, "draw", 0, "show", 4, "act", 0.1, "tell", 0, "show", 3, "show", 0, "act", 0.1, "force", 0, "act", 0.1, "show", 0, "act", 0.1, "reset", 0, "act", 0.1, "show", 0, "act", 0.1, "built", 0, "act", 0.1, "act", 0.1, "razed", 0,
+                "show", 0, "act", 0.1, "queue", 0, "act", 0.1, "act", 0.1, "select", 0, "show", 0, "act", 0.1, "act", 0.1, "select", 0, "act", 0.1, "act", 0.1, "show", 7, "act", 0.1, "act", 0.1, "dead", 1, "show", 7, "act", 0.1, "act", 0.1, "draw", 0, "dead", 0, "act", 0.1, "act", 0.1, "queue", 0,
+                "show", 0, "act", 0.1, "act", 0.1, "move", 40, "act", 0.1, "act", 0.1, "hide", 0, "act", 0.1, "show", 0, "act", 0.1, "move", 2, "show", 6, "act", 0.05, "hide", 0, "show", 2, "act", 0.05, "act", 0.02, "act", 0.1, "draw", 0, "show", 1, "act", 0.01, "act", 0.01, "act", 0.02, "draw", 0, "act", 0.01, "act", 0.025, "act", 0.01, "act", 0.1, "hide", 0, "act", 0.01, "act", 0.01, "act", 0.02, "draw", 0, "act", 0.01, "act", 0.025, "act", 0.01, "act", 0.1};
+        }else{
+            String[] ops = {"show", "show", "show", "show", "hide", "force", "reset", "built", "razed", "queue", "select", "move", "dead", "pick", "pick", "pick", "pick", "act", "act", "act", "act", "act", "draw", "draw"};
+            steps = new Object[2 * 120];
+            for(int i = 0; i < steps.length; i += 2){
+                String op = ops[rand.nextInt(ops.length)];
+                steps[i] = op;
+                steps[i + 1] = switch(op){
+                    case "show", "queue", "select" -> (float)new int[]{1, 1, 1, 1, 2, 2, 3, 4, 5, 6}[rand.nextInt(10)];
+                    case "built", "razed" -> new float[]{0f, 1f, 2f, 6f}[rand.nextInt(4)];
+                    case "move" -> rand.nextInt(8) * 100f + 1 + rand.nextInt(18);
+                    case "dead" -> (float)rand.nextInt(2);
+                    case "act" -> 0.01f + rand.nextInt(6) * 0.03f;
+                    case "pick" -> 4f + rand.nextInt(9);
+                    default -> 0f;
+                };
+            }
+        }
+        told(c, steps);
+        return c;
+    }
+
+    /** The steps, with a tell after each. */
+    static void told(Case c, Object[] steps){
+        c.steps = new Object[steps.length * 2];
+        for(int i = 0; i < steps.length; i += 2){
+            c.steps[i * 2] = steps[i];
+            c.steps[i * 2 + 1] = steps[i + 1];
+            c.steps[i * 2 + 2] = "tell";
+            c.steps[i * 2 + 3] = 0;
+        }
+    }
+
+    static void shown(mindustry.ctype.UnlockableContent content){
+        content.uiIcon = Core.atlas.find(content.name + "-shown");
+        content.localizedName = content.name;
+    }
+
     @SuppressWarnings("unchecked")
     static <T> T blank(Class<T> type){
         try{
@@ -407,13 +571,7 @@ public class VectorsUnitsFragments{
             }
         }
         c.ops.put("client", v -> client = v > 0);
-        c.steps = new Object[steps.length * 2];
-        for(int i = 0; i < steps.length; i += 2){
-            c.steps[i * 2] = steps[i];
-            c.steps[i * 2 + 1] = steps[i + 1];
-            c.steps[i * 2 + 2] = "tell";
-            c.steps[i * 2 + 3] = 0;
-        }
+        told(c, steps);
         return c;
     }
 
@@ -447,6 +605,7 @@ public class VectorsUnitsFragments{
                     Vars.content.createBaseContent();
                     add(Vars.logic = new Logic());
                     Vars.content.init();
+                    app = Core.app; // whose queue VectorsUiScreens' play runs, as its own json sets it
                     java.nio.file.Files.write(dir.resolve("units-fragments.json"), json().getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable e){
                     error[0] = e;
@@ -515,6 +674,7 @@ public class VectorsUnitsFragments{
         client = false;
         cases.add("\"config\": " + shorter(play(config())));
         for(int i = 0; i < 5; i++) cases.add("\"inventory" + i + "\": " + shorter(play(inventory(i))));
+        for(int i = 0; i < 3; i++) cases.add("\"plan" + i + "\": " + shorter(play(plan(i))));
         for(int i = 0; i < 3; i++) cases.add("\"minimap" + i + "\": " + shorter(play(minimap(i))));
 
         StringJoiner out = new StringJoiner(",\n", "{\n", "\n}\n");
