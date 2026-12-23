@@ -1,6 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // What upstream's weapons, abilities, unit types and weather draw for fixed inputs, written to
-// RODUSTRY_OUT/vectors/units-draws.json, and whole units in units-bodies.json. Run it as Vectors.java is run:
+// RODUSTRY_OUT/vectors/units-draws.json, whole units in units-bodies.json, and what is drawn
+// with a shader of its own, in units-shaders.json. Run it as Vectors.java is run:
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUnitsDraw.java
 //
 // Core.batch writes down every call that reaches it, in the form tests/drawn.luau reads. The atlas holds no images: a
@@ -80,6 +81,9 @@ public class VectorsUnitsDraw{
                     String bodies = bodies();
                     java.nio.file.Files.write(dir.resolve("units-bodies.json"), (bodies + ",\n\"regions\": [\n" + String.join(",\n", atlas.made)
                         + "\n]}\n").getBytes(StandardCharsets.UTF_8));
+                    String shaders = shaders();
+                    java.nio.file.Files.write(dir.resolve("units-shaders.json"), ("{\"cases\": [\n" + shaders + "\n],\n\"regions\": [\n"
+                        + String.join(",\n", atlas.made) + "\n]}\n").getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -129,6 +133,20 @@ public class VectorsUnitsDraw{
 
     static final class Recorder extends Batch{
         final Seq<String> out = new Seq<>();
+        /** What the shader of a draw is told, by the draw's index: [index, name, region, progress, time, color?]. */
+        final Seq<String> shades = new Seq<>();
+
+        void shade(){
+            if(customShader == null) return;
+            if(customShader == Shaders.armor){
+                shades.add("[" + out.size + ", \"unitarmor\", " + quote(Shaders.armor.region.toString()) + ", " + bits(Shaders.armor.progress) + ", " + bits(Shaders.armor.time) + "]");
+            }else if(customShader == Shaders.build){
+                shades.add("[" + out.size + ", \"unitbuild\", " + quote(Shaders.build.region.toString()) + ", " + bits(Shaders.build.progress) + ", " + bits(Shaders.build.time)
+                    + ", " + value(Shaders.build.color) + "]");
+            }else{
+                throw new IllegalStateException("a shader no case has");
+            }
+        }
 
         @Override
         protected void draw(Texture texture, float[] v, int offset, int count){
@@ -138,6 +156,7 @@ public class VectorsUnitsDraw{
                     s.append(", ").append(f(v[c])).append(", ").append(f(v[c + 1])).append(", ").append(packed(v[c + 2]))
                         .append(", ").append(f(v[c + 3])).append(", ").append(f(v[c + 4]));
                 }
+                shade();
                 out.add(s.append("]").toString());
             }
         }
@@ -145,6 +164,7 @@ public class VectorsUnitsDraw{
         @Override
         protected void draw(TextureRegion region, float x, float y, float ox, float oy, float w, float h, float rot){
             String name = region instanceof TextureAtlas.AtlasRegion a ? a.name : region.texture.toString();
+            shade();
             out.add("[\"r\", " + quote(name) + ", " + f(x) + ", " + f(y) + ", " + f(ox) + ", " + f(oy) + ", " + f(w) + ", " + f(h)
                 + ", " + f(rot) + ", " + packed(colorPacked) + ", " + packed(mixColorPacked) + ", " + z + ", " + blend(blending)
                 + (region.u == 0f && region.v == 0f && region.u2 == 1f && region.v2 == 1f ? "" : ", " + region.u + ", " + region.v + ", " + region.u2 + ", " + region.v2) + "]");
@@ -1040,5 +1060,56 @@ public class VectorsUnitsDraw{
         type.drawSoftShadow(u.x + 1f, u.y + 2f, u.rotation + 3f, 0.25f);
         return "\"type\": " + quote(type.name) + ", " + head + ", \"xscl\": " + bits(xscl) + ", \"light\": " + light + ", \"fields\": " + tn + ", \"unit\": " + un
             + ", \"after\": [" + bits(u.shadowAlpha) + "," + bits(u.x) + "," + bits(u.y) + "], \"draws\": " + draws + ", \"shadows\": " + take();
+    }
+
+    // What a shader draws: an armor plate's shine, and a unit that another is making.
+
+    /** A shader without a program, which a headless game can't compile. */
+    static Object unmade(Class<?> type) throws Exception{
+        Field unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+        unsafe.setAccessible(true);
+        return unsafe.get(null).getClass().getMethod("allocateInstance", Class.class).invoke(unsafe.get(null), type);
+    }
+
+    static String shaders() throws Exception{
+        Shaders.armor = (Shaders.UnitArmorShader)unmade(Shaders.UnitArmorShader.class);
+        Shaders.build = (Shaders.UnitBuildShader)unmade(Shaders.UnitBuildShader.class);
+        Shaders.build.color = new Color();
+        Draw.scl = 0.25f;
+        Rand rand = new Rand(seed + 7);
+        List<String> cases = new ArrayList<>();
+        Seq<String> shades = ((Recorder)Core.batch).shades;
+        for(int i = 0; i < 60; i++){
+            Note n = new Note();
+            Ability a;
+            UnitType made = i % 4 == 1 ? UnitTypes.dagger : UnitTypes.flare;
+            boolean capped = false;
+            if(i % 2 == 0){
+                ArmorPlateAbility plate = new ArmorPlateAbility();
+                a = plate;
+                n.set(a, "drawShine", rand.random(7) != 0);
+                n.set(a, "drawPlate", rand.random(2) != 0);
+                n.set(a, "z", rand.random(1) == 0 ? -1f : rand.random(0.2f, 150f));
+                n.set(a, "warmup", rand.random(5) == 0 ? rand.random(0.002f) : rand.random(1f));
+                n.set(a, "shineSpeed", rand.random(0.1f, 4f));
+                if(rand.random(1) == 0) n.set(a, "color", color(rand));
+                n.set(a, "plateSuffix", rand.random(1) == 0 ? "-armor" : "-plate");
+                n.set(a, "shineSuffix", rand.random(1) == 0 ? "-shine" : "-gleam");
+            }else{
+                a = new UnitSpawnAbility(made, 1f, 0f, 0f);
+                n.set(a, "spawnTime", rand.random(20f, 900f));
+                n.set(a, "spawnX", rand.range(30f));
+                n.set(a, "spawnY", rand.range(30f));
+                n.set(a, "timer", rand.random(900f));
+                capped = rand.random(4) == 0;
+                made.useUnitCap = capped;
+                made.fullIcon = Core.atlas.find(made.name + "-full");
+            }
+            shades.clear();
+            String text = ability(rand, i % 2 == 0 ? "ArmorPlate" : "UnitSpawn", a, n, i % 4 < 2 ? UnitTypes.quasar : UnitTypes.scepter, 12000 + i, -1f);
+            cases.add(text.substring(0, text.length() - 1) + ", \"made\": " + quote(made.name) + ", \"capped\": " + capped + ", \"shades\": [" + shades.toString(", ") + "]}");
+            made.useUnitCap = true;
+        }
+        return String.join(",\n", cases);
     }
 }
