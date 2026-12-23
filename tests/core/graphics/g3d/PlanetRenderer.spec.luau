@@ -197,8 +197,9 @@ local function compare(list: any, events: { any }, factors: { number }, what: st
 	return factors
 end
 
--- VectorsMapsDraw.all, up to the scenes: the game's content with the renderer, and all of it back as it was after.
-local function setup(run: (planets: { any }, renderer: any) -> ())
+-- VectorsMapsDraw.all, up to the scenes: the game's content with the renderer, and all of it back as it was after. Only
+-- the scenes need the planets' own meshes, which take a while.
+local function setup(run: (planets: { any }, renderer: any) -> (), withMeshes: boolean?)
 	maptiles.withContent()
 	local mouse = { 0, 0 }
 	Core.settings = Settings.new()
@@ -261,8 +262,10 @@ local function setup(run: (planets: { any }, renderer: any) -> ())
 		local renderer = PlanetRenderer.new()
 		Vars.renderer = { planets = renderer }
 		Vars.headless = false
-		for _, planet in planets do
-			planet:load()
+		if withMeshes then
+			for _, planet in planets do
+				planet:load()
+			end
 		end
 		run(planets, renderer)
 	end)
@@ -497,7 +500,7 @@ return keep({ Core, Vars, Time }, {
 				sameVec(params.camUp, scene.after[2], `{what}: camUp after`)
 				sameVec(params.camDir, scene.after[3], `{what}: camDir after`)
 			end
-		end)
+		end, true)
 	end,
 
 	["MeshBuilder and NoiseMesh make Java's meshes"] = function()
