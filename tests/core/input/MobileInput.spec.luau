@@ -194,7 +194,7 @@ preparations[2] = function(rand, x, y)
 			on.lastPlaced = plan
 		end
 		if one(rand, 3) then
-			player.unit.plans:addLast(plan:copy())
+			player.unit.plans:addLast(planAt(rand, px, py))
 		end
 	end
 	on.selecting = one(rand, 1)
@@ -202,7 +202,7 @@ preparations[2] = function(rand, x, y)
 	on.shiftDeltaX = rand:range(10)
 	on.shiftDeltaY = rand:range(10)
 	if one(rand, 1) then
-		wantedOp = pick(rand, { TAP, PAN, OVERLAP })
+		wantedOp = pick(rand, { TAP, PAN, OVERLAP, OVERLAP })
 	end
 end
 preparations[3], preparations[4] = preparations[2], preparations[2]
@@ -412,6 +412,9 @@ preparations[24] = function(rand)
 	-- damaged buildings, near or out of reach
 	idle()
 	on.target = nil
+	if one(rand, 1) then
+		player.unit = units[2] -- which heals
+	end
 	player.unit.mineTile = nil
 	Core.settings:put("autotarget", true)
 	local build = anyBuild(rand)
@@ -439,7 +442,25 @@ preparations[25] = function(rand, x, y)
 		b.wasVisible = true
 	end
 end
-preparations[26] = idle
+preparations[26] = function(rand, x, y)
+	-- ore under the finger, in the unit's reach
+	idle()
+	local tile = Vars.world:tile(x, y)
+	if tile.build == nil then
+		tile:setBlock(Vars.content:block("air"))
+		tile:setFloor(Vars.content:block("stone"))
+		tile:setOverlay(Vars.content:block("ore-lead"))
+	end
+	player.unit:set(tile)
+	player.unit.stack.amount = 0
+	player.unit.mineTile = if one(rand, 4) then tile else nil
+	if one(rand, 5) then
+		on.mode = PlaceMode.breaking
+	end
+	wantedOp = TAP
+end
+preparations[27] = preparations[26]
+preparations[28] = idle
 
 local BUTTON = KeyCode.mouseLeft
 
@@ -462,7 +483,7 @@ gestures[5] = function(_, x, y)
 	end
 	row(RESULT, bits(result))
 	local made: { any } = {}
-	for _, e in Groups.all do
+	for _, e in Groups.effect do
 		if getmetatable(e) == EffectState then
 			table.insert(made, e)
 		end
@@ -553,10 +574,11 @@ gestures[21] = function(rand)
 	end
 	if all.size > 0 then
 		local near = all:get(rand:randomInt(all.size - 1))
-		px = near.x + rand:randomInt(-3, 3)
-		py = near.y + rand:randomInt(-3, 3)
+		px = near.x + rand:randomInt(-2, 2)
+		py = near.y + rand:randomInt(-2, 2)
 	end
-	row(RESULT, bits(on:checkOverlapPlacement(px, py, blockOf(rand, PLACED))))
+	local block = blockOf(rand, { "copper-wall-large", "ground-factory", "container", "conveyor" })
+	row(RESULT, bits(on:checkOverlapPlacement(px, py, block)))
 end
 
 -- The handler's own fields.
@@ -684,7 +706,7 @@ local function step(rand: any, i: number)
 	local x = Mathf.clampInt(World.toTile(Core.input:mouseWorldX()), 0, W - 1)
 	local y = Mathf.clampInt(World.toTile(Core.input:mouseWorldY()), 0, H - 1)
 	wantedOp = nil
-	preparations[rand:randomInt(26)](rand, x, y)
+	preparations[rand:randomInt(28)](rand, x, y)
 	keys:clear()
 	press(rand)
 	local rules = Vars.state.rules
@@ -951,6 +973,9 @@ local function touching(which: string, build: (touch: any, root: any) -> ())
 			console = function(v)
 				open = v > 0
 			end,
+			swap = function(v)
+				Core.settings:put("swapdiagonal", v > 0)
+			end,
 			editor = function(v)
 				Vars.state.rules.editor = v > 0
 			end,
@@ -1021,7 +1046,9 @@ return keep({ Core, Fonts, Icon, Time, Vars }, {
 			local list = inputs.drawing(data.font)
 			interface()
 			Vars.schematics = Schematics.new()
-			Core.settings:put("effects", true)
+			Vars.renderer.enableEffects = true
+			-- what is posted waits for a frame, which Java's app doesn't come to in a test
+			Core.app = { post = function() end }
 			Events.on(EventType.LineConfirmEvent, function()
 				row(EVENT, 4)
 			end)

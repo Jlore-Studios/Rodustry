@@ -112,7 +112,7 @@ public class VectorsAiMobile{
     static void prepare(Rand rand, Mobile on){
         int x = Mathf.clamp(World.toTile(Core.input.mouseWorldX()), 0, W - 1), y = Mathf.clamp(World.toTile(Core.input.mouseWorldY()), 0, H - 1);
         wantedOp = -1;
-        switch(rand.random(26)){
+        switch(rand.random(28)){
             case 0, 1 -> {
                 on.block = block(rand, placed);
                 on.rotation = rand.random(3);
@@ -130,13 +130,13 @@ public class VectorsAiMobile{
                     BuildPlan plan = plan(rand, i == 0 ? nearX : px, i == 0 ? nearY : py);
                     on.selectPlans.add(plan);
                     if(one(rand, 1)) on.lastPlaced = plan;
-                    if(one(rand, 3)) player.of.plans.addLast(plan.copy());
+                    if(one(rand, 3)) player.of.plans.addLast(plan(rand, px, py));
                 }
                 on.selecting = one(rand, 1);
                 on.down = true;
                 on.shiftDeltaX = rand.range(10f);
                 on.shiftDeltaY = rand.range(10f);
-                if(one(rand, 1)) wantedOp = pick(rand, new Integer[]{TAP, PAN, OVERLAP});
+                if(one(rand, 1)) wantedOp = pick(rand, new Integer[]{TAP, PAN, OVERLAP, OVERLAP});
             }
             case 5 -> {
                 for(int i = rand.random(3); i >= 0; i--){
@@ -284,6 +284,7 @@ public class VectorsAiMobile{
                 // damaged buildings, near or out of reach
                 idle(on);
                 on.target = null;
+                if(one(rand, 1)) player.of = units[1]; // which heals
                 player.of.mineTile = null;
                 Core.settings.put("autotarget", true);
                 Building build = builds.get(rand.random(builds.size - 1));
@@ -299,6 +300,21 @@ public class VectorsAiMobile{
                 on.lastPlaced = plan;
                 Vars.state.rules.placeRangeCheck = true;
                 for(Building b : builds) b.wasVisible = true;
+            }
+            case 26, 27 -> {
+                // ore under the finger, in the unit's reach
+                idle(on);
+                Tile tile = Vars.world.tile(x, y);
+                if(tile.build == null){
+                    tile.setBlock(Blocks.air);
+                    tile.setFloor((mindustry.world.blocks.environment.Floor)Blocks.stone);
+                    tile.setOverlay(Blocks.oreLead);
+                }
+                player.of.set(tile);
+                player.of.stack.amount = 0;
+                player.of.mineTile = one(rand, 4) ? tile : null;
+                if(one(rand, 5)) on.mode = PlaceMode.breaking;
+                wantedOp = TAP;
             }
             default -> idle(on);
         }
@@ -325,7 +341,7 @@ public class VectorsAiMobile{
                 Vars.headless = true;
                 log.row(RESULT, result);
                 Seq<EffectState> made = new Seq<>();
-                for(Entityc e : Groups.all) if(e instanceof EffectState state) made.add(state);
+                for(Entityc e : Groups.effect) if(e instanceof EffectState state) made.add(state);
                 for(EffectState e : made){
                     log.row(FOUND, 30, e.effect == Fx.select ? 0 : e.effect == Fx.tapBlock ? 1 : 2, e.x, e.y, e.rotation);
                     e.remove();
@@ -377,10 +393,10 @@ public class VectorsAiMobile{
                 for(BuildPlan plan : player.of.plans) all.add(plan);
                 if(all.size > 0){
                     BuildPlan near = all.get(rand.random(all.size - 1));
-                    px = near.x + rand.random(-3, 3);
-                    py = near.y + rand.random(-3, 3);
+                    px = near.x + rand.random(-2, 2);
+                    py = near.y + rand.random(-2, 2);
                 }
-                log.row(RESULT, (Boolean)own(on, "checkOverlapPlacement", new Class<?>[]{int.class, int.class, Block.class}, px, py, block(rand, placed)));
+                log.row(RESULT, (Boolean)own(on, "checkOverlapPlacement", new Class<?>[]{int.class, int.class, Block.class}, px, py, block(rand, new String[]{"copper-wall-large", "ground-factory", "container", "conveyor"})));
             }
         }
     }
@@ -418,7 +434,7 @@ public class VectorsAiMobile{
         Vars.ui.consolefrag = console;
         if(Vars.schematics == null) Vars.schematics = new Schematics();
         VectorsAiInput.set(renderer, "lights", allocate(Dark.class));
-        Core.settings.put("effects", true);
+        VectorsAiInput.set(renderer, "enableEffects", true);
         Events.on(LineConfirmEvent.class, e -> log.row(EVENT, 4));
         Events.on(TapEvent.class, e -> log.row(EVENT, 5, code(e.tile)));
 
