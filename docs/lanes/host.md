@@ -30,6 +30,20 @@ aren't a net client, the game's state is the menu's, nothing loads and no dialog
 client sends the intent `quit`, the server takes them out of the world and tells the place (`onLeave`). If the player is still
 here after 15 seconds, the loading screen's button brings them back.
 
+### Many players
+
+Found by reading for what grows with players, what a hostile machine can send and what isn't let go, and by `lune run
+tools/place players=30`. Each has a spec.
+
+| What | Now |
+|---|---|
+| Entity snapshots were 27 of the 28 KB a second that each player was sent. | The client reads with the API's `packetReader` and says which packets came (`packetsReceived`), so they are what changed: 12 KB a second in all. |
+| Players teleported in together were each sent the world, some 20 ms of work, in one tick. | Five at once, then one a tick, while the world runs on (`Game.ENTERS_AT_ONCE`). Between two rounds it stands still for them, as before. |
+| One machine could send a command to 1000 units 25 times a second: 100 ms of the server's second, and 98 KB a second to everyone else. | What a player does is counted in bytes, 64 KB at once and 8 KB a second (`Game.ACT_BYTES`). Movement and plans aren't: the server passes those on in its own time. |
+| What was still on its way from a player who had left made them a seat that nobody removed, or held their files for good. | It is dropped (`gone`, in `init` and `Kept`). |
+| A client that asked for packs while it was getting some, as a round began, never got the new ones. | It asks again for a while (`client/Packs.follow`). |
+| Nobody had the sprites of a world's own content packs. | `server/Packs` lists them as one pack without a name, and `client/Packs` has them in the atlas while the player is in that world. |
+
 ## Decisions
 
 - **One server for each place server, started once.** The API has one world per VM.
@@ -58,6 +72,9 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
 
 2. `lane/host-02-client`: what a place says to the client, `docs/API.md`'s "Places" with a whole script, and `Places.spec`, which
    runs that script and holds the names in it to the code. `Place.spec` plays the client in a place.
+
+3. `lane/host-03-crowd`: "Many players", above. The numbers are from 30 simulated players in two minutes of survival, on a cloud
+   container.
 
 ## Needs a person
 
