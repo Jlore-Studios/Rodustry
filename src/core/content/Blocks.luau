@@ -18,8 +18,26 @@ local Blocks: { [string]: any } = {}
 -- The functions upstream's load() writes in place for what a turret draws, by the lambda's class in the dump
 -- (ContentData.ownLambda): each a function that makes one from the numbers it captured, none here.
 local lambdas: { [string]: () -> any } = {}
+-- Which unit a turret shoots first, where that isn't the closest: functions, which the dump can't tell apart. Upstream
+-- sets each as it makes its block or its bullet. ContentLoader calls this once the values are set.
+local function sorts()
+	local Items = (require :: any)("./Items")
+	local UnitSorts = (require :: any)("../entities/UnitSorts")
+
+	Blocks.ripple.unitSort = UnitSorts.groupedField
+	Blocks.foreshadow.unitSort = UnitSorts.strongest
+	Blocks.lustre.unitSort = UnitSorts.strongest
+	Blocks.scathe.unitSort = UnitSorts.strongest
+	Blocks.malign.unitSort = UnitSorts.strongest
+
+	local titan = Blocks.titan.ammoTypes
+	titan:get(Items.thorium).unitSort = UnitSorts.groupedField
+	titan:get(Items.carbide).unitSort = UnitSorts.strongest
+	titan:get(Items.oxide).unitSort = UnitSorts.groupedField
+end
+
 -- Through a metatable, so that the fields of Blocks are the blocks alone, as in Java.
-setmetatable(Blocks :: any, { __index = { lambdas = lambdas } })
+setmetatable(Blocks :: any, { __index = { lambdas = lambdas, sorts = sorts } })
 
 -- The missile turrets' trails.
 for _, name in { "$315$1", "$315$2", "$315$3" } do
@@ -49,24 +67,6 @@ end
 
 function Blocks.load()
 	ContentData.load("block", "Blocks", Blocks)
-end
-
--- Which unit a turret shoots first, where that isn't the closest: functions, which the dump can't tell apart. Upstream
--- sets each as it makes its block or its bullet. ContentLoader calls this once the values are set.
-function Blocks.sorts()
-	local Items = (require :: any)("./Items")
-	local UnitSorts = (require :: any)("../entities/UnitSorts")
-
-	Blocks.ripple.unitSort = UnitSorts.groupedField
-	Blocks.foreshadow.unitSort = UnitSorts.strongest
-	Blocks.lustre.unitSort = UnitSorts.strongest
-	Blocks.scathe.unitSort = UnitSorts.strongest
-	Blocks.malign.unitSort = UnitSorts.strongest
-
-	local titan = Blocks.titan.ammoTypes
-	titan:get(Items.thorium).unitSort = UnitSorts.groupedField
-	titan:get(Items.carbide).unitSort = UnitSorts.strongest
-	titan:get(Items.oxide).unitSort = UnitSorts.groupedField
 end
 
 return Blocks
