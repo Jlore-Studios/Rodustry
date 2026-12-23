@@ -117,6 +117,15 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
     - Upstream's `PlanConfigFragment` throws when a button of a table that is hiding is clicked. The port does too.
     - The recorders write "=" for each part of a tree that is as it was a step before, and `tests/fragments.luau` fills it
       in. It made `units-fragments.json` less than half as long, with the same steps in it.
+14. **`lane/units-14-hud`: `HudFragment`**, the last of the seven fragments. The `if(false)` debug table is left out.
+    Logic's toast shows `Icon.info` now, where it had a string.
+    - Proof: `HudFragment.spec` with `VectorsUnitsHud.java`: a computer's HUD and a phone's through waves, guardians to
+      come, sectors, the core's table, the player's bars and effects, the editor's blocks and favourites, the messages, and
+      random steps.
+    - Mutation: 815 of 920. What is left changes an alignment in a cell with no room to spare, a value set again to what it
+      is, or a bound that is never met exactly.
+    - Learned: `TextField.setText` drops the characters its font lacks, so a search must set the field's `text`. A `Bar`'s
+      text is only in what a draw draws. A click lands where the element was last drawn.
 
 ## Decisions
 
@@ -149,15 +158,15 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-The coordinator gave the lane these of `mindustry/ui/fragments`, on top of its row in LANES.md. The ui lane keeps chat,
-console, player list, menu, loading, fade and performance. One is left:
+The lane's row in LANES.md and the seven fragments of `mindustry/ui/fragments` are ported, and nothing of the lane's is
+`todo` or `partial`. The specs give `MinimapFragment` and `HudFragment` a stand-in for `MinimapRenderer`, as the recorders
+do; the real one has every method they call.
 
-1. `HudFragment`, on `lane/units-14-hud`. It needs the ui lane's `Minimap` (`lane/ui-14-minimap`).
-
-Each is a case of `VectorsUnitsFragments.java` or a recorder of its own, and has a spec of its own, on
+Each fragment is a case of `VectorsUnitsFragments.java` or a recorder of its own, and has a spec of its own, on
 `tests/fragments.luau`. Run the recorders together: `VectorsUiStyles`, `VectorsUiScreens`, `VectorsUnitsScreens`,
-`VectorsUnitsFragments`, `VectorsUnitsHints`, `VectorsUnitsPlacement`. Their fonts have only the letters "abcxMFE" and the icons: text of others
-draws nothing, so give a case that draws digits a font of its own (`digits()`).
+`VectorsUnitsFragments`, `VectorsUnitsHints`, `VectorsUnitsPlacement` (with `VectorsUnits`), `VectorsUnitsHud`. Their
+fonts have only the letters "abcxMFE" and the icons: text of others draws nothing, so give a case that draws digits a
+font of its own (`digits()`).
 
 ## Needs
 
@@ -167,8 +176,6 @@ draws nothing, so give a case that draws digits a font of its own (`digits()`).
   few headers and lines beside `addStats`: keep both.
 - **systems:** `Logic.updateWeather` and the weather part of `play` can use `Weather` now: `Weather.createWeather`,
   `isActive`, and `Groups.weather` for the environment's attributes.
-- **pathfinding:** `graphics/MinimapRenderer`, which `MinimapFragment` and `HudFragment` draw with (`getTexture`,
-  `drawEntities`, `getRegion`, `zoomBy`). **game:** `Saves.getTotalPlaytime`, which the hints wait for.
 
 ## Open problems
 

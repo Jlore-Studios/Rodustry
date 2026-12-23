@@ -198,8 +198,9 @@ UnitComp.component = {
 	empty = { unloaded = true },
 }
 
-local function notPorted(what: string): never
-	error(`UnitComp: not yet ported ({what})`, 3)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`UnitComp: {what} isn't set`, 3)
 end
 
 local vars = lazy(function(): any
@@ -411,7 +412,7 @@ function UnitComp.handleSyncHidden(entity: any)
 	entity:remove()
 	local netClient = vars().netClient
 	if netClient == nil then
-		notPorted("Vars.netClient")
+		missing("Vars.netClient")
 	end
 	netClient:clearRemovedEntity(entity.id)
 end
@@ -423,7 +424,7 @@ function UnitComp.inFogTo(entity: any, viewer: any): boolean
 	end
 	local fogControl = Vars.fogControl
 	if fogControl == nil then
-		return notPorted("Vars.fogControl")
+		return missing("Vars.fogControl")
 	end
 
 	local x, y = entity.x, entity.y
@@ -1222,7 +1223,7 @@ function UnitComp.update(entity: any)
 		and entity:hittable()
 	then
 		if Vars.spawner == nil then
-			notPorted("Vars.spawner")
+			missing("Vars.spawner")
 		end
 		local relativeSize = f32(f32(rules.dropZoneRadius + f32(entity.hitSize / 2)) + 1)
 		for _, ground in Vars.spawner:getSpawns() do
@@ -1355,7 +1356,7 @@ function UnitComp.destroy(entity: any)
 	local crash = Rules.unitCrashDamage(rules, team)
 	if type.flying and not entity.spawnedByCore and type.createWreck and crash > 0 then
 		if Vars.indexer == nil then
-			notPorted("Vars.indexer")
+			missing("Vars.indexer")
 		end
 		local shields = Vars.indexer:getEnemy(team, BlockFlag.shield)
 		local crashDamage = f32(f32(f32(Mathf.pow(hitSize, 0.75) * type.crashDamageMultiplier) * 2.5) * crash)

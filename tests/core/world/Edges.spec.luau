@@ -178,6 +178,6 @@ return {
 			if not ok then
 				error(err, 0)
 			end
-		end, "not yet ported (Vars.world)", "no world loaded")
+		end, "Vars.world isn't set", "no world loaded")
 	end,
 }

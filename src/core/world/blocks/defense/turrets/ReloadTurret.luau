@@ -66,7 +66,9 @@ end
 function ReloadTurretBuild.updateCooling(self: any)
 	local block = self.block
 	local coolant = block.coolant
-	if coolant ~= nil and coolant:efficiency(self) > 0 and self.efficiency > 0 then
+	-- asked once, where Java asks again below: nothing between changes it
+	local cooling = if coolant ~= nil then coolant:efficiency(self) else 0
+	if cooling > 0 and self.efficiency > 0 then
 		local capacity
 		if ConsumeLiquidFilter.instanceOf(coolant) then
 			capacity = coolant:getConsumed(self).heatCapacity
@@ -74,7 +76,7 @@ function ReloadTurretBuild.updateCooling(self: any)
 			local current = self.liquids:current()
 			capacity = if coolant:consumes(current) then current.heatCapacity else f32(0.4)
 		end
-		local amount = f32(coolant.amount * coolant:efficiency(self))
+		local amount = f32(coolant.amount * cooling)
 		coolant:updateBuilding(self)
 		local reloaded = f32(f32(f32(amount * self:edelta()) * capacity) * block.coolantMultiplier)
 		self.reloadCounter = f32(self.reloadCounter + f32(reloaded * self:ammoReloadMultiplier()))

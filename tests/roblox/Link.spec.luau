@@ -210,6 +210,7 @@ return {
 				end,
 			}
 		end
+		remotes.About = { Value = "" }
 		server.load("roblox/shared/Remotes").create = function(): any
 			return remotes
 		end
@@ -240,6 +241,11 @@ return {
 				table.insert(events, data)
 			end,
 		})
+
+		-- What the server says of itself, once it has.
+		assert.equal(mine:about(), nil)
+		link:about(bytes(40, 6))
+		assert.equal(buffer.tostring(mine:about()), buffer.tostring(bytes(40, 6)))
 
 		local function send(intent: buffer)
 			remotes.Intents:FireServer(intent)
@@ -337,6 +343,7 @@ return {
 		assert.equal(made.Events.ClassName, "RemoteEvent")
 		assert.equal(made.Packets.ClassName, "RemoteEvent")
 		assert.equal(made.Snapshots.ClassName, "UnreliableRemoteEvent")
+		assert.equal({ made.About.ClassName, made.About.Value }, { "StringValue", "" })
 		local folder = storage:FindFirstChild("RodustryRemotes")
 		for name, remote in made do
 			assert.equal(folder:FindFirstChild(name), remote)

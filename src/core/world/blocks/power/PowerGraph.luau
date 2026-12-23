@@ -23,7 +23,12 @@ local Seq = require("../../../arc/struct/Seq")
 local Time = require("../../../arc/util/Time")
 local WindowedMean = require("../../../arc/math/WindowedMean")
 
-local f32 = Num.f32
+-- Num.f32, in this module so that the compiler inlines it: a tick rounds here thousands of times.
+local scratch = buffer.create(4)
+local function f32(x: number): number
+	buffer.writef32(scratch, 0, x)
+	return buffer.readf32(scratch, 0)
+end
 
 local PowerGraph = {}
 PowerGraph.__index = PowerGraph
@@ -131,7 +136,10 @@ function PowerGraph.getPowerProduced(self: PowerGraph): number
 	local items = self.producers.items
 	for i = 1, self.producers.size do
 		local producer = items[i]
-		powerProduced = f32(powerProduced + f32(producer:getPowerProduction() * producer:delta()))
+		local production = producer:getPowerProduction()
+		if production ~= 0 then
+			powerProduced = f32(powerProduced + f32(production * producer:delta()))
+		end
 	end
 	return powerProduced
 end
@@ -143,7 +151,10 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 		local consumer = items[i]
 		local consumePower = consumer.block.consPower
 		if consumer.shouldConsumePower then
-			powerNeeded = f32(powerNeeded + f32(consumePower:requestedPower(consumer) * consumer:delta()))
+			local requested = consumePower:requestedPower(consumer)
+			if requested ~= 0 then
+				powerNeeded = f32(powerNeeded + f32(requested * consumer:delta()))
+			end
 		end
 	end
 	return powerNeeded
@@ -186,6 +197,9 @@ function PowerGraph.getTotalBatteryCapacity(self: PowerGraph): number
 end
 
 function PowerGraph.useBatteries(self: PowerGraph, needed: number): number
+	if self.batteries.size == 0 then
+		return 0
+	end
 	needed = f32(needed)
 	local stored = self:getBatteryStored()
 	if Mathf.equal(stored, 0) then
@@ -205,6 +219,9 @@ function PowerGraph.useBatteries(self: PowerGraph, needed: number): number
 end
 
 function PowerGraph.chargeBatteries(self: PowerGraph, excess: number): number
+	if self.batteries.size == 0 then
+		return 0
+	end
 	excess = f32(excess)
 	local capacity = self:getBatteryCapacity()
 	--how much of the missing in each battery % is charged
@@ -262,7 +279,7 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 end
 
 function PowerGraph.update(self: PowerGraph)
-	if not self.consumers:isEmpty() and self.consumers:first():cheating() then
+	if self.consumers.size > 0 and self.consumers.items[1]:cheating() then
 		--when cheating, just set status to 1
 		for _, tile in self.consumers do
 			tile.power.status = 1
@@ -279,12 +296,13 @@ function PowerGraph.update(self: PowerGraph)
 	self.lastPowerNeeded = powerNeeded
 	self.lastPowerProduced = powerProduced
 
-	self.lastScaledPowerIn = f32(f32(powerProduced + self.energyDelta) / Time.delta)
-	self.lastScaledPowerOut = f32(powerNeeded / Time.delta)
+	local delta, energyDelta = Time.delta, self.energyDelta
+	self.lastScaledPowerIn = f32(f32(powerProduced + energyDelta) / delta)
+	self.lastScaledPowerOut = f32(powerNeeded / delta)
 	self.lastCapacity = self:getTotalBatteryCapacity()
 	self.lastPowerStored = self:getBatteryStored()
 
-	self.powerBalance:add(f32(f32(f32(self.lastPowerProduced - self.lastPowerNeeded) + self.energyDelta) / Time.delta))
+	self.powerBalance:add(f32(f32(f32(powerProduced - powerNeeded) + energyDelta) / delta))
 	self.energyDelta = 0
 
 	if not (self.consumers.size == 0 and self.producers.size == 0 and self.batteries.size == 0) then

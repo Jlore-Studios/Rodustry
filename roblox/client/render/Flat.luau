@@ -1,0 +1,332 @@
+--!strict
+--!native
+-- Rodustry: original file (GPL-3.0).
+-- What is drawn over the planets in their 3D space, as draws on the flat screen: the lines between sectors, the shapes of
+-- VertexBatch3D and the sprites of PlaneBatch3D. It goes into a draw list (src/view/DrawList), which SpriteFrame shows as
+-- it does any other.
+--
+-- What a planet hides, by its size as a ball, is left out whole, by its middle. A sprite on a plane in space is turned and
+-- sized as it is on the screen, but not sheared.
+local Eye = require("./Eye")
+local Shapes = require("./Shapes")
+
+local Flat = {}
+
+-- A body that hides what is behind it.
+export type Ball = { x: number, y: number, z: number, radius: number }
+
+-- How what is seen goes on the screen.
+export type View = {
+	eye: Eye.Eye,
+	balls: { Ball },
+	-- The box of the screen, in the list's units.
+	left: number,
+	bottom: number,
+	width: number,
+	height: number,
+	-- Whether only the triangles that face the camera are drawn.
+	culls: boolean,
+	-- What the meshes with texture coordinates show.
+	texture: any,
+}
+
+-- OpenGL's.
+local LINES, LINE_LOOP, LINE_STRIP, TRIANGLES = 1, 2, 3, 4
+-- How wide a line is, in the list's units.
+local LINE = 1
+-- What is nearer to the camera than this isn't drawn.
+local NEAR = 0.01
+-- Below this alpha, of 255, nothing shows.
+local FAINT = 2
+
+local abs, sqrt = math.abs, math.sqrt
+local readf32, readu32, readu8 = buffer.readf32, buffer.readu32, buffer.readu8
+
+local WHITE = { name = "white" }
+local word = buffer.create(4)
+
+local function float(color: number): number
+	-- As upstream packs one: with every bit of its alpha it could be no number at all.
+	buffer.writeu32(word, 0, bit32.band(color, 0xfeffffff))
+	return readf32(word, 0)
+end
+
+-- A point, where it is on the screen. Reused.
+type Point = { sx: number, sy: number, w: number, x: number, y: number, z: number, color: number }
+
+local function point(): Point
+	return { sx = 0, sy = 0, w = 0, x = 0, y = 0, z = 0, color = 0 }
+end
+
+local points: { Point } = {}
+for _ = 1, 6 do
+	table.insert(points, point())
+end
+
+local quad = table.create(24, 0)
+
+-- An element of a mesh's step, from 0, into a point: through u_trans, if there is one, and u_proj.
+local function read(step: any, view: View, n: number, into: Point)
+	local data, indices = step.vertices, step.indices
+	local i = step.offset + n
+	local at = (if indices ~= nil then buffer.readu16(indices, i * 2) else i) * step.mesh.vertexSize
+	local x, y, z = readf32(data, at), readf32(data, at + 4), readf32(data, at + 8)
+	local uniforms = step.shader.uniforms
+	local sx, sy, w = Eye.project(uniforms.u_proj, x, y, z)
+	into.sx = view.left + (sx + 1) / 2 * view.width
+	into.sy = view.bottom + (sy + 1) / 2 * view.height
+	into.w = w
+	into.x, into.y, into.z = Eye.point(view.eye, sx, sy, w)
+	into.color = readu32(data, at + 12)
+end
+
+-- Whether the middle of the first count points is on the screen and nothing hides it.
+local function seen(view: View, count: number): boolean
+	local x, y, z = 0, 0, 0
+	local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
+	for n = 1, count do
+		local p = points[n]
+		if p.w < NEAR then
+			return false
+		end
+		x += p.x / count
+		y += p.y / count
+		z += p.z / count
+		minX, maxX = math.min(minX, p.sx), math.max(maxX, p.sx)
+		minY, maxY = math.min(minY, p.sy), math.max(maxY, p.sy)
+	end
+	if maxX < view.left or minX > view.left + view.width or maxY < view.bottom or minY > view.bottom + view.height then
+		return false
+	end
+	for _, ball in view.balls do
+		if Eye.hidden(view.eye, x, y, z, ball.x, ball.y, ball.z, ball.radius) then
+			return false
+		end
+	end
+	return true
+end
+
+local function corner(n: number, x: number, y: number, color: number)
+	local at = (n - 1) * 6
+	quad[at + 1], quad[at + 2], quad[at + 3] = x, y, color
+	-- One place of the texture, everywhere: a plain color. And no mix color.
+	quad[at + 4], quad[at + 5], quad[at + 6] = 0.5, 0.5, 0
+end
+
+local function line(list: any, a: Point, b: Point)
+	local dx, dy = b.sx - a.sx, b.sy - a.sy
+	local length = sqrt(dx * dx + dy * dy)
+	if length < 1e-3 then
+		return
+	end
+	local px, py = -dy / length * LINE / 2, dx / length * LINE / 2
+	local first, second = float(a.color), float(b.color)
+	corner(1, a.sx - px, a.sy - py, first)
+	corner(2, a.sx + px, a.sy + py, first)
+	corner(3, b.sx + px, b.sy + py, second)
+	corner(4, b.sx - px, b.sy - py, second)
+	list:drawVertices(WHITE, quad, 0, 24)
+end
+
+-- The lines between a planet's sectors: planetgrid.frag shows them near the mouse, and fainter the farther they are.
+function Flat.grid(list: any, view: View, step: any)
+	local data, size, uniforms = step.vertices, step.mesh.vertexSize, step.shader.uniforms
+	local mouse, proj, trans = uniforms.u_mouse, uniforms.u_proj, uniforms.u_trans
+	local mx, my, mz = mouse[1], mouse[2], mouse[3]
+	local a, b = points[1], points[2]
+	for i = step.offset, step.offset + step.count - 2, 2 do
+		local at = i * size
+		local dx, dy, dz = readf32(data, at) - mx, readf32(data, at + 4) - my, readf32(data, at + 8) - mz
+		if dx * dx + dy * dy + dz * dz >= 1 then
+			continue
+		end
+		for n = 0, 1 do
+			local from, into = at + n * size, if n == 0 then a else b
+			local x, y, z = readf32(data, from), readf32(data, from + 4), readf32(data, from + 8)
+			local left = math.max(0, 1 - sqrt((x - mx) ^ 2 + (y - my) ^ 2 + (z - mz) ^ 2))
+			local color = 0
+			for byte = 0, 3 do
+				color += bit32.lshift(readu8(data, from + 12 + byte) * left // 1, byte * 8)
+			end
+			into.color = color
+			into.x = trans[1] * x + trans[5] * y + trans[9] * z + trans[13]
+			into.y = trans[2] * x + trans[6] * y + trans[10] * z + trans[14]
+			into.z = trans[3] * x + trans[7] * y + trans[11] * z + trans[15]
+			local sx, sy, w = Eye.project(proj, into.x, into.y, into.z)
+			into.sx = view.left + (sx + 1) / 2 * view.width
+			into.sy = view.bottom + (sy + 1) / 2 * view.height
+			into.w = w
+		end
+		if bit32.rshift(a.color, 24) + bit32.rshift(b.color, 24) > FAINT * 2 and seen(view, 2) then
+			line(list, a, b)
+		end
+	end
+end
+
+local function facing(a: Point, b: Point, c: Point): number
+	return (b.sx - a.sx) * (c.sy - a.sy) - (b.sy - a.sy) * (c.sx - a.sx)
+end
+
+local function same(a: Point, b: Point): boolean
+	return abs(a.sx - b.sx) < 1e-3 and abs(a.sy - b.sy) < 1e-3 and a.color == b.color
+end
+
+-- Which of the second triangle's points (4 to 6) isn't in the first, if only one isn't, and which of the first's isn't in
+-- the second.
+local function apart(): (number?, number?)
+	local other: number?, own: number? = nil, nil
+	for n = 4, 6 do
+		if not (same(points[n], points[1]) or same(points[n], points[2]) or same(points[n], points[3])) then
+			if other ~= nil then
+				return nil, nil
+			end
+			other = n
+		end
+	end
+	for n = 1, 3 do
+		if not (same(points[n], points[4]) or same(points[n], points[5]) or same(points[n], points[6])) then
+			if own ~= nil then
+				return nil, nil
+			end
+			own = n
+		end
+	end
+	return other, own
+end
+
+local function triangle(list: any, a: Point, b: Point, c: Point)
+	corner(1, a.sx, a.sy, float(a.color))
+	corner(2, b.sx, b.sy, float(b.color))
+	corner(3, c.sx, c.sy, float(c.color))
+	corner(4, c.sx, c.sy, float(c.color))
+	list:drawVertices(WHITE, quad, 0, 24)
+end
+
+local function triangles(list: any, view: View, step: any)
+	local n = 0
+	while n + 3 <= step.count do
+		for k = 1, 3 do
+			read(step, view, n + k - 1, points[k])
+		end
+		local a, b, c = points[1], points[2], points[3]
+		if view.culls and facing(a, b, c) <= 0 then
+			n += 3
+			continue
+		end
+		-- Two that share a side may be one strip, which is a rectangle in place of four right triangles.
+		if n + 6 <= step.count then
+			for k = 4, 6 do
+				read(step, view, n + k - 1, points[k])
+			end
+			local other, own = apart()
+			if other ~= nil and own ~= nil and facing(points[4], points[5], points[6]) * facing(a, b, c) > 0 then
+				local first, last = points[own % 3 + 1], points[(own + 1) % 3 + 1]
+				local p, q = points[own], points[other]
+				if
+					p.w >= NEAR
+					and (
+						Shapes.rect(p.sx, p.sy, first.sx, first.sy, q.sx, q.sy, last.sx, last.sy) ~= nil
+						or Shapes.strip(p.sx, p.sy, first.sx, first.sy, q.sx, q.sy, last.sx, last.sy) ~= nil
+					)
+				then
+					if seen(view, 6) then
+						corner(1, p.sx, p.sy, float(p.color))
+						corner(2, first.sx, first.sy, float(first.color))
+						corner(3, q.sx, q.sy, float(q.color))
+						corner(4, last.sx, last.sy, float(last.color))
+						list:drawVertices(WHITE, quad, 0, 24)
+					end
+					n += 6
+					continue
+				end
+			end
+		end
+		if seen(view, 3) then
+			triangle(list, a, b, c)
+		end
+		n += 3
+	end
+end
+
+-- PlaneBatch3D's: six points to a sprite.
+local region: any = { texture = nil, u = 0, v = 0, u2 = 0, v2 = 0 }
+
+local function sprites(list: any, view: View, step: any)
+	local data, size, texture = step.vertices, step.mesh.vertexSize, view.texture
+	for n = 0, step.count - 6, 6 do
+		for k = 1, 6 do
+			read(step, view, n + k - 1, points[k])
+		end
+		if (view.culls and facing(points[1], points[2], points[3]) <= 0) or not seen(view, 6) then
+			continue
+		end
+		-- Its corners, as DrawList has them, from the order draw or drawVertices puts them in.
+		local one, two, three, four = 2, 1, 3, 4
+		if same(points[5], points[1]) then
+			one, two, three, four = 1, 3, 2, 6
+		end
+		local a, b, c, d = points[one], points[two], points[three], points[four]
+		local function coordinates(k: number): (number, number)
+			local at = (step.offset + n + k - 1) * size + 16
+			return readf32(data, at), readf32(data, at + 4)
+		end
+		local u, v = coordinates(one)
+		local u2, v2 = coordinates(three)
+		if texture == nil or u == u2 or v == v2 then
+			corner(1, a.sx, a.sy, float(a.color))
+			corner(2, b.sx, b.sy, float(b.color))
+			corner(3, c.sx, c.sy, float(c.color))
+			corner(4, d.sx, d.sy, float(d.color))
+			list:drawVertices(WHITE, quad, 0, 24)
+			continue
+		end
+		-- Along its bottom and top, and up its sides.
+		local ax, ay = (d.sx - a.sx + c.sx - b.sx) / 2, (d.sy - a.sy + c.sy - b.sy) / 2
+		local ux, uy = (b.sx - a.sx + c.sx - d.sx) / 2, (b.sy - a.sy + c.sy - d.sy) / 2
+		local width = sqrt(ax * ax + ay * ay)
+		if width < 1e-3 then
+			continue
+		end
+		local height = (ax * uy - ay * ux) / width
+		region.texture = texture
+		region.u, region.v, region.u2, region.v2 = u, v2, u2, v
+		list.colorPacked = float(a.color)
+		local x, y = (a.sx + b.sx + c.sx + d.sx) / 4, (a.sy + b.sy + c.sy + d.sy) / 4
+		list:draw(
+			region,
+			x - width / 2,
+			y - height / 2,
+			width / 2,
+			height / 2,
+			width,
+			height,
+			math.deg(math.atan2(ay, ax))
+		)
+	end
+end
+
+-- Any other mesh, of points with a color each.
+function Flat.mesh(list: any, view: View, step: any)
+	local kind, count = step.primitive, step.count
+	if kind == TRIANGLES then
+		if step.mesh.vertexSize > 16 then
+			sprites(list, view, step)
+		else
+			triangles(list, view, step)
+		end
+		return
+	end
+	if kind ~= LINES and kind ~= LINE_LOOP and kind ~= LINE_STRIP then
+		return
+	end
+	local a, b = points[1], points[2]
+	for n = 0, if kind == LINE_LOOP then count - 1 else count - 2, if kind == LINES then 2 else 1 do
+		read(step, view, n, a)
+		read(step, view, (n + 1) % count, b)
+		if bit32.rshift(a.color, 24) + bit32.rshift(b.color, 24) > FAINT * 2 and seen(view, 2) then
+			line(list, a, b)
+		end
+	end
+end
+
+return Flat

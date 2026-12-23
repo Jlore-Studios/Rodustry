@@ -416,13 +416,41 @@ return {
 		end)
 	end,
 
-	["what isn't ported errors by name"] = function()
+	["a client's command objective asks its selection (Calls.spec has Java's answers)"] = function()
 		withGame(function()
 			local objective = MapObjectives.CommandModeObjective.new()
 			Vars.headless = false
-			assert.errors(function()
-				objective:update()
-			end, "not yet ported (control.input)")
+			local control = Vars.control
+			local ordered = false
+			Vars.control = {
+				input = {
+					selectedUnits = {
+						containsBoolf = function(_self: any, test: (any) -> boolean): boolean
+							return test({
+								isCommandable = function()
+									return true
+								end,
+								command = function()
+									return {
+										hasCommand = function()
+											return ordered
+										end,
+									}
+								end,
+							})
+						end,
+					},
+				},
+			}
+			local ok, err = pcall(function()
+				assert.equal(objective:update(), false)
+				ordered = true
+				assert.equal(objective:update(), true)
+			end)
+			Vars.control = control
+			if not ok then
+				error(err, 0)
+			end
 		end)
 	end,
 }

@@ -21,6 +21,7 @@ local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
 local ButtonGroup: any = require("../../../arc/scene/ui/ButtonGroup")
+local Call = require("../../../gen/Call")
 local Color = require("../../../arc/graphics/Color")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -837,8 +838,7 @@ function CoreBuild.requestSpawn(self: any, player: any)
 		return
 	end
 
-	-- Call.playerSpawn, which the server runs itself and then sends.
-	CoreBlock.playerSpawn(self.tile, player)
+	Call.playerSpawn(self.tile, player)
 end
 
 function CoreBuild.updateTile(self: any)

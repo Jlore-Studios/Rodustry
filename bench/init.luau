@@ -3,7 +3,7 @@
 -- The benchmarks (docs/PLAN.md, M17; bench/README.md):
 --   lune run bench [name ...]              each scenario once, against bench/baseline.json
 --   lune run bench save [name ...]         writes the baseline, the run in the middle of three
---   lune run bench profile <name>          where a scenario's time goes, by function
+--   lune run bench profile <name>          where a scenario's time goes, by function (allocations <name>: its garbage)
 --   lune run bench compare <folder> [name ...]   this checkout against another one, tick by tick
 -- Options: --runs <n>, how many runs to take the middle of; --as server|native|none, how modules are compiled (loader).
 -- Fails on a world that ends another way than the baseline's, and on more than twice its time. Run nothing else
@@ -15,7 +15,7 @@ local loader = require("@self/loader")
 local Profiler = require("@self/Profiler")
 local stats = require("@self/stats")
 
-local SCENARIOS = { "serpulo", "hex", "tower" }
+local SCENARIOS = { "serpulo", "hex", "tower", "logic" }
 local BASELINE = "bench/baseline.json"
 
 type Scenario = {
@@ -27,6 +27,8 @@ type Scenario = {
 	stop: (world: any) -> (),
 	standing: () -> number,
 	act: (world: any, tick: number) -> (),
+	-- Of what a scenario does outside of the world, to go with the world's hash.
+	hash: (() -> string)?,
 }
 
 local function fail(message: string): never
@@ -39,6 +41,14 @@ end
 -- Ticks between two speed tests.
 local PULSE_EVERY = 5
 
+-- As a server does once it has a world. A checkout to compare with may not have it yet.
+local function settle(load: (path: string) -> any)
+	local settleClasses = load("src/api").settleClasses
+	if settleClasses ~= nil then
+		settleClasses()
+	end
+end
+
 -- With what each tick took, those of the opening included.
 local function measure(name: string, kind: loader.Kind): (stats.Run, { number })
 	local pulse: () -> number = loader.new("none")("bench/pulse")
@@ -46,6 +56,7 @@ local function measure(name: string, kind: loader.Kind): (stats.Run, { number })
 	local scenario: Scenario = load(`bench/scenarios/{name}`)
 	local began = os.clock()
 	local world = scenario.start(scenario.seed)
+	settle(load)
 	local start = os.clock() - began
 
 	local times: { number } = table.create(scenario.ticks)
@@ -78,7 +89,7 @@ local function measure(name: string, kind: loader.Kind): (stats.Run, { number })
 		start = start,
 		buildings = scenario.standing(),
 		units = world:status().units,
-		hash = world:hash(),
+		hash = world:hash() .. (if scenario.hash ~= nil then `-{scenario.hash()}` else ""),
 		speed = stats.percentile(pulses, 0.5),
 	}
 	scenario.stop(world)
@@ -175,7 +186,7 @@ do
 			if kind ~= "server" and kind ~= "native" and kind ~= "none" then
 				fail("--as takes server, native or none")
 			end
-		elseif i == 1 and (arg == "save" or arg == "profile" or arg == "one") then
+		elseif i == 1 and (arg == "save" or arg == "profile" or arg == "allocations" or arg == "one") then
 			command = arg
 		elseif i == 1 and arg == "compare" then
 			command = arg
@@ -247,13 +258,15 @@ elseif command == "compare" then
 		)
 	end
 	process.exit(if different then 1 else 0)
-elseif command == "profile" then
-	local profiler = Profiler.new()
+elseif command == "profile" or command == "allocations" then
+	local memory = command == "allocations"
+	local profiler = Profiler.new(if memory then "memory" else "time")
 	local load = loader.new(kind :: loader.Kind, function(file, value)
 		profiler:watch(file, value)
 	end)
 	local scenario: Scenario = load(`bench/scenarios/{names[1]}`)
 	local world = scenario.start(scenario.seed)
+	settle(load)
 	-- The first second apart from the rest: it has what a game does once.
 	for _, part in { { 1, scenario.warm }, { scenario.warm + 1, scenario.warm + scenario.ticks } } do
 		profiler:start()
@@ -264,14 +277,14 @@ elseif command == "profile" then
 		profiler:stop()
 		local ticks = part[2] - part[1] + 1
 		for _, by in { "own", "total" } do
-			print(`\n{names[1]}, ticks {part[1]} to {part[2]}, by {by} time. For each tick:`)
-			print("   own ms  total ms      calls")
+			print(`\n{names[1]}, ticks {part[1]} to {part[2]}, by {by}. For each tick:`)
+			print(if memory then "   own KB  total KB      calls" else "   own ms  total ms      calls")
 			for _, one in profiler:top(by :: any, if by == "own" then 50 else 60) do
 				print(
 					string.format(
 						"%9.3f %9.3f %10.1f  %s",
-						one.own * 1000 / ticks,
-						one.total * 1000 / ticks,
+						one.own * (if memory then 1 else 1000) / ticks,
+						one.total * (if memory then 1 else 1000) / ticks,
 						one.calls / ticks,
 						one.name
 					)

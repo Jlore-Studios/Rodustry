@@ -5,8 +5,7 @@
 -- A pattern whose bullets weave in a helix, through a Mover on each.
 --
 -- The translation: ShootHelix(scl, mag), ShootHelix(scl, mag, offset) and ShootHelix() are new(scl?, mag?,
--- offset?). The Mover is a function (entities/Mover), and the bullet it moves is its argument: b.time reads the
--- bullet entity (M9), which nothing calls until bullets exist.
+-- offset?). The Mover is a function (entities/Mover), and the bullet it moves is its argument.
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local ShootPattern = require("./ShootPattern")

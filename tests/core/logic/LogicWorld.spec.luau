@@ -17,6 +17,7 @@ local Groups: any = require("../../../src/core/gen/Groups")
 local json = require("../../../tools/json")
 local LAssembler = require("../../../src/core/logic/LAssembler")
 local LExecutor = require("../../../src/core/logic/LExecutor")
+local Logic = require("../../../src/core/core/Logic")
 local LogicAI: any = require("../../../src/core/ai/types/LogicAI")
 local LogicFx: any = require("../../../src/core/logic/LogicFx")
 local LVar = require("../../../src/core/logic/LVar")
@@ -71,24 +72,7 @@ local function withContent()
 	Vars.logicVars:update()
 	GlobalVars.rand:setSeed(7)
 	Vars.initWorld()
-end
-
--- Teams.updateTeamStats, or, until the game lane's port of it lands, the part of it that a world without units needs.
-local function updateTeamStats()
-	local teams = Vars.state.teams
-	local ok, err = pcall(teams.updateTeamStats, teams)
-	if ok then
-		return
-	elseif string.find(tostring(err), "not yet ported", 1, true) == nil or not Groups.unit:isEmpty() then
-		error(err, 0)
-	end
-	teams.present:clear()
-	for _, team in Team.all do
-		local data = teams:get(team)
-		if data.buildings.size > 0 then
-			teams.present:add(data)
-		end
-	end
+	Vars.logic = setmetatable({}, Logic) :: any
 end
 
 -- A marker's fields as Java's have them, by name: the numbers that Java has as ints and bytes among them.
@@ -486,7 +470,7 @@ local function runSite(site: any)
 		if not ok then
 			error(`{at}: {err}`, 0)
 		end
-		updateTeamStats()
+		Vars.state.teams:updateTeamStats()
 		for _, line in step.new do
 			local key = string.match(line, "^marker %S+ ")
 			if key ~= nil then
