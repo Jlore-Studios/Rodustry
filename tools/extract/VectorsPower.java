@@ -1078,6 +1078,8 @@ public class VectorsPower{
             s.bars();
             s.enabled(6, 4, true);
             s.enabled(4, 4, true);
+            s.boost(6, 4, 3f, 1f);
+            s.bars();
         }
         out.add(s.end());
 
