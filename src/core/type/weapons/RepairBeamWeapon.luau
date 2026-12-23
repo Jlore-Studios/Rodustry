@@ -13,6 +13,7 @@ local Draw = require("../../arc/graphics/g2d/Draw")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local lazy = require("../../java/lazy")
 local Pal = require("../../graphics/Pal")
 local Sounds = require("../../gen/Sounds")
 local Stat = require("../../world/meta/Stat")
@@ -25,6 +26,11 @@ local Weapon = require("../Weapon")
 local WeaponMount = require("../../entities/units/WeaponMount")
 
 local f32 = Num.f32
+
+-- RepairTurret needs the types, so it loads on the first draw (CLAUDE.md, rule 3).
+local RepairTurret = lazy(function(): any
+	return (require :: any)("../../world/blocks/units/RepairTurret")
+end)
 
 local RepairBeamWeapon = setmetatable({}, Weapon)
 RepairBeamWeapon.__index = RepairBeamWeapon
@@ -246,8 +252,7 @@ function RepairBeamWeapon.draw(self: RepairBeamWeapon, unit: any, mount: any)
 		local wx = f32(unit.x + Angles.trnsx(weaponRotation, self.x, self.y))
 		local wy = f32(unit.y + Angles.trnsy(weaponRotation, self.x, self.y))
 		local z = Draw.z()
-		local RepairTurret = (require :: any)("../../world/blocks/units/RepairTurret")
-		RepairTurret.drawBeam(
+		RepairTurret().drawBeam(
 			wx,
 			wy,
 			f32(unit.rotation + mount.rotation),
