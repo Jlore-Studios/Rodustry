@@ -13,6 +13,7 @@ local File = require("../../java/File")
 local FileType = require("../Files").FileType
 local ObjectMap = require("../struct/ObjectMap")
 local ObjectSet = require("../struct/ObjectSet")
+local Throwable = require("../../java/Throwable")
 local ZipFile = require("../../java/ZipFile")
 
 local ZipFi: any = setmetatable({}, Fi)
@@ -35,7 +36,8 @@ end
 function ZipFi.new(zipFileLoc: Fi.Fi): ZipFi
 	local ok, zip = pcall(ZipFile.new, zipFileLoc:file())
 	if not ok then
-		error(`ArcRuntimeException: {zip}`, 0)
+		local cause = Throwable.of(zip)
+		error(Throwable.new("arc.util.ArcRuntimeException", cause:toString(), cause), 0)
 	end
 	local self = make("", nil, zip, ArcSeq.new(), ArcSeq.new())
 

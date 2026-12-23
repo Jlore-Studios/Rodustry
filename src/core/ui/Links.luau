@@ -29,7 +29,7 @@ function LinkEntry.new(name: string, link: string, icon: any, color: any): any
 end
 Class.define(LinkEntry, { name = "mindustry.ui.Links$LinkEntry", kind = "class", opaque = true })
 
-local links: { any }? = nil
+Links.links = nil :: { any }?
 
 local function createLinks(): { any }
 	return {
@@ -74,11 +74,11 @@ local function createLinks(): { any }
 end
 
 function Links.getLinks(): { any }
-	if links == nil then
-		links = createLinks()
+	if Links.links == nil then
+		Links.links = createLinks()
 	end
 
-	return links :: { any }
+	return Links.links :: { any }
 end
 
-return table.freeze(Links)
+return Links

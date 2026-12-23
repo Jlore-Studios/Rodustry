@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/PlayerComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the text a client draws, and what a hosted game's NetServer does.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the entities' names, listed below.
 
 -- A player: the unit they control, their team, what they aim at and type, and their connection when they have one.
 --
@@ -11,11 +11,9 @@
 --   - lastPreviewPlanTimestamp is a long of milliseconds, one number here.
 --   - NetServer.chatFormatter is a function.
 --   - UnitController's afterRead(Unit) is empty, and so is EntityComp's afterRead(): one method.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": the names, chat and pings' text a client
--- draws (Fonts, GlyphLayout); a remote player's chat until gen/Call has sendMessage; the local chat window (ui).
+local Align = require("../../arc/util/Align")
 local BlockUnitComp = require("./BlockUnitComp")
-local Call = require("../../gen/Call")
+local Call: any = require("../../gen/Call")
 local Color = require("../../arc/graphics/Color")
 local CommandAI = require("../../ai/types/CommandAI")
 local Core = require("../../arc/Core")
@@ -26,10 +24,15 @@ local EntityComp = require("./EntityComp")
 local EntityProcess = require("../EntityProcess")
 local EventType = require("../../game/EventType")
 local Events = require("../../arc/Events")
+local Fill = require("../../arc/graphics/g2d/Fill")
+local Fonts = require("../../ui/Fonts")
+local GlyphLayout = require("../../arc/graphics/g2d/GlyphLayout")
+local Icon = require("../../gen/Icon")
 local Interp = require("../../arc/math/Interp")
 local Layer = require("../../graphics/Layer")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Pools = require("../../arc/util/pooling/Pools")
 local Ratekeeper = require("../../arc/util/Ratekeeper")
 local Seq = require("../../arc/struct/Seq")
 local Strings = require("../../arc/util/Strings")
@@ -49,10 +52,6 @@ local f32 = Num.f32
 local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
 end)
-
-local function notPorted(what: string): never
-	error(`PlayerComp: not yet ported ({what})`, 3)
-end
 
 local PlayerComp = {}
 
@@ -526,7 +525,66 @@ function PlayerComp.drawName(entity: any)
 		return
 	end
 
-	notPorted("Fonts")
+	Draw.z(Layer.playerName)
+	local z = Drawf.text()
+
+	local font = Fonts.outline
+	local layout = Pools.obtain(GlyphLayout, GlyphLayout.new :: any)
+	local nameHeight, textHeight = 11, 15
+	local name, color = entity.name, entity.color
+
+	local ints = font:usesIntegerPositions()
+	font:setUseIntegerPositions(false)
+	font:getData():setScale(f32(0.25 / Scl.scl(1)))
+	layout:setText(font, name)
+
+	if not entity:isLocal() then
+		Draw.color(0, 0, 0, f32(0.3))
+		Fill.rect(
+			unit.x,
+			f32(f32(unit.y + nameHeight) - f32(layout.height / 2)),
+			f32(layout.width + 2),
+			f32(layout.height + 3)
+		)
+		Draw.color()
+		font:setColor(color)
+		font:draw(name, unit.x, f32(unit.y + nameHeight), 0, Align.center, false)
+
+		if entity.admin then
+			local s = 3
+			local x = f32(f32(f32(unit.x + f32(layout.width / 2)) + 2) + 1)
+			local y = f32(unit.y + nameHeight)
+			local icon = Icon.adminSmall:getRegion()
+			Draw.color(f32(color.r * 0.5), f32(color.g * 0.5), f32(color.b * 0.5), 1)
+			Draw.rect(icon, x, f32(y - 1.5), s, s)
+			Draw.color(color)
+			Draw.rect(icon, x, f32(y - 1), s, s)
+		end
+	end
+
+	local lastText = entity.lastText
+	local typing = entity.textFadeTime <= 0 or lastText == nil
+	if Core.settings:getBool("playerchat") and (not typing or entity.typing) then
+		local text = if typing then "[lightgray]" .. Strings.animated(Time.time, 4, 15, ".") else lastText
+		local width = 100
+		local alpha = if typing then 1 else f32(1 - Mathf.curve(f32(1 - entity.textFadeTime), f32(0.9)))
+		font:setColor(1, 1, 1, alpha)
+
+		layout:setText(font, text, Color.white, width, Align.bottom, true)
+
+		Draw.color(0, 0, 0, f32(f32(0.3) * alpha))
+		local top = f32(f32(unit.y + textHeight) + layout.height)
+		Fill.rect(unit.x, f32(top - f32(layout.height / 2)), f32(layout.width + 2), f32(layout.height + 3))
+		font:draw(text, f32(unit.x - width / 2), top, width, Align.center, true)
+	end
+
+	Draw.reset()
+	Pools.free(layout)
+	font:getData():setScale(1)
+	font:setColor(Color.white)
+	font:setUseIntegerPositions(ints)
+
+	Draw.z(z)
 end
 
 -- @return name with a markup color prefix
@@ -544,11 +602,7 @@ function PlayerComp.sendMessage(entity: any, text: string, from: any?, unformatt
 			vars().ui.chatfrag:addMessage(text)
 		end
 	else
-		local send = (Call :: any).sendMessage
-		if send == nil then
-			notPorted("Call.sendMessage")
-		end
-		send(entity.con, text, unformatted, from)
+		Call.sendMessage(entity.con, text, unformatted, from)
 	end
 end
 

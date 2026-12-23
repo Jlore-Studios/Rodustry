@@ -24,6 +24,46 @@ See [LANES.md](../LANES.md).
   with it, since no lane had them. Waves is whole on the real naval units, an objective's code runs, a marker's text has
   its icons, `GameState.mapLocales` is the real class, and TeamWorlds runs on real units and buildings.
 
+- Slice 6 (`lane/game-06-presets`, on top of slice 5): Hex PvP, in `src/core/modes/`. These are original files, since
+  upstream has no such mode.
+
+- Slice 7 (`lane/game-07-tower-defense`, on top of slice 6): Tower Defense, beside Hex PvP and with its events. Both
+  modes' rules start from `ModeRules`.
+
+**Hex PvP, for whoever hosts it** (`api`, and `ui` for the server): make one `HexPvp.new(logic, config?)`. Call
+`start(seed?)` for each round, `join(player)` and `leave(player)` as players come and go, and `stop()` to take it off the
+game. It follows the game's updates by itself. It fires `ModeEvents.RoundStartEvent`, `HexCaptureEvent`,
+`PlayerEliminatedEvent` and `RoundEndEvent`, whose `placements` are frozen rows (`HexPvp.Placement`). It doesn't start the
+next round: the host does. Every number is in `HexConfig`. `HexPvp`'s header has the choices docs/PLAN.md leaves open:
+
+- A free hex has a core of a neutral team, which can be destroyed for the hex like any other.
+- One builds only in one's own hexes. What the last owner built in a lost hex turns derelict.
+- A hex goes to the last enemy that damaged its core. A player who left, or came too late, spectates until the next round.
+- Each hex has the same patches of ore, sand, water and rock, turned by a multiple of 60 degrees.
+
+**Tower Defense, for whoever hosts it**: make one `TowerDefense.new(logic, config?, maps?)`, with `start(mapIndex?)`,
+`join`, `leave` and `stop` as above. `start()` takes the next map of `TowerMaps`. The numbers are in `TowerConfig`, the
+waves among them. Two things are the host's to connect:
+
+- **`mode.guard:allow(action)`** is an `Administration.ActionFilter`: add it with `admins:addActionFilter`. Without it anyone
+  can take down anything, and nothing limits how fast. Whatever takes players' intents without `Administration` (M15's
+  API) asks it itself.
+- **Votes**: `mode.guard:callVote(uuid, x, y)` returns why a vote can't be had, or nil, and `castVote(uuid, yes)` votes.
+  `BreakVoteStartEvent` and `BreakVoteEndEvent` say what to show.
+
+`TowerDefense`'s and `BuildGuard`'s headers have the choices docs/PLAN.md leaves open:
+
+- Enemies all walk. They neither target nor shoot, and their team deals no damage, so nor does one that blows up.
+- One that arrives is gone, and the core loses 10 for each unit of its size. A wave is cleared once none of it is left,
+  even if some got through.
+- A block's builder is who began it. Replacing or lifting a block is taking it down. A drone's rebuild changes nothing.
+- A vote needs more than half of who is here, has 30 seconds, and opens that one building to everyone.
+- 60 placements and 20 deconstructions in any 10 seconds, for each player.
+- The path's floor is closed by a tag of the rules (`Build.closedFloorTag`) that `Build.validPlaceIgnoreUnits` reads, so a
+  client sees it too. That is the one place where a mode reaches into a translated file.
+
+The waves' numbers are a first guess: nobody has played them. An undefended core falls in the ninth wave.
+
 How it works, where it isn't Java's shape:
 
 - **A new `Logic` takes the last one's listeners off** (Java makes one a process). A spec that makes one must take its
@@ -84,13 +124,18 @@ tests and `campaign-no-spawns` were written for them, and 22 of the 40 still sur
 tests reach without rounding, or the paths of a client. A few could be caught and aren't yet: a block that can't be
 rebuilt under `ghostBlocks`, weather that is `always` on, and the updates an editor skips.
 
+**Mutation check (slice 6):** 249 one-token mutants of HexPvp, HexGrid and HexGenerator: 21 survived. Two led to a fix and
+a stronger test. The others change nothing a round shows, such as a core's rotation or `<` against `<=` on a noise value.
+
+**Mutation check (slice 7):** 290 one-token mutants of the slice's modules but the configs and maps. What survives changes
+nothing a round shows: where a clock starts, or `<` against `<=` on a distance.
+
 A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
 This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
 
 ## Next
 
-1. Slice 6: Hex PvP and Tower Defense, with both presets (M13).
-2. What Needs lists, as each lands.
+1. What Needs lists, as each lands. Both modes are done but for a round with real `Player`s.
 
 ## Needs
 
@@ -98,6 +143,8 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
   chunk of a save); `Saves.saveSector` (`Logic.sectorCapture` on a client).
 - `maps`: the planets' generators (`tellGenerator`, above), and `Sector.saveInfo` and `loadInfo`, which
   `SectorInfo.prepare` and `Universe.runTurn` call.
+- `entities`: `Player` (`lane/entities-06-player`). Hex PvP's specs have a stand-in with its `uuid`, `setTeam` and
+  `clearUnit`, and Tower Defense's units a stand-in `getPlayer`. Run a round of each with real ones when it is in.
 - `ui`: the game over screen (`Logic.gameOver`).
 - `view` and `ui`: WorldLabel (a marker's text) and `Vars.renderer.lights` (its light). `systems`: a logic display's or a
   canvas's texture (a TextureMarker).
@@ -107,3 +154,6 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
 - A vector must not walk an `ObjectMap` or a set of content in its own order: blocks and items hash by identity, so CI's
   whole run (`sh tools/extract/run.sh`) and a class run alone can write different files. Sort by id first, and run the
   whole of it before a slice's last push.
+- `systems`: `sounds.json` can come out of the extract run with two looped sounds' channel ids swapped (135 and 136, after
+  "frames 127" of the script with `beamHeal` and `loopDrill`), which fails CI's `content` check for no fault of the change
+  it runs on. Its Java script probably walks a map in identity order.
