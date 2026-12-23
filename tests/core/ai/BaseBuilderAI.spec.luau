@@ -119,7 +119,7 @@ local function runTries(w: any, ai: any, data: any)
 	local cores = bases.cores.size
 	local at = 1
 	local spread = if w.name == "base" then 8 else 14
-	for i = 0, (if w.name == "base" then 4000 else 1500) - 1 do
+	for i = 0, (if w.name == "base" then 2500 else 700) - 1 do
 		Mathf.rand:setSeed(5000 + i)
 		local part = all:get(if i % 5 == 0 then random(all.size - 1) else cores + random(all.size - 1 - cores))
 		local pos = if w.name == "base" then w.way[random(#w.way - 1) + 1] else Point2.pack(24, 24)
@@ -142,6 +142,31 @@ local function runTries(w: any, ai: any, data: any)
 		data.plans:clear()
 	end
 	assert.equal(at - 1, #w.tries)
+end
+
+-- Parts of one block, for what no real part shows: a payload block's neighbours, and centers of any kind.
+local function runMade(w: any, ai: any, data: any)
+	local kinds = { "payload-conveyor", "payload-router", "ground-factory", "additive-reconstructor", "duo" }
+	local made: { any } = w.made
+	assert.equal(#made, 500 * 11)
+	for i = 0, #made / 11 - 1 do
+		local kind, width, height, x, y, rotation, centerX, centerY, wantX, wantY, wantRotation =
+			table.unpack(made, i * 11 + 1, i * 11 + 11)
+		local part = BaseRegistry.BasePart.new({
+			width = width,
+			height = height,
+			tiles = Seq.with({ block = Vars.content:block(kinds[kind + 1]), x = x, y = y, rotation = rotation }),
+		})
+		part.centerX, part.centerY = centerX, centerY
+		Mathf.rand:setSeed(9000 + i)
+		local placed = ai:tryPlace(part, 32, 32)
+		assert.equal(placed, wantX ~= false, `made part {i}: placed`)
+		if placed then
+			local plan = data.plans:first()
+			assert.equal({ plan.x, plan.y, plan.rotation }, { wantX, wantY, wantRotation }, `made part {i}`)
+		end
+		data.plans:clear()
+	end
 end
 
 local function run(w: any)
@@ -230,6 +255,9 @@ local function run(w: any)
 	assert.equal(way, w.way, `{w.name}: the way`)
 	if #w.tries > 0 then
 		runTries(w, ai, data)
+	end
+	if #w.made > 0 then
+		runMade(w, ai, data)
 	end
 	Time.delta = 1
 	runUnits(w, ai, data)

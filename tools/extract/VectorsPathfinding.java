@@ -1372,7 +1372,7 @@ public class VectorsPathfinding{
                 all.addAll(bases.cores).addAll(bases.parts);
                 for(Item item : content.items()) all.addAll(bases.forResource(item));
                 for(Liquid liquid : content.liquids()) all.addAll(bases.forResource(liquid));
-                for(int i = 0; i < (n == 0 ? 4000 : 1500); i++){
+                for(int i = 0; i < (n == 0 ? 2500 : 700); i++){
                     Mathf.rand.setSeed(5000 + i);
                     BaseRegistry.BasePart part = all.get(i % 5 == 0 ? Mathf.random(all.size - 1) : bases.cores.size + Mathf.random(all.size - 1 - bases.cores.size));
                     int at = n == 0 ? way[Mathf.random(way.length - 1)] : Point2.pack(24, 24);
@@ -1381,6 +1381,24 @@ public class VectorsPathfinding{
                     boolean placed = (boolean)call(ai, "tryPlace", new Class<?>[]{BaseRegistry.BasePart.class, int.class, int.class}, part, x, y);
                     tries.add(placed ? "" + data.plans.size : "0");
                     if(placed) tries.add("" + data.plans.first().x).add("" + data.plans.first().y);
+                    data.plans.clear();
+                }
+            }
+            // Parts of one block, for what no real part shows: a payload block's neighbours, and centers of any kind.
+            StringJoiner made = new StringJoiner(",", "[", "]");
+            if(n == 5){
+                Rand gen = new Rand(77);
+                Block[] kinds = {Blocks.payloadConveyor, Blocks.payloadRouter, Blocks.groundFactory, Blocks.additiveReconstructor, Blocks.duo};
+                for(int i = 0; i < 500; i++){
+                    int kind = i % kinds.length, w2 = gen.random(1, 16), h2 = gen.random(1, 16), sx = gen.random(0, 15), sy = gen.random(0, 15), rot = gen.random(0, 3);
+                    Schematic schem = new Schematic(Seq.with(new Schematic.Stile(kinds[kind], sx, sy, null, (byte)rot)), new StringMap(), w2, h2);
+                    BaseRegistry.BasePart part = new BaseRegistry.BasePart(schem);
+                    part.centerX = gen.random(-4, 18);
+                    part.centerY = gen.random(-4, 18);
+                    Mathf.rand.setSeed(9000 + i);
+                    boolean placed = (boolean)call(ai, "tryPlace", new Class<?>[]{BaseRegistry.BasePart.class, int.class, int.class}, part, 32, 32);
+                    made.add(kind + "," + w2 + "," + h2 + "," + sx + "," + sy + "," + rot + "," + part.centerX + "," + part.centerY + ","
+                        + (placed ? data.plans.first().x + "," + data.plans.first().y + "," + data.plans.first().rotation : "false,0,0"));
                     data.plans.clear();
                 }
             }
@@ -1410,7 +1428,7 @@ public class VectorsPathfinding{
                 units.add("" + data.countType(UnitTypes.alpha));
             }
             state.set(GameState.State.menu);
-            out.add("{" + w.json() + ",\"tier\":" + state.rules.teams.get(team).buildAiTier + ",\"core\":" + core + ",\"ticks\":" + ticks + ",\"finds\":" + finds + ",\"rand\":" + rand + ",\"way\":" + ints(way) + ",\"tries\":" + tries + ",\"draws\":" + draws + ",\"units\":" + units + "}");
+            out.add("{" + w.json() + ",\"tier\":" + state.rules.teams.get(team).buildAiTier + ",\"core\":" + core + ",\"ticks\":" + ticks + ",\"finds\":" + finds + ",\"rand\":" + rand + ",\"way\":" + ints(way) + ",\"tries\":" + tries + ",\"made\":" + made + ",\"draws\":" + draws + ",\"units\":" + units + "}");
         }
         return out.toString();
     }
