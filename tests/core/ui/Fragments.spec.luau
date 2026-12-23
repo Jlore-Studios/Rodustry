@@ -16,6 +16,8 @@ local Colors = require("../../../src/core/arc/graphics/Colors")
 local ConsoleFragment = require("../../../src/core/ui/fragments/ConsoleFragment")
 local Core = require("../../../src/core/arc/Core") :: any
 local Dialog = require("../../../src/core/arc/scene/ui/Dialog")
+local Draw = require("../../../src/core/arc/graphics/g2d/Draw") :: any
+local DrawList = require("../../../src/view/DrawList") :: any
 local Element = require("../../../src/core/arc/scene/Element")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
@@ -275,70 +277,122 @@ end
 
 local tests: { [string]: () -> () } = {}
 
+-- made: what is done with the chat once there is one.
+local function chats(case: string, mobile: boolean, made: ((chat: any) -> ())?)
+	local chat: any = nil
+	local player: any = nil
+	local says = {
+		"abc",
+		"a b c ab abc cab a b c aab bbc cba a c b abc abc cab bca a b c ab abc cab",
+		"a[red]b[]c",
+		nil :: any,
+		"cc",
+	}
+	local acts: { [number]: () -> () } = {
+		[5] = function()
+			chat:clearMessages()
+		end,
+		[6] = function()
+			chat:toggle()
+		end,
+		[7] = function()
+			chat:hide()
+		end,
+		[8] = function()
+			player.admin = not player.admin
+		end,
+		[9] = function()
+			tell(chat:shown())
+		end,
+		[10] = function()
+			chat:nextMode()
+		end,
+		[11] = function()
+			Core.scene:setKeyboardFocus(Element.new())
+		end,
+		[12] = function()
+			Core.scene:setKeyboardFocus(TextField.new("a"))
+		end,
+		[13] = function()
+			Core.scene:setKeyboardFocus(nil)
+		end,
+		[14] = function()
+			Core.scene.marginBottom = 7
+		end,
+		[15] = function()
+			Time.delta = 90
+		end,
+		[16] = function()
+			Time.delta = 1.5
+		end,
+	}
+	scene(case, function()
+		Vars.mobile = mobile
+		player = stages.me
+		player.admin = false
+		chat = ChatFragment.new()
+		Vars.ui.chatfrag = chat
+		chat:build(nil)
+		if made ~= nil then
+			made(chat)
+		end
+	end, function(n)
+		if n < 5 then
+			chat:addMessage(says[n + 1])
+		else
+			acts[n]()
+		end
+	end)
+end
+
 for case, mobile in { chat = false, ["chat mobile"] = true } do
 	tests[`the {case} is Java's`] = function()
-		local chat: any = nil
-		local player: any = nil
-		local says = {
-			"abc",
-			"a b c ab abc cab a b c aab bbc cba a c b abc abc cab bca a b c ab abc cab",
-			"a[red]b[]c",
-			nil :: any,
-			"cc",
-		}
-		local acts: { [number]: () -> () } = {
-			[5] = function()
-				chat:clearMessages()
-			end,
-			[6] = function()
-				chat:toggle()
-			end,
-			[7] = function()
-				chat:hide()
-			end,
-			[8] = function()
-				player.admin = not player.admin
-			end,
-			[9] = function()
-				tell(chat:shown())
-			end,
-			[10] = function()
-				chat:nextMode()
-			end,
-			[11] = function()
-				Core.scene:setKeyboardFocus(Element.new())
-			end,
-			[12] = function()
-				Core.scene:setKeyboardFocus(TextField.new("a"))
-			end,
-			[13] = function()
-				Core.scene:setKeyboardFocus(nil)
-			end,
-			[14] = function()
-				Core.scene.marginBottom = 7
-			end,
-			[15] = function()
-				Time.delta = 90
-			end,
-			[16] = function()
-				Time.delta = 1.5
-			end,
-		}
-		scene(case, function()
-			Vars.mobile = mobile
-			player = stages.me
-			player.admin = false
-			chat = ChatFragment.new()
-			Vars.ui.chatfrag = chat
-			chat:build(nil)
-		end, function(n)
-			if n < 5 then
-				chat:addMessage(says[n + 1])
-			else
-				acts[n]()
-			end
-		end)
+		chats(case, mobile)
 	end
+end
+
+-- What the port keeps of a line of the chat from one frame to the next.
+tests["the chat draws the same from what it kept as laid out anew, with its font at another scale too"] = function()
+	local chat: any = nil
+	local seen, letters = 0, 0
+	-- The bytes of a record, DrawList's STRIDE.
+	local RECORD = 92
+	-- All that a frame of it draws, on a list of its own, and as if there had been none.
+	local function drawn(anew: boolean): string
+		local batch, fadetime = Core.batch, chat.fadetime
+		local list = DrawList.new() :: any
+		Core.batch = list
+		if anew then
+			chat.lines = {}
+		end
+		ChatFragment.draw(chat)
+		Draw.flush()
+		list:finish()
+		Core.batch, chat.fadetime = batch, fadetime
+		letters += list.count
+		return buffer.readstring(list.data, 0, list.count * RECORD)
+	end
+	chats("chat", false, function(made: any)
+		chat = made
+		rawset(chat, "draw", function(self: any)
+			-- First its own, which hides or shows its field once it has drawn it.
+			ChatFragment.draw(self)
+			local data, lines = self.font:getData(), self.lines
+			local scaleX, scaleY = data.scaleX, data.scaleY
+			local kept = drawn(false)
+			assert.truthy(kept == drawn(true), "in the same frame again")
+			local before = chat.lines
+			data:setScale(scaleX * 2, scaleY * 2)
+			local larger = drawn(false)
+			assert.truthy(larger == drawn(true), "at another scale")
+			data:setScale(scaleX, scaleY)
+			chat.lines = before
+			assert.truthy(kept == drawn(false), "and back")
+			chat.lines = lines
+			seen += 1
+		end)
+	end)
+	assert.truthy(seen > 5 and letters > 100, `{seen} frames, {letters} records`)
 end
 
 -- A file whose text and time are the case's.
