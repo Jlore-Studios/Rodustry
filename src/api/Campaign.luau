@@ -24,6 +24,7 @@ local Mathf = require("../core/arc/math/Mathf")
 local Num = require("../core/java/Num")
 local ObjectSet = require("../core/arc/struct/ObjectSet")
 local OwnerNews = require("./OwnerNews")
+local OwnedCampaign = require("../core/net/OwnedCampaign")
 local Plain = require("./Plain")
 local SchematicText = require("./SchematicText")
 local SectorPreset: any = require("../core/type/SectorPreset")
@@ -285,28 +286,9 @@ local function loadoutOf(self: Campaign, value: any, from: any, core: any): any
 	else
 		schem = SchematicText.schematic(value)
 	end
-	local cores = schem.tiles:count(function(tile: any): boolean
-		return CoreBlock.instanceOf(tile.block)
-	end)
-	if cores ~= 1 then
-		refuse("a loadout has one core")
-	end
-	local block, planet = schem:findCore(), from.planet
-	if block.size > core.size then
-		refuse(`{from:name()} can launch a {core.name} at most`)
-	end
-	local side = self.schematics:getMaxLaunchSize(block)
-	if schem.width > side or schem.height > side then
-		refuse(`a loadout with a {block.name} is up to {side} tiles a side`)
-	end
-	local BuildVisibility = (require :: any)("../core/world/meta/BuildVisibility")
-	for _, tile in schem.tiles do
-		local one = tile.block
-		if one.buildVisibility == BuildVisibility.sandboxOnly or not one:isUnlocked() then
-			refuse(`{one.name} isn't researched`)
-		elseif not one:supportsEnv(planet.defaultEnv) or not one:isOnPlanet(planet) then
-			refuse(`{one.name} can't be built on {planet.name}`)
-		end
+	local problem = OwnedCampaign.loadoutProblem(self.schematics, schem, core, from)
+	if problem ~= nil then
+		refuse(problem)
 	end
 	return schem
 end
@@ -345,7 +327,7 @@ local function resourcesOf(value: any, from: any, to: any, schem: any): any
 			left[item.name] = nil
 			if Plain.int(`{item.name} in items`, amount) < 0 or amount > capacity then
 				refuse(`{item.name} in items is 0 to {capacity}`)
-			elseif amount > 0 and not (item:isUnlocked() and item:isOnPlanet(from.planet)) then
+			elseif amount > 0 and not OwnedCampaign.takesItem(from, item) then
 				refuse(`{item.name} isn't known on {from.planet.name}`)
 			end
 			out:set(item, amount)
@@ -1028,7 +1010,20 @@ function Campaign.takes(kind: any): boolean
 	return type(kind) == "string" and INTENTS[kind] ~= nil
 end
 
--- Does what the owner asks, or refuses it (Plain.refuse).
+-- How long the owner's client shows why something was refused, in seconds.
+local NOTICE_SECONDS = 5
+
+-- The owner's screen has closed by then, so their client shows them why nothing came of it.
+local function tellWhy(con: any, intent: any, thrown: any)
+	if intent.type == "renameSector" and intent.name == nil then
+		-- A place's server asks this in the owner's name, to have them told what the sector is called.
+		return
+	end
+	local why = Plain.refused(thrown) or "the game failed to do this"
+	con:send({ call = "infoToast", message = `The server refused this: {why}.`, duration = NOTICE_SECONDS }, true)
+end
+
+-- Does what the owner asks, or refuses it (Plain.refuse), and then their client says why.
 function Campaign.apply(self: Campaign, con: any, intent: any)
 	if not con.owner then
 		refuse("only the campaign's owner can do this")
@@ -1042,6 +1037,7 @@ function Campaign.apply(self: Campaign, con: any, intent: any)
 		end
 	end
 	if not ok then
+		tellWhy(con, intent, err)
 		error(err, 0)
 	end
 end
