@@ -1,14 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Gamemode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no bundle; constants share a metatable for methods.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: constants share a metatable for methods.
 
 -- Defines preset rule sets.
 --
 -- The translation: a mode is a JavaEnum constant (name, ordinal) with its private rules and validator as its fields
 -- applyRules and validator, and the enum's methods through its metatable (mode:apply(rules)). The constants are
 -- Gamemode's fields, and Gamemode.all holds them in order.
---
--- Partial (port/status.json): description and toString need Core.bundle, and error "not yet ported".
+local Core = require("../arc/Core")
 local Num = require("../java/Num")
 local Rules = require("./Rules")
 local Time = require("../arc/util/Time")
@@ -27,10 +26,6 @@ export type Gamemode = typeof(setmetatable(
 	Mode
 ))
 
-local function notPorted(what: string): never
-	error(`Gamemode: not yet ported ({what})`, 3)
-end
-
 -- Applies this preset to this ruleset.
 function Mode.apply(self: Gamemode, rules: Rules.Rules): Rules.Rules
 	self.applyRules(rules)
@@ -42,12 +37,12 @@ function Mode.valid(self: Gamemode, map: any): boolean
 	return self.validator(map)
 end
 
-function Mode.description(_self: Gamemode): string
-	return notPorted("the bundle")
+function Mode.description(self: Gamemode): string
+	return Core.bundle:get(`mode.{self.name}.description`)
 end
 
-function Mode.toString(_self: Gamemode): string
-	return notPorted("the bundle")
+function Mode.toString(self: Gamemode): string
+	return Core.bundle:get(`mode.{self.name}.name`)
 end
 
 local all: { Gamemode } = {}

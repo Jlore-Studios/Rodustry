@@ -141,6 +141,7 @@ end
 local calls = {}
 
 calls.float = float
+calls.double = double
 calls.same = same
 calls.show = show
 
