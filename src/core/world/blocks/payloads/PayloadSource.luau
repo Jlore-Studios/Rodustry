@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadSource.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI.
 
 -- Generic building that produces other buildings (upstream's summary): a
 -- sandbox source that makes whichever block or unit it is configured with,
@@ -12,7 +12,7 @@
 -- Block, a UnitType) are one method, told apart as it runs.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: drawPlanRegion and draw. UI: buildConfiguration.
+--   - UI: buildConfiguration.
 local Block = require("../../Block")
 local BuildPayload = require("./BuildPayload")
 local Draw = require("../../../arc/graphics/g2d/Draw")

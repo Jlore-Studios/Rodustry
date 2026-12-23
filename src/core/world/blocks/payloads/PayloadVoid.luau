@@ -1,11 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadVoid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the sound is nil, as every block's is.
 
 -- Incinerates whatever payload slides into it, with its effect and sound.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: draw. The sound is nil, as every block's is.
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local Layer = require("../../../graphics/Layer")

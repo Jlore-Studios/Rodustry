@@ -1,13 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering; one method for each overloaded pair (updatePayload, dumpPayload).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: one method for each overloaded pair (updatePayload, dumpPayload).
 
 -- The base of the payload blocks that hold one payload and slide it in and
 -- out: how fast it moves and turns, and whether a neighbour feeds it
 -- (blends, the alignment read every one of them shares).
---
--- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: load, findFactoryRegion and drawPayload.
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/BuildPayload.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none but the overloads and the off-map tile, below.
 
 -- A building carried as a payload: the building itself, off its tile, with this
 -- payload's reads (its block, size, cost and build time) read off it.
@@ -12,9 +12,6 @@
 -- Short.MAX_VALUE - 20 in both axes; Tile needs the content's air block, so a
 -- payload made before the content loads errors from Tile, as Java's would off
 -- the unset static). Payload's defaults it doesn't define are copied in below.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: draw and drawShadow.
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Layer = require("../../../graphics/Layer")

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadDeconstructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Puddles, rendering and the bar's contents; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Puddles, the build shader, icons and the bar's contents; the field progress is progressField.
 
 -- Takes a payload apart for its requirements, at deconstructSpeed, up to
 -- maxPayloadSize across: the items it recovers pile up (itemBuffer lets a
@@ -9,7 +9,7 @@
 --
 -- Not yet ported, each path erroring so (port/status.json):
 --   - Puddles (bullets' lane): a block with liquid in it, whose liquid is spilled as its deconstruction begins.
---   - Rendering: draw. UI: the progress bar's contents.
+--   - Rendering: draw while it takes a payload apart (Shaders, view's lane) or warns (gen.Icon). UI: the progress bar's contents.
 local Angles = require("../../../arc/math/Angles")
 local BuildPayload = require("./BuildPayload")
 local Color = require("../../../arc/graphics/Color")

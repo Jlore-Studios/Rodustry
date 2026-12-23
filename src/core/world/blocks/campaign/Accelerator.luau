@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/Accelerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the launch cutscene, rendering and the UI; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the launch cutscene, the build shader and the UI; the field progress is progressField.
 
 -- The interplanetary accelerator: fed one core's worth of items and a
 -- battery buffer of power, it builds that core and launches it to a
@@ -15,16 +15,24 @@
 -- Not yet ported, each path erroring so (port/status.json):
 --   - The launch: buildConfiguration past its guard (the planet dialog picks the sector), and the cutscene the
 --     renderer runs (beginLaunch, updateLaunch, zoomLaunch). The sounds are nil, as every block's are.
---   - Rendering: draw, drawLight, drawLaunch and the arrow regions. UI: the bar's contents, getCursor, drawSelect's text.
+--   - Rendering: draw while it builds its launchBlock (Shaders, view's lane), and drawLaunch, the renderer's. UI: the bar's contents, getCursor, drawSelect's text.
+local Angles = require("../../../arc/math/Angles")
+local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
 local Building = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Interp = require("../../../arc/math/Interp")
 local LaunchAnimator = require("../LaunchAnimator")
+local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -186,12 +194,87 @@ function AcceleratorBuild.isCoreBuilt(self: AcceleratorBuild): boolean
 	return self.progressField >= 1
 end
 
-function AcceleratorBuild.draw(_self: AcceleratorBuild)
-	notPorted("rendering")
+function AcceleratorBuild.draw(self: AcceleratorBuild)
+	Building.draw(self)
+
+	local block, x, y = self.block, self.x, self.y
+	local launchBlock = block.launchBlock
+
+	for l = 0, 3 do
+		local length = 7 + l * 5
+		Draw.color(
+			Tmp.c1:set(Pal.darkMetal):lerp(self.team.color, self.statusLerp),
+			Pal.darkMetal,
+			Mathf.absin(f32(Time.time + l * 50), 10, 1)
+		)
+
+		for i = 0, 3 do
+			local rot = i * 90 + 45
+			Draw.rect(block.arrowRegion, x + Angles.trnsx(rot, length), y + Angles.trnsy(rot, length), rot + 180)
+		end
+	end
+
+	if self.launching then
+		local charge = f32(self.launchTime / block.chargeDuration)
+		Draw.reset()
+
+		Draw.blend(Blending.additive)
+		Fill.light(
+			x,
+			y,
+			15,
+			launchBlock.size * Vars.tilesize,
+			Tmp.c2:set(Pal.accent):aFloat(charge),
+			Tmp.c1:set(Pal.accent):aFloat(0)
+		)
+		Draw.blend()
+
+		Draw.rect(launchBlock.fullIcon, x, y)
+
+		Draw.z(Layer.bullet)
+		Draw.mixcol(Pal.accent, Mathf.clamp(charge))
+		Draw.color(1, 1, 1, Interp.pow2In(Mathf.clamp(f32(charge * f32(0.7)))))
+		Draw.rect(launchBlock.fullIcon, x, y)
+		Draw.reset()
+	else
+		notPorted("Shaders.blockbuild")
+	end
+
+	Draw.reset()
+
+	local heat, launchHeat, time = self.heat, self.launchHeat, self.time
+	if heat < f32(0.0001) then
+		return
+	end
+
+	local rad = block.size * Vars.tilesize / 2 * 0.74 * Mathf.lerp(1, 1.3, launchHeat)
+	local scl = 2
+
+	Draw.z(Layer.bullet - 0.0001)
+	Lines.stroke(1.75 * heat, Pal.accent)
+	Lines.square(x, y, rad * 1.22, Mathf.lerp(45, 0, launchHeat))
+
+	--TODO: lock time when launching
+
+	Lines.stroke(3 * heat, Pal.accent)
+	Lines.square(x, y, rad * Mathf.lerp(1, 1.3, launchHeat), f32(45 + f32(time / scl)))
+	Lines.square(x, y, rad * Mathf.lerp(1, 1.8, launchHeat), f32(Mathf.lerp(45, 0, launchHeat) - f32(time / scl)))
+
+	Draw.color(self.team.color)
+	Draw.alpha(Mathf.clamp(f32(heat * 3)))
+
+	for i = 0, 3 do
+		local rot = f32(i * 90 + 45 + f32(math.fmod(f32(-time / 3), 360)))
+		local length = 26 * heat * Mathf.lerp(1, 1.5, launchHeat)
+		Draw.rect(block.arrowRegion, x + Angles.trnsx(rot, length), y + Angles.trnsy(rot, length), rot + 180)
+	end
+
+	Draw.reset()
 end
 
-function AcceleratorBuild.drawLight(_self: AcceleratorBuild)
-	notPorted("rendering")
+function AcceleratorBuild.drawLight(self: AcceleratorBuild)
+	local block = self.block
+	Drawf.light(self.x, self.y, block.lightRadius, block.lightColor, self.launchHeat)
 end
 
 function AcceleratorBuild.canLaunch(self: AcceleratorBuild): boolean

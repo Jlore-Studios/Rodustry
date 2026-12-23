@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/UnitPayload.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the warning's default icon.
 
 -- A unit carried as a payload: the unit itself, out of the world, with this
 -- payload's reads (its type, hit size, cost and build time) read off it.

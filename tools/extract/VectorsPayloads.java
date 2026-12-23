@@ -40,6 +40,7 @@ import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.environment.*;
 import mindustry.world.blocks.payloads.*;
+import mindustry.world.blocks.units.*;
 import org.junit.jupiter.api.*;
 
 import java.io.*;
@@ -62,6 +63,8 @@ public class VectorsPayloads{
         java.nio.file.Files.write(dir.resolve("unitblocks.json"), unitBlocks().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("campaignblocks.json"), campaignBlocks().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("payloaddraws.json"), Draws.payloads().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("unitdraws.json"), Draws.units().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("campaigndraws.json"), Draws.campaign().getBytes(StandardCharsets.UTF_8));
     }
 
     /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
@@ -887,7 +890,10 @@ public class VectorsPayloads{
     //   block, x, y (its tile), rot, time (Time.time), blends (what blends(0..3) answers), fields (the building's, set
     //   before each call), regions ([name, w, h]) and draws ([method, what it drew] in order).
     // A field's value is {"f": bits}, {"v": [bits, bits]}, {"i": int}, {"b": boolean}, {"content": [type, name]} or
-    // {"payload": block}, a new building of that block, whose fullIcon is all it draws.
+    // {"payload": block}, a new building of that block, whose fullIcon is all it draws, or a building [block, x, y, id] or
+    // a unit [x, y, rotation, hitSize, id] of its own. The field "copper" is an amount of it in the building's items, and
+    // "tile" at true puts the building on emptyTile, as a payload's is. A block's fields in "clear" are null, or a
+    // region that isn't found.
 
     static final class Tex extends Texture{
         final String name;
@@ -1004,16 +1010,36 @@ public class VectorsPayloads{
             if(v instanceof Integer i) return "{\"i\": " + i + "}";
             if(v instanceof Boolean b) return "{\"b\": " + b + "}";
             if(v instanceof BuildPayload p) return "{\"payload\": " + quote(p.block().name) + "}";
+            if(v instanceof Building b) return "{\"building\": [" + quote(b.block.name) + ", " + b.tile.x + ", " + b.tile.y + ", " + b.id + "]}";
+            if(v instanceof Unit u) return "{\"unit\": [" + bits(u.x) + ", " + bits(u.y) + ", " + bits(u.rotation) + ", " + bits(u.hitSize) + ", " + u.id + "]}";
             if(v instanceof UnlockableContent c) return "{\"content\": [" + quote(c.getContentType().name()) + ", " + quote(c.name) + "]}";
             throw new IllegalArgumentException("value " + v);
         }
 
         /** One case: calls are the building's methods, or "plan" for its block's drawPlanRegion. */
+        static Building building(String name, int x, int y, int id) throws Exception{
+            Block block = block(name);
+            Tile tile = new Tile(x, y);
+            field(Tile.class, "block").set(tile, block);
+            Building b = made(block.newBuilding(), block);
+            b.tile = tile;
+            b.set(tile.drawx(), tile.drawy());
+            b.id = id;
+            return b;
+        }
+
+        String[] clear = {};
+
         void add(Building b, int x, int y, int rot, float time, boolean[] blends, Object[] fields, String... calls) throws Exception{
             Block block = b.block;
             Tile tile = new Tile(x, y);
             field(Tile.class, "block").set(tile, block);
             Time.time = time;
+            StringJoiner cleared = new StringJoiner(", ", "[", "]");
+            for(String name : clear){
+                field(block.getClass(), name).set(block, name.endsWith("Region") ? Core.atlas.find("none") : null);
+                cleared.add(quote(name));
+            }
             StringJoiner sets = new StringJoiner(", ", "{", "}"), draws = new StringJoiner(",\n  ", "[", "]");
             for(int i = 0; i < fields.length; i += 2) sets.add(quote((String)fields[i]) + ": " + value(fields[i + 1]));
             for(String call : calls){
@@ -1021,6 +1047,14 @@ public class VectorsPayloads{
                 b.rotation = rot;
                 b.set(tile.drawx(), tile.drawy());
                 for(int i = 0; i < fields.length; i += 2){
+                    if(fields[i].equals("copper")){
+                        b.items.set(Items.copper, (Integer)fields[i + 1]);
+                        continue;
+                    }
+                    if(fields[i].equals("tile")){
+                        b.tile = emptyTile;
+                        continue;
+                    }
                     Field f = field(b.getClass(), (String)fields[i]);
                     if(fields[i + 1] instanceof Vec2 v) ((Vec2)f.get(b)).set(v);
                     else f.set(b, fields[i + 1]);
@@ -1028,7 +1062,10 @@ public class VectorsPayloads{
                 Draw.reset();
                 Draw.z(Layer.block);
                 take();
-                if(call.equals("plan")){
+                if(call.startsWith("place")){
+                    // Off the world, where no power node is near.
+                    block.drawPlace(x + 1000, y, rot, call.equals("place"));
+                }else if(call.equals("plan")){
                     block.drawPlanRegion(new BuildPlan(x, y, rot, block), new Seq<>());
                 }else{
                     b.getClass().getMethod(call).invoke(b);
@@ -1037,7 +1074,7 @@ public class VectorsPayloads{
             }
             json.append(first ? "" : ",\n").append("{\"block\": ").append(quote(block.name)).append(", \"x\": ").append(x).append(", \"y\": ").append(y)
                 .append(", \"rot\": ").append(rot).append(", \"time\": ").append(bits(time)).append(", \"blends\": ").append(Arrays.toString(blends))
-                .append(", \"fields\": ").append(sets).append(",\n \"draws\": ").append(draws).append("}");
+                .append(", \"clear\": ").append(cleared).append(", \"fields\": ").append(sets).append(",\n \"draws\": ").append(draws).append("}");
             first = false;
         }
 
@@ -1095,6 +1132,164 @@ public class VectorsPayloads{
         static <T extends Building> T made(T b, Block block){
             b.create(block, Team.sharded);
             return b;
+        }
+
+        static String units() throws Exception{
+            Draws d = start();
+            d.regions(UnitTypes.dagger, "fullIcon", "uiIcon");
+            d.regions(UnitTypes.nova, "fullIcon", "uiIcon");
+            int n = 0;
+
+            Block factory = block("ground-factory");
+            d.regions(factory, "region", "topRegion", "outRegion");
+            for(int rot = 0; rot < 4; rot++){
+                d.add(made(factory.newBuilding(), factory), 7, 6, rot, 0f, sides(0), new Object[]{"currentPlan", -1}, "draw", "drawSelect", "plan");
+            }
+            d.add(made(factory.newBuilding(), factory), 7, 6, 0, 0f, sides(0), new Object[]{"currentPlan", 0}, "drawSelect");
+
+            for(String name : new String[]{"additive-reconstructor", "multiplicative-reconstructor"}){
+                Reconstructor maker = (Reconstructor)block(name);
+                d.regions(maker, "region", "topRegion", "inRegion", "outRegion");
+                for(int sides : new int[]{0, 4, 13}){
+                    boolean[] on = sides(sides);
+                    d.add(made(maker.new ReconstructorBuild(){
+                        @Override public boolean blends(int i){ return on[i]; }
+                    }, maker), 9, 9, n++ % 4, 0f, on, new Object[0], "draw", "plan");
+                }
+            }
+
+            Block tower = block("unit-repair-tower");
+            d.regions(tower, "region", "glow");
+            d.add(made(tower.newBuilding(), tower), 12, 11, 0, 5f, sides(0), new Object[]{"warmup", 0.001f, "totalProgress", 3f}, "draw", "drawSelect", "place");
+            d.add(made(tower.newBuilding(), tower), 12, 11, 0, 133.5f, sides(0), new Object[]{"warmup", 0.7f, "totalProgress", 12.34f}, "draw");
+            d.add(made(tower.newBuilding(), tower), 12, 11, 0, 20000.25f, sides(0), new Object[]{"warmup", 1f, "totalProgress", 0.9f}, "draw");
+
+            Unit walker = UnitTypes.dagger.create(Team.sharded);
+            walker.set(88.5f, 140.25f);
+            walker.rotation = 37.5f;
+            walker.id = 4321;
+            Unit runner = UnitTypes.mono.create(Team.sharded);
+            runner.set(171.25f, 100f);
+            runner.rotation = -80f;
+            runner.id = 900;
+            for(String name : new String[]{"repair-point", "repair-turret"}){
+                Block turret = block(name);
+                d.regions(turret, "region", "baseRegion", "laser", "laserEnd", "laserTop", "laserTopEnd");
+                d.add(made(turret.newBuilding(), turret), 15, 13, 0, 0f, sides(0), new Object[]{"id", 50}, "draw", "drawSelect", "place");
+                d.add(made(turret.newBuilding(), turret), 15, 13, 0, 71.25f, sides(0),
+                    new Object[]{"id", 51, "rotation", 201.5f, "strength", 0.8f, "lastEnd", new Vec2(90f, 80f)}, "draw");
+                d.add(made(turret.newBuilding(), turret), 15, 13, 0, 912.7f, sides(0),
+                    new Object[]{"id", 52, "rotation", 118f, "strength", 0.35f, "target", runner}, "draw", "draw");
+                d.add(made(turret.newBuilding(), turret), 15, 13, 0, 100001.5f, sides(0),
+                    new Object[]{"id", 53, "rotation", -12.5f, "strength", 1f, "target", walker}, "draw");
+            }
+
+            // drawBeam itself, at a building, as a unit's repair beam draws it.
+            RepairTurret point = (RepairTurret)block("repair-point");
+            Building hurt = building("ground-factory", 20, 16, 901);
+            Vec2 end = new Vec2(), off = new Vec2();
+            Time.time = 345.5f;
+            Draw.reset();
+            Draw.z(Layer.block);
+            take();
+            RepairTurret.drawBeam(100f, 90f, 33f, 5f, 7, hurt, Team.sharded, 0.9f, 2f, 6f, 1f, end, off, point.laserColor, point.laserTopColor,
+                point.laser, point.laserEnd, point.laserTop, point.laserTopEnd);
+            d.extra = ", \"beam\": {\"time\": " + bits(345.5f) + ", \"target\": " + d.value(hurt) + ", \"end\": " + d.value(end) + ", \"draws\": " + take() + "}";
+
+            for(String name : new String[]{"tank-assembler", "mech-assembler"}){
+                UnitAssembler maker = (UnitAssembler)block(name);
+                d.regions(maker, "region", "topRegion", "inRegion", "sideRegion1", "sideRegion2");
+                for(int rot = 0; rot < 4; rot++){
+                    boolean[] on = sides(new int[]{0, 9, 6, 15}[rot]);
+                    Object[] held = rot == 1 ? new Object[]{"tile", true} : new Object[]{"tile", true, "payload", payload("payload-conveyor"), "payVector", new Vec2(-7f, rot)};
+                    if(rot == 0) d.regions(block("payload-conveyor"), "fullIcon");
+                    d.add(made(maker.new UnitAssemblerBuild(){
+                        @Override public boolean blends(int i){ return on[i]; }
+                    }, maker), 21, 22, rot, 0f, on, held, "draw");
+                    d.add(made(maker.newBuilding(), maker), 21, 22, rot, 0f, on, new Object[]{"invalidWarmup", rot * 0.3f}, "drawSelect", "plan", "place", "placeInvalid");
+                }
+            }
+
+            UnitAssemblerModule module = (UnitAssemblerModule)block("basic-assembler-module");
+            d.regions(module, "region", "topRegion", "inRegion", "sideRegion1", "sideRegion2");
+            for(int rot = 0; rot < 4; rot++){
+                boolean[] on = sides(new int[]{0, 9, 6, 15}[rot]);
+                d.add(made(module.new UnitAssemblerModuleBuild(){
+                    @Override public boolean blends(int i){ return on[i]; }
+                }, module), 17, 5, rot, 0f, on, rot == 2 ? new Object[]{"link", building("tank-assembler", 20, 9, 901)} : new Object[]{"payload", payload("payload-conveyor")}, "draw", "drawSelect", "plan");
+            }
+
+            Block loader = block("unit-cargo-loader");
+            d.regions(loader, "region");
+            d.add(made(loader.newBuilding(), loader), 4, 4, 0, 333.3f, sides(0), new Object[]{"unit", walker, "readyness", 0.45f}, "draw");
+            Block unload = block("unit-cargo-unload-point");
+            d.regions(unload, "region", "topRegion");
+            d.add(made(unload.newBuilding(), unload), 4, 4, 0, 0f, sides(0), new Object[0], "draw", "drawSelect");
+            d.regions(Items.titanium, "fullIcon");
+            d.add(made(unload.newBuilding(), unload), 4, 4, 0, 0f, sides(0), new Object[]{"item", Items.titanium}, "draw", "drawSelect");
+            return d.end();
+        }
+
+        /** Launch pads' pods: [x, y, id, time, lifetime, what each drew]. */
+        void pods() throws Exception{
+            region("launchpod", 44, 52);
+            StringJoiner out = new StringJoiner(",\n ", "[", "]");
+            for(float[] at : new float[][]{{0f, 120f}, {30f, 120f}, {77.7f, 120f}, {119f, 120f}, {120f, 120f}}){
+                LaunchPayload p = LaunchPayload.create();
+                // Off the world, so that no pad is under it.
+                p.set(-4000.5f, -3000.25f);
+                p.id = 70 + (int)at[0];
+                p.time = at[0];
+                p.lifetime = at[1];
+                Draw.reset();
+                Draw.z(Layer.block);
+                take();
+                p.draw();
+                out.add("[" + bits(p.x) + ", " + bits(p.y) + ", " + p.id + ", " + bits(p.time) + ", " + bits(p.lifetime) + ", " + take() + "]");
+            }
+            extra = ", \"pods\": " + out;
+        }
+
+        static String campaign() throws Exception{
+            Draws d = start();
+            Block accelerator = block("interplanetary-accelerator");
+            d.regions(accelerator, "region", "arrowRegion");
+            d.regions(((mindustry.world.blocks.campaign.Accelerator)accelerator).launchBlock, "fullIcon");
+            Object[][] launches = {
+                {"launching", true, "launchTime", 0f, "statusLerp", 0f, "heat", 0f},
+                {"launching", true, "launchTime", 77.5f, "statusLerp", 0.4f, "heat", 0.25f, "launchHeat", 0.1f, "time", 41.5f},
+                {"launching", true, "launchTime", 200f, "statusLerp", 1f, "heat", 1f, "launchHeat", 0.85f, "time", 2050.25f},
+                {"launching", true, "launchTime", 300f, "statusLerp", 0.9f, "heat", 0.6f, "launchHeat", 1f, "time", 3f},
+            };
+            for(int i = 0; i < launches.length; i++){
+                d.add(made(accelerator.newBuilding(), accelerator), 14, 15, 0, 51.75f * i, sides(0), launches[i], "draw");
+            }
+
+            Block landing = block("landing-pad");
+            d.regions(landing, "region", "podRegion");
+            d.clear = new String[]{"consumeLiquid"};
+            d.regions(Items.lead, "fullIcon");
+            Object[][] lands = {
+                {}, {"cooldown", 0.3f}, {"cooldown", 1f, "config", Items.lead},
+                {"id", 11, "arriving", Items.lead, "arrivingTimer", 0f}, {"id", 12, "arriving", Items.lead, "arrivingTimer", 0.37f, "cooldown", 0.5f},
+                {"id", 13, "arriving", Items.lead, "arrivingTimer", 0.8f}, {"id", 14, "arriving", Items.lead, "arrivingTimer", 1.02f},
+            };
+            for(Object[] land : lands){
+                d.add(made(landing.newBuilding(), landing), 18, 11, 0, 0f, sides(0), land, "draw", "drawSelect");
+            }
+
+            for(String name : new String[]{"launch-pad", "advanced-launch-pad"}){
+                Block pad = block(name);
+                d.regions(pad, "region", "podRegion");
+                d.clear = new String[]{"drawLiquid", "lightRegion"};
+                d.add(made(pad.newBuilding(), pad), 6, 8, 0, 0f, sides(0), new Object[]{"copper", 30, "launchCounter", 100f}, "draw");
+                d.regions(pad, "lightRegion");
+                d.clear = new String[]{"drawLiquid"};
+                d.add(made(pad.newBuilding(), pad), 6, 8, 0, 0f, sides(0), new Object[]{"copper", pad.itemCapacity / 2, "launchCounter", 1e6f}, "draw");
+                d.add(made(pad.newBuilding(), pad), 6, 8, 0, 0f, sides(0), new Object[]{"copper", pad.itemCapacity, "launchCounter", 130.5f}, "draw");
+            }
+            d.pods();
+            return d.end();
         }
 
         static String payloads() throws Exception{

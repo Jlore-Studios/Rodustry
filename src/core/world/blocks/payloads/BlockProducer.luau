@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/BlockProducer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the bar's contents; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the build shader and the bar's contents; the field progress is progressField.
 
 -- Generic building that produces other buildings: it eats the recipe block's
 -- requirements (the ConsumeItemDynamic the constructor installs, scaled by
@@ -8,7 +8,7 @@
 -- block out as a payload.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: drawPlanRegion and draw. UI: the progress bar's contents.
+--   - Rendering: draw with a recipe (Shaders, view's lane). UI: the progress bar's contents.
 local BuildPayload = require("./BuildPayload")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
 local Draw = require("../../../arc/graphics/g2d/Draw")

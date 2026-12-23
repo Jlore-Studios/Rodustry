@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/Reconstructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI; the fields progress and constructing take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the fields progress and constructing take a Field suffix.
 
 -- Takes a unit in as a payload and rebuilds it as its upgrade, each pair
 -- held in upgrades as {from, to}. Its item capacity comes from its
@@ -16,14 +16,17 @@
 --
 -- Not yet ported, each path erroring so (port/status.json):
 --   - The unit it makes is UnitType.create's (units' lane).
---   - Rendering: drawPlanRegion and draw. UI: the bars' and the output value's contents, getCursor, buildConfiguration.
+--   - Rendering: draw while it upgrades (Drawf.construct, view's lane). UI: the bars' and the output value's contents, getCursor, buildConfiguration.
 local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItems = require("../../consumers/ConsumeItems")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Effect = require("../../../entities/Effect")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Rules = require("../../../game/Rules")
@@ -76,8 +79,11 @@ function Reconstructor.new(name: string): Reconstructor
 	return self
 end
 
-function Reconstructor.drawPlanRegion(_self: Reconstructor, _plan: any, _list: any)
-	notPorted("rendering")
+function Reconstructor.drawPlanRegion(self: Reconstructor, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.inRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.rect(self.outRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy())
 end
 
 function Reconstructor.icons(self: Reconstructor): { any }
@@ -259,8 +265,48 @@ function ReconstructorBuild.overwrote(self: ReconstructorBuild, builds: any)
 	end
 end
 
-function ReconstructorBuild.draw(_self: ReconstructorBuild)
-	notPorted("rendering")
+function ReconstructorBuild.draw(self: ReconstructorBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+
+	--draw input
+	local fallback = true
+	for i = 0, 3 do
+		if self:blends(i) and i ~= self.rotation then
+			Draw.rect(block.inRegion, self.x, self.y, i * 90 - 180)
+			fallback = false
+		end
+	end
+	if fallback then
+		Draw.rect(block.inRegion, self.x, self.y, self.rotation * 90)
+	end
+
+	Draw.rect(block.outRegion, self.x, self.y, self:rotdeg())
+
+	if self:constructing() and self:hasArrived() then
+		Draw.draw(Layer.blockOver, function()
+			local payload = self.payload
+			local done = f32(self.progressField / block.constructTime)
+			Draw.alpha(f32(1 - done))
+			Draw.rect(payload.unit.type.fullIcon, self.x, self.y, payload:rotation() - 90)
+			Draw.reset()
+			Drawf.construct(
+				self,
+				self:upgrade(payload.unit.type),
+				payload:rotation() - 90,
+				done,
+				self.speedScl,
+				self.time
+			)
+		end)
+	else
+		Draw.z(Layer.blockOver)
+
+		self:drawPayload()
+	end
+
+	Draw.z(Layer.blockOver + 0.1)
+	Draw.rect(block.topRegion, self.x, self.y)
 end
 
 function ReconstructorBuild.senseObject(self: ReconstructorBuild, sensor: any): any

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadConveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field progress is progressField.
 
 -- A 3x3 belt that carries one payload a step at a time (moveTime ticks a
 -- step, eased by interp), up to payloadLimit across, shoving the units that
@@ -10,10 +10,8 @@
 -- edgeRegion hide Block's fields of the same names in Java; here the one
 -- table simply takes these values, as it does for every hiding block.
 --
--- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: icons, drawPlace, drawBottom, draw, payloadDraw and clipRegion.
---   - NetServer.syncBuilding, which hurries a dropped payload's building to the clients, is left out: src/net's
---     snapshots carry it.
+-- NetServer.syncBuilding, which hurries a dropped payload's building to the clients, is left out: src/net's
+-- snapshots carry it.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building = require("../../../entities/Building")

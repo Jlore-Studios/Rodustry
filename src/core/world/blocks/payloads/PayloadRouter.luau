@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI.
 
 -- A payload conveyor that sorts: the block or unit type it is configured
 -- with goes straight on (or, with invert, everything else does), and the
@@ -12,7 +12,7 @@
 -- as it runs.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: drawPlanRegion and draw. UI: buildConfiguration.
+--   - UI: buildConfiguration.
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
 local BuildPayload = require("./BuildPayload")

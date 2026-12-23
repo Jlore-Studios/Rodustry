@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitCargoLoader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Units and rendering; the fields warmup and totalProgress take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Units and the bar's contents; the fields warmup and totalProgress take a Field suffix.
 
 -- Builds its tethered cargo drone, a manifold by default, which flies
 -- this block's items out to the unload points. It holds its items for
@@ -8,15 +8,21 @@
 --
 -- Not yet ported, each path erroring so (port/status.json):
 --   - Units (bullets' lane): whether the team may still make the drone. The drone is UnitType.create's (units' lane).
---   - Rendering: drawPlace and draw. UI: the units bar's contents.
+--   - Rendering: draw while it makes a drone (Drawf.construct, view's lane). UI: the units bar's contents.
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local EntityProcess = require("../../../entities/EntityProcess")
 local Fx = require("../../../content/Fx")
 local Groups = require("../../../gen/Groups")
+local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Time = require("../../../arc/util/Time")
 local UnitTetherBlock = require("../UnitTetherBlock")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
@@ -77,8 +83,12 @@ function UnitCargoLoader.canPlaceOn(self: UnitCargoLoader, tile: any, team: any,
 	return Block.canPlaceOn(self, tile, team, rotation) and units().canCreate(team, self.unitType)
 end
 
-function UnitCargoLoader.drawPlace(_self: UnitCargoLoader, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function UnitCargoLoader.drawPlace(self: UnitCargoLoader, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	if not units().canCreate(Vars.player:team(), self.unitType) then
+		self:drawPlaceText(Core.bundle:get("bar.cargounitcap"), x, y, valid)
+	end
 end
 
 -- UnitTransportSourceBuild (UnitTetherBlock): unit is the drone, and readUnitId the one a save names until the units
@@ -155,8 +165,29 @@ function UnitTransportSourceBuild.shouldConsume(self: UnitTransportSourceBuild):
 	return self.unit == nil
 end
 
-function UnitTransportSourceBuild.draw(_self: UnitTransportSourceBuild)
-	notPorted("rendering")
+function UnitTransportSourceBuild.draw(self: UnitTransportSourceBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+	if self.unit == nil then
+		Draw.draw(Layer.blockOver, function()
+			--TODO make sure it looks proper
+			Drawf.construct(
+				self,
+				block.unitType.fullIcon,
+				0,
+				self.buildProgress,
+				self.warmupField,
+				self.totalProgressField
+			)
+		end)
+	else
+		Draw.z(Layer.bullet - 0.01)
+		Draw.color(block.polyColor)
+		Lines.stroke(block.polyStroke * self.readyness)
+		Lines.poly(self.x, self.y, block.polySides, block.polyRadius, f32(Time.time * block.polyRotateSpeed))
+		Draw.reset()
+		Draw.z(Layer.block)
+	end
 end
 
 function UnitTransportSourceBuild.totalProgress(self: UnitTransportSourceBuild): number

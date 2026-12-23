@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/RepairTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Units and rendering; the turret's rotation, which hides Building's, is rotationField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Units and a stat's text; the turret's rotation, which hides Building's, is rotationField.
 
 -- A turret that heals one damaged allied unit at a time with a beam,
 -- drawing power only while it has a target. With acceptCoolant it also
@@ -8,8 +8,7 @@
 --
 -- Not yet ported, each path erroring so (port/status.json):
 --   - Units (bullets' lane): the search for a target.
---   - Rendering: drawPlace, drawBeam, draw, drawSelect and the regions (the beam's scratch rect and rand are its own).
---     Stats: setStats' coolant booster line reads Core.bundle's "bar.strength" text, so it errors there while
+--   - Stats: setStats' coolant booster line reads Core.bundle's "bar.strength" text, so it errors there while
 --     coolant is accepted.
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
@@ -19,12 +18,21 @@ local BlockStatus = require("../../meta/BlockStatus")
 local Building = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeCoolant = require("../../consumers/ConsumeCoolant")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
+local EntityProcess = require("../../../entities/EntityProcess")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
+local Interp = require("../../../arc/math/Interp")
+local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
+local Rand = require("../../../arc/math/Rand")
 local RotBlock = require("../RotBlock")
+local Sized = require("../../../entities/Sized")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -33,6 +41,9 @@ local Vars = require("../../../Vars")
 local Vec2 = require("../../../arc/math/geom/Vec2")
 
 local f32 = Num.f32
+
+-- drawBeam seeds it before each use.
+local rand = Rand.new(0)
 
 local RepairTurret = setmetatable({}, Block)
 RepairTurret.__index = RepairTurret
@@ -135,8 +146,10 @@ function RepairTurret.init(self: RepairTurret)
 	Block.init(self)
 end
 
-function RepairTurret.drawPlace(_self: RepairTurret, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function RepairTurret.drawPlace(self: RepairTurret, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	Drawf.dashCircle(x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset, self.repairRadius, Pal.accent)
 end
 
 function RepairTurret.icons(self: RepairTurret): { any }
@@ -144,27 +157,68 @@ function RepairTurret.icons(self: RepairTurret): { any }
 end
 
 function RepairTurret.drawBeam(
-	_x: number,
-	_y: number,
-	_rotation: number,
-	_length: number,
-	_id: number,
-	_target: any,
+	x: number,
+	y: number,
+	rotation: number,
+	length: number,
+	id: number,
+	target: any,
 	_team: any,
-	_strength: number,
-	_pulseStroke: number,
-	_pulseRadius: number,
-	_beamWidth: number,
-	_lastEnd: any,
-	_offset: any,
-	_laserColor: any,
-	_laserTopColor: any,
-	_laser: any,
-	_laserEnd: any,
-	_laserTop: any,
-	_laserTopEnd: any
+	strength: number,
+	pulseStroke: number,
+	pulseRadius: number,
+	beamWidth: number,
+	lastEnd: any,
+	offset: any,
+	laserColor: any,
+	laserTopColor: any,
+	laser: any,
+	laserEnd: any,
+	laserTop: any,
+	laserTopEnd: any
 )
-	notPorted("rendering")
+	rand:setSeed(Num.int32(id + (if target ~= nil and target.id ~= nil then target.id else 0)))
+
+	if target ~= nil then
+		local originX = f32(x + Angles.trnsx(rotation, length))
+		local originY = f32(y + Angles.trnsy(rotation, length))
+		local size = Sized.hitSize(target)
+
+		lastEnd:set(target):sub(originX, originY)
+		lastEnd:setLength(Num.max(2, lastEnd:len()))
+
+		local angle = f32(rand:random(360) + f32(Time.time / 2))
+		local sway = f32(Time.time + rand:random(200))
+		lastEnd:add(
+			offset
+				:trns(angle, Mathf.sin(sway, 55, rand:random(f32(size * f32(0.2)), f32(size * f32(0.45)))))
+				:rotate(if EntityProcess.is(target, "RotComp") then target.rotation else 0)
+		)
+
+		lastEnd:add(originX, originY)
+	end
+
+	if strength > f32(0.01) then
+		local originX = x + Angles.trnsx(rotation, length)
+		local originY = y + Angles.trnsy(rotation, length)
+
+		Draw.z(Layer.flyingUnit + 1) --above all units
+
+		Draw.color(laserColor)
+
+		local f = f32(f32(f32(Time.time / 85) + rand:random(1)) % 1)
+
+		Draw.alpha(f32(1 - Interp.pow5In(f)))
+		Lines.stroke(strength * pulseStroke)
+		Lines.circle(lastEnd.x, lastEnd.y, 1 + f * pulseRadius)
+
+		Draw.color(laserColor)
+		Drawf.laser(laser, laserEnd, originX, originY, lastEnd.x, lastEnd.y, strength * beamWidth)
+		Draw.z(Layer.flyingUnit + 1.1)
+		Draw.color(laserTopColor)
+		Drawf.laser(laserTop, laserTopEnd, originX, originY, lastEnd.x, lastEnd.y, strength * beamWidth)
+		Draw.color()
+	end
 end
 
 -- RepairPointBuild (Ranged, RotBlock). Java's float rotation, the turret's, hides Building's int one, and both are
@@ -190,12 +244,39 @@ function RepairPointBuild.buildRotation(self: RepairPointBuild): number
 	return self.rotationField
 end
 
-function RepairPointBuild.draw(_self: RepairPointBuild)
-	notPorted("rendering")
+function RepairPointBuild.draw(self: RepairPointBuild)
+	local block, rotation = self.block, self.rotationField
+	Draw.rect(block.baseRegion, self.x, self.y)
+
+	Draw.z(Layer.turret)
+	Drawf.shadow(block.region, self.x - block.size / 2, self.y - block.size / 2, rotation - 90)
+	Draw.rect(block.region, self.x, self.y, rotation - 90)
+
+	RepairTurret.drawBeam(
+		self.x,
+		self.y,
+		rotation,
+		block.length,
+		self.id,
+		self.target,
+		self.team,
+		self.strength,
+		block.pulseStroke,
+		block.pulseRadius,
+		block.beamWidth,
+		self.lastEnd,
+		self.offset,
+		block.laserColor,
+		block.laserTopColor,
+		block.laser,
+		block.laserEnd,
+		block.laserTop,
+		block.laserTopEnd
+	)
 end
 
-function RepairPointBuild.drawSelect(_self: RepairPointBuild)
-	notPorted("rendering")
+function RepairPointBuild.drawSelect(self: RepairPointBuild)
+	Drawf.dashCircle(self.x, self.y, self.block.repairRadius, Pal.accent)
 end
 
 function RepairPointBuild.shouldAmbientSound(self: RepairPointBuild): boolean

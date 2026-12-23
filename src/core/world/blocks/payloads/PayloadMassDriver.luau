@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadMassDriver.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering; updateTile's firing is its own method.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawPlace's line from the selected driver; updateTile's firing is its own method.
 
 -- Throws its payload to a linked driver up to range away: it charges
 -- (chargeTime), fires, and the payload flies (transferEffect draws it on
@@ -14,7 +14,7 @@
 -- effect carries.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: drawPlanRegion, drawPlace, draw and drawConfigure. The sounds are nil, as every block's are.
+--   - drawPlace's line from the selected driver: Vars.control (ui's lane). The sounds are nil, as every block's are.
 --   - The transfer effect: upstream's field initializer makes an Effect,
 --     which registers as effect content. Here transferEffect stays nil in
 --     a hand-made driver, as MassDriver's bullet does: a content build's

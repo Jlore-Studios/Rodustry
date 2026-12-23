@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadLoader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents.
 
 -- Loads a carried container block up - items, liquid, or charge for a
 -- battery - and slides it out full. init swaps its plain power consumer
@@ -14,7 +14,7 @@
 -- lookup; upstream's are born instances.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: drawPlanRegion and draw. UI: the progress bar's contents.
+--   - UI: the progress bar's contents.
 local Building = require("../../../entities/Building")
 local BuildPayload = require("./BuildPayload")
 local Draw = require("../../../arc/graphics/g2d/Draw")

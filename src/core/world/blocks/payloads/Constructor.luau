@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/Constructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI and rendering; the building's field recipe is recipeField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the building's field recipe is recipeField.
 
 -- Configurable BlockProducer variant: the player picks a block between
 -- minBlockSize and maxBlockSize (and in filter, when it has one), and it
@@ -11,7 +11,7 @@
 -- clear handler is installed twice upstream, and twice here).
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - UI: buildConfiguration. Rendering: drawSelect.
+--   - UI: buildConfiguration.
 local Block = require("../../Block")
 local BlockProducer = require("./BlockProducer")
 local Color = require("../../../arc/graphics/Color")

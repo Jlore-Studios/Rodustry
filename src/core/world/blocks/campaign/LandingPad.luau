@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LandingPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI; the building's field config is configField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the building's field config is configField.
 
 -- A pad that receives items other sectors launch to this one: configured
 -- with an item, it calls a pod down whenever the sector's imports of that
@@ -19,16 +19,21 @@
 -- the building, live on anything holding those fields, as Sorter's are.
 -- Not yet ported, each path erroring so (port/status.json):
 --   - The land sound is nil, as every block's is.
---   - Rendering: draw, drawLight and the pod region. UI: the bar's contents, getCursor, buildConfiguration, display.
+--   - UI: the bar's contents, getCursor, buildConfiguration, display.
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
 local ConsumeLiquid = require("../../consumers/ConsumeLiquid")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Effect = require("../../../entities/Effect")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local Interp = require("../../../arc/math/Interp")
 local Item = require("../../../type/Item")
+local Layer = require("../../../graphics/Layer")
+local LiquidBlock = require("../liquid/LiquidBlock")
 local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -245,12 +250,97 @@ function LandingPadBuild.updateTimers(self: LandingPadBuild)
 	end
 end
 
-function LandingPadBuild.draw(_self: LandingPadBuild)
-	notPorted("rendering")
+function LandingPadBuild.draw(self: LandingPadBuild)
+	local block, x, y = self.block, self.x, self.y
+	local size, liquidPad = block.size, block.liquidPad
+	local podRegion = block.podRegion
+	-- The field, not Block's method of the same name, which a nil field would find.
+	local consumeLiquid = rawget(block, "consumeLiquid")
+	if consumeLiquid ~= nil then
+		Draw.color(block.bottomColor)
+		Fill.square(x, y, block.size * Vars.tilesize / 2 - liquidPad)
+		Draw.color()
+		LiquidBlock.drawTiledFrames(
+			block.size,
+			x,
+			y,
+			liquidPad,
+			liquidPad,
+			liquidPad,
+			liquidPad,
+			consumeLiquid,
+			f32(self.liquids:get(consumeLiquid) / block.liquidCapacity)
+		)
+	end
+
+	Building.draw(self)
+
+	local cooldown = self.cooldown
+	if self.arriving ~= nil then
+		local fin = Mathf.clamp(self.arrivingTimer)
+		local fout = f32(1 - fin)
+		local alpha = Interp.pow5Out(fin)
+		local scale = (1 - alpha) * 1.3 + 1
+		local cx = x
+		local cy = y + Interp.pow4In(fout) * (100 + Mathf.randomSeedRange(Num.int32(self.id + 2), 30))
+
+		local rotation = f32(fout * f32(90 + Mathf.randomSeedRange(self.id, 50)))
+
+		Draw.z(Layer.effect + 0.001)
+
+		Draw.color(Pal.engine)
+
+		local rad = 0.15 + Interp.pow5Out(Mathf.slope(fin))
+
+		Fill.light(
+			cx,
+			cy,
+			10,
+			25 * (rad + scale - 1),
+			Tmp.c2:set(Pal.engine):aFloat(alpha),
+			Tmp.c1:set(Pal.engine):aFloat(0)
+		)
+
+		Draw.alpha(alpha)
+		for i = 0, 3 do
+			Drawf.tri(cx, cy, 6, 40 * (rad + scale - 1), f32(i * 90 + rotation))
+		end
+
+		Draw.color()
+
+		Draw.z(Layer.weather - 1)
+
+		scale *= podRegion:scl()
+		local rw, rh = podRegion.width * scale, podRegion.height * scale
+
+		Draw.alpha(alpha)
+		Drawf.shadow(cx, cy, size * Vars.tilesize, fin)
+		Draw.rect(podRegion, cx, cy, rw, rh, rotation)
+
+		Tmp.v1:trns(225, Interp.pow3In(fout) * 250)
+
+		Draw.z(Layer.flyingUnit + 1)
+		Draw.color(0, 0, 0, f32(f32(0.22) * alpha))
+
+		Draw.rect(podRegion, cx + Tmp.v1.x, cy + Tmp.v1.y, rw, rh, rotation)
+	elseif cooldown > 0 then
+		Drawf.shadow(x, y, size * Vars.tilesize, cooldown)
+		Draw.alpha(cooldown)
+		Draw.mixcol(Pal.accent, f32(1 - cooldown))
+		Draw.rect(podRegion, x, y)
+	end
+
+	Draw.reset()
 end
 
-function LandingPadBuild.drawLight(_self: LandingPadBuild)
-	notPorted("rendering")
+function LandingPadBuild.drawLight(self: LandingPadBuild)
+	Drawf.light(
+		self.x,
+		self.y,
+		self.block.lightRadius,
+		Pal.accent,
+		Mathf.clamp(Num.max(self.cooldown, f32(self.arrivingTimer * 1.5)))
+	)
 end
 
 function LandingPadBuild.updateTile(self: LandingPadBuild)

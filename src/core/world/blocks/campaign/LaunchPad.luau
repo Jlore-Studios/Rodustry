@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LaunchPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI; the pod's comp and entity are LaunchPad's fields.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the pod's comp and entity are LaunchPad's fields.
 
 -- A pad that launches a full hold of items to the sector's chosen
 -- destination: it takes items until its hold is full, waits out its
@@ -8,23 +8,30 @@
 -- once takes acceptMultipleItems.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: draw, the pod's draw and the regions. The launch sound is nil, as every block's is. UI: the bars' contents, getCursor, display, buildConfiguration.
+--   - The launch sound is nil, as every block's is. UI: the bars' contents, getCursor, display, buildConfiguration.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local DrawComp = require("../../../entities/comp/DrawComp")
+local Drawf = require("../../../graphics/Drawf")
 local Effect = require("../../../entities/Effect")
 local EntityProcess = require("../../../entities/EntityProcess")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
+local Geometry = require("../../../arc/math/geom/Geometry")
 local Interp = require("../../../arc/math/Interp")
 local Interval = require("../../../arc/util/Interval")
 local ItemSeq = require("../../../type/ItemSeq")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
+local LiquidBlock = require("../liquid/LiquidBlock")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
@@ -33,6 +40,7 @@ local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TeamComp = require("../../../entities/comp/TeamComp")
 local TimedComp = require("../../../entities/comp/TimedComp")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -132,8 +140,55 @@ function LaunchPadBuild.sense(self: LaunchPadBuild, sensor: any): number
 	return Building.sense(self, sensor)
 end
 
-function LaunchPadBuild.draw(_self: LaunchPadBuild)
-	notPorted("rendering")
+function LaunchPadBuild.draw(self: LaunchPadBuild)
+	local block, x, y = self.block, self.x, self.y
+	local liquidPad = block.liquidPad
+	if block.hasLiquids and block.drawLiquid ~= nil then
+		Draw.color(block.bottomColor)
+		Fill.square(x, y, block.size * Vars.tilesize / 2 - liquidPad)
+		Draw.color()
+		LiquidBlock.drawTiledFrames(
+			block.size,
+			x,
+			y,
+			liquidPad,
+			liquidPad,
+			liquidPad,
+			liquidPad,
+			block.drawLiquid,
+			f32(self.liquids:get(block.drawLiquid) / block.liquidCapacity)
+		)
+	end
+
+	Building.draw(self)
+
+	if block.lightRegion:found() then
+		Draw.color(block.lightColor)
+		local progress =
+			Num.min(f32(self.items:total() / block.itemCapacity), f32(self.launchCounter / block.launchTime))
+
+		for i = 0, 3 do
+			for j = 0, block.lightSteps - 1 do
+				local alpha = Mathf.curve(progress, f32(j / block.lightSteps), f32((j + 1) / block.lightSteps))
+				local offset = -(j - 1) * block.lightStep
+
+				Draw.color(Pal.metalGrayDark, block.lightColor, alpha)
+				Draw.rect(
+					block.lightRegion,
+					x + Geometry.d8edge(i).x * offset,
+					y + Geometry.d8edge(i).y * offset,
+					i * 90
+				)
+			end
+		end
+
+		Draw.reset()
+	end
+
+	Drawf.shadow(x, y, block.size * Vars.tilesize)
+	Draw.rect(block.podRegion, x, y)
+
+	Draw.reset()
 end
 
 function LaunchPadBuild.acceptItem(self: LaunchPadBuild, _source: any, item: any): boolean
@@ -225,8 +280,51 @@ LaunchPayloadComp.component = {
 	},
 }
 
-function LaunchPayloadComp.draw(_entity: any)
-	notPorted("rendering")
+function LaunchPayloadComp.draw(entity: any)
+	local alpha = entity:foutInterp(Interp.pow5Out)
+	local scale = (1 - alpha) * 1.3 + 1
+	local cx, cy = entity:cx(), entity:cy()
+	local rotation = f32(entity:fin() * f32(130 + Mathf.randomSeedRange(entity.id, 50)))
+
+	Draw.z(Layer.effect + 0.001)
+
+	Draw.color(Pal.engine)
+
+	local rad = 0.2 + entity:fslope()
+
+	Fill.light(
+		cx,
+		cy,
+		10,
+		25 * (rad + scale - 1),
+		Tmp.c2:set(Pal.engine):aFloat(alpha),
+		Tmp.c1:set(Pal.engine):aFloat(0)
+	)
+
+	Draw.alpha(alpha)
+	for i = 0, 3 do
+		Drawf.tri(cx, cy, 6, 40 * (rad + scale - 1), f32(i * 90 + rotation))
+	end
+
+	Draw.color()
+
+	Draw.z(Layer.weather - 1)
+
+	local on = entity:blockOn()
+	local region = if LaunchPad.instanceOf(on) then on.podRegion else Core.atlas:find("launchpod")
+	scale *= region:scl()
+	local rw, rh = region.width * scale, region.height * scale
+
+	Draw.alpha(alpha)
+	Draw.rect(region, cx, cy, rw, rh, rotation)
+
+	Tmp.v1:trns(225, entity:finInterp(Interp.pow3In) * 250)
+
+	Draw.z(Layer.flyingUnit + 1)
+	Draw.color(0, 0, 0, f32(f32(0.22) * alpha))
+	Draw.rect(region, cx + Tmp.v1.x, cy + Tmp.v1.y, rw, rh, rotation)
+
+	Draw.reset()
 end
 
 function LaunchPayloadComp.cx(entity: any): number
