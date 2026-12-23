@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Pump.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn, setStats, the bar slot and the drawer; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn, setStats, the bar slot the drawer and the building; no drawPlace.
 
 -- A block that pumps the liquid floor under it: its building adds pumpAmount a tile a tick
 -- of the one liquid its tiles all drop, and dumps it on.
@@ -10,7 +10,6 @@
 -- world. setBars' addLiquidBar(a function of the building) is Block's addLiquidBarFunc.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: PumpBuild, upstream's inner class, comes with the buildings.
 --   - The drawer: load and icons delegate to it (DrawBlock's header). Rendering: drawPlace.
 --   - UI: setBars' liquid bar is stored by Block's addLiquidBarFunc, its
 --     contents error, as every bar's do.
@@ -20,10 +19,13 @@ local DrawDefault = require("../../draw/DrawDefault")
 local DrawMulti = require("../../draw/DrawMulti")
 local DrawPumpLiquid = require("../../draw/DrawPumpLiquid")
 local Env = require("../../meta/Env")
+local LAccess = require("../../../logic/LAccess")
 local LiquidBlock = require("../liquid/LiquidBlock")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Time = require("../../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -103,6 +105,107 @@ end
 
 function Pump.canPump(_self: Pump, tile: any): boolean
 	return tile ~= nil and tile:floor().liquidDrop ~= nil
+end
+
+-- Java's Pump.PumpBuild. Its fields warmup and totalProgress share their names with methods, so they are warmupField
+-- and totalProgressField.
+local LiquidBuild: any = LiquidBlock.LiquidBuild
+local PumpBuild: any = setmetatable({}, LiquidBuild)
+PumpBuild.__index = PumpBuild
+Pump.PumpBuild = PumpBuild
+Pump.buildClass = PumpBuild
+
+function PumpBuild.construct(self: any, block: any)
+	LiquidBuild.construct(self, block)
+	self.warmupField = 0
+	self.totalProgressField = 0
+	self.consTimer = 0
+	self.amount = 0
+	self.liquidDrop = nil
+end
+
+function PumpBuild.draw(self: any)
+	self.block.drawer:draw(self)
+end
+
+function PumpBuild.drawLight(self: any)
+	LiquidBuild.drawLight(self)
+	self.block.drawer:drawLight(self)
+end
+
+function PumpBuild.pickedUp(self: any)
+	self.amount = 0
+end
+
+function PumpBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.efficiency then
+		return if self:shouldConsume() then self.efficiency else 0
+	end
+	if sensor == LAccess.totalLiquids then
+		return if self.liquidDrop == nil then 0 else self.liquids:get(self.liquidDrop)
+	end
+	return LiquidBuild.sense(self, sensor)
+end
+
+function PumpBuild.onProximityUpdate(self: any)
+	LiquidBuild.onProximityUpdate(self)
+
+	self.amount = 0
+	self.liquidDrop = nil
+
+	for _, other in self.tile:getLinkedTiles(Block.tempTiles) do
+		if self.block:canPump(other) then
+			self.liquidDrop = other:floor().liquidDrop
+			self.amount = f32(self.amount + other:floor().liquidMultiplier)
+		end
+	end
+end
+
+function PumpBuild.shouldConsume(self: any): boolean
+	return self.liquidDrop ~= nil
+		and self.liquids:get(self.liquidDrop) < f32(self.block.liquidCapacity - f32(0.01))
+		and self.enabled
+end
+
+function PumpBuild.updateTile(self: any)
+	local block, liquids, liquidDrop = self.block, self.liquids, self.liquidDrop
+	if self.efficiency > 0 and liquidDrop ~= nil then
+		local maxPump = Num.min(
+			f32(block.liquidCapacity - liquids:get(liquidDrop)),
+			f32(f32(self.amount * block.pumpAmount) * self:edelta())
+		)
+		liquids:add(liquidDrop, maxPump)
+
+		--does nothing for most pumps, as those do not require items.
+		self.consTimer = f32(self.consTimer + self:delta())
+		if self.consTimer >= block.consumeTime then
+			self:consume()
+			self.consTimer %= 1
+		end
+
+		self.warmupField =
+			Mathf.approachDelta(self.warmupField, if maxPump > f32(0.001) then 1 else 0, block.warmupSpeed)
+	else
+		self.warmupField = Mathf.approachDelta(self.warmupField, 0, block.warmupSpeed)
+	end
+
+	self.totalProgressField = f32(self.totalProgressField + f32(self.warmupField * Time.delta))
+
+	if self.liquidDrop ~= nil then
+		self:dumpLiquid(self.liquidDrop)
+	end
+end
+
+function PumpBuild.warmup(self: any): number
+	return self.warmupField
+end
+
+function PumpBuild.progress(self: any): number
+	return Mathf.clamp(f32(self.consTimer / self.block.consumeTime))
+end
+
+function PumpBuild.totalProgress(self: any): number
+	return self.totalProgressField
 end
 
 -- Whether x is a Pump: its class, or a superclass of its class, is Pump.
