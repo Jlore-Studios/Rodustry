@@ -8,6 +8,8 @@
 --
 -- Chars live in a buffer, each a u16 at byte 2 * i, so a char[] costs no table: toChars fills one, fromChars reads one.
 
+local Character = require("./Character")
+
 local JavaString = {}
 
 local byte = string.byte
@@ -211,6 +213,28 @@ function JavaString.fromBytes(raw: string): string
 		i += good
 	end
 	return table.concat(parts)
+end
+
+-- Java's a.equalsIgnoreCase(b): the same chars, or chars whose uppercases, or the lowercases of those, are the same.
+function JavaString.equalsIgnoreCase(a: string, b: string): boolean
+	if a == b then
+		return true
+	end
+	local ca, count = JavaString.toChars(a)
+	local cb, other = JavaString.toChars(b)
+	if count ~= other then
+		return false
+	end
+	for i = 0, count - 1 do
+		local x, y = readu16(ca, 2 * i), readu16(cb, 2 * i)
+		if x ~= y then
+			x, y = Character.toUpperCase(x), Character.toUpperCase(y)
+			if x ~= y and Character.toLowerCase(x) ~= Character.toLowerCase(y) then
+				return false
+			end
+		end
+	end
+	return true
 end
 
 return table.freeze(JavaString)

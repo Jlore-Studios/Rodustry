@@ -1,0 +1,23 @@
+{
+  "about": "A scatter and a cyclone against flares and a zenith: only what flies, and shells that burst near it.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai)",
+  "map": {"width": 40, "height": 28, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "scatter", "x": 6, "y": 8, "ammo": {"metaglass": 6}},
+    {"block": "cyclone", "x": 6, "y": 16, "ammo": {"plastanium": 4}}
+  ],
+  "units": [
+    {"type": "flare", "x": 22, "y": 8, "team": "crux", "rotation": 180, "health": 300},
+    {"type": "zenith", "x": 24, "y": 16, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 16, "y": 10, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 160,
+  "sample": 20,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "scatter": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "cyclone": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "bullet": ["vel.x", "vel.y", "lifetime", "time"]
+  }
+}

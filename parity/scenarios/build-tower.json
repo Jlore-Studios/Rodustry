@@ -1,0 +1,31 @@
+{
+  "about": "A build tower that puts a destroyed wall back up, and follows a poly that builds.",
+  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), units (units, ai), construction (world)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 5, "y": 5},
+    {"block": "build-tower", "x": 12, "y": 12},
+    {"block": "power-source", "x": 12, "y": 14},
+    {"block": "liquid-source", "x": 12, "y": 10, "config": {"liquid": "nitrogen"}},
+    {"block": "titanium-wall", "x": 18, "y": 12},
+    {"block": "titanium-wall", "x": 18, "y": 14}
+  ],
+  "cores": [
+    {"items": {"copper": 1000, "lead": 1000, "titanium": 500, "silicon": 500, "graphite": 500, "thorium": 500, "metaglass": 500}}
+  ],
+  "units": [
+    {"type": "poly", "x": 16, "y": 20}
+  ],
+  "actions": [
+    {"tick": 20, "do": "kill", "x": 18, "y": 12},
+    {"tick": 200, "do": "unit", "unit": 0, "plans": [{"x": 22, "y": 19, "rotation": 0, "block": "thorium-reactor"}]}
+  ],
+  "ticks": 480,
+  "sample": 40,
+  "metrics": ["cores", "builds", "unitList", "rand"],
+  "probe": {
+    "build-tower": ["warmup", "rotation", "following", "unit().plans().size"],
+    "build3": ["progress", "buildCost"]
+  }
+}

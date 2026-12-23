@@ -61,7 +61,12 @@ function plain(v: any): any
 		end
 		return v
 	elseif type(v) == "buffer" then
-		error("a buffer: probe a method that reads it instead", 0)
+		-- A byte[]: Java's bytes are signed.
+		local bytes = {}
+		for i = 0, buffer.len(v) - 1 do
+			table.insert(bytes, buffer.readi8(v, i))
+		end
+		return bytes
 	elseif type(v) ~= "table" then
 		return v
 	end

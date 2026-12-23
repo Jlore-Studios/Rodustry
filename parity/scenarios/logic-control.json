@@ -1,0 +1,32 @@
+{
+  "about": "A processor that reads sensors and drives blocks: it turns a conveyor off, aims a duo and opens a door.",
+  "pending": "the world's tiles and buildings (world), logic (logic), turrets (defense), conveyors (distribution)",
+  "map": {"width": 32, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "logic-processor", "x": 6, "y": 6, "config": {"code": "sensor c container1 @copper\nop lessThan ok c 20\ncontrol enabled conveyor1 ok\ncontrol enabled door1 ok\nradar enemy any any distance duo1 1 t\nsensor tx t @x\nsensor ty t @y\ncontrol shoot duo1 tx ty 1\ngetlink l 0\nsensor h duo1 @health"}},
+    {"block": "item-source", "x": 4, "y": 12, "config": {"item": "copper"}},
+    {"block": "conveyor", "x": 5, "x2": 9, "y": 12, "rotation": 0},
+    {"block": "container", "x": 10, "y": 12},
+    {"block": "duo", "x": 12, "y": 6, "ammo": {"graphite": 5}},
+    {"block": "door", "x": 6, "y": 9}
+  ],
+  "units": [
+    {"type": "dagger", "x": 22, "y": 8, "team": "crux", "rotation": 180, "health": 500}
+  ],
+  "actions": [
+    {"tick": 1, "do": "config", "x": 6, "y": 6, "config": {"pos": [7, 12]}},
+    {"tick": 1, "do": "config", "x": 6, "y": 6, "config": {"pos": [10, 12]}},
+    {"tick": 1, "do": "config", "x": 6, "y": 6, "config": {"pos": [12, 6]}},
+    {"tick": 1, "do": "config", "x": 6, "y": 6, "config": {"pos": [6, 9]}}
+  ],
+  "ticks": 300,
+  "sample": 25,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "logic-processor": ["accumulator", "ipt", "links.size", "executor.counter.numval"],
+    "conveyor": ["enabled", "len"],
+    "duo": ["rotation", "logicControlled()", "totalAmmo"],
+    "door": ["open"]
+  }
+}
