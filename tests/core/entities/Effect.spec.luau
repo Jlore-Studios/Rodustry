@@ -396,6 +396,24 @@ return {
 		end)
 	end,
 
+	["shockwaveDust sends a ring of dust every 3.5 ticks"] = function()
+		inWorld(function()
+			Core.camera.position:set(80, 80)
+			Mathf.rand = Rand.new(2)
+			Effect.shockwaveDust(80, 80, 36)
+			local counts = {}
+			for step, delta in { 0.1, 3.3, 0.2, 3.3, 0.2 } do
+				Time.delta = delta
+				Time.update()
+				counts[step] = Groups.effect:size()
+			end
+			assert.equal(counts[1], counts[2])
+			assert.truthy(counts[3] > counts[2], "the second, after 3.5")
+			assert.equal(counts[3], counts[4])
+			assert.truthy(counts[5] > counts[4], "the third, after 7")
+		end)
+	end,
+
 	["wrap draws the effect in another color, turned"] = function()
 		local seen = {}
 		local e = Effect.new(10, function(c)

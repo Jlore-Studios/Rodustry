@@ -31,6 +31,7 @@ return {
 			local command = drawn.command(list, i)
 			table.insert(kinds, if type(command[2]) == "table" then command[2].name else command[2])
 		end
+		assert.equal({ list:rect(3) }, { 1, 2, 60, 60, 0 })
 		assert.equal(kinds, { "lightBegin", "wide", "white", "circle-shadow", "lightEnd" })
 		assert.equal(list:source(0).scaling, 4)
 		assert.equal(list:source(4).ambient.a, 0.5)

@@ -149,15 +149,17 @@ function drawn.command(list: any, i: number): { any }
 	local blend = drawn.blendName(list:blend(i))
 	local source = list:source(i)
 	if list:kind(i) == DrawList.SPRITE then
-		local name = if source.name ~= nil
-			then source.name
-			elseif source.texture == nil then "null"
-			else source.texture.name
-		local out: { any } = { "r", name, list:sprite(i) }
+		local out: { any } = { "r", if source == nil then "null" else source.name, list:sprite(i) }
 		table.insert(out, list:color(i))
 		table.insert(out, list:mixColor(i))
 		table.insert(out, list:layer(i))
 		table.insert(out, blend)
+		local u, v, u2, v2 = list:uv(i)
+		if not (u == 0 and v == 0 and u2 == 1 and v2 == 1) then
+			for _, value in { u, v, u2, v2 } do
+				table.insert(out, value)
+			end
+		end
 		return out
 	elseif list:kind(i) == DrawList.QUAD then
 		local out: { any } = { "q", source.name, list:layer(i), blend, list:mixColor(i) }
@@ -174,7 +176,7 @@ end
 -- Which entries of a written command are places (true) and which match exactly.
 local function near(kind: string, index: number): boolean
 	if kind == "r" then
-		return index >= 3 and index <= 9
+		return (index >= 3 and index <= 9) or index >= 14
 	end
 	-- Each corner is x, y, color, u, v, from 6.
 	return index >= 6 and (index - 6) % 5 ~= 2

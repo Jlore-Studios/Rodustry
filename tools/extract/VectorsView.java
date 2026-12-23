@@ -5,6 +5,7 @@
 // Nothing is rendered. Core.batch is a Recorder, a Batch that writes down every call that reaches it, and Core.atlas
 // holds regions of textures that have a size and no image. A draw is written as an array:
 //   ["r", region, x, y, originX, originY, width, height, rotation, color, mixcolor, z, blending]
+//        and then u, v, u2, v2, unless the region is all of its texture: 0, 0, 1, 1
 //   ["q", texture, z, blending, mixcolor, x1, y1, color1, u1, v1, ... x4, y4, color4, u4, v4]
 // Floats are the shortest text that reads back to the same float, NaN and the infinities are strings, and colors are
 // their packed ABGR bits, as an unsigned int.
@@ -133,7 +134,8 @@ public class VectorsView{
 
     static String sprite(TextureRegion region, float x, float y, float ox, float oy, float w, float h, float rot, float color, float mix, float z, Blending blending){
         return "[\"r\", \"" + name(region) + "\", " + f(x) + ", " + f(y) + ", " + f(ox) + ", " + f(oy) + ", " + f(w) + ", " + f(h)
-            + ", " + f(rot) + ", " + bits(color) + ", " + bits(mix) + ", " + f(z) + ", " + blend(blending) + "]";
+            + ", " + f(rot) + ", " + bits(color) + ", " + bits(mix) + ", " + f(z) + ", " + blend(blending)
+            + (region.u == 0f && region.v == 0f && region.u2 == 1f && region.v2 == 1f ? "" : ", " + f(region.u) + ", " + f(region.v) + ", " + f(region.u2) + ", " + f(region.v2)) + "]";
     }
 
     static void quads(Seq<String> out, Texture texture, float[] v, int offset, int count, float z, Blending blending){
@@ -945,6 +947,7 @@ public class VectorsView{
         Color color = new Color(0.25f + 0.25f * moment, 0.75f, 0.3f, 1f - 0.2f * moment);
         Object data = data(kind);
         Time.delta = 1.25f;
+        Time.time = 37.5f;
         take();
         float lifetime;
         brief = true;
