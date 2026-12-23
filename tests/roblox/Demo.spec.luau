@@ -59,8 +59,11 @@ local tests = {
 		function world.makers.RemoteEvent(): any
 			return { OnServerEvent = keeping }
 		end
+		local version = table.clone(Version)
 		local ok, err = xpcall(function()
 			world.load("roblox/server/init.server")
+			-- The version that the client's launcher names.
+			assert.equal({ Version.type, Version.build }, { "Rodustry", 160 } :: any)
 			assert.equal(#threads, 1)
 			-- Players are units, not characters.
 			assert.equal(world.services.Players.CharacterAutoLoads, false)
@@ -142,6 +145,9 @@ local tests = {
 		local current = Host.current()
 		if current ~= nil then
 			current:leave()
+		end
+		for name, value in version do
+			Version[name] = value
 		end
 		if not ok then
 			error(err, 0)

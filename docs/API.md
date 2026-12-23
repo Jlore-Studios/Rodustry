@@ -31,6 +31,8 @@ world:close()
 | `upstream` | The pinned upstream versions (`src/core/Upstream.luau`): `MINDUSTRY_TAG`, `MINDUSTRY_COMMIT`, `ARC_COMMIT` and their repos. |
 | `readPacket(data)` | On a client: what a server's buffer says ("Clients", below). |
 | `createWorld(options)` | Makes a world and starts its game. An option that can't be is an error that says which and why, and leaves nothing behind. |
+| `settleClasses()` | Once, after a server's first `createWorld`: a tick takes up to a tenth less from then on, in this and every later world. The game plays the same. Not for a test that replaces a method of a class: the classes below it no longer see that. |
+| `readPack(text)` | What a content pack says of itself ("Packs", below), or `nil` and what is wrong with it. |
 
 A Luau VM holds one world at a time, because the port keeps its game in statics, as upstream does. Close one before you
 create the next. The first takes a second or two, for the content; the others only as long as their map (0.07 s for 100 by 100).
@@ -49,6 +51,7 @@ create the next. The first takes a second or two, for the content; the others on
   name, and `loadout`, amounts by item. The waves are upstream's default ones.
 - `planets`: the planets whose content the world allows. Blocks and units that none of them has are banned: nobody can build
   or make one. What the map itself puts down isn't checked. Every planet's content if nil.
+- `packs`: content packs, a list of JSON texts ("Packs", below).
 - `seed`: a whole number, 0 to 4294967295 (1). The same seed, options and steps give the same game.
 
 ## A world
@@ -63,6 +66,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, and `teams`, those with a core. |
 | `events()` | What happened since the last call, in order. |
+| `packs()` | The content packs in it ("Packs", below). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `isClosed()`, `close()` | Ends the world. Every other method errors from then on. |
 
@@ -76,6 +80,67 @@ Events have a `type` and the `tick` they came in:
 - `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
   went in the same tick share a place. The world can still be stepped.
+
+## Packs
+
+A content pack is a world's own content, and its changes to the game's, as one JSON text. It is no Luau table, because the
+order of what is in it counts and a table has none. The packs of a world are there before its rules and its map, which can
+name what is in them, and gone once it is closed. They are part of the world: every client is sent them with it.
+
+```json
+{
+	"name": "tin",
+	"planets": ["serpulo"],
+	"content": [
+		{ "type": "item", "name": "tin", "data": { "color": "aabbcc", "hardness": 2 } },
+		{ "type": "block", "name": "tin-wall", "data": {
+			"type": "Wall", "health": 700, "size": 2, "category": "defense", "requirements": ["tin/6"] } }
+	],
+	"patches": [{ "block.duo.health": 321, "block.duo.requirements.+": "dp-tin/3" }],
+	"sprites": { "tin": { "image": "rbxassetid://1", "width": 32, "height": 32 } }
+}
+```
+
+- `name`: its own, for messages.
+- `planets`: a world whose option `planets` allows none of these leaves the pack out, and no client hears of it. Every
+  world has it if this is left out.
+- `content`: new content. `type` is `item`, `block`, `liquid`, `status`, `unit` or `weather`, and `data` is what the file of a
+  Mindustry JSON mod holds. In the game its name has upstream's prefix for what a map brings: `tin` is `dp-tin`. That is what
+  the rules, the map, intents, patches and other packs call it. The `data` of the same pack may say `tin`.
+- `patches`: changes to content there is, each an upstream data patch, done in order. One with `requiredPlanets` is only done
+  on those.
+- `sprites`: images for the content, by the names of upstream's sprites without the prefix. The game doesn't look at them. They
+  aren't sent with the world either, but come back from `world:packs()` for the host to send to whom it likes.
+
+`world:packs()` lists the packs that are in the world, in the order given: `{ name, planets?, content, sprites, warnings }`.
+`content` is a list of `{ type, name }` and `sprites` is by name, `{ image, width, height }`, both with the names of the game
+(`dp-tin`). `warnings` are texts of what upstream goes on after, such as a field that isn't there.
+
+`Rodustry.readPack(text)` gives the same but for the warnings, with `patches` (how many) and `bytes`, and needs no world. It
+reads the pack's form, not what its `data` and patches say. Only a world finds that out.
+
+What is wrong with a pack is an error of `createWorld` that says which pack and which part, and there is no world:
+
+- a text that is no JSON, a field that a pack doesn't have, one that is missing or no such type;
+- two packs of one name, or two pieces of content of one type and name;
+- an unknown planet;
+- content that can't be made, or that fails as it is. All of it is told, a line each. A patch that can't be read as one is
+  among these; a change in it that can't be made is a warning.
+
+| Limit | |
+|---|---|
+| Packs in a world | 16 |
+| Their texts together | 1,000,000 bytes |
+| `content` and `patches` of a pack | 1000 each |
+| A name | 50 letters, digits, `-` and `_` |
+| A sprite's sides, its `image` | 1 to 2000, 200 bytes |
+| Content of one type, the game's included | 32,767 |
+
+A pack isn't code, but it can still make a world slow or a game unfair. Take packs only from people you trust with that. Its
+texts (`localizedName`, `description`) go to every client as they are, so what a player wrote has to be filtered before.
+
+This repository's client puts the sprites it was sent in its atlas with `src/view/PackSprites`, before or after the world
+has loaded.
 
 ## Players
 

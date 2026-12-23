@@ -18,6 +18,8 @@ local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
+local LEAST_EDELTA = f32(0.00000001)
+
 local ConsumeLiquidFilter = setmetatable({}, ConsumeLiquidBase)
 ConsumeLiquidFilter.__index = ConsumeLiquidFilter
 
@@ -71,13 +73,14 @@ end
 
 function ConsumeLiquidFilter.efficiency(self: ConsumeLiquidFilter, build: any): number
 	local liq = self:getConsumed(build)
-	local ed = build:edelta()
-	if ed <= f32(0.00000001) then
+	if liq == nil then
 		return 0
 	end
-	return if liq ~= nil
-		then Num.min(f32(build.liquids:get(liq) / f32(f32(self.amount * ed) * self.multiplier(build))), 1)
-		else 0
+	local ed = build:edelta()
+	if ed <= LEAST_EDELTA then
+		return 0
+	end
+	return Num.min(f32(build.liquids:get(liq) / f32(f32(self.amount * ed) * self.multiplier(build))), 1)
 end
 
 function ConsumeLiquidFilter.efficiencyMultiplier(self: ConsumeLiquidFilter, build: any): number
@@ -86,16 +89,23 @@ function ConsumeLiquidFilter.efficiencyMultiplier(self: ConsumeLiquidFilter, bui
 end
 
 function ConsumeLiquidFilter.getConsumed(self: ConsumeLiquidFilter, build: any): any?
-	if self.filter(build.liquids:current()) and build.liquids:currentAmount() > 0 then
-		return build.liquids:current()
+	-- The amounts first, straight from the module: most are 0, and asking the filter costs far more. A filter only
+	-- answers, so the order can't be seen.
+	local module = build.liquids
+	local amounts, current = module.liquids, module.currentField
+	if amounts[current.id + 1] > 0 and self.filter(current) then
+		return current
 	end
 
-	local liqs = Vars.content:liquids()
+	local liqs: any = nil
 
-	for i = 0, liqs.size - 1 do
-		local liq = liqs:get(i)
-		if self.filter(liq) and build.liquids:get(liq) > 0 then
-			return liq
+	for i, amount in amounts do
+		if amount > 0 then
+			liqs = liqs or Vars.content:liquids()
+			local liq = liqs:get(i - 1)
+			if self.filter(liq) then
+				return liq
+			end
 		end
 	end
 	return nil
