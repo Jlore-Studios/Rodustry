@@ -125,6 +125,7 @@ export type Status = {
 
 export type CampaignOptions = Campaign.Options
 export type CampaignStatus = Campaign.Status
+export type CampaignRules = Campaign.CampaignRules
 export type SectorStatus = Campaign.SectorStatus
 
 export type Hex = Rounds.Hex

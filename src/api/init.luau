@@ -21,6 +21,7 @@ export type WorldEvent = World.Event
 export type WorldStatus = World.Status
 export type CampaignOptions = World.CampaignOptions
 export type CampaignStatus = World.CampaignStatus
+export type CampaignRules = World.CampaignRules
 export type SectorStatus = World.SectorStatus
 export type LoadOptions = World.LoadOptions
 export type MapInfo = World.MapInfo

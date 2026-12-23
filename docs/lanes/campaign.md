@@ -70,8 +70,8 @@ local campaign = world:campaign() -- sectors, research, items: plain data
 
 - **The owner** is any player who joined with `owner = true`: upstream's host. More than one can be, or none while the
   owner is away: the sector goes on. Everyone else is upstream's guest, and the intents below are refused to them.
-- **Intents**: `research`, `playSector` (to a base, or a launch with `loadout` and `items`), and, later slices,
-  `launchPadDestination`, `accelerate`, `abandonSector`, `campaignRules`.
+- **Intents**: `research`, `playSector` (to a base, or a launch with `loadout` and `items`), `launchPadDestination`,
+  `redirectExports`, `accelerate`, `abandonSector`, `renameSector` and `campaignRules`.
 - **Events**: `sectorCaptured`, `sectorLost`, `sectorInvaded`, `unlocked`, `researched`, `sectorStarted` (a launch, or a
   return), and `saveBroken`.
 - **A lost sector** doesn't end the world. It stands as it is, with everyone in it, until the owner goes somewhere.
@@ -101,4 +101,8 @@ local campaign = world:campaign() -- sectors, research, items: plain data
   events, `campaign()` and `saveCampaign()`. `src/api/Campaign.luau` is the campaign, `src/api/CampaignState.luau` its buffer.
   `tests/api/CampaignStart.spec.luau` plays groundZero from its first copper to the launch to frozenForest, with a client
   that is given nothing but packets. `tests/api/CampaignHost.spec.luau` has the rules, the planets and the state.
-- **To do**: the other intents of the owner, Erekir played, a parity scenario, the client's part, notes for the host lane.
+- **Slice 2** (`lane/campaign-02-owner-intents`): the owner's other intents, and Erekir from onset to aegis.
+  `tests/api/CampaignOwner.spec.luau`. Upstream has them in a dialog each: the launch pad's, the landing pad's and the
+  accelerator's configuration, `PlanetDialog`'s side panel and `CampaignRulesDialog`. `Accelerator.launchCandidates` is
+  empty in v160.8, so an accelerator launches to its own planet only, and the other planet is begun with `playSector`.
+- **To do**: a parity scenario, the client's part, notes for the host lane.

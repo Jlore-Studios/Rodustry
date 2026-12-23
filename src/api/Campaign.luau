@@ -46,6 +46,9 @@ export type Options = {
 	sector: At?,
 }
 
+-- A sector, by its planet and number, and what its owner or the game calls it.
+export type Place = { planet: string, id: number, name: string }
+
 -- Items by name.
 export type Amounts = { [string]: number }
 
@@ -65,6 +68,21 @@ export type SectorStatus = {
 	-- the wave to survive, if there is one
 	winWave: number?,
 	items: Amounts,
+	-- where its launch pads send to, and what they send each second
+	destination: Place?,
+	exports: Amounts,
+}
+
+-- A planet's campaign rules: upstream's difficulty and the rest of its dialog.
+export type CampaignRules = {
+	difficulty: string,
+	fog: boolean,
+	hideSpawns: boolean,
+	sectorInvasion: boolean,
+	randomWaveAI: boolean,
+	rtsAI: boolean,
+	clearSectorOnLose: boolean,
+	pauseDisabled: boolean,
 }
 
 export type Status = {
@@ -81,6 +99,8 @@ export type Status = {
 	-- the universe's age in seconds, and its turns: every two minutes the other sectors produce
 	seconds: number,
 	turn: number,
+	-- the rules of each of its planets, by name
+	rules: { [string]: CampaignRules },
 }
 
 export type Event =
@@ -201,7 +221,7 @@ end
 --#endregion
 --#region sectors
 
-local function plainSector(sector: any): { planet: string, id: number, name: string }
+local function plainSector(sector: any): Place
 	return { planet = sector.planet.name, id = sector.id, name = sector:name() }
 end
 
@@ -738,10 +758,224 @@ function Campaign.filter(self: Campaign)
 	end
 end
 
+--#region the owner's other choices
+
+-- The player's building of this class. (A block's class and its building's are told apart by the block's.)
+local function buildingOf(con: any, value: any, class: any, what: string): any
+	local at = Plain.point("build", value)
+	local build = Vars.world:build(at.x, at.y)
+	if build == nil or not class.instanceOf(build.block) then
+		refuse(`build: no {what} is there`)
+	elseif build.team ~= con.player.team then
+		refuse(`build: this {what} isn't the player's`)
+	end
+	return build
+end
+
+-- LaunchPad's configuration.
+local function launchPadDestination(self: Campaign, con: any, build: any, to: any)
+	local LaunchPad = (require :: any)("../core/world/blocks/campaign/LaunchPad")
+	buildingOf(con, build, LaunchPad, "launch pad")
+	local other = sectorOf(self, to)
+	local dialog, info = planetDialog(), Vars.state:getSector().info
+	dialog.mode, dialog.launchSector =
+		(require :: any)("../core/ui/dialogs/PlanetDialog").Mode.select, Vars.state:getSector()
+	if not dialog:canSelect(other) then
+		refuse(`a launch pad can't send to {other:name()}`)
+	end
+	local previous = info.destination
+	info.destination = other
+	if previous ~= nil then
+		previous.info:refreshImportRates(Vars.state:getPlanet())
+	end
+end
+
+-- The button on a landing pad that has every other sector send its item here.
+local function redirectExports(_self: Campaign, con: any, value: any)
+	local LandingPad = (require :: any)("../core/world/blocks/campaign/LandingPad")
+	local build = buildingOf(con, value, LandingPad, "landing pad")
+	local here, planet, found = Vars.state:getSector(), Vars.state:getPlanet(), false
+	if build.configField == nil then
+		refuse("the landing pad has no item set")
+	end
+	for _, sector in planet.sectors do
+		if build:canRedirectExports(sector) then
+			sector.info.destination = here
+			sector:saveInfo()
+			found = true
+		end
+	end
+	if not found then
+		refuse(`no other sector sends {build.configField.name} elsewhere`)
+	end
+	here.info:refreshImportRates(planet)
+end
+
+-- Accelerator's configuration, without the time its launch takes to watch.
+local function accelerate(self: Campaign, con: any, value: any, to: any)
+	local Accelerator = (require :: any)("../core/world/blocks/campaign/Accelerator")
+	local build = buildingOf(con, value, Accelerator, "accelerator")
+	if not build:canLaunch() then
+		refuse("the accelerator isn't ready to launch")
+	end
+	local from, sector = Vars.state:getSector(), sectorOf(self, to)
+	local dialog = planetDialog()
+	dialog.mode, dialog.launchSector = (require :: any)("../core/ui/dialogs/PlanetDialog").Mode.planetLaunch, from
+	local candidates = build.block.launchCandidates or from.planet.launchCandidates
+	dialog.launchCandidates = candidates
+	if not dialog:selectable(sector.planet) or not dialog:canSelect(sector) or dialog:isLocked(sector) then
+		refuse(`the accelerator can't launch to {sector:name()}`)
+	end
+	checkMap(sector)
+	if candidates.size == 1 then
+		-- What the dialog unlocks as it opens.
+		local next_ = candidates:first()
+		local preset = next_.sectors:get(next_.startSector).preset
+		if preset ~= nil then
+			preset:unlock()
+		end
+	end
+
+	build:consume()
+	local resources = ItemSeq.new()
+	resources:add(build.items)
+	build.items:clear()
+	build.power.graph:useBatteries(build.block.powerBufferRequirement)
+	build.progressField = 0
+	Events.fire(EventType.Trigger.acceleratorUse)
+
+	self.hooks.travel(function()
+		sector.planet.unlockedOnLand:each(function(content: any)
+			content:unlock()
+		end)
+		local universe = Vars.universe
+		universe:clearLoadoutInfo()
+		universe:updateLaunchResources(resources)
+		universe:updateLoadout(build.block.launchBlock)
+		go(self, nil, sector)
+	end)
+end
+
+-- PlanetDialog.abandonSectorConfirm().
+local function abandon(_self: Campaign, sector: any)
+	if not sector:hasBase() or (sector:isBeingPlayed() and Vars.state.gameOver) then
+		refuse(`{sector:name()} has no base`)
+	elseif sector:isBeingPlayed() then
+		for _, core in Vars.state.rules.defaultTeam:cores():copy() do
+			core:kill()
+		end
+	else
+		sector.info.items:clear()
+		sector.info.hasCore = false
+		sector.info.production:clear()
+		sector:saveInfo()
+	end
+end
+
+-- The text field of upstream's rename button takes this many letters.
+local MAX_NAME = 32
+
+local function rename(sector: any, value: any)
+	local name = Plain.text("name", value)
+	if (utf8.len(name) :: number) > MAX_NAME or string.find(name, "%S") == nil or string.find(name, "%c") ~= nil then
+		refuse(`name is a text of 1 to {MAX_NAME} letters`)
+	elseif sector.save == nil then
+		refuse(`{sector:name()} was never played`)
+	end
+	sector:setName(name)
+end
+
+local RULES = { "fog", "hideSpawns", "sectorInvasion", "randomWaveAI", "rtsAI", "clearSectorOnLose", "pauseDisabled" }
+
+local function rulesOf(planet: any): CampaignRules
+	local out: any = { difficulty = planet.campaignRules.difficulty.name }
+	for _, name in RULES do
+		out[name] = planet.campaignRules[name]
+	end
+	return table.freeze(out)
+end
+
+-- CampaignRulesDialog: only what it shows for this planet can be set, and it holds from now on.
+local function setCampaignRules(self: Campaign, intent: any)
+	local Difficulty = (require :: any)("../core/game/Difficulty")
+	local keys = { type = true, planet = true, difficulty = true }
+	for _, name in RULES do
+		keys[name] = true
+	end
+	local fields = Plain.table_("campaignRules", intent, keys)
+	local planet = Vars.state:getPlanet()
+	if fields.planet ~= nil then
+		planet = Vars.content:getByName(ContentType.planet, Plain.text("planet", fields.planet))
+		if planet == nil or table.find(self.planets, planet) == nil then
+			refuse(`{fields.planet} isn't in this campaign`)
+		end
+	end
+	local shown: { [string]: boolean } = {
+		sectorInvasion = planet.allowSectorInvasion,
+		rtsAI = planet.showRtsAIRule,
+		clearSectorOnLose = not planet.clearSectorOnLose,
+	}
+	local values: { [string]: any } = {}
+	if fields.difficulty ~= nil then
+		for _, one in Difficulty.all do
+			if one.name == fields.difficulty then
+				values.difficulty = one
+			end
+		end
+		if values.difficulty == nil then
+			refuse("difficulty is none of upstream's")
+		end
+	end
+	for _, name in RULES do
+		if fields[name] ~= nil then
+			values[name] = Plain.boolean(name, fields[name])
+			if not planet.allowCampaignRules or shown[name] == false then
+				refuse(`{planet.name} has no rule {name}`)
+			end
+		end
+	end
+	if not planet.allowCampaignRules then
+		refuse(`{planet.name} has no campaign rules`)
+	end
+	for name, value in values do
+		planet.campaignRules[name] = value
+	end
+	planet:saveRules()
+	if rawequal(Vars.state:getPlanet(), planet) then
+		planet.campaignRules:apply(planet, Vars.state.rules);
+		(require :: any)("../core/gen/Call").setRules(Vars.state.rules)
+	end
+end
+
+--#endregion
+
 local RESEARCH = { type = true, content = true }
 local PLAY = { type = true, sector = true, loadout = true, items = true }
+local PAD = { type = true, build = true, sector = true }
+local LANDING = { type = true, build = true }
+local ABANDON = { type = true, sector = true }
+local RENAME = { type = true, sector = true, name = true }
 
-local INTENTS: { [string]: (self: Campaign, intent: any) -> () } = {
+local INTENTS: { [string]: (self: Campaign, intent: any, con: any) -> () } = {
+	launchPadDestination = function(self: Campaign, intent: any, con: any)
+		local fields = Plain.table_("launchPadDestination", intent, PAD)
+		launchPadDestination(self, con, fields.build, fields.sector)
+	end,
+	redirectExports = function(self: Campaign, intent: any, con: any)
+		redirectExports(self, con, Plain.table_("redirectExports", intent, LANDING).build)
+	end,
+	accelerate = function(self: Campaign, intent: any, con: any)
+		local fields = Plain.table_("accelerate", intent, PAD)
+		accelerate(self, con, fields.build, fields.sector)
+	end,
+	abandonSector = function(self: Campaign, intent: any)
+		abandon(self, sectorOf(self, Plain.table_("abandonSector", intent, ABANDON).sector))
+	end,
+	renameSector = function(self: Campaign, intent: any)
+		local fields = Plain.table_("renameSector", intent, RENAME)
+		rename(sectorOf(self, fields.sector), fields.name)
+	end,
+	campaignRules = setCampaignRules,
 	research = function(self: Campaign, intent: any)
 		local name = Plain.text("content", Plain.table_("research", intent, RESEARCH).content)
 		local found: any
@@ -768,7 +1002,7 @@ function Campaign.apply(self: Campaign, con: any, intent: any)
 	if not con.owner then
 		refuse("only the campaign's owner can do this")
 	end
-	INTENTS[intent.type](self, intent)
+	INTENTS[intent.type](self, intent, con)
 end
 
 -- The whole campaign as one buffer.
@@ -793,13 +1027,22 @@ local function sectorStatus(sector: any): SectorStatus
 	out.wave = if played then state.wave else info.wave
 	out.winWave = if winWave > 0 then winWave else nil
 	out.items = amounts(sector:items())
+	out.destination = if info.destination == nil then nil else table.freeze(plainSector(info.destination))
+	local exports: Amounts = {}
+	for _, item in Vars.content:items() do
+		if info:hasExport(item) then
+			exports[item.name] = info:getExport(item)
+		end
+	end
+	out.exports = table.freeze(exports)
 	return table.freeze(out)
 end
 
 function Campaign.status(self: Campaign): Status
-	local planets: { string }, sectors: { SectorStatus } = {}, {}
+	local planets: { string }, sectors: { SectorStatus }, rules = {}, {}, {}
 	for i, planet in self.planets do
 		planets[i] = planet.name
+		rules[planet.name] = rulesOf(planet)
 		for _, sector in planet.sectors do
 			if sector.save ~= nil then
 				table.insert(sectors, sectorStatus(sector))
@@ -833,6 +1076,7 @@ function Campaign.status(self: Campaign): Status
 		paid = table.freeze(paid),
 		seconds = Vars.universe.secondsField,
 		turn = Vars.universe.turnField,
+		rules = table.freeze(rules),
 	})
 end
 

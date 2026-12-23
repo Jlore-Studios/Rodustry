@@ -216,6 +216,12 @@ kept = world:saveCampaign()
 |---|---|
 | `research` | `content`: pays for it what the bases have, and unlocks it once that is all. Refused where upstream's research screen has no button for it, and if no base has anything it still needs. |
 | `playSector` | `sector`, `loadout?`, `items?`: goes to a base, or launches to a sector without one, if upstream's planet map lets one. The nearest base that can pays for the core and the items. `loadout` is the core to bring, a core's name or a schematic with one ("Schematics", below), at most the best core of that base. `items` are amounts by item, as much as fits of each if nil. Neither is for a sector that has a base or that says itself what comes along. |
+| `launchPadDestination` | `build` (a launch pad), `sector`: where all the launch pads of the sector that is played send to, a base on its planet. A launch sets it to the sector that it came from. |
+| `redirectExports` | `build` (a landing pad with an item set): has every other sector that sends this item send to this one |
+| `accelerate` | `build` (an interplanetary accelerator that is ready), `sector`: launches its core with the items in it, and goes there at once |
+| `abandonSector` | `sector`: gives its base up. In the one that is played, the cores fall, and it is lost. |
+| `renameSector` | `sector` (one that was played), `name`, up to 32 letters. Filter it before others see it. |
+| `campaignRules` | `planet?` (the one that is played), and what changes of `difficulty` (`"easy"`, `"normal"`, `"hard"`, `"eradication"`), `fog`, `hideSpawns`, `sectorInvasion`, `randomWaveAI`, `rtsAI`, `clearSectorOnLose` and `pauseDisabled`. A planet has only those that upstream's dialog shows for it. They hold at once. |
 
 `playSector` changes the sector at once, as `startRound` does the round: whoever has a client is sent the new one and is back
 with `connectConfirm`. The sector that is left is saved, and goes on as upstream's do that nobody plays: it produces, exports
@@ -224,11 +230,13 @@ and is invaded. Loading takes seconds on a large map. `tick` goes on from sector
 `world:campaign()` is `nil` in any other world. Here it is:
 
 - `planets`, and `sector`, the one that is played: `planet`, `id`, `name`, `preset?`, `hasBase`, `captured`, `attacked`, `wave`,
-  `winWave?` and `items`, what its core has.
+  `winWave?`, `items`, what its core has, `destination?`, where its launch pads send to (`planet`, `id`, `name`), and
+  `exports`, what they send each second.
 - `lost`: the core fell. The world stays as it is, with everyone in it, until the owner goes elsewhere or lands there again.
 - `sectors`: the same of each sector that was played.
 - `researched`: the content that is unlocked and has a place in the tech tree. `paid`: the amounts by item of what isn't yet.
 - `seconds`, the universe's age, and `turn`: every two minutes the other sectors produce.
+- `rules`: each planet's campaign rules, by its name.
 
 Its events, beside those of any world (but `teamOut` and `roundOver`, which a campaign doesn't have):
 
