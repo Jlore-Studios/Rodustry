@@ -824,7 +824,7 @@ function Seq.pop(self: Seq, constructor: (() -> any)?): any
 		return constructor()
 	end
 	if self.size == 0 then
-		error("Array is empty.", 2)
+		error("IllegalStateException: Array is empty.", 0)
 	end
 	local item = self.items[self.size]
 	self.items[self.size] = nil
@@ -835,7 +835,7 @@ end
 -- The last item.
 function Seq.peek(self: Seq): any
 	if self.size == 0 then
-		error("Array is empty.", 2)
+		error("IllegalStateException: Array is empty.", 0)
 	end
 	return self.items[self.size]
 end
@@ -843,7 +843,7 @@ end
 -- The first item.
 function Seq.first(self: Seq): any
 	if self.size == 0 then
-		error("Array is empty.", 2)
+		error("IllegalStateException: Array is empty.", 0)
 	end
 	return self.items[1]
 end
