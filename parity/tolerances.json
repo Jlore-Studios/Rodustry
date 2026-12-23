@@ -1,7 +1,16 @@
 {
-  "about": "How far a Luau digest may be from the Java one, per metric: |luau - java| <= abs + rel * |java|. A metric not listed must match exactly. A scenario's own \"tolerances\" override these for it.",
+  "about": "How far a Luau digest may be from the Java one, per metric or path under one: |luau - java| <= abs + rel * |java|. The longest path named here wins, and a number nothing names must match exactly. A scenario's own \"tolerances\" override these for it.",
   "metrics": {
     "wavetime": {"abs": 0.001, "rel": 0},
-    "time": {"abs": 0.001, "rel": 0}
+    "time": {"abs": 0.001, "rel": 0},
+    "builds": {"abs": 0.001, "rel": 0.00001},
+    "builds.items": {"abs": 0, "rel": 0},
+    "unitList": {"abs": 0.001, "rel": 0.00001},
+    "unitList.stack": {"abs": 0, "rel": 0},
+    "bulletList": {"abs": 0.001, "rel": 0.00001},
+    "bulletList.type": {"abs": 0, "rel": 0},
+    "fires": {"abs": 0.001, "rel": 0.00001},
+    "puddles": {"abs": 0.001, "rel": 0.00001},
+    "weather": {"abs": 0.001, "rel": 0.00001}
   }
 }

@@ -21,13 +21,14 @@
 -- as pending (port/content-pending.json).
 --
 -- Values decode by their markers (tools/extract/ContentDump.java lists them). Where a ported object's field already
--- holds a value, it decides: a Seq, an ObjectSet or an ObjectMap is refilled, a Bits takes the dump's long words as its
--- halves (longHalves), an object of a ported class is filled field by field (a drawer only from a dump of its own
--- class; Block's init adopts the rest), and a lambda or a random generator the port's own constructor made is kept. An enum constant, a shared
+-- holds a value, it decides: a Seq, an ObjectSet or an ObjectMap is refilled (a value that is a lambda keeps the one
+-- the port's constructor put under its key), a Bits takes the dump's long words as its halves (longHalves), an
+-- object of a ported class is filled field by field (a drawer only from a dump of its own class; Block's init adopts
+-- the rest), and a lambda or a random generator the port's own constructor made is kept. An enum constant, a shared
 -- static instance and a class are the ported module's (MODULES). Elsewhere, an array is a Luau array, an object is a
 -- table that keeps its "$class", a map is { ["$map"] = { { key, value }, ... } }, and an enum, a static, a class, a
--- lambda or a random generator of a class not ported keeps its marker. A color is a new Color, its exact floats where
--- the dump has them.
+-- lambda or a random generator of a class not ported keeps its marker. A color is a new Color, its exact floats
+-- where the dump has them.
 local Bits = require("../arc/struct/Bits")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
@@ -96,6 +97,9 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["arc.math.geom.Plane"] = function()
 		return (require :: any)("../arc/math/geom/Plane")
+	end,
+	["arc.math.geom.Point2"] = function()
+		return (require :: any)("../arc/math/geom/Point2")
 	end,
 	-- Made from its item: the dump names it ("item-copper"), and ByName.new finds the item. The dump only names this
 	-- class as a $class, so no $static or $javaclass reaches the adapter.
@@ -1073,10 +1077,26 @@ local MODULES: { [string]: () -> any } = {
 	end,
 }
 
+-- The Java classes a config can be keyed by that aren't the port's modules: the key Block keeps for each.
+local CONFIG_KEYS: { [string]: string } = {
+	["void"] = "VOID",
+	["java.lang.Boolean"] = "BOOLEAN",
+	["java.lang.Character"] = "CHARACTER",
+	["java.lang.Integer"] = "INTEGER",
+	["java.lang.String"] = "STRING",
+	["[B"] = "BYTE_ARRAY",
+	["[I"] = "INT_ARRAY",
+	["[Larc.math.geom.Point2;"] = "POINT2_ARRAY",
+}
+
 -- The ported module for a Java class name, or nil.
 function ContentData.module(className: string): any
 	local get = MODULES[className]
-	return if get ~= nil then get() else nil
+	if get ~= nil then
+		return get()
+	end
+	local key = CONFIG_KEYS[className]
+	return if key ~= nil then (require :: any)("../world/Block")[key] else nil
 end
 
 -- The object a static field names ("mindustry.world.meta.BuildVisibility.shown"), or nil if its class isn't ported.
@@ -1357,10 +1377,16 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 	elseif value["$map"] ~= nil then
 		if isA(current, ObjectMap) then
 			seen[path] = current
+			-- a value that is behavior (a config's handler) is the one the constructor put there
+			local before: { [any]: any } = {}
+			for _, entry in current do
+				before[entry.key] = entry.value
+			end
 			current:clear()
 			for i, pair in value["$map"] do
 				local at = `{path}\{{i - 1}}`
-				current:put(decode(pair[1], nil, at, seen), decode(pair[2], nil, at, seen))
+				local key = decode(pair[1], nil, at, seen)
+				current:put(key, decode(pair[2], before[key], at, seen))
 			end
 			return current
 		end

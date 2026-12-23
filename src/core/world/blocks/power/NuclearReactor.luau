@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/NuclearReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the heat bar slot; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the heat bar slot and NuclearReactorBuild; no rendering, bar or stat contents.
 
 -- A reactor whose output goes by how full of thorium it is, heating as it runs: coolant
 -- carries the heat away, and at full heat it melts down.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: NuclearReactorBuild, upstream's inner class (a HeatBlock), comes with
---     the buildings and the heat blocks, and with it the drawing.
+--   - Rendering: the building's draw and drawLight.
 --   - Stats: setStats' heat-output line, past its heat and UI guard (Vars.ui is nil in the
 --     pure core, as on a headless game): it reads the planet dialog's planet or the game's,
 --     and its text is the bundle's. UI: setBars' heat bar is stored under its name, its
@@ -15,15 +14,22 @@
 -- fuelItem reads Items.thorium as upstream's field initializer does: the holder's field is
 -- nil until the items load, and a content build's dumped reference replaces it either way.
 local BlockFlag = require("../../meta/BlockFlag")
+local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
 local Items = require("../../../content/Items")
+local HeatBlock = require("../heat/HeatBlock")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -119,6 +125,129 @@ function NuclearReactor.setBars(self: NuclearReactor)
 	self:addBar("heat", function(_entity: any): any
 		return notPorted("UI")
 	end)
+end
+
+-- Upstream's inner class NuclearReactorBuild, a HeatBlock. Its field heat shares its name with
+-- the method heat(), so the field is heatField.
+local NuclearReactorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
+NuclearReactorBuild.__index = NuclearReactorBuild
+NuclearReactor.NuclearReactorBuild = NuclearReactorBuild
+NuclearReactor.buildClass = NuclearReactorBuild
+-- implements HeatBlock
+NuclearReactorBuild[HeatBlock] = true
+
+function NuclearReactorBuild.construct(self: any, block: any)
+	PowerGenerator.GeneratorBuild.construct(self, block)
+	self.heatField = 0
+	self.heatLastFrame = 0
+	self.heatProgress = 0
+	self.flash = 0
+	self.smoothLight = 0
+end
+
+function NuclearReactorBuild.updateTile(self: any)
+	local block = self.block
+	local fuel = self.items:get(block.fuelItem)
+	local fullness = f32(fuel / block.itemCapacity)
+	self.productionEfficiency = fullness
+
+	if fuel > 0 and self.enabled then
+		self.heatLastFrame = f32(f32(fullness * block.heating) * Num.min(self:delta(), 4))
+		self.heatField = f32(self.heatField + self.heatLastFrame)
+
+		if
+			self:timer(
+				block.timerFuel,
+				f32(
+					block.itemDuration
+						/ f32(
+							self.timeScale
+								+ (
+									if self.heatField > self.heatLastFrame
+										then f32(self.heatField * block.heatConsumeRate)
+										else 0
+								)
+						)
+				)
+			)
+		then
+			self:consume()
+		end
+	else
+		self.productionEfficiency = 0
+		self.heatField = Num.max(0, f32(self.heatField - f32(Time.delta / block.ambientCooldownTime)))
+	end
+
+	if self.heatField > 0 then
+		local maxUsed = Num.min(self.liquids:currentAmount(), f32(self.heatField / block.coolantPower))
+		self.heatField = f32(self.heatField - f32(maxUsed * block.coolantPower))
+		self.liquids:remove(self.liquids:current(), maxUsed)
+	end
+
+	if self.heatField > block.smokeThreshold then
+		local smoke = f32(1 + f32(f32(self.heatField - block.smokeThreshold) / f32(1 - block.smokeThreshold))) --ranges from 1.0 to 2.0
+		-- A double: smoke / 20.0 * delta().
+		if Mathf.chance(smoke / 20 * self:delta()) then
+			local half = f32(f32(block.size * Vars.tilesize) / 2)
+			local ex = f32(self.x + Mathf.range(half));
+			(Fx :: any).reactorsmoke:at(ex, f32(self.y + Mathf.range(half)))
+		end
+	end
+
+	self.heatField = Mathf.clamp(self.heatField)
+	self.heatProgress = if block.heatOutput > 0
+		then Mathf.approachDelta(
+			self.heatProgress,
+			f32(
+				f32(self.heatField * block.heatOutput)
+					* (if self.enabled and self.productionEfficiency > 0 then 1 else 0)
+			),
+			f32(block.heatWarmupRate * self:delta())
+		)
+		else 0
+
+	if self.heatField >= f32(0.999) then
+		Events.fire(EventType.Trigger.thoriumReactorOverheat)
+		self:kill()
+	end
+end
+
+function NuclearReactorBuild.heatFrac(self: any): number
+	return f32(self.heatProgress / self.block.heatOutput)
+end
+
+function NuclearReactorBuild.heat(self: any): number
+	return self.heatProgress
+end
+
+function NuclearReactorBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.heat then
+		return self.heatField
+	end
+	return Building.sense(self, sensor)
+end
+
+function NuclearReactorBuild.shouldExplode(self: any): boolean
+	return PowerGenerator.GeneratorBuild.shouldExplode(self)
+		and (self.items:get(self.block.fuelItem) >= 5 or self.heatField >= 0.5)
+end
+
+function NuclearReactorBuild.drawLight(_self: any)
+	notPorted("rendering")
+end
+
+function NuclearReactorBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function NuclearReactorBuild.write(self: any, write: any)
+	PowerGenerator.GeneratorBuild.write(self, write)
+	write:f(self.heatField)
+end
+
+function NuclearReactorBuild.read(self: any, read: any, revision: number)
+	PowerGenerator.GeneratorBuild.read(self, read, revision)
+	self.heatField = read:f()
 end
 
 -- Whether x is a NuclearReactor: its class, or a superclass of its class, is NuclearReactor.

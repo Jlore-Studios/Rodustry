@@ -4,7 +4,7 @@
 -- their defaults and constructors, GenericCrafter's output wiring in init and
 -- afterPatch, the drills' times, combs and ore counts, the pumps' placement reads, the
 -- bar slots, each block's setStats held to Java's stats vectors by shape, and the paths
--- that error until the buildings and the world land, and every production
+-- that still error, and every production
 -- and heat block in a content build held to Java's
 -- initialized content dump through the content check's compare (tools/content/parity.luau),
 -- which "block" pending whole would otherwise skip.
@@ -148,9 +148,11 @@ return {
 		assert.errors(function()
 			crafter:icons()
 		end, "not yet ported (Core.atlas)")
+		assert.equal(crafter:rotatedOutput(0, 0), false)
+		assert.equal(crafter:rotatedOutput(0, 0, {}), false, "nothing built there")
 		assert.errors(function()
-			crafter:rotatedOutput(0, 0, {})
-		end, "not yet ported (World)")
+			crafter:rotatedOutput(0, 0, { build = {} })
+		end, "not yet ported (ConduitBuild)")
 		crafter:drawOverlay(0, 0, 0) -- no liquid outputs: upstream draws nothing
 
 		crafter.outputItem = ItemStack.new(Items.copper, 2)
@@ -258,9 +260,6 @@ return {
 		assert.equal(beam.ignoreLineRotation, true)
 		assert.equal(beam:outputsItems(), true)
 		assert.equal(beam:rotatedOutput(0, 0), false)
-		assert.errors(function()
-			beam:canPlaceOn({}, nil, 0)
-		end, "not yet ported (World)")
 		local item = fakeItem(9, false)
 		assert.equal(beam:getDrillTime(item), f32(200), "hardness does not enter it")
 		beam.drillMultipliers:put(item, f32(4))
@@ -464,12 +463,6 @@ return {
 		assert.equal(crafter.ignoreLineRotation, true)
 		assert.equal(crafter:outputsItems(), true)
 		assert.equal(crafter:rotatedOutput(0, 0), false)
-		assert.errors(function()
-			crafter:getEfficiency(0, 0, 0)
-		end, "not yet ported (World)")
-		assert.errors(function()
-			crafter:canPlaceOn({}, nil, 0)
-		end, "not yet ported (World)")
 		crafter:consumeLiquid(Liquids.water, f32(0.5)):boost()
 		crafter:init()
 		assert.equal(crafter.hasLiquidBooster, true, "the boosted liquid consumer boosts it")
