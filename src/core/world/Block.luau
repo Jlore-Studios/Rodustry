@@ -28,7 +28,6 @@
 --   its class with those pairs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - Plans from the input handler (findPlan).
 --   - Rendering: drawPlaceText (fonts) and createIcons (Pixmap). The TextureRegion fields are nil until load, which a headless game never calls.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
 --     unit cap stat are live; their bundle text errors where it is read.
@@ -73,7 +72,6 @@ local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local OrderedMap = require("../arc/struct/OrderedMap")
 local Pal = require("../graphics/Pal")
-local Renderer = require("../core/Renderer")
 local Rules = require("../game/Rules")
 local Seq = require("../arc/struct/Seq")
 local Senseable = require("../logic/Senseable")
@@ -90,6 +88,7 @@ local UnlockableContent = require("../ctype/UnlockableContent")
 local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
 local Attributes = require("./blocks/Attributes")
+local Renderer = require("../core/Renderer")
 
 local f32 = Num.f32
 local idiv = Num.idiv
@@ -710,25 +709,26 @@ end
 
 function Block.drawPotentialLinks(self: Block, x: number, y: number)
 	if (self.consumesPower or self.outputsPower) and self.hasPower and self.connectedPower then
-		local tile = Vars.world:tile(x, y)
+		local tile = world():tile(x, y)
 		if tile ~= nil then
-			-- On first use: the nodes are blocks.
+			-- On first use: the nodes are blocks, which need this module.
 			local PowerNode = (require :: any)("./blocks/power/PowerNode")
 			local BeamNode = (require :: any)("./blocks/power/BeamNode")
-			local px, py = f32(x * tilesize() + self.offset), f32(y * tilesize() + self.offset)
+			local cx, cy = x * tilesize() + self.offset, y * tilesize() + self.offset
+			local team = (Vars :: any).player:team()
 
-			PowerNode.getNodeLinks(tile, self, Vars.player:team(), function(other: any)
+			PowerNode.getNodeLinks(tile, self, team, function(other: any)
 				local node = other.block
-				Draw.color(node.laserColor1, f32(Renderer.laserOpacity * 0.5))
-				node:drawLaser(px, py, other.x, other.y, self.size, other.block.size)
+				Draw.color(node.laserColor1, Renderer.laserOpacity * 0.5)
+				node:drawLaser(cx, cy, other.x, other.y, self.size, other.block.size)
 
 				Drawf.square(other.x, other.y, other.block.size * tilesize() / 2 + 2, Pal.place)
 			end)
 
-			BeamNode.getNodeLinks(tile, self, Vars.player:team(), function(other: any)
+			BeamNode.getNodeLinks(tile, self, team, function(other: any)
 				local node = other.block
-				Draw.color(node.laserColor1, f32(Renderer.laserOpacity * 0.5))
-				node:drawLaser(other.x, other.y, px, py, self.size, other.block.size)
+				Draw.color(node.laserColor1, Renderer.laserOpacity * 0.5)
+				node:drawLaser(other.x, other.y, cx, cy, self.size, other.block.size)
 
 				Drawf.square(other.x, other.y, other.block.size * tilesize() / 2 + 2, Pal.place)
 			end)
@@ -1085,8 +1085,13 @@ function Block.drawDefaultPlanRegion(self: Block, plan: any, list: any)
 end
 
 -- findPlan(list, x, y, predicate) and findPlan(list, x, y, size, predicate): the input handler's plans.
-function Block.findPlan(_list: any, _x: number, _y: number, _a: any, _b: any?): any
-	return notPorted("InputHandler")
+function Block.findPlan(list: any, x: number, y: number, a: any, b: any?): any
+	-- On first use: InputHandler is the input's, which needs the blocks.
+	local QueryEachable = (require :: any)("../input/InputHandler").QueryEachable
+	if QueryEachable.instanceOf(list) then
+		return if b == nil then list:find(x, y, 1, a) else list:find(x, y, a, b)
+	end
+	return nil
 end
 
 function Block.getPlanRegion(self: Block, _plan: any, _list: any): any

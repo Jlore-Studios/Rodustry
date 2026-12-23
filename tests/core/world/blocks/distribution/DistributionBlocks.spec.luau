@@ -36,6 +36,7 @@ local DuctJunction = require("../../../../../src/core/world/blocks/distribution/
 local DuctRouter = require("../../../../../src/core/world/blocks/distribution/DuctRouter")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fx = require("../../../../../src/core/content/Fx")
+local InputHandler = require("../../../../../src/core/input/InputHandler")
 local Item = require("../../../../../src/core/type/Item")
 local ItemBridge = require("../../../../../src/core/world/blocks/distribution/ItemBridge")
 local Junction = require("../../../../../src/core/world/blocks/distribution/Junction")
@@ -210,9 +211,13 @@ return {
 		local list = Seq.with(plan, behindPlan)
 		assert.equal(belt:getTiling(plan, list), nil, "off the map")
 		tileOfPlan = spot
-		assert.errors(function()
-			belt:getTiling(plan, list)
-		end, "not yet ported (InputHandler)")
+		assert.equal(
+			table.concat(belt:getTiling(plan, list), " "),
+			"0 1 1 0 0",
+			"a list that isn't the input handler's"
+		)
+		local plans = InputHandler.QueryEachable.new(nil, { list })
+		assert.equal(table.concat(belt:getTiling(plan, plans), " "), "0 1 1 4 0", "fed from the plan behind")
 		-- What getTiling passes on: the plans by direction, Java's index 2 the one behind.
 		local directional: any = { [3] = behindPlan }
 		assert.equal(table.concat(belt:buildBlending(spot, 0, directional, true), " "), "0 1 1 4 0", "fed from behind")

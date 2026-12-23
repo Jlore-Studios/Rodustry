@@ -60,6 +60,10 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   no power block has a size that tells the rest apart.
 - What is left of the lane's files is their bars, which need the `ui` lane's `Bar`, and `LightBlock`'s color picker.
 
+- `lane/view-06-blocks` drew the power blocks too, at the same time. This slice contains that branch, keeps this lane's
+  version of `blocks/power` (it has the placement lines too) and `view`'s of the rest, and passes both lanes' vectors:
+  `PowerDraws.spec` and `WorldDraws.spec`.
+
 ## Conventions and decisions
 
 - A world replay empties the pools first, in Java and here (`Pools.clear`). A new `Fire` or `Puddle` draws random numbers
@@ -85,7 +89,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
    `waiting` list.
 2. `StatValues`' other displays (items, liquids, ammo, weapons...), once the scene's elements are there.
 3. The blocks' bars, once `ui` has `Bar`, and `LightBlock.buildConfiguration`'s color picker, once it has the dialogs.
-4. `powerdraws.luau`'s two stand-ins go when `InputHandler.QueryEachable` and the fonts are in (see Needs).
+4. `powerdraws.luau`'s stand-in for text goes when the fonts are in (see Needs).
 
 ## Needs
 
@@ -97,9 +101,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   factories are ported) and what it reads of its sample's class (`Payloadc`, `WaterMovec`).
 - **production**: `Pump.setStats` rounds `60 * pumpAmount * size * size` once, and Java rounds each step: an impulse pump
   shows 118.8 where Java shows 118.799.
-- **ai**: `InputHandler.QueryEachable`, for `Block.findPlan` (`lane/ai-04-input` has it), which finds a planned node's
-  links. **view**: fonts, for `Block.drawPlaceText`, which shows a thermal generator's efficiency. `powerdraws.luau`
-  answers both itself; when they land, it can stop.
+- **view**: fonts, for `Block.drawPlaceText`, which shows a thermal generator's efficiency. `powerdraws.luau` answers it
+  itself; when they land, it can stop.
 
 ## Open problems
 
