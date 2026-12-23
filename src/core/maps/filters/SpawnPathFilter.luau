@@ -1,14 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/SpawnPathFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the fields, options and flags; carving the path needs Astar.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none but the language's.
 
 -- Carves a path from each core to each enemy spawn.
---
--- Partial (port/status.json): apply walks Astar.pathfind's path, so it errors "not yet ported" until Astar lands.
+local Astar = require("../../ai/Astar")
 local Blocks = require("../../content/Blocks")
+local CoreBlock = require("../../world/blocks/storage/CoreBlock")
 local FilterOption = require("./FilterOption")
 local GenerateFilter = require("./GenerateFilter")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Structs = require("../../arc/util/Structs")
+local Vars = require("../../Vars")
 
 local SpawnPathFilter = setmetatable({}, GenerateFilter)
 SpawnPathFilter.__index = SpawnPathFilter
@@ -48,8 +51,51 @@ function SpawnPathFilter.icon(_self: any): string
 	return utf8.char(63159)
 end
 
-function SpawnPathFilter.apply(_self: any, _tiles: any, _input: any)
-	error("SpawnPathFilter: not yet ported (Astar)", 2)
+function SpawnPathFilter.apply(self: any, tiles: any, _input: any)
+	local world: any = Vars.world
+	local cores: { any } = {}
+	local spawns: { any } = {}
+
+	for _, tile in tiles do
+		if tile:overlay() == Blocks.spawn then
+			table.insert(spawns, tile)
+		end
+		if CoreBlock.instanceOf(tile:block()) and tile:team() ~= Vars.state.rules.waveTeam then
+			table.insert(cores, tile)
+		end
+	end
+
+	local radius = self.radius
+	for _, core in cores do
+		for _, spawnTile in spawns do
+			local path = Astar.pathfind(
+				core.x,
+				core.y,
+				spawnTile.x,
+				spawnTile.y,
+				function(t: any): number
+					return if t:solid() then 100 else 1
+				end,
+				Astar.manhattan,
+				function(tile: any): boolean
+					return not tile:floor():isDeep()
+				end
+			)
+			for _, tile in path do
+				for x = -radius, radius do
+					for y = -radius, radius do
+						local wx, wy = tile.x + x, tile.y + y
+						if Structs.inBounds(wx, wy, world:width(), world:height()) and Mathf.within(x, y, radius) then
+							local other = tiles:getn(wx, wy)
+							if not other:synthetic() then
+								other:setBlock(self.block)
+							end
+						end
+					end
+				end
+			end
+		end
+	end
 end
 
 function SpawnPathFilter.isPost(_self: any): boolean
