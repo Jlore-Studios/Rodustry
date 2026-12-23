@@ -440,10 +440,10 @@ public class VectorsArcDialogs{
         return c;
     }
 
-    static Dialog chooser(boolean open, String... extensions){
+    static FileChooser.FileChooserParams chooser(boolean open, String... extensions){
         FileChooser.FileChooserParams params = new FileChooser.FileChooserParams().open(open).extensions(extensions).title("abc");
         params.handler = file -> told.append("chooses ").append(file).append(' ');
-        return FileChooser.createFallbackFileChooser(params);
+        return params;
     }
 
     static Play files() throws Exception{
@@ -464,12 +464,13 @@ public class VectorsArcDialogs{
                 new FileChooserDialog("cab", filter, false, file -> told.append("saves ").append(file).append(' ')),
                 new FileChooserDialog("cab", filter, false, null),
                 // the game's own choosers
-                chooser(true, "x", "c"), chooser(false, "c", "x")};
+                FileChooser.createFallbackFileChooser(chooser(false, "c", "x"))};
         };
         String[] texts = {"", "a.x", "  ", " c", "a b.x", "M", "none"};
         c.ops.put("name", v -> type(0, texts[(int)v]));
         c.ops.put("file", v -> nth(TextButton.class, (int)v).fireClick());
         c.ops.put("go", v -> nth(ImageButton.class, (int)v).fireClick());
+        c.ops.put("ask", v -> FileChooser.showFallbackFileChooser(chooser(true, "x", "c")));
         c.ops.put("last", v -> told.append(FileChooserDialog.getLastDirectory()).append(' '));
         c.ops.put("else", v -> FileChooserDialog.setLastDirectory(root.child("a")));
         c.ops.put("gone", v -> FileChooserDialog.setLastDirectory(root.child("none")));
@@ -484,7 +485,7 @@ public class VectorsArcDialogs{
             "width", 500, "act", 0.1, "act", 0.1, "file", 5, "act", 0.1, "draw", 0, "key", enter, "act", 0.6, "act", 0.1,
             "last", 0, "else", 0, "last", 0, "gone", 0, "last", 0, "show", 1, "act", 0.5, "act", 0.1, "draw", 0, "key", enter, "name", 1, "act", 0.1, "name", 2, "act", 0.1, "name", 3, "file", 5, "act", 0.1, "file", 1, "act", 0.1, "file", 1, "act", 0.1, "file", 0, "act", 0.1, "name", 4, "act", 0.1, "draw", 0, "key", enter, "act", 0.6, "act", 0.1,
             "show", 2, "act", 0.5, "name", 1, "key", enter, "act", 0.6, "act", 0.1, "show", 0, "act", 0.1, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1,
-            "last", 0, "show", 3, "act", 0.5, "act", 0.1, "file", 6, "act", 0.1, "key", enter, "act", 0.6, "act", 0.1, "show", 4, "act", 0.5, "act", 0.1, "name", 4, "act", 0.1, "key", enter, "act", 0.6, "act", 0.1, "done", 0};
+            "last", 0, "ask", 0, "act", 0.5, "act", 0.1, "file", 6, "act", 0.1, "key", enter, "act", 0.6, "act", 0.1, "show", 3, "act", 0.5, "act", 0.1, "name", 4, "act", 0.1, "key", enter, "act", 0.6, "act", 0.1, "done", 0};
         return c;
     }
 

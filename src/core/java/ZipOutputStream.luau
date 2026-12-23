@@ -125,8 +125,8 @@ function ZipOutputStream.putNextEntry(self: ZipOutputStream, e: ZipFile.ZipEntry
 	if self.current ~= nil then
 		self:closeEntry()
 	end
-	local time = e.time or (require :: any)("../arc/util/Time").millis() :: number
-	e.time = time
+	local millis = e.time or (require :: any)("../arc/util/Time").millis() :: number
+	e.time = millis
 	if self.names[e.name] then
 		error(`ZipException: duplicate entry: {e.name}`, 0)
 	end
@@ -134,7 +134,7 @@ function ZipOutputStream.putNextEntry(self: ZipOutputStream, e: ZipFile.ZipEntry
 	if #self.entries == 0xfffe then
 		error("ZipOutputStream: not yet ported (a zip64 archive)", 0)
 	end
-	local dos, unix = dosTime(time)
+	local dos, unix = dosTime(millis)
 	local entry: any = {
 		bytes = JavaString.getBytes(e.name),
 		dosTime = dos,

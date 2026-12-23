@@ -11,13 +11,13 @@ local ImageButton = require("../../../../src/core/arc/scene/ui/ImageButton")
 local MockFiles = require("../../../../src/core/arc/mock/MockFiles")
 local TextButton = require("../../../../src/core/arc/scene/ui/TextButton")
 
--- One of the game's own choosers.
+-- What one of the game's own choosers is asked.
 local function chooser(open: boolean, extensions: { string }): any
 	local params = FileChooser.FileChooserParams.new():open(open):extensions(extensions):title("abc")
 	params.handler = function(file: any)
 		dialogs.tell("chooses " .. file:toString())
 	end
-	return FileChooser.createFallbackFileChooser(params)
+	return params
 end
 
 return {
@@ -65,8 +65,7 @@ return {
 				FileChooserDialog.new("abc", filter, true, chosen("opens")),
 				FileChooserDialog.new("cab", filter, false, chosen("saves")),
 				FileChooserDialog.new("cab", filter, false),
-				chooser(true, { "x", "c" }),
-				chooser(false, { "c", "x" }),
+				FileChooser.createFallbackFileChooser(chooser(false, { "c", "x" })),
 			}
 		end, {
 			name = function(v)
@@ -77,6 +76,9 @@ return {
 			end,
 			go = function(v)
 				dialogs.nth(ImageButton, v):fireClick()
+			end,
+			ask = function()
+				FileChooser.showFallbackFileChooser(chooser(true, { "x", "c" }))
 			end,
 			last = function()
 				dialogs.tell(FileChooserDialog.getLastDirectory():toString())

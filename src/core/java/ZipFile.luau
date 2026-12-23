@@ -45,8 +45,8 @@ function ZipEntry.new(name: string): ZipEntry
 end
 
 -- When it was last changed, in milliseconds as Java counts them, for a zip that is written.
-function ZipEntry.setTime(self: ZipEntry, time: number)
-	self.time = time
+function ZipEntry.setTime(self: ZipEntry, millis: number)
+	self.time = millis
 end
 
 function ZipEntry.getName(self: ZipEntry): string

@@ -797,7 +797,6 @@ local function filterTextures(filter: any)
 end
 
 function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
-	local settings = Core.settings
 	local mobile, ios = Vars.mobile, Vars.ios
 	local sound, game_, graphics, dev = self.sound, self.game, self.graphics, self.dev
 
@@ -813,7 +812,7 @@ function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
 	if mobile then
 		game_:checkPref("autotarget", true)
 		game_:checkPref("keyboard", false, setKeyboard)
-		if settings:getBool("keyboard") then
+		if Core.settings:getBool("keyboard") then
 			setKeyboard(true)
 		end
 	end
@@ -855,7 +854,7 @@ function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
 		end
 	end)
 
-	local lastUiScale = settings:getInt("uiscale", 100)
+	local lastUiScale = Core.settings:getInt("uiscale", 100)
 
 	graphics:sliderPref("uiscale", 100, 25, 300, 5, function(s: number)
 		-- if the user changed their UI scale, but then put it back, don't consider it 'changed'
@@ -882,7 +881,7 @@ function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
 	end)
 
 	if ios then
-		local value = settings:getInt("fpscap", 240)
+		local value = Core.settings:getInt("fpscap", 240)
 		Core.graphics:setPreferredFPS(if value > 240 then 0 else value)
 	end
 
@@ -919,9 +918,9 @@ function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
 			Core.graphics:setFullscreen(b)
 		end)
 
-		Core.graphics:setVSync(settings:getBool("vsync"))
+		Core.graphics:setVSync(Core.settings:getBool("vsync"))
 
-		if settings:getBool("fullscreen") then
+		if Core.settings:getBool("fullscreen") then
 			Core.app:post(function()
 				Core.graphics:setFullscreen(true)
 			end)
@@ -935,7 +934,7 @@ function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
 			end
 		end)
 
-		if settings:getBool("landscape") then
+		if Core.settings:getBool("landscape") then
 			Vars.platform:beginForceLandscape()
 		end
 	end
@@ -981,7 +980,7 @@ function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
 		filterTextures(if b then TextureFilter.linear else TextureFilter.nearest)
 	end)
 
-	if settings:getBool("linear") then
+	if Core.settings:getBool("linear") then
 		filterTextures(TextureFilter.linear)
 	end
 
@@ -994,7 +993,7 @@ function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
 	end
 
 	if not mobile then
-		settings:put("swapdiagonal", false)
+		Core.settings:put("swapdiagonal", false)
 	end
 
 	dev:checkPref("console", false, function(val)
@@ -1011,20 +1010,19 @@ function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
 end
 
 function SettingsMenuDialog.exportData(_self: SettingsMenuDialog, file: any)
-	local settings = Core.settings
 	local files = Seq.new()
-	files:add(settings:getSettingsFile())
+	files:add(Core.settings:getSettingsFile())
 	files:addAll(Vars.customMapDirectory:list())
 	files:addAll(Vars.saveDirectory:list())
 	files:addAll(Vars.modDirectory:list())
 	files:addAll(Vars.schematicDirectory:list())
 	files:addAll(Vars.assetCacheDirectory:list()) -- important for saves
-	local base = settings:getDataDirectory():path()
+	local base = Core.settings:getDataDirectory():path()
 
 	-- add directories
 	for _, other in files:copy() do
 		local parent = other:parent()
-		while not files:contains(parent) and not parent:equals(settings:getDataDirectory()) do
+		while not files:contains(parent) and not parent:equals(Core.settings:getDataDirectory()) do
 			files:add(parent)
 		end
 	end
@@ -1064,12 +1062,11 @@ function SettingsMenuDialog.exportData(_self: SettingsMenuDialog, file: any)
 end
 
 function SettingsMenuDialog.importData(_self: SettingsMenuDialog, file: any)
-	local settings = Core.settings
 	local dest = Core.files:localString("zipdata.zip")
 	file:copyTo(dest)
 	local zipped: any = ZipFi.new(dest)
 
-	local base = settings:getDataDirectory()
+	local base = Core.settings:getDataDirectory()
 	if not zipped:child("settings.bin"):exists() then
 		error("IllegalArgumentException: Not valid save data.", 0)
 	end
@@ -1089,9 +1086,9 @@ function SettingsMenuDialog.importData(_self: SettingsMenuDialog, file: any)
 	dest:delete()
 
 	-- clear old data
-	settings:clear()
+	Core.settings:clear()
 	-- load data so it's saved on exit
-	settings:load()
+	Core.settings:load()
 end
 
 function SettingsMenuDialog.addCloseButton(self: SettingsMenuDialog)

@@ -921,13 +921,9 @@ function ObjectiveMarker.read(self: ObjectiveMarker, json: any, jsonData: any)
 	end
 end
 
--- UI is required on first use: it requires Vars, whose rules have these objectives.
-local loadedUI: any = nil
+-- UI requires Vars, which holds the rules and these objectives, so it is required on first use.
 local function formatIcons(text: string): string
-	if loadedUI == nil then
-		loadedUI = (require :: any)("../core/UI")
-	end
-	return loadedUI.formatIcons(text)
+	return (require :: any)("../core/UI").formatIcons(text)
 end
 
 function ObjectiveMarker.fetchText(text: string?): string

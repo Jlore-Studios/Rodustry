@@ -733,9 +733,7 @@ tests["choosing a file and showing a menu's source are Java's"] = function()
 			acts[n + 1]()
 		end
 	end)
-	assert.errors(function()
-		FileChooser.showFallbackFileChooser(FileChooser.open({ "a" }))
-	end, "not yet ported")
+	-- the game's own chooser is held to Java's in dialogs/FileChooserDialog.spec.luau
 end
 
 tests["what the interface does each frame is Java's"] = function()

@@ -9,7 +9,7 @@
 --
 -- Partial (port/status.json). Not yet ported:
 -- - locales, the languages a player can pick: init() sorts them by the names LanguageDialog has for them.
--- - The globals whose classes aren't: emptyMap (Map) and becontrol.
+-- - The globals whose classes aren't: becontrol.
 -- charset, mainExecutor, javaPath, the caches of the server list and the web addresses are Java's own, or the platform's.
 local Color = require("./arc/graphics/Color")
 local ContentLoader = require("./core/ContentLoader")
@@ -289,7 +289,7 @@ Vars.schematicDirectory = nil :: any
 Vars.tmpDirectory = nil :: any
 
 -- Where custom maps, their previews and saves are kept. Null in upstream until init() runs, and the same here: init()
--- makes them in the settings' data directory, or beside the asset cache where the host has made no settings.
+-- makes them in the settings' data directory, or beside the asset cache where the host has made no settings or files.
 Vars.customMapDirectory = nil :: any
 Vars.mapPreviewDirectory = nil :: any
 Vars.saveDirectory = nil :: any
@@ -304,6 +304,9 @@ Vars.bufferSize = 8192
 
 -- Whether most autosaving is disabled. Internal use only!
 Vars.disableSave = false
+
+-- Empty map, indicates no current map. Null in upstream until init() runs, and the same here.
+Vars.emptyMap = nil :: any
 
 -- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
 Vars.schematics = nil :: any
@@ -399,6 +402,8 @@ function Vars.init()
 	Vars.customMapDirectory = directory("maps/")
 	Vars.mapPreviewDirectory = directory("previews/")
 	Vars.saveDirectory = directory("saves/")
+	Vars.emptyMap = (require :: any)("./maps/Map").new((require :: any)("./arc/struct/StringMap").new())
+	GameState.emptyMap = Vars.emptyMap
 	initDirectories()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()

@@ -46,24 +46,25 @@ export type EntityGroup = typeof(setmetatable({} :: Fields, EntityGroup))
 
 local INT_MAX = 2147483647
 
-local lastId = 0
+-- Private in Java. A field, so that a spec can start from a known ID.
+EntityGroup.lastId = 0
 
 local function notPorted(what: string): never
 	error(`EntityGroup: not yet ported ({what})`, 3)
 end
 
 function EntityGroup.nextId(): number
-	if lastId >= INT_MAX - 2 then
-		lastId = 0
+	if EntityGroup.lastId >= INT_MAX - 2 then
+		EntityGroup.lastId = 0
 	end
-	local id = lastId
-	lastId += 1
+	local id = EntityGroup.lastId
+	EntityGroup.lastId += 1
 	return id
 end
 
 -- Makes sure the next ID counter is higher than this number, so future entities cannot possibly use this ID.
 function EntityGroup.checkNextId(id: number)
-	lastId = math.max(lastId, id + 1)
+	EntityGroup.lastId = math.max(EntityGroup.lastId, id + 1)
 end
 
 function EntityGroup.new(spatial: boolean, mapping: boolean, indexer: EntityIndexer.EntityIndexer?): EntityGroup
