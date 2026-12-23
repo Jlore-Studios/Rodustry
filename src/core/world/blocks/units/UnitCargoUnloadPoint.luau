@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitCargoUnloadPoint.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and the item config; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI.
 
 -- The drop a cargo drone flies to: cargo units bring it its configured
 -- item until it sits full for staleTimeDuration, when it stops being
@@ -10,15 +10,16 @@
 -- header), and the handlers are upstream's assignments to the building's
 -- item, live on anything holding that field, as Sorter's are.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: UnitCargoUnloadPointBuild, upstream's inner class,
---     comes with the buildings, and with it the staleness and the saved
---     item and stale flag it writes. Rendering: the top region.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - Rendering: draw. UI: buildConfiguration.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
+local Building = require("../../../entities/Building")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Item = require("../../../type/Item")
 local Num = require("../../../java/Num")
+local Time = require("../../../arc/util/Time")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -26,6 +27,10 @@ local UnitCargoUnloadPoint = setmetatable({}, Block)
 UnitCargoUnloadPoint.__index = UnitCargoUnloadPoint
 
 export type UnitCargoUnloadPoint = any
+
+local function notPorted(what: string): never
+	error(`UnitCargoUnloadPoint: not yet ported ({what})`, 3)
+end
 
 function UnitCargoUnloadPoint.construct(self: UnitCargoUnloadPoint, name: string)
 	Block.construct(self, name)
@@ -53,6 +58,78 @@ function UnitCargoUnloadPoint.new(name: string): UnitCargoUnloadPoint
 	local self = setmetatable({}, UnitCargoUnloadPoint)
 	UnitCargoUnloadPoint.construct(self, name)
 	return self
+end
+
+local UnitCargoUnloadPointBuild = setmetatable({}, Building)
+UnitCargoUnloadPointBuild.__index = UnitCargoUnloadPointBuild
+UnitCargoUnloadPoint.UnitCargoUnloadPointBuild = UnitCargoUnloadPointBuild
+UnitCargoUnloadPoint.buildClass = UnitCargoUnloadPointBuild
+
+export type UnitCargoUnloadPointBuild = any
+
+function UnitCargoUnloadPointBuild.construct(self: UnitCargoUnloadPointBuild, block: any)
+	Building.construct(self, block)
+	self.item = nil
+	self.staleTimer = 0
+	self.stale = false
+end
+
+function UnitCargoUnloadPointBuild.draw(_self: UnitCargoUnloadPointBuild)
+	notPorted("rendering")
+end
+
+function UnitCargoUnloadPointBuild.drawSelect(self: UnitCargoUnloadPointBuild)
+	Building.drawSelect(self)
+	self:drawItemSelection(self.item)
+end
+
+function UnitCargoUnloadPointBuild.updateTile(self: UnitCargoUnloadPointBuild)
+	Building.updateTile(self)
+	local block = self.block
+
+	if self.items:total() < block.itemCapacity then
+		self.staleTimer = 0
+		self.stale = false
+	end
+
+	if self:dumpAccumulate() then
+		self.staleTimer = 0
+		self.stale = false
+	elseif self.items:total() >= block.itemCapacity then
+		self.staleTimer = f32(self.staleTimer + Time.delta)
+		if self.staleTimer >= block.staleTimeDuration then
+			self.stale = true
+		end
+	end
+end
+
+function UnitCargoUnloadPointBuild.acceptStack(
+	self: UnitCargoUnloadPointBuild,
+	_item: any,
+	amount: number,
+	_source: any
+): number
+	return math.min(self.block.itemCapacity - self.items:total(), amount)
+end
+
+function UnitCargoUnloadPointBuild.buildConfiguration(_self: UnitCargoUnloadPointBuild, _table: any)
+	notPorted("UI")
+end
+
+function UnitCargoUnloadPointBuild.config(self: UnitCargoUnloadPointBuild): any?
+	return self.item
+end
+
+function UnitCargoUnloadPointBuild.write(self: UnitCargoUnloadPointBuild, write: any)
+	Building.write(self, write)
+	write:s(if self.item == nil then -1 else self.item.id)
+	write:bool(self.stale)
+end
+
+function UnitCargoUnloadPointBuild.read(self: UnitCargoUnloadPointBuild, read: any, revision: number)
+	Building.read(self, read, revision)
+	self.item = Vars.content:item(read:s())
+	self.stale = read:bool()
 end
 
 -- Whether x is a UnitCargoUnloadPoint: its class, or a superclass of its class, is UnitCargoUnloadPoint.

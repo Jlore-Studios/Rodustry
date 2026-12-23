@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/Reconstructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, upgrades, command config, capacities and setStats; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the UI and TypeIO; the fields progress and constructing take a Field suffix.
 
 -- Takes a unit in as a payload and rebuilds it as its upgrade, each pair
 -- held in upgrades as {from, to}. Its item capacity comes from its
@@ -14,15 +14,18 @@
 -- (Block.convertConsumers), as PayloadLoader's init does; upstream's are
 -- born instances.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ReconstructorBuild, upstream's inner class, comes
---     with the buildings, and with it the progress, command position and
---     command it writes and the upgrade lookup over its payload.
---   - Rendering: drawPlanRegion. Stats: the output value's display needs
---     the UI tables, as every StatValue's does.
---   - UI: the progress and units bars are stored by Block's addBar, their
---     contents error, as every bar's do.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - TypeIO (saves' lane): writing and reading commandPos and command. The unit it makes is UnitType.create's
+--     (units' lane).
+--   - Rendering: drawPlanRegion and draw. UI: the bars' and the output value's contents, getCursor, buildConfiguration.
+local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItems = require("../../consumers/ConsumeItems")
+local Effect = require("../../../entities/Effect")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
+local Fx = require("../../../content/Fx")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
@@ -30,6 +33,7 @@ local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
+local UnitPayload = require("../payloads/UnitPayload")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -41,6 +45,11 @@ export type Reconstructor = any
 
 local function notPorted(what: string): never
 	error(`Reconstructor: not yet ported ({what})`, 3)
+end
+
+-- TypeIO is the saves lane's, and not here yet.
+local function typeIO(): any
+	return (require :: any)("../../../io/TypeIO")
 end
 
 function Reconstructor.construct(self: Reconstructor, name: string)
@@ -146,6 +155,246 @@ end
 
 function Reconstructor.addUpgrade(self: Reconstructor, from: any, to: any)
 	self.upgrades:add({ from, to })
+end
+
+-- ReconstructorBuild. constructing is constructing()'s value cached for the tick, so the field is constructingField.
+local UnitBuild = UnitBlock.UnitBuild
+local ReconstructorBuild = setmetatable({}, UnitBuild)
+ReconstructorBuild.__index = ReconstructorBuild
+Reconstructor.ReconstructorBuild = ReconstructorBuild
+Reconstructor.buildClass = ReconstructorBuild
+
+export type ReconstructorBuild = any
+
+function ReconstructorBuild.construct(self: ReconstructorBuild, block: any)
+	UnitBuild.construct(self, block)
+	self.commandPos = nil
+	self.command = nil
+	self.constructingField = false
+end
+
+function ReconstructorBuild.fraction(self: ReconstructorBuild): number
+	return f32(self.progressField / self.block.constructTime)
+end
+
+function ReconstructorBuild.getCommandPosition(self: ReconstructorBuild): any?
+	return self.commandPos
+end
+
+function ReconstructorBuild.onCommand(self: ReconstructorBuild, target: any)
+	self.commandPos = target
+	if self.command ~= nil and self.command.snapToBuilding then
+		local build = Vars.world:buildWorld(target.x, target.y)
+		if build ~= nil and build.team == self.team then
+			self.commandPos:set(build)
+		end
+	end
+end
+
+function ReconstructorBuild.acceptUnitPayload(self: ReconstructorBuild, unit: any): boolean
+	return self:hasUpgrade(unit.type) and not self:upgrade(unit.type):isBanned()
+end
+
+function ReconstructorBuild.canSetCommand(self: ReconstructorBuild): boolean
+	local output = self:unit()
+	if self.block.showAllCommands then
+		return output == nil or output.allowChangeCommands
+	end
+	return output ~= nil and output.commands.size > 1
+end
+
+function ReconstructorBuild.getCursor(_self: ReconstructorBuild): any
+	return notPorted("UI")
+end
+
+function ReconstructorBuild.shouldShowConfigure(self: ReconstructorBuild, _player: any): boolean
+	return self:canSetCommand()
+end
+
+function ReconstructorBuild.buildConfiguration(_self: ReconstructorBuild, _table: any)
+	notPorted("UI")
+end
+
+function ReconstructorBuild.acceptPayload(self: ReconstructorBuild, source: any, payload: any): boolean
+	if
+		not (
+			self.payload == nil
+			and (self.enabled or source == self)
+			and self:relativeTo(source) ~= self.rotation
+			and UnitPayload.instanceOf(payload)
+		)
+	then
+		return false
+	end
+
+	local upgrade = self:upgrade(payload.unit.type)
+
+	if upgrade ~= nil then
+		-- The icons an overlay shows are drawing: showOverlay(Icon.tree) and showOverlay(Icon.cancel) do nothing for
+		-- a nil one.
+		if not upgrade:unlockedNowHost() and not self.team:isAI() then
+			--flash "not researched"
+			payload:showOverlay(nil)
+			Events.fire(EventType.Trigger.cannotUpgrade)
+		end
+
+		if upgrade:isBanned() then
+			--flash an X, meaning 'banned'
+			payload:showOverlay(nil)
+		end
+	end
+
+	return upgrade ~= nil and (self.team:isAI() or upgrade:unlockedNowHost()) and not upgrade:isBanned()
+end
+
+function ReconstructorBuild.status(self: ReconstructorBuild): any
+	if not self.team:activateUnitFactories() then
+		return BlockStatus.inactiveUnitFactory
+	end
+	return UnitBuild.status(self)
+end
+
+function ReconstructorBuild.getMaximumAccepted(self: ReconstructorBuild, item: any): number
+	return Mathf.round(f32(self.block.capacities[item.id + 1] * Rules.unitCost(Vars.state.rules, self.team)))
+end
+
+function ReconstructorBuild.overwrote(self: ReconstructorBuild, builds: any)
+	if builds:first().block == self.block then
+		self.items:addModule(builds:first().items)
+	end
+end
+
+function ReconstructorBuild.draw(_self: ReconstructorBuild)
+	notPorted("rendering")
+end
+
+function ReconstructorBuild.senseObject(self: ReconstructorBuild, sensor: any): any
+	if sensor == LAccess.config then
+		return self:unit()
+	end
+	return UnitBuild.senseObject(self, sensor)
+end
+
+function ReconstructorBuild.updateTile(self: ReconstructorBuild)
+	--cache value to prevent repeated calls and multithreading issues
+	self.constructingField = self:constructing()
+	local valid = false
+	local block = self.block
+	local rules = Vars.state.rules
+
+	if self.payload ~= nil then
+		local payload = self.payload
+		--check if offloading
+		if not self:hasUpgrade(payload.unit.type) then
+			self:moveOutPayload()
+		elseif self:moveInPayload() then --update progress
+			if self.efficiency > 0 then
+				valid = true
+				self.progressField =
+					f32(self.progressField + f32(self:edelta() * Rules.unitBuildSpeed(rules, self.team)))
+			end
+
+			--upgrade the unit
+			if self.progressField >= block.constructTime then
+				payload.unit = self:upgrade(payload.unit.type):create(payload.unit.team)
+				local unit = payload.unit
+
+				if unit:isCommandable() then
+					if self.commandPos ~= nil then
+						unit:command():commandPosition(self.commandPos)
+					end
+					--this already checks if it is a valid command for the unit type
+					unit:command():command(
+						if self.command == nil and unit.type.defaultCommand ~= nil
+							then unit.type.defaultCommand
+							else self.command
+					)
+				end
+
+				-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
+				Mathf.range(f32(0.06))
+				self.progressField = math.fmod(self.progressField, 1)
+				Effect.shake(2, 3, self)
+				Fx.producesmoke:at(self)
+				self:consume()
+				Events.fire(EventType.UnitCreateEvent.new(payload.unit, self))
+			end
+		end
+	end
+
+	self.speedScl = Mathf.lerpDelta(self.speedScl, Mathf.num(valid), f32(0.05))
+	self.time = f32(self.time + f32(f32(self:edelta() * self.speedScl) * Rules.unitBuildSpeed(rules, self.team)))
+end
+
+function ReconstructorBuild.sense(self: ReconstructorBuild, sensor: any): number
+	if sensor == LAccess.progress then
+		return Mathf.clamp(self:fraction())
+	end
+	if sensor == LAccess.itemCapacity then
+		return Mathf.round(f32(self.block.itemCapacity * Rules.unitCost(Vars.state.rules, self.team)))
+	end
+	return UnitBuild.sense(self, sensor)
+end
+
+function ReconstructorBuild.shouldConsume(self: ReconstructorBuild): boolean
+	return self.constructingField and self.enabled and self.team:activateUnitFactories()
+end
+
+function ReconstructorBuild.config(self: ReconstructorBuild): any?
+	return self.command
+end
+
+function ReconstructorBuild.unit(self: ReconstructorBuild): any?
+	if self.payload == nil then
+		return nil
+	end
+
+	local t = self:upgrade(self.payload.unit.type)
+	return if t ~= nil and (t:unlockedNowHost() or self.team:isAI()) then t else nil
+end
+
+function ReconstructorBuild.constructing(self: ReconstructorBuild): boolean
+	return self.payload ~= nil and self:hasUpgrade(self.payload.unit.type)
+end
+
+function ReconstructorBuild.hasUpgrade(self: ReconstructorBuild, unitType: any): boolean
+	local t = self:upgrade(unitType)
+	return t ~= nil and (t:unlockedNowHost() or self.team:isAI()) and not unitType:isBanned()
+end
+
+function ReconstructorBuild.upgrade(self: ReconstructorBuild, unitType: any): any?
+	local r = self.block.upgrades:find(function(u: any): boolean
+		return u[1] == unitType
+	end)
+	return if r == nil then nil else r[2]
+end
+
+function ReconstructorBuild.version(_self: ReconstructorBuild): number
+	return 3
+end
+
+function ReconstructorBuild.write(self: ReconstructorBuild, write: any)
+	UnitBuild.write(self, write)
+
+	write:f(self.progressField)
+	typeIO().writeVecNullable(write, self.commandPos)
+	typeIO().writeCommand(write, self.command)
+end
+
+function ReconstructorBuild.read(self: ReconstructorBuild, read: any, revision: number)
+	UnitBuild.read(self, read, revision)
+
+	if revision >= 1 then
+		self.progressField = read:f()
+	end
+
+	if revision >= 2 then
+		self.commandPos = typeIO().readVecNullable(read)
+	end
+
+	if revision >= 3 then
+		self.command = typeIO().readCommand(read)
+	end
 end
 
 -- Whether x is a Reconstructor: its class, or a superclass of its class, is Reconstructor.
