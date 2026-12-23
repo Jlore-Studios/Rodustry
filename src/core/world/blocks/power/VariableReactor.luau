@@ -1,20 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/VariableReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the bar slots and VariableReactorBuild; no bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A reactor fed by heat from its neighbours, cooled in proportion: starved of coolant it
 -- grows unstable, and at full instability it goes off.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Its constructor's explodeEffect, a MultiEffect over a WrapEffect, isn't ported with
---     Effect's subclasses, so it stays nil in a hand-made one; a content build's dumped
---     effect replaces it. UI: setBars' bars are stored, their contents error. The regions
---     stay nil.
 -- explosionPuddleLiquid reads Liquids.slag as upstream's constructor does: the holder's
 -- field is nil until the liquids load, and a content build's dumped reference replaces it.
+local Bar = require("../../../ui/Bar")
 local Blending = require("../../../arc/graphics/Blending")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local HeatConsumer = require("../heat/HeatConsumer")
@@ -22,13 +19,16 @@ local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
+local MultiEffect = require("../../../entities/effect/MultiEffect")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local PowerGenerator = require("./PowerGenerator")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
+local WrapEffect = require("../../../entities/effect/WrapEffect")
 
 local f32 = Num.f32
 
@@ -36,10 +36,6 @@ local VariableReactor = setmetatable({}, PowerGenerator)
 VariableReactor.__index = VariableReactor
 
 export type VariableReactor = any
-
-local function notPorted(what: string): never
-	error(`VariableReactor: not yet ported ({what})`, 3)
-end
 
 function VariableReactor.construct(self: VariableReactor, name: string)
 	PowerGenerator.construct(self, name)
@@ -64,7 +60,7 @@ function VariableReactor.construct(self: VariableReactor, name: string)
 
 	self.explosionRadius = 16
 	self.explosionDamage = 1500
-	self.explodeEffect = nil -- new MultiEffect(Fx.bigShockwave, new WrapEffect(Fx.titanSmoke, ...)) (Effect's subclasses aren't ported)
+	self.explodeEffect = MultiEffect.new({ Fx.bigShockwave, WrapEffect.new(Fx.titanSmoke, Color.valueOf("e3ae6f")) })
 	self.explodeSound = Sounds.explosionReactor2
 
 	self.explosionPuddles = 70
@@ -82,12 +78,23 @@ end
 function VariableReactor.setBars(self: VariableReactor)
 	PowerGenerator.setBars(self)
 
-	self:addBar("instability", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("instability", function(entity: any): any
+		return Bar.new("bar.instability", Pal.sap, function(): number
+			return entity.instability
+		end)
 	end)
 
-	self:addBar("heat", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("heat", function(entity: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.heatpercent", {
+				Num.toInt(entity.heat),
+				Num.toInt(f32(Mathf.clamp(f32(entity.heat / self.maxHeat)) * 100)),
+			})
+		end, function(): any
+			return Pal.lightOrange
+		end, function(): number
+			return f32(entity.heat / self.maxHeat)
+		end)
 	end)
 end
 

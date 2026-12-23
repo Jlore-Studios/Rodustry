@@ -18,10 +18,11 @@
 -- Item module (Block's header), and the handlers are upstream's reads of
 -- the building, live on anything holding those fields, as Sorter's are.
 -- Not yet ported, each path erroring so (port/status.json):
---   - UI: the bar's contents, buildConfiguration, display.
+--   - UI: the bar's contents.
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
 local ConsumeLiquid = require("../../consumers/ConsumeLiquid")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Effect = require("../../../entities/Effect")
@@ -30,8 +31,10 @@ local EventType = require("../../../game/EventType")
 local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local Graphics = require("../../../arc/Graphics")
+local Icon = require("../../../gen/Icon")
 local Interp = require("../../../arc/math/Interp")
 local Item = require("../../../type/Item")
+local ItemSelection = require("../ItemSelection")
 local Layer = require("../../../graphics/Layer")
 local LiquidBlock = require("../liquid/LiquidBlock")
 local Liquids = require("../../../content/Liquids")
@@ -43,6 +46,7 @@ local Seq = require("../../../arc/struct/Seq")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Styles = require("../../../ui/Styles")
 local Team = require("../../../game/Team")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
@@ -475,8 +479,47 @@ function LandingPadBuild.onConfigureBuildTapped(self: LandingPadBuild, other: an
 	return Building.onConfigureBuildTapped(self, other)
 end
 
-function LandingPadBuild.buildConfiguration(_self: LandingPadBuild, _table: any)
-	notPorted("UI")
+function LandingPadBuild.buildConfiguration(self: LandingPadBuild, into: any)
+	local block, state = self.block, Vars.state
+	ItemSelection.buildTable(block, into, Vars.content:items(), function(): any
+		return self.configField
+	end, function(value: any)
+		self:configure(value)
+	end, block.selectionRows, block.selectionColumns)
+
+	if not Vars.net:client() and not self:isFake() then
+		into:row()
+
+		into:tableCons(function(t: any)
+			t:background(Styles.black6)
+
+			t:button(Icon.downOpen, Styles.clearNonei, 40, function()
+				if self.configField == nil or not state:isCampaign() then
+					return
+				end
+
+				for _, sector in state:getPlanet().sectors do
+					if not self:canRedirectExports(sector) then
+						continue
+					end
+					sector.info.destination = state:getSector()
+					sector:saveInfo()
+				end
+				state:getSector().info:refreshImportRates(state:getPlanet())
+			end)
+				:disabledBoolf(function(_button: any): boolean
+					return self.configField == nil
+						or not state:isCampaign()
+						or not state:getPlanet().sectors:containsBoolf(function(sector: any): boolean
+							return self:canRedirectExports(sector)
+						end)
+				end)
+				:tooltip("@sectors.redirect")
+				:get()
+		end)
+			:fillX()
+			:left()
+	end
 end
 
 function LandingPadBuild.canRedirectExports(self: LandingPadBuild, sector: any): boolean
@@ -486,8 +529,61 @@ function LandingPadBuild.canRedirectExports(self: LandingPadBuild, sector: any):
 		and sector.info.destination ~= Vars.state:getSector()
 end
 
-function LandingPadBuild.display(_self: LandingPadBuild, _table: any)
-	notPorted("UI")
+function LandingPadBuild.display(self: LandingPadBuild, into: any)
+	(Building :: any).display(self, into)
+
+	local state = Vars.state
+	if not state:isCampaign() or Vars.net:client() or self.team ~= (Vars.player :: any).team or self:isFake() then
+		return
+	end
+
+	into:row()
+	into:label(function(): string
+		if not state:isCampaign() or self:isFake() then
+			return ""
+		end
+
+		local bundle: any = Core.bundle
+		if state:getPlanet().campaignRules.legacyLaunchPads then
+			return bundle:get("landingpad.legacy.disabled")
+		end
+
+		if self.configField == nil then
+			return ""
+		end
+
+		local sources = 0
+		local perSecond = 0
+		for _, otherSector in state:getPlanet().sectors do
+			if
+				otherSector == state:getSector()
+				or not otherSector:hasBase()
+				or otherSector.info.destination ~= state:getSector()
+			then
+				continue
+			end
+
+			local amount = otherSector.info:getExport(self.configField)
+			if amount <= 0 then
+				continue
+			end
+			sources += 1
+			perSecond = Num.f32(perSecond + amount)
+		end
+
+		local str = bundle:format("landing.sources", { if sources == 0 then bundle:get("none") else sources })
+		if perSecond > 0 then
+			str ..= "\n" .. bundle:format(
+				"landing.import",
+				{ self.configField:emoji(), Num.toInt(Num.f32(perSecond * 60)) }
+			)
+		end
+		return str
+	end)
+		:pad(4)
+		:wrap()
+		:width(200)
+		:left()
 end
 
 function LandingPadBuild.acceptItem(_self: LandingPadBuild, _source: any, _item: any): boolean

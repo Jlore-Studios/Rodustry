@@ -11,7 +11,7 @@
 -- content build's plans, the dump's plain values, into these. YeetData, the other nested
 -- class, is the target a drone throws an input to.
 --
--- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents, display.
+-- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents.
 local Angles = require("../../../arc/math/Angles")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -523,8 +523,37 @@ function UnitAssemblerBuild.drawSelect(self: UnitAssemblerBuild)
 	)
 end
 
-function UnitAssemblerBuild.display(_self: UnitAssemblerBuild, _table: any)
-	notPorted("UI")
+function UnitAssemblerBuild.display(self: UnitAssemblerBuild, into: any)
+	(PayloadBlockBuild :: any).display(self, into)
+
+	if self.team ~= (Vars.player :: any).team then
+		return
+	end
+
+	into:row()
+	into:tableCons(function(t: any)
+		t:left():defaults():left()
+
+		local prev: any = nil
+		for i = 0, self.modules.size - 1 do
+			local mod = self.modules:get(i)
+			if prev == mod.block then
+				continue
+			end
+			--TODO crosses for missing reqs?
+			t:image(mod.block.uiIcon):size(Vars.iconMed):padRight(4)
+
+			prev = mod.block
+		end
+
+		t:label(function(): string
+			return "[accent] -> []" .. self:unit():emoji() .. " " .. self:unit().localizedName
+		end)
+	end)
+		:pad(4)
+		:padLeft(0)
+		:fillX()
+		:left()
 end
 
 function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
