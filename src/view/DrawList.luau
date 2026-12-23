@@ -11,12 +11,14 @@
 --     local kind = list:kind(i)
 --     if kind == DrawList.SPRITE then
 --       local x, y, width, height, rotation = list:rect(i) -- the center, in world units; degrees, counterclockwise
---       local region = list:source(i)                      -- a TextureRegion: its texture's name is the sprite's id
+--       local texture = list:source(i)                     -- the Texture: its name is the sprite's id
+--       local u, v, u2, v2 = list:uv(i)                    -- the part of it to show: 0, 0, 1, 1 is all of it
 --     elseif kind == DrawList.QUAD then                    -- four corners, each with its own color
 --     ...
 --
 -- The kinds:
---   SPRITE   a region: rect(i) places it, color(i) and mixColor(i) tint it. source(i) is the TextureRegion.
+--   SPRITE   a region of a texture: rect(i) places it, uv(i) is the region, color(i) and mixColor(i) tint it. source(i)
+--            is the Texture, or nil for a region without one. The region itself isn't kept: upstream cuts one it reuses.
 --   QUAD     four corners of a texture: corner(i, n) gives each one's place, color and texture coordinates. source(i) is
 --            the Texture.
 --   The rest are steps between draws, with source(i) what they are about:
@@ -56,7 +58,7 @@ DrawList.CALL = 7
 local SPRITE, QUAD = 1, 2
 
 -- A record's bytes: kind (u8) at 0, the layer (f32) at 4, the mix color (u32) at 8, then
---   for a sprite, its color (u32) at 12 and x, y, originX, originY, width, height, rotation (f32) from 16;
+--   for a sprite, its color (u32) at 12 and x, y, originX, originY, width, height, rotation, u, v, u2, v2 (f32) from 16;
 --   for a quad, x, y, color, u, v for each corner, 20 bytes each, from 12.
 local STRIDE = 92
 
@@ -185,7 +187,7 @@ function DrawList.draw(
 	height: number,
 	rotation: number
 )
-	local r = record(self, SPRITE, region)
+	local r = record(self, SPRITE, region.texture)
 	local data, at = self.data, r * STRIDE
 	writef32(data, at + 8, self.mixColorPacked)
 	writef32(data, at + 12, self.colorPacked)
@@ -196,6 +198,10 @@ function DrawList.draw(
 	writef32(data, at + 32, width)
 	writef32(data, at + 36, height)
 	writef32(data, at + 40, rotation)
+	writef32(data, at + 44, region.u)
+	writef32(data, at + 48, region.v)
+	writef32(data, at + 52, region.u2)
+	writef32(data, at + 56, region.v2)
 	if self.sort and not self.flushing then
 		submit(self, r)
 	else
@@ -355,6 +361,12 @@ function DrawList.sprite(self: DrawList, i: number): (number, number, number, nu
 		readf32(data, at + 40)
 end
 
+-- The part of its texture a sprite shows: u, v, u2, v2, v downward from the top.
+function DrawList.uv(self: DrawList, i: number): (number, number, number, number)
+	local data, at = self.data, self.order[i + 1] * STRIDE
+	return readf32(data, at + 44), readf32(data, at + 48), readf32(data, at + 52), readf32(data, at + 56)
+end
+
 -- A sprite's center, width, height and rotation in degrees, whatever origin it turned around.
 function DrawList.rect(self: DrawList, i: number): (number, number, number, number, number)
 	local x, y, originX, originY, width, height, rotation = self:sprite(i)
@@ -378,11 +390,11 @@ function DrawList.corner(self: DrawList, i: number, n: number): (number, number,
 			readf32(data, at + 12),
 			readf32(data, at + 16)
 	end
-	local region = self:source(i)
+	local left, up, u2, v2 = self:uv(i)
 	local color = readu32(data, at + 12)
 	local x, y, originX, originY, width, height, rotation = self:sprite(i)
 	local right, top = n >= 2, n == 1 or n == 2
-	local u, v = if right then region.u2 else region.u, if top then region.v else region.v2
+	local u, v = if right then u2 else left, if top then up else v2
 	local fx, fy = if right then width else 0, if top then height else 0
 	if Mathf.zero(rotation) then
 		return x + fx, y + fy, color, u, v

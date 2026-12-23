@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/Vars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the game state and the content loader so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the globals the ported systems use.
 
 -- The game's globals. Upstream keeps them as static fields that Vars.init() and the launcher fill in; here they are
 -- this module's fields, which a host (and each test) sets up the same way.
@@ -43,6 +43,12 @@ Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
 
+-- Whether lights are drawn.
+Vars.enableLight = true
+
+-- What draws the game. Upstream's launcher makes it on a client; nil wherever there is no view, which draws nothing.
+Vars.renderer = nil :: any
+
 -- Whether Steam is enabled for this game. Java's static; there is no Steam here, so it stays false.
 Vars.steam = false
 
@@ -81,6 +87,9 @@ Vars.net = Net.new()
 
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
+
+-- The client's input, saves and sound (upstream's Control). Upstream's launcher makes it on a client; nil until then.
+Vars.control = nil :: any
 
 -- The client's user interface. Upstream's launcher fills it in on a client; it stays nil here (the pure core
 -- has no UI, and a headless game has none), as upstream's does until then.

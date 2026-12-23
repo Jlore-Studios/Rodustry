@@ -6,6 +6,7 @@
 // A float is written as its bits, an unsigned int. A byte[] is a string of hex digits.
 package rodustry;
 
+import arc.*;
 import arc.graphics.*;
 import arc.math.geom.*;
 import arc.struct.*;
@@ -16,20 +17,30 @@ import mindustry.ui.builder.UiBuilder.*;
 import mindustry.ui.layout.*;
 import mindustry.ui.layout.BranchTreeLayout.*;
 import mindustry.ui.layout.TreeLayout.*;
+import mindustry.*;
+import mindustry.content.*;
+import mindustry.core.*;
+import mindustry.entities.units.*;
+import mindustry.game.*;
+import mindustry.gen.*;
+import mindustry.input.*;
+import mindustry.world.*;
 import org.junit.jupiter.api.*;
 
 import java.io.*;
 import java.lang.reflect.*;
 import java.nio.charset.*;
 import java.nio.file.*;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Random;
 import java.util.StringJoiner;
 
 public class VectorsUi{
     @Test
-    public void write() throws Exception{
+    public void write() throws Throwable{
         String out = System.getenv("RODUSTRY_OUT");
         if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
         java.nio.file.Path dir = Paths.get(out, "vectors");
@@ -38,6 +49,44 @@ public class VectorsUi{
         java.nio.file.Files.write(dir.resolve("uienums.json"), enums().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("treelayout.json"), treeLayout().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("uibuilder.json"), uiBuilder().getBytes(StandardCharsets.UTF_8));
+        inGame(() -> {
+            java.nio.file.Files.write(dir.resolve("wavegraph.json"), waveGraph().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("placement.json"), placement().getBytes(StandardCharsets.UTF_8));
+        });
+    }
+
+    interface Task{
+        void run() throws Throwable;
+    }
+
+    /** Runs a task in a headless game with its content loaded, as upstream's server boots. */
+    static void inGame(Task task) throws Throwable{
+        boolean[] done = {false};
+        Throwable[] error = {null};
+        arc.ApplicationCore core = new arc.ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    arc.Core.settings.setDataDirectory(new arc.files.Fi(java.nio.file.Files.createTempDirectory("rodustry-ui").toFile()));
+                    Vars.headless = true;
+                    Vars.net = new mindustry.net.Net(null);
+                    Vars.tree = new FileTree();
+                    Vars.init();
+                    Vars.world = new World();
+                    Vars.content.createBaseContent();
+                    add(Vars.logic = new Logic());
+                    add(Vars.netServer = new NetServer());
+                    Vars.content.init();
+                    task.run();
+                }catch(Throwable t){
+                    error[0] = t;
+                }
+                done[0] = true;
+            }
+        };
+        new arc.backend.headless.HeadlessApplication(core, t -> error[0] = t);
+        while(!done[0] && error[0] == null) Thread.sleep(10);
+        if(error[0] != null) throw error[0];
     }
 
     static String bits(float f){
@@ -480,5 +529,350 @@ public class VectorsUi{
             case "slider" -> UiBuilder.slider(0f, 1f, 0.1f);
             default -> throw new IllegalStateException(factory);
         };
+    }
+
+    static String points(Seq<Point2> points){
+        StringJoiner j = new StringJoiner(",", "[", "]");
+        for(Point2 p : points) j.add(p.x + "," + p.y);
+        return j.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T> T allocate(Class<T> type) throws Exception{
+        Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        return (T)((sun.misc.Unsafe)field.get(null)).allocateInstance(type);
+    }
+
+    /** Placement: its lines and areas for random corners, then its path finding, node spacing and bridges in worlds. */
+    static String placement() throws Exception{
+        Random rand = new Random(47);
+        StringJoiner lines = lines();
+        for(int i = 0; i < 60; i++){
+            int span = i < 20 ? 3 : 24;
+            int x = rand.nextInt(20) - 5, y = rand.nextInt(20) - 5, x2 = x + rand.nextInt(2 * span + 1) - span, y2 = y + rand.nextInt(2 * span + 1) - span;
+            int size = 1 + rand.nextInt(4), rotation = rand.nextInt(4), max = rand.nextInt(3) == 0 ? 0 : 1 + rand.nextInt(span);
+            boolean snap = rand.nextInt(3) == 0;
+            float scaling = new float[]{1f, 0.7f, 1.35f}[i % 3];
+            Block block = new Block[]{Blocks.router, Blocks.copperWallLarge, Blocks.airFactory, Blocks.coreFoundation}[i % 4];
+            StringJoiner j = new StringJoiner(", ", "{", "}");
+            j.add("\"in\": [" + x + ", " + y + ", " + x2 + ", " + y2 + ", " + size + ", " + rotation + ", " + max + ", " + snap + ", " + bits(scaling) + ", " + string(block.name) + "]");
+            j.add("\"line\": " + points(Placement.normalizeLine(x, y, x2, y2)));
+            j.add("\"steps\": " + points(Placement.pathfindLine(false, x, y, x2, y2)));
+            j.add("\"rectangle\": " + points(Placement.normalizeRectangle(x, y, x2, y2, size)));
+            var area = Placement.normalizeArea(x, y, x2, y2, rotation, snap, max);
+            j.add("\"area\": [" + area.x + ", " + area.y + ", " + area.x2 + ", " + area.y2 + ", " + area.rotation + "]");
+            var draw = Placement.normalizeDrawArea(block, x, y, x2, y2, snap, max, scaling);
+            j.add("\"draw\": [" + bits(draw.x) + ", " + bits(draw.y) + ", " + bits(draw.x2) + ", " + bits(draw.y2) + "]");
+            lines.add(j.toString());
+        }
+
+        Vars.player = Player.create();
+        Vars.player.team(Team.sharded);
+        Vars.control = allocate(Control.class);
+        Vars.control.input = allocate(DesktopInput.class);
+
+        StringJoiner worlds = lines();
+        for(int i = 0; i < 16; i++) worlds.add(placementWorld(rand, i));
+        return "{\"lines\": " + lines + ",\n\"worlds\": " + worlds + "}\n";
+    }
+
+    static String placementWorld(Random rand, int index){
+        int w = 18 + index, h = 14;
+        // How many tiles in ten hold something: from open ground to a maze.
+        int density = index % 6;
+        Vars.state.rules = new Rules();
+        // The sun's rules let every planet's blocks be built.
+        mindustry.type.Planet planet = index % 2 == 1 ? Planets.sun : index % 6 == 4 ? Planets.erekir : Planets.serpulo;
+        Vars.state.rules.planet = planet;
+        Vars.world = new World();
+        Vars.world.resize(w, h);
+        Vars.world.tiles.fill();
+        for(Tile tile : Vars.world.tiles) tile.setFloor(Blocks.stone.asFloor());
+
+        Block[] blocks = {Blocks.stoneWall, Blocks.copperWall, Blocks.boulder, Blocks.conveyor, Blocks.titaniumConveyor, Blocks.junction, Blocks.duct, Blocks.conduit, Blocks.router, Blocks.plastaniumConveyor};
+        StringJoiner tiles = list();
+        for(Tile tile : Vars.world.tiles){
+            if(rand.nextInt(10) < density){
+                int pick = rand.nextInt(20);
+                if(pick < 3){
+                    tile.setFloor((pick == 0 ? Blocks.water : Blocks.deepwater).asFloor());
+                }else{
+                    // Mostly belts, some of them other teams'.
+                    Block block = pick < 13 ? blocks[pick - 3] : Blocks.conveyor;
+                    int team = rand.nextInt(8);
+                    tile.setBlock(block, team == 0 ? Team.derelict : team == 1 ? Team.crux : Team.sharded, rand.nextInt(4));
+                }
+            }
+        }
+        // A belt to follow, with a turn, and a loop.
+        for(int x = 2; x < 9; x++) Vars.world.tile(x, 3).setBlock(Blocks.conveyor, Team.sharded, x == 8 ? 1 : 0);
+        for(int y = 4; y < 7; y++) Vars.world.tile(8, y).setBlock(Blocks.titaniumConveyor, Team.sharded, 1);
+        int[][] loop = {{12, 9, 0}, {13, 9, 1}, {13, 10, 2}, {12, 10, 3}};
+        for(int[] l : loop) Vars.world.tile(l[0], l[1]).setBlock(Blocks.conveyor, Team.sharded, l[2]);
+
+        for(Tile tile : Vars.world.tiles){
+            if(tile.floor() == Blocks.stone && tile.block() == Blocks.air) continue;
+            Building next = tile.build instanceof mindustry.world.blocks.distribution.ChainedBuilding chain ? chain.next() : null;
+            tiles.add("[" + tile.x + "," + tile.y + "," + string(tile.floor().name) + "," + string(tile.block().name) + "," + tile.team().id + "," + (tile.build == null ? 0 : tile.build.rotation)
+                + "," + (tile.build instanceof mindustry.world.blocks.distribution.ChainedBuilding) + (next == null ? "" : "," + next.tile.x + "," + next.tile.y) + "]");
+        }
+
+        StringJoiner paths = lines();
+        for(int i = 0; i < 12; i++){
+            int x = rand.nextInt(w), y = rand.nextInt(h), x2 = rand.nextInt(w + 1), y2 = rand.nextInt(h);
+            boolean setting = i != 0;
+            Block block = new Block[]{Blocks.conveyor, null, Blocks.itemBridge, Blocks.duct}[i % 4];
+            arc.Core.settings.put("conveyorpathfinding", setting);
+            Vars.control.input.block = block;
+            paths.add("[" + x + "," + y + "," + x2 + "," + y2 + "," + setting + "," + (block == null ? "null" : string(block.name)) + "," + points(Placement.pathfindLine(true, x, y, x2, y2)) + "]");
+        }
+
+        StringJoiner upgrades = lines();
+        int[][] ends = {{2, 3, 8, 6}, {2, 3, 8, 5}, {4, 3, 6, 3}, {5, 3, 8, 9}, {12, 9, 0, 0}, {13, 10, 12, 9}, {1, 1, 4, 5}, {2, 3, 2, 3}};
+        Vars.control.input.block = Blocks.titaniumConveyor;
+        for(int[] e : ends) upgrades.add("[" + e[0] + "," + e[1] + "," + e[2] + "," + e[3] + "," + points(Placement.upgradeLine(e[0], e[1], e[2], e[3])) + "]");
+
+        StringJoiner nodes = lines();
+        Block[] nodeBlocks = {Blocks.itemBridge, Blocks.phaseConveyor, Blocks.illuminator, Blocks.ductBridge, Blocks.bridgeConduit};
+        for(int i = 0; i < 10; i++){
+            int x = rand.nextInt(w), y = rand.nextInt(h), x2 = rand.nextInt(w), y2 = rand.nextInt(h);
+            Block block = nodeBlocks[i % nodeBlocks.length];
+            Seq<Point2> path = new Seq<>();
+            for(Point2 p : i % 3 == 2 ? Placement.pathfindLine(false, x, y, x2, y2) : Placement.normalizeLine(x, y, x2, y2)) path.add(p.cpy());
+            String before = points(path);
+            block.changePlacementPath(path, i % 4);
+            nodes.add("[" + string(block.name) + "," + (i % 4) + "," + before + "," + points(path) + "]");
+        }
+
+        StringJoiner bridges = lines();
+        Block[] belts = {Blocks.conveyor, Blocks.duct, Blocks.conduit, Blocks.titaniumConveyor, Blocks.armoredDuct};
+        for(int i = 0; i < 20; i++){
+            boolean across = i % 2 == 0;
+            int x = across ? rand.nextInt(4) : rand.nextInt(w), y = across ? rand.nextInt(h) : rand.nextInt(4);
+            int x2 = across ? w - 1 - rand.nextInt(4) : x, y2 = across ? y : h - 1 - rand.nextInt(4);
+            if(i % 3 == 0){ int t = x; x = x2; x2 = t; t = y; y = y2; y2 = t; }
+            if(i == 7) x2 = x + 1;
+            Block block = belts[i % belts.length];
+            int rotation = i == 11 ? 1 : Placement.normalizeArea(x, y, x2, y2, 0, false, 0).rotation;
+            Seq<BuildPlan> plans = new Seq<>();
+            for(Point2 p : Placement.pathfindLine(false, x, y, x2, y2)) plans.add(new BuildPlan(p.x, p.y, rotation, block));
+            String in = x + "," + y + "," + x2 + "," + y2 + "," + rotation;
+            block.handlePlacementLine(plans);
+            StringJoiner out = new StringJoiner(",", "[", "]");
+            for(BuildPlan p : plans){
+                out.add("[" + p.x + "," + p.y + "," + p.rotation + "," + string(p.block.name) + (p.config instanceof Point2 c ? "," + c.x + "," + c.y : "") + "]");
+            }
+            bridges.add("[" + string(block.name) + "," + in + "," + out + "]");
+        }
+        return "{\"w\": " + w + ", \"h\": " + h + ", \"planet\": " + string(planet.name) + ", \"tiles\": " + tiles + ",\n\"paths\": " + paths + ",\n\"upgrades\": " + upgrades + ",\n\"nodes\": " + nodes
+            + ",\n\"bridges\": " + bridges + "}";
+    }
+
+    /** A shape and its color. */
+    record Shape(int color, String text){
+    }
+
+    /** A batch that notes a dot for a circle, a box for another region and the box around a quad. */
+    static final class Shapes extends arc.graphics.g2d.Batch{
+        final List<List<Shape>> out = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+
+        void box(int kind, float x, float y, float w, float h, float color){
+            out.get(kind).add(new Shape(Float.floatToRawIntBits(color), "[" + bits(color) + "," + x + "," + y + "," + w + "," + h + "]"));
+        }
+
+        /**
+         * The graph draws its lines in the order of a hash table keyed by identity after a unit is toggled, which differs
+         * from run to run. Each line has a color of its own, so the dots, and the quads that join them, go by color here.
+         * What a line draws keeps its order, and so do the quads after the lines'.
+         */
+        void sortLines(){
+            List<Shape> dots = out.get(0);
+            long colors = dots.stream().map(Shape::color).distinct().count();
+            Comparator<Shape> byColor = Comparator.comparing(Shape::color);
+            dots.sort(byColor);
+            out.get(2).subList(0, (int)(dots.size() - colors)).sort(byColor);
+        }
+
+        String text(int kind){
+            StringJoiner joined = list();
+            for(Shape shape : out.get(kind)) joined.add(shape.text);
+            return joined.toString();
+        }
+
+        @Override
+        protected void draw(Texture texture, float[] v, int offset, int count){
+            for(int i = offset; i < offset + count; i += 24){
+                float x = Math.min(Math.min(v[i], v[i + 6]), Math.min(v[i + 12], v[i + 18])), y = Math.min(Math.min(v[i + 1], v[i + 7]), Math.min(v[i + 13], v[i + 19]));
+                float x2 = Math.max(Math.max(v[i], v[i + 6]), Math.max(v[i + 12], v[i + 18])), y2 = Math.max(Math.max(v[i + 1], v[i + 7]), Math.max(v[i + 13], v[i + 19]));
+                box(2, x, y, x2 - x, y2 - y, v[i + 2]);
+            }
+        }
+
+        @Override
+        protected void draw(arc.graphics.g2d.TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
+            box(region == Core.atlas.find("circle") ? 0 : 1, x, y, width, height, colorPacked);
+        }
+
+        @Override
+        protected void flush(){
+        }
+    }
+
+    static class Sheet extends Texture{
+        Sheet(){
+            width = height = 201;
+        }
+
+        @Override
+        public boolean isDisposed(){
+            return false;
+        }
+    }
+
+    /**
+     * WaveGraph, built and drawn as upstream does, with an empty font: what it draws after each step of a random script of
+     * scrolls, pans, pinches, mode changes and unit toggles.
+     */
+    static String waveGraph() throws Exception{
+        Core.atlas = new arc.graphics.g2d.TextureAtlas();
+        for(String name : new String[]{"white", "circle", "error"}) Core.atlas.addRegion(name, new Sheet(), 0, 0, 201, 201);
+        Core.atlas.setErrorRegion("error");
+        Shapes[] shapes = {null};
+        int[] mouse = {0, 0};
+        Core.input = new arc.mock.MockInput(){
+            @Override
+            public int mouseX(){
+                return mouse[0];
+            }
+
+            @Override
+            public int mouseY(){
+                return mouse[1];
+            }
+        };
+        var data = new arc.graphics.g2d.Font.FontData();
+        data.capHeight = 13f;
+        var font = new arc.graphics.g2d.Font(data, new arc.graphics.g2d.TextureRegion(new Sheet()), false);
+        mindustry.ui.Fonts.outline = mindustry.ui.Fonts.def = font;
+        var button = new arc.scene.ui.TextButton.TextButtonStyle();
+        button.font = font;
+        mindustry.ui.Styles.fullTogglet = mindustry.ui.Styles.flatt = button;
+        Core.scene = allocate(arc.scene.Scene.class);
+        Field defaults = arc.scene.Scene.class.getDeclaredField("styleDefaults");
+        defaults.setAccessible(true);
+        defaults.set(Core.scene, new ObjectMap<>());
+        Core.scene.addStyle(arc.scene.ui.TextButton.TextButtonStyle.class, button);
+        Core.scene.addStyle(arc.scene.ui.Button.ButtonStyle.class, button);
+        Core.scene.addStyle(arc.scene.ui.Label.LabelStyle.class, new arc.scene.ui.Label.LabelStyle(font, Color.white));
+        Core.scene.addStyle(arc.scene.ui.ScrollPane.ScrollPaneStyle.class, new arc.scene.ui.ScrollPane.ScrollPaneStyle());
+
+        for(var type : Vars.content.units()) type.uiIcon = Core.atlas.white();
+
+        Random rand = new Random(61);
+        StringJoiner steps = list();
+        for(float value : new float[]{0f, 1f, 1.5f, 2f, 3f, 4.9f, 5f, 7f, 9.99f, 10f, 11f, 20f, 49f, 50f, 99f, 100f, 101f, 499f, 1000f, 123456f}){
+            Method next = mindustry.editor.WaveGraph.class.getDeclaredMethod("nextStep", float.class);
+            next.setAccessible(true);
+            steps.add("[" + bits(value) + ", " + next.invoke(allocate(mindustry.editor.WaveGraph.class), value) + "]");
+        }
+
+        mindustry.type.UnitType[] types = {UnitTypes.dagger, UnitTypes.flare, UnitTypes.mace, UnitTypes.zenith, UnitTypes.crawler, UnitTypes.fortress};
+        StringJoiner graphs = lines();
+        for(int g = 0; g < 4; g++){
+            float scale = g == 3 ? 1.5f : 1f;
+            Field scl = arc.scene.ui.layout.Scl.class.getDeclaredField("scl");
+            scl.setAccessible(true);
+            scl.set(null, scale);
+            var graph = new mindustry.editor.WaveGraph(){
+                @Override
+                public boolean clipBegin(float x, float y, float width, float height){
+                    return true;
+                }
+
+                @Override
+                public void clipEnd(){
+                }
+            };
+            // What each group sends in waves -2 to 399.
+            StringJoiner groups = list();
+            for(int i = 0; i < g * 3; i++){
+                SpawnGroup group = new SpawnGroup(types[rand.nextInt(types.length)]);
+                group.begin = rand.nextInt(30);
+                group.end = group.begin + 5 + rand.nextInt(60);
+                group.unitScaling = 1 + rand.nextInt(4);
+                group.unitAmount = 1 + rand.nextInt(3);
+                group.spacing = 1 + rand.nextInt(3);
+                group.max = 10 + rand.nextInt(60);
+                graph.groups.add(group);
+                StringJoiner spawned = new StringJoiner(",", "[", "]");
+                for(int w = -2; w < 400; w++) spawned.add("" + group.getSpawned(w));
+                groups.add("[" + string(group.type.name) + ", " + spawned + "]");
+            }
+
+            StringJoiner frames = lines();
+            var modes = (arc.scene.ui.layout.Table)graph.getChildren().get(2);
+            var colors = (arc.scene.ui.layout.Table)graph.getChildren().get(1);
+            var area = graph.getChildren().first();
+            float width = 640f, height = 300f + g * 20f;
+            for(int i = 0; i < 40; i++){
+                String did = "null";
+                int choice = i == 0 ? -1 : rand.nextInt(9);
+                float a = rand.nextInt(2000) / 10f - 100f, b = 40 + rand.nextInt(200), c = 40 + rand.nextInt(200);
+                if(choice == 0){
+                    int amount = rand.nextInt(9) - 4;
+                    for(var l : graph.getListeners()) if(l instanceof arc.scene.event.InputListener in) in.scrolled(null, 0, 0, 0, amount);
+                    did = "[\"scroll\", " + amount + "]";
+                }else if(choice == 1 || choice == 2){
+                    for(var l : graph.getListeners()) if(l instanceof arc.scene.event.ElementGestureListener in) in.pan(null, 0, 0, a, 0);
+                    did = "[\"pan\", " + bits(a) + "]";
+                }else if(choice == 3){
+                    for(var l : graph.getListeners()) if(l instanceof arc.scene.event.ElementGestureListener in) in.zoom(null, b, c);
+                    did = "[\"zoom\", " + bits(b) + ", " + bits(c) + "]";
+                }else if(choice == 4){
+                    for(var l : graph.getListeners()) if(l instanceof arc.scene.event.ElementGestureListener in) in.touchUp(null, 0, 0, 0, arc.input.KeyCode.mouseLeft);
+                    did = "[\"end\"]";
+                }else if(choice == 5){
+                    int mode = rand.nextInt(3);
+                    modes.getChildren().get(mode).fireClick();
+                    did = "[\"mode\", " + mode + "]";
+                }else if(choice == 6){
+                    colors.getChildren().first().fireClick();
+                    did = "[\"all\"]";
+                }else if(choice == 7){
+                    var list = (arc.scene.Group)((arc.scene.ui.ScrollPane)colors.getChildren().get(1)).getWidget();
+                    if(list.getChildren().size > 0){
+                        int at = rand.nextInt(list.getChildren().size);
+                        list.getChildren().get(at).fireClick();
+                        did = "[\"toggle\", " + at + "]";
+                    }
+                }
+                mouse[0] = rand.nextInt((int)width + 80) - 40;
+                mouse[1] = rand.nextInt((int)height + 80) - 40;
+                Core.batch = shapes[0] = new Shapes();
+                area.setBounds(0f, 0f, width, height);
+                area.draw();
+                shapes[0].sortLines();
+                // The frame's state, then its dots, boxes and lines.
+                StringJoiner fields = new StringJoiner(",", "[", "]");
+                for(String name : new String[]{"from", "to", "max", "maxTotal", "maxHealth", "pan", "zoom"}){
+                    Field field = mindustry.editor.WaveGraph.class.getDeclaredField(name);
+                    field.setAccessible(true);
+                    Object value = field.get(graph);
+                    fields.add(value instanceof Float f ? bits(f) : value.toString());
+                }
+                frames.add("{\"did\": " + did + ", \"mouse\": [" + mouse[0] + ", " + mouse[1] + "], \"fields\": " + fields + ", \"dots\": " + shapes[0].text(0)
+                    + ", \"boxes\": " + shapes[0].text(1) + ", \"lines\": " + shapes[0].text(2) + "}");
+            }
+            graphs.add("{\"scale\": " + bits(scale) + ", \"width\": " + width + ", \"height\": " + height + ", \"groups\": " + groups + ",\n\"frames\": " + frames + "}");
+        }
+
+        StringJoiner tints = list();
+        Method color = mindustry.editor.WaveGraph.class.getDeclaredMethod("color", mindustry.type.UnitType.class);
+        color.setAccessible(true);
+        var plain = allocate(mindustry.editor.WaveGraph.class);
+        for(var type : Vars.content.units()) tints.add("[" + string(type.name) + ", " + ((arc.graphics.Color)color.invoke(plain, type)).rgba() + "]");
+        Core.batch = null;
+        return "{\"steps\": " + steps + ",\n\"colors\": " + tints + ",\n\"graphs\": " + graphs + "}\n";
     }
 }

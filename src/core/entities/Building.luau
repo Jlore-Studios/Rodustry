@@ -355,6 +355,7 @@ Building.update = BuildingComp.update
 Building.getAmbientVolume = BuildingComp.getAmbientVolume
 Building.getAmbientSound = BuildingComp.getAmbientSound
 Building.hitbox = BuildingComp.hitbox
+Building.recache = BuildingComp.recache
 -- What only a client calls: each errors here.
 for _, name in BuildingComp.clientOnly do
 	(Building :: any)[name] = (BuildingComp :: any)[name]

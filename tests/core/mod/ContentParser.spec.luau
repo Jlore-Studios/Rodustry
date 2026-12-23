@@ -5,6 +5,7 @@
 -- listeners of the same types, throw the same errors, and set the same fields to the same values.
 local assert = require("../../assert")
 local json = require("../../../tools/json")
+local patches = require("../../patches")
 local parity = require("../../../tools/content/parity")
 local lib = require("../../../tools/content/lib")
 local fs = require("@lune/fs")
@@ -14,7 +15,6 @@ local ContentType = require("../../../src/core/ctype/ContentType")
 local Core = require("../../../src/core/arc/Core")
 local DrawPart = require("../../../src/core/entities/part/DrawPart") :: any
 local ErrorContent = require("../../../src/core/type/ErrorContent")
-local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local Jval = require("../../../src/core/arc/util/serialization/Jval") :: any
 local Log = require("../../../src/core/arc/util/Log")
 local MemoryFi = require("../../../src/core/mod/data/MemoryFi")
@@ -35,13 +35,9 @@ local PENDING: { [string]: { string } } = {
 	driver = { "block/pack-thrower.bullet", "bullet#203 is made" },
 	-- SpawnGroup.read (the game and saves lanes).
 	["unit waves"] = { "SpawnGroup: not yet ported (LegacyIO)" },
-	-- entities/effect (the view lane).
-	effects = { "not yet ported (mindustry.entities.effect.ParticleEffect)" },
 	-- FileMapGenerator and AsteroidGenerator (the maps lane).
 	sector = { "SectorPreset: not yet ported (map generators)" },
 	generator = { "not yet ported (mindustry.maps.planet.AsteroidGenerator)" },
-	-- Objectives (the game lane).
-	research = { "TechTree: not yet ported (Objectives)" },
 }
 
 local function chain(thrown: any): { string }
@@ -159,12 +155,9 @@ local tests: { [string]: () -> () } = {}
 tests["a pack's files become what Java's parser makes of them"] = function()
 	local text = fs.readFile(PATH)
 	local packs, decoded = json.decode(text), lib.decode(text)
-	local old = { Vars.headless, Core.bundle, Log.logger, Log.useColors } :: { any }
-	Vars.headless = true
-	Core.bundle = I18NBundle.createEmptyBundle()
+	-- What this returns takes out the packs' attributes and tech nodes, and makes the content they edited new.
+	local restore = patches.launch()
 	Log.useColors = false
-	Vars.init()
-	Vars.content:createBaseContent()
 	local base = Vars.content
 	local failures = {}
 	for i, pack in packs do
@@ -194,17 +187,13 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 			end
 		end
 	end
-	Vars.headless, Core.bundle, Log.logger, Log.useColors = table.unpack(old, 1, 4)
-	-- The packs edited the base game's content: later specs get it new.
-	Vars.init()
-	Vars.content:createBaseContent()
+	restore()
 	assert.equal(table.concat(failures, "\n"), "")
 end
 
 tests["a part's progress is what Java's is, for each operation"] = function()
 	local f32 = Num.f32
-	Vars.init()
-	Vars.content:createBaseContent()
+	patches.base()
 	-- sin and absin read the time, 0 in the vectors' run.
 	Time.time = 0
 	local reader = ContentParser.new():getJson()

@@ -1,14 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/GameState.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no map, markers or locales yet.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no map or locales yet.
 
--- Partial (port/status.json): the fields map and playtestingMap (Map), markers (MapMarkers) and mapLocales (MapLocales)
--- come with their classes. DataManager is required on first use: it requires Vars, which holds this state.
+-- Partial (port/status.json): the fields map and playtestingMap (Map) and mapLocales (MapLocales) come with their
+-- classes. DataManager is required on first use: it requires Vars, which holds this state.
 local Attributes = require("../world/blocks/Attributes")
 local Events = require("../arc/Events")
 local JavaEnum = require("../java/JavaEnum")
 local EventType = require("../game/EventType")
 local GameStats = require("../game/GameStats")
+local MapMarkers = require("../game/MapMarkers")
 local Rules = require("../game/Rules")
 local Teams = require("../game/Teams")
 
@@ -39,6 +40,8 @@ type Fields = {
 	serverTps: number,
 	-- Current game rules.
 	rules: Rules.Rules,
+	-- Markers not linked to objectives. Controlled by world processors.
+	markers: MapMarkers.MapMarkers,
 	-- Statistics for this save/game. Displayed after game over.
 	stats: GameStats.GameStats,
 	-- Global attributes of the environment, calculated by weather.
@@ -67,6 +70,7 @@ function GameState.new(): GameState
 			won = false,
 			serverTps = -1,
 			rules = Rules.new(),
+			markers = MapMarkers.new(),
 			stats = GameStats.new(),
 			envAttrs = Attributes.new(),
 			teams = Teams.new(),

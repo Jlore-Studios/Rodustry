@@ -9,7 +9,9 @@ See [LANES.md](../LANES.md).
   goes in `roblox/`. A file that is only layout is `replaced`, by the `roblox/` module that gives the player its
   function.
 - **Vectors.** `tools/extract/VectorsUi.java` holds the lane's. Run it alone with
-  `RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUi.java` (about 10 seconds).
+  `RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUi.java` (about 10 seconds). `inGame` boots a
+  headless game with content. Upstream's scene elements run there too, given a scene, styles and an empty font: see
+  `waveGraph()`.
 - **Remotes.** Nothing stands in for the generated `Call` yet. Code that sends errors "not yet ported (Call.x)".
 
 ## Done
@@ -20,17 +22,48 @@ See [LANES.md](../LANES.md).
     a sum added to a leaf's zero mode; the `and` that also threads a leaf whose thread is nil, which 2,000 random trees
     don't tell apart; and the first level's starting size, which is always written over.
 
+- Slice 2, `lane/ui-02-placement`: `input/Placement`, and `editor/WaveGraph` as the first view-model: `layout()` returns
+  what upstream's `draw` draws, held to upstream's own graph drawn into a recording batch.
+  - A block's `changePlacementPath` and `handlePlacementLine` can now call `Placement` (they error "not yet ported
+    (Placement)"): `ItemBridge`, `DirectionBridge`, `Conveyor`, `Duct`, `Conduit`, `BeamNode`, `PowerNode`,
+    `LightBlock`. Their lanes wire them. `tests/core/input/Placement.spec.luau` has each call.
+  - The wave graph's spec adds a stand-in 70th unit until `BuildTurret` (`defense`) makes `turret-unit-build-tower`.
+  - Mutants that survive are equivalent: larger scratch arrays and `infCost`, a cost every path has, swaps of equal ends,
+    the graph's first values, what lies off its box, and an `f32` whose loss is under the drawing tolerance.
+
+- Slice 3, `lane/ui-03-renderer`: the Roblox layer's base.
+  - `client/render`: `SpriteFrame` shows a `src/view/DrawList` through a `Backend` and tells it only what changed.
+    `Levels` turns the drawing order into heights, `Shapes` quads into rectangles and wedges. `PartBackend` is the
+    backend of flat parts, `CameraRig` the camera, `ChunkGrid` and `FloorBaker` the baked floor. `Assets` gives a
+    sprite's image by its name in the manifest (`view`'s `tools/sprites`, not there yet).
+  - `client/Stage` ties them to `Core.batch`, `Core.camera` and `Core.atlas`. `DemoScene` draws shapes until `view` has
+    the world's renderer: then delete it and draw that.
+  - `server/Runner` (60 ticks a second on Heartbeat, 5 at most to catch up), `shared/Remotes` and both `Link`s (intents
+    limited per player, snapshots in pieces an unreliable event can carry), `server/TextFilter` (text that can't be
+    filtered is hidden).
+  - `tests/roblox/host.luau` runs a module of `roblox/` under Lune with real datatypes and Instances. A class or
+    property Roblox lacks is an error there. Use it for the screens too.
+  - Mutants that survive are equivalent (first values, ties, a comparison's equal case) or a limit's exact number.
+
 ## Next
 
-- `input/Placement`, then the editor's tools (`OperationStack`, `DrawOperation`, `EditorTool`, `EditorTile`, `MapEditor`).
-- The view-models: `WaveGraph`, `ResearchDialog`, `HintsFragment`, `PlacementFragment`, `Menus`.
-- The Roblox layer: the camera, the renderer's backend, remotes, input, screens.
+- The Roblox layer: input to intents (needs `src/net`, the `api` lane), then the screens.
+- The editor's tools (`OperationStack`, `DrawOperation`, `EditorTool`, `EditorTile`, `MapEditor`), once Tile's writes are in.
+- The view-models: `ResearchDialog`, `HintsFragment`, `PlacementFragment`, `ChatFragment` (needs `systems`' `Iconc`), `Menus`.
 
 ## Needs
 
-- `units`: `BuildPlan`, for `Placement`, `InputHandler` and the schematics screen.
 - `world`: `Tile`'s and `World`'s writes (`setBlock`, `setFloor`, `getLinkedTiles`), for the editor.
 - `arc`: `KeyCode` and `KeyBind` for `Binding` and `EditorTool`, `I18NBundle` for `IntFormat` and the dialogs' text.
+
+## Only Roblox Studio can show
+
+- `PartBackend.FACE_TURN`: which way up an image lies on a part's top face. The docs don't say.
+- That an `ImageRectSize` below 0 mirrors an image. `Decal.UVScale` may do it without a SurfaceGui, but its docs are
+  empty.
+- That `LEVEL_HEIGHT` keeps clear parts in order under a camera 1 degree wide.
+- `DrawImageTransformed` turns clockwise in degrees, about the image's middle (`FloorBaker`).
+- The unreliable event's limit (`Pieces.MOST_BYTES`).
 
 ## Open problems
 

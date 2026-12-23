@@ -1,12 +1,13 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- TechTree (src/core/content/TechTree.luau): the builders over a small tree, the node's data and wiring, and the
--- Objectives, settings, bundle and icon paths erroring.
+-- TechTree (src/core/content/TechTree.luau): the builders over a small tree, the node's data and wiring, and its
+-- objectives, and the settings, bundle and icon paths erroring.
 
 local assert = require("../../assert")
 local Item = require("../../../src/core/type/Item")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local ObjectFloatMap = require("../../../src/core/arc/struct/ObjectFloatMap")
+local Objectives = require("../../../src/core/game/Objectives")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local SectorPreset = require("../../../src/core/type/SectorPreset")
 local TechTree = require("../../../src/core/content/TechTree")
@@ -151,29 +152,47 @@ return {
 		assert.truthy(lead.databaseTabs:contains("tab"))
 	end,
 
-	["dependencies wire a Research, which needs Objectives"] = function()
+	["dependencies wire a Research each"] = function()
 		local copper, lead = items()
 		local withDeps: any = Item.new("dep")
 		function withDeps:getDependencies(cons: (any) -> ())
 			cons(lead)
+			cons(copper)
 		end
-		assert.errors(function()
-			TechNode.new(nil, withDeps, {})
-		end, "Objectives")
-		assert.equal(copper.techNode, nil)
+		local node = TechNode.new(nil, withDeps, {})
+		assert.equal(node.objectives.size, 2)
+		for i, content in { lead, copper } do
+			local objective = node.objectives:get(i - 1)
+			assert.truthy(getmetatable(objective) == Objectives.Research)
+			assert.truthy(rawequal(objective.content, content))
+		end
 	end,
 
-	["a SectorPreset context needs Objectives, and Produce does too"] = function()
+	["a node under a SectorPreset needs the sector complete first, and nodeProduce adds a Produce"] = function()
 		local copper, lead = items()
 		local preset = SectorPreset.new("groundZero")
-		assert.errors(function()
-			TechTree.nodeRoot("r", preset, function()
-				TechTree.node(lead, function() end)
-			end)
-		end, "Objectives")
-		assert.errors(function()
-			TechTree.nodeProduce(copper, function() end)
-		end, "Objectives")
+		local mine = Objectives.Research.new(copper)
+		local child: any
+		TechTree.nodeRoot("r", preset, function()
+			child = TechTree.node(lead, Seq.with(mine), function() end)
+		end)
+		assert.equal(child.objectives.size, 2)
+		assert.truthy(getmetatable(child.objectives:get(0)) == Objectives.SectorComplete)
+		assert.truthy(rawequal(child.objectives:get(0).preset, preset))
+		assert.truthy(rawequal(child.objectives:get(1), mine))
+
+		-- One that already names the sector is left alone.
+		local named = Objectives.SectorComplete.new(preset)
+		TechTree.nodeRoot("r2", preset, function()
+			child = TechTree.node(lead, Seq.with(named), function() end)
+		end)
+		assert.equal(child.objectives.size, 1)
+		assert.truthy(rawequal(child.objectives:get(0), named))
+
+		local produced = TechTree.nodeProduce(copper, function() end)
+		assert.equal(produced.objectives.size, 1)
+		assert.truthy(getmetatable(produced.objectives:get(0)) == Objectives.Produce)
+		assert.truthy(rawequal(produced.objectives:get(0).content, copper))
 	end,
 
 	["localizedName and the icon need the bundle and rendering"] = function()
