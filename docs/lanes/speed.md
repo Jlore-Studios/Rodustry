@@ -132,11 +132,22 @@ another part of their image and 121 sized and placed.
      it drawn in every frame.
    - `Stage.RESTS = false` draws it in every frame. Pictures are then the same to the byte.
 
+6. `lane/speed-08-logic`: what else can wait for the frame that doesn't draw the world (`Turns.luau`). `Logic.update` 11.1 to 9.0 ms
+   with 20 frames a second, 10.0 to 6.9 with 60.
+   - Units in view have the rest of their update in the frames between, for both (`FarUnits.update(waits)`), which moves work away
+     from the frames that draw. Never twice in a row, nor with fewer than 14 frames a second.
+   - So do the teams' statistics (`Logic.updateTeamStats`).
+   - `PhysicsWorld.update` returns at once where no body may be pushed, as in most layers of a client. That changes nothing.
+   - With `Stage.RESTS` off, nothing waits.
+
 ## Where a client differs from upstream
 
 - **The world** is drawn in every other frame, and what moves glides between (`Stage.game`, 5. above). What only a new drawing
   shows, such as a leg's step, a turning weapon or an effect that grows, changes at half the frames a second. `Time.delta` as it
   draws is that of both frames.
+- **Units in view** (`FarUnits`): their weapons, legs and timers go on in every other frame, by what went by in both. Where they
+  are and how they are turned is as ever in each. What shoots, holds a beam, draws a trail, builds, mines or falls, tanks and
+  players don't wait. **The teams' statistics** (what `Units` searches, and what is counted) are up to two frames old.
 
 - **Far units** (`FarUnits`, by `Logic.updateUnits`, which only the client's entry script sets, and only in a server's game). A
   unit more than 4 tiles outside the view takes its place and turn from the snapshots in every frame, as upstream's. The rest of

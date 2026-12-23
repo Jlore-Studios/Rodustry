@@ -233,10 +233,12 @@ function Stage.game(self: Stage)
 		end
 	end
 	if self.rests then
+		Turns.draws = true
 		view:glide()
 		self.rig:look(self.x, self.y, Core.camera.height)
 		return
 	end
+	Turns.draws = false
 	list:finish()
 	if Vars.state:isMenu() then
 		view:hide(list)

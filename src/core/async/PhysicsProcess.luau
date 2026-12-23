@@ -141,6 +141,19 @@ function PhysicsWorld.update(self: PhysicsWorld)
 
 	local bodyItems = self.bodies.items
 	local bodySize = self.bodies.size
+
+	-- Without a body that collides, nothing asks the tree: on a client, most layers are so.
+	local any = false
+	for i = 1, bodySize do
+		if bodyItems[i].local_ then
+			any = true
+			break
+		end
+	end
+	if not any then
+		return
+	end
+
 	local tree, seq, vec = self.tree, self.seq, self.vec
 
 	local iterations = if vars().net:client() then mobileIterations else desktopIterations
@@ -278,7 +291,12 @@ function PhysicsProcess.begin(self: PhysicsProcess)
 	for i = 1, refs.size do
 		local ref = refs.items[i]
 		-- move by delta
-		ref.entity:move(f32(ref.body.x - ref.startX), f32(ref.body.y - ref.startY))
+		local body = ref.body
+		local dx, dy = f32(body.x - ref.startX), f32(body.y - ref.startY)
+		-- A client's, which mostly didn't collide, don't move.
+		if isLocal or dx ~= 0 or dy ~= 0 then
+			ref.entity:move(dx, dy)
+		end
 	end
 
 	local i = 0
