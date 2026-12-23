@@ -103,8 +103,9 @@ when this machine was slower than for the table above:
 So `hex` would keep its speed with 3 ticks a step, and `serpulo` just, with 4, though one step in twenty takes longer than it has.
 Three runs are few: `hex` with 2 ticks gave 98 to 133% in single runs.
 
-**The port plays longer steps as Java does.** With 2 ticks a step in both `ParityRun.java` and the port, 171 of 171 scenarios agree. As a
-check, the port with 1 against that Java fails 167. That was tried by hand, on main at 42f327fd plus slice 9. Steps of 3 and 4 weren't.
+**The port plays longer steps as Java does.** With 2, 3 and 4 ticks a step in both `ParityRun.java` and the port, 171 of 171 scenarios agree
+each time. As a check, the port with 1 against Java with 2 fails 167. That was tried by hand, on main at 42f327fd plus slice 9: in
+`ParityRun.java` the delta provider, `getDeltaTime` and what `step` adds to `frame`, and in `Host.luau` `aTick`.
 
 **What a slow server does today is worse than slow.** `Runner` runs up to 5 ticks in one Heartbeat and drops the rest. With 30 ms a tick
 that is 150 ms in which the server does nothing else, and the game still falls behind.
