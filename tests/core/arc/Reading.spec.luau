@@ -182,9 +182,7 @@ local others: { [string]: () -> any } = {
 		local white = atlas:white()
 		-- The host draws it by its name.
 		assert.equal(white.texture.name, "white")
-		return `{white.texture.uWrap.name} {white.texture.vWrap.name} {atlas
-			:getPixmap(white)
-			:get(0, 0)}`
+		return `{white.texture.uWrap.name} {white.texture.vWrap.name} {atlas:getPixmap(white):get(0, 0)}`
 	end,
 	["atlas disposed"] = function()
 		return TextureAtlas.new():isDisposed()

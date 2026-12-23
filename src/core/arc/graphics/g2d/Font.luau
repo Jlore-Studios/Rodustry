@@ -568,7 +568,7 @@ end
 function FontData.setGlyph(self: FontData, ch: number, glyph: Glyph)
 	local index = Num.idiv(ch, PAGE_SIZE) + 1
 	if index < 1 or index > PAGES then
-		error(`ArrayIndexOutOfBoundsException: {index - 1}`, 0)
+		error(`ArrayIndexOutOfBoundsException: Index {index - 1} out of bounds for length {PAGES}`, 0)
 	end
 	local page = self.glyphs[index]
 	if page == nil then
