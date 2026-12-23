@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/layout/Scl.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: 1 on a game with no app or graphics.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the product alone on a game with no app or graphics.
 
 -- Utilities for UI scale.
 local Core = require("../../../Core")
@@ -29,7 +29,7 @@ function Scl.scl(amount: number?): number
 	if scale < 0 then
 		local app = Core.app
 		-- calculate scaling value if it hasn't been set yet
-		if app == nil or app:isDesktop() or app:isWeb() then
+		if app == nil or Core.graphics == nil or app:isDesktop() or app:isWeb() then
 			scale = product
 		else
 			-- mobile scaling. Math.round(double) is the floor of a half more.

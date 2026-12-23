@@ -141,11 +141,8 @@ local function run(view: any, scene: any, did: { any })
 	elseif kind == "up" then
 		listener:touchUp(nil, float(did[2]), float(did[3]), 0, KeyCode[did[4]])
 	elseif kind == "move" then
-		scene.scrollFocus = nil
 		listener:mouseMoved(nil, float(did[2]), float(did[3]))
-		-- Java's view isn't in a scene there, so it asks for nothing.
 		assert.equal(scene.scrollFocus, view)
-		scene.scrollFocus = scene.before
 	elseif kind == "down" then
 		assert.equal(listener:touchDown(nil, float(did[2]), float(did[3]), did[4], KeyCode[did[5]]), did[6])
 	elseif kind == "pan" then
@@ -169,7 +166,6 @@ local function run(view: any, scene: any, did: { any })
 	elseif kind == "focus" then
 		scene.keyboardFocus = scene.focuses[did[2]]
 		scene.scrollFocus = if did[3] then view else scene.focuses.other
-		scene.before = scene.scrollFocus
 		scene.hovered = if did[4] then view else scene.focuses.other
 		Vars.ui.dialogShown = did[5]
 		Vars.ui.consoleShown = did[6]
@@ -197,6 +193,9 @@ for m, case in vectors.views do
 			local list = drawn.setup()
 			Core.input = MockInput.new()
 			Core.app = MockApplication.new()
+			function Core.app.getType(): any
+				return Application.ApplicationType.desktop
+			end
 			Vars.mobile = case.mobile
 			Scl.setProduct(float(case.scale))
 
@@ -249,6 +248,10 @@ for m, case in vectors.views do
 					float(case.bounds[3]),
 					float(case.bounds[4])
 				)
+
+				view.listener:enter(nil, 0, 0, 0, nil)
+				assert.equal(scene.scrollFocus, view)
+				scene.scrollFocus = nil
 
 				for i, step in case.steps do
 					local words = {}

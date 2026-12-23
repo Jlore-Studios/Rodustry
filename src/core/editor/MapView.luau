@@ -332,8 +332,8 @@ function MapView.draw(self: MapView)
 
 	image:setImageSize(editor:width(), editor:height())
 
-	-- ScissorStack.push refuses an area less than 1 across.
-	if width < 1 or height < 1 then
+	-- ScissorStack.push rounds the area, and refuses one less than 1 across.
+	if width < 0.5 or height < 0.5 then
 		return
 	end
 

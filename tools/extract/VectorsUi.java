@@ -1194,7 +1194,7 @@ public class VectorsUi{
         @Override
         protected void draw(arc.graphics.g2d.TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
             out[0].add("[\"r\", \"white\", " + x + ", " + y + ", " + originX + ", " + originY + ", " + width + ", " + height + ", " + rotation + ", "
-                + bits(colorPacked) + ", " + bits(mixColorPacked) + ", " + z + ", \"" + (blending == Blending.normal ? "normal" : "other") + "\"]");
+                + bits(colorPacked) + ", " + bits(mixColorPacked) + ", " + z + ", \"" + (blending == Blending.normal ? "normal" : "other") + "\", " + region.u + ", " + region.v + ", " + region.u2 + ", " + region.v2 + "]");
         }
 
         @Override
@@ -1205,6 +1205,13 @@ public class VectorsUi{
             String text = out[0].toString();
             out[0] = lines();
             return text;
+        }
+    }
+
+    /** A texture of one pixel. */
+    static class Dot extends Sheet{
+        Dot(){
+            width = height = 1;
         }
     }
 
@@ -1279,7 +1286,7 @@ public class VectorsUi{
         Core.gl = new arc.mock.MockGL20(); // for ScissorStack
         var drawn = new Drawn();
         Core.batch = drawn;
-        Core.atlas.addRegion("white", new Sheet(), 0, 0, 1, 1);
+        Core.atlas.addRegion("white", new Dot(), 0, 0, 1, 1);
         Vars.ui = allocate(UI.class);
         Vars.ui.editor = allocate(DialogNotes.class);
         Vars.ui.consolefrag = allocate(ConsoleNotes.class);
@@ -1294,7 +1301,7 @@ public class VectorsUi{
         String[] names = {"none", "other", "inside", "field"};
         var codes = new arc.input.KeyCode[]{arc.input.KeyCode.w, arc.input.KeyCode.a, arc.input.KeyCode.s, arc.input.KeyCode.d, arc.input.KeyCode.controlLeft, arc.input.KeyCode.shiftLeft, arc.input.KeyCode.altLeft};
         var buttons = new arc.input.KeyCode[]{arc.input.KeyCode.mouseLeft, arc.input.KeyCode.mouseLeft, arc.input.KeyCode.mouseLeft, arc.input.KeyCode.mouseRight, arc.input.KeyCode.mouseMiddle, arc.input.KeyCode.mouseBack};
-        String[] viewBlocks = {"stone", "copper-wall", "copper-wall-large", "ore-copper", "titanium-wall", "thorium-wall-large", "sand-floor", "spawn", "stone-wall"};
+        String[] viewBlocks = {"stone", "battery", "graphite-press", "ore-copper", "diode", "thorium-reactor", "sand-floor", "spawn", "stone-wall"};
 
         StringJoiner views = lines();
         for(int m = 0; m < 8; m++){
@@ -1400,7 +1407,7 @@ public class VectorsUi{
                 for(Tile tile : Vars.world.tiles) map.append(tileText(tile)).append('\n');
                 var p = (Point2)project.invoke(view, x, y);
                 int px = p.x, py = p.y;
-                var v = (Vec2)unproject.invoke(view, px, py);
+                var v = new Vec2((Vec2)unproject.invoke(view, px, py));
                 String picture = "null";
                 if(i % 14 == 13){
                     view.draw();
