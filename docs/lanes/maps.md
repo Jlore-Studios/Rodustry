@@ -46,6 +46,17 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
   from their fields (`QuadTree.tileSize`, not upstream's), `insert` goes down the tree in a loop, `clear` leaves out
   what is clear, and a unit that moves or asks for its tile reads the grid itself. 2 to 5% off a tick.
 
+- **Slice 11, `lane/maps-12-custom-games`**: custom games and maps, played with `tools/play` and compared with the Java.
+  - Played: all 18 maps, plain and with changed rules; every page of Customize Rules; survival, sandbox, attack and PvP,
+    the last two to a win; saving and loading; in the editor Map Info with rules, waves and their graph, objectives and
+    filters, Generate, New Map, Resize, saving, Playtest and Edit In-Game; the same menus on a phone; all weathers.
+  - Fixed: a PvP custom game tried to host a server, which Roblox can't, and stopped with an error (`Net.canHost`), and
+    the pause menu offered to host one; loading a map without the core its rules need failed instead of naming the
+    team (`World.loadMap`).
+  - Left as upstream has it: weather chosen in Customize Rules is lost when a custom game starts
+    (`Rules.retainContentFields`), so only the map's own counts; the wave graph's color squares are clear the first time
+    its dialog opens; Reset to Defaults gives `MapPlayDialog` new rules; Locale Bundles is wider than a 960 px window.
+
 ## Next
 
 M17, at the coordinator's word: the time of `src/core/entities` and of what it uses in `src/core/arc` (`struct`, `math`,
