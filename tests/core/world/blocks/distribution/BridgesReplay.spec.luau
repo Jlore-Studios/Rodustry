@@ -7,7 +7,4 @@
 
 local replay = require("../../../../distributionreplay")
 
-return replay.spec("distributionbridges", {
-	-- MassDriverBuild.fire: BulletType.create (bullets).
-	["mass drivers"] = "BulletType: not yet ported",
-})
+return replay.spec("distributionbridges")

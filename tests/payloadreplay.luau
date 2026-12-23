@@ -24,6 +24,7 @@ local Logic = require("../src/core/core/Logic")
 local Needs = require("../src/core/entities/units/Needs")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Pathfinder = require("../src/core/ai/Pathfinder")
+local Pools = require("../src/core/arc/util/pooling/Pools")
 local Pending = require("../src/core/ai/Pending")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
@@ -515,6 +516,8 @@ local function run(scenario: Scenario): number
 	Groups.clear()
 	-- An earlier spec's entities may still wait to be pooled, and a fire draws new timers as it is.
 	Groups.updatePooling()
+	-- A new entity takes an id and one from a pool doesn't, so the pools start empty, as Java's did.
+	Pools.clear()
 	Time.setInternalTime(0)
 	Time.time = 0
 	Time.delta = 1
