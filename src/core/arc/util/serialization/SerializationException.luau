@@ -1,74 +1,74 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/serialization/SerializationException.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: a Throwable stand-in with its trace (src/core/java/Throwable.luau).
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: a subclass of the Throwable stand-in (src/core/java/Throwable.luau).
 --
--- The trace rides in a weak table beside the Throwable, because Throwable's fields are fixed. Raise one with
--- error(SerializationException.new(...)): pcall hands the table back as-is, as Java's catch does.
+-- Raise one with error(SerializationException.new(...), 0): pcall hands the table back as-is, as Java's catch does.
 local Throwable = require("../../../java/Throwable")
 
-local SerializationException = {}
+local SerializationException = setmetatable({}, Throwable) :: any
+SerializationException.__index = SerializationException
+SerializationException.__tostring = Throwable.toString
 
 SerializationException.className = "arc.util.serialization.SerializationException"
 
--- addTrace's lines per exception, in order. Untyped: Throwable's type is recursive, and the checker can't
--- hold it here.
-local traces: { [any]: { string } } = setmetatable({}, { __mode = "k" }) :: any
-
--- SerializationException(), (message, cause?) and (cause), told apart by the first argument's type: Java's (t)
--- takes t.toString() as its message, as Throwable(cause) does.
-function SerializationException.new(a: any, t: any): Throwable.Throwable
-	if a == nil then
-		return Throwable.new(SerializationException.className, nil, nil)
+-- SerializationException(), (message, cause?) and (cause), told apart by the first argument's type: Java's (cause)
+-- has an empty message, unlike Throwable(cause).
+function SerializationException.new(a: any, t: any): any
+	local message, cause = a, t
+	if a ~= nil and type(a) ~= "string" then
+		message, cause = "", a
 	end
-	if type(a) == "string" then
-		return Throwable.new(SerializationException.className, a, t)
-	end
-	local cause = a :: Throwable.Throwable
-	return Throwable.new(SerializationException.className, cause:toString(), cause)
+	local self: any = Throwable.new(SerializationException.className, message, cause)
+	return setmetatable(self, SerializationException)
 end
 
--- Java's getMessage: the message, then "Serialization trace:" and each added line. A missing message writes
--- "null", as StringBuilder's append of a null String does.
-function SerializationException.getMessage(self: Throwable.Throwable): string
-	local lines = traces[self]
-	if lines == nil then
-		local message = self:getMessage()
-		return message :: string
-	end
-	local message = self:getMessage()
-	local out = if message == nil then "null" else message
-	if #out > 0 then
-		out ..= "\n"
-	end
-	return out .. "Serialization trace:\n" .. table.concat(lines, "\n")
-end
-
--- True if any exception the chain causes is of the class with this name. Java takes a Class; Luau classes have no
--- runtime tags to read, so callers pass the class name (Throwable.className).
-function SerializationException.causedBy(self: Throwable.Throwable, className: string): boolean
-	local cause: any = self:getCause()
-	while cause ~= nil and cause ~= self do
-		if type(cause) == "table" and (cause :: Throwable.Throwable).className == className then
+-- Whether a caught value is one: Java's instanceof.
+function SerializationException.instanceOf(value: any): boolean
+	local class = if type(value) == "table" then getmetatable(value) else nil
+	while type(class) == "table" do
+		if class == SerializationException then
 			return true
 		end
-		if type(cause) ~= "table" then
-			return false
-		end
-		cause = (cause :: Throwable.Throwable):getCause()
+		class = getmetatable(class :: any)
 	end
 	return false
 end
 
-function SerializationException.addTrace(self: Throwable.Throwable, info: string)
+-- True if any exception the chain causes is of the class with this name. Java takes a Class; a Throwable knows its
+-- class's name alone, so callers pass that, and a subclass of it doesn't count.
+function SerializationException.causedBy(self: any, className: string): boolean
+	local ex = self
+	while true do
+		local cause = ex:getCause()
+		if cause == nil or cause == ex then
+			return false
+		end
+		if cause.className == className then
+			return true
+		end
+		ex = cause
+	end
+end
+
+-- The message, then "Serialization trace:" and each added line. A missing message writes "null", as StringBuilder's
+-- append of a null String does.
+function SerializationException.getMessage(self: any): string?
+	if self.trace == nil then
+		return self.message
+	end
+	local out = if self.message == nil then "null" else self.message
+	if #out > 0 then
+		out ..= "\n"
+	end
+	return `{out}Serialization trace:{self.trace}`
+end
+
+-- Adds information to the message about where in the object graph serialization failed.
+function SerializationException.addTrace(self: any, info: string)
 	if info == nil then
 		error("IllegalArgumentException: info cannot be null.", 0)
 	end
-	local lines = traces[self]
-	if lines == nil then
-		lines = {}
-		traces[self] = lines
-	end
-	table.insert(lines, info)
+	self.trace = `{self.trace or ""}\n{info}`
 end
 
-return table.freeze(SerializationException)
+return SerializationException

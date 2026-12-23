@@ -1,0 +1,23 @@
+{
+  "about": "Containers and a vault, filled by belts to their capacity, that no core is near.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 3, "y": 8, "config": {"item": "copper"}},
+    {"block": "item-source", "x": 4, "y": 9, "config": {"item": "lead"}},
+    {"block": "conveyor", "x": 4, "x2": 5, "y": 8, "rotation": 0},
+    {"block": "container", "x": 6, "y": 8, "items": {"copper": 290, "coal": 5}},
+    {"block": "vault", "x": 12, "y": 12, "items": {"sand": 995}},
+    {"block": "item-source", "x": 12, "y": 14, "config": {"item": "sand"}},
+    {"block": "item-source", "x": 10, "y": 12, "config": {"item": "scrap"}}
+  ],
+  "actions": [
+    {"tick": 120, "do": "damage", "x": 6, "y": 8, "amount": 20},
+    {"tick": 160, "do": "kill", "x": 12, "y": 12}
+  ],
+  "ticks": 240,
+  "sample": 30,
+  "metrics": ["builds", "fires", "rand"],
+  "probe": {"container": ["items.total()", "linkedCore"], "vault": ["items.total()"]}
+}

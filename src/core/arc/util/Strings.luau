@@ -40,6 +40,7 @@
 local Character = require("../../java/Character")
 local Color = require("../graphics/Color")
 local Colors = require("../graphics/Colors")
+local JavaString = require("../../java/JavaString")
 local Long = require("../../java/Long")
 local Mathf = require("../math/Mathf")
 local Num = require("../../java/Num")
@@ -153,26 +154,6 @@ local function concatUnits(a: { number }, b: { number }): { number }
 	local out = table.clone(a)
 	table.move(b, 1, #b, #out + 1, out)
 	return out
-end
-
--- Java's String.getBytes(UTF_8): the string's UTF-8, with '?' for a surrogate that isn't half of a pair.
-local function javaBytes(s: string): string
-	if utf8.len(s) then
-		return s
-	end
-	local units = chars(s)
-	for i, unit in units do
-		if unit >= 0xd800 and unit < 0xe000 then
-			local high = unit < 0xdc00
-			local partner = if high then units[i + 1] else units[i - 1]
-			local paired = partner ~= nil
-				and (if high then partner >= 0xdc00 and partner < 0xe000 else partner >= 0xd800 and partner < 0xdc00)
-			if not paired then
-				units[i] = 0x3f
-			end
-		end
-	end
-	return fromUnits(units)
 end
 
 -- The index, from 0, of the first run of units equal to target at or after from, or -1: Java's indexOf.
@@ -331,7 +312,7 @@ local TWO32 = 4294967296
 -- The SHA-256 hash of the string's UTF-8 bytes (Java's MessageDigest "SHA-256"), as 32 signed bytes.
 function Strings.sha256(str: string): { number }
 	local bxor, band, rrotate, rshift = bit32.bxor, bit32.band, bit32.rrotate, bit32.rshift
-	local bytes = javaBytes(str)
+	local bytes = JavaString.getBytes(str)
 	local length = #bytes
 	-- The message, a 1 bit, zeros to 56 bytes past a multiple of 64, and its length in bits as 64 bits, big-endian.
 	local total = length + 1 + (55 - length) % 64 + 8
@@ -686,7 +667,7 @@ end
 -- the UTF-8 as %XX.
 function Strings.encode(str: string): string
 	return (
-		string.gsub(javaBytes(str), "[^%w.%-*_]", function(c: string): string
+		string.gsub(JavaString.getBytes(str), "[^%w.%-*_]", function(c: string): string
 			return if c == " " then "+" else string.format("%%%02X", string.byte(c))
 		end)
 	)
@@ -1409,64 +1390,12 @@ end
 
 -- The string's UTF-8 as a zlib stream, as signed bytes.
 function Strings.deflate(str: string): { number }
-	local deflated = Zlib.deflate(buffer.fromstring(javaBytes(str)))
+	local deflated = Zlib.deflate(buffer.fromstring(JavaString.getBytes(str)))
 	local out = table.create(buffer.len(deflated))
 	for i = 0, buffer.len(deflated) - 1 do
 		out[i + 1] = buffer.readi8(deflated, i)
 	end
 	return out
-end
-
-local REPLACEMENT_CHAR = utf8.char(0xfffd)
-
--- Java's new String(bytes, UTF_8): each malformed sequence as U+FFFD. One is a byte that can't start a sequence, the
--- longest start of one that stops short, or a whole three bytes that would be a surrogate (Java reads 0xED's second
--- byte as any other's, and finds the surrogate after).
-local function decodeUtf8(raw: string): string
-	if utf8.len(raw) then
-		return raw
-	end
-	local out = {}
-	local i, n = 1, #raw
-	while i <= n do
-		local b = string.byte(raw, i)
-		-- How many bytes the sequence b starts takes, and the range its second byte must be in.
-		local size, low, high = 0, 0x80, 0xbf
-		if b < 0x80 then
-			size = 1
-		elseif b >= 0xc2 and b <= 0xdf then
-			size = 2
-		elseif b >= 0xe0 and b <= 0xef then
-			size = 3
-			if b == 0xe0 then
-				low = 0xa0
-			end
-		elseif b >= 0xf0 and b <= 0xf4 then
-			size = 4
-			if b == 0xf0 then
-				low = 0x90
-			elseif b == 0xf4 then
-				high = 0x8f
-			end
-		end
-		-- How many of them are there: the lead, then a second in low..high, then the rest in 0x80..0xbf.
-		local good = 1
-		local second = string.byte(raw, i + 1)
-		if size > 1 and second ~= nil and second >= low and second <= high then
-			good = 2
-			while good < size do
-				local c = string.byte(raw, i + good)
-				if c == nil or c < 0x80 or c > 0xbf then
-					break
-				end
-				good += 1
-			end
-		end
-		local surrogate = b == 0xed and good == 3 and (second :: number) >= 0xa0
-		table.insert(out, if good == size and not surrogate then string.sub(raw, i, i + size - 1) else REPLACEMENT_CHAR)
-		i += good
-	end
-	return table.concat(out)
 end
 
 -- The UTF-8 text of a zlib stream of signed bytes. A stream that isn't zlib errors, and so does one that stops short,
@@ -1476,7 +1405,7 @@ function Strings.undeflate(bytes: { number }): string
 	for i, b in bytes do
 		buffer.writei8(data, i - 1, b)
 	end
-	return decodeUtf8(buffer.tostring(Zlib.inflate(data)))
+	return JavaString.fromBytes(buffer.tostring(Zlib.inflate(data)))
 end
 
 return Strings

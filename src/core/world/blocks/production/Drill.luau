@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Drill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, getDrillTime, canMine, countOre, setStats and the bar slot; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents, the booster stat and the drawing.
 
 -- A block that mines the ore under it: countOre picks the dominant mineable item under a
 -- tile, and its building produces it every getDrillTime ticks, faster with a liquid boost.
@@ -14,28 +14,34 @@
 --     and countOre are whole over a tile that has them; the Tiles come with the world.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: DrillBuild, upstream's inner class, comes with the buildings.
+--   - The building: DrillBuild is whole but for its drawing.
+--     It runs on Building's behavior, which the world lane is porting: until that lands
+--     an update errors, and tests/productionreplay.luau holds only the rest to Java.
 --   - Rendering: the regions stay nil, and drawPlanConfig and drawPlace draw. icons hands
 --     the regions back unset, as LiquidBlock's does.
---   - Stats: setStats' booster line reads StatUnit.timesSpeed's bundle text, and its
---     drillables filter runs only inside that value's display, so both error there (the
---     bundle and the UI tables). UI: setBars' drill-speed bar is stored under its name, its contents
+--   - Stats: setStats' booster line reads StatUnit.timesSpeed's bundle text.
+--     UI: setBars' drill-speed bar is stored under its name, its contents
 --     error, as every bar's do. The sounds are nil, as every block's are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
+local Floor = require("../environment/Floor")
 local Fx = require("../../../content/Fx")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
 local ObjectIntMap = require("../../../arc/struct/ObjectIntMap")
 local Seq = require("../../../arc/struct/Seq")
-local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -193,7 +199,6 @@ end
 function Drill.setStats(self: Drill)
 	Block.setStats(self)
 
-	-- The filter runs only inside the drillables display, as Junction's value does.
 	self.stats:add(
 		Stat.drillTier,
 		StatValues.drillables(
@@ -201,8 +206,13 @@ function Drill.setStats(self: Drill)
 			self.hardnessDrillMultiplier,
 			self.size * self.size,
 			self.drillMultipliers,
-			function(_b: any): boolean
-				return notPorted("UI")
+			function(b: any): boolean
+				return Floor.instanceOf(b)
+					and not b.wallOre
+					and b.itemDrop ~= nil
+					and b.itemDrop.hardness <= self.tier
+					and (self.blockedItems == nil or not self.blockedItems:contains(b.itemDrop))
+					and ((Vars.indexer :: any):isBlockPresent(b) or Vars.state:isMenu())
 			end
 		)
 	)
@@ -299,6 +309,149 @@ end
 
 -- A dumped Drill's collections back in their classes, for a subclass's init (port-only).
 Drill.adoptCollections = adoptCollections
+
+-- Java's Drill.DrillBuild. Its fields progress and warmup share their names with methods, so they are progressField
+-- and warmupField.
+local DrillBuild: any = setmetatable({}, Building)
+DrillBuild.__index = DrillBuild
+Drill.DrillBuild = DrillBuild
+Drill.buildClass = DrillBuild
+
+function DrillBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.progressField = 0
+	self.warmupField = 0
+	self.timeDrilled = 0
+	self.lastDrillSpeed = 0
+
+	self.dominantItems = 0
+	self.dominantItem = nil
+end
+
+function DrillBuild.shouldConsume(self: any): boolean
+	return self.items:total() < self.block.itemCapacity and self.enabled and self.dominantItem ~= nil
+end
+
+function DrillBuild.shouldAmbientSound(self: any): boolean
+	return self.efficiency > f32(0.01) and self.items:total() < self.block.itemCapacity
+end
+
+function DrillBuild.ambientVolume(self: any): number
+	return f32(f32(self.efficiency * (self.block.size * self.block.size)) / 4)
+end
+
+function DrillBuild.drawSelect(self: any)
+	self:drawItemSelection(self.dominantItem)
+end
+
+function DrillBuild.pickedUp(self: any)
+	self.dominantItem = nil
+end
+
+function DrillBuild.onProximityUpdate(self: any)
+	Building.onProximityUpdate(self)
+
+	local block = self.block
+	block:countOre(self.tile)
+	self.dominantItem = block.returnItem
+	self.dominantItems = block.returnCount
+end
+
+function DrillBuild.senseObject(self: any, sensor: any): any
+	if sensor == LAccess.firstItem then
+		return self.dominantItem
+	end
+	return Building.senseObject(self, sensor)
+end
+
+function DrillBuild.updateTile(self: any)
+	local block = self.block
+	if self:timer(block.timerDump, f32(block.dumpTime / self.timeScale)) then
+		self:dump(if self.dominantItem ~= nil and self.items:has(self.dominantItem) then self.dominantItem else nil)
+	end
+
+	if self.dominantItem == nil then
+		return
+	end
+
+	self.timeDrilled = f32(self.timeDrilled + f32(self.warmupField * self:delta()))
+
+	-- Java's local is named delay, which the purity scan bans.
+	local delayTicks = block:getDrillTime(self.dominantItem)
+
+	if self.items:total() < block.itemCapacity and self.dominantItems > 0 and self.efficiency > 0 then
+		local speed = f32(Mathf.lerp(1, block.liquidBoostIntensity, self.optionalEfficiency) * self.efficiency)
+
+		self.lastDrillSpeed = f32(f32(f32(speed * self.dominantItems) * self.warmupField) / delayTicks)
+		self.warmupField = Mathf.approachDelta(self.warmupField, speed, block.warmupSpeed)
+		self.progressField =
+			f32(self.progressField + f32(f32(f32(self:delta() * self.dominantItems) * speed) * self.warmupField))
+
+		if Mathf.chanceDelta(f32(block.updateEffectChance * self.warmupField)) then
+			local ex = f32(self.x + Mathf.range(f32(block.size * 2)))
+			block.updateEffect:at(ex, f32(self.y + Mathf.range(f32(block.size * 2))))
+		end
+	else
+		self.lastDrillSpeed = 0
+		self.warmupField = Mathf.approachDelta(self.warmupField, 0, block.warmupSpeed)
+		return
+	end
+
+	if self.dominantItems > 0 and self.progressField >= delayTicks and self.items:total() < block.itemCapacity then
+		local amount = Num.toInt(f32(self.progressField / delayTicks))
+		for _ = 1, amount do
+			self:offload(self.dominantItem)
+		end
+
+		self.progressField = math.fmod(self.progressField, delayTicks)
+
+		if self.wasVisible and Mathf.chanceDelta(f32(block.drillEffectChance * self.warmupField)) then
+			local ex = f32(self.x + Mathf.range(block.drillEffectRnd))
+			block.drillEffect:at(ex, f32(self.y + Mathf.range(block.drillEffectRnd)), self.dominantItem.color)
+		end
+	end
+end
+
+function DrillBuild.progress(self: any): number
+	return if self.dominantItem == nil
+		then 0
+		else Mathf.clamp(f32(self.progressField / self.block:getDrillTime(self.dominantItem)))
+end
+
+function DrillBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.progress and self.dominantItem ~= nil then
+		return self.progressField
+	end
+	return Building.sense(self, sensor)
+end
+
+function DrillBuild.drawCracks(_self: any) end
+
+function DrillBuild.drawDefaultCracks(self: any)
+	Building.drawCracks(self)
+end
+
+function DrillBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function DrillBuild.version(_self: any): number
+	return 1
+end
+
+function DrillBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:f(self.progressField)
+	write:f(self.warmupField)
+end
+
+function DrillBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	if revision >= 1 then
+		self.progressField = read:f()
+		self.warmupField = read:f()
+	end
+end
 
 -- Whether x is a Drill: its class, or a superclass of its class, is Drill.
 function Drill.instanceOf(x: any): boolean

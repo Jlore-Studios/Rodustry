@@ -1,0 +1,23 @@
+{
+  "about": "Sublimates on ozone and on cyanogen: a flame per liquid.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), liquids (liquids)",
+  "map": {"width": 36, "height": 28, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "sublimate", "x": 8, "y": 8},
+    {"block": "liquid-source", "x": 8, "y": 10, "config": {"liquid": "ozone"}},
+    {"block": "sublimate", "x": 8, "y": 18},
+    {"block": "liquid-source", "x": 8, "y": 20, "config": {"liquid": "cyanogen"}}
+  ],
+  "units": [
+    {"type": "locus", "x": 20, "y": 8, "team": "crux", "rotation": 180},
+    {"type": "locus", "x": 20, "y": 18, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 240,
+  "sample": 20,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "sublimate": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target", "lastLength", "activated"],
+    "bullet": ["lifetime", "time", "rotation()"]
+  }
+}

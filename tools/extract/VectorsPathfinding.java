@@ -1,0 +1,818 @@
+// Rodustry: original file (GPL-3.0).
+// Test vectors for the pathfinding lane (docs/LANES.md): what upstream's ai/ package answers on small worlds, written to
+// RODUSTRY_OUT/vectors/path*.json. The specs under tests/core/ai check the port against them. Run it with
+// RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsPathfinding.java.
+//
+// Everything upstream's pathfinding threads do is done here on this thread, a pass at a time (pass()), since a thread's
+// timing would make the output differ from run to run. Floats are written as their bits.
+package rodustry;
+
+import arc.*;
+import arc.backend.headless.*;
+import arc.files.*;
+import arc.func.*;
+import arc.math.*;
+import arc.math.geom.*;
+import arc.struct.*;
+import arc.util.*;
+import mindustry.*;
+import mindustry.ai.*;
+import mindustry.content.*;
+import mindustry.core.*;
+import mindustry.game.EventType.*;
+import mindustry.game.*;
+import mindustry.gen.*;
+import mindustry.net.*;
+import mindustry.type.*;
+import mindustry.world.*;
+import mindustry.world.blocks.environment.*;
+import mindustry.world.blocks.storage.CoreBlock.*;
+import mindustry.world.meta.*;
+import org.junit.jupiter.api.*;
+
+import java.lang.reflect.*;
+import java.nio.charset.*;
+import java.nio.file.*;
+import java.util.*;
+
+import static mindustry.Vars.*;
+
+public class VectorsPathfinding{
+
+    @Test
+    public void write() throws Throwable{
+        String out = System.getenv("RODUSTRY_OUT");
+        if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
+        java.nio.file.Path dir = Paths.get(out, "vectors");
+        java.nio.file.Files.createDirectories(dir);
+        write(dir, "pathfindqueue", queue());
+        write(dir, "pathcosts", costs());
+        launch();
+        write(dir, "pathfinder", pathfinder());
+        write(dir, "pathindexer", indexer());
+        write(dir, "pathspawner", spawner());
+    }
+
+    static void write(java.nio.file.Path dir, String name, String text) throws Exception{
+        java.nio.file.Files.write(dir.resolve(name + ".json"), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
+    static void launch() throws Throwable{
+        boolean[] begins = {false};
+        Throwable[] error = {null};
+        ApplicationCore core = new ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    Core.settings.setDataDirectory(new Fi(java.nio.file.Files.createTempDirectory("rodustry-path").toFile()));
+                }catch(Exception e){
+                    throw new RuntimeException(e);
+                }
+                headless = true;
+                net = new Net(null);
+                tree = new FileTree();
+                Vars.init();
+                world = new World();
+                content.createBaseContent();
+                add(logic = new Logic());
+                add(netServer = new NetServer());
+                content.init();
+            }
+
+            @Override
+            public void init(){
+                super.init();
+                begins[0] = true;
+                Thread.currentThread().interrupt();
+            }
+        };
+        new HeadlessApplication(core, t -> {
+            if(!begins[0]) error[0] = t;
+        });
+        while(!begins[0]){
+            if(error[0] != null) throw error[0];
+            Thread.sleep(10);
+        }
+        Thread.sleep(100);
+    }
+
+    // Reflection into upstream's private and package-private members.
+
+    static Field field(Class<?> type, String name) throws Exception{
+        Field f = type.getDeclaredField(name);
+        f.setAccessible(true);
+        return f;
+    }
+
+    static Object get(Object owner, String name) throws Exception{
+        Class<?> type = owner.getClass();
+        while(type != null){
+            try{
+                return field(type, name).get(owner);
+            }catch(NoSuchFieldException e){
+                type = type.getSuperclass();
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    static Object call(Object owner, String name, Class<?>[] types, Object... args) throws Exception{
+        Method m = owner.getClass().getDeclaredMethod(name, types);
+        m.setAccessible(true);
+        return m.invoke(owner, args);
+    }
+
+    /** The tasks upstream posted to the main thread. */
+    static void runPosted() throws Exception{
+        ((TaskQueue)get(Core.app, "runnables")).run();
+    }
+
+    /** One pass of the Pathfinder thread's loop, with no time limit. */
+    static void pass() throws Exception{
+        ((TaskQueue)get(pathfinder, "queue")).run();
+        @SuppressWarnings("unchecked")
+        Seq<Pathfinder.Flowfield> list = (Seq<Pathfinder.Flowfield>)get(pathfinder, "threadList");
+        for(Pathfinder.Flowfield data : list){
+            Field dirty = field(Pathfinder.Flowfield.class, "dirty");
+            if(dirty.getBoolean(data) && ((IntQueue)get(data, "frontier")).size == 0){
+                call(pathfinder, "updateTargets", new Class<?>[]{Pathfinder.Flowfield.class}, data);
+                dirty.setBoolean(data, false);
+            }
+            call(pathfinder, "updateFrontier", new Class<?>[]{Pathfinder.Flowfield.class, long.class}, data, -1L);
+        }
+        runPosted();
+    }
+
+    // JSON.
+
+    static String ints(int[] a, int n){
+        StringBuilder out = new StringBuilder("[");
+        for(int i = 0; i < n; i++){
+            if(i > 0) out.append(',');
+            out.append(a[i]);
+        }
+        return out.append(']').toString();
+    }
+
+    static String ints(int[] a){
+        return ints(a, a.length);
+    }
+
+    static String quote(String s){
+        return "\"" + s + "\"";
+    }
+
+    static long bits(float f){
+        return Float.floatToRawIntBits(f) & 0xffffffffL;
+    }
+
+    // PathfindQueue: a random run of adds, polls, peeks and clears, with the arrays after each.
+
+    static String queue(){
+        StringJoiner cases = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(int c = 0; c < 6; c++){
+            Rand rand = new Rand(100 + c);
+            int capacity = new int[]{12, 1, 0, 64, 12, 3}[c];
+            PathfindQueue q = c == 0 ? new PathfindQueue() : new PathfindQueue(capacity);
+            StringJoiner ops = new StringJoiner(",\n", "[\n", "\n]");
+            int count = c == 3 || c == 4 ? 260 : 90;
+            for(int i = 0; i < count; i++){
+                int kind = rand.random(99);
+                String op;
+                if(kind < (c == 3 || c == 4 ? 75 : 55)){
+                    int e = rand.random(-1000, 1000);
+                    // Few distinct weights, so many tie; some fractional, one in a while infinite.
+                    float w = kind == 0 ? Float.POSITIVE_INFINITY : kind < 20 ? rand.random(0, 5) : rand.random(-3f, 9f);
+                    boolean added = q.add(e, w);
+                    op = "[\"add\"," + e + "," + bits(w) + "," + added + "]";
+                }else if(kind < 92){
+                    op = "[\"poll\"," + q.poll() + "]";
+                }else if(kind < 99 || c == 3){
+                    op = "[\"peek\"," + q.peek() + "," + q.empty() + "]";
+                }else{
+                    q.clear();
+                    op = "[\"clear\"]";
+                }
+                long[] w = new long[q.size];
+                for(int j = 0; j < q.size; j++) w[j] = bits(q.weights[j]);
+                ops.add("{\"op\":" + op + ",\"length\":" + q.queue.length + ",\"queue\":" + ints(q.queue, q.size)
+                    + ",\"weights\":" + Arrays.toString(w).replace(" ", "") + "}");
+            }
+            cases.add("{\"capacity\":" + (c == 0 ? "null" : "" + capacity) + ",\"ops\":" + ops + "}");
+        }
+        return cases.toString();
+    }
+
+    // The cost functions of both pathfinders on random packed tiles, and PathTile's packing.
+
+    static String costs(){
+        Rand rand = new Rand(7);
+        StringJoiner tiles = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 700; i++){
+            boolean[] b = new boolean[12];
+            // The first rows are single flags, so each flag's own cost shows.
+            for(int j = 0; j < b.length; j++) b[j] = i < 12 ? i == j : i < 24 ? i - 12 != j : rand.chance(i % 3 == 0 ? 0.25 : 0.5);
+            int health = i < 24 ? 0 : i % 4 == 0 ? 0 : rand.random(0, 255);
+            int team = i < 24 ? 0 : new int[]{0, 1, 2, 255, 6}[rand.random(4)];
+            int tile = PathTile.get(health, team, b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11]);
+            StringJoiner args = new StringJoiner(",", "[", "]");
+            args.add("" + health).add("" + team);
+            for(boolean v : b) args.add("" + v);
+            StringJoiner out = new StringJoiner(",", "[", "]");
+            for(int t : new int[]{1, 2, 255}){
+                StringJoiner flow = new StringJoiner(",", "[", "]"), control = new StringJoiner(",", "[", "]");
+                Pathfinder.costTypes.each(c -> flow.add("" + c.getCost(t, tile)));
+                ControlPathfinder.costTypes.each(c -> control.add("" + c.getCost(t, tile)));
+                out.add("{\"team\":" + t + ",\"flow\":" + flow + ",\"control\":" + control + "}");
+            }
+            tiles.add("{\"args\":" + args + ",\"tile\":" + tile + ",\"costs\":" + out + "}");
+        }
+        return tiles + "\n";
+    }
+
+    // Worlds.
+
+    static final class W{
+        final String name;
+        final int w, h;
+        String[] floors;
+        final int[] floor, wall;
+        final java.util.List<Object[]> builds = new ArrayList<>(); // block name, x, y, team
+        final java.util.List<Object[]> edits = new ArrayList<>(); // block name, x, y, team
+        final java.util.List<int[]> spawns = new ArrayList<>();
+        boolean coreCapture;
+        // The overlays laid on the floor, by name, each on some tiles (0 is none); and the block walls are made of.
+        String[] overlays = {"air"};
+        int[] overlay;
+        String wallBlock = "stone-wall";
+
+        W(String name, int w, int h, String... floors){
+            this.name = name;
+            this.w = w;
+            this.h = h;
+            this.floors = floors;
+            floor = new int[w * h];
+            wall = new int[w * h];
+            overlay = new int[w * h];
+        }
+
+        W build(String block, int x, int y, int team){
+            builds.add(new Object[]{block, x, y, team});
+            return this;
+        }
+
+        W edit(String block, int x, int y, int team){
+            edits.add(new Object[]{block, x, y, team});
+            return this;
+        }
+
+        W spawn(int x, int y){
+            spawns.add(new int[]{x, y});
+            return this;
+        }
+
+        /** Blobs of each floor after the first, and of walls. */
+        W noise(long seed, int blobs, int walls){
+            Rand rand = new Rand(seed);
+            for(int i = 0; i < blobs; i++) blob(rand, floor, 1 + rand.random(floors.length - 2));
+            for(int i = 0; i < walls; i++) blob(rand, wall, 1);
+            return this;
+        }
+
+        /** Blobs of each overlay after the first. */
+        W ores(long seed, int blobs, String... overlays){
+            this.overlays = overlays;
+            Rand rand = new Rand(seed);
+            for(int i = 0; i < blobs; i++) blob(rand, overlay, 1 + rand.random(overlays.length - 2));
+            return this;
+        }
+
+        void blob(Rand rand, int[] out, int value){
+            int cx = rand.random(w - 1), cy = rand.random(h - 1), r = rand.random(1, 4);
+            for(int x = cx - r; x <= cx + r; x++){
+                for(int y = cy - r; y <= cy + r; y++){
+                    if(x >= 0 && y >= 0 && x < w && y < h && Mathf.within(x, y, cx, cy, r + 0.3f)) out[x + y * w] = value;
+                }
+            }
+        }
+
+        void load() throws Exception{
+            logic.reset();
+            Rules rules = new Rules();
+            rules.waves = true;
+            rules.coreCapture = coreCapture;
+            rules.canGameOver = false;
+            state.rules = rules;
+            Tiles tiles = world.resize(w, h);
+            world.beginMapLoad();
+            tiles.fill();
+            for(int i = 0; i < w * h; i++){
+                Tile tile = tiles.geti(i);
+                tile.setFloor((Floor)content.block(floors[floor[i]]));
+                if(overlay[i] != 0) tile.setOverlay(content.block(overlays[overlay[i]]));
+                if(wall[i] == 1) tile.setBlock(content.block(wallBlock));
+            }
+            for(int[] s : spawns) tiles.getn(s[0], s[1]).setOverlay(Blocks.spawn);
+            for(Object[] b : builds) put(b);
+            world.endMapLoad();
+            call(Vars.pathfinder, "stop", new Class<?>[0]);
+            call(Vars.controlPath, "stop", new Class<?>[0]);
+            runPosted();
+        }
+
+        void put(Object[] b){
+            world.tile((int)b[1], (int)b[2]).setBlock(content.block((String)b[0]), Team.get((int)b[3]));
+        }
+
+        String json(){
+            StringJoiner f = new StringJoiner(",", "[", "]");
+            for(String s : floors) f.add(quote(s));
+            StringJoiner o = new StringJoiner(",", "[", "]");
+            for(String s : overlays) o.add(quote(s));
+            StringJoiner s = new StringJoiner(",", "[", "]");
+            for(int[] p : spawns) s.add(ints(p));
+            return "\"name\":" + quote(name) + ",\"w\":" + w + ",\"h\":" + h + ",\"coreCapture\":" + coreCapture
+                + ",\"floors\":" + f + ",\"floor\":" + ints(floor) + ",\"wall\":" + ints(wall) + ",\"wallBlock\":" + quote(wallBlock)
+                + (overlays.length == 1 ? "" : ",\"overlays\":" + o + ",\"overlay\":" + ints(overlay)) + ",\"spawns\":" + s
+                + ",\"builds\":" + placed(builds) + ",\"edits\":" + placed(edits);
+        }
+
+        static String placed(java.util.List<Object[]> list){
+            StringJoiner out = new StringJoiner(",", "[", "]");
+            for(Object[] b : list) out.add("[" + quote((String)b[0]) + "," + b[1] + "," + b[2] + "," + b[3] + "]");
+            return out.toString();
+        }
+    }
+
+    static java.util.List<W> worlds(){
+        java.util.List<W> out = new ArrayList<>();
+        W ground = new W("ground", 34, 26, "stone", "deep-water", "shallow-water", "magmarock", "slag", "tar")
+            .noise(11, 9, 14)
+            .spawn(30, 22)
+            .build("core-shard", 4, 4, 1).build("copper-wall", 9, 4, 1).build("copper-wall", 9, 5, 1)
+            .build("titanium-wall-large", 9, 8, 1).build("conveyor", 12, 4, 1).build("door", 13, 6, 1)
+            .build("shielded-wall", 14, 9, 1).build("thorium-wall", 15, 9, 2).build("copper-wall", 20, 9, 0)
+            .build("core-foundation", 27, 14, 2).build("container", 6, 10, 1).build("vault", 9, 14, 1)
+            .build("blast-door", 17, 5, 1)
+            .edit("copper-wall", 10, 5, 1).edit("air", 9, 4, 0).edit("thorium-wall-large", 16, 12, 1)
+            .edit("air", 9, 8, 0).edit("copper-wall", 20, 9, 2)
+            .edit("blast-door", 6, 7, 1);
+        out.add(ground);
+        out.add(new W("water", 28, 28, "deep-water", "stone", "shallow-water", "sand-water", "deep-tainted-water")
+            .noise(23, 22, 6)
+            .spawn(24, 3)
+            .build("core-shard", 5, 20, 1).build("copper-wall", 10, 18, 1).build("titanium-wall", 12, 18, 2)
+            .edit("copper-wall", 11, 17, 1).edit("air", 10, 18, 0));
+        W capture = new W("capture", 17, 30, "sand-floor", "space", "molten-slag", "deep-water")
+            .noise(5, 8, 8)
+            .build("core-shard", 8, 4, 1).build("core-shard", 8, 25, 0).build("copper-wall", 8, 12, 0)
+            .build("scrap-wall-huge", 4, 16, 0).build("battery", 12, 20, 1)
+            .edit("scrap-wall", 5, 13, 2);
+        capture.coreCapture = true;
+        out.add(capture);
+        return out;
+    }
+
+    static final int[][] FIELDS = {{2, 0}, {2, 1}, {2, 2}, {2, 3}, {2, 4}, {2, 5}, {1, 0}};
+
+    /** The packed tiles, and every field in FIELDS: its targets, search, weights and where each tile's unit goes. */
+    static String snapshot() throws Exception{
+        StringJoiner fields = new StringJoiner(",\n", "[\n", "\n]");
+        for(int[] f : FIELDS){
+            Pathfinder.Flowfield field = pathfinder.getField(Team.get(f[0]), f[1], Pathfinder.fieldCore);
+            pass();
+            int n = world.width() * world.height();
+            int[] wide = new int[n], narrow = new int[n];
+            for(int i = 0; i < n; i++){
+                wide[i] = pathfinder.getTargetTile(world.tiles.geti(i), field, true).array();
+                narrow[i] = pathfinder.getTargetTile(world.tiles.geti(i), field, false).array();
+            }
+            IntSeq targets = (IntSeq)get(field, "targets");
+            fields.add("{\"team\":" + f[0] + ",\"cost\":" + f[1] + ",\"targets\":" + ints(targets.items, targets.size)
+                + ",\"search\":" + get(field, "search") + ",\"weights\":" + ints(field.completeWeights)
+                + ",\"wide\":" + ints(wide) + ",\"narrow\":" + ints(narrow) + "}");
+        }
+        return "{\"tiles\":" + ints((int[])get(pathfinder, "tiles")) + ",\"fields\":" + fields + "}";
+    }
+
+    static String pathfinder() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(W w : worlds()){
+            w.load();
+            StringJoiner preloaded = new StringJoiner(",", "[", "]");
+            Pathfinder.Flowfield[][][] cache = (Pathfinder.Flowfield[][][])get(pathfinder, "cache");
+            for(int t = 0; t < 256; t++){
+                for(int c = 0; c < 8; c++){
+                    if(cache[t][c][0] != null) preloaded.add("[" + t + "," + c + "," + cache[t][c][0].hasCompleteWeights() + "]");
+                }
+            }
+            StringJoiner snaps = new StringJoiner(",\n", "[\n", "\n]");
+            snaps.add(snapshot());
+            StringJoiner astar = new StringJoiner(",\n", "[\n", "\n]");
+            astar(astar, w);
+            for(Object[] e : w.edits){
+                w.put(e);
+                // A refresh is due, whatever the clock says.
+                field(Pathfinder.class, "lastRefreshTime").setLong(pathfinder, 0);
+                Events.fire(Trigger.afterGameUpdate);
+                // The first pass marks the fields dirty and updates them.
+                pass();
+                snaps.add(snapshot());
+            }
+            out.add("{" + w.json() + ",\"preloaded\":" + preloaded + ",\"enemies\":" + enemies()
+                + ",\"snapshots\":" + snaps + ",\"astar\":" + astar + "}");
+        }
+        return out.toString();
+    }
+
+    /** Where the enemy cores of each team in FIELDS are, in the order the indexer gives them (after the edits). */
+    static String enemies(){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(int team : new int[]{1, 2}){
+            IntSeq list = new IntSeq();
+            for(Building b : indexer.getEnemy(Team.get(team), BlockFlag.core)) list.add(b.tile.array());
+            out.add("{\"team\":" + team + ",\"cores\":" + ints(list.items, list.size) + "}");
+        }
+        return out.toString();
+    }
+
+    /** Astar between random tiles, with costs that differ from tile to tile and a cost that needs both tiles. */
+    static void astar(StringJoiner out, W w){
+        Rand rand = new Rand(w.w * 31L + w.h);
+        for(int i = 0; i < 24; i++){
+            Tile from = world.tiles.geti(rand.random(w.w * w.h - 1)), to = world.tiles.geti(rand.random(w.w * w.h - 1));
+            int kind = i % 4;
+            Astar.TileHeuristic th = kind == 3 ? new Astar.TileHeuristic(){
+                @Override
+                public float cost(Tile tile){
+                    return 1f;
+                }
+
+                @Override
+                public float cost(Tile a, Tile b){
+                    return a.floor() == b.floor() ? 0.3f : 2.7f;
+                }
+            } : t -> kind == 0 ? 1f : kind == 1 ? (t.x * 7 + t.y * 13) % 11 / 3f : (t.solid() ? 70f : 0f) + 1.1f;
+            Seq<Tile> path = kind == 2 ? Astar.pathfind(from.x, from.y, to.x, to.y, th, (x1, y1, x2, y2) -> 0f, t -> true)
+                : Astar.pathfind(from, to, th, t -> !t.solid());
+            IntSeq ids = new IntSeq();
+            path.each(t -> ids.add(t.array()));
+            out.add("{\"from\":" + from.array() + ",\"to\":" + to.array() + ",\"kind\":" + kind + ",\"path\":" + ints(ids.items, ids.size) + "}");
+        }
+    }
+
+    // BlockIndexer: what it holds and what it answers, as a world loads and after each edit.
+
+    static W indexed(){
+        W w = new W("indexed", 47, 43, "stone", "sand-floor", "darksand", "deep-water").noise(31, 12, 16)
+            .ores(77, 26, "air", "ore-copper", "ore-lead", "ore-titanium", "ore-wall-beryllium", "ore-wall-thorium")
+            .build("core-shard", 5, 6, 1).build("duo", 9, 6, 1).build("ripple", 12, 7, 1).build("hail", 9, 9, 1)
+            .build("wave", 13, 11, 1).build("copper-wall", 8, 12, 1).build("copper-wall", 9, 12, 1)
+            .build("copper-wall", 10, 12, 1).build("titanium-wall-large", 11, 14, 1).build("silicon-smelter", 5, 16, 1)
+            .build("mender", 7, 9, 1).build("container", 14, 16, 1).build("thorium-reactor", 18, 18, 1)
+            .build("world-processor", 10, 10, 1).build("shock-mine", 12, 12, 1).build("battery", 15, 12, 1)
+            .build("core-foundation", 38, 33, 2).build("duo", 33, 33, 2).build("lancer", 34, 36, 2)
+            .build("salvo", 30, 30, 2).build("mechanical-drill", 28, 27, 2).build("thorium-wall", 22, 22, 2)
+            .build("copper-wall", 20, 24, 2).build("scrap-wall", 22, 14, 0).build("scrap-wall-huge", 26, 12, 0)
+            .build("vault", 41, 8, 0).build("duo", 24, 20, 6).build("core-shard", 40, 21, 6);
+        // Enough turrets for their tree to split.
+        for(int i = 0; i < 9; i++) w.build(i % 3 == 0 ? "hail" : "duo", 2 + i * 5, i % 2 == 0 ? 2 : 40, 1);
+        // Vents: a whole 3x3 one, and one with a corner missing.
+        w.floors = new String[]{"stone", "sand-floor", "darksand", "deep-water", "yellow-stone-vent", "ice"};
+        for(int x = 0; x < 3; x++){
+            for(int y = 0; y < 3; y++){
+                w.floor[20 + x + (36 + y) * w.w] = 4;
+                if(x + y > 0) w.floor[26 + x + (37 + y) * w.w] = 4;
+                w.wall[20 + x + (36 + y) * w.w] = w.wall[26 + x + (37 + y) * w.w] = 0;
+            }
+        }
+        // A floor that only lies under a wall.
+        w.floor[30 + 3 * w.w] = 5;
+        w.wall[30 + 3 * w.w] = 1;
+        return w;
+    }
+
+    static final Object[][] INDEX_OPS = {
+        {"damage", 9, 6, 50f}, {"damage", 8, 12, 11.5f}, {"damage", 38, 33, 100f}, {"damage", 9, 12, 79.9995f},
+        {"block", "air", 9, 12, 0}, {"block", "air", 9, 6, 0}, {"damage", 8, 12, 80f}, {"team", 33, 33, 1},
+        {"block", "titanium-wall-large", 9, 12, 1}, {"block", "stone-wall", 21, 5, 0}, {"block", "stone-wall", 22, 5, 0},
+        {"block", "graphitic-wall", 23, 5, 0}, {"block", "air", 21, 5, 0}, {"overlay", "ore-scrap", 25, 5},
+        {"block", "duo", 25, 5, 2}, {"block", "air", 25, 5, 0}, {"block", "salvo", 11, 7, 1}, {"damage", 11, 7, 1f},
+        {"team", 11, 7, 2}, {"floor", "yellow-stone-vent", 26, 37}, {"floor", "stone", 20, 36}, {"block", "air", 40, 21, 0},
+        {"floor", "basalt", 27, 38}, {"team", 22, 14, 6}, {"block", "core-shard", 24, 32, 1}, {"block", "air", 38, 33, 0},
+        // A vent's center goes, and comes back.
+        {"floor", "yellow-stone-vent", 20, 36}, {"floor", "stone", 21, 37}, {"floor", "yellow-stone-vent", 21, 37},
+        // The only scrap goes, then two as far from a point as each other come.
+        {"block", "duo", 25, 5, 2}, {"overlay", "ore-scrap", 10, 25}, {"block", "air", 10, 25, 0},
+        {"overlay", "ore-scrap", 30, 25}, {"block", "air", 30, 25, 0},
+        // A building heals without telling the indexer.
+        {"heal", 34, 36, 7f}, {"damage", 34, 36, 8f}, {"heal", 34, 36, 9999f},
+    };
+
+    static void apply(Object[] op){
+        switch((String)op[0]){
+            case "damage" -> {
+                Building b = world.build((int)op[1], (int)op[2]);
+                b.health = (float)op[3];
+                indexer.notifyHealthChanged(b);
+            }
+            case "heal" -> world.build((int)op[1], (int)op[2]).health = (float)op[3];
+            case "block" -> world.tile((int)op[2], (int)op[3]).setBlock(content.block((String)op[1]), Team.get((int)op[4]));
+            case "team" -> world.build((int)op[1], (int)op[2]).changeTeam(Team.get((int)op[3]));
+            case "floor" -> world.tile((int)op[2], (int)op[3]).setFloor((Floor)content.block((String)op[1]));
+            case "overlay" -> world.tile((int)op[2], (int)op[3]).setOverlay(content.block((String)op[1]));
+        }
+    }
+
+    static String opJson(Object[] op){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(Object o : op) out.add(o instanceof String s ? quote(s) : "" + o);
+        return out.toString();
+    }
+
+    static String builds(Iterable<Building> list){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(Building b : list) out.add("" + b.tile.array());
+        return out.toString();
+    }
+
+    static String build(Building b){
+        return b == null ? "-1" : "" + b.tile.array();
+    }
+
+    static String tile(Tile t){
+        return t == null ? "-1" : "" + t.array();
+    }
+
+    static String quadrants(IntSeq[][][] ores){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(int id = 0; id < ores.length; id++){
+            if(ores[id] == null) continue;
+            for(int x = 0; x < ores[id].length; x++){
+                for(int y = 0; y < ores[id][x].length; y++){
+                    IntSeq list = ores[id][x][y];
+                    if(list != null) out.add("[" + id + "," + x + "," + y + "," + ints(list.items, list.size) + "]");
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    static final int[] TEAMS = {0, 1, 2, 6};
+
+    @SuppressWarnings("unchecked")
+    static String indexed(long seed) throws Exception{
+        StringBuilder out = new StringBuilder("{");
+        StringJoiner present = new StringJoiner(",", "[", "]"), counts = new StringJoiner(",", "[", "]");
+        for(Item item : indexer.getAllPresentOres()) present.add("" + item.id);
+        ObjectIntMap<Item> ores = (ObjectIntMap<Item>)get(indexer, "allOres"), walls = (ObjectIntMap<Item>)get(indexer, "allWallOres");
+        for(Item item : content.items()) counts.add("[" + ores.get(item) + "," + walls.get(item) + "]");
+        out.append("\"present\":").append(present).append(",\"counts\":").append(counts);
+        out.append(",\"ores\":").append(quadrants((IntSeq[][][])get(indexer, "ores")));
+        out.append(",\"wallOres\":").append(quadrants((IntSeq[][][])get(indexer, "wallOres")));
+        StringJoiner active = new StringJoiner(",", "[", "]");
+        for(Team team : (Seq<Team>)get(indexer, "activeTeams")) active.add("" + team.id);
+        out.append(",\"active\":").append(active);
+        StringJoiner blocks = new StringJoiner(",", "[", "]");
+        for(Block b : content.blocks()) if(indexer.isBlockPresent(b)) blocks.add("" + b.id);
+        out.append(",\"blocks\":").append(blocks);
+        StringJoiner vents = new StringJoiner(",", "[", "]");
+        for(Tile t : indexer.getFlaggedFloors(BlockFlag.steamVent)) vents.add("" + t.array());
+        out.append(",\"vents\":").append(vents);
+
+        StringJoiner teams = new StringJoiner(",\n", "[", "]");
+        for(int id : TEAMS){
+            Teams.TeamData data = Team.get(id).data();
+            StringJoiner flags = new StringJoiner(",", "[", "]"), types = new StringJoiner(",", "[", "]"), at = new StringJoiner(",", "[", "]");
+            for(BlockFlag flag : BlockFlag.all){
+                Seq<Building> list = indexer.getFlagged(Team.get(id), flag);
+                if(list.any()) flags.add("[" + flag.ordinal() + "," + builds(list) + "]");
+            }
+            for(Block block : content.blocks()){
+                Seq<Building> list = data.buildingTypes.get(block);
+                if(list != null && list.any()) types.add("[" + quote(block.name) + "," + builds(list) + "]");
+            }
+            for(Building b : data.buildings) at.add("[" + b.indexerBuildIndex + "," + b.indexerBuildTypeIndex + "]");
+            // The order a search of the whole tree gives shows how it is split.
+            Seq<Building> tree = new Seq<>(), turrets = new Seq<>();
+            if(data.buildingTree != null) data.buildingTree.intersect(-50, -50, 900, 900, tree);
+            if(data.turretTree != null) data.turretTree.intersect(-50, -50, 900, 900, turrets);
+            teams.add("{\"id\":" + id + ",\"unitCap\":" + data.unitCap + ",\"buildings\":" + builds(data.buildings) + ",\"at\":" + at
+                + ",\"flags\":" + flags + ",\"types\":" + types + ",\"tree\":" + builds(tree) + ",\"turrets\":" + builds(turrets)
+                + ",\"damaged\":" + builds(indexer.getDamaged(Team.get(id)).copy()) + "}");
+        }
+        out.append(",\"teams\":").append(teams);
+
+        Rand rand = new Rand(seed);
+        StringJoiner queries = new StringJoiner(",\n", "[", "]");
+        Item[] items = {Items.copper, Items.lead, Items.sand, Items.titanium, Items.beryllium, Items.thorium, Items.graphite, Items.scrap};
+        for(int i = 0; i < 44; i++){
+            int kind = i % 11;
+            int id = TEAMS[rand.random(TEAMS.length - 1)];
+            Team team = Team.get(id);
+            int x = rand.random(0, world.width() * 8), y = rand.random(0, world.height() * 8), range = rand.random(4, 200);
+            int size = rand.random(1, 4), flag = rand.random(BlockFlag.all.length - 1);
+            Item item = items[rand.random(items.length - 1)];
+            boolean yes = rand.chance(0.5);
+            Boolf<Building> pred = b -> b.block.size != size;
+            Seq<Building> found = new Seq<>();
+            String result = switch(kind){
+                case 0 -> indexer.eachBlock(team, x, y, range, pred, found::add) + "," + builds(found);
+                case 1 -> indexer.eachBlock(null, x, y, range, pred, found::add) + "," + builds(found);
+                case 2 -> indexer.eachBlock(team, new Rect(x, y, range, range / 2), pred, found::add) + "," + builds(found);
+                case 3 -> {
+                    indexer.allBuildings(x, y, range, found::add);
+                    yield builds(found);
+                }
+                case 4 -> build(indexer.findTile(team, x, y, range, pred, yes)) + "," + build(indexer.findTile(team, x, y, range, pred, yes, team))
+                    + "," + build(indexer.findTile(team, x, y, range, pred));
+                case 5 -> build(indexer.findEnemyTile(team, x, y, range, pred));
+                case 6 -> build(indexer.findEnemyTile(team, x, y, range, b -> b.block.size, pred, yes ? Team.get(2) : null));
+                case 7 -> tile(indexer.findClosestOre(x, y, item));
+                case 8 -> tile(indexer.findClosestWallOre(x, y, item));
+                case 9 -> build(indexer.findClosestFlag(x, y, team, BlockFlag.all[flag]));
+                default -> {
+                    if(team.data().turretTree != null) team.data().turretTree.intersect(x, y, 1, 1, found);
+                    yield builds(found);
+                }
+            };
+            queries.add("{\"kind\":" + kind + ",\"team\":" + id + ",\"x\":" + x + ",\"y\":" + y + ",\"range\":" + range + ",\"size\":" + size
+                + ",\"flag\":" + flag + ",\"item\":" + item.id + ",\"yes\":" + yes + ",\"result\":[" + result + "]}");
+        }
+        out.append(",\"queries\":").append(queries);
+        // Fixed searches: a mine only its own side can target, the nearest wall ores to a corner, and two ores as far away.
+        out.append(",\"mine\":[");
+        for(int id : new int[]{0, 1, 2}){
+            out.append(id > 0 ? "," : "").append(build(indexer.findEnemyTile(Team.get(2), 96, 96, 3, b -> 1f, b -> true, id == 0 ? null : Team.get(id))));
+        }
+        out.append("],\"corner\":[").append(tile(indexer.findClosestWallOre(0, 0, Items.beryllium))).append(",")
+            .append(tile(indexer.findClosestWallOre(0, 0, Items.thorium))).append("],\"scrap\":").append(tile(indexer.findClosestOre(160, 200, Items.scrap)));
+
+        // Without and with the teams that are present, whose order getEnemy follows.
+        StringJoiner enemies = new StringJoiner(",", "[", "]");
+        for(int pass = 0; pass < 2; pass++){
+            state.teams.present.clear();
+            if(pass == 1) for(int id : new int[]{6, 1, 0, 2}) state.teams.present.add(Team.get(id).data());
+            for(int id : TEAMS){
+                for(BlockFlag flag : new BlockFlag[]{BlockFlag.core, BlockFlag.turret, BlockFlag.storage}){
+                    enemies.add("[" + pass + "," + id + "," + flag.ordinal() + "," + builds(indexer.getEnemy(Team.get(id), flag)) + "]");
+                }
+            }
+        }
+        state.teams.present.clear();
+        return out.append(",\"enemies\":").append(enemies).append("}").toString();
+    }
+
+    static String indexer() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(boolean capture : new boolean[]{false, true}){
+            W w = indexed();
+            w.coreCapture = capture;
+            w.load();
+            StringJoiner snaps = new StringJoiner(",\n", "[\n", "\n]"), ops = new StringJoiner(",", "[", "]");
+            snaps.add(indexed(1));
+            java.util.List<Object[]> todo = new ArrayList<>(Arrays.asList(INDEX_OPS).subList(0, capture ? 3 : INDEX_OPS.length));
+            if(!capture){
+                // The nearest walls with ore go, which stay in the index. Then a wall with ore on a floor without any.
+                for(Item item : new Item[]{Items.beryllium, Items.thorium}){
+                    Tile ore = indexer.findClosestWallOre(0, 0, item);
+                    todo.add(new Object[]{"block", "air", (int)ore.x, (int)ore.y, 0});
+                }
+                Tile bare = null;
+                for(Tile t : world.tiles) if(bare == null && t.block() == Blocks.air && t.drop() == null) bare = t;
+                todo.add(new Object[]{"block", "graphitic-wall", (int)bare.x, (int)bare.y, 0});
+            }
+            // The second world only differs in who is an enemy.
+            for(int i = 0; i < todo.size(); i++){
+                apply(todo.get(i));
+                ops.add(opJson(todo.get(i)));
+                snaps.add(indexed(i + 2));
+            }
+            // A world that loads twice indexes the same.
+            if(!capture){
+                Events.fire(new WorldLoadEvent());
+                snaps.add(indexed(99));
+            }
+            out.add("{" + w.json() + ",\"ops\":" + ops + ",\"snapshots\":" + snaps + "}");
+        }
+        return out.toString();
+    }
+
+    // WaveSpawner: where waves come from, and what each spawns.
+
+    static String spawns() throws Exception{
+        StringBuilder out = new StringBuilder("{\"spawns\":[");
+        for(int i = 0; i < spawner.getSpawns().size; i++) out.append(i > 0 ? "," : "").append(spawner.getSpawns().get(i).array());
+        out.append("],\"first\":").append(tile(spawner.getFirstSpawn()));
+        out.append(",\"ground\":").append(spawner.countGroundSpawns()).append(",\"flyers\":").append(spawner.countFlyerSpawns());
+        out.append(",\"count\":").append(spawner.countSpawns());
+        StringJoiner tiles = new StringJoiner(",", "[", "]");
+        spawner.eachGroundSpawn((x, y) -> tiles.add("[" + x + "," + y + "]"));
+        out.append(",\"tiles\":").append(tiles);
+
+        // Every filter: all, each spawn, each core, and a tile that is neither.
+        IntSeq filters = IntSeq.with(-1, Point2.pack(1, 1));
+        spawner.getSpawns().each(t -> filters.add(t.pos()));
+        for(CoreBuild core : state.rules.waveTeam.cores()) filters.add(core.pos());
+        StringJoiner each = new StringJoiner(",", "[", "]");
+        Class<?> consumer = Class.forName("mindustry.ai.WaveSpawner$SpawnConsumer");
+        for(int i = 0; i < filters.size; i++){
+            StringJoiner ground = new StringJoiner(",", "[", "]"), air = new StringJoiner(",", "[", "]");
+            Object cons = Proxy.newProxyInstance(consumer.getClassLoader(), new Class<?>[]{consumer}, (p, m, args) -> {
+                ground.add("[" + bits((float)args[0]) + "," + bits((float)args[1]) + "," + args[2] + "]");
+                return null;
+            });
+            call(spawner, "eachGroundSpawn", new Class<?>[]{int.class, consumer}, filters.get(i), cons);
+            Floatc2 flyer = (x, y) -> air.add("[" + bits(x) + "," + bits(y) + "]");
+            call(spawner, "eachFlyerSpawn", new Class<?>[]{int.class, Floatc2.class}, filters.get(i), flyer);
+            each.add("{\"filter\":" + filters.get(i) + ",\"ground\":" + ground + ",\"air\":" + air + "}");
+        }
+        return out.append(",\"each\":").append(each).append("}").toString();
+    }
+
+    /** A group that records the units it is asked for. */
+    static class Recorder extends SpawnGroup{
+        final StringJoiner out;
+
+        Recorder(StringJoiner out, UnitType type){
+            super(type);
+            this.out = out;
+        }
+
+        @Override
+        public Unit createUnit(Team team, float x, float y, float rotation, int wave, Cons<Unit> cons){
+            out.add("[" + quote(type.name) + "," + team.id + "," + bits(x) + "," + bits(y) + "," + bits(rotation) + "," + wave + "]");
+            return null;
+        }
+    }
+
+    static String wave(W w, int wave, Difficulty difficulty){
+        StringJoiner units = new StringJoiner(",", "[", "]");
+        Recorder ground = new Recorder(units, UnitTypes.dagger), boss = new Recorder(units, UnitTypes.fortress),
+            air = new Recorder(units, UnitTypes.flare), one = new Recorder(units, UnitTypes.crawler), other = new Recorder(units, UnitTypes.mace);
+        ground.unitScaling = 2f;
+        ground.unitAmount = 3;
+        boss.effect = StatusEffects.boss;
+        boss.begin = 2;
+        air.unitScaling = 1f;
+        air.spacing = 2;
+        one.spawn = Point2.pack(w.spawns.get(0)[0], w.spawns.get(0)[1]);
+        other.team = Team.green;
+        other.end = 3;
+        state.rules.spawns = Seq.with(ground, new Recorder(units, null), boss, air, one, other);
+        state.wave = wave;
+        if(difficulty != null){
+            state.rules.sector = Planets.serpulo.sectors.first();
+            Planets.serpulo.campaignRules.difficulty = difficulty;
+        }
+        Mathf.rand.setSeed(wave);
+        spawner.spawnEnemies();
+        state.rules.sector = null;
+        Time.clear();
+        return "{\"wave\":" + wave + ",\"difficulty\":" + (difficulty == null ? "null" : quote(difficulty.name())) + ",\"units\":" + units + "}";
+    }
+
+    static String spawner() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(int i = 0; i < 4; i++){
+            W w = i == 3 ? new W("no player", 24, 24, "stone").spawn(12, 3).build("core-shard", 12, 12, 2)
+                : i == 2 ? new W("sealed", 21, 80, "stone").spawn(18, 77).build("core-shard", 10, 5, 1).build("core-shard", 10, 74, 2)
+                : (i == 0 ? new W("two spawns", 40, 31, "stone", "sand-floor").noise(3, 6, 5).spawn(33, 25).spawn(4, 27)
+                    .build("core-shard", 8, 5, 1).build("core-shard", 30, 6, 2)
+                : new W("walled in", 36, 44, "stone", "sand-floor").noise(9, 6, 4).spawn(18, 40)
+                    .build("core-shard", 5, 5, 1).build("core-foundation", 28, 34, 2).build("core-shard", 6, 36, 2)
+                    .build("scrap-wall-gigantic", 22, 28, 0).build("scrap-wall-gigantic", 18, 24, 0).build("scrap-wall-huge", 25, 29, 0));
+            // Farther than a core's units can be pushed.
+            if(i == 2) Arrays.fill(w.wall, 9 * w.w, 71 * w.w, 1);
+            w.load();
+            StringJoiner cases = new StringJoiner(",\n", "[\n", "\n]");
+            for(int j = 0; j < 8; j++){
+                state.rules.attackMode = (j & 1) != 0;
+                state.rules.airUseSpawns = (j & 2) != 0;
+                state.rules.wavesSpawnAtCores = (j & 4) == 0;
+                cases.add("{\"attackMode\":" + state.rules.attackMode + ",\"airUseSpawns\":" + state.rules.airUseSpawns
+                    + ",\"wavesSpawnAtCores\":" + state.rules.wavesSpawnAtCores + ",\"result\":" + spawns() + "}");
+            }
+            state.rules.attackMode = true;
+            state.rules.airUseSpawns = false;
+            state.rules.wavesSpawnAtCores = true;
+            // The shockwaves would destroy the player's core, and then no ground unit comes from the wave team's.
+            state.rules.dropZoneRadius = 4f;
+            StringJoiner waves = new StringJoiner(",\n", "[\n", "\n]");
+            for(int wave : new int[]{1, 2, 3, 4, 7}) waves.add(wave(w, wave, null));
+            for(Difficulty d : Difficulty.values()) waves.add(wave(w, 7, d));
+            state.rules.spawns = new Seq<>();
+            // A core that sends its units somewhere, then overlays that change.
+            state.rules.waveTeam.core().commandPos = new Vec2(100.5f, 60.25f);
+            String command = spawns();
+            StringJoiner overlays = new StringJoiner(",\n", "[\n", "\n]");
+            for(Object[] op : new Object[][]{{"overlay", "spawn", 12, 20}, {"overlay", "air", w.spawns.get(0)[0], w.spawns.get(0)[1]}, {"overlay", "ore-copper", 12, 20}}){
+                apply(op);
+                overlays.add("{\"op\":" + opJson(op) + ",\"result\":" + spawns() + "}");
+            }
+            out.add("{" + w.json() + ",\"cases\":" + cases + ",\"waves\":" + waves + ",\"command\":" + command + ",\"overlayOps\":" + overlays + "}");
+        }
+        return out.toString();
+    }
+}

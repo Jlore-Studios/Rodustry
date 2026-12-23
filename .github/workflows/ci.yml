@@ -80,7 +80,8 @@ jobs:
           path: upstream
           key: upstream-${{ hashFiles('tools/upstream.env') }}
       - run: sh tools/fetch-upstream.sh
-      - run: lune run tests/run
+      # The machine has four cores, and a spec runs on one.
+      - run: lune run tests/run --jobs 4
 
   build:
     runs-on: ubuntu-latest
