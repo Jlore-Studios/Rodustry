@@ -93,6 +93,8 @@ Decisions other lanes meet:
 
 ## Open problems
 
+- git ignores what `.git/info/exclude` lists: a line `upstream` there hides `data/upstream/` too, and new vectors stay
+  uncommitted. Check `git ls-files data/upstream/vectors` for them before a push.
 - `ConstructBlock` (blocks) still errors on `Time.millis`, which there now is. `Host.frame` (api) can run
   `Core.app`'s posted tasks, which it calls not yet ported.
 - These can now use `Core.graphics`, which they call not yet ported: `EntityGroup.fixedUpdate` and `Logic`'s `state.tick`.

@@ -1202,7 +1202,8 @@ public class VectorsArcScene{
     static String classes(){
         List<Class<?>> all = new ArrayList<>(List.of(ActionScripts.types));
         all.addAll(List.of(Action.class, DelegateAction.class, FloatAction.class, IntAction.class, OriginAction.class, RelativeTemporalAction.class, TemporalAction.class,
-            arc.scene.style.BaseDrawable.class, arc.scene.style.NinePatchDrawable.class, arc.scene.style.ScaledNinePatchDrawable.class, arc.scene.style.TextureRegionDrawable.class, arc.scene.style.TiledDrawable.class, arc.scene.style.TransformDrawable.class));
+            arc.scene.style.BaseDrawable.class, arc.scene.style.NinePatchDrawable.class, arc.scene.style.ScaledNinePatchDrawable.class, arc.scene.style.TextureRegionDrawable.class, arc.scene.style.TiledDrawable.class, arc.scene.style.TransformDrawable.class,
+            Cell.class, Collapser.class, Spacer.class, arc.scene.ui.layout.Stack.class, WrapTable.class));
         all.sort(Comparator.comparing(Class::getName));
         StringJoiner out = list();
         for(Class<?> c : all){

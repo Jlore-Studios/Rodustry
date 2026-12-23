@@ -11,6 +11,8 @@ package rodustry;
 import arc.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
+import arc.math.*;
+import arc.math.geom.*;
 import arc.mock.*;
 import arc.scene.*;
 import arc.scene.event.*;
@@ -112,6 +114,11 @@ public class VectorsArcLayout{
             this.sizes = sizes;
             elements.add(this);
         }
+        /** Takes another's sizes, and tells its parents. */
+        void resize(Leaf other){
+            System.arraycopy(other.sizes, 0, sizes, 0, 6);
+            invalidateHierarchy();
+        }
         @Override public float getPrefWidth(){ return sizes[0]; }
         @Override public float getPrefHeight(){ return sizes[1]; }
         @Override public float getMinWidth(){ return sizes[2]; }
@@ -119,9 +126,18 @@ public class VectorsArcLayout{
         @Override public float getMaxWidth(){ return sizes[4]; }
         @Override public float getMaxHeight(){ return sizes[5]; }
         @Override public void layout(){ log.add("layout " + id); }
-        @Override public void draw(){ super.draw(); log.add("draw " + id + " " + bits(x, y, parentAlpha)); }
+        @Override public void draw(){ super.draw(); Rect clip = clip(); float[] trans = Draw.trans().val; log.add("draw " + id + " " + bits(x, y, parentAlpha, trans[Mat.M02], trans[Mat.M12]) + (clip == null ? "" : " in " + bits(clip.x, clip.y, clip.width, clip.height))); }
         @Override public boolean isDisabled(){ return disabled; }
         @Override public void setDisabled(boolean disabled){ this.disabled = disabled; log.add("disabled " + id + " " + disabled); }
+    }
+
+    /** What's drawn is clipped to this, or null: peek() refuses an empty stack. */
+    static Rect clip(){
+        try{
+            return ScissorStack.peek();
+        }catch(IllegalStateException empty){
+            return null;
+        }
     }
 
     /** A background, by its sizes. */
@@ -231,10 +247,35 @@ public class VectorsArcLayout{
             case "setClip": t.setClip(k < 5); return t.getClip() + "";
             case "setRound": t.setRound(k < 5); return "";
             case "clearChildren": ((Group)e).clearChildren(); return "";
-            case "reset": t.reset(); return "";
+            case "reset":
+                if(k < 6) t.align(aligns[m]).margin(a[4]);
+                t.reset();
+                return "";
+            case "swapBack":{
+                t.validate();
+                BaseDrawable old = (BaseDrawable)t.getBackground();
+                if(old == null) return "";
+                boolean across = k < 5;
+                t.setBackground(new Back(across ? old.getRightWidth() : old.getLeftWidth(), across ? old.getLeftWidth() : old.getRightWidth(), across ? old.getTopHeight() : old.getBottomHeight(), across ? old.getBottomHeight() : old.getTopHeight(), old.getMinWidth(), old.getMinHeight()));
+                return "";
+            }
+            case "alpha": e.color.a = a[0] / 100; return "";
+            case "grid":
+                for(int i = 0; i < 9; i++){
+                    Cell<?> c = t.add(leaf(i % 4)).expand((i * k + m) % 4, (i + k * m) % 4);
+                    if(i % 2 == 0) c.pad(a[4] / 20).fill(a[0] / 90, a[1] / 90);
+                    cell(c);
+                    if(i % 3 == 2) t.row();
+                }
+                return "";
             case "removeChild": return ((Group)e).removeChild(elements.get(m)) + "";
             case "remove": return e.remove() + "";
-            case "getRow": return t.getRow(a[0] * 3) + "";
+            case "getRow":{
+                StringJoiner rows = new StringJoiner(" ");
+                for(int i = 0; i < 12; i++) rows.add(t.getRow(a[0] / 3 + i * 17) + "");
+                return rows.toString();
+            }
+            case "resize": ((Leaf)e).resize(leaf(0)); return "";
             case "counts": return t.getRows() + " " + t.getColumns();
             case "getCell": return cell(t.getCell(elements.get(m))) + "";
             case "rowHeight": return bits(t.getRowHeight(m));
@@ -249,7 +290,7 @@ public class VectorsArcLayout{
             case "invalidateHierarchy": e.invalidateHierarchy(); return "";
             case "setLayoutEnabled": e.setLayoutEnabled(k < 6); return "";
             case "setFillParent": e.setFillParent(k < 5); return "";
-            case "hit": return id(e.hit(a[0], a[1], k < 5)) + "";
+            case "hit": return id(e.hit(a[0], a[1], k < 5)) + " " + id(e.hit(0, a[1], k < 5)) + " " + id(e.hit(a[0], 0, k < 5)) + " " + id(e.hit(-a[0] / 9, a[1], k < 5)) + " " + id(e.hit(a[0], -a[1] / 9, k < 5)) + " " + id(e.hit(e.getWidth(), a[1], k < 5)) + " " + id(e.hit(a[0], e.getHeight(), k < 5));
             case "sceneHit": return id(scene.hit(a[0] * 6, a[1] * 5, k < 5)) + "";
             case "touchable": e.touchable = k < 5 ? Touchable.disabled : Touchable.enabled; return "";
             case "act": scene.act(a[4] / 200); return "";
@@ -271,7 +312,7 @@ public class VectorsArcLayout{
 
     static final String[] cellOps = {"size1", "size2", "width", "height", "minSize1", "minSize2", "maxSize1", "maxSize2", "minWidth", "minHeight", "maxWidth", "maxHeight", "pad1", "pad4", "padTop", "padLeft", "padBottom", "padRight",
         "fill", "fill2", "fillX", "fillY", "fillBool1", "fillBool2", "align", "center", "top", "left", "bottom", "right", "grow", "growX", "growY", "expand", "expand2", "expandX", "expandY", "expandBool", "uniform", "uniform2", "uniformX", "uniformY",
-        "grow", "uniform", "growX", "fillX", "expand2", "cellBounds", "setElement", "clearElement", "marginCell", "name", "disabled", "cellTouchable", "visible", "color", "cellRow", "with", "cellGet", "cellSizes", "colspan", "set"};
+        "grow", "uniform", "growX", "fillX", "expand2", "cellBounds", "setElement", "clearElement", "marginCell", "name", "disabled", "cellTouchable", "visible", "color", "cellRow", "with", "cellGet", "cellSizes", "colspan", "colspan", "colspan", "colspan", "set", "pad4", "pad4"};
 
     @SuppressWarnings("unchecked")
     static String on(String op, Cell c){
@@ -394,8 +435,8 @@ public class VectorsArcLayout{
     }
 
     static final String[] adds = {"addLeaf", "addLeaf", "addLeaf", "addLeaf", "addLeaf", "addNone", "addOld", "addElements", "table", "table", "wrapTable", "stack", "widgets", "spacer", "collapser", "ownCollapser", "rect"};
-    static final String[] onTables = {"row", "row", "row", "row", "margin", "marginSide", "align", "align", "background", "background", "setClip", "setRound", "setRound", "clearChildren", "reset", "getRow", "getRow", "counts", "getCell", "rowHeight", "columnWidth", "defaults", "fill", "removeChild"};
-    static final String[] onAny = {"sizes", "sizes", "pack", "setBounds", "setSize", "setSize", "validate", "validate", "invalidate", "invalidateHierarchy", "setLayoutEnabled", "setFillParent", "hit", "sceneHit", "touchable", "remove"};
+    static final String[] onTables = {"row", "row", "row", "row", "margin", "marginSide", "align", "align", "background", "background", "setClip", "setRound", "setRound", "clearChildren", "reset", "getRow", "getRow", "counts", "getCell", "rowHeight", "columnWidth", "defaults", "fill", "removeChild", "swapBack", "swapBack", "swapBack", "grid", "grid", "grid", "setClip"};
+    static final String[] onAny = {"sizes", "sizes", "pack", "setBounds", "setSize", "setSize", "validate", "validate", "invalidate", "invalidateHierarchy", "setLayoutEnabled", "setFillParent", "hit", "sceneHit", "touchable", "remove", "alpha", "hit", "resize", "resize", "resize"};
     static final String[] onScene = {"act", "act", "act", "draw", "draw", "amount", "flag", "sceneTable", "global"};
     static final String[] onCollapsers = {"toggle", "setCollapsed", "collapsedFunc", "duration", "enforce", "setTable", "addChild"};
 
@@ -470,7 +511,7 @@ public class VectorsArcLayout{
                 }
                 if(op.equals("getCell") || op.equals("removeChild")){
                     n[1] = r.nextInt(elements.size);
-                    Seq<Element> inside = ((Group)e).getChildren();
+                    Seq<Element> inside = ((Group)e).getChildren().select(o -> id(o) != -1);
                     if(inside.any() && r.nextInt(3) != 0) n[1] = id(inside.get(r.nextInt(inside.size)));
                 }
                 if(op.equals("set")) n[1] = r.nextInt(cells.size);
@@ -479,9 +520,19 @@ public class VectorsArcLayout{
                     if(all == null || all.length == 0) op = "counts";
                     else n[1] = r.nextInt(all.length);
                 }
+                if(op.equals("resize")){
+                    boolean inTable = r.nextBoolean();
+                    Element some = pick(o -> o instanceof Leaf && o.parent instanceof Table == inTable);
+                    if(some == null) op = "validate";
+                    else e = some;
+                }
                 if(e == root && (op.equals("remove") || op.equals("touchable"))) op = "validate";
                 // a reset table's defaults have no table
                 if(c != null && c.getTable() == null && (op.equals("setElement") || op.equals("cellRow"))) op = "cellGet";
+                if(op.equals("marginCell")){
+                    Element inner = pick(o -> o instanceof Table && o.parent instanceof Table && ((Table)o.parent).getCell(o) != null);
+                    if(inner != null) c = ((Table)(e = inner.parent)).getCell(inner);
+                }
                 // most of these are for a cell with an element
                 if(c != null && c.get() == null && List.of("name", "cellTouchable", "visible", "color", "with", "disabled").contains(op)) op = "cellGet";
 
