@@ -16,6 +16,13 @@ See [LANES.md](../LANES.md).
 - **Names in `scene`** are arc's: see its notes. A field that shares a method's name takes `Field`. A class made in place
   (`new Element(){ ... }`) is an instance with its own functions. A `Runnable`, a `Cons` and their kind are functions.
 - **Text.** Roblox draws text with its own fonts, so a `Font` here will be widths a host measured, not a bitmap.
+- **Two halves of `scene/ui`.** The widgets without text came first (slice 6). Those with text wait for arc's `Font`,
+  `FontCache` and `GlyphLayout`.
+- **A class says who it is once.** `Class.define` describes a class that `src/core/java/ClassData.luau` doesn't have. For
+  one it has (`Button`, `ScrollPane`, `Dialog`, `Label`, ...) the call errors, but only if something asked for the class
+  first, so a spec run alone can miss it.
+- **A local ignore rule can hide vectors.** A pattern `upstream` in `.git/info/exclude` also matches `data/upstream`.
+  Write `/upstream`, and look for the vectors in `git status`.
 - **Vectors.** `tools/extract/VectorsUi.java` holds the lane's. Run it alone with
   `RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUi.java` (about 10 seconds). `inGame` boots a
   headless game with content. Upstream's scene elements run there too, given a scene, styles and an empty font: see
@@ -72,11 +79,21 @@ See [LANES.md](../LANES.md).
   - `Vars.mobile` and `Vars.android` are false until a host sets them, before the content loads.
   - Mutants that survive are equivalent: an `f32` of what a caller already rounded, and first values.
 
+- Slice 6, `lane/ui-07-widgets`: Arc's widgets without text: `Image`, `ColorImage`, `Button`, `ButtonGroup`, `ImageButton`,
+  `ProgressBar`, `Slider`, `ScrollPane`, `Touchpad`, `TreeElement`, `Tooltip` and `Selection`, and what `Table` and `Cell`
+  make of them.
+  - `tools/extract/VectorsUiWidgets.java` runs random calls, touches, frames and drawing on upstream's widgets, and
+    `tests/core/arc/scene/Widgets.spec.luau` runs the same on the port's, and compares every object after each step.
+    `RODUSTRY_SCRIPTS=400` makes a longer search. Its header has the format.
+  - A tooltip is shown and forgotten through `Timer`, so a host must run `Timer`'s thread (`arc`'s notes).
+  - Quirks of upstream's that are kept: a `ScrollPaneStyle`'s copy leaves out `corner`, a `TreeStyle`'s copy has only
+    `plus`, `minus` and `selection`, and `TreeElement.findExpandedObjects` always answers false.
+MUTANTS
 ## Next
 
-1. `lane/ui-07-widgets`: Arc's `scene/ui`: `Image`, `Button` and its kinds, `Label`, `TextField`, `TextArea`, `Slider`,
-   `ProgressBar`, `ScrollPane`, `Dialog`, `Tooltip`, `TreeElement`, `CheckBox`, `Touchpad`; `utils/Elem` and `Selection`;
-   and what `Table`, `Cell` and `Scene` call not yet ported for want of them.
+1. The widgets with text, once arc's `Font`, `FontCache` and `GlyphLayout` are in: `Label`, `TextButton`, `CheckBox`,
+   `TextField`, `TextArea`, `Dialog` and `utils/Elem`; `ButtonGroup.setChecked`, a `TextField` in a `ScrollPane`; and what
+   `Table`, `Cell` and `Scene` still call not yet ported.
 2. `mindustry/ui`: `Bar`, `ItemsDisplay`, `Styles`, `Fonts` and the rest. `GridImage`, `MapView` and `WaveGraph` become
    elements.
 3. Its fragments (`HintsFragment`, `PlacementFragment`, `ChatFragment`, `HudFragment`, ...).
@@ -86,6 +103,7 @@ See [LANES.md](../LANES.md).
 
 ## Needs
 
+- `arc`: `Font`, `FontCache` and `GlyphLayout` (its Next 1), for every widget with text.
 - `saves`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and a map's preview colors (`colorFor`).
 - `view`: the world's renderer, for `EditorRenderer.draw` and `Vars.renderer`.
 
