@@ -62,8 +62,9 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
 
 - Slice 9, `lane/payloads-09-blockbars` (contains slice 8 and `train/1223-1030`): every bar the lane's blocks add, the
   cursors with the real `getCursor`, and the picture of the water a landing pad needs. `blockbars.json` has each bar's
-  text, colors and fraction in the states that change them, for `BlockBars.spec`. With it every file of the lane is
-  `tested`. `lane/payloads-09-bars` was the same on other lanes' branches: leave it.
+  text, colors and fraction in the states that change them, for `BlockBars.spec`. Also the two texts the lane's blocks
+  write in the world, a cargo loader's at the unit cap and an accelerator's short of power (`unitdraws.json`,
+  `campaigndraws.json`). With it every file of the lane is `tested`. `lane/payloads-09-bars` was the same on other lanes' branches: leave it.
 
 ## Next
 
@@ -122,6 +123,9 @@ The menus: 228 changes, of which 16 survived the first cases. Four needed more o
 a sector of another planet, a unit whose command can't be changed, an import under one a tick). The 12 left change nothing: a group
 that is cleared before its buttons are, a row ended twice, a check that `isFake` makes again, a step of two that ends the
 same rows of five.
+
+The bars: 121 changes. What survives is `init`'s, which other specs of the lane catch, or adds a bar that is there already. The
+two texts: five changes, none survives.
 
 ## Open problems
 

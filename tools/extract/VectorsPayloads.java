@@ -1843,16 +1843,8 @@ public class VectorsPayloads{
             return style;
         }
 
-        static void setup() throws Exception{
-            VectorsPower.Trees.setup();
-            // The unit Draws made up.
-            for(UnitType unit : content.units()) if(unit.name.startsWith("rodustry-")) unit.hidden = true;
-            // Icons past what a button has room for, either way.
-            Items.sand.selectionSize = 45f;
-            Items.lead.selectionSize = -2f;
-            // As a client does as it starts: a sector's destination is saved as its name.
-            Core.settings.setJson(mindustry.io.JsonIO.json);
-            Core.gl = Core.gl20 = new arc.mock.MockGL20();
+        /** A made-up font: a letter's width comes from its code. */
+        static Font font(){
             var data = new Font.FontData();
             data.capHeight = 13f;
             for(char ch = ' '; ch < 127; ch++){
@@ -1863,7 +1855,20 @@ public class VectorsPayloads{
                 glyph.xadvance = ch % 5 + 4;
                 data.setGlyph(ch, glyph);
             }
-            var font = new Font(data, new TextureRegion(new Tex("font", 32, 32)), false);
+            return new Font(data, new TextureRegion(new Tex("font", 32, 32)), false);
+        }
+
+        static void setup() throws Exception{
+            VectorsPower.Trees.setup();
+            // The unit Draws made up.
+            for(UnitType unit : content.units()) if(unit.name.startsWith("rodustry-")) unit.hidden = true;
+            // Icons past what a button has room for, either way.
+            Items.sand.selectionSize = 45f;
+            Items.lead.selectionSize = -2f;
+            // As a client does as it starts: a sector's destination is saved as its name.
+            Core.settings.setJson(mindustry.io.JsonIO.json);
+            Core.gl = Core.gl20 = new arc.mock.MockGL20();
+            var font = font();
             Core.scene = new arc.scene.Scene();
             Core.scene.addStyle(arc.scene.ui.Label.LabelStyle.class, new arc.scene.ui.Label.LabelStyle(font, Color.white));
             Core.scene.addStyle(arc.scene.ui.Button.ButtonStyle.class, new arc.scene.ui.Button.ButtonStyle());
@@ -2582,7 +2587,7 @@ public class VectorsPayloads{
         Building selected;
 
         /** After each call: a sprite and a line, which show the color, layer, scale and stroke that the call left. */
-        void probe(){
+        static void probe(){
             Draw.rect("probe", 1f, 2f);
             Lines.line(3f, 4f, 5f, 6f);
         }
@@ -2948,7 +2953,77 @@ public class VectorsPayloads{
                     d.add(made(maker.newBuilding(), maker), 21, 22, rot, 0f, sides(0), new Object[]{"tile", true, "payload", d.blank(), "payVector", new Vec2(rot, 4f), "payRotation", 45f}, "draw");
                 }
             }
+            d.full();
             return d.end();
+        }
+
+        interface Drawing{
+            void draw() throws Exception;
+        }
+
+        /** What drawing gives with a font and the bundle's own texts, on an empty map of 60 by 60. */
+        static String written(Drawing drawing) throws Exception{
+            I18NBundle bundle = Core.bundle;
+            Font outline = mindustry.ui.Fonts.outline;
+            mindustry.core.Renderer before = renderer;
+            mindustry.world.Tiles map = world.tiles;
+            Core.bundle = I18NBundle.createEmptyBundle();
+            Core.bundle.getProperties().put("bar.cargounitcap", "Too many Units");
+            Core.bundle.getProperties().put("bar.nobatterypower", "no Power, 0");
+            mindustry.ui.Fonts.outline = Menus.font();
+            renderer = (mindustry.core.Renderer)unmade(mindustry.core.Renderer.class);
+            world.tiles = new mindustry.world.Tiles(60, 60);
+            world.tiles.fill();
+            select(null);
+            Draw.reset();
+            Draw.scl();
+            Draw.z(Layer.block);
+            take();
+            drawing.draw();
+            probe();
+            control = null;
+            world.tiles = map;
+            renderer = before;
+            mindustry.ui.Fonts.outline = outline;
+            Core.bundle = bundle;
+            return take();
+        }
+
+        /** A cargo loader being placed: [the units there may be, valid, what it draws]. */
+        void full() throws Exception{
+            Block loader = block("unit-cargo-loader");
+            StringJoiner out = new StringJoiner(",\n ", "[", "]");
+            boolean variable = state.rules.unitCapVariable;
+            int cap = state.rules.unitCap;
+            state.rules.unitCapVariable = false;
+            player = Player.create();
+            player.team(Team.sharded);
+            for(int most : new int[]{0, 1}){
+                for(boolean valid : new boolean[]{true, false}){
+                    state.rules.unitCap = most;
+                    out.add("[" + most + ", " + valid + ", " + written(() -> loader.drawPlace(1004, 7, 0, valid)) + "]");
+                }
+            }
+            player = null;
+            state.rules.unitCapVariable = variable;
+            state.rules.unitCap = cap;
+            extra += ", \"full\": " + out;
+        }
+
+        /** An accelerator that is looked at: [the power it needs, launching, what it draws]. Its batteries hold nothing. */
+        void lacking(mindustry.world.blocks.campaign.Accelerator accelerator) throws Exception{
+            StringJoiner out = new StringJoiner(",\n ", "[", "]");
+            float need = accelerator.powerBufferRequirement;
+            for(float power : new float[]{0f, 0.5f}){
+                for(boolean launching : new boolean[]{false, true}){
+                    accelerator.powerBufferRequirement = power;
+                    var b = (mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild)building(accelerator.name, 14, 15, 903);
+                    b.launching = launching;
+                    out.add("[" + bits(power) + ", " + launching + ", " + written(b::drawSelect) + "]");
+                }
+            }
+            accelerator.powerBufferRequirement = need;
+            extra += ", \"lacking\": " + out;
         }
 
         /** Launch pads' pods: [x, y, id, time, lifetime, what each drew]. */
@@ -3019,6 +3094,7 @@ public class VectorsPayloads{
             }
             d.pods();
             d.launches((mindustry.world.blocks.campaign.Accelerator)accelerator);
+            d.lacking((mindustry.world.blocks.campaign.Accelerator)accelerator);
             return d.end();
         }
 

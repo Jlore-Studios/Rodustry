@@ -76,6 +76,21 @@ local function button(name: string): any
 	return style
 end
 
+-- VectorsPayloads.java's Menus.font: a letter's width comes from its code.
+function blockmenus.font(): any
+	local data = Font.FontData.new()
+	data.capHeight = 13
+	for ch = string.byte(" "), 126 do
+		local glyph = Font.Glyph.new()
+		glyph.id = ch
+		glyph.width = ch % 7 + 3
+		glyph.height = 8
+		glyph.xadvance = ch % 5 + 4
+		data:setGlyph(ch, glyph)
+	end
+	return Font.new(data, TextureRegion.new(Texture.new("font", 32, 32)), false)
+end
+
 -- Menus.setup, and VectorsPower's Trees.setup before it. The content is there, and a spec that calls it keeps Core,
 -- Styles, Icon and Tex.
 function blockmenus.prepare()
@@ -97,17 +112,7 @@ function blockmenus.prepare()
 		end
 	end
 
-	local data = Font.FontData.new()
-	data.capHeight = 13
-	for ch = string.byte(" "), 126 do
-		local glyph = Font.Glyph.new()
-		glyph.id = ch
-		glyph.width = ch % 7 + 3
-		glyph.height = 8
-		glyph.xadvance = ch % 5 + 4
-		data:setGlyph(ch, glyph)
-	end
-	local font = Font.new(data, TextureRegion.new(Texture.new("font", 32, 32)), false)
+	local font = blockmenus.font()
 	core.scene = Scene.new()
 	core.scene:addStyle(Label.LabelStyle, Label.LabelStyle.new(font, Color.white))
 	core.scene:addStyle(Button.ButtonStyle, Button.ButtonStyle.new())
