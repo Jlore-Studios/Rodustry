@@ -80,6 +80,7 @@ function HostApplication.new(
 	-- The game's clock goes on by the frames from here (Time.updateGlobal). Files and saves have dates.
 	Time.setMillis(DateTime.now().UnixTimestampMillis)
 	Threads.setRest(Breaks.rest)
+	Threads.setBeside(Breaks.beside)
 	self.files = files or HostFiles.new()
 	self.files:use()
 	Core.settings = Settings.new()
