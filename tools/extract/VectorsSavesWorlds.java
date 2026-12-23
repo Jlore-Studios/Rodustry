@@ -8,6 +8,8 @@
 //     rules with their sets of content sorted, as Java's order is of identity hashes
 //   "loaded": what a save of the loaded world has, as VectorsSaves.written gives it
 //   "player": the player who loaded it, and the unit it has
+//   "rest": how many tasks from before the load ran after it, what the two custom chunks read, of which one isn't sent, and
+//     what is left of the player's past
 //   "used": how many of the ids up to 2000 the client knows for used
 //   "again": "sent" of the loaded world, by that player
 // "edits": what MapEditor makes of a map's file, or of its picture, in a game that isn't headless: [what is edited, the size,
@@ -54,6 +56,8 @@ public class VectorsSavesWorlds{
         inGame(() -> {
             // as the game gives its settings, which know blocks then
             Core.settings.setJson(JsonIO.json);
+            Vars.assetCacheDirectory = new Fi(java.nio.file.Files.createTempDirectory("rodustry-worlds").toFile());
+            Vars.assetCache = new mindustry.mod.DataAssetCache();
             save(dir, "worlds", "{\n\"worlds\": " + worlds().trim() + ",\n\"edits\": " + edits().trim() + ",\n\"cut\": " + cut().trim() + ",\n\"servers\": " + servers().trim() + ",\n\"answers\": " + answers().trim() + "\n}\n");
         });
     }
@@ -79,8 +83,18 @@ public class VectorsSavesWorlds{
     /** A scene, with a player in it for whom the world is written. */
     static Player player(int seed) throws Exception{
         scene(seed);
-        // a sector's world has the campaign's research with it
-        if(seed % 5 == 1) Vars.state.rules.sector = Planets.serpulo.sectors.get(15);
+        // a sector's world has the campaign's research with it, and only that
+        if(seed % 5 == 1){
+            Vars.state.rules.sector = Planets.serpulo.sectors.get(15);
+            Vars.state.rules.researched.add(Blocks.stone);
+        }
+        // an asset that is kept by its hash is sent as that
+        if(seed % 6 == 2){
+            mindustry.mod.data.BundleAsset bundle = new mindustry.mod.data.BundleAsset();
+            bundle.setPath("bundle.properties");
+            bundle.updateData(("world = " + seed + "\n").getBytes(StandardCharsets.UTF_8));
+            Vars.state.data.getAllAssets().add(bundle);
+        }
         GlobalVars.rand.setState(seed * 1234567890123L, ~seed);
         Player player = Player.create();
         player.name = "Player \u00e9 " + seed;
@@ -98,16 +112,56 @@ public class VectorsSavesWorlds{
         begin(seed);
         Vars.netClient = new NetClient();
         Vars.player = Player.create();
+        Vars.player.textFadeTime = 1f;
+        Vars.player.lastPreviewPlanGroup = 5;
         NetworkIO.loadWorld(new ByteArrayInputStream(world));
     }
 
+    static int ran, sentChunk, localChunk;
+
+    static SaveFileReader.CustomChunk chunk(boolean net){
+        return new SaveFileReader.CustomChunk(){
+            @Override
+            public void write(DataOutput stream) throws IOException{
+                stream.writeInt(net ? Vars.state.wave : -1);
+            }
+
+            @Override
+            public void read(DataInput stream) throws IOException{
+                if(net) sentChunk = stream.readInt();
+                else localChunk = stream.readInt();
+            }
+
+            @Override
+            public boolean writeNet(){
+                return net;
+            }
+        };
+    }
+
     static String worlds() throws Exception{
+        java.lang.reflect.Field chunks = SaveVersion.class.getDeclaredField("customChunks");
+        chunks.setAccessible(true);
+        SaveVersion.addCustomChunk("rodustry-sent", chunk(true));
+        SaveVersion.addCustomChunk("rodustry-local", chunk(false));
+        try{
+            return loaded();
+        }finally{
+            ((arc.struct.OrderedMap<?, ?>)chunks.get(null)).clear();
+        }
+    }
+
+    static String loaded() throws Exception{
         List<String> rows = new ArrayList<>();
         for(int seed = 0; seed < 24; seed++){
             byte[] world = sent(player(seed));
             StringJoiner row = new StringJoiner(", ", "{", "}");
             row.add("\"sent\": " + parts(world));
+            ran = sentChunk = localChunk = 0;
+            arc.util.Time.run(0f, () -> ran++);
             load(seed, world);
+            arc.util.Time.update();
+            row.add("\"rest\": " + quote(ran + " " + sentChunk + " " + localChunk + " " + Float.floatToIntBits(Vars.player.textFadeTime) + " " + Vars.player.lastPreviewPlanGroup));
             row.add("\"loaded\": " + written());
             Player p = Vars.player;
             row.add("\"player\": " + quote(p.id + " " + p.name + " " + p.color + " " + p.admin + " " + p.team().id + " " + p.shooting + " " + Float.floatToIntBits(p.mouseX) + " " + (p.unit() == null ? "none" : p.unit().id + " " + p.unit().type) + " " + p.isAdded()));
