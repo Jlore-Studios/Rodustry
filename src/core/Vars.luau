@@ -29,6 +29,9 @@ Vars.darkRadius = 4
 -- The default world bounds. Java's constant 250.
 Vars.finalWorldBounds = 250
 
+-- min armor fraction damage; e.g. 0.05 = at least 5% damage
+Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
+
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
 

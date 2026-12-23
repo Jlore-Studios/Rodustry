@@ -13,17 +13,18 @@
 --     setStartDelay, layer(l) is setLayer, baseRotation(d) is setBaseRotation, followParent(follow) is
 --     setFollowParent, rotWithParent(follow) is setRotWithParent, and the container's data() is getData.
 --   - The nine at(...) overloads (a Position or x and y, then nothing, a rotation, a color, data) are one at(...),
---     and the twelve create(...) overloads one create(...): every one needs the effect entity and errors.
+--     and the twelve create(...) overloads one create(...). On a headless server (Vars.headless) they do nothing, as
+--     Java's do; on a client every one needs the effect entity and errors.
 --   - shake(float, float) is private and shake(float, float, float, float) and shake(float, float, Position) public:
---     one shake(...) for all three, erroring.
+--     one shake(...) for all three, which does nothing on a headless server and errors on a client.
 --   - EffectContainer is Effect.EffectContainer. It implements Scaled, whose defaults it copies (CLAUDE.md, rule 3).
 --   - The renderer's Cons<EffectContainer> is a Luau function. The dump's renderer lambdas come with Effect, whose
 --     own no-op EffectContainer renderer is what a ported effect renders with.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The effect entity (M9): at, create and add, which make one, and the static shake, floorDust, floorDustAngle,
---     decal, scorch, rubble and shockwaveDust helpers, which read the world, the camera or the clock. shouldCreate,
---     which reads Vars.headless and the renderer toggle, errors too.
+--   - The effect entity (M9): add and a client's at and create, which make one, and the static shake, floorDust,
+--     floorDustAngle, decal, scorch, rubble and shockwaveDust helpers, which read the world, the camera or the clock.
+--     A client's shouldCreate reads the renderer's toggle and errors too.
 --   - Rendering: render(id, ...) (Draw) and each effect's renderer contents; wrap (WrapEffect).
 --   - load() does nothing, as upstream's does.
 local Layer = require("../graphics/Layer")
@@ -103,19 +104,31 @@ function Effect.wrap(_self: Effect, _color: any, _rotation: number?): any
 	return notPorted("WrapEffect")
 end
 
--- Every upstream at(...) form, erroring: at(pos), at(pos, parentize), at(pos, rotation), at(x, y),
--- at(x, y, rotation), at(x, y, color), at(x, y, rotation, color), at(x, y, rotation, color, data) and
--- at(x, y, rotation, data).
-function Effect.at(_self: Effect)
+-- Every upstream at(...) form: at(pos), at(pos, parentize), at(pos, rotation), at(x, y), at(x, y, rotation),
+-- at(x, y, color), at(x, y, rotation, color), at(x, y, rotation, color, data) and at(x, y, rotation, data). Each creates
+-- the effect, which a headless server never does.
+function Effect.at(self: Effect, ...: any)
+	if not self:shouldCreate() then
+		return
+	end
 	notPorted("EffectState (M9)")
 end
 
-function Effect.shouldCreate(_self: Effect): boolean
-	return notPorted("Vars.headless")
+function Effect.shouldCreate(self: Effect): boolean
+	-- Vars, on first use: it loads the content, which loads this module.
+	local Vars = (require :: any)("../Vars")
+	-- Java also asks headless first and Fx.none second, before the renderer's enableEffects.
+	if Vars.headless or self == (require :: any)("../content/Fx").none then
+		return false
+	end
+	return notPorted("Vars.renderer")
 end
 
--- Every upstream create(...) form, erroring.
-function Effect.create(_self: Effect)
+-- Every upstream create(...) form.
+function Effect.create(self: Effect, ...: any)
+	if not self:shouldCreate() then
+		return
+	end
 	notPorted("EffectState (M9)")
 end
 
@@ -139,9 +152,13 @@ function Effect.get(id: number): any?
 	return Effect.all[id + 1]
 end
 
--- The private shake(float, float) and the two public ones, erroring.
-function Effect.shake()
-	notPorted("the renderer")
+-- The private shake(float, float) and the two public ones. Shaking moves a client's renderer; a headless server has
+-- neither that nor a camera.
+function Effect.shake(_intensity: number, _duration: number, _x: any?, _y: number?)
+	local Vars = (require :: any)("../Vars")
+	if not Vars.headless then
+		notPorted("the renderer")
+	end
 end
 
 function Effect.floorDust()
