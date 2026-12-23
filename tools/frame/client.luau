@@ -9,7 +9,7 @@
 -- Roblox's own objects are light stand-ins (standins.luau), which count what they are told, so no picture is taken. Their time
 -- is in the frame's, and isn't Roblox's: what a part costs there is what docs/lanes/speed.md says of Studio.
 --
--- measure(name, frames) in a script prints what they took: meter.luau says how, by BY=stage, function or memory.
+-- measure(name, frames) in a script prints what they took: meter.luau says how, by BY=stage, kind, function or memory.
 local process = require("@lune/process") :: any
 
 local loader = require("../../bench/loader")

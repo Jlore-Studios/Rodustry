@@ -4,7 +4,8 @@
 -- which it doesn't keep: `lune run tools/play/server <port>`. Environment: MODE and MAPS say what it plays, as
 -- ServerStorage's attributes do in the place (roblox/server/Playlist), and ADMINS who may use
 -- the game's admin tools, names with commas between them. MODE=campaign is a campaign (docs/API.md, "The campaign") on the
--- planets that PLANETS names, or "serpulo", and OWNERS are whose it is.
+-- planets that PLANETS names, or "serpulo", and OWNERS are whose it is. SECTOR=serpulo-27 has it begin there, whatever is
+-- researched (tools/bases/landing.luau).
 --
 -- It stands still but for what it is asked. Its clients go in step: a tick comes once each has asked for it. What they
 -- ask, with the player's name in the header "player":
@@ -31,6 +32,7 @@ local task = require("@lune/task")
 local Call = require("../../src/core/gen/Call") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local host = require("../../tests/roblox/host")
+local landing = require("../bases/landing")
 local place = require("../../tests/roblox/place")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -85,12 +87,16 @@ end
 server.load("roblox/server/Files").read = read
 local owners = string.split(process.env.OWNERS or "", ",")
 local campaign = process.env.MODE == "campaign"
+if process.env.SECTOR ~= nil then
+	landing.open(require("../../src/core/ui/dialogs/PlanetDialog") :: any)
+end
 local Server = server.load("roblox/server")
 local started = Server.start({
 	rounds = if campaign then nil else Server.playlist({ mode = process.env.MODE, maps = process.env.MAPS }),
 	campaign = if campaign
 		then {
 			planets = string.split(process.env.PLANETS or "serpulo", ","),
+			sector = if process.env.SECTOR ~= nil then landing.sector(process.env.SECTOR) else nil,
 			isOwner = function(player: any): boolean
 				return table.find(owners, player.DisplayName) ~= nil
 			end,
