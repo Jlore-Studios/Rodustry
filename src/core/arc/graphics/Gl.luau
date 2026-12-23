@@ -8,7 +8,10 @@
 --   "enable" and "disable"   cap is depthTest, cullFaceCap or blend.
 --   "depthMask"              flag: whether what is drawn from here on writes its depth.
 --   "cullFace"               mode is back: which side of a triangle isn't drawn while cullFaceCap is on.
---   "clear"                  mask, bits of colorBufferBit and depthBufferBit.
+--   "clear"                  mask, bits of colorBufferBit, depthBufferBit and stencilBufferBit. The last is of what the
+--                            steps "begin" to "end" of a stencil draw (DrawList.STENCIL): an empty one.
+--   "viewport"               x, y, width, height: where what is drawn from here on goes, in pixels from the bottom left
+--                            of what is drawn into, sprites too. The projection's rectangle fills it.
 --   "blend"                  blending, a Blending: what is drawn on goes over what is there by its factors.
 --   "bindTexture"            texture, which the meshes from here on show (their shader's sampler).
 -- A mesh is drawn by the step "mesh" (Mesh.render), with these as they are then. Sprites come with a blending of their
@@ -27,6 +30,7 @@ local Gl = {
 	triangleFan = 0x0006,
 
 	depthBufferBit = 0x00000100,
+	stencilBufferBit = 0x00000400,
 	colorBufferBit = 0x00004000,
 
 	back = 0x0405,
@@ -57,6 +61,10 @@ end
 
 function Gl.clear(mask: number)
 	Core.batch:call({ name = "gl", call = "clear", mask = mask })
+end
+
+function Gl.viewport(x: number, y: number, width: number, height: number)
+	Core.batch:call({ name = "gl", call = "viewport", x = x, y = y, width = width, height = height })
 end
 
 -- Blending.apply().

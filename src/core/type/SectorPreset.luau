@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/SectorPreset.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, initialize, init, createIcons and the data-only methods; no loadIcon.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: init makes a dumped preset's generator and map.
 
 -- A preset campaign sector: groundZero, saltFlats. The planet's grid owns the Sector (the tile, its save); the
 -- preset is the content that names it, sets its rules and unlocks it in the tech tree.
@@ -10,29 +10,28 @@
 --     newModded(name, fileName?, mod), for the two mod forms (LoadedMod). The mod form
 --     differs from the planet form by its argument's type, so it takes a name of its own (CLAUDE.md, rule 3).
 --   - initialize(planet, sector) and initialize(planet, sector, override) are one method, override defaulting to
---     false. ContentData never calls it: the dump's entries already name the planet and the sector.
+--     false. ContentData never calls it: the dump's entries already name the planet and the sector, and init makes
+--     the generator from the map as it is dumped, so that the content loads without reading every map's file.
 --   - Java's % on the sector index is Num.imod: a -1 (unassigned) must stay -1, where Luau's % would wrap it.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - loadIcon, which waits for gen/Icon.
 local ContentType = require("../ctype/ContentType")
 local Core = require("../arc/Core")
+local Icon = require("../gen/Icon")
+local Fi = require("../arc/files/Fi")
 local FileMapGenerator = require("../maps/generators/FileMapGenerator")
+local FileType: any = require("../arc/Files").FileType
 local Log = require("../arc/util/Log")
 local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
 local Pal = require("../graphics/Pal")
 local Seq = require("../arc/struct/Seq")
+local StringMap = require("../arc/struct/StringMap")
 local UnlockableContent = require("../ctype/UnlockableContent")
+local Vars = require("../Vars")
 
 local SectorPreset = setmetatable({}, UnlockableContent)
 SectorPreset.__index = SectorPreset
 
 export type SectorPreset = any
-
-local function notPorted(what: string): never
-	error(`SectorPreset: not yet ported ({what})`, 3)
-end
 
 -- SectorPreset(name, planet, sector), SectorPreset(name, fileName, planet, sector), and SectorPreset(name), whose
 -- planet and sector the dump fills. With a planet and a sector, it initializes, as Java's constructors do.
@@ -144,13 +143,38 @@ local function resolve(sector: any): any
 	return planet.sectors:get(sector.id)
 end
 
+-- The Map a preset's generator reads from its file, from the dump's record of it. The record doesn't name the file.
+local function mapOf(self: SectorPreset, dumped: any): any
+	local name = self.fileName or self.name
+	local file: any
+	if Vars.tree ~= nil then
+		file = Vars.tree:get("maps/" .. FileMapGenerator.find(name, self) .. "." .. Vars.mapExtension)
+	else
+		-- The content can load without the game's files, where Java has them always.
+		file = Fi.new(`maps/{self.planet.name}/{name}.{Vars.mapExtension}`, FileType.internal)
+	end
+	local tags = StringMap.new()
+	for _, entry in dumped.tags["$map"] do
+		tags:put(entry[1], entry[2])
+	end
+	return (require :: any)("../maps/Map").new(
+		file,
+		dumped.width,
+		dumped.height,
+		tags,
+		dumped.custom,
+		dumped.version,
+		dumped.build
+	)
+end
+
 function SectorPreset.init(self: SectorPreset)
 	UnlockableContent.init(self)
 
-	-- The dump's presets never pass initialize, which makes upstream's generators: theirs has the map as it is dumped.
+	-- The dump's presets never pass initialize, which makes upstream's generators.
 	local dumped: any = self.generator
 	if type(dumped) == "table" and dumped["$class"] == "mindustry.maps.generators.FileMapGenerator" then
-		self.generator = FileMapGenerator.new(dumped.map, self)
+		self.generator = FileMapGenerator.new(mapOf(self, dumped.map), self)
 	end
 
 	self.sector = resolve(self.sector)
@@ -180,8 +204,11 @@ function SectorPreset.createIcons(self: SectorPreset, packer: any)
 	end
 end
 
-function SectorPreset.loadIcon(_self: SectorPreset)
-	notPorted("rendering")
+function SectorPreset.loadIcon(self: SectorPreset)
+	if Icon.terrain ~= nil then
+		self.fullIcon = Core.atlas:find("sector-" .. self.name, Icon.terrain:getRegion())
+		self.uiIcon = self.fullIcon
+	end
 end
 
 function SectorPreset.isHidden(self: SectorPreset): boolean

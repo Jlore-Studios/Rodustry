@@ -29,6 +29,8 @@ local Vars = require("../../Vars")
 local ZipFi = require("../../arc/files/ZipFi")
 local ZipOutputStream = require("../../java/ZipOutputStream")
 
+local ZipEntry = ZipOutputStream.ZipEntry
+
 local MapAssetsDialog: any = setmetatable({}, BaseDialog)
 MapAssetsDialog.__index = MapAssetsDialog
 MapAssetsDialog.__newindex = (BaseDialog :: any).__newindex
@@ -276,7 +278,7 @@ local function exportZip(file: any)
 		for _, asset in Vars.state.data:getAllAssets() do
 			local path = asset:getFullPath()
 			if asset:isAlwaysEmbedded() then
-				zos:putNextEntry(path)
+				zos:putNextEntry(ZipEntry.new(path))
 				zos:write(asset:getData())
 				zos:closeEntry()
 			else
@@ -285,7 +287,7 @@ local function exportZip(file: any)
 					continue
 				end
 
-				zos:putNextEntry(path)
+				zos:putNextEntry(ZipEntry.new(path))
 				zos:write(cacheFile:readBytes())
 				zos:closeEntry()
 			end
