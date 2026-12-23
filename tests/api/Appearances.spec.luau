@@ -108,7 +108,7 @@ return keep({ Core, Vars }, {
 		assert.equal({ world:setAppearance({ player = "x" }, gold) }, { false, "no player has this id" } :: { any })
 		assert.equal(world:appearance({ player = "x" }), nil)
 		local target = { building = { x = 16, y = 10 } }
-		for _, id in { "", "a b", "a\tb", "a\nb", "a@b", string.rep("a", 65), 5, true, "\u{e9}" } :: { any } do
+		for _, id in { "", "a b", "a\tb", "a\nb", "a@b", string.rep("a", 65), 5, true, "\195\169" } :: { any } do
 			assert.errors(function()
 				world:setAppearance(target, { skin = id })
 			end, "skin is an id")

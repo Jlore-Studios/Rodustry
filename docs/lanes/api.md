@@ -174,6 +174,9 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - `PlayerComp.drawName` draws the name and then what the player said, with one font. Only its first text is the name's.
    - `SpriteFrame` takes `skinned` and `nameColor`, and passes them to the lists it keeps. `WorldView` makes both from
      `Assets`. The interface (`Screen`) shows no looks.
+   - Proof: `api/Appearances`, `view/Appearances`, `api/Clients` (a client in its own game, and across a round), `DrawList`,
+     `SpriteFrame` and `WorldView` specs. 26 faults put in by hand are all caught. The whole suite: 664 specs, 4,858 tests.
+     The round's test found that an old round's tile keeps its building, so the world is asked, not the tile.
    - No sprite of a skin comes with the port, and nothing says how anyone gets one: that is a host's.
 
 ## For CI: changes to `.github` I'd make
