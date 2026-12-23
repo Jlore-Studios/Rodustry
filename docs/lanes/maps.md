@@ -51,8 +51,8 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
     the last two to a win; saving and loading; in the editor Map Info with rules, waves and their graph, objectives and
     filters, Generate, New Map, Resize, saving, Playtest and Edit In-Game; the same menus on a phone; all weathers.
   - Fixed: a PvP custom game tried to host a server, which Roblox can't, and stopped with an error (`Net.canHost`), and
-    the pause menu offered to host one;
-    loading a map without the core its rules need failed instead of naming the team (`World.loadMap`).
+    the pause menu offered to host one; loading a map without the core its rules need failed instead of naming the
+    team (`World.loadMap`).
   - Left as upstream has it: weather chosen in Customize Rules is lost when a custom game starts
     (`Rules.retainContentFields`), so only the map's own counts; the wave graph's color squares are clear the first time
     its dialog opens; Reset to Defaults gives `MapPlayDialog` new rules; Locale Bundles is wider than a 960 px window.
@@ -137,7 +137,4 @@ A mutation run (each operator, constant and `f32` changed in turn) leaves these;
 
 ## Open problems
 
-- **A map can't be started in a low window** (for the ui lane). The dialog that starts a custom game has upstream's fixed
-  sizes and needs about 640 px of height with Roblox's bar. In a window of 600 the middle of its Play button is below the
-  edge. A phone's interface is made smaller for this (`HostGraphics.phoneScale`), a computer's isn't.
-  `WINDOW=960x600 MENU=1 sh tools/play/run.sh` shows it.
+None.

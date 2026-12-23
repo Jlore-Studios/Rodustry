@@ -40,6 +40,7 @@ local function setup(body: (it: Setup) -> ())
 				{ block = "core-shard", x = 10, y = 10 },
 				{ block = "sorter", x = 14, y = 10 },
 				{ block = "conveyor", x = 16, y = 10 },
+				{ block = "duo", x = 18, y = 10 },
 			},
 		},
 	})
@@ -154,6 +155,7 @@ return keep({ Core, Vars }, {
 				{ call = "transferInventory", build = build },
 				{ call = "unitClear" },
 				{ call = "unitControl", unit = dagger },
+				{ call = "unitControl", unit = Vars.world:build(18, 10):unit() },
 				{
 					call = "commandUnits",
 					unitIds = { dagger.id },

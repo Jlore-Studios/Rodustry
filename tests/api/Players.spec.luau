@@ -256,6 +256,20 @@ return keep({ Core, Vars }, {
 		takes(world, { type = "unitClear" })
 	end),
 
+	["a player controls a turret, which is told by its place"] = closing(function()
+		local world = withAna({ blocks = { { block = "duo", x = 20, y = 20 }, { block = "sorter", x = 22, y = 20 } } })
+		local duo = Vars.world:build(20, 20)
+		refuses(world, { type = "unitControl", unit = { x = 22, y = 20 } }, "unit: no unit is in this block")
+		refuses(world, { type = "unitControl", unit = { x = 30, y = 20 } }, "unit: no building is there")
+		takes(world, { type = "unitControl", unit = { x = 20, y = 20 } })
+		world:step(1)
+		assert.truthy(duo:isControlled())
+		assert.equal(Groups.player:index(0).unit, duo:unit())
+		takes(world, { type = "unitClear" })
+		world:step(1)
+		assert.truthy(not duo:isControlled())
+	end),
+
 	["a unit that can carry picks up and puts down"] = closing(function()
 		local world = withAna({ blocks = { { block = "copper-wall", x = 20, y = 20 } } })
 		local mega = UnitTypes.mega:spawn(Team.sharded, 160, 160)

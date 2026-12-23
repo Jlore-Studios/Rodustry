@@ -8,7 +8,6 @@
 --
 -- What Roblox's own interface took (a click on its menu, say) the game doesn't hear of. Positions are in pixels from the
 -- bottom left of the window, as the game's screen is.
-local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
@@ -119,10 +118,10 @@ local function mouse(): (number, number)
 	return place(at.X, at.Y)
 end
 
--- A finger's. Roblox tells it from below its top bar.
+-- A finger's. Roblox tells it from the corner of the part that nothing covers: below its top bar, and beside a notch.
 local function touch(input: InputObject): (number, number)
-	local inset = GuiService:GetGuiInset()
-	return place(input.Position.X + inset.X, input.Position.Y + inset.Y)
+	local insets = Core.graphics:getSafeInsets()
+	return place(input.Position.X + insets[1], input.Position.Y + insets[3])
 end
 
 -- Whether a text field takes the keys, and they are typed in it.
