@@ -72,17 +72,22 @@ differ, so take them as a guide to size, not as a promise.
      hardly touches (1.11 and 1.05). What is read each tick is slower to find on the class. And `updateConsumption` with fewer
      field reads and a local `min`: no gain. A pass over all buildings takes it 2 ms, most of it fetching memory.
 
+6. `lane/bench-08-rules-json`: the rules are written as JSON in 3.7 ms instead of 9.3, so every join is 5 ms shorter.
+   - `Json.writeFields` made the list of a class's fields again for each object, by hashing, and the rules have 256 teams' rules
+     with 24 fields each. `Json` keeps the list now. The text is the same.
+   - A `Seq` counts from 0 when it is iterated. Copy one with `table.insert`, not by its index.
+
 ## What clients cost
 
 `lune run bench clients`, four clients who join late:
 
-| Scenario | a join, before | now (each the best of 42) | bytes of the world | `NetServer.sync` a tick | to each client |
+| Scenario | a join, before | now, with slice 8 (the best of 28 or more) | bytes of the world | `NetServer.sync` a tick | to each client |
 |---|---|---|---|---|---|
-| `serpulo` | 243 ms | 163 ms | 69 KB | 0.8 ms | 159 KB/s |
-| `hex` | 176 ms | 121 ms | 54 KB | 0.5 ms | 105 KB/s |
-| `tower` | 25 ms | 23 ms (of 8) | 10 KB | 0.1 ms | 20 KB/s |
+| `serpulo` | 243 ms | 150 ms | 69 KB | 0.8 ms | 159 KB/s |
+| `hex` | 176 ms | 107 ms | 54 KB | 0.5 ms | 105 KB/s |
+| `tower` | 25 ms | 15 ms | 10 KB | 0.1 ms | 20 KB/s |
 
-- **A join is still too long**: a server misses 7 ticks in `hex` and 10 in `serpulo` for each. What is left is mostly deflate (about 45 ms of
+- **A join is still too long**: a server misses 6 ticks in `hex` and 9 in `serpulo` for each. What is left is mostly deflate (about 45 ms of
   300 KB) and the buildings. It could only go away by spreading it over ticks, and the world must not change meanwhile.
 - **Snapshots are cheap to make and dear to send.** Roblox's documentation once gave 50 KB/s for each player as a limit and no
   longer gives any number. If that is still about right, `hex` sends two times and `serpulo` three times too much.
@@ -192,7 +197,8 @@ close to what a tick really spends. Whose a function is follows from its folder 
 
 ## Next
 
-1. A join's other half: `BuildingComp.writeBase`, `Writes` and `DataOutputStream`, by `lune run bench joins serpulo`.
+1. The rest of a join, by `lune run bench joins serpulo`: deflate's search is near what its algorithm allows, so what is left is
+   the calls for each byte through `Writes` and `DataOutputStream`.
 2. `BuildingComp` and `core/World`, as long as the lists above have them. What is left there is memory more than work: fewer
    fields for a conveyor (42) and a drill (34), which are half of a large map's buildings.
 
