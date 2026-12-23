@@ -127,7 +127,10 @@ return keep({ Core, Vars, FileSystem, Log }, {
 						textures[texture] = textures[texture] or false
 						assert.equal(texture, made:getBuffer(s):getTexture())
 					elseif op == "overwrite" then
-						made:overwrite(s, all[step[3] + 1])
+						-- What takes its place is written with its labels, where it was.
+						local by = all[step[3] + 1]
+						made:overwrite(s, by)
+						assert.equal(by.labels == s.labels and by.file == s.file, true, label)
 					else
 						made:remove(s)
 					end
