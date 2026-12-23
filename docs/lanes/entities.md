@@ -91,8 +91,8 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
 
 ## Next
 
-1. A map whose rules let the enemy build its bases (`default/veins.msav`, `default/glacier.msav`): `BaseBuilderAI` needs
-   `bases.load()`, in `ParityRun.launch` and in the host's launcher.
+1. A map whose rules let the enemy build its bases (`default/veins`, `default/glacier`): `BaseBuilderAI` needs the base
+   parts. The host's launcher loads them where its files have them; `ParityRun.launch` and the harness's host don't yet.
 2. More maps, or longer games.
 
 Things to know:
