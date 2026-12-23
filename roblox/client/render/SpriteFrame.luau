@@ -84,13 +84,13 @@ export type Options = {
 	background: Background?,
 	-- How much of the alpha of what is drawn into a buffer as large as the screen each shader leaves.
 	fades: { [any]: number }?,
-	-- How wide the edge is that a shader draws around that, in the screen's pixels.
-	edges: { [any]: number }?,
 	-- The texture that shows a sprite in a skin, by the skin's id, or nil for the sprite's own.
 	skinned: ((texture: any, skin: string) -> any?)?,
 	-- The color of a name in a name style, by the style's id, in place of the player's (red in the lowest 8 bits, then
 	-- green and blue), or nil for the player's own.
 	nameColor: ((nameStyle: string) -> number?)?,
+	-- How wide the edge is that a shader draws around that, in the screen's pixels.
+	edges: { [any]: number }?,
 }
 
 -- Background.luau's side of this.
@@ -1268,13 +1268,13 @@ function SpriteFrame.draw(
 				self:object(images, list, i, x, y, width, height, rotation, flipX, flipY, color, alpha)
 				continue
 			end
+			if list.looked then
+				texture = dressed(self, list:look(i), texture)
+			end
 			if texture ~= nil and repeated(texture, u, v, u2, v2) then
 				width, height = math.abs(width), math.abs(height)
 				tiled(self, texture, nil, u, v, u2, v2, x, y, width, height, rotation, flipX, flipY, color, alpha)
 				continue
-			end
-			if list.looked then
-				texture = dressed(self, list:look(i), texture)
 			end
 			local shown = shownOf(self, texture, u, v, u2, v2)
 			local pool = shown.pool
@@ -1488,7 +1488,8 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	if rect == nil and plain then
 		rect = Shapes.strip(x1, y1, x2, y2, x3, y3, x4, y4)
 	end
-	local texture = list:source(i)
+	local look = if list.looked then list:look(i) else nil
+	local texture = dressed(self, look, list:source(i))
 	if rect ~= nil and not plain and texture ~= nil and repeated(texture, u1, v1, u3, v3) then
 		-- The first corner is the bottom left, where v is the larger of the two.
 		local flipX, flipY = u3 < u1, rect.flipped ~= (v1 < v3)
@@ -1498,8 +1499,7 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	end
 	local pool: Pool? = nil
 	if not plain then
-		local look = if list.looked then list:look(i) else nil
-		local shown = shownOf(self, dressed(self, look, texture), u1, v1, u3, v3)
+		local shown = shownOf(self, texture, u1, v1, u3, v3)
 		local at = shown.at
 		pool = if at ~= nil then imagePool(self, shown.image :: string, at[1], at[2], at[3], at[4]) else shown.pool
 		local nameColor = self.options.nameColor

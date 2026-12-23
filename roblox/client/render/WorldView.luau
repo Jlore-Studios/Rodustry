@@ -128,6 +128,7 @@ function WorldView.skins(assets: Assets.Assets): (texture: any, skin: string) ->
 			local name = if texture.name ~= nil then assets:skinned(texture.name, skin) else nil
 			known = if name ~= nil then Texture.new(name, texture.width, texture.height) else false
 			if known then
+				known.uWrap, known.vWrap = texture.uWrap, texture.vWrap
 				standsFor[known] = texture
 			end
 			all[skin] = known
