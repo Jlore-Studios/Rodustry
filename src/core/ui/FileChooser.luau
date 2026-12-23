@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/FileChooser.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the fallback chooser, whose dialog isn't ported.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: three fields have a Field suffix, and varargs are arrays.
 --
 -- FileChooser.open({ "png", "jpg" }):submit(function(file) ... end) asks the player for a file through
 -- Vars.platform:showFileChooser(params). A host shows its own chooser and calls params:handleChooseResult({ file }).
@@ -8,8 +8,6 @@
 -- - The methods open, extensions and title set the fields openField, extensionsField and titleField (CLAUDE.md, rule 3).
 -- - open(...), save(...), extensions(...) and handleChooseResult(...) take varargs in Java: a Luau array each.
 -- - export's writer is a Platform.FileWriter: a function of the file.
---
--- Not yet ported: createFallbackFileChooser and showFallbackFileChooser, which wait for FileChooserDialog.
 local Core = require("../arc/Core")
 local Log = require("../arc/util/Log")
 local Strings = require("../arc/util/Strings")
@@ -144,16 +142,34 @@ function FileChooser.export(name: string, extension: string, writer: (any) -> ()
 	end
 end
 
-local function notPorted(): never
-	return error("FileChooser: not yet ported (FileChooserDialog)", 3)
+function FileChooser.createFallbackFileChooser(params: FileChooserParams): any
+	-- The dialog needs the interface, which needs this module.
+	local FileChooserDialog = (require :: any)("./dialogs/FileChooserDialog")
+	return FileChooserDialog.new(
+		params.titleField,
+		function(file: any): boolean
+			for _, extension in params.extensionsField do
+				if file:extEquals(extension) then
+					return true
+				end
+			end
+			return false
+		end,
+		params.openField,
+		function(file: any)
+			if not params.openField then
+				params:handleChooseResult({
+					file:parent():child(file:nameWithoutExtension() .. "." .. params.extensionsField[1]),
+				})
+			else
+				params:handleChooseResult({ file })
+			end
+		end
+	)
 end
 
-function FileChooser.createFallbackFileChooser(_params: FileChooserParams): any
-	return notPorted()
-end
-
-function FileChooser.showFallbackFileChooser(_params: FileChooserParams)
-	notPorted()
+function FileChooser.showFallbackFileChooser(params: FileChooserParams)
+	FileChooser.createFallbackFileChooser(params):show()
 end
 
 return table.freeze(FileChooser)

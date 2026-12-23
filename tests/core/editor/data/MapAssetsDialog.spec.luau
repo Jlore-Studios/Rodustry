@@ -22,6 +22,7 @@ local DataManager = require("../../../../src/core/mod/DataManager")
 local Dialog = require("../../../../src/core/arc/scene/ui/Dialog")
 local Fi = require("../../../../src/core/arc/files/Fi")
 local FileChooser = require("../../../../src/core/ui/FileChooser")
+local FileChooserDialog = require("../../../../src/core/ui/dialogs/FileChooserDialog")
 local FileSystem = require("../../../../src/core/java/FileSystem")
 local Group = require("../../../../src/core/arc/scene/Group")
 local I18NBundle = require("../../../../src/core/arc/util/I18NBundle")
@@ -29,6 +30,7 @@ local Icon = require("../../../../src/core/gen/Icon") :: any
 local Image = require("../../../../src/core/arc/scene/ui/Image")
 local ImageAsset = require("../../../../src/core/mod/data/ImageAsset")
 local Label = require("../../../../src/core/arc/scene/ui/Label")
+local Log = require("../../../../src/core/arc/util/Log")
 local MapAssetsDialog = require("../../../../src/core/editor/data/MapAssetsDialog")
 local MockFiles = require("../../../../src/core/arc/mock/MockFiles")
 local Music = require("../../../../src/core/arc/audio/Music")
@@ -43,6 +45,7 @@ local Sound = require("../../../../src/core/arc/audio/Sound")
 local SoundAsset = require("../../../../src/core/mod/data/SoundAsset")
 local Streams = require("../../../../src/core/arc/util/io/Streams")
 local Strings = require("../../../../src/core/arc/util/Strings")
+local TextButton = require("../../../../src/core/arc/scene/ui/TextButton")
 local TextField = require("../../../../src/core/arc/scene/ui/TextField")
 local Throwable = require("../../../../src/core/java/Throwable")
 local Tooltip = require("../../../../src/core/arc/scene/ui/Tooltip")
@@ -50,6 +53,9 @@ local Vars = require("../../../../src/core/Vars") :: any
 
 local DIR = "/tmp/files"
 local dir = Fi.new(DIR)
+-- Where the game's own file chooser looks, and what is there.
+local PICK = "/tmp/rodustry-pick"
+local PICKED = { "deep/x.png", "One.PNG", "note.txt", "two.jpg", "z.json" }
 
 local vectors: any = nil
 
@@ -65,13 +71,17 @@ local function bufferToHex(bytes: buffer): string
 	end))
 end
 
--- The vectors with each step's tree whole again: the file has it as [i, children...], where elements[i + 1] is the element.
+-- The vectors with each step's tree as tests/dialogs.luau has it: the file has an element as [i, children...], where
+-- elements[i + 1] is the element, or as 0 where it is the step before's.
 local function load(): any
 	if vectors ~= nil then
 		return vectors
 	end
 	vectors = json.decode(fs.readFile("data/upstream/vectors/save-editor.json"))
-	local function whole(packed: { any }): any
+	local function whole(packed: any): any
+		if packed == 0 then
+			return 0
+		end
 		local node = table.clone(vectors.elements[packed[1] + 1])
 		if node.children ~= nil then
 			node.children = {}
@@ -83,9 +93,7 @@ local function load(): any
 	end
 	for _, steps in vectors.cases do
 		for _, step in steps do
-			if type(step[3]) == "table" then
-				step[3] = whole(step[3])
-			end
+			step[3] = whole(step[3])
 		end
 	end
 	return vectors
@@ -426,6 +434,28 @@ local ops: { [string]: (string) -> () } = {
 			tell(Throwable.of(thrown):toString())
 		end
 	end,
+	fallback = function(v)
+		local at = string.split(v, "|")
+		local extensions = string.split(at[3], ",")
+		FileChooserDialog.setLastDirectory(Fi.new(PICK))
+		local params = if at[1] == "save" then FileChooser.save(extensions) else FileChooser.open(extensions)
+		params:title(at[2])
+		if at[1] == "many" then
+			params.multipleHandler = function(all: { any })
+				for _, f in all do
+					tell("many " .. f:path())
+				end
+			end
+		else
+			params.handler = function(f: any)
+				tell("one " .. f:path())
+			end
+		end
+		FileChooser.showFallbackFileChooser(params)
+	end,
+	file = function(v)
+		dialogs.nth(TextButton, tonumber(v) :: number):fireClick()
+	end,
 	export = function(v)
 		local at = string.split(v, "|")
 		FileChooser.export(at[1], at[2], function(f)
@@ -490,13 +520,18 @@ local function case(name: string, build: () -> any, before: (() -> ())?): () -> 
 			for file, hex in vectors.files do
 				dir:child(file):writeBytes(hexToBuffer(hex))
 			end
+			for _, file in PICKED do
+				Fi.new(PICK):child(file):writeString("a")
+			end
 			local places: any = setmetatable({}, MockFiles)
 			places.__index = places
 			function places.localString(_: any, path: string): any
 				return dir:child("local"):child(path)
 			end
-			Core.files = setmetatable({}, places)
-			Vars.ui, Vars.platform, Vars.tmpDirectory = ui, platform, dir:child("tmp")
+			function places.getExternalStoragePath(_: any): string
+				return PICK .. "/deep"
+			end
+			Vars.platform, Vars.tmpDirectory = platform, dir:child("tmp")
 			Vars.control = {
 				sound = {
 					uiBus = AudioBus.new(),
@@ -520,6 +555,11 @@ local function case(name: string, build: () -> any, before: (() -> ())?): () -> 
 					tell("open " .. uri)
 					return true
 				end
+				Core.files = setmetatable({}, places)
+				Vars.ui = ui
+				Log.logger = function(level: any, text: string)
+					tell(`{level.name} {string.match(text, "^[^\n]*")}`)
+				end
 				Core.assets = AssetManager.new()
 				Core.bundle = I18NBundle.createEmptyBundle()
 				local map = ObjectMap.new()
@@ -541,6 +581,7 @@ local function case(name: string, build: () -> any, before: (() -> ())?): () -> 
 		restore()
 		FileSystem.current, Core.files, Core.assets = system, files, assets
 		OS.isAndroid = false
+		FileChooserDialog.homeDirectory, FileChooserDialog.lastDirectory = nil, nil
 		for _, field in fields do
 			Vars[field] = kept[field]
 		end
@@ -629,16 +670,10 @@ return {
 		)
 	end),
 
-	["FileChooser asks as Java's does"] = case("chooser", function()
+	["FileChooser asks a host or its own dialog as Java's does"] = case("chooser", function()
 		return Seq.with(
 			made(BundleAsset.new(), "same.properties", "bundle_de.properties"),
 			made(BundleAsset.new(), "same.properties", "bundle_fr.properties")
 		)
 	end),
-
-	["the fallback chooser isn't ported"] = function()
-		assert.errors(function()
-			FileChooser.showFallbackFileChooser(FileChooser.open({ "png" }))
-		end, "not yet ported")
-	end,
 }

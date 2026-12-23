@@ -59,6 +59,9 @@ public class VectorsSavesEditor{
     static final TreeMap<String, String> bundle = new TreeMap<>();
     static final LinkedHashMap<String, Integer> elements = new LinkedHashMap<>();
     static Fi dir;
+    /** Where the game's own file chooser looks. It shows the path, so the folder has a fixed one. */
+    static final String PICK = "/tmp/rodustry-pick";
+    static final String[] PICKED = {"deep/x.png", "One.PNG", "note.txt", "two.jpg", "z.json"};
 
     static String clipboard;
     static FileChooserParams asked;
@@ -157,8 +160,8 @@ public class VectorsSavesEditor{
                 getRegionMap().put(entry.key, entry.value);
             }
         }
-        @Override String regions(){
-            return super.regions().replaceAll("(\"(?:dp-|alpha-bg\")[^\\n]*, )\\[[^\\]]*\\]\\]", "$1null]");
+        String regions(){
+            return made.toString().replaceAll("(\"(?:dp-|alpha-bg\")[^\\n]*, )\\[[^\\]]*\\]\\]", "$1null]");
         }
     }
 
@@ -320,6 +323,16 @@ public class VectorsSavesEditor{
                 tell(e.toString());
             }
         });
+        ops.put("fallback", v -> {
+            String[] at = v.split("\\|"), extensions = at[2].split(",");
+            FileChooserDialog.setLastDirectory(new Fi(PICK));
+            FileChooserParams params = at[0].equals("save") ? FileChooser.save(extensions) : FileChooser.open(extensions);
+            params.title(at[1]);
+            if(at[0].equals("many")) params.multipleHandler = all -> { for(Fi f : all) tell("many " + f.path()); };
+            else params.handler = f -> tell("one " + f.path());
+            FileChooser.showFallbackFileChooser(params);
+        });
+        ops.put("file", v -> nth(TextButton.class, Integer.parseInt(v)).fireClick());
         ops.put("export", v -> {
             String[] at = v.split("\\|", -1);
             FileChooser.export(at[0], at[1], f -> {
@@ -485,7 +498,10 @@ public class VectorsSavesEditor{
             "ask open|png,jpg||| one".replace("| one", "|one"), "choose", "choose a,b", "ask open|png|A title|a:b|many", "choose", "choose a,b", "ask save|zip|@name|it.zip|one", "choose a", "ask save|zip|||many", "ask open||||one", "ask save||||one",
             "export abc|json|text", "choose abc.json", "read abc.json", "export abc.json|json|more", "choose abc.json", "read abc.json", "export abc|json|", "choose abc.json",
             "ios true", "export abc|txt|text", "read local/abc.txt", "export abc|txt|", "ios false",
-            "show 0", "press Icon.menu", "press asset.exportzip", "choose out.zip", "hash out.zip"));
+            "show 0", "press Icon.menu", "press asset.exportzip", "choose out.zip", "hash out.zip", "hide 0", "act 0.6", "act 0.1",
+            // the game's own dialog, where a host has no chooser
+            "fallback open|A title|png,jpg", "settle", "draw 0", "file 2", "act 0.1", "press @load", "settle", "fallback open|A title|png", "settle", "file 1", "act 0.1", "act 0.1", "file 1", "act 0.1", "press @load", "settle",
+            "fallback save|Other|json,zip", "settle", "draw 0", "erase 9", "typed ab.c.png", "act 0.1", "press save", "settle", "fallback many|A title|txt", "settle", "file 2", "act 0.1", "press @load", "settle"));
         return all;
     }
 
@@ -556,8 +572,9 @@ public class VectorsSavesEditor{
 
     // Writing ---------------------------------------------------------------------------------------------------------
 
-    /** An element as [i, children...]. One with room for children but none has "children": [] of its own. */
+    /** An element as [i, children...], or 0 for what was there the step before. One that can have children has "children": [] of its own. */
     static String pack(JsonValue node){
+        if(!node.isObject()) return "0";
         StringJoiner own = new StringJoiner(", ", "{", "}"), out = new StringJoiner(",", "[", "]");
         List<String> children = new ArrayList<>();
         for(JsonValue field = node.child; field != null; field = field.next){
@@ -575,8 +592,14 @@ public class VectorsSavesEditor{
     static String json(JsonValue value){
         if(value.isNull()) return "null";
         if(value.isBoolean()) return "" + value.asBoolean();
+        if(value.isArray()){
+            StringJoiner all = new StringJoiner(", ", "[", "]");
+            for(JsonValue x = value.child; x != null; x = x.next) all.add(json(x));
+            return all.toString();
+        }
         if(!value.isObject()) return str(value.asString());
         StringJoiner out = new StringJoiner(", ", "{", "}");
+        // a tooltip's tree is one element's
         for(JsonValue field = value.child; field != null; field = field.next) out.add(str(field.name) + ": " + json(field));
         return out.toString();
     }
@@ -587,7 +610,7 @@ public class VectorsSavesEditor{
         for(JsonValue step = steps.child; step != null; step = step.next){
             StringJoiner line = new StringJoiner(", ", "[", "]");
             int i = 0;
-            for(JsonValue x = step.child; x != null; x = x.next) line.add(i++ != 2 ? str(x.asString()) : x.isObject() ? pack(x) : "0");
+            for(JsonValue x = step.child; x != null; x = x.next) line.add(i++ != 2 ? str(x.asString()) : pack(x));
             out.add(line.toString());
         }
         return out.toString();
@@ -672,9 +695,15 @@ public class VectorsSavesEditor{
         Core.input = new MockInput();
         Core.files = new MockFiles(){
             @Override public Fi local(String path){ return dir.child("local").child(path); }
+            @Override public String getExternalStoragePath(){ return PICK + "/deep"; }
         };
         Core.gl = Core.gl20 = new MockGL20();
-        Core.batch = new Recorder();
+        Core.batch = new Recorder(){
+            @Override protected void draw(Texture texture, float[] v, int offset, int count){
+                super.draw(texture, v, offset, count);
+                if(count == 24 && v[offset + 2] != v[offset + 14]) told.append(bits(v[offset + 14])).append(' ');
+            }
+        };
         Core.camera = new Camera();
         Scl.setProduct(1.25f);
         Time.delta = 1.5f;
@@ -688,6 +717,8 @@ public class VectorsSavesEditor{
         Fonts.tech = font(large, 0);
         Fonts.logic = font(small, 0);
         Fonts.monospace = font(small, 0);
+        // as VectorsArcDialogs has them
+        for(char ch : "0123456789def".toCharArray()) Fonts.def.getData().setGlyph(ch, Fonts.def.getData().getGlyph('a'));
         // find(name, other) and getRegionMap() don't make one
         for(String name : "nomap dp-One dp-one dp-ONE dp-two dp-three dp-four dp-five dp-six dp-seven dp-big dp-edge dp-new dp-grass dp-y".split(" ")) atlas.has(name);
         Tex.load();
@@ -713,7 +744,11 @@ public class VectorsSavesEditor{
             @Override public void shareFile(Fi file){ tell("share " + file.path()); }
         };
         files.forEach((name, bytes) -> dir.child(name).writeBytes(bytes));
+        if(new Fi(PICK).exists()) throw new IllegalStateException(PICK + " exists");
+        for(String name : PICKED) new Fi(PICK).child(name).writeString("a");
 
+        // without the stack of an exception
+        Log.logger = (level, text) -> tell(level + " " + text.split("\n")[0]);
         StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}"), out = new StringJoiner(",\n", "{\n", "\n}\n");
         for(Map.Entry<String, Play> c : cases().entrySet()){
             cases.add(str(c.getKey()) + ": " + packed(VectorsArcDialogs.play(c.getValue())));
@@ -757,6 +792,7 @@ public class VectorsSavesEditor{
                 }catch(Throwable e){
                     error[0] = e;
                 }finally{
+                    new Fi(PICK).deleteDirectory();
                     Core.app = app;
                 }
                 done[0] = true;
