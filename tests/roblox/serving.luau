@@ -4,7 +4,6 @@
 -- what it fired at a player is kept for their client (clients.luau).
 
 local Host = require("../../src/api/Host")
-local owning = require("./owning")
 local place = require("./place")
 local Version = require("../../src/core/core/Version") :: any
 
@@ -27,9 +26,6 @@ export type Served = {
 function serving.play(rounds: any, play: (served: Served) -> any, owners: { string }?): any
 	local it = place.new()
 	local server = it.server
-	if owners ~= nil then
-		owning(server, owners)
-	end
 	local fired: { Fired } = {}
 	for _, name in { "Events", "Packets", "Snapshots" } do
 		local remote = it.remotes[name]
@@ -58,6 +54,11 @@ function serving.play(rounds: any, play: (served: Served) -> any, owners: { stri
 			rounds = rounds,
 			name = "Rodustry",
 			most = 30,
+			isOwner = if owners ~= nil
+				then function(player: any): boolean
+					return table.find(owners, player.DisplayName) ~= nil
+				end
+				else nil,
 		})
 		local ana = it.machine("ana", "Ana")
 		ana.link:enter({ color = "ff8000" })

@@ -31,7 +31,6 @@ local task = require("@lune/task")
 local Call = require("../../src/core/gen/Call") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local host = require("../../tests/roblox/host")
-local owning = require("../../tests/roblox/owning")
 local place = require("../../tests/roblox/place")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -85,9 +84,7 @@ local read = function(path: string): buffer?
 end
 server.load("roblox/server/Files").read = read
 local campaign = process.env.MODE == "campaign"
-if campaign then
-	owning(server, string.split(process.env.OWNERS or "", ","))
-end
+local owners = string.split(process.env.OWNERS or "", ",")
 local Server = server.load("roblox/server")
 local started = Server.start({
 	rounds = if campaign
@@ -99,6 +96,9 @@ local started = Server.start({
 	most = 12,
 	isAdmin = function(player: any): boolean
 		return table.find(admins, player.DisplayName) ~= nil
+	end,
+	isOwner = function(player: any): boolean
+		return table.find(owners, player.DisplayName) ~= nil
 	end,
 })
 local game_ = started.game

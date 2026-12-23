@@ -150,7 +150,6 @@ first two.
 - **Whose it is**: `Game`'s `join` has to pass `owner = true` for the campaign's owner. Everyone else's intents for it are
   refused by the world, so nothing else has to check. With that, the owner's
   client has upstream's screens for it: `roblox/client/Stage.luau` listens already, and `Outbox` passes on the intents.
-  `tests/roblox/owning.luau` does it for the specs and `tools/play`, and can go then.
 - **Its files**: `basepartnames`, `baseparts/` and `maps/`, which `roblox/server/Files.luau` gives already.
 - **Keeping it**: `saveCampaign()` after `sectorStarted`, `sectorCaptured` and `sectorLost`, every few minutes, and in
   `BindToClose`. It takes about as long as a save of the map. The first of those events comes with the world itself. A key

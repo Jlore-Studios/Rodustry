@@ -750,8 +750,8 @@ A round can be a campaign: `rounds` returns `{ campaign = { state = kept }, plan
   before `stop` is what the owner would expect. After a world that failed, `rounds` is asked again: give it the newest you have.
 - What the owner calls a sector goes through the text filter. A launch brings no texts and no programs, whatever its
   schematic says.
-- **Rodustry's client has no screens for the owner's part yet:** it doesn't send `research`, `playSector` and the others, so
-  only a client of your own can. Those who play along need nothing more.
+- The owner's client has upstream's own screens for it: the tech tree, the planets' map, the rules and the launch pads. It is this
+  server's campaign that they show, and the player's own is as it was once they leave. Everyone else plays along as a guest.
 
 #### Packs of a place
 

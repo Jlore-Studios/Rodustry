@@ -57,7 +57,7 @@ tools/place players=30`. Each has a spec.
 ## Decisions
 
 - **One server for each place server, started once.** The API has one world per VM.
-- **What `start` returns is a handle with seven functions**, and no fields that a place may use. It answers after `stop` too, with
+- **What `start` returns is a handle with nine functions**, and no fields that a place may use. It answers after `stop` too, with
   nothing.
 - **`most` leaves admins aside**, and one who is in and enters anew is no more than they were.
 - **`Server.stop` lets everyone out before it saves their files**, and `BindToClose` saves them whatever the place does.
@@ -92,14 +92,9 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
 4. `lane/host-05-screen`: "On the screen", above, from the first game on a real screen. Looked at with `tools/play` at 911 by 416,
    960 by 600 and the sizes of `PHONE`.
 
-4. `lane/host-04-campaign`: a round can be a campaign (`campaign.md`'s "notes for the host lane" were still to come, so this goes by
-   API.md): `isOwner`, `server:campaign()`, `server:saveCampaign()`, and the texts that an owner sends, filtered. A new sector is a
-   new world for the texts that wait, but the same round.
-
-## Needs
-
-- `campaign`: the client's part. `client/host/Outbox` sends none of the owner's intents, so with this repository's client nobody can
-  lead a campaign on a server yet.
+5. `lane/host-04-campaign`: a round can be a campaign, by what `campaign.md` asks for: `isOwner`, `server:campaign()`,
+   `server:saveCampaign()`, and the texts that an owner sends, filtered. A new sector is a new world for the texts that wait,
+   but the same round. `serving.luau` and `tools/play` have their owners by `isOwner` too.
 
 ## Needs a person
 
