@@ -90,7 +90,7 @@ function TriangleEffect.renderContainer(self: TriangleEffect, e: any)
 	local lightColor = if self.lightColor == nil then Draw.getColor() else self.lightColor
 
 	Drawf.tri(pos.x + e.x, pos.y + e.y, width, height, realRotation + self.offset + e.time * self.spin)
-	Drawf.light(pos.x + e.x, pos.y + e.y, self.lightScl, lightColor, lightOpac * Draw.getColorAlpha())
+	Drawf.light(pos.x + e.x, pos.y + e.y, self.lightScl, lightColor, Num.f32(lightOpac * Draw.getColorAlpha()))
 end
 
 return TriangleEffect

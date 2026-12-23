@@ -65,7 +65,7 @@ function WaveEffect.renderContainer(self: WaveEffect, e: any)
 		oy,
 		rad * self.lightScl,
 		if self.lightColor == nil then Draw.getColor() else self.lightColor,
-		self.lightOpacity * e:finInterp(self.lightInterp)
+		Num.f32(self.lightOpacity * e:finInterp(self.lightInterp))
 	)
 end
 
