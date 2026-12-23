@@ -887,7 +887,7 @@ local function buildTools(self: any, mid: any)
 			mode:setText(if tool.mode == -1 then "" else `M{tool.mode + 1} `)
 		end)
 		mode:setAlignment(Align.bottomRight, Align.bottomRight)
-		mode.touchable = Touchable.disabled
+		mode.touchableField = Touchable.disabled
 
 		tools:stack({ button, mode })
 	end
@@ -1001,7 +1001,7 @@ local function buildTools(self: any, mid: any)
 
 		local label = Label.new("@editor.brush")
 		label:setAlignment(Align.center)
-		label.touchable = Touchable.disabled
+		label.touchableField = Touchable.disabled
 
 		t:top():stack({ slider, label }):width(size * 3 - 20):padTop(4)
 		t:row()

@@ -73,6 +73,7 @@ public class VectorsEditorGenerate{
         @Override public void removeFloorIndex(Tile tile){}
         @Override public void recacheWall(Tile tile){}
         @Override public void updateShadowTile(Tile tile){}
+        @Override public void updateShadows(boolean ignoreBuildings, boolean ignoreTerrain){ told.append("shadows ").append(ignoreBuildings).append(ignoreTerrain).append(' '); }
     }
 
     /** A filter that asks for another update while the preview is made, once for each of busy, and may fail then. */
@@ -334,6 +335,34 @@ public class VectorsEditorGenerate{
         record("editor-generate", new ObjectMap<>(), VectorsEditorGenerate::cases);
     }
 
+    /** Gives each block a color and each floor a decoration. Returns what puts back their own. */
+    static Runnable dressed(){
+        // what the default filters scatter, which each floor finds for itself once the content has its icons, and the colors, which come from them
+        ObjectMap<Block, Block> decorations = new ObjectMap<>();
+        ObjectMap<Block, Color> colors = new ObjectMap<>();
+        for(Block block : Vars.content.blocks()){
+            colors.put(block, block.mapColor);
+            block.mapColor = new Color((block.id % 256 << 24) | (block.id * 7 % 256 << 16) | (block.id * 31 % 256 << 8) | 255);
+            if(block.isFloor()){
+                decorations.put(block, block.asFloor().decoration);
+                block.asFloor().decoration = block.id % 11 == 0 ? Blocks.boulder : Blocks.air;
+            }
+        }
+        return () -> {
+            for(var e : decorations) e.key.asFloor().decoration = e.value;
+            for(var e : colors) e.key.mapColor = e.value;
+        };
+    }
+
+    /** A renderer whose blocks and floor only say what they're asked. */
+    static Renderer renderer() throws Exception{
+        Renderer renderer = unmade(Renderer.class);
+        BlockRenderer blocks = unmade(SomeBlocks.class);
+        set(BlockRenderer.class, blocks, "floor", unmade(SomeFloor.class));
+        set(Renderer.class, renderer, "blocks", blocks);
+        return renderer;
+    }
+
     static void set(Class<?> in, Object on, String name, Object value) throws Exception{
         Field f = in.getDeclaredField(name);
         f.setAccessible(true);
@@ -346,26 +375,13 @@ public class VectorsEditorGenerate{
         MapEditor editor = Vars.editor;
         Renderer renderer = Vars.renderer;
         ExecutorService executor = Vars.mainExecutor;
-        // what the default filters scatter, which each floor finds for itself once the content has its icons, and the colors, which come from them
-        ObjectMap<Block, Block> decorations = new ObjectMap<>();
-        ObjectMap<Block, Color> colors = new ObjectMap<>();
-        for(Block block : Vars.content.blocks()){
-            colors.put(block, block.mapColor);
-            block.mapColor = new Color((block.id % 256 << 24) | (block.id * 7 % 256 << 16) | (block.id * 31 % 256 << 8) | 255);
-            if(block.isFloor()){
-                decorations.put(block, block.asFloor().decoration);
-                block.asFloor().decoration = block.id % 11 == 0 ? Blocks.boulder : Blocks.air;
-            }
-        }
+        Runnable undressed = dressed();
         acting(() -> {
             Vars.ui = unmade(SomeGenerateUI.class);
             Vars.mainExecutor = new Direct();
             Vars.world = new World();
             Vars.maps = unmade(Maps.class);
-            Vars.renderer = unmade(Renderer.class);
-            BlockRenderer blocks = unmade(SomeBlocks.class);
-            set(BlockRenderer.class, blocks, "floor", unmade(SomeFloor.class));
-            set(Renderer.class, Vars.renderer, "blocks", blocks);
+            Vars.renderer = renderer();
             Field chunks = EditorRenderer.class.getDeclaredField("chunks");
             chunks.setAccessible(true);
             // the editor's sprites are VectorsUi's
@@ -380,8 +396,7 @@ public class VectorsEditorGenerate{
             out.add(sharedElements()).add("\"cases\": " + cases);
         });
         Groups.clear();
-        for(var e : decorations) e.key.asFloor().decoration = e.value;
-        for(var e : colors) e.key.mapColor = e.value;
+        undressed.run();
         Vars.world = world;
         Vars.maps = maps;
         Vars.editor = editor;

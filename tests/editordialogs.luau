@@ -43,6 +43,11 @@ function dialogs.tell(...: any)
 	end
 end
 
+-- Forgets what a step has told so far.
+function dialogs.untell()
+	table.clear(told)
+end
+
 -- The nth element of a class in the scene, from 0.
 function dialogs.nth(class: any, n: number): any
 	local found: { any } = {}
