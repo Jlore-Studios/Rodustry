@@ -104,9 +104,10 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
     each float's bits), over a still, a running, a moving and a zooming camera. The specs hold the rest to Java.
   - How to find what costs: stub one function at a time and time the frame without it. Wrapping every function to time it
     doubles the frame, and it blames the small ones.
-  - 575 mutants of the changed lines: the 161 left are single roundings that a later step rounds again, or equivalent
-    (a color sent the long way round packs the same). `Color.spec` holds the short way to the long one, and
-    `UnitDraws.spec` the flash that is kept.
+  - Of 575 mutants of the changed functions 161 were left: single roundings that a later step rounds again, or equivalent
+    ones (a color sent the long way round packs the same). Two kinds were real. The flash that is kept has a test since, in
+    `UnitDraws.spec`, as the packed color has in `Color.spec`. The tint of a drowning mech's base and of a drowning unit's
+    outline has none in `UnitDraws` or `UnitBodies`: the slice left those lines alone, and a case for them needs Java.
   - What is left is spread thin: a unit is 18 microseconds of 10 to 15 sprites, an effect's particles 2 each, and the draw
     list (the view lane's) about a millisecond.
 - `lane/liquids-06-services` has no pull request: it is `mindustry/service`, `FileTree` and `PerfCounter`, held to Java
