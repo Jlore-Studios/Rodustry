@@ -53,7 +53,7 @@ import static rodustry.VectorsUiScreens.*;
 import static rodustry.VectorsUiStyles.*;
 
 public class VectorsUiFragments{
-    static final String[] TEXTS = {"abc", "", "  a b ", "/t ab", "/t", "5,6 bac", "12, 3 a b", "99,1 c", "4,x a", "clear", "a[red]b", "/a", "3,4", "   ", "a:ok:b", ":a:", "-1,2 b", "é5,6 c"};
+    static final String[] TEXTS = {"abc", "", "  a b ", "/t ab", "/t", "5,6 bac", "12, 3 a b", "99,1 c", "4,x a", "clear", "a[red]b", "/a", "3,4", "   ", "a:ok:b", ":a:", "-1,2 b", "é5,6 c", "5 ,6 b", "1,2,3 a"};
 
     /** Whether the hud, the minimap, the console, the chat and the map editor say they're shown, and what the mods say. */
     static boolean[] flags = new boolean[8];
@@ -229,9 +229,13 @@ public class VectorsUiFragments{
                 case 12 -> Core.scene.setKeyboardFocus(new TextField("a"));
                 case 13 -> Core.scene.setKeyboardFocus(null);
                 case 14 -> Core.scene.marginBottom = 7f;
+                case 15 -> Time.delta = 90f;
+                case 16 -> Time.delta = 1.5f;
             }
         };
-        ArrayList<Object> steps = new ArrayList<>(List.of("act", 0.1, "draw", 0, "do", 0, "act", 0.1, "draw", 0, "press", enter, "role", 2, "draw", 0, "act", 0.1, "on", HUD, "act", 0.1, "on", HUD, "act", 0.1, "do", 0, "draw", 0));
+        ArrayList<Object> steps = new ArrayList<>(List.of("act", 0.1, "draw", 0, "do", 0, "act", 0.1, "draw", 0, "press", enter, "role", 2, "draw", 0, "act", 0.1, "on", HUD, "act", 0.1, "on", HUD, "act", 0.1, "do", 0, "draw", 0, "do", 15));
+        for(int i = 0; i < 10; i++) Collections.addAll(steps, "draw", 0);
+        Collections.addAll(steps, "do", 16);
         // what the messages fade to, as more come in
         Collections.addAll(steps, "do", 1, "draw", 0, "do", 2, "do", 3, "do", 4, "draw", 0, "do", 14);
         for(int i = 0; i < 130; i++) Collections.addAll(steps, "draw", 0);
@@ -253,7 +257,7 @@ public class VectorsUiFragments{
         }
         Collections.addAll(steps, "write", 0, "press", prev, "do", 7, "act", 0.1);
         // when the key is another's
-        for(int n : new int[]{11, 12}) Collections.addAll(steps, "do", n, "press", enter, "do", 13, "press", enter, "press", enter, "do", 9, "later", 0, "act", 0.1, "do", 7, "on", MINIMAP, "do", n, "press", enter, "do", 9, "do", 13, "act", 0.1, "do", 7, "act", 0.1, "on", MINIMAP);
+        for(int n : new int[]{11, 12}) Collections.addAll(steps, "do", n, "press", enter, "do", 9, "do", 13, "press", enter, "press", enter, "do", 9, "later", 0, "act", 0.1, "do", 7, "on", MINIMAP, "do", n, "press", enter, "do", 9, "do", 13, "act", 0.1, "do", 7, "act", 0.1, "on", MINIMAP);
         Collections.addAll(steps, "on", CONSOLE, "press", enter, "do", 9, "on", CONSOLE, "press", enter, "do", 9, "act", 0.1, "role", 0, "act", 0.1, "do", 9, "do", 5, "act", 0.1, "role", 1, "do", 2, "act", 0.1, "draw", 0);
         return scene(root -> {
             Vars.mobile = mobile;
@@ -281,6 +285,7 @@ public class VectorsUiFragments{
                 case 13 -> Core.scene.root.addChild(new Element());
                 case 14 -> chosen.handleChooseResult(new Source("a.js", "good"));
                 case 15 -> chosen.handleChooseResult(new Source("a.js", "bad"));
+                case 16 -> tell(Core.scene.getKeyboardFocus() == null, Core.scene.getKeyboardFocus() == field());
             }
         };
         ArrayList<Object> steps = new ArrayList<>(List.of("act", 0.1, "draw", 0, "do", 0, "press", open, "do", 8, "press", enter, "setting", 0, "do", 13, "press", open, "act", 0.1, "do", 8, "draw", 0, "act", 0.1, "draw", 0, "do", 1, "do", 2, "do", 12, "draw", 0));
@@ -299,6 +304,7 @@ public class VectorsUiFragments{
             Collections.addAll(steps, "do", 5, "do", 8, "act", 0.1, "draw", 0, "do", 6, "do", 8, "act", 0.1);
             // when the key is another's
             for(int n : new int[]{9, 10}) Collections.addAll(steps, "do", n, "press", open, "do", 8, "press", enter, "do", 8, "do", 11, "do", 6, "act", 0.1);
+            Collections.addAll(steps, "press", open, "do", 16, "do", 10, "press", open, "do", 8, "do", 16, "press", open, "do", 16, "press", open, "do", 8, "do", 16, "do", 11);
             Collections.addAll(steps, "on", CHAT, "press", open, "do", 8, "on", CHAT, "press", open, "do", 8, "setting", 0, "press", enter, "press", open, "do", 8, "press", open, "do", 8);
         }
         return scene(root -> {
@@ -355,6 +361,7 @@ public class VectorsUiFragments{
             if(rule >= 0) steps.addAll(List.of("do", rule));
             Collections.addAll(steps, "role", role, "do", 0, "do", 0, "act", 0.1, "do", 10, "act", 0.1, "draw", 0, "clear", 0);
         }
+        Collections.addAll(steps, "do", 5, "do", 2);
         for(int role : new int[]{2, 1}){
             Collections.addAll(steps, "role", role, "do", 0, "do", 0, "act", 0.1);
             // a server would act on what is asked of it, so there only an admin is made
