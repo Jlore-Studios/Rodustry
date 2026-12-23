@@ -83,8 +83,9 @@ local function vars(): any
 end
 
 -- Blocks.air, or the content loader's air where the holder isn't wired (createBaseContent doesn't wire holders).
+local Blocks: any = nil
 local function air(): any
-	local Blocks = (require :: any)("../content/Blocks")
+	Blocks = Blocks or (require :: any)("../content/Blocks")
 	if Blocks.air ~= nil then
 		return Blocks.air
 	end
@@ -112,8 +113,10 @@ local function renderer(): any
 	return found
 end
 
+local CallModule: any = nil
 local function Call(): any
-	return (require :: any)("../gen/Call")
+	CallModule = CallModule or (require :: any)("../gen/Call")
+	return CallModule
 end
 
 local function newGraph(): any

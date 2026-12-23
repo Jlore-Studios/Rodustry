@@ -11,6 +11,7 @@ local BeamDrill = require("../src/core/world/blocks/production/BeamDrill")
 local Block = require("../src/core/world/Block")
 local Building: any = require("../src/core/entities/Building")
 local Blocks: any = require("../src/core/content/Blocks")
+local BlockProducer: any = require("../src/core/world/blocks/payloads/BlockProducer")
 local BurstDrill = require("../src/core/world/blocks/production/BurstDrill")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
@@ -35,6 +36,7 @@ local Mathf = require("../src/core/arc/math/Mathf")
 local Num = require("../src/core/java/Num")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Separator = require("../src/core/world/blocks/production/Separator")
+local SingleBlockProducer = require("../src/core/world/blocks/production/SingleBlockProducer")
 local SteamVent: any = require("../src/core/world/blocks/environment/SteamVent")
 local OverlayFloor = require("../src/core/world/blocks/environment/OverlayFloor")
 local Prop = require("../src/core/world/blocks/environment/Prop")
@@ -133,6 +135,7 @@ local WATCHED: { { class: any, fields: { { string } } } } = {
 		class = (WallCrafter :: any).WallCrafterBuild,
 		fields = { { "time" }, { "warmupField" }, { "totalTime" }, { "lastEfficiency" } },
 	},
+	{ class = BlockProducer.BlockProducerBuild, fields = { { "progressField" }, { "time" }, { "heat" } } },
 }
 
 local function tilePos(tile: any): any
@@ -350,6 +353,7 @@ local function testBlocks()
 	def(WobbleProp.new("test-wobble-one"), { variants = 1 })
 	def(OverlayFloor.new("test-overlay"), { variants = 1 })
 	TiledWall.new("test-tiled-wall-two", 2, 3)
+	def(SingleBlockProducer.new("test-single"), { buildSpeed = f32(0.7), hasPower = true })
 end
 
 -- What the blocks' effects and sounds did since the last sample, and the recorders that note it.
