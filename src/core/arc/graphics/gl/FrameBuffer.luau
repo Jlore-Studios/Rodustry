@@ -34,8 +34,10 @@ FrameBuffer.bufferNesting = 0
 
 -- Creates a new buffer, 2x2 without a size. Resize before use.
 function FrameBuffer.new(width: number?, height: number?): FrameBuffer
+	local texture: any = Texture.new("framebuffer", math.max(width or 2, 2), math.max(height or 2, 2))
+	texture:setFilter(Texture.TextureFilter.linear)
 	return setmetatable({
-		texture = Texture.new("framebuffer", math.max(width or 2, 2), math.max(height or 2, 2)) :: any,
+		texture = texture,
 		lastBoundFramebuffer = nil :: any,
 	}, FrameBuffer)
 end
