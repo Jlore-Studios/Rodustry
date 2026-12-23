@@ -21,7 +21,7 @@ See [LANES.md](../LANES.md).
 
 ## Done
 
-1. `lane/view-01-g2d`: Draw, Fill, Lines, Batch, TextureRegion, TextureAtlas (partial: no pixmaps or drawables), Camera, Texture (a name and a size), Blending, `Core` (partial: the statics drawing reads), and DrawList.
+1. `lane/view-01-g2d`: Draw, Fill, Lines, Batch, TextureRegion, TextureAtlas (partial: no drawables), Camera, Texture (a name and a size), Blending, `Core` (partial: the statics drawing reads), and DrawList.
    Mutants that survive are initial values that every caller sets first, and FloatSeq capacities.
 
 2. `lane/view-02-effects`: every content effect's renderer, `Effect` (creating, rendering, shakes, dust, the listener),
@@ -51,6 +51,12 @@ See [LANES.md](../LANES.md).
    floor's quad, whose corners have no mix color. The text a target dummy and a thermal generator end with waits for fonts.
    Long lists (a dashed circle is hundreds of lines) are written as their length and every 13th draw (`sampled`).
 
+7. `lane/view-07-pixmaps`: `Pixmap`, `Pixmaps`, `PixmapRegion`, `PixmapIO` (PNGs), `PixmapPacker`, `MultiPacker`,
+   `createIcons` of all but the build tower (the defense lane's), and the canvas's drawing. A `Texture` made of a pixmap has its
+   pixels in `image`, a new `Pixmap` at each change, and `DrawList.image(i)` is what a draw showed. `Pixmap.spec` replays
+   some 1,300 cases, `PixmapPacker.spec` whole pages, and `CreateIcons.spec` every icon the content makes, on made-up
+   pixels (`tests/images.luau`): the vectors hold only sizes and CRCs.
+
 ## The sprites
 
 - `sh tools/sprites/run.sh` runs upstream's sprite generator and packer in `upstream/`, then writes
@@ -70,9 +76,13 @@ The other lanes draw their own blocks (`load`, `icons`, `drawPlace`, `draw`). `B
 still wait for that (its `waiting`). The renderers in `graphics/` and `core/Renderer` are the `pathfinding` lane's now, and
 sounds and music the `systems` lane's.
 
-1. `Pixmap`, `PixmapIO` and the packer in `arc/graphics`, which `arc`, `Block.createIcons` and `Drawf.checkBleed` wait for,
-   then the logic displays and the canvas, which draw into frame buffers and pixmaps.
-2. What is left of `arc/graphics`, with `graphics/g3d`.
+Each blocks folder's own lane draws its blocks. In order:
+
+1. Slice 8, fonts: `ui/Fonts` on the arc lane's `Font`, `FontCache` and `GlyphLayout` (`lane/arc-09-fonts`), then what
+   waits for it: `drawPlaceText`, `Drawf.text`, `Fonts.logic` in `LExecutor`, `UnitType.drawItems`' count, the world's
+   labels. Also `Fx.payloadDriver` with real units, whose `drawSoftShadow` is there now.
+2. The last classes in `mindustry/graphics` that `lane/pathfinding-06-renderers` doesn't have.
+3. What is left of `arc/graphics`, with `graphics/g3d`.
 
 ## For the renderers
 
@@ -93,7 +103,6 @@ sounds and music the `systems` lane's.
 
 - `entities`: `Decal`, for `Effect.decal` with a renderer.
 - `bullets`: `FireComp`'s regions, for `Fx.fireRemove`.
-- `units`: `UnitType.drawSoftShadow`, for `Fx.payloadDriver`'s thrown units, and units themselves (`Fx.spec` has stand-ins).
 - `ui`: `Icon` and fonts, for `Fx.unitCapKill`, `Fx.unitEnvKill` and `Drawf.text`.
 - `arc`: the rest of `Core`'s statics (`app`, `files`, `assets`, `bundle`), and `arc.scene.style` for
   `TextureAtlas.drawable`.

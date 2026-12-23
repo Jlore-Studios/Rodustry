@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/files/Fi.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but writePng; files are java/File's, on a host's file system.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: files are java/File's, on a host's file system.
 
 -- Represents a file or directory on the filesystem, classpath, Android SD card, or Android assets directory. FileHandles
 -- are created via a Files instance.
@@ -24,7 +24,6 @@
 -- - The class loader Java finds classpath files with is FileSystem.current.resource.
 -- - Windows' several roots, which parent() lists, have no part in FileSystem's paths, so every path is under one root.
 -- - An ArcRuntimeException is an error, "ArcRuntimeException: message". Its cause, where there is one, is not kept.
--- Not yet ported: writePng, which waits for PixmapIO, and errors.
 local ByteArrayInputStream = require("../../java/ByteArrayInputStream")
 local BufferedReader = require("../../java/BufferedReader")
 local DataInputStream = require("../../java/DataInputStream")
@@ -394,8 +393,8 @@ function Fi.writer(self: Fi, append: boolean, charset: string?): any
 end
 
 -- See PixmapIO's writePng.
-function Fi.writePng(_self: Fi, _pixmap: any)
-	error("Not yet ported: Fi.writePng", 2)
+function Fi.writePng(self: Fi, pixmap: any)
+	(require :: any)("../graphics/PixmapIO").writePng(self, pixmap)
 end
 
 -- Writes the string to the file using the specified charset. Parent directories will be created if necessary. Errors as

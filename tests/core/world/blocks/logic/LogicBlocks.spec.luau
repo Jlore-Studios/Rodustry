@@ -287,9 +287,7 @@ return {
 		canvas.configurations:get(Block.BYTE_ARRAY)(fake, buffer.create(3))
 		assert.equal(buffer.readu8(fake.data, 0), 7, "another length is ignored")
 		assert.equal(fake.invalidated, false)
-		assert.errors(function()
-			canvas:makePixmap(data, nil)
-		end, "not yet ported (Pixmap)")
+		assert.equal(canvas.previewPixmap.width, canvas.canvasSize)
 	end,
 
 	["LogicBlock has upstream's defaults and accessibility"] = function()
