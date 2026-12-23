@@ -143,7 +143,123 @@ local function each(body: (it: any, stored: boolean) -> (() -> ())?): () -> ()
 	end
 end
 
+-- Has Roblox close the server, with a place that only asks for the campaign, without a word of waiting. Returns the thread of
+-- that, and where its answer is.
+local function closes(it: any): (thread, { answer: buffer? })
+	local out: { answer: buffer? } = { answer = nil }
+	it.place.server.game:BindToClose(function()
+		out.answer = it.server:saveCampaign()
+	end)
+	local asking: thread
+	for _, close in it.closing do
+		asking = coroutine.create(close)
+		assert.truthy(coroutine.resume(asking))
+	end
+	return asking, out
+end
+
+-- The sector that a campaign goes on with.
+local function sectorIn(state: buffer?): string
+	assert.equal(type(state), "buffer")
+	local name = ""
+	setup(function(it: any)
+		it.start(campaign(it, { store = false, state = state }))
+		name = sector(it)
+	end)()
+	return name
+end
+
+-- launching, by a server that has Ana's campaign from before it.
+local function launchingKept(it: any): buffer
+	local ana = script(it, true).ana or enter(it, "ana")
+	capture()
+	it.beat(1)
+	pass(it, 35)
+	local before = it.server:saveCampaign()
+	local kept = it.server.campaign.made.campaign.state
+	assert.truthy(type(before) == "buffer" and type(kept) == "buffer")
+	it.look = 0.03
+	coroutine.resume(coroutine.create(function()
+		ana.link:send(campaigns.LAUNCH)
+	end))
+	it.beat(2)
+	assert.truthy(it.server.game.loading ~= nil)
+	-- As long as nobody closes the server, the answer is there at once.
+	assert.truthy(it.server:saveCampaign() == kept)
+	return kept
+end
+
 return keep({ Core, Vars, FileSystem }, {
+	["as the server closes, saveCampaign waits for the sector by itself"] = function()
+		local answer: buffer?
+		slowly(function(it: any)
+			launchingKept(it)
+			local asking, out = closes(it)
+			it.beat(2)
+			assert.equal(coroutine.status(asking), "suspended")
+			-- What is left of it takes no time.
+			it.look = 0
+			settle(it)
+			it.beat(2)
+			assert.equal(coroutine.status(asking), "dead")
+			answer = out.answer
+			-- With nothing on its way there is nothing to wait for.
+			assert.equal(type(it.server:saveCampaign()), "buffer")
+			pass(it, 5)
+			it.server:stop()
+			assert.equal(it.server:saveCampaign(), nil)
+		end)()
+		assert.equal(sectorIn(answer), "frozenForest")
+	end,
+
+	["whoever waits has the launch too if the server is stopped meanwhile"] = function()
+		local answer: buffer?
+		slowly(function(it: any)
+			launchingKept(it)
+			local asking, out = closes(it)
+			-- Before the one who asked gets its turn.
+			local stopping = coroutine.create(function()
+				it.server:stop()
+			end)
+			coroutine.resume(stopping)
+			assert.equal(it.server:saveCampaign(), nil)
+			it.look = 0
+			settle(it)
+			pass(it, 5)
+			assert.equal({ coroutine.status(asking), coroutine.status(stopping) }, { "dead", "dead" })
+			answer = out.answer
+		end)()
+		assert.equal(sectorIn(answer), "frozenForest")
+	end,
+
+	["if the sector doesn't come in time, it is the campaign from before"] = slowly(function(it: any)
+		local kept = launchingKept(it)
+		local begun = it.place.now
+		local asking, out = closes(it)
+		while coroutine.status(asking) ~= "dead" do
+			it.beat(1)
+			assert.truthy(it.place.now - begun < 20)
+		end
+		assert.truthy(it.place.now - begun >= 15)
+		assert.truthy(it.server.game.loading ~= nil)
+		assert.truthy(out.answer == kept)
+	end),
+
+	["if Roblox stops the launch meanwhile, it is the campaign that the server goes on with"] = function()
+		local answer: buffer?
+		slowly(function(it: any)
+			launchingKept(it)
+			local asking, out = closes(it)
+			assert.truthy(coroutine.close(it.server.game.loading))
+			it.look = 0
+			it.beat(1)
+			it.beat(2)
+			assert.equal(coroutine.status(asking), "dead")
+			answer = out.answer
+		end)()
+		assert.equal(sectorIn(answer), "groundZero")
+	end,
+
 	["a guest who comes while a launch loads is let in to where it went"] = each(function(it, stored): (() -> ())?
 		local own, bo = launching(it, stored)
 		-- Cy, and one whom the place doesn't want.
