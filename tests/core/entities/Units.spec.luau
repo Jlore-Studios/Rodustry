@@ -1,0 +1,235 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Units (src/core/entities/Units.luau): the unit cap against Java's (bullets-caps.json), and what the vectors don't
+-- ask. Damage.spec replays Java's searches over random worlds.
+
+local assert = require("../../assert")
+local bullets = require("../../bullets")
+local Fx = require("../../../src/core/content/Fx")
+local Groups = require("../../../src/core/gen/Groups")
+local Seq = require("../../../src/core/arc/struct/Seq")
+local Team = require("../../../src/core/game/Team")
+local Units = require("../../../src/core/entities/Units")
+local UnitSorts = require("../../../src/core/entities/UnitSorts")
+local Vars = require("../../../src/core/Vars")
+
+local bit = bullets.bit
+
+local function fails(run: () -> (), what: string)
+	local ok, err = pcall(run)
+	assert.truthy(not ok and string.find(tostring(err), what, 1, true) ~= nil, tostring(err))
+end
+
+return {
+	["the unit cap is Java's"] = bullets.headless(function()
+		local dagger = Vars.content:unit("dagger")
+		for i, row in bullets.vectors("caps") do
+			bullets.emptyWorld(3, 3)
+			local team, rules = Team.get(row[1]), Vars.state.rules
+			rules.waveTeam = Team.get(row[2])
+			rules.pvp = row[3] == 1
+			rules.disableUnitCap = row[4] == 1
+			rules.unitCapVariable = row[5] == 1
+			rules.unitCap = row[6]
+			dagger.useUnitCap = row[7] == 1
+			team:data().unitCap = row[8]
+			team:data():updateCount(dagger, row[9])
+			assert.equal(
+				{ Units.getCap(team), Units.getStringCap(team), bit(Units.canCreate(team, dagger)) } :: { any },
+				{ row[10], row[11], row[12] } :: { any },
+				`row {i}`
+			)
+		end
+		dagger.useUnitCap = true
+	end),
+
+	["a building or a player that isn't there can be interacted with"] = bullets.headless(function()
+		local asked: { any } = {}
+		local tile = {
+			interactable = function(_: any, team: any): boolean
+				table.insert(asked, team)
+				return team == Team.sharded
+			end,
+		}
+		bullets.emptyWorld(3, 3)
+		assert.truthy(Units.canInteract(nil, tile) and Units.canInteract({ team = Team.crux }, nil))
+		assert.truthy(Units.canInteract({ team = Team.sharded }, tile))
+		assert.truthy(not Units.canInteract({ team = Team.crux }, tile))
+		Vars.state.rules.editor = true
+		assert.truthy(Units.canInteract({ team = Team.crux }, tile))
+		assert.equal(asked, { Team.sharded, Team.crux, Team.crux })
+	end),
+
+	["what looks for buildings asks the indexer"] = bullets.headless(function()
+		bullets.emptyWorld(3, 3)
+		local pred = function(): boolean
+			return true
+		end
+		fails(function()
+			Units.findEnemyTile(Team.crux, 1, 2, 3, pred)
+		end, "not yet ported (the block indexer)")
+
+		local asked: { any } = {}
+		local function answer(name: string): any
+			return function(_: any, ...: any): any
+				table.insert(asked, { name, ... })
+				return name
+			end
+		end
+		local near, far = bullets.addBuild(Vars.content:block("copper-wall"), Team.crux, 1, 1, 5), nil
+		far = bullets.addBuild(Vars.content:block("copper-wall"), Team.crux, 2, 2, 5)
+		Vars.indexer = {
+			findEnemyTile = answer("enemy"),
+			findTile = answer("ally"),
+			allBuildings = answer("all"),
+			getDamaged = function(_: any, team: any): any
+				assert.equal(team, Team.crux)
+				return Seq.with(far, near)
+			end,
+		}
+		local ok, err = pcall(function()
+			assert.equal(Units.findDamagedTile(Team.crux, 0, 0), near)
+			assert.equal(Units.findEnemyTile(Team.derelict, 1, 2, 3, pred), nil)
+			assert.equal(Units.findEnemyTile(Team.crux, 1, 2, 3, pred), "enemy")
+			assert.equal(Units.findAllyTile(Team.crux, 1, 2, 3, pred), "ally")
+			Units.nearbyBuildings(1, 2, 3, pred)
+			assert.equal(
+				asked,
+				{
+					{ "enemy", Team.crux, 1, 2, 3, pred },
+					{ "ally", Team.crux, 1, 2, 3, pred },
+					{ "all", 1, 2, 3, pred },
+				} :: { any }
+			)
+
+			-- a target: units first, then buildings
+			asked = {}
+			assert.equal(Units.closestTarget(Team.derelict, 1, 2, 30), nil)
+			assert.equal(Units.closestTarget(Team.crux, 1, 2, 30), "enemy")
+			assert.equal(Units.closestTarget(Team.crux, 1, 2, 30, pred, pred), "enemy")
+			assert.equal(Units.closestTarget(Team.crux, 1, 2, 30, Team.malis, pred, pred), "enemy")
+			assert.equal(Units.bestTarget(Team.crux, 1, 2, 30, pred, pred, UnitSorts.closest), "enemy")
+			assert.equal(Units.bestTarget(Team.derelict, 1, 2, 30, pred, pred, UnitSorts.closest), nil)
+			assert.equal(#asked, 4)
+			assert.equal(asked[1][6], UnitSorts.buildingDefault)
+			assert.truthy(asked[1][7](nil))
+			assert.equal(asked[2], { "enemy", Team.crux, 1, 2, 30, UnitSorts.buildingDefault, pred } :: { any })
+			assert.equal(asked[3][8], Team.malis)
+			assert.equal(asked[4], { "enemy", Team.crux, 1, 2, 30, pred } :: { any })
+
+			asked = {}
+			local dagger = Vars.content:unit("dagger")
+			local unit = bullets.addUnit(dagger, Team.sharded, 5, 5, 0, 8, 100)
+			Groups.unit:updatePhysics()
+			bullets.updateTeams()
+			assert.equal(Units.closestTarget(Team.crux, 1, 2, 30), unit)
+			assert.equal(Units.bestTarget(Team.crux, 1, 2, 30, pred, pred, UnitSorts.closest), unit)
+			assert.equal(#asked, 0)
+			-- without a predicate, only what is still alive
+			unit.dead = true
+			assert.equal(Units.closestTarget(Team.crux, 1, 2, 30), "enemy")
+		end)
+		Vars.indexer = nil
+		assert.truthy(ok, err)
+	end),
+
+	["a unit leaves the way Java's calls say"] = bullets.headless(function()
+		bullets.emptyWorld(3, 3)
+		local dagger = Vars.content:unit("dagger")
+		local heard: { any } = {}
+		local function unit(): any
+			local u = bullets.addUnit(dagger, Team.sharded, 5, 5, 0, 8, 100)
+			function u.killed()
+				table.insert(heard, "killed")
+			end
+			function u.destroy()
+				table.insert(heard, "destroyed")
+			end
+			return u
+		end
+		local a = unit()
+		Units.unitDeath(a.id)
+		Units.unitDestroy(a.id)
+		Units.unitDeath(-5)
+		Units.unitDestroy(-5)
+		assert.equal(heard, { "killed", "destroyed" })
+		Vars.netClient = {
+			addRemovedEntity = function(_: any, id: number)
+				table.insert(heard, id)
+			end,
+		}
+		Units.unitDeath(-5)
+		Units.unitDestroy(-6)
+		Vars.netClient = nil
+		assert.equal(heard, { "killed", "destroyed", -5, -6 } :: { any })
+
+		assert.truthy(a:isAdded())
+		Units.unitDespawn(a)
+		assert.truthy(not a:isAdded())
+		local b = unit()
+		Units.unitSafeDeath(b)
+		assert.truthy(not b:isAdded())
+		Units.unitDespawn(nil)
+		Units.unitSafeDeath(nil)
+		Units.unitCapDeath(nil)
+		Units.unitEnvDeath(nil)
+		fails(function()
+			Units.unitCapDeath(b)
+		end, "not yet ported (Core.app.post)")
+		fails(function()
+			Units.unitEnvDeath(b)
+		end, "not yet ported (Core.app.post)")
+		assert.truthy(not b.dead)
+		-- a local game sends nothing
+		Units.notifyUnitSpawn(b)
+		assert.equal(Units.UnitSyncContainer.new(b).unit, b)
+	end),
+
+	["a unit that goes shows it"] = bullets.headless(function()
+		bullets.emptyWorld(3, 3)
+		local dagger = Vars.content:unit("dagger")
+		local unit = bullets.addUnit(dagger, Team.sharded, 5, 6, 0, 24, 100)
+		local names = { "unitDespawn", "dynamicExplosion" }
+		assert.equal(dagger.deathExplosionEffect, Fx.dynamicExplosion)
+		assert.equal(
+			bullets.shown(names, function()
+				Units.unitDespawn(unit)
+			end),
+			{ { "unitDespawn", 5, 6, 0, unit } } :: { any }
+		)
+		unit = bullets.addUnit(dagger, Team.sharded, 5, 6, 0, 24, 100)
+		local shake = dagger.deathShake
+		assert.equal(
+			bullets.shown(names, function()
+				Units.unitSafeDeath(unit)
+			end),
+			{
+				{ "dynamicExplosion", 5, 6, 3 },
+				{ "shake", if shake < 0 then 8 else shake, if shake < 0 then 8 else shake, unit },
+			} :: { any }
+		)
+	end),
+
+	["a target is invalid for each of Java's reasons"] = bullets.headless(function()
+		bullets.emptyWorld(6, 6)
+		local dagger = Vars.content:unit("dagger")
+		local unit = bullets.addUnit(dagger, Team.sharded, 20, 0, 0, 8, 100)
+		local wall = bullets.addBuild(Vars.content:block("copper-wall"), Team.crux, 1, 1, 5)
+		assert.truthy(Units.invalidateTarget(nil, Team.crux, 0, 0))
+		assert.truthy(not Units.invalidateTarget(unit, Team.crux, 0, 0))
+		assert.truthy(Units.invalidateTarget(unit, Team.sharded, 0, 0))
+		assert.truthy(not Units.invalidateTarget(unit, Team.crux, 0, 0, 16.5))
+		assert.truthy(Units.invalidateTarget(unit, Team.crux, 0, 0, 16))
+		assert.truthy(not Units.invalidateTarget(unit, wall, 100))
+		unit.dead = true
+		assert.truthy(Units.invalidateTarget(unit, Team.crux, 0, 0))
+		unit.dead = false
+		dagger.targetable = false
+		assert.truthy(Units.invalidateTarget(unit, Team.crux, 0, 0))
+		dagger.targetable = true
+		assert.truthy(not Units.isHittable(nil, true, true))
+		assert.truthy(Units.isHittable(wall, false, true) and not Units.isHittable(wall, true, false))
+		-- something that is neither
+		assert.truthy(not Units.isHittable({}, true, true))
+	end),
+}
