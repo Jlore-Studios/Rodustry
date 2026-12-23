@@ -145,7 +145,11 @@ end
 
 -- The entities that have a save ID, as a Luau module: the core can't read a file.
 local function module(): string
-	local ids = classIds()
+	-- A component's save ID goes by its full name, and its revisions by the last part of that name.
+	local ids: { [string]: number } = {}
+	for name, id in classIds() do
+		ids[string.match(name, "[^.]+$") :: string] = id
+	end
 	local names = {}
 	for _, entry in fs.readDir(REVISIONS) do
 		if fs.isDir(`{REVISIONS}/{entry}`) then
@@ -154,7 +158,7 @@ local function module(): string
 	end
 	local rows: { { id: number, text: string } } = {}
 	for _, name in names do
-		local id = ids[name] or ids[`mindustry.entities.comp.{name}`]
+		local id = ids[name]
 		if id == nil then
 			continue
 		end

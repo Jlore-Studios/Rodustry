@@ -1,10 +1,11 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- SectorPreset (src/core/type/SectorPreset.luau): the data, initialize's remap and assignment, init's shield
--- targets; the map generator, icons and mods error.
+-- targets; icons and mods error.
 
 local assert = require("../../assert")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local FileMapGenerator = require("../../../src/core/maps/generators/FileMapGenerator")
 local SectorPreset = require("../../../src/core/type/SectorPreset")
 local Vars = require("../../../src/core/Vars")
 local Seq = require("../../../src/core/arc/struct/Seq")
@@ -124,12 +125,14 @@ return {
 		assert.truthy(a.preset == nil)
 	end,
 
-	["without a generator, initialize errors"] = function()
+	["without a generator, initialize makes one for its file"] = function()
 		Vars.init()
+		-- As before the game's maps are there, when the generator has no map.
+		Vars.maps = nil :: any
 		local p = SectorPreset.new("groundZero")
-		assert.errors(function()
-			p:initialize(planet({}, nil), 0)
-		end, "map generators")
+		p:initialize(planet({ { preset = nil } :: any }, nil), 0)
+		assert.truthy(getmetatable(p.generator) == FileMapGenerator)
+		assert.truthy(p.generator.preset == p)
 	end,
 
 	["init points every shield sector at this one's sector"] = function()

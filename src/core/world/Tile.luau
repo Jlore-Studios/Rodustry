@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Tile.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no display.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the differences listed below.
 
 -- A tile in the world grid.
 --
--- Partial (port/status.json): the display (UI) errors "not yet ported", and so does what tells a client's renderer of a
--- change while there is no Vars.renderer (a headless game skips it). Vars.pathfinder and Vars.indexer are nil until
--- Vars.initWorld() makes them, and what only tells them of a change is skipped until then.
+-- What needs a global the host has not made (Vars.world, or on a client Vars.renderer) errors, naming it. Vars.pathfinder
+-- and Vars.indexer are nil until Vars.initWorld() makes them, and what only tells them of a change is skipped until then.
 --
 -- Where the port differs from Java:
 -- - block, floor and overlay are both fields and methods in Java; here the fields take a Field suffix (CLAUDE.md,
@@ -25,12 +24,14 @@
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
+local Image = require("../arc/scene/ui/Image")
 local IntSet = require("../arc/struct/IntSet")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local OrderedSet = require("../arc/struct/OrderedSet")
 local Point2 = require("../arc/math/geom/Point2")
 local Position = require("../arc/math/geom/Position")
+local Scaling = require("../arc/util/Scaling")
 local Team = require("../game/Team")
 
 local f32 = Num.f32
@@ -164,8 +165,12 @@ function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: 
 		end
 		return value
 	end
-	self.floorField = resolve(floor)
-	self.overlayField = resolve(overlay)
+	local function floorOf(value: any): any
+		local block = resolve(value)
+		return if block == nil then nil else block:asFloor()
+	end
+	self.floorField = floorOf(floor)
+	self.overlayField = floorOf(overlay)
 	self.blockField = resolve(wall)
 
 	-- Update the entity and create it if needed.
@@ -862,8 +867,20 @@ function Tile.setPackedData(self: Tile, packedHi: number, packedLo: number)
 	self.overlayData = int8(math.floor(packedHi / 65536) % 256)
 end
 
-function Tile.display(_self: Tile, _table: any)
-	return notPorted("UI")
+function Tile.display(self: Tile, table: any)
+	local toDisplay = if self.blockField.itemDrop ~= nil
+		then self.blockField
+		elseif self.overlayField.itemDrop ~= nil or self:wallDrop() ~= nil then self.overlayField
+		else self.floorField
+
+	table
+		:tableCons(function(t)
+			t:left()
+			t:add(Image.new(toDisplay:getDisplayIcon(self))):scaling(Scaling.fit):size(8 * 4)
+			t:labelWrapString(toDisplay:getDisplayName(self)):left():width(190):padLeft(5)
+		end)
+		:growX()
+		:left()
 end
 
 function Tile.displayable(self: Tile): boolean

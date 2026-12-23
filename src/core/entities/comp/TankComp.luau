@@ -1,11 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/TankComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no tread dust on a client.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A unit on treads: it slows down over walls, crushes buildings under it, and breaks fragile blocks around it.
---
--- Partial (port/status.json): the dust of its treads, which only a client's player sees, is not yet ported. A server
--- (Vars.headless) has none.
+local Effect: any = require("../Effect")
 local ElevationMoveComp = require("./ElevationMoveComp")
 local Geometry = require("../../arc/math/geom/Geometry")
 local HitboxComp = require("./HitboxComp")
@@ -14,6 +12,7 @@ local Num = require("../../java/Num")
 local PosComp = require("./PosComp")
 local Rules = require("../../game/Rules")
 local Time = require("../../arc/util/Time")
+local Tmp = require("../../arc/util/Tmp")
 local UnitComp = require("./UnitComp")
 local lazy = require("../../java/lazy")
 
@@ -68,7 +67,31 @@ function TankComp.update(entity: any)
 		and Vars.player ~= nil
 		and not entity:inFogTo(Vars.player.team)
 	then
-		error("TankComp: not yet ported (Effect.floorDustAngle)", 2)
+		entity.treadEffectTime = f32(entity.treadEffectTime + Time.delta)
+		if entity.treadEffectTime >= 6 and #type.treadRects > 0 then
+			--first rect should always be at the back
+			local treadRect = type.treadRects[1]
+
+			local xOffset = f32(-f32(treadRect.x + f32(treadRect.width / 2)) / 4)
+			local yOffset = f32(-f32(treadRect.y + f32(treadRect.height / 2)) / 4)
+
+			for _, i in Mathf.signs do
+				local at =
+					Tmp.v1:set(xOffset * i, f32(yOffset - treadRect.height / 8)):rotate(f32(entity.rotation - 90))
+
+				--TODO could fin for a while
+				Effect.floorDustAngle(
+					type.treadEffect,
+					f32(at.x + entity.x),
+					f32(at.y + entity.y),
+					f32(entity.rotation + 180)
+				)
+			end
+
+			entity.treadEffectTime = 0
+		end
+
+		Vars.control.sound:loop(type.tankMoveSound, entity, type.tankMoveVolume)
 	end
 
 	entity.lastDeepFloor = nil

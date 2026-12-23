@@ -117,6 +117,17 @@ end
 -- where one Luau table holds one of them under the plain name and the other under the port's own
 -- (ConsumePowerDynamic's header: usage the number, usageFunc the function).
 local RENAMED: { [string]: { [string]: string } } = {
+	-- BasicGenerator has a method ore too.
+	["mindustry.maps.planet.AsteroidGenerator"] = {
+		ore = "oreField",
+		rand = "asteroidRand",
+		["rand@mindustry.maps.generators.BasicGenerator"] = "rand",
+		seed = "asteroidSeed",
+		["seed@mindustry.maps.generators.PlanetGenerator"] = "seed",
+	},
+	["mindustry.maps.planet.ErekirPlanetGenerator"] = { ore = "oreField" },
+	["mindustry.maps.planet.SerpuloPlanetGenerator"] = { ore = "oreField" },
+	["mindustry.maps.planet.TantrosPlanetGenerator"] = { ore = "oreField" },
 	["mindustry.world.blocks.environment.Cliff"] = {
 		size = "cliffSize",
 		["size@mindustry.world.Block"] = "size",
