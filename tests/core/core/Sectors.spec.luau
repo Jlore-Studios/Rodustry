@@ -55,7 +55,8 @@ tests["a sector's resources are what can be dug in it, by type and id, as Java's
 					if mode == 0 then
 						continue
 					end
-					local tile = tiles:getn(3 + i * 2, if mode == 3 then 0 elseif mode == 4 then 1 else 10)
+					local tile =
+						tiles:getn(3 + i * 2, if mode == 3 then 0 elseif mode == 4 then r:randomInt(1, 9) else 10)
 					if i < 6 then
 						tile:setFloor(Vars.content:block(FLOORS[i + 1]):asFloor())
 					else

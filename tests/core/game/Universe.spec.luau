@@ -21,6 +21,7 @@ local Rules = require("../../../src/core/game/Rules")
 local Sector = require("../../../src/core/type/Sector") :: any
 local SectorInfo = require("../../../src/core/game/SectorInfo") :: any
 local Seq = require("../../../src/core/arc/struct/Seq") :: any
+local SerpuloPlanetGenerator = require("../../../src/core/maps/planet/SerpuloPlanetGenerator") :: any
 local Settings = require("../../../src/core/arc/Settings") :: any
 local Time = require("../../../src/core/arc/util/Time")
 local Universe = require("../../../src/core/game/Universe") :: any
@@ -395,10 +396,12 @@ return pathworlds.tests({
 		planet.generator = { defaultLoadout = schem }
 		Vars.state.rules.sector = planet.sectors:get(15)
 		local loadout = universe:getLastLoadout()
-		-- Serpulo's own
+		-- the game's own generator has a loadout of its own
 		planet.generator = generator
 		universe:clearLoadoutInfo()
-		assert.truthy(universe:getLastLoadout() == Loadouts.basicShard)
+		assert.equal(getmetatable(generator), SerpuloPlanetGenerator)
+		assert.truthy(universe:getLastLoadout() == generator.defaultLoadout)
+		assert.equal(universe:getLastLoadout().tiles, Loadouts.basicShard.tiles)
 		assert.truthy(loadout == schem)
 	end),
 

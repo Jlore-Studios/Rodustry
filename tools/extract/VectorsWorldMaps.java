@@ -262,7 +262,7 @@ public class VectorsWorldMaps{
                     for(int i = 0; i < 12; i++){
                         int mode = r.random(5);
                         if(mode == 0) continue;
-                        Tile tile = tiles.getn(3 + i * 2, mode == 3 ? 0 : mode == 4 ? 1 : 10);
+                        Tile tile = tiles.getn(3 + i * 2, mode == 3 ? 0 : mode == 4 ? r.random(1, 9) : 10);
                         if(i < 6) tile.setFloor(content.block(floors[i]).asFloor());
                         else tile.setOverlay(content.block(overlays[i - 6]));
                         if(mode == 2) tile.setBlock(Blocks.stoneWall);

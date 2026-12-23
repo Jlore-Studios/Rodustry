@@ -67,6 +67,8 @@ tests["a dumped preset's map finds its file when it generates, and says so if th
 		} :: { any }
 	)
 	assert.equal(map.file:path(), "maps/serpulo/nowhere.msav")
+	local hidden = Vars.content:getByName(ContentType.sector, "sector-serpulo-246").generator
+	assert.equal(hidden.map.file:path(), "maps/serpulo/hidden/246.msav")
 	assert.equal({ generator.map.width, generator.map.height }, { 256, 256 })
 	assert.errors(function()
 		made:generate(nil, {})
