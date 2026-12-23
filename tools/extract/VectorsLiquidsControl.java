@@ -845,12 +845,16 @@ public class VectorsLiquidsControl{
         }
         @Override public void loadMap(mindustry.maps.Map map, Rules rules){
             say("load map");
+            loaded = Vars.state.rules;
             VectorsLiquidsControl.build(true, 0, 3, false);
         }
         @Override public boolean isInvalidMap(){
             return invalidMap;
         }
     }
+
+    /** The rules there were as a map was loaded. */
+    static Rules loaded;
 
     static class Chart extends mindustry.maps.Map{
         int best;
@@ -934,9 +938,17 @@ public class VectorsLiquidsControl{
             held.add("" + item.id);
         }
         if(plans){
-            for(int i = 0; i < 3; i++){
+            Seq<Building> there = Groups.build.copy(new Seq<>()).select(b -> !(b instanceof CoreBlock.CoreBuild));
+            for(int i = 0; i < 6; i++){
                 int x = rand.random(2, size - 4), y = rand.random(2, size - 4);
                 Block b = pick(Blocks.router, Blocks.duo);
+                if(there.any() && one(0.6)){
+                    // Of what stands there, or beside it, or of another block.
+                    Building on = there.random(rand);
+                    x = on.tile.x + (one(0.15) ? 1 : 0);
+                    y = on.tile.y + (one(0.15) ? 1 : 0);
+                    if(one(0.8)) b = on.block;
+                }
                 Vars.state.rules.defaultTeam.data().plans.addLast(new Teams.BlockPlan(x, y, (short)1, b, null));
                 planned.add(row(x, y, text(b.name)));
             }
@@ -950,7 +962,7 @@ public class VectorsLiquidsControl{
         for(Tile tile : Vars.world.tiles){
             Building b = tile.build;
             if(b == null || b.tile != tile) continue;
-            out.add(row(text(b.block.name), tile.x, tile.y, b.rotation, b.team.id, b.block.name.equals("world-switch") ? "null" : config(b.config()), b.power == null ? -1 : b.power.links.size));
+            out.add(row(text(b.block.name), tile.x, tile.y, b.rotation, b.team.id, b.block.name.equals("world-switch") ? "null" : config(b.config()), b.power == null ? -1 : b.power.links.size, b.power == null ? -1 : b.power.graph.all.size, b.proximity.size));
         }
         for(Teams.BlockPlan p : Vars.state.rules.defaultTeam.data().plans) plans.add(row(p.x, p.y, text(p.block.name)));
         return row(out, plans);
@@ -1083,6 +1095,9 @@ public class VectorsLiquidsControl{
             @Override public void send(Object object, boolean reliable){
                 say("send", text(object.getClass().getSimpleName()), reliable);
             }
+            @Override public void reset(){
+                say("net reset");
+            }
             @Override public void dispose(){
                 say("net dispose");
             }
@@ -1172,15 +1187,18 @@ public class VectorsLiquidsControl{
                 int from = indexed.containsKey(k) ? indexed.get(k).size : 0, to = own.get(k, 0);
                 if(to > from) map.get(k).removeRange(from, to - 1);
             }
+            Events.on(RulesLoadEvent.class, e -> say("rules", e.rules == Vars.state.rules, e.fromSave));
+            Events.on(SectorLaunchEvent.class, e -> say("launched", e.sector.id));
             control.saves = saves;
             control.sound = bare(Noise.class);
             control.input = life % 3 == 2 ? bare(Thumbs.class) : bare(Hands.class);
             ((CoreBlock)Blocks.coreShard).landMusic = life % 4 == 1 ? null : new Song();
 
             List<String> steps = new ArrayList<>();
-            for(int n = 0; n < 110; n++){
-                String op = n == 0 ? "load" : n == 1 ? "world" : pick("damage", "clientLoad", "set", "set", "play", "worldLoad", "worldLoad", "saveLoad", "reset", "wave", "gameOver", "unlock", "unlock", "unlock", "capture", "capture", "hold",
-                    "newGame", "newGame", "newGame", "newGame", "saveWrite", "host", "advance", "advance", "advance", "advance", "advance", "update", "update", "update", "update", "update", "update", "update", "update", "update", "map", "sector", "sector", "sector", "sector",
+            Seq<String> next = new Seq<>();
+            for(int n = 0; n < 130; n++){
+                String op = next.any() ? next.remove(0) : n == 0 ? "load" : n == 1 ? "world" : pick("damage", "clientLoad", "set", "set", "play", "worldLoad", "worldLoad", "saveLoad", "reset", "wave", "gameOver", "unlock", "unlock", "unlock", "capture", "capture", "hold",
+                    "newGame", "newGame", "newGame", "newGame", "saveWrite", "host", "advance", "advance", "advance", "advance", "advance", "update", "update", "update", "update", "update", "update", "update", "update", "update", "map", "sector", "sector", "sector", "sector", "sector", "sector", "sector",
                     "sector", "newSector", "dispose", "pause", "pause", "resume", "resume", "init", "input", "world", "auto", "setting");
                 // The game as it stands.
                 active = one(0.2);
@@ -1307,11 +1325,15 @@ public class VectorsLiquidsControl{
                         }
                         Events.fire(Trigger.newGame);
                         arg = row(cached, cached ? bits(rules.sector.info.importRateCache[0]) : 0);
+                        // A save is written, or a game hosted, while the base is still landing.
+                        if(((Seq<?>)get(control, Control.class, "toBePlaced")).size > 1 && one(0.6)) next.add("advance", pick("saveWrite", "host"));
                         stands = true;
                         break;
                     }
                     case "saveWrite":{
+                        for(Planet p : new Planet[]{Planets.serpulo, Planets.erekir}) Core.settings.remove(p.name + "-campaign-stats");
                         Events.fire(new SaveWriteEvent());
+                        arg = row(Core.settings.has("serpulo-campaign-stats"), Core.settings.has("erekir-campaign-stats"));
                         stands = true;
                         break;
                     }
@@ -1321,7 +1343,7 @@ public class VectorsLiquidsControl{
                         break;
                     }
                     case "advance":{
-                        int ticks = rand.random(1, 90);
+                        int ticks = next.any() ? rand.random(60, 260) : rand.random(1, 90);
                         arg = "" + ticks;
                         for(int i = 0; i < ticks; i++) Time.update();
                         Seq<arc.util.Timer.Task> due = tasks.copy();
@@ -1372,7 +1394,7 @@ public class VectorsLiquidsControl{
                         Vars.state.playtestingMap = null;
                         arg = row(playtest, invalidMap, stage.current != null, create);
                         control.playMap(chart, with, playtest);
-                        arg = row(arg, Vars.state.rules == with, Vars.state.playtestingMap == chart, with.sector == null, with.editor);
+                        arg = row(arg, Vars.state.rules == with, Vars.state.playtestingMap == chart, with.sector == null, with.editor, with.spawns == loaded.spawns);
                         stands = true;
                         break;
                     }
@@ -1387,21 +1409,23 @@ public class VectorsLiquidsControl{
                             boolean playing = Vars.state.isGame(), had = saves.now != null;
                             Slots.Slot slot = one(0.9) ? saves.new Slot() : null;
                             SectorInfo info = s.info;
-                            info.hasCore = one(0.35);
-                            int spawn = one(0.1) ? 0 : one(0.1) ? Point2.pack(size + 5, 3) : Point2.pack(rand.random(8, size - 8), rand.random(8, size - 8));
+                            // Half of the time, a base that was lost and is carried over.
+                            boolean carried = one(0.5);
+                            info.hasCore = !carried && one(0.5);
+                            int spawn = !carried && one(0.2) ? 0 : !carried && one(0.2) ? Point2.pack(size + 5, 3) : Point2.pack(rand.random(8, size - 8), rand.random(8, size - 8));
                             info.spawnPosition = spawn;
-                            boolean matches = one(0.85);
+                            boolean matches = carried || one(0.7);
                             info.lastPresetName = s.preset == null ? null : s.preset.name;
                             if(s.preset != null){
                                 info.lastWidth = s.preset.generator.map.width;
                                 info.lastHeight = s.preset.generator.map.height;
                             }
                             if(!matches) info.lastPresetName = "another";
-                            boolean lose = one(0.1);
+                            boolean lose = !carried && one(0.2);
                             s.planet.campaignRules.clearSectorOnLose = lose;
                             boolean onLose = s.planet.clearSectorOnLose;
                             // A planet whose sectors are cleared as they are lost never carries a base over.
-                            boolean keep = one(0.8);
+                            boolean keep = carried || one(0.6);
                             if(keep) s.planet.clearSectorOnLose = false;
                             Vars.clearSectors = one(0.05);
                             s.save = slot;
@@ -1454,7 +1478,7 @@ public class VectorsLiquidsControl{
                     case "auto": control.checkAutoUnlocks(); break;
                     case "setting":{
                         String key = pick("skipcoreanimation", "backgroundpause", "musicvol");
-                        Object value = key.equals("musicvol") ? (Object)pick(0, 0, 40, 100) : (Object)one(0.5);
+                        Object value = key.equals("musicvol") ? (Object)pick(0, 1, 40, 100) : (Object)one(0.5);
                         Core.settings.put(key, value);
                         arg = row(text(key), value);
                         break;

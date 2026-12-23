@@ -181,6 +181,8 @@ local function standing(): any
 					b.team.id,
 					if b.block.name == "world-switch" then NULL else encode(b:config()),
 					if b.power == nil then -1 else b.power.links.size,
+					if b.power == nil then -1 else b.power.graph.all.size,
+					b.proximity.size,
 				} :: { any }
 			)
 		end
@@ -326,23 +328,6 @@ local function newReloader(): any
 	return { begin = sayer("begin"), end_ = sayer("end") }
 end
 
--- net/WorldReloader, as far as a game without other players goes.
-local function realReloader(): any
-	return {
-		begin = function(self: any)
-			if self.began then
-				return
-			end
-			Vars.logic:reset()
-			if now.server then
-				Call.worldDataBegin()
-			end
-			self.began = true
-		end,
-		end_ = function() end,
-	}
-end
-
 local function newChart(best: number): any
 	return {
 		best = best,
@@ -416,6 +401,9 @@ local current = {
 	end,
 	toFront = sayer("dialog front"),
 }
+
+-- The rules there were as a map was loaded.
+local loaded: any = nil
 
 -- A game around a control: what it reaches is a stand-in, but for the content, the world and the settings.
 local function game()
@@ -509,7 +497,7 @@ local function game()
 			)
 		end,
 		dispose = sayer("net dispose"),
-		reset = function() end,
+		reset = sayer("net reset"),
 	}
 	local world = Vars.world
 	world.loadSector = function(_: any, sector: any, params: any)
@@ -518,6 +506,7 @@ local function game()
 	end
 	world.loadMap = function()
 		say("load map")
+		loaded = Vars.state.rules
 		build()
 	end
 	world.isInvalidMap = answer("invalidMap")
@@ -621,10 +610,18 @@ local function start(life: number): any
 	for _, key in { "skipcoreanimation", "backgroundpause", "fullscreen", "showperformance", "musicvol", "savecreate" } do
 		Core.settings:remove(key)
 	end
-	local made, heard = listeners.capture(Control.new)
+	local made, heard = listeners.capture(function(): any
+		local own = Control.new()
+		Events.on(EventType.RulesLoadEvent, function(e: any)
+			say("rules", e.rules == Vars.state.rules, e.fromSave)
+		end)
+		Events.on(EventType.SectorLaunchEvent, function(e: any)
+			say("launched", e.sector.id)
+		end)
+		return own
+	end)
 	made.saves = newSaves()
 	made.input = newInput(life % 3 ~= 2)
-	made.newReloader = realReloader
 	function made.applySectorDamage(_: any, fraction: number)
 		-- What SectorDamage does without an enemy to come from anywhere: every core goes.
 		assert.equal(fraction, 1)
@@ -738,8 +735,12 @@ local does: { [string]: (arg: any, at: string) -> () } = {
 		fire(EventType.Trigger.newGame)
 		assert.equal(if arg[1] then bits(sector.info.importRateCache[1]) else 0, arg[2], at)
 	end,
-	saveWrite = function()
+	saveWrite = function(arg, at)
+		local serpulo, erekir = "serpulo-campaign-stats", "erekir-campaign-stats"
+		Core.settings:remove(serpulo)
+		Core.settings:remove(erekir)
 		fire(EventType.SaveWriteEvent.new())
+		assert.equal({ Core.settings:has(serpulo), Core.settings:has(erekir) }, arg, at)
 	end,
 	host = function()
 		fire(EventType.HostEvent.new())
@@ -794,8 +795,9 @@ local does: { [string]: (arg: any, at: string) -> () } = {
 				Vars.state.playtestingMap == chart,
 				rules.sector == nil,
 				rules.editor,
+				rules.spawns == loaded.spawns,
 			} :: { any },
-			{ arg[2], arg[3], arg[4], arg[5] } :: { any },
+			{ arg[2], arg[3], arg[4], arg[5], arg[6] } :: { any },
 			at
 		)
 	end,
@@ -1018,9 +1020,6 @@ tests["what isn't ported errors until a host has it"] = function()
 		without("Player", function()
 			made:loadSync()
 		end)
-		without("WorldReloader", function()
-			made:playSector(places[1])
-		end)
 		without("SectorDamage", function()
 			made:applySectorDamage(1)
 		end)
@@ -1060,7 +1059,6 @@ tests["a sector is played from itself unless it says from where, and an error th
 		start(0)
 		local s, from = places[5], places[6]
 		local core = { { { "core-shard", 20, 20, 0, 1, NULL } }, {}, {} }
-		control.newReloader = newReloader
 		worlds = { core, core }
 		control:playSector(s)
 		assert.equal(s.info.origin == s, true)
@@ -1109,6 +1107,198 @@ tests["it makes the sound first, so that hears of things before it does"] = func
 		fire(EventType.WaveEvent.new())
 		listeners.remove(heard)
 		assert.equal(order, { "sound", "control" })
+	end)
+end
+
+tests["what it tells others of what happens"] = function()
+	playing(function()
+		local heard = start(0)
+		listeners.add(heard)
+		local state = Vars.state
+
+		-- What can be unlocked is, as a client loads and once a captured sector's listeners have run.
+		local node = TechTree.roots:first().children:first()
+		local content, requirements, objectives = node.content, node.requirements, node.objectives
+		node.requirements, node.objectives = {}, Seq.new()
+		now.skipMods = false
+		assert.equal(content:isUnlocked(), false)
+		fire(EventType.ClientLoadEvent.new())
+		local loadedIt = content:isUnlocked()
+		content:clearUnlock()
+		table.clear(posted)
+		fire(EventType.SectorCaptureEvent.new(places[1], false))
+		local atOnce = content:isUnlocked()
+		posted[1]()
+		local captured = content:isUnlocked()
+		node.requirements, node.objectives = requirements, objectives
+		assert.equal({ loadedIt, atOnce, captured }, { true, false, true })
+
+		-- How many waves a game lasted is known before anyone else hears that it is over.
+		local lasted: any = nil
+		Remote.runs.gameOver = function()
+			lasted = state.stats.wavesLasted
+		end
+		state.wave, state.stats.wavesLasted = 17, 0
+		fire(EventType.GameOverEvent.new(Team.crux))
+		assert.equal(lasted, 17)
+		Remote.runs.gameOver = gameOver
+
+		control:loadAsync()
+		assert.equal(
+			{
+				Core.settings:getDefault("ip"),
+				Core.settings:getDefault("color-0"),
+				Core.settings:getDefault("name"),
+				Core.settings:getDefault("lastBuild"),
+			} :: { any },
+			{ "localhost", Vars.playerColors[9]:rgba(), "", 0 } :: { any }
+		)
+		listeners.remove(heard)
+	end)
+end
+
+tests["a building that lands is picked up, and dropped where it was"] = function()
+	playing(function()
+		local heard = start(0)
+		listeners.add(heard)
+		local state = Vars.state
+		state.rules = Rules.new()
+		state.rules.sector = places[1]
+		worlds = { { { { "core-shard", 20, 20, 0, 1, NULL }, { "router", 28, 20, 0, 1, NULL } }, {}, {} } }
+		build()
+		local router = Vars.world:build(28, 20)
+		local order: { string } = {}
+		for _, name in { "pickedUp", "dropped" } do
+			local own = router[name]
+			router[name] = function(self: any)
+				table.insert(order, `{name} {self.tile.build == self}`)
+				own(self)
+			end
+		end
+		fire(EventType.Trigger.newGame)
+		assert.equal(order, { "pickedUp true" })
+		control:forcePlaceAll()
+		assert.equal(order, { "pickedUp true", "dropped true" })
+		assert.equal(Vars.world:build(28, 20) == router, true)
+		listeners.remove(heard)
+	end)
+end
+
+tests["a lost base's buildings leave their power graph, and are dropped once they are derelict"] = function()
+	playing(function()
+		start(0)
+		local s = places[5]
+		s.planet.campaignRules.clearSectorOnLose, s.planet.clearSectorOnLose = false, false
+		s.save = newSlot()
+		s.info.hasCore = false
+		s.info.spawnPosition = Point2.pack(20, 20)
+		s.info.lastPresetName = if s.preset == nil then nil else s.preset.name
+		if s.preset ~= nil then
+			s.info.lastWidth, s.info.lastHeight = s.preset.generator.map.width, s.preset.generator.map.height
+		end
+		-- The new map has an enemy core so near that nothing could be built there, on top of the last battery, and a plan
+		-- where the first one goes.
+		local core = { "core-shard", 20, 20, 0, 1, NULL } :: { any }
+		worlds = {
+			{
+				{
+					core,
+					{ "battery", 28, 20, 0, 1, NULL },
+					{ "battery", 29, 20, 0, 1, NULL },
+					{ "battery", 31, 20, 0, 1, NULL },
+				},
+				{},
+				{},
+			},
+			{ { core, { "core-shard", 32, 20, 0, 2, NULL } }, {}, { { 28, 20, "router" } } },
+		}
+		local lost: { any }, graphs: { any }, order: { { string } } = {}, {}, { {}, {} }
+		local load = s.save.load
+		s.save.load = function(self: any, context: any)
+			load(self, context)
+			lost = { Vars.world:build(28, 20), Vars.world:build(29, 20) }
+			for i, b in lost do
+				graphs[i] = b.power.graph
+				for _, name in { "dropped", "updateProximity" } do
+					local own = b[name]
+					b[name] = function(at: any)
+						table.insert(order[i], `{name} {at.team.name}`)
+						own(at)
+					end
+				end
+			end
+		end
+		local blocked: any = nil
+		local loadIt = s.save.load
+		s.save.load = function(self: any, context: any)
+			loadIt(self, context)
+			local battery = Vars.world:build(31, 20)
+			blocked = { battery, battery.power.graph } :: { any }
+		end
+		control:playSectorReloader(nil, s, newReloader())
+		assert.equal(Vars.world:build(31, 20).block, Blocks.coreShard)
+		assert.equal(blocked[1].power.graph ~= blocked[2], true)
+		local plans = {}
+		for _, plan in Vars.state.rules.defaultTeam:data().plans do
+			if plan.x == 28 then
+				table.insert(plans, plan.block.name)
+			end
+		end
+		assert.equal(plans, { "battery", "router" })
+		for i, b in lost do
+			assert.equal(Vars.world:build(27 + i, 20) == b, true)
+			assert.equal(b.team, Team.derelict)
+			assert.equal(b.power.graph ~= graphs[i], true)
+		end
+		-- As Tile.setBlock places it, as changeTeam turns it, dropped, and once all of them stand.
+		local each =
+			{ "updateProximity sharded", "updateProximity derelict", "dropped derelict", "updateProximity derelict" }
+		assert.equal(order, { each, each })
+	end)
+end
+
+tests["its indicators go on as the game does, and a game in the background stays paused"] = function()
+	playing(function()
+		start(0)
+		local state = Vars.state
+		control.indicators:add(3, 4)
+		state.state = State.paused
+		Time.delta = 100000
+		control:update()
+		assert.equal(control.indicators:list().size > 0, true)
+		state.state = State.playing
+		control:update()
+		assert.equal(control.indicators:list().size, 0)
+
+		control.backgroundPaused = true
+		control:update()
+		assert.equal(state:isPaused(), false)
+		Core.settings:put("backgroundpause", true)
+		state.rules.pauseDisabled = true
+		control:update()
+		assert.equal(state:isPaused(), false)
+		state.rules.pauseDisabled = false
+		control:update()
+		assert.equal(state:isPaused(), true)
+	end)
+end
+
+tests["a save that is broken is logged"] = function()
+	playing(function()
+		start(0)
+		local logged: { string } = {}
+		Log.logger = function(_: any, text: string)
+			table.insert(logged, text)
+		end
+		local s = places[5]
+		s.save = newSlot()
+		s.save.broken = true
+		s.info.hasCore = true
+		worlds = { { { { "core-shard", 20, 20, 0, 1, NULL } }, {}, {} } }
+		control:playSector(s)
+		assert.equal(s.save, nil)
+		assert.equal(#logged, 1)
+		assert.equal(string.find(logged[1], "SaveException", 1, true) ~= nil, true)
 	end)
 end
 
