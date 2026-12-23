@@ -97,6 +97,9 @@ public class VectorsLiquidsQuestion{
             cases.add("\"cancelled\": " + play(question(true, "init", 0, "act", 0, "act", 0.5f, "press", 0, "settings", 0, "act", 0.1f, "act", 2, "settings", 0, "act", 1)));
             // As it runs out it goes on telling the application to exit until it is gone.
             cases.add("\"left\": " + play(question(true, "init", 0, "act", 0, "act", 0.5f, "delta", 200, "act", 0.5f, "act", 0.5f, "act", 0.5f, "settings", 0, "act", 0.01f, "act", 0.01f, "settings", 0, "act", 0.01f, "act", 0.01f, "act", 2, "act", 1)));
+            // It is up exactly, then with half a frame to go.
+            cases.add("\"exact\": " + play(question(true, "init", 0, "act", 0, "delta", 220, "act", 0.5f, "act", 0.5f, "act", 0.5f, "act", 0.5f)));
+            cases.add("\"nearly\": " + play(question(true, "init", 0, "act", 0, "delta", 219.75, "act", 0.5f, "act", 0.5f, "act", 0.5f, "act", 0.5f, "act", 0.5f)));
             cases.add("\"unchanged\": " + play(question(false, "init", 0, "act", 0.1f, "act", 0.1f, "settings", 0)));
             out.add("\"cases\": " + cases);
             Core.app = app;

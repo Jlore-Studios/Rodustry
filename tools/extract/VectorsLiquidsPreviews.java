@@ -5,7 +5,8 @@
 //
 // Upstream's Schematics runs on an OpenGL that does nothing but note what a FrameBuffer tells it, as VectorsRenderers' does.
 // "schematics" are texts that Schematics.readBase64 reads. A step is [op, arguments, what happened, the previews there are]:
-//   ["preview", s]          getPreview
+//   ["preview", s]          getPreview, in the middle of something else that is drawn, with a matrix, a color and a
+//                           blending of its own, and a router after it
 //   ["overwrite", s, by]    a schematic takes another's tiles
 //   ["remove", s]
 //   ["mobile", whether]     whether it is a phone, which keeps fewer
@@ -31,6 +32,7 @@ import mindustry.content.*;
 import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.game.Schematic.*;
+import mindustry.gen.*;
 import mindustry.world.*;
 import org.junit.jupiter.api.*;
 
@@ -144,6 +146,8 @@ public class VectorsLiquidsPreviews{
                 posted.add(run);
             }
         };
+        // With a player, a plan in the world has its team's color.
+        Vars.player = Player.create();
         Vars.emptyTile = new Tile(Short.MAX_VALUE - 20, Short.MAX_VALUE - 20);
         Vars.schematicDirectory = new arc.files.Fi(java.nio.file.Files.createTempDirectory("rodustry-previews").toFile());
         Vars.platform = new mindustry.core.Platform(){};
@@ -199,7 +203,19 @@ public class VectorsLiquidsPreviews{
     }
 
     static String preview(Schematics made, Seq<Schematic> all, int s){
+        Draw.proj(s + 1, 2, 300, 200 + s);
+        Draw.trans(new Mat().setToTranslation(3 + s, 4).scale(2, 0.5f));
+        Draw.blend(Blending.additive);
+        Draw.color(0.5f, 0.25f, 1f, 0.75f);
+        Draw.mixcol(Color.scarlet, 0.5f);
+        Vars.emptyTile.x = 7;
+        Vars.emptyTile.y = 9;
+        boolean had = made.hasPreview(all.get(s));
         Texture texture = made.getPreview(all.get(s));
+        if(!had && (Vars.emptyTile.x != 0 || Vars.emptyTile.y != 0)) throw new IllegalStateException("the tile isn't put back");
+        Draw.rect(Core.atlas.find("router"), 1, 2);
+        Draw.reset();
+        Draw.blend();
         if(texture == null) throw new IllegalStateException("no preview of " + s);
         return VectorsLiquidsSchematics.row("\"preview\"", s, 0, happened(), kept(made, all));
     }
