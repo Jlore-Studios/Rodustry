@@ -55,6 +55,7 @@ public class VectorsMaps{
                     Vars.content.init();
                     put(dir, "filters", filters());
                     put(dir, "generators", generators());
+                    put(dir, "planets", planets());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -697,5 +698,185 @@ public class VectorsMaps{
     static String generators() throws Exception{
         Palette p = new Palette();
         return "{\"passes\": " + passes(p) + ",\n\"queries\": " + queries(p) + ",\n\"planet\": " + planetGenerator() + ",\n\"palette\": " + p.json() + "}\n";
+    }
+
+    // ---- the planets' generators
+
+    static final mindustry.type.Planet[] planetList(){
+        return new mindustry.type.Planet[]{Planets.serpulo, Planets.erekir, Planets.tantros, Planets.gier, Planets.notva, Planets.verilus};
+    }
+
+    static Field field(Object o, String name) throws Exception{
+        for(Class<?> c = o.getClass(); c != null; c = c.getSuperclass()){
+            try{
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            }catch(NoSuchFieldException e){
+                // a superclass's
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    /** The random generator BasicGenerator's passes use, whatever a subclass hides it with. */
+    static Rand randOf(Object generator) throws Exception{
+        Field f = mindustry.maps.generators.BasicGenerator.class.getDeclaredField("rand");
+        f.setAccessible(true);
+        return (Rand)f.get(generator);
+    }
+
+    static String colorBits(arc.graphics.Color c){
+        return bits(c.r) + ", " + bits(c.g) + ", " + bits(c.b) + ", " + bits(c.a);
+    }
+
+    static float[] unit(Rand rand){
+        arc.math.geom.Vec3 v = new arc.math.geom.Vec3().setToRandomDirection(rand);
+        return new float[]{v.x, v.y, v.z};
+    }
+
+    /** What a globe's mesher answers at points all over it, and the tiles there. */
+    static String globe(mindustry.type.Planet planet, int seed, int points) throws Exception{
+        var g = (mindustry.maps.generators.PlanetGenerator)planet.generator;
+        field(g, "seed").setInt(g, seed);
+        Rand rand = new Rand(planet.id * 77 + seed);
+        randOf(g).setSeed(seed + 5);
+        Method genTile = mindustry.maps.generators.PlanetGenerator.class.getDeclaredMethod("genTile", arc.math.geom.Vec3.class, TileGen.class);
+        genTile.setAccessible(true);
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < points; i++){
+            float[] at = unit(rand);
+            // a third near Serpulo's megabase
+            arc.math.geom.Vec3 v = new arc.math.geom.Vec3(at[0], at[1], at[2]);
+            if(i % 3 == 0) v.scl(0.5f).add(0.9341721f, 0f, 0.3568221f).nor();
+            arc.graphics.Color color = new arc.graphics.Color(), glow = new arc.graphics.Color();
+            g.getColor(v.cpy(), color);
+            g.getEmissiveColor(v.cpy(), glow);
+            TileGen tile = new TileGen();
+            genTile.invoke(g, v.cpy(), tile);
+            out.add("[" + bits(v.x) + ", " + bits(v.y) + ", " + bits(v.z) + ", " + bits(g.getHeight(v.cpy())) + ", " + colorBits(color) + ", " + colorBits(glow)
+                + ", " + quote(tile.floor.name) + ", " + quote(tile.block.name) + ", " + quote(tile.overlay.name) + "]");
+        }
+        field(g, "seed").setInt(g, 0);
+        return "{\"planet\": " + quote(planet.name) + ", \"seed\": " + seed + ", \"points\": " + out + ", \"next\": " + randOf(g).nextInt(1000000)
+            + ", \"emissive\": " + g.isEmissive() + ", \"scl\": " + bits(g.getSizeScl()) + ", \"size\": " + g.getSectorSize(planet.sectors.get(planet.sectors.size / 2)) + "}";
+    }
+
+    /** A hash of each row's floors, overlays and blocks, by id. */
+    static String rows(Tiles tiles){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(int y = 0; y < tiles.height; y++){
+            int hash = 1;
+            for(int x = 0; x < tiles.width; x++){
+                Tile t = tiles.getn(x, y);
+                hash = ((hash * 31 + t.floorID()) * 31 + t.overlayID()) * 31 + t.blockID();
+            }
+            out.add("" + hash);
+        }
+        return out.toString();
+    }
+
+    /** One sector generated up to its core: the launch loadout has none, so placing it stops the generator there. */
+    static String sector(mindustry.type.Planet planet, int id, int size, int seedOffset) throws Exception{
+        Vars.state = new GameState();
+        Vars.world.setGenerating(true);
+        Sector sector = planet.sectors.get(id);
+        Vars.state.rules.sector = sector;
+        Tiles tiles = Vars.world.resize(size, size);
+        WorldParams params = new WorldParams();
+        params.seedOffset = seedOffset;
+        String stopped = "";
+        try{
+            planet.generator.generate(tiles, sector, params);
+        }catch(IllegalArgumentException e){
+            stopped = e.getMessage();
+        }
+        if(!stopped.equals("Loadout schematic has no core tile!")) throw new RuntimeException("the generator didn't get to its core: " + stopped);
+        Vars.world.setGenerating(false);
+        if(System.getenv("RODUSTRY_TILES") != null){
+            StringBuilder names = new StringBuilder();
+            for(Tile t : tiles) names.append(t.floor().name).append(' ').append(t.overlay().name).append(' ').append(t.block().name).append('\n');
+            Files.write(Paths.get(System.getenv("RODUSTRY_TILES"), planet.name + "-" + id + "-" + size + "-" + seedOffset + ".txt"), names.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        return "{\"planet\": " + quote(planet.name) + ", \"sector\": " + id + ", \"size\": " + size + ", \"seedOffset\": " + seedOffset
+            + ", \"indirectPaths\": " + mindustry.maps.planet.SerpuloPlanetGenerator.indirectPaths + ", \"genLakes\": " + mindustry.maps.planet.SerpuloPlanetGenerator.genLakes
+            + ", \"env\": " + Vars.state.rules.env + ", \"placeRangeCheck\": " + Vars.state.rules.placeRangeCheck
+            + ", \"rows\": " + rows(tiles) + ", \"next\": " + randOf(planet.generator).nextInt(1000000) + "}";
+    }
+
+    static String planets() throws Exception{
+        StringJoiner globes = new StringJoiner(",\n", "[\n", "\n]");
+        for(var planet : planetList()){
+            globes.add(globe(planet, 0, 90));
+            globes.add(globe(planet, 4, 60));
+        }
+
+        // Serpulo's lights: bases of both sides
+        Rand rand = new Rand(31);
+        var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        var slot = (Saves.SaveSlot)((sun.misc.Unsafe)unsafeField.get(null)).allocateInstance(Saves.SaveSlot.class);
+        StringJoiner bases = new StringJoiner(", ", "[", "]");
+        for(Sector s : Planets.serpulo.sectors){
+            if(rand.chance(0.5)){
+                s.save = slot;
+                s.info.hasCore = rand.chance(0.9);
+                s.info.waves = rand.chance(0.3);
+                s.info.attack = rand.chance(0.2);
+                s.info.lightCoverage = rand.random(90000f);
+                s.info.bestCoreType = rand.chance(0.5) ? Blocks.coreFoundation : Blocks.coreShard;
+                bases.add("[" + s.id + ", " + s.info.hasCore + ", " + s.info.waves + ", " + s.info.attack + ", " + bits(s.info.lightCoverage) + ", "
+                    + quote(s.info.bestCoreType.name) + "]");
+            }
+        }
+        String lit = globe(Planets.serpulo, 0, 300);
+        StringJoiner asked = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < 200; i++){
+            Sector to = Planets.serpulo.sectors.random(rand);
+            if(to.preset != null && to.preset.requireUnlock && !to.allowLaunchLoadout()) continue;
+            Sector from = rand.chance(0.2) ? null : rand.chance(0.6) ? to.near().random(rand) : Planets.serpulo.sectors.random(rand);
+            Sector found = Planets.serpulo.generator.findLaunchCandidate(to, from);
+            asked.add("[" + to.id + ", " + (from == null ? -1 : from.id) + ", " + (found == null ? -1 : found.id) + ", " + Planets.serpulo.generator.allowLanding(to) + "]");
+        }
+        for(Sector s : Planets.serpulo.sectors){
+            s.info = new SectorInfo();
+            s.save = null;
+        }
+
+        var universe = Vars.universe;
+        Vars.universe = new Universe(){
+            @Override
+            public Schematic getLastLoadout(){
+                return new Schematic(new Seq<>(), new StringMap(), 0, 0);
+            }
+        };
+        StringJoiner sectors = new StringJoiner(",\n", "[\n", "\n]");
+        for(int id : new int[]{3, 27, 60, 91, 134, 170, 218, 240}) sectors.add(sector(Planets.serpulo, id, 110 + id % 9, 0));
+        sectors.add(sector(Planets.serpulo, 45, 150, 3));
+        mindustry.maps.planet.SerpuloPlanetGenerator.indirectPaths = true;
+        sectors.add(sector(Planets.serpulo, 60, 120, 0));
+        mindustry.maps.planet.SerpuloPlanetGenerator.indirectPaths = false;
+        mindustry.maps.planet.SerpuloPlanetGenerator.genLakes = true;
+        sectors.add(sector(Planets.serpulo, 134, 120, 0));
+        mindustry.maps.planet.SerpuloPlanetGenerator.genLakes = false;
+        for(int id : new int[]{10, 36, 88, 3, 55, 71}) sectors.add(sector(Planets.erekir, id, 110 + id % 9, 0));
+        sectors.add(sector(Planets.erekir, 10, 160, 1));
+        for(int id : new int[]{5, 60}) sectors.add(sector(Planets.tantros, id, 90 + id % 7, 0));
+        for(var planet : new mindustry.type.Planet[]{Planets.gier, Planets.notva, Planets.verilus}) sectors.add(sector(planet, 0, 200, 0));
+        Vars.universe = universe;
+
+        // how the content sets the asteroids up
+        StringJoiner setups = new StringJoiner(", ", "{", "}");
+        for(var planet : new mindustry.type.Planet[]{Planets.gier, Planets.notva, Planets.verilus}){
+            StringJoiner fields = new StringJoiner(", ", "{", "}");
+            for(Field f : mindustry.maps.planet.AsteroidGenerator.class.getFields()){
+                if(f.getDeclaringClass() != mindustry.maps.planet.AsteroidGenerator.class) continue;
+                Object v = f.get(planet.generator);
+                fields.add(quote(f.getName()) + ": " + arg(v));
+            }
+            setups.add(quote(planet.name) + ": " + fields);
+        }
+        return "{\"globes\": " + globes + ",\n\"bases\": " + bases + ",\n\"lit\": " + lit + ",\n\"asked\": " + asked + ",\n\"sectors\": " + sectors
+            + ",\n\"asteroids\": " + setups + "}\n";
     }
 }
