@@ -26,9 +26,6 @@
 --   - The annotations are for upstream's editor dialog, and have no counterpart.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - done() of an objective with completionLogicCode (LExecutor.runLogicScript).
---   - The timer's and the flag's "@" texts, and a marker's (MapLocales), and a marker text with icons in it
---     (UI.formatIcons with a ":").
 --   - Drawing a marker's text (WorldLabel.drawAt) and its light (renderer.lights), and a texture that is a logic
 --     display or a canvas.
 --   - CommandModeObjective.update on a client (control.input).
@@ -99,11 +96,7 @@ local function blocks(): any
 end
 
 local function mapLocales(): any
-	local locales = vars().state.mapLocales
-	if locales == nil then
-		notPorted("MapLocales")
-	end
-	return locales
+	return vars().state.mapLocales
 end
 
 local function startsWith(text: string, prefix: string): boolean
@@ -281,7 +274,7 @@ function MapObjective.done(self: MapObjective)
 	self.completed = true
 
 	if self.completionLogicCode ~= nil and self.completionLogicCode ~= "" then
-		notPorted("LExecutor.runLogicScript")
+		(require :: any)("../logic/LExecutor").runLogicScript(self.completionLogicCode)
 	end
 end
 
@@ -927,12 +920,8 @@ function ObjectiveMarker.read(self: ObjectiveMarker, json: any, jsonData: any)
 	end
 end
 
--- UI.formatIcons.
 local function formatIcons(text: string): string
-	if not string.find(text, ":", 1, true) then
-		return text
-	end
-	return notPorted("UI.formatIcons")
+	return (require :: any)("../core/UI").formatIcons(text)
 end
 
 function ObjectiveMarker.fetchText(text: string?): string
