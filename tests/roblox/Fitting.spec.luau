@@ -5,6 +5,7 @@ local assert = require("../assert")
 local BaseDialog = require("../../src/core/ui/dialogs/BaseDialog") :: any
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
+local FileSystem = require("../../src/core/java/FileSystem") :: any
 local keep = require("../keep")
 local roblox: any = require("@lune/roblox")
 local ScrollPane = require("../../src/core/arc/scene/ui/ScrollPane") :: any
@@ -95,4 +96,4 @@ tests["the map editor's tools scroll beside the map on a phone"] = clients.playi
 	assert.equal(scrolls, 1)
 end)
 
-return keep({ Core, Vars }, tests)
+return keep({ Core, Vars, FileSystem }, tests)

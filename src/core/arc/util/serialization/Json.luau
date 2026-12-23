@@ -476,10 +476,12 @@ end
 -- Arrays.deepEquals for two Luau arrays.
 local function deepEquals(a: any, b: any): boolean
 	if luaType(a) == "table" and luaType(b) == "table" and getmetatable(a) == nil and getmetatable(b) == nil then
-		if a.name ~= nil or b.name ~= nil or #a ~= #b then
+		-- An array with nulls has its length in n.
+		local length = a.n or #a
+		if a.name ~= nil or b.name ~= nil or length ~= (b.n or #b) then
 			return a == b
 		end
-		for i = 1, #a do
+		for i = 1, length do
 			if not deepEquals(a[i], b[i]) then
 				return false
 			end
@@ -555,12 +557,6 @@ local UBJSON_FORMS: { [any]: (writer: any, value: number) -> () } = {
 	short = function(writer, value)
 		writer:valueShort(value)
 	end,
-	long = function(writer, value)
-		writer:valueLong(Long.fromNumber(value))
-	end,
-	double = function(writer, value)
-		writer:valueDouble(value)
-	end,
 }
 
 -- Writes a number as Java's writer writes one of the known type. A float is its own shortest text (0.1, where the double
@@ -570,6 +566,12 @@ local function writeNumber(writer: any, value: number, known: any)
 	local primitive = if known ~= nil then known:primitiveName() else nil
 	if primitive == "float" or (primitive == nil and value % 1 ~= 0 and Num.f32(value) == value) then
 		writer:valueFloat(value)
+	elseif primitive == "char" then
+		writer:valueChar(value)
+	elseif primitive == "long" then
+		writer:valueLong(Long.fromDouble(value))
+	elseif primitive == "double" then
+		writer:valueDouble(value)
 	elseif getmetatable(writer) == UBJsonWriter and UBJSON_FORMS[primitive or "none"] ~= nil then
 		UBJSON_FORMS[primitive :: any](writer, value)
 	else
@@ -1197,6 +1199,9 @@ function Json.readString(self: Json, type: any, text: string, display: string?):
 	if primitive == "boolean" then
 		return string.lower(text) == "true"
 	elseif primitive == "char" then
+		if text == "" then
+			error("StringIndexOutOfBoundsException: Index 0 out of bounds for length 0", 0)
+		end
 		return JsonValue.newString(text):asChar()
 	elseif primitive ~= nil then
 		local source = text

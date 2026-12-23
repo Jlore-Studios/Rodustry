@@ -136,10 +136,28 @@ Decisions other lanes meet:
   every field that has it, as in Java. So never change a content's color in place where Java makes a new one.
 - **OS** is a Linux server with one core until a host calls `OS.setProps`.
 
+## The second reading (arc-19)
+
+Every file of `arc/struct`, `arc/math` (with `extensions/g3d`'s), `arc/util` and `arc/files` that has a module, read whole next
+to its Java, but `VectorTable`, whose numbers a script compared. Of the primitive `Seq`s, queues and maps, `LongSeq`,
+`ShortSeq`, `ByteSeq`, `FloatSeq`, `LongMap`, `LongQueue`, `IntFloatMap` and `ObjectFloatMap` were read as differences from a
+sibling read whole. What it found is held to `arcreading.json` (`tools/extract/VectorsArcReading.java`) by
+`SecondReading.spec`, and the pull request lists it. Left as they are, since nothing shows them:
+
+- The structs' own checks raise Java's text for the caller's line, without the exception's class.
+- A float parameter that Java rounds as it's passed (`Interval`, `Strings.fixed`, `Ridged`'s frequency) isn't rounded here:
+  pass a float.
+- `Simplex.rawTiled`'s last digit, which is the platform's sine's. Nothing calls it.
+- `Time.update` called by a task that `Time.update` runs: Java then leaves finished tasks in its list. Nothing calls it so.
+
+An array with nulls is a Luau array with its length in `n` (`table.pack`), for `ObjectSet.addAll`, `ObjectMap.putAll`,
+`Sort.sort`, `Log.infoList`, `Strings.join` and `Json`. A `JsonValue`'s `toJson` of a null is nil. `JsonWriter.value` takes a whole
+number for an int, so a double or a long for a writer with `quoteLongValues` goes to `valueDouble` or `valueLong`.
+
 ## Next
 
-The second reading of `src/core/arc/{struct,math,util,files}` next to the Java (docs/LANES.md). Every dialog given to this
-lane is in. `LaunchLoadoutDialog` (`game`) can use `SchematicImage` now.
+Nothing is given to this lane now. Every dialog given to it is in, and the second reading is done.
+`LaunchLoadoutDialog` (`game`) can use `SchematicImage` now.
 
 Not this lane's: content info, the database, effects and the canvas (`systems`), the campaign's (`game`), the network's and
 the mods' (`mod`), `mindustry/editor` (`defense`).

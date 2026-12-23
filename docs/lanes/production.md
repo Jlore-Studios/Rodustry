@@ -134,8 +134,8 @@ save format, the world's loading or `NetworkIO`.
 
 - `src/core/ctype`: `Content`, `ContentType`, `MappableContent`, `UnlockableContent`.
 - `src/core/logic`: every module that has a Java file, `LogicIO` against the class upstream generates (every statement's
-  fields, their order and types compared by a script). `EditorUi` and `DisplayCmd` have no Java
-  file of their own and were only skimmed, and `LogicIds` is generated.
+  fields, their order and types compared by a script). `DisplayCmd` has no Java
+  file of its own and was only skimmed, and `LogicIds` is generated.
 
 What differed, each fixed, with a test that failed before:
 
@@ -155,8 +155,6 @@ Loop 2 on `train/1223-1900` at 79ab2184 with this slice: 4,727 tests, 168 parity
 
 Seen and left as it is:
 
-- `LogicDialog` and `LCanvas` are view-models, so sounds, tooltips' touches, culling and the message for an empty list of sounds
-  (which can't be empty) aren't there. `systems` decided that.
 - A layout also runs when only the jumps' heights are to be done again. Java waits for the next change of the layout. The
   heights are the same.
 - `parseColor` with letters outside ASCII gives Java's colors: it counts chars, not bytes. The vectors keep that.
@@ -183,9 +181,10 @@ Looks like a fault, and is Java's: a duct router takes items only from behind, a
 fabricator without its items stands at 0%; the info of a refabricator has no output while its units are locked; the drill's
 info names only ores that the map has; what is ruined on the ground isn't saved.
 
-Loop 2 on main at 42f327fd with this slice: 4,846 tests, 171 parity scenarios and the content check, none failing. The first
-run had `Logic.spec`'s weather test fail, on plain main too: with eight parts it came after a spec that left a weather state
-in the pool. It starts with empty pools now.
+Loop 2 on main at 495344a0 with this slice: 4,890 tests and the content check pass. Two of `Playlist.spec`'s failed when the
+tests were split in eight: `roblox/Fitting.spec`, before it in part 4, left a client's file system in place, which says there
+are no base parts. It puts that back now, and `tests/globals.luau` watches it, so the runner names a spec that doesn't.
+`Logic.spec`'s weather test had such a fault, and starts with empty pools now.
 
 ## Conventions and decisions
 

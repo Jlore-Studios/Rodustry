@@ -24,7 +24,7 @@
 local Long = require("../../java/Long")
 local Num = require("../../java/Num")
 
-local f32 = Num.f32
+local f32, int32 = Num.f32, Num.int32
 local band, bor, bxor, lshift, rshift = bit32.band, bit32.bor, bit32.bxor, bit32.lshift, bit32.rshift
 
 local TWO32 = 4294967296
@@ -106,7 +106,7 @@ end
 -- provided that the sequence of 64-bit values produced by this generator is. n is a number from 1 to 2^37.
 function Rand.nextLongBounded(self: Rand, n: number): number
 	if n <= 0 then
-		error("n must be positive", 2)
+		error("IllegalArgumentException: n must be positive", 0)
 	end
 	local n1hi, n1lo = Long.fromNumber(n - 1)
 	while true do
@@ -211,17 +211,17 @@ end
 -- [min, max], or min when min >= max.
 function Rand.randomInt(self: Rand, a: number, b: number?): number
 	if b == nil then
-		return self:nextInt(a + 1)
+		return self:nextInt(int32(a + 1))
 	end
 	if a >= b then
 		return a
 	end
-	return a + self:nextInt(b - a + 1)
+	return int32(a + self:nextInt(int32(b - a + 1)))
 end
 
 -- Java's range(int amount): an int in [-amount, amount].
 function Rand.rangeInt(self: Rand, amount: number): number
-	return self:nextInt(amount * 2 + 1) - amount
+	return int32(self:nextInt(int32(amount * 2 + 1)) - amount)
 end
 
 -- Sets the internal state of this generator: each half of the state as hi, lo.

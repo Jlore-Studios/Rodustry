@@ -21,6 +21,7 @@ local Seq = require("../struct/Seq")
 local Time = require("./Time")
 
 local f32 = Num.f32
+local TWO63 = 2 ^ 63
 
 local Timer = {}
 Timer.__index = Timer
@@ -42,7 +43,16 @@ end
 -- (long)(seconds * 1000).
 local function toMillis(seconds: number): number
 	local ms = f32(seconds * 1000)
-	return (if ms < 0 then math.ceil(ms) else math.floor(ms)) + 0
+	if ms ~= ms then
+		return 0
+	end
+	return math.clamp(if ms < 0 then math.ceil(ms) else math.floor(ms), -TWO63, TWO63) + 0
+end
+
+-- now + millis, where a long wraps: a delay longer than a long holds (an infinite one, say) is due at once.
+local function later(now: number, millis: number): number
+	local at = now + millis
+	return if at >= TWO63 then at - 2 * TWO63 else at
 end
 
 -- Runnable that can be scheduled on a Timer.
@@ -189,8 +199,9 @@ local function asTask(timerTask: Task | () -> ()): Task
 end
 
 -- Schedules a task on Timer.instance(). See postTask.
-function Timer.post(timerTask: Task): Task
-	return Timer.instance():postTask(timerTask)
+function Timer.post(timerTask: Task | () -> ()): Task
+	local timer = Timer.instance()
+	return timer:postTask(asTask(timerTask))
 end
 
 -- Schedules a task on Timer.instance(). See scheduleTask.
@@ -222,7 +233,7 @@ function Timer.scheduleTask(
 		error("IllegalArgumentException: The same task may not be scheduled twice.", 0)
 	end
 	timerTask.timer = self
-	timerTask.executeTimeMillis = nowMillis() + toMillis(delaySeconds)
+	timerTask.executeTimeMillis = later(nowMillis(), toMillis(delaySeconds))
 	timerTask.intervalMillis = toMillis(intervalSeconds or 0)
 	timerTask.repeatCount = repeatCount or (if intervalSeconds == nil then 0 else -1)
 	self.tasks:add(timerTask)
@@ -274,7 +285,7 @@ function Timer.update(self: Timer, timeMillis: number, waitMillis: number): numb
 			i -= 1
 			n -= 1
 		else
-			timerTask.executeTimeMillis = timeMillis + timerTask.intervalMillis
+			timerTask.executeTimeMillis = later(timeMillis, timerTask.intervalMillis)
 			waitMillis = math.min(waitMillis, timerTask.intervalMillis)
 			if timerTask.repeatCount > 0 then
 				timerTask.repeatCount -= 1

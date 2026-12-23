@@ -8,6 +8,7 @@
 --                                             bottom: Roblox doesn't say that it draws an image by a scale below 0.
 --   sources:tinted(name, u, v, u2, v2, r, g, b, a)    the same in a color
 --   sources:ask(name, u, v, u2, v2, done)     calls done(pixels) now if they are here, or once they are. Never yields.
+--   sources:fresh(name, u, v, u2, v2)         the pixels as the caller's own, to change (repaint). Yields.
 --
 -- An EditableImage can only load images whose owner owns the experience too. One that can't be read is told once in the
 -- output, and is nil from then on. So is a sprite without an image, which isn't told.
@@ -185,6 +186,24 @@ function Sources.get(self: Sources, name: string, u: number, v: number, u2: numb
 	return known.pixels
 end
 
+function Sources.fresh(self: Sources, name: string, u: number, v: number, u2: number, v2: number): EditableImage?
+	local known = self.known[`{name}\0{u}\0{v}\0{u2}\0{v2}`]
+	if known ~= nil and known.pixels ~= nil then
+		return Sources.copy(known.pixels, Vector2.zero, known.pixels.Size, false, false)
+	end
+	return load(self, name, u, v, u2, v2)
+end
+
+-- Changes an image's pixels, each a number with red in its lowest 8 bits, then green, blue and alpha.
+function Sources.repaint(image: EditableImage, change: (pixel: number) -> number)
+	local size = image.Size
+	local pixels = image:ReadPixelsBuffer(Vector2.zero, size)
+	for at = 0, buffer.len(pixels) - 4, 4 do
+		buffer.writeu32(pixels, at, change(buffer.readu32(pixels, at)))
+	end
+	image:WritePixelsBuffer(Vector2.zero, size, pixels)
+end
+
 -- What get gives, in a color, whose parts are from 0 to 255. Yields as that does.
 function Sources.tinted(
 	self: Sources,
@@ -215,18 +234,18 @@ function Sources.tinted(
 		table.clear(self.tints)
 		self.tintCount = 0
 	end
-	local made = Sources.copy(plain, Vector2.zero, plain.Size, false, false)
+	local made = self:fresh(name, u, v, u2, v2)
 	if made == nil then
 		return plain
 	end
-	local pixels = made:ReadPixelsBuffer(Vector2.zero, made.Size)
-	for at = 0, buffer.len(pixels) - 4, 4 do
-		buffer.writeu8(pixels, at, math.round(buffer.readu8(pixels, at) * red / 255))
-		buffer.writeu8(pixels, at + 1, math.round(buffer.readu8(pixels, at + 1) * green / 255))
-		buffer.writeu8(pixels, at + 2, math.round(buffer.readu8(pixels, at + 2) * blue / 255))
-		buffer.writeu8(pixels, at + 3, math.round(buffer.readu8(pixels, at + 3) * alpha / 255))
-	end
-	made:WritePixelsBuffer(Vector2.zero, made.Size, pixels)
+	Sources.repaint(made, function(pixel: number): number
+		return bit32.bor(
+			math.round(bit32.band(pixel, 0xff) * red / 255),
+			bit32.lshift(math.round(bit32.extract(pixel, 8, 8) * green / 255), 8),
+			bit32.lshift(math.round(bit32.extract(pixel, 16, 8) * blue / 255), 16),
+			bit32.lshift(math.round(bit32.rshift(pixel, 24) * alpha / 255), 24)
+		)
+	end)
 	self.tints[key] = made
 	self.tintCount += 1
 	return made

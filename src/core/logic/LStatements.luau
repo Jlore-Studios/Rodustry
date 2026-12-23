@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LStatements.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the editor's UI is data (EditorUi).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: what the build(Table) methods repeat is shared.
 
 -- The statements of the logic language: each one's fields, as the program text gives them, and the instruction it
 -- builds. LogicIO reads and writes them by the names they are registered under.
@@ -8,17 +8,18 @@
 -- The translation: a statement's class is a subclass table of LStatement with upstream's name in simpleName, and
 -- new() sets the fields, in upstream's order. build(LAssembler) keeps its name.
 --
--- The editor's UI is build(Table), LStatement's buildTable: it fills an EditorUi.Table. What upstream repeats in many of
--- them is a function here, above the statements.
+-- The editor's UI is build(Table), LStatement's buildTable. What upstream repeats in many of them is a function here, above
+-- the statements.
 local Align = require("../arc/util/Align")
 local BlockFlag = require("../world/meta/BlockFlag")
+local ButtonGroup = require("../arc/scene/ui/ButtonGroup")
 local ConditionOp = require("./ConditionOp")
 local ContentType = require("../ctype/ContentType")
 local Core = require("../arc/Core")
 local CutsceneAction = require("./CutsceneAction")
-local EditorUi = require("./EditorUi")
 local FetchType = require("./FetchType")
 local GlobalVars = require("./GlobalVars")
+local Icon = require("../gen/Icon") :: any
 local Integer = require("../java/Integer")
 local LAccess = require("./LAccess")
 local LCategory = require("./LCategory")
@@ -44,8 +45,12 @@ local Scl = require("../arc/scene/ui/layout/Scl")
 local Seq = require("../arc/struct/Seq")
 local Sound = require("../arc/audio/Sound")
 local Sounds = require("../gen/Sounds")
+local Stack = require("../arc/scene/ui/layout/Stack")
 local StatusEffects = require("../content/StatusEffects")
 local Strings = require("../arc/util/Strings")
+local Styles = require("../ui/Styles") :: any
+local Table = require("../arc/scene/ui/layout/Table")
+local TextureRegionDrawable = require("../arc/scene/style/TextureRegionDrawable")
 local TileLayer = require("./TileLayer")
 local Vars = require("../Vars")
 
@@ -75,6 +80,9 @@ local bundle = LStatement.bundle
 
 -- Vars.iconSmall
 local ICON_SMALL = 24
+
+-- What a button does that has its own listener: () -> {}.
+local function NOTHING() end
 
 -- LCanvas, which requires this module.
 local function LCanvas(): any
@@ -134,7 +142,7 @@ local function selectButton(
 	sizer: ((any) -> ())?,
 	label: ((any) -> ())?
 ): any
-	return table:button(function(b)
+	return table:buttonCons(function(b)
 		local cell = b:label(function()
 			return LStatement.bundleEnum(self[name])
 		end)
@@ -144,17 +152,17 @@ local function selectButton(
 		b:clicked(function()
 			self:showSelect(b, if type(values) == "function" then values() else values, self[name], getter, cols, sizer)
 		end)
-	end, "logict")
+	end, Styles.logict, NOTHING)
 end
 
 -- The pencil button, which opens a popup.
 local function pencil(table: any, cons: (any, () -> ()) -> ()): any
-	return table:button(function(b)
-		b:image("pencilSmall")
+	return table:buttonCons(function(b)
+		b:image(Icon.pencilSmall)
 		b:clicked(function()
 			LStatement.showSelectTable(b, cons)
 		end)
-	end, "logict")
+	end, Styles.logict, NOTHING)
 end
 
 local function shownNow(item: any): boolean
@@ -167,7 +175,7 @@ local function icons(i: any, c: number, contents: any, filter: (any) -> boolean,
 		if not filter(item) then
 			continue
 		end
-		i:imageButton(item, "flati", ICON_SMALL, function()
+		i:button(TextureRegionDrawable.new(item.uiIcon), Styles.flati, ICON_SMALL, function()
 			choose("@" .. item.name)
 		end):size(40)
 
@@ -179,9 +187,14 @@ local function icons(i: any, c: number, contents: any, filter: (any) -> boolean,
 	return c
 end
 
+-- A status effect's icon, or the effects' own if it has none.
+local function statusIcon(status: any): any
+	return if status.uiIcon ~= Core.atlas:find("error") then TextureRegionDrawable.new(status.uiIcon) else Icon.effect
+end
+
 local function accesses(i: any, values: { any }, choose: (string) -> ())
 	for _, sensor in values do
-		i:textButton(LStatement.bundleEnum(sensor), "flatt", function()
+		i:button(LStatement.bundleEnum(sensor), Styles.flatt, function()
 			choose("@" .. sensor.name)
 		end)
 			:size(240, 40)
@@ -193,17 +206,19 @@ local function accesses(i: any, values: { any }, choose: (string) -> ())
 end
 
 -- The tables of a popup, one shown at a time, with a tab for each. The statement remembers which.
-local function tabs(self: Statement, t: any, tables: { any }, tabIcons: { string })
-	local stack = EditorUi.Group.new("stack")
-	stack:addChild(tables[self.selected + 1])
-	local group = EditorUi.ButtonGroup.new()
+local function tabs(self: Statement, t: any, tables: { any }, tabIcons: { any })
+	local stack = Stack.new({ tables[self.selected + 1] })
+	local group = ButtonGroup.new()
 
 	for i, icon in tabIcons do
-		t:imageButton(icon, "squareTogglei", nil, function()
+		t:button(icon, Styles.squareTogglei, function()
 			self.selected = i - 1
 
 			stack:clearChildren()
 			stack:addChild(tables[i])
+
+			t.parent.parent:pack()
+			t.parent.parent:invalidateHierarchy()
 		end)
 			:height(50)
 			:growX()
@@ -237,11 +252,11 @@ end
 local function weatherButton(self: Statement, table: any)
 	pencil(table, function(t, hide)
 			t:row()
-			t:table(function(i)
+			t:tableCons(function(i)
 				i:left()
 				local c = 0
 				for _, w in Vars.content:weathers() do
-					i:textButton(bundle(w.name), "flatt", function()
+					i:button(bundle(w.name), Styles.flatt, function()
 						self.weather = "@" .. w.name
 						self.tfield:setText(self.weather)
 						hide()
@@ -271,12 +286,12 @@ local function addOp(self: Statement, t: any, op: any, getter: (any) -> (), comp
 		field(self, t, comp0):width(w)
 	end
 
-	t:button(function(b)
+	t:buttonCons(function(b)
 		b:add(LStatement.selectTranslate(op.symbol))
 		b:clicked(function()
 			self:showSelect(b, ConditionOp.all, op, getter, 3, wide(95))
 		end)
-	end, "logict")
+	end, Styles.logict, NOTHING)
 		:size(if op == ConditionOp.always then 90 else 48, 40)
 		:pad(4)
 		:color(t.color)
@@ -352,7 +367,7 @@ end
 
 function CommentStatement.buildTable(self: Statement, table: any)
 	table
-		:area(self.comment, "nodeArea", set(self, "comment"))
+		:area(self.comment, Styles.nodeArea, set(self, "comment"))
 		:growX()
 		:height(90)
 		:padLeft(2)
@@ -620,11 +635,11 @@ function PrintCharStatement.buildTable(self: Statement, table: any)
 	pencil(table, function(t, hide)
 			t:row()
 
-			t:table(function(i)
+			t:tableCons(function(i)
 				i:left()
 				local c = 0
 				for chr = 32, 126 do
-					i:textButton(string.char(chr), "flatt", function()
+					i:button(string.char(chr), Styles.flatt, function()
 						self.value = Integer.toString(chr)
 						input:setText(self.value)
 						hide()
@@ -843,7 +858,7 @@ function RadarStatement.buildTable(self: Statement, table: any)
 		fields(self, table, "from", "radar")
 	end
 
-	local inner = EditorUi.Table.new()
+	local inner = Table.new()
 	inner:setColor(table.color)
 	table:add(inner):padLeft(2)
 
@@ -857,7 +872,7 @@ function RadarStatement.buildTable(self: Statement, table: any)
 
 	fields(self, table, "order", "sortOrder")
 
-	table:table(function(t)
+	table:tableCons(function(t)
 		t:setColor(table.color)
 
 		if not isCompact() then
@@ -920,16 +935,16 @@ function SensorStatement.buildTable(self: Statement, table: any)
 			end
 			tabs(self, t, {
 				--items
-				EditorUi.Table.new(function(i)
+				Table.new(nil, function(i)
 					i:left()
 					icons(i, 0, Vars.content:items(), shownNow, choose)
 				end),
 				--liquids
-				EditorUi.Table.new(function(i)
+				Table.new(nil, function(i)
 					i:left()
 					icons(i, 0, Vars.content:liquids(), shownNow, choose)
 				end),
-				EditorUi.Table.new(function(i)
+				Table.new(nil, function(i)
 					i:left()
 					local c = icons(i, 0, Vars.content:units(), shownNow, choose)
 					icons(i, c, Vars.content:blocks(), function(block)
@@ -937,12 +952,12 @@ function SensorStatement.buildTable(self: Statement, table: any)
 					end, choose)
 				end),
 				--sensors
-				EditorUi.Table.new(function(i)
+				Table.new(nil, function(i)
 					local logic = if Vars.ui == nil then nil else Vars.ui.logic
 					local currentPrivileged = logic ~= nil and logic:isShown() and logic.privileged
 					accesses(i, if currentPrivileged then LAccess.senseablePrivileged else LAccess.senseable, choose)
 				end),
-			}, { "box", "liquid", "units", "tree" })
+			}, { Icon.box, Icon.liquid, Icon.units, Icon.tree })
 		end)
 		:size(40)
 		:padLeft(-1)
@@ -1040,7 +1055,7 @@ end
 
 function OperationStatement.opButton(self: Statement, table: any, parent: any)
 	table
-		:button(function(b)
+		:buttonCons(function(b)
 			b:label(function()
 				return LStatement.selectTranslate(self.op.symbol)
 			end)
@@ -1050,7 +1065,7 @@ function OperationStatement.opButton(self: Statement, table: any, parent: any)
 					self:rebuild(parent)
 				end, 4, wide(64))
 			end)
-		end, "logict")
+		end, Styles.logict, NOTHING)
 		:size(64, 40)
 		:pad(4)
 		:color(table.color)
@@ -1310,7 +1325,7 @@ function JumpStatement.buildTable(self: Statement, table: any)
 	table:add(bundle("if")):padLeft(4)
 
 	last = table.color
-	table:table(function(t)
+	table:tableCons(function(t)
 		self:rebuild(t)
 	end)
 
@@ -1325,12 +1340,18 @@ function JumpStatement.buildTable(self: Statement, table: any)
 
 	local name = self:localizedName()
 
-	-- Upstream finds the title label once the table has its parent, and updates its text each frame.
-	if self.elem ~= nil then
-		self.elem.title = function(): string
-			return if self.dest ~= nil then `{name} -> {self.dest.index}` else name
+	--hack way of finding the title label...
+	Core.app:post(function()
+		--must be delayed because parent is added later
+		if table.parent ~= nil then
+			local title = table.parent:find("statement-name")
+			if title ~= nil then
+				title:update(function()
+					title:setText(if self.dest ~= nil then `{name} -> {self.dest.index}` else name)
+				end)
+			end
 		end
-	end
+	end)
 end
 
 function JumpStatement.rebuild(self: Statement, table: any)
@@ -1385,7 +1406,7 @@ function UnitBindStatement.buildTable(self: Statement, table: any)
 
 	pencil(table, function(t, hide)
 			t:row()
-			t:table(function(i)
+			t:tableCons(function(i)
 				i:left()
 				icons(i, 0, Vars.content:units(), function(item)
 					return item:unlockedNow() and not item:isHidden() and item.logicControllable
@@ -1561,14 +1582,14 @@ function UnitLocateStatement.buildTable(self: Statement, table: any)
 
 		fields(self, table, "enemy", "enemy")
 	elseif self.locate == LLocate.ore then
-		table:table(function(ts)
+		table:tableCons(function(ts)
 			ts.color:set(table.color)
 
 			fields(self, ts, "ore", "ore")
 
 			pencil(ts, function(t, hide)
 					t:row()
-					t:table(function(i)
+					t:tableCons(function(i)
 						i:left()
 						icons(i, 0, Vars.content:items(), function(item)
 							return item:unlockedNow()
@@ -1633,7 +1654,7 @@ function QueryStatement.buildTable(self: Statement, table: any)
 	table:clearChildren()
 
 	table
-		:textButton(if self.shape == QueryShape.circle then bundle("circle") else bundle("rect"), "logict", function()
+		:button(if self.shape == QueryShape.circle then bundle("circle") else bundle("rect"), Styles.logict, function()
 			self.shape = if self.shape == QueryShape.circle then QueryShape.rect else QueryShape.circle
 			self:buildTable(table)
 		end)
@@ -1694,7 +1715,7 @@ end
 function GetBlockStatement.buildTable(self: Statement, table: any)
 	self:fields(table, " =", true, self.result, set(self, "result"))
 
-	table:table(function(t)
+	table:tableCons(function(t)
 		selectButton(self, t, TileLayer.all, "layer", set(self, "layer")):size(120, 40):pad(4):color(table.color)
 	end)
 
@@ -1896,7 +1917,7 @@ function ApplyStatusStatement.buildTable(self: Statement, table: any)
 	table:clearChildren()
 
 	table
-		:textButton(bundle(if self.clear then "clear" else "apply"), "logict", function()
+		:button(bundle(if self.clear then "clear" else "apply"), Styles.logict, function()
 			self.clear = not self.clear
 			self:buildTable(table)
 		end)
@@ -1918,7 +1939,7 @@ function ApplyStatusStatement.buildTable(self: Statement, table: any)
 				if status == StatusEffects.none then
 					continue
 				end
-				t:textButtonIcon(status.localizedName, status, "flatt", ICON_SMALL, function()
+				t:button(status.localizedName, statusIcon(status), Styles.flatt, ICON_SMALL, function()
 					self.effect = "@status-" .. status.name
 					self:buildTable(table)
 					input:setText(self.effect)
@@ -2256,7 +2277,7 @@ function EffectStatement.buildTable(self: Statement, table: any)
 	table:clearChildren()
 
 	table
-		:button(function(b)
+		:buttonCons(function(b)
 			centered(b:label(function()
 				return bundle(self.type)
 			end))
@@ -2266,7 +2287,7 @@ function EffectStatement.buildTable(self: Statement, table: any)
 					self:buildTable(table)
 				end)
 			end)
-		end, "logict")
+		end, Styles.logict, NOTHING)
 		:size(150, 40)
 		:margin(5)
 		:pad(4)
@@ -2610,25 +2631,25 @@ function SetPropStatement.buildTable(self: Statement, table: any)
 			end
 			tabs(self, t, {
 				--items
-				EditorUi.Table.new(function(i)
+				Table.new(nil, function(i)
 					i:left()
 					icons(i, 0, Vars.content:items(), function(item)
 						return not item.hidden
 					end, choose)
 				end),
 				--liquids
-				EditorUi.Table.new(function(i)
+				Table.new(nil, function(i)
 					i:left()
 					icons(i, 0, Vars.content:liquids(), shownNow, choose)
 				end),
 				--status effects
-				EditorUi.Table.new(function(i)
+				Table.new(nil, function(i)
 					i:left()
 					for _, status in Vars.content:statusEffects() do
 						if not status:unlockedNow() or not status.show or status == StatusEffects.none then
 							continue
 						end
-						i:textButtonIcon(status.localizedName, status, "flatt", ICON_SMALL, function()
+						i:button(status.localizedName, statusIcon(status), Styles.flatt, ICON_SMALL, function()
 							choose("@status-" .. status.name)
 						end)
 							:size(240, 40)
@@ -2637,10 +2658,10 @@ function SetPropStatement.buildTable(self: Statement, table: any)
 					end
 				end),
 				--sensors
-				EditorUi.Table.new(function(i)
+				Table.new(nil, function(i)
 					accesses(i, LAccess.settable, choose)
 				end),
-			}, { "box", "liquid", "effect", "tree" })
+			}, { Icon.box, Icon.liquid, Icon.effect, Icon.tree })
 		end)
 		:size(40)
 		:padLeft(-1)
@@ -2687,7 +2708,7 @@ function PlaySoundStatement.buildTable(self: Statement, table: any)
 	table:clearChildren()
 
 	table
-		:textButton(bundle(if self.positional then "positional" else "global"), "logict", function()
+		:button(bundle(if self.positional then "positional" else "global"), Styles.logict, function()
 			self.positional = not self.positional
 			self:buildTable(table)
 		end)
@@ -2695,17 +2716,17 @@ function PlaySoundStatement.buildTable(self: Statement, table: any)
 		:pad(4)
 		:color(table.color)
 
-	table:table(function(t)
+	table:tableCons(function(t)
 		t:setColor(table.color)
 
 		field(self, t, "id"):padRight(0):get()
 
-		t:button(function(b)
-			b:image("pencilSmall")
+		t:buttonCons(function(b)
+			b:image(Icon.pencilSmall)
 			b:clicked(function()
 				self:showSoundSelect(b, table)
 			end)
-		end, "logict")
+		end, Styles.logict, NOTHING)
 			:size(40)
 			:color(table.color)
 			:left()
@@ -2826,8 +2847,8 @@ function PlaySoundStatement.showSoundSelect(self: Statement, button: any, table_
 	self.showSelectTable(button, function(root, hide)
 		root:left():top()
 
-		local soundList = EditorUi.Table.new()
-		local tabGroup = EditorUi.ButtonGroup.new()
+		local soundList = Table.new()
+		local tabGroup = ButtonGroup.new()
 
 		local function rebuild()
 			soundList:clearChildren()
@@ -2837,30 +2858,27 @@ function PlaySoundStatement.showSoundSelect(self: Statement, button: any, table_
 			local visible = if selected == "all" then choices else categories:get(selected)
 			for _, choice: SoundChoice in visible do
 				soundList
-					:table(function(row)
+					:tableCons(function(row: any)
 						row:left():top()
 						row:defaults():left()
 
-						row:imageButton(
-							function(): string
+						row:button(Icon.play, Styles.cleari, 28, function()
+							previewSound(choice.sound)
+						end)
+							:update(function(b)
 								local lastPreview = PlaySoundStatement.lastPreview
-								return if choice.sound == lastPreview and choice.sound:countPlaying() > 0
-									then "pause"
-									else "play"
-							end,
-							"cleari",
-							28,
-							function()
-								previewSound(choice.sound)
-							end
-						)
+								b:getStyle().imageUp = if choice.sound == lastPreview
+										and choice.sound:countPlaying() > 0
+									then Icon.pause
+									else Icon.play
+							end)
 							:size(40)
 							:padRight(6)
 
 						local label = if selected == "all"
 							then bundle(choice.category) .. "/" .. choice.name
 							else choice.name
-						row:textButton(label, "logicTogglet", function()
+						row:button(label, Styles.logicTogglet, function()
 							self.id = "@sfx-" .. choice.name
 							self:buildTable(table_)
 							hide()
@@ -2870,7 +2888,7 @@ function PlaySoundStatement.showSoundSelect(self: Statement, button: any, table_
 							:left()
 							:checked(choice.name == current)
 							:with(function(t)
-								t:labelLeft(10)
+								t:getLabelCell():growX():left():labelAlign(Align.left):padLeft(10)
 							end)
 							:padRight(4)
 					end)
@@ -2881,15 +2899,19 @@ function PlaySoundStatement.showSoundSelect(self: Statement, button: any, table_
 			end
 		end
 
-		root:table(function(tabRow)
+		root:tableCons(function(tabRow)
 			tabRow:left():top()
 			tabRow:defaults():size(140, 34):left()
 
 			for _, category in categoryNames do
 				tabRow
-					:textButton(bundle(category), "logicTogglet", function()
+					:button(bundle(category), Styles.logicTogglet, function()
 						selected = category
 						rebuild()
+						--fixes flickering
+						local parent = root.parent.parent
+						parent:pack()
+						parent:act(0)
 					end)
 					:checked(selected == category)
 					:group(tabGroup)
@@ -2991,12 +3013,12 @@ function SetMarkerStatement.rebuild(self: Statement, table: any)
 		elseif type == LMarkerControl.drawLayer then
 			pencil(table, function(o, hide)
 					o:row()
-					o:table(function(s)
+					o:tableCons(function(s)
 						s:left()
 
 						for _, layerName in LAYERS do
 							local layer = Num.floatToString(Layer[layerName])
-							s:textButton(`{layerName} = {layer}`, "logicTogglet", function()
+							s:button(`{layerName} = {layer}`, Styles.logicTogglet, function()
 								self.p1 = layer
 								self:rebuild(table)
 								hide()
@@ -3050,7 +3072,7 @@ function MakeMarkerStatement.buildTable(self: Statement, table: any)
 	table:clearChildren()
 
 	table
-		:button(function(b)
+		:buttonCons(function(b)
 			b:label(function()
 				return bundle(self.type)
 			end)
@@ -3071,7 +3093,7 @@ function MakeMarkerStatement.buildTable(self: Statement, table: any)
 					end
 				)
 			end)
-		end, "logict")
+		end, Styles.logict, NOTHING)
 		:size(180, 40)
 		:color(table.color)
 		:left()

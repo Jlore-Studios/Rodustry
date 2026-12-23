@@ -83,12 +83,20 @@ return {
 		local ok2, err2 = pcall(parse, "[1,2")
 		assert.equal(ok2, false)
 		assert.truthy(string.find(SerializationException.getMessage(err2 :: any), "unmatched bracket", 1, true) ~= nil)
-		local ok3, err3 = pcall(parse, "}")
+		local ok3, err3 = pcall(parse, "]")
 		assert.equal(ok3, false)
 		assert.truthy(
 			string.find(SerializationException.getMessage(err3 :: any), "Error parsing JSON on line 1", 1, true) ~= nil,
 			SerializationException.getMessage(err3 :: any)
 		)
+		-- Java's reader steps back past the start of this one, and its message for that errors in its turn.
+		local ok4, err4 = pcall(parse, "}")
+		assert.equal(ok4, false)
+		assert.equal(err4, "StringIndexOutOfBoundsException: Range [0, 0 + -1) out of bounds for length 1")
+		-- A cause is an exception to ask, not a text.
+		local ok5, err5 = pcall(parse, "[1]/*")
+		assert.equal(ok5, false)
+		assert.equal((err5 :: any):getCause():getMessage(), "Index 6 out of bounds for length 5")
 	end,
 
 	["the rules text reads as Java's JsonReader wrote it"] = function()

@@ -487,6 +487,9 @@ local function game()
 		getDialog = answer("current"),
 	}
 	Vars.net = {
+		canHost = function(): boolean
+			return true
+		end,
 		active = answer("active"),
 		server = answer("server"),
 		client = answer("client"),
@@ -1484,6 +1487,37 @@ tests["a pvp map that can't be hosted says why, and only for an IOException"] = 
 		listeners.remove(heard)
 		assert.equal({ failed, #shown }, { 1, 1 })
 		assert.equal(state.state, State.playing)
+	end)
+end
+
+tests["a pvp map isn't hosted where no game can be, and is played all the same"] = function()
+	playing(function()
+		local heard = start(0)
+		listeners.add(heard)
+		local can, hosted = false, 0
+		Vars.net.canHost = function(): boolean
+			return can
+		end
+		Vars.net.host = function()
+			hosted += 1
+		end
+		now.active, now.editorShown = false, false
+		local state = Vars.state
+		state.rules.pvp = true
+		state.state = State.playing
+		local function load()
+			table.clear(posted)
+			Events.fire(EventType.WorldLoadEvent.new())
+			for _, run in table.clone(posted) do
+				run()
+			end
+		end
+		load()
+		assert.equal({ hosted, state.state == State.playing }, { 0, true } :: { any })
+		can = true
+		load()
+		listeners.remove(heard)
+		assert.equal(hosted, 1)
 	end)
 end
 

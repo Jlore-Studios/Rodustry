@@ -51,13 +51,14 @@ function Log.debug(text: any, args: { any }?)
 	Log.log(LogLevel.debug, if args == nil then Obj.toString(text) else text, args or empty)
 end
 
+-- args.n, if set, counts the nils, as Log.format's does.
 function Log.infoList(args: { any })
 	if Log.level.ordinal > LogLevel.info.ordinal then
 		return
 	end
 	local build = {}
-	for _, o in args do
-		table.insert(build, Obj.toString(o))
+	for i = 1, (args :: any).n or #args do
+		table.insert(build, Obj.toString(args[i]))
 		table.insert(build, " ")
 	end
 	Log.info(table.concat(build))

@@ -13,20 +13,16 @@
 --   are is the Field's to say, so getParam and raw(Type) have no counterpart.
 -- - show(Seq, Cons) is showObjectives, as Dialog's show also takes two arguments. name(...) is addName, as name is an
 --   element's field.
--- - LStatement's showAlignSelect fills the logic editor's own tables, so the one here fills the scene's.
 local Align = require("../arc/util/Align")
-local Actions = require("../arc/scene/actions/Actions")
 local BaseDialog: any = require("../ui/dialogs/BaseDialog")
 local Blocks: any = require("../content/Blocks")
 local Class = require("../java/Class")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Core = require("../arc/Core")
-local Element: any = require("../arc/scene/Element")
 local HandCursorListener = require("../arc/scene/event/HandCursorListener")
 local Icon = require("../gen/Icon")
 local Image = require("../arc/scene/ui/Image")
-local Interp = require("../arc/math/Interp")
 local Items: any = require("../content/Items")
 local JsonIO = require("../io/JsonIO")
 local KeyCode = require("../arc/input/KeyCode")
@@ -487,106 +483,6 @@ function MapObjectivesDialog.showTeamSelect(a: any, b: Cons?)
 end
 local showTeamSelect = MapObjectivesDialog.showTeamSelect
 
--- LStatement.showSelectTable's table: no larger than the screen.
-local SelectTable: any = setmetatable({}, Table)
-SelectTable.__index = SelectTable
-SelectTable.__newindex = Element.__newindex
-
-function SelectTable.getPrefHeight(self: any): number
-	return math.min(Table.getPrefHeight(self), Core.graphics:getHeight())
-end
-
-function SelectTable.getPrefWidth(self: any): number
-	return math.min(Table.getPrefWidth(self), Core.graphics:getWidth())
-end
-
--- LStatement.showSelectTable.
-local function showSelectTable(b: any, hideCons: (any, () -> ()) -> ())
-	local t = setmetatable({}, SelectTable) :: any
-	Table.construct(t, Tex.paneSolid)
-	t:margin(4)
-
-	-- triggers events behind the element to simulate deselection
-	local hitter = Element.new()
-
-	local function hide()
-		Core.app:post(function()
-			hitter:remove()
-		end)
-		t:actions({ Actions.fadeOut(f32(0.3), Interp.fade), Actions.remove() })
-	end
-
-	hitter.fillParent = true
-	hitter:tapped(hide)
-
-	Core.scene:add(hitter)
-	Core.scene:add(t)
-
-	t:update(function()
-		if b.parent == nil or not b:isDescendantOf(Core.scene.root) then
-			Core.app:post(function()
-				hitter:remove()
-				t:remove()
-			end)
-			return
-		end
-
-		local at = Tmp.v1
-		b:localToStageCoordinates(at:set(f32(b:getWidth() / 2), f32(b:getHeight() / 2)))
-		t:setPosition(at.x, at.y, Align.center)
-		if t:getWidth() > Core.scene:getWidth() then
-			t:setWidth(Core.graphics:getWidth())
-		end
-		if t:getHeight() > Core.scene:getHeight() then
-			t:setHeight(Core.graphics:getHeight())
-		end
-		t:keepInStage()
-		t:invalidateHierarchy()
-		t:pack()
-	end)
-	t:actions({ Actions.alpha(0), Actions.fadeIn(f32(0.3), Interp.fade) })
-
-	t:top()
-		:paneCons(function(inner)
-			inner:top()
-			hideCons(inner, hide)
-		end)
-		:pad(0)
-		:top()
-		:scrollX(false)
-
-	t:pack()
-end
-
--- LStatement.showAlignSelect.
-local function showAlignSelect(b: any, current: number, setter: (number) -> (), hor: boolean, ver: boolean)
-	showSelectTable(b, function(t, hide)
-		t:defaults():size(150, 40)
-
-		local i = 0
-		for _, align in LStatement.aligns do
-			local val = LStatement.nameToAlign:get(align)
-			if not hor and not Align.isCenterHorizontal(val) then
-				continue
-			end
-			if not ver and not Align.isCenterVertical(val) then
-				continue
-			end
-			t:button(LStatement.bundle(align), Styles.logicTogglet, function()
-				setter(val)
-				hide()
-			end)
-				:checked(current == val)
-				:grow()
-
-			i += 1
-			if i % 3 == 0 then
-				t:row()
-			end
-		end
-	end)
-end
-
 -- The interpreters --------------------------------------------------------------------------------------------------
 
 local function objective(name: string): Class
@@ -974,7 +870,7 @@ setInterpreter("Alignment", INT, function(cont, name, _type, field, remover, ind
 			return LStatement.alignToName:get(get(), "center")
 		end)
 		b:clicked(function()
-			showAlignSelect(b, get(), set, true, ver)
+			LStatement.showAlignSelect(b, get(), set, true, ver)
 		end)
 	end, function() end)
 end)
