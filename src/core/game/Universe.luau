@@ -10,7 +10,6 @@
 --   - It loads from and saves to Core.settings, which the host makes: make a Universe after it, as Vars.init does.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Call.setRules, which tells a server's clients of an invasion.
 --   - Sector.saveInfo and the planets' angles error in their own modules until they are ported.
 local Core = require("../arc/Core")
 local EventType = require("./EventType")
@@ -31,10 +30,6 @@ local Universe = {}
 Universe.__index = Universe
 
 export type Universe = any
-
-local function notPorted(what: string): never
-	error(`Universe: not yet ported ({what})`, 3)
-end
 
 local function load(self: Universe)
 	self.secondsField = Core.settings:getInt("utimei")
@@ -328,7 +323,7 @@ function Universe.runTurn(self: Universe)
 							planet.campaignRules:apply(planet, state.rules)
 							-- update rules in multiplayer
 							if net:server() then
-								notPorted("Call.setRules")
+								(require :: any)("../gen/Call").setRules(state.rules)
 							end
 						else
 							info.winWave = waveMax

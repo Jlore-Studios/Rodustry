@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/RegenProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the sound and the booster stat's bundle text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the statics are module fields, and the last update's id is two halves.
 
 -- Heals every damaged allied block in a square range continuously, a percent of its health each
 -- tick, stacking with no other projector.
@@ -8,8 +8,7 @@
 -- The translation: the private statics taken, mendMap and lastUpdateFrame are module fields, as statics are.
 -- lastUpdateFrame is a long, so it is two halves (lastUpdateFrameHi, lastUpdateFrameLo); GameState's updateId, which
 -- it is held against, is a number, so its halves are taken.
--- Partial (port/status.json), each missing path erroring "not yet ported": stats (setStats' booster line reads StatUnit.timesSpeed's
--- bundle text beside an item consumer). The ambient sound is nil, as every sound is.
+-- The ambient sound is nil, as every sound is.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")

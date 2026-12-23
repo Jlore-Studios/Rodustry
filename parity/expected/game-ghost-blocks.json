@@ -1,0 +1,144 @@
+{"scenario": "game-ghost-blocks", "samples": [
+{"tick": 0, "game": {"over": [], "tick": 0.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {}, "cores": {"sharded": {"copper": 1000, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "20,9", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 1000, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "15,12", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "16,12", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "17,12", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "14,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 0.0, "items": {}},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 0.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 0.0, "items": {}},
+  {"at": "18,14", "block": "sorter", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 30, "game": {"over": [], "tick": 30.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0", "copper-wall 15,12 0", "copper-wall 14,12 0"]}, "cores": {"sharded": {"copper": 998, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "20,9", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 998, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "build2", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 60, "game": {"over": [], "tick": 60.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0", "copper-wall 15,12 0", "copper-wall 14,12 0"]}, "cores": {"sharded": {"copper": 995, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "20,9", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 995, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "build2", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 90, "game": {"over": [], "tick": 90.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0", "copper-wall 15,12 0", "copper-wall 14,12 0"]}, "cores": {"sharded": {"copper": 992, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "20,9", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 992, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "build2", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 120, "game": {"over": [], "tick": 120.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0", "copper-wall 15,12 0", "copper-wall 14,12 0"]}, "cores": {"sharded": {"copper": 989, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "20,9", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 989, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "build2", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 150, "game": {"over": [], "tick": 150.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0", "copper-wall 15,12 0", "copper-wall 14,12 0"]}, "cores": {"sharded": {"copper": 986, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "20,9", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 986, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "build2", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 180, "game": {"over": [], "tick": 180.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0", "copper-wall 15,12 0", "copper-wall 14,12 0"]}, "cores": {"sharded": {"copper": 983, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "20,9", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 983, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "build2", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 210, "game": {"over": [], "tick": 210.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0", "copper-wall 15,12 0", "copper-wall 14,12 0"]}, "cores": {"sharded": {"copper": 980, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "20,9", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 980, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "build2", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 240, "game": {"over": [], "tick": 240.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0", "copper-wall 15,12 0", "copper-wall 14,12 0"]}, "cores": {"sharded": {"copper": 977, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "20,9", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 977, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "build2", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 270, "game": {"over": [], "tick": 270.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 0, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 976, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "20,9", "block": "build1", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 976, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 300, "game": {"over": [], "tick": 300.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 0, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 978, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "20,9", "block": "build1", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 978, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 330, "game": {"over": [], "tick": 330.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 1, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 979, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 979, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 360, "game": {"over": [], "tick": 360.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 1, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 979, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 979, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 390, "game": {"over": [], "tick": 390.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 1, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 979, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 979, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 420, "game": {"over": [], "tick": 420.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 1, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 979, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 979, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 450, "game": {"over": [], "tick": 450.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 1, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 979, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 979, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 480, "game": {"over": [], "tick": 480.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 1, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 979, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 979, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 510, "game": {"over": [], "tick": 510.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 1, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 979, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 979, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 540, "game": {"over": [], "tick": 540.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 1, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 979, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 979, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 570, "game": {"over": [], "tick": 570.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 1, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 979, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 979, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 600, "game": {"over": [], "tick": 600.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 1, "buildingsDeconstructed": 1, "buildingsDestroyed": 6, "unitsCreated": 0, "placedBlockCount": {"copper-wall-large": 1}, "destroyedBlockCount": {}, "weatherCooldowns": []}, "plans": {"sharded": ["sorter 18,14 0", "conveyor 14,14 1", "copper-wall 16,12 0"]}, "cores": {"sharded": {"copper": 979, "lead": 1000, "graphite": 500}}, "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 979, "lead": 1000, "graphite": 500}},
+  {"at": "14,12", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "15,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "16,14", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "nova", "team": "sharded", "x": 96.0, "y": 80.0, "rotation": 0.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"}
+]}

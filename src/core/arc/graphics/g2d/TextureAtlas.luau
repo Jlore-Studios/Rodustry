@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/graphics/g2d/TextureAtlas.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: regions by name, pack files and nine patches; no pixmaps or drawables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: regions by name, pack files, pixmaps and nine patches; no drawables.
 
 -- Images by name. Upstream loads them from a pack file its TexturePacker wrote, several images to a texture; here a
 -- host adds each one (addRegion), and tools/sprites' manifest gives each its own texture.
@@ -11,18 +11,22 @@
 --     given, as Java's null does: find(name, nil) is nil where find(name) is the error region.
 --   - error is a Luau global but also a field name here, which Luau allows: atlas.error is the error region.
 --   - TextureAtlas(), TextureAtlas(TextureAtlasData) and TextureAtlas(packFile, imagesDir, flip) are one new. A page's
---     Texture is named by its image file, and is as large as the page says.
+--     Texture is named by its image file, and is as large as the page says. The file is read when getPixmap needs it.
 --   - TextureAtlasData.new(packFile, imagesDir, flip) reads a pack file, whose Fi has reads(); without one it is empty,
 --     to fill (src/view/Sprites does).
 --   - addRegion(name, texture, x, y, width, height) and addRegion(name, region) are one method.
+--   - getPixmap(name) and getPixmap(region) are one method. A texture without pixels, as Sprites' are, has none to give,
+--     and errors, unless its host sets its data (Texture's header).
+--   - putRegion(region) is the port's, for PixmapPacker, which upstream has add to getRegions() and getRegionMap().
 --   - white() keeps its name, and the field it caches in is whiteField (CLAUDE.md, rule 3).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": getPixmap, getPixmaps and disposePixmap (Pixmap), and
--- drawable, getDrawable and getDrawables (arc.scene.style).
+-- Partial (port/status.json), each missing path erroring "not yet ported": drawable, getDrawable and getDrawables
+-- (arc.scene.style).
 local JavaEnum = require("../../../java/JavaEnum")
 local NinePatch = require("./NinePatch")
 local ObjectMap = require("../../struct/ObjectMap")
 local ObjectSet = require("../../struct/ObjectSet")
+local PixmapRegion = require("./PixmapRegion")
 local Seq = require("../../struct/Seq")
 local Texture = require("../Texture")
 local TextureRegion = require("./TextureRegion")
@@ -57,6 +61,8 @@ function AtlasRegion.new(from: any?, x: number?, y: number?, width: number?, hei
 	self.splits = nil
 	-- The ninepatch pads, or null if not a ninepatch or the has no padding. Has 4 elements: left, right, top, bottom.
 	self.pads = nil
+	-- The part of its texture's image this is, once getPixmap was asked for it.
+	self.pixmapRegion = nil
 	if from == nil then
 		return self
 	end
@@ -245,6 +251,7 @@ local function load(self: TextureAtlas, data: TextureAtlasData)
 	for _, page in data.pages do
 		if page.texture == nil then
 			page.texture = Texture.new(page.textureFile:name(), page.width, page.height)
+			page.texture.data = Texture.fileData(page.textureFile)
 		end
 		page.texture:setFilter(page.minFilter, page.magFilter)
 		page.texture:setWrap(page.uWrap, page.vWrap)
@@ -271,9 +278,7 @@ local function load(self: TextureAtlas, data: TextureAtlasData)
 		if region.flip then
 			atlasRegion:flip(false, true)
 		end
-		self.regions:add(atlasRegion)
-		self.regionmap:put(atlasRegion.name, atlasRegion)
-		self.byName[atlasRegion.name] = atlasRegion
+		self:putRegion(atlasRegion)
 	end
 
 	self.error = self:find("error")
@@ -287,6 +292,8 @@ function TextureAtlas.new(from: any?, imagesDir: any?, flip: boolean?): TextureA
 	self.textures = ObjectSet.new(4)
 	self.regions = Seq.new(false)
 	self.regionmap = ObjectMap.new()
+	-- By texture, its image.
+	self.pixmaps = ObjectMap.new()
 	-- The port's: regionmap's entries in a Luau table, for find. Hashing a name as Java does on every lookup is slow.
 	self.byName = {} :: { [string]: AtlasRegion }
 	self.error = nil
@@ -317,16 +324,40 @@ function TextureAtlas.setDrawableScale(self: TextureAtlas, scale: number)
 	self.drawableScale = scale
 end
 
-function TextureAtlas.getPixmap(_self: TextureAtlas, _region: any): any
-	return notPorted("Pixmap")
+-- The part of the texture's image that is a region, by its name or itself.
+function TextureAtlas.getPixmap(self: TextureAtlas, from: any): any
+	local region = if type(from) == "string" then self:find(from) else from:asAtlas()
+	if region.pixmapRegion == nil then
+		local texture = region.texture
+		local pix = self.pixmaps:getProv(texture, function(): any
+			if texture:getTextureData() == nil then
+				error(`TextureAtlas: the texture {texture} has no pixels`, 0)
+			end
+			return texture:getTextureData():getPixmap()
+		end)
+		region.pixmapRegion = PixmapRegion.new(pix, region:getX(), region:getY(), region.width, region.height)
+	end
+
+	return region.pixmapRegion
 end
 
-function TextureAtlas.getPixmaps(_self: TextureAtlas): any
-	return notPorted("Pixmap")
+function TextureAtlas.getPixmaps(self: TextureAtlas): any
+	return self.pixmaps
 end
 
-function TextureAtlas.disposePixmap(_self: TextureAtlas, _texture: any)
-	notPorted("Pixmap")
+function TextureAtlas.disposePixmap(self: TextureAtlas, texture: any)
+	local pixmap = self.pixmaps:get(texture)
+	if pixmap ~= nil and not pixmap:isDisposed() then
+		pixmap:dispose()
+	end
+	self.pixmaps:remove(texture)
+end
+
+-- Adds a region that has its name and its texture.
+function TextureAtlas.putRegion(self: TextureAtlas, region: AtlasRegion)
+	self.regions:add(region)
+	self.regionmap:put(region.name, region)
+	self.byName[region.name] = region
 end
 
 -- Adds a region to the atlas. The specified texture will be disposed when the atlas is disposed.
@@ -347,9 +378,7 @@ function TextureAtlas.addRegion(
 	region.name = name
 	region.originalWidth = width
 	region.originalHeight = height
-	self.regions:add(region)
-	self.regionmap:put(name, region)
-	self.byName[name] = region
+	self:putRegion(region)
 	return region
 end
 
@@ -457,7 +486,13 @@ function TextureAtlas.dispose(self: TextureAtlas)
 	for _, texture in self.textures do
 		texture:dispose()
 	end
+	for _, pixmap in self.pixmaps:values() do
+		if not pixmap:isDisposed() then
+			pixmap:dispose()
+		end
+	end
 	self.textures:clear()
+	self.pixmaps:clear()
 end
 
 return TextureAtlas

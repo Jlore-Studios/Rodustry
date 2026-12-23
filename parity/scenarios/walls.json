@@ -1,6 +1,5 @@
 {
   "about": "Walls of every kind under fire: a phase wall that deflects, a surge wall that strikes back, a plastanium wall, and scrap.",
-  "pending": "the world's tiles and buildings (world), blocks (defense), damage and bullets (bullets), units (units, ai)",
   "map": {"width": 24, "height": 32, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

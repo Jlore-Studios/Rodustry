@@ -143,6 +143,7 @@ local KINDS: { [string]: Kind } = {
 	Building = typed("readBuilding", "writeBuilding"),
 	Color = typed("readColor", "writeColor", true),
 	ItemStack = typed("readItems", "writeItems", true),
+	Payload = typed("readPayload", "writePayload"),
 	Posc = typed("readPosEntity", "writePosEntity"),
 	["Queue<BuildPlan>"] = { read = typed("readPlansQueue", "").read, write = plans.write },
 	["Seq<ItemStack>"] = many(typed("readItems", "writeItems")),

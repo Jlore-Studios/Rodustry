@@ -1,6 +1,5 @@
 {
   "about": "Two duos, on graphite and on silicon, against daggers that walk in from the side: targeting, rotation, ammo use and bullets.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), bullets (bullets), units (units, ai)",
   "map": {"width": 40, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

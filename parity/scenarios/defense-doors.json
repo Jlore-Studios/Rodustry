@@ -1,6 +1,5 @@
 {
   "about": "A line of doors opened and closed as one and then parted, doors of another size beside them, and walls, a thruster and a mine placed, damaged and taken away.",
-  "pending": "Vars.pathfinder made at launch (pathfinding)",
   "map": {"width": 30, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
