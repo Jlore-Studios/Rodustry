@@ -19,7 +19,7 @@
 --   right(x, y)               a click with the right button
 --   scroll(n)                 the wheel, n turns away from the player, or toward them if n is below 0
 --   key(name)                 a key pressed and let go: Enum.KeyCode's name of it
---   hold(name, n)             a key held for n ticks
+--   hold(name, n)             a key held for n ticks, or while a function runs
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
 --   press(icon)               a click, or a phone's tap, on the first button with that icon (Icon's name)
@@ -351,9 +351,14 @@ local function scroll(turns: number)
 	end
 end
 
-local function hold(name: string, count: number)
+local function hold(name: string, long: number | () -> ())
 	uis.InputBegan:fire(players.event("Keyboard", name), false)
-	play(count)
+	if type(long) == "number" then
+		play(long)
+	else
+		play(3)
+		long()
+	end
 	uis.InputEnded:fire(players.event("Keyboard", name), false)
 	play(3)
 end
