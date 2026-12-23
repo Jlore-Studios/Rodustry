@@ -730,6 +730,13 @@ return pathworlds.tests({
 			local tile = Vars.world:tile(20, 4)
 			local next = field:getNextTile(tile)
 			assert.equal(field:getNextTileInt(tile, 5), next, "nothing to avoid")
+			local diagonal = 0
+			for i = 0, w.w * w.h - 1 do
+				local at = Vars.world.tiles:geti(i)
+				assert.equal(field:getNextTileInt(at, 5), field:getNextTile(at), `from {i}`)
+				diagonal += if field:getNextTile(at) ~= field:getNextTile(at, false) then 1 else 0
+			end
+			assert.truthy(diagonal > 20, `{diagonal} go on a diagonal`)
 			buffer.writei32(avoid, next:array() * 4, 2147483647 - 5)
 			assert.equal(field:getNextTileInt(tile, 5), next, "its own")
 			buffer.writei32(avoid, next:array() * 4, 2147483647 - 4)
