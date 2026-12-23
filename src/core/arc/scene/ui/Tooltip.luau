@@ -5,6 +5,7 @@
 -- A listener that shows a tooltip element when another element is hovered over with the mouse.
 -- @author Nathan Sweet
 local Actions = require("../actions/Actions")
+local Class = require("../../../java/Class")
 local Core = require("../../Core")
 local InputListener = require("../event/InputListener")
 local Interp = require("../../math/Interp")
@@ -321,6 +322,12 @@ function Tooltips.instant(self: Tooltips)
 	self.showTask.run()
 	self.showTask:cancel()
 end
+Class.define(Tooltips, {
+	name = "arc.scene.ui.Tooltip$Tooltips",
+	kind = "class",
+	make = "0",
+	opaque = true,
+})
 table.freeze(Tooltips)
 
 return table.freeze(Tooltip) :: any

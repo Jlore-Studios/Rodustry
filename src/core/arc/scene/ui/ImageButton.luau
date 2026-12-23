@@ -7,9 +7,11 @@
 -- the ButtonStyle's up, down, and checked nine patches define the image.
 -- @author Nathan Sweet
 --
--- The translation: upstream's has a style of its own beside Button's private one. They are always the same, so they are one
--- here.
+-- The translation:
+-- - Upstream's has a style of its own beside Button's private one. They are always the same, so they are one here.
+-- - The field image is imageField: Table has a method of that name.
 local Button = require("./Button")
+local Class = require("../../../java/Class")
 local Core = require("../../Core")
 local Element = require("../Element")
 local Image = require("./Image")
@@ -70,13 +72,20 @@ function ImageButtonStyle.new(...: any): any
 	ImageButtonStyle.construct(self, ...)
 	return self
 end
+Class.define(ImageButtonStyle, {
+	name = "arc.scene.ui.ImageButton$ImageButtonStyle",
+	kind = "class",
+	super = "arc.scene.ui.Button$ButtonStyle",
+	make = "0",
+	opaque = true,
+})
 table.freeze(ImageButtonStyle)
 
 -- With a style alone.
 local function construct(self: any, style: any)
 	Button.construct(self, style)
 	local image = Image.new()
-	self.image = image
+	self.imageField = image
 	image:setScaling(Scaling.fit)
 	self:add(image)
 	self:setStyle(style)
@@ -125,7 +134,7 @@ function ImageButton.setStyle(self: ImageButton, style: any)
 		error("IllegalArgumentException: style must be an ImageButtonStyle.", 0)
 	end
 	Button.setStyle(self, style)
-	if self.image ~= nil then
+	if self.imageField ~= nil then
 		self:updateImage()
 	end
 end
@@ -133,13 +142,13 @@ end
 function ImageButton.replaceImage(self: ImageButton, element: any)
 	self:getImageCell():setElement(element)
 	self:addChild(element)
-	self.image:remove()
+	self.imageField:remove()
 end
 
 -- Updates the Image with the appropriate Drawable from the style before it is drawn.
 function ImageButton.updateImage(self: ImageButton)
 	local style = self.style
-	local image = self.image
+	local image = self.imageField
 	local drawable = nil
 	if self:isDisabled() and style.imageDisabled ~= nil then
 		drawable = style.imageDisabled
@@ -179,11 +188,11 @@ function ImageButton.draw(self: ImageButton)
 end
 
 function ImageButton.getImage(self: ImageButton): any
-	return self.image
+	return self.imageField
 end
 
 function ImageButton.getImageCell(self: ImageButton): any
-	return self:getCell(self.image) or self:getCells():first()
+	return self:getCell(self.imageField) or self:getCells():first()
 end
 
 function ImageButton.resizeImage(self: ImageButton, size: number)

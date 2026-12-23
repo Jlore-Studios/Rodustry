@@ -14,6 +14,7 @@
 -- @author mzechner
 -- @author Nathan Sweet
 local ChangeListener = require("../event/ChangeListener")
+local Class = require("../../../java/Class")
 local Core = require("../../Core")
 local Draw = require("../../graphics/g2d/Draw")
 local Element = require("../Element")
@@ -67,6 +68,13 @@ function ProgressBarStyle.new(background: any, knob: any): any
 	ProgressBarStyle.construct(self, background, knob)
 	return self
 end
+Class.define(ProgressBarStyle, {
+	name = "arc.scene.ui.ProgressBar$ProgressBarStyle",
+	kind = "class",
+	super = "arc.scene.style.Style",
+	make = "0",
+	opaque = true,
+})
 table.freeze(ProgressBarStyle)
 
 local function raise(message: string): never
@@ -108,10 +116,10 @@ function ProgressBar.construct(
 	self.round = true
 
 	if minValue > maxValue then
-		raise(`max must be > min. min,max: {Obj.toString(minValue)}, {Obj.toString(maxValue)}`)
+		raise(`max must be > min. min,max: {Num.floatToString(minValue)}, {Num.floatToString(maxValue)}`)
 	end
 	if stepSize <= 0 then
-		raise(`stepSize must be > 0: {Obj.toString(stepSize)}`)
+		raise(`stepSize must be > 0: {Num.floatToString(stepSize)}`)
 	end
 	self:setStyle(style)
 	self.min = minValue
@@ -430,7 +438,7 @@ end
 
 function ProgressBar.setStepSize(self: ProgressBar, stepSize: number)
 	if stepSize <= 0 then
-		raise(`steps must be > 0: {Obj.toString(stepSize)}`)
+		raise(`steps must be > 0: {Num.floatToString(stepSize)}`)
 	end
 	self.stepSize = stepSize
 end
@@ -471,4 +479,11 @@ function ProgressBar.isVertical(self: ProgressBar): boolean
 	return self.vertical
 end
 
+Class.define(ProgressBar, {
+	name = "arc.scene.ui.ProgressBar",
+	kind = "class",
+	super = "arc.scene.Element",
+	interfaces = { "arc.scene.utils.Disableable" },
+	opaque = true,
+})
 return table.freeze(ProgressBar) :: any

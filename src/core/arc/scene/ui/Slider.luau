@@ -12,6 +12,7 @@
 -- @author mzechner
 -- @author Nathan Sweet
 local ChangeListener = require("../event/ChangeListener")
+local Class = require("../../../java/Class")
 local Core = require("../../Core")
 local Element = require("../Element")
 local HandCursorListener = require("../event/HandCursorListener")
@@ -44,6 +45,13 @@ function SliderStyle.new(): any
 	ProgressBar.ProgressBarStyle.construct(self)
 	return self
 end
+Class.define(SliderStyle, {
+	name = "arc.scene.ui.Slider$SliderStyle",
+	kind = "class",
+	super = "arc.scene.ui.ProgressBar$ProgressBarStyle",
+	make = "0",
+	opaque = true,
+})
 table.freeze(SliderStyle)
 
 -- Creates a new slider. If horizontal, its width is determined by the prefWidth parameter, its height is determined by the
@@ -217,4 +225,10 @@ function Slider.setVisualInterpolationInverse(self: Slider, interpolation: any)
 	self.visualInterpolationInverse = interpolation
 end
 
+Class.define(Slider, {
+	name = "arc.scene.ui.Slider",
+	kind = "class",
+	super = "arc.scene.ui.ProgressBar",
+	opaque = true,
+})
 return table.freeze(Slider) :: any

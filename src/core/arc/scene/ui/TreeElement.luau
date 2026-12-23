@@ -13,6 +13,7 @@
 -- - The statics that go through a Seq of nodes share their names with methods, so they are functions of this module's.
 -- - A node's children and hoverable are childrenField and hoverableField. remove(node) and remove() are one, the tree's too:
 --   without a node it's Element's, which removes the tree itself.
+local Class = require("../../../java/Class")
 local ClickListener = require("../event/ClickListener")
 local Color = require("../../graphics/Color")
 local Core = require("../../Core")
@@ -60,6 +61,12 @@ function TreeStyle.new(plus: any, minus: any, selection: any): any
 	end
 	return self
 end
+Class.define(TreeStyle, {
+	name = "arc.scene.ui.TreeElement$TreeStyle",
+	kind = "class",
+	make = "0",
+	opaque = true,
+})
 table.freeze(TreeStyle)
 
 local function raise(message: string): never
@@ -823,6 +830,18 @@ TreeElementNode.restoreExpandedObjects = restoreExpandedObjects
 function TreeElementNode.getHeight(self: TreeElementNode): number
 	return self.height
 end
+Class.define(TreeElementNode, {
+	name = "arc.scene.ui.TreeElement$TreeElementNode",
+	kind = "class",
+	opaque = true,
+})
 table.freeze(TreeElementNode)
 
+Class.define(TreeElement, {
+	name = "arc.scene.ui.TreeElement",
+	kind = "class",
+	super = "arc.scene.ui.layout.WidgetGroup",
+	make = "0",
+	opaque = true,
+})
 return table.freeze(TreeElement) :: any

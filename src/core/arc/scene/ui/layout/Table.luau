@@ -19,9 +19,11 @@
 local Align = require("../../../util/Align")
 local Cell = require("./Cell")
 local Collapser = require("./Collapser")
+local Core = require("../../../Core")
 local Draw = require("../../../graphics/g2d/Draw")
 local Element = require("../../Element")
 local Num = require("../../../../java/Num")
+local Obj = require("../../../../java/Obj")
 local Pools = require("../../../util/pooling/Pools")
 local Scl = require("./Scl")
 local Seq = require("../../../struct/Seq")
@@ -368,7 +370,12 @@ function Table.rect(self: Table, draw: (number, number, number, number) -> ()): 
 	return self:add(element)
 end
 
--- Not yet ported: these wait for the widgets they make.
+-- A widget's module. It's required where it's used, since it needs this one to be there first.
+local function widget(name: string): any
+	return (require :: any)(`../{name}`)
+end
+
+-- Not yet ported: label, labelWrap, check, field, area, buttonRow and buttonCenter wait for the widgets they make.
 
 function Table.label(_self: Table, _text: () -> string): any
 	return notPorted("label, which needs Label")
@@ -382,36 +389,93 @@ function Table.labelWrapString(_self: Table, _text: string): any
 	return notPorted("labelWrapString, which needs Label")
 end
 
-function Table.pane(_self: Table, _a: any, _element: any): any
-	return notPorted("pane, which needs ScrollPane")
+-- pane(element), and pane(style, element).
+function Table.pane(self: Table, a: any, element: any): any
+	local ScrollPane = widget("ScrollPane")
+	if Obj.instanceOf(a, ScrollPane.ScrollPaneStyle) then
+		return self:add(ScrollPane.new(element, a))
+	end
+	return self:add(ScrollPane.new(a, Core.scene:getStyle(ScrollPane.ScrollPaneStyle)))
 end
 
-function Table.paneCons(_self: Table, _a: any, _consumer: ((any) -> ())?): any
-	return notPorted("paneCons, which needs ScrollPane")
+-- paneCons(consumer), and paneCons(style, consumer).
+function Table.paneCons(self: Table, a: any, consumer: ((any) -> ())?): any
+	local ScrollPane = widget("ScrollPane")
+	local style = if consumer == nil then Core.scene:getStyle(ScrollPane.ScrollPaneStyle) else a
+	local inner = Table.new()
+	local fill = consumer or a
+	fill(inner)
+	return self:add(ScrollPane.new(inner, style))
 end
 
-function Table.image(_self: Table, _name: any, _color: any): any
-	return notPorted("image, which needs Image")
+-- image(), image(drawable), image(region) and image(drawable, color).
+function Table.image(self: Table, ...: any): any
+	local name, color = ...
+	local Image = widget("Image")
+	if select("#", ...) == 0 then
+		return self:add(Image.new())
+	end
+	local image = Image.new(name)
+	if color ~= nil then
+		image:setColor(color)
+	end
+	return self:add(image)
 end
 
-function Table.imageProv(_self: Table, _reg: () -> any): any
-	return notPorted("imageProv, which needs Image")
+function Table.imageProv(self: Table, reg: () -> any): any
+	return self:add(widget("Image").new(reg())):update(function(i: any)
+		i:getDrawable():setRegion(reg())
+		i:layout()
+	end)
 end
 
-function Table.imageDraw(_self: Table, _reg: () -> any): any
-	return notPorted("imageDraw, which needs Image")
+function Table.imageDraw(self: Table, reg: () -> any): any
+	return self:add(widget("Image").new(reg())):update(function(i: any)
+		i:setDrawable(reg())
+		i:layout()
+	end)
 end
 
 function Table.check(_self: Table, _text: string): any
 	return notPorted("check, which needs CheckBox")
 end
 
-function Table.button(_self: Table, _a: any): any
-	return notPorted("button, which needs TextButton and ImageButton")
+-- button(icon, listener), button(icon, size, listener), button(icon, style, size, listener) and button(icon, style,
+-- listener), where icon is a Drawable. Not yet ported: button(text, ...), a TextButton.
+function Table.button(self: Table, icon: any, a: any, b: any, c: any): any
+	if type(icon) == "string" then
+		notPorted("button(text), which needs TextButton")
+	end
+	local ImageButton = widget("ImageButton")
+	local button
+	if type(a) == "table" then
+		button = ImageButton.new(icon, a)
+		local sized = type(b) == "number"
+		button:clicked(if sized then c else b)
+		button:resizeImage(if sized then b else icon:imageSize())
+	else
+		button = ImageButton.new(icon)
+		local sized = type(a) == "number"
+		local listener = if sized then b else a
+		if listener ~= nil then
+			button:changed(listener)
+		end
+		if sized then
+			button:resizeImage(a)
+		end
+	end
+	return self:add(button)
 end
 
-function Table.buttonCons(_self: Table, _cons: (any) -> (), _a: any, _listener: (() -> ())?): any
-	return notPorted("buttonCons, which needs Button")
+-- buttonCons(cons, listener), and buttonCons(cons, style, listener).
+function Table.buttonCons(self: Table, cons: (any) -> (), a: any, listener: (() -> ())?): any
+	local Button = widget("Button")
+	local styled = type(a) == "table"
+	local button = if styled then Button.new(a) else Button.new()
+	button:clearChildren()
+	button:clicked(if styled then listener else a)
+	cons(button)
+	return self:add(button)
 end
 
 function Table.field(_self: Table, _text: string, _a: any, _listener: ((string) -> ())?): any
@@ -434,8 +498,28 @@ function Table.buttonCenter(_self: Table, _text: string, _image: any): any
 	return notPorted("buttonCenter, which needs TextButton")
 end
 
-function Table.slider(_self: Table, _min: number, _max: number, _step: number): any
-	return notPorted("slider, which needs Slider")
+-- slider(min, max, step, listener), slider(min, max, step, value, listener) and slider(min, max, step, value, onUp,
+-- listener). The listener may be nil.
+function Table.slider(self: Table, least: number, most: number, step: number, a: any, b: any, c: any): any
+	local value, onUp, listener = 0, false, a
+	if type(a) == "number" then
+		value, listener = a, b
+		if type(b) == "boolean" then
+			onUp, listener = b, c
+		end
+	end
+	local slider = widget("Slider").new(least, most, step, false)
+	slider:setValue(value)
+	if listener ~= nil then
+		if onUp then
+			slider:released(function()
+				listener(slider:getValue())
+			end)
+		else
+			slider:moved(listener)
+		end
+	end
+	return self:add(slider)
 end
 
 function Table.removeChild(self: Table, element: any, unfocus: boolean?): boolean

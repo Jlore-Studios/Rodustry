@@ -2,6 +2,7 @@
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/ColorImage.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
+local Class = require("../../../java/Class")
 local Color = require("../../graphics/Color")
 local Element = require("../Element")
 local Image = require("./Image")
@@ -28,4 +29,10 @@ function ColorImage.draw(self: ColorImage)
 	Image.draw(self)
 end
 
+Class.define(ColorImage, {
+	name = "arc.scene.ui.ColorImage",
+	kind = "class",
+	super = "arc.scene.ui.Image",
+	opaque = true,
+})
 return table.freeze(ColorImage) :: any
