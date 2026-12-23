@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/BulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but hits without a block indexer; create's overloads are one method.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: create's overloads are one method.
 --
 -- A bullet type: what a turret or a unit shoots. It is content, but unnamed: the dump names it bullet#id, and the
 -- content check compares it by id.
@@ -17,8 +17,7 @@
 --     and init Num.f32.
 --   - unitSort is a function, which the dump only marks as one: titan's bullets get theirs in Blocks.sorts.
 --
--- Partial (port/status.json), erroring "not yet ported": what heals or burns the buildings around a hit, until Vars has
--- the block indexer.
+-- What heals or burns the buildings around a hit errors in a game without a Vars.indexer, which Vars.initWorld() makes.
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Content = require("../../ctype/Content")

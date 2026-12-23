@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Units.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the unit spawn packet; overloads by their arguments.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments.
 
 -- Utility class for unit and team interactions.
 --
@@ -21,7 +21,7 @@
 --   - findEnemyTile and its kin ask Vars.indexer, whose findEnemyTile takes (team, x, y, range, pred) and (team, x, y,
 --     range, priority, pred, source?).
 --
--- Partial (port/status.json), erroring "not yet ported": the unit spawn packet of a hosted game.
+-- What asks Vars.indexer errors in a game without one (Vars.initWorld() makes it).
 local Call = require("../gen/Call")
 local Core = require("../arc/Core")
 local EntityProcess = require("./EntityProcess")

@@ -1,10 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/EmpBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the block indexer.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- An EMP bullet: boosts allies, slows the enemy's power.
 --
--- Partial (port/status.json): hit errors "not yet ported (the block indexer)" until Vars has one.
+-- hit errors in a game without a Vars.indexer, which Vars.initWorld() makes.
 local Damage = require("../Damage")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
