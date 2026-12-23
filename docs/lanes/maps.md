@@ -60,7 +60,7 @@ the mutants of what changed. What helps in Luau:
 - In a hex round units take 8.6 ms of 31, bullets 1.9, collisions 2.5 and the trees' rebuild 1.1. Half of the units' time is
   finding targets (`BlockIndexer`, defense's) and `CommandAI` (pathfinding's), so little is left here.
 - Tried without gain: skipping empty leaves in a query, `EntityProcess.is` inlined, native code for `IntSet`.
-- `--!native` helps where a loop stays in its module. `Seq` and `Num` as native gained less than the runs differ by.
+- `--!native` helps where a loop stays in its module. `bench` decides which modules have it, with `compare`.
 
 What is near the lane belongs to others: `FileMapGenerator.load`, `named` and `new(preset)`, and `AsteroidGenerator`
 past its core (done on `lane/distribution-07-planets`) to distribution, `PlanetDialog` to game.
