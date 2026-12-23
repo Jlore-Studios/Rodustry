@@ -83,7 +83,7 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
     there is no run to compare with. `SegmentComp.spec` and `UnusedUnitComps.spec` build such units and hold them to
     what the Java files say. A team without a core has a unit cap of 0: a spec that adds units sets `rules.unitCap`.
 - **Slice 11, `lane/entities-11-maps`:** nine parity scenarios, `map-*`, play upstream's own maps as its server does: the
-  tutorial through 13 of its 17 objectives, a base of 7,751 buildings under bombers, waves until the core falls.
+  tutorial through 14 of its 17 objectives, a base of 7,751 buildings under bombers, waves until the core falls.
   - `map` takes a `file` for this, and two metrics are new: `bases` (each team's totals) and `objectives`
     (`parity/README.md`).
   - They found that the host left `Vars.logic` unset, so no world of `src/api` could load a saved map.
