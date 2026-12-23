@@ -12,6 +12,7 @@ local GameState = require("../../../src/core/core/GameState")
 local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local IntSeq = require("../../../src/core/arc/struct/IntSeq")
 local JsonIO = require("../../../src/core/io/JsonIO")
+local Logic = require("../../../src/core/core/Logic")
 local Pixmap: any = require("../../../src/core/arc/graphics/Pixmap")
 local Player: any = require("../../../src/core/entities/Player")
 local Saves = require("../../../src/core/game/Saves")
@@ -344,7 +345,7 @@ return savefiles.inGame({
 		do
 			client(`date {at}`, function()
 				first.meta.timestamp = at
-				return `{first:getDate()} {first:getTimestamp()}`
+				return `{first:getDate()} {first:getTimestamp()} {Saves.nameFormat(at)}`
 			end)
 		end
 
@@ -377,12 +378,14 @@ return savefiles.inGame({
 		savefiles.scene(4)
 		Vars.state:set(State.playing)
 		local zero = SectorPresets.groundZero.sector
-		-- The planets' generators, which would draw the planet anew.
+		-- The planets' generators, whose part in this is a client's: they draw the planet anew.
 		local planets = { Vars.content:planet("serpulo"), Vars.content:planet("erekir") }
-		local drawn = {}
+		local drawn: { any } = {}
 		for i, planet in planets do
-			drawn[i] = planet.generator.beforeSaveWrite
-			planet.generator.beforeSaveWrite = function() end
+			local generator = planet.generator
+			drawn[i] = { generator.beforeSaveWrite, generator.onSectorCaptured }
+			generator.beforeSaveWrite = function() end
+			generator.onSectorCaptured = function() end
 		end
 		zero.save = nil
 		Vars.state.rules.sector = zero
@@ -397,6 +400,12 @@ return savefiles.inGame({
 			slot:setAutosave(false)
 			saves:saveSector(zero)
 			return `{zero.save == slot} {slot:isAutosave()} {saves:getSaveSlots().size} {names()}`
+		end)
+		client("sector captured", function()
+			Vars.state.rules.waves, Vars.state.rules.attackMode = true, true
+			Logic.sectorCapture()
+			local kept = zero.save.meta.rules
+			return `{zero.info.wasCaptured} {kept.waves} {kept.attackMode} {kept.disableWorldProcessors} {saves:getCurrent() == zero.save}`
 		end)
 		client("sector played", function()
 			zero.planet:getStats().playtime = 0
@@ -513,7 +522,7 @@ return savefiles.inGame({
 
 		Time.delta = delta
 		for i, planet in planets do
-			planet.generator.beforeSaveWrite = drawn[i]
+			planet.generator.beforeSaveWrite, planet.generator.onSectorCaptured = drawn[i][1], drawn[i][2]
 			for _, sector in planet.sectors do
 				sector.save = nil
 				sector.info = SectorInfo.new()

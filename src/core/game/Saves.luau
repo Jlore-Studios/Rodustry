@@ -9,8 +9,8 @@
 --   - Playtimes and dates, Java's longs of milliseconds, are numbers, as SaveMeta's are.
 --   - load() reads the saves one after another, not on Vars.mainExecutor, and a save's picture is written on
 --     Core.executor, which does what it is given there and then.
---   - dateFormat is a static of Java's own DateFormat, which knows the device's language and time zone. Here it is a
---     function of a time, for a host to replace, and without one the date is as Java writes it in English and UTC.
+--   - Java's DateFormats know the device's language and time zone. Here dateFormat, and nameFormat for Control, are
+--     functions of a time for a host to replace, and without one a date is as Java writes it in English and UTC.
 local Core = require("../arc/Core")
 local Events = require("../arc/Events")
 local EventType = require("./EventType")
@@ -68,33 +68,52 @@ export type Saves = typeof(setmetatable(
 
 local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
 
--- A time in milliseconds since 1970 as text, "Dec 3, 2026, 7:05:09 PM", in UTC.
-function Saves.dateFormat(millis: number): string
+type Date = { year: number, month: string, day: number, hour: number, minute: number, second: number, half: string }
+
+-- A time in milliseconds since 1970 as a date in UTC.
+local function dateOf(millis: number): Date
 	local seconds = millis // 1000
-	local days = seconds // 86400
 	local inDay = seconds % 86400
 	-- The day in the Gregorian calendar, by eras of 400 years that begin in March.
-	local z = days + 719468
+	local z = seconds // 86400 + 719468
 	local era = z // 146097
 	local doe = z % 146097
 	local yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
 	local doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
 	local mp = (5 * doy + 2) // 153
-	local day = doy - (153 * mp + 2) // 5 + 1
 	local month = if mp < 10 then mp + 3 else mp - 9
-	local year = yoe + era * 400 + (if month <= 2 then 1 else 0)
 	local hour = inDay // 3600
-	-- Java has a narrow no-break space before AM and PM.
+	return {
+		year = yoe + era * 400 + (if month <= 2 then 1 else 0),
+		month = MONTHS[month],
+		day = doy - (153 * mp + 2) // 5 + 1,
+		-- Of twelve, from 12 to 11.
+		hour = (hour + 11) % 12 + 1,
+		minute = inDay // 60 % 60,
+		second = inDay % 60,
+		half = if hour < 12 then "AM" else "PM",
+	}
+end
+
+-- A save's date: "Dec 3, 2026, 7:05:09 PM", with the narrow no-break space Java has before PM.
+function Saves.dateFormat(millis: number): string
+	local d = dateOf(millis)
 	return string.format(
 		"%s %d, %d, %d:%02d:%02d\226\128\175%s",
-		MONTHS[month],
-		day,
-		year,
-		(hour + 11) % 12 + 1,
-		inDay // 60 % 60,
-		inDay % 60,
-		if hour < 12 then "AM" else "PM"
+		d.month,
+		d.day,
+		d.year,
+		d.hour,
+		d.minute,
+		d.second,
+		d.half
 	)
+end
+
+-- The date in a new game's save's name, which Control writes as "MMM dd h:mm": "Dec 03 7:05".
+function Saves.nameFormat(millis: number): string
+	local d = dateOf(millis)
+	return string.format("%s %02d %d:%02d", d.month, d.day, d.hour, d.minute)
 end
 
 -- new IOException(cause)

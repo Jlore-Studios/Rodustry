@@ -760,8 +760,11 @@ public class VectorsSaves{
             Field format = Saves.class.getDeclaredField("dateFormat");
             format.setAccessible(true);
             ((java.text.DateFormat)format.get(null)).setTimeZone(TimeZone.getTimeZone("UTC"));
+            // As Control names a new game's save.
+            java.text.SimpleDateFormat named = new java.text.SimpleDateFormat("MMM dd h:mm", Locale.getDefault());
+            named.setTimeZone(TimeZone.getTimeZone("UTC"));
             for(long at : new long[]{0, 951782400000L, 951868799999L, 1709210096000L, 1766440000000L, 1798761599000L, 4107542400000L, -1000L, 43200000L, 46799000L}){
-                client(rows, "date " + at, () -> { first.meta.timestamp = at; return first.getDate() + " " + first.getTimestamp(); });
+                client(rows, "date " + at, () -> { first.meta.timestamp = at; return first.getDate() + " " + first.getTimestamp() + " " + named.format(new Date(at)); });
             }
 
             UI shown = (UI)unsafe().allocateInstance(ShownUI.class);
@@ -788,6 +791,12 @@ public class VectorsSaves{
                 return slot(zero.save) + " " + (saves.getLastSector() == zero.save) + " " + Core.settings.getString("last-sector-save") + " " + saves.getSaveSlots().size;
             });
             client(rows, "sector saved again", () -> { Saves.SaveSlot slot = zero.save; slot.setAutosave(false); saves.saveSector(zero); return (zero.save == slot) + " " + slot.isAutosave() + " " + saves.getSaveSlots().size + " " + names(folder); });
+            client(rows, "sector captured", () -> {
+                Vars.state.rules.waves = Vars.state.rules.attackMode = true;
+                Logic.sectorCapture();
+                Rules kept = zero.save.meta.rules;
+                return zero.info.wasCaptured + " " + kept.waves + " " + kept.attackMode + " " + kept.disableWorldProcessors + " " + (saves.getCurrent() == zero.save);
+            });
             client(rows, "sector played", () -> {
                 zero.planet.stats().playtime = 0;
                 set(saves, "lastTimestamp", Time.millis() - 5000L);

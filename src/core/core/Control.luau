@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Control.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no saves, input or player of its own yet, which a host may give it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no input or player of its own yet, which a host may give it.
 
 -- Control module.
 -- Handles all input, saving and keybinds.
@@ -17,7 +17,7 @@
 -- - A SaveException is an error whose class, as Throwable.of() reads it, is mindustry.io.SaveIO$SaveException.
 --
 -- Partial (port/status.json), each erroring "not yet ported" until a host or another lane sets it:
--- - saves (game/Saves) and input (input/DesktopInput, MobileInput) are fields that error when used. createPlayer() needs
+-- - input (input/DesktopInput, MobileInput) is a field that errors when used. createPlayer() needs
 --   gen/Player, and a base that was lost needs SectorDamage. A changed UI scale's dialog isn't there either.
 local AttackIndicators = require("../game/AttackIndicators")
 local Build = require("../world/Build") :: any
@@ -38,6 +38,8 @@ local Music = require("../arc/audio/Music") :: any
 local Num = require("../java/Num")
 local Objectives = require("../game/Objectives") :: any
 local PowerGraph = require("../world/blocks/power/PowerGraph") :: any
+local SaveIO = require("../io/SaveIO")
+local Saves = require("../game/Saves") :: any
 local Seq = require("../arc/struct/Seq")
 local SoundControl = require("../audio/SoundControl") :: any
 local Sounds = require("../gen/Sounds") :: any
@@ -274,7 +276,7 @@ local function listen(self: Control)
 end
 
 function Control.construct(self: Control)
-	self.saves = missing("Saves")
+	self.saves = Saves.new()
 	self.sound = SoundControl.new()
 	self.input = missing("DesktopInput")
 	self.indicators = AttackIndicators.new()
@@ -493,8 +495,7 @@ function Control.playMap(_self: Control, map: any, rules: any, playtest: boolean
 		Events.fire(EventType.RulesLoadEvent.new(state.rules))
 		Vars.logic:play()
 		if Core.settings:getBool("savecreate") and not world:isInvalidMap() and not playtest then
-			-- Java's name is the map's and the date, as SimpleDateFormat("MMM dd h:mm") writes it: a host knows the date.
-			notPorted("a new save's name")
+			Vars.control.saves:addSave(`{map:name()} {Saves.nameFormat(Time.millis())}`)
 		end
 		Events.fire(Trigger.newGame)
 
@@ -749,7 +750,14 @@ function Control.dispose(self: Control)
 		and not state:isMenu()
 		and not state.gameOver
 	then
-		notPorted("SaveIO")
+		local ok, err = pcall(function()
+			SaveIO.save(Vars.control.saves:getCurrent().file)
+			Core.settings:forceSave()
+			Log.info("Saved on exit.")
+		end)
+		if not ok then
+			Log.errThrowable(Throwable.of(err))
+		end
 	end
 
 	for _, music in Core.assets:getAll(Music, Seq.new()) do

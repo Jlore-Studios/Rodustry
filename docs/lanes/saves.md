@@ -40,23 +40,27 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
   | `save-maps.json` | `Map` | what a map says of itself, and the order maps sort in |
   | `save-list.json` | `Maps` | the list of maps, the next one to play, imports and previews |
   | `save-previews.json` | `MapIO` | maps' pictures |
+  | `save-slots.json` | `Saves` | a client's saves: slots, playtime, autosaving, pictures, importing, what a client keeps of itself, and which save is which sector's |
 
   Some checks take seconds a file, so the specs take a sample: a second load and a play of every eighth file
   (`AGAIN`, `PLAYED`), and the pictures of every seventh (`EVERY`). Set those to 1 to check every file, as was done when
   they were written.
+- `game/Saves`. `Control` makes one, saves the game that is played as it closes, and saves a new one under its map's name
+  and the date; `Logic.sectorCapture` saves the sector on a client. A host that knows the device's language and time zone
+  sets `Saves.dateFormat` and `Saves.nameFormat`, which are English and UTC without one.
+- An array with nulls in it has its length as `n` (`Json`), and `InputHandler.controlGroups` is one. `Saves.spec` stands in
+  for the planets' generators, which would draw the planet anew.
 - In saves, the port differs from Java in this only: a patch from before patches had names is named by its text and not
   at random, and `Reads` raises an `IOException` without a `RuntimeException` around it (`savefiles.plainCauses`).
   Content-keyed sets have another order in every run of Java, so the comparison sorts them.
 
 ## Next
 
-1. `game/Saves` (save slots, autosaving, sectors' saves): the `production` lane's, next. `SavePreviewLoader` is ported, and
-   gets its test with it.
-2. `World.loadSector`, with the `world` lane. `MapIO`, `SaveIO` and `Maps` are ready for it.
-3. `lane/saves-05-editor-data`: `mindustry/editor/data`, and what the editor has besides dialogs (`MapObjectivesCanvas`,
+1. `World.loadSector`, with the `world` lane. `MapIO`, `SaveIO` and `Maps` are ready for it.
+2. `lane/saves-05-editor-data`: `mindustry/editor/data`, and what the editor has besides dialogs (`MapObjectivesCanvas`,
    what `MapEditor` and `EditorRenderer` lack). It starts from `lane/ui-11-displays`, and each screen is a `Case` of the
    ui lane's `VectorsUiScreens`.
-4. `NetworkIO`'s worlds, on top of `lane/production-06-saves`.
+3. `NetworkIO`'s worlds, on top of `lane/production-06-saves`.
 
 `Schematic` and `Schematics` went to `liquids`.
 
