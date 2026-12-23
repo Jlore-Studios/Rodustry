@@ -257,6 +257,11 @@ local function inflate(bytes: any): buffer
 	end
 end
 
+-- A file of a save, inflated.
+function savefiles.inflatedBytes(file: buffer): buffer
+	return inflate(ByteArrayInputStream.new(file))
+end
+
 -- One of upstream's files of a save, inflated.
 function savefiles.inflated(path: string): buffer
 	return inflate(ByteArrayInputStream.new(buffer.fromstring(fs.readFile(`upstream/mindustry/{path}`))))

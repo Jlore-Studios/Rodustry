@@ -14,6 +14,8 @@ export type World = World.World
 export type WorldOptions = World.Options
 export type WorldEvent = World.Event
 export type WorldStatus = World.Status
+export type LoadOptions = World.LoadOptions
+export type MapInfo = World.MapInfo
 export type JoinOptions = World.JoinOptions
 export type Player = World.Player
 export type Intent = World.Intent
@@ -27,6 +29,8 @@ end
 local Api = {
 	upstream = Upstream,
 	createWorld = World.create,
+	loadWorld = World.load,
+	readMap = World.readMap,
 	readPacket = readPacket,
 }
 
