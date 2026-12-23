@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/data/DataAssetType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no localized() yet; extensions is a Seq; the constructor is found on first use.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: extensions is a Seq; the constructor is found on first use.
 --
 -- The kinds of data asset, each a JavaEnum constant with upstream's fields: folder, extensions, embedded, and
 -- create(), which makes an asset of the kind. DataAssetType.all is values().
---
--- Partial in one path: localized() needs Core.bundle and errors "not yet ported".
+local Core = require("../../arc/Core")
 local JavaEnum = require("../../java/JavaEnum")
 local Seq = require("../../arc/struct/Seq")
 
@@ -51,8 +50,8 @@ function Methods.create(self: any): any
 	return MAKERS[self.name]()
 end
 
-function Methods.localized(_self: any): string
-	return error("DataAssetType: not yet ported (Core.bundle)", 2)
+function Methods.localized(self: any): string
+	return Core.bundle:get("asset." .. self.name)
 end
 
 local DataAssetType: { [string]: any } = {

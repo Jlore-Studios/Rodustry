@@ -1,0 +1,35 @@
+{
+  "about": "Bridge conduits in a chain, phase conduits with and without power, and reinforced bridge conduits.",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "actions": [
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 4, "config": {"liquid": "water"}},
+    {"tick": 1, "do": "place", "block": "bridge-conduit", "x": 3, "y": 4, "config": {"point": [3, 0]}},
+    {"tick": 1, "do": "place", "block": "bridge-conduit", "x": 6, "y": 4, "config": {"point": [0, 3]}},
+    {"tick": 1, "do": "place", "block": "bridge-conduit", "x": 6, "y": 7},
+    {"tick": 1, "do": "place", "block": "conduit", "x": 7, "y": 7, "x2": 8, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "liquid-router", "x": 9, "y": 7},
+    {"tick": 1, "do": "place", "block": "conduit", "x": 6, "y": 8, "rotation": 1},
+    {"tick": 1, "do": "place", "block": "liquid-tank", "x": 6, "y": 10},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 14, "config": {"liquid": "oil"}},
+    {"tick": 1, "do": "place", "block": "phase-conduit", "x": 3, "y": 14, "config": {"point": [10, 0]}},
+    {"tick": 1, "do": "place", "block": "phase-conduit", "x": 13, "y": 14},
+    {"tick": 1, "do": "place", "block": "liquid-tank", "x": 15, "y": 14},
+    {"tick": 1, "do": "place", "block": "combustion-generator", "x": 5, "y": 18, "items": {"coal": 1}},
+    {"tick": 1, "do": "place", "block": "power-node", "x": 7, "y": 18, "config": {"points": [[-2, 0], [-4, -4], [6, -4]]}},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 12, "y": 4, "config": {"liquid": "hydrogen"}},
+    {"tick": 1, "do": "place", "block": "reinforced-bridge-conduit", "x": 13, "y": 4, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "reinforced-bridge-conduit", "x": 16, "y": 4, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "reinforced-conduit", "x": 17, "y": 4, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "reinforced-liquid-router", "x": 18, "y": 4},
+    {"tick": 200, "do": "remove", "x": 6, "y": 7}
+  ],
+  "ticks": 360,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "bridge-conduit": ["link", "incoming", "warmup", "moved", "transportCounter", "cdump"],
+    "phase-conduit": ["link", "incoming", "warmup", "moved", "transportCounter", "cdump"],
+    "reinforced-bridge-conduit": ["cdump"]
+  }
+}

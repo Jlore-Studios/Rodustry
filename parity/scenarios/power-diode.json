@@ -1,6 +1,5 @@
 {
   "about": "Two graphs with batteries of unlike charge and a diode from one to the other, then a drain on the full side.",
-  "pending": "the world's tiles and buildings (world), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

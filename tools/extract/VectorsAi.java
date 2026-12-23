@@ -54,6 +54,23 @@ import java.util.*;
 public class VectorsAi{
     static final int seed = 20261223, size = 40, ticks = 90;
 
+    /** Every command's and stance's text, with a bundle that has some of them, and the icon font's character of each. */
+    static String texts(){
+        I18NBundle before = Core.bundle;
+        Core.bundle = I18NBundle.createEmptyBundle();
+        Core.bundle.getProperties().put("command.move", "Move");
+        Core.bundle.getProperties().put("stance.patrol", "Patrol");
+        StringJoiner all = new StringJoiner(",\n", "[", "]\n");
+        for(UnitCommand c : Vars.content.unitCommands()) all.add("[" + quote("command") + ", " + quote(c.name) + ", " + quote(c.localized()) + ", " + (int)c.getEmoji() + "]");
+        for(UnitStance s : Vars.content.unitStances()){
+            // an item's stance has its item's name, which isn't ported
+            all.add(s instanceof ItemUnitStance ? "[" + quote("item") + ", " + quote(s.name) + ", " + quote("") + ", " + (int)s.getEmoji() + "]" : "[" + quote("stance") + ", " + quote(s.name) + ", " + quote(s.localized()) + ", " + (int)s.getEmoji() + "]");
+        }
+        all.add("[" + quote("none") + ", " + quote("probe") + ", " + quote("") + ", " + (int)new UnitCommand("rodustry-probe", "no-such-icon", null).getEmoji() + "]");
+        Core.bundle = before;
+        return all.toString();
+    }
+
     @Test
     public void write() throws Throwable{
         String out = System.getenv("RODUSTRY_OUT");
@@ -80,6 +97,7 @@ public class VectorsAi{
 
                     save(dir, "controllers", controllers());
                     save(dir, "rts", rts());
+                    save(dir, "text", texts());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -680,6 +698,8 @@ public class VectorsAi{
         Vars.pathfinder = new Finder();
         Vars.controlPath = new Control();
         Vars.spawner = new Spawner();
+        // as World.endMapLoad does: a unit that moved since the tree was built is found by the part of it that holds it
+        Groups.resize(-Vars.finalWorldBounds, -Vars.finalWorldBounds, size * 8 + Vars.finalWorldBounds * 2, size * 8 + Vars.finalWorldBounds * 2);
         // isNearObstacle's map: every tile is open to every path cost, or there is no map, where it answers true
         set(Vars.pathfinder, "tiles", new int[size * size]);
     }
@@ -884,13 +904,8 @@ public class VectorsAi{
         }
         obstacles(rand.random(2) == 0);
         Vars.state.teams.updateTeamStats();
-        physics();
-    }
-
-    /** The tree nearbyCheck searches. The units don't count as moving, so Predict, which isn't ported, aims at them. */
-    static void physics(){
+        // the tree nearbyCheck searches, and how far each unit moved, for Predict
         Groups.unit.updatePhysics();
-        for(Unit u : units) u.deltaX = u.deltaY = 0f;
     }
 
     static UnitCommand command(Rand rand){ return Vars.content.unitCommands().get(rand.random(Vars.content.unitCommands().size - 1)); }
@@ -1293,7 +1308,7 @@ public class VectorsAi{
                 }
                 if(rand.random(4) == 0) Events.fire(new BuildDamageEvent().set(builds[rand.random(builds.length - 1)], null));
                 Vars.state.teams.updateTeamStats();
-                physics();
+                Groups.unit.updatePhysics();
                 ai.update();
                 for(Unit u : units){
                     CommandAI c = (CommandAI)u.controller();

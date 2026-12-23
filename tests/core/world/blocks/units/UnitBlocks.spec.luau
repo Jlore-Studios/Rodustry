@@ -31,6 +31,7 @@ local Liquids = require("../../../../../src/core/content/Liquids")
 local Num = require("../../../../../src/core/java/Num")
 local Pal = require("../../../../../src/core/graphics/Pal")
 local PayloadBlock = require("../../../../../src/core/world/blocks/payloads/PayloadBlock")
+local PayloadStack = require("../../../../../src/core/type/PayloadStack")
 local Reconstructor = require("../../../../../src/core/world/blocks/units/Reconstructor")
 local Rect = require("../../../../../src/core/arc/math/geom/Rect")
 local RepairTower = require("../../../../../src/core/world/blocks/units/RepairTower")
@@ -84,9 +85,18 @@ return {
 		assert.equal(block.update, true)
 		assert.equal(block.solid, true)
 
-		assert.errors(function()
-			UnitBlock.unitBlockSpawn({})
-		end, "not yet ported (buildings)")
+		-- The remote reaches a unit block's building only.
+		local spawned = 0
+		local function counts(self: any)
+			spawned += 1
+			assert.truthy(self ~= nil)
+		end
+		UnitBlock.unitBlockSpawn(nil)
+		UnitBlock.unitBlockSpawn({})
+		UnitBlock.unitBlockSpawn({ build = { spawned = counts } })
+		assert.equal(spawned, 0)
+		UnitBlock.unitBlockSpawn({ build = setmetatable({ spawned = counts }, UnitFactory.buildClass) })
+		assert.equal(spawned, 1)
 	end,
 
 	["UnitFactory has upstream's defaults, configs and dynamic consumer"] = function()
@@ -117,14 +127,14 @@ return {
 		factory.plans:add(UnitFactory.UnitPlan.new(UnitTypes.crawler, 600, { ItemStack.new(Items.coal, 5) }))
 
 		-- The Integer config over a fake build, upstream's handler.
-		local fake: any = { currentPlan = -1, progress = 7, command = "cmdish" }
+		local fake: any = { currentPlan = -1, progressField = 7, command = "cmdish" }
 		function fake.unit(self: any): any
 			return if self.currentPlan == -1 then nil else factory.plans:get(self.currentPlan).unit
 		end
 		local byInt = factory.configurations:get(Block.INTEGER)
 		byInt(fake, 1)
 		assert.equal(fake.currentPlan, 1)
-		assert.equal(fake.progress, 0, "a new plan restarts progress")
+		assert.equal(fake.progressField, 0, "a new plan restarts progress")
 		-- The crawler's commands hold no "cmdish": the stale command drops.
 		assert.equal(fake.command, nil)
 		byInt(fake, 1)
@@ -386,12 +396,30 @@ return {
 			loader.barMap:get("units")({})
 		end, "not yet ported (UI)")
 
-		assert.errors(function()
-			loader:canPlaceOn({}, Team.sharded, 0)
-		end, "not yet ported (Units)")
-		assert.errors(function()
-			UnitCargoLoader.unitTetherBlockSpawned({}, 1)
-		end, "not yet ported (buildings)")
+		-- Only while the team may still make the drone.
+		loader.unitType = UnitTypes.assemblyDrone
+		assert.equal(UnitTypes.assemblyDrone.useUnitCap, false)
+		Vars.state.rules.unitCap, Vars.state.rules.unitCapVariable = 0, false
+		assert.equal(loader:canPlaceOn({}, Team.sharded, 0), true)
+		loader.unitType = UnitTypes.manifold
+		assert.equal(loader:canPlaceOn({}, Team.sharded, 0), false)
+		Vars.state.rules.unitCap = 1
+		assert.equal(loader:canPlaceOn({}, Team.sharded, 0), true)
+
+		-- The remote reaches a building that tethers units only, with the drone's id.
+		local ids = {}
+		local function records(_self: any, id: number)
+			table.insert(ids, id)
+		end
+		UnitCargoLoader.unitTetherBlockSpawned(nil, 1)
+		UnitCargoLoader.unitTetherBlockSpawned({}, 2)
+		UnitCargoLoader.unitTetherBlockSpawned({ build = { spawned = records } }, 3)
+		UnitCargoLoader.unitTetherBlockSpawned(
+			{ build = setmetatable({ spawned = records }, UnitCargoLoader.buildClass) },
+			4
+		)
+		assert.equal(#ids, 1)
+		assert.equal(ids[1], 4)
 	end,
 
 	["UnitCargoUnloadPoint has upstream's data and a direct item config"] = function()
@@ -417,6 +445,20 @@ return {
 		assert.truthy(rawequal(fake.item, removed), "upstream assigns it as given, no removed check")
 		point.configurations:get(Block.VOID)(fake, nil)
 		assert.equal(fake.item, nil, "cleared")
+	end,
+
+	["a content build's assembler plans are AssemblerUnitPlans, with a Seq of stacks"] = function()
+		build()
+		local tank = Vars.content:block("tank-assembler") :: any
+		assert.equal(tank.plans.size, 2)
+		local plan = tank.plans:get(1)
+		assert.truthy(rawequal(getmetatable(plan), UnitAssembler.AssemblerUnitPlan))
+		assert.truthy(rawequal(plan.unit, UnitTypes.conquer))
+		assert.equal(plan.time, 10800)
+		assert.truthy(Seq.instanceOf(plan.requirements))
+		assert.equal(plan.requirements.size, 2)
+		assert.equal(plan.requirements:get(1).amount, 20)
+		assert.truthy(PayloadStack.instanceOf(plan.requirements:get(1)))
 	end,
 
 	["UnitAssembler has upstream's data, plans and area rect"] = function()
@@ -470,12 +512,26 @@ return {
 		assert.errors(function()
 			assembler:canPlaceOn({}, Team.sharded, 0)
 		end, "not yet ported (the world)")
-		assert.errors(function()
-			UnitAssembler.assemblerUnitSpawned({})
-		end, "not yet ported (buildings)")
-		assert.errors(function()
-			UnitAssembler.assemblerDroneSpawned({}, 1)
-		end, "not yet ported (buildings)")
+
+		-- The two remotes reach an assembler's building only.
+		local units, drones = 0, {}
+		local made: any = {}
+		function made.spawned(_self: any)
+			units += 1
+		end
+		function made.droneSpawned(_self: any, id: number)
+			table.insert(drones, id)
+		end
+		for _, tile in { {}, { build = made } } :: { any } do
+			UnitAssembler.assemblerUnitSpawned(tile)
+			UnitAssembler.assemblerDroneSpawned(tile, 1)
+		end
+		assert.equal(units + #drones, 0)
+		setmetatable(made, UnitAssembler.buildClass)
+		UnitAssembler.assemblerUnitSpawned({ build = made })
+		UnitAssembler.assemblerDroneSpawned({ build = made }, 7)
+		assert.equal(units, 1)
+		assert.equal(drones[1], 7)
 	end,
 
 	["UnitAssembler.initCapacities and setBars follow its plans"] = function()

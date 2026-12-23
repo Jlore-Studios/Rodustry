@@ -111,9 +111,20 @@ if jobs > 1 then
 end
 
 if parts > 1 then
+	-- By a hash of its name, so that a new spec joins one part and leaves the others as they were. Specs that share a
+	-- part can break each other, and a spec that does should fail in the change that brings it.
+	local function partOf(spec: string): number
+		local hash = 5381
+		for i = 1, #spec do
+			hash = (hash * 33 + string.byte(spec, i)) % 2 ^ 32
+		end
+		return hash // 37 % parts + 1
+	end
 	local mine: { string } = {}
-	for i = part, #specs, parts do
-		table.insert(mine, specs[i])
+	for _, spec in specs do
+		if partOf(spec) == part then
+			table.insert(mine, spec)
+		end
 	end
 	specs = mine
 end

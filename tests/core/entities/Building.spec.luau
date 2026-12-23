@@ -504,4 +504,20 @@ return {
 		entity:onProximityRemoved()
 		assert.equal(calls.powerGraphRemoved, 1, "onProximityRemoved")
 	end,
+
+	["recache does nothing on a server, and waits for the renderer on a client"] = function()
+		local headless = Vars.headless
+		local ok, err = pcall(function()
+			Vars.headless = true
+			Building.recache({})
+			Vars.headless = false
+			assert.errors(function()
+				Building.recache({})
+			end, "not yet ported (recache, a client's)")
+		end)
+		Vars.headless = headless
+		if not ok then
+			error(err, 0)
+		end
+	end,
 }
