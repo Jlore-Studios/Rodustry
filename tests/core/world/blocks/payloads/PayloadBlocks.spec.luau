@@ -24,6 +24,7 @@ local ConsumeItemDynamic = require("../../../../../src/core/world/consumers/Cons
 local ConsumePower = require("../../../../../src/core/world/consumers/ConsumePower")
 local ConsumePowerDynamic = require("../../../../../src/core/world/consumers/ConsumePowerDynamic")
 local ContentData = require("../../../../../src/core/content/ContentData")
+local Core = require("../../../../../src/core/arc/Core")
 local DataInputStream = require("../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../src/core/java/DataOutputStream")
 local Env = require("../../../../../src/core/world/meta/Env")
@@ -54,6 +55,8 @@ local Seq = require("../../../../../src/core/arc/struct/Seq")
 local SingleBlockProducer = require("../../../../../src/core/world/blocks/production/SingleBlockProducer")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
 local Team = require("../../../../../src/core/game/Team")
+local Texture = require("../../../../../src/core/arc/graphics/Texture")
+local TextureAtlas = require("../../../../../src/core/arc/graphics/g2d/TextureAtlas")
 local UnitPayload = require("../../../../../src/core/world/blocks/payloads/UnitPayload")
 local Units = require("../../../../../src/core/entities/Units")
 local UnitTypes = require("../../../../../src/core/content/UnitTypes")
@@ -302,9 +305,6 @@ return keep({ Vars }, {
 		assert.equal(calls[5], "afterDestroyed")
 		payload:set(1, 2, 3)
 		assert.equal(calls[6], "set 1, 2", "a block keeps its own rotation")
-		assert.errors(function()
-			payload:draw()
-		end, "not yet ported (rendering)")
 		local made: any = BuildPayload.new(router, Team.sharded)
 		assert.truthy(rawequal(made:block(), router) and rawequal(made.build.team, Team.sharded))
 		assert.truthy(rawequal(made.build.tile, Vars.emptyTile))
@@ -370,7 +370,14 @@ return keep({ Vars }, {
 		function drawable.getRegion(_self: any): any
 			return "drawnish"
 		end
+		-- Which a headless game's has none of.
+		local headless = Vars.headless
+		Vars.headless = true
 		payload:showOverlay(drawable)
+		Vars.headless = false
+		assert.equal(payload.overlayRegion, "regionish")
+		payload:showOverlay(drawable)
+		Vars.headless = headless
 		assert.equal(payload.overlayRegion, "drawnish")
 		assert.equal(payload.overlayTime, 1)
 
@@ -382,9 +389,6 @@ return keep({ Vars }, {
 		assert.equal(dead:dump(), true, "a typeless payload dumps into nothing")
 		dead:draw()
 		dead:drawShadow(1)
-		assert.errors(function()
-			payload:draw()
-		end, "not yet ported (rendering)")
 	end,
 
 	["UnitPayload dumps its unit where it may stand, and says why not"] = function()
@@ -504,9 +508,29 @@ return keep({ Vars }, {
 		assert.truthy(rawequal(base.group, BlockGroup.payloads))
 		assert.equal(base.acceptsUnitPayloads, true)
 		assert.equal(base.envEnabled, Num.int32(bit32.bor(Env.terrestrial, Env.space, Env.underwater)))
-		assert.errors(function()
-			base:load()
-		end, "not yet ported (rendering)")
+		-- Its sprites are its own, else its mod's for its size, else the game's.
+		local atlasBefore = Core.atlas
+		local atlas = TextureAtlas.new()
+		for _, name in
+			{ "error", "baseish-top", "modish-factory-out-3-dark", "factory-top-3-dark", "factory-in-3-dark" }
+		do
+			atlas:addRegion(name, Texture.new(name, 96, 96), 0, 0, 96, 96)
+		end
+		atlas:setErrorRegion("error")
+		Core.atlas = atlas
+		base.size, base.regionSuffix = 3, "-dark"
+		base:load()
+		assert.equal(base.topRegion.name, "baseish-top")
+		assert.equal(base.outRegion:found(), false)
+		assert.equal(base.inRegion.name, "factory-in-3-dark")
+		base.minfo.mod = { name = "modish" }
+		base:load()
+		assert.equal(base.topRegion.name, "baseish-top")
+		assert.equal(base.outRegion.name, "modish-factory-out-3-dark")
+		assert.equal(base.inRegion.name, "factory-in-3-dark")
+		base.minfo.mod = nil
+		base.size, base.regionSuffix = 1, ""
+		Core.atlas = atlasBefore
 
 		local mainSize = { size = 3 }
 		-- Nobody there, or a neighbour that doesn't output payloads.
@@ -575,9 +599,6 @@ return keep({ Vars }, {
 		assert.equal(producer.rotate, true)
 		assert.equal(producer.regionRotated1, 1)
 		assert.equal(#producer:icons(), 0, "the regions, all nil yet")
-		assert.errors(function()
-			producer:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 
 		-- The recipe consumer, over a fake producing building.
 		local consumer = producer.consumeBuilder:get(0)
@@ -676,9 +697,15 @@ return keep({ Vars }, {
 		assert.equal(belt.envEnabled, Num.int32(bit32.bor(Env.terrestrial, Env.space, Env.underwater)))
 		belt:init()
 		assert.equal(belt.clipSize, f32(3 * 8 * f32(2.1)), "init's clip for oversize loads")
-		assert.errors(function()
-			belt:icons()
-		end, "not yet ported (rendering)")
+		local atlas = Core.atlas
+		Core.atlas = {
+			find = function(_self: any, name: string): string
+				return `region {name}`
+			end,
+		} :: any
+		local icons = belt:icons()
+		Core.atlas = atlas
+		assert.equal(table.concat(icons, ", "), `region {belt.name}-icon`)
 
 		local sorter = PayloadRouter.new("sortish")
 		assert.truthy(PayloadRouter.instanceOf(sorter))
@@ -706,9 +733,7 @@ return keep({ Vars }, {
 		rules.bannedUnits:remove(dagger)
 		assert.equal(sorter:canSort(Vars.content:block("core-nucleus")), false, "too big, and a core besides")
 		assert.equal(sorter:canSort(Vars.content:block("router")), true, "a sortable block")
-		assert.errors(function()
-			sorter:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
+		-- What a router's plan draws is held to Java's in tests/core/world/BlockRegions.spec.luau.
 	end,
 
 	["the deconstructor, loader and unloader hold upstream's data; init swaps the loader's power"] = function()
@@ -774,9 +799,6 @@ return keep({ Vars }, {
 		assert.equal(usage(fakeB), 2, "not while exporting")
 		loader:setBars()
 		assert.equal(loader.barMap:containsKey("progress"), true)
-		assert.errors(function()
-			loader:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 
 		local drainer = PayloadUnloader.new("drainish")
 		assert.truthy(PayloadUnloader.instanceOf(drainer))
@@ -834,9 +856,6 @@ return keep({ Vars }, {
 		source.configurations:get(Block.VOID)(make, nil)
 		assert.equal(make.unit, nil)
 		assert.equal(make.scl, 0)
-		assert.errors(function()
-			source:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 
 		local void = PayloadVoid.new("burnish")
 		assert.truthy(PayloadVoid.instanceOf(void))
@@ -911,9 +930,6 @@ return keep({ Vars }, {
 
 		driver:init()
 		assert.equal(driver.clipSize, 216, "init's clip runs past its range")
-		assert.errors(function()
-			driver:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 
 		local single = SingleBlockProducer.new("oneish")
 		assert.truthy(SingleBlockProducer.instanceOf(single))
@@ -967,7 +983,7 @@ return keep({ Vars }, {
 		end
 		assert.equal(seen, 3, "every Java payload case replayed")
 
-		-- The payload capacities are StatValues: calling one waits for the UI tables.
+		-- The payload capacities' text.
 		local function statValues(block: any, statName: string): any
 			for _, entry in block.stats:toMap():entries() do
 				for _, inner in entry.value:entries() do
@@ -981,9 +997,11 @@ return keep({ Vars }, {
 		for _, name in { "payloadConveyor", "payloadMassDriver" } do
 			local capacityValues = statValues(byName[name], "payloadCapacity")
 			assert.equal(capacityValues.size, 1, name)
-			assert.errors(function()
-				capacityValues:get(0)({})
-			end, "not yet ported (UI)", `{name}'s capacity value`)
+			assert.equal(
+				statshape.texts(byName[name].stats, "payloadCapacity"),
+				{ { "3x3", " ???unit.blockssquared???" } },
+				`{name}'s capacity`
+			)
 		end
 	end,
 

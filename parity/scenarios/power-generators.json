@@ -1,6 +1,5 @@
 {
   "about": "Combustion, steam, differential and radioisotope generators, each with a little fuel, into one battery.",
-  "pending": "the world's tiles and buildings (world), power (power), consumers (liquids)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
