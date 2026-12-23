@@ -100,6 +100,7 @@ local function playing(phone: boolean, test: (shown: Shown) -> ()): () -> ()
 	return function()
 		local player = players.setup()
 		player.files = FILES
+		player.world.replicated.RodustryImages = { value = "discord-banner 13 89 50 @40 60\n" }
 		if phone then
 			player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 		end
@@ -284,6 +285,24 @@ local tests = {
 		-- The menu's world is behind it: only what is on the screen of its 100 by 50 tiles.
 		local objects = shown.objects()
 		assert.truthy(objects > 800 and objects < 6000, tostring(objects))
+
+		-- What is on Roblox shows as its image.
+		local assets = shown.player.world.load("roblox/client/render/Assets").parse("a b 7 3 4\nc 1 8 5 6 @-2 9\n")
+		assert.equal(assets, {
+			["a b"] = { image = "rbxassetid://7", width = 3, height = 4 },
+			["c 1"] = { image = "rbxassetid://8", width = 5, height = 6, left = -2, top = 9 },
+		})
+		local banners = 0
+		for _, object in shown.player.parent:FindFirstChild("Rodustry"):GetChildren() do
+			if object.Visible and object.ClassName == "ImageLabel" then
+				-- Lune has no value for an image that wasn't set.
+				local ok, image = pcall(function()
+					return object.Image
+				end)
+				banners += if ok and image == "rbxassetid://13" then 1 else 0
+			end
+		end
+		assert.truthy(banners > 0)
 
 		-- Every module runs.
 		for _, name in { "logic", "control", "renderer", "ui", "netServer", "netClient", "mods", "schematics" } do
