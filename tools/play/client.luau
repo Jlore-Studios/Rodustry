@@ -370,11 +370,12 @@ luau.load(script, {
 
 print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
 for _, text in world.warnings do
-	-- What Lune can't make (the minimap's picture, the shapes of the interface) isn't the client's fault.
-	if
-		string.find(text, "no image for a buffer", 1, true) == nil
-		and string.find(text, "no triangles", 1, true) == nil
-	then
+	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
+	local known = false
+	for _, part_ in { "no image for a buffer", "no triangles", "a planet has no mesh" } do
+		known = known or string.find(text, part_, 1, true) ~= nil
+	end
+	if not known then
 		print(`warned: {text}`)
 	end
 end
