@@ -282,7 +282,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/MinimapRenderer.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/MultiPacker.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/NvGpuInfo.java", "status": "skip", "reason": "gl-rendering"},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/OverlayRenderer.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/OverlayRenderer.java", "status": "tested", "luau": "src/core/graphics/OverlayRenderer.luau", "tests": ["tests/core/graphics/OverlayRenderer.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/Pal.java", "status": "tested", "luau": "src/core/graphics/Pal.luau", "tests": ["tests/core/graphics/Pal.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/ParticleRenderer.java", "status": "tested", "luau": "src/core/graphics/ParticleRenderer.luau", "tests": ["tests/core/graphics/ParticleRenderer.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/Pixelator.java", "status": "skip", "reason": "gl-rendering"},

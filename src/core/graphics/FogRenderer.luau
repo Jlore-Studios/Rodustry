@@ -90,7 +90,7 @@ function FogRenderer.drawFog(self: FogRenderer)
 	local world, rules, player = Vars.world, Vars.state.rules, Vars.player
 
 	-- there is no fog.
-	if Vars.fogControl:getDiscovered(player:team()) == nil then
+	if Vars.fogControl:getDiscovered(player.team) == nil then
 		return
 	end
 
@@ -99,9 +99,9 @@ function FogRenderer.drawFog(self: FogRenderer)
 
 	dynamicFog:resize(world:width(), world:height())
 
-	if rules.staticFog and player:team() ~= self.lastTeam then
+	if rules.staticFog and player.team ~= self.lastTeam then
 		self:copyFromCpu()
-		self.lastTeam = player:team()
+		self.lastTeam = player.team
 		clearStatic = false
 	end
 
@@ -113,7 +113,7 @@ function FogRenderer.drawFog(self: FogRenderer)
 		dynamicFog:begin(Color.black)
 		ScissorStack.push(self.rect:set(1, 1, width - 2, height - 2))
 
-		local team = player:team()
+		local team = player.team
 
 		for _, build in Vars.indexer:getFlagged(team, BlockFlag.hasFogRadius) do
 			poly(build.x, build.y, f32(build:fogRadius() * tilesize))
@@ -184,7 +184,7 @@ function FogRenderer.copyFromCpu(self: FogRenderer)
 	Draw.proj(0, 0, staticFog:getWidth(), staticFog:getHeight())
 	Draw.color()
 
-	local data = Vars.fogControl:getDiscovered(Vars.player:team())
+	local data = Vars.fogControl:getDiscovered(Vars.player.team)
 	local len = ww * wh
 	if data ~= nil then
 		for i = 0, len - 1 do

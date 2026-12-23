@@ -49,7 +49,7 @@ local function run(fog: any, w: any, name: string): { string }
 		unit.team:data().units:add(unit)
 	end
 
-	local seed, team = 0, Team.sharded
+	local seed = 0
 	-- VectorsRenderers.discovered.
 	Vars.fogControl = {
 		getDiscovered = function(_self: any, of: any): any
@@ -65,17 +65,13 @@ local function run(fog: any, w: any, name: string): { string }
 			return bits
 		end,
 	}
-	Vars.player = {
-		team = function(): any
-			return team
-		end,
-	}
+	Vars.player = { team = Team.sharded }
 
 	local list = drawn.setupRenderer()
 	local frame = frames.new(list)
 	for f, want in w.frames do
 		local where = `{name}, frame {f}`
-		seed, team = f - 1, Team.get(want.team)
+		seed, Vars.player.team = f - 1, Team.get(want.team)
 		rules.staticFog = want.static
 		rules.dynamicColor:set(0.1, 0.2, 0.3, 1).a = if want.alpha == "NaN" then 0 / 0 else want.alpha
 		rules.staticColor:set(0.3, 0, 0.1, 0.5)

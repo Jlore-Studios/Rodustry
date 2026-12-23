@@ -67,6 +67,8 @@ function frames.events(frame: Frame, drawnList: ((any, number) -> { any }?)?): {
 				table.insert(out, { "scissor", source.x, source.y, source.width, source.height } :: { any })
 			elseif source.name == "list" and drawnList ~= nil then
 				table.insert(out, drawnList(source, list:layer(i)))
+			elseif source.name == "told" then
+				table.insert(out, { "told", source.what })
 			else
 				table.insert(out, { source.name })
 			end

@@ -195,12 +195,7 @@ local function run(blocks: any, world: any, worldName: string): { string }
 			return not rules.fog or team == nil or team:isAI() or math.clamp(x, 0, world.width - 1) >= fogX
 		end,
 	}
-	local team = Team.sharded
-	Vars.player = {
-		team = function()
-			return team
-		end,
-	}
+	Vars.player = { team = Team.sharded }
 	Vars.control = {
 		input = {
 			isPlacing = function()
@@ -264,7 +259,7 @@ local function run(blocks: any, world: any, worldName: string): { string }
 			rules.fog, fogX = on, x
 		end,
 		team = function(to)
-			team = Team.get(to)
+			Vars.player.team = Team.get(to)
 		end,
 		shadows = function(buildings, terrain)
 			blocks:updateShadows(buildings, terrain)
@@ -455,11 +450,7 @@ end
 local function unseen(blocks: any)
 	drawn.setupRenderer()
 	Core.atlas = atlas
-	Vars.player = {
-		team = function()
-			return Team.sharded
-		end,
-	}
+	Vars.player = { team = Team.sharded }
 	local ok, err = pcall(function()
 		-- Three chunks have room in a SpriteCache, until one of the last cache's is cached anew: its buffer's limit is
 		-- then what is used (SpriteCache.endCache), and getSpriteCapacity() reads the limit.
