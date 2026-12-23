@@ -88,6 +88,7 @@ public class VectorsAiInput{
                     Vars.content.init();
                     java.nio.file.Files.write(dir.resolve("ai-input.json"), input().getBytes(StandardCharsets.UTF_8));
                     java.nio.file.Files.write(dir.resolve("ai-input-draws.json"), draws().getBytes(StandardCharsets.UTF_8));
+                    java.nio.file.Files.write(dir.resolve("ai-input-desktop.json"), desktop().getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -195,11 +196,11 @@ public class VectorsAiInput{
 
     /** A network that says it is a host's, when a case says so, and sends nothing. */
     static class Quiet extends Net{
-        boolean host;
+        boolean host, client;
         Quiet(){ super(null); }
         @Override public boolean server(){ return host; }
-        @Override public boolean active(){ return host; }
-        @Override public boolean client(){ return false; }
+        @Override public boolean active(){ return host || client; }
+        @Override public boolean client(){ return client; }
         @Override public void send(Object object, boolean reliable){}
         @Override public void send(Object object, Iterable<NetConnection> connections, boolean reliable){}
         @Override public void sendExcept(NetConnection except, Object object, boolean reliable){}
@@ -232,13 +233,20 @@ public class VectorsAiInput{
     }
 
     static class SceneProbe extends Scene{
-        boolean over;
+        boolean over, field, dialog, keyboard, scroll;
+        Element focus;
         @Override public boolean hasMouse(){ return over; }
+        @Override public boolean hasField(){ return field; }
+        @Override public boolean hasDialog(){ return dialog; }
+        @Override public boolean hasKeyboard(){ return keyboard; }
+        @Override public boolean hasScroll(){ return scroll; }
+        @Override public Element getKeyboardFocus(){ return focus; }
     }
 
     static class RendererProbe extends Renderer{
         boolean cutscene;
         @Override public boolean isCutscene(){ return cutscene; }
+        @Override public void scaleCamera(float by){ log.row(CALLED, 40, by); }
     }
 
     static class ChatProbe extends ChatFragment{
@@ -267,6 +275,7 @@ public class VectorsAiInput{
     static class PlanConfig extends PlanConfigFragment{
         @Override public void build(Group parent){ log.row(CALLED, 18); }
         @Override public void hide(){ log.row(CALLED, 15); }
+        @Override public void showConfig(BuildPlan plan){ log.row(CALLED, 19, code(plan)); }
     }
 
     static class Handler extends InputHandler{
@@ -453,7 +462,9 @@ public class VectorsAiInput{
         Groups.unit.updatePhysics();
     }
 
-    static void clearHandler(Rand rand){
+    static void clearHandler(Rand rand){ clearHandler(rand, handler); }
+
+    static void clearHandler(Rand rand, InputHandler handler){
         handler.reset();
         handler.block = null;
         handler.overrideLineRotation = false;
@@ -477,7 +488,7 @@ public class VectorsAiInput{
         player.typing = false;
         player.selectedBlock = null;
         player.selectedRotation = 0;
-        renderer.cutscene = scene.over = chat.open = handler.multi = false;
+        renderer.cutscene = scene.over = chat.open = VectorsAiInput.handler.multi = false;
         quiet[0].host = false;
         Tmp.v1.setZero(); // canDropPayload goes by what it last held
         for(Block block : Vars.content.blocks()) block.lastConfig = null;
@@ -505,7 +516,9 @@ public class VectorsAiInput{
         for(BuildPlan p : plans) log.row(PLANS, which, p.x, p.y, p.rotation, id(p.block), p.breaking, setting(p.config), p.animScale);
     }
 
-    static void state(){
+    static void state(){ state(handler); }
+
+    static void state(InputHandler handler){
         log.row(STATE, id(handler.block), handler.rotation, handler.overrideLineRotation, handler.droppingItem, handler.itemDepositCooldown, handler.commandMode, handler.commandRect, id(handler.controlledType), handler.logicHideHud,
             handler.recentRespawnTimer, handler.logicCutscene, handler.logicCutsceneZoom, handler.wasShooting, handler.isBuilding, code(handler.lastUnit), code(handler.spectating), handler.isUsingSchematic(),
             Core.camera.position.x, Core.camera.position.y);
@@ -809,6 +822,7 @@ public class VectorsAiInput{
         Core.graphics = new MockGraphics(){
             @Override public int getWidth(){ return 800; }
             @Override public int getHeight(){ return 600; }
+            @Override public void cursor(Cursor cursor){ log.row(CALLED, 41, VectorsAiInput.cursor(cursor)); }
         };
         Core.input = pointer = new Pointer();
         Core.scene = scene = allocate(SceneProbe.class);
@@ -1005,16 +1019,18 @@ public class VectorsAiInput{
         }, false), new TextureRegion(new Tex("font", 256, 256)), true);
     }
 
+    static int shown = SHOWN;
+
     static String take(){
         Draw.rect("probe", 1f, 2f);
         Lines.line(3f, 4f, 5f, 6f);
         Recorder recorder = (Recorder)Core.batch;
         Seq<String> out = recorder.out;
         String text;
-        if(out.size <= SHOWN){
+        if(out.size <= shown){
             text = "[" + out.toString(", ") + "]";
         }else{
-            int every = (out.size - 1) / (SHOWN - 1);
+            int every = (out.size - 1) / (shown - 1);
             StringJoiner some = new StringJoiner(", ", "[", "]");
             for(int i = 0; i < out.size; i += every) some.add(out.get(i));
             text = "{\"count\": " + out.size + ", \"every\": " + every + ", \"some\": " + some + "}";
@@ -1511,5 +1527,560 @@ public class VectorsAiInput{
             cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + ", \"drawn\": " + drawn + "}");
         }
         return "{\"steps\": " + STEPS + ", \"font\": \"" + FONT.replace("\"", "\\\"").replace("\n", "\\n") + "\", \"scene\": " + placed() + ", \"saved\": " + saved() + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+    }
+
+    // DesktopInput: the keys, the mouse, the scene and the interface are a stream's, and each step is one update.
+
+    static class Desktop extends DesktopInput{
+        boolean hint(){ return showsHint(this); }
+    }
+
+    static boolean showsHint(DesktopInput on){
+        try{
+            Method m = DesktopInput.class.getDeclaredMethod("showHint");
+            m.setAccessible(true);
+            return (Boolean)m.invoke(on);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    static class Keys extends Pointer{
+        final Set<KeyBind> down = new HashSet<>(), tapped = new HashSet<>(), released = new HashSet<>();
+        final Map<KeyBind, Float> axes = new HashMap<>();
+        boolean control;
+        @Override public boolean keyDown(KeyBind key){ return down.contains(key); }
+        @Override public boolean keyTap(KeyBind key){ return tapped.contains(key); }
+        @Override public boolean keyRelease(KeyBind key){ return released.contains(key); }
+        @Override public float axis(KeyBind key){ return axes.getOrDefault(key, 0f); }
+        @Override public float axisTap(KeyBind key){ return axes.getOrDefault(key, 0f); }
+        @Override public boolean ctrl(){ return control; }
+
+        void clear(){
+            down.clear();
+            tapped.clear();
+            released.clear();
+            axes.clear();
+            control = false;
+        }
+        /** 0 held, 1 pressed, 2 let go. */
+        void press(String name, int how){
+            KeyBind key = key(name);
+            if(how == 2) released.add(key);
+            else down.add(key);
+            if(how == 1) tapped.add(key);
+        }
+    }
+
+    static KeyBind key(String name){
+        try{
+            return (KeyBind)Binding.class.getField(name).get(null);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    static class ListFrag extends PlayerListFragment{ @Override public void toggle(){ log.row(CALLED, 42); } }
+    static class MiniFrag extends MinimapFragment{
+        boolean open;
+        @Override public void toggle(){ log.row(CALLED, 43); }
+        @Override public boolean shown(){ return open; }
+    }
+    static class HudFrag extends HudFragment{
+        boolean open;
+        @Override public boolean shown(){ return open; }
+    }
+    static class ConsoleFrag extends ConsoleFragment{
+        boolean open;
+        @Override public boolean shown(){ return open; }
+    }
+    static class PlanetProbe extends mindustry.ui.dialogs.PlanetDialog{ @Override public void toggle(){ log.row(CALLED, 44); } }
+    static class ResearchProbe extends mindustry.ui.dialogs.ResearchDialog{ @Override public void toggle(){ log.row(CALLED, 45); } }
+    static class SchematicsProbe extends mindustry.ui.dialogs.SchematicsDialog{ @Override public void toggle(){ log.row(CALLED, 46); } }
+    static class DesktopUI extends UI{
+        @Override public void showTextInput(String title, String text, int length, String def, Cons<String> then){
+            log.row(CALLED, 47, title.length(), text.length(), length, def.length());
+            then.get("here");
+        }
+    }
+
+    /** What a block's own drawing lights is its own lane's to check. */
+    static class Dark extends mindustry.graphics.LightRenderer{
+        @Override public void add(Runnable run){}
+        @Override public void add(float x, float y, float radius, Color color, float opacity){}
+        @Override public void add(float x, float y, TextureRegion region, Color color, float opacity){}
+        @Override public void add(float x, float y, TextureRegion region, float rotation, Color color, float opacity){}
+        @Override public void line(float x, float y, float x2, float y2, float stroke, Color tint, float alpha){}
+    }
+
+    static Graphics.Cursor[] cursors;
+
+    static int cursor(Graphics.Cursor cursor){
+        for(int i = 0; i < 4; i++) if(cursors[i] == cursor) return 100 + i;
+        return ((Graphics.Cursor.SystemCursor)cursor).ordinal();
+    }
+
+    static final String[] anyKeys = {
+        "boost", "respawn", "control", "select", "deselect", "breakBlock", "clearBuilding", "pauseBuilding", "schematicSelect", "rebuildSelect", "schematicFlipX", "schematicFlipY", "diagonalPlacement", "rotatePlaced",
+        "commandMode", "commandQueue", "createControlGroup", "selectAcrossScreen", "pan", "mouseMove", "detachCamera", "teleportCursor", "ping", "pickupCargo", "dropCargo"
+    };
+    static final String[] commandKeys = {"selectAllUnits", "selectAllUnitTransport", "selectAllUnitFactories", "blockSelect01", "blockSelect01", "blockSelect02", "blockSelect02", "blockSelect10"};
+    static final String[] uiKeys = {"minimap", "planetMap", "research", "schematicMenu", "toggleBlockStatus", "togglePowerLines", "playerList", "debugHitboxes"};
+    static final String[] flags = {"hints", "buildautopause", "smoothcamera", "commandmodehold", "distinctcontrolgroups", "doubletapmine", "blockreplace", "conveyorpathfinding", "swapdiagonal"};
+    static final PlaceMode[] modes = {null, PlaceMode.none, PlaceMode.breaking, PlaceMode.placing};
+
+    static void press(Rand rand, Keys keys){
+        switch(rand.random(8)){
+            case 0, 1 -> keys.press("select", rand.random(2));
+            case 2 -> keys.press("breakBlock", rand.random(2));
+            case 3 -> {
+                String name = one(rand, 1) ? "schematicSelect" : "rebuildSelect";
+                keys.press(name, rand.random(2));
+                if(one(rand, 1)) keys.press("breakBlock", rand.random(2));
+            }
+            case 4 -> {
+                keys.press("commandMode", rand.random(1));
+                keys.press(pick(rand, commandKeys), 1);
+                if(one(rand, 2)) keys.press("selectAcrossScreen", 0);
+                if(one(rand, 1)) keys.press("createControlGroup", 0);
+            }
+            case 5 -> {
+                String name = one(rand, 1) ? "pickupCargo" : "dropCargo";
+                keys.press(name, rand.random(1));
+            }
+            case 6 -> keys.press(pick(rand, uiKeys), 1);
+            case 7 -> {
+                keys.press("control", 0);
+                keys.press("select", 1);
+            }
+            default -> {
+            }
+        }
+        for(int i = rand.random(2); i > 0; i--){
+            String name = pick(rand, anyKeys);
+            keys.press(name, rand.random(2));
+        }
+        if(one(rand, 1)){
+            float x = rand.random(-1, 1), y = rand.random(-1, 1);
+            keys.axes.put(key("moveX"), x);
+            keys.axes.put(key("moveY"), y);
+        }
+        if(one(rand, 3)) keys.axes.put(key("rotate"), rand.random(-2, 2) * 0.75f);
+        if(one(rand, 3)) keys.axes.put(key("zoom"), rand.random(-2, 2) * 0.75f);
+        keys.control = one(rand, 3);
+    }
+
+    /** What the last thing prepared needs of the keys, let go or pressed: a name for each, or null. */
+    static String[] wanted;
+    static int wantedHow;
+
+    /** Something for the keys to act on. */
+    static void prepare(Rand rand, Desktop on){
+        int x = Mathf.clamp(World.toTile(Core.input.mouseWorldX()), 0, W - 1), y = Mathf.clamp(World.toTile(Core.input.mouseWorldY()), 0, H - 1);
+        wanted = null;
+        switch(rand.random(24)){
+            case 0, 1 -> {
+                on.block = one(rand, 3) ? null : block(rand, placed);
+                on.rotation = rand.random(3);
+                if(on.block != null && one(rand, 2)) on.block.lastConfig = plannedConfig(rand, on.block);
+            }
+            case 2, 3 -> {
+                // a plan under the mouse
+                on.block = null;
+                BuildPlan plan = one(rand, 2) ? new BuildPlan(x, y) : new BuildPlan(x, y, rand.random(3), block(rand, placed));
+                plan.initialized = one(rand, 3);
+                if(one(rand, 3)) plan.progress = rand.random(1f);
+                player.of.plans.addLast(plan);
+                if(one(rand, 1)) player.of.plans.addLast(new BuildPlan(rand.random(W - 1), rand.random(H - 1), rand.random(3), block(rand, placed)));
+                if(one(rand, 2)) on.splan = plan;
+                on.mode = PlaceMode.none;
+            }
+            case 4 -> {
+                on.block = null;
+                for(int i = rand.random(2); i >= 0; i--){
+                    Block block = block(rand, placed);
+                    int px = x(rand), py = y(rand), rotation = rand.random(3);
+                    on.selectPlans.add(new BuildPlan(px, py, rotation, block, plannedConfig(rand, block)));
+                }
+                if(one(rand, 1)) on.selectPlans.add(new BuildPlan(x, y, 0, Blocks.itemBridge, new Point2(2, 0)), new BuildPlan(x + 2, y, 0, Blocks.itemBridge));
+                on.schematicX = x + rand.random(-1, 1);
+                on.schematicY = y;
+                if(one(rand, 1)) on.lastSchematic = schematic(3, "it");
+            }
+            case 5, 6 -> {
+                on.mode = pick(rand, modes);
+                if(on.mode == PlaceMode.placing) on.block = block(rand, placed);
+                on.selectX = one(rand, 2) ? -1 : x + rand.random(-6, 6);
+                on.selectY = one(rand, 4) ? -1 : y + rand.random(-6, 6);
+                on.schemX = one(rand, 3) ? -1 : x + rand.random(-6, 6);
+                on.schemY = one(rand, 4) ? -1 : y + rand.random(-6, 6);
+                on.deleting = one(rand, 1);
+                if(one(rand, 2)){
+                    on.lastLineX = x;
+                    on.lastLineY = y - rand.random(1);
+                    press("diagonalPlacement", rand.random(1, 2));
+                }
+            }
+            case 7 -> {
+                on.block = null;
+                for(int i = rand.random(3); i > 0; i--) on.selectedUnits.add(units[rand.random(1, 7)]);
+                for(int i = rand.random(2); i > 0; i--) on.commandBuildings.add(builds.get(rand.random(builds.size - 1)));
+                on.commandMode = true;
+                if(one(rand, 1)){
+                    // one that isn't in the world
+                    Unit gone = UnitTypes.dagger.create(Team.sharded);
+                    gone.id = FIRST + 50;
+                    on.selectedUnits.add(gone);
+                }
+            }
+            case 8 -> {
+                on.block = null;
+                player.of.stack.set(Vars.content.item(rand.random(5)), rand.random(12));
+                on.droppingItem = one(rand, 1);
+                if(one(rand, 1)) player.of.mineTile = Vars.world.tile(x, y);
+                on.prevSelected = Vars.world.tile(x, y);
+                if(one(rand, 1)){
+                    player.of.plans.clear();
+                    press("deselect", 1);
+                }
+            }
+            case 9 -> {
+                // what is left of another team's, or of none, under the mouse
+                on.block = null;
+                on.selectPlans.clear();
+                Tile tile = Vars.world.tile(x, y);
+                if(tile.build == null) tile.setBlock(block(rand, new String[]{"copper-wall", "router", "conveyor"}), one(rand, 3) ? Team.crux : Team.derelict, rand.random(3));
+                if(one(rand, 1)) press("select", 1);
+            }
+            case 10 -> {
+                // what was destroyed around the mouse
+                on.block = null;
+                on.selectX = on.selectY = -1;
+                on.mode = PlaceMode.none;
+                on.schemX = x + rand.random(-6, 0);
+                on.schemY = y + rand.random(-6, 0);
+                for(int i = rand.random(3); i >= 0; i--){
+                    int px = Mathf.clamp(x + rand.random(-6, 6), 0, W - 1), py = Mathf.clamp(y + rand.random(-6, 6), 0, H - 1), rotation = rand.random(3);
+                    Vars.state.teams.get(Team.sharded).plans.addLast(new Teams.BlockPlan(px, py, (short)rotation, block(rand, placed), null));
+                }
+                press("rebuildSelect", 2);
+            }
+            case 11 -> {
+                Core.settings.put("detach-camera", one(rand, 1));
+                on.panning = true;
+                press("detachCamera", 1);
+            }
+            case 12 -> {
+                // the player's plans, the last of them under the mouse
+                on.block = null;
+                on.selectPlans.clear();
+                on.mode = PlaceMode.none;
+                on.movedPlan = one(rand, 3);
+                for(int i = rand.random(2); i >= 0; i--) player.of.plans.addLast(new BuildPlan(rand.random(W - 1), rand.random(H - 1), rand.random(3), block(rand, placed)));
+                player.of.plans.addLast(new BuildPlan(x, y, rand.random(3), block(rand, placed)));
+                press("select", 2);
+            }
+            case 13 -> {
+                on.block = null;
+                on.commandMode = true;
+                for(int i = rand.random(2); i >= 0; i--) on.selectedUnits.add(units[rand.random(1, 7)]);
+                for(int i = rand.random(2); i >= 0; i--) on.commandBuildings.add(builds.get(rand.random(builds.size - 1)));
+                if(one(rand, 1)) press("commandQueue", 1, "commandMode");
+                else press(pick(rand, commandKeys), 1, "commandMode");
+            }
+            case 14, 15 -> {
+                // over something to take, or to leave it on
+                Position over = one(rand, 1) ? units[rand.random(units.length - 1)] : builds.get(rand.random(builds.size - 1));
+                player.of.set(over.getX(), over.getY());
+                player.set(over.getX(), over.getY());
+                press(one(rand, 2) ? "dropCargo" : "pickupCargo", rand.random(1));
+            }
+            case 16 -> {
+                // a block that would shoot where others do, or has a config
+                if(one(rand, 1)){
+                    on.block = Blocks.duo;
+                    Vars.state.rules.placeRangeCheck = true;
+                    for(Building b : builds) b.wasVisible = true;
+                }else{
+                    on.block = Blocks.sorter;
+                    on.block.lastConfig = Vars.content.item(rand.random(5));
+                }
+                on.mode = PlaceMode.none;
+            }
+            case 18, 19 -> {
+                // breaks what it copies, or places a line from its end, or breaks from far away
+                int how = rand.random(3);
+                on.selectPlans.clear();
+                on.block = null;
+                on.mode = PlaceMode.breaking;
+                on.selectX = on.schemX = x + rand.random(-6, 6);
+                on.selectY = on.schemY = y + rand.random(-6, 6);
+                if(how <= 1){
+                    press("breakBlock", 2, "schematicSelect");
+                }else if(how == 2){
+                    on.mode = PlaceMode.placing;
+                    on.block = Blocks.conveyor;
+                    press("select", 2, "boost");
+                }else{
+                    on.selectX = x - rand.random(50, 120);
+                    if(one(rand, 1)) press("breakBlock", 0, "schematicSelect");
+                    else press("breakBlock", 0);
+                    if(one(rand, 2)) on.schemX = -1;
+                }
+            }
+            case 20 -> {
+                Tile tile = Vars.world.tile(x, y);
+                if(tile.build == null) tile.setBlock(Blocks.duo, Team.sharded, 0);
+                on.recentRespawnTimer = 0f;
+                press("select", 1, "control");
+            }
+            case 21, 22 -> press("teleportCursor", 1);
+            case 23 -> {
+                // mines what is under the mouse, or no longer does
+                on.block = null;
+                on.selectPlans.clear();
+                on.mode = PlaceMode.none;
+                player.of.plans.clear();
+                Tile tile = Vars.world.tile(x, y);
+                if(one(rand, 1)) player.of.mineTile = tile;
+                on.prevSelected = one(rand, 1) ? tile : null;
+                press("select", 1);
+            }
+            case 17 -> {
+                // a control group with units that are gone
+                on.block = null;
+                on.commandMode = true;
+                on.controlGroups[0] = IntSeq.with(units[rand.random(1, 5)].id, 5, 6, units[rand.random(1, 5)].id, 7);
+                press("blockSelect01", 1, "commandMode");
+            }
+            default -> {
+                on.block = null;
+                on.selectPlans.clear();
+                on.mode = PlaceMode.none;
+                player.of.plans.clear();
+                on.isBuilding = one(rand, 1);
+                player.shooting = true;
+                press("pauseBuilding", 1);
+            }
+        }
+    }
+
+    static void press(String name, int how, String... held){
+        wantedHow = how;
+        wanted = new String[held.length + 1];
+        wanted[0] = name;
+        System.arraycopy(held, 0, wanted, 1, held.length);
+    }
+
+    static String desktop() throws Exception{
+        shown = 3;
+        Keys keys = new Keys();
+        Core.input = pointer = keys;
+        DesktopUI ui = allocate(DesktopUI.class);
+        ui.chatfrag = chat;
+        ui.listfrag = allocate(ListFrag.class);
+        MiniFrag mini = allocate(MiniFrag.class);
+        ui.minimapfrag = mini;
+        HudFrag hud = allocate(HudFrag.class);
+        ui.hudfrag = hud;
+        ConsoleFrag console = allocate(ConsoleFrag.class);
+        ui.consolefrag = console;
+        ui.planet = allocate(PlanetProbe.class);
+        ui.research = allocate(ResearchProbe.class);
+        ui.schematics = allocate(SchematicsProbe.class);
+        Element[] focuses = {null, new Element(), new Table(), new Element()};
+        set(ui.listfrag, "content", focuses[2]);
+        set(ui.minimapfrag, "elem", focuses[3]);
+        cursors = new Graphics.Cursor[4];
+        for(int i = 0; i < 4; i++) cursors[i] = new Graphics.Cursor(){ @Override public void dispose(){} };
+        ui.repairCursor = cursors[0];
+        ui.drillCursor = cursors[1];
+        ui.targetCursor = cursors[2];
+        ui.unloadCursor = cursors[3];
+        Vars.ui = ui;
+        if(Vars.schematics == null) Vars.schematics = new Schematics();
+        Core.scene = scene;
+        set(renderer, "lights", allocate(Dark.class));
+        Fonts.outline = font();
+        Events.on(LineConfirmEvent.class, e -> log.row(EVENT, 4));
+        Events.on(TapEvent.class, e -> log.row(EVENT, 5, code(e.tile)));
+
+        // what a new one has
+        log = new Log();
+        Desktop made = new Desktop();
+        for(long at : clocks(made)) log.row(RESULT, at);
+        log.row(RESULT, made.panScale, made.panSpeed, made.panBoostSpeed, made.movement.x);
+        desktopOwn(made);
+        String fresh = log.json();
+
+        List<String> cases = new ArrayList<>();
+        for(int number = 0; number < DESKTOPS; number++){
+            int caseSeed = seed + 2000 + number;
+            Rand rand = new Rand(caseSeed);
+            log = new Log();
+            Time.clear();
+            Time.setInternalTime(1000);
+            Time.time = 1000f;
+            Mathf.rand.setSeed(caseSeed + 2);
+            Desktop on = new Desktop();
+            Vars.control.input = on;
+            set(on, "inv", new Inventory());
+            set(on, "config", config);
+            set(on, "planConfig", new PlanConfig());
+            keys.clear();
+            player.boosting = false;
+            player.mouseX = player.mouseY = 0f;
+            for(String flag : flags) Core.settings.put(flag, one(rand, 1));
+            Core.settings.put("detach-camera", false);
+            Core.settings.put("drawhitboxes", false);
+            Core.settings.put("blockstatus", false);
+            Core.settings.put("lasersopacity", 60);
+            Core.settings.put("preferredlaseropacity", 100);
+            makeCase(rand);
+            clearHandler(rand, on);
+            log = new Log();
+            Mathf.rand.setSeed(caseSeed + 1);
+            StringJoiner drawn = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 0; i < DESKTOP_STEPS; i++){
+                aim(rand);
+                prepare(rand, on);
+                keys.clear();
+                press(rand, keys);
+                if(wanted != null) for(int j = 0; j < wanted.length; j++) keys.press(wanted[j], j == 0 ? wantedHow : 0);
+                Binding.commandQueue.value = new KeyBind.Axis(one(rand, 1) ? KeyCode.c : KeyCode.mouseMiddle);
+                if(one(rand, 5)){
+                    String flag = pick(rand, flags);
+                    Core.settings.put(flag, !Core.settings.getBool(flag));
+                }
+                if(Core.settings.getBool("detach-camera") && one(rand, 2)) Core.settings.put("detach-camera", false);
+                scene.over = one(rand, 7);
+                scene.field = one(rand, 15);
+                scene.dialog = one(rand, 15);
+                scene.keyboard = one(rand, 9);
+                scene.scroll = one(rand, 5);
+                scene.focus = pick(rand, focuses);
+                chat.open = one(rand, 11);
+                mini.open = one(rand, 11);
+                hud.open = !one(rand, 5);
+                console.open = one(rand, 11);
+                renderer.cutscene = one(rand, 15);
+                player.gone = one(rand, 9);
+                player.shooting = one(rand, 2);
+                quiet[0].host = one(rand, 5);
+                quiet[0].client = one(rand, 11) && !quiet[0].host;
+                boolean editor = Vars.state.rules.editor;
+                if(one(rand, 9)) Vars.state.rules.editor = true;
+                Vars.state.rules.infiniteResources = one(rand, 5);
+                Vars.state.rules.sector = one(rand, 5) ? Planets.serpulo.sectors.get(15) : null;
+                Vars.state.gameOver = one(rand, 7);
+                Vars.state.won = one(rand, 1);
+                Vars.state.rules.pvp = one(rand, 3);
+                int mode = rand.random(15);
+                Vars.state.set(mode == 0 ? State.menu : mode <= 2 ? State.paused : State.playing);
+                if(one(rand, 5)) on.spectating = units[rand.random(units.length - 1)];
+                // Java's clock can't be set, so a time is either ahead of it or long gone.
+                long soon = Time.millis() + 1000000;
+                on.selectMillis = one(rand, 1) ? soon : 0;
+                on.lastCtrlGroupSelectMillis = one(rand, 1) ? soon : 0;
+                on.lastPayloadKeyTapMillis = one(rand, 1) ? soon : 0;
+                on.lastPayloadKeyHoldMillis = one(rand, 1) ? soon : 0;
+                long[] set = clocks(on);
+                if(one(rand, 5)) Core.settings.remove("distinctcontrolgroups");
+                for(WeaponMount mount : player.of.mounts) mount.target = units[6];
+                delta(rand);
+                log.row(OP, i);
+                log.row(RESULT, on.hint());
+                try{
+                        on.update();
+                }catch(mindustry.net.ValidateException e){
+                    log.row(RESULT, 9999);
+                }
+                for(int j = 0; j < set.length; j++) log.row(RESULT, j, set[j] != clocks(on)[j]);
+                switch(rand.random(7)){
+                    case 0 -> {
+                        KeyCode button = pick(rand, new KeyCode[]{KeyCode.mouseLeft, KeyCode.mouseRight, KeyCode.mouseMiddle});
+                        on.commandMode = !one(rand, 3);
+                        if(one(rand, 1)) on.selectedUnits.add(units[rand.random(1, 5)]);
+                        log.row(RESULT, on.tap(pointer.x, pointer.y, rand.random(1, 2), button), on.touchDown((float)pointer.x, (float)pointer.y, 0, button));
+                    }
+                    case 1 -> {
+                        Schematic cut = Vars.schematics.create(rand.random(W - 1), rand.random(H - 1), rand.random(W - 1), rand.random(H - 1));
+                        cut.tiles.add(new Schematic.Stile(Blocks.itemSource, 0, 0, null, (byte)0));
+                        int how = rand.random(2);
+                        if(how == 2) on.useSchematic(cut);
+                        else on.useSchematic(cut, how == 1);
+                    }
+                    case 2 -> on.panCamera(new Vec2(rand.random(100f), rand.random(100f)));
+                    case 3 -> {
+                        if(one(rand, 1)) Vars.state.set(State.menu);
+                        on.updateState();
+                    }
+                    case 4 -> {
+                        if(one(rand, 5)) on.reset();
+                    }
+                    default -> {
+                    }
+                }
+                log.row(RESULT, on.isBreaking(), on.selectedBlock(), on.isPlacing(), on.getMouseX(), on.getMouseY());
+                Vars.state.set(State.playing);
+                Vars.state.rules.sector = null;
+                Vars.state.rules.editor = editor;
+                Vars.state.gameOver = false;
+                player.gone = false;
+                quiet[0].host = quiet[0].client = false;
+                updateTeams();
+                desktopState(on);
+                Time.globalTime = rand.random(200f);
+                Time.time = rand.random(200f);
+                set(renderer, "camerascale", one(rand, 1) ? 1f : rand.random(1.5f, 6f));
+                Core.camera.update();
+                on.drawBottom();
+                Lines.stroke(3f);
+                on.drawTop();
+                drawn.add("[0, " + take() + "]");
+                Time.time = 1000f;
+                Time.delta = 1f;
+            }
+            for(String flag : new String[]{"detach-camera", "drawhitboxes", "blockstatus"}) log.row(RESULT, Core.settings.getBool(flag));
+            log.row(RESULT, Core.settings.getInt("lasersopacity"), Core.settings.getInt("preferredlaseropacity"));
+            log.row(LAST, Mathf.rand.nextInt(), rand.nextInt());
+            Time.clear();
+            cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + ", \"drawn\": " + drawn + "}");
+        }
+        shown = SHOWN;
+        Binding.commandQueue.value = Binding.commandQueue.defaultValue instanceof KeyBind.Axis a ? a : new KeyBind.Axis((KeyCode)Binding.commandQueue.defaultValue);
+        return "{\"steps\": " + DESKTOP_STEPS + ", \"fresh\": " + fresh + ", \"font\": \"" + FONT.replace("\"", "\\\"").replace("\n", "\\n") + "\", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+    }
+
+    static long[] clocks(DesktopInput on){
+        return new long[]{on.selectMillis, on.lastCtrlGroupSelectMillis, on.lastPayloadKeyTapMillis, on.lastPayloadKeyHoldMillis};
+    }
+
+    static final int DESKTOPS = 40, DESKTOP_STEPS = 50;
+
+    static void desktopOwn(Desktop on){
+        Schematic last = on.lastSchematic;
+        log.row(STATE, on.mode == null ? -1 : on.mode.ordinal(), cursor(on.cursorType), on.selectX, on.selectY, on.schemX, on.schemY, on.lastLineX, on.lastLineY, on.schematicX, on.schematicY, on.selectScale, code(on.splan),
+            on.deleting, on.shouldShoot, on.panning, on.movedPlan, code(on.prevSelected), on.lastCtrlGroup, get(on, "changedCursor"), get(on, "buildPlanMouseOffsetX"), get(on, "buildPlanMouseOffsetY"), on.tappedOne,
+            on.commandRectX, on.commandRectY, on.buildWasAutoPaused, on.recentRespawnTimer, last == null ? -1 : last.tiles.size, last == null ? -1 : last.width, last == null ? -1 : last.height, on.bplan.config == null);
+        for(int i = 0; i < on.controlGroups.length; i++){
+            IntSeq group = on.controlGroups[i];
+            if(group == null) continue;
+            log.row(FOUND, 20, i, group.size);
+            for(int j = 0; j < group.size; j++) log.row(FOUND, 21, group.get(j));
+        }
+    }
+
+    static void desktopState(Desktop on){
+        state(on);
+        desktopOwn(on);
+        Unit unit = player.of;
+        int shoot = 0;
+        int targets = 0;
+        for(WeaponMount mount : unit.mounts) if(mount.target != null) targets++;
+        for(Unit u : units) if(u.controller() instanceof CommandAI ai) log.row(FOUND, 22, id(u), ai.targetPos == null ? (Object)(-1) : ai.targetPos.x, code(ai.attackTarget), ai.commandQueue.size);
+        for(WeaponMount mount : unit.mounts) shoot = shoot * 4 + (mount.shoot ? 1 : 0) + (mount.rotate ? 2 : 0);
+        log.row(PLAYER, unit.x, unit.y, unit.rotation, unit.vel.x, unit.vel.y, unit.aimX, unit.aimY, unit.isShooting, shoot, on.movement.x, on.movement.y, player.boosting, player.mouseX, player.mouseY,
+            unit instanceof Payloadc pay ? pay.payloads().size : -1, targets);
     }
 }
