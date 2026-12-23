@@ -559,8 +559,15 @@ function BuildingComp.configureAny(entity: any, value: any)
 	Call().tileConfig(nil, entity, value)
 end
 
--- Deselect this tile from configuration: control.input.config, on a client. The core is headless.
-function BuildingComp.deselect(_entity: any) end
+-- Deselect this tile from configuration.
+function BuildingComp.deselect(entity: any)
+	if not vars().headless then
+		local config = vars().control.input.config
+		if config:getSelected() == entity then
+			config:hideConfig()
+		end
+	end
+end
 
 -- Called clientside when the client taps a block to config. Returns whether the configuration UI should be shown.
 function BuildingComp.configTapped(_entity: any): boolean

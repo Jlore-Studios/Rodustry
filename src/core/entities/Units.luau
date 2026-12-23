@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Units.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the unit spawn packet; overloads by their arguments.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments.
 
 -- Utility class for unit and team interactions.
 --
@@ -20,8 +20,6 @@
 --   - The @Remote methods are what Java's Call runs on the server. Sending them is transport.
 --   - findEnemyTile and its kin ask Vars.indexer, whose findEnemyTile takes (team, x, y, range, pred) and (team, x, y,
 --     range, priority, pred, source?).
---
--- Partial (port/status.json), erroring "not yet ported": the unit spawn packet of a hosted game.
 local Call = require("../gen/Call")
 local Core = require("../arc/Core")
 local EntityProcess = require("./EntityProcess")
@@ -52,10 +50,6 @@ local cdist, cpriority = 0, 0
 local intResult = 0
 local buildResult: any = nil
 
-local function notPorted(what: string): never
-	error(`Units: not yet ported ({what})`, 3)
-end
-
 -- Vars needs the content, which needs this module's users, so it is required on first use.
 local varsModule: any = nil
 local function vars(): any
@@ -66,7 +60,7 @@ local function vars(): any
 end
 
 local function indexer(): any
-	return vars().indexer or notPorted("the block indexer")
+	return vars().indexer
 end
 
 --prevents allocations in anyEntities

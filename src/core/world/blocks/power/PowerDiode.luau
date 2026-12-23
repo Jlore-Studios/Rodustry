@@ -1,13 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerDiode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, bar, the bar slots and PowerDiodeBuild; no bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A one-way bridge between two graphs: insulated itself, it moves stored power from the
 -- graph behind it to the emptier graph in front, half the gap at a time.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: setBars' back and front bars are stored under their names, their contents error, though the fraction they
---     show is bar's, which is live.
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -15,6 +12,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 
 local f32 = Num.f32
 
@@ -22,10 +20,6 @@ local PowerDiode = setmetatable({}, Block)
 PowerDiode.__index = PowerDiode
 
 export type PowerDiode = any
-
-local function notPorted(what: string): never
-	error(`PowerDiode: not yet ported ({what})`, 3)
-end
 
 function PowerDiode.construct(self: PowerDiode, name: string)
 	Block.construct(self, name)
@@ -50,11 +44,15 @@ end
 function PowerDiode.setBars(self: PowerDiode)
 	Block.setBars(self)
 
-	self:addBar("back", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("back", function(entity: any): any
+		return Bar.new("bar.input", Pal.powerBar, function(): number
+			return self:bar(entity:back())
+		end)
 	end)
-	self:addBar("front", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("front", function(entity: any): any
+		return Bar.new("bar.output", Pal.powerBar, function(): number
+			return self:bar(entity:front())
+		end)
 	end)
 end
 
