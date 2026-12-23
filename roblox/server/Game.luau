@@ -52,6 +52,8 @@ Game.__index = Game
 Game.EXTRA_TICKS = 12 * 60
 -- How often a player may enter: a burst, and how many more each second. Each time, the server sends them all the world.
 Game.ENTERS, Game.ENTERS_PER_SECOND = 3, 0.1
+-- How often the place hears that a player wants to leave, the same way.
+Game.QUITS, Game.QUITS_PER_SECOND = 2, 0.1
 -- A world whose update fails is given up for a new round. When so many rounds in a row fail within this many ticks, the
 -- next one would too.
 Game.MOST_FAILURES, Game.FAILED_EARLY = 3, 60 * 60
@@ -111,6 +113,8 @@ export type Options = {
 	isAdmin: ((player: Player) -> boolean)?,
 	-- Whether a player may enter, and if not, why, for them to read. Everyone may, if nil.
 	mayEnter: ((player: Player) -> (boolean, string?))?,
+	-- Hears a player whose client says that they are done here. They are out of the world then.
+	onLeave: ((player: Player) -> ())?,
 	-- Hears the world's events (docs/API.md), and "world" as each one begins.
 	onEvent: ((event: any) -> ())?,
 }
@@ -144,6 +148,7 @@ export type Game = typeof(setmetatable(
 		-- When the world last wrote its snapshots.
 		synced: number,
 		enters: any,
+		quits: any,
 		-- When the world's date was last seen to.
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
@@ -174,6 +179,7 @@ function Game.new(options: Options): Game
 		told = 0,
 		synced = 0,
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
+		quits = RateLimit.new(Game.QUITS, Game.QUITS_PER_SECOND),
 		dated = options.clock(),
 		out = {},
 		seats = {},
@@ -685,14 +691,30 @@ local function relinked(intent: any): any
 	return out
 end
 
+-- A player who is done here. Also after the game was closed: they have read why, and may still be sent elsewhere.
+local function quit(self: Game, player: Player)
+	local onLeave = self.options.onLeave
+	if onLeave == nil or not self.quits:take(player.UserId, 1, self.options.clock()) then
+		return
+	end
+	local seat = seatOf(self, player)
+	if seat ~= nil and not self.closed then
+		leave(self, seat)
+		deliver(self)
+	end
+	Guard.tell("onLeave", onLeave :: any, player)
+end
+
 -- Does what a player's client sent. Whatever makes no sense, or can't be done, is left undone: the client has its own
 -- game, and the server's packets put that right.
 function Game.take(self: Game, player: Player, data: buffer)
-	if self.closed then
-		return
-	end
 	local intent = Plain.decode(data)
 	if type(intent) ~= "table" or type(intent.type) ~= "string" then
+		return
+	elseif intent.type == "quit" then
+		quit(self, player)
+		return
+	elseif self.closed then
 		return
 	elseif intent.type == "enter" then
 		enter(self, player, intent)

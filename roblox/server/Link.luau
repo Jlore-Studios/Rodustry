@@ -36,10 +36,11 @@ export type Link = typeof(setmetatable(
 	Link
 ))
 
--- onIntent hears each intent that got through. clock gives the time in seconds.
-function Link.new(onIntent: (player: Player, intent: buffer) -> (), clock: () -> number): Link
+-- onIntent hears each intent that got through. clock gives the time in seconds. said is what the place says to its clients
+-- (Remotes.Said).
+function Link.new(onIntent: (player: Player, intent: buffer) -> (), clock: () -> number, said: any): Link
 	local self = setmetatable({
-		remotes = Remotes.create(),
+		remotes = Remotes.create(said),
 		intents = RateLimit.new(Link.INTENTS, Link.INTENTS),
 		bytes = RateLimit.new(Link.BYTES, Link.BYTES),
 	}, Link)

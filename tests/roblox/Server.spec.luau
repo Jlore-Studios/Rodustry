@@ -125,6 +125,9 @@ return keep({ Core, Vars }, {
 					{ { rounds = noting({}), maps = "a" }, `no option "maps"` },
 					{ { rounds = noting({}), most = 0 }, "a whole number from 1" },
 					{ { rounds = noting({}), most = 2.5 }, "a whole number from 1" },
+					{ { rounds = noting({}), straight = "yes" }, `"straight" is a boolean, not a string` },
+					{ { rounds = noting({}), menu = { "join", "workshop" } }, `"menu" has no entry "workshop"` },
+					{ { rounds = noting({}), paused = { "join" } }, `"paused" has no entry "join"` },
 					{ { save = buffer.create(5) }, "World" },
 					{
 						{
@@ -432,6 +435,83 @@ return keep({ Core, Vars }, {
 			assert.errors(function()
 				it.server:letOut(ana.player, nil)
 			end, "the reason as a text")
+		end)
+	end,
+
+	["the clients hear how the place has them come and go"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			assert.equal(it.place.said, { straight = false, leaves = false, menu = nil, paused = nil } :: any)
+		end)
+		setup(function(it)
+			it.start({
+				rounds = noting({}),
+				straight = true,
+				menu = it.Server.MENU,
+				paused = it.Server.PAUSED,
+				onLeave = function() end,
+			})
+			assert.equal(
+				it.place.said,
+				{ straight = true, leaves = true, menu = it.Server.MENU, paused = it.Server.PAUSED }
+			)
+		end)
+	end,
+
+	["the place hears of a player who is done here, and sends them elsewhere"] = function()
+		setup(function(it)
+			local left: { string }, inside = {}, {}
+			local server
+			server = it.start({
+				rounds = noting({}),
+				onLeave = function(player: any)
+					table.insert(left, player.Name)
+					table.insert(inside, #server:players())
+					if player.Name == "bo" then
+						error("no teleport today", 0)
+					end
+				end,
+			})
+			local ana, bo, cy = it.enter("ana"), it.enter("bo"), it.enter("cy")
+			it.beat(1)
+			-- Out of the world is not yet away: their client may only be about to enter again.
+			ana.link:leave()
+			assert.equal(left, {})
+			ana.link:send({ type = "quit" })
+			assert.equal({ left, inside } :: any, { { "ana" }, { 2 } } :: any)
+			-- One who says no more than that is out of the world too.
+			bo.link:send({ type = "quit" })
+			assert.equal({ left, inside } :: any, { { "ana", "bo" }, { 2, 1 } } :: any)
+			assert.equal(#it.warnings, 1)
+			assert.truthy(string.find(it.warnings[1], "the place's onLeave failed: no teleport today", 1, true))
+			assert.equal(names(it), { "cy" })
+			-- Who never was in the world may be done here as well, by the main menu's Quit.
+			local dan = it.place.machine("dan")
+			dan.link:send({ type = "quit" })
+			assert.equal(left, { "ana", "bo", "dan" })
+
+			-- Someone who says it over and over is heard now and then.
+			for _ = 1, 50 do
+				dan.link:send({ type = "quit" })
+			end
+			assert.equal(#left, 4)
+			it.beat(60 * 11)
+			dan.link:send({ type = "quit" })
+			assert.equal(#left, 5)
+
+			-- And once the server has stopped, those who have read why.
+			server:stop("closing")
+			cy.link:send({ type = "quit" })
+			assert.equal(left[6], "cy")
+			assert.equal(#it.warnings, 1)
+		end)
+		-- A place that doesn't ask hears nothing, and nobody is let out.
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana = it.enter("ana")
+			ana.link:send({ type = "quit" })
+			assert.equal(names(it), { "ana" })
+			assert.equal(it.warnings, {})
 		end)
 	end,
 

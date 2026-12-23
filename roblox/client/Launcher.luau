@@ -4,7 +4,8 @@
 -- and shows the loading screen, and once all are there the modules start, and the main menu is up.
 --
 --   Interface.prepare()
---   app:addListener(Launcher.new(stage, screen, provider))     provider: host/HostNet, the way to the server
+--   app:addListener(Launcher.new(stage, screen, provider, place))     provider: host/HostNet, the way to the server
+--                                                                     place: the way in and out (Place)
 --
 -- What differs from upstream's setup():
 --   - Interface.prepare() has done what waits for the server's files: the settings, the texts and the atlas.
@@ -23,6 +24,7 @@ local Fitting = require("./Fitting")
 local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
 local Notices = require("./Notices")
+local Place = require("./Place")
 local Screen = require("./Screen")
 local Stage = require("./Stage")
 local Textures = require("./Textures")
@@ -99,10 +101,15 @@ end
 
 export type Launcher = any
 
-function Launcher.new(stage: Stage.Stage, screen: Screen.Screen, provider: HostNet.HostNet): Launcher
+function Launcher.new(
+	stage: Stage.Stage,
+	screen: Screen.Screen,
+	provider: HostNet.HostNet,
+	place: Place.Place
+): Launcher
 	local self: any = setmetatable({}, Launcher)
 	ApplicationCore.construct(self)
-	self.stage, self.screen, self.provider = stage, screen, provider
+	self.stage, self.screen, self.provider, self.place = stage, screen, provider, place
 	self.finished = false
 	self.loader = nil
 	self.beginTime = 0
@@ -277,6 +284,7 @@ function Launcher.setup(self: Launcher)
 	end, function()
 		screen:frame(function()
 			Fitting.fit()
+			self.place:update()
 			Vars.ui:update()
 		end)
 	end)
@@ -328,6 +336,7 @@ local function start(self: Launcher)
 	Vars.mods.getScripts = Notices.scripts
 	Notices.about(Vars.ui.about)
 	Notices.keepCode(Vars.ui.logic)
+	self.place:prepare()
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())
 	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })
@@ -351,6 +360,7 @@ local function start(self: Launcher)
 		resize()
 		-- Marks the start as done.
 		Vars.finishLaunch()
+		self.place:start()
 	end)
 end
 
