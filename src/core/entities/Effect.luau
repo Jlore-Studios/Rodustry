@@ -24,7 +24,7 @@
 --     (docs/PLAN.md, M14). It sees every effect created, wherever the camera is. What an effect draws from Mathf's
 --     generator only when it is seen (a decal's sprite) comes from a generator of its own, so listening never changes
 --     the world. A client that plays an event calls create on the same effect.
---   - The content effects are ContentData's, by id, and Effect.all has the ones made outside it. get reads both.
+--   - Effect.all has the dump's effects first (ContentData.loadEffects), then those the units' inits and packs make.
 local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
 local Core = require("../arc/Core")
@@ -250,8 +250,7 @@ function Effect.renderContainer(self: Effect, e: any)
 end
 
 function Effect.get(id: number): any?
-	local content = ContentData().effects()
-	local all = if #content > 0 then content else Effect.all
+	local all = Effect.all
 	if id >= #all or id < 0 then
 		return nil
 	end
