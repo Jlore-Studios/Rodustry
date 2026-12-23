@@ -12,13 +12,14 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
 - Slice 3 (`lane/pathfinding-03-control`, stacked on slice 2): `ControlPathfinder`, held to Java's clusters, rays and
   every step of 33 units crossing four worlds that change as they go, and `UnitGroup`, held to Java's places to the
   bit. Left out: the overlay `showDebug` draws, which needs `Drawf.text`.
+- Slice 4 (`lane/pathfinding-04-world`, on slice 3, `lane/world-04-indexer`, `lane/ai-01-controllers` and merge train
+  6): the specs run on the port's own `World`, `Tile` and `Building`, `WaveSpawner`'s shockwave does its damage,
+  `BlockIndexer` sorts a prebuild AI's plans, and `Vars.initWorld()` makes `controlPath` too.
 
 ## Next
 
-1. When the lanes below have landed: `BlockIndexer`'s `PrebuildAI.sortPlans`, `WaveSpawner`'s `Damage.damage`.
-2. `BaseRegistry`, `BaseBuilderAI`, the rest of `ItemUnitStance`, and a parity scenario with a wave walking to a core.
-3. `Vars.init` making `spawner`, `indexer`, `pathfinder` and `controlPath`, in upstream's order. A second `Vars.init`
-   in one process must not leave the first one's listeners behind.
+1. A parity scenario with a wave walking to a core.
+2. `BaseRegistry` and `BaseBuilderAI`, once `Schematics` is in, and the rest of `ItemUnitStance`.
 
 ## Decisions
 
@@ -51,13 +52,9 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
 - `units`: nothing from here is in the way of `UnitType.initPathType` now: both pathfinders and their cost functions are
   in. `pathCost` is a function of `ControlPathfinder.costTypes`, and `pathCostId` its index there.
 - `view`: `Drawf.text`, for `ControlPathfinder`'s debug overlay.
-- `world`: `Tile.nearby`, `setBlock`, `getLinkedTiles` and `solid` with buildings, the tile events, `World.beginMapLoad`
-  and `endMapLoad`, `Building.status`, `checkSolid`, `hitSize`, `damaged`, `within` and `dst`. Until then the specs run on
-  `tests/pathworlds.luau`, a stand-in to replace with the real calls.
+- `distribution` and `defense`: `CoreBuild`, `DoorBuild` and the turrets' buildings. Until a block names its own,
+  `tests/pathworlds.luau` gives it a small stand-in, which goes away by itself.
 - `entities`: `AvoidanceProcess.getAvoidance()` must return a buffer of i32 (4 bytes a tile, from tile 0), or nil.
-- `ai`: `PrebuildAI.sortPlans` (on `lane/ai-01-controllers`), for `BlockIndexer`.
-- `bullets`: `Damage.damage(team, x, y, radius, damage, complete)`, for `WaveSpawner.doShockwave`. Until it lands,
-  `spawnEnemies` errors on a map with ground spawns.
 - `saves`: `Schematics`, for `BaseRegistry` and `BaseBuilderAI`.
 
 ## Open problems

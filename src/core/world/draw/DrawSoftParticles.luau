@@ -1,13 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawSoftParticles.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; draw needs rendering past its checks, load the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none past the language's.
 
--- Soft additive shadow sprites drifting outward in two colors. DrawBlock's header covers what is
--- partial: with no warmup, or a clear base color, draw does nothing, as Java's doesn't.
+-- Soft additive shadow sprites drifting outward in two colors.
+local Angles = require("../../arc/math/Angles")
+local Blending = require("../../arc/graphics/Blending")
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
 local Interp = require("../../arc/math/Interp")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -15,10 +20,6 @@ local DrawSoftParticles = setmetatable({}, DrawBlock)
 DrawSoftParticles.__index = DrawSoftParticles
 
 export type DrawSoftParticles = any
-
-local function notPorted(what: string): never
-	error(`DrawSoftParticles: not yet ported ({what})`, 3)
-end
 
 function DrawSoftParticles.construct(self: DrawSoftParticles)
 	DrawBlock.construct(self)
@@ -45,12 +46,38 @@ end
 
 function DrawSoftParticles.draw(self: DrawSoftParticles, build: any)
 	if build:warmup() > 0 and self.color.a > f32(0.001) then
-		return notPorted("rendering")
+		local a = self.alpha * build:warmup()
+		Draw.color(self.color, a)
+		Draw.blend(Blending.additive)
+		local base = f32(Time.time / self.particleLife)
+		DrawBlock.rand:setSeed(build.id)
+		for _ = 0, self.particles - 1 do
+			local fin = math.fmod((DrawBlock.rand:random(1) + base), 1)
+			local fout = 1 - fin
+			fin = 1 - fin
+			fout = 1 - fout
+			local angle = DrawBlock.rand:random(360) + math.fmod((f32(Time.time / self.rotateScl)), 360)
+			local col = DrawBlock.rand:random(1)
+			Draw.tint(self.color, self.color2, col)
+			local len = self.particleRad * self.particleInterp(fout)
+			Draw.alpha(a * (1 - Mathf.curve(fin, 1 - self.fadeMargin)))
+			local r = self.particleSize * fin * build:warmup() * 2
+			Draw.rect(
+				self.region,
+				build.x + self.x + Angles.trnsx(angle, len),
+				build.y + self.y + Angles.trnsy(angle, len),
+				r,
+				r
+			)
+		end
+		Draw.blend()
+		Draw.reset()
 	end
 end
 
-function DrawSoftParticles.load(_self: DrawSoftParticles, _block: any)
-	return notPorted("Core.atlas")
+function DrawSoftParticles.load(self: DrawSoftParticles, block: any)
+	DrawBlock.load(self, block)
+	self.region = Core.atlas:find("circle-shadow")
 end
 
 -- Whether x is a DrawSoftParticles: its class, or a superclass of its class, is DrawSoftParticles.

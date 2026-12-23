@@ -46,7 +46,7 @@ function ShockMine.construct(self: ShockMine, name: string)
 	self.inaccuracy = 0
 	self.bullet = nil
 	self.teamAlpha = f32(0.3)
-	self.teamRegion = nil
+	self.teamTopRegion = nil -- Java's teamRegion, beside Block's own (ContentRegions)
 
 	self.update = false
 	self.destructible = true

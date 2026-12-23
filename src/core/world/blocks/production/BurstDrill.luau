@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/BurstDrill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the booster stat, the shake and the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the booster stat and the loading of its regions.
 
 -- A drill that charges along speedCurve and bursts its whole dominant count at once, with
 -- a shake and a flash: no hardness scaling, so getDrillTime is drillTime over the item's
@@ -11,23 +11,27 @@
 -- glowColor copies arrowColor as its initializer runs, after Drill's constructor.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: BurstDrillBuild is whole but for its drawing. Its shake errors
---     where there is a renderer, until Effect.shake is whole.
+--   - The building: BurstDrillBuild is whole.
 --     tests/productionreplay.luau holds it to Java, update by update.
---   - Rendering: the regions stay nil; icons hands them back unset, as Drill's does.
+--   - Rendering: the @Load regions are Block.load's to fill, as Drill's are.
 --   - Stats: setStats' booster line reads the bundle text, as Drill's does. The sounds
 --     are nil, as every block's are.
+local Blending = require("../../../arc/graphics/Blending")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Drill = require("./Drill")
 local Effect = require("../../../entities/Effect")
 local Fx = require("../../../content/Fx")
 local Interp = require("../../../arc/math/Interp")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Tmp = require("../../../arc/util/Tmp")
 
 local f32 = Num.f32
 
@@ -201,8 +205,59 @@ function BurstDrillBuild.shouldConsume(self: any): boolean
 	return self.items:total() <= self.block.itemCapacity - self.dominantItems and self.enabled
 end
 
-function BurstDrillBuild.draw(_self: any)
-	notPorted("rendering")
+function BurstDrillBuild.draw(self: any)
+	local block = self.block
+	local x, y = self.x, self.y
+	Draw.rect(block.region, x, y)
+	self:drawDefaultCracks()
+
+	Draw.rect(block.topRegion, x, y)
+	if self.invertTime > 0 and block.topInvertRegion:found() then
+		Draw.alpha(Interp.pow3Out(self.invertTime))
+		Draw.rect(block.topInvertRegion, x, y)
+		Draw.color()
+	end
+
+	if self.dominantItem ~= nil and block.drawMineItem then
+		Draw.color(self.dominantItem.color)
+		Draw.rect(block.itemRegion, x, y)
+		Draw.color()
+	end
+
+	local fract = self.smoothProgress
+	Draw.color(block.arrowColor)
+	for i = 0, 3 do
+		for j = 0, block.arrows - 1 do
+			local arrowFract = block.arrows - 1 - j
+			local a = Mathf.clamp(f32(f32(fract * block.arrows) - arrowFract))
+			Tmp.v1:trns(i * 90 + 45, f32(f32(j * block.arrowSpacing) + block.arrowOffset))
+
+			--TODO maybe just use arrow alpha and draw gray on the base?
+			Draw.z(Layer.block)
+			Draw.color(block.baseArrowColor, block.arrowColor, a)
+			Draw.rect(block.arrowRegion, x + Tmp.v1.x, y + Tmp.v1.y, i * 90)
+
+			Draw.color(block.arrowColor)
+
+			if block.arrowBlurRegion:found() then
+				Draw.z(Layer.blockAdditive)
+				Draw.blend(Blending.additive)
+				Draw.alpha(Mathf.pow(a, 10))
+				Draw.rect(block.arrowBlurRegion, x + Tmp.v1.x, y + Tmp.v1.y, i * 90)
+				Draw.blend()
+			end
+		end
+	end
+	Draw.color()
+
+	if block.glowRegion:found() then
+		Drawf.additive(
+			block.glowRegion,
+			Tmp.c2:set(block.glowColor):aFloat(f32(Mathf.pow(fract, 3) * block.glowColor.a)),
+			x,
+			y
+		)
+	end
 end
 
 -- Whether x is a BurstDrill: its class, or a superclass of its class, is BurstDrill.

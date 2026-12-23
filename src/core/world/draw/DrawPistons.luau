@@ -1,20 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawPistons.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, icons and the plan's missing-icon return; the rest needs rendering and the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none past the language's.
 
--- Piston regions pumping in and out around the block, one per side. DrawBlock's header covers what
--- is partial: with no icon region (every region is nil here, so none is found) the plan draws
--- nothing, as Java's doesn't.
+-- Piston regions pumping in and out around the block, one per side.
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
+local Mathf = require("../../arc/math/Mathf")
+local Tmp = require("../../arc/util/Tmp")
+
+local found = DrawBlock.found
 
 local DrawPistons = setmetatable({}, DrawBlock)
 DrawPistons.__index = DrawPistons
 
 export type DrawPistons = any
-
-local function notPorted(what: string): never
-	error(`DrawPistons: not yet ported ({what})`, 3)
-end
 
 function DrawPistons.construct(self: DrawPistons)
 	DrawBlock.construct(self)
@@ -41,18 +41,38 @@ function DrawPistons.new(): DrawPistons
 	return self
 end
 
-function DrawPistons.drawPlanBlock(self: DrawPistons, _block: any, _plan: any, _list: any)
-	if self.iconRegion ~= nil then
-		return notPorted("rendering")
+function DrawPistons.drawPlanBlock(self: DrawPistons, _block: any, plan: any, _list: any)
+	if found(self.iconRegion) then
+		Draw.rect(self.iconRegion, plan:drawx(), plan:drawy())
 	end
 end
 
-function DrawPistons.draw(_self: DrawPistons, _build: any)
-	return notPorted("rendering")
+function DrawPistons.draw(self: DrawPistons, build: any)
+	for i = 0, self.sides - 1 do
+		local len = Mathf.absin(
+			build:totalProgress() + self.sinOffset + self.sideOffset * self.sinScl * i,
+			self.sinScl,
+			self.sinMag
+		) + self.lenOffset
+		local angle = self.angleOffset + i * 360 / self.sides
+		local reg = if found(self.regiont) and (Mathf.equal(angle, 315) or Mathf.equal(angle, 135))
+			then self.regiont
+			else if angle >= 135 and angle < 315 then self.region2 else self.region1
+		if Mathf.equal(angle, 315) then
+			Draw.yscl = -1
+		end
+		Tmp.v1:trns(angle, len, -self.horiOffset)
+		Draw.rect(reg, build.x + Tmp.v1.x + self.x, build.y + Tmp.v1.y + self.y, angle)
+		Draw.yscl = 1
+	end
 end
 
-function DrawPistons.load(_self: DrawPistons, _block: any)
-	return notPorted("Core.atlas")
+function DrawPistons.load(self: DrawPistons, block: any)
+	DrawBlock.load(self, block)
+	self.region1 = Core.atlas:find(block.name .. self.suffix .. "0", block.name .. self.suffix)
+	self.region2 = Core.atlas:find(block.name .. self.suffix .. "1", block.name .. self.suffix)
+	self.regiont = Core.atlas:find(block.name .. self.suffix .. "-t")
+	self.iconRegion = Core.atlas:find(block.name .. self.suffix .. "-icon")
 end
 
 function DrawPistons.icons(self: DrawPistons, _block: any): { any }
