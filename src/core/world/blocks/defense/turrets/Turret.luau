@@ -61,9 +61,13 @@ export type Turret = any
 -- After being logic-controlled and this much time passes, the turret resumes normal AI.
 Turret.logicControlCooldown = 60 * 2
 
+local unitsModule: any = nil
 -- These modules use the turrets, or are other lanes' still, so they are required on first use.
 local function units(): any
-	return (require :: any)("../../../../entities/Units")
+	if unitsModule == nil then
+		unitsModule = (require :: any)("../../../../entities/Units")
+	end
+	return unitsModule
 end
 
 local function predict(): any

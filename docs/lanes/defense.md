@@ -60,8 +60,8 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
 `lane/defense-07-sounds`: every turret's looping sound and a tractor beam's sound on a client, held to Java. The turrets
 in `VectorsDefenseTurrets` and `VectorsDefenseBeams` have a looping sound that logs what's asked of it now.
 
-`lane/defense-08-bars`: the bars of the turrets, the projectors and the target dummy, and the dummy's settings, on `ui`'s
-`Bar` and `Styles`, with `Building.displayBars`. `VectorsDefenseBars` plays its cases on `VectorsUiScreens`' harness,
+`lane/defense-08-bars`: the bars of the turrets, the projectors and the target dummy, the force projector's table of coolants
+and the dummy's settings, on `ui`'s `Bar` and `Styles`, with `Building.displayBars`. `VectorsDefenseBars` plays its cases on `VectorsUiScreens`' harness,
 whose fonts have no digits: it gives them some, since a field drops what its font can't show.
 
 ## Conventions and decisions
@@ -70,7 +70,7 @@ whose fonts have no digits: it gives them some, since a field drops what its fon
   draws for it is still drawn.
 - `RegenProjector` keeps the last update's id as two halves, since upstream's is a `long`.
 - A block is `tested` with its sounds nil, since its code plays one that is there. What still errors is said in the header:
-  bars and tables (UI), and the target dummy's text (fonts).
+  the target dummy's text (fonts).
 - Drawing is in doubles, but for a layer, which is rounded at each step (`Draw`'s header).
 - `PayloadAmmoTurret` fires its payloads in the order of a Java map keyed by address, so a run's order is its own. The
   vectors set the order on both sides.
@@ -88,7 +88,6 @@ of the same are in, so it's superseded and has no pull request.
 ## Needs
 
 - bullets: `lane/bullets-06-units`, for `turret-scathe`.
-- power: `StatValues.withTooltip` (`lane/power-06-stats`), for `ForceProjector`'s coolant table.
 - view: `Drawf.text` (`lane/view-08-fonts`), for the end of `TargetDummy`'s draw.
 
 ## Open problems

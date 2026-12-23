@@ -8,6 +8,7 @@ local entities = require("../../../../entities")
 local json = require("../../../../../tools/json")
 local screens = require("../../../../screens")
 local Bar = require("../../../../../src/core/ui/Bar")
+local Blocks = require("../../../../../src/core/content/Blocks")
 local CheckBox = require("../../../../../src/core/arc/scene/ui/CheckBox")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local Core = require("../../../../../src/core/arc/Core")
@@ -20,10 +21,14 @@ local Obj = require("../../../../../src/core/java/Obj")
 local ObjectMap = require("../../../../../src/core/arc/struct/ObjectMap")
 local OverdriveProjector = require("../../../../../src/core/world/blocks/defense/OverdriveProjector")
 local PayloadAmmoTurret = require("../../../../../src/core/world/blocks/defense/turrets/PayloadAmmoTurret")
+local Stat = require("../../../../../src/core/world/meta/Stat")
+local StatCat = require("../../../../../src/core/world/meta/StatCat")
+local Stats = require("../../../../../src/core/world/meta/Stats")
 local Table = require("../../../../../src/core/arc/scene/ui/layout/Table")
 local TargetDummy = require("../../../../../src/core/world/blocks/defense/TargetDummy")
 local Team = require("../../../../../src/core/game/Team")
 local TextField = require("../../../../../src/core/arc/scene/ui/TextField")
+local Vars = require("../../../../../src/core/Vars")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/defense-bars.json"))
 local f32 = Num.f32
@@ -152,6 +157,37 @@ return {
 					fast[1].efficiency, fast[2].efficiency = v, v
 				end,
 			})
+		end)
+	end,
+
+	["what cools the force projector is listed as Java's is"] = function()
+		hosted(function()
+			local had = {}
+			for _, liquid in Vars.content:liquids() do
+				had[liquid] = { liquid.uiIcon, liquid.localizedName }
+				liquid.uiIcon = (Core.atlas :: any):find("liquid-" .. liquid.name)
+				liquid.localizedName = liquid.name
+			end
+			local force = (Blocks :: any).forceProjector
+			local before = table.clone(force)
+			force.stats = Stats.new()
+			local ok, e = pcall(function()
+				force:init()
+				force:setStats()
+				local boosters = force.stats:toMap():get(StatCat.optional):get(Stat.booster)
+				screens.play(vectors.cases.coolants, function(root)
+					boosters:peek()(root)
+				end, {})
+			end)
+			for key in table.clone(force) do
+				force[key] = before[key]
+			end
+			for liquid, was in had do
+				liquid.uiIcon, liquid.localizedName = was[1], was[2]
+			end
+			if not ok then
+				error(e, 0)
+			end
 		end)
 	end,
 

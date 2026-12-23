@@ -284,7 +284,7 @@ end
 -- The first value.
 function BoolSeq.first(self: BoolSeq): boolean
 	if self.size == 0 then
-		error("Array is empty.", 2)
+		error("IllegalStateException: Array is empty.", 0)
 	end
 	return self.items[1]
 end

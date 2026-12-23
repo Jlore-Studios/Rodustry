@@ -21,9 +21,14 @@ local function new(id: number, name: string): Attribute
 	return setmetatable({ id = id, name = name }, Attribute)
 end
 
+local varsModule: any = nil
+
 -- The environmental value for this attribute.
 function Attribute.env(self: Attribute): number
-	local state = (require :: any)("../../Vars").state
+	if varsModule == nil then
+		varsModule = (require :: any)("../../Vars")
+	end
+	local state = varsModule.state
 	if state == nil then
 		return 0
 	end
