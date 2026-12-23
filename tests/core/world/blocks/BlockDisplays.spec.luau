@@ -9,6 +9,8 @@ local keep = require("../../../keep")
 local screens = require("../../../screens")
 
 local AttributeCrafter = require("../../../../src/core/world/blocks/production/AttributeCrafter")
+local Attribute: any = require("../../../../src/core/world/meta/Attribute")
+local BeamDrill = require("../../../../src/core/world/blocks/production/BeamDrill")
 local Blocks: any = require("../../../../src/core/content/Blocks")
 local Button = require("../../../../src/core/arc/scene/ui/Button")
 local CharacterOverlay: any = require("../../../../src/core/world/blocks/environment/CharacterOverlay")
@@ -16,7 +18,9 @@ local Color = require("../../../../src/core/arc/graphics/Color")
 local ColoredFloor: any = require("../../../../src/core/world/blocks/environment/ColoredFloor")
 local ColoredWall: any = require("../../../../src/core/world/blocks/environment/ColoredWall")
 local Core = require("../../../../src/core/arc/Core")
+local Drill = require("../../../../src/core/world/blocks/production/Drill")
 local Fonts: any = require("../../../../src/core/ui/Fonts")
+local GameState: any = require("../../../../src/core/core/GameState")
 local HeatConductor = require("../../../../src/core/world/blocks/heat/HeatConductor")
 local HeatCrafter: any = require("../../../../src/core/world/blocks/production/HeatCrafter")
 local HeatProducer = require("../../../../src/core/world/blocks/heat/HeatProducer")
@@ -26,6 +30,7 @@ local JavaString = require("../../../../src/core/java/JavaString")
 local Num = require("../../../../src/core/java/Num")
 local Obj = require("../../../../src/core/java/Obj")
 local OreBlock: any = require("../../../../src/core/world/blocks/environment/OreBlock")
+local Pump = require("../../../../src/core/world/blocks/production/Pump")
 local RuneOverlay: any = require("../../../../src/core/world/blocks/environment/RuneOverlay")
 local Separator: any = require("../../../../src/core/world/blocks/production/Separator")
 local Stat = require("../../../../src/core/world/meta/Stat")
@@ -44,7 +49,7 @@ Vars.content:init()
 
 -- Runs as the recorder's cases do, its liquids named as they are, then puts those and the picker back.
 local function hosted(run: () -> ())
-	local ui, liquids = Vars.ui, {}
+	local ui, state, indexer, liquids = Vars.ui, Vars.state, Vars.indexer, {}
 	local ok, e = pcall(screens.hosted, vectors, function()
 		for _, font in { Fonts.def, Fonts.outline } do
 			local data = font:getData()
@@ -65,7 +70,7 @@ local function hosted(run: () -> ())
 	for liquid, name in liquids do
 		liquid.localizedName = name
 	end
-	Vars.ui = ui
+	Vars.ui, Vars.state, Vars.indexer = ui, state, indexer
 	if not ok then
 		error(e, 0)
 	end
@@ -115,9 +120,12 @@ end
 
 local classes: { [string]: any } = {
 	AttributeCrafter = AttributeCrafter,
+	BeamDrill = BeamDrill,
+	Drill = Drill,
 	HeatConductor = HeatConductor,
 	HeatCrafter = HeatCrafter,
 	HeatProducer = HeatProducer,
+	Pump = Pump,
 	WallCrafter = WallCrafter,
 }
 
@@ -189,6 +197,47 @@ return keep({ Core, Vars }, {
 			for block, stats in had do
 				block.stats = stats
 			end
+			if not ok then
+				error(e, 0)
+			end
+		end)
+	end,
+
+	["what a block's size multiplies is rounded at each step"] = function()
+		hosted(function()
+			-- The attribute's list shows in a game alone, whose map has one kind of vent.
+			Vars.state = GameState.new()
+			Vars.state:set(GameState.State.playing)
+			Vars.indexer = {
+				isBlockPresent = function(_self: any, block: any): boolean
+					return block == Blocks.redStoneVent
+				end,
+			}
+			local icon = Blocks.redStoneVent.uiIcon
+			Blocks.redStoneVent.uiIcon = Core.atlas:find("vent-shown")
+			local ok, e = pcall(screens.play, vectors.cases.products, function(root: any)
+				for i, case in vectors.products do
+					local name, size, number = case[1], case[2], float(case[3])
+					local block = classes[name].new(`shown-sized-{i - 1}`)
+					local stat = Stat.drillSpeed
+					if name == "Pump" then
+						block.pumpAmount = number
+						stat = Stat.output
+					elseif name == "AttributeCrafter" then
+						block.boostScale, block.baseEfficiency, block.attribute = number, 0, Attribute.steam
+						stat = Stat.tiles
+					else
+						block.drillTime = number
+					end
+					block.size = size
+					block.stats = Stats.new()
+					block:setStats()
+					root:tableCons(function(t: any)
+						block.stats:toMap():get(stat.category):get(stat):peek()(t)
+					end):row()
+				end
+			end, {})
+			Blocks.redStoneVent.uiIcon = icon
 			if not ok then
 				error(e, 0)
 			end

@@ -111,7 +111,7 @@ function WallCrafter.setStats(self: WallCrafter)
 
 	self.stats:add(Stat.output, self.output)
 	self.stats:add(Stat.tiles, StatValues.blocks(self.attribute, self.floating, 1, true, false))
-	self.stats:add(Stat.drillSpeed, f32(60 / self.drillTime * self.size), StatUnit.itemsSecond)
+	self.stats:add(Stat.drillSpeed, f32(f32(60 / self.drillTime) * self.size), StatUnit.itemsSecond)
 
 	local consItems = self.itemConsumer ~= nil
 

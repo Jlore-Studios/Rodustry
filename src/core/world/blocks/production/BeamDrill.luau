@@ -191,7 +191,7 @@ function BeamDrill.setStats(self: BeamDrill)
 		end)
 	)
 
-	self.stats:add(Stat.drillSpeed, f32(60 / self.drillTime * self.size), StatUnit.itemsSecond)
+	self.stats:add(Stat.drillSpeed, f32(f32(60 / self.drillTime) * self.size), StatUnit.itemsSecond)
 
 	if self.optionalBoostIntensity ~= 1 then
 		local consBase = self:findConsumer(function(f: any): boolean

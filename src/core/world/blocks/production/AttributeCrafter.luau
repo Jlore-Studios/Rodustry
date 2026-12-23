@@ -132,7 +132,7 @@ function AttributeCrafter.setStats(self: AttributeCrafter)
 			if self.baseEfficiency <= f32(0.0001) then Stat.tiles else Stat.affinities,
 			self.attribute,
 			self.floating,
-			f32(self.boostScale * self.size * self.size),
+			f32(f32(self.boostScale * self.size) * self.size),
 			f32(self.outputScale * self.size * self.size),
 			Seq.with(table.unpack(self.outputItems)),
 			self.craftTime,
@@ -143,7 +143,7 @@ function AttributeCrafter.setStats(self: AttributeCrafter)
 			if self.baseEfficiency <= f32(0.0001) then Stat.tiles else Stat.affinities,
 			self.attribute,
 			self.floating,
-			f32(self.boostScale * self.size * self.size),
+			f32(f32(self.boostScale * self.size) * self.size),
 			not self.displayEfficiency
 		)
 	end

@@ -14,6 +14,7 @@ import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.scene.ui.*;
 import arc.struct.*;
+import arc.util.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
@@ -164,6 +165,59 @@ public class VectorsPowerBlocks{
         return c;
     }
 
+    /** The numbers that are products of a block's size: [the class, its size, its number]. */
+    static final Object[][] sized = new Object[60][];
+
+    static{
+        String[] names = {"Pump", "Drill", "BeamDrill", "WallCrafter", "AttributeCrafter"};
+        Rand sizes = new Rand(17);
+        for(int i = 0; i < sized.length; i++) sized[i] = new Object[]{names[i % 5], sizes.random(1, 7), i % 5 == 0 ? sizes.random(0.5f) : i % 5 == 4 ? sizes.random(0.1f, 2f) : sizes.random(20f, 700f)};
+        // Where one rounding of the whole product shows another number than a rounding at each step.
+        Object[][] shown = {{"Pump", 3, 0.22f}, {"Drill", 6, 62.5f}, {"BeamDrill", 3, 30005f}, {"WallCrafter", 6, 60010f}, {"AttributeCrafter", 3, 0.11f}, {"AttributeCrafter", 3, 0.71f}};
+        System.arraycopy(shown, 0, sized, 0, shown.length);
+    }
+
+    /** An indexer of a map with one kind of vent, for the attribute's list, which shows in a game alone. */
+    static class Vents extends mindustry.ai.BlockIndexer{
+        @Override
+        public boolean isBlockPresent(Block block){
+            return block == Blocks.redStoneVent;
+        }
+    }
+
+    static Case products() throws Exception{
+        Case c = new Case();
+        Vars.indexer = allocate(Vents.class);
+        Blocks.redStoneVent.uiIcon = Core.atlas.find("vent-shown");
+        Vars.state.set(GameState.State.playing);
+        c.after = () -> {
+            Vars.indexer = null;
+            Vars.state.set(GameState.State.menu);
+        };
+        c.build = root -> {
+            for(Object[] made : sized){
+                String name = (String)made[0], id = "shown-sized-" + Structs.indexOf(sized, made);
+                float number = (Float)made[2];
+                Block block;
+                Stat stat = Stat.drillSpeed;
+                switch(name){
+                    case "Pump" -> { Pump b = new Pump(id); b.pumpAmount = number; block = b; stat = Stat.output; }
+                    case "Drill" -> { Drill b = new Drill(id); b.drillTime = number; block = b; }
+                    case "BeamDrill" -> { BeamDrill b = new BeamDrill(id); b.drillTime = number; block = b; }
+                    case "WallCrafter" -> { WallCrafter b = new WallCrafter(id); b.drillTime = number; block = b; }
+                    default -> { AttributeCrafter b = new AttributeCrafter(id); b.boostScale = number; b.baseEfficiency = 0f; b.attribute = Attribute.steam; block = b; stat = Stat.tiles; }
+                }
+                block.size = (Integer)made[1];
+                block.stats = new Stats();
+                block.setStats();
+                Stat shown = stat;
+                root.table(t -> block.stats.toMap().get(shown.category).get(shown).peek().display(t)).row();
+            }
+        };
+        c.steps = new Object[]{"act", 0.1};
+        return c;
+    }
+
     static final Rand rand = new Rand(81);
 
     /** A made block's fields and a building's, as {"name": a float's bits or a boolean}. */
@@ -302,6 +356,10 @@ public class VectorsPowerBlocks{
         cases.add("\"letters\": " + play(field(new CharacterOverlay("shown-letters"))));
         cases.add("\"runes\": " + play(field(new RuneOverlay("shown-runes"))));
         cases.add("\"separators\": " + play(separators()));
+        cases.add("\"products\": " + play(products()));
+        StringJoiner products = new StringJoiner(", ", "[", "]");
+        for(Object[] made : sized) products.add("[" + str((String)made[0]) + ", " + made[1] + ", " + Float.floatToIntBits((Float)made[2]) + "]");
+        out.add("\"products\": " + products);
         out.add("\"cases\": " + cases).add("\"texts\": " + words).add("\"typed\": " + typed).add("\"configs\": " + config).add("\"ores\": " + ores()).add("\"bars\": " + bars());
     }
 }

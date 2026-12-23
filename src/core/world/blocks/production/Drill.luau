@@ -284,7 +284,7 @@ function Drill.setStats(self: Drill)
 		)
 	)
 
-	self.stats:add(Stat.drillSpeed, f32(60 / self.drillTime * self.size * self.size), StatUnit.itemsSecond)
+	self.stats:add(Stat.drillSpeed, f32(f32(f32(60 / self.drillTime) * self.size) * self.size), StatUnit.itemsSecond)
 
 	if self.liquidBoostIntensity ~= 1 then
 		local consBase = self:findConsumer(function(f: any): boolean
