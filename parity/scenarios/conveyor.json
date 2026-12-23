@@ -1,0 +1,17 @@
+{
+  "about": "A line of conveyors around a corner, from an item source into a core: each belt's items, spacing and speed.",
+  "pending": "the world's tiles and buildings (world), then conveyors (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 15, "y": 15},
+    {"block": "item-source", "x": 5, "y": 5, "config": {"item": "copper"}},
+    {"block": "conveyor", "x": 6, "x2": 14, "y": 5, "rotation": 0},
+    {"block": "conveyor", "x": 15, "y": 5, "y2": 9, "rotation": 1},
+    {"block": "titanium-conveyor", "x": 15, "y": 10, "y2": 13, "rotation": 1}
+  ],
+  "ticks": 300,
+  "sample": 60,
+  "metrics": ["cores", "buildings", "builds", "rand"],
+  "probe": {"conveyor": ["ids", "xs", "ys", "len", "minitem", "clogHeat"], "titanium-conveyor": ["len", "minitem"]}
+}
