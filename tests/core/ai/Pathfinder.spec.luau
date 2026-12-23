@@ -15,6 +15,7 @@ local GameState = require("../../../src/core/core/GameState")
 local Num = require("../../../src/core/java/Num")
 local PathClock = require("../../../src/core/ai/PathClock")
 local Pathfinder = require("../../../src/core/ai/Pathfinder")
+local Rand = require("../../../src/core/arc/math/Rand")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
@@ -163,6 +164,46 @@ return pathworlds.tests({
 				end
 			end
 		end)
+	end,
+
+	["a map's tiles are packed together as each is packed by itself"] = function()
+		local floors = { "stone", "deep-water", "deep-water", "deep-water", "shallow-water", "slag", "space", "empty" }
+		local blocks =
+			{ "stone-wall", "copper-wall", "door", "boulder", "shielded-wall", "core-shard", "thorium-wall-large" }
+		local seen: { [number]: boolean } = {}
+		local kinds = 0
+		for seed = 1, 6 do
+			local pathfinder = load(worlds[1])
+			local world, rand = Vars.world, Rand.new(seed)
+			Vars.state.rules.coreCapture = seed % 2 == 0
+			world:loadGenerator(30 + seed, 24, function(tiles: any)
+				tiles:fill()
+				for i = 0, tiles.width * tiles.height - 1 do
+					-- patches of one floor, so that some deep tiles have only deep ones around them
+					local tile = tiles:geti(i)
+					local patch = (tile.x // 5 + tile.y // 4 * 7 + seed) % #floors
+					local name = if rand:chance(0.05)
+						then floors[rand:randomInt(#floors - 1) + 1]
+						else floors[patch + 1]
+					tile:setFloor(Vars.content:block(name))
+				end
+				for _ = 1, 60 do
+					local tile = tiles:get(rand:randomInt(3, tiles.width - 4), rand:randomInt(3, tiles.height - 4))
+					local block = Vars.content:block(blocks[rand:randomInt(#blocks - 1) + 1])
+					tile:setBlock(block, Team.baseTeams[rand:randomInt(2) + 1], 0)
+				end
+			end)
+			assert.equal(pathfinder.tileCount, (30 + seed) * 24)
+			for i = 0, pathfinder.tileCount - 1 do
+				local got = buffer.readi32(pathfinder.tiles, i * 4)
+				assert.equal(got, pathfinder:packTile(world.tiles:geti(i)), `seed {seed}, tile {i}`)
+				if not seen[got] then
+					seen[got] = true
+					kinds += 1
+				end
+			end
+		end
+		assert.truthy(kinds > 100, `{kinds} different tiles`)
 	end,
 
 	["a limit on the steps of a pass changes when a field is done, not what it is"] = function()
