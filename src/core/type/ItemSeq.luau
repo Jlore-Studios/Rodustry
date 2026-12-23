@@ -1,13 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/ItemSeq.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: overloads are one method each, told apart as they run.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: every overload of a method is one, told apart by its arguments.
 
 -- A count of every item: one slot an item, plus the total. Saves and the campaign keep items this way.
 --
 -- The translation:
 -- - Java's int[] values is a Luau array of the same length, from 1: an item's slot is its id + 1, sized by the content
 --   when the ItemSeq is made, as Java's field initializer sizes it. The total field keeps its name: no method shares
---   it. Counts are plain numbers, as ItemModule keeps its.
+--   it. A count and the total are Java's ints, which wrap.
 -- - ItemSeq() and ItemSeq(Seq<ItemStack>) are new(stacks?): a Seq's stacks are added in order.
 -- - The add, has and remove overloads are one method each, told apart as they run: an item and an amount, a bare item
 --   (one of it), an ItemStack, an array of them, an ItemSeq, or an ItemModule (add only), each of the last three by
@@ -21,8 +21,11 @@
 local Item = require("./Item")
 local ItemStack = require("./ItemStack")
 local Json = require("../arc/util/serialization/Json")
+local Num = require("../java/Num")
 local Seq = require("../arc/struct/Seq")
 local Vars = require("../Vars")
+
+local int32 = Num.int32
 
 local ItemSeq = {}
 ItemSeq.__index = ItemSeq
@@ -141,8 +144,8 @@ function ItemSeq.add(self: ItemSeq, stacks: any, amount: number?)
 		if item.id >= #self.values then
 			return -- data patches can change item array length
 		end
-		self.values[item.id + 1] += amount
-		self.total += amount
+		self.values[item.id + 1] = int32(self.values[item.id + 1] + amount)
+		self.total = int32(self.total + amount)
 		return
 	end
 	if ItemModule().instanceOf(stacks) or ItemSeq.instanceOf(stacks) then
@@ -183,12 +186,12 @@ function ItemSeq.read(self: ItemSeq, _json: any, jsonData: any)
 	self.total = 0
 	for _, item in Vars.content:items() do
 		self.values[item.id + 1] = jsonData:getInt(item.name, 0)
-		self.total += self.values[item.id + 1]
+		self.total = int32(self.total + self.values[item.id + 1])
 	end
 end
 
 function ItemSeq.toString(self: ItemSeq): string
-	-- On first use: JsonIO needs this class.
+	-- JsonIO is required here, on use: it needs this class.
 	local JsonIO = (require :: any)("../io/JsonIO")
 	return JsonIO.print(JsonIO.write(self))
 end

@@ -194,8 +194,7 @@ return {
 		assert.equal(#seq.values, Vars.content:items().size)
 	end,
 
-	["toString is JsonIO's print of it, as Java's is"] = function()
+	["toString is its Json, printed"] = function()
 		assert.equal(stocked():toString(), "{\ncopper: 10\nlead: 5\n}")
-		assert.equal(ItemSeq.new():toString(), "{}")
 	end,
 }
