@@ -127,6 +127,8 @@ return {
 
 	["without a generator, initialize makes one for its file"] = function()
 		Vars.init()
+		-- As before the game's maps are there, when the generator has no map.
+		Vars.maps = nil :: any
 		local p = SectorPreset.new("groundZero")
 		p:initialize(planet({ { preset = nil } :: any }, nil), 0)
 		assert.truthy(getmetatable(p.generator) == FileMapGenerator)

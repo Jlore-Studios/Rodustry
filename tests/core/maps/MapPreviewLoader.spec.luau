@@ -23,6 +23,9 @@ local tests: { [string]: () -> () } = {}
 
 tests["a client keeps the server's fog, schematics and static fog, as Java"] = function()
 	local ops = json.decode(fs.readFile("data/upstream/vectors/previewguards.json")).scenarios[1]
+	-- Only the loader hears these events, as in Java's run: another spec's Vars.init leaves listeners that want a world.
+	-- keep puts them back.
+	Events.clear()
 	local anyVars: any = Vars
 	anyVars.state = GameState.new()
 	local rules = anyVars.state.rules

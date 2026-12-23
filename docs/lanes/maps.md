@@ -25,7 +25,9 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
   `CubemapMesh`, `Planet`'s drawing, loaders, rays and planes, the planets' `ruleSetter`s, the planets' `Shaders`, and
   from Arc `Mesh`, `VertexAttribute`, `Camera3D`, `VertexBatch3D` and `PlaneBatch3D`. Upstream's renderer draws 40
   scenes on an OpenGL that takes notes, and the port's list has the same meshes, uniforms and state in the same order,
-  to the bit. `ContentParser.parseMesh`, whose `MatMesh` waited for `Mat3D`, makes Java's meshes too. The dump's planets have real generators now (`ContentData`), so `planet.generator` can be used as Java's.
+  to the bit. The two batches by themselves, with every kind of vertex and sprite, and a new planet's fields are held to
+  Java's too. `ContentParser.parseMesh`, whose `MatMesh` waited for `Mat3D`, makes Java's meshes. The dump's planets
+  have real generators now (`ContentData`), so `planet.generator` can be used as Java's.
 
 ## Next
 
@@ -57,8 +59,8 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
   numbers is `noiseAt`, and `noise` tells the others apart by how many they take. The field `ore` is `oreField`.
 - **3D drawing has no OpenGL.** What it would tell OpenGL is steps of the draw list, by `Core.batch:call`: "mesh", "gl"
   and the "bloom" ones (`src/view/DrawList.luau` lists them; `Mesh`, `Gl` and `Bloom` in `src/core/arc/graphics` say
-  what each holds). A mesh's step has its vertices in a buffer and a copy of its shader's uniforms. `Gl`, `gl/Shader` and
-  `Bloom` are original files in the place of Arc's.
+  what each holds). A mesh's step has its vertices in a buffer and a copy of its shader's uniforms. `Gl`, `gl/Shader`
+  and `Bloom` are original files in the place of Arc's.
 - `Draw.batch(next, run)` sets `next.outer`, the batch it takes the place of: `PlaneBatch3D` has no list of its own, and
   sends its meshes there.
 - `Mesh.setVertices` makes a new buffer each time, since the step before may still hold the last one.
