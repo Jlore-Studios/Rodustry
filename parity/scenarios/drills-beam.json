@@ -1,0 +1,29 @@
+{
+  "about": "A plasma bore that reaches one ore wall in two, gets hydrogen, then has its wall taken away, and a large one with two ores.",
+  "pending": "the world's tiles and buildings (world), drills (production), consumers (liquids), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
+    {"x": 9, "y": 5, "y2": 6, "block": "beryllic-stone-wall"},
+    {"x": 9, "y": 5, "overlay": "ore-wall-beryllium"},
+    {"x": 10, "y": 13, "y2": 15, "block": "stone-wall"},
+    {"x": 10, "y": 13, "y2": 15, "overlay": "ore-wall-tungsten"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "plasma-bore", "x": 5, "y": 5, "rotation": 0},
+    {"block": "power-source", "x": 5, "y": 4},
+    {"block": "large-plasma-bore", "x": 6, "y": 14, "rotation": 0},
+    {"block": "power-source", "x": 6, "y": 12},
+    {"block": "liquid-source", "x": 6, "y": 16, "config": {"liquid": "hydrogen"}}
+  ],
+  "actions": [
+    {"tick": 120, "do": "place", "block": "liquid-source", "x": 6, "y": 7, "config": {"liquid": "hydrogen"}},
+    {"tick": 300, "do": "tile", "x": 9, "y": 5, "block": "air"}
+  ],
+  "ticks": 480,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "plasma-bore": ["time", "warmup", "boostWarmup", "lastDrillSpeed", "facingAmount", "lastItem", "facing"],
+    "large-plasma-bore": ["time", "warmup", "boostWarmup", "lastDrillSpeed", "facingAmount", "lastItem", "facing"]
+  }
+}
