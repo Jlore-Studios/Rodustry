@@ -123,8 +123,15 @@ return {
 	["the core's module has the extraction's revisions, by save id"] = function()
 		local data = extraction()
 		local held = 0
+		-- A component's class can be in any package, and the revisions say only its own name.
+		local ids: { [string]: number } = {}
+		for class, id in data.classIds do
+			local name = string.match(class, "[^%.]+$") :: string
+			assert.equal(ids[name], nil, `two classes called {name}`)
+			ids[name] = id
+		end
 		for name, entity in data.entities do
-			local id = data.classIds[name] or data.classIds[`mindustry.entities.comp.{name}`]
+			local id = ids[name]
 			if id == nil then
 				continue
 			end

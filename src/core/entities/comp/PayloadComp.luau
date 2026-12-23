@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/PayloadComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: a payload dropped on a client asks no netClient.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments, listed below.
 
 -- A unit that carries units and buildings.
 --
 --   - canPickup and pickup take a unit or a building, and tell them apart as they run.
---   - Partial (port/status.json): what a client's netClient is told of a payload it drops is not yet ported.
 local Build = require("../../world/Build")
 local BuildPayload = require("../../world/blocks/payloads/BuildPayload")
 local EntityGroup = require("../EntityGroup")
@@ -74,9 +73,6 @@ end
 local function clearRemoved(unit: any)
 	local Vars = vars()
 	if Vars.net:client() then
-		if Vars.netClient == nil then
-			error("PayloadComp: not yet ported (Vars.netClient)", 2)
-		end
 		Vars.netClient:clearRemovedEntity(unit.id)
 	end
 end

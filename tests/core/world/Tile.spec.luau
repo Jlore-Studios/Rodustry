@@ -420,9 +420,6 @@ return keep({ Vars }, {
 			tile:changed()
 		end, "Tile: not yet ported (Vars.world)")
 		assert.errors(function()
-			tile:display({})
-		end, "Tile: not yet ported (UI)")
-		assert.errors(function()
 			Tile.setTileBlocks(wall, Team.derelict, { 0 })
 		end, "Tile: not yet ported (Vars.world)")
 		-- A client's renderer, once there is a world.

@@ -439,7 +439,7 @@ return {
 		end)
 	end,
 
-	["bars store their functions, which error until the UI lands"] = function()
+	["bars store their functions by name"] = function()
 		withWorld(function()
 			local block = newBlock()
 			local fn = function()
@@ -451,20 +451,12 @@ return {
 			assert.equal(block.barMap:get("custom"), nil)
 			block:setBars()
 			assert.truthy(block.barMap:get("health") ~= nil)
-			assert.errors(function()
-				block.barMap:get("health")(nil)
-			end, "not yet ported (UI)")
 			block:addLiquidBar({ name = "water" })
 			assert.truthy(block.barMap:get("liquid-water") ~= nil)
-			assert.errors(function()
-				block.barMap:get("liquid-water")(nil)
-			end, "not yet ported (UI)")
 			block:addLiquidBarFunc(function()
 				return nil
 			end)
-			assert.errors(function()
-				block.barMap:get("liquid")(nil)
-			end, "not yet ported (UI)")
+			assert.truthy(block.barMap:get("liquid") ~= nil)
 			block.unitCapModifier = 1
 			block:setBars()
 			assert.equal(block.stats.dirty, true, "setBars states the unit cap")

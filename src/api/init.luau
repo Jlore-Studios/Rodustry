@@ -13,6 +13,9 @@ export type World = World.World
 export type WorldOptions = World.Options
 export type WorldEvent = World.Event
 export type WorldStatus = World.Status
+export type JoinOptions = World.JoinOptions
+export type Player = World.Player
+export type Intent = World.Intent
 
 local Api = {
 	upstream = Upstream,
