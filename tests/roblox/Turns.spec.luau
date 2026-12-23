@@ -48,6 +48,8 @@ return keep({ Core, Vars }, {
 		assert.equal(frames(newTeams(), "1111"), "1010")
 		-- With few frames a second none does.
 		seconds = 1 / 10
+		assert.equal(frames(teams, "1111"), "1010")
+		seconds = 1 / 7
 		assert.equal(frames(teams, "1111"), "1111")
 		seconds, client = 1 / 60, false
 		assert.equal(frames(teams, "1111"), "1111")

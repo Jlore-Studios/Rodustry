@@ -14,8 +14,9 @@ local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Turns = {}
 
--- The longest that either rests, in seconds: with fewer than 14 frames a second both have each.
-Turns.LONGEST = 1 / 7
+-- The longest that either rests, in seconds: with fewer than 8 frames a second both have each. A device that slow needs the
+-- rest most, and what moves glides in every frame.
+Turns.LONGEST = 1 / 4
 
 -- Whether a key, a button or a finger went down or up, or a wheel turned, in this frame. Then nothing waits.
 function Turns.pressed(): boolean
