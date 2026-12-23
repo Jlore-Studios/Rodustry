@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadSource.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- Generic building that produces other buildings (upstream's summary): a
 -- sandbox source that makes whichever block or unit it is configured with,
@@ -10,14 +10,12 @@
 -- those modules, and the handlers swap the building's configured payload
 -- out and restart its scale as upstream's do. canProduce's two forms (a
 -- Block, a UnitType) are one method, told apart as it runs.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - UI: buildConfiguration.
 local Block = require("../../Block")
 local BuildPayload = require("./BuildPayload")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local ItemSelection = require("../ItemSelection")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
@@ -33,10 +31,6 @@ local PayloadSource = setmetatable({}, PayloadBlock)
 PayloadSource.__index = PayloadSource
 
 export type PayloadSource = any
-
-local function notPorted(what: string): never
-	error(`PayloadSource: not yet ported ({what})`, 3)
-end
 
 function PayloadSource.construct(self: PayloadSource, name: string)
 	PayloadBlock.construct(self, name)
@@ -147,8 +141,24 @@ function PayloadSourceBuild.onCommand(self: PayloadSourceBuild, target: any)
 	self.commandPos = target
 end
 
-function PayloadSourceBuild.buildConfiguration(_self: PayloadSourceBuild, _table: any)
-	notPorted("UI")
+function PayloadSourceBuild.buildConfiguration(self: PayloadSourceBuild, into: any)
+	local block, content = self.block, Vars.content
+	local function canProduce(made: any): boolean
+		return block:canProduce(made)
+	end
+	ItemSelection.buildTable(
+		block,
+		into,
+		content:blocks():select(canProduce):addAll(content:units():select(canProduce)),
+		function(): any
+			return self:config()
+		end,
+		function(value: any)
+			self:configure(value)
+		end,
+		block.selectionRows,
+		block.selectionColumns
+	)
 end
 
 function PayloadSourceBuild.config(self: PayloadSourceBuild): any?

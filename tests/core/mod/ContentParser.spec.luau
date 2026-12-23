@@ -3,6 +3,8 @@
 -- The content parser, held to Java's: each pack of data/upstream/vectors/mod-parser.json (tools/extract/VectorsMod.java)
 -- is files a mod could have, with what upstream's parser made of them. The port must log the same warnings, tell its
 -- listeners of the same types, throw the same errors, and set the same fields to the same values.
+local Icon = require("../../../src/core/gen/Icon")
+local Scl = require("../../../src/core/arc/scene/ui/layout/Scl")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
 local patches = require("../../patches")
@@ -248,9 +250,19 @@ tests["with a client, a region comes from the atlas"] = function()
 		assert.equal(#lines, 0)
 		assert.equal(reader:fromJson(region, '"nothing"').name, "nothing")
 		assert.equal(lines, { "Sprite not found: 'nothing'" })
-		assert.errors(function()
-			reader:fromJson(region, '"icon-units"')
-		end, "not yet ported (Icon)")
+		assert.equal(reader:fromJson(region, '"icon-units"').name, "icon-units", "no icons are loaded")
+		local units: any = { name = "units", scale = 1 }
+		Icon.icons:put("units", {
+			getRegion = function(): any
+				return units
+			end,
+		})
+		Scl.setProduct(2)
+		local got = reader:fromJson(region, '"icon-units"')
+		Scl.setProduct(1)
+		Icon.unload()
+		assert.equal(got, units)
+		assert.equal(units.scale, 0.5)
 		Core.atlas = nil
 		assert.equal(reader:fromJson(region, '"duo"'), nil, "no atlas")
 		Vars.headless = true

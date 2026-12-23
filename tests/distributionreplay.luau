@@ -374,9 +374,7 @@ local function look(clock: any, out: { any }, body: () -> ())
 	Vars.control = {} :: any
 	if clock.own then
 		Vars.player = {
-			team = function(_self: any): any
-				return Team.sharded
-			end,
+			team = Team.sharded,
 		} :: any
 	end
 	local alarm = function()
@@ -642,11 +640,7 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		for i = 1, #op.points, 2 do
 			points:add(Point2.new(op.points[i], op.points[i + 1]))
 		end
-		Vars.player = {
-			team = function(_self: any): any
-				return Team.sharded
-			end,
-		} :: any
+		Vars.player = { team = Team.sharded } :: any
 		local erekir = string.find(op.block, "^duct") ~= nil or string.find(op.block, "^reinforced") ~= nil
 		Vars.state.rules.planet = if erekir then Planets.erekir else Planets.serpulo
 		own:changePlacementPath(points, op.rot, false)

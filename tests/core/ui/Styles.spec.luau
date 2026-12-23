@@ -8,6 +8,7 @@ local assert = require("../../assert")
 local json = require("../../../tools/json")
 local scenes = require("../../scenes")
 local screens = require("../../screens")
+local AssetManager = require("../../../src/core/arc/assets/AssetManager")
 local Class = require("../../../src/core/java/Class")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Core = require("../../../src/core/arc/Core")
@@ -160,7 +161,7 @@ return {
 			assert.equal(content:emoji(), "")
 			assert.equal(content:emojiChar(), 0)
 			assert.equal(content:hasEmoji(), false)
-			screens.clearIcons()
+			Fonts.clearIcons()
 			Fonts.loadContentIcons()
 			check(vectors.content[4], vectors.content[5])
 			for _, want in vectors.format do
@@ -193,7 +194,7 @@ return {
 					name
 				)
 			end
-			screens.clearIcons()
+			Fonts.clearIcons()
 			Fonts.loadContentIconsHeadless()
 			check(vectors.content[2], vectors.content[3])
 			assert.equal(content:emoji(), utf8.char(Iconc.blockRouter))
@@ -203,52 +204,65 @@ return {
 	end,
 
 	["a host is asked for the fonts Java asks FreeType for"] = function()
-		loaded(function()
+		local core: any = Core
+		local assets, files, generator = core.assets, core.files, Fonts.generator
+		local ok, e = pcall(loaded, function()
+			-- Fonts that share no page with the images leave them where they are.
+			Fonts.mergeFontAtlas(Core.atlas)
+
+			core.files = {
+				internal = function(_self: any, name: string): any
+					return { name = name }
+				end,
+			}
+			core.assets = AssetManager.new(function(name: string): any
+				return { name = name }
+			end)
+			-- Each font by what the game calls it, in the order it asks for them.
 			local asked: { any } = {}
+			local ask = core.assets.load
+			function core.assets.load(self: any, name: string, type: any, parameter: any): any
+				table.insert(
+					asked,
+					{ name = name, path = parameter.fontFileName, parameters = parameter.fontParameters }
+				)
+				return ask(self, name, type, parameter)
+			end
 			local made: any = { data = { down = -20.5 } }
 			function made.getData(self: any): any
 				return self.data
 			end
-			assert.errors(Fonts.loadFonts, "Fonts: no host has set Fonts.loader")
-			function Fonts.loader(name: string, path: string, parameters: any): any
-				table.insert(asked, { name = name, path = path, parameters = parameters })
-				return made
-			end
-			Fonts.largeIcons.power = "old"
-			Fonts.loadFonts()
-			assert.equal(Fonts.largeIcons.power, nil)
-			assert.equal(#asked, #vectors.asked)
-			for i, want in vectors.asked do
-				local got = asked[i]
-				local p = got.parameters
-				assert.equal(got.name, want[1])
-				assert.equal(got.path, want[2])
-				-- The recorder's are what's asked before the loader scales the size.
-				local unscaled = got.name == "iconLarge" or got.name == "logic"
-				assert.equal(p.size, if unscaled then want[3] else Num.toInt(want[3] * 1.25), got.name)
-				assert.equal(p.incremental, want[4], got.name)
-				-- Where none are given, they're the host's to choose. Java's are FreeType's own.
-				if p.characters ~= nil or got.name ~= "default" then
-					assert.equal(p.characters, want[5], got.name)
-				end
-				assert.equal(bits(p.borderWidth), want[6], got.name)
-				assert.equal(p.shadowOffsetY, want[7], got.name)
-				if p.borderWidth ~= 0 then
-					assert.equal(screens.value({}, p.borderColor), want[8], got.name)
-				end
-				if p.shadowOffsetY ~= 0 then
-					assert.equal(screens.value({}, p.shadowColor), want[9], got.name)
-				end
-				assert.equal(p.spaceX, 0)
-				assert.equal(Fonts[if got.name == "default" then "def" else got.name], made)
-			end
-			assert.equal(asked[2].parameters.fallback[1], "default")
 
-			table.clear(asked)
 			Fonts.loadDefaultFont()
 			local outline, tech = asked[1], asked[2]
 			assert.equal(#asked, 2)
+			Fonts.generator = nil
+			assert.errors(function()
+				core.assets:finishLoading()
+			end, "Fonts: a host has to set Fonts.generator")
+
+			local paths: { [any]: string } = {}
+			function Fonts.generator(path: string, parameters: any): any
+				paths[parameters] = path
+				return made
+			end
+			table.clear(asked)
+			core.assets = AssetManager.new(function(name: string): any
+				return { name = name }
+			end)
+			core.assets.load = function(self: any, name: string, type: any, parameter: any): any
+				table.insert(
+					asked,
+					{ name = name, path = parameter.fontFileName, parameters = parameter.fontParameters }
+				)
+				return ask(self, name, type, parameter)
+			end
+			Fonts.loadDefaultFont()
+			outline, tech = asked[1], asked[2]
+			assert.equal(#asked, 2)
+			core.assets:finishLoading()
 			assert.equal(outline.name .. " " .. outline.path, "outline fonts/font.woff")
+			assert.equal(paths[outline.parameters], outline.path)
 			assert.equal(outline.parameters.size, 22)
 			assert.equal(outline.parameters.incremental, true)
 			assert.equal(outline.parameters.borderColor, Color.darkGray)
@@ -256,16 +270,52 @@ return {
 			-- 0 - 2.5 as an int
 			assert.equal(outline.parameters.spaceX, -2)
 			assert.equal(tech.name .. " " .. tech.path, "tech fonts/tech.ttf")
+			assert.equal(paths[tech.parameters], tech.path)
 			assert.equal(tech.parameters.size, 22)
 			assert.equal(tech.parameters.borderWidth, 0)
 			assert.equal(Fonts.outline, made)
 			assert.equal(Fonts.tech, made)
 			assert.equal(made.data.down, -30.75)
+
+			table.clear(asked)
+			local old = Fonts.getLargeIcon("power")
+			assert.equal(Fonts.getLargeIcon("power"), old)
+			local large = Fonts.iconLarge
+			Fonts.loadFonts()
+			assert.equal(Fonts.getLargeIcon("power") ~= old, true)
+			assert.equal(#asked, #vectors.asked)
+			for i, want in vectors.asked do
+				local got = asked[i]
+				local p = got.parameters
+				-- The recorder's are what's asked before the loader scales the size.
+				assert.equal(got.name, want[1])
+				assert.equal(got.path, want[2])
+				assert.equal(p.size, want[3], got.name)
+				assert.equal(p.incremental, want[4], got.name)
+				assert.equal(p.characters, want[5], got.name)
+				assert.equal(bits(p.borderWidth), want[6], got.name)
+				assert.equal(p.shadowOffsetY, want[7], got.name)
+				assert.equal(screens.value({}, p.borderColor), want[8], got.name)
+				assert.equal(screens.value({}, p.shadowColor), want[9], got.name)
+				assert.equal(p.spaceX, 0)
+			end
+			assert.equal(Fonts.iconLarge, large)
+			core.assets:finishLoading()
+			for i, want in vectors.asked do
+				local got = asked[i]
+				local unscaled = got.name == "iconLarge" or got.name == "logic"
+				assert.equal(paths[got.parameters], want[2])
+				assert.equal(got.parameters.size, if unscaled then want[3] else Num.toInt(want[3] * 1.25), got.name)
+				assert.equal((Fonts :: any)[if got.name == "default" then "def" else got.name], made)
+			end
+			assert.equal(asked[2].parameters.fallback[1](), Fonts.def)
 			Fonts.loadExtraFonts()
-			assert.errors(function()
-				Fonts.mergeFontAtlas(Core.atlas)
-			end, "Fonts: not yet ported (mergeFontAtlas, which needs PixmapPacker)")
+			assert.equal(#asked, #vectors.asked)
 		end)
+		core.assets, core.files, Fonts.generator = assets, files, generator
+		if not ok then
+			error(e, 0)
+		end
 	end,
 
 	["the system's cursors are the interface's"] = function()

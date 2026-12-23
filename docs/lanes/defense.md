@@ -6,14 +6,15 @@ See [LANES.md](../LANES.md). It owns `world/blocks/defense` and `world/blocks/de
 
 The coordinator gave this lane the editor's dialogs. It does these, so leave them alone, in this order:
 
-1. `ui/dialogs/BaseDialog`, which they all extend. `systems` and `ui` need it too: take it from the branch below.
-2. `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `WaveInfoDialog`, and `WaveGraph` as an element.
-3. `MapGenerateDialog`, `SectorGenerateDialog`.
-4. `MapObjectivesCanvas`, `MapObjectivesDialog`.
-5. `MapLocalesDialog`, `MapProcessorsDialog`, `MapInfoDialog`, `MapEditorDialog`.
+1. Done: `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `SectorGenerateDialog` (`lane/defense-09-dialogs`).
+2. `MapObjectivesCanvas`, `MapObjectivesDialog` (`lane/defense-10-objectives`).
+3. `MapLocalesDialog`, `MapInfoDialog`, `MapEditorDialog`, `MapProcessorsDialog` (which waits for `arc`'s
+   `IconSelectDialog`).
+4. `WaveInfoDialog`, once `ui` has `WaveGraph` as an element, and `MapGenerateDialog`, once `maps` has
+   `FilterOption.build`.
 
-The first two are on `lane/defense-09-dialogs`. `mindustry/editor/data` is the `saves` lane's. The dialogs these open
-stay with `ui`: `CustomRulesDialog`, `IconSelectDialog`, `MapPlayDialog`, and the rest of `mindustry/ui`.
+`mindustry/editor/data` is the `saves` lane's. The dialogs these open are other lanes': `CustomRulesDialog`,
+`IconSelectDialog`, `MapPlayDialog`. So is `BaseDialog` (`arc-12`), which they all extend.
 
 ## Done
 
@@ -60,13 +61,27 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
 `lane/defense-07-sounds`: every turret's looping sound and a tractor beam's sound on a client, held to Java. The turrets
 in `VectorsDefenseTurrets` and `VectorsDefenseBeams` have a looping sound that logs what's asked of it now.
 
+`lane/defense-08-bars`: the bars of the turrets, the projectors and the target dummy, the force projector's table of
+coolants and the dummy's settings, on `ui`'s `Bar` and `Styles`, with `Building.displayBars`. `VectorsDefenseBars` plays
+its cases on `VectorsUiScreens`' harness, whose fonts have no digits: it gives them some, since a field drops what its
+font can't show. Only `TargetDummy` is still partial in the lane's own folders, for `Drawf.text`.
+
+`lane/defense-09-dialogs`: the editor's dialogs for a map's size, a map to load, banned content and a sector to generate.
+
+- `tools/extract/VectorsEditorDialogs.java` plays each one on `ui`'s screens harness, as a whole scene, into
+  `data/upstream/vectors/editor-dialogs.json`, and `EditorDialogs.spec.luau` replays it with `tests/editordialogs.luau`.
+  A new dialog is a `Case` there and a test here. Buttons and fields are named by their number in the scene.
+- `SectorGenerateDialog` calls `World.loadSector`, which still errors as not ported (`systems`).
+- What a dialog leaves with takes three frames: one long enough to fade it, and two more until it's gone. A case that
+  closes one and goes on acts that often, or the next step finds the closed dialog on top.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
   draws for it is still drawn.
 - `RegenProjector` keeps the last update's id as two halves, since upstream's is a `long`.
 - A block is `tested` with its sounds nil, since its code plays one that is there. What still errors is said in the header:
-  bars and tables (UI), and the target dummy's text (fonts).
+  the target dummy's text (fonts).
 - Drawing is in doubles, but for a layer, which is rounded at each step (`Draw`'s header).
 - `PayloadAmmoTurret` fires its payloads in the order of a Java map keyed by address, so a run's order is its own. The
   vectors set the order on both sides.
@@ -84,10 +99,7 @@ of the same are in, so it's superseded and has no pull request.
 ## Needs
 
 - bullets: `lane/bullets-06-units`, for `turret-scathe`.
-- ui: `Bar`, for the bars of `BaseTurret`, `Turret`, `ItemTurret`, `PayloadAmmoTurret`, `ForceProjector`,
-  `OverdriveProjector` and `TargetDummy`, and `Styles` and the scene's fields, for `ForceProjector`'s coolant table and
-  `TargetDummy`'s settings.
-- view: `Fonts`, for `Drawf.text`.
+- view: `Drawf.text` (`lane/view-08-fonts`), for the end of `TargetDummy`'s draw.
 
 ## Open problems
 

@@ -9,6 +9,7 @@ local json = require("../../../../tools/json")
 local statshape = require("../../../statshape")
 
 local Core = require("../../../../src/core/arc/Core")
+local GameState = require("../../../../src/core/core/GameState")
 local I18NBundle = require("../../../../src/core/arc/util/I18NBundle")
 local ContentType = require("../../../../src/core/ctype/ContentType")
 local Num = require("../../../../src/core/java/Num")
@@ -57,8 +58,6 @@ end
 -- What the port still lacks, each in a file of the lane named: a content (or "*"), and the start of its problem. Any
 -- other difference fails, and one that lands is compared from then on, so its line here can go whenever a lane sees it.
 local WAITS: { { string } } = {
-	-- payloads: a reconstructor's upgrades.
-	{ "block", "*", "output: Reconstructor: not yet ported (UI)" },
 	-- production: Pump.setStats rounds its product once where Java rounds each step.
 	{ "block", "impulse-pump", "output shows" },
 }
@@ -130,9 +129,12 @@ return {
 	end,
 
 	["every content's stats are Java's, and so is their text"] = function()
-		local headless = Vars.headless
+		local headless, state = Vars.headless, Vars.state
 		Vars.headless = true
 		Vars.init()
+		-- Java's was a campaign's game, with nothing unlocked, so a reconstructor shows none of its upgrades.
+		Vars.state = GameState.new()
+		Vars.state.rules.sector = {} :: any
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		local wrong: { string } = {}
@@ -197,7 +199,7 @@ return {
 				end
 			end
 		end)
-		Vars.headless = headless
+		Vars.headless, Vars.state = headless, state
 		assert.none(wrong, "contents whose stats aren't Java's")
 		assert.truthy(compared > 2400, `{compared} texts compared`)
 	end,
