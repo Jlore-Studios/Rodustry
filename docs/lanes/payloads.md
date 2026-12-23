@@ -36,7 +36,7 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   `unit-assembler-module`, `unit-cargo` and `unit-factory`, and with the whole `Logic` 130 of all 132. A building that
   holds a unit saves Java's bytes, and reads them back, in every world. Nothing of the unit blocks' worlds is exempt.
 
-- Slice 7, `lane/payloads-07-displays` (contains slice 6, `train/1223-0700`, `lane/power-06-stats` and
+- Slice 7, `lane/payloads-07-displays` (contains slice 6, `lane/power-06-stats` and
   `lane/distribution-05-core`):
   - the accelerator's launch, whole: `buildConfiguration` with the sector it's given, and the launch cutscene from
     `beginLaunch` to `endLaunch`. `acceleratorlaunch.json` records one tick by tick at two frame rates: its effects,
