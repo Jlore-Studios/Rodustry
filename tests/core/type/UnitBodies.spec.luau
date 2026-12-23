@@ -108,9 +108,7 @@ local function withBodies(body: () -> ())
 				world:tile(at % 60, at // 60).floorField = byName(ContentType.block, data.floors.names[k + 1])
 			end
 			Vars.player = {
-				team = function()
-					return Team.derelict
-				end,
+				team = Team.derelict,
 			}
 			local delta, scl = Time.delta, Draw.sclField
 			Time.delta = 1

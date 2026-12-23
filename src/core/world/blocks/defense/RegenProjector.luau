@@ -102,7 +102,7 @@ function RegenProjector.drawPlace(self: RegenProjector, x: number, y: number, ro
 
 	Drawf.dashSquare(self.baseColor, cx, cy, self.range * Vars.tilesize)
 	Vars.indexer:eachBlock(
-		Vars.player:team(),
+		Vars.player.team,
 		Tmp.r1:setCentered(cx, cy, self.range * Vars.tilesize),
 		function(_b: any): boolean
 			return true

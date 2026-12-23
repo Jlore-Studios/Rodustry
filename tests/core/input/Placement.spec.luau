@@ -82,9 +82,7 @@ local function runWorld(case: any, fn: (settings: any) -> ())
 	vars.world = world
 	vars.control = { input = { block = nil } }
 	vars.player = {
-		team = function()
-			return Team.sharded
-		end,
+		team = Team.sharded,
 	}
 	anyCore.settings = {
 		getBool = function(_self: any, name: string): boolean

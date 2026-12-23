@@ -302,7 +302,7 @@ function FogControl.pushEvent(self: FogControl, hi: number, lo: number, skipRend
 		and not Vars.headless
 		and Vars.player ~= nil
 		and Vars.renderer ~= nil
-		and FogEvent.team(hi, lo) == Vars.player:team().id
+		and FogEvent.team(hi, lo) == Vars.player.team.id
 	then
 		Vars.renderer.fog:handleEvent(hi, lo)
 	end

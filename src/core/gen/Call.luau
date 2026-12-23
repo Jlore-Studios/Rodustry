@@ -87,6 +87,15 @@ function Call.kick(playerConnection: any, reason: any)
 	sendTo(playerConnection, { call = "kick", reason = reason })
 end
 
+-- Menus.removeWorldLabel: removeWorldLabel(id) to every client, or removeWorldLabel(connection, id) to one.
+function Call.removeWorldLabel(a: any, id: number?)
+	if id ~= nil then
+		sendTo(a, { call = "removeWorldLabel", id = id })
+	elseif (require :: any)("../Vars").net:server() then
+		error("Call: not yet ported (Net.send)", 2)
+	end
+end
+
 local function units(): any
 	return (require :: any)("../entities/Units")
 end

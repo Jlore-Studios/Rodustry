@@ -476,14 +476,11 @@ end
 function PlayerProbe.getY(self: any): number
 	return self.y
 end
-function PlayerProbe.unit(self: any): any
-	return self.of
-end
 function PlayerProbe.dead(self: any): boolean
 	return self.gone
 end
 function PlayerProbe.isBuilder(self: any): boolean
-	return self.of:canBuild()
+	return self.unit:canBuild()
 end
 
 local CoreProbe, TurretProbe, ConstructProbe = buildClass(), buildClass(), buildClass()
@@ -1448,7 +1445,7 @@ local function runController(case: any, data: any): string?
 		players = {}
 		for i = 0, 1 do
 			players[i + 1] =
-				setmetatable({ of = units[6 - i], team = units[6 - i].team, x = 0, y = 0, gone = false }, PlayerProbe)
+				setmetatable({ unit = units[6 - i], team = units[6 - i].team, x = 0, y = 0, gone = false }, PlayerProbe)
 		end
 		(Groups :: any).player = Seq.withIterable(players)
 		if kind == 3 then
