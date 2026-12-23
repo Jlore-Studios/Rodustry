@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/Accelerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the planet dialog; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field progress is progressField.
 
 -- The interplanetary accelerator: fed one core's worth of items and a
 -- battery buffer of power, it builds that core and launches it to a
@@ -14,8 +14,8 @@
 -- upstream's one instance is. lightningLaunchChance is a double upstream.
 -- beginLaunch and updateLaunch both strike lightning from the edge, one method here (strike); the fins that three
 -- methods work out from the launch's time are liftFin and chargingFin.
--- Not yet ported, erroring so (port/status.json): buildConfiguration without a planet dialog (PlanetDialog, the game
--- lane's). drawSelect's text waits in Block.drawPlaceText, for fonts.
+-- buildConfiguration opens Vars.ui's planet dialog, which is the game lane's. drawSelect's text waits in
+-- Block.drawPlaceText, for fonts.
 local Actions = require("../../../arc/scene/actions/Actions")
 local Angles = require("../../../arc/math/Angles")
 local Bar = require("../../../ui/Bar")
@@ -62,10 +62,6 @@ local Accelerator = setmetatable({}, Block)
 Accelerator.__index = Accelerator
 
 export type Accelerator = any
-
-local function notPorted(what: string): never
-	error(`Accelerator: not yet ported ({what})`, 3)
-end
 
 -- Java's (long) cast of a float that is never negative.
 local function toLong(x: number): number
@@ -358,10 +354,6 @@ function AcceleratorBuild.buildConfiguration(self: AcceleratorBuild, _table: any
 	end
 
 	local ui, state, block = Vars.ui :: any, Vars.state, self.block
-	if ui == nil or ui.planet == nil then
-		notPorted("PlanetDialog")
-	end
-
 	local from: any = state.rules.sector
 	local candidates = if block.launchCandidates == nil then from.planet.launchCandidates else block.launchCandidates
 	ui.planet:showPlanetLaunch(from, candidates, function(sector: any)

@@ -56,16 +56,23 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   `tests/blockmenus.luau` does the same to the port's, for `ItemSelection.spec`. Also `BuildingComp.deselect`, the icons
   and key bindings of `UnitCommand` and `UnitStance`, and `TextureAtlas`, whose two halves met.
 
+- Slice 9, `lane/payloads-09-bars` (contains slice 8, `lane/ui-11-displays`, `lane/defense-08-bars`,
+  `lane/world-06-root` and `lane/liquids-08-control`): every bar the lane's blocks add, the cursors with the real
+  `getCursor`, the picture of the water a landing pad needs, and the payload mass driver's line with the real `Control`.
+  `blockbars.json` has each bar's text, colors and fraction in the states that change them, for `BlockBars.spec`. With
+  it every file of the lane is `tested`.
+
 ## Next
 
-What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
+No file of the lane is `partial` or `todo`. What is left waits for other lanes (Needs), and is theirs to land. Once each
+is in, check the lane's side of it: run its specs and the two parity scenarios.
 
 ## Needs
 
 - `bullets`: a bullet that is a unit, for the two parity scenarios still pending, `ai-follow` and `turret-scathe`.
-- `ui`: `Bar`, for every `setBars`; fonts, for `Block.drawPlaceText`.
-- `entities`: `BuildingComp`'s `getCursor` and `display`, which are stand-ins.
-- `liquids`: `Control`, for the line a payload mass driver draws where it's placed.
+- `world`: `Block.drawPlaceText`, which writes over a cargo loader being placed and an accelerator short of power. Then
+  what `Building.display` shows of every building, above what this lane's kinds add.
+- `game`: `PlanetDialog` (`Vars.ui.planet`), which the accelerator and the launch pad open.
 
 Other lanes' blocks that wait for `ItemSelection` (sorters, unloaders, the sandbox sources, duct routers) can use it.
 
@@ -107,4 +114,4 @@ the length of a vector set right after) or is the port's own guard.
 
 ## Open problems
 
-- `Vars.control` (the deconstructor's and loader's selection) is a stand-in in the draw tests until the ui lane has it.
+None in the lane's files.
