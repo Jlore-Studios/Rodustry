@@ -451,11 +451,13 @@ local tests = {
 		shown.frame(1)
 		assert.equal(Core.scene:getWidth(), 1000)
 
-		-- A dialog that isn't ported says so once, and the game goes on.
-		assert.errors(function()
-			shown.click("Editor")
-		end, "not yet ported (EditorMapsDialog.show)")
+		-- A click opens the editor's maps, and they close again.
+		shown.click("Editor")
 		shown.frame(5)
+		assert.equal(Vars.ui.maps:isShown(), true)
+		Vars.ui.maps:hide()
+		shown.frame(60)
+		assert.equal(Vars.ui.maps:isShown(), false)
 
 		-- A click opens the settings.
 		shown.click("Settings")
