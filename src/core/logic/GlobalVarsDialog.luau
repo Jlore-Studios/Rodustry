@@ -1,40 +1,91 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/GlobalVarsDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a view-model: the rows it shows, without their layout.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- The list of the global variables that programs can read, in sections.
---
--- The translation: setup() returns the rows, and whatever shows the dialog draws them.
-local Core = require("../arc/Core")
+local Align = require("../arc/util/Align")
+local BaseDialog = require("../ui/dialogs/BaseDialog")
+local Core = require("../arc/Core") :: any
+local Element = require("../arc/scene/Element")
+local Image = require("../arc/scene/ui/Image")
+local Label = require("../arc/scene/ui/Label")
+local Num = require("../java/Num")
+local Pal = require("../graphics/Pal")
+local Scl = require("../arc/scene/ui/layout/Scl")
+local Styles = require("../ui/Styles") :: any
+local Tex = require("../gen/Tex") :: any
 local Vars = require("../Vars")
 
-local GlobalVarsDialog = {}
+local f32 = Num.f32
+
+local GlobalVarsDialog: any = setmetatable({}, BaseDialog)
 GlobalVarsDialog.__index = GlobalVarsDialog
+GlobalVarsDialog.__newindex = (Element :: any).__newindex
 
-export type GlobalVarsDialog = typeof(setmetatable({}, GlobalVarsDialog))
-
--- A section's title, or a variable with its description, which may be empty.
-export type Row = { section: string?, name: string?, description: string? }
+export type GlobalVarsDialog = any
 
 function GlobalVarsDialog.new(): GlobalVarsDialog
-	return setmetatable({}, GlobalVarsDialog)
+	local self: any = setmetatable({}, GlobalVarsDialog)
+	BaseDialog.construct(self, "@logic.globals")
+
+	self:addCloseButton()
+	self:shown(function()
+		self:setup()
+	end)
+	self:onResize(function()
+		self:setup()
+	end)
+	return self
 end
 
-function GlobalVarsDialog.setup(_self: GlobalVarsDialog): { Row }
-	local rows: { Row } = {}
-	for _, entry in Vars.logicVars:getEntries() do
-		if string.sub(entry.name, 1, 7) == "section" then
-			local key = "lglobal." .. entry.name
-			table.insert(rows, { section = Core.bundle:get(key, "@" .. key) })
-		else
-			local desc = entry.description
-			if desc == nil or desc == "" then
-				desc = Core.bundle:get("lglobal." .. entry.name, "")
+function GlobalVarsDialog.setup(self: GlobalVarsDialog)
+	local prefWidth = Num.min(f32(f32(f32(Core.graphics:getWidth() * f32(0.9)) / Scl.scl(1)) - 240), 600)
+	self.cont:clearChildren()
+
+	self.cont
+		:paneCons(function(t)
+			t:margin(10):marginRight(16)
+			t:defaults():fillX():fillY()
+			for _, entry in Vars.logicVars:getEntries() do
+				if string.sub(entry.name, 1, 7) == "section" then
+					local color = Pal.accent
+					t:add("@lglobal." .. entry.name)
+						:fillX()
+						:center()
+						:labelAlign(Align.center)
+						:colspan(4)
+						:color(color)
+						:padTop(4)
+						:padBottom(2)
+						:row()
+					t:image(Tex.whiteui):height(4):color(color):colspan(4):padBottom(8):row()
+				else
+					local varColor = Pal.gray
+					local stub, mul, pad = 8, 0.5, 4
+
+					local desc = entry.description
+					if desc == nil or desc == "" then
+						desc = Core.bundle:get("lglobal." .. entry.name, "")
+					end
+
+					t:add(Image.new(Tex.whiteui, varColor:cpy():mul(mul))):width(stub)
+					t:stack({
+						Image.new(Tex.whiteui, varColor),
+						Label.new(" " .. entry.name .. " ", Styles.outlineLabel),
+					}):padRight(pad)
+
+					t:add(Image.new(Tex.whiteui, Pal.gray:cpy():mul(mul))):width(stub)
+					t:table(Tex.pane, function(out)
+						out:add(desc):style(Styles.outlineLabel):width(prefWidth):padLeft(2):padRight(2):wrap()
+					end):padRight(pad)
+
+					t:row()
+
+					t:add():fillX():colspan(4):height(4):row()
+				end
 			end
-			table.insert(rows, { name = entry.name, description = desc })
-		end
-	end
-	return rows
+		end)
+		:grow()
 end
 
 return GlobalVarsDialog
