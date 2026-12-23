@@ -6,7 +6,8 @@
 -- tick, stacking with no other projector.
 --
 -- The translation: the private statics taken, mendMap and lastUpdateFrame are module fields, as statics are.
--- lastUpdateFrame is a long in Java and a number here, as GameState's updateId is.
+-- lastUpdateFrame is a long, so it is two halves (lastUpdateFrameHi, lastUpdateFrameLo); GameState's updateId, which
+-- it is held against, is a number, so its halves are taken.
 -- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace and the
 -- building's drawSelect; the rest delegates to the drawer) and stats (setStats' booster line reads StatUnit.timesSpeed's
 -- bundle text beside an item consumer). The ambient sound is nil, as every sound is.
@@ -42,7 +43,8 @@ export type RegenProjector = any
 RegenProjector.taken = IntSet.new()
 --map building pos to mend amount (TODO just use buildings as keys? no lookup)
 RegenProjector.mendMap = IntFloatMap.new()
-RegenProjector.lastUpdateFrame = -1
+RegenProjector.lastUpdateFrameHi = 4294967295
+RegenProjector.lastUpdateFrameLo = 4294967295
 
 local function notPorted(what: string): never
 	error(`RegenProjector: not yet ported ({what})`, 3)
@@ -233,8 +235,11 @@ function RegenProjectorBuild.updateTile(self: any)
 		end
 	end
 
-	if RegenProjector.lastUpdateFrame ~= Vars.state.updateId then
-		RegenProjector.lastUpdateFrame = Vars.state.updateId
+	local updateId = Vars.state.updateId
+	local hi, lo = updateId // 4294967296, updateId % 4294967296
+	if RegenProjector.lastUpdateFrameHi ~= hi or RegenProjector.lastUpdateFrameLo ~= lo then
+		RegenProjector.lastUpdateFrameHi = hi
+		RegenProjector.lastUpdateFrameLo = lo
 
 		for _, entry in mendMap:entries() do
 			local build = world:build(entry.key)

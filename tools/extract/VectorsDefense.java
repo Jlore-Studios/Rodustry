@@ -238,6 +238,12 @@ public class VectorsDefense{
         field.set(to, value);
     }
 
+    static void call(Class<?> type, String name, Object on) throws Exception{
+        Method method = type.getDeclaredMethod(name);
+        method.setAccessible(true);
+        method.invoke(on);
+    }
+
     /** A plain building of a small wall that logs its boosts. */
     static Building target(float x, float y, float health){
         Building b = put(((Wall)Blocks.copperWall).new WallBuild(){
@@ -253,9 +259,6 @@ public class VectorsDefense{
         Vars.world.resize(40, 40);
         for(int x = 0; x < 40; x++) for(int y = 0; y < 40; y++) Vars.world.tiles.set(x, y, new Tile(x, y, Blocks.stone, Blocks.air, Blocks.air));
         Vars.indexer = new ProbeIndexer();
-        Vars.fogControl = new FogControl(){
-            @Override public void forceUpdate(Team team, Building build){ row(CALL, FOG, team.id, build.fogRadius()); }
-        };
         Vars.pathfinder = new Pathfinder(){
             @Override public void updateTile(Tile tile){ row(CALL, PATH, tile.x, tile.y); }
         };
@@ -306,9 +309,9 @@ public class VectorsDefense{
                     b.vel.set(in.range(4f), in.range(4f));
                     if(i % 9 == 4) b.vel.set(0.05f, 0.05f);
                     b.time = in.random(20f);
-                    build.hit = 0f;
+                    set(Wall.WallBuild.class, "hit", build, 0f);
                     boolean hit = build.collision(b);
-                    row(STATE, hit, build.hit, b.x, b.y, b.vel.x, b.vel.y, b.time, b.team.id, b.owner == build);
+                    row(STATE, hit, get(Wall.WallBuild.class, "hit", build), b.x, b.y, b.vel.x, b.vel.y, b.time, b.team.id, b.owner == build);
                     rand();
                 }
             });
@@ -329,11 +332,11 @@ public class VectorsDefense{
                         @Override public void recache(){ row(CALL, RECACHE, tile.x, tile.y); }
                     }, block, code == 2 ? Team.crux : Team.sharded, x, y);
                 }
-                grid[4].updateAutotileBits();
-                row(STATE, grid[4].autotileBits);
-                grid[4].updateAutotileBits();
-                grid[4].updateOtherBits();
-                for(int i = 0; i < 9; i++) if(grid[i] != null) row(STATE, i, grid[i].autotileBits);
+                call(Wall.WallBuild.class, "updateAutotileBits", grid[4]);
+                row(STATE, get(Wall.WallBuild.class, "autotileBits", grid[4]));
+                call(Wall.WallBuild.class, "updateAutotileBits", grid[4]);
+                call(Wall.WallBuild.class, "updateOtherBits", grid[4]);
+                for(int i = 0; i < 9; i++) if(grid[i] != null) row(STATE, i, get(Wall.WallBuild.class, "autotileBits", grid[i]));
             }
             for(int i = 0; i < 9; i++) Vars.world.tile(10 + i % 3, 10 + i / 3).build = null;
         });
@@ -354,13 +357,13 @@ public class VectorsDefense{
                 for(int i = 0; i < 90; i++){
                     step();
                     build.efficiency = in.random(1f);
-                    build.timeScale = in.random(1f, 3f);
+                    set(Building.class, "timeScale", build, in.random(1f, 3f));
                     can[0] = which != 2 || in.chance(0.7);
                     if(in.chance(0.4)) build.damage(in.random(which == 0 ? 60f : 1200f));
                     if(which == 1 && i % 20 == 7) build.damage(in.random(300f), i % 40 == 7);
                     build.updateTile();
                     if(i == 60) build.breakTimer = 3f;
-                    row(STATE, build.shield, build.shieldRadius, build.breakTimer, build.hit, build.health, build.broken());
+                    row(STATE, build.shield, build.shieldRadius, build.breakTimer, get(Wall.WallBuild.class, "hit", build), build.health, build.broken());
                     if(i % 30 == 29) saved(build);
                 }
                 var other = put(wall.new ShieldWallBuild(), wall, Team.sharded, 100f, 100f);
@@ -377,18 +380,15 @@ public class VectorsDefense{
         }
     }
 
-    static class Units2{
-        static ProbeGroup<Unit> group;
-    }
-
     static void doors() throws Throwable{
         EntityGroup<Unit> before = Groups.unit;
         // What Units.anyEntities asks: a unit on the ground, over the first door, when there is one.
         Seq<Unit> over = new Seq<>();
         Groups.unit = new EntityGroup<>(Unit.class, true, true){
             @Override
-            public void intersect(float x, float y, float width, float height, Cons<? super Unit> out){
-                for(Unit u : over) if(new Rect(x, y, width, height).contains(u.x, u.y)) out.get(u);
+            public boolean intersect(float x, float y, float width, float height, Boolf<? super Unit> out){
+                for(Unit u : over) if(new Rect(x, y, width, height).contains(u.x, u.y) && out.get(u)) return true;
+                return false;
             }
         };
         Unit walker = UnitTypes.dagger.create(Team.sharded);
@@ -460,6 +460,9 @@ public class VectorsDefense{
         }
         Groups.unit = before;
 
+        // Made before the scenario, since making a unit draws from the game's random numbers.
+        Unit[] units = {UnitTypes.dagger.create(Team.sharded), UnitTypes.flare.create(Team.sharded), UnitTypes.atrax.create(Team.sharded), UnitTypes.mace.create(Team.sharded)};
+        units[1].elevation = 1f;
         scenario("auto-door", 35, () -> {
             AutoDoor door = (AutoDoor)Blocks.blastDoor;
             door.openfx = new ProbeEffect(1);
@@ -469,13 +472,12 @@ public class VectorsDefense{
                 @Override public void recache(){ row(CALL, RECACHE, tile.x); }
             }, door, Team.sharded, 100f, 100f);
             rand();
-            Unit[] units = {UnitTypes.dagger.create(Team.sharded), UnitTypes.flare.create(Team.sharded), UnitTypes.atrax.create(Team.sharded), UnitTypes.mace.create(Team.sharded)};
-            units[1].elevation = 1f;
             for(int i = 0; i < 120; i++){
                 step();
+                Time.time += 8f;
                 Team.sharded.data().unitTree = new QuadTree<>(new Rect(0, 0, 320, 320));
                 for(int j = 0; j < units.length; j++){
-                    units[j].set(100f + in.range(60f), 100f + in.range(60f));
+                    units[j].set(100f + in.range(45f), 100f + in.range(45f));
                     if(in.chance(0.4)) Team.sharded.data().unitTree.insert(units[j]);
                 }
                 build.wasVisible = i > 40;
@@ -492,6 +494,7 @@ public class VectorsDefense{
     }
 
     static void shockMine() throws Throwable{
+        Unit[] units = {UnitTypes.dagger.create(Team.crux), UnitTypes.dagger.create(Team.sharded)};
         for(int kind = 0; kind < 2; kind++){
             boolean shoots = kind == 1;
             scenario("shock-mine-" + kind, 40 + kind, () -> {
@@ -503,7 +506,6 @@ public class VectorsDefense{
                 var build = put(mine.new ShockMineBuild(){
                     @Override public void damage(float damage){ row(CALL, DAMAGE, damage); }
                 }, mine, Team.sharded, 100f, 100f);
-                Unit[] units = {UnitTypes.dagger.create(Team.crux), UnitTypes.dagger.create(Team.sharded)};
                 for(int i = 0; i < 60; i++){
                     Time.time += in.random(30f);
                     build.enabled = in.chance(0.8);
@@ -524,8 +526,11 @@ public class VectorsDefense{
             for(int i = 0; i < 100; i++){
                 step();
                 build.efficiency = i % 30 < 20 ? 1f : in.random(1f);
-                build.timeScale = in.random(1f, 2f);
+                set(Building.class, "timeScale", build, in.random(1f, 2f));
+                float last = build.lastRadius;
                 build.updateTile();
+                // FogControl is final, so its forceUpdate can't be a probe: the radius the building sent it is lastRadius.
+                if(build.lastRadius != last) row(CALL, FOG, build.team.id, build.lastRadius);
                 row(STATE, build.progress, build.progress(), build.lastRadius, build.smoothEfficiency, build.totalProgress, build.fogRadius(), build.canPickup());
                 if(i % 40 == 10) saved(build);
             }
@@ -551,7 +556,7 @@ public class VectorsDefense{
                     build.efficiency = i % 40 < 30 ? 1f : in.random(1f);
                     if(i % 70 > 65) build.efficiency = 0f;
                     build.optionalEfficiency = i > 60 ? in.random(1f) : 0f;
-                    build.timeScale = in.random(1f, 2f);
+                    set(Building.class, "timeScale", build, in.random(1f, 2f));
                     if(i == 90) build.applyHealSuppression(20f);
                     if(i == 40) indexed.get(1).applyHealSuppression(60f);
                     if(i % 25 == 24) for(Building b : indexed) b.health = in.random(1f, 80f * 4f);
@@ -590,7 +595,7 @@ public class VectorsDefense{
                     build.efficiency = i % 40 < 30 ? 1f : in.random(1f);
                     if(i % 50 > 42) build.efficiency = 0f;
                     build.optionalEfficiency = i > 40 ? in.random(1f) : 0f;
-                    build.timeScale = in.random(1f, 2f);
+                    set(Building.class, "timeScale", build, in.random(1f, 2f));
                     build.updateTile();
                     row(STATE, build.heat, build.charge, build.phaseHeat, build.smoothEfficiency, build.useProgress, build.realBoost());
                 }
@@ -661,7 +666,7 @@ public class VectorsDefense{
                 step();
                 build.efficiency = i % 40 < 30 ? 1f : in.random(1f);
                 build.potentialEfficiency = i % 60 > 50 ? 0f : 1f;
-                build.timeScale = in.random(1f, 2f);
+                set(Building.class, "timeScale", build, in.random(1f, 2f));
                 bullets(group, 100f, 100f, 160f, i % 3 == 0 ? 0 : in.random(12));
                 build.updateTile();
                 row(STATE, build.reloadCounter, build.heat, build.warmup(), build.shouldConsume(), build.sense(LAccess.progress), build.sense(LAccess.heat), build.sense(LAccess.health));
@@ -686,6 +691,8 @@ public class VectorsDefense{
 
     @SuppressWarnings("unchecked")
     static void baseShield(ProbeGroup<Bullet> group) throws Throwable{
+        // Made before the scenario, since making a unit draws from the game's random numbers.
+        Unit[] made = {new ProbeUnit(UnitTypes.dagger, Team.crux, 0f, 0f), new ProbeUnit(UnitTypes.fortress, Team.crux, 0f, 0f)};
         scenario("base-shield", 70, () -> {
             BaseShield block = (BaseShield)Blocks.shieldProjector;
             Vars.state.teams.getActive().clear();
@@ -703,7 +710,7 @@ public class VectorsDefense{
             set(BaseShield.class, "paramBuild", null, build);
             for(int i = 0; i < 80; i++){
                 step();
-                Unit unit = new ProbeUnit(i % 2 == 0 ? UnitTypes.dagger : UnitTypes.fortress, Team.crux, 0f, 0f);
+                Unit unit = made[i % 2];
                 Tmp.v2.trns(in.random(360f), build.radius() + in.range(unit.hitSize * 1.4f));
                 unit.set(build.x + Tmp.v2.x, build.y + Tmp.v2.y);
                 unit.vel.set(1f, 2f);
@@ -751,7 +758,7 @@ public class VectorsDefense{
                 for(int i = 0; i < 160; i++){
                     step();
                     build.efficiency = i % 50 < 40 ? 1f : in.random(1f);
-                    build.timeScale = in.random(1f, 2f);
+                    set(Building.class, "timeScale", build, in.random(1f, 2f));
                     item.value = i > 40 && i % 60 < 45 ? 1f : 0f;
                     coolant.value = i % 30 < 15 ? 1f : 0f;
                     bullets(group, 160f, 160f, 130f, in.random(i % 50 < 25 ? 4 : 0));
@@ -797,12 +804,12 @@ public class VectorsDefense{
     }
 
     static void targetDummy() throws Throwable{
+        ProbeDummy unit = new ProbeDummy();
         scenario("target-dummy", 80, () -> {
             TargetDummy block = (TargetDummy)Blocks.targetDummy;
             var build = put(block.new TargetDummyBuild(){
                 @Override public void configure(Object value){ configured(null, value); }
             }, block, Team.sharded, 100f, 100f);
-            ProbeDummy unit = new ProbeDummy();
             unit.type = UnitTypes.dummy;
             unit.team = Team.sharded;
             unit.set(100f, 100f);

@@ -286,7 +286,7 @@ function ForceBuild.updateTile(self: any)
 		--TODO I hate this system
 		if block.coolantConsumer ~= nil then
 			if block.coolantConsumer:efficiency(self) > 0 then
-				block.coolantConsumer:update(self)
+				block.coolantConsumer:updateBuilding(self)
 				local heat = f32(self.liquids:current().heatCapacity - f32(0.4))
 				scale = f32(scale * f32(block.cooldownLiquid * f32(1 + f32(heat * f32(0.9)))))
 			end
