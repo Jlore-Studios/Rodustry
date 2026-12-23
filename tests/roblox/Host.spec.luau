@@ -815,7 +815,7 @@ local tests = {
 		end)
 	end,
 
-	["in a game, the interface has thirty frames a second, and one for each touch"] = function()
+	["in a game, the interface has every other frame, and each while it is touched or moves"] = function()
 		local player = setup()
 		player.camera.ViewportSize = Vector2.new(800, 600)
 		run(player, function(app)
@@ -846,16 +846,32 @@ local tests = {
 				end
 				return #drawn
 			end
+			-- To just after one of its frames: it would stand in the next.
+			local function fresh()
+				repeat
+				until frames(1, 1 / 60) == 1
+			end
 			-- Every other one at 60 a second, which hears of both.
-			frames(1, 1 / 30)
+			fresh()
 			assert.equal(frames(60, 1 / 60), 30)
 			for _, one in drawn do
 				assert.near(one.seconds, 1 / 30, 1e-9)
 				assert.near(one.ticks, 2, 1e-9)
 			end
-			-- Each at 45 and at 30, and one in four at 120.
-			assert.equal(frames(45, 1 / 45), 45)
-			assert.equal(frames(30, 1 / 30), 30)
+			-- Every other one with fewer too, but each when it would stand for longer than a seventh of a second. 30 a second
+			-- at most.
+			fresh()
+			assert.equal(frames(30, 1 / 30), 15)
+			fresh()
+			assert.equal(frames(20, 1 / 20), 10)
+			for _, one in drawn do
+				assert.near(one.seconds, 1 / 10, 1e-9)
+				assert.near(one.ticks, 6, 1e-9)
+			end
+			fresh()
+			assert.equal(frames(30, 1 / 15), 15)
+			assert.equal(frames(10, 1 / 10), 10)
+			fresh()
 			assert.equal(frames(120, 1 / 120), 30)
 			-- Each while the menu is up.
 			menu = true
@@ -864,7 +880,7 @@ local tests = {
 
 			-- A key, a click and a wheel are heard in the frame they come in.
 			local function heard(what: string, fire: () -> ())
-				frames(1, 1 / 30)
+				fresh()
 				fire()
 				assert.equal(frames(1, 1 / 60), 1, what)
 			end
@@ -878,18 +894,57 @@ local tests = {
 				player.uis.InputBegan:fire(event("MouseButton1"), false)
 			end)
 			player.uis.InputEnded:fire(event("MouseButton1"), false)
-			frames(1, 1 / 30)
+			fresh()
+			assert.equal(frames(1, 1 / 60), 0)
 
 			-- And each frame while something in it has the finger, or is written in.
 			Core.scene.touchFocuses.size = 1
 			assert.equal(frames(10, 1 / 60), 10)
 			Core.scene.touchFocuses.size = 0
+			-- A list that was let go of may slide for a second.
+			assert.equal(frames(30, 1 / 60), 30)
+			frames(60, 1 / 60)
+			fresh()
+			assert.equal(frames(10, 1 / 60), 5)
 			local field = Element.new()
 			Core.scene:add(field)
 			Core.scene:setKeyboardFocus(field)
 			assert.equal(frames(10, 1 / 60), 10)
 			Core.scene:setKeyboardFocus(nil)
+			fresh()
 			assert.equal(frames(10, 1 / 60), 5)
+
+			-- And while something in it fades, if it is seen.
+			local action = {
+				setActor = function() end,
+			}
+			field.actionsField:add(action)
+			assert.equal(frames(10, 1 / 60), 10)
+			field.visibleField = false
+			fresh()
+			assert.equal(frames(10, 1 / 60), 5)
+			field.actionsField:clear()
+
+			-- And while the mouse moves over it, but not beside it.
+			local over = true
+			function Core.scene.hasMouse(): boolean
+				return over
+			end
+			local function mice(): number
+				local count = 0
+				for i = 1, 10 do
+					Core.input.mouseX = function(): number
+						return i
+					end
+					count += frames(1, 1 / 60)
+				end
+				Core.input.mouseX = nil
+				return count
+			end
+			assert.equal(mice(), 10)
+			over = false
+			fresh()
+			assert.equal(mice(), 5)
 		end)
 	end,
 }

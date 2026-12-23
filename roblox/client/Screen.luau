@@ -32,9 +32,13 @@ Screen.__index = Screen
 
 -- The width of the cells that sprites are asked in whether they touch (Levels), in pixels.
 local CELL = 32
--- How long, in seconds, the interface stands while nobody touches it: its bars, numbers and the minimap's dots change too
--- little for more. At 60 frames a second it has every other one, and at 30 each.
+-- How long, in seconds, the interface stands while nobody touches it and nothing in it moves: its bars, numbers and the
+-- minimap's dots change too little for more. It has 30 frames a second at most, and every other one of the game's.
 local STANDS = 1 / 30
+-- The longest that it stands for the other one's sake: with fewer than 14 frames a second it has each.
+local LONGEST = 1 / 7
+-- How long after it was held or scrolled a list may still slide.
+local SETTLES = 1
 
 export type Screen = typeof(setmetatable(
 	{} :: {
@@ -47,6 +51,12 @@ export type Screen = typeof(setmetatable(
 		-- What went by since its last frame: in seconds, and in ticks (Time.delta).
 		seconds: number,
 		ticks: number,
+		-- Whether it stood in the last one of the game's frames.
+		stood: boolean,
+		-- Where the mouse was, and how long what was held may still slide.
+		mouseX: number,
+		mouseY: number,
+		settles: number,
 	},
 	Screen
 ))
@@ -86,6 +96,10 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		sheets = sheets,
 		seconds = 0,
 		ticks = 0,
+		stood = false,
+		mouseX = 0,
+		mouseY = 0,
+		settles = 0,
 	}, Screen)
 end
 
@@ -107,11 +121,44 @@ local function touched(): boolean
 	return keyboard.justPressed.size > 0
 		or keyboard.justReleased.size > 0
 		or keyboard.axes.size > 0
-		or scene == nil
 		or scene.touchFocuses.size > 0
 		-- A field is written in, or a dialog is up.
 		or scene:getKeyboardFocus() ~= nil
 		or scene:getDialog() ~= nil
+end
+
+-- Whether an element or one in it has an action: it fades, slides or waits to.
+local function acting(element: any): boolean
+	if not element.visibleField then
+		return false
+	elseif element.actionsField.size > 0 then
+		return true
+	end
+	local children = element.children
+	if children ~= nil then
+		local items = children.items
+		for i = 1, children.size do
+			if acting(items[i]) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Whether something in the interface moves: the mouse over it, what was held or scrolled a moment ago, or an action.
+local function moving(self: any, seconds: number): boolean
+	local input, scene = Core.input, Core.scene
+	local x, y = input:mouseX(), input:mouseY()
+	local over = scene:hasMouse()
+	if scene.touchFocuses.size > 0 or (over and input:getKeyboard().axes.size > 0) then
+		self.settles = SETTLES
+	else
+		self.settles -= seconds
+	end
+	local moved = x ~= self.mouseX or y ~= self.mouseY
+	self.mouseX, self.mouseY = x, y
+	return (moved and over) or self.settles > 0 or acting(scene.root)
 end
 
 -- frame, of the game's interface: not in every one of the game's frames. While it stands, what it last drew stays on the
@@ -121,9 +168,13 @@ function Screen.turn(self: Screen, draw: () -> ())
 	local seconds, ticks = graphics.deltaTime, Time.delta
 	self.seconds += seconds
 	self.ticks += ticks
-	if self.seconds + seconds / 2 < STANDS and not Vars.state:isMenu() and not touched() then
+	local due = self.seconds + seconds / 2 >= STANDS and (self.stood or self.seconds + seconds > LONGEST)
+	local lively = Core.scene == nil or moving(self, seconds)
+	if not due and not lively and not Vars.state:isMenu() and not touched() then
+		self.stood = true
 		return
 	end
+	self.stood = false
 	graphics.deltaTime, Time.delta = self.seconds, self.ticks
 	self.seconds, self.ticks = 0, 0
 	self:frame(draw)
