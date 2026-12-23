@@ -1,0 +1,25 @@
+{
+  "about": "A liquid source, set, changed and cleared, beside a tank and at the start of a conduit that ends in a liquid void.",
+  "pending": "the world's tiles and buildings (world), sources and voids (distribution), conduits (liquids)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "liquid-source", "x": 6, "y": 6, "config": {"liquid": "water"}},
+    {"block": "conduit", "x": 7, "x2": 9, "y": 6, "rotation": 0},
+    {"block": "liquid-void", "x": 10, "y": 6},
+    {"block": "liquid-router", "x": 6, "y": 7}
+  ],
+  "actions": [
+    {"tick": 60, "do": "config", "x": 6, "y": 6, "config": {"liquid": "cryofluid"}},
+    {"tick": 120, "do": "config", "x": 6, "y": 6, "config": null},
+    {"tick": 150, "do": "damage", "x": 10, "y": 6, "amount": 9}
+  ],
+  "ticks": 200,
+  "sample": 20,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "liquid-source": ["source", "liquids.currentAmount()"],
+    "liquid-void": ["enabled"],
+    "liquid-router": ["liquids.current()"]
+  }
+}
