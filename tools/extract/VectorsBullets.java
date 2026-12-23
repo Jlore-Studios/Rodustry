@@ -70,6 +70,7 @@ public class VectorsBullets{
                     save(dir, "strikes", strikes());
                     save(dir, "aimed", aimed());
                     save(dir, "bolts", bolts());
+                    save(dir, "spawns", spawns());
                     save(dir, "drawn", drawn());
                 }catch(Throwable t){
                     error[0] = t;
@@ -1976,6 +1977,112 @@ public class VectorsBullets{
         return rows(cases);
     }
 
+    /** A controller that leaves its unit alone. */
+    static class Still implements UnitController{
+        Unit unit;
+        @Override public void unit(Unit u){ unit = u; }
+        @Override public Unit unit(){ return unit; }
+    }
+
+    static Raw unitNow(Unit u, @Nullable Unit first, @Nullable Unit block){
+        int shooter = -2;
+        if(u.controller() instanceof mindustry.ai.types.MissileAI ai){
+            shooter = ai.shooter == null ? -1 : ai.shooter == first ? 0 : ai.shooter == block ? 1 : 2;
+        }
+        return new Raw(row(u.id - bulletId, u.type.id, u.team.id, u.x, u.y, u.rotation, u.vel.x, u.vel.y, u.health, u.elevation, u.dead, u.isAdded(), shooter));
+    }
+
+    /** Bullets that are units, from the shot to the end of their flight, and bullets that leave units behind. */
+    static String spawns() throws Exception{
+        Rand rand = new Rand(seed + 16);
+        List<String> cases = new ArrayList<>();
+        BlockIndexer indexer = Vars.indexer;
+        Vars.indexer = new PlainIndexer();
+        Seq<UnitType> missiles = Vars.content.units().select(u -> u instanceof mindustry.type.unit.MissileUnitType);
+        UnitType[] others = {UnitTypes.flare, UnitTypes.dagger, UnitTypes.crawler, UnitTypes.horizon};
+        for(int c = 0; c < 180; c++){
+            emptyWorld(32, 32);
+            List<String> f = new ArrayList<>(), ops = new ArrayList<>();
+            boolean leaves = c % 3 == 2;
+            BulletType type = new BulletType();
+            UnitType spawn = rand.chance(leaves ? 0.3 : 0.8) ? missiles.random(rand) : others[rand.random(others.length - 1)];
+            put(type, f, "speed", rand.random(6f));
+            put(type, f, "damage", rand.random(30f));
+            if(rand.chance(0.5)) put(type, f, "angleOffset", rand.range(90f));
+            if(rand.chance(0.5)) put(type, f, "randomAngleOffset", rand.random(40f));
+            if(rand.chance(0.2)) put(type, f, "createChance", rand.random(0.3f, 1f));
+            if(rand.chance(0.2)) put(type, f, "ignoreSpawnAngle", true);
+            if(rand.chance(0.3)) put(type, f, "killShooter", true);
+            if(leaves){
+                type.despawnUnit = spawn;
+                if(rand.chance(0.5)) put(type, f, "despawnUnitChance", rand.random(0.3f, 1f));
+                put(type, f, "despawnUnitCount", rand.random(1, 4));
+                put(type, f, "despawnUnitRadius", rand.random(20f));
+                put(type, f, "faceOutwards", rand.chance(0.5));
+                put(type, f, "despawnHit", rand.chance(0.5));
+            }else{
+                type.spawnUnit = spawn;
+            }
+            if(c % 10 == 0) put(type, f, "rangeOverride", 0.5f);
+            type.init();
+            float estimate = type.estimateDPS(), reach = type.range;
+            freshIds(c);
+            // who shoots, a turret, and someone to hit; none of them moves
+            Unit first = UnitTypes.dagger.create(Team.sharded);
+            first.controller(new Still());
+            first.set(rand.random(60f, 100f), rand.random(60f, 100f));
+            first.add();
+            Unit enemy = (rand.chance(0.5) ? UnitTypes.dagger : UnitTypes.flare).create(Team.crux);
+            enemy.controller(new Still());
+            enemy.set(rand.random(100f, 180f), rand.random(100f, 180f));
+            enemy.add();
+            mindustry.world.blocks.defense.turrets.Turret.TurretBuild turret = (mindustry.world.blocks.defense.turrets.Turret.TurretBuild)Blocks.duo.newBuilding().create(Blocks.duo, Team.sharded);
+            turret.set(first.x + 10f, first.y);
+            Unit block = turret.unit();
+            for(Unit u : new Unit[]{first, block}){
+                u.aimX = enemy.x + rand.range(40f);
+                u.aimY = enemy.y + rand.range(40f);
+            }
+            List<String> start = new ArrayList<>();
+            for(Unit u : new Unit[]{first, enemy, block}) start.add(row(u.type.id, u.x, u.y, u.aimX, u.aimY));
+            int by = rand.random(3);
+            Entityc shooter = by == 0 ? null : by == 1 ? first : by == 2 ? turret : enemy;
+            boolean owned = rand.chance(0.7);
+            float x = first.x, y = first.y, angle = rand.random(360f);
+            Vars.state.teams.updateTeamStats();
+            Bullet b = type.create(owned ? first : null, shooter, Team.sharded, x, y, angle, -1f, 1f, 1f, null, null, -1f, -1f);
+            boolean made = b != null;
+            int ends = !leaves || !made ? 0 : rand.random(1, 2);
+            if(ends == 1) type.despawned(b);
+            if(ends == 2) type.hit(b, x + 5f, y);
+            Seq<Unit> flying = new Seq<>();
+            for(int t = 0; t < 140; t++){
+                boolean fell = flying.contains(u -> !u.isAdded());
+                if(t < 3 || t % 12 == 0 || fell){
+                    List<String> now = new ArrayList<>();
+                    for(Unit u : Groups.unit) now.add(unitNow(u, first, block).text);
+                    for(Unit u : flying) if(!u.isAdded()) now.add(unitNow(u, first, block).text);
+                    ops.add(row(t, new Raw("[" + String.join(",", now) + "]"), Groups.bullet.size(), (int)(Mathf.rand.seed0 ^ Mathf.rand.seed1)));
+                }
+                flying.clear();
+                for(Unit u : Groups.unit) if(u.controller() instanceof mindustry.ai.types.MissileAI) flying.add(u);
+                if(flying.isEmpty()) break;
+                Groups.unit.updatePhysics();
+                Vars.state.teams.updateTeamStats();
+                Time.update();
+                // only the missiles: the others would go where they find a way to
+                for(Unit u : flying) u.update();
+            }
+            log.clear();
+            Time.clear();
+            cases.add("{\"unit\":\"" + spawn.name + "\",\"type\":[" + String.join(",", f) + "],\"leaves\":" + leaves + ",\"units\":[" + String.join(",", start)
+                + "],\"shot\":" + row(by, owned, x, y, angle, estimate, made, ends, reach) + ",\"ops\":[\n" + String.join(",\n", ops) + "]}");
+        }
+        Vars.indexer = indexer;
+        Groups.clear();
+        return rows(cases);
+    }
+
     // ---- drawing ----
 
     /** A part that draws what it is told. */
@@ -2120,10 +2227,10 @@ public class VectorsBullets{
             }
             put(type, f, "lightRadius", rand.chance(0.2) ? 0f : rand.random(10f, 60f));
             put(type, f, "lightOpacity", rand.chance(0.2) ? 0f : rand.random(0.1f, 1f));
-            if(rand.chance(0.5)){
+            if(kind == PointLaserBulletType.class || rand.chance(0.6)){
                 put(type, f, "trailLength", rand.random(2, 6));
                 put(type, f, "trailWidth", rand.random(1f, 4f));
-                if(rand.chance(0.5)){
+                if(rand.chance(0.7)){
                     put(type, f, "trailSinMag", rand.random(0.1f, 0.6f));
                     put(type, f, "trailSinScl", rand.random(1f, 5f));
                 }

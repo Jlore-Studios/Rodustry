@@ -1,12 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/HeaterGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the heat bar slot, the drawer and HeaterGeneratorBuild; no bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field heat is heatField.
 
 -- A consume generator that also puts out heat on its facing side, warming toward heatOutput
 -- while it runs.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: setBars' heat bar is stored under its name, its contents error.
+local Bar = require("../../../ui/Bar")
 local Building: any = require("../../../entities/Building")
 local ConsumeGenerator = require("./ConsumeGenerator")
 local DrawDefault = require("../../draw/DrawDefault")
@@ -16,6 +14,7 @@ local HeatBlock = require("../heat/HeatBlock")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 
@@ -25,10 +24,6 @@ local HeaterGenerator = setmetatable({}, ConsumeGenerator)
 HeaterGenerator.__index = HeaterGenerator
 
 export type HeaterGenerator = any
-
-local function notPorted(what: string): never
-	error(`HeaterGenerator: not yet ported ({what})`, 3)
-end
 
 function HeaterGenerator.construct(self: HeaterGenerator, name: string)
 	ConsumeGenerator.construct(self, name)
@@ -61,8 +56,10 @@ end
 function HeaterGenerator.setBars(self: HeaterGenerator)
 	ConsumeGenerator.setBars(self)
 
-	self:addBar("heat", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("heat", function(entity: any): any
+		return Bar.new("bar.heat", Pal.lightOrange, function(): number
+			return f32(entity.heatField / self.heatOutput)
+		end)
 	end)
 end
 
