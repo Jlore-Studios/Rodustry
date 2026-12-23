@@ -155,6 +155,19 @@ See [LANES.md](../LANES.md).
     the sprites, so whatever depends on the order of the lookups differs between two machines.
   - Mutants that survive change nothing that shows: first values set again before they're read, `f32` of a float,
     `Table.left` of a table with nothing left over, a background that `Button.draw` sets each frame, and `opaque`.
+- Slice 11, `lane/ui-12-dialogs` (on arc's `BaseDialog`): what the game says to the player. `UI`'s boxes, toasts, popups and
+  text input, `Menus`, `UiTreeBuilder` and `UiStyleLookup`, `MenuBuilder`'s sending, `LoadingFragment` and `FadeInFragment`.
+  - `VectorsUiMenus.java` records them and `Menus.spec.luau` replays them: each box closed in every way it can be, each
+    remote method of `Menus` with and without its text, offline, as a server and as a client, and ninety random sources'
+    trees. A tree that an earlier step had is only that step's number.
+  - `UI` stays partial: `init` waits for the fragments and dialogs, and `showLabel` with a text for `WorldLabel`
+    (`lane/entities-06-player`). `loadSync`, `update` and `resize` are ported but no vector holds them yet.
+  - `Call` doesn't know a nil connection for one, so `MenuBuilder.show` to a player without one does nothing unless this is
+    a server, where it errors, as Java's does. **For whoever owns `gen/Remote`:** `Call.x(player.con, ...)` with a nil `con`
+    errors "no overload takes these arguments" even offline, where Java's does nothing.
+  - **For the units lane:** `UI` reads `hudfrag.shown`, and `Menus` calls `hudfrag:setHudText(text)`,
+    `hudfrag:toggleHudText(shown)` and `hudfrag:showToast(icon, text)`.
+  - Upstream throws on a `space` with an id or a color, from a server's source too. So does the port.
 
 ## Next
 

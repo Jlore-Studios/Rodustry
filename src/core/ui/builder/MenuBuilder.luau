@@ -8,6 +8,7 @@
 -- long token is tokenHi and tokenLo, set by token(hi, lo), and { hi, lo } to Call. MenuBuilder.of takes a NodeBuilder or DSL text.
 local Call = require("../../gen/Call")
 local UiDslParser = require("./UiDslParser")
+local Vars = require("../../Vars")
 
 local MenuBuilder = {}
 MenuBuilder.__index = MenuBuilder
@@ -55,8 +56,17 @@ function MenuBuilder.of(ui: any): MenuBuilder
 	return builder
 end
 
+-- Whether a call to one player reaches anyone, or fails as Java's does: a server's to a player without a connection.
+-- Java's does nothing anywhere else, and Call doesn't take a nil connection for one.
+local function reaches(player: any): boolean
+	return player.con ~= nil or Vars.net:server()
+end
+
 -- Submits this menu to the relevant player.
 function MenuBuilder.show(self: MenuBuilder, player: any)
+	if not reaches(player) then
+		return
+	end
 	Call.menuBuilder(
 		player.con,
 		self.idField,
@@ -85,6 +95,9 @@ end
 -- Rebuilds a specific Table with the specified elementId. This can be used for updating dialog content based on user
 -- interaction.
 function MenuBuilder.update(self: MenuBuilder, player: any, elementId: string)
+	if not reaches(player) then
+		return
+	end
 	Call.menuBuilderUpdate(player.con, self.idField, elementId, self.ui)
 end
 
