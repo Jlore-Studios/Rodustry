@@ -4,8 +4,8 @@
 -- on a clear part, a part of an image or a mirrored one an ImageLabel on it, and a plain shape is a colored part. A
 -- character is a TextLabel on a clear part, and an icon an ImageLabel. An image that repeats is a Texture.
 --
--- Only Roblox Studio can show whether these hold (docs/lanes/ui.md lists them): FACE_TURN, OFFSET, that an ImageLabel
--- with an ImageRectSize below 0 is mirrored, and that Space.LEVEL_HEIGHT is enough to keep clear parts in order.
+-- Studio showed that OFFSET holds, that an ImageLabel with an ImageRectSize below 0 is mirrored, and how an image lies on
+-- a part (TopFace).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
@@ -13,14 +13,13 @@ local Backend = require("./Backend")
 local Breaks = require("../Breaks")
 local Letters = require("./Letters")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
+local TopFace = require("./TopFace")
 
 local PartBackend = {}
 PartBackend.__index = PartBackend
 
 -- How thick a part is, in studs: less than a level is high.
 local THICKNESS = 0.05
--- Degrees to turn a part so that the image on its top face has its top toward -Z.
-local FACE_TURN = 0
 -- What an offset does to a Texture, whose first image starts at the top left of its face: 1 if OffsetStudsU and V count from
 -- there into the image, so that a larger one moves the picture left and up, and -1 if it moves it right and down.
 -- Roblox's docs say that an offset of half an image makes "the tiling to start in the center of the texture".
@@ -47,7 +46,7 @@ type PartSprite = {
 	shows: { number },
 	label: ImageLabel?,
 	asset: Assets.Asset?,
-	-- A character, and what it or an icon is on.
+	-- A character, and what it, a label or a scene is on.
 	letter: Letters.Letter?,
 	gui: SurfaceGui?,
 	flipX: boolean,
@@ -134,6 +133,10 @@ local function useLabel(sprite: PartSprite)
 		label.ImageTransparency = decal.Transparency
 		decal:Destroy()
 		sprite.decal = nil
+		-- It lies another way than a decal, and may not be sized or moved again.
+		local part = sprite.part
+		part.Size = Vector3.new(part.Size.Z, part.Size.Y, part.Size.X)
+		part.CFrame *= TopFace.IMAGE:Inverse() * TopFace.GUI
 	end
 	gui.Parent = sprite.part
 	sprite.label, sprite.gui = label, gui
@@ -165,6 +168,7 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		gui.CanvasSize = Vector2.new(SCENE, SCENE)
 		look.scene.Parent = gui
 		gui.Parent = sprite.part
+		sprite.gui = gui
 	elseif asset ~= nil then
 		sprite.part.Transparency = 1
 		if
@@ -227,6 +231,7 @@ function PartBackend.setSize(_self: PartBackend, sprite: PartSprite, width: numb
 	-- A wedge's slope runs over its Y and Z: it lies on its side, its thickness along X.
 	sprite.part.Size = if sprite.look.kind == "triangle"
 		then Vector3.new(THICKNESS, z, x)
+		elseif sprite.gui ~= nil then Vector3.new(z, THICKNESS, x)
 		else Vector3.new(x, THICKNESS, z)
 	tile(sprite)
 	if sprite.look.kind == "glyph" and sprite.gui ~= nil and height > 0 then
@@ -278,12 +283,15 @@ end
 -- the screen (+X) and its top up it (-Z), or down it for a flipped one.
 local WEDGE = CFrame.fromMatrix(Vector3.zero, Vector3.new(0, -1, 0), Vector3.new(0, 0, -1), Vector3.new(1, 0, 0))
 local WEDGE_FLIPPED = CFrame.fromMatrix(Vector3.zero, Vector3.new(0, 1, 0), Vector3.new(0, 0, 1), Vector3.new(1, 0, 0))
+local PLAIN = CFrame.new()
 
 local function lying(sprite: PartSprite): CFrame
-	if sprite.look.kind ~= "triangle" then
-		return CFrame.Angles(0, math.rad(FACE_TURN), 0)
+	if sprite.look.kind == "triangle" then
+		return if sprite.flipY then WEDGE_FLIPPED else WEDGE
+	elseif sprite.decal ~= nil then
+		return TopFace.IMAGE
 	end
-	return if sprite.flipY then WEDGE_FLIPPED else WEDGE
+	return if sprite.gui ~= nil then TopFace.GUI else PLAIN
 end
 
 function PartBackend.move(self: PartBackend, sprites: { PartSprite }, placements: { number }, count: number)

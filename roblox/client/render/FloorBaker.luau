@@ -14,6 +14,7 @@ local Assets = require("./Assets")
 local ChunkGrid = require("./ChunkGrid")
 local Sources = require("./Sources")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
+local TopFace = require("./TopFace")
 
 local FloorBaker = {}
 FloorBaker.__index = FloorBaker
@@ -244,7 +245,7 @@ function FloorBaker.bake(
 		part.Transparency = 1
 		part.Size = Vector3.new(units * Space.STUDS_PER_UNIT, 0.05, units * Space.STUDS_PER_UNIT)
 		local x, z = Space.toStuds(centerX, centerY)
-		part.CFrame = CFrame.new(x, 0, z)
+		part.CFrame = CFrame.new(x, 0, z) * TopFace.IMAGE
 		local new: Floor = {
 			image = image,
 			settling = false,
@@ -267,7 +268,7 @@ function FloorBaker.place(self: FloorBaker, chunk: ChunkGrid.Chunk, level: numbe
 	if floor ~= nil and floor.level ~= level then
 		floor.level = level
 		local x, z = Space.toStuds(ChunkGrid.center(chunk))
-		floor.part.CFrame = CFrame.new(x, level * Space.LEVEL_HEIGHT, z)
+		floor.part.CFrame = CFrame.new(x, level * Space.LEVEL_HEIGHT, z) * TopFace.IMAGE
 	end
 end
 

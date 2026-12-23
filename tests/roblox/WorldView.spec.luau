@@ -522,8 +522,8 @@ local tests = {
 			Vars.state:set(state)
 			stage:game()
 			assert.truthy(#sprites:GetChildren() > 100)
-			-- Its sprites, and the floor's two folders.
-			assert.equal(#folder:GetChildren(), 3)
+			-- Its sprites, the floor's two folders, and the black below.
+			assert.equal(#folder:GetChildren(), 4)
 		end)
 	end,
 

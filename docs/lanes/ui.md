@@ -463,11 +463,23 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 - `arc`: `Threads.rest` and `Threads.setRest`, and `Fi.exists` asking `FileSystem`'s `hasResource`, are this lane's
   additions to its files.
 
+## What Roblox Studio showed
+
+On 2026-12-23, with a picture of four colors, patches of known colors, and the World on a real screen:
+
+- How an image lies on a part's top face: a decal upside down, a SurfaceGui a quarter turn counterclockwise
+  (`render/TopFace`). `PartBackend` and `FloorBaker` turn their parts back.
+- An `ImageRectSize` below 0 mirrors an image, either way.
+- `PartBackend.OFFSET` is 1: a larger offset moves the image left and up.
+- `DrawImageTransformed` turns clockwise in degrees, about the image's middle.
+- A decal on a front face in a viewport is upright, with its left on the viewer's left, as `Scene` puts the sky's sides.
+- Roblox's light, fog and tone curve change every color of a part (84 became 78, then 92 zoomed out, and white 224).
+  `CameraRig` sets them so that parts, decals and SurfaceGuis have their own colors, and puts black under the world.
+- `Camera.ProjectionType` has an orthographic camera, but only as a Studio beta: published games can't use it yet. Once
+  they can, it replaces `Space.FIELD_OF_VIEW`.
+
 ## Only Roblox Studio can show
 
-- `PartBackend.FACE_TURN`: which way up an image lies on a part's top face. The docs don't say.
-- That an `ImageRectSize` below 0 mirrors an image. `Decal.UVScale` may do it without a SurfaceGui, but its docs are
-  empty.
 - That `LEVEL_HEIGHT` keeps clear parts in order under a camera 1 degree wide.
 - That a character stands in the middle of its TextLabel's line, and `Faces.LETTERS`: how a Roblox font's line divides.
 - What `GetGuiInset` gives on a phone with a notch, and how a phone in the hand reads (`phoneScale`): Studio's own
@@ -477,9 +489,7 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
   `TextPrompt`.
 - Whether a nine-patch shows seams: Roblox smooths an image at the edge of its `ImageRectSize`. `ResampleMode` may help.
 - What hundreds of TextLabels, one for each character, cost in a frame that changes them all.
-- Which way a `Texture`'s offset moves it (`PartBackend.OFFSET`), and what else [liquids.md](liquids.md) lists of images that
-  repeat.
-- `DrawImageTransformed` turns clockwise in degrees, about the image's middle (`FloorBaker`).
+- What [liquids.md](liquids.md) lists of images that repeat.
 - The unreliable event's limit (`Pieces.MOST_BYTES`).
 - That content made by `CreateDataModelContentAsync` shows in an ImageLabel within 10 frames, as in a Decal (`Charts`).
 

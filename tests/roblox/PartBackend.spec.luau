@@ -53,6 +53,18 @@ local function pointAt(part: any, px: number, py: number, pz: number, x: number,
 	assert.near(up, part.CFrame.Y, 1e-4, `{label} height`)
 end
 
+-- Checks where a point of a part's picture shows, u and v from its left top, by how Roblox lays one on a top face
+-- (render/TopFace): a decal's left top is at +X +Z and its width runs to -X, a gui's is at -X +Z and its width runs to -Z.
+local function shownAt(part: any, u: number, v: number, x: number, y: number, label: string)
+	if part:FindFirstChildOfClass("SurfaceGui") ~= nil then
+		pointAt(part, 2 * v - 1, 0, 1 - 2 * u, x, y, label)
+	else
+		local decal = part:FindFirstChildOfClass("Decal") or part:FindFirstChildOfClass("Texture")
+		assert.truthy(decal ~= nil, `{label}: no picture`)
+		pointAt(part, 1 - 2 * u, 0, 1 - 2 * v, x, y, label)
+	end
+end
+
 local function vector(got: any, x: number, y: number, z: number, label: string)
 	assert.near(got.X, x, 1e-6, `{label} X`)
 	assert.near(got.Y, y, 1e-6, `{label} Y`)
@@ -100,7 +112,8 @@ return {
 		backend:setFlip(sprite, false, false)
 		backend:move({ sprite }, { 100, 50, 1, 0 }, 1)
 		scenery(sprite.part)
-		pointAt(sprite.part, 1, 0, -1, 104, 58, "right top")
+		shownAt(sprite.part, 1, 0, 104, 58, "right top")
+		shownAt(sprite.part, 0, 0, 96, 58, "left top")
 		assert.equal(sprite.part.Transparency, 1)
 		local gui = sprite.part:FindFirstChildOfClass("SurfaceGui")
 		assert.equal(gui.Face, roblox.Enum.NormalId.Top)
@@ -164,7 +177,8 @@ return {
 		backend:setColor(sprite, 1, 1, 1, 1)
 		backend:setFlip(sprite, false, false)
 		backend:move({ sprite }, { 100, 50, 1, 0 }, 1)
-		pointAt(sprite.part, 1, 0, -1, 300, 150, "right top")
+		shownAt(sprite.part, 1, 0, 300, 150, "right top")
+		shownAt(sprite.part, 0, 1, -100, -50, "left bottom")
 		assert.equal(sprite.part.Transparency, 1)
 		backend:destroy(sprite)
 		assert.equal(scene.Parent, nil)
@@ -294,6 +308,49 @@ return {
 		assert.equal(missing.part.Transparency, 0)
 	end,
 
+	["every picture has its top up and its left on the left, at any turn"] = function()
+		local backend, _, assets = setup()
+		assets:add({ paged = { image = "rbxassetid://8", width = 32, height = 64, left = 100, top = 2 } })
+		local scene = look("rect")
+		scene.scene = roblox.Instance.new("Frame")
+		local repeats = look("image", "duo")
+		repeats.repeats = true
+		local looks: { [string]: any } = {
+			whole = look("image", "duo"),
+			mirrored = look("image", "duo"),
+			paged = look("image", "paged"),
+			repeats = repeats,
+			glyph = glyph(65),
+			scene = scene,
+		}
+		local seen = 0
+		for name, what in looks do
+			local sprite = backend:create(what)
+			backend:setSize(sprite, 30, 12)
+			for _, turn in { 0, 30, 90, 200 } do
+				backend:move({ sprite }, { -5, 8, 1, turn }, 1)
+				if name == "mirrored" and turn == 30 then
+					-- It becomes a label where it is, and neither its size nor its place is set again.
+					backend:setFlip(sprite, true, false)
+				end
+				local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+				for _, uv in { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 }, { 0.5, 0 } } do
+					local x, y = (uv[1] - 0.5) * 30, (0.5 - uv[2]) * 12
+					shownAt(
+						sprite.part,
+						uv[1],
+						uv[2],
+						-5 + x * cos - y * sin,
+						8 + x * sin + y * cos,
+						`{name} at {turn}, {uv[1]} {uv[2]}`
+					)
+					seen += 1
+				end
+			end
+		end
+		assert.equal(seen, 6 * 4 * 5)
+	end,
+
 	["an image on a page is a label from the start"] = function()
 		local backend, _, assets = setup()
 		assets:add({ duo = { image = "rbxassetid://7", width = 32, height = 64, left = 100, top = -2 } })
@@ -310,7 +367,7 @@ return {
 	["the camera looks down with north up and sees the view's height"] = function()
 		local world = host.new()
 		local camera: any = { ViewportSize = roblox.Vector2.new(800, 600) }
-		local rig = world.load("roblox/client/render/CameraRig").new(camera)
+		local rig = world.load("roblox/client/render/CameraRig").new(camera, roblox.Instance.new("Folder"))
 		local width, height = rig:viewSize(4)
 		assert.equal(width, 200)
 		assert.equal(height, 150)
@@ -325,6 +382,36 @@ return {
 		-- The top of the view is half the field of view up from the middle.
 		local top = math.tan(math.rad(camera.FieldOfView / 2)) * frame.Y / Space.STUDS_PER_UNIT
 		assert.near(top, 75, 0.01)
+	end,
+
+	["the world shows in its own colors, on black as far as any screen sees"] = function()
+		local world = host.new()
+		local folder = roblox.Instance.new("Folder")
+		local camera: any = { ViewportSize = roblox.Vector2.new(3840, 2160) }
+		local rig = world.load("roblox/client/render/CameraRig").new(camera, folder)
+		-- Nothing but the ambient light, which is white, no fog as high as the camera gets, and no tone curve.
+		local light = world.services.Lighting
+		assert.equal(light.Ambient, roblox.Color3.new(1, 1, 1))
+		assert.equal(light.OutdoorAmbient, roblox.Color3.new(1, 1, 1))
+		assert.equal(light.Brightness, 0)
+		-- Zoomed out all the way (Renderer.minZoomInGame).
+		local width, height = rig:viewSize(0.5)
+		assert.truthy(light.FogStart > Space.cameraHeight(height) and light.FogEnd >= light.FogStart)
+		assert.equal(
+			light:FindFirstChildOfClass("ColorGradingEffect").TonemapperPreset,
+			roblox.Enum.TonemapperPreset.Retro
+		)
+		rig:look(400, 300, height)
+		local ground = folder:FindFirstChild("Ground")
+		scenery(ground)
+		assert.equal(ground.Color, roblox.Color3.new(0, 0, 0))
+		assert.equal(ground.Transparency, 0)
+		vector(ground.CFrame.Position, 200, -1, -150, "under the camera")
+		-- A part is at most 2048 studs wide.
+		assert.truthy(ground.Size.X <= 2048 and ground.Size.Z <= 2048)
+		local stretch = ground:FindFirstChildOfClass("BlockMesh").Scale
+		assert.truthy(ground.Size.X * stretch.X > width * Space.STUDS_PER_UNIT, "too narrow")
+		assert.truthy(ground.Size.Z * stretch.Z > height * Space.STUDS_PER_UNIT, "too short")
 	end,
 
 	["the runner ticks 60 times a second, stops when told, and stops at an error"] = function()
@@ -482,6 +569,12 @@ return {
 		assert.equal(#world.warnings, 1)
 		assert.near(floor.part.CFrame.X, Space.STUDS_PER_UNIT * 116, 1e-4)
 		assert.near(floor.part.CFrame.Z, -Space.STUDS_PER_UNIT * 116, 1e-4)
+		-- The image's left top is the chunk's.
+		shownAt(floor.part, 0, 0, 116 - 120, 116 + 120, "left top")
+		shownAt(floor.part, 1, 0, 116 + 120, 116 + 120, "right top")
+		baker:place(chunk, 3)
+		shownAt(floor.part, 0, 0, 116 - 120, 116 + 120, "left top, higher")
+		shownAt(floor.part, 0, 1, 116 - 120, 116 - 120, "left bottom, higher")
 		assert.equal(floor.part:FindFirstChildOfClass("Decal").TextureContent, world.contents[floor.image])
 		-- Again, on the same part.
 		assert.equal(baker:bake(chunk, { list }), true)
