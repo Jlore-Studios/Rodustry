@@ -26,7 +26,7 @@ See [LANES.md](../LANES.md).
 
 2. `lane/view-02-effects`: every content effect's renderer, `Effect` (creating, rendering, shakes, dust, the listener),
    `entities/effect`, `Drawf`, `Trail`, `Lod`, `LightRenderer`, `InverseKinematics`. Not yet: decals, a sound effect's
-   sound, `Drawf` with a font or a shader (`construct`), and three effects (icons, `Fire`'s regions). `DrawList.source` is
+   sound, `Drawf` with a font, and three effects (icons, `Fire`'s regions). `DrawList.source` is
    now always the texture, with the part drawn in `uv`.
 
 3. `lane/view-03-sprites`: the sprite manifest, pack files in `TextureAtlas`, `NinePatch`, `Animation`, `ScissorStack`.
@@ -37,6 +37,12 @@ See [LANES.md](../LANES.md).
    and part progress is (`"$fn"`), so they draw as Java's do. `DrawerDraws.spec` holds each drawer and part, with random
    fields and as the game's blocks have them, `BlockRegions.spec` every block's regions, icons and
    plan, and `Block.spec` the methods that draw a block itself.
+
+5. `lane/view-05-buildings`: `BuildingComp`'s drawing (all but `drawDisabled`, which needs an icon), `Block.drawShadow`,
+   `Drawf.construct`, an item's animated icon, and `Shaders`: a shader is a name and its parameters, for the host to draw
+   by. A draw list copies the parameters of one that changes from draw to draw (`capture`), as `apply()` hands them to Gl
+   upstream. `BuildingDraws.spec` holds them to Java's over 90 buildings.
+   `VectorsView`'s Recorder also lists which draws had a shader (`shaded`).
 
 ## The sprites
 
@@ -53,12 +59,19 @@ See [LANES.md](../LANES.md).
 
 ## Next
 
-1. The block classes' own `load`, `icons`, `drawPlanRegion` and `drawPlace`, each still a stub in its module.
-   `BlockRegions.spec` counts the blocks that wait for one (its `waiting`): bring that to 0.
-2. A view must not move the simulation's random numbers. Upstream's drawing code uses the shared `Mathf.rand` in places
-   (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so the renderer should put a state of its own in it while it
-   draws.
-3. The renderers in `graphics/`, `Pixmap`, sounds and music, then `graphics/g3d`.
+Each block lane draws its own blocks (`load`, `icons`, `drawPlace`, `draw`), as `payloads` and `production` have done.
+`BlockRegions.spec` counts the blocks that still wait for that (its `waiting`).
+
+1. `FloorRenderer` and `BlockRenderer`: a floor chunk and a chunk of cached blocks are each a draw list of their own, which
+   the frame's list says to draw, so a host bakes or keeps one until it is made anew. A frame buffer is two steps of the
+   list. Upstream's `CacheBatch` ignores layers, blending and mix colors, and so should the port's.
+   They need `production`'s slice 4 (#113), which draws the floors and walls. The branch `lane/view-05-environment` has a
+   second check on those to bring in: `environmentdraws.json`, 22 maps of every floor, overlay and wall. It found
+   `RemoveOre` and `RemoveWall` drawing a plan without an alpha wrong, and `WobbleProp`'s `0.4f` kept as a double.
+2. The other renderers in `graphics/`, and `core/Renderer`. A view must not move the simulation's random numbers.
+   Upstream's drawing code uses the shared `Mathf.rand` in places (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so
+   the renderer should put a state of its own in it while it draws.
+3. `Pixmap` (`arc` waits for it), sounds and music, then `graphics/g3d`.
 
 ## Needs
 

@@ -23,6 +23,7 @@ import arc.util.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
+import mindustry.ctype.*;
 import mindustry.entities.*;
 import mindustry.entities.abilities.*;
 import mindustry.entities.effect.*;
@@ -84,6 +85,8 @@ public class VectorsView{
             save(dir, "blockregions", blockRegions());
             save(dir, "blockdraws", blockDraws());
             save(dir, "blockmethods", blockMethods());
+            rand = new Rand(19);
+            save(dir, "buildingdraws", buildingDraws());
         });
     }
 
@@ -182,6 +185,8 @@ public class VectorsView{
     /** A batch that writes down what it is told to draw. */
     static final class Recorder extends Batch{
         final Seq<String> out = new Seq<>();
+        /** Which of them, from 0, were drawn with a shader. */
+        final Seq<Integer> shaded = new Seq<>();
 
         @Override
         protected void draw(Texture texture, float[] vertices, int offset, int count){
@@ -190,6 +195,7 @@ public class VectorsView{
 
         @Override
         protected void draw(TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
+            if(customShader != null) shaded.add(out.size);
             out.add(sprite(region, x, y, originX, originY, width, height, rotation, colorPacked, mixColorPacked, z, blending));
         }
 
@@ -1829,5 +1835,164 @@ public class VectorsView{
         }
         Draw.z(layer);
         return out + "\n";
+    }
+
+    static Block pick(Seq<Block> from){
+        return from.get(rand.random(from.size - 1));
+    }
+
+    /** What Building's own methods draw, over the game's blocks, and Drawf.construct. */
+    static String buildingDraws() throws Exception{
+        float layer = Draw.z();
+        BlockRenderer blocks = (BlockRenderer)unsafe(BlockRenderer.class);
+        blocks.cracks = new TextureRegion[BlockRenderer.maxCrackSize][BlockRenderer.crackRegions];
+        for(int size = 1; size <= BlockRenderer.maxCrackSize; size++){
+            for(int i = 0; i < BlockRenderer.crackRegions; i++) blocks.cracks[size - 1][i] = Core.atlas.find("cracks-" + size + "-" + i);
+        }
+        set(Vars.renderer, "blocks", blocks);
+        Vars.state.rules.fog = false;
+        // Its own icon again: the effects' cases gave it another.
+        Items.copper.loadIcon();
+        Seq<Block> all = Vars.content.blocks().select(b -> b.hasBuilding() && !(b instanceof mindustry.world.blocks.ConstructBlock));
+        Item wide = new Item("vectors-wide");
+        wide.fullIcon = Core.atlas.find("dagger");
+        // Every size, and some with a team's region, liquids, variants or an unusual status.
+        StringJoiner cases = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 90; i++){
+            Block block = i < 30 ? pick(all.select(b -> b.teamRegion.found())) : i < 60 ? pick(all.select(b -> b.hasLiquids)) : pick(all);
+            Building b = Building.create();
+            b.block = block;
+            b.tile = new Tile(rand.random(0, 99), rand.random(0, 99));
+            b.x = b.tile.drawx() + rand.random(-3f, 3f);
+            b.y = b.tile.drawy() + rand.random(-3f, 3f);
+            b.team = rand.chance(0.7) ? Team.baseTeams[rand.random(5)] : Team.get(rand.random(6, 255));
+            b.rotation = rand.random(0, 3);
+            b.maxHealth = block.health;
+            b.health = rand.chance(0.2) ? b.maxHealth : b.maxHealth * rand.random(-0.1f, 1f);
+            b.enabled = rand.chance(0.8);
+            b.efficiency = rand.random(-0.2f, 1f);
+            b.visualLiquid = rand.random(1f);
+            float held = 0f;
+            Seq<Liquid> liquids = i % 2 == 0 ? Vars.content.liquids() : Vars.content.liquids().select(l -> l.lightColor.a > 0.001f);
+            Liquid liquid = liquids.get(rand.random(liquids.size - 1));
+            if(block.hasLiquids){
+                b.liquids = new mindustry.world.modules.LiquidModule();
+                held = rand.chance(0.3) ? rand.random(0.02f) : rand.random(rand.chance(0.5) ? 1f : 20f);
+                b.liquids.add(liquid, held);
+            }
+            boolean cached = block.drawCached, dynamic = block.drawDynamic;
+            BuildingCacheLayer cacheLayer = block.buildingCacheLayer;
+            int variants = block.variants;
+            TextureRegion[] variantRegions = block.variantRegions;
+            block.drawCached = rand.chance(0.5);
+            block.drawDynamic = rand.chance(0.7);
+            block.buildingCacheLayer = BuildingCacheLayer.all[rand.random(1)];
+            boolean swapped = rand.chance(0.3);
+            if(swapped){
+                block.variants = rand.chance(0.7) ? 3 : 0;
+                block.variantRegions = new TextureRegion[]{Core.atlas.find("router"), Core.atlas.find("duo"), Core.atlas.find("container")};
+            }
+            Time.delta = rand.random(0.5f, 2f);
+            Time.time = rand.random(0f, 2000f);
+            Vars.state.tick = rand.random(0f, 2000f);
+            Lod.alpha2 = rand.random(1f);
+            UnlockableContent selection = i % 3 == 0 ? wide : rand.chance(0.5) ? Items.copper : Blocks.duo;
+            int tilePos = b.tile.pos();
+            StringJoiner drawn = new StringJoiner(",\n", "{", "}"), layers = new StringJoiner(", ", "[", "]");
+            Object[][] methods = {
+                {"draw", (Job)b::draw}, {"drawCached", (Job)b::drawCached}, {"payloadDraw", (Job)b::payloadDraw}, {"drawTeamTop", (Job)b::drawTeamTop},
+                {"drawTeam", (Job)b::drawTeam}, {"drawCracks", (Job)b::drawCracks}, {"drawStatus", (Job)b::drawStatus}, {"drawConfigure", (Job)b::drawConfigure},
+                {"drawItemSelection", (Job)() -> b.drawItemSelection(selection)},
+                {"drawLight", (Job)() -> { b.drawLight(); lights(); }},
+            };
+            float visual = b.visualLiquid;
+            for(Object[] method : methods){
+                Draw.reset();
+                Draw.z(30f);
+                drawn.add("\"" + method[0] + "\": " + drawn((Job)method[1]));
+                layers.add(full(Draw.z()));
+            }
+            Draw.reset();
+            cases.add("{\"block\": \"" + block.name + "\", \"tile\": [" + b.tile.x + ", " + b.tile.y + "], \"x\": " + f(b.x) + ", \"y\": " + f(b.y) + ", \"team\": " + b.team.id + ", \"rotation\": " + b.rotation
+                + ", \"health\": " + f(b.health) + ", \"maxHealth\": " + f(b.maxHealth) + ", \"enabled\": " + b.enabled + ", \"efficiency\": " + f(b.efficiency) + ", \"visualLiquid\": " + f(visual) + ", \"visualLiquidAfter\": " + f(b.visualLiquid)
+                + ", \"liquid\": \"" + liquid.name + "\", \"held\": " + f(held) + ", \"cached\": " + block.drawCached + ", \"dynamic\": " + block.drawDynamic + ", \"cacheLayer\": \"" + block.buildingCacheLayer
+                + "\", \"variants\": " + block.variants + ", \"swapped\": " + swapped + ", \"delta\": " + f(Time.delta) + ", \"tick\": " + Vars.state.tick + ", \"alpha2\": " + f(Lod.alpha2) + ", \"selection\": \"" + selection.name
+                + "\", \"status\": \"" + b.status() + "\", \"layers\": " + layers + ",\n\"drawn\": " + drawn + "}");
+            block.drawCached = cached;
+            block.drawDynamic = dynamic;
+            block.buildingCacheLayer = cacheLayer;
+            block.variants = variants;
+            block.variantRegions = variantRegions;
+        }
+        Lod.alpha2 = 1f;
+
+        StringJoiner shadows = new StringJoiner(",\n", "[\n", "\n]");
+        Block shadow = new Block("vectors-shadow");
+        for(int i = 0; i < 8; i++){
+            shadow.size = rand.random(1, 4);
+            shadow.offset = ((shadow.size + 1) % 2) * Vars.tilesize / 2f;
+            shadow.variants = i % 2 * 3;
+            shadow.customShadowRegion = Core.atlas.find("router");
+            shadow.variantShadowRegions = new TextureRegion[]{Core.atlas.find("router"), Core.atlas.find("duo"), Core.atlas.find("container")};
+            Tile tile = new Tile(rand.random(0, 99), rand.random(0, 99));
+            tile.setBlock(shadow);
+            tile.build = null;
+            Draw.z(30f);
+            shadows.add("{\"size\": " + shadow.size + ", \"variants\": " + shadow.variants + ", \"tile\": [" + tile.x + ", " + tile.y + "], \"drawn\": " + drawn(() -> shadow.drawShadow(tile)) + "}");
+        }
+
+        Shaders.UnitBuildShader build = Shaders.build = (Shaders.UnitBuildShader)unsafe(Shaders.UnitBuildShader.class);
+        build.color = new Color();
+        StringJoiner constructs = new StringJoiner(",\n", "[\n", "\n]");
+        Seq<Integer> shaded = ((Recorder)Core.batch).shaded;
+        for(int i = 0; i < 24; i++){
+            Block block = pick(all);
+            Building b = Building.create();
+            b.block = block;
+            b.x = rand.random(-50f, 50f);
+            b.y = rand.random(-50f, 50f);
+            Color color = color();
+            float rotation = rand.random(-90f, 360f), progress = rand.random(1f), alpha = rand.random(1f), time = rand.random(0f, 2000f), size = rand.random(4f, 40f);
+            TextureRegion region = block.fullIcon;
+            shaded.clear();
+            Draw.z(30f);
+            int form = i % 6;
+            String drawn = drawn(() -> {
+                switch(form){
+                    case 0 -> Drawf.construct(b, block, rotation, progress, alpha, time);
+                    case 1 -> Drawf.construct(b.x, b.y, region, rotation, progress, alpha, time);
+                    case 2 -> Drawf.construct(b.x, b.y, region, color, rotation, progress, alpha, time);
+                    case 3 -> Drawf.construct(b, region, rotation, progress, alpha, time);
+                    case 4 -> Drawf.construct(b, region, color, rotation, progress, alpha, time);
+                    case 5 -> Drawf.construct(b, region, color, rotation, progress, alpha, time, size);
+                }
+            });
+            constructs.add("{\"form\": " + form + ", \"block\": \"" + block.name + "\", \"x\": " + f(b.x) + ", \"y\": " + f(b.y) + ", \"color\": " + json('C', color) + ", \"rotation\": " + f(rotation)
+                + ", \"progress\": " + f(progress) + ", \"alpha\": " + f(alpha) + ", \"time\": " + f(time) + ", \"size\": " + f(size) + ", \"drawn\": " + drawn + ", \"shaded\": " + shaded
+                + ", \"shader\": {\"region\": \"" + name(build.region) + "\", \"progress\": " + f(build.progress) + ", \"color\": " + json('C', build.color) + ", \"time\": " + f(build.time) + "}}");
+        }
+        // An item with frames, and with frames between them, over time.
+        StringJoiner items = new StringJoiner(",\n", "[\n", "\n]");
+        for(int[] frames : new int[][]{{0, 0}, {3, 0}, {4, 2}}){
+            String name = "vectors-item" + frames[0];
+            Seq<String> names = Seq.with(name);
+            for(int i = 1; i <= frames[0]; i++) names.add(name + i);
+            for(int i = 1; i < frames[0] * (frames[1] + 1); i++) names.add(name + "-t" + i);
+            for(String region : names) Core.atlas.addRegion(region, new Tex(region, 32, 32), 0, 0, 32, 32);
+            Item item = new Item(name);
+            item.frames = frames[0];
+            item.transitionFrames = frames[1];
+            item.frameTime = rand.random(2f, 7f);
+            item.loadIcon();
+            StringJoiner shown = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < 30; i++){
+                Time.globalTime = rand.random(0f, 200f);
+                Events.fire(EventType.Trigger.update);
+                shown.add("[" + f(Time.globalTime) + ", \"" + item.fullIcon.texture + "\", \"" + item.uiIcon.texture + "\"]");
+            }
+            items.add("{\"name\": \"" + name + "\", \"frames\": " + frames[0] + ", \"transitionFrames\": " + frames[1] + ", \"frameTime\": " + f(item.frameTime) + ", \"shown\": " + shown + "}");
+        }
+        Draw.z(layer);
+        return "{\"items\": " + items + ",\n\"buildings\": " + cases + ",\n\"shadows\": " + shadows + ",\n\"constructs\": " + constructs + "}\n";
     }
 }
