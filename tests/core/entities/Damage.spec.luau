@@ -344,6 +344,26 @@ return {
 		Damage.createIncend(-900, -900, 1, 5)
 	end),
 
+	["armor takes its part of a blast, and one without a radius hits what it is on in full"] = bullets.headless(
+		function()
+			bullets.emptyWorld(8, 8)
+			local unit = bullets.addUnit(Vars.content:unit("dagger"), Team.crux, 32, 32, 1, 8, 1000)
+			unit.armor = 10
+			Groups.unit:updatePhysics()
+			bullets.updateTeams()
+			local source: any = { type = { buildingDamageMultiplier = 1 }, team = Team.sharded }
+			local function hit(radius: number, scaled: boolean, armorMult: number?): number
+				unit.health = 1000
+				Damage.damage(Team.sharded, 32, 32, radius, 30, false, true, false, scaled, source, armorMult)
+				return 1000 - unit.health
+			end
+			assert.equal(hit(20, false), 20)
+			assert.equal(hit(20, false, 0.5), 25)
+			assert.equal(hit(20, false, 0), 30)
+				assert.equal(hit(0, true), 20)
+		end
+	),
+
 	["an explosion has its limits"] = bullets.headless(function()
 		bullets.emptyWorld(4, 4)
 		local fires = 0
