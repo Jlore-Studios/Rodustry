@@ -13,6 +13,7 @@ lune run bench                      # each once, against bench/baseline.json
 lune run bench hex --runs 3         # one of them, the run in the middle of three
 lune run bench save                 # writes the baseline, from three runs each
 lune run bench profile hex          # where its time goes, by function
+lune run bench compare ../before    # this checkout against another, such as a git worktree of the code before a change
 ```
 
 A target of 60 ticks a second leaves 16.7 ms for everything.
@@ -23,18 +24,32 @@ A target of 60 ticks a second leaves 16.7 ms for everything.
   than 16.7 ms.
 - `opening`: the slowest tick of the first second, which isn't in the others: a game begins with work it does once.
 - `MB`: the most Luau had in use at the end of a tick. `start`: seconds to make the world.
-- How the mean compares with the baseline's. A fixed piece of work, timed at the start of each run, says how fast the
-  machine is, so two machines can be compared, roughly.
+- How the mean compares with the baseline's. A fixed piece of work, timed between the ticks, says how fast the machine
+  was meanwhile, so two machines can be compared, roughly.
 
 It fails when a scenario takes more than twice the baseline's time, and when its world ends with another hash.
 
 **Another hash** means that the game plays another way. If your change was only to make it faster, it is wrong. If it was
 meant to change the game, run `lune run bench save` and commit the baseline with it.
 
-**Run nothing else meanwhile**, and use `--runs 3` before you believe a difference under 10%.
+**Run nothing else meanwhile.** On a shared machine, single runs of the same code were up to 1.5 times apart, and 1.2 times
+once scaled by the machine's speed. To judge a change, use `compare`. It runs the two checkouts in turn, three times each,
+and takes each tick's least time: a tick does the same work in every run, so what it took beyond the least was the
+machine's. That finds changes of a few percent. Its means include the opening second, all but the first tick.
 
 ## As a Roblox server
 
 Lune compiles every module to native code. A Roblox server interprets each one that doesn't say `--!native`. So the
 bench has its own loader (`loader.luau`), which does as Roblox does. `--as native` shows what native code everywhere would
 give, which is also what `lune run` does with the port, and `--as none` what no native code would.
+
+### Which modules say `--!native`
+
+Those that take most of a server's tick, and no others: native code is about 20 times the size of a module's bytecode, and
+Roblox stops compiling at a limit on memory that it doesn't publish. (`debug.dumpcodesize()` on a server says how much is in use.)
+All 1,203 modules of `src` would be 69 MB. The 99 that say it are 9 MB, take 97% of the scenarios' time, and get nearly all that
+native code everywhere would give.
+
+A module joins them when `lune run bench profile` has it among the hottest and `compare` shows a gain. The small helpers
+that everything calls matter most: `java/Num` alone, at 38 KB, gave a tenth or more. The profiler can't see them, since their
+tables are frozen. `sh bench/native-size.sh` prints what a module costs.
