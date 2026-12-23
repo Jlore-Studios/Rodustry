@@ -1,21 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/Attributes.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no Json serialization; add(other, scl?).
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: add(other) and add(other, scl) are one method.
 
 -- A floor's (or block's) value for each Attribute, as floats in arr, an Attribute's id + 1 its index. An array that is
 -- shorter than Attribute.all (attributes added since) grows as Java's does, on the next use.
 --
 -- add(other) and add(other, scl) are one method, scl optional.
---
--- Partial (port/status.json): write and read, Json serialization (JsonSerializable), error "not yet ported" until
--- Arc's Json is.
 local Attribute = require("../meta/Attribute")
+local Json = require("../../arc/util/serialization/Json")
 local Num = require("../../java/Num")
 
 local f32 = Num.f32
 
 local Attributes = {}
 Attributes.__index = Attributes
+Attributes[Json.JsonSerializable :: any] = true
 
 export type Attributes = typeof(setmetatable({} :: { arr: { number } }, Attributes))
 
@@ -61,12 +60,20 @@ function Attributes.add(self: Attributes, other: Attributes, scl: number?)
 	end
 end
 
-function Attributes.write(_self: Attributes, _json: any)
-	error("Attributes: not yet ported (Json)", 2)
+function Attributes.write(self: Attributes, json: any)
+	check(self)
+	for _, at in Attribute.all do
+		if self.arr[at.id + 1] ~= 0 then
+			json:writeValueNamed(at.name, self.arr[at.id + 1], "float")
+		end
+	end
 end
 
-function Attributes.read(_self: Attributes, _json: any, _data: any)
-	error("Attributes: not yet ported (Json)", 2)
+function Attributes.read(self: Attributes, _json: any, data: any)
+	check(self)
+	for _, at in Attribute.all do
+		self.arr[at.id + 1] = data:getFloat(at.name, 0)
+	end
 end
 
 function Attributes.toString(self: Attributes): string

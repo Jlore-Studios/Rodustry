@@ -6,6 +6,7 @@
 local CacheLayer: any = require("../../../../../src/core/graphics/CacheLayer")
 local Floor: any = require("../../../../../src/core/world/blocks/environment/Floor")
 local draws = require("../../../../productiondraws")
+local keep = require("../../../../keep")
 
 local tests: { [string]: () -> () } = {
 	["load() finds the regions Java's does"] = function()
@@ -32,4 +33,4 @@ for i, map in draws.java.maps do
 	end
 end
 
-return tests
+return keep({}, tests)

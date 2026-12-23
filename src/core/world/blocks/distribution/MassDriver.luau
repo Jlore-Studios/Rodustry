@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/MassDriver.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the reload stat's text.
 
 -- Shoots its items in a bolt to a linked driver up to range away: the two align,
 -- the shooter fires a full minDistribute, and the receiver takes them on landing.
@@ -13,9 +13,6 @@
 -- upstream's field initializer sizes them.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: load (the bolt's too), drawPlace and the building's drawing. The
---     base region stays nil, and icons hands the regions back unset, as
---     DirectionBridge's does. The sounds are nil, as every block's are.
 --   - UI: the reload stat's text.
 --   - The bolt: upstream's field initializer makes a MassDriverBolt, which registers
 --     as bullet content. Here bullet stays nil in a hand-made driver, as a turret's
@@ -25,14 +22,19 @@
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Effect: any = require("../../../entities/Effect")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local JavaEnum = require("../../../java/JavaEnum")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local OrderedSet = require("../../../arc/struct/OrderedSet")
+local Pal = require("../../../graphics/Pal")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Pool = require("../../../arc/util/pooling/Pool")
 local Pools = require("../../../arc/util/pooling/Pools")
@@ -40,9 +42,11 @@ local RotBlock = require("../RotBlock")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local tilesize = Vars.tilesize
 
 local MassDriver = setmetatable({}, Block)
 MassDriver.__index = MassDriver
@@ -126,8 +130,10 @@ function MassDriver.new(name: string): MassDriver
 	return self
 end
 
-function MassDriver.load(_self: MassDriver)
-	notPorted("rendering")
+function MassDriver.load(self: MassDriver)
+	Block.load(self)
+
+	self.bullet:load() --double loading is fine
 end
 
 function MassDriver.setStats(self: MassDriver)
@@ -145,8 +151,36 @@ function MassDriver.icons(self: MassDriver): { any }
 	return { self.baseRegion, self.region }
 end
 
-function MassDriver.drawPlace(_self: MassDriver, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function MassDriver.drawPlace(self: MassDriver, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	Drawf.dashCircle(x * tilesize, y * tilesize, self.range, Pal.accent)
+
+	--check if a mass driver is selected while placing this driver
+	local config = (Vars :: any).control.input.config
+	if not config:isShown() then
+		return
+	end
+	local selected = config:getSelected()
+	if selected == nil or selected.block ~= self or not selected:within(x * tilesize, y * tilesize, self.range) then
+		return
+	end
+
+	--if so, draw a dotted line towards it while it is in range
+	local sin = Mathf.absin(Time.time, 6, 1)
+	Tmp.v1
+		:set(x * tilesize + self.offset, y * tilesize + self.offset)
+		:sub(selected.x, selected.y)
+		:limit((self.size / 2 + 1) * tilesize + sin + 0.5)
+	local x2, y2 = x * tilesize - Tmp.v1.x, y * tilesize - Tmp.v1.y
+	local x1, y1 = selected.x + Tmp.v1.x, selected.y + Tmp.v1.y
+	local segs = Num.toInt(selected:dst(x * tilesize, y * tilesize) / tilesize)
+
+	Lines.stroke(4, Pal.gray)
+	Lines.dashLine(x1, y1, x2, y2, segs)
+	Lines.stroke(2, Pal.placing)
+	Lines.dashLine(x1, y1, x2, y2, segs)
+	Draw.reset()
 end
 
 -- Java's MassDriver.MassDriverBuild. Its rotation, a float, hides Building's, the int every save starts with, so here
@@ -284,12 +318,39 @@ function MassDriverBuild.sense(self: any, sensor: any): number
 	return Building.sense(self, sensor)
 end
 
-function MassDriverBuild.draw(_self: any)
-	notPorted("rendering")
+function MassDriverBuild.draw(self: any)
+	local block, x, y, rotation = self.block, self.x, self.y, self.rotationField
+	Draw.rect(block.baseRegion, x, y)
+
+	Draw.z(Layer.turret)
+
+	local kick = f32(self.reloadCounter * block.knockback)
+	local dx, dy = Angles.trnsx(f32(rotation + 180), kick), Angles.trnsy(f32(rotation + 180), kick)
+
+	Drawf.shadow(block.region, x + dx - block.size // 2, y + dy - block.size // 2, rotation - 90)
+	Draw.rect(block.region, x + dx, y + dy, rotation - 90)
 end
 
-function MassDriverBuild.drawConfigure(_self: any)
-	notPorted("rendering")
+function MassDriverBuild.drawConfigure(self: any)
+	local x, y, size = self.x, self.y, self.block.size
+	local sin = Mathf.absin(Time.time, 6, 1)
+
+	Draw.color(Pal.accent)
+	Lines.stroke(1)
+	Drawf.circles(x, y, (self.tile:block().size / 2 + 1) * tilesize + sin - 2, Pal.accent)
+
+	for _, shooter in self.waitingShooters do
+		Drawf.circles(shooter.x, shooter.y, (self.tile:block().size / 2 + 1) * tilesize + sin - 2, Pal.place)
+		Drawf.arrow(shooter.x, shooter.y, x, y, size * tilesize + sin, 4 + sin, Pal.place)
+	end
+
+	if self:linkValid() then
+		local target = Vars.world:build(self.link)
+		Drawf.circles(target.x, target.y, (target.block.size / 2 + 1) * tilesize + sin - 2, Pal.place)
+		Drawf.arrow(x, y, target.x, target.y, size * tilesize + sin, 4 + sin)
+	end
+
+	Drawf.dashCircle(x, y, self.block.range, Pal.accent)
 end
 
 function MassDriverBuild.onConfigureBuildTapped(self: any, other: any): boolean

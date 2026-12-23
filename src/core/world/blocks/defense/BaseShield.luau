@@ -1,21 +1,26 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/BaseShield.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A campaign base's shield dome: it absorbs enemy bullets inside its radius and pushes enemy
 -- units out, killing any stuck deep inside.
 --
 -- The translation: the protected statics paramBuild, bulletConsumer and unitConsumer are module
 -- fields, as statics are.
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace and the
--- building's draws).
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
+local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
+local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -23,10 +28,6 @@ local BaseShield = setmetatable({}, Block)
 BaseShield.__index = BaseShield
 
 export type BaseShield = any
-
-local function notPorted(what: string): never
-	error(`BaseShield: not yet ported ({what})`, 3)
-end
 
 -- The entity groups, required on first use.
 local function groups(): any
@@ -102,8 +103,15 @@ function BaseShield.init(self: BaseShield)
 	self:updateClipRadius(self.radius)
 end
 
-function BaseShield.drawPlace(_self: BaseShield, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function BaseShield.drawPlace(self: BaseShield, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	Drawf.dashCircle(
+		x * Vars.tilesize + self.offset,
+		y * Vars.tilesize + self.offset,
+		self.radius,
+		Vars.player:team().color
+	)
 end
 
 -- Upstream's inner class BaseShieldBuild. radius() is the method, and the block's radius the field.
@@ -142,12 +150,16 @@ function BaseShieldBuild.radius(self: any): number
 	return self.smoothRadius
 end
 
-function BaseShieldBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function BaseShieldBuild.drawSelect(self: any)
+	Building.drawSelect(self)
+
+	Drawf.dashCircle(self.x, self.y, self.block.radius, self.team.color)
 end
 
-function BaseShieldBuild.draw(_self: any)
-	notPorted("rendering")
+function BaseShieldBuild.draw(self: any)
+	Building.draw(self)
+
+	self:drawShield()
 end
 
 --always visible due to their shield nature
@@ -155,8 +167,32 @@ function BaseShieldBuild.inFogTo(_self: any, _viewer: any): boolean
 	return false
 end
 
-function BaseShieldBuild.drawShield(_self: any)
-	notPorted("rendering")
+function BaseShieldBuild.drawShield(self: any)
+	if not self.broken then
+		local block = self.block
+		local radius = self:radius()
+
+		Draw.z(Layer.shields)
+
+		Draw.color(
+			if block.shieldColor == nil then self.team.color else block.shieldColor,
+			Color.white,
+			Mathf.clamp(self.hit)
+		)
+
+		if Vars.renderer.animateShields then
+			Fill.poly(self.x, self.y, block.sides, radius)
+		else
+			Lines.stroke(1.5)
+			Draw.alpha(f32(f32(0.09) + Mathf.clamp(f32(f32(0.08) * self.hit))))
+			Fill.poly(self.x, self.y, block.sides, radius)
+			Draw.alpha(1)
+			Lines.poly(self.x, self.y, block.sides, radius)
+			Draw.reset()
+		end
+	end
+
+	Draw.reset()
 end
 
 function BaseShieldBuild.version(_self: any): number

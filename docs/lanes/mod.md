@@ -39,12 +39,21 @@ See [LANES.md](../LANES.md).
     `JAVA_TOOL_OPTIONS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=0"`, then 2 and 3.
   - "Not yet ported" passes through every catch in the patcher, so it is never a warning on the patch.
 
+- **Slice 5, the server's administration** (`lane/mod-05-net`): `Administration`, `NetConnection`, `Packets` (the reasons
+  and the connect packets' fields), `ValidateException`, and `java/Pattern`, which is java.util.regex for name bans.
+  - `tools/extract/VectorsNet.java` runs a random script of 3,200 operations on Java's `Administration` under four
+    configs; `Administration.spec` replays it. `tests/players.luau` has the stand-in players and connections.
+  - A packet is a table, `{ call = "sendMessage", ... }`, that `gen/Call.luau` gives a connection's `send`. A host turns
+    it into a remote. Bytes, sockets, streams and server lists are skipped as `net-transport`.
+  - `Pattern` errors as not yet ported on `\p` with Unicode properties, `\X`, `\N`, `\G` and the flags `u`, `U`, `x`.
+
 ## Next
 
 1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
    from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
    bolt.
-2. `net/` (`Administration`, votes and `NetServer`'s rules), `service/`, and the `core/` files no other lane owns.
+2. `NetServer`'s rules (connecting, commands, votes, snapshots, admin requests), then `WorldReloader`, `NetworkIO`,
+   `service/`, and the `core/` files no other lane owns.
 
 ## Needs
 
@@ -60,9 +69,12 @@ See [LANES.md](../LANES.md).
   (maps), `SpawnGroup.read` with legacy unit names (game, saves), `Loadouts` and `Schematics`, the AI types (ai), the
   entity classes that a unit's `type` names (entities). Each is found by its module's path, so nothing here changes.
 
+- For `net/`, from the entities lane: `Player`. Until it lands, the specs use `tests/players.luau`'s.
+
 ## Open problems
 
 - A Luau number doesn't say whether Java's is an `Integer` or a `Float`. Where `Json` knows no type for one, Java writes
-  `{class: java.lang.Integer, value: 1}` and the port writes `1`. It reads back as the same number.
+  `{class: java.lang.Integer, value: 1}` and the port writes `1`. It reads back as the same number. A whole number that a
+  float doesn't hold (a time in milliseconds) writes its class as Java does, or it would read back as another number.
 - Java's `null` and a field the port doesn't set yet are both nil. So `ContentParser.checkNullFields` takes a nil for
   Java's null only where upstream's constructor leaves one (`ClassData`'s `nulls`), or the JSON gave null.

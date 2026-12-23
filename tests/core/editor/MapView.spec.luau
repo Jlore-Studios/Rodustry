@@ -6,6 +6,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
+local keep = require("../../keep")
 local drawn = require("../../drawn")
 local editing = require("../../editing")
 local json = require("../../../tools/json")
@@ -305,4 +306,4 @@ for m, case in vectors.views do
 	end
 end
 
-return tests
+return keep({}, tests)

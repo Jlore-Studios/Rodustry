@@ -138,7 +138,7 @@ function AIController.updateUnit(self: AIController)
 end
 
 function AIController.hasStance(self: AIController, stance: any?): boolean
-	local ai = self.unit:controller()
+	local ai = self.unit.controller
 	if commandAI().instanceOf(ai) then
 		return ai:hasStance(stance)
 	end

@@ -5,6 +5,7 @@
 -- holds the base game's vents and cliffs after init, but for block/cliff.size, which the port keeps as cliffSize.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local draws = require("../../../../productiondraws")
 local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
 local Cliff = require("../../../../../src/core/world/blocks/environment/Cliff")
@@ -18,7 +19,7 @@ local function setup()
 	Vars.init()
 end
 
-return {
+return keep({}, {
 	["the vent's offsets shift by (-1, -1), as Java's static block does"] = function()
 		setup()
 		local points = {}
@@ -87,4 +88,4 @@ return {
 		assert.equal(bare.size, 1)
 		assert.equal(bare.cliffSize, 11)
 	end,
-}
+})

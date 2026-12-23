@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/NuclearReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the heat bar slot and NuclearReactorBuild; no rendering or bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the heat bar slot and NuclearReactorBuild; no bar contents.
 
 -- A reactor whose output goes by how full of thorium it is, heating as it runs: coolant
 -- carries the heat away, and at full heat it melts down.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: the building's draw and drawLight.
 --   - Stats: setStats' heat-output line, past its heat and UI guard (Vars.ui is nil in the
 --     pure core, as on a headless game): it reads the planet dialog's planet or the game's.
 --     UI: setBars' heat bar is stored under its name, its
@@ -17,13 +16,16 @@ local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
-local Items = require("../../../content/Items")
 local HeatBlock = require("../heat/HeatBlock")
+local Items = require("../../../content/Items")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -32,6 +34,7 @@ local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -245,12 +248,43 @@ function NuclearReactorBuild.shouldExplode(self: any): boolean
 		and (self.items:get(self.block.fuelItem) >= 5 or self.heatField >= 0.5)
 end
 
-function NuclearReactorBuild.drawLight(_self: any)
-	notPorted("rendering")
+function NuclearReactorBuild.drawLight(self: any)
+	local fract = self.productionEfficiency
+	self.smoothLight = Mathf.lerpDelta(self.smoothLight, fract, f32(0.08))
+	Drawf.light(
+		self.x,
+		self.y,
+		f32(f32(90 + Mathf.absin(5, 5)) * self.smoothLight),
+		Tmp.c1:set(self.block.lightColor):lerp(Color.scarlet, self.heatField),
+		f32(f32(0.6) * self.smoothLight)
+	)
 end
 
-function NuclearReactorBuild.draw(_self: any)
-	notPorted("rendering")
+function NuclearReactorBuild.draw(self: any)
+	PowerGenerator.GeneratorBuild.draw(self)
+
+	local block, heat = self.block, self.heatField
+	Draw.color(block.coolColor, block.hotColor, heat)
+	Fill.rect(self.x, self.y, block.size * Vars.tilesize, block.size * Vars.tilesize)
+
+	Draw.color(self.liquids:current().color)
+	Draw.alpha(f32(self.liquids:currentAmount() / block.liquidCapacity))
+	Draw.rect(block.topRegion, self.x, self.y)
+
+	if heat > block.flashThreshold then
+		self.flash = f32(
+			self.flash
+				+ f32(
+					f32(1 + f32(f32(f32(heat - block.flashThreshold) / f32(1 - block.flashThreshold)) * f32(5.4)))
+						* Time.delta
+				)
+		)
+		Draw.color(Color.red, Color.yellow, Mathf.absin(self.flash, 9, 1))
+		Draw.alpha(f32(0.3))
+		Draw.rect(block.lightsRegion, self.x, self.y)
+	end
+
+	Draw.reset()
 end
 
 function NuclearReactorBuild.write(self: any, write: any)

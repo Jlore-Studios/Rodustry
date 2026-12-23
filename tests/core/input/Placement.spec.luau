@@ -5,20 +5,18 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
+local keep = require("../../keep")
 local json = require("../../../tools/json")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local ChainedBuilding = require("../../../src/core/world/blocks/distribution/ChainedBuilding")
-local Conduit = require("../../../src/core/world/blocks/liquid/Conduit")
 local Conveyor = require("../../../src/core/world/blocks/distribution/Conveyor")
 local Core = require("../../../src/core/arc/Core")
-local Duct = require("../../../src/core/world/blocks/distribution/Duct")
 local LightBlock = require("../../../src/core/world/blocks/power/LightBlock")
 local Num = require("../../../src/core/java/Num")
 local Placement = require("../../../src/core/input/Placement")
 local Planets = require("../../../src/core/content/Planets")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Seq = require("../../../src/core/arc/struct/Seq")
-local StackConveyor = require("../../../src/core/world/blocks/distribution/StackConveyor")
 local Team = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
 local World = require("../../../src/core/core/World")
@@ -135,37 +133,21 @@ local function pointSeq(flatPoints: { number }): any
 	return out
 end
 
--- Each block's overlapper, as its changePlacementPath gives calculateNodes.
-local function overlapper(b: any): (any, any) -> boolean
+-- The nodes of a path, by the block's changePlacementPath. A light's, which isn't ported, is written out here.
+local function placeNodes(b: any, points: any, rotation: number)
 	if LightBlock.instanceOf(b) then
 		local radius = Num.f32(Num.f32(Num.f32(b.radius * Num.f32(0.7)) / 8) ^ 2)
-		return function(p, other)
+		Placement.calculateNodes(points, b, rotation, function(p, other)
 			return p:dst2(other) <= Num.f32(radius * 3)
-		end
-	end
-	return function(p, other)
-		return math.max(math.abs(p.x - other.x), math.abs(p.y - other.y)) <= b.range
+		end)
+	else
+		b:changePlacementPath(points, rotation)
 	end
 end
 
--- What each belt's handlePlacementLine calls calculateBridges with.
+-- The bridges of a line, by the belt's own handlePlacementLine.
 local function placeLine(b: any, plans: any)
-	if Conveyor.instanceOf(b) then
-		Placement.calculateBridges(plans, b.bridgeReplacement, b.junctionReplacement ~= nil, function(o)
-			return Conveyor.instanceOf(o)
-		end)
-	elseif Duct.instanceOf(b) then
-		local junction = b.junctionReplacement
-		local hasJunction = junction ~= nil and junction:unlockedNow() and not junction:isHidden()
-		Placement.calculateBridges(plans, b.bridgeReplacement, hasJunction, function(o)
-			return Duct.instanceOf(o) or StackConveyor.instanceOf(o) or Conveyor.instanceOf(o)
-		end)
-	else
-		assert.truthy(Conduit.instanceOf(b))
-		Placement.calculateBridges(plans, b.bridgeReplacement, true, function(o)
-			return Conduit.instanceOf(o)
-		end)
-	end
+	b:handlePlacementLine(plans)
 end
 
 local function planText(plans: any): string
@@ -185,7 +167,7 @@ local function wantedPlans(rows: any): string
 	return table.concat(out, ",")
 end
 
-return {
+return keep({}, {
 	["lines, rectangles and areas match Java's for random corners"] = function()
 		withContent()
 		assert.equal(#vectors.lines, 60)
@@ -230,7 +212,7 @@ return {
 				for i, row in case.nodes do
 					local points = pointSeq(row[3])
 					local b = block(row[1])
-					Placement.calculateNodes(points, b, row[2], overlapper(b))
+					placeNodes(b, points, row[2])
 					assert.equal(flat(points), table.concat(row[4], ","), `world {n} nodes {i} {row[1]}`)
 				end
 
@@ -347,4 +329,4 @@ return {
 			assert.equal(planText(diagonal), before)
 		end)
 	end,
-}
+})

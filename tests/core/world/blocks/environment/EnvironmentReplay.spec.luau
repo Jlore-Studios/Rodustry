@@ -6,6 +6,7 @@
 
 local CharacterOverlay = require("../../../../../src/core/world/blocks/environment/CharacterOverlay")
 local ColoredFloor = require("../../../../../src/core/world/blocks/environment/ColoredFloor")
+local Core: any = require("../../../../../src/core/arc/Core")
 local Floor = require("../../../../../src/core/world/blocks/environment/Floor")
 local Geometry = require("../../../../../src/core/arc/math/geom/Geometry")
 local Num = require("../../../../../src/core/java/Num")
@@ -15,6 +16,7 @@ local TiledFloor = require("../../../../../src/core/world/blocks/environment/Til
 local Vars: any = require("../../../../../src/core/Vars")
 local World = require("../../../../../src/core/core/World")
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local json = require("../../../../../tools/json")
 local replay = require("../../../../productionreplay")
 local fs = require("@lune/fs")
@@ -68,11 +70,50 @@ local function withMap(fn: ({ any }) -> ())
 	end
 end
 
+-- withMap, not headless: fn gets a function that runs what was posted to the app since its last call, and answers the
+-- positions of the tiles the floor renderer was told to draw anew.
+local function asClient(fn: (() -> { number }) -> ())
+	local app, renderer = Core.app, Vars.renderer
+	local posted: { () -> () } = {}
+	local told: { number } = {}
+	local ok, err = pcall(withMap, function()
+		Vars.headless = false
+		Core.app = {
+			post = function(_: any, run: () -> ())
+				table.insert(posted, run)
+			end,
+		} :: any
+		Vars.renderer = {
+			blocks = {
+				floor = {
+					recacheTile = function(_: any, tile: any)
+						table.insert(told, tile:pos())
+					end,
+				},
+			},
+		}
+		fn(function(): { number }
+			assert.equal(#told, 0, "nothing is recached before the app runs what was posted")
+			for _, run in posted do
+				run()
+			end
+			table.clear(posted)
+			local out = table.clone(told)
+			table.clear(told)
+			return out
+		end)
+	end)
+	Core.app, Vars.renderer = app, renderer
+	if not ok then
+		error(err, 0)
+	end
+end
+
 local function sameBits(got: number, want: number, label: string)
 	assert.equal(Num.floatToRawIntBits(got) % 4294967296, want, label)
 end
 
-return {
+return keep({}, {
 	["every block answers about every tile as Java's does"] = function()
 		withMap(function(tiles)
 			for i, tile in tiles do
@@ -205,8 +246,8 @@ return {
 		end)
 	end,
 
-	["the tiled floors and walls scan Java's squares"] = function()
-		withMap(function()
+	["the tiled floors and walls scan Java's squares, and a client draws the same tiles anew"] = function()
+		asClient(function(recached)
 			local world = Vars.world
 			for i, java in vectors.scans do
 				local changes, what = java[1], java[2]
@@ -232,6 +273,7 @@ return {
 				local label = `scan {i}, {what} at {java[3]}, {java[4]}`
 				assert.equal(count, java[5], `{label}: tiles with a state`)
 				assert.equal(hash, java[6], `{label}: the states`)
+				assert.equal(table.concat(recached(), " "), table.concat(java[7], " "), `{label}: the tiles recached`)
 			end
 		end)
 	end,
@@ -249,21 +291,22 @@ return {
 		end)
 	end,
 
-	["the player's input and what a client recaches still error"] = function()
+	["a picked letter turns the player's input as Java's does"] = function()
 		withMap(function(tiles)
-			assert.errors(function()
-				block("character-overlay"):onPicked(tiles[1])
-			end, "CharacterOverlay: not yet ported (Vars.control)")
-			assert.errors(function()
-				block("rune-overlay"):onPicked(tiles[1])
-			end, "RuneOverlay: not yet ported (Vars.control)")
-			local tile = Vars.world:tile(12, 2)
-			tile:floor():scan(tile)
-			Vars.world.floorChanges += 1
-			Vars.headless = false
-			assert.errors(function()
-				tile:floor():scan(tile)
-			end, "TiledFloor: not yet ported (rendering)")
+			local before = Vars.control
+			local input = { rotation = -1 }
+			Vars.control = { input = input }
+			local ok, err = pcall(function()
+				for _, java in vectors.rotations do
+					tiles[1].overlayData = java[2]
+					block(java[1]):onPicked(tiles[1])
+					assert.equal(input.rotation, java[3], `{java[1]} with {java[2]}`)
+				end
+			end)
+			Vars.control = before
+			if not ok then
+				error(err, 0)
+			end
 		end)
 	end,
-}
+})
