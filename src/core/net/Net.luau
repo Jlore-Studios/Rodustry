@@ -1,18 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/net/Net.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but streams, pings, packet ids and the error dialog.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but pings, packet ids and the error dialog; a stream is whole.
 
 -- The network module: whether this game is a server, a client or neither, who is sent what, and what becomes of what
 -- arrives. How packets travel is its NetProvider's, which a host makes out of Roblox's remotes (docs/PLAN.md, M16).
 --
 -- A packet is one of Remote.luau's (a call), or an instance of a class of Packets. handleClient and handleServer take
--- that class, or a call's name. Java's streams cut big packets into chunks: here a host hands over the whole packet, so
--- those, and the packet ids, pings and server lists, are transport and not here.
+-- that class, a call's name, or a stream's kind (Packets.WorldStream). Java's streams cut big packets into chunks: here a
+-- host hands over the whole packet, so those, and the packet ids, pings and server lists, are transport and not here.
 --
 -- send(object, reliable) and send(object, connections, reliable) are one method, as are NetProvider.sendAllServer's.
 --
--- Not yet ported: showError's dialog, which only a client with a UI shows, and what a client's NetClient does as it
--- disconnects.
+-- Not yet ported: showError's dialog, which only a client with a UI shows.
 local Call = require("../gen/Call")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
@@ -121,7 +120,17 @@ function Net.new(provider: NetProvider?): Net
 end
 
 local function kind(packet: any): any
-	return if Remote.is(packet) then packet.call else getmetatable(packet)
+	if Remote.is(packet) then
+		return packet.call
+	end
+	local class = getmetatable(packet)
+	return if class == Packets.Streamable then packet.kind else class
+end
+
+-- Whether only a client may be sent it.
+local function toClient(packet: any): boolean
+	local class = getmetatable(packet)
+	return class == Packets.Streamable or class == Packets.StreamBegin
 end
 
 local function priority(packet: any): number
@@ -132,12 +141,13 @@ local function priority(packet: any): number
 	return if class == Packets.Connect
 			or class == Packets.Disconnect
 			or class == Packets.ConnectPacket
+			or class == Packets.Streamable
 		then PRIORITY_HIGH
 		else PRIORITY_NORMAL
 end
 
 local function netClient(): any
-	return vars().netClient or error("Net: not yet ported (NetClient)", 3)
+	return vars().netClient or error("Net: a client's host makes Vars.netClient", 3)
 end
 
 -- Display a network error.
@@ -259,6 +269,18 @@ function Net.handleClientReceived(self: Net, object: any)
 		return
 	end
 
+	if getmetatable(object) == Packets.StreamBegin then
+		-- whatever is loaded
+		local listener = self.clientListeners:get(Packets.StreamBegin)
+		if listener ~= nil then
+			listener(object)
+		end
+		return
+	elseif getmetatable(object) == Packets.Streamable then
+		-- as each part of it does in Java
+		netClient():resetTimeout()
+	end
+
 	local p = priority(object)
 
 	if self.clientLoaded or p == PRIORITY_HIGH then
@@ -275,7 +297,7 @@ end
 
 -- Call to handle a packet being received for the server.
 function Net.handleServerReceived(self: Net, connection: any, object: any)
-	if Remote.is(object) and not Remote.allow(object, true) then
+	if toClient(object) or (Remote.is(object) and not Remote.allow(object, true)) then
 		return
 	end
 
