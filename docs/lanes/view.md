@@ -75,9 +75,9 @@ See [LANES.md](../LANES.md).
    menu's background in the interface.
 12. `lane/view-12-planets`: the planets on Roblox: the planet dialog's, one behind a map (`Rules.planetBackground`), and the
    loading screen's lines. Stencils cut, and a viewport moves what follows it.
-13. `lane/view-13-markers`: `MapObjectives` whole: a marker shows a logic display's buffer or a canvas's texture, and the
-   command objective reads the units selected, held to Java (`tools/extract/VectorsViewMarkers.java`,
-   `MarkerPictures.spec`). And `Core.graphics:readPixels` on Roblox (`Images.read`).
+13. `lane/view-13-markers`: what markers show of a logic display and a canvas, held to Java
+   (`tools/extract/VectorsViewMarkers.java`, `MarkerPictures.spec`): the port is `world`'s, on `lane/world-10-sweep`. And
+   `Core.graphics:readPixels` on Roblox (`Images.read`).
    Upstream never adds a canvas to the world's entities, as it doesn't update, so a marker that points at one shows the
    error region. The port does the same.
 

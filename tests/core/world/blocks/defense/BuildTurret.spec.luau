@@ -2,9 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- BuildTurret and its base BaseTurret (src/core/world/blocks/defense/): the defaults, init's fog and overlap
 -- radii, the coolant lookup, each one's setStats held to Java's stats vectors by shape, and build-tower in
--- a content build (its unit type still errors not yet ported
--- with the units, so Java's last unit and tread effect are still missing; dummy, built as a UnitType, took
--- its own tread slot). Java's own numbers come from data/upstream/content/initialized.
+-- a content build. Java's own numbers come from data/upstream/content/initialized.
 
 local assert = require("../../../../assert")
 local BaseTurret = require("../../../../../src/core/world/blocks/defense/turrets/BaseTurret")

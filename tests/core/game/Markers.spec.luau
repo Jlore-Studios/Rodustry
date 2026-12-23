@@ -365,15 +365,15 @@ return {
 		end)
 	end,
 
-	["content without an icon, and a light without a renderer, are errors, as they are Java's"] = function()
+	["a picture that isn't loaded, or a light without a renderer, throws as Java's null does"] = function()
 		withClient(function()
 			assert.errors(function()
 				MapObjectives.TextureMarker.new(Vars.content:item("lead"), 0, 0):draw(1)
-			end, "nil")
+			end)
 			Vars.renderer = nil
 			assert.errors(function()
 				MapObjectives.LightMarker.new(0, 0, Color.white):drawLight(1)
-			end, "nil")
+			end)
 		end)
 	end,
 

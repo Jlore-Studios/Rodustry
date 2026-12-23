@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/MapObjectives.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a method named for a field takes get or set.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the overloads and renamed methods below.
 
 -- Handles and executes in-map objectives, and the markers drawn on the map with them.
 --
@@ -17,14 +17,10 @@
 --     references, and allObjectiveTypes, allMarkerTypes and markerNameToType hold classes: Type.new() makes one. A class
 --     has its Java name in simpleName. JsonIO's class tags are kept in classTags, a Seq of { tag, class }, for JsonIO to
 --     add to its Json.
---   - Call.completeObjective runs NetClient.completeObjective here, as Java's does in a game with no connection. The
---     net layer tells clients.
 --   - A LMarkerControl is told by its name, so this module doesn't require logic/.
 --   - Vars, the content holders, Core and the drawing modules are required on first use: Rules holds a MapObjectives,
 --     and Vars makes a Rules as it loads.
---   - Scl.scl, the UI's scale, is 1 in PointMarker's draw, its value on a desktop: Rodustry's UI scale is Roblox's.
 --   - The annotations are for upstream's editor dialog, and have no counterpart.
---   - CommandModeObjective.update on a client (control.input).
 local Align = require("../arc/util/Align")
 local Color = require("../arc/graphics/Color")
 local Interp = require("../arc/math/Interp")
@@ -35,6 +31,7 @@ local Obj = require("../java/Obj")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local Pack = require("../arc/util/Pack")
 local Point2 = require("../arc/math/geom/Point2")
+local Scl = require("../arc/scene/ui/layout/Scl")
 local Seq = require("../arc/struct/Seq")
 local Strings = require("../arc/util/Strings")
 local Team = require("./Team")
@@ -177,11 +174,7 @@ function MapObjectives.update(self: MapObjectives)
 	self:eachRunning(function(obj: MapObjective)
 		-- objectives cannot get completed on the client, but they do try to update for timers and such
 		if obj:update() and not vars().net:client() then
-			-- Call.completeObjective, which is NetClient's: it looks the index up in the state's objectives.
-			local completed = vars().state.rules.objectives:get(self.all:indexOf(obj))
-			if completed ~= nil then
-				completed:done()
-			end
+			(require :: any)("../gen/Call").completeObjective(self.all:indexOf(obj))
 		end
 	end)
 end
@@ -734,8 +727,9 @@ function CommandModeObjective.new(): MapObjective
 end
 
 function CommandModeObjective.update(_self: MapObjective): boolean
-	return vars().headless
-		or vars().control.input.selectedUnits:containsBoolf(function(u: any): boolean
+	local Vars = vars()
+	return Vars.headless
+		or Vars.control.input.selectedUnits:containsBoolf(function(u: any): boolean
 			return u:isCommandable() and u:command():hasCommand()
 		end)
 end
@@ -1118,7 +1112,7 @@ function PointMarker.draw(self: ObjectiveMarker, scaleFactor: number)
 	local fin = Interp.pow2Out(f32(Time.globalTime / 100) % 1)
 
 	Draw.z(self.drawLayer)
-	Lines.stroke(f32(f32(f32(1 - fin) * self.stroke) + f32(0.1)), self.color)
+	Lines.stroke(Scl.scl(f32(f32(f32(1 - fin) * self.stroke) + f32(0.1))), self.color)
 	Lines.circle(self.pos.x, self.pos.y, f32(rad * fin))
 end
 
@@ -1415,18 +1409,19 @@ function TextureHolder.read(self: any, _json: any, jsonData: any)
 	end
 end
 
--- A logic display that is in the world, or a canvas that is, or neither. Upstream's canvases don't update, so the game
--- never adds one, and its marker shows the error region.
-local function pictured(texture: any): (any?, any?)
-	if not isBuilding(texture) then
-		return nil, nil
-	end
-	local LogicDisplay = (require :: any)("../world/blocks/logic/LogicDisplay")
-	if LogicDisplay.instanceOf(texture.block) then
-		return if texture:isAdded() then texture else nil, nil
-	end
-	local CanvasBlock = (require :: any)("../world/blocks/logic/CanvasBlock")
-	return nil, if CanvasBlock.instanceOf(texture.block) and texture:isAdded() then texture else nil
+-- texture instanceof LogicDisplayBuild d && d.isAdded(), and for a CanvasBuild.
+local function isDisplay(texture: any): boolean
+	local LogicDisplayBuild = (require :: any)("../world/blocks/logic/LogicDisplay").LogicDisplayBuild
+	return Obj.instanceOf(texture, LogicDisplayBuild) and texture:isAdded()
+end
+
+local function isCanvas(texture: any): boolean
+	local CanvasBuild = (require :: any)("../world/blocks/logic/CanvasBlock").CanvasBuild
+	return Obj.instanceOf(texture, CanvasBuild) and texture:isAdded()
+end
+
+local function textureClass(): any
+	return (require :: any)("../arc/graphics/Texture")
 end
 
 local function lookupRegion(texture: any, out: any)
@@ -1435,43 +1430,41 @@ local function lookupRegion(texture: any, out: any)
 		local region = Core.atlas:find(texture)
 		if region:found() then
 			out:set(region)
-		elseif rawget(Core, "assets") ~= nil and Core.assets:isLoaded(texture) then
-			out:set(Core.assets:get(texture))
+		elseif rawget(Core, "assets") ~= nil and Core.assets:isLoaded(texture, textureClass()) then
+			out:set(Core.assets:get(texture, textureClass()))
 		else
 			out:set(Core.atlas:find("error"))
 		end
 	elseif isContent(texture) then
 		out:set(texture.fullIcon)
-	else
-		local d, c = pictured(texture)
-		if d ~= nil then
-			d.rootDisplay:ensureBuffer()
-			d.rootDisplay:getBufferRegion(out)
-		elseif c ~= nil then
-			c:updateTexture()
-			if c.texture ~= nil then
-				out:set(c.texture)
-			end
-		else
-			out:set(Core.atlas:find("error"))
+	elseif isDisplay(texture) then
+		texture.rootDisplay:ensureBuffer()
+		texture.rootDisplay:getBufferRegion(out)
+	elseif isCanvas(texture) then
+		texture:updateTexture()
+		if texture.texture ~= nil then
+			out:set(texture.texture)
 		end
+	else
+		out:set(Core.atlas:find("error"))
 	end
 end
 
 local function prepareTexture(marker: ObjectiveMarker, texture: any)
-	local d, c = pictured(texture)
-	if d ~= nil then
-		local buffer = d.rootDisplay.buffer
-		if buffer == nil or buffer:isDisposed() then
+	if type(texture) ~= "table" then
+		return
+	elseif isDisplay(texture) then
+		local display = texture.rootDisplay
+		if display.buffer == nil or display.buffer:isDisposed() then
 			marker:setTexture("error")
 		else
-			d.rootDisplay:processCommands()
+			display:processCommands()
 		end
-	elseif c ~= nil then
-		if c.texture == nil or c.texture:isDisposed() then
+	elseif isCanvas(texture) then
+		if texture.texture == nil or texture.texture:isDisposed() then
 			marker:setTexture("error")
 		else
-			c:updateTexture()
+			texture:updateTexture()
 		end
 	end
 end

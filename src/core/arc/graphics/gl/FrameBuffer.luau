@@ -13,6 +13,7 @@
 -- GLFrameBuffer's part that isn't Gl (begin, end, getWidth, dispose, ...) is here too. end is end_ (a Luau keyword).
 -- Depth buffers and formats are Gl's.
 local Core = require("../../Core")
+local Disposable = require("../../util/Disposable")
 local Draw = require("../g2d/Draw")
 local Texture = require("../Texture")
 
@@ -118,13 +119,10 @@ function FrameBuffer.getHeight(self: FrameBuffer): number
 	return self.texture.height
 end
 
--- Disposable's default, which upstream's buffers keep: never, even of one that is.
-function FrameBuffer.isDisposed(_self: FrameBuffer): boolean
-	return false
-end
-
 function FrameBuffer.dispose(self: FrameBuffer)
 	self.texture:dispose()
 end
+
+FrameBuffer.isDisposed = Disposable.isDisposed
 
 return FrameBuffer
