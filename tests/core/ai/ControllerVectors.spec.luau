@@ -1872,7 +1872,6 @@ local function withGame(body: () -> ())
 		Units = Units,
 		Predict = Predict,
 		ControlPathfinder = ControlPathfinder,
-		PhysicsProcess = { layerGround = 0 },
 		Call = Call,
 	}
 	for name, module in pending do

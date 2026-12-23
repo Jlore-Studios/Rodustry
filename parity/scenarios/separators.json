@@ -1,0 +1,24 @@
+{
+  "about": "A separator and a disassembler: slag in, a random metal out, until they are full.",
+  "pending": "the world's tiles and buildings (world), crafters (production), consumers (liquids), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "liquid-source", "x": 4, "y": 8, "config": {"liquid": "slag"}},
+    {"block": "separator", "x": 5, "y": 8},
+    {"block": "power-source", "x": 5, "y": 7},
+    {"block": "conveyor", "x": 7, "y": 8, "rotation": 0},
+    {"block": "item-void", "x": 8, "y": 8},
+    {"block": "liquid-source", "x": 12, "y": 8, "config": {"liquid": "slag"}},
+    {"block": "item-source", "x": 12, "y": 9, "config": {"item": "scrap"}},
+    {"block": "disassembler", "x": 14, "y": 8},
+    {"block": "power-source", "x": 14, "y": 6}
+  ],
+  "ticks": 600,
+  "sample": 50,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "separator": ["progress", "totalProgress", "warmup", "seed"],
+    "disassembler": ["progress", "totalProgress", "warmup", "seed"]
+  }
+}

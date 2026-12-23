@@ -12,6 +12,7 @@ local CoreBlock = require("../../world/blocks/storage/CoreBlock")
 local Geometry = require("../../arc/math/geom/Geometry")
 local GroundAI = require("./GroundAI")
 local Num = require("../../java/Num")
+local Pathfinder = require("../Pathfinder")
 local Pending = require("../Pending")
 local Vars = require("../../Vars")
 local World = require("../../core/World")
@@ -21,9 +22,6 @@ local Units = Pending.module("Units")
 local f32 = Num.f32
 local isA = AIController.isA
 local vec = AIController.vec
-
--- Pathfinder.fieldCore, a constant.
-local fieldCore = 0
 
 -- Float.MAX_VALUE
 local FLOAT_MAX = 3.4028234663852886e38
@@ -135,7 +133,7 @@ function SuicideAI.updateUnit(self: any)
 		end
 
 		if move then
-			self:pathfind(fieldCore)
+			self:pathfind(Pathfinder.fieldCore)
 		end
 	end
 

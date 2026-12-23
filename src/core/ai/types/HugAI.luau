@@ -7,14 +7,12 @@ local AIController = require("../../entities/units/AIController")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Pathfinder = require("../Pathfinder")
 local Vars = require("../../Vars")
 local World = require("../../core/World")
 
 local f32 = Num.f32
 local vec = AIController.vec
-
--- Pathfinder.fieldCore, a constant.
-local fieldCore = 0
 
 local HugAI = setmetatable({}, AIController)
 HugAI.__index = HugAI
@@ -83,7 +81,7 @@ function HugAI.updateMovement(self: any)
 			unit:movePref(vec:set(target):sub(unit):limit(unit:speed()))
 		end
 	elseif move then
-		self:pathfind(fieldCore)
+		self:pathfind(Pathfinder.fieldCore)
 	end
 
 	if unit.type.canBoost and unit.elevation > f32(0.001) and not unit:onSolid() then

@@ -14,6 +14,15 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
    - 68 mutants fail their specs. One can't: `lastReload > half` as `>=`. The tick that lands on half flips the sides,
      so the side check already stops the next one.
 
+2. **`lane/units-02-abilities`: abilities at work.** Every ability's update and death. They stay partial for drawing, the
+   bars and `addStats`; `MoveEffectAbility` is whole. `UnitType.getShieldColor`.
+   - Proof: `AbilityVectors.spec`. 230 abilities with random fields, of every kind, and the unit types' own 29 act for 40
+     ticks among units, buildings, bullets and puddles that change at random, and each tick is held to Java's to the bit.
+     Java's run drives upstream's own `Units`, `Damage`, `Puddles`, `Lightning` and `Call`. The spec stands in for them.
+   - 182 of 188 mutants fail their specs. The six left can't be seen: three constants whose rounding to a float never
+     reaches a result, `<=` on a distance that is never exactly the radius, and two conditions of `EnergyFieldAbility`
+     that its own list of targets already ensures.
+
 ## Decisions
 
 - **Names that clash with a field** (CLAUDE.md, rule 3): `Weapon`'s protected `shoot` and `bullet` are `shootUnit` and
@@ -25,22 +34,35 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   `Mathf.rand` stays in step with Java's.
 - **A dumped weapon's `mountType`** is a lambda the dump can only mark: `UnitType.init` gives it its class's `newMount`.
 
+- **What other lanes haven't ported** is called through `src/core/entities/units/Needs.luau`, whose classes error "not
+  yet ported" for every method. When a lane lands one, set its field there to the lane's module, drop its stand-in from
+  `AbilityVectors.spec`, and the abilities run as they are.
+- **A getter that only returns its field** is a read of the field (docs/ENTITY_COMPONENTS.md): `unit.isShooting`.
+  A building's `damage(Team, float)` is `damageTeam`, since `damage(amount, withEffect)` is HealthComp's.
+
 ## Next
 
-2. `WeaponsComp` as a mixin, once the entity base (`lane/entities-01-base`) is green.
-3. The abilities' unit behavior, then `UnitType`'s: create, spawn, the controllers, stances, payload queries, sense.
+3. `WeaponsComp` as a mixin. It depends on `StatusComp`, which the bullets lane has landed. Then `UnitType`'s behavior: create, spawn, the controllers, stances, payload queries, sense.
 4. `Weather` with `WeatherState`, then drawing with the view lane's `Draw`.
 
 ## Needs
 
-- **bullets:** `Units` (closestTarget, invalidateTarget, closest, findAllyTile) for the weapons' findTarget and
-  checkTarget; `Predict.intercept` for predictTarget; `BulletType.create` in its 14-argument form (owner, shooter, team,
-  x, y, angle, damage, velocityScl, lifetimeScl, data, mover, aimX, aimY, target); `setRotation` and `getRotation` on a
-  bullet.
-- **entities:** `Groups.bullet` for the point defense weapons' findTarget. `Effect.at` and `Effect.shake` still error, and
-  every shot calls both; headless, Java's do nothing.
+- **bullets:** `Units`: closestTarget, invalidateTarget, closest and findAllyTile for the weapons' findTarget and
+  checkTarget; nearby(team or nil, x, y, range, cons), nearbyEnemies(team, x, y, width, height, cons), nearbyBuildings,
+  canCreate and notifyUnitSpawn for the abilities. `Damage.findAbsorber` and `applySuppression`,
+  `Puddles.get(tile)` and `deposit(tile, liquid, amount)`, `Lightning.create(team, color, damage, x, y, angle, length)`,
+  `BulletType.shieldDamage`. `Predict.intercept` for predictTarget; `BulletType.create` in its 14-argument form (owner,
+  shooter, team, x, y, angle, damage, velocityScl, lifetimeScl, data, mover, aimX, aimY, target); `setRotation` and
+  `getRotation` on a bullet.
+- **world:** a building's `damageTeam(team, amount)`.
+- **mod** (or whoever ports `Call`): `Call.unitSafeDeath(unit)`.
+- **view:** `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
 - **ai:** `MissileAI`: a missile's bullets take its shooter (`Weapon.bulletUnit`).
 
 ## Open problems
 
 - Making a unit draws from `Mathf.rand` (`resupplyTime = Mathf.random(10f)`), so a vector must seed it after making one.
+  Making a Puddle draws twice.
+- `EntityGroup.intersect` finds nothing while the group is empty, whatever its tree holds. A vector that fills only
+  `Groups.bullet`'s tree agrees with Java while testing nothing; the mutants showed it. Keep one entity in the group.
+- The point defense weapons' findTarget can use `Groups.bullet` now that the entity base is in: slice 3.

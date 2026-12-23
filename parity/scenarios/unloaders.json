@@ -1,0 +1,33 @@
+{
+  "about": "Unloaders between containers, a crafter and a core: the one that shares by load, and the one with an item set.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution), crafters (production)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "container", "x": 6, "y": 8, "items": {"coal": 200, "copper": 100}},
+    {"block": "unloader", "x": 8, "y": 8},
+    {"block": "graphite-press", "x": 9, "y": 8},
+    {"block": "unloader", "x": 11, "y": 8, "config": {"item": "graphite"}},
+    {"block": "container", "x": 12, "y": 8},
+    {"block": "unloader", "x": 6, "y": 10, "config": {"item": "copper"}},
+    {"block": "vault", "x": 6, "y": 12},
+    {"block": "core-shard", "x": 18, "y": 17},
+    {"block": "unloader", "x": 18, "y": 15, "config": {"item": "copper"}},
+    {"block": "conveyor", "x": 18, "y": 14, "rotation": 3},
+    {"block": "container", "x": 18, "y": 12}
+  ],
+  "cores": [
+    {"items": {"copper": 300, "lead": 100}}
+  ],
+  "actions": [
+    {"tick": 150, "do": "config", "x": 18, "y": 15, "config": {"item": "lead"}}
+  ],
+  "ticks": 300,
+  "sample": 30,
+  "metrics": ["cores", "builds", "rand"],
+  "probe": {
+    "unloader": ["unloadTimer", "rotations", "sortItem"],
+    "container": ["items.total()"],
+    "graphite-press": ["progress"]
+  }
+}

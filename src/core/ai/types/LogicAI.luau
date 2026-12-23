@@ -11,15 +11,13 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local ObjectMap = require("../../arc/struct/ObjectMap")
 local ObjectSet = require("../../arc/struct/ObjectSet")
+local Pathfinder = require("../Pathfinder")
 local PosTeam = require("../../entities/PosTeam")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
 local Vars = require("../../Vars")
 
 local f32 = Num.f32
-
--- Pathfinder.fieldCore, a constant.
-local fieldCore = 0
 
 local LogicAI = setmetatable({}, AIController)
 LogicAI.__index = LogicAI
@@ -126,7 +124,7 @@ function LogicAI.updateMovement(self: any)
 						self:moveTo(target, f32(unit:range() * 0.5))
 					end
 				else
-					self:pathfind(fieldCore)
+					self:pathfind(Pathfinder.fieldCore)
 				end
 			end
 		end

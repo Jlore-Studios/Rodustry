@@ -43,4 +43,18 @@ return {
 		end
 		assert.equal(#steps, 400)
 	end,
+
+	["an indicator goes once its time reaches the duration, not before"] = function()
+		local delta = Time.delta
+		local indicators = AttackIndicators.new()
+		indicators:add(3, 4)
+		Time.delta = 899.5
+		indicators:update()
+		local before = indicators:list().size
+		Time.delta = 0.5
+		indicators:update()
+		Time.delta = delta
+		assert.equal(before, 1)
+		assert.equal(indicators:list().size, 0)
+	end,
 }

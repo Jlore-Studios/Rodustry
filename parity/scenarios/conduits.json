@@ -1,0 +1,28 @@
+{
+  "about": "A conduit around a corner that leaks at its end, a plated one that refuses a side and does not leak, and a cut in the middle.",
+  "pending": "the world's tiles and buildings (world), conduits (liquids), puddles (bullets)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "liquid-source", "x": 3, "y": 4, "config": {"liquid": "water"}},
+    {"block": "conduit", "x": 4, "x2": 8, "y": 4, "rotation": 0},
+    {"block": "conduit", "x": 9, "y": 4, "y2": 6, "rotation": 1},
+    {"block": "pulse-conduit", "x": 9, "y": 7, "y2": 8, "rotation": 1},
+    {"block": "liquid-source", "x": 3, "y": 12, "config": {"liquid": "cryofluid"}},
+    {"block": "plated-conduit", "x": 4, "x2": 9, "y": 12, "rotation": 0},
+    {"block": "liquid-source", "x": 7, "y": 13, "config": {"liquid": "slag"}},
+    {"block": "reinforced-conduit", "x": 10, "x2": 12, "y": 12, "rotation": 0}
+  ],
+  "actions": [
+    {"tick": 200, "do": "remove", "x": 7, "y": 4}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["builds", "puddles", "rand"],
+  "probe": {
+    "conduit": ["liquids.currentAmount()", "smoothLiquid", "blendbits"],
+    "pulse-conduit": ["liquids.currentAmount()", "smoothLiquid", "blendbits"],
+    "plated-conduit": ["liquids.currentAmount()", "smoothLiquid", "blendbits"],
+    "reinforced-conduit": ["liquids.currentAmount()", "smoothLiquid", "blendbits"]
+  }
+}

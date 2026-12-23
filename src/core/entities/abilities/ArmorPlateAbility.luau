@@ -51,7 +51,7 @@ end
 function ArmorPlateAbility.update(self: ArmorPlateAbility, unit: any)
 	Ability.update(self, unit)
 
-	self.warmup = Mathf.lerpDelta(self.warmup, if unit:isShooting() then 1 else 0, f32(0.1))
+	self.warmup = Mathf.lerpDelta(self.warmup, if unit.isShooting then 1 else 0, f32(0.1))
 	unit.healthMultiplier = f32(unit.healthMultiplier + f32(self.warmup * self.healthMultiplier))
 end
 

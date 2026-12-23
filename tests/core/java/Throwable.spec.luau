@@ -126,4 +126,21 @@ return {
 			"a.Top\nCaused by: a.A: a\nCaused by: a.B: b\nCaused by: [CIRCULAR REFERENCE: a.A: a]\n"
 		)
 	end,
+
+	["of reads a raised string as Java's toString writes the exception, and wraps any other value"] = function()
+		local t = Throwable.new("java.io.IOException", "x")
+		assert.truthy(rawequal(Throwable.of(t), t))
+		local eof = Throwable.of("EOFException")
+		assert.equal(eof.className, "java.io.EOFException")
+		assert.equal(eof.message, nil)
+		local utf = Throwable.of("java.io.UTFDataFormatException: malformed: 3")
+		assert.equal(utf.className, "java.io.UTFDataFormatException")
+		assert.equal(utf.message, "malformed: 3")
+		assert.equal(Throwable.of("StackOverflowError").className, "java.lang.StackOverflowError")
+		for _, text in { "Point2: 1", "src/a:12: attempt to index nil", "no Exception", "" } do
+			local other = Throwable.of(text)
+			assert.equal(other.className, "java.lang.RuntimeException", text)
+			assert.equal(other.message, text)
+		end
+	end,
 }

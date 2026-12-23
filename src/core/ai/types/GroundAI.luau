@@ -7,6 +7,7 @@
 local AIController = require("../../entities/units/AIController")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Pathfinder = require("../Pathfinder")
 local Pending = require("../Pending")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
@@ -14,9 +15,6 @@ local Vars = require("../../Vars")
 local Units = Pending.module("Units")
 
 local f32 = Num.f32
-
--- Pathfinder.fieldCore, a constant.
-local fieldCore = 0
 
 local GroundAI = setmetatable({}, AIController)
 GroundAI.__index = GroundAI
@@ -86,7 +84,7 @@ function GroundAI.updateMovement(self: any)
 		moved = move
 
 		if move then
-			self:pathfind(fieldCore, true, self.stuckTime >= stuckThreshold)
+			self:pathfind(Pathfinder.fieldCore, true, self.stuckTime >= stuckThreshold)
 		end
 	end
 

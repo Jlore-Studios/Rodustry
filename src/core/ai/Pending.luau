@@ -11,8 +11,6 @@ local names = {
 	Predict = true,
 	-- ai/ControlPathfinder: the pathfinding lane
 	ControlPathfinder = true,
-	-- async/PhysicsProcess: the entities lane
-	PhysicsProcess = true,
 	-- mindustry.gen.Call, which runs InputHandler's remote methods: the ui and mod lanes
 	Call = true,
 }
