@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Tiles.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: Java's long[] tmp states are Luau buffers, 8 bytes an entry.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: Java's long[] tmp states are Luau buffers, 8 bytes an entry; a host may rest between rows (Threads.rest).
 
 -- A tile container.
 --
@@ -13,6 +13,7 @@
 --   over the Tiles (__iter, below) is the for-each loop.
 local Num = require("../java/Num")
 local Point2 = require("../arc/math/geom/Point2")
+local Threads = require("../arc/util/Threads")
 local Tile = require("./Tile")
 
 local int32 = Num.int32
@@ -128,6 +129,9 @@ end
 -- Fills this tile set with empty air tiles.
 function Tiles.fill(self: Tiles)
 	for i = 0, self.width * self.height - 1 do
+		if i % self.width == 0 then
+			Threads.rest()
+		end
 		self.array[i + 1] = Tile.new(i % self.width, math.floor(i / self.width))
 	end
 end

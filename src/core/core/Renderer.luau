@@ -184,9 +184,10 @@ end
 
 local function drawEntity(d: any)
 	local batch = Core.batch
-	batch:own(d)
-	d:draw()
-	batch:own(nil)
+	if batch:own(d) then
+		d:draw()
+		batch:own(nil)
+	end
 end
 
 function Renderer.construct(self: Renderer)

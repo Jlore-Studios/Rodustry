@@ -112,9 +112,9 @@ type Writer = {
 	read: number,
 	configBytes: number,
 	waiting: { () -> () },
-	busy: boolean,
-	-- Whether texts of their plans are being filtered.
-	planning: boolean,
+	-- The threads that do what waits, and that have texts of their plans filtered.
+	runner: thread?,
+	planner: thread?,
 	-- Whether they are still here.
 	here: boolean,
 }
@@ -133,6 +133,8 @@ export type Texts = typeof(setmetatable(
 		coder: number?,
 		-- Hears what wasn't taken, and why, and whether it had waited for its minute.
 		refused: (player: Player, why: Refusal, intent: Intent, waited: boolean) -> (),
+		-- Yields until the game can be touched.
+		settle: () -> (),
 	},
 	Texts
 ))
@@ -140,7 +142,8 @@ export type Texts = typeof(setmetatable(
 function Texts.new(
 	filter: TextFilter.TextFilter,
 	clock: () -> number,
-	refused: (player: Player, why: Refusal, intent: Intent, waited: boolean) -> ()
+	refused: (player: Player, why: Refusal, intent: Intent, waited: boolean) -> (),
+	settle: (() -> ())?
 ): Texts
 	return setmetatable({
 		filter = filter,
@@ -152,6 +155,7 @@ function Texts.new(
 		writers = {},
 		coder = nil :: number?,
 		refused = refused,
+		settle = settle or function() end,
 	}, Texts)
 end
 
@@ -168,8 +172,8 @@ local function writerOf(self: Texts, player: Player): Writer
 			read = 0,
 			configBytes = 0,
 			waiting = {},
-			busy = false,
-			planning = false,
+			runner = nil,
+			planner = nil,
 			here = true,
 		}
 		self.writers[player] = writer
@@ -241,6 +245,8 @@ local function see(self: Texts, writer: Writer, reads: { Read }, due: boolean): 
 	for _, read in new do
 		local text = read.text :: string
 		local filtered = self.filter:forAll(text, writer.id)
+		-- What follows touches the game, and another world may be on its way by now.
+		self.settle()
 		if filtered == nil then
 			return "filter"
 		end
@@ -463,23 +469,28 @@ local function plansOf(self: Texts, writer: Writer, intent: Intent): (Intent, { 
 	return out, unseen
 end
 
+-- Whether a thread is still at it. Roblox stops one for good that goes on too long, and nothing runs at its end.
+local function at(thread: thread?): boolean
+	return thread ~= nil and coroutine.status(thread) ~= "dead"
+end
+
 -- Runs what a player does once what they did before is through. May yield. Returns whether it will: too much may wait.
 local function enqueue(writer: Writer, run: () -> ()): boolean
 	if #writer.waiting >= Texts.MOST_WAITING then
 		return false
 	end
 	table.insert(writer.waiting, run)
-	if writer.busy then
+	if at(writer.runner) then
 		return true
 	end
-	writer.busy = true
+	writer.runner = coroutine.running()
 	while #writer.waiting > 0 do
 		local ok, problem = pcall(table.remove(writer.waiting, 1) :: any)
 		if not ok then
 			warn(`Rodustry: an intent failed: {problem}`)
 		end
 	end
-	writer.busy = false
+	writer.runner = nil
 	return true
 end
 
@@ -513,11 +524,11 @@ function Texts.pass(self: Texts, player: Player, intent: Intent, apply: Apply, p
 		end
 		local seen, unseen = plansOf(self, writer, intent)
 		apply(seen, false)
-		if #unseen > 0 and not writer.planning then
-			writer.planning = true
+		if #unseen > 0 and not at(writer.planner) then
+			writer.planner = coroutine.running()
 			-- Whatever it says: the next snapshot has them again.
 			see(self, writer, unseen, false)
-			writer.planning = false
+			writer.planner = nil
 		end
 		return
 	end

@@ -11,6 +11,7 @@ local EntityProcess = require("../../../src/core/entities/EntityProcess")
 local PhysicsComp = require("../../../src/core/entities/comp/PhysicsComp")
 local PhysicsProcess = require("../../../src/core/async/PhysicsProcess")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
+local Vars: any = require("../../../src/core/Vars")
 
 local vectors = entities.vectors("async")
 
@@ -27,7 +28,7 @@ local function walker(hitSize: number, x: number, y: number, layer: number): any
 	return w
 end
 
-return keep({}, {
+return keep({ Vars }, {
 	["a layer's bodies push apart as Java's do"] = function()
 		for i, case in vectors.worlds do
 			-- the bounds of a 30 by 20 world
@@ -90,6 +91,55 @@ return keep({}, {
 				entities.same(places, row[2], `frame {frame}`)
 			end
 		end)
+	end,
+
+	["on a client, a layer without a body of its own does nothing, and the others push that body as ever"] = function()
+		local function run(count: number, own: number?, fills: { number }): { number }
+			local world = PhysicsProcess.PhysicsWorld.new(Rect.new(-250, -250, 740, 660), 1)
+			local tree: any = world.tree
+			local fill = tree.fill
+			fills[1] = 0
+			function tree.fill(self: any, list: any)
+				fills[1] += 1
+				fill(self, list)
+			end
+			local bodies = {}
+			for i = 1, count do
+				local body = PhysicsProcess.PhysicsBody.new()
+				body.x, body.y, body.radius, body.mass, body.local_ = i * 3, 20 + i % 2, 4, 50, i == own
+				-- As it was left by a step in which it collided.
+				body.collided = true
+				bodies[i] = body
+				world:add(body)
+			end
+			world:update()
+			local out = {}
+			for _, body in bodies do
+				table.insert(out, body.x)
+				table.insert(out, body.y)
+			end
+			return out
+		end
+		local fills = { 0 }
+		-- A server looks at every layer, as Java's does.
+		run(12, nil, fills)
+		assert.equal(fills[1], 1)
+		Vars.net = {
+			client = function(): boolean
+				return true
+			end,
+		}
+		local none = run(12, nil, fills)
+		assert.equal(fills[1], 0)
+		for i = 1, 12 do
+			assert.equal({ none[i * 2 - 1], none[i * 2] }, { i * 3, 20 + i % 2 })
+		end
+		local one = run(12, 1, fills)
+		assert.equal(fills[1], 1)
+		assert.truthy(one[1] < 3)
+		for i = 3, 24 do
+			assert.equal(one[i], none[i])
+		end
 	end,
 
 	["it takes only what has physics, and a reset forgets it"] = function()

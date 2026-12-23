@@ -26,6 +26,7 @@ local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local Dialog = require(core:WaitForChild("arc"):WaitForChild("scene"):WaitForChild("ui"):WaitForChild("Dialog")) :: any
 local EntityDeltas =
 	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("EntityDeltas")) :: any
+local EntityIO = require(core:WaitForChild("entities"):WaitForChild("EntityIO")) :: any
 local Gamemode = require(core:WaitForChild("game"):WaitForChild("Gamemode")) :: any
 local net = core:WaitForChild("net")
 local Host = require(net:WaitForChild("Host")) :: any
@@ -48,6 +49,8 @@ export type Link = {
 	leave: (self: any) -> (),
 	send: (self: any, intent: { [string]: any }) -> (),
 	about: (self: any) -> buffer?,
+	interval: (self: any) -> number,
+	making: (self: any) -> boolean,
 }
 
 -- The address of the place's own server, the only one there is.
@@ -126,6 +129,14 @@ function HostNet.pingHost(self: HostNet, address: string, _port: number, valid: 
 	end)
 end
 
+-- Each frame. NetClient gives up if a world doesn't come for 30 seconds, and takes the player out. A server that is making
+-- one takes as long as it takes, and the loading screen has a button for whoever won't wait.
+function HostNet.update(self: HostNet)
+	if self.connected and self.link:making() then
+		Vars.netClient:resetTimeout()
+	end
+end
+
 function HostNet.connectClient(self: HostNet, ip: string, _port: number, success: () -> ())
 	self.number += 1
 	self.connected = true
@@ -201,6 +212,9 @@ local function handle(self: HostNet, packet: any)
 			notice:hide()
 		end
 		table.clear(self.notices)
+	elseif packet.call == "entitySnapshot" then
+		-- They don't come as evenly as they were sent, and two of them often in one frame.
+		EntityIO.leastSpacing = self.link:interval()
 	end
 	Vars.net:handleClientReceived(packet)
 end

@@ -103,7 +103,7 @@ another part of their image and 121 sized and placed.
 3. `lane/speed-03-interface`: the interface costs 0.44 of what it did. `Screen.frame` over `Logic.update` went from 0.81 to 0.38:
    some 8 ms a frame to 3.5.
    - **In a game, the interface has every other frame, and 30 a second at most** (`Screen.turn`). Between them it stands, and its
-     sprites stay. With fewer than 14 frames a second it has each, so that it gets some 7 a second at least. It has one at once
+     sprites stay. That holds however few frames a second there are. It has one at once
      when a key, a button, a finger or the wheel changes. It has every one while the mouse moves over it, a finger holds something
      in it and for a second after, an element has an action (it fades or slides), a field is written in, or a dialog or the menu
      is up. `Time.delta` and the frame's length are then those of all the frames since its last, so what goes on in it takes as
@@ -125,18 +125,44 @@ another part of their image and 121 sized and placed.
      (`Batch.own`).
    - **Two halves**: the interface has its turn while the world rests (`Turns.luau`, `Screen.turn`). So the two costly things don't
      meet in one frame.
-   - It never rests twice in a row, nor with fewer than 14 frames a second, nor in a frame with a press, as a chunk of the
+   - It never rests twice in a row, nor in a frame with a press, as a chunk of the
      floor waits to be baked, with `pixelate`, or as something drew into its list between two frames. A camera that moves has the
      world drawn a little past the view's edge (`Camera.margin`), as far as it will have gone by the next frame and as far again.
      Where it went further, the world is drawn. Under light, weather or a planet's sky, which go by the edge, a moving camera has
      it drawn in every frame.
    - `Stage.RESTS = false` draws it in every frame. Pictures are then the same to the byte.
 
+6. `lane/speed-08-logic`: what else can wait for the frame that doesn't draw the world (`Turns.luau`). `Logic.update` 11.1 to 9.0 ms
+   with 20 frames a second, 10.0 to 6.9 with 60.
+   - Units in view have the rest of their update in the frames between, for both (`FarUnits.update(waits)`), which moves work away
+     from the frames that draw. Never twice in a row.
+   - **No rest depends on how long a frame takes.** Until this slice nothing rested with fewer than 14 frames a second, and that
+     was a cliff: whoever fell below it did all of the work in each frame, took twice as long, and never got back. In Studio the
+     fight had 11.7 frames a second with the limit and 24.2 without it in its way. If you add something that waits or is left
+     out when frames are late, it must save less than what lies between its two limits , or have none.
+   - With a camera that moves, the world rests up to a quarter of the view's height in two frames, not an eighth: a slow
+     client's camera goes further in each frame.
+   - So do the teams' statistics (`Logic.updateTeamStats`).
+   - `PhysicsWorld.update` returns at once where no body may be pushed, as in most layers of a client. That changes nothing.
+   - With `Stage.RESTS` off, nothing waits.
+
+7. `lane/speed-09-detail`: fewer things drawn. The world has 620 commands a frame, of 880. `Renderer.update` 5.4 to 4.0 ms and
+   `WorldView.show` 4.5 to 3.8, with 20 frames a second, once `Detail` has seen a second of them.
+   - **Units around the view** of which nothing can show aren't drawn (`src/view/Reach.luau`, by `DrawList.sees`). Upstream goes
+     by a clip size of 96 units for a dagger 12 wide. This changes no pixel, at any rate. `Reach.spec` draws every unit of the
+     content in 60 poses and holds each sprite to the bound: run it after a change to what a unit draws.
+   - **Small dust, smoke and casings** thin out while frames are late (`roblox/client/Detail.luau`): one of two is made with fewer
+     than 30 frames a second, one of four with fewer than 25, and all again from 34.
+   - To measure it, run the fight for some seconds first: `measure("run-up", 120)` before the last line of `fight.txt`.
+
 ## Where a client differs from upstream
 
 - **The world** is drawn in every other frame, and what moves glides between (`Stage.game`, 5. above). What only a new drawing
   shows, such as a leg's step, a turning weapon or an effect that grows, changes at half the frames a second. `Time.delta` as it
   draws is that of both frames.
+- **Units in view** (`FarUnits`): their weapons, legs and timers go on in every other frame, by what went by in both. Where they
+  are and how they are turned is as ever in each. What shoots, holds a beam, draws a trail, builds, mines or falls, tanks and
+  players don't wait. **The teams' statistics** (what `Units` searches, and what is counted) are up to two frames old.
 
 - **Far units** (`FarUnits`, by `Logic.updateUnits`, which only the client's entry script sets, and only in a server's game). A
   unit more than 4 tiles outside the view takes its place and turn from the snapshots in every frame, as upstream's. The rest of
@@ -145,6 +171,7 @@ another part of their image and 121 sized and placed.
   falls, players' units and tanks have every frame. So the shake of a heavy step far away can come 0.4 seconds late, and chance,
   which all effects share, falls another way. With `FarUnits.SPAN` at 0.01 every unit is due in every frame, and pictures are the
   same to the byte.
+- **Dust, smoke and casings** of late frames are fewer (`Detail`, 7. above). Hits, shots and blasts are all there.
 - **The interface** has every other frame (`Screen.turn`, 3. above).
 
 ## What is there to gain
