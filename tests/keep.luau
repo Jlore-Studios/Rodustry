@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- For a spec whose tests set the port's globals: wraps each test so that, however it ends, the fields of the modules
--- named are what they were before it, and the listeners it added to Events are gone (a World's constructor adds three).
+-- named are what they were before it, the listeners it added to Events are gone (a World's constructor adds three), and
+-- a frame is as long as it was (Time.setDeltaProvider).
 -- Specs share a process, so what one leaves in Core or Vars, the next one reads. The runner fails a spec that does.
 --
 --   return keep({ Core, Vars }, { ["a test"] = function() ... end })
@@ -14,7 +15,7 @@ return function(modules: { any }, tests: Tests): Tests
 	local kept: Tests = {}
 	for name, test in tests do
 		kept[name] = function()
-			local listeners = globals.snapshot()
+			local hidden = globals.snapshot()
 			local before = {}
 			for i, module in modules do
 				before[i] = table.clone(module)
@@ -30,7 +31,7 @@ return function(modules: { any }, tests: Tests): Tests
 					module[field] = value
 				end
 			end
-			globals.restoreListeners(listeners)
+			globals.restoreHidden(hidden)
 			if not ok then
 				error(err, 0)
 			end

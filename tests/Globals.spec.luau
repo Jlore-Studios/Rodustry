@@ -4,6 +4,7 @@
 local Core = require("../src/core/arc/Core")
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
+local Time = require("../src/core/arc/util/Time")
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
 local assert = require("./assert")
@@ -99,6 +100,26 @@ return keep({ Vars, Core }, {
 		)
 		drop()
 		assert.equal(globals.changes(before), {})
+	end,
+
+	["the length of a frame is watched, whichever way it is set"] = function()
+		Time.setDeltaProvider(function()
+			return 1
+		end)
+		local before = globals.snapshot()
+		Time.setDeltaProvider(function()
+			return 0.5
+		end)
+		assert.equal(globals.changes(before), {
+			"Time's delta provider gives 0.5, and gave 1",
+			"Time.delta is 0.5, and was 1",
+		})
+		Time.delta = 1
+		assert.equal(globals.changes(before), { "Time's delta provider gives 0.5, and gave 1" })
+		globals.restore(before)
+		assert.equal(globals.changes(before), {})
+		Time.updateGlobal()
+		assert.equal(Time.delta, 1)
 	end,
 
 	["keep drops a test's listeners, however it ends"] = function()

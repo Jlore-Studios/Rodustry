@@ -13,8 +13,8 @@
 --
 -- Specs share the port's globals (Vars, Mathf.rand, ...) with the others in their process, so a spec sets up what it
 -- reads. One that passes only beside certain others is a broken spec, whichever way they are split. So a spec that
--- leaves a field of Vars or Core, or a listener of Events, changed fails here, by name, and the change is undone for the
--- specs after it. tests/keep.luau puts such things back; tests/globals.luau says what may stay.
+-- leaves a field of Vars or Core, a listener of Events or the length of a frame changed fails here, by name, and the
+-- change is undone for the specs after it. tests/keep.luau puts such things back; tests/globals.luau says what may stay.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")

@@ -1,21 +1,28 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The port's globals that specs of one process share: the fields of Vars and Core, and Events' listeners. The runner
--- (tests/run.luau) compares them before and after each spec, and tests/keep.luau puts them back after a test.
+-- The port's globals that specs of one process share: the fields of Vars and Core, Events' listeners, and the length of
+-- a frame (Time.delta, and the provider updateGlobal() takes it from). The runner (tests/run.luau) compares them before
+-- and after each spec, and tests/keep.luau puts them back after a test.
 --
 -- Two things may stay behind. They are not a spec's own:
 -- - The fields Vars.init() makes (MADE_BY_INIT), and the listeners it adds. A spec that needs them calls it.
 -- - The listeners a module of src/ adds as it loads. It loads once, so nothing would add them again.
 --
--- Events keeps its listeners to itself, so this wraps its functions and writes down what they do.
+-- Events keeps its listeners to itself, and Time its provider, so this wraps their functions and notes what they do.
 local Core = require("../src/core/arc/Core")
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
+local Time = require("../src/core/arc/util/Time")
 local Vars = require("../src/core/Vars")
 
 type Listener = (any) -> ()
 type Entry = { class: any, listener: Listener, stays: boolean, from: string }
-export type Snapshot = { fields: { [string]: { [string]: any } }, entries: { Entry } }
+export type Snapshot = {
+	fields: { [string]: { [string]: any } },
+	entries: { Entry },
+	delta: number,
+	provider: () -> number,
+}
 
 local globals = {}
 
@@ -94,6 +101,18 @@ function events.clear()
 	rawClear()
 end
 
+-- Time's own to begin with: a tick a frame.
+local provider: () -> number = function()
+	return 1
+end
+local rawSetDeltaProvider = Time.setDeltaProvider
+
+local function setDeltaProvider(impl: () -> number)
+	provider = impl
+	rawSetDeltaProvider(impl)
+end
+(Time :: any).setDeltaProvider = setDeltaProvider
+
 local function eventName(class: any): string
 	for name, value in EventType :: any do
 		if rawequal(value, class) then
@@ -108,7 +127,7 @@ function globals.snapshot(): Snapshot
 	for name, module in MODULES do
 		fields[name] = table.clone(module)
 	end
-	return { fields = fields, entries = table.clone(entries) }
+	return { fields = fields, entries = table.clone(entries), delta = Time.delta, provider = provider }
 end
 
 local function show(value: any): string
@@ -140,6 +159,14 @@ function globals.changes(before: Snapshot): { string }
 		end
 	end
 
+	if Time.delta ~= before.delta then
+		table.insert(out, `Time.delta is {Time.delta}, and was {before.delta}`)
+	end
+	local step, stepWas = provider(), before.provider()
+	if step ~= stepWas then
+		table.insert(out, `Time's delta provider gives {step}, and gave {stepWas}`)
+	end
+
 	local seen: { [string]: boolean } = {}
 	local function listener(entry: Entry, what: string)
 		local line = `a listener of {eventName(entry.class)} is {what}, added at {entry.from}`
@@ -166,8 +193,12 @@ function globals.changes(before: Snapshot): { string }
 	return out
 end
 
--- Puts the listeners back as `before` has them, in their order, with those that stay after them.
-function globals.restoreListeners(before: Snapshot)
+-- Puts back what no module's field holds: the listeners, in their order, with those that stay after them, and the length
+-- of a frame.
+function globals.restoreHidden(before: Snapshot)
+	setDeltaProvider(before.provider)
+	Time.delta = before.delta
+
 	local had: { [Entry]: boolean } = {}
 	for _, entry in before.entries do
 		had[entry] = true
@@ -200,7 +231,7 @@ function globals.restore(before: Snapshot)
 			end
 		end
 	end
-	globals.restoreListeners(before)
+	globals.restoreHidden(before)
 end
 
 return globals
