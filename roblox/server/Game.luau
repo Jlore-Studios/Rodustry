@@ -340,7 +340,7 @@ end
 
 local function tell(self: Game)
 	self.told = 0
-	self.options.link:about(self:about())
+	self.options.link:about(self:about(), Config.snapshotInterval:num())
 end
 
 -- A world that stands still has no time, but whoever was kicked from it waits for theirs to be up. So the date moves on by
