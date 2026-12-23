@@ -31,6 +31,7 @@ import mindustry.maps.*;
 import mindustry.type.*;
 import mindustry.ui.*;
 import mindustry.ui.dialogs.*;
+import mindustry.world.*;
 import org.junit.jupiter.api.*;
 
 import java.nio.charset.*;
@@ -84,6 +85,33 @@ public class VectorsEditorDialogs{
         @Override public Seq<mindustry.maps.Map> all(){ return some; }
     }
 
+    /** An interface that says what it's asked for, and does it at once. */
+    static class SomeUI extends UI{
+        @Override public void loadAnd(Runnable call){
+            told.append("loading ");
+            call.run();
+        }
+    }
+
+    static class SomeWorld extends World{
+        @Override public void loadSector(Sector sector, WorldParams params){
+            told.append(sector.planet.name).append(' ').append(sector.id).append(' ').append(params.seedOffset).append(' ').append(params.saveInfo).append(' ').append(sector.preset == null).append(' ');
+        }
+    }
+
+    static class SomeLogic extends Logic{
+        @Override public void reset(){ told.append("reset "); }
+    }
+
+    static class SomeEditor extends MapEditor{
+        @Override public void clearOp(){ told.append("clear "); }
+        @Override public void updateRenderer(){ told.append("renderer "); }
+        @Override public void load(Runnable run){
+            told.append("load ");
+            run.run();
+        }
+    }
+
     static Case base(){
         Case c = dialog();
         BaseDialog[] d = {null};
@@ -103,7 +131,7 @@ public class VectorsEditorDialogs{
         c.ops.put("overlay", v -> ((Paused)d[0]).overlay());
         c.ops.put("color", v -> d[0].setTitleColor(new Color(v, 0.5f, 0.25f, 1f)));
         c.ops.put("state", v -> Vars.state.set(GameState.State.values()[(int)v]));
-        c.ops.put("tell", v -> told.append(Vars.state.getState()));
+        c.ops.put("tell", v -> told.append(Vars.state.getState()).append(' '));
         c.ops.put("close", v -> d[0].addCloseButton(v));
         c.steps = new Object[]{"size", 700, "state", 2, "show", 0, "tell", 0, "act", 0.1, "draw", 0, "act", 0.5, "size", 900, "act", 0.1, "color", 0.75, "draw", 0, "press", 0, "tell", 0, "act", 0.5, "tell", 0,
             "size", 800, "state", 1, "show", 0, "tell", 0, "hide", 0, "tell", 0, "act", 1, "state", 0, "overlay", 0, "close", 100, "show", 0, "tell", 0, "act", 0.5, "draw", 0, "hide", 0, "tell", 0, "act", 1};
@@ -155,6 +183,30 @@ public class VectorsEditorDialogs{
         return c;
     }
 
+    static Case sector(){
+        Case c = dialog("", "0", "1", "17", "-1", "271", "272", "99999", "ab", "15", "-8");
+        SectorGenerateDialog[] d = {null};
+        for(Planet planet : Vars.content.planets()) planet.localizedName = planet.name;
+        c.build = root -> {
+            Vars.world = new SomeWorld();
+            Vars.logic = unmade(SomeLogic.class);
+            Vars.editor = new SomeEditor();
+            d[0] = new SectorGenerateDialog();
+        };
+        c.ops.put("show", v -> d[0].show());
+        c.ops.put("tell", v -> {
+            told.append(Vars.editor.tags.get("genfilters")).append(' ').append(Vars.state.rules.sector == null).append(' ');
+            for(int i : new int[]{0, 15, 17}) told.append(Planets.serpulo.sectors.get(i).preset).append(' ');
+        });
+        Seq<Object> steps = Seq.with("show", 0, "act", 0.5, "draw", 0);
+        for(int t = 0; t < 11; t++) steps.addAll("type", t);
+        steps.addAll("act", 0.1);
+        for(int t = 0; t < 11; t++) steps.addAll("type", 100 + t);
+        steps.addAll("act", 0.1, "draw", 0, "press", 0, "act", 0.5, "draw", 0, "press", 4, "act", 0.5, "act", 0.1, "type", 5, "press", 0, "act", 0.1, "press", 3, "act", 0.5, "act", 0.1, "press", 2, "press", 0, "press", 4, "act", 0.5, "act", 0.1, "type", 3, "type", 101, "act", 0.1, "draw", 0, "press", 2, "tell", 0, "act", 1, "show", 0, "act", 0.1);
+        c.steps = steps.toArray(Object.class);
+        return c;
+    }
+
     @Test
     public void write() throws Exception{
         String out = System.getenv("RODUSTRY_OUT");
@@ -201,7 +253,7 @@ public class VectorsEditorDialogs{
         Vars.state = new GameState();
         Vars.editor = new MapEditor();
         Vars.maps = unmade(SomeMaps.class);
-        Vars.ui = unmade(UI.class);
+        Vars.ui = unmade(SomeUI.class);
         return host.substring(host.lastIndexOf("\"small\": "), host.lastIndexOf("\"regions\": "));
     }
 
@@ -218,6 +270,7 @@ public class VectorsEditorDialogs{
         cases.add("\"load\": " + play(load()));
         cases.add("\"blocks\": " + play(banned(ContentType.block, true)));
         cases.add("\"units\": " + play(banned(ContentType.unit, false)));
-        return "{\n\"cases\": " + cases + ",\n" + fonts + "\"regions\": " + ((Atlas)Core.atlas).made + "\n}\n";
+        cases.add("\"sector\": " + play(sector()));
+        return "{\n\"cases\": " + cases + ",\n" + fonts + "\"regions\": " + ((Atlas)Core.atlas).regions() + "\n}\n";
     }
 }
