@@ -74,8 +74,6 @@ See [LANES.md](../LANES.md).
 
 - Slice 5, `lane/ui-05-mapview`: the map editor's `MapView` (clicks, drags, keys, scrolling, gestures and what it
   draws), `GridImage`, `Binding`, and `EditorTool` on real `KeyCode`s. `WaveGraph` scales by `Scl`.
-  - `MapView` is no `Element` yet. `view.listener` is its listener, and what holds it calls `setBounds`, `act` and `draw`
-    and clips it.
   - `Vars.mobile` and `Vars.android` are false until a host sets them, before the content loads.
   - Mutants that survive are equivalent: an `f32` of what a caller already rounded, and first values.
 
@@ -88,22 +86,62 @@ See [LANES.md](../LANES.md).
   - A tooltip is shown and forgotten through `Timer`, so a host must run `Timer`'s thread (`arc`'s notes).
   - Quirks of upstream's that are kept: a `ScrollPaneStyle`'s copy leaves out `corner`, a `TreeStyle`'s copy has only
     `plus`, `minus` and `selection`, and `TreeElement.findExpandedObjects` always answers false.
-MUTANTS
+  - Mutants that survive (of some 70 per file) change nothing anyone can see: an `f32` of what is a float already, or
+    before a `round`; `<` for `<=` between random floats; first values that a constructor or a first layout sets again;
+    `opaque` in a type's description; `Pools.free`; a `Seq`'s capacity; `remove(x, true)` for `false` where nothing else
+    equals `x`; `Selection.changed`, which is empty; and in `Tooltip` a `pack` of what is packed and `showTooltip = nil`
+    where the task that reads it is cancelled.
+
+- Slice 7, `lane/ui-08-elements`: what `mindustry/ui` has without text: `BorderImage`, `WarningBar`, `ReqImage`,
+  `MultiReqImage`, `Displayable` and `IntFormat`. `GridImage` and `MapView` are `Element`s now. And `gen/Tex`.
+  - `Tex.pane` and the rest are nil until `Tex.load()`, which finds them in `Core.atlas`, as upstream's do. A module may
+    hold `Tex` before that, but not `Tex.pane`. `lune run tools/ui-data generate` writes it from upstream's sprites.
+  - `TextureAtlas.drawable(name)`, `getDrawable` and `getDrawables` are ported: `Core.atlas:drawable("pane")`.
+  - `VectorsUi.java`'s `elements()` writes `ui-elements.json`, and `Elements.spec.luau` runs it. What `Lines` and `Fill`
+    draw is compared with a tolerance (`tests/drawn.luau`).
+  - `IntFormat` throws what Java's bundle does when its string wants more values than it's given.
+
+- Slice 8, `lane/ui-09-text`: Arc's widgets with text: `Label`, `TextButton`, `CheckBox`, `TextField`, `TextArea`,
+  `Dialog` and `utils/Elem`, and what `Table`, `Cell`, `Scene`, `ButtonGroup` and `ScrollPane` waited for. All of Arc's
+  scene library is ported.
+  - Text is as wide as a `Font` says, and a host makes the fonts: what Roblox's fonts measure, as a `Font.FontData`.
+  - A `Label`'s text is a string. A char is a number (arc's fonts' rule): `field:typed(98, run)`, and a listener, a filter
+    and a validator are functions: `(field, char)`, `(field, char)` and `(text)`.
+  - An overload that takes a function is renamed, as elsewhere: `Label.setTextProv`, `Label.setEllipsisBool`,
+    `Table.fieldFilter`, `Table.labelWrapString`. Each file's header lists its own.
+  - `Character.isLetterOrDigit` holds for what Java 21's does.
+  - The same recorder as slice 6's writes `widgets-text.json`, with fonts it makes up, and `Text.spec.luau` runs it. Both
+    specs' runner is `tests/widgets.luau`.
+  - Quirks of upstream's that are kept: a `TextFieldStyle`'s copy leaves out `invalidBackground`, and a
+    `TextButtonStyle`'s copy writes `checkedOverFontColor` into `checkedFontColor`. A `TextArea` too low for a line
+    searches for its cursor's line forever, so give one room for a line.
+MUTANTS- Slice 9, `lane/ui-10-styles`: `mindustry/ui/Fonts` and `Styles`, and the generated `gen/Icon`.
+  - A host sets `Fonts.loader` before `Fonts.loadDefaultFont()` and `Fonts.loadFonts()`: `(name, file, parameters) -> Font`.
+    `Fonts.luau`'s header lists the parameters. Then `Tex.load()`, `Icon.load()`, `Styles.load()` and `Tex.loadStyles()`,
+    in that order.
+  - `Icon.power` is a drawable of the icon font and `Icon.powerSmall` one of the text's. `Iconc.power` is the character's
+    code, a number, and so is a content's: `Iconc.blockRouter`. `tools/logic-data.luau` (the `logic` lane's) writes `Iconc`
+    from `icons.properties` too now. `Iconc.codes` is as it was.
+  - `UnlockableContent.emoji()`, `emojiChar()` and `hasEmoji()`, and `UI.formatIcons`, ask `Fonts`. They answer as before
+    until something loads the content's icons. A server has to call `Fonts.loadContentIconsHeadless()` once, as upstream's
+    `ServerLauncher` does. A host whose fonts are Roblox's needs those characters drawn some other way.
+  - `VectorsUiStyles.java` writes `styles.json`: each style's fields by what they're called, what each icon draws, and the
+    glyphs the content's icons become.
+  - `Fonts` is partial: `mergeFontAtlas` needs `PixmapPacker` (`lane/view-07-pixmaps`).
+  - For the lanes that waited for `Icon` or `Fonts` (`UnitCommand`, `UnitStance`, `Fx`, `ContentParser`, `LExecutor`'s
+    `Fonts.logic`, `UnitType`'s `Fonts.outline`): they're here, and nil until a host loads them.
+
 ## Next
 
-1. The widgets with text, once arc's `Font`, `FontCache` and `GlyphLayout` are in: `Label`, `TextButton`, `CheckBox`,
-   `TextField`, `TextArea`, `Dialog` and `utils/Elem`; `ButtonGroup.setChecked`, a `TextField` in a `ScrollPane`; and what
-   `Table`, `Cell` and `Scene` still call not yet ported.
-2. `mindustry/ui`: `Bar`, `ItemsDisplay`, `Styles`, `Fonts` and the rest. `GridImage`, `MapView` and `WaveGraph` become
-   elements.
-3. Its fragments (`HintsFragment`, `PlacementFragment`, `ChatFragment`, `HudFragment`, ...).
-4. Its dialogs, and the editor's. The `systems` lane takes `ContentInfoDialog`, `DatabaseDialog`, `EffectsDialog` and
+1. The rest of `mindustry/ui`: `Bar`, `ItemsDisplay`, `CoreItemsDisplay`, `Links`, `Minimap`, `Menus` and so on.
+   `WaveGraph` becomes an element.
+2. Its fragments (`HintsFragment`, `PlacementFragment`, `ChatFragment`, `HudFragment`, ...).
+3. Its dialogs, and the editor's. The `systems` lane takes `ContentInfoDialog`, `DatabaseDialog`, `EffectsDialog` and
    `CanvasEditDialog`, and the `ai` lane the rest of `mindustry/input`.
-5. The Roblox layer: showing a scene, input to intents (needs `src/net`, the `api` lane).
+4. The Roblox layer: showing a scene, input to intents (needs `src/net`, the `api` lane).
 
 ## Needs
 
-- `arc`: `Font`, `FontCache` and `GlyphLayout` (its Next 1), for every widget with text.
 - `saves`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and a map's preview colors (`colorFor`).
 - `view`: the world's renderer, for `EditorRenderer.draw` and `Vars.renderer`.
 

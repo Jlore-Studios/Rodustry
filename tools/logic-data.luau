@@ -57,17 +57,76 @@ end
 function logicData.iconc(): string
 	local config = serde.decode("json", read("assets-raw/fontgen/config.json"))
 	local out = {
-		HEADER .. "core/assets-raw/fontgen/config.json. Don't edit it by hand.",
+		HEADER .. "core/assets-raw/fontgen/config.json and",
+		"-- core/assets/icons/icons.properties. Don't edit it by hand.",
 		"",
-		"-- The icon font's characters, by name.",
-		"local Iconc = {}",
+		"-- The icon font's characters, by name, and those that stand for a content's icon. Iconc.power is a character's code, as",
+		"-- upstream's char is.",
+		"local Iconc = {} :: any",
 		"",
 		"Iconc.codes = {",
 	}
 	for _, glyph in config.glyphs do
 		table.insert(out, `\t{Strings.kebabToCamel(glyph.css)} = {glyph.code},`)
 	end
-	table.insert(out, "} :: { [string]: number }\n\nreturn Iconc\n")
+	table.insert(out, "} :: { [string]: number }")
+	table.insert(out, "")
+	table.insert(out, "-- The names in codes, in the font's order.")
+	table.insert(out, "Iconc.NAMES = {")
+	local used = {}
+	for _, glyph in config.glyphs do
+		local name = Strings.kebabToCamel(glyph.css)
+		assert(not used[name], `two glyphs are called {name}`)
+		used[name] = true
+		table.insert(out, `\t"{name}",`)
+	end
+	table.insert(out, "}")
+	table.insert(out, "")
+	table.insert(
+		out,
+		"-- icons.properties: the content icons, each a character's code, the content's name and its image's."
+	)
+	table.insert(out, "Iconc.ICONS = {")
+	for _, line in string.split(read("assets/icons/icons.properties"), "\n") do
+		local code, name, region = string.match(line, "^(%d+)=(.-)|([^\r]*)")
+		if code ~= nil then
+			table.insert(out, `\t\{ code = {code}, name = "{name}", region = "{region}" },`)
+		else
+			assert(string.match(line, "^%s*$"), line)
+		end
+	end
+	for _, line in
+		{
+			"}",
+			"",
+			"-- The fields of the content icons: blockSpawn for block-spawn-ui.",
+			"local function field(region: string): string",
+			'\tlocal name = string.gsub(region, "%-(.)", string.upper)',
+			'\tfor _, part in { "Medium", "Icon", "Ui" } do',
+			'\t\tname = string.gsub(name, part, "")',
+			"\tend",
+			"\treturn name",
+			"end",
+			"for _, icon in Iconc.ICONS do",
+			"\tIconc[field(icon.region)] = icon.code",
+			"end",
+			"",
+			"Iconc.codeToName = {} :: { [number]: string }",
+			"-- Every character of the font.",
+			'Iconc.all = ""',
+			"for _, name in Iconc.NAMES do",
+			"\tlocal code = Iconc.codes[name]",
+			"\tIconc[name] = code",
+			"\tIconc.codeToName[code] = name",
+			"\tIconc.all ..= utf8.char(code)",
+			"end",
+			"",
+			"return Iconc",
+			"",
+		}
+	do
+		table.insert(out, line)
+	end
 	return table.concat(out, "\n")
 end
 

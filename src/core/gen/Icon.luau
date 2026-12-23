@@ -1,23 +1,28 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
-
--- The interface's icons, which upstream generates as mindustry.gen.Icon: a TextureRegionDrawable by each name. As in Java,
--- each is nil until load gives it.
+-- What upstream's annotation processor (AssetsProcess.java) generates as mindustry.gen.Icon: the icon font's characters as
+-- drawables.
 --
--- Not yet ported: load, and every icon that nothing here uses yet.
-local Icon = {}
+-- Icon.power is a character of Fonts.icon and Icon.powerSmall one of Fonts.def, for each name of Iconc. Each is nil until
+-- load(), which needs both fonts.
+local Fonts = require("../ui/Fonts")
+local Iconc = require("./Iconc")
+local ObjectMap = require("../arc/struct/ObjectMap")
 
-Icon.arrowNoteSmall = nil :: any
-Icon.cancel = nil :: any
-Icon.downOpen = nil :: any
-Icon.info = nil :: any
-Icon.lock = nil :: any
-Icon.right = nil :: any
-Icon.upOpen = nil :: any
-Icon.warning = nil :: any
+local Icon = {} :: any
+
+-- All of them, by name.
+Icon.icons = ObjectMap.new()
 
 function Icon.load()
-	error("Icon: not yet ported (load)", 2)
+	for _, name in Iconc.NAMES do
+		local code = Iconc.codes[name]
+		local small = Fonts.getGlyph(Fonts.def, code)
+		local icon = Fonts.getGlyph(Fonts.icon, code)
+		Icon[name .. "Small"], Icon[name] = small, icon
+		Icon.icons:put(name, icon)
+		Icon.icons:put(name .. "Small", small)
+	end
 end
 
 return Icon
