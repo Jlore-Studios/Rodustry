@@ -132,14 +132,12 @@ A stand-in for `Core.graphics` in a spec needs `getFrameId` if it runs `Logic.up
 
 ## Next
 
-1. The dialogs that `UI.init` still has a stand-in for, as their lanes bring them (docs/lanes/ui.md says how): `restart`,
-   `discord`, `load`, `paused`, `planet`, `research`, `schematics`, `campaignComplete` and `campaignRules`. Each is a line
-   in `UI.init`, one less in `ABSENT`, and a step in `VectorsUiInit.java` that opens it.
+Nothing is left in this lane's folders. `UI.init` makes every dialog of upstream's but `DiscordDialog`, which stays left
+out: it opens a link that Roblox doesn't allow.
 
 ## Needs
 
-- Nothing in this lane's own folders is blocked. The stand-ins above need their lanes' dialogs. No lane is named for
-  `DiscordDialog`.
+Nothing in this lane's own folders is blocked.
 
 ## Open problems
 
