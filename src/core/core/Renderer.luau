@@ -132,7 +132,7 @@ function Renderer.init(_self: Renderer)
 end
 
 function Renderer.update(self: Renderer)
-	local settings, state, camera, graphics = Core.settings, Vars.state, Core.camera, Core.graphics
+	local kept, state, camera, graphics = Core.settings, Vars.state, Core.camera, Core.graphics
 	Color.white:set(1, 1, 1, 1)
 
 	local baseTarget = self.targetscale
@@ -147,20 +147,20 @@ function Renderer.update(self: Renderer)
 	if Mathf.equal(self.camerascale, dest, f32(0.001)) then
 		self.camerascale = dest
 	end
-	Renderer.unitLaserOpacity = f32(settings:getInt("unitlaseropacity") / 100)
-	Renderer.laserOpacity = f32(settings:getInt("lasersopacity") / 100)
-	Renderer.bridgeOpacity = f32(settings:getInt("bridgeopacity") / 100)
-	self.animateWater = settings:getBool("animatedwater")
+	Renderer.unitLaserOpacity = f32(kept:getInt("unitlaseropacity") / 100)
+	Renderer.laserOpacity = f32(kept:getInt("lasersopacity") / 100)
+	Renderer.bridgeOpacity = f32(kept:getInt("bridgeopacity") / 100)
+	self.animateWater = kept:getBool("animatedwater")
 	self.animateShields = self.animateWater
-	self.drawStatus = settings:getBool("blockstatus")
-	self.enableEffects = settings:getBool("effects")
-	self.drawDisplays = not settings:getBool("hidedisplays")
-	self.maxZoomInGame = f32(settings:getFloat("maxzoomingamemultiplier", 1) * self.maxZoom)
-	self.minZoomInGame = f32(self.minZoom / settings:getFloat("minzoomingamemultiplier", 1))
-	self.drawLight = settings:getBool("drawlight", true)
-	self.showPings = settings:getBool("showpings", true)
-	self.showOtherBuildPlans = settings:getBool("showotherbuildplans", true)
-	self.pixelate = settings:getBool("pixelate")
+	self.drawStatus = kept:getBool("blockstatus")
+	self.enableEffects = kept:getBool("effects")
+	self.drawDisplays = not kept:getBool("hidedisplays")
+	self.maxZoomInGame = f32(kept:getFloat("maxzoomingamemultiplier", 1) * self.maxZoom)
+	self.minZoomInGame = f32(self.minZoom / kept:getFloat("minzoomingamemultiplier", 1))
+	self.drawLight = kept:getBool("drawlight", true)
+	self.showPings = kept:getBool("showpings", true)
+	self.showOtherBuildPlans = kept:getBool("showotherbuildplans", true)
+	self.pixelate = kept:getBool("pixelate")
 
 	-- don't bother drawing landing animation if core is null
 	if self.launchAnimator == nil then
@@ -201,7 +201,7 @@ function Renderer.update(self: Renderer)
 		self.minimap:update()
 
 		if self.shakeTime > 0 then
-			local intensity = f32(f32(self.shakeIntensity * f32(settings:getInt("screenshake", 4) / 4)) * 0.75)
+			local intensity = f32(f32(self.shakeIntensity * f32(kept:getInt("screenshake", 4) / 4)) * 0.75)
 			self.camShakeOffset:setToRandomDirection():scl(Mathf.random(intensity))
 			camera.position:add(self.camShakeOffset)
 			self.shakeIntensity = f32(self.shakeIntensity - f32(self.shakeReduction * Time.delta))

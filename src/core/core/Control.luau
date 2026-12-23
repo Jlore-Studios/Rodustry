@@ -301,7 +301,7 @@ end
 
 -- The constructor's listener of Trigger.newGame.
 function Control.newGame(self: Control)
-	local state, player, settings, net = Vars.state, Vars.player, Core.settings, Vars.net
+	local state, player, kept, net = Vars.state, Vars.player, Core.settings, Vars.net
 	local core = player:bestCore()
 	if core == nil then
 		return
@@ -311,16 +311,16 @@ function Control.newGame(self: Control)
 	player:set(core)
 
 	local coreDelay = 0
-	if not settings:getBool("skipcoreanimation") and not state.rules.pvp then
+	if not kept:getBool("skipcoreanimation") and not state.rules.pvp then
 		coreDelay = core:launchDuration()
 		-- delay player respawn so animation can play.
 		player.deathTimer = f32(DEATH_DELAY - core:launchDuration())
-		if settings:getInt("musicvol") > 0 then
+		if kept:getInt("musicvol") > 0 then
 			local music = core:landMusic()
 			if music ~= nil then
 				music:stop()
 				music:play()
-				music:setVolume(f32(settings:getInt("musicvol") / 100))
+				music:setVolume(f32(kept:getInt("musicvol") / 100))
 			end
 		end
 
@@ -643,13 +643,13 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 					local spawnPos = sector.info.spawnPosition
 
 					-- set spawn for sector damage to use
-					local spawn = world:tile(spawnPos)
-					if spawn == nil then
+					local spawnTile = world:tile(spawnPos)
+					if spawnTile == nil then
 						self:playNewSector(origin, sector, reloader)
 						returned = true
 						return nil
 					end
-					spawn:setBlock(sector.planet.defaultCore, state.rules.defaultTeam)
+					spawnTile:setBlock(sector.planet.defaultCore, state.rules.defaultTeam)
 
 					-- apply damage to simulate the sector being lost
 					self:applySectorDamage(1)
@@ -798,7 +798,7 @@ end
 
 -- The game's part of update().
 local function updateGame(self: Control)
-	local state, net, settings, ui = Vars.state, Vars.net, Core.settings, Vars.ui
+	local state, net, kept, ui = Vars.state, Vars.net, Core.settings, Vars.ui
 	local input, scene, renderer = Core.input, Core.scene, Vars.renderer
 	local binding = Binding()
 
@@ -823,7 +823,7 @@ local function updateGame(self: Control)
 
 	if
 		self.backgroundPaused
-		and settings:getBool("backgroundpause")
+		and kept:getBool("backgroundpause")
 		and not net:active()
 		and not state.rules.pauseDisabled
 	then
@@ -881,7 +881,7 @@ function Control.update(self: Control)
 	if Core.assets == nil then
 		return
 	end
-	local state, settings, player, camera = Vars.state, Core.settings, Vars.player, Core.camera
+	local state, kept, player, camera = Vars.state, Core.settings, Vars.player, Core.camera
 
 	self.saves:update()
 
@@ -895,9 +895,9 @@ function Control.update(self: Control)
 	self.sound:update()
 
 	if Core.input:keyTap(Binding().fullscreen) then
-		local full = settings:getBool("fullscreen")
+		local full = kept:getBool("fullscreen")
 		Core.graphics:setFullscreen(not full)
-		settings:put("fullscreen", not full)
+		kept:put("fullscreen", not full)
 	end
 
 	if player.x ~= player.x or player.y ~= player.y then
@@ -916,7 +916,7 @@ function Control.update(self: Control)
 
 	if not Core.scene:hasKeyboard() then
 		if Core.input:keyTap(Binding().performanceMetrics) then
-			settings:toggle("showperformance")
+			kept:toggle("showperformance")
 		end
 	end
 

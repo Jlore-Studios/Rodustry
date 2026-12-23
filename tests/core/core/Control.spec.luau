@@ -24,6 +24,7 @@ local Groups = require("../../../src/core/gen/Groups")
 local InputHandler: any = require("../../../src/core/input/InputHandler")
 local JsonIO: any = require("../../../src/core/io/JsonIO")
 local Log = require("../../../src/core/arc/util/Log")
+local MockAudio = require("../../../src/core/arc/mock/MockAudio") :: any
 local Musics = require("../../../src/core/gen/Musics") :: any
 local Num = require("../../../src/core/java/Num")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
@@ -1080,7 +1081,7 @@ end
 
 tests["it makes the sound first, so that hears of things before it does"] = function()
 	local own = SoundControl.new
-	-- An engine that does nothing, whose every handle is 1.
+	-- A filter asks the engine even where nothing plays.
 	for name in table.clone(Soloud) do
 		Soloud[name] = function()
 			return 1
@@ -1089,7 +1090,7 @@ tests["it makes the sound first, so that hears of things before it does"] = func
 	playing(function()
 		start(0)
 		local order: { string } = {}
-		Core.audio = { soundBus = { setFilter = function() end } }
+		Core.audio = MockAudio.new()
 		SoundControl.new = function(): any
 			Events.on(EventType.WaveEvent, function()
 				table.insert(order, "sound")
