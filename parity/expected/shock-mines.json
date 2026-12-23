@@ -1,0 +1,88 @@
+{"scenario": "shock-mines", "samples": [
+{"tick": 0, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "11,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 136.0, "y": 64.0, "rotation": 180.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI"},
+  {"type": "crawler", "team": "crux", "x": 152.0, "y": 64.0, "rotation": 180.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 15, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "11,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 129.825, "y": 64.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "crawler", "team": "crux", "x": 138.65, "y": 64.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "d9d56d691df959c2,eb860d9b4a1672c2"},
+{"tick": 30, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "11,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 118.74999, "y": 64.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "crawler", "team": "crux", "x": 127.22499, "y": 64.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "a0febf5b80a36680,42eca3eac14a2789"},
+{"tick": 45, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "11,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 107.49999, "y": 64.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "crawler", "team": "crux", "x": 115.97499, "y": 64.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "f85e16a13f919df7,716ac3655911f28a"},
+{"tick": 60, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "11,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 96.24999, "y": 64.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "crawler", "team": "crux", "x": 104.72499, "y": 64.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "d9ab497628875423,1a6d633f7b8af52b"},
+{"tick": 75, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "11,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 84.99999, "y": 64.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "crawler", "team": "crux", "x": 93.47499, "y": 64.0, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "fd02bc09d5055eec,d8feabcbe11095d1"},
+{"tick": 90, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 32.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 39.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [], "bulletList": [], "rand": "dbc02715e187a459,e3ecf924791428a9"},
+{"tick": 105, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 32.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 39.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [], "bulletList": [], "rand": "dbc02715e187a459,e3ecf924791428a9"},
+{"tick": 120, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 32.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 39.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [], "bulletList": [], "rand": "dbc02715e187a459,e3ecf924791428a9"},
+{"tick": 135, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 32.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 39.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [], "bulletList": [], "rand": "dbc02715e187a459,e3ecf924791428a9"},
+{"tick": 150, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 32.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 39.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [], "bulletList": [], "rand": "dbc02715e187a459,e3ecf924791428a9"},
+{"tick": 165, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 32.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 39.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [], "bulletList": [], "rand": "dbc02715e187a459,e3ecf924791428a9"},
+{"tick": 180, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 32.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 39.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [], "bulletList": [], "rand": "dbc02715e187a459,e3ecf924791428a9"},
+{"tick": 195, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 32.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 39.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [], "bulletList": [], "rand": "dbc02715e187a459,e3ecf924791428a9"},
+{"tick": 210, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 32.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 39.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [], "bulletList": [], "rand": "dbc02715e187a459,e3ecf924791428a9"},
+{"tick": 225, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 32.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 39.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [], "bulletList": [], "rand": "dbc02715e187a459,e3ecf924791428a9"},
+{"tick": 240, "builds": [
+  {"at": "10,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 32.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "12,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 39.723965, "efficiency": 0.0, "enabled": true},
+  {"at": "13,8", "block": "shock-mine", "team": "sharded", "rotation": 0, "health": 50.0, "efficiency": 0.0, "enabled": true}], "unitList": [], "bulletList": [], "rand": "dbc02715e187a459,e3ecf924791428a9"}
+]}

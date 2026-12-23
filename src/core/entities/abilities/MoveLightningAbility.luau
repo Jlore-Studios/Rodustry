@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/MoveLightningAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and the constructors; no units, drawing, sounds or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing, sounds and stats.
 
 -- Fires lightning (and optionally a bullet) from the unit's sides as it moves.
 --
@@ -9,14 +9,19 @@
 -- leaves heatRegion at its default. shootSound (Sounds.shootArc) isn't ported (LICENSES.md): the field
 -- stays nil, which the content check skips.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): update (Lightning, Effect.at).
---   - Rendering: draw (the atlas).
---   - Stats: addStats (Ability's, which errors the same way).
+-- The bullet is made with BulletType.create in its longest form, which Java's shorter ones all call. It and Lightning
+-- are other lanes', and error until they land (entities/units/Needs).
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported": draw (the atlas)
+-- and addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
+local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Fx = require("../../content/Fx")
+local Mathf = require("../../arc/math/Mathf")
+local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
+local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -102,8 +107,39 @@ function MoveLightningAbility.new(
 	return self
 end
 
-function MoveLightningAbility.update(_self: MoveLightningAbility, _unit: any)
-	notPorted("units (M9)")
+function MoveLightningAbility.update(self: MoveLightningAbility, unit: any)
+	local scl = Mathf.clamp(f32(f32(unit.vel:len() - self.minSpeed) / f32(self.maxSpeed - self.minSpeed)))
+	if Mathf.chance(f32(f32(Time.delta * self.chance) * scl)) then
+		local side = f32(self.x * self.side)
+		local x = f32(unit.x + Angles.trnsx(unit.rotation, self.y, side))
+		local y = f32(unit.y + Angles.trnsy(unit.rotation, self.y, side))
+
+		self.shootEffect:at(x, y, unit.rotation, self.color, if self.parentizeEffects then unit else nil)
+		if self.shootSound ~= nil then
+			self.shootSound:at(x, y)
+		end
+
+		if self.length > 0 then
+			Needs.Lightning.create(
+				unit.team,
+				self.color,
+				self.damage,
+				f32(x + unit.vel.x),
+				f32(y + unit.vel.y),
+				unit.rotation,
+				self.length
+			)
+		end
+
+		if self.bullet ~= nil then
+			local angle = f32(f32(unit.rotation + self.bulletAngle) + Mathf.range(self.bulletSpread))
+			self.bullet:create(unit, unit, unit.team, x, y, angle, -1, 1, 1, nil, nil, -1, -1, nil)
+		end
+
+		if self.alternate then
+			self.side = -self.side
+		end
+	end
 end
 
 function MoveLightningAbility.draw(_self: MoveLightningAbility, _unit: any)

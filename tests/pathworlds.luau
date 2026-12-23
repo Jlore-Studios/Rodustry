@@ -4,18 +4,23 @@
 -- JSON in Vars.world, on the real content, and put(w, edit) places a block as Tile.setBlock does.
 --
 -- The port's Tile can't yet reach its neighbours, hold a building or change (its header says what is missing), so these
--- tiles are Tiles with those methods filled in here, and their buildings plain tables with the few fields the
--- pathfinders read. Once Tile and Building have them, this file should go through Tile.setBlock instead: the numbers
+-- tiles are Tiles with those methods filled in here, and their buildings plain tables with the few members the
+-- lane's classes read. Once Tile and Building have them, this file should go through Tile.setBlock instead: the numbers
 -- the specs hold the port to are Java's either way.
+local BlockIndexer = require("../src/core/ai/BlockIndexer")
+local Blocks = require("../src/core/content/Blocks")
+local CacheLayer = require("../src/core/graphics/CacheLayer")
+local CoreBlock = require("../src/core/world/blocks/storage/CoreBlock")
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
+local GameState = require("../src/core/core/GameState")
 local Num = require("../src/core/java/Num")
-local Seq = require("../src/core/arc/struct/Seq")
+local Position = require("../src/core/arc/math/geom/Position")
 local Team = require("../src/core/game/Team")
 local Tile = require("../src/core/world/Tile")
 local Vars = require("../src/core/Vars")
+local WaveSpawner = require("../src/core/ai/WaveSpawner")
 local World = require("../src/core/core/World")
-local latest = require("./latest")
 
 local pathworlds = {}
 
@@ -23,15 +28,64 @@ local content: any = nil
 
 local preChange = EventType.TilePreChangeEvent.new()
 local tileChange = EventType.TileChangeEvent.new()
+local floorChange = EventType.TileFloorChangeEvent.new()
+local overlayChange = EventType.TileOverlayChangeEvent.new()
 
 local WorldTile = setmetatable({}, { __index = Tile }) :: any
 WorldTile.__index = WorldTile
 WorldTile.__tostring = Tile.toString
 
--- DoorBuild's and AutoDoorBuild's checkSolid: a door is solid while it is closed, as these all are. No other building
--- here is by itself.
-local function checkSolid(build: any): boolean
-	return build.block.name == "door" or build.block.name == "blast-door"
+local WorldBuild = {} :: any
+WorldBuild.__index = WorldBuild
+WorldBuild.dst = Position.dst
+WorldBuild.dst2 = Position.dst2
+WorldBuild.within = Position.within
+
+function WorldBuild.getX(self: any): number
+	return self.x
+end
+
+function WorldBuild.getY(self: any): number
+	return self.y
+end
+
+function WorldBuild.pos(self: any): number
+	return self.tile:pos()
+end
+
+function WorldBuild.hitSize(self: any): number
+	return self.tile:block().size * 8
+end
+
+function WorldBuild.hitbox(self: any, out: any)
+	out:setCentered(self.x, self.y, self.block.size * 8, self.block.size * 8)
+end
+
+function WorldBuild.damaged(self: any): boolean
+	return self.health < Num.f32(self.block.health - Num.f32(0.001))
+end
+
+-- There is no fog in these worlds.
+function WorldBuild.isDiscovered(_self: any, _viewer: any): boolean
+	return true
+end
+
+-- DoorBuild's and AutoDoorBuild's: a door is solid while it is closed, as these all are. No other building here is by
+-- itself.
+function WorldBuild.checkSolid(self: any): boolean
+	return self.block.name == "door" or self.block.name == "blast-door"
+end
+
+-- Turret.TurretBuild.range() without ammo.
+local function range(self: any): number
+	return self.block.range
+end
+
+-- Building.updateProximity, as far as CoreBuild.onProximityUpdate goes.
+local function updateProximity(build: any)
+	if CoreBlock.instanceOf(build.block) then
+		Vars.state.teams:registerCore(build)
+	end
 end
 
 function WorldTile.solid(self: any): boolean
@@ -90,6 +144,9 @@ function WorldTile.setBlock(self: any, block: any, team: any)
 	local world = Vars.world
 	firePre(self)
 	local old = self.build
+	if old ~= nil and CoreBlock.instanceOf(old.block) then
+		Vars.state.teams:unregisterCore(old)
+	end
 	if old ~= nil and old.block:isMultiblock() then
 		local offset = -Num.idiv(old.block.size - 1, 2)
 		for dx = 0, old.block.size - 1 do
@@ -108,8 +165,18 @@ function WorldTile.setBlock(self: any, block: any, team: any)
 	self.blockField = block
 	self.build = nil
 	if block:hasBuilding() then
-		self.build =
-			{ tile = self, team = team, block = block, health = Num.f32(block.health), checkSolid = checkSolid }
+		self.build = setmetatable({
+			tile = self,
+			team = team,
+			block = block,
+			health = Num.f32(block.health),
+			x = self:drawx(),
+			y = self:drawy(),
+			wasDamaged = false,
+			indexerBuildIndex = 0,
+			indexerBuildTypeIndex = 0,
+			range = if block.attacks then range else nil,
+		}, WorldBuild)
 	end
 
 	if block:isMultiblock() then
@@ -131,25 +198,66 @@ function WorldTile.setBlock(self: any, block: any, team: any)
 			end
 		end
 	end
+	if self.build ~= nil and not world:isGenerating() then
+		updateProximity(self.build)
+	end
 	fireChanged(self)
 end
 
--- The core buildings of team's enemies, in the order BlockIndexer.getEnemy gives them: it walks the active teams, which
--- the vectors' "enemies" already has.
-local function enemyCores(w: any, team: any): Seq.Seq
-	local out = Seq.new()
-	for _, enemy in w.enemies do
-		if enemy.team == team.id then
-			for _, pos in enemy.cores do
-				out:add(Vars.world.tiles:geti(pos).build)
-			end
-		end
+function WorldTile.setFloor(self: any, floor: any)
+	local prev = self.floorField
+	if prev == floor then
+		return
 	end
-	return out
+	self.floorField = floor
+	if not Vars.world:isGenerating() then
+		if Vars.pathfinder ~= nil then
+			Vars.pathfinder:updateTile(self)
+		end
+		Events.fire(floorChange:set(self, prev, floor))
+	end
+end
+
+function WorldTile.setOverlay(self: any, overlay: any)
+	local prev = self.overlayField
+	if prev == overlay then
+		return
+	end
+	self.overlayField = overlay
+	if not Vars.world:isGenerating() then
+		Events.fire(overlayChange:set(self, prev, overlay))
+	end
 end
 
 function pathworlds.put(edit: any)
 	Vars.world:tile(edit[2], edit[3]):setBlock(content:block(edit[1]), Team.get(edit[4]))
+end
+
+-- One of the vectors' operations on a loaded world.
+function pathworlds.apply(op: { any })
+	local world = Vars.world
+	local kind = op[1]
+	if kind == "block" then
+		world:tile(op[3], op[4]):setBlock(content:block(op[2]), Team.get(op[5]))
+	elseif kind == "floor" then
+		world:tile(op[3], op[4]):setFloor(content:block(op[2]))
+	elseif kind == "overlay" then
+		world:tile(op[3], op[4]):setOverlay(content:block(op[2]))
+	elseif kind == "damage" then
+		local build = world:tile(op[2], op[3]).build
+		build.health = Num.f32(op[4])
+		Vars.indexer:notifyHealthChanged(build)
+	elseif kind == "heal" then
+		world:tile(op[2], op[3]).build.health = Num.f32(op[4])
+	elseif kind == "team" then
+		-- Building.changeTeam, as far as the indexer goes.
+		local build = world:tile(op[2], op[3]).build
+		Vars.indexer:removeIndex(build.tile)
+		build.team = Team.get(op[4])
+		Vars.indexer:addIndex(build.tile)
+	else
+		error(`unknown operation {kind}`)
+	end
 end
 
 -- The listeners registered while a test runs, to take off again: { class, listener }.
@@ -162,13 +270,23 @@ local function dropListeners()
 	table.clear(listening)
 end
 
--- The real content, made once, and again if another spec has made its own since. Block classes register listeners of their own as they load, which must stay.
+local function assign(to: any, from: any)
+	for key, value in from do
+		to[key] = value
+	end
+end
+
+-- The real content, with the cache layers its blocks are on (Vars.init makes new ones). Another spec can make its own
+-- content, and then Blocks' fields are that one's, so this one is made again. Block classes register listeners of their
+-- own as they load, which must stay.
+local layers: any = nil
 local function loadContent()
-	if not latest(content) then
+	if content == nil or content:block("air") ~= Blocks.air then
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		content = Vars.content
+		layers = table.clone(CacheLayer)
 	end
 end
 
@@ -180,7 +298,9 @@ function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
 	for name, test in tests do
 		wrapped[name] = function()
 			local before = table.clone(vars)
+			local layersBefore = table.clone(CacheLayer)
 			loadContent()
+			assign(CacheLayer, layers)
 			local on, run = events.on, events.run
 			events.on = function(class: any, listener: any)
 				table.insert(listening, { class, listener })
@@ -197,9 +317,8 @@ function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
 			for key in table.clone(vars) do
 				vars[key] = before[key]
 			end
-			for key, value in before do
-				vars[key] = value
-			end
+			assign(vars, before)
+			assign(CacheLayer, layersBefore)
 			if not ok then
 				error(err, 0)
 			end
@@ -211,7 +330,7 @@ end
 -- Builds the world, with waves on, and nothing listening yet. Call loaded() once the listeners are.
 function pathworlds.load(w: any)
 	dropListeners()
-	Vars.init()
+	Vars.state = GameState.new()
 	Vars.content = content
 	local rules = Vars.state.rules
 	rules.waves = true
@@ -225,34 +344,28 @@ function pathworlds.load(w: any)
 	for i = 0, w.w * w.h - 1 do
 		local tile: any = setmetatable(Tile.new(i % w.w, i // w.w) :: any, WorldTile)
 		tile.floorField = content:block(w.floors[w.floor[i + 1] + 1])
+		if w.overlay ~= nil then
+			tile.overlayField = content:block(w.overlays[w.overlay[i + 1] + 1])
+		end
 		tiles:seti(i, tile)
 	end
 	for i = 0, w.w * w.h - 1 do
 		if w.wall[i + 1] == 1 then
-			tiles:geti(i):setBlock(content:block("stone-wall"), Team.derelict)
+			tiles:geti(i):setBlock(content:block(w.wallBlock), Team.derelict)
 		end
 	end
-	local spawns = Seq.new(false)
 	for _, spawn in w.spawns do
-		local tile = tiles:getn(spawn[1], spawn[2])
-		tile.overlayField = content:block("spawn")
-		spawns:add(tile)
+		tiles:getn(spawn[1], spawn[2]):setOverlay(content:block("spawn"))
 	end
 	for _, build in w.builds do
 		pathworlds.put(build)
 	end
 	world:addDarkness(tiles)
 
-	Vars.indexer = {
-		getEnemy = function(_self: any, team: any, _flag: any): Seq.Seq
-			return enemyCores(w, team)
-		end,
-	}
-	Vars.spawner = {
-		getSpawns = function(_self: any): Seq.Seq
-			return spawns
-		end,
-	}
+	-- In the order upstream's Vars.init makes them, before the pathfinder.
+	Vars.spawner = WaveSpawner.new()
+	Vars.indexer = BlockIndexer.new()
+	Vars.pathfinder = nil
 	Vars.controlPath = {
 		updated = {},
 		updateTile = function(self: any, tile: any)
@@ -262,6 +375,12 @@ function pathworlds.load(w: any)
 end
 
 function pathworlds.loaded()
+	-- World.endMapLoad: every building updates its proximity, in the tiles' order.
+	for _, tile in Vars.world.tiles do
+		if tile.build ~= nil and tile:isCenter() then
+			updateProximity(tile.build)
+		end
+	end
 	Vars.world:setGenerating(false)
 	Events.fire(EventType.WorldLoadEvent.new())
 end

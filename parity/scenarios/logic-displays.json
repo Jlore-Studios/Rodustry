@@ -1,0 +1,31 @@
+{
+  "about": "A display that is drawn on, tile displays that join into one, and canvases with their pictures.",
+  "pending": "the world's tiles and buildings (world), logic (logic)",
+  "map": {"width": 24, "height": 28, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "logic-processor", "x": 5, "y": 5, "config": {"code": "draw clear 0 0 0 0 0 0\ndraw color 255 0 0 255 0 0\ndraw rect i 10 20 20 0 0\ndraw line 0 0 i 40 0 0\ndrawflush display1\nop add i i 1\nop mod i i 80"}},
+    {"block": "logic-display", "x": 10, "y": 6},
+    {"block": "logic-processor", "x": 5, "y": 14, "config": {"code": "draw col %00ff00ff 0 0 0 0 0\ndraw rect 4 4 8 8 0 0\ndrawflush display1"}},
+    {"block": "tile-logic-display", "x": 10, "x2": 12, "y": 14, "y2": 15},
+    {"block": "canvas", "x": 18, "y": 6, "config": {"bytes": [-117, -80, -43, -6, 31, 68, 105, -114, -77, -40, -3, 34, 71, 108, -111, -74, -37, 0, 37, 74, 111, -108, -71, -34, 3, 40, 77, 114, -105, -68, -31, 6, 43, 80, 117, -102, -65, -28, 9, 46, 83, 120, -99, -62, -25, 12, 49, 86, 123, -96, -59, -22, 15, 52]}},
+    {"block": "canvas", "x": 18, "y": 8},
+    {"block": "large-logic-display", "x": 18, "y": 16}
+  ],
+  "actions": [
+    {"tick": 1, "do": "config", "x": 5, "y": 5, "config": {"pos": [10, 6]}},
+    {"tick": 1, "do": "config", "x": 5, "y": 14, "config": {"pos": [10, 14]}},
+    {"tick": 40, "do": "remove", "x": 12, "y": 15},
+    {"tick": 50, "do": "config", "x": 18, "y": 8, "config": {"bytes": [1, 2, 3]}},
+    {"tick": 51, "do": "config", "x": 18, "y": 8, "config": {"bytes": [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]}}
+  ],
+  "ticks": 80,
+  "sample": 10,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "logic-processor": ["accumulator", "ipt", "links.size", "executor.counter.numval"],
+    "logic-display": ["operations", "commands.size", "color", "stroke"],
+    "tile-logic-display": ["tilesWidth", "tilesHeight", "originX", "originY", "bits", "operations", "index"],
+    "canvas": ["data"]
+  }
+}

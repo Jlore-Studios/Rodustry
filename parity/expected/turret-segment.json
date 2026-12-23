@@ -1,0 +1,102 @@
+{"scenario": "turret-segment", "samples": [
+{"tick": 0, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 90.0, "health": 1000.0, "efficiency": 0.0, "power": 0.0, "reloadCounter": 0.0, "target": null},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 20, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 4.82185, "health": 1000.0, "efficiency": 1.0, "power": 1.0, "reloadCounter": 7.0, "target": [156.61296, 90.12523]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 254.18816, "y": 88.3122, "rotation": 181.46114, "time": 16.0, "damage": 20.0, "vel.x": -1.9993496, "lifetime": 88.85779},
+  {"type": 6, "team": "crux", "x": 156.61296, "y": 90.12523, "rotation": 184.82307, "time": 7.0, "damage": 9.0, "vel.x": -2.491148, "lifetime": 60.0}], "rand": "02036d5fe5d27721,4014d8e1b0d62208"},
+{"tick": 40, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 1.448549, "health": 1000.0, "efficiency": 1.0, "power": 1.0, "reloadCounter": 5.0, "target": [214.20128, 87.29215]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 214.20128, "y": 87.29215, "rotation": 181.46114, "time": 36.0, "damage": 20.0, "vel.x": -1.9993496, "lifetime": 88.85779}], "rand": "0daffad5598c98cd,af44af6536684714"},
+{"tick": 60, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 4.821533, "health": 1000.0, "efficiency": 0.0, "power": 1.0, "reloadCounter": 0.0, "target": [158.21532, 97.14194]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 158.21532, "y": 97.14194, "rotation": 190.03046, "time": 6.0, "damage": 9.0, "vel.x": -2.4617877, "lifetime": 60.0}], "rand": "61ccc4acf7ac2718,9327f74f297b4c68"},
+{"tick": 80, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 4.8216553, "health": 1000.0, "efficiency": 0.0, "power": 1.0, "reloadCounter": 0.0, "target": [253.88574, 73.018005]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 253.88574, "y": 73.018005, "rotation": 176.29752, "time": 16.0, "damage": 20.0, "vel.x": -1.9958259, "lifetime": 88.856606}], "rand": "51e2808a8cc3fc77,f07c428a11818856"},
+{"tick": 100, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 356.30225, "health": 1000.0, "efficiency": 0.0, "power": 1.0, "reloadCounter": 0.0, "target": [159.10411, 90.33543]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 159.10411, "y": 90.33543, "rotation": 184.82307, "time": 6.0, "damage": 9.0, "vel.x": -2.491148, "lifetime": 60.0}], "rand": "ef1b7d219ace0b60,6a03af9cae5ab4d1"},
+{"tick": 120, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 10.042064, "health": 1000.0, "efficiency": 0.0, "power": 1.0, "reloadCounter": 0.0, "target": null},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [], "rand": "33181a7815f713ed,58fdaa0fd2c4274c"},
+{"tick": 140, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 4.821594, "health": 1000.0, "efficiency": 0.0, "power": 1.0, "reloadCounter": 0.0, "target": [160.67711, 97.57737]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 256.1875, "y": 88.363205, "rotation": 181.46114, "time": 15.0, "damage": 20.0, "vel.x": -1.9993496, "lifetime": 88.85779},
+  {"type": 6, "team": "crux", "x": 160.67711, "y": 97.57737, "rotation": 190.03046, "time": 5.0, "damage": 9.0, "vel.x": -2.4617877, "lifetime": 60.0}], "rand": "c7e9385990c9096a,9779c585b9d294d6"},
+{"tick": 160, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 4.821808, "health": 1000.0, "efficiency": 0.0, "power": 1.0, "reloadCounter": 0.0, "target": [216.20062, 87.343155]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 216.20062, "y": 87.343155, "rotation": 181.46114, "time": 35.0, "damage": 20.0, "vel.x": -1.9993496, "lifetime": 88.85779}], "rand": "9dcbddedf88158dd,a93aa803c9eca86b"},
+{"tick": 180, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 1.4441528, "health": 1000.0, "efficiency": 0.0, "power": 1.0, "reloadCounter": 0.0, "target": [161.59526, 90.54562]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 161.59526, "y": 90.54562, "rotation": 184.82307, "time": 5.0, "damage": 9.0, "vel.x": -2.491148, "lifetime": 60.0}], "rand": "996102f7234dcaa6,129ca13a6c8ee4ff"},
+{"tick": 200, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 10.043397, "health": 1000.0, "efficiency": 1.0, "power": 1.0, "reloadCounter": 5.0, "target": [145.90636, 94.964775]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 255.88156, "y": 72.888855, "rotation": 176.29752, "time": 15.0, "damage": 20.0, "vel.x": -1.9958259, "lifetime": 88.856606},
+  {"type": 6, "team": "crux", "x": 145.90636, "y": 94.964775, "rotation": 190.03046, "time": 11.0, "damage": 9.0, "vel.x": -2.4617877, "lifetime": 60.0}], "rand": "4cfc3c1b635d1e39,4029b88dcd621b92"},
+{"tick": 220, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 10.040661, "health": 1000.0, "efficiency": 1.0, "power": 1.0, "reloadCounter": 5.0, "target": [163.1389, 98.0128]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 215.96518, "y": 75.47186, "rotation": 176.29752, "time": 35.0, "damage": 20.0, "vel.x": -1.9958259, "lifetime": 88.856606},
+  {"type": 6, "team": "crux", "x": 163.1389, "y": 98.0128, "rotation": 190.03046, "time": 4.0, "damage": 9.0, "vel.x": -2.4617877, "lifetime": 60.0}], "rand": "aae1962718a1a038,64f7cae90b34b703"},
+{"tick": 240, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 4.821655, "health": 1000.0, "efficiency": 1.0, "power": 1.0, "reloadCounter": 5.0, "target": [146.64836, 89.28444]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 146.64836, "y": 89.28444, "rotation": 184.82307, "time": 11.0, "damage": 9.0, "vel.x": -2.491148, "lifetime": 60.0}], "rand": "228cfb952bd9474d,722e07682a7cef4e"},
+{"tick": 260, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 10.042053, "health": 1000.0, "efficiency": 0.0, "power": 1.0, "reloadCounter": 0.0, "target": [164.08641, 90.75582]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 258.18686, "y": 88.41421, "rotation": 181.46114, "time": 14.0, "damage": 20.0, "vel.x": -1.9993496, "lifetime": 88.85779},
+  {"type": 6, "team": "crux", "x": 164.08641, "y": 90.75582, "rotation": 184.82307, "time": 4.0, "damage": 9.0, "vel.x": -2.491148, "lifetime": 60.0}], "rand": "5cfbdce10c499784,271836ad0f2fb789"},
+{"tick": 280, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 10.042053, "health": 1000.0, "efficiency": 0.0, "power": 1.0, "reloadCounter": 0.0, "target": [218.19997, 87.39416]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 218.19997, "y": 87.39416, "rotation": 181.46114, "time": 34.0, "damage": 20.0, "vel.x": -1.9993496, "lifetime": 88.85779}], "rand": "cc65038a89549dd1,fd4ae6a178419806"},
+{"tick": 300, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 1.444519, "health": 1000.0, "efficiency": 0.0, "power": 1.0, "reloadCounter": 0.0, "target": [165.6007, 98.448235]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 165.6007, "y": 98.448235, "rotation": 190.03046, "time": 3.0, "damage": 9.0, "vel.x": -2.4617877, "lifetime": 60.0}], "rand": "44bc5545d8b4cd2d,4c55cbe9823cd311"},
+{"tick": 320, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 4.821709, "health": 1000.0, "efficiency": 1.0, "power": 1.0, "reloadCounter": 5.0, "target": [149.13951, 89.49464]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 257.87738, "y": 72.759705, "rotation": 176.29752, "time": 14.0, "damage": 20.0, "vel.x": -1.9958259, "lifetime": 88.856606},
+  {"type": 6, "team": "crux", "x": 149.13951, "y": 89.49464, "rotation": 184.82307, "time": 10.0, "damage": 9.0, "vel.x": -2.491148, "lifetime": 60.0}], "rand": "c58268c011b2fd8f,484aa537877a0433"},
+{"tick": 340, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 4.821999, "health": 1000.0, "efficiency": 1.0, "power": 1.0, "reloadCounter": 5.0, "target": [166.57756, 90.96602]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 217.961, "y": 75.34271, "rotation": 176.29752, "time": 34.0, "damage": 20.0, "vel.x": -1.9958259, "lifetime": 88.856606},
+  {"type": 6, "team": "crux", "x": 166.57756, "y": 90.96602, "rotation": 184.82307, "time": 3.0, "damage": 9.0, "vel.x": -2.491148, "lifetime": 60.0}], "rand": "ab3a37a5fd524b0d,795de4e48ef708ad"},
+{"tick": 360, "builds": [
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "segment", "team": "sharded", "rotation": 10.042477, "health": 1000.0, "efficiency": 1.0, "power": 1.0, "reloadCounter": 5.0, "target": [150.82994, 95.83564]},
+  {"at": "16,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 150.82994, "y": 95.83564, "rotation": 190.03046, "time": 9.0, "damage": 9.0, "vel.x": -2.4617877, "lifetime": 60.0}], "rand": "8b74d101371c497b,b3cf0012ed2035db"}
+]}

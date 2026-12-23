@@ -1,0 +1,31 @@
+{
+  "about": "Processors that bind units and drive them: one flies a circle, one mines and hands over, one builds.",
+  "pending": "the world's tiles and buildings (world), logic (logic), units (units, ai)",
+  "map": {"width": 36, "height": 32, "floor": "stone", "tiles": [
+    {"x": 20, "x2": 21, "y": 6, "y2": 7, "overlay": "ore-copper"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 10, "y": 10},
+    {"block": "logic-processor", "x": 5, "y": 5, "config": {"code": "ubind @flare\nop add a a 3\nop cos x a 0\nop sin y a 0\nop mul x x 5\nop mul y y 5\nop add x x 18\nop add y y 18\nucontrol move x y 0 0 0\nucontrol flag 7 0 0 0 0\nucontrol getBlock 10 10 t b f"}},
+    {"block": "logic-processor", "x": 14, "y": 5, "config": {"code": "ubind @mono\nsensor n @unit @totalItems\njump 6 greaterThanEq n 8\nucontrol approach 20 6 3 0 0\nucontrol mine 20 6 0 0 0\nend\nucontrol approach 10 10 3 0 0\nucontrol itemDrop shard1 50 0 0 0"}},
+    {"block": "logic-processor", "x": 18, "y": 12, "config": {"code": "ubind @poly\nucontrol approach 24 14 5 0 0\nucontrol build 24 14 @copper-wall 0 0\nulocate building core false @copper cx cy found b"}}
+  ],
+  "units": [
+    {"type": "flare", "x": 18, "y": 18},
+    {"type": "mono", "x": 14, "y": 8},
+    {"type": "poly", "x": 20, "y": 16}
+  ],
+  "actions": [
+    {"tick": 1, "do": "config", "x": 14, "y": 5, "config": {"pos": [10, 10]}}
+  ],
+  "ticks": 480,
+  "sample": 40,
+  "metrics": ["builds", "unitList", "rand", "cores"],
+  "probe": {
+    "logic-processor": ["accumulator", "ipt", "links.size", "executor.counter.numval"],
+    "flare": ["flag"],
+    "mono": ["stack.amount", "mineTile"],
+    "poly": ["plans.size"]
+  }
+}

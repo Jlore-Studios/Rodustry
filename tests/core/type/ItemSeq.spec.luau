@@ -10,6 +10,7 @@ local ItemStack = require("../../../src/core/type/ItemStack")
 local Items = require("../../../src/core/content/Items")
 local Json = require("../../../src/core/arc/util/serialization/Json")
 local JsonReader = require("../../../src/core/arc/util/serialization/JsonReader")
+local JsonWriter = require("../../../src/core/arc/util/serialization/JsonWriter")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Vars = require("../../../src/core/Vars")
 
@@ -172,7 +173,7 @@ return {
 
 	["the Json pair writes the held items and reads them back"] = function()
 		local seq = stocked()
-		local json = Json.new()
+		local json = Json.new(JsonWriter.OutputType.json)
 		assert.equal(json:toJson(seq, ItemSeq), '{"copper":10,"lead":5}')
 
 		local value = JsonReader.new():parse("{copper:3,thorium:7}")

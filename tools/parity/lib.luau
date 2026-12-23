@@ -2,11 +2,12 @@
 -- Rodustry: original file (GPL-3.0).
 -- The Luau side of the parity harness (docs/PLAN.md, M2; parity/README.md): runs a scenario in the port and compares
 -- its digest with the one real Mindustry wrote (tools/parity/ParityRun.java, whose steps this follows one for one).
--- Pure, so a spec can run it.
+-- It reads no file but to see whether a module another lane is porting is there, so a spec can run it.
 --
 -- A scenario that needs something the port doesn't have yet errors, and never passes silently. One another lane is
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
+local fs = require("@lune/fs")
 local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Host = require("../../src/api/Host")
@@ -250,6 +251,13 @@ local VALUES: { [string]: (any) -> any } = {
 	command = function(v)
 		return named(ContentType.unitCommand, "unit command", v)
 	end,
+	planet = function(v)
+		return named(ContentType.planet, "planet", v)
+	end,
+	code = function(v)
+		local Seq = require("../../src/core/arc/struct/Seq")
+		return (require :: any)("../../src/core/world/blocks/logic/LogicBlock").compress(v, Seq.new())
+	end,
 	build = function(v)
 		return tileAt(v[1], v[2]).build
 	end,
@@ -261,6 +269,14 @@ local VALUES: { [string]: (any) -> any } = {
 	end,
 	ints = function(v)
 		return table.clone(v)
+	end,
+	-- The port's byte[] is a buffer (Block.BYTE_ARRAY).
+	bytes = function(v)
+		local bytes = buffer.create(#v)
+		for i, byte in v do
+			buffer.writei8(bytes, i - 1, byte)
+		end
+		return bytes
 	end,
 	points = function(v)
 		local points = {}
@@ -618,6 +634,11 @@ local function short(text: string): string
 	return (string.gsub(string.split(text, "\n")[1], "^.-/?(src/[%w_/]+%.?%w*:%d+)", "%1"))
 end
 
+-- A module of src/core, or nil until its lane's pull request is in.
+local function landed(path: string): any
+	return if fs.isFile(`src/core/{path}.luau`) then (require :: any)(`../../src/core/{path}`) else nil
+end
+
 -- ParityRun.runScenario(), step for step, in Vars.world.
 local function play(current: any, name: string, scenario: Scenario): Digest
 	current:reset()
@@ -633,6 +654,20 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 		return 1
 	end)
 	Mathf.rand:setSeed(scenario.seed or 1)
+	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass.
+	local PathClock = landed("ai/PathClock")
+	if PathClock then
+		PathClock.maxSteps = -1
+	end
+	local Lightning = landed("entities/Lightning")
+	if Lightning then
+		assert(type(Lightning.lastSeed) == "number", "Lightning.lastSeed is a field of the module, for this to reset")
+		Lightning.lastSeed = 0
+	end
+	local GlobalVars = landed("logic/GlobalVars")
+	if GlobalVars then
+		GlobalVars.rand:setSeed(scenario.seed or 1)
+	end
 	table.clear(placed)
 
 	local rules = Rules.new()
@@ -642,7 +677,6 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 	if needsWorld(scenario) then
 		loadMap(scenario)
 	end
-	Host.loaded()
 
 	for _, b in scenario.blocks or {} do
 		eachPlace(b, function(x, y)

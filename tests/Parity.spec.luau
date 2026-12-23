@@ -13,6 +13,7 @@ local Vars = require("../src/core/Vars")
 local assert = require("./assert")
 local coverage = require("../tools/parity/coverage")
 local digest = require("../tools/parity/digest")
+local json = require("../tools/json")
 local lib = require("../tools/parity/lib")
 
 local SCENARIO: lib.Scenario = {
@@ -185,6 +186,7 @@ return {
 		assert.equal(moved.ai.MinerAI, { "s" })
 		assert.equal(moved.ai.CommandAI, { "s" })
 		assert.equal(moved.ai.GroundAI, {})
+		assert.equal(coverage.missing(moved.blocks), { "PowerTurret", "Wall" })
 		-- The first sample is before the first tick, so a change from it says nothing.
 		local still = report({ sample(0, 9, 0), sample(1, 8, 1), sample(1, 8, 1) }, probe)
 		assert.equal(still.blocks.ItemTurret, {})
@@ -207,6 +209,19 @@ return {
 			lib.run("s", broken)
 		end, "noSuchRule")
 		assert.truthy(rawequal(Vars.world, before), "after a run that errors")
+	end,
+
+	["every block class and AI type has a scenario that moves it"] = function()
+		local digests = {}
+		for _, name in names("parity/scenarios", "%.json") do
+			digests[name] = {
+				scenario = json.decode(fs.readFile(`parity/scenarios/{name}.json`)),
+				java = json.decode(fs.readFile(`parity/expected/{name}.json`)),
+			}
+		end
+		local report = coverage.report(digests, coverage.classes())
+		assert.equal(coverage.missing(report.blocks), {})
+		assert.equal(coverage.missing(report.ai), {})
 	end,
 
 	["every scenario has Java's digest, and the port agrees with it or is still pending"] = function()

@@ -1,0 +1,49 @@
+{"scenario": "ai-defender", "samples": [
+{"tick": 0, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "oct", "team": "sharded", "x": 80.0, "y": 160.0, "rotation": 0.0, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "DefenderAI", "controller().target": null, "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "fortress", "team": "sharded", "x": 208.0, "y": 80.0, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 112.0, "y": 128.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "d9d56d691df959c2,eb860d9b4a1672c2"},
+{"tick": 60, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "oct", "team": "sharded", "x": 94.91231, "y": 151.68047, "rotation": 327.6315, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "DefenderAI", "controller().target": "fortress", "vel.x": 0.67569786, "vel.y": -0.4282901},
+  {"type": "fortress", "team": "sharded", "x": 208.0, "y": 80.0, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 112.0, "y": 128.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "d9d56d691df959c2,eb860d9b4a1672c2"},
+{"tick": 120, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "oct", "team": "sharded", "x": 131.20842, "y": 127.14725, "rotation": 333.3882, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "DefenderAI", "controller().target": "fortress", "vel.x": 0.4744297, "vel.y": -0.2376999},
+  {"type": "fortress", "team": "sharded", "x": 210.28589, "y": 88.000305, "rotation": 63.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 112.0, "y": 128.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "d9d56d691df959c2,eb860d9b4a1672c2"},
+{"tick": 180, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "oct", "team": "sharded", "x": 150.69957, "y": 122.63817, "rotation": 351.2499, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "DefenderAI", "controller().target": "fortress", "vel.x": 0.19276938, "vel.y": -0.029670648},
+  {"type": "fortress", "team": "sharded", "x": 217.3739, "y": 112.807434, "rotation": 74.05474, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 112.0, "y": 128.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "a0febf5b80a36680,42eca3eac14a2789"},
+{"tick": 240, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "oct", "team": "sharded", "x": 161.08734, "y": 120.97268, "rotation": 14.389078, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "DefenderAI", "controller().target": "fortress", "vel.x": 0.15738313, "vel.y": 0.040376928},
+  {"type": "fortress", "team": "sharded", "x": 224.46191, "y": 137.61469, "rotation": 74.05507, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 112.0, "y": 128.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "f85e16a13f919df7,716ac3655911f28a"},
+{"tick": 300, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "oct", "team": "sharded", "x": 170.36192, "y": 126.65164, "rotation": 30.069073, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "DefenderAI", "controller().target": "fortress", "vel.x": 0.21346185, "vel.y": 0.123585865},
+  {"type": "fortress", "team": "sharded", "x": 231.54941, "y": 162.42181, "rotation": 74.05507, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 112.0, "y": 128.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 360, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "oct", "team": "sharded", "x": 185.10794, "y": 136.98468, "rotation": 42.961784, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "DefenderAI", "controller().target": "fortress", "vel.x": 0.20825815, "vel.y": 0.19394405},
+  {"type": "fortress", "team": "sharded", "x": 238.54121, "y": 186.89404, "rotation": 74.055046, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 112.0, "y": 128.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 420, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "oct", "team": "sharded", "x": 192.8803, "y": 143.17368, "rotation": 43.979443, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "DefenderAI", "controller().target": "fortress", "vel.x": 0.09776905, "vel.y": 0.094346635}], "bulletList": [], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 480, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "oct", "team": "sharded", "x": 195.75316, "y": 148.82379, "rotation": 45.957672, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "DefenderAI", "controller().target": "core-shard@5,5", "vel.x": -0.071623445, "vel.y": -0.04491848}], "bulletList": [], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 540, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "oct", "team": "sharded", "x": 166.69197, "y": 126.29128, "rotation": 164.95764, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "DefenderAI", "controller().target": "core-shard@5,5", "vel.x": -0.6611995, "vel.y": -0.45035017}], "bulletList": [], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 600, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "oct", "team": "sharded", "x": 125.222786, "y": 98.99945, "rotation": 214.69478, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "DefenderAI", "controller().target": "core-shard@5,5", "vel.x": -0.55846983, "vel.y": -0.3866268}], "bulletList": [], "rand": "d8feabcbe11095d1,2116e9af62ec6847"}
+]}

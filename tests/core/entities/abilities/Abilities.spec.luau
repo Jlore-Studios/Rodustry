@@ -8,6 +8,7 @@
 local assert = require("../../../assert")
 local Ability = require("../../../../src/core/entities/abilities/Ability")
 local ArmorPlateAbility = require("../../../../src/core/entities/abilities/ArmorPlateAbility")
+local BulletType = require("../../../../src/core/entities/bullet/BulletType")
 local Color = require("../../../../src/core/arc/graphics/Color")
 local EmptyDataAbility = require("../../../../src/core/entities/abilities/EmptyDataAbility")
 local EnergyFieldAbility = require("../../../../src/core/entities/abilities/EnergyFieldAbility")
@@ -19,8 +20,10 @@ local LiquidRegenAbility = require("../../../../src/core/entities/abilities/Liqu
 local Liquids = require("../../../../src/core/content/Liquids")
 local MoveEffectAbility = require("../../../../src/core/entities/abilities/MoveEffectAbility")
 local MoveLightningAbility = require("../../../../src/core/entities/abilities/MoveLightningAbility")
+local Needs = require("../../../../src/core/entities/units/Needs")
 local Num = require("../../../../src/core/java/Num")
 local Pal = require("../../../../src/core/graphics/Pal")
+local PosComp = require("../../../../src/core/entities/comp/PosComp")
 local RegenAbility = require("../../../../src/core/entities/abilities/RegenAbility")
 local RepairFieldAbility = require("../../../../src/core/entities/abilities/RepairFieldAbility")
 local Rules = require("../../../../src/core/game/Rules")
@@ -31,9 +34,13 @@ local StatusEffects = require("../../../../src/core/content/StatusEffects")
 local StatusFieldAbility = require("../../../../src/core/entities/abilities/StatusFieldAbility")
 local SuppressionFieldAbility = require("../../../../src/core/entities/abilities/SuppressionFieldAbility")
 local Team = require("../../../../src/core/game/Team")
+local Tile = require("../../../../src/core/world/Tile")
 local Time = require("../../../../src/core/arc/util/Time")
 local UnitSpawnAbility = require("../../../../src/core/entities/abilities/UnitSpawnAbility")
+local UnitType = require("../../../../src/core/type/UnitType")
 local Vars = require("../../../../src/core/Vars")
+local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
+local World = require("../../../../src/core/core/World")
 local parity = require("../../../../tools/content/parity")
 
 local f32 = Num.f32
@@ -221,9 +228,7 @@ return {
 	["ArmorPlate warms up while shooting and adds its health multiplier"] = function()
 		local unit = {
 			healthMultiplier = 0,
-			isShooting = function(_self: any): boolean
-				return true
-			end,
+			isShooting = true,
 		}
 		local ability = ArmorPlateAbility.new()
 		local delta = Time.delta
@@ -270,7 +275,7 @@ return {
 		assert.equal(arc.data, 500)
 	end,
 
-	["a suppression field hides itself when inactive, and its timer runs until Damage"] = function()
+	["a suppression field hides itself when inactive, and its timer ends in Damage"] = function()
 		local ability = SuppressionFieldAbility.new()
 		ability:init(nil)
 		assert.equal(ability.display, true, "active: shown")
@@ -284,35 +289,223 @@ return {
 		Time.delta = 30
 		ability:update(nil)
 		assert.equal(ability.timer, 30)
+		local unit = { team = Team.sharded, x = 8, y = 16, rotation = 90 }
 		assert.errors(function()
-			ability:update(nil)
-			ability:update(nil)
-		end, "not yet ported (Damage)")
+			ability:update(unit)
+			ability:update(unit)
+		end, "not yet ported (Damage.applySuppression)")
 		Time.delta = delta
 	end,
 
-	["the unit behavior errors until the units land"] = function()
+	["what other lanes own isn't ported"] = function()
+		build()
+		Vars.world = World.new()
+		Vars.world:resize(4, 4)
+		for i = 0, 15 do
+			Vars.world.tiles:set(i % 4, i // 4, Tile.new(i % 4, i // 4))
+		end
+		local delta = Time.delta
+		Time.delta = 1000
+		local unit: any = {
+			team = Team.sharded,
+			type = { getShieldColor = UnitType.getShieldColor },
+			x = 8,
+			y = 8,
+			rotation = 0,
+			hitSize = 60,
+			damageMultiplier = 1,
+			isShooting = true,
+			vel = Vec2.new(5, 0),
+			tileX = PosComp.tileX,
+			tileY = PosComp.tileY,
+			damaged = function()
+				return true
+			end,
+			isFlying = function()
+				return false
+			end,
+			getX = PosComp.getX,
+			getY = PosComp.getY,
+		}
+		local arc = ShieldArcAbility.new()
+		arc.data = 1
+		local lightning = MoveLightningAbility.new()
+		lightning.chance = 1
+		lightning.shootEffect = { at = function() end }
+		local bullet = MoveLightningAbility.new()
+		bullet.chance = 1
+		bullet.length = 0
+		bullet.shootEffect = lightning.shootEffect
+		bullet.bullet = BulletType.new(1, 1)
+		local cases: { { any } } = {
+			{ EnergyFieldAbility.new(), "Units.nearby" },
+			{ RepairFieldAbility.new(), "Units.nearby" },
+			{ ShieldRegenFieldAbility.new(), "Units.nearby" },
+			{ StatusFieldAbility.new({}, 1, 1, 1), "Units.nearby" },
+			{ arc, "Units.nearbyEnemies" },
+			{ UnitSpawnAbility.new({}, 1, 0, 0), "Units.canCreate" },
+			{ LiquidRegenAbility.new(), "Puddles.get" },
+			{ lightning, "Lightning.create" },
+			{ bullet, "entities (M9)" },
+		}
+		for _, case in cases do
+			assert.errors(function()
+				case[1]:update(unit)
+			end, `not yet ported ({case[2]})`)
+		end
+		Time.delta = delta
 		assert.errors(function()
-			EnergyFieldAbility.new():update(nil)
+			LiquidExplodeAbility.new():death(unit)
+		end, "not yet ported (Puddles.deposit)")
+		assert.errors(function()
+			SpawnDeathAbility.new(Vars.content:unit("dagger"), 1, 1):death(unit)
 		end, "not yet ported (units (M9))")
 		assert.errors(function()
-			ForceFieldAbility.new():update(nil)
-		end, "not yet ported (units (M9))")
-		assert.errors(function()
-			RepairFieldAbility.new():update(nil)
-		end, "not yet ported (units (M9))")
-		assert.errors(function()
-			LiquidExplodeAbility.new():death(nil)
-		end, "not yet ported (Puddles)")
-		assert.errors(function()
-			LiquidRegenAbility.new():update(nil)
-		end, "not yet ported (Puddles)")
-		assert.errors(function()
-			SpawnDeathAbility.new():death(nil)
-		end, "not yet ported (units (M9))")
+			Needs.Call.unitSafeDeath(unit)
+		end, "not yet ported (Call.unitSafeDeath)")
 		assert.errors(function()
 			ShieldArcAbility.new():draw(nil)
 		end, "not yet ported (rendering)")
+		assert.errors(function()
+			ForceFieldAbility.new():displayBars(nil, nil)
+		end, "not yet ported (the UI bars)")
+	end,
+
+	["a client's MoveEffect makes effects, and a server's does nothing"] = function()
+		local headless, player = Vars.headless, Vars.player
+		local made = 0
+		local unit: any = {
+			x = 0,
+			y = 0,
+			rotation = 0,
+			vel = Vec2.new(1, 0),
+			inFogTo = function(_self: any, team: any): boolean
+				return team == Team.crux
+			end,
+		}
+		local ability = MoveEffectAbility.new(0, 0, Color.white, {
+			at = function()
+				made += 1
+			end,
+		}, 1)
+		local delta = Time.delta
+		Time.delta = 2
+		Vars.player = { team = Team.sharded }
+		Vars.headless = true
+		ability:update(unit)
+		assert.equal(made, 0)
+		assert.equal(ability.counter, 0)
+		Vars.headless = false
+		ability:update(unit)
+		assert.equal(made, 1)
+		Vars.player = { team = Team.crux }
+		ability:update(unit)
+		assert.equal(made, 1, "in the fog")
+		Time.delta = delta
+		Vars.headless, Vars.player = headless, player
+	end,
+
+	["a server's spawns are added and announced, and a client's aren't"] = function()
+		build()
+		local net, needed = Vars.net, Needs.Units
+		local delta = Time.delta
+		Time.delta = 1
+		local client, added, announced, spawnedAtDeath = false, 0, 0, 0
+		local new: any = {
+			set = function() end,
+			add = function()
+				added += 1
+			end,
+		}
+		local spawnedType: any = {
+			create = function()
+				return new
+			end,
+			spawn = function()
+				spawnedAtDeath += 1
+				return {}
+			end,
+		}
+		local unit: any = { team = Team.sharded, x = 0, y = 0, rotation = 0 }
+		local ok, err = pcall(function()
+			Vars.net = {
+				client = function()
+					return client
+				end,
+			} :: any
+			Needs.Units = {
+				canCreate = function()
+					return true
+				end,
+				notifyUnitSpawn = function(u: any)
+					assert.equal(u, new)
+					announced += 1
+				end,
+			} :: any
+			local spawn = UnitSpawnAbility.new(spawnedType, 0.5, 0, 0)
+			spawn.spawnEffect = { at = function() end }
+			local death = SpawnDeathAbility.new(spawnedType, 2, 1)
+			for _ = 1, 2 do
+				spawn.timer = 1
+				spawn:update(unit)
+				death:death(unit)
+				client = true
+			end
+		end)
+		Vars.net, Needs.Units = net, needed
+		Time.delta = delta
+		if not ok then
+			error(err, 0)
+		end
+		assert.equal(added, 1)
+		assert.equal(announced, 1)
+		assert.equal(spawnedAtDeath, 2)
+	end,
+
+	["a force field breaks at exactly no shield, and one that is broken or new doesn't break on death"] = function()
+		build()
+		local shieldBreak, delta = Fx.shieldBreak, Time.delta
+		local broke = 0
+		Fx.shieldBreak = {
+			at = function()
+				broke += 1
+			end,
+		} :: any
+		Time.delta = 1
+		local unit: any = {
+			team = Team.sharded,
+			type = { getShieldColor = UnitType.getShieldColor },
+			x = 0,
+			y = 0,
+			shield = 0,
+		}
+		local ok, err = pcall(function()
+			local field = ForceFieldAbility.new(60, 1, 500, 10)
+			field:update(unit)
+			assert.equal(broke, 0, "a new field starts broken")
+			assert.equal(unit.shield, 1)
+			unit.shield = 0
+			field:update(unit)
+			assert.equal(broke, 1)
+			assert.equal(unit.shield, -9, "the cooldown's regen, less a tick's")
+			unit.shield = 5
+			field:death(unit)
+			assert.equal(broke, 1, "still broken")
+			field:update(unit)
+			field:death(unit)
+			assert.equal(broke, 2)
+		end)
+		Fx.shieldBreak, Time.delta = shieldBreak, delta
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
+	["a unit's shield has its type's color, or its team's"] = function()
+		local unitType: any = { getShieldColor = UnitType.getShieldColor }
+		assert.equal(unitType:getShieldColor({ team = Team.crux }), Team.crux.color)
+		unitType.shieldColor = Color.white
+		assert.equal(unitType:getShieldColor({ team = Team.crux }), Color.white)
 	end,
 
 	["every built unit's abilities are upstream's after init"] = function()
