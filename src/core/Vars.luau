@@ -22,6 +22,9 @@ local Vars = {}
 -- The tile size in pixels. Java's constant 8.
 Vars.tilesize = 8
 
+-- The size an item is drawn at on a belt. Java's constant 5.
+Vars.itemSize = 5
+
 -- The largest a block can be, in tiles: the construct blocks run from 1 to this. Java's constant 16.
 Vars.maxBlockSize = 16
 -- icon sizes for UI
