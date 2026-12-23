@@ -2496,6 +2496,13 @@ public class VectorsPower{
                     plan("beam-node", 16, 18, 0, null)
                 );
             }
+            // onto every tile of a plan three wide and one two wide, and the tiles around them
+            Seq<Point2> around = new Seq<>();
+            for(int i = -3; i <= 3; i++){
+                around.add(new Point2(-3 + i, -5), new Point2(-3, -5 + i));
+                around.add(new Point2(5 + i, -5), new Point2(5, -5 + i));
+            }
+            s.plans(plan("power-node", 13, 15, 0, around.toArray(Point2.class)), plan("battery-large", 10, 10, 0, null), plan("thermal-generator", 18, 10, 0, null));
             out.add(s.end());
 
             // Which of a line of tiles each block keeps when it is dragged out, over free ground and past what is built.
