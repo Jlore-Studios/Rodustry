@@ -326,6 +326,13 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 ## Needs
 
 - `arc`: `SchematicsDialog`, for `UI.init`.
+- `units` or `entities`: `WeaponVectors.spec` fails by itself on train 1223-1700 ("Weapon:502: attempt to call a number
+  value"). `Weapon` calls a bullet's `rotation(...)` since e59e348b, as `BulletComp` has it, and the spec's `Probe` still has
+  `setRotation`, `getRotation` and a field `rotation`.
+- `defense` or `payloads`: `ApplicationTests`' `allPayloadBlockTest` fails in a process that ran `DefenseVectors.spec` first.
+  That spec puts its own `unitTetherBlockSpawned` in `UnitCargoLoader` for a while, and `Remote.runs` keeps the function it
+  finds first. The spec has to put `Remote.runs.unitTetherBlockSpawned` back too. To see it:
+  `lune run tests/run core/world/blocks/defense/DefenseVectors upstream/mindustry/ApplicationTests`.
 
 ## Only Roblox Studio can show
 
