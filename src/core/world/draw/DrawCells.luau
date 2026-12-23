@@ -41,7 +41,7 @@ end
 
 function DrawCells.draw(self: DrawCells, build: any)
 	Drawf.liquid(self.middle, build.x, build.y, build:warmup(), self.color)
-	if build:warmup() > 0.001 then
+	if build:warmup() > f32(0.001) then
 		DrawBlock.rand:setSeed(build.id)
 		for _ = 0, self.particles - 1 do
 			local offset = f32(DrawBlock.rand:nextFloat() * 999999)

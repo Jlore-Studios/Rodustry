@@ -12,282 +12,282 @@ local Core = require("../arc/Core")
 
 local ContentRegions = {}
 
-export type Region = { fallback: string?, lengths: { number }?, [number]: string }
+export type Region = { field: string, name: string, fallback: string?, lengths: { number }? }
 
 local NONE: { Region } = {}
 
 -- By class: each field, and the name of its region.
 ContentRegions.regions = {
 	["mindustry.world.blocks.campaign.Accelerator"] = {
-		{ "arrowRegion", "@-launch-arrow", fallback = "launch-arrow" },
-		{ "selectArrowRegion", "select-arrow-small" },
+		{ field = "arrowRegion", name = "@-launch-arrow", fallback = "launch-arrow" },
+		{ field = "selectArrowRegion", name = "select-arrow-small" },
 	},
 	["mindustry.world.blocks.defense.AutoDoor"] = {
-		{ "openRegion", "@-open" },
+		{ field = "openRegion", name = "@-open" },
 	},
 	["mindustry.world.blocks.production.BeamDrill"] = {
-		{ "laser", "@-beam", fallback = "drill-laser" },
-		{ "laserEnd", "@-beam-end", fallback = "drill-laser-end" },
-		{ "laserCenter", "@-beam-center", fallback = "drill-laser-center" },
-		{ "laserBoost", "@-beam-boost", fallback = "drill-laser-boost" },
-		{ "laserEndBoost", "@-beam-boost-end", fallback = "drill-laser-boost-end" },
-		{ "laserCenterBoost", "@-beam-boost-center", fallback = "drill-laser-boost-center" },
-		{ "topRegion", "@-top" },
-		{ "glowRegion", "@-glow" },
+		{ field = "laser", name = "@-beam", fallback = "drill-laser" },
+		{ field = "laserEnd", name = "@-beam-end", fallback = "drill-laser-end" },
+		{ field = "laserCenter", name = "@-beam-center", fallback = "drill-laser-center" },
+		{ field = "laserBoost", name = "@-beam-boost", fallback = "drill-laser-boost" },
+		{ field = "laserEndBoost", name = "@-beam-boost-end", fallback = "drill-laser-boost-end" },
+		{ field = "laserCenterBoost", name = "@-beam-boost-center", fallback = "drill-laser-boost-center" },
+		{ field = "topRegion", name = "@-top" },
+		{ field = "glowRegion", name = "@-glow" },
 	},
 	["mindustry.world.blocks.power.BeamNode"] = {
-		{ "laser", "@-beam", fallback = "power-beam" },
-		{ "laserEnd", "@-beam-end", fallback = "power-beam-end" },
+		{ field = "laser", name = "@-beam", fallback = "power-beam" },
+		{ field = "laserEnd", name = "@-beam-end", fallback = "power-beam-end" },
 	},
 	["mindustry.world.Block"] = {
-		{ "customShadowRegion", "@-shadow" },
-		{ "teamRegion", "@-team" },
+		{ field = "customShadowRegion", name = "@-shadow" },
+		{ field = "teamRegion", name = "@-team" },
 	},
 	["mindustry.world.blocks.defense.BuildTurret"] = {
-		{ "baseRegion", "@-base", fallback = "block-@size" },
-		{ "glowRegion", "@-glow" },
+		{ field = "baseRegion", name = "@-base", fallback = "block-@size" },
+		{ field = "glowRegion", name = "@-glow" },
 	},
 	["mindustry.world.blocks.production.BurstDrill"] = {
-		{ "topInvertRegion", "@-top-invert" },
-		{ "glowRegion", "@-glow" },
-		{ "arrowRegion", "@-arrow" },
-		{ "arrowBlurRegion", "@-arrow-blur" },
+		{ field = "topInvertRegion", name = "@-top-invert" },
+		{ field = "glowRegion", name = "@-glow" },
+		{ field = "arrowRegion", name = "@-arrow" },
+		{ field = "arrowBlurRegion", name = "@-arrow-blur" },
 	},
 	["mindustry.world.blocks.logic.CanvasBlock"] = {
-		{ "side1", "@-side1" },
-		{ "side2", "@-side2" },
-		{ "corner1", "@-corner1" },
-		{ "corner2", "@-corner2" },
+		{ field = "side1", name = "@-side1" },
+		{ field = "side2", name = "@-side2" },
+		{ field = "corner1", name = "@-corner1" },
+		{ field = "corner2", name = "@-corner2" },
 	},
 	["mindustry.world.blocks.environment.CharacterOverlay"] = {
-		{ "letterRegions", "character-overlay#", lengths = { 64 } },
+		{ field = "letterRegions", name = "character-overlay#", lengths = { 64 } },
 	},
 	["mindustry.world.blocks.environment.Cliff"] = {
-		{ "cliffs", "cliffmask#", lengths = { 256 } },
+		{ field = "cliffs", name = "cliffmask#", lengths = { 256 } },
 	},
 	["mindustry.world.blocks.liquid.Conduit"] = {
-		{ "topRegions", "@-top-#", lengths = { 5 } },
-		{ "botRegions", "@-bottom-#", fallback = "conduit-bottom-#", lengths = { 5 } },
-		{ "capRegion", "@-cap" },
+		{ field = "topRegions", name = "@-top-#", lengths = { 5 } },
+		{ field = "botRegions", name = "@-bottom-#", fallback = "conduit-bottom-#", lengths = { 5 } },
+		{ field = "capRegion", name = "@-cap" },
 	},
 	["mindustry.world.blocks.distribution.Conveyor"] = {
-		{ "regions", "@-#1-#2", lengths = { 7, 4 } },
+		{ field = "regions", name = "@-#1-#2", lengths = { 7, 4 } },
 	},
 	["mindustry.world.blocks.storage.CoreBlock"] = {
-		{ "thruster1", "@-thruster1", fallback = "clear-effect" },
-		{ "thruster2", "@-thruster2", fallback = "clear-effect" },
+		{ field = "thruster1", name = "@-thruster1", fallback = "clear-effect" },
+		{ field = "thruster2", name = "@-thruster2", fallback = "clear-effect" },
 	},
 	["mindustry.world.blocks.distribution.DirectionBridge"] = {
-		{ "bridgeRegion", "@-bridge" },
-		{ "bridgeBotRegion", "@-bridge-bottom" },
-		{ "bridgeLiquidRegion", "@-bridge-liquid" },
-		{ "arrowRegion", "@-arrow" },
-		{ "dirRegion", "@-dir" },
+		{ field = "bridgeRegion", name = "@-bridge" },
+		{ field = "bridgeBotRegion", name = "@-bridge-bottom" },
+		{ field = "bridgeLiquidRegion", name = "@-bridge-liquid" },
+		{ field = "arrowRegion", name = "@-arrow" },
+		{ field = "dirRegion", name = "@-dir" },
 	},
 	["mindustry.world.blocks.distribution.DirectionLiquidBridge"] = {
-		{ "bottomRegion", "@-bottom" },
+		{ field = "bottomRegion", name = "@-bottom" },
 	},
 	["mindustry.world.blocks.distribution.DirectionalUnloader"] = {
-		{ "centerRegion", "@-center", fallback = "unloader-center" },
-		{ "topRegion", "@-top" },
-		{ "arrowRegion", "@-arrow" },
+		{ field = "centerRegion", name = "@-center", fallback = "unloader-center" },
+		{ field = "topRegion", name = "@-top" },
+		{ field = "arrowRegion", name = "@-arrow" },
 	},
 	["mindustry.world.blocks.defense.Door"] = {
-		{ "openRegion", "@-open" },
+		{ field = "openRegion", name = "@-open" },
 	},
 	["mindustry.world.blocks.production.Drill"] = {
-		{ "rimRegion", "@-rim" },
-		{ "rotatorRegion", "@-rotator" },
-		{ "topRegion", "@-top" },
-		{ "itemRegion", "@-item", fallback = "drill-item-@size" },
+		{ field = "rimRegion", name = "@-rim" },
+		{ field = "rotatorRegion", name = "@-rotator" },
+		{ field = "topRegion", name = "@-top" },
+		{ field = "itemRegion", name = "@-item", fallback = "drill-item-@size" },
 	},
 	["mindustry.world.blocks.distribution.Duct"] = {
-		{ "topRegions", "@-top-#", lengths = { 5 } },
-		{ "botRegions", "@-bottom-#", fallback = "duct-bottom-#", lengths = { 5 } },
-		{ "capRegion", "@-cap" },
+		{ field = "topRegions", name = "@-top-#", lengths = { 5 } },
+		{ field = "botRegions", name = "@-bottom-#", fallback = "duct-bottom-#", lengths = { 5 } },
+		{ field = "capRegion", name = "@-cap" },
 	},
 	["mindustry.world.blocks.distribution.DuctJunction"] = {
-		{ "bottomRegion", "@-bottom" },
-		{ "topRegion", "@-top" },
+		{ field = "bottomRegion", name = "@-bottom" },
+		{ field = "topRegion", name = "@-top" },
 	},
 	["mindustry.world.blocks.distribution.DuctRouter"] = {
-		{ "topRegion", "@-top" },
+		{ field = "topRegion", name = "@-top" },
 	},
 	["mindustry.world.blocks.defense.ForceProjector"] = {
-		{ "topRegion", "@-top" },
+		{ field = "topRegion", name = "@-top" },
 	},
 	["mindustry.world.blocks.distribution.ItemBridge"] = {
-		{ "endRegion", "@-end" },
-		{ "bridgeRegion", "@-bridge" },
-		{ "arrowRegion", "@-arrow" },
+		{ field = "endRegion", name = "@-end" },
+		{ field = "bridgeRegion", name = "@-bridge" },
+		{ field = "arrowRegion", name = "@-arrow" },
 	},
 	["mindustry.world.blocks.production.ItemIncinerator"] = {
-		{ "liquidRegion", "@-liquid" },
-		{ "topRegion", "@-top" },
+		{ field = "liquidRegion", name = "@-liquid" },
+		{ field = "topRegion", name = "@-top" },
 	},
 	["mindustry.world.blocks.campaign.LandingPad"] = {
-		{ "podRegion", "@-pod", fallback = "advanced-launch-pad-pod" },
+		{ field = "podRegion", name = "@-pod", fallback = "advanced-launch-pad-pod" },
 	},
 	["mindustry.world.blocks.campaign.LaunchPad"] = {
-		{ "lightRegion", "@-light" },
-		{ "podRegion", "@-pod", fallback = "launchpod" },
-		{ "previewRegion", "@-preview", fallback = "@" },
+		{ field = "lightRegion", name = "@-light" },
+		{ field = "podRegion", name = "@-pod", fallback = "launchpod" },
+		{ field = "previewRegion", name = "@-preview", fallback = "@" },
 	},
 	["mindustry.world.blocks.power.LightBlock"] = {
-		{ "topRegion", "@-top" },
+		{ field = "topRegion", name = "@-top" },
 	},
 	["mindustry.world.blocks.liquid.LiquidBlock"] = {
-		{ "liquidRegion", "@-liquid" },
-		{ "topRegion", "@-top" },
-		{ "bottomRegion", "@-bottom" },
+		{ field = "liquidRegion", name = "@-liquid" },
+		{ field = "topRegion", name = "@-top" },
+		{ field = "bottomRegion", name = "@-bottom" },
 	},
 	["mindustry.world.blocks.sandbox.LiquidSource"] = {
-		{ "crossRegion", "cross" },
-		{ "bottomRegion", "source-bottom" },
+		{ field = "crossRegion", name = "cross" },
+		{ field = "bottomRegion", name = "source-bottom" },
 	},
 	["mindustry.world.blocks.power.LongPowerNode"] = {
-		{ "glow", "@-glow" },
+		{ field = "glow", name = "@-glow" },
 	},
 	["mindustry.world.blocks.distribution.MassDriver"] = {
-		{ "baseRegion", "@-base" },
+		{ field = "baseRegion", name = "@-base" },
 	},
 	["mindustry.world.blocks.defense.MendProjector"] = {
-		{ "topRegion", "@-top" },
+		{ field = "topRegion", name = "@-top" },
 	},
 	["mindustry.world.blocks.power.NuclearReactor"] = {
-		{ "topRegion", "@-top" },
-		{ "lightsRegion", "@-lights" },
+		{ field = "topRegion", name = "@-top" },
+		{ field = "lightsRegion", name = "@-lights" },
 	},
 	["mindustry.world.blocks.defense.OverdriveProjector"] = {
-		{ "topRegion", "@-top" },
+		{ field = "topRegion", name = "@-top" },
 	},
 	["mindustry.world.blocks.distribution.OverflowDuct"] = {
-		{ "topRegion", "@-top" },
+		{ field = "topRegion", name = "@-top" },
 	},
 	["mindustry.world.blocks.payloads.PayloadConveyor"] = {
-		{ "topRegion", "@-top" },
-		{ "edgeRegion", "@-edge" },
+		{ field = "topRegion", name = "@-top" },
+		{ field = "edgeRegion", name = "@-edge" },
 	},
 	["mindustry.world.blocks.payloads.PayloadLoader"] = {
-		{ "overRegion", "@-over" },
+		{ field = "overRegion", name = "@-over" },
 	},
 	["mindustry.world.blocks.payloads.PayloadMassDriver"] = {
-		{ "baseRegion", "@-base" },
-		{ "capRegion", "@-cap" },
-		{ "leftRegion", "@-left" },
-		{ "rightRegion", "@-right" },
-		{ "capOutlineRegion", "@-cap-outline" },
-		{ "leftOutlineRegion", "@-left-outline" },
-		{ "rightOutlineRegion", "@-right-outline" },
-		{ "arrow", "bridge-arrow" },
+		{ field = "baseRegion", name = "@-base" },
+		{ field = "capRegion", name = "@-cap" },
+		{ field = "leftRegion", name = "@-left" },
+		{ field = "rightRegion", name = "@-right" },
+		{ field = "capOutlineRegion", name = "@-cap-outline" },
+		{ field = "leftOutlineRegion", name = "@-left-outline" },
+		{ field = "rightOutlineRegion", name = "@-right-outline" },
+		{ field = "arrow", name = "bridge-arrow" },
 	},
 	["mindustry.world.blocks.payloads.PayloadRouter"] = {
-		{ "overRegion", "@-over" },
+		{ field = "overRegion", name = "@-over" },
 	},
 	["mindustry.world.blocks.defense.turrets.PointDefenseTurret"] = {
-		{ "baseRegion", "@-base", fallback = "block-@size" },
+		{ field = "baseRegion", name = "@-base", fallback = "block-@size" },
 	},
 	["mindustry.world.blocks.power.PowerDiode"] = {
-		{ "arrow", "@-arrow" },
+		{ field = "arrow", name = "@-arrow" },
 	},
 	["mindustry.world.blocks.power.PowerNode"] = {
-		{ "laser", "@-laser", fallback = "laser" },
-		{ "laserEnd", "@-laser-end", fallback = "laser-end" },
+		{ field = "laser", name = "@-laser", fallback = "laser" },
+		{ field = "laserEnd", name = "@-laser-end", fallback = "laser-end" },
 	},
 	["mindustry.world.blocks.defense.Radar"] = {
-		{ "baseRegion", "@-base" },
-		{ "glowRegion", "@-glow" },
+		{ field = "baseRegion", name = "@-base" },
+		{ field = "glowRegion", name = "@-glow" },
 	},
 	["mindustry.world.blocks.units.RepairTower"] = {
-		{ "glow", "@-glow" },
+		{ field = "glow", name = "@-glow" },
 	},
 	["mindustry.world.blocks.units.RepairTurret"] = {
-		{ "baseRegion", "@-base", fallback = "block-@size" },
-		{ "laser", "laser-white" },
-		{ "laserEnd", "laser-white-end" },
-		{ "laserTop", "laser-top" },
-		{ "laserTopEnd", "laser-top-end" },
+		{ field = "baseRegion", name = "@-base", fallback = "block-@size" },
+		{ field = "laser", name = "laser-white" },
+		{ field = "laserEnd", name = "laser-white-end" },
+		{ field = "laserTop", name = "laser-top" },
+		{ field = "laserTopEnd", name = "laser-top-end" },
 	},
 	["mindustry.world.blocks.environment.RuneOverlay"] = {
-		{ "letterRegions", "@#", fallback = "rune-overlay#", lengths = { 109 } },
+		{ field = "letterRegions", name = "@#", fallback = "rune-overlay#", lengths = { 109 } },
 	},
 	["mindustry.world.blocks.environment.SeaBush"] = {
-		{ "botRegion", "@-bot", fallback = "@" },
-		{ "centerRegion", "@-center" },
+		{ field = "botRegion", name = "@-bot", fallback = "@" },
+		{ field = "centerRegion", name = "@-center" },
 	},
 	["mindustry.world.blocks.defense.ShieldWall"] = {
-		{ "glowRegion", "@-glow" },
+		{ field = "glowRegion", name = "@-glow" },
 	},
 	["mindustry.world.blocks.defense.ShockMine"] = {
-		{ "teamTopRegion", "@-team-top" },
+		{ field = "teamTopRegion", name = "@-team-top" },
 	},
 	["mindustry.world.blocks.defense.ShockwaveTower"] = {
-		{ "heatRegion", "@-heat" },
+		{ field = "heatRegion", name = "@-heat" },
 	},
 	["mindustry.world.blocks.production.SolidPump"] = {
-		{ "rotatorRegion", "@-rotator" },
+		{ field = "rotatorRegion", name = "@-rotator" },
 	},
 	["mindustry.world.blocks.distribution.Sorter"] = {
-		{ "cross", "@-cross", fallback = "cross-full" },
+		{ field = "cross", name = "@-cross", fallback = "cross-full" },
 	},
 	["mindustry.world.blocks.distribution.StackConveyor"] = {
-		{ "regions", "@-#", lengths = { 3 } },
-		{ "edgeRegion", "@-edge" },
-		{ "stackRegion", "@-stack" },
-		{ "glowRegion", "@-glow" },
-		{ "edgeGlowRegion", "@-edge-glow", fallback = "@-glow" },
+		{ field = "regions", name = "@-#", lengths = { 3 } },
+		{ field = "edgeRegion", name = "@-edge" },
+		{ field = "stackRegion", name = "@-stack" },
+		{ field = "glowRegion", name = "@-glow" },
+		{ field = "edgeGlowRegion", name = "@-edge-glow", fallback = "@-glow" },
 	},
 	["mindustry.world.blocks.distribution.StackRouter"] = {
-		{ "glowRegion", "@-glow", fallback = "arrow-glow" },
+		{ field = "glowRegion", name = "@-glow", fallback = "arrow-glow" },
 	},
 	["mindustry.world.blocks.environment.StaticWall"] = {
-		{ "large", "@-large" },
+		{ field = "large", name = "@-large" },
 	},
 	["mindustry.world.blocks.logic.SwitchBlock"] = {
-		{ "onRegion", "@-on" },
+		{ field = "onRegion", name = "@-on" },
 	},
 	["mindustry.world.blocks.defense.TargetDummy"] = {
-		{ "tetherEnd", "@-tether-end", fallback = "@" },
-		{ "tether", "@-tether", fallback = "@" },
-		{ "previewRegion", "@-preview", fallback = "@" },
+		{ field = "tetherEnd", name = "@-tether-end", fallback = "@" },
+		{ field = "tether", name = "@-tether", fallback = "@" },
+		{ field = "previewRegion", name = "@-preview", fallback = "@" },
 	},
 	["mindustry.world.blocks.defense.Thruster"] = {
-		{ "topRegion", "@-top" },
+		{ field = "topRegion", name = "@-top" },
 	},
 	["mindustry.world.blocks.logic.TileableLogicDisplay"] = {
-		{ "tileRegion", "@-#", lengths = { 47 } },
-		{ "backRegion", "@-back" },
+		{ field = "tileRegion", name = "@-#", lengths = { 47 } },
+		{ field = "backRegion", name = "@-back" },
 	},
 	["mindustry.world.blocks.defense.turrets.TractorBeamTurret"] = {
-		{ "baseRegion", "@-base", fallback = "block-@size" },
-		{ "laser", "@-laser" },
-		{ "laserStart", "@-laser-start", fallback = "@-laser-end" },
-		{ "laserEnd", "@-laser-end" },
+		{ field = "baseRegion", name = "@-base", fallback = "block-@size" },
+		{ field = "laser", name = "@-laser" },
+		{ field = "laserStart", name = "@-laser-start", fallback = "@-laser-end" },
+		{ field = "laserEnd", name = "@-laser-end" },
 	},
 	["mindustry.world.blocks.environment.TreeBlock"] = {
-		{ "shadow", "@-shadow" },
+		{ field = "shadow", name = "@-shadow" },
 	},
 	["mindustry.world.blocks.units.UnitAssembler"] = {
-		{ "sideRegion1", "@-side1" },
-		{ "sideRegion2", "@-side2" },
+		{ field = "sideRegion1", name = "@-side1" },
+		{ field = "sideRegion2", name = "@-side2" },
 	},
 	["mindustry.world.blocks.units.UnitAssemblerModule"] = {
-		{ "sideRegion1", "@-side1" },
-		{ "sideRegion2", "@-side2" },
+		{ field = "sideRegion1", name = "@-side1" },
+		{ field = "sideRegion2", name = "@-side2" },
 	},
 	["mindustry.world.blocks.units.UnitCargoUnloadPoint"] = {
-		{ "topRegion", "@-top" },
+		{ field = "topRegion", name = "@-top" },
 	},
 	["mindustry.world.blocks.storage.Unloader"] = {
-		{ "centerRegion", "@-center", fallback = "unloader-center" },
+		{ field = "centerRegion", name = "@-center", fallback = "unloader-center" },
 	},
 	["mindustry.world.blocks.power.VariableReactor"] = {
-		{ "lightsRegion", "@-lights" },
+		{ field = "lightsRegion", name = "@-lights" },
 	},
 	["mindustry.world.blocks.production.WallCrafter"] = {
-		{ "topRegion", "@-top" },
-		{ "rotatorBottomRegion", "@-rotator-bottom" },
-		{ "rotatorRegion", "@-rotator" },
+		{ field = "topRegion", name = "@-top" },
+		{ field = "rotatorBottomRegion", name = "@-rotator-bottom" },
+		{ field = "rotatorRegion", name = "@-rotator" },
 	},
 } :: { [string]: { Region } }
 
@@ -322,7 +322,7 @@ local function named(name: string, content: any, first: number?, second: number?
 end
 
 local function find(region: Region, content: any, first: number?, second: number?): any
-	local name = named(region[2], content, first, second)
+	local name = named(region.name, content, first, second)
 	if region.fallback ~= nil then
 		return Core.atlas:find(name, named(region.fallback, content, first, second))
 	end
@@ -330,10 +330,10 @@ local function find(region: Region, content: any, first: number?, second: number
 end
 
 function ContentRegions.loadRegions(content: any)
-	local byClass = classes()
+	local regionsOf = classes()
 	local class = getmetatable(content)
 	while class ~= nil do
-		for _, region in byClass[class] or NONE do
+		for _, region in regionsOf[class] or NONE do
 			local lengths = region.lengths
 			local value: any
 			if lengths == nil then
@@ -352,7 +352,7 @@ function ContentRegions.loadRegions(content: any)
 					end
 				end
 			end
-			content[region[1]] = value
+			content[region.field] = value
 		end
 		class = getmetatable(class)
 	end

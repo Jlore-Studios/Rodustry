@@ -186,7 +186,7 @@ function DrawTurret.drawTurret(self: DrawTurret, block: any, build: any)
 end
 
 function DrawTurret.drawHeat(self: DrawTurret, block: any, build: any)
-	if build.heat <= 0.00001 or not found(self.heat) then
+	if build.heat <= f32(0.00001) or not found(self.heat) then
 		return
 	end
 	Drawf.additive(

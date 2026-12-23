@@ -41,7 +41,7 @@ function DrawSpikes.new(color: any?): DrawSpikes
 end
 
 function DrawSpikes.draw(self: DrawSpikes, build: any)
-	if build:warmup() <= 0.001 then
+	if build:warmup() <= f32(0.001) then
 		return
 	end
 	Draw.color(self.color, build:warmup() * self.color.a)

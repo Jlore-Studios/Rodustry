@@ -93,7 +93,7 @@ function ShapePart.draw(self: ShapePart, params: any)
 			else
 				Fill.circle(rx, ry, rad)
 			end
-		elseif str > 0.0001 then
+		elseif str > f32(0.0001) then
 			Lines.stroke(str)
 			if not self.circle then
 				Lines.poly(

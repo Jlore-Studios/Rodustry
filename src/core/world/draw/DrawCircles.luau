@@ -44,7 +44,7 @@ function DrawCircles.new(color: any?): DrawCircles
 end
 
 function DrawCircles.draw(self: DrawCircles, build: any)
-	if build:warmup() <= 0.001 then
+	if build:warmup() <= f32(0.001) then
 		return
 	end
 	Draw.color(self.color, build:warmup() * self.color.a)

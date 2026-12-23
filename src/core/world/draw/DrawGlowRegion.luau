@@ -49,7 +49,7 @@ function DrawGlowRegion.new(arg: any?): DrawGlowRegion
 end
 
 function DrawGlowRegion.draw(self: DrawGlowRegion, build: any)
-	if build:warmup() <= 0.001 then
+	if build:warmup() <= f32(0.001) then
 		return
 	end
 	local z = Draw.z()

@@ -55,7 +55,7 @@ function DrawFlame.load(self: DrawFlame, block: any)
 end
 
 function DrawFlame.draw(self: DrawFlame, build: any)
-	if build:warmup() > 0 and self.flameColor.a > 0.001 then
+	if build:warmup() > 0 and self.flameColor.a > f32(0.001) then
 		local g = 0.3
 		local r = 0.06
 		local cr = Mathf.random(0.1)

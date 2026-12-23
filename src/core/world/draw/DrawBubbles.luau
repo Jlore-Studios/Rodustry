@@ -43,7 +43,7 @@ function DrawBubbles.new(color: any?): DrawBubbles
 end
 
 function DrawBubbles.draw(self: DrawBubbles, build: any)
-	if build:warmup() <= 0.001 or not Lod.l1 then
+	if build:warmup() <= f32(0.001) or not Lod.l1 then
 		return
 	end
 	Draw.color(self.color)

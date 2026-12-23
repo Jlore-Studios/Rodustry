@@ -45,7 +45,7 @@ function DrawSoftParticles.new(): DrawSoftParticles
 end
 
 function DrawSoftParticles.draw(self: DrawSoftParticles, build: any)
-	if build:warmup() > 0 and self.color.a > 0.001 then
+	if build:warmup() > 0 and self.color.a > f32(0.001) then
 		local a = self.alpha * build:warmup()
 		Draw.color(self.color, a)
 		Draw.blend(Blending.additive)

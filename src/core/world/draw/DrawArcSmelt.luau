@@ -50,7 +50,7 @@ function DrawArcSmelt.new(): DrawArcSmelt
 end
 
 function DrawArcSmelt.draw(self: DrawArcSmelt, build: any)
-	if build:warmup() > 0 and self.flameColor.a > 0.001 then
+	if build:warmup() > 0 and self.flameColor.a > f32(0.001) then
 		Lines.stroke(self.circleStroke * build:warmup())
 		local si = Mathf.absin(self.flameRadiusScl, self.flameRadiusMag)
 		local a = self.alpha * build:warmup()
