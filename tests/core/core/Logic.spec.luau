@@ -11,10 +11,12 @@ local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
 local GameState = require("../../../src/core/core/GameState")
 local Groups: any = require("../../../src/core/gen/Groups")
+local ItemStack: any = require("../../../src/core/type/ItemStack")
 local Items: any = require("../../../src/core/content/Items")
 local Logic = require("../../../src/core/core/Logic")
 local MapObjectives: any = require("../../../src/core/game/MapObjectives")
 local MockSettings: any = require("../../../src/core/arc/mock/MockSettings")
+local Seq: any = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
 local Teams: any = require("../../../src/core/game/Teams")
 local Time = require("../../../src/core/arc/util/Time")
@@ -331,6 +333,53 @@ return games({
 		objectives.all:add(MapObjectives.TimerObjective.new("wait", 60))
 		Call.clearObjectives()
 		assert.equal(objectives.all.size, 0)
+	end,
+
+	["a loadout stops at what the core can store"] = function(logic)
+		logic:reset()
+		Vars.world:resize(20, 20):fill()
+		local rules = Vars.state.rules
+		rules.waves = false
+		rules.canGameOver = false
+		Vars.world:tile(10, 10):setBlock(Blocks.coreShard, rules.defaultTeam)
+		local core = rules.defaultTeam:data():core()
+		local most = core.storageCapacity
+		rules.loadout = Seq.with(
+			ItemStack.new(Items.copper, most - 10),
+			ItemStack.new(Items.copper, 500),
+			ItemStack.new(Items.lead, most + 1)
+		)
+		core.items:set(Items.silicon, 7)
+		core.health = 1
+		logic:play()
+		assert.equal(core.items:get(Items.copper), most)
+		assert.equal(core.items:get(Items.lead), most)
+		assert.equal(core.items:get(Items.silicon), 0, "what was there goes")
+		assert.equal(core.health, core.maxHealth, "and it is healed")
+	end,
+
+	["a capture outside the campaign ends the waves and the attack"] = function(logic)
+		start(logic, { waves = true, canGameOver = false, attackMode = true })
+		local captured = 0
+		Events.on(EventType.SectorCaptureEvent, function(_)
+			captured += 1
+		end)
+		Logic.sectorCapture()
+		assert.equal({ Vars.state.rules.waves, Vars.state.rules.attackMode }, { false, false })
+		assert.equal(captured, 0)
+	end,
+
+	["a game over told to a client says whether its player won"] = function(logic)
+		start(logic, { waves = false, canGameOver = false })
+		local rules = Vars.state.rules
+		Vars.player = { team = rules.defaultTeam } :: any
+		Logic.updateGameOver(rules.defaultTeam)
+		assert.equal({ Vars.state.gameOver, Vars.state.won }, { true, false }, "headless, no one has")
+		Vars.headless = false
+		Logic.updateGameOver(rules.defaultTeam)
+		assert.equal(Vars.state.won, true)
+		Logic.updateGameOver(rules.waveTeam)
+		assert.equal(Vars.state.won, false)
 	end,
 
 	["buildAi gives a team one builder, but not in PvP"] = function(logic)
