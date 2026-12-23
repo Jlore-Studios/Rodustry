@@ -1124,6 +1124,7 @@ public class VectorsPayloads{
             for(Building other : near){
                 field(Tile.class, "block").set(world.tile(other.tile.x, other.tile.y), other.block);
                 world.tile(other.tile.x, other.tile.y).build = other;
+                other.tile = world.tile(other.tile.x, other.tile.y);
                 others.add("[" + quote(other.block.name) + ", " + other.tile.x + ", " + other.tile.y + ", " + other.rotation + "]");
             }
             select(selected);
@@ -1520,7 +1521,7 @@ public class VectorsPayloads{
                 d.near = new Building[]{driverAt(driver, 26, 17, 6), driverAt(driver, 5, 30, 7)};
                 for(float charge : new float[]{0f, 21.5f, driver.chargeTime}){
                     d.add(made(driver.newBuilding(), driver), 10, 9, 2, 77.25f + charge, sides(0), new Object[]{"link", d.near[0].pos(), "charge", charge, "curSize", 29f,
-                        "turretRotation", 26.5f, "waitingShooters", d.near[1]}, "draw", "drawConfigure");
+                        "turretRotation", 26.5f, "waitingShooters", d.near[1]}, "draw", "drawConfigure", "plan");
                 }
                 d.near = new Building[0];
                 d.selected = driverAt(block(name.startsWith("large") ? "payload-mass-driver" : "large-payload-mass-driver"), 1015, 14, 8);
@@ -1528,6 +1529,10 @@ public class VectorsPayloads{
                 d.selected = null;
             }
 
+            // A carried building's layers: a driver's are under, around and over the units.
+            for(int i = 0; i < 2; i++){
+                d.add(made(source.newBuilding(), source), 6, 7, i, 0f, sides(0), new Object[]{"payload", payload("payload-mass-driver"), "scl", 1f, "payVector", new Vec2(i * 2.5f, 1f)}, "draw");
+            }
             d.warnings();
             d.clips();
 

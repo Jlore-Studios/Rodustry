@@ -152,6 +152,7 @@ function blockdraws.run(file: any, case: any)
 		local build = building(other[1], other[2], other[3], 0)
 		build.rotation = other[4]
 		tile.blockField, tile.build = build.block, build
+		build.tile = tile
 	end
 	local selected = if case.selected ~= nil then value(case.selected) else nil
 	local config = {}
