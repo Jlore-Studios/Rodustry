@@ -2,6 +2,9 @@
 
 Where the port stands. Every session reads this first and updates it before it stops.
 
+**Since 2026-12-23, Part 1 runs in three lanes: read [docs/LANES.md](docs/LANES.md) first.** A lane keeps its notes in
+`docs/lanes/`, not here.
+
 ## Done
 
 - M0 bootstrap: the license and notices, the upstream pin (Mindustry v160.8, Arc 7445105cd2), the toolchain
