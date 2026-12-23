@@ -80,6 +80,7 @@ local function baker(): any
 			return true, false
 		end,
 		place = function() end,
+		rest = function() end,
 		drop = function(_: any, chunk: any)
 			if baked[chunk] then
 				baked[chunk] = nil

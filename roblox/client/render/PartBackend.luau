@@ -4,8 +4,8 @@
 -- on a clear part, a part of an image or a mirrored one an ImageLabel on it, and a plain shape is a colored part. A
 -- character is a TextLabel on a clear part, and an icon an ImageLabel. An image that repeats is a Texture.
 --
--- Only Roblox Studio can show whether these hold (docs/lanes/ui.md lists them): FACE_TURN, OFFSET, that an ImageLabel with an
--- ImageRectSize below 0 is mirrored, and that Space.LEVEL_HEIGHT is enough to keep clear parts in order.
+-- Only Roblox Studio can show whether these hold (docs/lanes/ui.md lists them): FACE_TURN, OFFSET, that an ImageLabel
+-- with an ImageRectSize below 0 is mirrored, and that Space.LEVEL_HEIGHT is enough to keep clear parts in order.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
