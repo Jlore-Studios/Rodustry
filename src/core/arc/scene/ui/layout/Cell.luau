@@ -15,11 +15,13 @@ local Align = require("../../../util/Align")
 local Class = require("../../../../java/Class")
 local Disableable = require("../../utils/Disableable")
 local Element = require("../../Element")
+local Num = require("../../../../java/Num")
 local Obj = require("../../../../java/Obj")
 local Pool = require("../../../util/pooling/Pool")
 local Scl = require("./Scl")
 
 local band, bnot, bor = bit32.band, bit32.bnot, bit32.bor
+local f32 = Num.f32
 local scl = Scl.scl
 
 local unset = -math.huge
@@ -489,8 +491,8 @@ end
 
 -- Sets fillX and fillY, to 1 if left out.
 function Cell.fill(self: Cell, x: number?, y: number?): Cell
-	self.fillXField = x or 1
-	self.fillYField = y or 1
+	self.fillXField = f32(x or 1)
+	self.fillYField = f32(y or 1)
 	return self
 end
 

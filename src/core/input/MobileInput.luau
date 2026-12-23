@@ -502,6 +502,10 @@ function MobileInput.buildUI(self: any, group: any)
 	end)
 end
 
+-- Whether each plan of the line can be placed. Drawing changes nothing that decides it, so where upstream asks again for
+-- the same plan in the same drawing, this keeps the answer: it is most of what a big schematic's drawing takes.
+local lineValid: { boolean } = {}
+
 function MobileInput.drawBottom(self: any)
 	Lines.stroke(1)
 
@@ -538,17 +542,18 @@ function MobileInput.drawBottom(self: any)
 				if i == linePlans.size - 1 and plan.block.rotate and plan.block.drawArrow then
 					self:drawArrow(self.block, plan.x, plan.y, plan.rotation)
 				end
+				local valid = self:validPlace(plan.x, plan.y, plan.block, plan.rotation)
+				lineValid[i + 1] = valid
 				plan.block:drawPlan(
 					plan,
 					self.allPlansField,
-					self:validPlace(plan.x, plan.y, plan.block, plan.rotation)
-						and self:getPlan(plan.x, plan.y, plan.block.size, nil) == nil
+					valid and self:getPlan(plan.x, plan.y, plan.block.size, nil) == nil
 				)
 				self:drawSelected(plan.x, plan.y, plan.block, Pal.accent)
 			end
-			linePlans:each(function(plan: any)
-				self:drawOverPlan(plan)
-			end)
+			for i = 0, linePlans.size - 1 do
+				self:drawOverPlan(linePlans:get(i), lineValid[i + 1])
+			end
 		elseif self.mode == breaking then
 			self:drawBreakSelection(self.lineStartX, self.lineStartY, tileX, tileY)
 		end
@@ -565,6 +570,19 @@ function MobileInput.drawTop(self: any)
 	end
 end
 
+-- drawPlan(plan), once it is known whether the plan can be placed.
+local function showPlan(self: any, plan: any, valid: boolean)
+	plan.animScale = Mathf.lerpDelta(plan.animScale, 1, f32(0.1))
+	self.bplan.animScale = plan.animScale
+
+	if plan.breaking then
+		self:drawSelected(plan.x, plan.y, plan:tile():block(), Pal.remove)
+	else
+		plan.block:drawPlan(plan, self.allPlansField, valid)
+		self:drawSelected(plan.x, plan.y, plan.block, Pal.accent)
+	end
+end
+
 function MobileInput.drawOverSelect(self: any)
 	--draw list of plans
 	for _, plan in self.selectPlans do
@@ -574,10 +592,8 @@ function MobileInput.drawOverSelect(self: any)
 			continue
 		end
 
-		if
-			(not plan.breaking and self:validPlace(tile.x, tile.y, plan.block, plan.rotation))
-			or (plan.breaking and self:validBreak(tile.x, tile.y))
-		then
+		local canPlace = not plan.breaking and self:validPlace(tile.x, tile.y, plan.block, plan.rotation)
+		if canPlace or (plan.breaking and self:validBreak(tile.x, tile.y)) then
 			plan.animScale = Mathf.lerpDelta(plan.animScale, 1, f32(0.2))
 		else
 			plan.animScale = Mathf.lerpDelta(plan.animScale, f32(0.6), f32(0.1))
@@ -593,9 +609,9 @@ function MobileInput.drawOverSelect(self: any)
 		end
 
 		Draw.reset()
-		self:drawPlan(plan)
+		showPlan(self, plan, canPlace)
 		if not plan.breaking then
-			self:drawOverPlan(plan)
+			self:drawOverPlan(plan, canPlace)
 		end
 
 		--draw last placed plan
@@ -634,15 +650,7 @@ function MobileInput.drawPlan(self: any, plan: any, b: any, block: any?, rotatio
 	if plan:tile() == nil then
 		return
 	end
-	plan.animScale = Mathf.lerpDelta(plan.animScale, 1, f32(0.1))
-	self.bplan.animScale = plan.animScale
-
-	if plan.breaking then
-		self:drawSelected(plan.x, plan.y, plan:tile():block(), Pal.remove)
-	else
-		plan.block:drawPlan(plan, self.allPlansField, self:validPlace(plan.x, plan.y, plan.block, plan.rotation))
-		self:drawSelected(plan.x, plan.y, plan.block, Pal.accent)
-	end
+	showPlan(self, plan, not plan.breaking and self:validPlace(plan.x, plan.y, plan.block, plan.rotation))
 end
 
 --endregion

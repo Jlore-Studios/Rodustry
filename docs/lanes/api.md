@@ -118,6 +118,50 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - New intents: `connectConfirm`, `requestBlockSnapshot`, `menuChoose`, `textInputResult`.
    - `Pathfinder.packTiles` packs a whole map at once, for `test` had come to its limit on CI: planetaryTerminal loads in 6.3 s
      where it took 8.3. The rest of a load is mostly `updateProximity` (1.7 s) and setting the blocks (0.8 s).
+13. `lane/api-14-presets`: `mode = "hexPvp"` and `"towerDefense"`, whose rounds follow each other in one world.
+   - `src/api/Rounds.luau` runs `core/modes/ModeServer` and turns its events into the API's: roundStart, hexCaptured,
+     playerOut, hexRoundOver, coreReached, towerRoundOver, breakVote, breakVoteOver. `world:startRound()`, `world:hexes()`,
+     `status().round`, and the intents `breakVote` and `castBreakVote`. The options are checked before a world is touched.
+   - Content packs (`mod`) load again in each round, after the reset and before the mode's rules, whose config can name what is
+     in them. A pack for other planets than the config's is left out.
+   - The round's own state is in `world:hash()`: the same seed and intents give the same rounds.
+   - In a preset the mode picks a player's team, so `join` refuses one, and `teamOut` and `roundOver` don't come.
+   - A client goes with its world from round to round (`Clients.spec`). From the second round on, a player who is already
+     there has a unit after a second, as upstream's respawn does (`Player.deathDelay`), not at once.
+14. `lane/api-15-schematics`: `Rodustry.readSchematic(text)`, `writeSchematic(schematic)` and `world:schematicPlans(...)`, on the
+   port's own `Schematics`, which is held to Java's.
+   - `src/api/Plain.luau` has what `Intents` read plain data with, and now writes a config as plain data too. A target dummy's
+     config, a list of whole numbers, is `{ ints }`.
+   - A stranger's text is stopped at 4,000,000 bytes inflated (`Zlib.inflatePrefix`'s `most`): one of 6 kB can hold 5 MB.
+   - `World.inGame` runs what needs content but no world, `World.readMap` too.
+   - It has `production`'s files and saves merged in: `start` in `src/api/World.luau` goes to `startRounds` (a preset) or
+     `startMap` (a map to make, or a file), and `serve` lets the players in after either, and after a save. A preset's team
+     that builds its own bases needs the game's base parts, as a file's does. `Files.spec` takes turns between all three
+     with one pack, and saves a preset's world.
+
+15. `lane/api-16-deltas`: entity snapshots as what has changed, for a player who joins with `deltas = true`.
+   - `src/net/EntityDeltas.luau`: each entity against the newest version of it that this client has confirmed, whole if there is
+     none in the last 30 snapshots. Which bytes differ is two levels of bits. It is upstream's bytes again once read, so
+     neither `NetServer` nor `NetClient` changed: `Connections.watch` notes where each entity begins as the server writes it.
+   - Measured in the server lane's full place (`tests/roblox/crowd`, 30 players, compiled as `server`, a confirmation taking
+     100 ms, nothing lost):
+
+     | | KB a second to each | sync, ms a tick | confirmations, ms a tick |
+     |---|---|---|---|
+     | 20 units besides the players, whole | 31.7 | 0.25 | |
+     | the same, deltas | 13.3 | 0.36 to 0.38 | 0.02 to 0.03 |
+     | 150 units, whole | 38.4 | 0.30 | |
+     | 150 units, deltas (before packets were shared) | 15.4 | 0.65 | 0.09 |
+
+     The sync is every twelfth tick, so there it is some 1.5 ms more. A client reads for 1 ms a second. Most players have
+     the same, so a packet is made once for them and only its number differs: that halved what the deltas cost.
+     `--!native` made a client's reading take 1.0 ms instead of 1.7.
+   - Proof: `tests/net/EntityDeltas.spec` (lost, late and doubled packets, wrong bytes, what both ends keep) and `Clients.spec`,
+     where a client that loses a fifth of its snapshots has the server's game. The whole suite: 650 specs, 4,736 tests.
+     17 faults put in by hand are caught, but for one that only leaves a loop later.
+   - The first try named a version by its packet's number. By its snapshot's it is a byte, and packets can be shared.
+   - I had written here that `server`'s place measures 40 KB a second. It measures 28 to 29, and 37.6 at most. 40 is the limit
+     over which `roblox/server/Game` has the snapshots come less often.
 
 ## For CI: changes to `.github` I'd make
 
@@ -144,8 +188,20 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-1. Deltas inside the snapshots' buffers, once measured: what a snapshot costs per player, and what a delta would save.
-2. The presets (`src/core/modes/HexPvp`, `TowerDefense`), schematics, appearance, `clientPlanSnapshot`, `menuBuilderChoose`.
+Of the three things in docs/API.md's "To come", this lane takes on two for v0.1.0, in this order:
+
+1. Deltas inside the snapshots' buffers: done, in `lane/api-16-deltas`. The Roblox layer has to turn them on ("Needs").
+2. Appearance: ids of skins and name styles, which the game carries to clients and never reads. M15 names it too, and a
+   renderer outside this repository has no other way to learn them. It is small, and goes after the deltas since what it adds
+   to a snapshot should be sent only when it changes.
+
+v0.1.0 can do without the third, plans shown to the team and menus built by a server. M15 names neither, and nothing in the
+game stops working:
+
+- `clientPlanSnapshot` only draws a teammate's unbuilt plans on others' screens. A player's own plans, and what is being
+  built, are there without it. It is also more traffic for each player, at the very time the traffic is to go down.
+- `menuBuilderChoose` answers a menu that only a server's own code opens (`ui/builder/MenuBuilder`). Nothing in upstream's game
+  does, a content pack has no code, and the API has no call that opens one. The plain menus work (`menuChoose`).
 
 Other lanes have, by the coordinator's word: `bench/` and the Roblox server (`roblox/server`, `roblox/shared`), bullets;
 saving and loading a world, and maps from Mindustry's files, in `src/api`, production. A map that brings files of its own
@@ -156,6 +212,9 @@ needs two more intents, `requestAssets` and `requestWorld`: `world:join` sends s
 - `ui`: `Outbox` passes on `connectConfirm`, and `requestBlockSnapshot` with its `pos` as `{ x, y }`. `HostNet.receive` is given
   `PacketCodec.read(data, true)`, and shows an error of `handleClientReceived` as `ArcNetProvider` does.
 - `bullets`: `roblox/server` joins its players with `client = true` and sends `world:packets(id)` after each `step`.
+- `server` and `ui`, together, for the deltas: `Game`'s `join` says `deltas = true`, `HostNet` reads with a
+  `packetReader()` of its own for each session, and once for each batch it sends the `received()` intent, which `Link` lets
+  through at about five a second. `crowd.luau` reads packets by their first byte and has to know 255.
 
 ## Open problems
 

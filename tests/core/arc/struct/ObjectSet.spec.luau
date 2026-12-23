@@ -10,6 +10,12 @@ local fs = require("@lune/fs")
 local assert = require("../../../assert")
 local hashkeys = require("../../../hashkeys")
 local json = require("../../../../tools/json")
+local IntFloatMap = require("../../../../src/core/arc/struct/IntFloatMap")
+local IntIntMap = require("../../../../src/core/arc/struct/IntIntMap")
+local IntMap = require("../../../../src/core/arc/struct/IntMap")
+local IntSet = require("../../../../src/core/arc/struct/IntSet")
+local Long = require("../../../../src/core/java/Long")
+local Rand = require("../../../../src/core/arc/math/Rand")
 local ObjectSet = require("../../../../src/core/arc/struct/ObjectSet")
 local Obj = require("../../../../src/core/java/Obj")
 local Seq = require("../../../../src/core/arc/struct/Seq")
@@ -132,6 +138,31 @@ return {
 			end
 		end
 		assert.equal(ran, 24 * 80)
+	end,
+
+	["the maps with int keys place a key where the long product does, to its last bit"] = function()
+		local rand = Rand.new(64)
+		local wrong = {}
+		for i = 1, 20000 do
+			local key = if i % 2 == 0 then rand:nextInt() else rand:nextInt(200000) - 100000
+			local high = Long.mul(if key < 0 then 0xFFFFFFFF else 0, key % 2 ^ 32, 0x9E3779B9, 0x7F4A7C15)
+			local shift = 33 + i % 31
+			local want = bit32.rshift(high, shift - 32)
+			for name, class in
+				{
+					ObjectSet = ObjectSet,
+					IntSet = IntSet,
+					IntMap = IntMap,
+					IntIntMap = IntIntMap,
+					IntFloatMap = IntFloatMap,
+				} :: { [string]: any }
+			do
+				if class.place({ shift = shift }, key) ~= want then
+					table.insert(wrong, `{name}: {key} >>> {shift}`)
+				end
+			end
+		end
+		assert.none(wrong, "keys placed elsewhere")
 	end,
 
 	["fibonacci is Java's (int)(hash * 0x9E3779B97F4A7C15L >>> shift)"] = function()

@@ -1175,7 +1175,7 @@ tests["a server opens on its port, or says why not"] = function()
 	server:openServer()
 	assert.equal(happened, { "info: Opened a server on port 1234." })
 	assert.equal(Vars.state:getState(), GameState.State.playing)
-	for _, class in { "java.net.BindException", "java.io.IOException" } do
+	for _, class in { "java.net.BindException", "java.io.IOException", "java.net.SocketException" } do
 		table.clear(happened)
 		thrown = Throwable.new(class, "no")
 		Vars.state:set(GameState.State.playing)
@@ -1184,7 +1184,7 @@ tests["a server opens on its port, or says why not"] = function()
 		assert.equal(#happened, 1)
 		local expected = if class == "java.net.BindException"
 			then "err: Unable to host: Port 1234 already"
-			else "err: java.io"
+			else `err: {class}`
 		assert.equal(string.sub(happened[1], 1, #expected), expected)
 	end
 	thrown = Throwable.new("java.lang.IllegalStateException", "no")
@@ -1502,6 +1502,43 @@ tests["a server left to itself makes who joins a Player"] = function()
 	local player = clients[1].player
 	assert.truthy(player.components.PlayerComp ~= nil)
 	assert.equal({ player.name, player:uuid(), player:usid() }, { "Ann", "uuidA", "usidA" })
+end
+
+tests["what a client's join or assets fail with is logged as Java logs a Throwable"] = function()
+	local server = serve()
+	local write = players.Player.write
+	players.Player.write = function()
+		error("IllegalStateException: no name", 0)
+	end
+	local ok, err = pcall(function()
+		local con = connect({}, "10.0.0.1")
+		join(con, { 0, 160, "official", "Ann", "uuidA", "usidA", 0, false, "", "" } :: { any })
+		assert.equal(con.kicked, true)
+	end)
+	players.Player.write = write
+	assert.equal(ok, true, tostring(err))
+	local logged = {}
+	for _, line in happened do
+		if string.sub(line, 1, 5) == "err: " then
+			table.insert(logged, (string.match(line, "^[^\n]*")))
+		end
+	end
+	assert.equal(logged, { "err: java.lang.IllegalStateException: no name" })
+
+	local con = joined({}, "Bob")
+	con.hasBegunConnecting, con.determiningAssets = true, true
+	con.receivingAssets, con.hasConnected = false, false
+	Vars.state.data.orderedExternalAssets = Seq.with({})
+	con.sendStreamAsync = function()
+		error("IllegalStateException: closed", 0)
+	end
+	local writeAssets = NetworkIO.writeAssets
+	NetworkIO.writeAssets = function() end
+	table.clear(happened)
+	ok, err = pcall(server.requestAssets, con.player, { 0 })
+	NetworkIO.writeAssets = writeAssets
+	assert.equal(ok, true, tostring(err))
+	assert.equal(string.match(happened[#happened], "^[^\n]*"), "err: java.lang.IllegalStateException: closed")
 end
 
 return keep(

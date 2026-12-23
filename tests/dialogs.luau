@@ -355,8 +355,10 @@ end
 -- The interface's own, but for what it asks and tells (VectorsArcMapDialogs' Asking).
 function dialogs.asking(): any
 	local ui: any = (Vars :: any).ui
-	function ui.showException(_: any, text: string, e: any)
-		dialogs.tell(`exception {text} {Throwable.simpleName(e.className)} {e:getMessage()}`)
+	function ui.showException(_: any, a: any, b: any)
+		local e = if b == nil then a else b
+		local text = if b == nil then "" else a .. " "
+		dialogs.tell(`exception {text}{Throwable.simpleName(e.className)} {e:getMessage()}`)
 	end
 	function ui.showInfoFade(_: any, text: string)
 		dialogs.tell("fade " .. text)

@@ -17,6 +17,7 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
 local SaveFileReader = require("../io/SaveFileReader")
+local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 
 local ContentLoader = {}
@@ -107,13 +108,17 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	-- gives each its id; load() also binds Bullets' statics to the holder.
 	Bullets.load()
 	UnitTypes.load()
+	Threads.rest()
 	Blocks.load()
+	Threads.rest()
 	Loadouts.load()
 	Weathers.load()
 	Planets.load()
 	SectorPresets.load()
 	SerpuloTechTree.load()
+	Threads.rest()
 	ErekirTechTree.load()
+	Threads.rest()
 	ContentData.finish()
 	Blocks.sorts()
 end
@@ -194,6 +199,8 @@ function ContentLoader.initialize(self: ContentLoader, method: string)
 					mods:handleContentError(content, thrown)
 				end
 			end
+			-- There are a thousand of them.
+			Threads.rest()
 		end
 	end
 	self.initialization:add(method)
@@ -381,6 +388,14 @@ function ContentLoader.liquid(self: ContentLoader, a: number | string): any?
 	return if type(a) == "number" then self:getByID(ContentType.liquid, a) else self:getByName(ContentType.liquid, a)
 end
 
+function ContentLoader.bullets(self: ContentLoader): any
+	return self:getBy(ContentType.bullet)
+end
+
+function ContentLoader.bullet(self: ContentLoader, id: number): any?
+	return self:getByID(ContentType.bullet, id)
+end
+
 function ContentLoader.units(self: ContentLoader): any
 	return self:getBy(ContentType.unit)
 end
@@ -407,6 +422,10 @@ end
 
 function ContentLoader.weathers(self: ContentLoader): any
 	return self:getBy(ContentType.weather)
+end
+
+function ContentLoader.weather(self: ContentLoader, name: string): any?
+	return self:getByName(ContentType.weather, name)
 end
 
 function ContentLoader.sectors(self: ContentLoader): any

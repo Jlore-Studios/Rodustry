@@ -5,17 +5,23 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./render/Assets")
+local Breaks = require("./Breaks")
+local Charts = require("./render/Charts")
 local Images = require("./render/Images")
 local Scene = require("./render/Scene")
 local ScreenBackend = require("./render/ScreenBackend")
 local SpriteFrame = require("./render/SpriteFrame")
+local clean = require("./clean")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
-local arc = rodustry:WaitForChild("core"):WaitForChild("arc")
+local core = rodustry:WaitForChild("core")
+local arc = core:WaitForChild("arc")
+local CacheLayer = require(core:WaitForChild("graphics"):WaitForChild("CacheLayer")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts")) :: any
+local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Screen = {}
 Screen.__index = Screen
@@ -27,7 +33,9 @@ export type Screen = typeof(setmetatable(
 	{} :: {
 		list: any,
 		sprites: SpriteFrame.SpriteFrame,
+		scenes: Scene.Scene,
 		backend: ScreenBackend.ScreenBackend,
+		charts: Charts.Charts?,
 	},
 	Screen
 ))
@@ -38,15 +46,29 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 	local backend = ScreenBackend.new(assets, parent)
 	local list = DrawList.new()
 	list:begin()
+	-- The editor's floor.
+	local sources = if images ~= nil then images.sources else nil
+	local charts = if sources ~= nil
+		then Charts.new(assets, sources, function(): any
+			return CacheLayer.walls
+		end, function(): (number, number)
+			return Vars.world:width(), Vars.world:height()
+		end, task.wait :: any)
+		else nil
+	local scenes = Scene.new(assets, task.wait :: any)
 	return setmetatable({
 		list = list,
+		scenes = scenes,
 		sprites = SpriteFrame.new(backend :: any, {
 			find = HostFonts.find,
 			cell = CELL,
 			images = images :: any,
-			scenes = Scene.new(assets, task.wait :: any) :: any,
+			charts = charts :: any,
+			rest = Breaks.rest,
+			scenes = scenes :: any,
 		}),
 		backend = backend,
+		charts = charts,
 	}, Screen)
 end
 
@@ -71,7 +93,16 @@ function Screen.frame(self: Screen, draw: () -> ())
 		list:finish()
 	end)
 	self.sprites:show(list, 0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
+	if self.charts ~= nil then
+		self.charts:finish()
+	end
+	self.scenes:next()
 	list:begin()
+end
+
+-- After a frame that failed.
+function Screen.recover(self: Screen)
+	clean(self.list)
 end
 
 return Screen

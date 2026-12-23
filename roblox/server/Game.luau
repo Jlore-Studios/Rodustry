@@ -11,7 +11,10 @@
 -- A player of the place is in the world once their client asks to "enter", and until it asks to "leave", the world lets
 -- them go (a kick), or they leave the place. Every other intent is the world's (docs/API.md), after the text filter.
 --
--- The world is still while nobody is in it: its waves wait for the first player.
+-- The world is still while nobody is in it: its waves wait for the first player. A new round's world is still, too, until
+-- all who were in the last one have been sent it. Rodustry's own modes, which could play on in one world, get a new one for
+-- each round too: the players come into it the same way. That takes a tick for each: writing the world for one player takes
+-- longer than any tick should, and for a full place at once it would stop the server for a second.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -26,6 +29,7 @@ local Plain = require(shared:WaitForChild("Plain")) :: any
 local RateLimit = require(shared:WaitForChild("RateLimit")) :: any
 local StringMap = require(core:WaitForChild("arc"):WaitForChild("struct"):WaitForChild("StringMap")) :: any
 local Team = require(core:WaitForChild("game"):WaitForChild("Team")) :: any
+local Modes = require("./Modes")
 local Texts = require("./Texts")
 local Vars = require(core:WaitForChild("Vars")) :: any
 
@@ -41,6 +45,13 @@ Game.ENTERS, Game.ENTERS_PER_SECOND = 3, 0.1
 Game.MOST_FAILURES, Game.FAILED_EARLY = 3, 60 * 60
 -- How often the clients are told anew what the server says of itself, in ticks.
 Game.ABOUT_TICKS = 60
+-- How often the players of a mode with a clock see how the round stands, in ticks.
+Game.STANDING_TICKS = 60
+-- The bytes a second of snapshots that a player may get. Roblox gives no figure, but drops an unreliable event that waits
+-- too long to be sent, and what players have measured is some 50 KB for a client and second, with all else that is sent.
+-- In a large battle the snapshots come at a longer interval, and clients take longer from one to the next. This is the
+-- longest, in milliseconds.
+Game.SNAPSHOT_BYTES, Game.LONGEST_INTERVAL = 40000, 1000
 
 type Seat = {
 	player: Player,
@@ -50,6 +61,8 @@ type Seat = {
 	mobile: boolean,
 	color: string?,
 	inside: boolean,
+	-- Whether they were in the last round, and are still to be let into this one.
+	waiting: boolean,
 }
 
 export type Options = {
@@ -82,6 +95,8 @@ export type Game = typeof(setmetatable(
 		failures: number,
 		-- Ticks since the clients were told what the server says of itself.
 		told: number,
+		-- When the world last wrote its snapshots.
+		synced: number,
 		enters: any,
 		-- In the order they came.
 		seats: { Seat },
@@ -99,6 +114,7 @@ function Game.new(options: Options): Game
 		left = nil :: number?,
 		failures = 0,
 		told = 0,
+		synced = 0,
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
 		seats = {},
 	}, Game)
@@ -119,11 +135,17 @@ local function send(self: Game, seat: Seat, call: any)
 	self.options.link:send(seat.player, seat.session, { { data = PacketCodec.write(call, true), reliable = true } })
 end
 
-local function flush(self: Game, seat: Seat)
+-- Returns how many bytes went that may be lost.
+local function flush(self: Game, seat: Seat): number
 	local sent = self.world:packets(seat.id)
-	if #sent > 0 then
-		self.options.link:send(seat.player, seat.session, sent)
-	end
+	return if #sent > 0 then self.options.link:send(seat.player, seat.session, sent) else 0
+end
+
+-- Has the next snapshots wait as long as these, of so many bytes to one player, take of a second's.
+local function pace(bytes: number)
+	local config = Config.snapshotInterval
+	local interval = math.ceil(bytes / Game.SNAPSHOT_BYTES * 1000)
+	config:set(math.clamp(interval, config.defaultValue, Game.LONGEST_INTERVAL))
 end
 
 -- Lets a player into the world, whose client waits for it.
@@ -193,15 +215,52 @@ function Game.begin(self: Game)
 	if name ~= nil then
 		Vars.state.map = Map.new(StringMap.of("name", name))
 	end
-	self.allowed = options.planets
+	-- A mode of Rodustry's own says its planet in its config.
+	self.allowed = if self.world:status().round ~= nil then { Vars.state.rules.planet.name } else options.planets
+	Modes.serve(self.world)
 	for _, seat in self.seats do
 		if seat.inside then
 			-- As upstream's WorldReloader has the clients leave the old world, before it sends them the new one.
 			send(self, seat, { call = "worldDataBegin" })
-			join(self, seat)
+			seat.inside, seat.waiting = false, true
 		end
 	end
 	tell(self)
+end
+
+local function tellAll(self: Game, call: any)
+	for _, seat in self.seats do
+		if seat.inside then
+			send(self, seat, call)
+		end
+	end
+end
+
+local function nextRound(text: string): any
+	return { call = "infoMessage", message = `{text}\nNew game begins in {Game.EXTRA_TICKS // 60} seconds.` }
+end
+
+-- What an event of Rodustry's own modes tells the players.
+local function announce(self: Game, event: any)
+	local over = Modes.over(event)
+	if over ~= nil then
+		self.left = Game.EXTRA_TICKS
+		tellAll(self, nextRound(over))
+		return
+	end
+	local players = self.world:players()
+	local text = Modes.chat(event, players)
+	if text ~= nil then
+		tellAll(self, { call = "sendMessage", message = text })
+	end
+	for _, player in players do
+		local toast = Modes.toast(event, player)
+		for _, seat in self.seats do
+			if toast ~= nil and seat.inside and seat.id == player.id then
+				send(self, seat, { call = "infoToast", message = toast, duration = Modes.TOAST_SECONDS })
+			end
+		end
+	end
 end
 
 -- What ServerControl's gameOverListener tells the clients.
@@ -216,15 +275,8 @@ local function gameOver(self: Game, event: any)
 	local how = if Vars.state.rules.pvp
 		then `[accent]The {winner:coloredName()} team is victorious![]\n`
 		else "[scarlet]Game over![]\n"
-	for _, seat in self.seats do
-		if seat.inside then
-			send(self, seat, {
-				call = "infoMessage",
-				message = `{how}\nNew game begins in {Game.EXTRA_TICKS // 60} seconds.`,
-			})
-			send(self, seat, { call = "updateGameOver", winner = winner })
-		end
-	end
+	tellAll(self, nextRound(how))
+	tellAll(self, { call = "updateGameOver", winner = winner })
 end
 
 -- Goes over what has happened in the world.
@@ -239,6 +291,8 @@ local function hear(self: Game)
 			end
 		elseif event.type == "roundOver" then
 			gameOver(self, event)
+		else
+			announce(self, event)
 		end
 		if self.options.onEvent ~= nil then
 			self.options.onEvent(event)
@@ -247,6 +301,7 @@ local function hear(self: Game)
 end
 
 local function leave(self: Game, seat: Seat)
+	seat.waiting = false
 	if seat.inside then
 		seat.inside = false
 		self.world:leave(seat.id)
@@ -267,7 +322,14 @@ local function enter(self: Game, player: Player, intent: any)
 	end
 	local seat = seatOf(self, player)
 	if seat == nil then
-		seat = { player = player, id = tostring(player.UserId), session = 0, mobile = false, inside = false } :: Seat
+		seat = {
+			player = player,
+			id = tostring(player.UserId),
+			session = 0,
+			mobile = false,
+			inside = false,
+			waiting = false,
+		} :: Seat
 		table.insert(self.seats, seat :: Seat)
 	end
 	local seated = seat :: Seat
@@ -289,10 +351,12 @@ function Game.take(self: Game, player: Player, data: buffer)
 		return
 	end
 	local seat = seatOf(self, player)
-	if seat == nil or not seat.inside then
+	if seat == nil then
 		return
 	elseif intent.type == "leave" then
 		leave(self, seat)
+		return
+	elseif not seat.inside then
 		return
 	end
 	local session, round = seat.session, self.round
@@ -328,9 +392,29 @@ function Game.remove(self: Game, player: Player)
 end
 
 local function update(self: Game)
-	self.world:step(1)
 	for _, seat in self.seats do
-		flush(self, seat)
+		if seat.waiting then
+			seat.waiting = false
+			join(self, seat)
+			return
+		end
+	end
+	self.world:step(1)
+	if self.age % Game.STANDING_TICKS == 0 then
+		local standing = Modes.standing(self.world, self.world:players())
+		for _, seat in self.seats do
+			if standing ~= nil and seat.inside and standing[seat.id] ~= nil then
+				send(self, seat, { call = "setHudTextReliable", message = standing[seat.id] })
+			end
+		end
+	end
+	local most = 0
+	for _, seat in self.seats do
+		most = math.max(most, flush(self, seat))
+	end
+	if Vars.netServer.snapshotSyncTime ~= self.synced then
+		self.synced = Vars.netServer.snapshotSyncTime
+		pace(most)
 	end
 	hear(self)
 end
@@ -342,9 +426,13 @@ function Game.tick(self: Game)
 	end
 	local anyone = false
 	for _, seat in self.seats do
-		anyone = anyone or seat.inside
+		anyone = anyone or seat.inside or seat.waiting
 	end
 	if not anyone then
+		if self.left ~= nil then
+			-- Nobody is there to see how it ended.
+			self:begin()
+		end
 		return
 	elseif self.left ~= nil then
 		self.left -= 1

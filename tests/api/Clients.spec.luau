@@ -100,9 +100,12 @@ local function seen(): any
 		return a[1] < b[1]
 	end)
 	local cores = {}
-	for _, team in { Team.sharded, Team.crux } do
+	for _, team in Team.all do
 		local core = team:core()
-		table.insert(cores, { core.tile.x, core.tile.y, core.items:get(Vars.content:item("copper")) })
+		if core == nil then
+			continue
+		end
+		table.insert(cores, { team.id, core.tile.x, core.tile.y, core.items:get(Vars.content:item("copper")) })
 	end
 	local state = Vars.state
 	return { units = units, cores = cores, wave = state.wave, wavetime = state.wavetime, enemies = state.enemies }
@@ -117,7 +120,86 @@ local function silent(): any
 	})
 end
 
+-- A client in a game of its own, which is given what the server sent up to each of a few moments, and has its game then.
+-- read is what it reads them with: readPacket if nil. What that says nil of is left out.
+local function play(
+	moments: { { sent: { any }, game: any } },
+	check: (loads: number, confirmed: number) -> (),
+	read: ((data: buffer) -> any)?
+)
+	local client = savefiles.inGame({
+		client = function()
+			local confirmed, posted = 0, {}
+			Core.app = MockApplication.new()
+			Core.app.post = function(_: any, later: () -> ())
+				table.insert(posted, later)
+			end
+			Core.settings = MockSettings.new()
+			Vars.universe = Universe.new()
+			local provider: any = setmetatable({}, Net.NetProvider)
+			function provider.sendClient(_: any, packet: any)
+				confirmed += if packet.call == "connectConfirm" then 1 else 0
+			end
+			function provider.disconnectClient() end
+			Vars.net = Net.new(provider)
+			Vars.ui = setmetatable({ loadfrag = silent(), join = silent(), chatfrag = silent() }, {
+				__index = function()
+					return function() end
+				end,
+			})
+			Vars.netClient = NetClient.new()
+			Vars.player = Player.create()
+			Vars.player.name = "Ana"
+			Vars.net:setClientConnected()
+			Vars.netClient:beginConnecting()
+			local loads = 0
+			Events.on(EventType.WorldLoadEvent, function()
+				loads += 1
+			end)
+			for i, moment in moments do
+				for _, one in moment.sent do
+					Vars.net:handleClientReceived((read or Api.readPacket)(one.data))
+					local all = posted
+					posted = {}
+					for _, later in all do
+						later()
+					end
+				end
+				assert.equal(seen(), moment.game, `moment {i}`)
+			end
+			check(loads, confirmed)
+			Vars.net:disconnect()
+		end,
+	})
+	client.client()
+end
+
 return keep({ Core, Vars }, {
+	["a node's links that a player clears are cleared for the others too"] = closing(function()
+		local world = create()
+		for _, id in { "a", "b" } do
+			world:join({ id = id, name = id, client = true })
+			world:apply(id, { type = "connectConfirm" })
+		end
+		for x, name in { [14] = "power-node", [17] = "battery" } do
+			Vars.world:tile(x, 10):setNet(Vars.content:block(name), Team.sharded, 0)
+		end
+		world:step(40)
+		local node = Vars.world:build(14, 10)
+		local function set(points: { any })
+			world:packets("b")
+			local value = { points = points }
+			assert.equal(
+				{ world:apply("a", { type = "tileConfig", build = { x = 14, y = 10 }, value = value }) },
+				{ true }
+			)
+			assert.equal(node.power.links.size, #points)
+			assert.equal(count(world:packets("b"), "tileConfig"), 1)
+		end
+		set({ { x = 3, y = 0 } })
+		set({})
+	end),
+
 	["a player with a client is sent the world, and is in once the client says so"] = closing(function()
 		local world = create()
 		assert.equal({ world:join({ id = "a", name = "Ana", client = true }) }, { true })
@@ -153,6 +235,91 @@ return keep({ Core, Vars }, {
 				assert.equal(sent[i].reliable, false)
 			end
 		end
+	end),
+
+	["a client that says what came is sent what changed, and has the server's game all the same"] = closing(function()
+		local world = create({ waveTimer = true })
+		local dagger = Vars.content:unit("dagger")
+		for _, id in { "a", "b" } do
+			assert.equal({ world:join({ id = id, name = id, client = true, deltas = id == "a" }) }, { true })
+			assert.equal({ world:apply(id, { type = "connectConfirm" }) }, { true })
+		end
+		for i = 1, 30 do
+			dagger:spawn(if i % 2 == 0 then Team.sharded else Team.crux, 100 + i * 8, 80 + i * 6)
+		end
+		-- One reader here, to say what came, and one in the client's own game, which has every other one of them too.
+		local reader, own = Api.packetReader(), Api.packetReader()
+		assert.truthy(table.isfrozen(reader))
+		assert.equal(reader:received(), nil)
+		local moments, bytes, lost = {}, { a = 0, b = 0 }, 0
+		for moment = 1, 6 do
+			local sent = {}
+			for step = 1, 20 do
+				-- To the tick of a snapshot.
+				local before = Vars.netServer.snapshotSyncTime
+				repeat
+					world:step(1)
+				until Vars.netServer.snapshotSyncTime ~= before
+				local got = world:packets("a")
+				for i, one in got do
+					local delta = buffer.readu8(one.data, 0) == 255
+					if delta then
+						bytes.a += buffer.len(one.data)
+						assert.equal(one.reliable, false)
+						-- The last of a moment has to be there, for the games to be alike.
+						if step < 18 and (step * 7 + i) % 5 == 0 then
+							lost += 1
+							continue
+						end
+						assert.equal(reader:read(one.data).call, "entitySnapshot")
+					end
+					table.insert(sent, one)
+				end
+				for _, one in world:packets("b") do
+					bytes.b += if names({ one })[1] == "entitySnapshot" then buffer.len(one.data) else 0
+				end
+				local intent = reader:received()
+				if intent ~= nil then
+					assert.equal({ world:apply("a", intent) }, { true })
+				end
+			end
+			moments[moment] = { sent = sent, game = seen() }
+		end
+		assert.truthy(lost > 10, `{lost}`)
+		assert.truthy(bytes.a < bytes.b * 0.6, `{bytes.a} of {bytes.b}`)
+		closeAll()
+		play(moments, function(loads)
+			assert.equal(loads, 1)
+		end, function(data)
+			return own:read(data)
+		end)
+	end),
+
+	["what a client says it got is checked"] = closing(function()
+		local world = create()
+		assert.errors(function()
+			world:join({ id = "a", name = "Ana", deltas = true })
+		end, "deltas are for a player with a client")
+		world:join({ id = "a", name = "Ana", client = true, deltas = true })
+		world:join({ id = "b", name = "Ben", client = true })
+		local function says(id: string, ranges: any, more: any?): string?
+			local ok, why = world:apply(id, { type = "packetsReceived", ranges = ranges, more = more })
+			assert.equal(ok, why == nil)
+			return why
+		end
+		assert.equal(says("b", {}), "this player's client is sent no deltas")
+		-- Also while it still loads.
+		assert.equal(says("a", { 1, 3, 65535, 2 }), nil)
+		assert.equal(says("a", {}), nil)
+		assert.equal(says("a", { 1 }), "ranges is pairs of numbers")
+		assert.equal(says("a", { 1, 65536 }), "ranges[2] is no packet's number")
+		assert.equal(says("a", { -1, 5 }), "ranges[1] is no packet's number")
+		assert.equal(says("a", { 1, 5000 }), "ranges has more than 4096 packets")
+		assert.equal(says("a", { 5, 4 }), "ranges has more than 4096 packets")
+		for _, wrong in { 5, { 1.5, 2 }, { "1", 2 }, { 0 / 0, 1 } } :: { any } do
+			assert.truthy(says("a", wrong) ~= nil)
+		end
+		assert.truthy(says("a", {}, 1) ~= nil)
 	end),
 
 	["a player without a client is in at once, and nothing is kept for them"] = closing(function()
@@ -274,55 +441,56 @@ return keep({ Core, Vars }, {
 			end
 		end)()
 
-		-- The client's, in a game of its own.
-		local client = savefiles.inGame({
-			client = function()
-				local confirmed, posted = 0, {}
-				Core.app = MockApplication.new()
-				Core.app.post = function(_: any, later: () -> ())
-					table.insert(posted, later)
+		play(moments, function(loads, confirmed)
+			assert.equal({ loads, confirmed }, { 1, 1 })
+			assert.equal({ Vars.world:width(), Vars.world:height() }, { 60, 50 })
+			assert.equal(Vars.world:tile(16, 10).build.block.name, "router")
+			assert.equal(Vars.world:tile(5, 5):overlay().name, "ore-copper")
+			assert.truthy(Vars.player.unit ~= nil and not Vars.player:dead())
+		end)
+	end,
+
+	["a client follows a preset from round to round"] = function()
+		local moments: { { sent: { any }, game: any } } = {}
+		local hexes: { any } = {}
+		closing(function()
+			local world = Api.createWorld({
+				mode = "hexPvp",
+				config = { rings = 1, loadout = { { item = "dp-tin", amount = 60 } } },
+				packs = { '{"name": "tin", "content": [{"type": "item", "name": "tin", "data": {}}]}' },
+				seed = 3,
+			})
+			table.insert(open, world)
+			local function moment()
+				table.insert(moments, { sent = world:packets("a"), game = seen() })
+			end
+			world:join({ id = "a", name = "Ana", client = true })
+			for _ = 1, 2 do
+				world:apply("a", { type = "connectConfirm" })
+				-- In a later round, the core makes the player's unit after a second, as after any death.
+				for _ = 1, 7 do
+					local before = Vars.netServer.snapshotSyncTime
+					repeat
+						world:step(1)
+					until Vars.netServer.snapshotSyncTime ~= before
+					moment()
 				end
-				Core.settings = MockSettings.new()
-				Vars.universe = Universe.new()
-				local provider: any = setmetatable({}, Net.NetProvider)
-				function provider.sendClient(_: any, packet: any)
-					confirmed += if packet.call == "connectConfirm" then 1 else 0
-				end
-				function provider.disconnectClient() end
-				Vars.net = Net.new(provider)
-				Vars.ui = setmetatable({ loadfrag = silent(), join = silent(), chatfrag = silent() }, {
-					__index = function()
-						return function() end
-					end,
-				})
-				Vars.netClient = NetClient.new()
-				Vars.player = Player.create()
-				Vars.player.name = "Ana"
-				Vars.net:setClientConnected()
-				Vars.netClient:beginConnecting()
-				local loads = 0
-				Events.on(EventType.WorldLoadEvent, function()
-					loads += 1
-				end)
-				for i, moment in moments do
-					for _, one in moment.sent do
-						Vars.net:handleClientReceived(Api.readPacket(one.data))
-						local all = posted
-						posted = {}
-						for _, later in all do
-							later()
-						end
-					end
-					assert.equal(seen(), moment.game, `moment {i}`)
-				end
-				assert.equal({ loads, confirmed }, { 1, 1 })
-				assert.equal({ Vars.world:width(), Vars.world:height() }, { 60, 50 })
-				assert.equal(Vars.world:tile(16, 10).build.block.name, "router")
-				assert.equal(Vars.world:tile(5, 5):overlay().name, "ore-copper")
-				assert.truthy(Vars.player.unit ~= nil and not Vars.player:dead())
-				Vars.net:disconnect()
-			end,
-		})
-		client.client()
+				table.insert(hexes, world:hexes())
+				world:startRound()
+			end
+		end)()
+
+		play(moments, function(loads, confirmed)
+			assert.equal({ loads, confirmed }, { 2, 2 })
+			local mine = 0
+			assert.equal(#hexes[2], 7)
+			for _, hex in hexes[2] do
+				local core = Vars.world:build(hex.x, hex.y)
+				assert.equal({ core.block.name, core.team.name }, { "core-shard", hex.team })
+				mine += if core.team == Vars.player.team then 1 else 0
+			end
+			assert.equal({ mine, Vars.player:dead() }, { 1, false } :: { any })
+			assert.equal(Vars.player.team:core().items:get(Vars.content:item("dp-tin")), 60)
+		end)
 	end,
 })

@@ -134,6 +134,10 @@ end
 
 -- Java's s.length(): the number of UTF-16 chars in s.
 function JavaString.length(s: string): number
+	-- ASCII has a char for each byte.
+	if string.find(s, "[\128-\255]") == nil then
+		return #s
+	end
 	local _, count = JavaString.toChars(s)
 	return count
 end

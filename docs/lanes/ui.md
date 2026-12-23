@@ -225,7 +225,6 @@ See [LANES.md](../LANES.md).
     interface shows the names of its texts.
   - `host/HostFiles` is the game's file system, in memory. `app.keep(changes)` gets what the player changed (settings,
     saves, maps, schematics), every 10 seconds and when they leave the window. `HostFiles.new(kept)` takes it back.
-  - The client asks for files only while it loads: a frame that waited would have the next one begin inside it.
 - Slice 17, `lane/ui-18-init` (on slice 16, `lane/units-14-hud` and `lane/arc-14-settings`): `UI.init` is upstream's.
   - `UIInit.spec` holds it to the real one: `tools/extract/VectorsUiInit.java` runs upstream's own `init()`, with all its
     fragments and dialogs, on a computer and on a phone, in the menu and in a game. What `DesktopInput` and `MobileInput`
@@ -246,16 +245,14 @@ See [LANES.md](../LANES.md).
     has a phone.
   - `Vars.renderer` draws into `Stage`'s list and the interface into `Screen`'s, each with its own sprites.
   - `Textures` gives the pictures that aren't in the atlas (`sprites/clouds.png`) a name and a size, no pixels.
-    `host/Silence` is a sound engine without sounds, until `view` has one. `host/HostPlatform` is `Vars.platform`.
+    `host/HostPlatform` is `Vars.platform`.
   - The menu says "Rodustry" where upstream has its logo, which isn't ours to use (LICENSES.md), and `Version.RODUSTRY` is
     the version of both ends: **the server calls `Version.init(Version.RODUSTRY)` too**.
   - A click on a dialog nobody has ported errors once in the log, and the game goes on.
-  - `SpriteFrame`'s `culled` makes only what is on the screen of a kept list: the menu's world is 13,700 sprites, and some
-    2,900 show.
   - `DemoScene` and `DemoScreen` are for the specs now: a scene and a dialog without a game.
 
 - Slice 19, `lane/ui-20-upload` (on slice 18): the sprites on Roblox.
-  - `tools/upload` packs the 5,160 sprites on 38 pages of 1024 by 1024, as upstream's packer does, and uploads those and 14
+  - `tools/upload` packs the 5,160 sprites on 38 pages of 1024 by 1024, as upstream's packer does, and uploads those and 22
     single pictures through Open Cloud. It goes on where it stopped, and uploads only what changed.
   - An `Asset` can be on a page (`left`, `top`). `ScreenBackend`, `PartBackend` and `FloorBaker` show the part of it.
   - `tools/upload/icons.luau` has the icon font's characters: upstream's own PNG icons (GPL-3.0), or drawings of ours where
@@ -263,20 +260,94 @@ See [LANES.md](../LANES.md).
   - `tools/files` takes `block_colors.png` along once upstream's packer has made it.
 
 - Slice 20, `lane/ui-21-join` (on slice 19, train 1223-1500, `lane/api-13-snapshots`, `lane/server-04-packs`,
-  `lane/entities-09-join`, `lane/arc-16-save-dialogs` and `lane/systems-08-dialogs`): a player joins the server's world.
+  `lane/entities-09-join`, `lane/arc-16-save-dialogs`, `lane/systems-08-dialogs`, train 1223-1700,
+  `lane/view-12-planets` and `lane/server-06-card`): a player joins the server's world.
   - The place's server is the one server nearby: `HostNet.discoverServers` and `pingHost` name it, so upstream's own Join
-    dialog lists it under Local Servers. A click there is upstream's `connect`, whose `ConnectPacket` becomes
+    dialog lists it under Local Servers, with the map and the players that the server says it has (`link:about()`). A click there is upstream's `connect`, whose `ConnectPacket` becomes
     `link:enter`. Disconnecting is `link:leave`. A packet that can't be read or handled is shown, and ends the connection.
   - `Join.spec` runs the demo place's server for 90 ticks, keeps what it fires at a player, and gives that to the whole
     client: from the menu into the world, out, and in again.
   - `Kept` and `Packs` run in the client's entry script. `Notices` has what the place tells a player in its own words.
-  - `UI.init` makes 15 more of its dialogs. Six still stand in for themselves.
+  - `UI.init` makes all of its dialogs but two: `SchematicsDialog`, which `arc` has, and `DiscordDialog`, which the port
+    skips. A phone has `MobileInput`.
+  - **Players talk in Roblox's own chat window.** From May 2027 every game must use it, and then no script can read what a
+    player says (docs: "Platform-integrated chat"), so `ChatFragment` can't show it. The game's chat has what the server
+    says, and takes commands. The window stands at the left's middle, clear of the wave and of the game's chat.
+  - **No links.** Roblox opens no web page, and its rules let a game send players to few. The menu has no Discord button and
+    the About dialog only its credits. The game's page on Roblox has to say where the source is (GPL-3.0).
   - Content has its texts now: `ContentData` kept the dump's, which is made without a bundle, so every block and item was
-    called by its internal name.
+    called by its internal name. (`src/core/content/ContentData.luau` is `world`'s file.)
   - A player's name is Roblox's display name, set at each start. The Join dialog's own field for it changes nothing on the
     server.
   - The sprites stay in `ReplicatedStorage.RodustryImages`, for every client, and `Packs` adds to them. As a pack of the
     server's they would come after the menu is up.
+
+- Slice 21, `lane/ui-22-printed` (on slice 20): what a processor prints shows once Roblox's filter has seen it.
+  - `UI.printed` is a host's to set: what this player may see of a text. A message block and a display's `draw print` show
+    `UI.shown(text)`. On Roblox that is `client/Printed`, which asks the server. A message left as it was shown isn't
+    written over.
+  - Not covered: letters drawn one at a time (each alone passes any filter), and the texts of a world processor
+    (`setmarker`, `message`), which only a map's maker can place.
+  - Files of other lanes: `MessageBlock` and `LExecutor` (`systems`).
+- Slice 22, `lane/ui-23-played` (on slice 21, `lane/arc-17-schematics` and `lane/game-11-played`): the client played against the server, and what
+  that found.
+  - **A frame that fails no longer stops the game.** Upstream's client closes with a report. Here `HostApplication.step` logs
+    the fault once, forgets the key that led to it, puts the draw lists right (`clean`) and goes on. A fault before the game
+    has loaded, or in 300 frames in a row, sends the player out with a message. In a spec, `shown.frame` raises a frame's
+    fault unless `shown.fails` is set.
+  - Every dialog of `UI.init` is there but `DiscordDialog`, which is skipped.
+  - **A player's own game has upstream's maps.** The client asks the server for the list of the files there are, for a
+    folder of small ones at a time, and for a sector's map as the player lands there. A frame that reads a file waits for
+    it, and `HostApplication.step` begins no other meanwhile, so nothing closes `Files` once the game has loaded.
+  - `tools/files` makes the pictures of upstream's maps too, since a client took 21 seconds over them, in one frame. The
+    launcher has the game make those of a player's own maps one a frame. It takes half a minute, and needs
+    `tools/sprites/run.sh` first (the blocks' colors). It also writes `basepartnames` and `locales` when upstream's Gradle
+    build, which makes them, hasn't run.
+  - **Long work has breaks.** Roblox draws nothing while a frame runs. `client/Breaks.rest()` waits for one of Roblox's
+    frames if the last was 50 ms ago, and the core's own long work calls it as `Threads.rest()` (nothing without a host):
+    between the dialogs of `UI.init`, after each content, in the planets' meshes, and as a world is loaded. The backends
+    rest as they make objects, and `Files` for each file. In Lune the longest piece went from 2.1 s to 0.4 (the settings'
+    dialog, and a dialog's modules as they load). Put `Threads.rest()` in whatever else turns out long.
+  - `HostApplication` sets the game's date (`Time.setMillis`). Nothing did, so a save was from 1970.
+  - `NetClient.new` makes its three timers due again. They are statics, and an earlier spec with a later date left them in
+    the future: `Join.spec`'s line about `clientSnapshot`.
+  - **The world has letters.** `PartBackend` drew each character as a box. `render/Letters` makes one for both backends:
+    a `TextLabel`, on the screen or on a `SurfaceGui`.
+  - **Small icons, and icons in texts.** Upstream's `font.woff` has the icons too, so `Faces` gives that font them as
+    images. Each showed as a character the font lacks. They have no shadow yet, which upstream's have.
+  - Host Multiplayer Game says that nobody can join a player's own game (`Notices.cantHost`).
+  - A picture's texture has the name that `tools/upload` gives its image. The two planets of the campaign's first dialog
+    had none before.
+  - `sh tools/play/run.sh tools/play/wave.txt [picture.png]` plays the demo place without Roblox: the server and the client
+    in a process each, with only the remotes' data between them, and a script for the player. It takes a picture of the end.
+    `MENU=1` begins in the menu, and `say("Campaign")` clicks a text.
+    Played so far, by mouse and by touch: joining, moving, building, mining, taking items and loading a turret, a wave,
+    schematics, the pause menu, commands in the chat, losing the core, and the next round. Alone: a custom game on
+    Glacier, the campaign from its first dialog to Ground Zero, saving and quitting there, and finding it again.
+- Slice 23, `lane/ui-24-editor` (on slice 22): the map editor on the screen, and every page of the menus looked at.
+  - **The editor's floor is baked images.** `render/Charts` does for the screen what `Floors` does for the world: an
+    image for a chunk's floor and one for its walls, 0.5 to 4 pixels to a unit, sharper as the player zooms in. It bakes
+    for up to 10 ms a frame, and shows an old image until the new one is there. After 120 frames without the editor it
+    frees them all. A map of 200 by 200 took 40,000 objects before.
+  - A scissor cuts kept lists and masks too. Boulders and the walls' shadows drew over the editor's buttons.
+  - **Opening a map has breaks.** One of 500 by 500 took 5.1 s without a frame in Lune, now 0.45. `Threads.rest()` is in
+    `World`, `SaveVersion`, `ShortChunkSaveVersion`, `BlockRenderer`, `FloorRenderer`, `MinimapRenderer` and
+    `EditorRenderer`, and `SpriteFrame` rests every 2048 steps (its option `rest`).
+  - **What Roblox can't do is said.** `Notices`: no mods, no files of the player's own (Import, Export and Open Folder, some
+    30 buttons, which raised a fault or did nothing), no web pages. `HostPlatform.showFileChooser` and
+    `HostApplication.openFolder` and `openURI` call them.
+  - **The About dialog says what the game is**, that Mindustry's authors don't endorse it, its license, and where its source
+    is, as the GPL asks. It was empty, since the links are gone. Its words are English only.
+  - **A letter's border and shadow take the text's color.** Upstream has both in the glyph's own pixels
+    (`FreeTypeFontGenerator`), so its batch multiplies them. Gray outlined text couldn't be read. `ScreenBackend.spec`
+    expected a red shadow under green text, a value written by hand and not Java's; it is black.
+  - The play tool's pictures show images made as the game runs (the minimap, baked floors), and smooth the shadows and the
+    darkness as Roblox does.
+  - Played alone, with pictures: the editor (a new map, drawing, undo, walls, cores, zoom, saving, playtest, Generate, Edit
+    In-Game, Map Info, a large map), Settings (all pages but Developer Options), Database, Schematics, About, Credits, Load
+    Game after Save & Quit, and the campaign: both planets, the tech tree, and landing on Ground Zero.
+  - Files of other lanes: `Floors`, `FloorBaker`, `SpriteFrame` and `WorldView` (`view`), and the seven named under breaks.
+    `lane/world-11-reading` changes `FloorRenderer` too.
 
 ## Trying it in Studio
 
@@ -296,20 +367,19 @@ Once, on a computer with this repository, JDK 21, Roblox Studio, and an account 
 6. To publish it: in the game's settings, turn on "Allow Mesh / Image APIs" (Security). Shadows, fog, baked floors and sloped
    shapes are images made as the game runs (`EditableImage`), which a published game may only make with it on.
 
-After a change to the code, step 5 is enough. Nobody has done any of this yet: `ScreenBackend`'s and `PartBackend`'s headers
+After a change to the code, step 5 is enough. The coordinator has run a place without the images in Studio, from
+scripts: the menu after 9 seconds, joining, building, 4 to 5 ms a frame, no errors. Nobody has looked at it or clicked yet: `ScreenBackend`'s and `PartBackend`'s headers
 list what only Studio can show.
 
 ## Next
 
 The coordinator shared the menus out. This lane still has:
 
-1. The chat: Roblox's own carries what players say (docs/lanes/server.md), shown in `ChatFragment`. Until then Roblox's
-   chat window does it.
-2. The text of message blocks and displays through `client/Printed`.
-3. The dialogs that `UI.init` has a stand-in for, as the other lanes' branches come in: `game` has four
-   (`lane/game-10-planet-dialog`, which waits for one `LoadoutDialog` of two), `arc` `SchematicsDialog`. `DiscordDialog` is
-   nobody's yet.
-4. `MobileInput`, once `ai` has it (`lane/ai-09-mobile`): `Launcher` has a stand-in.
+1. The shadow of small icons in texts, which upstream's have.
+2. More playing with `tools/play`: Erekir, the pages of the map's own assets (`MapAssetsDialog`), rules, a phone in the
+   campaign.
+3. The longest frames of a start and of a dialog's first opening: 0.4 s in Lune, mostly modules as they load.
+4. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as
@@ -317,14 +387,12 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 ## Needs
 
-- `saves`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and a map's preview colors (`colorFor`).
-- `view`: the loading screen's planet, glow and stencils, which `Screen`
-  doesn't show, and sounds in the place of `host/Silence`.
-- `ai`: `MobileInput`. Until then a phone has the menus and a plain `InputHandler`.
-- The server: `Version.init(Version.RODUSTRY)`, so that both ends name the same version. And what the server says of itself
-  before a player joins (`NetworkIO.writeServerData`: the map, the wave, the mode), for the Join dialog's card, which says
-  "Unknown" for the map until then.
-- `game` and whoever has the other: both ported `LoadoutDialog` (`showInt` and `showStacks`). One has to go.
+- `bullets`: `/t` and `/a` send what a player writes through the game's own chat, and `/votekick` its reason. Roblox wants
+  all of a game's chat in its own from May 2027. The demo's server had best not have the first two.
+- `bullets`: the server's date is never set either. `Time.setMillis(DateTime.now().UnixTimestampMillis)` before the world
+  is made does it, if `Host` leaves it alone; kicks and saves have dates.
+- `arc`: `Threads.rest` and `Threads.setRest`, and `Fi.exists` asking `FileSystem`'s `hasResource`, are this lane's
+  additions to its files.
 
 ## Only Roblox Studio can show
 

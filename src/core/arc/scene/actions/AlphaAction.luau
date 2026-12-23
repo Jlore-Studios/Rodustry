@@ -59,7 +59,7 @@ function AlphaAction.getAlpha(self: AlphaAction): number
 end
 
 function AlphaAction.setAlpha(self: AlphaAction, alpha: number)
-	self.endField = alpha
+	self.endField = f32(alpha)
 end
 
 Class.define(AlphaAction, {

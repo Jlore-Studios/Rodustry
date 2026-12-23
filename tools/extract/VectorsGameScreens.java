@@ -24,6 +24,7 @@ import mindustry.io.*;
 import mindustry.maps.generators.*;
 import mindustry.type.*;
 import mindustry.ui.dialogs.*;
+import mindustry.world.*;
 import mindustry.world.blocks.storage.*;
 import org.junit.jupiter.api.*;
 
@@ -216,18 +217,8 @@ public class VectorsGameScreens{
         return out;
     }
 
-    static Case launch() throws Exception{
-        Case c = dialog("150", "99999");
-        LaunchLoadoutDialog[] d = {null};
-        Sector[] from = {Planets.serpulo.sectors.get(20), Planets.erekir.sectors.get(7)};
-        Sector to = Planets.serpulo.sectors.get(21), far = Planets.erekir.sectors.get(8);
-        SectorPreset had = to.preset;
-        SectorPreset[] presets = {preset(true, "abc cab bca ".repeat(12), "{}"), preset(false, null, "{loadout:[{item:copper,amount:200},{item:beryllium,amount:5},{item:lead,amount:70}]}"), preset(false, "cab", "{loadout:[]}"), preset(true, null, "{}")};
-        CoreBlock[] cores = {(CoreBlock)Blocks.coreShard, (CoreBlock)Blocks.coreNucleus, (CoreBlock)Blocks.coreBastion};
-        Field loadouts = Schematics.class.getDeclaredField("loadouts");
-        loadouts.setAccessible(true);
-        Schematics schematics = Vars.schematics;
-        Universe universe = Vars.universe;
+    /** Every other item is unlocked, and beryllium is no use where the others are. What it returns puts that back. */
+    static Runnable unlocks(){
         Seq<Runnable> after = new Seq<>();
         for(Item item : Vars.content.items()){
             boolean was = item.alwaysUnlocked;
@@ -242,6 +233,22 @@ public class VectorsGameScreens{
             Items.beryllium.shownPlanets.clear();
             Items.beryllium.shownPlanets.addAll(shown);
         });
+        return () -> after.each(Runnable::run);
+    }
+
+    static Case launch() throws Exception{
+        Case c = dialog("150", "99999");
+        LaunchLoadoutDialog[] d = {null};
+        Sector[] from = {Planets.serpulo.sectors.get(20), Planets.erekir.sectors.get(7)};
+        Sector to = Planets.serpulo.sectors.get(21), far = Planets.erekir.sectors.get(8);
+        SectorPreset had = to.preset;
+        SectorPreset[] presets = {preset(true, "abc cab bca ".repeat(12), "{}"), preset(false, null, "{loadout:[{item:copper,amount:200},{item:beryllium,amount:5},{item:lead,amount:70}]}"), preset(false, "cab", "{loadout:[]}"), preset(true, null, "{}")};
+        CoreBlock[] cores = {(CoreBlock)Blocks.coreShard, (CoreBlock)Blocks.coreNucleus, (CoreBlock)Blocks.coreBastion};
+        Field loadouts = Schematics.class.getDeclaredField("loadouts");
+        loadouts.setAccessible(true);
+        Schematics schematics = Vars.schematics;
+        Universe universe = Vars.universe;
+        Runnable after = unlocks();
         c.build = root -> {
             Core.settings.clear();
             Vars.universe = new Universe();
@@ -282,7 +289,7 @@ public class VectorsGameScreens{
             for(CoreBlock core : cores) told.append(Core.settings.getString("lastloadout-" + core.name, "-")).append(' ');
         });
         c.after = () -> {
-            after.each(Runnable::run);
+            after.run();
             Vars.schematics = schematics;
             Vars.universe = universe;
             to.preset = had;
@@ -303,6 +310,131 @@ public class VectorsGameScreens{
             "launch", 90000, "show", 3, "act", 0.1, "tell", 0, "has", 1500, "launch", 0, "show", 3, "act", 0.1, "text", 2, "act", 0.5, "draw", 0, "press", 1, "press", 4, "press", 7, "press", 10, "act", 0.1, "draw", 0, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1, "tell", 0, "text", 0, "act", 0.1, "act", 0.5, "act", 0.1,
             // a tall phone's buttons, on two rows
             "has", 0, "debug", 1, "mobile", 1, "show", 0, "act", 0.1, "draw", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5, "size", 500, "show", 0, "act", 0.1, "draw", 0, "debug", 0, "mobile", 0, "show", 0, "act", 0.1, "size", 800};
+        return c;
+    }
+
+    /** A schematic's picture, of a size of its own. */
+    static class Picture extends arc.graphics.Texture{
+        Picture(int width, int height){
+            this.width = width;
+            this.height = height;
+        }
+        @Override public boolean isDisposed(){ return false; }
+    }
+
+    static class SomeSchematics extends Schematics{
+        final ObjectMap<Schematic, Picture> pictures = new ObjectMap<>();
+
+        @Override public boolean hasPreview(Schematic s){ return pictures.containsKey(s); }
+        @Override public arc.graphics.Texture getPreview(Schematic s){
+            told.append("previews ").append(s.name()).append(' ');
+            if(!pictures.containsKey(s)) pictures.put(s, new Picture(s.width * 10, s.height * 10));
+            return pictures.get(s);
+        }
+    }
+
+    /** One a player saved, of these blocks. */
+    static Schematic saved(String name, int width, int height, Block... blocks){
+        Seq<Schematic.Stile> tiles = new Seq<>();
+        for(int i = 0; i < blocks.length; i++) tiles.add(new Schematic.Stile(blocks[i], i, i / 2, null, (byte)(i % 4)));
+        Schematic s = new Schematic(tiles, StringMap.of("name", name), width, height);
+        s.file = new arc.files.Fi(name + ".msch");
+        return s;
+    }
+
+    /** Launching with a schematic that the player picks. */
+    static Case picks() throws Exception{
+        Case c = dialog("150");
+        LaunchLoadoutDialog[] d = {null};
+        Sector[] from = {Planets.serpulo.sectors.get(20), Planets.erekir.sectors.get(7)};
+        Sector to = Planets.serpulo.sectors.get(21);
+        SectorPreset had = to.preset;
+        // with what a player takes along, or with what the sector gives
+        SectorPreset[] presets = {preset(true, "abc", "{}"), preset(false, "abc", "{loadout:[{item:copper,amount:200}]}")};
+        for(SectorPreset p : presets) p.allowLaunchSchematics = true;
+        CoreBlock[] cores = {(CoreBlock)Blocks.coreShard, (CoreBlock)Blocks.coreFoundation, (CoreBlock)Blocks.coreNucleus, (CoreBlock)Blocks.coreBastion};
+        Schematics schematics = Vars.schematics;
+        Universe universe = Vars.universe;
+        arc.assets.AssetManager assets = Core.assets;
+        arc.graphics.Texture page = Core.atlas.find("a").texture;
+        int required = Blocks.sorter.envRequired;
+        Runnable after = unlocks();
+        Block[][] on = {{cores[0], cores[1], cores[2], Blocks.conveyor, Blocks.mechanicalDrill, Blocks.duo, Blocks.router, Blocks.junction, Blocks.siliconSmelter}, {cores[3], Blocks.duct}};
+        ObjectMap<Block, ObjectSet<Planet>> shown = new ObjectMap<>();
+        for(Block[] blocks : on) for(Block block : blocks) shown.put(block, block.shownPlanets);
+        c.build = root -> {
+            Core.settings.clear();
+            Core.assets = new arc.assets.AssetManager(){
+                @SuppressWarnings("unchecked")
+                @Override public synchronized <T> T get(String name, Class<T> type){
+                    told.append("gets ").append(name).append(' ').append(type.getSimpleName()).append(' ');
+                    return (T)page;
+                }
+            };
+            Vars.universe = new Universe();
+            Vars.schematics = new SomeSchematics();
+            for(int i = 0; i < 2; i++) for(Block block : on[i]) block.shownPlanets = ObjectSet.with(i == 0 ? Planets.serpulo : Planets.erekir);
+            // no planet of these is in space
+            Blocks.sorter.envRequired = mindustry.world.meta.Env.space;
+            // blocks hash by identity, so the order of the game's own map is any
+            OrderedMap<CoreBlock, Seq<Schematic>> loadouts = new OrderedMap<>();
+            loadouts.put(cores[0], Seq.with(saved("aa", 3, 3, cores[0]), saved("ab", 5, 4, cores[0], Blocks.conveyor, Blocks.mechanicalDrill), saved("ac", 4, 4, cores[0], Blocks.sorter),
+                saved("ba", 4, 4, cores[0], Blocks.duct), saved("bb", 9, 3, cores[0], Blocks.duo, Blocks.duo, Blocks.router), saved("bc", 3, 9, cores[0], Blocks.junction)));
+            loadouts.put(cores[1], Seq.with(saved("ca", 4, 4, cores[1]), saved("cb", 6, 6, cores[1], Blocks.siliconSmelter)));
+            loadouts.put(cores[2], Seq.with(saved("cc", 5, 5, cores[2])));
+            loadouts.put(cores[3], Seq.with(saved("abc", 4, 4, cores[3]), saved("bca", 6, 4, cores[3], Blocks.duct, Blocks.duct)));
+            try{
+                Field field = Schematics.class.getDeclaredField("loadouts");
+                field.setAccessible(true);
+                field.set(Vars.schematics, loadouts);
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+            d[0] = new LaunchLoadoutDialog();
+        };
+        // hundreds: whose core, tens: from where, ones: to where
+        c.ops.put("show", v -> {
+            to.preset = presets[(int)v % 10];
+            d[0].show(cores[(int)v / 100], from[(int)v / 10 % 10], to, () -> told.append("launches "));
+        });
+        c.ops.put("has", v -> {
+            for(Sector s : from){
+                s.info.items.clear();
+                for(Item item : Vars.content.items()) if(item.id < 10 || item == Items.beryllium) s.info.items.add(item, (int)v);
+            }
+        });
+        // one of the pictures
+        c.ops.put("pick", v -> {
+            int n = (int)v;
+            for(int i = 0; i < VectorsUiScreens.count; i++) if(order[i].getClass() == Button.class && n-- == 0){
+                ((Button)order[i]).fireClick();
+                return;
+            }
+            throw new IllegalArgumentException("picture " + v);
+        });
+        c.ops.put("tell", v -> {
+            for(ItemStack s : Vars.universe.getLaunchResources()) told.append(s.item.name).append(' ').append(s.amount).append(' ');
+            for(CoreBlock core : cores) told.append(Core.settings.getString("lastloadout-" + core.name, "-")).append(' ');
+        });
+        c.after = () -> {
+            after.run();
+            Blocks.sorter.envRequired = required;
+            for(var entry : shown) entry.key.shownPlanets = entry.value;
+            Core.assets = assets;
+            Vars.schematics = schematics;
+            Vars.universe = universe;
+            to.preset = had;
+            for(Sector s : from) s.info.items.clear();
+        };
+        c.steps = new Object[]{"has", 5000, "show", 0, "act", 0.1, "draw", 0, "act", 0.1, "draw", 0, "act", 0.5, "draw", 0, "tell", 0, "pick", 1, "act", 0.1, "draw", 0, "tell", 0, "pick", 2, "act", 0.1, "tell", 0, "pick", 2, "act", 0.1, "text", 3, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0,
+            // the one from before is picked again, and one that the sector can't pay for
+            "show", 0, "act", 0.5, "draw", 0, "has", 100, "show", 0, "act", 0.1, "pick", 0, "act", 0.1, "draw", 0, "pick", 3, "act", 0.1, "tell", 0, "text", 1, "text", 3, "act", 0.1, "tell", 0, "text", 1, "act", 0.1, "tell", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1,
+            // a bigger core has the smaller ones' too, in as many columns as fit
+            "has", 9000, "show", 100, "act", 0.5, "draw", 0, "pick", 5, "act", 0.1, "tell", 0, "text", 3, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0, "size", 500, "show", 201, "act", 0.1, "act", 0.1, "draw", 0, "tell", 0, "pick", 4, "act", 0.1, "tell", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1, "size", 200, "show", 0, "act", 0.1, "size", 800,
+            // the other planet's
+            "show", 310, "act", 0.1, "act", 0.1, "draw", 0, "pick", 1, "act", 0.1, "draw", 0, "tell", 0, "text", 3, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0,
+            // all there is of each item but what the core and its schematic cost
+            "has", 1500, "show", 0, "act", 0.1, "text", 1, "act", 0.1, "text", 2, "act", 0.5, "draw", 0, "text", 35, "act", 0.1, "draw", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0};
         return c;
     }
 
@@ -328,6 +460,7 @@ public class VectorsGameScreens{
         cases.add("\"sectors\": " + play(sectors()));
         Vars.state = new GameState();
         cases.add("\"launch\": " + play(launch()));
+        cases.add("\"picks\": " + play(picks()));
         out.add("\"cases\": " + cases);
         StringJoiner bundle = new StringJoiner(", ", "{", "}");
         for(String key : BUNDLE.keys().toSeq().sort()) bundle.add(VectorsUiStyles.str(key) + ": " + VectorsUiStyles.str(BUNDLE.get(key)));

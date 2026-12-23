@@ -82,11 +82,21 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   - `SegmentComp`, `WaterCrawlComp` and `UnitTetherComp` belong to no unit upstream, so Java makes no class of them and
     there is no run to compare with. `SegmentComp.spec` and `UnusedUnitComps.spec` build such units and hold them to
     what the Java files say. A team without a core has a unit cap of 0: a spec that adds units sets `rules.unitCap`.
+- **Slice 11, `lane/entities-11-maps`:** nine parity scenarios, `map-*`, play upstream's own maps as its server does: the
+  tutorial through 14 of its 17 objectives, a base of 7,751 buildings under bombers, waves until the core falls.
+  - They use the harness's `map` with a `file`, which the game lane made at the same time: its loader stayed. Two
+    metrics are new: `bases` (each team's totals) and `objectives` (`parity/README.md`).
+  - What an objective counts: `BuildCount` only what a unit builds (give a poly `plans`), `CoreItem` only what comes into
+    the core (an item source beside it).
+- **Slice 12, `lane/entities-12-builders`:** the three maps of upstream's whose enemy builds its own bases,
+  `map-builds-*`. Both sides of the harness load the game's base parts as they start.
+  - Core units build only in attack mode with `waves` off. With waves on, the wave team's go to fight
+    (`BuilderAI.useFallback`), and with neither the enemy isn't an AI team (`Team.isAI`) and they wait for commands.
+  - A core of such a team holds about 2^30 of each item, so two of them pass an `int`: the metric `bases` sums in `long`.
 
 ## Next
 
-Nothing that this lane knows of: its files are all `tested`, but for a few that hold no behavior of their own. More
-scenarios are always worth having. Upstream's own maps, played by their waves, would be the next.
+1. More maps, or longer games.
 
 Things to know:
 
@@ -127,10 +137,16 @@ Things to know:
 
 ## Needs
 
-Nothing.
+- **payloads (`src/core/world/modules/ItemModule.luau`):** Java's `total` is an `int` and wraps. The port's `totalField`
+  doesn't. It shows in the core of a team with `buildAi`, which holds 1,073,741,823 of each of 22 items: Java's total is
+  2,147,483,626 there, and negative with 22 more, so `any()` turns false in Java and stays true here. No scenario
+  differs by it yet.
 
 ## Open problems
 
+- `content` can be red on one machine and green on another when a vector depends on an order that Java leaves open. In
+  `mod-defaults.json` it was `getDeclaredConstructors()` (fixed by the mod lane in `VectorsMod.maker`). To look for one,
+  run its extractor with `JAVA_TOOL_OPTIONS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=0"`, and with 3 and 5.
 - For `liquids`: `ConsumeItems.spec`'s ConsumeItemExplode test fails after some other specs when only part of the suite
   runs (`main` does it too), because a spec before it leaves state behind. In CI's order it passes.
 - `UnitComp.clipSize` counts a type without a region as 0 wide while it builds. Java's server throws there.

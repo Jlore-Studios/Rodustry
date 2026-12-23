@@ -15,6 +15,8 @@
 --   - What the methods below need of the world (UnitPayload, Call, the groups) is required on first use: it reads Vars.
 --   - A lambda Java compares by identity isn't one here: build::kill is a closure over the building.
 --   - buildAi and rtsAi are nil until Logic makes them, as Java's are.
+--   - updateTeamStats goes over all 256 teams twice a tick, and nearly all have nothing, so it reads each team's data
+--     once and clears only what isn't clear. (bench/)
 local ContentType = require("../ctype/ContentType")
 local EntityProcess = require("../entities/EntityProcess")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -242,7 +244,11 @@ end
 
 function Teams.count(self: Teams, unit: any)
 	unit.team:data():updateCount(unit.type, 1)
+	self:countPayloads(unit)
+end
 
+-- The units that a unit carries, each counted. A part of upstream's count.
+function Teams.countPayloads(self: Teams, unit: any)
 	if EntityProcess.is(unit, "PayloadComp") then
 		for _, payload in unit.payloads do
 			if unitPayload().instanceOf(payload) then
@@ -252,17 +258,37 @@ function Teams.count(self: Teams, unit: any)
 	end
 end
 
+-- TeamData.active, with the rules at hand.
+local function isActive(data: any, rules: any): boolean
+	return (data.team == rules.waveTeam and rules.waves)
+		or data.cores.size > 0
+		or data.buildings.size > 0
+		or (data.team == Team.neoplastic and data.units.size > 0)
+end
+
+-- Each team's data, by its id + 1, as updateTeamStats goes over them.
+local datas: { any } = table.create(256)
+
 function Teams.updateTeamStats(self: Teams)
 	self.present:clear()
 	self.bosses:clear()
 
-	for _, team in Team.all do
-		local data = team:data()
+	local state = vars().state
+	-- those that team:data() asks
+	local teams = state.teams
+
+	for i, team in Team.all do
+		local data = teams:get(team)
+		datas[i] = data
 
 		data.presentFlag = data.buildings.size > 0
 		data.unitCount = 0
-		data.units:clear()
-		data.players:clear()
+		if data.units.size > 0 then
+			data.units:clear()
+		end
+		if data.players.size > 0 then
+			data.players:clear()
+		end
 		if data.cores.size > 0 then
 			data.lastCore = data.cores:first()
 		end
@@ -271,49 +297,54 @@ function Teams.updateTeamStats(self: Teams)
 		end
 
 		if data.typeCounts ~= nil then
-			for i = 1, #data.typeCounts do
-				data.typeCounts[i] = 0
+			for k = 1, #data.typeCounts do
+				data.typeCounts[k] = 0
 			end
 		end
 
 		-- clear old unit records
 		if data.unitsByType ~= nil then
 			for _, units in data.unitsByType do
-				if units then
+				if units and units.size > 0 then
 					units:clear()
 				end
 			end
 		end
 	end
 
-	local state = vars().state
+	local waveTeam = state.rules.waveTeam
 
 	-- TODO this is slow and dumb
 	for _, unit in groups().unit do
-		if unit.type == nil then
+		local type_ = unit.type
+		if type_ == nil then
 			continue
 		end
-		local data = unit.team:data()
+		local data = datas[unit.team.id + 1]
 		data:tree():insert(unit)
 		data.units:add(unit)
 		data.presentFlag = true
 
-		if unit.team == state.rules.waveTeam and unit:isBoss() then
+		if unit.team == waveTeam and unit:isBoss() then
 			self.bosses:add(unit)
 		end
 
-		local id = unit.type.id + 1
-		if data.unitsByType == nil or #data.unitsByType < id then
-			data.unitsByType = table.create(vars().content:getBy(ContentType.unit).size, false)
+		local id = type_.id + 1
+		local unitsByType = data.unitsByType
+		if unitsByType == nil or #unitsByType < id then
+			unitsByType = table.create(vars().content:getBy(ContentType.unit).size, false)
+			data.unitsByType = unitsByType
 		end
 
-		if not data.unitsByType[id] then
-			data.unitsByType[id] = Seq.new()
+		local units = unitsByType[id]
+		if not units then
+			units = Seq.new()
+			unitsByType[id] = units
 		end
+		units:add(unit)
 
-		data.unitsByType[id]:add(unit)
-
-		self:count(unit)
+		data:updateCount(type_, 1)
+		self:countPayloads(unit)
 	end
 
 	for _, player in groups().player do
@@ -321,10 +352,9 @@ function Teams.updateTeamStats(self: Teams)
 	end
 
 	-- update presence of each team.
-	for _, team in Team.all do
-		local data = team:data()
-
-		if data.presentFlag or data:active() then
+	local rules = state.rules
+	for _, data in datas do
+		if data.presentFlag or isActive(data, rules) then
 			self.present:add(data)
 		end
 	end
@@ -576,10 +606,7 @@ function TeamData.countType(self: TeamData, unitType: any): number
 end
 
 function TeamData.active(self: TeamData): boolean
-	return (self.team == vars().state.rules.waveTeam and vars().state.rules.waves)
-		or self.cores.size > 0
-		or self.buildings.size > 0
-		or (self.team == Team.neoplastic and self.units.size > 0)
+	return isActive(self, vars().state.rules)
 end
 
 function TeamData.hasCore(self: TeamData): boolean
@@ -608,7 +635,7 @@ end
 -- @return approximate number of clustered ground units at a specific position
 function TeamData.getClustered(self: TeamData, x: number, y: number): number
 	-- update based on ticks passed (no increment)
-	if Time.time > self.lastClusterUpdateTimer + 10 then
+	if Time.time > f32(self.lastClusterUpdateTimer + 10) then
 		self.lastClusterUpdateTimer = Time.time
 		self.clusteredCounts:clear()
 		for _, u in self.units do

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/SettingsMenuDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions.
 
 -- The game's settings, by category, and what clears, exports and imports a player's data.
 --

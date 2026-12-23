@@ -102,7 +102,7 @@ save format, the world's loading or `NetworkIO`.
   can put a null in an array or add one, and `FlyingAI` takes a null as "the closest target" in its place, where before
   it always came last.
 
-`lane/production-10-api-worlds` (contains slice 9 and `train/1223-1700`): **a world's saves and Mindustry's map files on
+`lane/production-10-api-worlds` (contains slice 9 and `train/1223-1900`): **a world's saves and Mindustry's map files on
 `src/api`** (docs/API.md, "Maps and saves"). It was the first line of `api`'s list; the rest of that list is still theirs.
 
 - `createWorld({ map = <buffer> })`, `loadWorld(data, { seed })`, `world:save()` and `readMap(data)`. The work is in
@@ -111,13 +111,55 @@ save format, the world's loading or `NetworkIO`.
 - A file is untrusted. Its size is checked where the tiles are made (`Vars.world.resize`, for that one load), since its tags
   can say anything. Whatever is wrong is an error of the API's, with nothing left behind.
 - The rule `teams` sets a team's own rules. A map whose team has `buildAi` is refused where the host has no base parts:
-  Java's `BaseBuilderAI` throws in the middle of the game there.
+  Java's `BaseBuilderAI` throws in the middle of the game there. `Rodustry.useFiles(read)` gives a host the game's files.
+  Glacier, Passage and Veins are among the maps that need them.
+- **Packs join a map file's own content through `DataPatchLoadEvent`**, which upstream fires before any file's assets load,
+  whatever its version. The file's come first. The game holds one set of assets, so loading the packs after the map would
+  drop the map's and leave its tiles on content that is gone.
+- `save` embeds its assets (`SaveOptions.embedAssets`), so a file needs nothing beside it.
 - `Host.leave` unloads the data patches of the game it leaves, which would change the content for the next.
 - `ServerLauncher` sets `Vars.logic`, which `SaveIO.load` resets. Upstream's does too.
 - Parity has a map from a file (`"map": {"file", "mode"}`) and the action `reload`, both through `Files`: `map-file`,
   `map-file-attack` (an enemy base of 752 buildings, saved and loaded in the middle of an attack) and `save-reload` agree with
   Java, the random state included.
+- A git worktree with `upstream` and `.tools` as symlinks needs both names in `.git/info/exclude`: `.gitignore` names
+  folders only, and `git add -A` takes a link.
+- `Call` keeps the function that a call runs from its first use on. A spec that puts its own in a module for a while leaves
+  it there for the specs after it, so run the real one, or stand in on the object it is given.
 - `status().buildings` can be higher after a load: a belt that stands still is out of `Groups.build` until then, in Java too.
+
+## A second reading of logic and ctype (slice 11)
+
+`lane/production-11-second-reading`, on `train/1223-1900`. Read whole next to their Java, so nobody has to again:
+
+- `src/core/ctype`: `Content`, `ContentType`, `MappableContent`, `UnlockableContent`.
+- `src/core/logic`: every module that has a Java file, `LogicIO` against the class upstream generates (every statement's
+  fields, their order and types compared by a script). `EditorUi` and `DisplayCmd` have no Java
+  file of their own and were only skimmed, and `LogicIds` is generated.
+
+What differed, each fixed, with a test that failed before:
+
+- `UnlockableContent` looked up whether it is unlocked by the name its constructor got. Java uses the full name, with the
+  mod's before it, which is what `unlock` saves. A mod's content started locked again at every launch.
+- `SetRateI` used `math.clamp`, which is an error when the upper bound is below the lower one: a map whose patch sets
+  `instructionsPerTick` to 0 stopped the game at a `setrate`. Java's `Mathf.clamp` gives 1 (`Mathf.clampInt`). So did
+  `LogicBlock`'s save and load of a world processor with `maxInstructionsPerTick` below 1.
+- `SpawnUnitI`'s offset was the double 0.01, where Java's is the float. A unit spawned near 0, 0 was off by a float step.
+- `LAssembler.unescape` refused the sign that `Integer.parseInt` takes, and its error named the whole string and no radix.
+  Programs don't reach either, since `LParser` checks the digits first.
+- `LogicDialog.show` dropped the error of a program that it can't read. Java logs it.
+
+`tests/core/logic/SecondReading.spec.luau` holds them to `production-logic.json` (`tools/extract/VectorsProductionLogic.java`),
+and `LogicEditor.spec` has the log's test.
+Loop 2 on `train/1223-1900` at 79ab2184 with this slice: 4,727 tests, 168 parity scenarios and the content check, none failing.
+
+Seen and left as it is:
+
+- `LogicDialog` and `LCanvas` are view-models, so sounds, tooltips' touches, culling and the message for an empty list of sounds
+  (which can't be empty) aren't there. `systems` decided that.
+- A layout also runs when only the jumps' heights are to be done again. Java waits for the next change of the layout. The
+  heights are the same.
+- `parseColor` with letters outside ASCII gives Java's colors: it counts chars, not bytes. The vectors keep that.
 
 ## Conventions and decisions
 
@@ -138,7 +180,7 @@ save format, the world's loading or `NetworkIO`.
 
 ## Next
 
-Nothing is left in the lane's row. `lane/production-10-api-worlds` is the last slice, in review.
+Nothing is left in the lane's row. `lane/production-11-second-reading` is the last slice, in review.
 
 Every parity scenario of the lane agrees with Java, and nothing in its folders waits on another lane any more.
 `tests/productiondraws.luau` still has stand-ins for `drawPlaceText`, whose texts it compares as they are asked for, and for

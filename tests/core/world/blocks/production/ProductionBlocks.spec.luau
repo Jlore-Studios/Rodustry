@@ -227,6 +227,9 @@ return keep({}, {
 		drill.drillMultipliers:put(lead, f32(2))
 		assert.equal(drill:getDrillTime(copper), f32(350), "300 + 50 of hardness")
 		assert.equal(drill:getDrillTime(lead), f32(200), "(300 + 100) over its multiplier of 2")
+		drill.drillMultipliers:put(copper, 1.5)
+		assert.equal(drill:getDrillTime(copper), f32(350 / 1.5), "which needn't be whole")
+		drill.drillMultipliers:remove(copper, 0)
 		assert.equal(drill:canMine(nil), false)
 		assert.equal(drill:canMine(oreTile(copper)), true)
 		assert.equal(drill:canMine(oreTile(nil)), false, "nothing to drop")
@@ -273,6 +276,8 @@ return keep({}, {
 		assert.equal(beam:getDrillTime(item), f32(200), "hardness does not enter it")
 		beam.drillMultipliers:put(item, f32(4))
 		assert.equal(beam:getDrillTime(item), f32(50))
+		beam.drillMultipliers:put(item, 3)
+		assert.equal(beam:getDrillTime(item), f32(200 / 3), "which needn't be whole")
 		beam.blockedItem = item
 		beam:init()
 		assert.truthy(Seq.instanceOf(beam.blockedItems))

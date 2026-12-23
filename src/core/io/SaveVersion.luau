@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/io/SaveVersion.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a game without settings or mods writes neither; a version's fields come from construct().
 
@@ -45,6 +46,7 @@ local SaveFileReader = require("./SaveFileReader")
 local SaveMeta = require("./SaveMeta")
 local Seq = require("../arc/struct/Seq")
 local StringMap = require("../arc/struct/StringMap")
+local Threads = require("../arc/util/Threads")
 local Team = require("../game/Team")
 local TechTree = require("../content/TechTree")
 local Throwable = require("../java/Throwable")
@@ -340,7 +342,8 @@ end
 function SaveVersion.writeMap(self: SaveVersion, stream: any)
 	local world = Vars.world
 	local width, height = world:width(), world:height()
-	local tiles: any = world.tiles
+	-- Java's geti(i) is array[i + 1]. Both loops look at each tile, so they read the ids where tile:floorID() does.
+	local array: { any } = world.tiles.array
 	local len = width * height
 
 	-- write world size
@@ -350,17 +353,17 @@ function SaveVersion.writeMap(self: SaveVersion, stream: any)
 	-- floor + overlay
 	local i = 0
 	while i < len do
-		local tile = tiles:geti(i)
-		local floorID, overlayID = tile:floorID(), tile:overlayID()
+		local tile = array[i + 1]
+		local floorID, overlayID = tile.floorField.id, tile.overlayField.id
 		stream:writeShort(floorID)
 		stream:writeShort(overlayID)
 		local consecutives = 0
 
 		local j = i + 1
 		while j < len and consecutives < 255 do
-			local nextTile = tiles:geti(j)
+			local nextTile = array[j + 1]
 
-			if nextTile:floorID() ~= floorID or nextTile:overlayID() ~= overlayID then
+			if nextTile.floorField.id ~= floorID or nextTile.overlayField.id ~= overlayID then
 				break
 			end
 
@@ -375,8 +378,8 @@ function SaveVersion.writeMap(self: SaveVersion, stream: any)
 	-- blocks
 	i = 0
 	while i < len do
-		local tile = tiles:geti(i)
-		stream:writeShort(tile:blockID())
+		local tile = array[i + 1]
+		stream:writeShort(tile.blockField.id)
 
 		local savedata = tile:shouldSaveData()
 
@@ -409,14 +412,14 @@ function SaveVersion.writeMap(self: SaveVersion, stream: any)
 			end
 		elseif not savedata then -- don't write consecutive blocks when there is custom data
 			-- write consecutive non-entity blocks
-			local blockID = tile:blockID()
+			local blockID = tile.blockField.id
 			local consecutives = 0
 
 			local j = i + 1
 			while j < len and consecutives < 255 do
-				local nextTile = tiles:geti(j)
+				local nextTile = array[j + 1]
 
-				if nextTile:blockID() ~= blockID or savedata ~= nextTile:shouldSaveData() then
+				if nextTile.blockField.id ~= blockID or savedata ~= nextTile:shouldSaveData() then
 					break
 				end
 
@@ -438,6 +441,7 @@ function SaveVersion.readFloors(stream: any, context: any, width: number, height
 	local len = width * height
 	local i = 0
 	while i < len do
+		Threads.rest()
 		local floorid = stream:readShort()
 		local oreid = stream:readShort()
 		local consecutives = stream:readUnsignedByte()
@@ -492,6 +496,7 @@ function SaveVersion.readMap(self: SaveVersion, stream: any, saveState: any)
 	SaveVersion.readTiles(stream, context, function(width: number, height: number)
 		local i = 0
 		while i < width * height do
+			Threads.rest()
 			local block = content:block(stream:readShort())
 			local tile = context.tile(i)
 			if block == nil then

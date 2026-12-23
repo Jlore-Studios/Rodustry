@@ -268,6 +268,10 @@ end
 NetClient.randomBytes = nil :: ((number) -> buffer)?
 
 function NetClient.new(): NetClient
+	-- A Java process has one, and so begins with timers that are due. Here one can come after another, whose date was later.
+	for _, timer in { playerSyncTime, planSyncTime, pingTime } do
+		timer.lastTime = 0
+	end
 	local self: any = setmetatable({
 		pingField = 0,
 		-- Whether the client is currently connecting.
@@ -716,6 +720,8 @@ function NetClient.stateSnapshot(
 	if wave > state.wave then
 		state.wave = wave
 		Events.fire(EventType.WaveEvent.new())
+		-- What hears of it may reset the game, which makes a new state.
+		state = vars().state
 	end
 
 	state.gameOver = gameOver

@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LExecutor.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
@@ -75,7 +76,40 @@ local Vars = require("../Vars")
 local WeatherStateComp = require("../entities/comp/WeatherStateComp")
 local World = require("../core/World")
 
-local f32 = Num.f32
+-- Num.f32, inlined here.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
+-- What every instruction does with its variables, inlined here: LVar.num, LVar.numi and LVar.setnum.
+local function getNum(v: LVar.LVar): number
+	if v.isobj then
+		return if v.objval ~= nil then 1 else 0
+	end
+	local value = v.numval
+	-- NaN - NaN and inf - inf are NaN.
+	return if value - value == 0 then value else 0
+end
+
+local function getInt(v: LVar.LVar): number
+	local value = getNum(v)
+	if value > -2147483648 and value < 2147483647 then
+		return (if value < 0 then math.ceil(value) else math.floor(value)) + 0
+	end
+	return Num.toInt(value)
+end
+
+local function putNum(v: LVar.LVar, value: number)
+	if v.constant then
+		return
+	end
+	local valid = value - value == 0
+	if valid then
+		v.numval = value
+	end
+	v.objval = nil
+	v.isobj = not valid
+end
 
 -- Vars.buildingRange and Vars.logicItemTransferRange
 local buildingRange = 220
@@ -252,15 +286,17 @@ end
 function LExecutor.runOnce(self: LExecutor)
 	local counter, instructions = self.counter, self.instructions
 	--reset to start
-	if counter.numval >= #instructions or counter.numval < 0 then
+	local at, count = counter.numval, #instructions
+	if at >= count or at < 0 then
+		at = 0
 		counter.numval = 0
 	end
 
-	if counter.numval < #instructions then
+	if at < count then
 		counter.isobj = false
-		local index = Num.toInt(counter.numval)
-		counter.numval += 1
-		instructions[index + 1]:run(self)
+		counter.numval = at + 1
+		-- Java's (int) of a number from 0 up.
+		instructions[math.floor(at) + 1]:run(self)
 	end
 end
 
@@ -784,7 +820,8 @@ local GetLinkI = instruction("GetLinkI", { "output", "index" })
 
 function GetLinkI.run(self: any, exec: LExecutor)
 	-- An index off either end is nil here, as upstream's bounds check makes it.
-	self.output:setobj(exec.links[self.index:numi() + 1])
+	-- A link whose building is gone is false there, for upstream's null.
+	self.output:setobj(exec.links[getInt(self.index) + 1] or nil)
 end
 
 local ReadI = instruction("ReadI", { "target", "position", "output" })
@@ -981,15 +1018,15 @@ function OpI.run(self: any, _exec: LExecutor)
 	if op == LogicOp.strictEqual then
 		local equal = a.isobj == b.isobj
 			and (a.isobj and Structs.eq(a.objval, b.objval) or not a.isobj and a.numval == b.numval)
-		dest:setnum(if equal then 1 else 0)
+		putNum(dest, if equal then 1 else 0)
 	elseif op.unary then
-		dest:setnum(op.function1(a:num()))
+		putNum(dest, op.function1(getNum(a)))
 	elseif op.objFunction2 ~= nil and a.isobj and b.isobj then
 		--use object function if both are objects
-		dest:setnum(op.objFunction2(a:obj(), b:obj()))
+		putNum(dest, op.objFunction2(a.objval, b.objval))
 	else
 		--otherwise use the numeric function
-		dest:setnum(op.function2(a:num(), b:num()))
+		putNum(dest, op.function2(getNum(a), getNum(b)))
 	end
 end
 
@@ -1041,6 +1078,11 @@ function DrawI.run(self: any, exec: LExecutor)
 		exec.graphicsBuffer:add(DisplayCmd.get(LogicDisplay.commandColor, pack(r), pack(g), pack(b), pack(a), 0, 0))
 	elseif type == LogicDisplay.commandPrint then
 		local str = exec.textBuffer
+		if UI.printed ~= nil then
+			local text = UI.shown(str:toString())
+			str = StringBuilder.new()
+			str:append(text)
+		end
 		local length = str:length()
 
 		if length > 0 then
@@ -1097,12 +1139,11 @@ function DrawI.run(self: any, exec: LExecutor)
 					break
 				end
 			end
-
-			exec.textBuffer:setLength(0)
 		end
+		exec.textBuffer:setLength(0)
 	else
-		local num1, num4 = packSign(self.p1:numi()), packSign(self.p4:numi())
-		local xval, yval = packSign(self.x:numi()), packSign(self.y:numi())
+		local num1, num4 = packSign(getInt(self.p1)), packSign(getInt(self.p4))
+		local xval, yval = packSign(getInt(self.x)), packSign(getInt(self.y))
 
 		if type == LogicDisplay.commandImage then
 			local packed = -1
@@ -1121,7 +1162,7 @@ function DrawI.run(self: any, exec: LExecutor)
 
 		--add graphics calls, cap graphics buffer size
 		exec.graphicsBuffer:add(
-			DisplayCmd.get(type, xval, yval, num1, packSign(self.p2:numi()), packSign(self.p3:numi()), num4)
+			DisplayCmd.get(type, xval, yval, num1, packSign(getInt(self.p2)), packSign(getInt(self.p3)), num4)
 		)
 	end
 end
@@ -1141,6 +1182,9 @@ local function numberText(value: number): string
 	--display integer version when possible
 	local rounded = Num.roundLong(value)
 	if math.abs(value - rounded) < 0.00001 then
+		if math.abs(rounded) < 2 ^ 53 then
+			return string.format("%d", rounded)
+		end
 		return Long.toDecimal(Long.fromDouble(rounded))
 	end
 	return Num.doubleToString(value)
@@ -1267,7 +1311,7 @@ function SetRateI.run(self: any, exec: LExecutor)
 		return
 	end
 	local block = build.block
-	build.ipt = math.clamp(
+	build.ipt = Mathf.clampInt(
 		self.amount:numi(),
 		1,
 		if block.privileged then block.maxInstructionsPerTick else block.instructionsPerTick
@@ -1521,6 +1565,8 @@ function SetBlockI.run(self: any, _exec: LExecutor)
 	end
 end
 
+local SPAWN_OFFSET = f32(0.01)
+
 local SpawnUnitI = instruction("SpawnUnitI", { "type", "x", "y", "rotation", "team", "result", "effect" })
 
 function SpawnUnitI.run(self: any, _exec: LExecutor)
@@ -1532,8 +1578,8 @@ function SpawnUnitI.run(self: any, _exec: LExecutor)
 
 	if t ~= nil and isUnitType(type) and not type.internal and Units().canCreate(t, type) then
 		--random offset to prevent stacking
-		local x = f32(self.x:numfWorld() + Mathf.range(0.01))
-		local y = f32(self.y:numfWorld() + Mathf.range(0.01))
+		local x = f32(self.x:numfWorld() + Mathf.range(SPAWN_OFFSET))
+		local y = f32(self.y:numfWorld() + Mathf.range(SPAWN_OFFSET))
 		local unit = type:spawn(t, x, y, self.rotation:numf())
 		if self.effect:bool() then
 			Vars.spawner:spawnEffect(unit)

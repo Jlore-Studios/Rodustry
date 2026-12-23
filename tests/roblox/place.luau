@@ -3,6 +3,7 @@
 -- A place with its server and the machines of its players, for the specs of the Roblox layer: one set of remotes, whose
 -- two ends are theirs. The clock is the test's.
 
+local Api = require("../../src/api")
 local host = require("./host")
 
 local place = {}
@@ -22,6 +23,10 @@ export type Place = {
 	remotes: { [string]: any },
 	loose: { buffer },
 	machine: (name: string, shown: string?, id: number?) -> Machine,
+	-- How often the server had the classes settled. They aren't: specs share a process (api/Settle.spec).
+	settled: number,
+	-- Nothing reaches this player's machine any more.
+	gone: (player: any) -> (),
 }
 
 local ids = 100
@@ -29,7 +34,12 @@ local ids = 100
 function place.new(): Place
 	local server = host.new()
 	local machines: { [any]: { [string]: any } } = {}
-	local self: any = { server = server, now = 0, asked = {}, functions = {}, remotes = {}, loose = {} }
+	local self: any = { server = server, now = 0, asked = {}, functions = {}, remotes = {}, loose = {}, settled = 0 }
+	local api: any = table.clone(Api)
+	function api.settleClasses()
+		self.settled += 1
+	end
+	server.modules["src/api"] = api
 	function self.clock(): number
 		return self.now
 	end
@@ -113,6 +123,9 @@ function place.new(): Place
 			end,
 		})
 		return machine
+	end
+	function self.gone(player: any)
+		machines[player] = nil
 	end
 	return self
 end

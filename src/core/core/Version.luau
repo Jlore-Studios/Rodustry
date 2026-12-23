@@ -97,7 +97,7 @@ function Version.combined(): string
 		return "custom build"
 	end
 	return (if Version.type == "official" then Version.modifier else Version.type)
-		.. ` build {Version.buildString()}`
+		.. ` build {Version.build}{if Version.revision == 0 then "" else `.{Version.revision}`}`
 		.. (if Version.commitHash == "unknown" then "" else ` ({Version.commitHash})`)
 end
 

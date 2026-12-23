@@ -351,7 +351,7 @@ public class VectorsMods{
         return all[rand.random(all.length - 1)];
     }
 
-    static final String[] NAMES = {"alpha", "Beta Mod", "[red]Gamma[]", "delta", "Eps", "zeta", "ui-lib", "patch-editor"};
+    static final String[] NAMES = {"alpha", "Beta Mod", "[red]Gamma[]", "delta", "Eps", "zeta", "ui-lib", "patch-editor", "\u00c4ther \u041c\u041e\u0414"};
     static final String[] INTERNAL = {"alpha", "alpha", "beta-mod", "gamma", "delta", "eps", "zeta", "ui-lib", "missing"};
 
     static String some(int most){

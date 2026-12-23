@@ -52,7 +52,7 @@ function DrawSoftParticles.draw(self: DrawSoftParticles, build: any)
 		local base = f32(Time.time / self.particleLife)
 		DrawBlock.rand:setSeed(build.id)
 		for _ = 0, self.particles - 1 do
-			local fin = math.fmod((DrawBlock.rand:random(1) + base), 1)
+			local fin = math.fmod(f32(DrawBlock.rand:random(1) + base), 1)
 			local fout = 1 - fin
 			fin = 1 - fin
 			fout = 1 - fout

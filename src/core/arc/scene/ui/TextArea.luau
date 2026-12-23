@@ -16,12 +16,13 @@ local Num = require("../../../java/Num")
 local Pools = require("../../util/pooling/Pools")
 local TextField = require("./TextField")
 
-local f32, toInt = Num.f32, Num.toInt
+local f32, int32, toInt = Num.f32, Num.int32, Num.toInt
 local max = Num.max
 local length = JavaString.length
 local TextFieldClickListener = TextField.TextFieldClickListener
 
 local NEWLINE, RETURN, TAB = 10, 13, 9
+local INT_MIN = -2147483648
 
 local TextArea: any = setmetatable({}, TextField)
 TextArea.__index = TextArea
@@ -139,15 +140,15 @@ local function updateCurrentLine(self: any)
 	end
 end
 
--- Scroll the text area to show the line of the cursor.
+-- Scroll the text area to show the line of the cursor. Upstream goes a line at a time until the cursor's shows. In an area
+-- lower than a line none does: its int goes on until it wraps, two billion lines later, so this says where that ends.
 local function showCursor(self: any)
 	updateCurrentLine(self)
-	local cursorLine = self.cursorLine
-	if cursorLine ~= self.firstLineShowing then
-		local step = if cursorLine >= self.firstLineShowing then 1 else -1
-		while self.firstLineShowing > cursorLine or self.firstLineShowing + self.linesShowing - 1 < cursorLine do
-			self.firstLineShowing += step
-		end
+	local cursorLine, first, lines = self.cursorLine, self.firstLineShowing, self.linesShowing
+	if first > cursorLine then
+		self.firstLineShowing = if lines > 0 then cursorLine else INT_MIN - lines
+	elseif first < cursorLine and int32(first + lines - 1) < cursorLine then
+		self.firstLineShowing = if lines > 0 then cursorLine - lines + 1 else INT_MIN
 	end
 end
 
@@ -208,11 +209,12 @@ end
 
 function TextArea.drawSelection(self: TextArea, selection: any, font: any, x: number, y: number)
 	local linesBreak, glyphPositions = self.linesBreak, self.glyphPositions
-	local i = self.firstLineShowing * 2
+	local i = int32(self.firstLineShowing * 2)
+	local last = int32(int32(self.firstLineShowing + self.linesShowing) * 2)
 	local offsetY = 0
 	local minIndex = math.min(self.cursor, self.selectionStart)
 	local maxIndex = math.max(self.cursor, self.selectionStart)
-	while i + 1 < linesBreak.size and i < (self.firstLineShowing + self.linesShowing) * 2 do
+	while i + 1 < linesBreak.size and i < last do
 		local lineStart, lineEnd = linesBreak:get(i), linesBreak:get(i + 1)
 
 		if
@@ -248,7 +250,7 @@ function TextArea.drawText(self: TextArea, font: any, x: number, y: number)
 	local linesBreak = self.linesBreak
 	local offsetY = 0
 	local first = self.firstLineShowing
-	for i = first * 2, math.min((first + self.linesShowing) * 2, linesBreak.size) - 1, 2 do
+	for i = int32(first * 2), math.min(int32(int32(first + self.linesShowing) * 2), linesBreak.size) - 1, 2 do
 		local start, stop = linesBreak:get(i), linesBreak:get(i + 1)
 		font:draw(self.displayText, x, f32(y + offsetY), start, stop, 0, Align.left, false)
 		offsetY = f32(offsetY - font:getLineHeight())
@@ -265,7 +267,10 @@ function TextArea.drawCursor(self: TextArea, cursorPatch: any, font: any, x: num
 	end
 	cursorPatch:draw(
 		f32(f32(f32(x + textOffset) + self.fontOffset) + font:getData().cursorX),
-		f32(f32(y - f32(font:getDescent() / 2)) - f32((cursorLine - self.firstLineShowing + 1) * font:getLineHeight())),
+		f32(
+			f32(y - f32(font:getDescent() / 2))
+				- f32(int32(cursorLine - self.firstLineShowing + 1) * font:getLineHeight())
+		),
 		cursorPatch:getMinWidth(),
 		font:getLineHeight()
 	)
@@ -377,7 +382,7 @@ end
 
 function TextArea.getCursorY(self: TextArea): number
 	local font = self.style.font
-	local line = self.cursorLine - self.firstLineShowing + 1
+	local line = int32(self.cursorLine - self.firstLineShowing + 1)
 	return -f32(f32(-font:getDescent() / 2) - f32(line * font:getLineHeight()))
 end
 
@@ -411,8 +416,8 @@ function TextAreaListener.setCursorPosition(self: any, x: number, y: number)
 
 	local first = field.firstLineShowing
 	local line = toInt(math.floor(f32(f32(height - y) / font:getLineHeight()))) + first
-	line = math.max(0, math.min(line, field:getLines() - 1))
-	field.cursorLine = Mathf.clampInt(line, first, first + field.linesShowing - 1)
+	line = math.max(0, math.min(int32(line), field:getLines() - 1))
+	field.cursorLine = Mathf.clampInt(line, first, int32(first + field.linesShowing - 1))
 
 	TextFieldClickListener.setCursorPosition(self, x, y)
 	updateCurrentLine(field)

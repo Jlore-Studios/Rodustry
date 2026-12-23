@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
+local Notices = require("./Notices")
 local Screen = require("./Screen")
 local Stage = require("./Stage")
 local Textures = require("./Textures")
@@ -30,6 +31,7 @@ local arc, coreCore = core:WaitForChild("arc"), core:WaitForChild("core")
 local game_, graphics = core:WaitForChild("game"), core:WaitForChild("graphics")
 local ApplicationCore = require(arc:WaitForChild("ApplicationCore")) :: any
 local ApplicationListener = require(arc:WaitForChild("ApplicationListener")) :: any
+local BaseRegistry = require(core:WaitForChild("ai"):WaitForChild("BaseRegistry")) :: any
 local Class = require(core:WaitForChild("java"):WaitForChild("Class")) :: any
 local Color = require(arc:WaitForChild("graphics"):WaitForChild("Color")) :: any
 local Content = require(core:WaitForChild("ctype"):WaitForChild("Content")) :: any
@@ -47,6 +49,7 @@ local LoadRenderer = require(graphics:WaitForChild("LoadRenderer")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
 local Logic = require(coreCore:WaitForChild("Logic")) :: any
 local MapEditor = require(core:WaitForChild("editor"):WaitForChild("MapEditor")) :: any
+local Map = require(core:WaitForChild("maps"):WaitForChild("Map")) :: any
 local MapPreviewLoader = require(core:WaitForChild("maps"):WaitForChild("MapPreviewLoader")) :: any
 local Mods = require(core:WaitForChild("mod"):WaitForChild("Mods")) :: any
 local Net = require(core:WaitForChild("net"):WaitForChild("Net")) :: any
@@ -55,6 +58,7 @@ local MusicLoader = require(arc:WaitForChild("assets"):WaitForChild("loaders"):W
 local Musics = require(core:WaitForChild("gen"):WaitForChild("Musics")) :: any
 local NetClient = require(coreCore:WaitForChild("NetClient")) :: any
 local NetServer = require(coreCore:WaitForChild("NetServer")) :: any
+local ObjectSet = require(arc:WaitForChild("struct"):WaitForChild("ObjectSet")) :: any
 local PerfCounter = require(coreCore:WaitForChild("PerfCounter")) :: any
 local PixmapPacker = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("PixmapPacker")) :: any
 local Renderer = require(coreCore:WaitForChild("Renderer")) :: any
@@ -158,6 +162,26 @@ local function music(resolver: (name: string) -> any): any
 	return loader
 end
 
+-- Maps.createAllPreviews makes the pictures of all the maps that have none in one frame, and a map can take a second. So it
+-- gets one map a frame. A place has the pictures of upstream's own maps (tools/files): these are the player's.
+local function makePreviews()
+	local maps = Vars.maps
+	local waiting = maps.previewList
+	if waiting.size == 0 then
+		return
+	end
+	local map = waiting:first()
+	waiting:remove(map)
+	maps.previewList = ObjectSet.with(map)
+	maps:createAllPreviews()
+	Core.app:post(function()
+		-- With what came in the meantime.
+		waiting:addAll(maps.previewList)
+		maps.previewList = waiting
+		Core.app:post(makePreviews)
+	end)
+end
+
 function Launcher.init(self: Launcher)
 	self:setup()
 end
@@ -202,9 +226,17 @@ function Launcher.setup(self: Launcher)
 	Vars.editor = MapEditor.new()
 	Vars.modDirectory:mkdirs()
 	Vars.mods:load()
+	-- The specs' place has a few of upstream's files, and Maps.load needs all of its maps.
+	if Core.files:internal("maps/default/maze.msav"):exists() then
+		Vars.maps:load()
+	end
 	Vars.schematics = Schematics.new()
 
 	Fonts.loadDefaultFont()
+
+	assets:loadRun("maps", Map, function()
+		Vars.maps:loadPreviews()
+	end)
 
 	Musics.load()
 	Sounds.load()
@@ -257,6 +289,16 @@ function Launcher.setup(self: Launcher)
 		Vars.content:load()
 		Vars.mods:loadModPatches()
 	end)
+	-- Maps.new looks for this loader, which upstream has queued by then: upstream's Vars.init runs as the assets load.
+	assets:getLoader(ContentLoader).loaded = function()
+		Core.app:post(makePreviews)
+	end
+
+	assets:loadRun("baseparts", BaseRegistry, function() end, function()
+		if Core.files:internal("basepartnames"):exists() then
+			Vars.bases:load()
+		end
+	end)
 
 	assets:load("sprites/schematic-background.png", Texture).loaded = function(texture: any)
 		texture:setWrap(Texture.TextureWrap["repeat"])
@@ -279,6 +321,9 @@ local function start(self: Launcher)
 		module:init()
 	end
 	Core.scene:find("discord"):remove()
+	Vars.ui.host.show = Notices.cantHost
+	Vars.ui.mods.show = Notices.noMods
+	Notices.about(Vars.ui.about)
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())
 	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })

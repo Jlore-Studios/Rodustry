@@ -486,6 +486,19 @@ tests["a blacklisted connection's address is remembered"] = function()
 	assert.truthy(Vars.netServer.admins:isDosBlacklisted("1.1.1.1"))
 end
 
+tests["an admin is one by both ids, and never without the second"] = function()
+	server()
+	local admins = Vars.netServer.admins
+	admins:adminPlayer("ann", "usid")
+	assert.truthy(admins:isAdmin("ann", "usid"))
+	assert.truthy(not admins:isAdmin("ann", "other"))
+	assert.truthy(not admins:isAdmin("bob", "usid"))
+	-- An admin of a save from before the second id: a player who sends none isn't that admin. (Java throws.)
+	local info = admins:getInfo("ann")
+	info.adminUsid = nil
+	assert.truthy(not admins:isAdmin("ann", nil))
+end
+
 tests["the enums are upstream's"] = function()
 	local actions = list(JavaEnum.values(Administration.ActionType), function(value)
 		return value.name

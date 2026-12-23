@@ -7,7 +7,7 @@
 -- The translation:
 -- - The statics (laserOpacity, unitLaserOpacity, bridgeOpacity) are this module's fields, which blocks read.
 -- - A Renderer listens for ResetEvent for good, as Java's does: make one a game. It makes Core.camera.
--- - update() times nothing with PerfCounter and asks for no OpenGL errors: there is no OpenGL here.
+-- - update() asks for no OpenGL errors: there is no OpenGL here.
 -- - graphics.clear() and what draw() puts on the draw list (src/view/DrawList) are the host's to show.
 -- - bubbles, splashes and fluidFrames are Luau arrays, from 1.
 -- - What draw() runs at each layer is made once, by passes(), and not every frame.
@@ -27,6 +27,7 @@ local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
+local PerfCounter = require("./PerfCounter")
 local Pixmap = require("../arc/graphics/Pixmap")
 local PixmapIO = require("../arc/graphics/PixmapIO")
 local Scl = require("../arc/scene/ui/layout/Scl")
@@ -327,6 +328,7 @@ end
 
 function Renderer.update(self: Renderer)
 	local kept, state, camera, graphics = Core.settings, Vars.state, Core.camera, Core.graphics
+	PerfCounter.render:begin()
 	Color.white:set(1, 1, 1, 1)
 
 	local baseTarget = self.targetscale
@@ -411,6 +413,8 @@ function Renderer.update(self: Renderer)
 
 		camera.position:sub(self.camShakeOffset)
 	end
+
+	PerfCounter.render:end_()
 end
 
 function Renderer.updateAllDarkness(self: Renderer)

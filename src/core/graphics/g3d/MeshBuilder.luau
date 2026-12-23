@@ -15,6 +15,7 @@ local Icosphere = require("../../arc/math/geom/Icosphere")
 local Mesh = require("../../arc/graphics/Mesh")
 local Num = require("../../java/Num")
 local PlanetGrid = require("./PlanetGrid")
+local Threads = require("../../arc/util/Threads")
 local Vec3 = require("../../arc/math/geom/Vec3")
 local VertexAttribute = require("../../arc/graphics/VertexAttribute")
 
@@ -200,6 +201,7 @@ function MeshBuilder.buildHex(a: any, divisions: number, radius: number, intensi
 	local heights = table.create(#grid.corners, 0)
 	for i, corner in grid.corners do
 		heights[i] = f32(f32(1 + f32(mesher:getHeight(corner.v) * scale)) * radius)
+		Threads.rest()
 	end
 	local position = 0
 
@@ -210,6 +212,8 @@ function MeshBuilder.buildHex(a: any, divisions: number, radius: number, intensi
 	local tmpCol = Color.new()
 
 	for _, tile in grid.tiles do
+		-- A planet has thousands, and takes a second.
+		Threads.rest()
 		if mesher:skip(tile.v) then
 			continue
 		end

@@ -425,6 +425,9 @@ end
 function Group.find(self: Group, name: string): any
 	local children = self.children
 	for i = 0, children.size - 1 do
+		if name == nil then
+			error("NullPointerException: the name is null", 0)
+		end
 		if children:get(i).name == name then
 			return children:get(i)
 		end
@@ -445,6 +448,9 @@ end
 function Group.findVisible(self: Group, name: string): any
 	local children = self.children
 	for i = 0, children.size - 1 do
+		if name == nil then
+			error("NullPointerException: the name is null", 0)
+		end
 		local child = children:get(i)
 		if child.name == name and child.visibleField then
 			return child

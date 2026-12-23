@@ -16,6 +16,8 @@ local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
 local sounds = require("./sounds")
+local Threads = require("../../src/core/arc/util/Threads")
+local UI = require("../../src/core/core/UI") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
 
@@ -90,6 +92,7 @@ joingame = Join Game
 servers.local = Local Servers
 save.map = Map: {0}
 unknown = Unknown
+mode.survival.name = Survival
 ok = OK
 ]],
 	["bundles/global.properties"] = "",
@@ -110,7 +113,9 @@ export type Shown = {
 	player: players.Player,
 	hidden: { [string]: boolean },
 	logged: { string },
+	-- Runs frames. One that fails is an error, but where the test has set fails.
 	frame: (count: number) -> (),
+	fails: boolean?,
 	-- Runs frames until the game is loaded.
 	load: () -> (),
 	objects: () -> number,
@@ -156,7 +161,14 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 			rendered, shown.hidden = clients.entry(player)
 			function shown.frame(count: number)
 				for _ = 1, count do
+					local warned = #player.world.warnings
 					rendered.fire(1 / 60)
+					for i = warned + 1, #player.world.warnings do
+						local text = player.world.warnings[i]
+						if not shown.fails and string.find(text, "a frame failed", 1, true) ~= nil then
+							error(text, 0)
+						end
+					end
 				end
 			end
 			function shown.load()
@@ -224,7 +236,9 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		for name, value in version do
 			Version[name] = value
 		end
-		NetClient.randomBytes, Links.links = bytes, links
+		Threads.setRest(nil)
+		Threads.setBeside(nil)
+		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads
 		Draw.sclField = scale

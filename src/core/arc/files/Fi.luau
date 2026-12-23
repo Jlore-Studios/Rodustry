@@ -544,7 +544,8 @@ function Fi.exists(self: Fi): boolean
 		if type_ == FileType.internal and self:file():exists() then
 			return true
 		end
-		return FileSystem.current.resource(forward(self.fileField:getPath())) ~= nil
+		local path, has = forward(self.fileField:getPath()), FileSystem.current.hasResource
+		return if has ~= nil then has(path) else FileSystem.current.resource(path) ~= nil
 	end
 	return self:file():exists()
 end

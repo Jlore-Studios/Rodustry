@@ -49,6 +49,7 @@ local Lines = require("../arc/graphics/g2d/Lines")
 local Long = require("../java/Long")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local lazy = require("../java/lazy")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Pal = require("../graphics/Pal")
 local Scaling = require("../arc/util/Scaling")
@@ -74,6 +75,7 @@ local World = require("../core/World")
 
 local f32 = Num.f32
 local is = EntityProcess.is
+
 -- Java's static legOffset, which draw and the legs share.
 local legOffset = Vec2.new()
 
@@ -148,9 +150,9 @@ local function Floor(): any
 end
 
 -- mindustry.content.Blocks and mindustry.ai.types.LogicAI, required on first use.
-local function Blocks(): any
+local Blocks = lazy(function(): any
 	return (require :: any)("../content/Blocks")
-end
+end)
 
 local function LogicAI(): any
 	return (require :: any)("../ai/types/LogicAI")
@@ -432,7 +434,7 @@ function UnitType.construct(self: UnitType, name: string)
 			else ai("CommandAI").new()
 	end
 	-- Creates a new instance of this unit class.
-	self.constructor = UnitType.constructorOf(name, "UnitEntity")
+	self.constructor = UnitType.constructorOf(self.name, "UnitEntity")
 
 	-- list of "abilities", which are various behaviors that update each frame
 	self.abilities = Seq.new()
@@ -1387,7 +1389,6 @@ function UnitType.init(self: UnitType)
 
 	if self.treadEffect == nil then
 		local Effect = ContentData.module("mindustry.entities.Effect")
-		-- The new effect joins the content effects after Fx's, as Java's Effect.all holds it (ContentData's note).
 		local tread = Effect.new(50, function(e: any)
 			Draw.color(Tmp.c1:set(e.color):mul(1.5))
 			Fx.rand:setSeed(e.id)
@@ -1399,7 +1400,6 @@ function UnitType.init(self: UnitType)
 				Fill.circle(x, y, size * Fx.rand:random(0.8, 1.1) + 0.3)
 			end
 		end):setLayer(Layer.debris)
-		ContentData.registerCreatedEffect(tread)
 		self.treadEffect = tread
 	end
 
@@ -1878,7 +1878,8 @@ function UnitType.researchRequirements(self: UnitType): { any }
 	if stacks ~= nil then
 		local out: { any } = table.create(#stacks)
 		for i, stack in stacks do
-			out[i] = ItemStack.new(stack.item, UI.roundAmount(Num.toInt(stack.amount * self.researchCostMultiplier)))
+			out[i] =
+				ItemStack.new(stack.item, UI.roundAmount(Num.toInt(f32(stack.amount * self.researchCostMultiplier))))
 		end
 
 		-- remove zero-requirements for automatic unlocks
@@ -2504,7 +2505,7 @@ function UnitType.drawMech(self: UnitType, mech: any)
 	local extension = Mathf.lerp(mech:walkExtend(false), 0, e)
 	local boostTrns = f32(e * 2)
 
-	local floor = if unit:isFlying() then (require :: any)("../content/Blocks").air else unit:floorOn()
+	local floor = if unit:isFlying() then Blocks().air else unit:floorOn()
 
 	if floor.isLiquid then
 		Draw.color(Color.white, floor.mapColor, 0.5)

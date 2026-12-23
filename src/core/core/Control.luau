@@ -22,6 +22,7 @@ local Build = require("../world/Build") :: any
 local Building = require("../entities/Building") :: any
 local Core = require("../arc/Core")
 local CoreBlock = require("../world/blocks/storage/CoreBlock") :: any
+local Dialog = require("../arc/scene/ui/Dialog") :: any
 local Draw = require("../arc/graphics/g2d/Draw") :: any
 local Effect = require("../entities/Effect") :: any
 local EventType = require("../game/EventType") :: any
@@ -36,6 +37,7 @@ local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
 local Music = require("../arc/audio/Music") :: any
 local Num = require("../java/Num")
+local Obj = require("../java/Obj")
 local Objectives = require("../game/Objectives") :: any
 local Player = require("../entities/Player") :: any
 local PowerGraph = require("../world/blocks/power/PowerGraph") :: any
@@ -215,7 +217,10 @@ local function listen(self: Control)
 					Vars.player.admin = true
 				end)
 				if not ok then
-					Vars.ui:showException("@server.error", e)
+					if not Throwable.isIOException(e) then
+						error(e, 0)
+					end
+					Vars.ui:showException("@server.error", Throwable.of(e))
 					state:set(State.menu)
 				end
 			end
@@ -522,9 +527,11 @@ end
 
 function Control.playMap(_self: Control, map: any, rules: any, playtest: boolean?)
 	Vars.ui:loadAnd(function()
-		local state: any, world = Vars.state, Vars.world
+		local world = Vars.world
 		Vars.logic:reset()
 		world:loadMap(map, rules)
+		-- a reset makes a new state
+		local state: any = Vars.state
 		local oldRules = state.rules
 		rules:retainContentFields(oldRules)
 		state.rules = rules
@@ -640,8 +647,8 @@ end
 
 function Control.playSectorReloader(self: Control, origin: any?, sector: any, reloader: any)
 	Vars.ui:loadAnd(function()
-		local state, world = Vars.state, Vars.world
-		if self.saves:getCurrent() ~= nil and state:isGame() then
+		local world = Vars.world
+		if self.saves:getCurrent() ~= nil and Vars.state:isGame() then
 			self.saves:getCurrent():save()
 			self.saves:resetSave()
 		end
@@ -670,6 +677,8 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 			-- in the meta due to remapping.
 			slot:load(world:makeSectorContext(sector))
 			slot:setAutosave(true)
+			-- a reset makes a new state
+			local state = Vars.state
 			state.rules.sector = sector
 			state.rules.cloudColor = sector.planet.landCloudColor
 
@@ -750,10 +759,10 @@ function Control.playNewSector(
 	params: any?,
 	beforePlay: (() -> ())?
 )
-	local state = Vars.state
 	reloader:begin()
 	Vars.world:loadSector(sector, params or WorldParams.new())
-	state.rules.sector = sector
+	-- a reset, and a preset's map, make a new state
+	Vars.state.rules.sector = sector
 	sector.info.origin = origin
 	sector.info.destination = origin
 	sector.info.attempts += 1
@@ -762,13 +771,13 @@ function Control.playNewSector(
 		beforePlay()
 	end
 
-	Events.fire(EventType.RulesLoadEvent.new(state.rules))
+	Events.fire(EventType.RulesLoadEvent.new(Vars.state.rules))
 	Vars.logic:play()
 	self.saves:saveSector(sector)
 	Events.fire(EventType.SectorLaunchEvent.new(sector))
 	Events.fire(Trigger.newGame)
 	reloader:end_()
-	state:set(State.playing)
+	Vars.state:set(State.playing)
 end
 
 function Control.isHighScore(self: Control): boolean
@@ -957,7 +966,7 @@ function Control.update(self: Control)
 	if Core.assets == nil then
 		return
 	end
-	local state, kept, player, camera = Vars.state, Core.settings, Vars.player, Core.camera
+	local kept, player, camera = Core.settings, Vars.player, Core.camera
 
 	self.saves:update()
 
@@ -996,6 +1005,8 @@ function Control.update(self: Control)
 		end
 	end
 
+	-- What the updates above run may reset the game, which makes a new state.
+	local state = Vars.state
 	if state:isGame() then
 		updateGame(self)
 	else
@@ -1005,8 +1016,12 @@ function Control.update(self: Control)
 		end
 
 		local children = Core.scene.root:getChildren()
-		-- No Dialog is ported, so the root's last child isn't one.
-		if not Core.scene:hasDialog() and not children:isEmpty() and Core.input:keyTap(KeyCode.back) then
+		if
+			not Core.scene:hasDialog()
+			and not children:isEmpty()
+			and not Obj.instanceOf(children:peek(), Dialog)
+			and Core.input:keyTap(KeyCode.back)
+		then
 			Vars.platform:hide()
 		end
 	end

@@ -78,14 +78,70 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   Checked with `train/1223-1330`: the full run gave 3961 passed and 0 failed, content parity has no mismatch, and all 137
   parity scenarios agree.
 
+- Slice 11, `lane/payloads-11-speed` (M17, contains `lane/bench-04-native`): the lane's part of a tick, which is `consumers`,
+  `modules` and the blocks in `defense`, `production`, `liquid`, `units` and `payloads`. The mean of a tick,
+  in ms, against the same code without the change (`bench compare`, three runs each, the same world hashes):
+
+  | world | before | after | |
+  |---|---|---|---|
+  | serpulo | 41.36 | 39.39 | 0.95 times |
+  | hex | 28.77 | 27.11 | 0.94 times |
+  | tower | 4.73 | 4.14 | 0.87 times |
+
+  What changed, each with the same result as before:
+  - `ConsumeLiquidFilter.getConsumed` looks at the amounts first and asks its filter only about a liquid that is there.
+  - `ItemModule.has` tells an item by its id, and reads the amounts itself.
+  - A turret asks once a tick whether a player controls it, doesn't ease its recoil, heat and warmup from 0 to 0, and has
+    no target to validate when it has none. `ReloadTurret.updateCooling` asks the coolant's efficiency once.
+  - `LiquidTurret.findTarget` looks only at the tiles in the world with a fire.
+  - `Drill.getDrillTime` doesn't look for a multiplier in an empty map.
+
+  `TurretShortcuts.spec` holds the turrets' two shortcuts to upstream's own loop and order. Checked with
+  `train/1223-1500`: 4440 tests passed and 0 failed before that spec's three were added, content parity has no mismatch,
+  and all 142 parity scenarios agree.
+
+  Tried and left out, since it gained nothing (1.00 times): drills, crafters and pumps that don't ease a warmup that is
+  already there.
+
+- Slice 12, `lane/payloads-12-planet-dialog` (contains `train/1223-1900`): the launch pad and the accelerator with the
+  planets' dialog itself, which the game lane has ported (`CampaignDialog.spec`). Nothing had to change in either. Five
+  wrong versions of the calls between them were tried, and the spec catches each. Upstream's planets name no
+  `launchCandidates`, so the game's accelerator opens the dialog with nothing picked.
+- Slice 13, `lane/payloads-13-defense-reading` (contains `origin/train/1223-1900` at a994a73a): a second reading of
+  `src/core/world/blocks/defense`, which the defense lane wrote. All 27 files were read whole, line by line, next to
+  their Java: `AutoDoor`, `BaseShield`, `BuildTurret`, `Door`, `ForceProjector`, `MendProjector`, `OverdriveProjector`,
+  `Radar`, `RegenProjector`, `ShieldWall`, `ShockMine`, `ShockwaveTower`, `TargetDummy`, `Thruster` and `Wall`, and in
+  `turrets` `BaseTurret`, `ContinuousLiquidTurret`, `ContinuousTurret`, `ItemTurret`, `LaserTurret`, `LiquidTurret`,
+  `PayloadAmmoTurret`, `PointDefenseTurret`, `PowerTurret`, `ReloadTurret`, `TractorBeamTurret` and `Turret`, and the
+  regions they load (`ContentRegions`). Every difference found but the one below is fixed, and `Reading.spec` fails without
+  each fix (`payloads-reading.json`, from `VectorsPayloadsReading.java`):
+  - an `ItemTurret`'s consumer had no `build` of its own, so a turret's panel looked for the item in its inventory, which
+    is always empty, and never marked the ammo it had. It also left out a hidden item;
+  - a `PayloadAmmoTurret`'s had none either: it showed no units, and marked every block held and not the one fired next.
+    Its `efficiency` took any building with payloads for such a turret;
+  - a `BuildTurret`'s building had no `shouldAutoTarget`, which `MobileInput` calls: a player controlling a build tower on
+    a phone, with automatic targeting on, stopped the input with an error.
+
+  Two comments that said what isn't so are right now (`AutoDoor`'s `rect`, `BaseShield`'s `super.read`). Seen and left:
+  `TractorBeamTurret.draw` gives `absin` 0.6 as a double, which changes the last bit of the float, but no color of two
+  million moments. No float product, int division or null of the others differs.
+
+  Checked: the full run gave 4695 passed and 1 failed, and content parity and all 159 parity scenarios agree. The one was
+  `Turrets.spec`'s stand-in for a `PayloadAmmoTurret`'s building, a table of no class, for which upstream's `instanceof`
+  gives 0. It is of that class now, with the same numbers expected, and passes.
+
 ## Next
 
-No file of the lane is `partial` or `todo`. Once the planet dialog is in (Needs), check that the accelerator and the
-launch pad open it.
+No file of the lane is `partial` or `todo`. The lane's functions are no longer among the ones that take most of a tick, but
+for `TurretBuild.updateTile`, most of whose time is in what it calls. Among the 50 hottest functions of each world on
+`train/1223-1900`, by their own time under the profiler, the lane's take 4.2 of 35.2 ms in serpulo, 2.3 of 26.9 in hex and
+1.0 of 4.4 in tower. It is spread over many small calls, so trimming more would gain less than `bench compare` can tell
+from noise, and would move the turrets away from upstream's code.
 
 ## Needs
 
-- `game`: `PlanetDialog` (`Vars.ui.planet`), which the accelerator and the launch pad open.
+- `bench`: `BuildingComp.updateConsumption` rounds its constant `0.0000001` for each consumer of each building, each tick.
+  A local of the module would do.
 
 Other lanes' blocks that wait for `ItemSelection` (sorters, unloaders, the sandbox sources, duct routers) can use it.
 
@@ -138,6 +194,9 @@ same rows of five.
 The bars: 121 changes. What survives `BlockBars.spec` and the blocks' own specs: two in a block
 producer's `init`, which `PayloadBuildings.spec` catches, one in a landing pad's stats, which `StatElements.spec` catches, a power use for a loader without power, which no loader is, and a liquid bar
 that a landing pad has already. The two texts: five changes, none survives.
+
+The speedups: 20 changes, of which 16 fail the specs there were. `TurretShortcuts.spec` catches three more, and the last (no
+bound on `y` in `LiquidTurret.findTarget`) reads only slots outside the array, which are empty.
 
 ## Open problems
 

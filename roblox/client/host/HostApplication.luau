@@ -5,7 +5,8 @@
 --   local app = HostApplication.new(playerGui, camera, assets, files)   takes Core's fields over
 --   app:addListener(...)
 --   app:init()
---   app:frame(seconds)                                           on RenderStepped
+--   app:frame(seconds)                                           a frame, which raises what goes wrong in it
+--   app:step(seconds, loaded)                                    on RenderStepped: a frame, and what comes after a fault
 --
 -- A phone or a tablet, whose player only has fingers, is Android to the game; anything else is a desktop.
 local Players = game:GetService("Players")
@@ -18,6 +19,8 @@ local HostGraphics = require("./HostGraphics")
 local HostInput = require("./HostInput")
 local Speakers = require("../audio/Speakers")
 local TextPrompt = require("./TextPrompt")
+local Breaks = require("../Breaks")
+local Notices = require("../Notices")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
 local util = arc:WaitForChild("util")
@@ -29,6 +32,8 @@ local Audio = require(arc:WaitForChild("audio"):WaitForChild("Audio")) :: any
 local Fi = require(arc:WaitForChild("files"):WaitForChild("Fi")) :: any
 local Settings = require(arc:WaitForChild("Settings")) :: any
 local Seq = require(arc:WaitForChild("struct"):WaitForChild("Seq")) :: any
+local Threads = require(util:WaitForChild("Threads")) :: any
+local Time = require(util:WaitForChild("Time")) :: any
 local TaskQueue = require(util:WaitForChild("TaskQueue")) :: any
 
 local HostApplication = setmetatable({}, Application)
@@ -37,6 +42,8 @@ HostApplication.__index = HostApplication
 -- How often what the player changed is handed to app.keep, in seconds. A player can leave without a word, so it can't wait
 -- for that.
 HostApplication.KEEP_SECONDS = 10
+-- When so many frames in a row have failed, the next would too.
+HostApplication.MOST_FAILURES = 300
 
 export type HostApplication = any
 
@@ -64,8 +71,17 @@ function HostApplication.new(
 		-- The host's: takes the player's files that changed (HostFiles.Change), to give them back on the next visit.
 		keep = nil :: ((changes: { HostFiles.Change }) -> ())?,
 		unkept = 0,
+		-- The host's: puts right what a frame that failed left half done.
+		recover = nil :: (() -> ())?,
+		failures = 0,
+		running = false,
+		fault = nil :: string?,
 	}, HostApplication)
 	Core.app = self
+	-- The game's clock goes on by the frames from here (Time.updateGlobal). Files and saves have dates.
+	Time.setMillis(DateTime.now().UnixTimestampMillis)
+	Threads.setRest(Breaks.rest)
+	Threads.setBeside(Breaks.beside)
 	self.files = files or HostFiles.new()
 	self.files:use()
 	Core.settings = Settings.new()
@@ -159,6 +175,46 @@ function HostApplication.frame(self: HostApplication, seconds: number)
 	end
 end
 
+-- What went wrong, with where: what drew into a list has said that already (Screen.into).
+local function traced(fault: any): string
+	local text = tostring(fault)
+	return if string.find(text, "\n", 1, true) == nil then `{text}\n{debug.traceback()}` else text
+end
+
+-- A frame, after which the game goes on whatever went wrong in it. Upstream's client closes with a report at any fault,
+-- and here that would throw a player out of the server for a button that fails. So the log says what it was, once, and the
+-- next frame comes. A game that hasn't loaded has none, and one whose every frame fails is over.
+function HostApplication.step(self: HostApplication, seconds: number, loaded: boolean)
+	if self.failures >= HostApplication.MOST_FAILURES then
+		return
+	end
+	-- A frame that reads one of the game's files waits for the server, and Roblox's next ones don't wait for it.
+	if self.running then
+		return
+	end
+	self.running = true
+	Breaks.begin()
+	local ok, fault = xpcall(self.frame, traced, self, seconds)
+	self.running = false
+	if ok then
+		self.failures = 0
+		return
+	end
+	if fault ~= self.fault then
+		self.fault = fault
+		warn(`Rodustry: a frame failed: {fault}`)
+	end
+	-- Or the next frame would hear the same key again, and fail as this one did.
+	self.input:postUpdate()
+	if self.recover ~= nil then
+		self.recover()
+	end
+	self.failures = if loaded then self.failures + 1 else HostApplication.MOST_FAILURES
+	if self.failures >= HostApplication.MOST_FAILURES then
+		Players.LocalPlayer:Kick("The game had a problem and had to stop. Join again to go on.")
+	end
+end
+
 function HostApplication.getType(self: HostApplication): any
 	return self.kind
 end
@@ -179,6 +235,17 @@ end
 function HostApplication.setClipboardText(self: HostApplication, text: string)
 	self.clipboard = text
 	self.clipboardNewer = true
+end
+
+function HostApplication.openFolder(_self: HostApplication, _file: string): boolean
+	Notices.noFiles()
+	return false
+end
+
+-- True, though nothing opened: for false the game says that it copied the address, which the player can't paste.
+function HostApplication.openURI(_self: HostApplication, _uri: string): boolean
+	Notices.noLinks()
+	return true
 end
 
 -- A game can't close the window, but a player's own can send them out.

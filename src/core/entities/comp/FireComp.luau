@@ -200,7 +200,7 @@ function FireComp.draw(entity: any)
 		end
 	end
 
-	local alpha = Mathf.clamp(entity.warmup / warmupDuration)
+	local alpha = Mathf.clamp(f32(entity.warmup / warmupDuration))
 	Draw.color(1, 1, 1, alpha)
 	Draw.z(Layer.effect)
 	Draw.rect(
@@ -210,7 +210,7 @@ function FireComp.draw(entity: any)
 	)
 	Draw.reset()
 
-	Drawf.light(entity.x, entity.y, 50 + Mathf.absin(5, 5), Pal.lightFlame, f32(0.6) * alpha)
+	Drawf.light(entity.x, entity.y, 50 + Mathf.absin(5, 5), Pal.lightFlame, f32(f32(0.6) * alpha))
 end
 
 function FireComp.clipSize(_entity: any): number

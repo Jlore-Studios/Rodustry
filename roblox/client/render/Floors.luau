@@ -5,26 +5,41 @@
 -- one of its layers was drawn anew, one chunk a frame, the ones nearest the camera first (ChunkGrid).
 --
 -- A chunk that can't be baked, for lack of memory or of the right to read an image, is left to SpriteFrame, which shows
--- its sprites one by one. What upstream draws between two layers of liquid (drawUnderwater's) shows over all of the
+-- its sprites one by one. For lack of memory it is tried again now and then. What upstream draws between two layers of liquid (drawUnderwater's) shows over all of the
 -- chunk's floor.
 local ChunkGrid = require("./ChunkGrid")
+
+-- How many frames a chunk that there was no memory for waits until it is tried again.
+local AGAIN = 300
 
 local Floors = {}
 Floors.__index = Floors
 
 -- A FloorBaker.
 export type Baker = {
-	bake: (self: any, chunk: ChunkGrid.Chunk, lists: { any }, pause: (() -> ())?) -> (boolean, boolean),
+	-- sharp is how many pixels to give a unit, as see was told.
+	bake: (
+		self: any,
+		chunk: ChunkGrid.Chunk,
+		lists: { any },
+		pause: (() -> ())?,
+		sharp: number?
+	) -> (boolean, boolean),
 	place: (self: any, chunk: ChunkGrid.Chunk, level: number) -> (),
 	drop: (self: any, chunk: ChunkGrid.Chunk) -> (),
+	rest: (self: any) -> (),
 }
 
 type Record = {
 	-- The chunk's steps by their layer's id from 1, or false, and what they were when it was baked.
 	steps: { any },
 	baked: { any },
-	-- Whether it can't be baked.
+	-- Whether it can't be baked, and the frame to try again, if that may help.
 	failed: boolean,
+	again: number?,
+	-- How sharp it is to be, and how sharp it was when it was baked.
+	sharp: number?,
+	bakedSharp: number?,
 	-- The levels its images are to be at, and the last frame that said so.
 	ground: number,
 	walls: number,
@@ -95,20 +110,34 @@ function Floors.forget(self: Floors)
 	for chunk in old do
 		drop(self, chunk)
 	end
+	self.ground:rest()
+	self.walls:rest()
 	self.grid = ChunkGrid.new(self.wide, self.high, self.options.limit)
 end
 
--- A step of the frame's list draws a chunk's layer, at a level. False if it isn't shown by an image.
-function Floors.see(self: Floors, step: any, level: number): boolean
+-- A step of the frame's list draws a chunk's layer, at a level. False if it isn't shown by an image. sharp is for a baker
+-- whose images aren't always as sharp: another one than before has the chunk baked again.
+function Floors.see(self: Floors, step: any, level: number, sharp: number?): boolean
 	resize(self)
 	local chunk = self.grid:at(step.x, step.y)
 	local record = self.records[chunk]
 	if record == nil then
-		record = { steps = step.chunk, baked = {}, failed = false, ground = level, walls = level, seen = -1 }
+		record = {
+			steps = step.chunk,
+			baked = {},
+			failed = false,
+			again = nil,
+			sharp = sharp,
+			bakedSharp = sharp,
+			ground = level,
+			walls = level,
+			seen = -1,
+		}
 		self.records[chunk] = record
 	end
-	record.steps = step.chunk
-	if record.baked[step.layer.id + 1] ~= step then
+	record.steps, record.sharp = step.chunk, sharp
+	local again = record.again ~= nil and self.frame >= record.again
+	if record.baked[step.layer.id + 1] ~= step or record.bakedSharp ~= sharp or again then
 		self.grid:mark(step.x, step.y)
 	end
 	if step.layer == self.options.walls then
@@ -127,7 +156,8 @@ local function bake(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 	local walls = self.options.walls.id + 1
 	local steps = table.clone(record.steps)
 	-- Whatever becomes of it, these aren't tried again.
-	record.baked = steps
+	local sharp = record.sharp
+	record.baked, record.bakedSharp = steps, sharp
 	local ground = {}
 	for i, step in steps do
 		if step and i ~= walls then
@@ -137,13 +167,13 @@ local function bake(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 	local pause = self.options.pause
 	local ok, lost = true, false
 	if #ground > 0 then
-		ok, lost = self.ground:bake(chunk, ground, pause)
+		ok, lost = self.ground:bake(chunk, ground, pause, sharp)
 	else
 		self.ground:drop(chunk)
 	end
 	if ok and not lost then
 		if steps[walls] then
-			ok, lost = self.walls:bake(chunk, { steps[walls].list }, pause)
+			ok, lost = self.walls:bake(chunk, { steps[walls].list }, pause, sharp)
 		else
 			self.walls:drop(chunk)
 		end
@@ -155,6 +185,7 @@ local function bake(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 		return
 	end
 	record.failed = not ok or lost
+	record.again = if ok then nil else self.frame + AGAIN
 	if record.failed then
 		self.ground:drop(chunk)
 		self.walls:drop(chunk)
@@ -165,10 +196,11 @@ local function bake(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 end
 
 -- Ends a frame that showed the box from (left, bottom) to (right, top), in world units: bakes a chunk, if one is due.
-function Floors.finish(self: Floors, left: number, bottom: number, right: number, top: number)
+-- Returns whether one was, and none is on the way.
+function Floors.finish(self: Floors, left: number, bottom: number, right: number, top: number): boolean
 	self.frame += 1
 	if self.busy then
-		return
+		return false
 	end
 	resize(self)
 	local due, gone = self.grid:update(left, bottom, right, top, 1)
@@ -177,8 +209,10 @@ function Floors.finish(self: Floors, left: number, bottom: number, right: number
 	end
 	local chunk = due[1]
 	local record = if chunk ~= nil then self.records[chunk] else nil
-	if chunk == nil or record == nil then
-		return
+	if chunk == nil then
+		return false
+	elseif record == nil then
+		return true
 	end
 	self.busy = true
 	coroutine.wrap(function()
@@ -191,6 +225,7 @@ function Floors.finish(self: Floors, left: number, bottom: number, right: number
 			error(why, 0)
 		end
 	end)()
+	return not self.busy
 end
 
 return Floors

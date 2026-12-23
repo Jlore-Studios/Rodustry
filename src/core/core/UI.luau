@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the dialogs no lane has ported yet stand in for themselves, and labels wait for WorldLabel.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DiscordDialog, a link out of Roblox, is left out: a stand-in that is never shown.
 
 -- The game's user interface: its fragments and dialogs, and the messages anything can show.
 --
@@ -10,11 +10,13 @@
 -- - Upstream's fields are there once init makes them, so a host or a test can set hudfrag, loadfrag and the rest itself.
 -- - loadUnits is the part of init that formatAmount needs.
 -- - init requires what it makes as it makes it, since the fragments and dialogs use this module.
--- - Not yet ported: the dialogs that init makes with absent(name). Each says it isn't shown, which it never is, and
---   errors on anything else. The change that ports one requires it in its place. PerfCounter's timing of update is left
---   out with the rest of its (Logic's header).
+-- - init lets a host rest (Threads.rest) between the dialogs, which take long to make.
+-- - printed and shown are the port's own: Roblox has every text filtered that another player sees.
+-- - DiscordDialog opens a link that Roblox doesn't allow, so leftOut(name) stands for it: it isn't shown, which it never
+--   is, and errors on anything else. A host removes the menu's button for it.
 local Actions = require("../arc/scene/actions/Actions")
 local Align = require("../arc/util/Align")
+local AssetDescriptor = require("../arc/assets/AssetDescriptor")
 local ClickListener = require("../arc/scene/event/ClickListener")
 local Collapser = require("../arc/scene/ui/layout/Collapser")
 local Color = require("../arc/graphics/Color")
@@ -47,6 +49,7 @@ local Styles = require("../ui/Styles")
 local Table = require("../arc/scene/ui/layout/Table")
 local Tex = require("../gen/Tex")
 local TextField = require("../arc/scene/ui/TextField")
+local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 local Tooltip = require("../arc/scene/ui/Tooltip")
 local Touchable = require("../arc/scene/event/Touchable")
@@ -64,18 +67,18 @@ export type UI = any
 -- Float.MAX_VALUE
 local FLOAT_MAX = 3.4028234663852886e38
 
--- What stands for a dialog that isn't ported yet.
-local function absent(name: string): any
+-- What stands for a dialog that is left out.
+local function leftOut(name: string): any
 	return setmetatable({
 		isShown = function(): boolean
 			return false
 		end,
 	}, {
 		__index = function(_, key: any): never
-			return error(`UI: not yet ported ({name}.{key})`, 0)
+			return error(`UI: left out ({name}.{key})`, 0)
 		end,
 		__newindex = function(_, key: any): never
-			return error(`UI: not yet ported ({name}.{key})`, 0)
+			return error(`UI: left out ({name}.{key})`, 0)
 		end,
 	})
 end
@@ -106,7 +109,15 @@ function UI.new(): UI
 end
 
 UI.getName = Loadable.getName
-UI.getDependencies = Loadable.getDependencies
+
+function UI.getDependencies(_self: UI): any
+	return Seq.with(
+		AssetDescriptor.new((require :: any)("./Control")),
+		AssetDescriptor.new("outline", Font),
+		AssetDescriptor.new("default", Font),
+		AssetDescriptor.new((require :: any)("../mod/Mods"))
+	)
+end
 
 function UI.loadColors()
 	Colors.put("accent", Pal.accent)
@@ -214,35 +225,49 @@ function UI.init(self: UI)
 	self.loadfrag = (require :: any)("../ui/fragments/LoadingFragment").new()
 	self.consolefrag = (require :: any)("../ui/fragments/ConsoleFragment").new()
 	self.perffrag = (require :: any)("../ui/fragments/PerformanceFragment").new()
+	Threads.rest()
 
 	self.picker = (require :: any)("../ui/dialogs/ColorPicker").new()
 	self.effects = (require :: any)("../ui/dialogs/EffectsDialog").new()
+	Threads.rest()
 	self.editor = (require :: any)("../editor/MapEditorDialog").new()
+	Threads.rest()
 	self.controls = (require :: any)("../ui/dialogs/KeybindDialog").new()
+	Threads.rest()
 	self.restart = (require :: any)("../ui/dialogs/GameOverDialog").new()
 	self.join = (require :: any)("../ui/dialogs/JoinDialog").new()
-	self.discord = absent("DiscordDialog")
+	Threads.rest()
+	self.discord = leftOut("DiscordDialog")
 	self.load = (require :: any)("../ui/dialogs/LoadDialog").new()
 	self.custom = (require :: any)("../ui/dialogs/CustomGameDialog").new()
+	Threads.rest()
 	self.language = (require :: any)("../ui/dialogs/LanguageDialog").new()
+	Threads.rest()
 	self.database = (require :: any)("../ui/dialogs/DatabaseDialog").new()
+	Threads.rest()
 	self.settings = (require :: any)("../ui/dialogs/SettingsMenuDialog").new()
+	Threads.rest()
 	self.host = (require :: any)("../ui/dialogs/HostDialog").new()
 	self.paused = (require :: any)("../ui/dialogs/PausedDialog").new()
+	Threads.rest()
 	self.about = (require :: any)("../ui/dialogs/AboutDialog").new()
 	self.bans = (require :: any)("../ui/dialogs/BansDialog").new()
 	self.admins = (require :: any)("../ui/dialogs/AdminsDialog").new()
 	self.traces = (require :: any)("../ui/dialogs/TraceDialog").new()
 	self.maps = (require :: any)("../ui/dialogs/EditorMapsDialog").new()
+	Threads.rest()
 	self.content = (require :: any)("../ui/dialogs/ContentInfoDialog").new()
 	self.planet = (require :: any)("../ui/dialogs/PlanetDialog").new()
 	self.research = (require :: any)("../ui/dialogs/ResearchDialog").new()
+	Threads.rest()
 	self.mods = (require :: any)("../ui/dialogs/ModsDialog").new()
-	self.schematics = absent("SchematicsDialog")
+	self.schematics = (require :: any)("../ui/dialogs/SchematicsDialog").new()
+	Threads.rest()
 	self.logic = (require :: any)("../logic/LogicDialog").new()
 	self.fullText = (require :: any)("../ui/dialogs/FullTextDialog").new()
 	self.campaignComplete = (require :: any)("../ui/dialogs/CampaignCompleteDialog").new()
 	self.campaignRules = (require :: any)("../ui/dialogs/CampaignRulesDialog").new()
+	Threads.rest()
 
 	local scene: any = Core.scene
 	local group = scene.root
@@ -262,7 +287,9 @@ function UI.init(self: UI)
 	scene:add(self.hudGroup)
 
 	self.hudfrag:build(self.hudGroup)
+	Threads.rest()
 	self.menufrag:build(self.menuGroup)
+	Threads.rest()
 	self.chatfrag:build(self.hudGroup)
 	self.minimapfrag:build(self.hudGroup)
 	self.listfrag:build(self.hudGroup)
@@ -888,6 +915,16 @@ function UI.roundAmount(number: number): number
 	else
 		return number
 	end
+end
+
+-- A host's own: what this player may see of a text that a processor or another player wrote. It is asked each time the text
+-- is drawn, and may say "" until it knows.
+UI.printed = nil :: ((text: string) -> string)?
+
+-- What this player sees of such a text.
+function UI.shown(text: string): string
+	local printed = UI.printed
+	return if printed ~= nil then printed(text) else text
 end
 
 -- s with the icon font's character in place of each :name: that names one, or a content whose icon Fonts has loaded.

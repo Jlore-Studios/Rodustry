@@ -9,13 +9,14 @@ where a file says `--!native`), on a cloud container's 2.3 GHz Xeon, the middle 
 
 | Scenario | mean | p95 | worst | opening | against 16.7 ms |
 |---|---|---|---|---|---|
-| `serpulo`: 6,600 buildings, 280 units | 54.8 | 70.8 | 913 | 5,192 | 3.3 times too slow |
-| `hex`: 16 players with a base and 14 units each | 46.2 | 73.4 | 191 | 536 | 2.8 times too slow |
-| `tower`: wave 40, 44 enemies, 360 buildings | 5.7 | 8.4 | 13 | 16 | holds, with room |
+| `serpulo`: 6,600 buildings, 280 units | 36.5 | 41.9 | 75 | 598 | 2.2 times too slow |
+| `hex`: 16 players with a base and 14 units each | 31.9 | 47.6 | 82 | 163 | 1.9 times too slow |
+| `tower`: wave 40, 44 enemies, 360 buildings | 5.5 | 7.2 | 11 | 18 | holds, with room |
+| `logic`: 300 processors, 200 displays (of `systems`) | 17.0 | 20.3 | 25 | 19 | just over, with nothing else in the world |
 
 So today a server could hold a full tower defense wave, but neither a full hex round nor a large late map: those would run at
-about 22 and 18 ticks a second. `serpulo` would also stand still for 5 s as it starts, and for a second in the middle. The
-first baseline, before any of this, was 113, 88 and 11 ms.
+about 31 and 27 ticks a second. `serpulo` would also stand still for 0.6 s as it starts. The first baseline was 113, 88 and
+11 ms. Clients cost more on top: see "What clients cost".
 
 These are not Roblox's own numbers: nobody has run the port on a Roblox server yet. Its processors and its native code
 differ, so take them as a guide to size, not as a promise.
@@ -41,6 +42,42 @@ differ, so take them as a guide to size, not as a promise.
      `debug.dumpcodesize()`.
    - The directive is one line in files of `pathfinding` and `maps` as well. The coordinator gave this lane that part.
 
+3. `lane/bench-05-buildings`: by `compare`, a tick takes 0.94 of the time in all three scenarios.
+   - `settleClasses` in the API: a method that a class inherits is found by a slower path, once for each class on the way. A
+     server calls it once and every class of a block, a building or a consumer has its own copy, as Java's classes do. The
+     bench calls it. It isn't done on its own, because specs replace methods of `Building` and `Block`. Doing the same for
+     units, bullets and the rest gave nothing that could be measured.
+   - `BuildingComp.updateConsumption` takes methods from the class instead of the building, and skips a multiplication by 1.
+   - The profiler finds out what it costs itself and takes that off. Before, that was twice the tick, and it hid what was slow.
+   - `lune run bench allocations <name>`: `serpulo` makes about 100 KB of garbage a tick. Garbage isn't what is slow.
+
+4. `lane/bench-06-clients`: what clients cost, and a join in two thirds of the time.
+   - `lune run bench clients`: four clients join late, and it prints how long the server stands still for each, what snapshots
+     take, and what goes over the wire to one of them, by call. `lune run bench joins <name>` is a join's profile.
+   - A join wrote the whole world while everybody waited. Its bytes are the same as before; the numbers are below.
+     The streams and the save writer say `--!native`, `DeflaterOutputStream` writes a byte without a buffer for it,
+     `SaveVersion.writeMap` reads the ids of its tiles without calls, and `Zlib` compares four bytes at a time.
+   - Tried and left out, because `compare`'s way of measuring showed no gain: hash chains in buffers, chunks without closures,
+     `moduleBitmask` without `Integer`.
+   - The loader fails for a missing module in Lune's words. `java/Class` looks for modules by that message, so a client's join
+     broke in the bench, and only there.
+
+## What clients cost
+
+`lune run bench clients`, four clients who join late:
+
+| Scenario | a join, before | now (each the best of 42) | bytes of the world | `NetServer.sync` a tick | to each client |
+|---|---|---|---|---|---|
+| `serpulo` | 243 ms | 163 ms | 69 KB | 0.8 ms | 159 KB/s |
+| `hex` | 176 ms | 121 ms | 54 KB | 0.5 ms | 105 KB/s |
+| `tower` | 25 ms | 23 ms (of 8) | 10 KB | 0.1 ms | 20 KB/s |
+
+- **A join is still too long**: a server misses 7 ticks in `hex` and 10 in `serpulo` for each. What is left is mostly deflate (about 45 ms of
+  300 KB) and the buildings. It could only go away by spreading it over ticks, and the world must not change meanwhile.
+- **Snapshots are cheap to make and dear to send.** Roblox's documentation once gave 50 KB/s for each player as a limit and no
+  longer gives any number. If that is still about right, `hex` sends two times and `serpulo` three times too much.
+  Nine tenths of it is `entitySnapshot`.
+
 ## Who makes what faster
 
 docs/LANES.md has the split, by files: `pathfinding` the path threads, `maps` the entities and Arc's structs and math,
@@ -49,91 +86,115 @@ This lane has `BuildingComp`, `core/World`, `Teams`, `BlockIndexer`, `src/core/l
 
 ## The hottest functions
 
-From `lune run bench profile <name>`, ticks 61 to 300 (to 480 for `tower`), before any of the work above. Milliseconds a tick
-in the function itself, then with all it calls, then calls a tick. The profiler's own clock is in them, so a function called
-10,000 times looks slower than it is: read them as an order, not as times.
+From `lune run bench profile <name>`, on `train/1223-1900` (79ab2184) with slice 6, ticks 61 to the end. A tick's milliseconds in the
+function itself, then with all it calls, then its calls a tick. Since slice 5 the profiler takes its own cost off, so these are
+close to what a tick really spends. Whose a function is follows from its folder (docs/LANES.md).
 
 `serpulo`:
 
-| Lane | own | total | calls | Function |
-|---|---|---|---|---|
-| bench | 7.5 | 22.8 | 4,454 | `BuildingComp.updateConsumption` |
-| bench | 6.0 | 13.6 | 2,230 | `ConveyorBuild.updateTile` |
-| bench | 4.1 | 88.8 | 4,454 | `BuildingComp.update` |
-| bench | 3.6 | 22.2 | 512 | `TurretBuild.updateTile` |
-| bench | 3.5 | 10.3 | 2,425 | `UnloaderBuild.isPossibleItem` |
-| bench | 2.7 | 5.3 | 10,751 | `World.tile` (`Tiles.get` is 2.5 of it) |
-| bench | 2.6 | 4.2 | 587 | `ConsumeLiquidFilter.getConsumed` |
-| bench | 2.5 | 4.0 | 5,459 | `ItemModule.has` |
-| bench | 2.1 | 6.8 | 768 | `DrillBuild.updateTile` |
-| bench | 1.7 | 2.0 | 3,942 | `BuildingComp.updateEfficiencyMultiplier` |
-| bench | 1.2 | 9.2 | 1 | `Teams.updateTeamStats` |
-| pathfinding | 6.3 | 19.1 | 0.1 | `ControlPathfinder.clusterAstar`: also 220 ms for each of the opening's 68 |
-| pathfinding | 4.9 | 5.6 | 1 | `Pathfinder.run` |
-| pathfinding | 3.4 | 5.5 | 67 | `ControlPathfinder.getPathPosition` |
-| maps | 5.0 | 6.4 | 11,421 | `Rect.setCentered` |
-| maps | 4.3 | 13.1 | 2,397 | `QuadTree.intersect` (and `Rect.overlaps`, 3.6) |
-| maps | 3.6 | 3.6 | 12,344 | `ObjectSet.fibonacci` |
-| maps | 3.0 | 6.9 | 8,558 | `IntFloatMap.get` |
-| maps | 2.9 | 9.6 | 467 | `Weapon.update` |
-| maps | 2.9 | 12.1 | 10,176 | `QuadTree.hitbox` |
-| maps | 2.7 | 36.7 | 288 | `UnitComp.update` |
-| maps | 2.6 | 2.6 | 16,466 | `Mathf.clamp` |
-| maps | 2.4 | 3.6 | 7,829 | `Mathf.approach` |
-| maps | 2.1 | 5.0 | 3,869 | `EntityCollisions.solid` |
-| maps | 1.9 | 2.8 | 2,428 | `Fires.get` |
+```
+   own ms  total ms      calls
+    2.940     6.576     4454.4  BuildingComp.updateConsumption
+    1.506    43.671        7.0  EntityGroup.update
+    1.487    21.069     4454.4  BuildingComp.update
+    1.434     4.747      512.0  TurretBuild.updateTile
+    1.256     2.753     2230.2  ConveyorBuild.updateTile
+    1.141    12.188      288.0  UnitComp.update
+    1.133     1.808       67.4  ControlPathfinder.getPathPosition
+    0.902     1.841      467.2  Weapon.update
+    0.854     1.904      240.5  AIController.updateWeapons
+    0.817     1.162      418.8  QuadTree.intersect
+    0.709     0.828     1457.2  QuadTree.clear
+    0.640     0.980     7654.9  World.tile
+    0.638     1.375      768.0  DrillBuild.updateTile
+    0.562     1.415     3869.0  EntityCollisions.solid
+    0.517     0.986      160.0  UnloaderBuild.updateTile
+    0.515     0.515     4102.5  EntityProcess.is
+    0.499     4.856      127.9  CommandAI.defaultBehavior
+    0.447     0.784        1.0  Pathfinder.run
+    0.399     1.428      592.5  QuadTree.fill
+    0.398     0.398     3958.8  Tile.solid
+    0.397     1.426        1.0  Teams.updateTeamStats
+    0.393     0.482      586.8  ConsumeLiquidFilter.getConsumed
+    0.384     0.414      768.0  DrillBuild.shouldConsume
+    0.361     0.682     1547.5  TimerComp.timer
+```
 
 `hex`:
 
-| Lane | own | total | calls | Function |
-|---|---|---|---|---|
-| maps | 25.6 | 64.6 | 28,204 | `QuadTree.intersect`: more than half of the tick |
-| maps | 18.5 | 18.5 | 65,994 | `Rect.overlaps` |
-| maps | 10.8 | 13.7 | 23,868 | `Rect.setCentered` |
-| maps | 6.5 | 26.7 | 21,879 | `QuadTree.hitbox` |
-| maps | 3.7 | 10.4 | 11,552 | `HitboxComp.hitbox` |
-| maps | 2.9 | 33.1 | 378 | `BulletComp.getCollisions` |
-| maps | 2.7 | 10.8 | 672 | `QuadTree.fill` |
-| maps | 2.1 | 6.9 | 324 | `Weapon.update` |
-| pathfinding | 3.8 | 5.1 | 38 | `ControlPathfinder.innerAstar` (17.2 a tick in the first 60) |
-| bench | 3.6 | 8.7 | 9,047 | `BuildingComp.hitbox` |
-| bench | 3.5 | 10.7 | 1,731 | `BuildingComp.updateConsumption` |
-| bench | 3.2 | 29.5 | 320 | `TurretBuild.updateTile` |
-| bench | 2.4 | 3.6 | 518 | `ConsumeLiquidFilter.getConsumed` |
-| bench | 1.8 | 3.6 | 672 | `ConveyorBuild.updateTile` |
-| bench | 1.5 | 27.1 | 954 | `BlockIndexer.findTile` (most of it in `QuadTree.intersect`) |
-| bench | 1.3 | 3.5 | 753 | `UnloaderBuild.isPossibleItem` |
-| bench | 1.1 | 6.0 | 1 | `Teams.updateTeamStats` |
+```
+   own ms  total ms      calls
+    3.503     4.725     7469.8  QuadTree.intersect
+    1.718     3.791     1730.8  BuildingComp.updateConsumption
+    1.439     8.176      320.0  TurretBuild.updateTile
+    1.065     1.265    11551.7  HitboxComp.hitbox
+    1.057    33.887        7.0  EntityGroup.update
+    0.865     0.998     1667.0  QuadTree.clear
+    0.811     2.320      671.9  QuadTree.fill
+    0.794    15.198     1730.8  BuildingComp.update
+    0.789     9.362      180.4  UnitComp.update
+    0.776     3.076      378.3  BulletComp.getCollisions
+    0.758     1.723      324.1  Weapon.update
+    0.648     6.874      162.8  CommandAI.defaultBehavior
+    0.626     3.356      162.8  AIController.updateWeapons
+    0.577     2.311      389.4  BulletComp.update
+    0.569     0.569     4653.6  EntityProcess.is
+    0.561     2.218      953.8  BlockIndexer.findTile
+    0.513     4.083        5.0  EntityGroup.each
+    0.453     0.875      672.0  ConveyorBuild.updateTile
+    0.409     1.408        1.0  Teams.updateTeamStats
+    0.388     0.606     2473.6  World.tile
+    0.360     0.478     1104.5  PosComp.within
+    0.337     0.794       98.4  ControlPathfinder.getPathPosition
+    0.331     0.466      228.1  Predict.intercept
+    0.327     0.327     3971.9  Seq.clear
+```
 
 `tower`:
 
-| Lane | own | total | calls | Function |
-|---|---|---|---|---|
-| bench | 1.4 | 9.3 | 161 | `TurretBuild.updateTile` |
-| bench | 1.2 | 4.2 | 362 | `BuildingComp.updateConsumption` |
-| bench | 1.1 | 1.8 | 230 | `ConsumeLiquidFilter.getConsumed` |
-| bench | 0.8 | 2.3 | 218 | `PowerGraph.update` |
-| bench | 0.6 | 1.5 | 1 | `Teams.updateTeamStats` |
-| bench | 0.5 | 0.8 | 1,780 | `World.tile` |
-| maps | 1.0 | 1.3 | 2,112 | `Rect.setCentered` |
-| maps | 1.0 | 3.1 | 621 | `QuadTree.intersect` (and `Rect.overlaps`, 0.8) |
-| maps | 0.6 | 0.9 | 689 | `Fires.get` |
-| maps | 0.5 | 2.1 | 1,712 | `QuadTree.hitbox` |
+```
+   own ms  total ms      calls
+    0.509     2.155      161.0  TurretBuild.updateTile
+    0.504     1.033      362.0  BuildingComp.updateConsumption
+    0.349     0.831      218.0  PowerGraph.update
+    0.266     6.637        7.0  EntityGroup.update
+    0.194     3.633      362.0  BuildingComp.update
+    0.176     0.308      125.3  QuadTree.intersect
+    0.133     0.259        1.0  Teams.updateTeamStats
+    0.124     0.253       52.4  Weapon.update
+    0.122     0.527       26.2  UnitComp.update
+    0.113     0.325       96.2  QuadTree.fill
+    0.109     0.109     1008.4  EntityProcess.is
+    0.107     0.237      187.0  MendProjectorBuild.updateTile
+    0.103     0.448       86.5  BulletComp.update
+    0.101     0.119      207.0  QuadTree.clear
+    0.095     0.314      320.5  TurretBuild.validateTarget
+    0.093     0.117     1389.3  HitboxComp.hitbox
+    0.092     0.170      187.0  ConsumeItems.efficiency
+    0.090     0.110      230.1  ConsumeLiquidFilter.getConsumed
+    0.087     0.191      808.6  EntityCollisions.solid
+    0.086     0.411        5.0  EntityGroup.each
+    0.085     0.085      562.0  Team.rules
+    0.084     0.100      422.2  PosComp.set
+    0.081     0.166      560.0  TeamComp.cheating
+    0.075     0.113     1098.0  World.tile
+```
 
 ## Next
 
-The bench rows above, a slice each, and which modules should say `--!native`.
+1. A join's other half: `BuildingComp.writeBase`, `Writes` and `DataOutputStream`, by `lune run bench joins serpulo`.
+2. `BuildingComp` and `core/World`, as long as the lists above have them.
 
 ## For the other lanes
 
 - `pathfinding`: upstream searches for the units' paths on a thread, and the port does every request in the tick it is made.
   Making a search faster makes the stall shorter, but a big order will always be felt in one tick. Spreading the requests
   over ticks would change when units get their paths, so it isn't this lane's to do.
-- `pathfinding`: `lane/bench-02-paths` is yours. It has no pull request. It was written before the
-  areas were split, and changes `ControlPathfinder.luau` and `PathfindQueue.luau`: `--!native`, plain tables for the costs and
-  the way back in place of `IntFloatMap` and `IntIntMap`, and an entry of the queue is passed over when its cluster was already
-  expanded at the same cost. `serpulo`'s opening went from 13,165 to 2,929 ms and its worst tick from 2,848 to 675 ms, with the
-  same world hashes, and the three path specs pass. `tools/parity check` has not been run on it.
+- `pathfinding`: your searches (slices 12 to 14) took `serpulo`'s opening from 6 s to 0.6. `lane/bench-02-paths` isn't needed any more.
+- `bullets` (the server on Roblox): call `Rodustry.settleClasses()` once, after the first `createWorld`.
+- A building's table is large and there are thousands, so most of what a building's update costs is fetching its fields and
+  its `block`'s from memory: a second call right after the first takes half as long. Read a field once into a local, and look
+  a method up on `getmetatable(entity)` in a loop over all buildings, not on the building.
 - `maps`, and whoever makes a hot module faster: **a tick calls `Num.f32` more than 300,000 times**, and a call into another
   module takes 14 ns where a local function, which the compiler puts in place of the call, takes 4. So in a hot module
   `local f32 = Num.f32` can be a local copy: `local scratch = buffer.create(4)`, and a `local function f32` with the two lines
@@ -141,6 +202,17 @@ The bench rows above, a slice each, and which modules should say `--!native`.
   146,000, `Mathf` 66,000 and 36,000 (with 18,000 and 8,000 each of `Num.min` and `Num.max`), `Vec2` 32,000 and 25,000,
   `QuadTree` 20,000 and 19,000, `UnitComp` 11,000 and 8,000, `Weapon` 9,000 and 7,000, `Angles` and `PhysicsProcess` 8,000 each.
   This lane does it in `BuildingComp`, `Conveyor` and the other blocks.
+- `api`, on deltas in snapshots: between two snapshots, 82% of a unit's bytes stay as they were (records of about 100 bytes; 83% in
+  `hex`), and 75% of a player's. Sending only the bytes that changed, with a bit for each byte that says which, would take
+  30% of the bytes. That is an estimate from comparing `writeSync`'s bytes with those of the snapshot before, 12 ticks apart. It
+  takes no account of lost packets, which need a base that the client has confirmed.
+- `server` and `bullets`: a join stops the game for everybody (the table above). When a round starts and many join at once, let
+  them in one a tick, or before the round. Don't let 16 in within one tick.
+- Whoever has `tests/`: `gen/Remote.luau` keeps the function that each remote call runs from its first use (`Remote.runs`). So a
+  spec that puts its own in a module, as `DefenseVectors` does with `UnitCargoLoader.unitTetherBlockSpawned`, leaves it there for
+  the specs after it in the process, or isn't heard if the call ran before. `ApplicationTests.allPayloadBlockTest` failed for it
+  in part 2/8 of `train/1223-1900` at 06d57456. It passes at 79ab2184, where the parts have other specs in them, so it can come
+  back. Clearing `Remote.runs` after each spec should do.
 - `api`: `Status.buildings` leaves out what doesn't update (walls) and conveyors that sleep: `serpulo` has 6,592 buildings
   and it says about 4,600. docs/API.md could say so.
 

@@ -1,0 +1,8 @@
+{
+  "about": "A map of upstream's in attack, without waves: the enemy builds its own bases out of the game's base parts. BaseBuilderAI plans them, and its core units build them.",
+  "map": {"file": "default/glacier", "mode": "attack"},
+  "rules": {"waves": false},
+  "ticks": 2400,
+  "sample": 200,
+  "metrics": ["game", "objectives", "wave", "enemies", "updateId", "rand", "cores", "bases", "plans", "unitList", "bulletList", "fires", "puddles", "weather"]
+}

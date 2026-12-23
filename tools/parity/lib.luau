@@ -10,6 +10,7 @@
 local ContentType = require("../../src/core/ctype/ContentType")
 local Events = require("../../src/core/arc/Events")
 local EventType = require("../../src/core/game/EventType")
+local FileSystem: any = require("../../src/core/java/FileSystem")
 local Files = require("../../src/api/Files")
 local GameState: any = require("../../src/core/core/GameState")
 local Gamemode: any = require("../../src/core/game/Gamemode")
@@ -30,12 +31,17 @@ local NULL = digest.NULL
 -- gives this, where one names a map.
 lib.mapFile = nil :: ((name: string) -> buffer)?
 
+-- One of the game's other files, by its path in core/assets, or nil where there is none: a launch reads the parts that
+-- enemy bases are built from. Without this it has none, and a map whose enemy builds errors.
+lib.asset = nil :: ((path: string) -> buffer?)?
+
 export type Object = { [string]: any }
 
 export type Scenario = {
 	about: string?,
 	pending: string?,
-	map: { width: number, height: number, floor: string, tiles: { Object }? } | { file: string, mode: string? },
+	-- nil where a campaign begins on a sector's own
+	map: ({ width: number, height: number, floor: string, tiles: { Object }? } | { file: string, mode: string? })?,
 	rules: Object?,
 	sector: Object?,
 	seed: number?,
@@ -115,6 +121,11 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	fire = allow("x y"),
 	puddle = allow("x y liquid amount"),
 	weather = allow("weather intensity duration"),
+	travel = allow("preset planet id"),
+	launch = allow("preset planet id resources"),
+	save = {},
+	unlock = allow("content"),
+	turn = {},
 	reload = {},
 }
 
@@ -128,15 +139,27 @@ local function enter(): Host.Host
 		host:enter()
 		return host
 	end
-	local launched = Host.launch()
+	local files = FileSystem.current
+	local before = files.resource
+	files.resource = lib.asset or before
+	local ok, launched: any = pcall(Host.launch)
+	files.resource = before
+	if not ok then
+		error(launched, 0)
+	end
 	host = launched
 	return launched
 end
 
 -- Checks a scenario's shape; errors naming the first thing wrong.
 function lib.validate(name: string, scenario: Scenario)
-	if type(scenario.map) ~= "table" or type(scenario.ticks) ~= "number" or type(scenario.sample) ~= "number" then
-		error(`{name}: needs map, ticks and sample`, 0)
+	local map: Object = scenario.map or {}
+	if
+		type(scenario.map or scenario.sector) ~= "table"
+		or type(scenario.ticks) ~= "number"
+		or type(scenario.sample) ~= "number"
+	then
+		error(`{name}: needs map or sector, ticks and sample`, 0)
 	end
 	if scenario.ticks <= 0 or scenario.sample <= 0 then
 		error(`{name}: ticks and sample must be positive`, 0)
@@ -146,7 +169,6 @@ function lib.validate(name: string, scenario: Scenario)
 			error(`{name}: unknown key "{key}"`, 0)
 		end
 	end
-	local map: any = scenario.map
 	for key in map do
 		if not (if map.file then FILE_KEYS else MAP_KEYS)[key] then
 			error(`{name}: unknown map key "{key}"`, 0)
@@ -160,7 +182,7 @@ function lib.validate(name: string, scenario: Scenario)
 		end
 	end
 	if scenario.sector then
-		check("sector", scenario.sector, allow("planet id difficulty rules info"))
+		check("sector", scenario.sector, allow("preset planet id difficulty rules info"))
 	end
 	if map.file and (scenario.blocks or scenario.sector) then
 		error(`{name}: a map's file brings its own blocks, and no sector`, 0)
@@ -255,6 +277,9 @@ local VALUES: { [string]: (any) -> any } = {
 	end,
 	planet = function(v)
 		return named(ContentType.planet, "planet", v)
+	end,
+	sector = function(v)
+		return named(ContentType.sector, "sector preset", v)
 	end,
 	code = function(v)
 		local Seq = require("../../src/core/arc/struct/Seq")
@@ -482,6 +507,7 @@ local function loadFile(scenario: Scenario)
 	local rules = Files.loadMap(lib.mapFile(map.file), mode)
 	Vars.state.rules = rules
 	setRules(rules, scenario.rules)
+	Files.checkBases(rules)
 	Events.fire(EventType.RulesLoadEvent.new(rules))
 end
 
@@ -671,6 +697,132 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 
 --#endregion
 
+--#region a campaign from sector to sector
+
+-- ParityRun.sector(): by its preset, or by its planet and its id.
+local function sectorOf(values: Object): any
+	if values.preset then
+		return (named(ContentType.sector, "sector preset", values.preset)).sector
+	end
+	return named(ContentType.planet, "planet", values.planet).sectors:get(values.id or 0)
+end
+
+-- The saves of the campaign, which a server has none of.
+local saves: any = nil
+
+-- ParityRun.beginJourney(). What it puts in Core goes with the host.
+local function beginJourney()
+	local AssetManager = (require :: any)("../../src/core/arc/assets/AssetManager")
+	local Core: any = require("../../src/core/arc/Core")
+	if Core.assets == nil then
+		Core.assets = AssetManager.new()
+	end
+	-- What draws a slot's picture off the thread: a server has no map to draw, and Java logs that.
+	Core.executor = { submit = function() end }
+	saves = (require :: any)("../../src/core/game/Saves").new()
+	for _, planet in Vars.content:planets() do
+		for _, sector in planet.sectors do
+			sector.save = nil
+		end
+	end
+	for _, kind in ContentType.all do
+		for _, content in Vars.content:getBy(kind) do
+			if content.clearUnlock ~= nil then
+				content:clearUnlock()
+			end
+		end
+	end
+	Vars.universe:clearLoadoutInfo()
+end
+
+-- A preset's map is a file, which has to be there when it loads.
+local function writeMap(sector: any)
+	local file = if sector.preset == nil then nil else sector.preset.generator.map.file
+	if file ~= nil and not file:exists() then
+		if lib.mapFile == nil then
+			error("no map files here: set lib.mapFile", 0)
+		end
+		local Fi = require("../../src/core/arc/files/Fi")
+		local name = string.match(file:path(), "^maps/(.+)%.msav$") :: string
+		Fi.new(file:path()):writeBytes(lib.mapFile(name), false)
+	end
+end
+
+-- ParityRun.travel().
+local function travel(from: any?, to: any)
+	local logic = (Host.current() :: Host.Host).logic
+	writeMap(to)
+	if saves:getCurrent() ~= nil and Vars.state:isGame() then
+		saves:getCurrent():save()
+		saves:resetSave()
+	end
+	if to.preset ~= nil then
+		to.preset:quietUnlock()
+	end
+	to.planet:setLastSector(to)
+	if
+		to.save == nil
+		or (not to.info.hasCore and (to.planet.clearSectorOnLose or to.planet.campaignRules.clearSectorOnLose))
+	then
+		logic:reset()
+		Vars.world:loadSector(to)
+		Vars.state.rules.sector = to
+		to.info.origin = from
+		to.info.destination = from
+		to.info.attempts += 1
+		Events.fire(EventType.RulesLoadEvent.new(Vars.state.rules))
+		logic:play()
+		saves:saveSector(to)
+		Events.fire(EventType.SectorLaunchEvent.new(to))
+		Events.fire(EventType.Trigger.newGame)
+	else
+		if not to.info.hasCore then
+			error(`sector {to.id} was lost`, 0)
+		end
+		logic:reset()
+		to.save:load(Vars.world:makeSectorContext(to))
+		Vars.state.rules.sector = to
+		Vars.state.rules.cloudColor = to.planet.landCloudColor
+		Events.fire(EventType.RulesLoadEvent.new(Vars.state.rules, true))
+	end
+	Vars.state:set(GameState.State.playing)
+end
+
+ACTIONS.travel = function(a)
+	travel(nil, sectorOf(a))
+end
+
+ACTIONS.launch = function(a)
+	local ItemSeq = (require :: any)("../../src/core/type/ItemSeq")
+	local from, to, universe = Vars.state.rules.sector, sectorOf(a), Vars.universe
+	local along = ItemSeq.new()
+	for name, amount in a.resources or {} do
+		along:add(item(name), amount)
+	end
+	universe:updateLaunchResources(along)
+	local loadout = universe:getLastLoadout()
+	from:removeItems(loadout:requirements())
+	from:removeItems(universe:getLaunchResources())
+	Events.fire(EventType.SectorLaunchLoadoutEvent.new(to, from, loadout))
+	travel(from, to)
+end
+
+ACTIONS.save = function(_)
+	saves:saveSector(Vars.state.rules.sector)
+end
+
+ACTIONS.unlock = function(a)
+	for _, content in a.content do
+		value(content):unlock()
+	end
+end
+
+ACTIONS.turn = function(_)
+	Vars.universe:runTurn()
+end
+
+--#endregion
+
 -- A line of `text` that says where it is in the port, without the path to this checkout.
 local function short(text: string): string
 	return (string.gsub(string.split(text, "\n")[1], "^.-/?(src/[%w_/]+%.?%w*:%d+)", "%1"))
@@ -679,8 +831,8 @@ end
 -- Makes the game a sector's, in a campaign that begins with it.
 local function setSector(rules: any, values: Object)
 	local SectorInfo = require("../../src/core/game/SectorInfo")
-	local planet: any = named(ContentType.planet, "planet", values.planet)
-	local sector = planet.sectors:get(values.id or 0)
+	local sector = sectorOf(values)
+	local planet = sector.planet
 	for _, other in planet.sectors do
 		other.info = SectorInfo.new()
 	end
@@ -700,10 +852,12 @@ end
 local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	local current = game.logic
 	game:reset(scenario.seed or 1)
-	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass.
-	PathClock.maxSteps = -1
+	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass, and a pass's searches are
+	-- all done before the game goes on.
+	PathClock.maxSteps, PathClock.maxSearch = -1, -1
 	table.clear(placed)
 	table.clear(digest.overs)
+	saves = nil
 
 	local rules = Rules.new()
 	setRules(rules, scenario.rules)
@@ -712,7 +866,11 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 		setSector(rules, scenario.sector)
 	end
 
-	if (scenario.map :: any).file then
+	local travels = scenario.map == nil
+	if travels then
+		beginJourney()
+		travel(nil, sectorOf(scenario.sector :: Object))
+	elseif (scenario.map :: any).file then
 		loadFile(scenario)
 	else
 		loadMap(scenario)
@@ -724,7 +882,9 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 		end)
 	end
 
-	current:play()
+	if not travels then
+		current:play()
+	end
 
 	for _, c in scenario.cores or {} do
 		local core: any = teamOf(c.team):core()

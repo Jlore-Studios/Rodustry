@@ -151,6 +151,16 @@ local IO = {
 	UTFDataFormatException = true,
 	UnsupportedEncodingException = true,
 	ZipException = true,
+	UnknownHostException = true,
+	SocketException = true,
+	BindException = true,
+	ConnectException = true,
+	NoRouteToHostException = true,
+	PortUnreachableException = true,
+	SocketTimeoutException = true,
+	ClosedChannelException = true,
+	AsynchronousCloseException = true,
+	ClosedByInterruptException = true,
 }
 
 -- Whether what pcall caught is a java.io.IOException, one of those the port throws: Java's catch(IOException).

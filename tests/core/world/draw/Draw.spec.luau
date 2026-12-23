@@ -69,6 +69,7 @@ local Texture = require("../../../../src/core/arc/graphics/Texture")
 local TextureAtlas = require("../../../../src/core/arc/graphics/g2d/TextureAtlas")
 local Time = require("../../../../src/core/arc/util/Time")
 local Turret = require("../../../../src/core/world/blocks/defense/turrets/Turret")
+local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
 local GenericCrafter = require("../../../../src/core/world/blocks/production/GenericCrafter")
 local Interp = require("../../../../src/core/arc/math/Interp")
 local Num = require("../../../../src/core/java/Num")
@@ -901,8 +902,8 @@ return {
 		assert.equal(drawer:icons({}), {}, "no preview falls back to DrawBlock's icons")
 		drawer:drawPlanBlock({}, {}, {})
 		drawer.preview = newRegion("p")
-		assert.equal(drawn.regionNames(drawer:icons({})), { "p" })
 		drawn.withAtlas({}, function(list)
+			assert.equal(drawn.regionNames(drawer:icons({})), { "p" })
 			assert.equal(
 				draws(list, function()
 					drawer:drawPlanBlock({}, plan, {})
@@ -946,6 +947,49 @@ return {
 		local out = Seq.new()
 		drawer:getRegionsToOutline({}, out)
 		assert.equal(out:toArray(), { "one", "two" })
+	end,
+
+	["DrawTurret's parts turn with the turret, not with how its block was placed"] = function()
+		local drawer = DrawTurret.new("pre-")
+		drawer.base, drawer.preview = newRegion("base"), newRegion("preview")
+		local seen: { any } = {}
+		local function part(name: string): any
+			return {
+				recoilIndex = -1,
+				draw = function(_self: any, params: any)
+					table.insert(seen, { name, params.x, params.rotation })
+				end,
+			}
+		end
+		drawer.parts:add(part("own"))
+		drawer:setAmmoParts({ "copper", Seq.with(part("ammo")) })
+		-- Building's int rotation is 2, for left. The turret's own, which hides it in Java, is 30 degrees.
+		local turret: any = setmetatable({
+			block = { region = newRegion("top"), elevation = 1 },
+			x = 3,
+			y = 4,
+			rotation = 2,
+			rotationField = 30,
+			recoilOffset = Vec2.new(1, 0),
+			heat = 0,
+			curRecoil = 0,
+			charge = 0,
+			progress = function(_self: any): number
+				return 0
+			end,
+			warmup = function(_self: any): number
+				return 0
+			end,
+			getAmmoContent = function(_self: any): any
+				return "copper"
+			end,
+		}, { __index = Turret.TurretBuild })
+		drawn.withAtlas({}, function(list)
+			draws(list, function()
+				drawer:draw(turret)
+			end)
+		end)
+		assert.equal(seen, { { "own", 4, 30 }, { "ammo", 4, 30 } })
 	end,
 
 	["DrawTurret holds its ammo parts, outlines and icons as Java's does"] = function()

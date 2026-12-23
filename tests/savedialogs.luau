@@ -354,8 +354,8 @@ local OPS: { [string]: (number) -> () } = {
 	end,
 }
 
--- Plays a case of savedialogs.json. build is called once there's a game.
-function savedialogs.play(name: string, build: () -> (), ops: { [string]: (number) -> () })
+-- Plays a case of savedialogs.json, or of another recorder's with its steps. build is called once there's a game.
+function savedialogs.play(name: string, build: () -> (), ops: { [string]: (number) -> () }, others: string?)
 	local all = table.clone(OPS)
 	for op, run in ops do
 		all[op] = run
@@ -363,7 +363,7 @@ function savedialogs.play(name: string, build: () -> (), ops: { [string]: (numbe
 	local ok, thrown = pcall(dialogs.playMaps, name, function()
 		savedialogs.game()
 		build()
-	end, all, "savedialogs")
+	end, all, others or "savedialogs")
 	savedialogs.restore()
 	table.clear(case)
 	if not ok then

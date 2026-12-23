@@ -15,6 +15,10 @@
 --   Upstream's limits (8 and 12 ms) let a small map's field finish in one pass, and a large one's in a few. A host that
 --   has the time may raise it, and one that hasn't may lower it: a field's result is the same, only later. It must be
 --   the same wherever the same game has to play the same way.
+-- - ControlPathfinder's searches have a limit too: maxSearch, for each update, in nodes looked at. Upstream's have none,
+--   since its thread takes as long as it takes, while the game goes on and units wait for their way. Here a pass that
+--   has used up its update rests, and goes on where it was in the next one, so a big order's ways come some updates
+--   later and are the same ways, in the same order.
 local Time = require("../arc/util/Time")
 
 local PathClock = {}
@@ -24,6 +28,11 @@ PathClock.ticks = 0
 
 -- How many tiles one pass may take off one flow field's frontier. A negative number is no limit.
 PathClock.maxSteps = 5000
+
+-- How many nodes ControlPathfinder's searches may look at in one update. What else takes time counts as so many nodes
+-- (ControlPathfinder's REQUEST_STEPS and CLUSTER_STEPS). 20000 take about 12 ms under Lune. A negative number is no
+-- limit. Like maxSteps, it must be the same wherever the same game has to play the same way.
+PathClock.maxSearch = 20000
 
 -- Counts an update.
 function PathClock.advance()

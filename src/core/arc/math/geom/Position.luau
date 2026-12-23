@@ -8,7 +8,6 @@
 -- The translation: a class that implements Position defines getX and getY and copies the default methods it doesn't
 -- define itself (Vec2.angleTo = Position.angleTo). Each default takes its overloads as one method: a Position, or x
 -- and y. Floats round at every step, as Java's do.
-local Mathf = require("../Mathf")
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
@@ -51,7 +50,7 @@ function Position.dst(self: any, a: any, b: number?): number
 	end
 	local xd = f32(self:getX() - a)
 	local yd = f32(self:getY() - b)
-	return Mathf.sqrt(f32(f32(xd * xd) + f32(yd * yd)))
+	return f32(math.sqrt(f32(f32(xd * xd) + f32(yd * yd))))
 end
 
 -- within(other, dst): whether another Position is within dst. within(x, y, dst): whether the point (x, y) is.
@@ -59,7 +58,10 @@ function Position.within(self: any, a: any, b: number, c: number?): boolean
 	if c == nil then
 		return self:within(a:getX(), a:getY(), b)
 	end
-	return Mathf.dst2(self:getX(), self:getY(), a, b) < f32(c * c)
+	-- Mathf.dst2, in place
+	local xd = f32(a - self:getX())
+	local yd = f32(b - self:getY())
+	return f32(f32(xd * xd) + f32(yd * yd)) < f32(c * c)
 end
 
 return table.freeze(Position)

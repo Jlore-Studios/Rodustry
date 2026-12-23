@@ -1403,10 +1403,6 @@ return keep({ Core, Fonts, Icon, Vars }, {
 					return true
 				end,
 			}
-			assert.errors(function()
-				InputHandler.unitEnteredPayload(unit, build)
-			end, "InputHandler: not yet ported (Vars.netClient)")
-			table.clear(heard)
 			Vars.netClient = {
 				clearRemovedEntity = function(_: any, id_: number)
 					table.insert(heard, id_)

@@ -19,6 +19,7 @@ local LAssembler = require("../../../src/core/logic/LAssembler")
 local LCanvas = require("../../../src/core/logic/LCanvas")
 local LCategory: any = require("../../../src/core/logic/LCategory")
 local LExecutor = require("../../../src/core/logic/LExecutor")
+local Log = require("../../../src/core/arc/util/Log")
 local LogicDialog = require("../../../src/core/logic/LogicDialog")
 local LogicFx = require("../../../src/core/logic/LogicFx")
 local LogicIO = require("../../../src/core/logic/LogicIO")
@@ -705,6 +706,24 @@ return {
 		assert.equal(canvas.popup, nil)
 	end),
 
+	["a program that can't be read is logged, and the canvas left empty"] = editor(function()
+		local logger = Log.logger
+		local told = {}
+		Log.logger = function(level: any, text: string)
+			table.insert(told, level.name .. " " .. text)
+		end
+		local ok, err = pcall(function()
+			Vars.ui.logic:show('end\nprint "open', nil, false, function() end)
+		end)
+		Log.logger = logger
+		assert.equal(ok, true, err)
+		assert.equal(Vars.ui.logic.canvas:save(), "")
+		assert.equal(#told, 1)
+		local text = 'err java.lang.RuntimeException: Invalid code. Missing closing quote " before end of file.'
+		assert.equal(string.sub(told[1], 1, #text), text)
+		Vars.ui.logic:hide()
+	end),
+
 	["the edit menu: the clipboard, a restart, a name"] = editor(function()
 		local dialog = Vars.ui.logic
 		local results = {}
@@ -762,9 +781,15 @@ return {
 			message = text
 		end
 
-		local t = EditorUi.Table.new()
-		build:buildConfiguration(t)
-		t.cells[1].element:click()
+		-- what a processor asks of the config's table (SecondReadingUi.spec.luau holds that to Java's): its one button
+		local open: () -> ()
+		build:buildConfiguration({
+			button = function(_self: any, _icon: any, _style: any, clicked: () -> ()): any
+				open = clicked
+				return { size = function() end }
+			end,
+		})
+		open()
 		local dialog = Vars.ui.logic
 		assert.truthy(dialog:isShown())
 		assert.equal(dialog.canvas:save(), "set x 1\n")

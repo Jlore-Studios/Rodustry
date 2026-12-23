@@ -39,11 +39,23 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - Slice 11 (`lane/pathfinding-11-walks`, on slice 10): five parity scenarios of units finding their way. Commanded ones
   on land, on legs and by sea (`path-commands`, `path-legs`, `path-naval`), and waves of ships and of what goes through
   walls or over them (`waves-naval`, `waves-walls`).
+- Slice 12 (`lane/pathfinding-12-astar`, on slice 11, merge train 1223-1500 and `lane/bench-04-native`):
+  `ControlPathfinder.clusterAstar` keeps what it knows of the nodes in buffers. The worst tick of the bench's `serpulo`
+  as it opens is 1.0 s, from 4.9 s (both on native code, slice 4 of bench). The worlds end the same.
+- Slice 13 (`lane/pathfinding-13-clusters`, on slice 12): `innerAstar`, which finds what joins a cluster's portals, reads
+  what the cluster's tiles cost once and searches a grid. That tick is 0.73 s, and `hex`'s 0.16 s, from 0.41 s.
+- Slice 14 (`lane/pathfinding-14-repeats`, on slice 13): `clusterAstar` follows edges compiled into a buffer for each
+  cluster, doesn't follow a node's again at the same cost, and runs once for all the units a pass sends from one node to
+  another. `serpulo`'s worst tick is 0.41 s, from 0.72 s.
+- Slice 15 (`lane/pathfinding-15-budget`, on slice 14 and merge train 1223-1900): a pass of `ControlPathfinder` rests
+  when its searches have looked at `PathClock.maxSearch` nodes in an update, and goes on in the next. `serpulo`'s worst
+  tick is 60 ms, from 411, and none after the first is over 48 ms.
 
 ## Next
 
 Every file of `ai/` that is this lane's is `tested`, and so are the renderers. The coordinator gave the lane performance
-in `src/core/ai` next: `ControlPathfinder.clusterAstar` is nearly all of a large map's opening on the bench.
+in `src/core/ai`: the searches are done (slices 12 to 15). Small things left: `Pathfinder.run` (2 to 4 ms a tick on
+`serpulo`) and `getPathPosition` (1 to 2 ms).
 
 ## Decisions
 
@@ -107,6 +119,27 @@ in `src/core/ai` next: `ControlPathfinder.clusterAstar` is nearly all of a large
   `pathbases.json`, where Java put their bytes.
 - **Loading the base parts twice** makes the ores count as floors, in upstream too.
 
+- **The search over clusters.** `clusterAstar` numbers a node by its place, so its cost and where it came from are at
+  an offset in a buffer, which is filled anew for each search. Its heap is
+  `PathfindQueue`'s, written out, since the order in which ties leave it decides the way. The spec holds it to a copy of
+  upstream's search on upstream's maps, node by node. Where the goal is, in tiles, and what is left from a node to it are
+  kept until the search makes a cluster, which can move the portals it shares.
+- **A big order over several updates.** Upstream's thread takes as long as it takes, and the game goes on meanwhile. So
+  the passes run in a coroutine that stops for the update when its searches have used up `PathClock.maxSearch`, inside a
+  search too, and goes on from there. Requests keep their order, and whatever comes behind them in the loop (changed
+  clusters, fields) waits, as upstream's would. The limit is a count, never a time: 1 for a node, 200 for a cluster made,
+  400 for a request. At 20000 the 68 units of `serpulo`'s order have their ways within 33 updates, 0.55 s.
+- **Where there is no limit:** in parity, whose Java loop does a whole pass before the game goes on, so no digest
+  changed; in `bench profile`, whose clock can't tell a rest from work; and in a pass a test runs with `run()`.
+- **A pass's repeated searches.** `repeatedSearch` keeps what each search of a pass gave, by team, cost, start and goal,
+  until a cluster is calculated or the pass ends. The way depends on nothing else, so upstream's would be the same.
+- **What its mutation check leaves:** the guards for the map's edge (`cx ~= 0`, `cx >= cwidth`), where no portal is,
+  and what only saves time (`nodeDone`, and leaving an edge before its cost is rounded).
+- **`innerAstar` stays a search for each pair of portals.** Its estimate, to the middle of the portal, is more than what
+  is left to the portal's near end, so it doesn't always find the cheapest way, and one flood over the cluster would give
+  other costs. Its mutation check leaves the rounding of a cost before it is compared, which could only queue a tile
+  twice.
+
 ## Needs
 
 - `units`: nothing from here is in the way of `UnitType.initPathType` now: both pathfinders and their cost functions are
@@ -126,4 +159,5 @@ in `src/core/ai` next: `ControlPathfinder.clusterAstar` is nearly all of a large
 - Two specs of merge train 1223-1230 fail after another in one process, on the train itself too: `ContentParser.spec`
   after `EditorDialogs.spec`, which leaves the interface's icons loaded, and `Fragments.spec` after `PerfCounter.spec`,
   which leaves its times.
+- `api/Players.spec` fails after `Bench.spec` and `Keep.spec` in one process, on bench's branch too.
 - `NetClient.spec` fails after `Scene.spec` in one process, on merge train 1223-1330 too.

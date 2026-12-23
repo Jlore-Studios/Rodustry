@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/LaunchLoadoutDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the schematics a player picks from; show(core, ...) is showCoreBlock.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(core, ...) is showCoreBlock.
 
 -- Dialog for selecting loadout at sector launch.
 local Align = require("../../arc/util/Align")
@@ -15,6 +15,7 @@ local LoadoutDialog = require("./LoadoutDialog")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local PlanetDialog = require("./PlanetDialog")
+local SchematicImage = (require("./SchematicsDialog") :: any).SchematicImage
 local Scl = require("../../arc/scene/ui/layout/Scl")
 local Styles = require("../Styles")
 local Table = require("../../arc/scene/ui/layout/Table")
@@ -27,11 +28,6 @@ LaunchLoadoutDialog.__index = LaunchLoadoutDialog
 LaunchLoadoutDialog.__newindex = (BaseDialog :: any).__newindex
 
 export type LaunchLoadoutDialog = any
-
--- Not yet ported: SchematicsDialog's SchematicImage, a schematic's picture.
-local function schematicImage(_s: any): never
-	error("LaunchLoadoutDialog: not yet ported (SchematicsDialog.SchematicImage)", 2)
-end
 
 function LaunchLoadoutDialog.construct(self: any)
 	BaseDialog.construct(self, "@configure")
@@ -247,7 +243,7 @@ function LaunchLoadoutDialog.showCoreBlock(
 
 				t:buttonCons(
 					function(b: any)
-						b:add(schematicImage(s))
+						b:add(SchematicImage.new(s))
 					end,
 					Styles.togglet,
 					function()

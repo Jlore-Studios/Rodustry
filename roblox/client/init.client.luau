@@ -20,6 +20,7 @@ local Launcher = require("@self/Launcher")
 local Link = require("@self/Link")
 local Notices = require("@self/Notices")
 local Packs = require("@self/Packs")
+local Printed = require("@self/Printed")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
 local SoundPack = require("@self/audio/SoundPack")
@@ -28,6 +29,8 @@ local Stage = require("@self/Stage")
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
+local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
+local Vars = require(core:WaitForChild("Vars")) :: any
 
 print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
@@ -73,7 +76,11 @@ local files = Files.new()
 -- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
 local sounds = SoundPack.new()
 local kept, saving = Kept.get()
-local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(kept, sounds:files(files.resource)))
+local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
+for name, bytes in files.folder("previews/") do
+	own:put(name, bytes)
+end
+local app = HostApplication.new(playerGui, camera, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
 if saving then
@@ -83,7 +90,11 @@ else
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
-files.close()
+-- What a processor prints is only shown once Roblox's filter has seen it.
+local printed = Printed.new(os.clock, task.spawn)
+UI.printed = function(text: string): string
+	return printed:get(text)
+end
 
 local provider: HostNet.HostNet
 local link = Link.new(function(packet: buffer)
@@ -91,9 +102,13 @@ local link = Link.new(function(packet: buffer)
 end, { textRefused = Notices.refused, notKept = Notices.notKept })
 provider = HostNet.new(link :: any)
 app:addListener(Launcher.new(stage, screen, provider))
+app.recover = function()
+	stage:recover()
+	screen:recover()
+end
 app:init()
 -- Another round may allow other planets, whose content has packs of its own.
 Events.on(EventType.WorldLoadEvent, getPacks)
 RunService.RenderStepped:Connect(function(seconds: number)
-	app:frame(seconds)
+	app:step(seconds, Vars.clientLoaded)
 end)

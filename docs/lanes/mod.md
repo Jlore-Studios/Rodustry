@@ -137,12 +137,45 @@ See [LANES.md](../LANES.md).
   took most of its time. `tests/modsdialogs.luau` makes it once and gives each case a copy, and there are two specs, one
   per dialog. A spec that needs the content in many tests does well to keep what `Vars.init()` and `createBaseContent()`
   made, as `savefiles.inGame` does: `Vars.init()` again would forget the stances.
+  - **A slip in it, `b6928de9`:** renaming a local of `Drill.getDrillTime` with a sed expression turned its `/` into `//`,
+    so a drill with a multiplier lost its fraction. The replacement ran on that one line of that one file: the commit
+    changes no other code. The drill's spec didn't notice because its only multiplied time was 400 / 2, which is whole
+    either way, and because I hadn't run it: the filter I gave `tests/run` matched only the purity spec. The drill and
+    the beam drill now have a multiplier that doesn't divide the time evenly, which fails with `//`. After a
+    replacement by pattern, read the diff, and check the "N specs" line for the specs meant.
+
+- **Slice 14, what a new instance has** (`lane/mod-14-defaults`): `VectorsModDefaults.java` makes one of each class a pack can
+  name (379 of them, by a constructor of no arguments or of a name), and writes its fields, and what `init()` and
+  `postInit()` change of them. `Defaults.spec` holds the port to all of it; its KNOWN lists what may differ, and why.
+  - `tools/content/parity.luau` compares the class of an object in a field too, here and in the content check, and
+    finds a field that gave its name to a method (`targetField`) by itself.
+  - Found and fixed: a plan of a `UnitFactory` or a `UnitAssembler` without a time had none, not 0; a pack's
+    `PayloadMassDriver` had no transfer effect and would have failed as it fired.
+  - `Effect.all` is one list, as upstream's: the dump's effects, then what inits and packs make. Before, a pack's effect
+    had the id of one of the game's, so `TypeIO.readEffect` gave another effect. `registerCreatedEffect` is gone.
+    `Host` drops a pack's effects with its game, so every machine gives the next pack's the same ids.
+  - HANDOFF.md's open problem about a constructor that makes other content is settled by this: `MassDriver` makes its
+    bolt, and what the base content's constructors make is dropped for the dump's when `ContentData.finish` ends.
+- **Slice 15, a second reading** (`lane/mod-15-second-reading`): every Java file of the lane read again next to its module,
+  with `core/NetServer`, `NetClient`, `FileTree`, `PerfCounter` and `Version`. What differed, each now fixed and tested:
+  - `ContentParser`: a unit with a `template` and no `type` lost its template's constructor (a missile's unit was a plain
+    one). `VectorsMod` now writes the classes of the unit, its controller and its AI. A path of only slashes, and an
+    object or a field that isn't there, fail with Java's messages.
+  - `ContentParser.spec` checks the other way round too: a field of a pack's new content that Java doesn't list as changed
+    has to be what the port's constructor gives it.
+  - `Mods`: a mod's internal name was lowered as ASCII only (`Äther МОД`). `VectorsMods` has such a name now. A mod file
+    without a name fails to import with Java's message.
+  - `Net.connect` and `NetServer.openServer` take an `IOException` of any class, and no other exception. `Net` has
+    `handleException`, for a provider to call. `Throwable.isIOException` knows the classes of `java.net` and
+    `java.nio.channels`.
+  - `Administration.isAdmin` without a usid is false. It was true for an admin who has none saved, where Java throws.
+- **Slice 16, the vectors' constructors** (`lane/mod-16-vector-order`): Java lists a class's constructors in no set order, so
+  `mod-defaults.json` came out otherwise on CI. `VectorsMod.maker` takes the one of no arguments, as a pack does.
 
 ## Next
 
-1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
-   from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
-   bolt.
+Nothing of its own is left on the lane's list, and its files have been read twice against Java. What is under Needs waits
+for other lanes.
 
 ## For api
 
@@ -182,13 +215,9 @@ To have an API pack in a world:
 - For `Http`, from the entities lane: Java's `getContentLength()` is -1 for a length over the largest int, or one that isn't
   decimal digits. The port's `tonumber(length) or -1` takes `0x10` and `1e3`.
 
-- For `GameService`, from the maps lane: a preset's `Sector.info` is the content dump's table and not a whole `SectorInfo` (its `production` is
-  no `ObjectMap`), which `Planet.init` could make it.
-
 - For a host (api lane): it makes `Vars.net` with a provider, `Vars.netServer` and `Vars.logic`, sets `Version`, and gives
   the settings upstream's defaults (`Vars.loadSettings`: `blocksync` is true), or no block snapshots go out. On a
-  client it makes `Vars.netClient` too, and gives `NetClient.randomBytes`. `ServerLauncher.init` doesn't load the mods'
-  content yet: `Vars.mods:loadContent()`, then upstream's exit if `Vars.mods:hasContentErrors()`.
+  client it makes `Vars.netClient` too, and gives `NetClient.randomBytes`.
 
 ## Open problems
 
