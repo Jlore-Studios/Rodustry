@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Block.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power, liquid and item consumers; no shadows, power node lasers, placement text, icon making, UI or payload consumers.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no placement text or bar contents.
 
 -- The base of every block: a floor, a wall, a conveyor, a turret. A block is content; what is placed in the world is
 -- a Tile holding it, and a Building for a block that has one.
@@ -27,15 +27,12 @@
 --   constructor made; init first puts each of Block's maps (barMap, configurations, researchCostMultipliers) back in
 --   its class with those pairs.
 --
+-- - init first puts each dumped consumer back in its class (convertConsumers, as UnitType's init does its weapons). One
+--   that names no class of consumer errors.
+--
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - Rendering: drawPlaceText (fonts). The TextureRegion fields are nil until load, which a headless game never calls.
---   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
---     unit cap stat are live; their bundle text errors where it is read.
---   - Consumers (world/consumers): the power, liquid and item consumers are ported (consumePower*,
---     consumeLiquid(s), consumeCoolant, consumeItem(s) and consume); the payload consume* builders wait.
---     init first puts each dumped consumer back in its class
---     (convertConsumers, as UnitType's init does its weapons), and a block whose consumers aren't all ported
---     errors rather than guessing at them.
+--   - drawPlaceText, which needs Fonts. The TextureRegion fields are nil until load, which a headless game never calls.
+--   - The bars' contents, which need Bar: setBars stores them, and each errors when a client asks for it.
 local BlockFlag = require("./meta/BlockFlag")
 local BlockGroup = require("./meta/BlockGroup")
 local BlockRenderer = require("../graphics/BlockRenderer")
@@ -116,13 +113,8 @@ local function world(): any
 	return found
 end
 
--- Vars.tilesize, once Vars' next fields land (Java's constant 8): until then the geometry errors.
 local function tilesize(): number
-	local found = (Vars :: any).tilesize
-	if found == nil then
-		return notPorted("Vars.tilesize")
-	end
-	return found
+	return Vars.tilesize
 end
 
 -- Whether x's class is cls or extends it (Java's instanceof).
@@ -862,8 +854,10 @@ function Block.setStats(self: Block)
 		if self.itemCapacity > 0 then
 			self.stats:add(Stat.itemCapacity, self.itemCapacity, StatUnit.items)
 		elseif self.instantTransfer or self.itemCapacity == 0 then
-			-- Core.bundle.format("none") .. ". " .. Core.bundle.format("unabletoclog")
-			notPorted("Core.bundle")
+			self.stats:add(
+				Stat.itemCapacity,
+				Core.bundle:format("none", {}) .. ". " .. Core.bundle:format("unabletoclog", {})
+			)
 		end
 	end
 end
@@ -939,7 +933,7 @@ function Block.setBars(self: Block)
 					self:addLiquidBar(stack.liquid)
 				end
 			elseif not Consume.instanceOf(consl) then
-				-- A dumped consumer init hasn't put in its class: its bars wait.
+				-- A dumped consumer that init hasn't put in its class.
 				notPorted("consumers")
 			end
 		end
@@ -954,7 +948,7 @@ function Block.setBars(self: Block)
 end
 
 function Block.afterPatch(self: Block)
-	-- A block with consumers needs the consumers applied below: one whose class isn't ported fails first.
+	-- The consumers are applied below: one that is in no class fails first.
 	if self.consumeBuilder.size > 0 and not self:convertConsumers() then
 		return notPorted("consumers")
 	end
@@ -1255,28 +1249,16 @@ function Block.isVisible(self: Block): boolean
 	if rules.editor then
 		return true
 	end
-	-- hideBannedBlocks comes with Rules' next fields.
-	if rules.hideBannedBlocks == nil then
-		return notPorted("Rules.hideBannedBlocks")
-	end
 	return not rules.hideBannedBlocks or not self:isBanned()
 end
 
 function Block.isPlaceable(self: Block): boolean
 	local rules = Vars.state.rules :: any
-	if rules.env == nil then
-		return notPorted("Rules.env")
-	end
 	return self:isVisible() and (not self:isBanned() or rules.editor) and self:supportsEnv(rules.env)
 end
 
 function Block.isBanned(self: Block): boolean
-	-- Rules.isBanned comes with Rules' next fields (bannedBlocks, blockWhitelist).
-	local isBanned = (Rules :: any).isBanned
-	if isBanned == nil then
-		return notPorted("Rules.bannedBlocks")
-	end
-	return isBanned(Vars.state.rules, self)
+	return Rules.isBanned(Vars.state.rules, self)
 end
 
 function Block.isOverPlacementLimit(self: Block, team: any): boolean
@@ -1631,8 +1613,7 @@ function Block.init(self: Block)
 	-- A subclass's dumped drawer back in its class (DrawBlock's header); Block itself has none.
 	self.drawer = DrawBlock.adopt(self.drawer)
 
-	-- A block with consumers needs the consumers (the liquid capacity they need and each one's apply below):
-	-- one whose class isn't ported fails rather than diverging.
+	-- The consumers' liquid capacity and their apply are below: one that is in no class fails first.
 	if self.consumeBuilder.size > 0 and not self:convertConsumers() then
 		return notPorted("consumers")
 	end
@@ -1870,15 +1851,7 @@ function Block.load(self: Block)
 end
 
 function Block.isHidden(self: Block): boolean
-	-- revealedBlocks comes with Rules' next fields; Java reads visibility first.
-	if self.buildVisibility:visible() then
-		return false
-	end
-	local revealed = (Vars.state.rules :: any).revealedBlocks
-	if revealed == nil then
-		return notPorted("Rules.revealedBlocks")
-	end
-	return not revealed:contains(self)
+	return not self.buildVisibility:visible() and not Vars.state.rules.revealedBlocks:contains(self)
 end
 
 -- Which of a team's palette a color of a team region stands for.
