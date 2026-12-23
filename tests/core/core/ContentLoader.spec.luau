@@ -10,6 +10,7 @@ local Item = require("../../../src/core/type/Item")
 local Items = require("../../../src/core/content/Items")
 local Liquid = require("../../../src/core/type/Liquid")
 local Liquids = require("../../../src/core/content/Liquids")
+local Log = require("../../../src/core/arc/util/Log")
 local Vars = require("../../../src/core/Vars")
 local data = require("../../../src/core/content/ContentData")
 
@@ -170,6 +171,78 @@ return {
 		assert.equal(loader:transformName("thing"), "mod-thing")
 	end,
 
+	["a mod's content knows its mod and its file"] = function()
+		Vars.init()
+		local mod: any = { name = "mod" }
+		Vars.content:setCurrentMod(mod)
+		local probe: any = Item.new("probe")
+		Vars.content:setCurrentMod(nil)
+		assert.equal(probe.name, "mod-probe")
+		assert.equal(probe.minfo.mod, mod)
+		assert.equal(probe.minfo.sourceFile:path(), "mod-probe")
+		assert.equal((Item.new("other") :: any).minfo.mod, nil)
+	end,
+
+	["removeLast takes out the last content added, once, and leaves nameMap as Java does"] = function()
+		Vars.init()
+		local content = Vars.content
+		content:removeLast()
+		local first = Item.new("first")
+		local last = Item.new("last")
+		content:removeLast()
+		assert.equal(content:items():toString(), "[first]")
+		assert.equal(content:item("last"), nil)
+		assert.equal(content:byName("last"), last)
+		content:removeLast()
+		assert.equal(content:items():peek(), first, "the last added isn't the last item now")
+	end,
+
+	["remove takes out content by its type and name, and tells it"] = function()
+		Vars.init()
+		local content = Vars.content
+		local item: any, liquid: any = Item.new("same"), Liquid.new("same")
+		local told = 0
+		item.removeContent = function()
+			told += 1
+		end
+		content:remove(nil)
+		content:remove(item)
+		assert.equal(told, 1)
+		assert.equal(content:items().size, 0)
+		assert.equal(content:item("same"), nil)
+		assert.equal(content:liquid("same"), liquid)
+		assert.equal(content:byName("same"), liquid, "the name was the liquid's by then")
+		content:remove(liquid)
+		assert.equal(content:byName("same"), nil)
+	end,
+
+	["logContent counts each type, and finds an id out of order"] = function()
+		build()
+		local lines = {}
+		local logger, level = Log.logger, Log.level
+		Log.logger = function(_, text: string)
+			table.insert(lines, Log.removeColors(text))
+		end
+		Log.level = Log.LogLevel.debug
+		local ok, thrown = pcall(function()
+			Vars.content:createModContent()
+			Vars.content:logContent()
+			assert.equal(lines[1], "--- CONTENT INFO ---")
+			assert.truthy(table.find(lines, "[item]: loaded 22"))
+			local items = Vars.content:items()
+			local copper = items:get(0)
+			items:set(0, items:get(1))
+			assert.errors(function()
+				Vars.content:logContent()
+			end, "Out-of-order IDs for content 'lead' (expected 0 but got 1)")
+			items:set(0, copper)
+		end)
+		Log.logger, Log.level = logger, level
+		if not ok then
+			error(thrown, 0)
+		end
+	end,
+
 	["what isn't ported errors"] = function()
 		local loader = ContentLoader.new()
 		for _, call in
@@ -179,15 +252,6 @@ return {
 				end,
 				function()
 					loader:loadColors()
-				end,
-				function()
-					loader:createModContent()
-				end,
-				function()
-					loader:logContent()
-				end,
-				function()
-					loader:removeLast()
 				end,
 			}
 		do

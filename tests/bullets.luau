@@ -455,7 +455,8 @@ function bullets.headless(run: () -> ()): () -> ()
 		-- UnitType.init reads this off an example unit, which the units lane brings
 		Vars.content:unit("atrax").allowLegStep = true
 		local world, delta, now, indexer = Vars.world, Time.delta, Time.time, Vars.indexer
-		Vars.headless = true
+		-- Without a block indexer, until a test makes one.
+		Vars.headless, Vars.indexer = true, nil
 		local ok, err = xpcall(run, function(problem: any): string
 			return `{problem}\n{debug.traceback()}`
 		end)

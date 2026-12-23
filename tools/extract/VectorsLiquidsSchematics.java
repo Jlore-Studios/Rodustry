@@ -40,7 +40,7 @@ public class VectorsLiquidsSchematics{
         "liquid-source", "unloader", "conduit", "bridge-conduit", "power-node", "power-node-large", "battery", "combustion-generator", "solar-panel",
         "silicon-smelter", "mender", "overdrive-projector", "thermal-generator", "vault", "illuminator", "switch", "message", "copper-wall-large", "thorium-wall-large",
         "mechanical-drill", "laser-drill", "ground-factory", "additive-reconstructor", "micro-processor", "diode", "thorium-reactor", "liquid-tank",
-        "impact-reactor", "duo", "hail"};
+        "impact-reactor"};
 
     @Test
     public void write() throws Exception{

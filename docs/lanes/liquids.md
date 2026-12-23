@@ -61,7 +61,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   - Two bugs outside the lane showed up. `BuildPlan.pointConfig` passed over an array of points that says its type, as
     one read from a save does, and a power node with no links had a config that couldn't be written.
   - A game's host sets `Vars.schematicDirectory`, `Vars.tmpDirectory` and `Vars.schematics`, then calls its `load()`.
-  - The worlds hold no turret: `ItemTurretBuild` is on `lane/defense-02-turrets`.
+  - The worlds hold no turret: one makes its `BlockUnit` as it is built, which waits for the units lane.
 
 ## Decisions
 

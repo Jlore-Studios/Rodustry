@@ -15,8 +15,7 @@ See [LANES.md](../LANES.md).
   - `Throwable.of(caught)` turns what `pcall` caught into the exception Java would have thrown.
 
 - **mod-02 assets.** `ClassMap`, `mod/data`'s assets and `DataAssetCache`, held to Java by
-  `mod-assets.json`. The port has no file system, so files are `mod/data/MemoryFi`'s: a tree in memory with the methods
-  of Fi that mod code calls. A host can set `Vars.assetCacheDirectory` to an object of its own with the same methods.
+  `mod-assets.json`. Files are Arc's `Fi`, in memory unless a host sets `FileSystem.current`.
 
 - **mod-03 parser.** `ContentParser`, `DataBundleLoader`, `MapLocales`, `TeamEntry`, `ErrorContent`, `Publishable`,
   `ContentType.contentClass`:
@@ -27,19 +26,35 @@ See [LANES.md](../LANES.md).
   - `VectorsMod.java` uses `ContentDump.java`, so run both:
     `RODUSTRY_OUT=<dir> sh tools/upstream-test.sh tools/extract/ContentDump.java tools/extract/VectorsMod.java`.
 
+- **mod-04 patcher.** `DataPatcher`, `DataManager` (`GameState.data`), the data classes of `Mods`, `ContentLoader`'s
+  `remove`, `removeLast` and mod names, upstream's `PatcherTests` and `DataAssetTests`:
+  - `mod-patches.json` holds the patcher to Java: some 40 cases, each applied to the base game and unapplied, with the
+    warnings, what changed, and what upstream itself leaves changed. To add one, add it to `PATCHES`. The base game is
+    made new before them, since the parser's packs edit it.
+  - `tests/patches.luau` starts a headless game for a spec and puts back what is global: attributes, tech trees, the
+    atlas, entities, the patcher's parser. The tech trees are statics nothing clears, and a pack's `parent` is found by
+    name, so without it a node lands in the first tree the process made.
+  - A map keyed by content is in the order of identity hashes, which one machine repeats and another doesn't. After a
+    change to `VectorsMod.java`, compare its output under other hashes too: run it with
+    `JAVA_TOOL_OPTIONS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=0"`, then 2 and 3.
+  - "Not yet ported" passes through every catch in the patcher, so it is never a warning on the patch.
+
 ## Next
 
 1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
    from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
    bolt.
-2. `DataPatcher`, `DataManager`, `ContentLoader.remove` and its mod names, `Content.isPatchContent`; then upstream's
-   `PatcherTests` and `DataAssetTests`.
-3. `net/` (`Administration`, votes and `NetServer`'s rules), `service/`, and the `core/` files no other lane owns.
+2. `net/` (`Administration`, votes and `NetServer`'s rules), `service/`, and the `core/` files no other lane owns.
 
 ## Needs
 
-- For the arc lane: `Json`'s reading and writing of objects by their fields (its arc-03) is done, in mod-01 (#51), as is
-  what `Reflect` would need: `src/core/java/Class.luau`. When arc-02's `Fi` lands, `MemoryFi` goes in favor of it.
+- For the patcher, from the units lane: `UnitType.init`'s example unit. Until it sets `sample`, patching one of the 21
+  units it makes naval or gives legs errors (`NEEDS_SAMPLE` in `DataPatcher`). From the entities lane: `LegsUnit`,
+  `MechUnit` and `TankUnit`, for the two checks `PatcherTests.unitType` and `DataAssetTests.basicUnit` still leave out:
+  each asserts the error it gets now, so it fails when they land.
+
+- For `DataManager`, from the view lane: what `DataImagePacker` draws with (`PixmapIO`, `MultiPacker`). Sounds wait for
+  their license.
 
 - For the parser: `Objectives` (game), `ParticleEffect` and its kin (view), `FileMapGenerator` and `AsteroidGenerator`
   (maps), `SpawnGroup.read` with legacy unit names (game, saves), `Loadouts` and `Schematics`, the AI types (ai), the
