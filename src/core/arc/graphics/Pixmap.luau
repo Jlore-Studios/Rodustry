@@ -70,7 +70,8 @@ local function load(self: any, encoded: buffer, offset: number, length: number, 
 	end)
 	if not ok then
 		local where = if file == nil then "" else ` ({file})`
-		error(`ArcRuntimeException: Failed to load PNG data{where}: {result}`, 0)
+		local Throwable = (require :: any)("../../java/Throwable")
+		error(Throwable.new("arc.util.ArcRuntimeException", `Failed to load PNG data{where}`, Throwable.of(result)), 0)
 	end
 	self.pixels = result
 	self.width = reader.width
@@ -83,6 +84,9 @@ function Pixmap.new(from: any, a: number?, b: number?): Pixmap
 	local self = setmetatable({ width = 0, height = 0, pixels = nil :: any, handle = 1 } :: Fields, Pixmap)
 	if type(from) == "number" then
 		local width, height = from :: number, a :: number
+		if width * height < 0 then
+			error(`IllegalArgumentException: capacity < 0: ({width * height * 4} < 0)`, 0)
+		end
 		self.width = width
 		self.height = height
 		self.pixels = buffer.create(width * height * 4)
