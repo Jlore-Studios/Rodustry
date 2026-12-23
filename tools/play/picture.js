@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // The picture of what tools/play's client had on the screen (run.sh):
 //   node picture.js widths <folder>          writes widths.json: how wide each letter is, for client.luau
-//   node picture.js draw <folder> <png>      draws shown.json
+//   node picture.js draw <folder> <png>      draws shown.json, and each shown-name.json as <png>-name
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -83,6 +83,7 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     return canvas;
   };
 
+  document.body.replaceChildren();
   document.body.style.cssText = `margin:0;position:relative;width:${WIDTH}px;height:${HEIGHT}px;overflow:hidden`;
   const world = canvasOf(WIDTH, HEIGHT);
   world.style.cssText = 'position:absolute;left:0;top:0';
@@ -123,10 +124,11 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
           context.textBaseline = 'middle';
           context.fillText(part.text, 0, 0);
         } else if (part.wedge) {
+          const top = part.turned ? height / 2 : -height / 2;
           context.beginPath();
-          context.moveTo(-width / 2, height / 2);
-          context.lineTo(width / 2, height / 2);
-          context.lineTo(width / 2, -height / 2);
+          context.moveTo(-width / 2, -top);
+          context.lineTo(width / 2, -top);
+          context.lineTo(width / 2, top);
           context.fill();
         } else {
           context.fillRect(-width / 2, -height / 2, width, height);
@@ -184,8 +186,8 @@ function data(folder, name) {
 // Lune writes an empty list as an empty object.
 const list = value => (Array.isArray(value) ? value : []);
 
-function read(folder) {
-  const shown = JSON.parse(fs.readFileSync(path.join(folder, 'shown.json')));
+function read(folder, name) {
+  const shown = JSON.parse(fs.readFileSync(path.join(folder, name)));
   const files = {};
   const take = name => {
     if (name && !shown.images[name]) files[name] = data(folder, name);
@@ -213,8 +215,12 @@ function read(folder) {
   if (what === 'widths') {
     fs.writeFileSync(path.join(folder, 'widths.json'), JSON.stringify(await page.evaluate(measure, [FONT, LINE])));
   } else {
-    await page.evaluate(draw, read(folder));
-    await page.screenshot({ path: picture });
+    for (const name of fs.readdirSync(folder)) {
+      const photo = /^shown(-.*)?\.json$/.exec(name);
+      if (!photo) continue;
+      await page.evaluate(draw, read(folder, name));
+      await page.screenshot({ path: picture.replace(/(\.png)?$/, `${photo[1] || ''}.png`) });
+    }
   }
   await browser.close();
 })();
