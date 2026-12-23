@@ -18,9 +18,9 @@ export type Place = {
 	asked: { string },
 	-- The remote functions the server made, by name.
 	functions: { [string]: any },
-	-- The remote events, by name, and the bytes of each unreliable event that went out.
+	-- The remote events, by name, and the bundle of each unreliable event that went out.
 	remotes: { [string]: any },
-	loose: { number },
+	loose: { buffer },
 	machine: (name: string, shown: string?, id: number?) -> Machine,
 }
 
@@ -42,7 +42,7 @@ function place.new(): Place
 			FireClient = function(_remote: any, player: any, ...: any)
 				if name == "Snapshots" then
 					local _, bundle = ...
-					table.insert(self.loose, buffer.len(bundle))
+					table.insert(self.loose, bundle)
 				end
 				if machines[player] ~= nil then
 					machines[player][name]:fire(...)

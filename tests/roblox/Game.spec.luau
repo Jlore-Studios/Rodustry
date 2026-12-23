@@ -7,6 +7,7 @@ local assert = require("../assert")
 local Core = require("../../src/core/arc/Core") :: any
 local Events = require("../../src/core/arc/Events") :: any
 local EventType = require("../../src/core/game/EventType") :: any
+local Frames = require("../../roblox/shared/Frames")
 local Groups = require("../../src/core/gen/Groups") :: any
 local keep = require("../keep")
 local Logic = require("../../src/core/core/Logic") :: any
@@ -185,8 +186,8 @@ return keep({ Core, Vars }, {
 			assert.truthy(count(heard, "stateSnapshot") >= 4)
 			assert.truthy(count(heard, "entitySnapshot") >= 4)
 			assert.truthy(#it.place.loose >= 4)
-			for _, size in it.place.loose do
-				assert.truthy(size <= 900)
+			for _, bundle in it.place.loose do
+				assert.truthy(buffer.len(bundle) <= 900)
 			end
 
 			ana.link:send({ type = "clientSnapshot", pointerX = 77 })
@@ -382,6 +383,13 @@ return keep({ Core, Vars }, {
 			assert.equal(count(heard, "updateGameOver"), 1)
 			assert.equal(count(heard, "infoMessage"), 1)
 			assert.equal(it.events[#it.events].type, "roundOver")
+			-- By the way that loses nothing.
+			for _, bundle in it.place.loose do
+				for _, data in Frames.open(bundle) do
+					local call = PacketCodec.read(data, true).call
+					assert.truthy(call ~= "updateGameOver" and call ~= "infoMessage")
+				end
+			end
 			-- It shows a while longer. The ticks until its end are counted from the event.
 			assert.truthy(rawequal(it.game.world, before))
 			local over = it.events[#it.events].tick
