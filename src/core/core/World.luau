@@ -48,6 +48,7 @@ type Fields = {
 	tileChanges: number,
 	floorChanges: number,
 	generating: boolean,
+	proximityPass: number,
 	invalidMap: boolean,
 	customMapLoaders: any,
 }
@@ -163,6 +164,9 @@ function World.new(): World
 			tileChanges = 1,
 			floorChanges = 1,
 			generating = false,
+			-- Not upstream's: a number of its own while endMapLoad goes over the buildings, and 0 otherwise. No floor or ore
+			-- changes then, so a building that looks at its own needs to do it once.
+			proximityPass = 0,
 			invalidMap = false,
 			customMapLoaders = ObjectMap.new(),
 		} :: Fields,
@@ -347,6 +351,8 @@ end
 
 -- Call to signify the end of map loading. Updates tile proximities and sets up physics for the world. A
 -- WorldLoadEvent will be fired.
+local passes = 0
+
 function World.endMapLoad(self: World)
 	Events.fire(EventType.WorldLoadEndEvent.new())
 
@@ -355,6 +361,8 @@ function World.endMapLoad(self: World)
 	local legacy: { [any]: boolean } = {}
 	-- The buildings whose neighbors are known: a building is met at each of its tiles.
 	local known: { [any]: boolean } = {}
+	passes += 1
+	self.proximityPass = passes
 	for _, tile in self.tiles do
 		if tile.x == 0 then
 			Threads.rest()
@@ -383,6 +391,7 @@ function World.endMapLoad(self: World)
 		end
 	end
 
+	self.proximityPass = 0
 	Threads.rest()
 	self:addDarkness(self.tiles)
 

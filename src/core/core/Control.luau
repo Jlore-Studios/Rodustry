@@ -658,7 +658,9 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 	Vars.ui:loadAnd(function()
 		local world = Vars.world
 		if self.saves:getCurrent() ~= nil and Vars.state:isGame() then
-			self.saves:getCurrent():save()
+			DeflaterOutputStream.withRest(Threads.rest, function()
+				self.saves:getCurrent():save()
+			end)
 			self.saves:resetSave()
 			Threads.rest()
 		end

@@ -73,8 +73,8 @@ local function load(seed: number): ({ string }, number)
 		end
 		local own = {}
 		for key, value in build do
-			-- Ids go on from one world to the next.
-			if key ~= "id" and (type(value) == "number" or type(value) == "boolean") then
+			-- Ids go on from one world to the next, and so do the passes a drill's ores were counted in.
+			if key ~= "id" and key ~= "countedIn" and (type(value) == "number" or type(value) == "boolean") then
 				table.insert(own, `{key}={value}`)
 			end
 		end
