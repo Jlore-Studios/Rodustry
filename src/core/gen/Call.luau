@@ -38,6 +38,34 @@ function Call.destroyPayload(build: any)
 	(require :: any)("../game/Teams").destroyPayload(build)
 end
 
+-- Logic's
+function Call.sectorCapture()
+	(require :: any)("../core/Logic").sectorCapture()
+end
+
+function Call.updateGameOver(winner: any)
+	(require :: any)("../core/Logic").updateGameOver(winner)
+end
+
+function Call.gameOver(winner: any)
+	(require :: any)("../core/Logic").gameOver(winner)
+end
+
+-- Only sent to the clients, which run Logic.researched and NetClient.setRules.
+function Call.researched(_content: any) end
+
+function Call.setRules(_rules: any) end
+
+-- NetClient.clearObjectives, here until NetClient is ported
+function Call.clearObjectives()
+	(require :: any)("../Vars").state.rules.objectives:clear()
+end
+
+-- Weather's
+function Call.createWeather(weather: any, intensity: number, duration: number, windX: number, windY: number)
+	(require :: any)("../type/Weather").createWeather(weather, intensity, duration, windX, windY)
+end
+
 -- ConstructBlock's
 function Call.deconstructFinish(tile: any, block: any, builder: any)
 	(require :: any)("../world/blocks/ConstructBlock").deconstructFinish(tile, block, builder)
