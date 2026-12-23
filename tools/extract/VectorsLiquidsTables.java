@@ -130,7 +130,7 @@ public class VectorsLiquidsTables{
             }
         });
         c.ops.put("efficient", v -> build.efficiency = v);
-        c.steps = new Object[]{"act", 0.1, "draw", 0, "pumped", 0.11, "warm", 0.5, "efficient", 0.75, "act", 0.1, "draw", 0, "act", 1, "draw", 0, "efficient", 2, "act", 0.1, "draw", 0, "warm", 0, "act", 0.1, "draw", 0};
+        c.steps = new Object[]{"act", 0.1, "draw", 0, "pumped", 0.125, "warm", 0.5, "efficient", 0.75, "act", 0.1, "draw", 0, "act", 1, "draw", 0, "efficient", 2, "act", 0.1, "draw", 0, "warm", 0, "act", 0.1, "draw", 0};
         return c;
     }
 
