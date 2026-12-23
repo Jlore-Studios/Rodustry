@@ -300,13 +300,11 @@ function savefiles.steps(vectors: string): ((name: string, body: () -> any) -> (
 		if not ok then
 			result = savefiles.causes(result)
 		end
-		-- Java names the system's exception for a missing file as the cause. Fi's error here has none.
-		local want = string.gsub(rows[at][2], " < java%.io%.FileNotFoundException.*$", "")
 		-- What is wrong with bytes that aren't deflated is in Zlib's own words (InflaterInputStream's header).
 		local function plain(text: string): string
 			return (string.gsub(text, "ZipException: [%a ]+", "ZipException"))
 		end
-		assert.equal(plain(tostring(result)), plain(want), name)
+		assert.equal(plain(tostring(result)), plain(rows[at][2]), name)
 	end
 	return step, function()
 		assert.equal(at, #rows, "steps")

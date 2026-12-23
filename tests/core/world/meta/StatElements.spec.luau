@@ -293,9 +293,7 @@ end
 -- What a content's own class still lacks, each in a file of the lane named: the content's type, and its error, or a name
 -- whose setStats stops before the stat. Any other difference fails, and one that lands is compared from then on, so its
 -- line here can go whenever a lane sees it.
-local WAITS: { { string } } = {
-	-- production
-}
+local WAITS: { { string } } = {}
 
 local function waits(kind: string, what: string): boolean
 	for _, wait in WAITS do
