@@ -5,13 +5,13 @@
 -- tick's state, effects, heals, damage, spawns, puddles and draws from Mathf.rand are held to Java's, bit for bit
 -- (tools/extract/VectorsUnits.java, whose run drives upstream's own Units, Damage, Puddles, Lightning and Call).
 --
--- Lightning is the bullets lane's and not ported yet, so the spec stands in for it (entities/units/Needs) with what it
--- does to the things a run logs. When it lands, its stand-in here goes. Units and Damage are the real ones, with checks
--- of the arguments that Java's headless run doesn't show.
+-- Units and Damage are the real ones, with checks of the arguments that Java's headless run doesn't show. Lightning is
+-- the real one, and its bullets are of a type that logs them, as Java's are there.
 
 local assert = require("../../../assert")
 local units = require("../../../units")
 local Blocks = require("../../../../src/core/content/Blocks")
+local Bullets = require("../../../../src/core/content/Bullets")
 local BulletType = require("../../../../src/core/entities/bullet/BulletType")
 local BlockIndexer = require("../../../../src/core/ai/BlockIndexer")
 local Color = require("../../../../src/core/arc/graphics/Color")
@@ -28,6 +28,8 @@ local Needs = require("../../../../src/core/entities/units/Needs")
 local Num = require("../../../../src/core/java/Num")
 local Position = require("../../../../src/core/arc/math/geom/Position")
 local PosComp = require("../../../../src/core/entities/comp/PosComp")
+local Pools = require("../../../../src/core/arc/util/pooling/Pools")
+local Puddle = require("../../../../src/core/entities/Puddle")
 local QuadTree = require("../../../../src/core/arc/math/geom/QuadTree")
 local Rand = require("../../../../src/core/arc/math/Rand")
 local Rect = require("../../../../src/core/arc/math/geom/Rect")
@@ -184,6 +186,7 @@ local ProbeBullet = class({
 local function newUnit(index: number): any
 	return setmetatable({
 		index = index,
+		id = index,
 		x = 0,
 		y = 0,
 		vel = Vec2.new(),
@@ -201,7 +204,20 @@ local function newUnit(index: number): any
 	}, ProbeUnit)
 end
 
-local lightningType: any = nil
+-- What Lightning makes its bullets of: the first is logged, the others, which its own search moves, are counted.
+local lightningType: any = { count = 0 }
+function lightningType.create(self: any, _by: any, team: any, x: number, y: number, angle: number, damage: number)
+	if self.count == 0 then
+		row(LIGHTNING, bits(x), bits(y), bits(angle), bits(damage), team.id)
+	end
+	self.count += 1
+end
+-- And its effect, which logs its color.
+local lightningEffect = {
+	at = function(_self: any, _x: number, _y: number, _rotation: number, color: any, _data: any)
+		row(LIGHTNING, Num.int32(color:rgba8888()))
+	end,
+}
 
 local standIns: { [string]: any } = {
 	Units = setmetatable({
@@ -232,19 +248,6 @@ local standIns: { [string]: any } = {
 			Damage.applySuppression(team, x, y, range, reload, maxDelay, particleChance, source, color)
 		end,
 	}, { __index = Damage }),
-	Lightning = {
-		create = function(team: any, color: any, damage: number, x: number, y: number, angle: number, length: number)
-			for i = 1, length // 2 do
-				if i == 1 then
-					row(LIGHTNING, bits(x), bits(y), bits(angle), bits(damage), team.id)
-				end
-				Mathf.range(3)
-				Mathf.range(3)
-			end
-			lightningType.count = length // 2
-			row(LIGHTNING, Num.int32(color:rgba8888()))
-		end,
-	},
 }
 
 local spawned: any = { name = "rodustry-spawned", id = 0, made = 0, ready = {} }
@@ -576,18 +579,25 @@ local function withGame(body: () -> ())
 		before[name] = (Vars :: any)[name]
 	end
 	local neededBefore, effectsBefore = table.clone(needs), {}
+	local bullets: any = Bullets
+	local damageLightning = bullets.damageLightning
 	local resident = { id = 0 }
 	local function onCreate(e: any)
 		row(EVENT, 0, e.unit.index, bits(e.spawner == nil), bits(e.spawnerUnit == units.owner))
 	end
 	Events.on(EventType.UnitCreateEvent, onCreate)
+	local dropIndexer: (() -> ())? = nil
+	-- A reused puddle takes its ID as it is freed, so what earlier specs freed would shift the IDs.
+	Pools.get(Puddle, Puddle.new):clear()
 	local ok, err = pcall(function()
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		local world: any = World.new()
 		Vars.world = world
-		Vars.indexer = BlockIndexer.new()
+		dropIndexer = Events.collect(function()
+			Vars.indexer = BlockIndexer.new()
+		end)
 		world:resize(WORLD, WORLD)
 		for y = 0, WORLD - 1 do
 			for x = 0, WORLD - 1 do
@@ -602,20 +612,25 @@ local function withGame(body: () -> ())
 			effectsBefore[name] = fx[name]
 			fx[name] = units.probeEffect(code)
 		end
-		lightningType = { count = 0 }
+		effectsBefore.lightning = fx.lightning
+		fx.lightning = lightningEffect
+		lightningType.count = 0
+		bullets.damageLightning = lightningType
 		-- a group finds nothing in its tree while it is empty, and the probes are only in the tree
 		Groups.bullet:add(resident)
 		body()
 	end)
+	if dropIndexer ~= nil then
+		dropIndexer()
+	end
 	Groups.bullet:remove(resident)
 	-- the puddles that deposits made, whose removal needs the world
 	Groups.clear()
 	Events.remove(EventType.UnitCreateEvent, onCreate)
-	for name in FX do
-		if effectsBefore[name] ~= nil then
-			fx[name] = effectsBefore[name]
-		end
+	for name, effect in effectsBefore do
+		fx[name] = effect
 	end
+	bullets.damageLightning = damageLightning
 	for name, value in neededBefore do
 		needs[name] = value
 	end

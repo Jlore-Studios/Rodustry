@@ -48,6 +48,7 @@ local RENAMED: { [string]: { [string]: string } } = {
 -- The names here of an upstream method's other overloads, when they differ only in their arguments' types
 -- (CLAUDE.md, rule 3), and the method each is one of.
 local OVERLOADS: { [string]: { [string]: string } } = {
+	BulletComp = { setPropContent = "setProp", setPropObject = "setProp" },
 	UnitComp = { senseContent = "sense", setPropContent = "setProp", setPropObject = "setProp" },
 }
 
@@ -378,7 +379,12 @@ return {
 						table.insert(order, name)
 					end,
 				}))
-				assert.equal(order, java.reset, `{java.name}: reset`)
+				local expected: { string } = {}
+				for i, field in java.reset do
+					-- a field that shares its name with a method takes a Field suffix
+					expected[i] = if type(class[field]) == "function" then `{field}Field` else field
+				end
+				assert.equal(order, expected, `{java.name}: reset`)
 			end
 		end
 		assert.truthy(checked >= 3, `{checked} classes`)

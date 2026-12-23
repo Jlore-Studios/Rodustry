@@ -299,8 +299,7 @@ return {
 			for _, m in mismatches do
 				table.insert(wrong, `{m.ref}: {m.why}`)
 			end
-			-- BuildTurret's own type is its block's to make (the defense lane)
-			assert.equal(wrong, { "unit/turret-unit-build-tower: missing" })
+			assert.equal(wrong, {})
 		end)
 	end,
 

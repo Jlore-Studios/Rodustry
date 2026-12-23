@@ -1,12 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/meta/StatUnit.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: localized() needs Core.bundle.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: the constructor's overloads are one.
 
--- Defines a unit of measurement for block stats. The icon units carry upstream's Iconc glyphs (power, liquid and
--- waves, by code point, as no Iconc module is ported).
+-- Defines a unit of measurement for block stats.
 --
 -- The two-argument constructor is two Java overloads, by the second argument's type: new(name, space: boolean)
 -- and new(name, icon: string), told apart as it runs.
+local Core = require("../../arc/Core")
+local Iconc = require("../../gen/Iconc")
+
 local StatUnit = {}
 StatUnit.__index = StatUnit
 
@@ -27,20 +29,20 @@ function StatUnit.localized(self: StatUnit): string
 	if self == StatUnit.none then
 		return ""
 	end
-	error("StatUnit: not yet ported (Core.bundle)", 2)
+	return Core.bundle:get("unit." .. string.lower(self.name))
 end
 
 StatUnit.blocks = StatUnit.new("blocks")
 StatUnit.blocksSquared = StatUnit.new("blocksSquared")
 StatUnit.worldUnits = StatUnit.new("worldUnits")
 StatUnit.tilesSecond = StatUnit.new("tilesSecond")
-StatUnit.powerSecond = StatUnit.new("powerSecond", "[accent]" .. utf8.char(0xe810) .. "[]")
-StatUnit.liquidSecond = StatUnit.new("liquidSecond", "[sky]" .. utf8.char(0xe85c) .. "[]")
+StatUnit.powerSecond = StatUnit.new("powerSecond", "[accent]" .. utf8.char(Iconc.codes.power) .. "[]")
+StatUnit.liquidSecond = StatUnit.new("liquidSecond", "[sky]" .. utf8.char(Iconc.codes.liquid) .. "[]")
 StatUnit.itemsSecond = StatUnit.new("itemsSecond")
-StatUnit.liquidUnits = StatUnit.new("liquidUnits", "[sky]" .. utf8.char(0xe85c) .. "[]")
-StatUnit.powerUnits = StatUnit.new("powerUnits", "[accent]" .. utf8.char(0xe810) .. "[]")
+StatUnit.liquidUnits = StatUnit.new("liquidUnits", "[sky]" .. utf8.char(Iconc.codes.liquid) .. "[]")
+StatUnit.powerUnits = StatUnit.new("powerUnits", "[accent]" .. utf8.char(Iconc.codes.power) .. "[]")
 StatUnit.powerEquilibrium = StatUnit.new("powerEquilibrium")
-StatUnit.heatUnits = StatUnit.new("heatUnits", "[red]" .. utf8.char(0xe83b) .. "[]")
+StatUnit.heatUnits = StatUnit.new("heatUnits", "[red]" .. utf8.char(Iconc.codes.waves) .. "[]")
 StatUnit.degrees = StatUnit.new("degrees")
 StatUnit.seconds = StatUnit.new("seconds")
 StatUnit.minutes = StatUnit.new("minutes")

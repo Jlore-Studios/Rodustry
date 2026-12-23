@@ -16,7 +16,6 @@
 --   - A bullet's rotation(float) and rotation() are setRotation and getRotation: they share their name with its field.
 --   - The fields bullet and shoot keep their names, which the content dump uses, so the protected methods
 --     bullet(Unit, ...) and shoot(Unit, ...) that share them are bulletUnit and shootUnit (CLAUDE.md, rule 3).
---   - toString is __tostring, as Obj gives it (CLAUDE.md, rule 3).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Sounds: a weapon given an active or a continuous shoot sound errors on a client.
@@ -791,8 +790,9 @@ function Weapon.instanceOf(x: any): boolean
 	return false
 end
 
-Weapon.__tostring = function(self: Weapon): string
+function Weapon.toString(self: Weapon): string
 	return if self.name == nil or self.name == "" then "Weapon" else "Weapon: " .. self.name
 end
+Weapon.__tostring = Weapon.toString
 
 return Weapon

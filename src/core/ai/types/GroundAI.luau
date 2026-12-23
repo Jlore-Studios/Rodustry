@@ -103,7 +103,7 @@ function GroundAI.updateMovement(self: any)
 					if other == unit then
 						return
 					end
-					local ai = other:controller()
+					local ai = other.controller
 					if
 						GroundAI.instanceOf(ai)
 						and other:within(unit.x, unit.y, f32(radius + f32(other.hitSize * scale)))

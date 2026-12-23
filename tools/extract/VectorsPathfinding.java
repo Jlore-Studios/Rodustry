@@ -21,6 +21,7 @@ import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.game.EventType.*;
 import mindustry.game.*;
+import mindustry.game.Teams.*;
 import mindustry.gen.*;
 import mindustry.net.*;
 import mindustry.type.*;
@@ -54,6 +55,7 @@ public class VectorsPathfinding{
         write(dir, "pathspawner", spawner());
         write(dir, "pathcontrol", control());
         write(dir, "pathgroups", groups());
+        write(dir, "pathbases", bases());
     }
 
     static void write(java.nio.file.Path dir, String name, String text) throws Exception{
@@ -776,6 +778,9 @@ public class VectorsPathfinding{
         return "{\"wave\":" + wave + ",\"difficulty\":" + (difficulty == null ? "null" : quote(difficulty.name())) + ",\"units\":" + units + "}";
     }
 
+    static final String[] planned = {"router", "duo", "conveyor", "mechanical-drill", "core-shard", "silicon-smelter", "conveyor",
+        "combustion-generator", "power-node", "ground-factory", "copper-wall", "pneumatic-drill", "salvo", "mender", "duo", "container"};
+
     static String spawner() throws Exception{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]\n");
         for(int i = 0; i < 4; i++){
@@ -814,7 +819,36 @@ public class VectorsPathfinding{
                 apply(op);
                 overlays.add("{\"op\":" + opJson(op) + ",\"result\":" + spawns() + "}");
             }
-            out.add("{" + w.json() + ",\"cases\":" + cases + ",\"waves\":" + waves + ",\"command\":" + command + ",\"overlayOps\":" + overlays + "}");
+            // A team whose AI builds its plans has them sorted as the world loads, if it has a core.
+            for(Team team : new Team[]{Team.sharded, Team.crux, Team.green}){
+                state.rules.teams.get(team).prebuildAi = true;
+                int at = 0;
+                for(String name : planned) state.teams.get(team).plans.add(new BlockPlan(at++, 3, (short)0, content.block(name), null));
+            }
+            Events.fire(new WorldLoadEvent());
+            call(Vars.pathfinder, "stop", new Class<?>[0]);
+            call(Vars.controlPath, "stop", new Class<?>[0]);
+            runPosted();
+            StringJoiner plans = new StringJoiner(",", "[", "]");
+            for(Team team : new Team[]{Team.sharded, Team.crux, Team.green}){
+                IntSeq order = new IntSeq();
+                for(BlockPlan plan : state.teams.get(team).plans) order.add(plan.x);
+                plans.add(ints(order.items, order.size));
+            }
+            // What shockwaves of the radius a game has, and of a small one, leave standing.
+            StringJoiner shocks = new StringJoiner(",", "[", "]");
+            for(float radius : new float[]{52.5f, new Rules().dropZoneRadius}){
+                state.rules.dropZoneRadius = radius;
+                spawner.doShockwave(100.5f, 90.25f);
+                StringJoiner left = new StringJoiner(",", "[", "]");
+                for(Tile tile : world.tiles){
+                    if(tile.build != null && tile.isCenter()) left.add("[" + tile.x + "," + tile.y + "," + tile.team().id + "," + tile.build.health + "]");
+                }
+                shocks.add("{\"radius\":" + radius + ",\"left\":" + left + "}");
+            }
+            Time.clear();
+            out.add("{" + w.json() + ",\"cases\":" + cases + ",\"waves\":" + waves + ",\"command\":" + command + ",\"overlayOps\":" + overlays
+                + ",\"plans\":" + plans + ",\"shocks\":" + shocks + "}");
         }
         return out.toString();
     }
@@ -969,7 +1003,10 @@ public class VectorsPathfinding{
                     w.floor[x + y * w.w] = 1;
                     w.wall[x + y * w.w] = 0;
                 }
-                for(int x = 13; x < 23; x++) for(int y = 3; y < 10; y++) w.floor[x + y * w.w] = 2;
+                for(int x = 13; x < 23; x++) for(int y = 3; y < 10; y++){
+                    w.floor[x + y * w.w] = 2;
+                    w.wall[x + y * w.w] = 0;
+                }
                 for(int x = 38; x < 46; x++) for(int y = 34; y < 40; y++) w.floor[x + y * w.w] = 2;
                 for(int[] p : new int[][]{{17, 6}, {17, 7}, {20, 4}, {44, 12}, {44, 13}, {43, 13}, {42, 13}, {40, 36}, {41, 36}, {43, 38}, {39, 30}, {40, 31}, {42, 31}}) w.wall[p[0] + p[1] * w.w] = 1;
                 for(int y = 13; y < 22; y++) for(int x = 25; x < 34; x++) w.wall[x + y * w.w] = x == 29 && y > 13 && y < 21 ? 1 : 0;
@@ -1029,7 +1066,7 @@ public class VectorsPathfinding{
                 walkers.add(new Walker(UnitTypes.dagger, 1, 3.7f, 8, 9, 50 * 8, 44 * 8, 50 * 8, 44 * 8));
                 walkers.add(new Walker(UnitTypes.dagger, 1, 3.1f, 10, 9, 52 * 8 + 3, 43 * 8, 50 * 8, 44 * 8));
                 walkers.add(new Walker(UnitTypes.dagger, 1, 2.3f, 30, 26, 12 * 8, 44 * 8, 12 * 8, 44 * 8));
-                walkers.add(new Walker(UnitTypes.fortress, 1, 2.6f, 16, 7, 43 * 8 + 2, 12 * 8 + 1, 43 * 8 + 2, 12 * 8 + 1));
+                walkers.add(new Walker(UnitTypes.fortress, 1, 3.6f, 16, 7, 43 * 8 + 2, 12 * 8 + 1, 43 * 8 + 2, 12 * 8 + 1));
                 walkers.add(new Walker(UnitTypes.dagger, 1, 0.9f, 27, 17, 31 * 8, 17 * 8, 31 * 8, 17 * 8));
                 walkers.add(new Walker(UnitTypes.atrax, 1, 3f, 4, 40, 56 * 8, 6 * 8, 56 * 8, 6 * 8));
                 walkers.add(new Walker(UnitTypes.elude, 2, 4.3f, 58, 46, 4 * 8, 30 * 8, 4 * 8, 30 * 8));
@@ -1038,7 +1075,9 @@ public class VectorsPathfinding{
                 walkers.add(new Walker(UnitTypes.dagger, 2, 2.9f, 56, 22, 20 * 8, 47 * 8, 20 * 8, 47 * 8));
                 walkers.add(new Walker(UnitTypes.scepter, 1, 1.3f, 41, 37, 38 * 8, 35 * 8, 38 * 8, 35 * 8));
                 walkers.add(new Walker(UnitTypes.nova, 2, 2.1f, 34, 27, 40 * 8, 5 * 8, 40 * 8, 5 * 8));
-                walkers.add(new Walker(UnitTypes.scepter, 2, 1.1f, 40, 11, 43 * 8, 12 * 8, 43 * 8, 12 * 8));
+                // Not the fortress's tile: a look gives a field it takes away to every request for the same tile, any team's, in
+                // the order of a set that hashes by identity.
+                walkers.add(new Walker(UnitTypes.scepter, 2, 1.1f, 40, 11, 42 * 8 + 1, 12 * 8 + 3, 42 * 8 + 1, 12 * 8 + 3));
             }else{
                 walkers.add(new Walker(UnitTypes.dagger, 1, 3.9f, 6, 11, 30 * 8, 24 * 8, 30 * 8, 24 * 8));
                 walkers.add(new Walker(UnitTypes.dagger, 2, 3.9f, 28, 24, 1 * 8, 9 * 8, 1 * 8, 9 * 8));
@@ -1056,18 +1095,29 @@ public class VectorsPathfinding{
                 {35, "block", "air", 57, 4, 0}, {40, "check"}, {44, "stop", 3}, {46, "die", 6}, {60, "dest", 7, 90f, 300f, 90f, 300f},
                 {90, "dest", 1, 446f, 343f, 446f, 343f}, {96, "block", "copper-wall", 47, 9, 2}, {98, "block", "titanium-wall", 47, 26, 2}, {100, "check"}}
                 : n == 1 ? new Object[][]{{16, "block", "copper-wall", 22, 20, 1}, {18, "block", "thorium-wall-large", 30, 26, 1}, {20, "check"}, {60, "stop", 2}}
-                : n == 3 ? new Object[][]{{9, "block", "copper-wall", 24, 18, 1}, {10, "block", "copper-wall", 30, 24, 1}, {13, "block", "titanium-wall", 30, 35, 1},
+                : n == 3 ? new Object[][]{{9, "block", "copper-wall", 24, 18, 1}, {13, "block", "titanium-wall", 30, 35, 1},
                     {13, "block", "copper-wall", 35, 30, 1}, {14, "block", "copper-wall", 40, 32, 1}, {15, "look"}, {18, "block", "copper-wall", 41, 33, 1},
                     {30, "dest", 0, 80f, 370f, 80f, 370f}, {31, "dest", 0, 440f, 60f, 440f, 60f}, {32, "dest", 0, 60f, 280f, 60f, 280f},
-                    {36, "dest", 5, 90f, 90f, 90f, 90f}, {37, "dest", 5, 470f, 380f, 470f, 380f}, {41, "block", "scrap-wall-huge", 22, 33, 0}, {43, "look"},
+                    {25, "block", "copper-wall", 52, 24, 1}, {36, "dest", 5, 90f, 90f, 90f, 90f}, {37, "dest", 5, 470f, 380f, 470f, 380f}, {41, "block", "scrap-wall-huge", 22, 33, 0}, {43, "look"},
                     {52, "stop", 9}, {53, "block", "titanium-wall-large", 34, 40, 2}, {55, "die", 6}, {71, "check"}, {80, "dest", 1, 300f, 20f, 300f, 20f}, {81, "dest", 1, 90f, 370f, 90f, 370f}}
                 : new Object[][]{{12, "block", "scrap-wall-huge", 20, 18, 0}, {14, "check"}, {30, "dest", 0, 5 * 8f, 30 * 8f, 5 * 8f, 30 * 8f}};
+            if(n == 3){
+                // New destinations while the paths to the last ones are still new.
+                Seq<Object[]> more = Seq.with(events);
+                Rand places = new Rand(77);
+                for(int t = 57; t < 129; t += places.random(1, 3)){
+                    int who = new int[]{0, 5, 1, 11}[places.random(3)];
+                    float x = places.random(8, 480), y = places.random(8, 390);
+                    more.add(new Object[]{t, "dest", who, x, y, x, y});
+                }
+                events = more.toArray(Object[].class);
+            }
             StringJoiner eventJson = new StringJoiner(",", "[", "]");
             StringJoiner ticks = new StringJoiner(",\n", "[\n", "\n]"), snaps = new StringJoiner(",\n", "[\n", "\n]");
             StringJoiner counts = new StringJoiner(",", "[", "]");
             IdentityHashMap<Object, Integer> made = new IdentityHashMap<>();
             state.updateId = 100;
-            int total = n == 0 ? 170 : 110;
+            int total = n == 0 ? 170 : n == 3 ? 130 : 110;
             for(int tick = 0; tick < total; tick++){
                 boolean checked = false;
                 for(Object[] event : events){
@@ -1149,9 +1199,10 @@ public class VectorsPathfinding{
         Rand rand = new Rand(12);
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         UnitType[] types = {UnitTypes.dagger, UnitTypes.fortress, UnitTypes.mace, UnitTypes.scepter, UnitTypes.crawler};
-        int[] sizes = {1, 2, 5, 12, 30, 70, 9, 130, 36, 3, 4, 560};
+        int[] sizes = {1, 2, 5, 12, 30, 70, 9, 130, 36, 3, 4, 560, 40, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 37, 38, 39, 41, 42, 43, 44, 45, 46, 47, 48, 50, 52, 54, 56, 58, 60};
         // How far apart they start, for each of them.
-        float[] spread = {6, 6, 6, 6, 6, 6, 6, 6, 3, 60000, 20, 0.7f};
+        float[] spread = {6, 6, 6, 6, 6, 6, 6, 6, 3, 60000, 20, 0.7f, 5000, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
+            2, 2.2f, 2.4f, 2.6f, 2.8f, 3, 3.2f, 3.4f, 3.6f, 3.8f, 4, 4.2f, 4.4f, 4.6f, 4.8f, 5, 5.2f};
         for(int i = 0; i < sizes.length; i++){
             UnitGroup group = new UnitGroup();
             int layer = i == 6 ? mindustry.async.PhysicsProcess.layerFlying : mindustry.async.PhysicsProcess.layerGround;
@@ -1179,5 +1230,206 @@ public class VectorsPathfinding{
                 + "],\"again\":" + floats(group.positions) + "}");
         }
         return "{" + w.json() + ",\"groups\":" + out + "}\n";
+    }
+
+    // BaseRegistry: every base part there is, as Schematics reads it, and how the registry sorts them. BaseBuilderAI: the
+    // way it finds and the parts it plans, tick by tick.
+
+    /** What a config is, if it is content: its name, "" for none, or false. No nulls, which are holes in a Luau array. */
+    static String configName(Object config){
+        return config instanceof mindustry.ctype.UnlockableContent c ? quote(c.name) : config == null ? quote("") : "false";
+    }
+
+    /** A schematic without its configs, so two of the same part look the same. */
+    static String signature(Schematic schem){
+        StringBuilder out = new StringBuilder(schem.width + "," + schem.height);
+        for(Schematic.Stile t : schem.tiles){
+            if(t.block.buildVisibility == BuildVisibility.sandboxOnly) continue;
+            out.append(";").append(t.block.name).append(",").append(t.x).append(",").append(t.y).append(",").append(t.rotation);
+        }
+        return out.toString();
+    }
+
+    static String order(Seq<BaseRegistry.BasePart> parts, ObjectMap<String, Integer> index){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(BaseRegistry.BasePart p : parts){
+            out.add("[" + index.get(signature(p.schematic)) + "," + bits(p.tier) + "," + p.centerX + "," + p.centerY + "," + configName(p.required) + ","
+                + quote(p.core == null ? "" : p.core.name) + "," + p.schematic.tiles.size + "]");
+        }
+        return out.toString();
+    }
+
+    static String bases() throws Exception{
+        String[] names = Core.files.internal("basepartnames").readString().split("\n");
+        Seq<Block> palette = new Seq<>();
+        ObjectMap<String, Integer> index = new ObjectMap<>();
+        StringJoiner parts = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < names.length; i++){
+            Schematic schem = Schematics.read(Core.files.internal("baseparts/" + names[i]));
+            String signature = signature(schem);
+            if(!index.containsKey(signature)) index.put(signature, i);
+            StringJoiner tiles = new StringJoiner(",", "[", "]");
+            for(Schematic.Stile t : schem.tiles){
+                palette.addUnique(t.block);
+                tiles.add(palette.indexOf(t.block) + "," + t.x + "," + t.y + "," + t.rotation + "," + configName(t.config));
+            }
+            parts.add("{\"name\":" + quote(names[i]) + ",\"w\":" + schem.width + ",\"h\":" + schem.height + ",\"same\":" + index.get(signature) + ",\"tiles\":" + tiles + "}");
+        }
+        bases.load();
+        StringJoiner blocks = new StringJoiner(",", "[", "]"), required = new StringJoiner(",\n", "[\n", "\n]"), ores = new StringJoiner(",", "[", "]"), floors = new StringJoiner(",", "[", "]"), again = new StringJoiner(",", "[", "]");
+        for(Block b : palette) blocks.add(quote(b.name));
+        for(Item item : content.items()){
+            required.add("[" + quote(item.name) + "," + order(bases.forResource(item), index) + "]");
+            if(bases.ores.containsKey(item)) ores.add("[" + quote(item.name) + "," + quote(bases.ores.get(item).name) + "]");
+            if(bases.oreFloors.containsKey(item)) floors.add("[" + quote(item.name) + "," + quote(bases.oreFloors.get(item).name) + "]");
+        }
+        for(Liquid liquid : content.liquids()) required.add("[" + quote(liquid.name) + "," + order(bases.forResource(liquid), index) + "]");
+        // Loading again finds the ores taken, so it takes them for floors.
+        bases.load();
+        for(Item item : content.items()) if(bases.oreFloors.containsKey(item)) again.add("[" + quote(item.name) + "," + quote(bases.oreFloors.get(item).name) + "]");
+        return "{\"blocks\":" + blocks + ",\"files\":" + parts + ",\"cores\":" + order(bases.cores, index) + ",\"parts\":" + order(bases.parts, index)
+            + ",\"required\":" + required + ",\"ores\":" + ores + ",\"oreFloors\":" + floors + ",\"again\":" + again + ",\"worlds\":" + builders() + "}\n";
+    }
+
+    static String builders() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        String[] ores = {"air", "ore-copper", "ore-lead", "ore-scrap", "ore-titanium", "ore-coal", "ore-thorium"};
+        for(int n = 0; n < 6; n++){
+            W w = n == 0 ? new W("base", 130, 110, "stone", "sand-floor", "deep-water").noise(31, 60, 25).ores(5, 260, ores).spawn(8, 100).build("core-shard", 12, 10, 1).build("core-foundation", 100, 70, 2)
+                    .build("core-shard", 60, 90, 2)
+                // The wave team has no core, so it builds about its spawns.
+                : n == 1 ? new W("spawns", 140, 100, "stone", "sand-floor").noise(32, 60, 30).ores(6, 330, ores).spawn(5, 5).spawn(134, 6).build("core-shard", 70, 92, 1)
+                // No way from the spawn to the player's core.
+                : n == 2 ? new W("sealed", 60, 50, "stone").ores(7, 60, ores).spawn(6, 6).build("core-shard", 50, 8, 1).build("core-shard", 48, 42, 2)
+                // The default team's enemies come from the spawn, where the way starts: it never ends, and is given up.
+                : n == 3 ? new W("endless", 30, 26, "stone").ores(8, 20, ores).spawn(6, 20).build("core-shard", 22, 6, 1)
+                // Neither a core nor the waves.
+                : n == 4 ? new W("nowhere", 30, 26, "stone").ores(8, 20, ores).spawn(6, 20).build("core-shard", 22, 6, 1)
+                // Room for any part. Payload blocks look for buildings about their place in the part, not in the world.
+                : new W("open", 100, 90, "stone").build("core-shard", 94, 84, 1).build("copper-wall", 1, 1, 2).build("copper-wall", 12, 14, 2);
+            if(n == 2) for(int x = 0; x < w.w; x++) w.wall[x + 25 * w.w] = w.wall[x + 26 * w.w] = 1;
+            if(n == 2) for(int y = 0; y < 27; y++) w.wall[25 + y * w.w] = w.wall[26 + y * w.w] = 1;
+            w.load();
+            state.set(GameState.State.playing);
+            Team team = n == 3 ? Team.sharded : n == 4 ? Team.green : Team.crux;
+            // No ground spawns count without a wave to come.
+            Seq<SpawnGroup> groups = Seq.with(new SpawnGroup(UnitTypes.dagger));
+            state.rules.spawns = n == 2 ? new Seq<>() : groups;
+            state.rules.teams.get(team).aiCoreSpawn = false;
+            state.rules.teams.get(team).buildAiTier = n == 0 ? 0.75f : 1f;
+            Teams.TeamData data = state.teams.get(team);
+            BaseBuilderAI ai = new BaseBuilderAI(data);
+            // The endless world's builder waits for its own field.
+            if(n != 3) pathfinder.getField(team, Pathfinder.costGround, Pathfinder.fieldCore);
+            pass();
+            Mathf.rand.setSeed(40 + n);
+            StringJoiner ticks = new StringJoiner(",", "[", "]"), finds = new StringJoiner(",\n", "[\n", "\n]");
+            String core = null;
+            int found = 0, held = -1;
+            for(int tick = 0; tick < (n == 0 ? 700 : n < 3 ? 300 : n < 5 ? 60 : 1); tick++){
+                // The way is looked for again three minutes on, by when a wall is across it.
+                Time.delta = tick == 198 ? 7300f : tick == 204 ? 3500f : 1f;
+                if(tick == 10) state.rules.spawns = groups;
+                if(n == 0 && tick == 190) for(int x = 0; x < 32; x++) if(world.tile(x, 55).build == null) world.tile(x, 55).setBlock(Blocks.stoneWall);
+                if(tick == 192){
+                    field(Pathfinder.class, "lastRefreshTime").setLong(pathfinder, 0);
+                    Events.fire(Trigger.afterGameUpdate);
+                }
+                // A part that isn't built stays planned a while, which keeps the next from being planned.
+                if(tick == held) data.plans.clear();
+                Time.update();
+                ai.update();
+                if(core == null){
+                    StringJoiner items = new StringJoiner(",", "[", "]");
+                    if(data.hasCore()) for(Item item : content.items()) items.add("" + data.core().items.get(item));
+                    core = items.toString();
+                }
+                if(tick % 2 == 0) pass();
+                ticks.add("[" + get(ai, "calculating") + "," + get(ai, "calcCount") + "," + get(ai, "totalCalcs") + "," + ((IntSet)get(ai, "path")).size + ","
+                    + ((IntSet)get(ai, "calcPath")).size + "," + get(ai, "foundPath") + "]");
+                if(!data.plans.isEmpty() && tick >= held){
+                    StringJoiner plans = new StringJoiner(",", "[", "]");
+                    // Every other part is built, for the next ones to fit around.
+                    boolean build = found++ % 2 == 0;
+                    for(BlockPlan plan : data.plans){
+                        plans.add(quote(plan.block.name) + "," + plan.x + "," + plan.y + "," + plan.rotation + "," + configName(plan.config));
+                        if(build) world.tile(plan.x, plan.y).setBlock(plan.block, team, plan.rotation);
+                    }
+                    if(build) data.plans.clear();
+                    else held = tick + 40;
+                    finds.add("[" + tick + "," + build + "," + plans + "]");
+                    Mathf.rand.setSeed(1000 + tick);
+                }
+            }
+            Time.delta = 1f;
+            int rand = Mathf.rand.nextInt();
+            data.plans.clear();
+            int[] way = ((IntSet)get(ai, "path")).iterator().toArray().toArray();
+            Arrays.sort(way);
+            StringJoiner tries = new StringJoiner(",", "[", "]");
+            if(n == 0 || n == 5){
+                Seq<BaseRegistry.BasePart> all = new Seq<>();
+                all.addAll(bases.cores).addAll(bases.parts);
+                for(Item item : content.items()) all.addAll(bases.forResource(item));
+                for(Liquid liquid : content.liquids()) all.addAll(bases.forResource(liquid));
+                for(int i = 0; i < (n == 0 ? 2500 : 700); i++){
+                    Mathf.rand.setSeed(5000 + i);
+                    BaseRegistry.BasePart part = all.get(i % 5 == 0 ? Mathf.random(all.size - 1) : bases.cores.size + Mathf.random(all.size - 1 - bases.cores.size));
+                    int at = n == 0 ? way[Mathf.random(way.length - 1)] : Point2.pack(24, 24);
+                    int spread = n == 0 ? 8 : 14;
+                    int x = i % 2 == 0 ? Mathf.random(w.w - 1) : Point2.x(at) + Mathf.random(-spread, spread), y = i % 2 == 0 ? Mathf.random(w.h - 1) : Point2.y(at) + Mathf.random(-spread, spread);
+                    boolean placed = (boolean)call(ai, "tryPlace", new Class<?>[]{BaseRegistry.BasePart.class, int.class, int.class}, part, x, y);
+                    tries.add(placed ? "" + data.plans.size : "0");
+                    if(placed) tries.add("" + data.plans.first().x).add("" + data.plans.first().y);
+                    data.plans.clear();
+                }
+            }
+            // Parts of one block, for what no real part shows: a payload block's neighbours, and centers of any kind.
+            StringJoiner made = new StringJoiner(",", "[", "]");
+            if(n == 5){
+                Rand gen = new Rand(77);
+                Block[] kinds = {Blocks.payloadConveyor, Blocks.payloadRouter, Blocks.groundFactory, Blocks.additiveReconstructor, Blocks.duo};
+                for(int i = 0; i < 500; i++){
+                    int kind = i % kinds.length, w2 = gen.random(1, 16), h2 = gen.random(1, 16), sx = gen.random(0, 15), sy = gen.random(0, 15), rot = gen.random(0, 3);
+                    Schematic schem = new Schematic(Seq.with(new Schematic.Stile(kinds[kind], sx, sy, null, (byte)rot)), new StringMap(), w2, h2);
+                    BaseRegistry.BasePart part = new BaseRegistry.BasePart(schem);
+                    part.centerX = gen.random(-4, 18);
+                    part.centerY = gen.random(-4, 18);
+                    Mathf.rand.setSeed(9000 + i);
+                    boolean placed = (boolean)call(ai, "tryPlace", new Class<?>[]{BaseRegistry.BasePart.class, int.class, int.class}, part, 32, 32);
+                    made.add(kind + "," + w2 + "," + h2 + "," + sx + "," + sy + "," + rot + "," + part.centerX + "," + part.centerY + ","
+                        + (placed ? data.plans.first().x + "," + data.plans.first().y + "," + data.plans.first().rotation : "false,0,0"));
+                    data.plans.clear();
+                }
+            }
+            // The units its cores make: when, and where. Making one draws random numbers before its core is picked.
+            Block madeAt = data.hasCore() ? data.core().block : Blocks.coreShard;
+            Mathf.rand.setSeed(60 + n);
+            ((mindustry.world.blocks.storage.CoreBlock)madeAt).unitType.create(team);
+            Rand after = new Rand(60 + n);
+            int draws = 0;
+            while(after.getState(0) != Mathf.rand.getState(0) || after.getState(1) != Mathf.rand.getState(1)){
+                after.nextLong();
+                if(++draws > 1000) throw new IllegalStateException("too many draws");
+            }
+            StringJoiner units = new StringJoiner(",", "[", "]");
+            state.rules.teams.get(team).aiCoreSpawn = true;
+            for(int tick = 0; tick < new int[]{1460, 20, 1100, 5, 5, 1}[n]; tick++){
+                // The editor's cores make none.
+                state.rules.editor = n == 2 && tick < 10;
+                Time.update();
+                ai.update();
+                data.plans.clear();
+                Groups.unit.each(u -> u.team == team, u -> {
+                    units.add("[" + quote(u.type.name) + "," + bits(u.x) + "," + bits(u.y) + "]");
+                    // Counted, but out of the way.
+                    Groups.unit.remove(u);
+                });
+                units.add("" + data.countType(UnitTypes.alpha));
+            }
+            state.set(GameState.State.menu);
+            out.add("{" + w.json() + ",\"tier\":" + state.rules.teams.get(team).buildAiTier + ",\"core\":" + core + ",\"ticks\":" + ticks + ",\"finds\":" + finds + ",\"rand\":" + rand + ",\"way\":" + ints(way) + ",\"tries\":" + tries + ",\"made\":" + made + ",\"draws\":" + draws + ",\"units\":" + units + "}");
+        }
+        return out.toString();
     }
 }

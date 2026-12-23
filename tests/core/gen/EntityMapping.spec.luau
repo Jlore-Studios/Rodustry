@@ -12,10 +12,8 @@ local java = entities.vectors("mapping")
 
 -- The entity classes the port doesn't have yet. An entry goes when its class comes.
 local MISSING = {
-	Bullet = true,
 	Decal = true,
 	LaunchCore = true,
-	LaunchPayload = true,
 	Player = true,
 	WorldLabel = true,
 }

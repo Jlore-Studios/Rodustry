@@ -5,20 +5,19 @@
 -- listeners of the same types, throw the same errors, and set the same fields to the same values.
 local assert = require("../../assert")
 local json = require("../../../tools/json")
+local patches = require("../../patches")
 local parity = require("../../../tools/content/parity")
 local lib = require("../../../tools/content/lib")
 local fs = require("@lune/fs")
-local Attribute = require("../../../src/core/world/meta/Attribute")
 local Class = require("../../../src/core/java/Class")
 local ContentParser = require("../../../src/core/mod/ContentParser")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Core = require("../../../src/core/arc/Core")
 local DrawPart = require("../../../src/core/entities/part/DrawPart") :: any
 local ErrorContent = require("../../../src/core/type/ErrorContent")
-local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local Jval = require("../../../src/core/arc/util/serialization/Jval") :: any
 local Log = require("../../../src/core/arc/util/Log")
-local MemoryFi = require("../../../src/core/mod/data/MemoryFi")
+local Fi = require("../../../src/core/arc/files/Fi")
 local Num = require("../../../src/core/java/Num")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local TechTree = require("../../../src/core/content/TechTree") :: any
@@ -107,7 +106,7 @@ local function run(pack: any, decoded: any, problems: { string })
 
 	for _, input in pack.files do
 		local last = Vars.content:getLastAdded()
-		local file = MemoryFi.new(input.name .. ".hjson")
+		local file = Fi.new(input.name .. ".hjson")
 		local ok, result = pcall(parser.parse, parser, mod, input.name, input.text, file, ContentType[input.type])
 		if ok then
 			same(refOf(result), input.made, input.name)
@@ -156,13 +155,9 @@ local tests: { [string]: () -> () } = {}
 tests["a pack's files become what Java's parser makes of them"] = function()
 	local text = fs.readFile(PATH)
 	local packs, decoded = json.decode(text), lib.decode(text)
-	local old = { Vars.headless, Core.bundle, Log.logger, Log.useColors } :: { any }
-	local attributes = Attribute.all
-	Vars.headless = true
-	Core.bundle = I18NBundle.createEmptyBundle()
+	-- What this returns takes out the packs' attributes and tech nodes, and makes the content they edited new.
+	local restore = patches.launch()
 	Log.useColors = false
-	Vars.init()
-	Vars.content:createBaseContent()
 	local base = Vars.content
 	local failures = {}
 	for i, pack in packs do
@@ -192,22 +187,13 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 			end
 		end
 	end
-	Vars.headless, Core.bundle, Log.logger, Log.useColors = table.unpack(old, 1, 4)
-	-- The packs added attributes of their own.
-	for i = #attributes + 1, #Attribute.all do
-		Attribute.map:remove(Attribute.all[i].name)
-	end
-	Attribute.all = attributes
-	-- The packs edited the base game's content: later specs get it new.
-	Vars.init()
-	Vars.content:createBaseContent()
+	restore()
 	assert.equal(table.concat(failures, "\n"), "")
 end
 
 tests["a part's progress is what Java's is, for each operation"] = function()
 	local f32 = Num.f32
-	Vars.init()
-	Vars.content:createBaseContent()
+	patches.base()
 	-- sin and absin read the time, 0 in the vectors' run.
 	Time.time = 0
 	local reader = ContentParser.new():getJson()

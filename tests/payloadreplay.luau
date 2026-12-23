@@ -24,6 +24,7 @@ local Logic = require("../src/core/core/Logic")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local QuadTree = require("../src/core/arc/math/geom/QuadTree")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Rect = require("../src/core/arc/math/geom/Rect")
@@ -101,6 +102,8 @@ end
 -- Runs a test in the launched game and leaves none of it to the next spec in its process but the content.
 local function launchedFor<T...>(test: () -> T...): T...
 	local headless, world, settings, indexer = Vars.headless, Vars.world, Core.settings, Vars.indexer
+	-- Java's static, which a placed node raises.
+	local maxRange = PowerNode.maxRange
 	launch()
 	Core.settings = Settings.new()
 	-- The indexer listens for good, as nothing in Java makes a second one: what it adds here is taken away after.
@@ -117,6 +120,7 @@ local function launchedFor<T...>(test: () -> T...): T...
 		Events.remove(added[1], added[2])
 	end
 	Vars.headless, Vars.world, Core.settings, Vars.indexer = headless, world, settings, indexer
+	PowerNode.maxRange = maxRange
 	Groups.clear()
 	if not results[1] then
 		error(results[2], 0)

@@ -8,6 +8,7 @@ local LAccess = require("../../../src/core/logic/LAccess")
 local assert = require("../../assert")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder")
+local EntityMapping = require("../../../src/core/gen/EntityMapping")
 local Env = require("../../../src/core/world/meta/Env")
 local ErekirUnitType = require("../../../src/core/type/unit/ErekirUnitType")
 local Fx = require("../../../src/core/content/Fx")
@@ -26,6 +27,7 @@ local Seq = require("../../../src/core/arc/struct/Seq")
 local StatusEffect = require("../../../src/core/type/StatusEffect")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local TankUnitType = require("../../../src/core/type/unit/TankUnitType")
+local Team = require("../../../src/core/game/Team")
 local UnitType = require("../../../src/core/type/UnitType")
 local Vars = require("../../../src/core/Vars")
 local Weapon = require("../../../src/core/type/Weapon")
@@ -389,8 +391,7 @@ return {
 		assert.equal(u.defaultCommand, u.commands:first())
 		assert.equal(u.stances.size > 0, true)
 		assert.truthy(u.treadEffect ~= nil, "init makes a tread effect")
-		-- The example unit and its kind wait for M9.
-		assert.equal(u.sample, nil)
+		assert.equal((u.sample :: any).className, "MechUnit")
 		assert.equal(u.allowLegStep, false)
 	end,
 
@@ -485,26 +486,23 @@ return {
 		assert.equal(seen, 3, "the Java unit type cases replayed")
 	end,
 
-	["without the unit classes a type makes no units, and drawing and UI error"] = function()
+	["a type makes units of the class its name has, and drawing and UI error"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
-		for _, make in
-			{
-				function()
-					u:create({})
-				end,
-				function()
-					u:spawn({}, 0, 0)
-				end,
-				function()
-					u:checkEntityMapping({})
-				end,
-				u.constructor,
-				MissileUnitType.new("quell-missile").constructor,
-			} :: { any }
-		do
-			assert.errors(make, "not yet ported (EntityMapping)")
-		end
+		local made = u:create(Team.crux)
+		assert.equal({ made.className, made.type, made.team, made.health }, { "MechUnit", u, Team.crux, u.health })
+		assert.truthy(not made:isAdded())
+		assert.equal(MissileUnitType.new("quell-missile").constructor().className, "TimedKillUnit")
+		-- A name that isn't mapped is a plain unit's, until the check maps it.
+		local other = UnitType.new("unmapped-rodustry")
+		assert.equal(other.constructor().className, "UnitEntity")
+		other:checkEntityMapping(other.constructor())
+		assert.equal(EntityMapping.map("unmapped-rodustry"), other.constructor)
+		EntityMapping.nameMap:remove("unmapped-rodustry")
+		other.constructor = nil :: any
+		assert.errors(function()
+			other:checkEntityMapping(made)
+		end, "No constructor set up for unit 'unmapped-rodustry'")
 		assert.truthy(GroundAI.instanceOf(u.aiController()))
 		assert.errors(function()
 			u:draw({})
@@ -544,7 +542,7 @@ return {
 		assert.equal(u.firstRequirements, nil)
 	end,
 
-	["afterPatch clears the caches and sets the path types again"] = function()
+	["afterPatch clears the caches and works the path type out anew"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
 		u.totalRequirements = {}
@@ -555,6 +553,35 @@ return {
 		assert.equal(u.flowfieldPathType, Pathfinder.costGround)
 		assert.equal(u.pathCost, ControlPathfinder.costGround)
 		assert.equal(u.pathCostId, 0)
+	end,
+
+	["initPathType goes by how the unit moves, and keeps what is set"] = function()
+		loadBase()
+		local C, P = ControlPathfinder, Pathfinder
+		for _, case in
+			{
+				{ "naval", P.costNaval, C.costNaval },
+				{ "allowLegStep", P.costLegs, C.costLegs },
+				{ "flying", P.costNone, C.costGround },
+				{ "hovering", P.costHover, C.costHover },
+			} :: { { any } }
+		do
+			local u: any = UnitType.new("path-" .. case[1])
+			u[case[1]] = true
+			u:initPathType()
+			assert.equal(u.flowfieldPathType, case[2], case[1])
+			assert.equal(u.pathCost, case[3], case[1])
+			assert.equal(u.pathCostId, C.costTypes:indexOf(case[3]), case[1])
+			u.naval, u.allowLegStep, u.flying, u.hovering = false, false, false, false
+			u:initPathType()
+			assert.equal(u.flowfieldPathType, case[2], `{case[1]}, again`)
+		end
+		local own: any = UnitType.new("path-own")
+		own.pathCost = function()
+			return 1
+		end
+		own:initPathType()
+		assert.equal(own.pathCostId, 0, "a cost of its own has no id")
 	end,
 
 	["erekir, tank, missile and neoplasm hold their presets"] = function()
