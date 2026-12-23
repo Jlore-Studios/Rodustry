@@ -194,6 +194,8 @@ return keep({ Core, Vars }, {
 			assert.equal(player.mouseX, 77)
 			ana.link:leave()
 			assert.equal(names(it), {})
+			-- Nothing waits for one who is gone.
+			assert.equal(it.game.world:packets(tostring(ana.player.UserId)), {})
 			it.tick(5)
 			assert.equal(it.game.world:status().tick, 60)
 			assert.equal(it.heard(ana), {})
@@ -208,6 +210,18 @@ return keep({ Core, Vars }, {
 			it.tick(1)
 			assert.equal(names(it), { "Ana" })
 			assert.equal(count(it.heard(ana), "WorldStream"), 2)
+
+			-- One who leaves before their client has loaded the world is out all the same.
+			ana.link:leave()
+			it.place.now += 10
+			ana.link:enter({})
+			assert.equal(it.game.seats[1].inside, true)
+			ana.link:leave()
+			assert.equal(it.game.seats[1].inside, false)
+			it.place.now += 10
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "Ana" })
 
 			-- And out of the place.
 			it.place.server.services.Players.PlayerRemoving:fire(ana.player)
