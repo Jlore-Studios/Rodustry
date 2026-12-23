@@ -1,0 +1,20 @@
+{
+  "about": "An interplanetary accelerator that warms up on power, and slows without it.",
+  "pending": "the world's tiles and buildings (world), campaign (campaign), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "interplanetary-accelerator", "x": 10, "y": 10, "items": {"copper": 8000, "lead": 8000, "silicon": 5000, "thorium": 4000}},
+    {"block": "power-source", "x": 10, "y": 14},
+    {"block": "battery", "x": 14, "y": 10}
+  ],
+  "actions": [
+    {"tick": 200, "do": "remove", "x": 10, "y": 14}
+  ],
+  "ticks": 400,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "interplanetary-accelerator": ["heat", "statusLerp", "progress", "time", "launchHeat", "launching"]
+  }
+}

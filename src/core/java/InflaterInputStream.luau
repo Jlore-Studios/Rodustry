@@ -5,9 +5,9 @@
 --
 -- Zlib inflates a whole stream at once, so the first read takes everything the wrapped stream has left and inflates
 -- it; later reads hand out what it inflated to. What a reader sees is what Java's gives, read for read in total, but:
--- - A stream that ends early errors "EOFException: Unexpected end of ZLIB input stream", as Java's does, and a
---   corrupt one "ZipException: <Zlib's message>", on the first read rather than when the reader reaches the bad bytes.
---   A stream that asks for a preset dictionary reads as empty, as Java's does.
+-- - A stream that ends early gives the bytes before that, then errors "EOFException: Unexpected end of ZLIB input
+--   stream", as Java's does. A corrupt one errors "ZipException: <Zlib's message>" at the read that reaches the bad
+--   bytes, as Java's does but for its message. A stream that asks for a preset dictionary reads as empty, as Java's does.
 -- - Java's reads past the end of the zlib stream stay unread in the stream it wraps; here they are read and dropped.
 -- - available() is 1 until every inflated byte is read, then 0, as Java's is when its reads fill the buffers given.
 -- The constructors that take an Inflater or a buffer size aren't here: Mindustry doesn't call them.
@@ -21,11 +21,9 @@ InflaterInputStream.__index = InflaterInputStream
 export type InflaterInputStream = any
 
 local INT_MAX = 2147483647
-local EMPTY = buffer.create(0)
 
 -- Zlib's errors that mean the input ended before the stream did.
 local TRUNCATED = {
-	["stream too short"] = true,
 	["unexpected end of stream"] = true,
 	["missing checksum"] = true,
 }
@@ -36,6 +34,8 @@ function InflaterInputStream.new(input: any): InflaterInputStream
 	self.closed = false
 	-- What the stream inflated to, once read, and the position in it.
 	self.inflated = nil
+	-- What's wrong with the stream after that, or nil.
+	self.problem = nil
 	self.pos = 0
 	self.singleByteBuf = buffer.create(1)
 	return self
@@ -52,20 +52,32 @@ local function inflate(self: InflaterInputStream): buffer
 	if inflated ~= nil then
 		return inflated
 	end
-	local data = self.in_:readAllBytes()
-	local ok, result = pcall(Zlib.inflate, data)
-	if not ok then
-		local message = string.match(tostring(result), "zlib: (.*)$") or tostring(result)
-		if TRUNCATED[message] then
-			error("EOFException: Unexpected end of ZLIB input stream", 0)
-		elseif message == "preset dictionaries are not supported" then
-			result = EMPTY
-		else
-			error(`ZipException: {message}`, 0)
-		end
-	end
+	local result, problem = Zlib.inflatePrefix(self.in_:readAllBytes())
 	self.inflated = result
+	if problem ~= "preset dictionaries are not supported" then
+		self.problem = problem
+	end
 	return result
+end
+
+-- How many of the next `wanted` bytes there are, at least one; or 0 at the end. Errors where Java's inflater does.
+local function ready(self: InflaterInputStream, wanted: number): number
+	local left = buffer.len(inflate(self)) - self.pos
+	local problem = self.problem
+	if problem == nil or left > wanted then
+		return math.min(left, wanted)
+	elseif TRUNCATED[problem] then
+		if left == 0 then
+			error("EOFException: Unexpected end of ZLIB input stream", 0)
+		end
+		return math.min(left, wanted)
+	end
+	-- The inflater goes on to the bad bytes in the call that gives the last good ones, which are lost; but it looks at how
+	-- far back a match is only once there's room for it.
+	if left == wanted and problem == "distance too far back" then
+		return wanted
+	end
+	error(`ZipException: {problem}`, 0)
 end
 
 -- read(): the next inflated byte, or -1 at the end. read(b, off, len): up to len inflated bytes into b from off, the
@@ -84,13 +96,11 @@ function InflaterInputStream.read(self: InflaterInputStream, b: buffer?, off: nu
 	if len == 0 then
 		return 0
 	end
-	local inflated = inflate(self)
-	local left = buffer.len(inflated) - self.pos
-	if left <= 0 then
+	local n = ready(self, len)
+	if n == 0 then
 		return -1
 	end
-	local n = math.min(len, left)
-	buffer.copy(b, off, inflated, self.pos, n)
+	buffer.copy(b, off, self.inflated, self.pos, n)
 	self.pos += n
 	return n
 end
@@ -116,8 +126,12 @@ function InflaterInputStream.skip(self: InflaterInputStream, n: number): number
 	if max == 0 then
 		return 0
 	end
-	local inflated = inflate(self)
-	local skipped = math.max(0, math.min(max, buffer.len(inflated) - self.pos))
+	-- Java's skip reads until it has them all
+	local skipped = ready(self, max)
+	if skipped < max and TRUNCATED[self.problem] then
+		self.pos += skipped
+		ready(self, max)
+	end
 	self.pos += skipped
 	return skipped
 end

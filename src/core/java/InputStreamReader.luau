@@ -46,22 +46,27 @@ for name, aliases in names do
 	end
 end
 
--- The bytes, a Luau string, as text in the charset: Java's new String(bytes, charset).
-function InputStreamReader.decode(bytes: string, charset: string?): string
+-- Java's name for a charset known by any of its names, UTF-8 for nil. Errors for one the port hasn't.
+function InputStreamReader.canonicalName(charset: string?): string
 	local name = string.upper(charset or "UTF-8")
-	local decoder = decoders[ALIASES[name] or name]
-	if decoder == nil then
+	name = ALIASES[name] or name
+	if decoders[name] == nil then
 		if string.sub(name, 1, 4) == "UTF-" then
 			error(`Not yet ported: the charset {charset}`, 0)
 		end
 		error(`UnsupportedEncodingException: {charset}`, 0)
 	end
-	return decoder(bytes)
+	return name
+end
+
+-- The bytes, a Luau string, as text in the charset: Java's new String(bytes, charset).
+function InputStreamReader.decode(bytes: string, charset: string?): string
+	return decoders[InputStreamReader.canonicalName(charset)](bytes)
 end
 
 function InputStreamReader.new(in_: any, charset: string?): InputStreamReader
 	-- Java looks the charset up here.
-	InputStreamReader.decode("", charset)
+	InputStreamReader.canonicalName(charset)
 	return setmetatable({ in_ = in_, charset = charset, closed = false }, InputStreamReader) :: any
 end
 
