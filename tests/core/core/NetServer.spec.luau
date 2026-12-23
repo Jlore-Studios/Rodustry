@@ -12,6 +12,8 @@ local Administration = require("../../../src/core/net/Administration")
 local BundleAsset = require("../../../src/core/mod/data/BundleAsset") :: any
 local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")
+local Color = require("../../../src/core/arc/graphics/Color") :: any
+local Colors = require("../../../src/core/arc/graphics/Colors") :: any
 local Core = require("../../../src/core/arc/Core") :: any
 local DataAssetCache = require("../../../src/core/mod/DataAssetCache") :: any
 local Events = require("../../../src/core/arc/Events")
@@ -1096,6 +1098,12 @@ tests["with pvp, the game waits for a second team"] = function()
 	clients[2].player:setTeam(Team.blue)
 	server:update()
 	assert.equal(state:getState(), GameState.State.playing)
+	clients[2].player:setTeam(Team.sharded)
+	server:update()
+	assert.equal(state:getState(), GameState.State.paused, "again")
+	clients[2].player:setTeam(Team.blue)
+	server:update()
+	assert.equal(state:getState(), GameState.State.playing, "again")
 	-- A pause that isn't the server's own stays.
 	state:set(GameState.State.paused)
 	server:update()
@@ -1105,8 +1113,24 @@ tests["with pvp, the game waits for a second team"] = function()
 	state.rules.pvpAutoPause = false
 	server:update()
 	assert.equal(state:getState(), GameState.State.playing)
+	assert.equal(server:isWaitingForPlayers(), true)
 	state.gameOver = true
 	assert.equal(server:isWaitingForPlayers(), false)
+	state.gameOver, state.rules.pvp = false, false
+	assert.equal(server:isWaitingForPlayers(), false)
+
+	state.rules.pvp = true
+	state:set(GameState.State.menu)
+	clients[2].player:setTeam(Team.sharded)
+	assert.equal(server:isWaitingForPlayers(), false, "in the menu")
+
+	-- A new server takes a pause for its own.
+	state.rules.pvp, state.rules.pvpAutoPause = true, true
+	clients[2].player:setTeam(Team.blue)
+	state:set(GameState.State.paused)
+	server.pvpAutoPaused = NetServer.new().pvpAutoPaused
+	server:update()
+	assert.equal(state:getState(), GameState.State.playing)
 end
 
 tests["a host who goes to the menu closes the server"] = function()
@@ -1132,6 +1156,9 @@ tests["a host who goes to the menu closes the server"] = function()
 	listeners:first():update()
 	assert.equal(shown, { "@server.closing", "hidden" })
 	assert.truthy(not Vars.net:server())
+	Vars.net:host(1)
+	server:update()
+	assert.equal(#shown, 3, "it closes again")
 end
 
 tests["a server opens on its port, or says why not"] = function()
@@ -1228,11 +1255,21 @@ tests["a host plays on its own server: it chats, and neither votes nor syncs"] =
 	hostSays("/vote c")
 	assert.truthy(server.currentlyKicking == nil)
 
-	hostSays("nothing for nil")
-	table.clear(happened)
-	NetClient.sendChatMessage(host, nil)
-	NetClient.sendMessage(nil)
-	assert.equal(happened, {})
+	listening(function()
+		hostSays("twice")
+		assert.equal({ happened[1], happened[2] }, { "PlayerChatEvent Host twice", "PlayerChatEvent Host twice" })
+		table.clear(happened)
+		NetClient.sendChatMessage(host, nil)
+		NetClient.sendMessage(nil)
+		NetClient.sendMessage("a", nil, host)
+		NetClient.sendMessage("a", "b", nil)
+		assert.equal({ happened, host.lastText } :: { any }, { {}, "twice" } :: { any })
+	end)
+
+	host.con = nil
+	assert.errors(function()
+		NetServer.adminRequest(host, clients[1].player, Packets.AdminAction.trace, nil)
+	end, "NetServer: not yet ported (NetClient.traceInfo, a host's dialog)")
 end
 
 tests["what isn't ported says so"] = function()
@@ -1246,6 +1283,229 @@ tests["what isn't ported says so"] = function()
 	assert.errors(function()
 		NetworkIO.loadWorld()
 	end, "NetworkIO: not yet ported (loadWorld: SaveIO)")
+end
+
+-- Joins as Ann, uuidA, but for what `args` says, whose keys are ConnectPacket's in the vectors' order.
+local function ann(con: any, args: { [number]: any }?)
+	local all: { any } = { 0, 160, "official", "Ann", "uuidA", "usidA", 0, false, "", "" }
+	for i, arg in args or {} do
+		all[i] = arg
+	end
+	join(con, all)
+end
+
+tests["what a server keeps of a client who joins"] = function()
+	local server = serve()
+	local clients = {}
+	local admins = server.admins
+	Config.allowCustomClients:set(true)
+	ann(connect(clients, "10.0.0.1"), { [2] = -1, [8] = true })
+	assert.equal({ clients[1].modclient, clients[1].mobile, clients[1].usid }, { true, true, "usidA" } :: { any })
+	assert.equal(admins:getInfo("uuidA").adminUsid, "usidA")
+	disconnect(clients[1], "left")
+
+	-- An admin's usid stays, whether they come with it or not.
+	admins:adminPlayer("uuidA", "usidA")
+	ann(connect(clients, "10.0.0.1"), { [6] = "other" })
+	assert.equal({ clients[2].player.admin, clients[2].modclient }, { false, false })
+	assert.equal(admins:getInfo("uuidA").adminUsid, "usidA")
+	disconnect(clients[2], "left")
+	ann(connect(clients, "10.0.0.1"))
+	assert.equal(clients[3].player.admin, true)
+
+	-- What it keeps of one who isn't on the whitelist, whom an admin adds by it.
+	Config.whitelist:set(true)
+	ann(connect(clients, "10.0.0.2"), { [4] = "Bob", [5] = "uuidB", [6] = "usidB", [8] = true })
+	assert.truthy(clients[4].kicked and clients[4].mobile)
+	local info = admins:getInfo("uuidB")
+	assert.equal({ info.id, info.lastName, info.adminUsid }, { "uuidB", "Bob", "usidB" })
+end
+
+tests["one client can't join twice, unless the server isn't strict"] = function()
+	serve()
+	local clients = {}
+	ann(connect(clients, "10.0.0.1"))
+	receive(clients[1], { call = "connectConfirm" })
+	for i, ids in { { "uuidA", "usidB" }, { "uuidB", "usidA" }, { "uuidB", "usidB" } } do
+		ann(connect(clients, "10.0.0.2"), { [4] = `Name{i}`, [5] = ids[1], [6] = ids[2] })
+		local con = clients[#clients]
+		assert.equal({ con.kicked, con.uuid }, { i < 3, ids[1] } :: { any })
+		if con.kicked then
+			disconnect(con, "closed")
+		end
+		Vars.netServer.admins.kickedIPs:clear()
+		Vars.netServer.admins:getInfo("uuidB").lastKicked = 0
+		Vars.netServer.admins:getInfo("uuidA").lastKicked = 0
+	end
+	-- uuidB has joined, but isn't in the game yet.
+	ann(connect(clients, "10.0.0.3"), { [4] = "Cleo", [5] = "uuidB", [6] = "usidC" })
+	assert.equal({ clients[5].kicked, clients[5].uuid } :: { any }, { true, "uuidB" } :: { any })
+	Vars.netServer.admins:getInfo("uuidB").lastKicked = 0
+	-- A graphical server lets them.
+	Vars.headless = false
+	ann(connect(clients, "10.0.0.4"))
+	assert.truthy(clients[6].player ~= nil)
+end
+
+tests["a client that a listener kicks, or that is gone, doesn't join"] = function()
+	serve()
+	local clients = {}
+	local drop = Events.collect(function()
+		Events.on(EventType.ConnectPacketEvent, function(e)
+			e.connection.kicked = true
+		end)
+	end)
+	ann(connect(clients, "10.0.0.1"))
+	drop()
+	local con = connect(clients, "10.0.0.2")
+	con.isConnected = function()
+		return false
+	end
+	ann(con)
+	assert.equal({ clients[1].hasBegunConnecting, con.hasBegunConnecting }, { false, false })
+end
+
+tests["when a time is up, to the millisecond"] = function()
+	local server = serve()
+	local clients = {}
+	local a = joined(clients, "Ann")
+	wait(499)
+	say(a, "/sync")
+	assert.equal(happened, {})
+	wait(1)
+	say(a, "/sync")
+	assert.equal(happened[#happened], "uuidAnn gets a WorldStream")
+	wait(4999)
+	say(a, "/sync")
+	assert.equal(happened[#happened], "uuidAnn gets SendMessage message=[scarlet]You may only /sync every 5 seconds.")
+	wait(1)
+	say(a, "/sync")
+	assert.equal(happened[#happened], "uuidAnn gets a WorldStream")
+
+	server.admins:getInfo("uuidA").lastKicked = Time.millis() + 30
+	wait(29)
+	ann(connect(clients, "10.0.0.8"), { [4] = "Cleo" })
+	assert.truthy(clients[2].kicked)
+	server.admins.kickedIPs:clear()
+	server.admins:getInfo("uuidA").lastKicked = Time.millis() + 1
+	wait(1)
+	ann(connect(clients, "10.0.0.9"), { [4] = "Cleo" })
+	assert.truthy(not clients[3].kicked)
+end
+
+tests["a vote is a player's and their address's, and passes late if fewer are needed"] = function()
+	local server = serve()
+	local listeners = listenersOf(Core.app)
+	local clients = {}
+	for _, name in { "Ann", "Bob", "Cleo", "Dora", "12" } do
+		joined(clients, name)
+	end
+	wait(1000)
+	-- A name of digits isn't an id.
+	say(clients[1], "/votekick 12 a reason")
+	local session = server.currentlyKicking
+	assert.equal(session.target.name, "12")
+	assert.equal(session.votes, 1)
+
+	server.admins:getInfo("uuidBob").lastIP = "10.0.0.0"
+	say(clients[2], "/vote y")
+	assert.equal(happened[#happened], "uuidBob gets SendMessage message=[scarlet]You've already voted y. Sit down.")
+	server.admins:getInfo("uuidAnn").lastIP = "10.0.0.77"
+	table.clear(happened)
+	say(clients[1], "/vote y")
+	assert.equal(happened[#happened], "uuidAnn gets SendMessage message=[scarlet]You've already voted y. Sit down.")
+	say(clients[3], "/vote y")
+	assert.equal({ session.votes, server:votesRequired() }, { 2, 3 })
+	disconnect(clients[4], "left")
+	assert.equal(server:votesRequired(), 2)
+	wait(30000)
+	listeners:first():update()
+	assert.truthy(clients[5].kicked)
+	assert.truthy(server.currentlyKicking == nil)
+	for _, line in happened do
+		assert.truthy(string.find(line, "Vote failed", 1, true) == nil, line)
+	end
+end
+
+tests["the world and its assets are only sent to a client at the step for them"] = function()
+	local server = serve()
+	local con = joined({}, "Ann")
+	server.sendWorldData = function()
+		table.insert(happened, "world")
+	end
+	for bits = 0, 15 do
+		local function state()
+			con.hasBegunConnecting = bit32.btest(bits, 1)
+			con.determiningAssets = bit32.btest(bits, 2)
+			con.receivingAssets = bit32.btest(bits, 4)
+			con.hasConnected = bit32.btest(bits, 8)
+			table.clear(happened)
+		end
+		state()
+		NetServer.requestWorld(con.player)
+		assert.equal(#happened, if bits == 1 + 4 then 1 else 0, `requestWorld, {bits}`)
+		state()
+		NetServer.requestAssets(con.player, {})
+		assert.equal(#happened, if bits == 1 + 2 then 1 else 0, `requestAssets, {bits}`)
+	end
+end
+
+tests["with nobody there, the buildings' news waits"] = function()
+	local server = serve()
+	Core.settings:put("blocksync", true)
+	Vars.world = {
+		build = function(_, position)
+			return if position == 9 then nil else building(position, Team.sharded, 0)
+		end,
+	}
+	Vars.indexer = nil
+	server.writeStateSnapshot = function() end
+	Vars.state:set(GameState.State.playing)
+	Vars.state.teams.present:clear()
+	server:buildHealthUpdate(building(5, Team.sharded, 0))
+	wait(10000)
+	server:update()
+	local clients = {}
+	local con = joined(clients, "Ann")
+	server:update()
+	assert.equal(#happened, 1)
+	assert.truthy(string.find(happened[1], "uuidAnn gets BuildHealthUpdate", 1, true) ~= nil, happened[1])
+	wait(10000)
+	server:update()
+	server:buildHealthUpdate(building(5, Team.sharded, 0))
+	server:update()
+	assert.equal(#happened, 1, "an update without news doesn't start the interval")
+	-- A building that is gone has no health to tell.
+	server:buildHealthUpdate(building(9, Team.sharded, 0))
+	wait(10000)
+	server:update()
+	assert.equal(happened, {})
+
+	-- A client who hasn't confirmed, and a host, have no entities of their own to be sent.
+	con.localEntities:add(entity(1, 1))
+	con.hasConnected = false
+	local host = players.Player.create()
+	host:add()
+	Vars.player = host
+	wait(1000)
+	server:update()
+	assert.equal(happened, {})
+end
+
+tests["a color with only one of its names in capitals counts"] = function()
+	local server = serve()
+	Colors.put("NETSERVERSPEC", Color.new(1, 0, 0, 0.5))
+	assert.equal(server:fixName("[netserverspec]a"), "a")
+	Colors.getColors():remove("NETSERVERSPEC")
+	assert.equal(server:fixName("[netserverspec]a"), "[netserverspec]a")
+end
+
+tests["without gen/Player, joining says what is missing"] = function()
+	serve()
+	NetServer.Player = nil
+	assert.errors(function()
+		ann(connect({}, "10.0.0.1"))
+	end, "NetServer: not yet ported (gen/Player)")
 end
 
 return keep(

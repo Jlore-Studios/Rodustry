@@ -114,8 +114,8 @@ function NetClient.sendChatMessage(player: any, message: string?)
 	end
 end
 
-function NetClient.ping(player: any, time: any)
-	(require :: any)("../gen/Call").pingResponse(player.con, time)
+function NetClient.ping(player: any, sentAt: any)
+	(require :: any)("../gen/Call").pingResponse(player.con, sentAt)
 end
 
 return NetClient
