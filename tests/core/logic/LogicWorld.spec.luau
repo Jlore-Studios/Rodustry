@@ -1,0 +1,396 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The instructions on a live world against upstream's own answers (tools/extract/VectorsSystems.java, logicworld.json):
+-- programs that find and command units, move items and payloads, plan buildings, damage, spawn, shoot, start waves and
+-- draw markers, each with every unit, building, bullet and marker it left, and the random numbers it drew.
+local assert = require("../../assert")
+local EntityProcess = require("../../../src/core/entities/EntityProcess")
+local EventType = require("../../../src/core/game/EventType")
+local Events = require("../../../src/core/arc/Events")
+local fs = require("@lune/fs")
+local GameState = require("../../../src/core/core/GameState")
+local GlobalVars: any = require("../../../src/core/logic/GlobalVars")
+local Groups: any = require("../../../src/core/gen/Groups")
+local json = require("../../../tools/json")
+local LAssembler = require("../../../src/core/logic/LAssembler")
+local LExecutor = require("../../../src/core/logic/LExecutor")
+local LogicAI: any = require("../../../src/core/ai/types/LogicAI")
+local LVar = require("../../../src/core/logic/LVar")
+local Mathf = require("../../../src/core/arc/math/Mathf")
+local Rand = require("../../../src/core/arc/math/Rand")
+local Seq = require("../../../src/core/arc/struct/Seq")
+local SpawnGroup: any = require("../../../src/core/game/SpawnGroup")
+local StatusEffects: any = require("../../../src/core/content/StatusEffects")
+local Team = require("../../../src/core/game/Team")
+local Tile = require("../../../src/core/world/Tile")
+local Time = require("../../../src/core/arc/util/Time")
+local Turret: any = require("../../../src/core/world/blocks/defense/turrets/Turret")
+local Vars: any = require("../../../src/core/Vars")
+
+local vectors = json.decode(fs.readFile("data/upstream/vectors/logicworld.json"))
+
+local scratch = buffer.create(8)
+
+local function bits(x: number): string
+	if x ~= x then
+		return "7ff8000000000000"
+	end
+	buffer.writef64(scratch, 0, x)
+	return string.format("%08x%08x", buffer.readu32(scratch, 4), buffer.readu32(scratch, 0))
+end
+
+local function f(x: number): string
+	if x ~= x then
+		return "nan"
+	end
+	buffer.writef32(scratch, 0, x)
+	return string.format("%08x", buffer.readu32(scratch, 0))
+end
+
+-- An instruction that never runs, so that the variables it names stay.
+local NAMES = "\nquery rect building core box proc near found u"
+
+local built: any = nil
+
+local function withContent()
+	Vars.init()
+	Vars.headless = true
+	if built == nil then
+		Vars.content:createBaseContent()
+		Vars.content:init()
+		built = Vars.content
+	end
+	Vars.content = built
+	Vars.logicVars:init()
+	Vars.logicVars:update()
+	GlobalVars.rand:setSeed(7)
+	Vars.initWorld()
+end
+
+-- A marker's fields as Java's have them, by name: the numbers that Java has as ints and bytes among them.
+local MARKER_INTS =
+	{ flags = true, light = true, lineAlign = true, minimap = true, sides = true, textAlign = true, world = true }
+
+local function markerText(marker: any, want: string): string
+	-- The fields that Java's line names: what the port keeps beside them isn't Java's.
+	local out = { string.match(want, "^marker %S+ (%S+)") :: string }
+	for name in string.gmatch(want, " (%a+)=") do
+		local v = marker[name]
+		if v == nil then
+			v = marker[name .. "Field"]
+		end
+		local text = if type(v) == "number"
+			then if MARKER_INTS[name] then tostring(v) else f(v)
+			elseif type(v) == "string" then "'" .. v
+			elseif type(v) == "table" and v.r ~= nil then v:toString()
+			elseif type(v) == "table" and v.x ~= nil then `{f(v.x)},{f(v.y)}`
+			else tostring(v)
+		table.insert(out, `{name}={text}`)
+	end
+	return table.concat(out, " ")
+end
+
+local function runSite(site: any)
+	withContent()
+	local exec: any = LExecutor.new()
+	exec.team = Team.sharded
+	exec.privileged = true
+	local state = GameState.new()
+	Vars.state = state
+	state.rules.enemyCoreBuildRadius = 80
+	Groups.clear()
+	Time.clear()
+	local world = Vars.world
+	world:loadGenerator(40, 40, function(tiles: any)
+		for x = 0, 39 do
+			for y = 0, 39 do
+				local overlay = if x == 35 and y == 6
+					then "spawn"
+					elseif x // 4 == 3 and y // 4 == 3 then "ore-copper"
+					elseif x // 4 == 4 and y // 4 == 3 then "ore-lead"
+					else "air"
+				tiles:set(
+					x,
+					y,
+					Tile.new(
+						x,
+						y,
+						built:block(if x > 30 then "sand-floor" else "stone"),
+						built:block(overlay),
+						built:block("air")
+					)
+				)
+			end
+		end
+	end)
+
+	local ids: { [any]: number } = {}
+	local count = 0
+	local function id(o: any): number
+		local found = ids[o]
+		if found == nil then
+			found = count
+			ids[o] = found
+			count += 1
+		end
+		return found
+	end
+
+	local function thing(o: any): string
+		if type(o) == "string" then
+			return "'" .. o
+		elseif LVar.isBuilding(o) then
+			return `{o.block.name}@{o:tileX()},{o:tileY()}`
+		elseif EntityProcess.is(o, "UnitComp") then
+			return `{o.type.name}#{id(o)}`
+		elseif EntityProcess.is(o, "BulletComp") then
+			return `bullet#{id(o)}`
+		elseif Tile.instanceOf(o) then
+			return `tile@{o.x},{o.y}`
+		elseif Seq.instanceOf(o) then
+			return `list of {o.size}`
+		end
+		return LExecutor.PrintI.toString(o)
+	end
+
+	local function shown(v: any): string
+		return if v.isobj then "=" .. thing(v.objval) else bits(v.numval)
+	end
+
+	local function planText(p: any): string
+		return `{if p.breaking then "break" else "build"}:{p.x},{p.y},{p.rotation},{if p.block == nil
+			then "null"
+			else p.block.name},{if p.config == nil then "null" else thing(p.config)},{f(p.progress)},{p.initialized},{p.stuck}`
+	end
+
+	-- Java's class of a controller, by its module's methods.
+	local function controllerName(controller: any): string
+		for _, name in { "CommandAI", "GroundAI", "FlyingAI", "MissileAI" } do
+			if (require :: any)("../../../src/core/ai/types/" .. name).instanceOf(controller) then
+				return name
+			end
+		end
+		return "?"
+	end
+
+	-- VectorsSystems.java's lines(). Java's markers of this step are read for the names of their fields.
+	local markerWants: { [string]: string } = {}
+	local function lines(): { string }
+		local out: { string } = {}
+		for _, u in Groups.unit do
+			thing(u)
+		end
+		for _, u in Groups.unit do
+			local t = {
+				`{thing(u)} team={u.team.id} x={f(u.x)} y={f(u.y)} rotation={f(u.rotation)} health={f(u.health)}`,
+				` shield={f(u.shield)} flag={bits(u.flag)} stack={u.stack.item.name}:{u.stack.amount}`,
+				` mine={if u.mineTile == nil then "null" else `{u.mineTile.x},{u.mineTile.y}`} boss={u:isBoss()}`,
+				` building={u.updateBuilding}`,
+			}
+			for _, plan in u.plans do
+				table.insert(t, " plan=" .. planText(plan))
+			end
+			if EntityProcess.is(u, "PayloadComp") then
+				for _, load in u.payloads do
+					table.insert(t, " carries=" .. load:content().name)
+				end
+			end
+			local ai = u.controller
+			if LogicAI.instanceOf(ai) then
+				table.insert(
+					t,
+					` logic control={ai.control.name} move={f(ai.moveX)},{f(ai.moveY)},{f(ai.moveRad)} timer={f(
+						ai.controlTimer
+					)} aim={ai.aimControl.name} {f(ai.posTarget:getX())},{f(ai.posTarget:getY())} main={thing(
+						ai.mainTarget
+					)}`
+				)
+				table.insert(t, ` boost={ai.boost} shoot={ai.shoot} by={thing(ai.controller)} own={planText(ai.plan)}`)
+			else
+				table.insert(t, " " .. controllerName(ai))
+			end
+			table.insert(out, table.concat(t))
+		end
+		for _, b in Groups.build do
+			local t = { `{thing(b)} team={b.team.id} rotation={b.rotation} health={f(b.health)} enabled={b.enabled}` }
+			if b.items ~= nil then
+				b.items:each(function(item: any, amount: number)
+					table.insert(t, ` {item.name}:{amount}`)
+				end)
+			end
+			if b:getPayload() ~= nil then
+				table.insert(t, " holds=" .. b:getPayload():content().name)
+			end
+			if Turret.instanceOf(b.block) then
+				table.insert(
+					t,
+					` shoots={b.logicShooting} at={f(b.targetPos.x)},{f(b.targetPos.y)} control={f(b.logicControlTime)}`
+				)
+			end
+			table.insert(out, table.concat(t))
+		end
+		for _, b in Groups.bullet do
+			table.insert(
+				out,
+				`{thing(b)} team={b.team.id} x={f(b.x)} y={f(b.y)} rotation={f(b:getRotation())} speed={f(b.vel:len())} damage={f(
+					b.damage
+				)} lifetime={f(b.lifetime)} aim={f(b.aimX)},{f(b.aimY)} owner={thing(b.owner)}`
+			)
+		end
+		local markers = Vars.state.markers
+		for i = -2, 39 do
+			if markers:has(i) then
+				local at = `marker {i} `
+				local want = markerWants[at]
+				table.insert(out, at .. (if want == nil then "" else markerText(markers:get(i), want)))
+			end
+		end
+		local places = 0
+		for _ in markers do
+			places += 1
+		end
+		table.insert(out, `markers={markers:size()} shown={places}`)
+		if exec.unit ~= nil then
+			for _, v in exec.vars do
+				table.insert(out, v.name .. (if v.constant then ":" else "=") .. shown(v))
+			end
+			table.insert(out, "unit " .. shown(exec.unit))
+			if exec.textBuffer:length() > 0 then
+				table.insert(out, "text " .. exec.textBuffer:toString())
+			end
+		end
+		table.insert(out, `wave={Vars.state.wave} countdown={f(Vars.state.wavetime)}`)
+		table.insert(out, string.format("random=%08x%08x", Mathf.rand:getState(0)))
+		return out
+	end
+
+	local function again()
+		Mathf.rand:setSeed(11)
+		exec.counter.numval = 0
+		for _ = 1, #exec.instructions - 1 do
+			exec:runOnce()
+		end
+	end
+
+	local actions: { [string]: (step: any) -> () } = {
+		place = function(step)
+			Mathf.rand:setSeed(5)
+			world:tile(step.x, step.y):setBlock(built:block(step.block), Team.all[step.team + 1], step.rotation)
+		end,
+		items = function(step)
+			world:build(step.x, step.y).items:set(built:item(step.item), step.amount)
+		end,
+		health = function(step)
+			local build = world:build(step.x, step.y)
+			build.health = step.health
+			Vars.indexer:notifyHealthChanged(build)
+		end,
+		unit = function(step)
+			Mathf.rand:setSeed(9)
+			built:unit(step.type):spawn(Team.all[step.team + 1], step.x * 8, step.y * 8, 90)
+		end,
+		run = function(step)
+			local bound = if exec.unit == nil then nil else exec.unit.objval
+			local old = exec.vars
+			exec:load(LAssembler.assemble(step.code .. NAMES, exec.privileged))
+			exec.unit:setconst(bound)
+			exec.thisv:setconst(world:build(8, 10))
+			for _, v in exec.vars do
+				for _, was in old do
+					if not v.constant and was.name == v.name then
+						v:set(was)
+					end
+				end
+			end
+			again()
+		end,
+		again = again,
+		tick = function(step)
+			for _ = 1, step.count_ do
+				Time.update()
+			end
+			for _, u in Groups.unit do
+				if LogicAI.instanceOf(u.controller) then
+					u.controller.radars:clear()
+				end
+			end
+		end,
+		privileged = function(step)
+			exec.privileged = step.on
+		end,
+		rule = function(step)
+			Vars.state.rules[step.name] = step.value
+		end,
+		group = function(step)
+			local group = SpawnGroup.new(built:unit(step.type))
+			group.unitAmount = step.amount
+			group.max = step.amount
+			group.unitScaling = SpawnGroup.never
+			group.spawn = step.spawn
+			group.shields = 20
+			group.effect = StatusEffects.boss
+			if step.team >= 0 then
+				group.team = Team.all[step.team + 1]
+			end
+			Vars.state.rules.spawns:add(group)
+		end,
+		noWaves = function()
+			Vars.state.rules.spawns = Seq.new()
+		end,
+	}
+
+	local last: { [string]: boolean } = {}
+	for i, step in site.steps do
+		local at = `{site.name}, step {i} ({step.code or step["do"]})`
+		local ok, err = pcall(actions[step["do"]], step)
+		if not ok then
+			error(`{at}: {err}`, 0)
+		end
+		Vars.state.teams:updateTeamStats()
+		for _, line in step.new do
+			local key = string.match(line, "^marker %S+ ")
+			if key ~= nil then
+				markerWants[key] = line
+			end
+		end
+		local now = lines()
+		local added: { string }, seen: { [string]: boolean } = {}, {}
+		for _, line in now do
+			seen[line] = true
+			if not last[line] then
+				table.insert(added, line)
+			end
+		end
+		assert.equal(table.concat(added, "\n"), table.concat(step.new, "\n"), at)
+		assert.equal(#now, step.count, at .. ": lines")
+		last = seen
+	end
+end
+
+local cases: { [string]: () -> () } = {}
+for _, site in vectors.sites do
+	cases[site.name] = function()
+		local vars, delta, rand = table.clone(Vars), Time.delta, Mathf.rand
+		Mathf.rand = Rand.new(1)
+		Time.setDeltaProvider(function()
+			return 1
+		end)
+		local ok, err = pcall(runSite, site)
+		Groups.clear()
+		Events.fire(EventType.ResetEvent.new())
+		for key in table.clone(Vars) do
+			Vars[key] = vars[key]
+		end
+		for key, was in vars do
+			Vars[key] = was
+		end
+		Mathf.rand = rand
+		Time.clear()
+		Time.delta = delta
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+return cases

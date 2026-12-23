@@ -18,6 +18,7 @@ import mindustry.core.*;
 import mindustry.ctype.*;
 import mindustry.game.*;
 import mindustry.gen.Building;
+import mindustry.gen.Unit;
 import mindustry.gen.WeatherState;
 import mindustry.logic.*;
 import mindustry.logic.LExecutor.*;
@@ -40,6 +41,7 @@ public class VectorsSystems{
         boot(() -> {
             java.nio.file.Files.write(dir.resolve("logic.json"), logic().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("logicweather.json"), weather().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("logicworld.json"), worlds().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("logicblocks.json"), blocks().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("logiceditor.json"), restoring(VectorsSystems::editor).getBytes(StandardCharsets.UTF_8));
             return "";
@@ -838,6 +840,401 @@ public class VectorsSystems{
         }
         mindustry.gen.Groups.clear();
         return "{\"steps\": " + list(out) + "}\n";
+    }
+
+    // The instructions on a live world: its units, buildings, bullets, markers and waves. A step is a program that one
+    // privileged or unprivileged executor runs through, with the unit it had bound, and what it left.
+
+    static final class Live{
+        final StringJoiner steps = new StringJoiner(",\n", "[\n", "\n]");
+        /** An instruction that never runs, so that the variables it names stay. */
+        static final String NAMES = "\nquery rect building core box proc near found u";
+
+        final String name;
+        final LExecutor exec = new LExecutor();
+        /** Whether it makes units. */
+        boolean units;
+        java.util.List<String> last = new ArrayList<>();
+        final IdentityHashMap<Object, Integer> ids = new IdentityHashMap<>();
+
+        Live(String name){
+            this.name = name;
+            Vars.state = new GameState();
+            Vars.logicVars.update();
+            GlobalVars.rand.setSeed(7);
+            mindustry.gen.Groups.clear();
+            Time.clear();
+            Vars.world.loadGenerator(40, 40, tiles -> {
+                for(int x = 0; x < 40; x++){
+                    for(int y = 0; y < 40; y++){
+                        tiles.set(x, y, new Tile(x, y, x > 30 ? Blocks.sand : Blocks.stone,
+                            x == 35 && y == 6 ? Blocks.spawn : x / 4 == 3 && y / 4 == 3 ? Blocks.oreCopper : x / 4 == 4 && y / 4 == 3 ? Blocks.oreLead : Blocks.air, Blocks.air));
+                    }
+                }
+            });
+            // Else a core's reach is the whole of so small a map.
+            Vars.state.rules.enemyCoreBuildRadius = 80f;
+            exec.team = Team.sharded;
+            exec.privileged = true;
+        }
+
+        /** Notes a step that has been taken. */
+        Live step(String action){
+            Vars.state.teams.updateTeamStats();
+            java.util.List<String> now = lines();
+            StringJoiner added = new StringJoiner(", ", "[", "]");
+            for(String line : now) if(!last.contains(line)) added.add(quote(line));
+            steps.add("{" + action + ", \"count\": " + now.size() + ", \"new\": " + added + "}");
+            last = now;
+            return this;
+        }
+
+        Live place(String block, int x, int y, int team, int rotation){
+            Mathf.rand.setSeed(5);
+            Vars.world.tile(x, y).setBlock(Vars.content.block(block), Team.all[team], rotation);
+            return step("\"do\": \"place\", \"block\": " + quote(block) + ", \"x\": " + x + ", \"y\": " + y + ", \"team\": " + team + ", \"rotation\": " + rotation);
+        }
+
+        Live items(int x, int y, String item, int amount){
+            Vars.world.build(x, y).items.set(Vars.content.item(item), amount);
+            return step("\"do\": \"items\", \"x\": " + x + ", \"y\": " + y + ", \"item\": " + quote(item) + ", \"amount\": " + amount);
+        }
+
+        Live health(int x, int y, float health){
+            Vars.world.build(x, y).health = health;
+            // As a hit does: the indexer keeps the damaged buildings.
+            Vars.indexer.notifyHealthChanged(Vars.world.build(x, y));
+            return step("\"do\": \"health\", \"x\": " + x + ", \"y\": " + y + ", \"health\": " + health);
+        }
+
+        Live unit(String type, float x, float y, int team){
+            units = true;
+            Mathf.rand.setSeed(9);
+            Vars.content.unit(type).spawn(Team.all[team], x * 8f, y * 8f, 90f);
+            return step("\"do\": \"unit\", \"type\": " + quote(type) + ", \"x\": " + x + ", \"y\": " + y + ", \"team\": " + team);
+        }
+
+        /** Runs each instruction of the program once, in order. It has the last one's variables, and is the processor at (8, 10). */
+        Live run(String code){
+            Object bound = exec.unit == null ? null : exec.unit.objval;
+            LVar[] old = exec.vars;
+            exec.load(LAssembler.assemble(code + NAMES, exec.privileged));
+            exec.unit.setconst(bound);
+            exec.thisv.setconst(Vars.world.build(8, 10));
+            for(LVar v : exec.vars){
+                for(LVar was : old) if(!v.constant && was.name.equals(v.name)) v.set(was);
+            }
+            return again("\"do\": \"run\", \"code\": " + quote(code));
+        }
+
+        /** Runs the last program again: its instructions keep what they found. */
+        Live again(){
+            return again("\"do\": \"again\"");
+        }
+
+        Live again(String action){
+            Mathf.rand.setSeed(11);
+            exec.counter.numval = 0;
+            // Not the last, which only has every program keep the names.
+            for(int i = 0; i < exec.instructions.length - 1; i++) exec.runOnce();
+            return step(action);
+        }
+
+        /** Time passes for what waits for it, and every unit's radar may look again. */
+        Live tick(int count) throws Exception{
+            for(int i = 0; i < count; i++) Time.update();
+            var radars = mindustry.ai.types.LogicAI.class.getDeclaredField("radars");
+            radars.setAccessible(true);
+            for(Unit u : mindustry.gen.Groups.unit){
+                if(u.controller() instanceof mindustry.ai.types.LogicAI ai) ((ObjectSet<?>)radars.get(ai)).clear();
+            }
+            return step("\"do\": \"tick\", \"count_\": " + count);
+        }
+
+        Live privileged(boolean on){
+            exec.privileged = on;
+            return step("\"do\": \"privileged\", \"on\": " + on);
+        }
+
+        Live rule(String name, boolean value) throws Exception{
+            Rules.class.getField(name).setBoolean(Vars.state.rules, value);
+            return step("\"do\": \"rule\", \"name\": " + quote(name) + ", \"value\": " + value);
+        }
+
+        /** A wave of a type, unscaled: amount units from the start, at a packed spawn or at every one. */
+        Live group(String type, int amount, int spawn, int team){
+            units = true;
+            var group = new SpawnGroup(Vars.content.unit(type));
+            group.unitAmount = amount;
+            group.max = amount;
+            group.unitScaling = SpawnGroup.never;
+            group.spawn = spawn;
+            group.shields = 20f;
+            group.effect = StatusEffects.boss;
+            if(team >= 0) group.team = Team.all[team];
+            Vars.state.rules.spawns.add(group);
+            return step("\"do\": \"group\", \"type\": " + quote(type) + ", \"amount\": " + amount + ", \"spawn\": " + spawn + ", \"team\": " + team);
+        }
+
+        Live noWaves(){
+            Vars.state.rules.spawns = new Seq<>();
+            return step("\"do\": \"noWaves\"");
+        }
+
+        String thing(Object o){
+            if(o instanceof Building b) return b.block.name + "@" + b.tileX() + "," + b.tileY();
+            if(o instanceof Unit u) return u.type.name + "#" + ids.computeIfAbsent(u, k -> ids.size());
+            if(o instanceof mindustry.gen.Bullet b) return "bullet#" + ids.computeIfAbsent(b, k -> ids.size());
+            if(o instanceof Tile t) return "tile@" + t.x + "," + t.y;
+            if(o instanceof Seq<?> s) return "list of " + s.size;
+            return o instanceof String text ? "'" + text : PrintI.toString(o);
+        }
+
+        String shown(LVar v){
+            return v.isobj ? "=" + thing(v.objval) : bits(v.numval);
+        }
+
+        java.util.List<String> lines(){
+            java.util.List<String> out = new ArrayList<>();
+            // First, so that the units are numbered in the group's order.
+            for(Unit u : mindustry.gen.Groups.unit) thing(u);
+            for(Unit u : mindustry.gen.Groups.unit){
+                StringBuilder t = new StringBuilder(thing(u));
+                t.append(" team=").append(u.team.id).append(" x=").append(f(u.x)).append(" y=").append(f(u.y)).append(" rotation=").append(f(u.rotation))
+                    .append(" health=").append(f(u.health)).append(" shield=").append(f(u.shield)).append(" flag=").append(bits(u.flag)).append(" stack=").append(u.stack.item.name).append(':').append(u.stack.amount)
+                    .append(" mine=").append(u.mineTile == null ? "null" : u.mineTile.x + "," + u.mineTile.y).append(" boss=").append(u.isBoss()).append(" building=").append(u.updateBuilding);
+                for(var plan : u.plans) t.append(" plan=").append(plan(plan));
+                if(u instanceof mindustry.gen.Payloadc pay){
+                    for(var load : pay.payloads()) t.append(" carries=").append(load.content().name);
+                }
+                if(u.controller() instanceof mindustry.ai.types.LogicAI ai){
+                    t.append(" logic control=").append(ai.control.name()).append(" move=").append(f(ai.moveX)).append(',').append(f(ai.moveY)).append(',').append(f(ai.moveRad))
+                        .append(" timer=").append(f(ai.controlTimer)).append(" aim=").append(ai.aimControl.name()).append(' ').append(f(ai.posTarget.x())).append(',').append(f(ai.posTarget.y()))
+                        .append(" main=").append(thing(ai.mainTarget)).append(" boost=").append(ai.boost).append(" shoot=").append(ai.shoot).append(" by=").append(thing(ai.controller)).append(" own=").append(plan(ai.plan));
+                }else{
+                    t.append(" ").append(u.controller().getClass().getSimpleName());
+                }
+                out.add(t.toString());
+            }
+            for(Building b : mindustry.gen.Groups.build){
+                StringBuilder t = new StringBuilder(thing(b));
+                t.append(" team=").append(b.team.id).append(" rotation=").append(b.rotation).append(" health=").append(f(b.health)).append(" enabled=").append(b.enabled);
+                if(b.items != null) b.items.each((item, amount) -> t.append(' ').append(item.name).append(':').append(amount));
+                if(b.getPayload() != null) t.append(" holds=").append(b.getPayload().content().name);
+                if(b instanceof mindustry.world.blocks.defense.turrets.Turret.TurretBuild turret){
+                    t.append(" shoots=").append(turret.logicShooting).append(" at=").append(f(turret.targetPos.x)).append(',').append(f(turret.targetPos.y)).append(" control=").append(f(turret.logicControlTime));
+                }
+                out.add(t.toString());
+            }
+            for(var b : mindustry.gen.Groups.bullet){
+                out.add(thing(b) + " team=" + b.team.id + " x=" + f(b.x) + " y=" + f(b.y) + " rotation=" + f(b.rotation()) + " speed=" + f(b.vel.len()) + " damage=" + f(b.damage)
+                    + " lifetime=" + f(b.lifetime) + " aim=" + f(b.aimX) + "," + f(b.aimY) + " owner=" + thing(b.owner));
+            }
+            var markers = Vars.state.markers;
+            for(int id = -2; id < 40; id++){
+                if(markers.has(id)) out.add("marker " + id + " " + marker(markers.get(id)));
+            }
+            int[] places = {0, 0};
+            for(var m : markers) places[0]++;
+            out.add("markers=" + markers.size() + " shown=" + places[0]);
+            if(exec.unit != null){
+                for(LVar v : exec.vars) out.add(v.name + (v.constant ? ":" : "=") + shown(v));
+                out.add("unit " + shown(exec.unit));
+                if(exec.textBuffer.length() > 0) out.add("text " + exec.textBuffer);
+            }
+            out.add("wave=" + Vars.state.wave + " countdown=" + f(Vars.state.wavetime));
+            out.add("random=" + String.format("%016x", Mathf.rand.getState(0)));
+            return out;
+        }
+
+        String plan(mindustry.entities.units.BuildPlan p){
+            return (p.breaking ? "break" : "build") + ":" + p.x + "," + p.y + "," + p.rotation + "," + (p.block == null ? "null" : p.block.name) + "," + (p.config == null ? "null" : thing(p.config))
+                + "," + f(p.progress) + "," + p.initialized + "," + p.stuck;
+        }
+
+        Live units(){
+            units = true;
+            return this;
+        }
+
+        String json(){
+            return "{\"name\": " + quote(name) + ", \"units\": " + units + ", \"steps\": " + steps + "}";
+        }
+    }
+
+    static String f(float v){
+        return Float.isNaN(v) ? "nan" : String.format("%08x", Float.floatToRawIntBits(v));
+    }
+
+    /** A marker's public and protected fields, by name. */
+    static String marker(Object m){
+        TreeMap<String, String> all = new TreeMap<>();
+        try{
+            for(Class<?> c = m.getClass(); c != Object.class; c = c.getSuperclass()){
+                for(var field : c.getDeclaredFields()){
+                    int mod = field.getModifiers();
+                    if(java.lang.reflect.Modifier.isStatic(mod) || java.lang.reflect.Modifier.isTransient(mod)) continue;
+                    field.setAccessible(true);
+                    Object v = field.get(m);
+                    String text = v instanceof Float n ? f(n) : v instanceof Integer || v instanceof Boolean || v instanceof Byte ? v.toString() : v instanceof String str ? "'" + str
+                        : v instanceof arc.math.geom.Vec2 p ? f(p.x) + "," + f(p.y) : v instanceof Color c1 ? c1.toString() : null;
+                    if(text != null) all.put(field.getName(), text);
+                }
+            }
+        }catch(Exception e){
+            throw new RuntimeException(e);
+        }
+        StringBuilder out = new StringBuilder(m.getClass().getSimpleName());
+        for(var e : all.entrySet()) out.append(' ').append(e.getKey()).append('=').append(e.getValue());
+        return out.toString();
+    }
+
+    /** Two cores with items, and some buildings of each team around them. */
+    static Live base(String name){
+        Live live = new Live(name);
+        return live.place("core-shard", 6, 6, 1, 0).items(6, 6, "copper", 500).items(6, 6, "lead", 300).place("core-shard", 30, 30, 2, 0)
+            .place("container", 12, 6, 1, 0).items(12, 6, "titanium", 40).place("router", 15, 6, 1, 0).place("duo", 10, 10, 1, 0).place("duo", 28, 24, 2, 1)
+            .place("micro-processor", 8, 10, 1, 0).place("copper-wall-large", 20, 20, 2, 0).place("mender", 22, 20, 2, 0).place("conveyor", 14, 9, 1, 1)
+            .place("world-processor", 2, 2, 1, 0).run("getblock building proc 8 10\ngetblock building core 6 6\ngetblock building box 12 6\ngetblock building near 15 6\ngetblock building found 10 10");
+    }
+
+    /** A random line on the unit in hand, near which most of its points are. */
+    static String line(Rand r, int[] at){
+        String x = "" + (r.chance(0.8) ? at[0] + r.range(4) : r.random(-3, 43)) + (r.chance(0.3) ? ".5" : "");
+        String y = "" + (r.chance(0.8) ? at[1] + r.range(4) : r.random(-3, 43)) + (r.chance(0.2) ? ".25" : "");
+        String build = r.random(0, 5) == 0 ? "null" : new String[]{"core", "box", "proc", "u", "found", "near"}[r.random(0, 5)];
+        String item = new String[]{"@copper", "@lead", "@titanium", "@air", "null"}[r.random(0, 4)];
+        String block = new String[]{"@router", "@duo", "@copper-wall-large", "@conveyor", "@air", "@core-nucleus", "@unloader", "@sand-floor", "3"}[r.random(0, 8)];
+        String bool = r.chance(0.5) ? "1" : "0";
+        switch(r.random(0, 24)){
+            case 0: return "ucontrol idle";
+            case 1: return "ucontrol stop";
+            case 2: return "ucontrol move " + x + " " + y;
+            case 3: return "ucontrol approach " + x + " " + y + " " + r.random(0, 9);
+            case 4: return "ucontrol " + (r.chance(0.5) ? "pathfind " + x + " " + y : "autoPathfind");
+            case 5: return "ucontrol boost " + bool;
+            case 6: return "ucontrol target " + x + " " + y + " " + bool;
+            case 7: return "ucontrol targetp " + build + " " + bool;
+            case 8: return "ucontrol itemDrop " + (r.chance(0.2) ? "@air" : build) + " " + r.random(-1, 30);
+            case 9: case 10: return "ucontrol itemTake " + (r.chance(0.7) ? "core" : build) + " " + item + " " + r.random(-1, 40);
+            case 11: return "ucontrol payDrop";
+            case 12: return "ucontrol payTake " + bool;
+            case 13: return "ucontrol payEnter";
+            case 14: case 15: return "ucontrol mine " + (r.chance(0.7) ? r.random(12, 18) + " " + r.random(12, 15) : x + " " + y);
+            case 16: return "ucontrol flag " + r.random(-5, 5) + ".5";
+            case 17: case 18: return "ucontrol build " + x + " " + y + " " + block + " " + r.random(-5, 6) + " " + (r.chance(0.5) ? item : build);
+            case 19: return "ucontrol deconstruct " + (r.chance(0.6) ? "15 6" : x + " " + y);
+            case 20: return "ucontrol getBlock " + x + " " + y + " type near floor";
+            case 21: return "ucontrol within " + x + " " + y + " " + r.random(0, 8) + " in";
+            case 22: return "ucontrol unbind";
+            case 23: return "ulocate " + new String[]{"ore", "building", "spawn", "damaged"}[r.random(0, 3)] + " " + new String[]{"core", "turret", "storage", "factory", "repair"}[r.random(0, 4)] + " " + bool + " " + item + " ox oy of found";
+            default: return "uradar " + targets(r) + " 0 " + bool + " u";
+        }
+    }
+
+    static String targets(Rand r){
+        String[] targets = {"any", "enemy", "ally", "player", "attacker", "flying", "boss", "ground"}, sorts = {"distance", "health", "shield", "armor", "maxHealth"};
+        return targets[r.random(0, 7)] + " " + (r.chance(0.6) ? "any" : targets[r.random(0, 7)]) + " " + (r.chance(0.8) ? "any" : targets[r.random(0, 7)]) + " " + sorts[r.random(0, 4)];
+    }
+
+    static String worlds() throws Exception{
+        java.util.List<String> out = new ArrayList<>();
+        Rand kept = Mathf.rand;
+        Mathf.rand = new Rand(1);
+        Time.setDeltaProvider(() -> 1f);
+        try{
+            // Buildings and explosions.
+            out.add(base("control").run("getblock building d 10 10\ncontrol shoot d 14 15 1\nsensor s d @shooting\nsensor x d @shootX")
+                .run("getblock building d 10 10\ncontrol enabled d 0\nsensor s d @enabled").run("control enabled proc 0\ncontrol enabled box 0\ncontrol color box 5\ncontrol config box @copper")
+                .run("getblock building d 28 24\ncontrol shoot d 3 4 1").run("getblock building d 10 10\ncontrol shootp d core 1").privileged(false)
+                .run("control enabled box 1\nradar enemy any any distance box 1 r").json());
+            out.add(base("explosions").run("explosion @crux 13 7 5 20 1 1 0 0").tick(1).run("explosion @sharded 20 20 4 30 1 1 0 1").tick(1).run("explosion @crux 13 7 5 20 1 0 0 0").tick(1)
+                .run("explosion null 14 8 6 25.5 0 1 1 1").tick(1).run("explosion @crux 13 7 500 3 1 1 1 0").tick(1).run("explosion @crux 13 7 5 -20 1 1 0 0").tick(1).run("explosion @derelict 15 7 1 1000 1 1 0 0").tick(1)
+                .run("explosion @crux 10 10 3 90 1 1 0 0").tick(1).tick(5).json());
+            out.add(base("queries").run("query rect building @sharded 10 5 8 4\nset a @queries\nsensor n @queries @size\nread b @queries 0\nread c @queries 1")
+                .run("query circle building null 20 20 2 0\nsensor n @queries @size\nread b @queries 0\nread c @queries 1").run("query circle building @sharded 13 6 2.5 0\nsensor n @queries @size")
+                .run("query rect building @blue 0 0 40 40\nsensor n @queries @size").run("query rect bullet null 0 0 40 40\nsensor n @queries @size")
+                .run("fetch build b @sharded 1 @duo\nfetch buildCount c @sharded 0 @router\nfetch core d @crux 0\nfetch coreCount e @crux").json());
+            out.add(base("blocks set and seen").run("setblock block @router 20 10 @crux 0\nsetblock block @duo 21 10 @sharded 7\nsetblock floor @sand-floor 5 20 0 0\nsetblock ore @ore-lead 5 21 0 0\nsetblock block @air 15 6 0 0")
+                .run("getblock block a 20 10\ngetblock building b 21 10\ngetblock floor c 5 20\ngetblock ore d 5 21\ngetblock ore e 35 6").json());
+
+            // Markers, of every type under both its names.
+            Live marks = base("markers");
+            int id = 0;
+            for(String type : mindustry.game.MapObjectives.allMarkerTypeNames){
+                String simple = arc.util.Strings.capitalize(type);
+                marks.run("makemarker " + type + " " + id + " " + (id + 3) + ".5 " + id + " 1\nmakemarker " + simple + " " + (id + 20) + " 4 5 0");
+                for(LMarkerControl control : LMarkerControl.all){
+                    if(control == LMarkerControl.remove || control == LMarkerControl.texture || control == LMarkerControl.flushText) continue;
+                    marks.run("setmarker " + control.name() + " " + id + " 1 2.5 7").run("setmarker " + control.name() + " " + id + " 0 null -3").run("setmarker " + control.name() + " " + id + " null 6 1");
+                }
+                marks.run("setmarker color " + id + " %ff8040c0\nsetmarker colori " + id + " 2 %10203040\nsetmarker posi " + id + " 3 5 6\nsetmarker uvi " + id + " 1 0.25 0.5\nsetmarker posi " + id + " 9 5 6\nsetmarker posi " + id + " -1 5 6")
+                    .run("print \"some text\"\nsetmarker flushText " + id + " 0").run("print \"more\"\nsetmarker flushText " + id + " 1").run("print \"router\"\nsetmarker texture " + id + " 1 0").run("setmarker texture " + id + " 0 @duo")
+                    .run("setmarker texture " + id + " 0 \"error\"").run("setmarker texture " + id + " 0 null").run("setmarker texture " + id + " 0 5");
+                id++;
+            }
+            marks.run("makemarker shape 1 9 9 0\nmakemarker shape 2 9 9 1\nmakemarker nothing 30 1 1 1\nmakemarker text -2 1 1 1").run("setmarker remove 0\nsetmarker remove 99\nsetmarker pos 99 1 2")
+                .run("setmarker remove 2\nsetmarker remove 21\nsetmarker remove -2").run("print \"kept\"\nsetmarker flushText 99 1");
+            out.add(marks.json());
+
+            // Bullets, from every kind of content that has them.
+            Live bullets = base("bullets");
+            for(String from : new String[]{"@dagger 0", "@dagger 9", "@dagger -1", "@fortress 0", "@duo @copper", "@duo @graphite", "@duo @lead", "@duo 1", "@wave @water", "@wave @copper", "@sublimate @ozone", "@sublimate @water", "@arc 0", "@lancer 0", "@lustre 0",
+                "@router 0", "null 0", "@copper 0", "@flare 0", "@ripple @graphite"}){
+                bullets.run("bullet made " + from + " 10 11.5 30 @crux core 12 1.5 0.5 20 21").run("bullet made " + from + " 5 5 -45 null box -1 1 1 -1 -1").run("bullet made " + from + " 5 5 400 null null 0 0 2 null null");
+            }
+            out.add(bullets.json());
+
+            // Waves.
+            out.add(base("a wave of nothing").noWaves().run("spawnwave 10 10 1").run("spawnwave 10 10 0").json());
+            int spot = arc.math.geom.Point2.pack(12, 13);
+            out.add(base("waves").noWaves().group("dagger", 2, -1, -1).group("flare", 1, spot, 1).run("spawnwave 12 13 0").run("spawnwave 13.9 13 0").run("spawnwave 12.9 13.5 0").json());
+
+            // Units.
+            out.add(base("bound units").unit("mono", 9, 9, 1).unit("mono", 11, 9, 1).unit("poly", 9, 12, 1).unit("dagger", 20, 24, 2)
+                .run("ubind @mono").run("ubind @mono").run("ubind @mono").run("ubind @poly\nset held @unit").run("ubind @mono").run("fetch unit a @crux 0 @dagger\nubind a").privileged(false)
+                .run("ubind @dagger").run("ubind @flare").run("ubind @mono\nfetch unit a @crux 0 @dagger").rule("logicUnitControl", false).run("ubind @poly").run("ucontrol flag 3").rule("logicUnitControl", true).run("ucontrol flag 3").json());
+            out.add(base("items").unit("mono", 9, 9, 1).run("ubind @mono").run("ucontrol itemTake core @copper 10").tick(90).run("ucontrol itemTake core @copper 10").run("ucontrol itemTake core @copper 5").tick(89).run("ucontrol itemDrop box 4").tick(1).run("ucontrol itemDrop box 4").tick(90)
+                .run("ucontrol itemTake core @lead 5").run("ucontrol itemDrop core 1").tick(90).run("ucontrol itemDrop @air").run("ucontrol itemTake core @lead 500").tick(90).run("ucontrol itemDrop core 500").tick(90).run("ucontrol itemTake box @lead 5")
+                .rule("onlyDepositCore", true).run("ucontrol itemTake box @titanium 5").tick(90).run("ucontrol itemDrop box 5").run("ucontrol itemDrop core 5").json());
+            out.add(base("building").unit("poly", 14, 10, 1).run("ubind @poly").run("ucontrol build 14 12 @router 0 @copper").run("ucontrol build 14 12 @router 0 core").run("ucontrol build 14.5 12.5 @copper-wall-large 5 0").run("ucontrol build 15 6 @router 0 0")
+                .run("ucontrol deconstruct 15 6").run("ucontrol deconstruct 15 6").run("ucontrol deconstruct 16 7").run("ucontrol deconstruct 20 20").run("ucontrol build 14 12 @duo -1 0\nucontrol stop").privileged(false)
+                .run("ucontrol build 14 12 @duo 1 0").run("ucontrol deconstruct 15 6").rule("logicUnitBuild", false).rule("logicUnitDeconstruct", false).run("ucontrol build 14 13 @duo 1 0").run("ucontrol deconstruct 14 9").json());
+            out.add(base("payloads").unit("mega", 14, 9, 1).unit("dagger", 14.5f, 9, 1).run("ubind @mega").run("ucontrol payTake 1").run("ucontrol payTake 0").tick(90).run("ucontrol payTake 0").tick(90).run("ucontrol payDrop").run("ucontrol payDrop").tick(90)
+                .run("ucontrol payDrop").tick(90).run("ucontrol payDrop").run("ucontrol payEnter").json());
+            out.add(base("the unit is let go").unit("mono", 9, 9, 1).run("ubind @mono").run("ucontrol move 1 2").run("ucontrol unbind").run("ucontrol within 9 9 1 in").run("ucontrol within 12 9 1 in").run("ucontrol mine 13 13").run("ucontrol mine 1 1").run("ucontrol unbind").json());
+            out.add(base("what a unit finds").unit("poly", 14, 10, 1).unit("dagger", 16, 12, 2).unit("flare", 18, 12, 2).health(15, 6, 10f).run("ubind @poly").run("ulocate building core 1 @copper x y f b").again().tick(1).again()
+                .run("ulocate building core 0 @copper x y f b").run("ulocate damaged core 0 @copper x y f b").run("ulocate spawn core 0 @copper x y f b").run("ulocate ore core 0 @lead x y f b").run("ulocate ore core 0 @thorium x y f b").run("ulocate building factory 0 0 x y f b")
+                .run("uradar enemy any any distance 0 1 u").again().run("uradar enemy flying any distance 0 0 u").run("uradar any any any maxHealth 0 1 u").run("uradar ally any any health 0 1 u").json());
+            Live radars = base("what a turret finds").unit("dagger", 13, 12, 2).unit("flare", 14, 12, 2).unit("mono", 9, 12, 1).unit("fortress", 11, 14, 2);
+            Rand r = new Rand(88);
+            for(int i = 0; i < 40; i++) radars.run("getblock building d 10 10\nradar " + targets(r) + " d " + (i % 2) + " u");
+            out.add(radars.again().tick(40).again().json());
+            out.add(base("spawned units").run("spawn @dagger 12 12 45 @crux u 0").run("spawn @flare 12 12 45 @crux u 1").run("spawn @dagger 12 12 45 null u 0").run("spawn @router 12 12 45 @crux u 0").run("spawn @block 12 12 45 @crux u 0")
+                .run("status false wet u 3\nfetch unit u @crux 0 @dagger\nstatus false burning u 3").run("explosion @sharded 12 12 5 20 1 1 0 0").tick(1).run("explosion @sharded 12 12 5 20 0 1 0 0").tick(1).run("query rect unit null 10 10 5 5\nsensor n @queries @size\nquery circle unit @crux 13 12 0.5 0\nsensor m @queries @size").units().json());
+
+            // Random programs on a team of units.
+            String[] types = {"mono", "poly", "mega", "dagger", "nova", "alpha", "flare", "quad"};
+            for(int n = 0; n < 40; n++){
+                Rand rand = new Rand(900 + n);
+                int[] at = {rand.random(8, 16), rand.random(7, 13)};
+                String type = types[n % types.length];
+                Live live = base("random " + n).unit(type, at[0], at[1], 1).unit(types[rand.random(0, 7)], at[0] + 1, at[1], 1).unit("dagger", at[0] + 4, at[1] + 2, 2).health(15, 6, 20f).run("ubind @" + type);
+                if(n % 4 == 3) live.privileged(false);
+                // A unit's first transfer waits for the game's first 90 ticks too.
+                if(n % 5 != 0) live.tick(90);
+                for(int i = 0; i < 24; i++){
+                    if(rand.chance(0.35)) live.tick(rand.random(40, 100));
+                    live.run(line(rand, at));
+                }
+                out.add(live.json());
+            }
+        }finally{
+            Mathf.rand = kept;
+            Time.setDeltaProvider(() -> 1f);
+            mindustry.gen.Groups.clear();
+        }
+        return "{\"sites\": " + list(out) + "}\n";
     }
 
     // The editor: upstream's LCanvas, LStatements' UI and LogicDialog, in a scene whose styles, icons and text are stand-ins
