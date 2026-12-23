@@ -294,10 +294,6 @@ local WAITS: { { string } } = {
 	{ "block", "vent-condenser" },
 	-- defense
 	{ "block", "ForceProjector: not yet ported (UI)" },
-	-- payloads
-	{ "block", "UnitFactory: not yet ported (UI)" },
-	{ "block", "Reconstructor: not yet ported (UI)" },
-	{ "block", "UnitAssembler: not yet ported (UI)" },
 	-- production
 	{ "block", "Separator: not yet ported (UI)" },
 	-- units: what a weapon and an ability say, and the ores a unit mines.

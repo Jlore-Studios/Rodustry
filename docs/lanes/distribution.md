@@ -27,6 +27,14 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 - The world "plans" draws random plans, which tile and link with those around them. A world's `client()` lets stack
   conveyors look at their neighbors as a client's do, which a headless game skips.
 
+`lane/distribution-05-core` (on top of slice 4):
+
+- A core's launch and landing (`drawLaunch`, `drawLanding`, `zoomLaunch`, `updateLaunch`), its fall under `coreCapture`,
+  its unit cap (`sense(maxUnits)`), and what it does as a server's, a client's or its player's own.
+- Worlds "cores launching", "cores falling", "sector cores falling", "cores online" and "own cores hit". The harness's
+  `seen(true)` runs a world's operations as a client's and logs every effect that comes to life and every building's
+  destroy sound. `tests/distributionreplay.luau`'s `look` does the same. The full cores and the stack conveyors use it.
+
 ## Conventions and decisions
 
 - A building's field that hides one of Building's takes the `Field` suffix, and Building's keeps the name:
@@ -42,35 +50,40 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
   lane's `InputHandler.QueryEachable` must set it.
 - `src/core/core/Renderer.luau` has only the three opacities, which blocks read as statics. The rest is the view lane's.
 - A server never learns which sprites aren't square, so the worlds "round neighbors" mark some (`square`).
+- Nothing may die for good while a world is `seen`: upstream's scorch draws from the world's random numbers, and the
+  port's `Effect` keeps a client's draws apart. A captured core leaves no scorch.
+- The launch reads `renderer:getLandTimeIn()`, `getDisplayScale()` and `isLaunching()`, and `Core.assets:get(name,
+  Texture)`, upstream's names. No lane has them yet, so the replay stands in for them.
 - A sound isn't played, but its random pitch is still drawn, so the random numbers stay Java's.
 
 ## Next
 
-1. What the last trains unlock: `Units.getCap` (`sense(maxUnits)`), `Damage` (a captured core), `UnitType.spawn`.
-2. A core's `drawLaunch`, `drawLanding`, `zoomLaunch` and `updateLaunch`.
-3. The mass driver's shot, once a bolt updates: `BridgesReplay.spec` fails then, to say so. `mass-driver`, the parity
-   scenario, waits for the same. `conveyor` waits for `Logic.play`'s loadout. The lane's other scenarios agree with Java.
+1. The mass driver's shot, once a bolt updates: `BridgesReplay.spec` fails then, to say so. `mass-driver`, the parity
+   scenario, waits for the same. `conveyor` waits for `Logic.play`'s loadout, which `lane/game-04-logic` has. The
+   lane's other scenarios agree with Java.
+2. `playerSpawn` and `onControlSelect`, once `UnitType.create` (`lane/entities-04-unitcomp`) and `Player` land.
+3. The blocks' item pickers, the stats' texts, the capacity bar and `beginLaunch`'s fade, once the scene's tables land
+   (`lane/arc-08-layout` has `Table`).
 
 ## Needs
 
 - `game`: `Logic.play` giving each core its loadout.
-- `bullets`: a mass driver's bolt updating, and `Effect.shockwaveDust`.
-- `units`: `UnitType.spawn` and players (a core's spawn), `Units.getCap` (`sense(maxUnits)`), BlockUnitUnit (a router's
-  `unit()`).
+- `bullets`: a mass driver's bolt updating.
+- `units` and `entities`: `UnitType.create`, `Player` (a core's spawn), BlockUnitUnit (a router's `unit()`).
 - `ui`: ItemSelection's table, and fonts for the reason a core can't be placed.
-- `view`: the Renderer's landing time and display scale, for a core's launch and landing.
+- `view`: the Renderer's landing time and display scale, `Core.assets`, and sounds (a core's game over).
 - `liquids`: `LiquidBridge`, the only bridge that uses `ItemBridgeBuild.acceptLiquid`.
 
 ## Open problems
 
 - A mass driver's shot isn't proven: one world stops where the bolt would fly. What a shot does as it lands is.
-- Unproven for the same kind of reason: `onDestroyed` of a core under `coreCapture`, a core's spawning, units riding
-  conveyors, and a sector's core leaving its spawn is only a spec, not Java's.
+- Unproven for the same kind of reason: a core's spawning and units riding conveyors.
 
 **Mutation check:** random samples: 373 of the 1,494 one-token mutants of slice 3, and 130 of the drawing's 772 for slice
 4 (two earlier runs were stopped part way). What they found missing has a world now. By reading them, the survivors that are left change nothing a server or
 the draw list shows (equal angles, factors of 1, alphas over 1, sentinels, effects), or wait for units or bullets. The
-other mutants weren't run.
+other mutants weren't run. Slice 5's 160 in CoreBlock all were: what survived is a threshold met exactly, a color set
+again before it is used, and an alpha over 1.
 
 **Memory:** the suite needs about 4 GB for each of `--jobs 4`'s parts, so a 16 GB machine can kill one. `--part k/12`,
 three at a time, stays under 7 GB.

@@ -11,16 +11,18 @@
 -- content build's plans, the dump's plain values, into these. YeetData, the other nested
 -- class, is the target a drone throws an input to.
 --
--- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' and the output value's contents, display.
+-- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents, display.
 local Angles = require("../../../arc/math/Angles")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
 local BlockStatus = require("../../meta/BlockStatus")
 local Building = require("../../../entities/Building")
+local Color = require("../../../arc/graphics/Color")
 local ConstructBlock = require("../ConstructBlock")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
 local ConsumeLiquidsDynamic = require("../../consumers/ConsumeLiquidsDynamic")
 local ConsumePayloadDynamic = require("../../consumers/ConsumePayloadDynamic")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local EntityProcess = require("../../../entities/EntityProcess")
@@ -31,6 +33,7 @@ local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Groups = require("../../../gen/Groups")
+local Icon = require("../../../gen/Icon")
 local IntSeq = require("../../../arc/struct/IntSeq")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
@@ -43,10 +46,14 @@ local Pal = require("../../../graphics/Pal")
 local PayloadBlock = require("../payloads/PayloadBlock")
 local PayloadSeq = require("../../../type/PayloadSeq")
 local Rules = require("../../../game/Rules")
+local Scaling = require("../../../arc/util/Scaling")
 local Seq = require("../../../arc/struct/Seq")
 local Shaders = require("../../../graphics/Shaders")
 local Stat = require("../../meta/Stat")
+local StatValues = require("../../meta/StatValues")
+local Strings = require("../../../arc/util/Strings")
 local Structs = require("../../../arc/util/Structs")
+local Styles = require("../../../ui/Styles")
 local Tile = require("../../Tile")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
@@ -295,10 +302,86 @@ end
 function UnitAssembler.setStats(self: UnitAssembler)
 	PayloadBlock.setStats(self)
 
-	-- The value is a StatValue (a function) over the plans; displaying it
-	-- needs the UI tables, as every StatValue's does.
-	self.stats:add(Stat.output, function(_table: any)
-		notPorted("UI")
+	self.stats:add(Stat.output, function(table_: any)
+		table_:row()
+
+		for tier, plan in self.plans do
+			table_
+				:table(Styles.grayPanel, function(t: any)
+					if plan.unit:isBanned() then
+						t:image(Icon.cancel):color(Pal.remove):size(40):pad(10)
+						return
+					end
+
+					if plan.unit:unlockedNow() then
+						t:image(plan.unit.uiIcon):scaling(Scaling.fit):size(40):pad(10):left():with(function(i: any)
+							StatValues.withTooltip(i, plan.unit)
+						end)
+						t
+							:tableCons(function(info: any)
+								info:defaults():left()
+								info:add(plan.unit.localizedName)
+								info:row()
+								info
+									:add(
+										Strings.autoFixed(f32(plan.time / 60), 1)
+											.. " "
+											.. Core.bundle:get("unit.seconds")
+									)
+									:color(Color.lightGray)
+								if tier > 0 then
+									info:row()
+									info:add(Stat.moduleTier:localized() .. ": " .. tier):color(Color.lightGray)
+								end
+							end)
+							:left()
+
+						t:tableCons(function(req: any)
+							req:add():grow() --it refuses to go to the right unless I do this. please help.
+
+							req:tableCons(function(solid: any)
+								local length = 0
+								if plan.itemReq ~= nil then
+									for _, stack in plan.itemReq do
+										if length % 6 == 0 then
+											solid:row()
+										end
+										solid:add(StatValues.stack(stack)):pad(5)
+										length += 1
+									end
+								end
+
+								for _, stack in plan.requirements do
+									if length % 6 == 0 then
+										solid:row()
+									end
+									solid:add(StatValues.stack(stack)):pad(5)
+									length += 1
+								end
+							end):right()
+
+							local stacks = plan.liquidReq
+							if stacks ~= nil then
+								for _, stack in stacks do
+									req:row()
+
+									req:add():grow() --another one.
+
+									req:add(StatValues.displayLiquid(stack.liquid, f32(stack.amount * 60), true))
+										:right()
+								end
+							end
+						end)
+							:grow()
+							:pad(10)
+					else
+						t:image(Icon.lock):color(Pal.darkerGray):size(40):pad(10)
+					end
+				end)
+				:growX()
+				:pad(5)
+			table_:row()
+		end
 	end)
 end
 
