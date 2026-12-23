@@ -115,8 +115,25 @@ function players.setup(): Player
 	-- The server's answers, player.files, and what was asked for.
 	player.files, player.asked = {}, {}
 	world.replicated.RodustryFiles = {
-		InvokeServer = function(_self: any, path: string): buffer?
+		InvokeServer = function(_self: any, path: string): any
 			table.insert(player.asked, path)
+			-- As server/Files answers: all the names, a folder, or a file.
+			if path == "*" then
+				local names = {}
+				for name in player.files do
+					table.insert(names, name)
+				end
+				table.sort(names)
+				return buffer.fromstring(table.concat(names, "\n"))
+			elseif string.sub(path, -1) == "/" then
+				local folder = {}
+				for name, text in player.files do
+					if string.sub(name, 1, #path) == path then
+						folder[name] = buffer.fromstring(text)
+					end
+				end
+				return folder
+			end
 			local text = player.files[path]
 			return if text ~= nil then buffer.fromstring(text) else nil
 		end,

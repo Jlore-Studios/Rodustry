@@ -76,7 +76,11 @@ local files = Files.new()
 -- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
 local sounds = SoundPack.new()
 local kept, saving = Kept.get()
-local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(kept, sounds:files(files.resource)))
+local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
+for name, bytes in files.folder("previews/") do
+	own:put(name, bytes)
+end
+local app = HostApplication.new(playerGui, camera, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
 if saving then
@@ -86,7 +90,6 @@ else
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
-files.close()
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
 UI.printed = function(text: string): string

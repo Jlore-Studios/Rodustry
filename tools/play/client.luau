@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- The demo place's client for tools/play (run.sh starts it): `lune run tools/play/client <port> <script> [folder]`. It
 -- loads the game, joins the server on that port, runs the script, and prints what the log warned of. Environment: PHONE=1
--- for a player who only has fingers. With a folder, what is on the screen at the end goes there, for picture.js.
+-- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end goes there, for picture.js.
 --
 -- A script is Luau that plays. It has these at hand, besides Vars, Core and Vec2:
 --
@@ -18,6 +18,7 @@
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
 --   press(icon)               a click, or a phone's tap, on the first button with that icon (Icon's name)
+--   say(text)                 a click, or a tap, on the button with that text
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
 local fs = require("@lune/fs")
@@ -27,6 +28,7 @@ local process = require("@lune/process") :: any
 local roblox = require("@lune/roblox") :: any
 local serde = require("@lune/serde") :: any
 
+local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder") :: any
 local clients = require("../../tests/roblox/clients")
 local Core = require("../../src/core/arc/Core") :: any
 local Icon = require("../../src/core/gen/Icon") :: any
@@ -66,7 +68,41 @@ for i, image in images do
 	end
 end
 world.replicated.RodustryImages = { value = string.match((lib.module(host, images, ids)), "%[%[\n(.*)%]%]") }
-world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string): buffer?
+local GameFiles = world.load("roblox/shared/GameFiles")
+-- tools/files makes the pictures of the maps. Without them the game does, which takes it a while.
+local function made(): { [string]: buffer }
+	local all: { [string]: buffer } = {}
+	for _, name in if fs.isDir("build/files/previews") then fs.readDir("build/files/previews") else {} do
+		local piece = `build/files/previews/{name}/`
+		all[`previews/{name}`] = if fs.isFile(piece .. "b1.txt")
+			then Base64Coder.decode(fs.readFile(piece .. "b1.txt"))
+			else buffer.fromstring(fs.readFile(piece .. "t1.txt"))
+	end
+	return all
+end
+local function filesIn(folder: string, found: { [string]: buffer }): { [string]: buffer }
+	for _, name in fs.readDir(ASSETS .. folder) do
+		local path = folder .. name
+		if fs.isDir(ASSETS .. path) then
+			filesIn(path .. "/", found)
+		elseif GameFiles.forClients(path) then
+			found[path] = buffer.fromstring(fs.readFile(ASSETS .. path))
+		end
+	end
+	return found
+end
+world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string): any
+	if path == GameFiles.LIST then
+		local names = {}
+		for name in filesIn("", {}) do
+			table.insert(names, name)
+		end
+		return buffer.fromstring(table.concat(names, "\n"))
+	elseif path == "previews/" then
+		return made()
+	elseif string.sub(path, -1) == "/" then
+		return filesIn(path, {})
+	end
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
 if phone then
@@ -237,26 +273,39 @@ local function tap(x: number, y: number)
 	swipe(x, y, x, y)
 end
 
-local function buttonOf(group: any, icon: any): any
+local function touch(button_: any)
+	local place = button_:localToStageCoordinates(Vec2.new(button_:getWidth() / 2, button_:getHeight() / 2))
+	local with = if phone then tap else click
+	with(place.x, HEIGHT - place.y)
+	play(20)
+end
+
+-- The last button, in the order they are drawn, that `is` takes: what lies on top.
+local function buttonOf(group: any, is: (button: any) -> boolean): any
+	local last = nil
 	for _, child in group:getChildren() do
 		if child.visible ~= false then
-			if child.getImage ~= nil and child:getImage() ~= nil and child:getImage():getDrawable() == icon then
-				return child
-			end
-			local found = if child.getChildren ~= nil then buttonOf(child, icon) else nil
-			if found ~= nil then
-				return found
-			end
+			last = (if is(child) then child else nil)
+				or (if child.getChildren ~= nil then buttonOf(child, is) else nil)
+				or last
 		end
 	end
-	return nil
+	return last
 end
 local function press(icon: string)
-	local found = buttonOf(Core.scene.root, assert(Icon[icon], icon))
+	local drawable = assert(Icon[icon], icon)
+	local found = buttonOf(Core.scene.root, function(child: any): boolean
+		return child.getImage ~= nil and child:getImage() ~= nil and child:getImage():getDrawable() == drawable
+	end)
 	assert(found ~= nil, `no button with the icon {icon}`)
-	local place = found:localToStageCoordinates(Vec2.new(found:getWidth() / 2, found:getHeight() / 2))
-	local touch = if phone then tap else click
-	touch(place.x, HEIGHT - place.y)
+	touch(found)
+end
+local function say(text: string)
+	local found = buttonOf(Core.scene.root, function(child: any): boolean
+		return child.getText ~= nil and child.isChecked ~= nil and tostring(child:getText()) == text
+	end)
+	assert(found ~= nil, `no button says {text}`)
+	touch(found)
 end
 
 local function pick(name: string?)
@@ -286,8 +335,10 @@ if not Vars.clientLoaded then
 	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
 end
 play(30)
-Vars.ui.join:connect("roblox", Vars.port)
-play(60)
+if process.env.MENU == nil then
+	Vars.ui.join:connect("roblox", Vars.port)
+	play(60)
+end
 
 luau.load(script, {
 	debugName = process.args[2],
@@ -311,6 +362,7 @@ luau.load(script, {
 		tap = tap,
 		swipe = swipe,
 		press = press,
+		say = say,
 		pick = pick,
 		built = built,
 	},
@@ -394,7 +446,8 @@ end
 
 local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, floors = {} }
 local camera = player.camera.CFrame
-shown.camera = { camera.X, camera.Y, camera.Z }
+-- The menu has no world, and so no camera over it.
+shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
 local sprites = folder:FindFirstChild("Sprites")
 for _, object in if sprites ~= nil then sprites:GetChildren() else {} do
 	-- What isn't used now waits far below.

@@ -75,6 +75,33 @@ tests["a frame that fails is said once, and the game goes on"] = clients.playing
 	Core.scene.act = nil
 end)
 
+tests["a frame that waits for the server holds the next ones"] = clients.playing(false, function(shown: clients.Shown)
+	shown.load()
+	shown.frame(30)
+	local waiting: thread? = nil
+	local frames, after = 0, 0
+	Core.app:post(function()
+		waiting = coroutine.running()
+		coroutine.yield()
+		after = frames
+	end)
+	Core.app:addListener({
+		update = function()
+			frames += 1
+		end,
+	})
+	local first = coroutine.create(shown.frame)
+	assert.truthy(coroutine.resume(first, 1))
+	assert.equal(coroutine.status(first), "suspended")
+	assert.equal(frames, 1)
+	shown.frame(5)
+	assert.equal(frames, 1)
+	assert.truthy(coroutine.resume(waiting :: thread))
+	assert.equal(after, 1)
+	shown.frame(5)
+	assert.equal(frames, 6)
+end)
+
 tests["a game that can't start stops"] = clients.playing(false, function(shown: clients.Shown)
 	shown.fails = true
 	Core.assets.update = function()

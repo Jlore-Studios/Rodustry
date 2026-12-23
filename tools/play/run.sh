@@ -5,7 +5,7 @@
 #
 #   sh tools/play/run.sh tools/play/wave.txt [picture.png]
 #
-# client.luau says what a script has at hand. PHONE=1 plays with fingers. A tick takes about 15 ms, so a minute of the
+# client.luau says what a script has at hand. PHONE=1 plays with fingers, and MENU=1 begins in the main menu. A tick takes about 15 ms, so a minute of the
 # game a minute. The picture is of the end, about as Roblox would show it: without the interface's shapes and the
 # minimap, which Lune can't make.
 #

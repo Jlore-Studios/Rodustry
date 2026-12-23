@@ -290,13 +290,18 @@ See [LANES.md](../LANES.md).
   - Not covered: letters drawn one at a time (each alone passes any filter), and the texts of a world processor
     (`setmarker`, `message`), which only a map's maker can place.
   - Files of other lanes: `MessageBlock` and `LExecutor` (`systems`).
-- Slice 22, `lane/ui-23-played` (on slice 21 and `lane/arc-17-schematics`): the client played against the server, and what
+- Slice 22, `lane/ui-23-played` (on slice 21, `lane/arc-17-schematics` and `lane/game-11-played`): the client played against the server, and what
   that found.
   - **A frame that fails no longer stops the game.** Upstream's client closes with a report. Here `HostApplication.step` logs
     the fault once, forgets the key that led to it, puts the draw lists right (`clean`) and goes on. A fault before the game
     has loaded, or in 300 frames in a row, sends the player out with a message. In a spec, `shown.frame` raises a frame's
     fault unless `shown.fails` is set.
   - Every dialog of `UI.init` is there but `DiscordDialog`, which is skipped.
+  - **A player's own game has upstream's maps.** The client asks the server for the list of the files there are, for a
+    folder of small ones at a time, and for a sector's map as the player lands there. A frame that reads a file waits for
+    it, and `HostApplication.step` begins no other meanwhile, so nothing closes `Files` once the game has loaded.
+  - `tools/files` makes the pictures of upstream's maps too, since a client took 21 seconds over them, in one frame. The
+    launcher has the game make those of a player's own maps one a frame.
   - `sh tools/play/run.sh tools/play/wave.txt [picture.png]` plays the demo place without Roblox: the server and the client
     in a process each, with only the remotes' data between them, and a script for the player. It takes a picture of the end.
     Played so far, by mouse and by touch: joining, moving, building, mining, taking items and loading a turret, a wave,
@@ -338,13 +343,9 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 - `bullets`: `/t` and `/a` send what a player writes through the game's own chat, and `/votekick` its reason. Roblox wants
   all of a game's chat in its own from May 2027. The demo's server had best not have the first two.
-- `units` or `entities`: `WeaponVectors.spec` fails by itself on train 1223-1700 ("Weapon:502: attempt to call a number
-  value"). `Weapon` calls a bullet's `rotation(...)` since e59e348b, as `BulletComp` has it, and the spec's `Probe` still has
-  `setRotation`, `getRotation` and a field `rotation`.
-- `defense` or `payloads`: `ApplicationTests`' `allPayloadBlockTest` fails in a process that ran `DefenseVectors.spec` first.
-  That spec puts its own `unitTetherBlockSpawned` in `UnitCargoLoader` for a while, and `Remote.runs` keeps the function it
-  finds first. The spec has to put `Remote.runs.unitTetherBlockSpawned` back too. To see it:
-  `lune run tests/run core/world/blocks/defense/DefenseVectors upstream/mindustry/ApplicationTests`.
+- `world`, whose sweep (568ff502) made `Damage` call `Call.createBullet` for a fireball: `Damage.spec` still puts its
+  stand-in on `Bullets.fireball.createNet`, so two of its tests fail on train 1223-1700. (`lane/production-10-api-worlds`
+  has the train's other two, `WeaponVectors.spec` and `allPayloadBlockTest`.)
 
 ## Only Roblox Studio can show
 

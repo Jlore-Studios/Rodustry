@@ -70,6 +70,7 @@ function HostApplication.new(
 		-- The host's: puts right what a frame that failed left half done.
 		recover = nil :: (() -> ())?,
 		failures = 0,
+		running = false,
 		fault = nil :: string?,
 	}, HostApplication)
 	Core.app = self
@@ -179,7 +180,13 @@ function HostApplication.step(self: HostApplication, seconds: number, loaded: bo
 	if self.failures >= HostApplication.MOST_FAILURES then
 		return
 	end
+	-- A frame that reads one of the game's files waits for the server, and Roblox's next ones don't wait for it.
+	if self.running then
+		return
+	end
+	self.running = true
 	local ok, fault = xpcall(self.frame, traced, self, seconds)
+	self.running = false
 	if ok then
 		self.failures = 0
 		return
