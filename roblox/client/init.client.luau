@@ -48,6 +48,8 @@ local files = Files.new()
 -- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
 local sounds = SoundPack.new()
 local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(nil, sounds:files(files.resource)))
+-- What is drawn into buffers is there to read, as for a schematic's preview.
+app.graphics.images = stage.images
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
 files.close()
