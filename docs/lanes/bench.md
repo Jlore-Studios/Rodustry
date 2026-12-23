@@ -86,35 +86,40 @@ differ, so take them as a guide to size, not as a promise.
    - Tried and left out: a conveyor of 1 KB. With nine more fields on the class it has 29 to 33 instead of 40, and `serpulo` took
      1.00, 1.03, and the other way round 1.03, 1.00 (a gain reads above 1): what memory saves, finding the fields on the class costs.
 
-## Longer steps: what would make a slow server keep up
+9. `lane/bench-11-late-steps`: a server that is late takes longer steps, 2 to 4 ticks at once, as upstream's does ("Longer steps").
+   - `World.step(ticks, length)`, `Host.frame(ticks)`; `Runner` and `Game.tick(ticks)`; `step` in a parity scenario. With a length of 1, the
+     default, every world, hash and expected file is what it was.
+   - The API keeps no record of its own. A host that wants to play a game again writes down the arguments of each `step` among the
+     intents: docs/API.md shows how, and `Steps.spec` does it.
+   - A world starts with a delta of 1 (`Host.reset`), whatever the last step of the one before it was. Otherwise it would have another hash.
+
+## Longer steps: how a slow server keeps up
 
 Upstream's server has no fixed tick. A step is as long as the last one took, up to 4 ticks (`ServerControl`, `Vars.maxDeltaServer`),
-and the rules scale by `Time.delta`. The port's rules do too, but the API's host always steps 1 tick. Most of a step costs the same
-however long it is, so longer ones cost far less for each second of the game. `lune run bench steps`, the middle of three runs, on a day
-when this machine was slower than for the table above:
+and the rules scale by `Time.delta`. Slice 11 gives the port the same: `world:step(ticks, length)` (docs/API.md, "Steps"), and `Runner`
+hands a late Heartbeat's ticks over as one step. Most of a step costs the same however long it is, so longer ones cost far less for each
+second of the game. `lune run bench steps`, the middle of three runs (of five for `logic`), slice 11 with train 32:
 
 | ms a step (and of the time it has) | 1 tick | 2 | 3 | 4 |
 |---|---|---|---|---|
-| `serpulo` | 38 (229%) | 46 (138%) | 58 (116%) | 62 (93%) |
-| `hex` | 29 (173%) | 41 (123%) | 39 (78%) | 40 (60%) |
-| `logic` | 21 (123%) | 22 (66%) | 26 (53%) | 28 (42%) |
-| `tower` | 4 (25%) | 6 (18%) | 5 (10%) | 5 (8%) |
+| `serpulo` | 38 (229%) | 54 (163%) | 55 (111%) | 64 (95%) |
+| `hex` | 33 (201%) | 49 (146%) | 45 (90%) | 39 (59%) |
+| `logic` | 24 (141%) | 33 (99%) | 25 (50%) | 33 (50%) |
+| `tower` | 3 (20%) | 4 (11%) | 4 (8%) | 5 (7%) |
 
-So `hex` would keep its speed with 3 ticks a step, and `serpulo` just, with 4, though one step in twenty takes longer than it has.
-Three runs are few: `hex` with 2 ticks gave 98 to 133% in single runs.
+**Take these as rough**: the machine was slow that day and its moods show, as in `logic`'s row, which can't really cost less at 3 than at
+2. The table of slice 10, an earlier day, had `serpulo` at 229, 138, 116 and 93%, `hex` at 173, 123, 78 and 60%, `logic` at 123, 66, 53
+and 42%. Both say the same: `hex` keeps its speed at 3 ticks a step, `serpulo` just, at 4, with nothing to spare for its slower steps,
+and `logic` at 2 or 3.
 
-**The port plays longer steps as Java does.** With 2, 3 and 4 ticks a step in both `ParityRun.java` and the port, 171 of 171 scenarios agree
-each time. As a check, the port with 1 against Java with 2 fails 167. That was tried by hand, on main at 42f327fd plus slice 9: in
-`ParityRun.java` the delta provider, `getDeltaTime` and what `step` adds to `frame`, and in `Host.luau` `aTick`.
-
-**What a slow server does today is worse than slow.** `Runner` runs up to 5 ticks in one Heartbeat and drops the rest. With 30 ms a tick
-that is 150 ms in which the server does nothing else, and the game still falls behind.
-
-What it would take, all of it other lanes':
-- `api`: a step's length, 1 to 4 whole ticks, for `World.step` or the host. Whole ticks, and kept with the intents, so that a
-  replay gives the same world: with steps of other lengths it is another one, with another hash. And some parity scenarios with 2 to 4.
-- `server`: `Runner` hands a late step its ticks at once instead of one by one. `Game.age` and what else counts steps would count ticks.
-- It is a choice about the game too: at 3 ticks a step the world moves 20 times a second, and clients have to smooth it.
+- **The port plays longer steps as Java does.** Nine parity scenarios, `step-2-*` to `step-4-*`, hold it to that in CI. By hand all 171 of the
+  time agreed at each of 2, 3 and 4 ticks. As a check, the port with 1 against Java with 2 failed 167.
+- **What counts updates and what counts ticks.** `state.updateId` counts updates, as upstream's. The API's `tick` counts ticks. The modes count
+  `Time.delta`, and all of the simulation's clocks go by it, so neither needed a change: `tests/api/Steps.spec.luau` plays both at each length.
+  A tower defense on its own maps has its waves at the same ticks at every length, and as many enemies through in 100 s (29 to 35).
+- When a step is late: `Runner.LATE`, 1.25 ticks since the last Heartbeat. A Heartbeat is never quite a tick, so now and then none is due
+  and then two. Those run one by one, or a server that keeps up would play another game than one a tick at a time.
+- At 3 ticks a step the world moves 20 times a second, and clients have to smooth it.
 
 ## What clients cost
 

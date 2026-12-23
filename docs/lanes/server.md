@@ -5,7 +5,7 @@ See [LANES.md](../LANES.md). The game behind the Roblox demo place: the server s
 
 ## How it works
 
-One world of the public API ([API.md](../API.md)) after another, a round each, on `Runner`'s sixty steps a second.
+One world of the public API ([API.md](../API.md)) after another, a round each, on `Runner`'s sixty ticks a second.
 
 | Module | What it does |
 |---|---|
