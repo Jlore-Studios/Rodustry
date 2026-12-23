@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Damage.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but what a bullet does along a line; overloads by their arguments.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments; floats rounded per step.
 
 -- Utility class for damaging in an area.
 --
@@ -10,35 +10,44 @@
 --         armorMult?) and damage(team, x, y, radius, damage, air, ground)
 --       dynamicExplosion(x, y, flammability, explosiveness, power, radius, damage), then nothing, explosionFx,
 --         baseShake? or fire, ignoreTeam, explosionFx?, baseShake?
---       applySuppression, status and tileDamage with their last parameters optional
+--       findPierceLength(b, pierceCap, length) and (b, pierceCap, laser, length)
+--       applySuppression, collideLine, status and tileDamage with their last parameters optional
 --     A null team is nil, so damage(nil, x, y, ...) hurts everyone, as there.
 --   - A building's damage(team, amount) and damage(bullet, team, amount) are damageTeam and damageBullet
 --     (docs/ENTITY_COMPONENTS.md).
 --   - The statics are shared by every call, as Java's are.
+--   - One of upstream's oddities is kept: collideLine's neighbors of a hit building collide at x = p.x + cx * tilesize.
 --
--- Partial (port/status.json), each erroring "not yet ported": findLength, findLaserLength, findPierceLength,
--- collideLaser, collideLine and collidePoint, which wait for the Bullet entity, and dynamicExplosion's Lightning. What
--- needs the block indexer (applySuppression, and a dynamicExplosion that spares a team) errors until Vars has one.
+-- What needs the block indexer (applySuppression, and a dynamicExplosion that spares a team) errors "not yet ported"
+-- until Vars has one.
 local BlockFlag = require("../world/meta/BlockFlag")
 local Effect = require("./Effect")
+local EntityProcess = require("./EntityProcess")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local ExplosionShield = require("../world/blocks/ExplosionShield")
+local FloatSeq = require("../arc/struct/FloatSeq")
 local Fx = require("../content/Fx")
 local Geometry = require("../arc/math/geom/Geometry")
 local IntFloatMap = require("../arc/struct/IntFloatMap")
+local IntSet = require("../arc/struct/IntSet")
+local Intersector = require("../arc/math/geom/Intersector")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Pal = require("../graphics/Pal")
 local Point2 = require("../arc/math/geom/Point2")
+local Pool = require("../arc/util/pooling/Pool")
+local Pools = require("../arc/util/pooling/Pools")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
 local Team = require("../game/Team")
 local Time = require("../arc/util/Time")
+local Tmp = require("../arc/util/Tmp")
 local Units = require("./Units")
 local Vec2 = require("../arc/math/geom/Vec2")
 
 local f32 = Num.f32
+local is = EntityProcess.is
 
 local Damage = {}
 
@@ -49,7 +58,7 @@ local function notPorted(what: string): never
 	error(`Damage: not yet ported ({what})`, 3)
 end
 
--- Vars, on first use: it loads the content, which loads this module. So for World, Fires and the bullets.
+-- Vars, on first use: it loads the content, which loads this module. So for World, Fires, Lightning and the bullets.
 local function vars(): any
 	return (require :: any)("../Vars")
 end
@@ -62,13 +71,39 @@ local function indexer(): any
 	return vars().indexer or notPorted("the block indexer")
 end
 
+local Collided = {}
+Collided.__index = Collided;
+(Collided :: any)[Pool.Poolable] = true
+Damage.Collided = Collided
+
+function Collided.new(): any
+	return setmetatable({ x = 0, y = 0, target = nil }, Collided)
+end
+
+function Collided.set(self: any, x: number, y: number, target: any): any
+	self.x = x
+	self.y = y
+	self.target = target
+	return self
+end
+
+function Collided.reset(self: any)
+	self.target = nil
+end
+
 local bulletDamageEvent = (EventType :: any).UnitDamageEvent.new()
 local rect = Rect.new()
 local hitrect = Rect.new()
-local vec = Vec2.new()
+local vec, seg1, seg2 = Vec2.new(), Vec2.new(), Vec2.new()
+local collidedBlocks = IntSet.new()
 local damages = IntFloatMap.new()
+local collided = Seq.new()
+local collidePool = Pools.get(Collided, Collided.new)
 local builds = Seq.new()
+local distances = FloatSeq.new()
 
+local furthest: any = nil
+local maxDst = 0
 local tmpBuilding: any = nil
 local tmpUnit: any = nil
 
@@ -141,8 +176,19 @@ function Damage.dynamicExplosion(
 	if damage then
 		local i = 0
 		while i < Mathf.clamp(f32(power / 700), 0, 8) do
+			local length = 5 + Mathf.clampInt(Num.toInt(f32(Mathf.pow(power, f32(0.98)) / 500)), 1, 18)
 			Time.run(f32(f32(i * f32(0.8)) + Mathf.random(4)), function()
-				notPorted("Lightning")
+				local amount = f32(3 + Mathf.pow(power, f32(0.35)))
+				local angle = Mathf.random(360);
+				((require :: any)("./Lightning")).create(
+					Team.derelict,
+					Pal.power,
+					amount,
+					x,
+					y,
+					angle,
+					length + Mathf.rangeInt(2)
+				)
 			end)
 			i += 1
 		end
@@ -224,19 +270,249 @@ function Damage.findAbsorber(team: any, x1: number, y1: number, x2: number, y2: 
 	return if found then tmpBuilding else nil
 end
 
--- What a bullet does along a line. These wait for the Bullet entity.
-local function needsBullet(): (...any) -> any
-	return function(): any
-		return notPorted("Bullet")
+function Damage.findLength(b: any, length: number, laser: boolean, pierceCap: number): number
+	if pierceCap > 0 then
+		length = Damage.findPierceLength(b, pierceCap, laser, length)
+	elseif laser then
+		length = Damage.findLaserLength(b, length)
 	end
+
+	return length
 end
 
-Damage.findLength = needsBullet()
-Damage.findLaserLength = needsBullet()
-Damage.findPierceLength = needsBullet()
-Damage.collideLaser = needsBullet()
-Damage.collideLine = needsBullet()
-Damage.collidePoint = needsBullet()
+function Damage.findLaserLength(b: any, length: number): number
+	vec:trnsExact(b.rotation, length)
+
+	furthest = nil
+
+	local World, world = worldClass(), vars().world
+	local found = World.raycast(
+		b:tileX(),
+		b:tileY(),
+		World.toTile(f32(b.x + vec.x)),
+		World.toTile(f32(b.y + vec.y)),
+		function(x: number, y: number): boolean
+			furthest = world:tile(x, y)
+			return furthest ~= nil
+				and furthest:team() ~= b.team
+				and furthest.build ~= nil
+				and furthest.build:absorbLasers()
+		end
+	)
+
+	return if found and furthest ~= nil then Num.max(6, b:dst(furthest:worldx(), furthest:worldy())) else length
+end
+
+function Damage.findPierceLength(b: any, pierceCap: number, a: any, c: number?): number
+	local laser, length = a, c :: number
+	if c == nil then
+		laser, length = b.type.laserAbsorb, a
+	end
+	vec:trnsExact(b.rotation, length)
+	rect:setPosition(b.x, b.y):setSize(vec.x, vec.y):normalize():grow(3)
+
+	maxDst = math.huge
+
+	distances:clear()
+
+	if b.type.collidesGround and b.type.collidesTiles then
+		local Vars, World = vars(), worldClass()
+		local tilesize = Vars.tilesize
+		World.raycast(
+			b:tileX(),
+			b:tileY(),
+			World.toTile(f32(b.x + vec.x)),
+			World.toTile(f32(b.y + vec.y)),
+			function(x: number, y: number): boolean
+				--add distance to list so it can be processed
+				local build = Vars.world:build(x, y)
+
+				if
+					build ~= nil
+					and build.team ~= b.team
+					and build:collide(b)
+					and b:checkUnderBuild(build, x * tilesize, y * tilesize)
+				then
+					distances:add(b:dst(build))
+
+					if laser and build:absorbLasers() then
+						maxDst = Num.min(maxDst, b:dst(build))
+						return true
+					end
+				end
+
+				return false
+			end
+		)
+	end
+
+	Units.nearbyEnemies(b.team, rect, function(u: any)
+		u:hitbox(hitrect)
+
+		if
+			u:checkTarget(b.type.collidesAir, b.type.collidesGround)
+			and u:hittable()
+			and Intersector.intersectSegmentRectangle(b.x, b.y, f32(b.x + vec.x), f32(b.y + vec.y), hitrect)
+		then
+			distances:add(u:dst(b))
+		end
+	end)
+
+	distances:sort()
+
+	--return either the length when not enough things were pierced,
+	--or the last pierced object if there were enough blockages
+	return Num.min(
+		if distances.size < pierceCap or pierceCap <= 0 then length else Num.max(6, distances:get(pierceCap - 1)),
+		maxDst
+	)
+end
+
+-- Collides a bullet with blocks in a laser, taking into account absorption blocks. Resulting length is stored in the
+-- bullet's fdata.
+function Damage.collideLaser(b: any, length: number, large: boolean, laser: boolean, pierceCap: number): number
+	local resultLength = Damage.findPierceLength(b, pierceCap, laser, length)
+
+	Damage.collideLine(b, b.team, b.x, b.y, b.rotation, resultLength, large, laser, pierceCap)
+
+	b.fdata = resultLength
+
+	return resultLength
+end
+
+-- Damages entities in a line. Only enemies of the specified team are damaged. Without them, large is false, laser true
+-- and pierceCap -1.
+function Damage.collideLine(
+	hitter: any,
+	team: any,
+	x: number,
+	y: number,
+	angle: number,
+	length: number,
+	isLarge: boolean?,
+	isLaser: boolean?,
+	pierce: number?
+)
+	local large, laser, pierceCap = isLarge == true, isLaser ~= false, if pierce == nil then -1 else pierce
+	length = Damage.findLength(hitter, length, laser, pierceCap)
+	hitter.fdata = length
+
+	collidedBlocks:clear()
+	vec:trnsExact(angle, length)
+
+	if hitter.type.collidesGround and hitter.type.collidesTiles then
+		local Vars = vars()
+		local world, tilesize = Vars.world, Vars.tilesize
+		seg1:set(x, y)
+		seg2:set(seg1):add(vec)
+		worldClass().raycastEachNoDiagonalWorld(x, y, seg2.x, seg2.y, function(cx: number, cy: number): boolean
+			local tile = world:build(cx, cy)
+			local collide = tile ~= nil
+				and tile:collide(hitter)
+				and hitter:checkUnderBuild(tile, cx * tilesize, cy * tilesize)
+				and ((tile.team ~= team and tile:collide(hitter)) or hitter.type:testCollision(hitter, tile))
+				and collidedBlocks:add(tile:pos())
+			if collide then
+				collided:add(collidePool:obtain():set(cx * tilesize, cy * tilesize, tile))
+
+				for _, p in Geometry.d4Field do
+					local other = world:tile(p.x + cx, p.y + cy)
+					if
+						other ~= nil
+						and (large or Intersector.intersectSegmentRectangle(seg1, seg2, other:getBounds(Tmp.r1)))
+					then
+						local build = other.build
+						if
+							build ~= nil
+							and hitter:checkUnderBuild(build, cx * tilesize, cy * tilesize)
+							and collidedBlocks:add(build:pos())
+						then
+							collided:add(collidePool:obtain():set(p.x + cx * tilesize, (p.y + cy) * tilesize, build))
+						end
+					end
+				end
+			end
+			return false
+		end)
+	end
+
+	local expand = 3
+
+	rect:setPosition(x, y):setSize(vec.x, vec.y):normalize():grow(expand * 2)
+	local x2, y2 = f32(vec.x + x), f32(vec.y + y)
+
+	Units.nearbyEnemies(team, rect, function(u: any)
+		if u:checkTarget(hitter.type.collidesAir, hitter.type.collidesGround) and u:hittable() then
+			u:hitbox(hitrect)
+
+			local at = Geometry.raycastRect(x, y, x2, y2, hitrect:grow(expand * 2))
+
+			if at ~= nil then
+				collided:add(collidePool:obtain():set(at.x, at.y, u))
+			end
+		end
+	end)
+
+	local collideCount = 0
+	collided:sortFloatf(function(c: any): number
+		return hitter:dst2(c.x, c.y)
+	end)
+	collided:each(function(c: any)
+		if hitter.damage > 0 and (pierceCap <= 0 or collideCount < pierceCap) then
+			local target = c.target
+			if is(target, "UnitComp") then
+				target:collision(hitter, c.x, c.y)
+				hitter:collision(target, c.x, c.y)
+				collideCount += 1
+			elseif is(target, "BuildingComp") then
+				local health = target.health
+
+				if target.team ~= team and target:collide(hitter) then
+					target:collision(hitter)
+					hitter.type:hit(hitter, c.x, c.y)
+					collideCount += 1
+				end
+
+				--try to heal the tile
+				if hitter.type:testCollision(hitter, target) then
+					hitter.type:hitTile(hitter, target, c.x, c.y, health, false)
+				end
+			end
+		end
+	end)
+
+	collidePool:freeAll(collided)
+	collided:clear()
+end
+
+-- Damages entities on a point. Only enemies of the specified team are damaged.
+function Damage.collidePoint(hitter: any, team: any, _effect: any, x: number, y: number)
+	if hitter.type.collidesGround then
+		local toTile = worldClass().toTile
+		local build = vars().world:build(toTile(x), toTile(y))
+
+		if build ~= nil and hitter.damage > 0 then
+			local health = build.health
+
+			if build.team ~= team and build:collide(hitter) then
+				build:collision(hitter)
+				hitter.type:hit(hitter, x, y)
+			end
+
+			--try to heal the tile
+			if hitter.type:testCollision(hitter, build) then
+				hitter.type:hitTile(hitter, build, x, y, health, false)
+			end
+		end
+	end
+
+	Units.nearbyEnemies(team, rect:setCentered(x, y, 1), function(u: any)
+		if u:checkTarget(hitter.type.collidesAir, hitter.type.collidesGround) and u:hittable() then
+			u:collision(hitter, x, y)
+			hitter:collision(u, x, y)
+		end
+	end)
+end
 
 -- Casts forward in a line. Returns the first encountered object.
 function Damage.linecast(hitter: any, x: number, y: number, angle: number, length: number): any?
@@ -246,14 +522,20 @@ function Damage.linecast(hitter: any, x: number, y: number, angle: number, lengt
 
 	if hitter.type.collidesGround then
 		local world = vars().world
-		worldClass().raycastEachWorld(x, y, f32(x + vec.x), f32(y + vec.y), function(cx: number, cy: number): boolean
-			local tile = world:build(cx, cy)
-			if tile ~= nil and tile.team ~= hitter.team then
-				tmpBuilding = tile
-				return true
+		worldClass().raycastEachWorld(
+			x,
+			y,
+			f32(x + vec.x),
+			f32(y + vec.y),
+			function(cx: number, cy: number): boolean
+				local tile = world:build(cx, cy)
+				if tile ~= nil and tile.team ~= hitter.team then
+					tmpBuilding = tile
+					return true
+				end
+				return false
 			end
-			return false
-		end)
+		)
 	end
 
 	rect:setPosition(x, y):setSize(vec.x, vec.y)
@@ -428,8 +710,11 @@ local function damageArea(
 		local dead = unit.dead
 
 		local dist = unit:dst(x, y)
-		local amount =
-			calculateDamage(if scaled then Num.max(0, f32(dist - f32(unit.type.hitSize / 2))) else dist, radius, damage)
+		local amount = calculateDamage(
+			if scaled then Num.max(0, f32(dist - f32(unit.type.hitSize / 2))) else dist,
+			radius,
+			damage
+		)
 		if armorMult ~= 1 then
 			unit:damageArmorMult(amount, armorMult)
 		else
@@ -446,7 +731,9 @@ local function damageArea(
 		end
 		--TODO better velocity displacement
 		local dst = vec:set(f32(unit.x - x), f32(unit.y - y)):len()
-		unit.vel:add(vec:setLength(f32(f32((if radius > 0 then f32(1 - f32(dst / radius)) else 1) * 2) / unit:mass())))
+		unit.vel:add(
+			vec:setLength(f32(f32((if radius > 0 then f32(1 - f32(dst / radius)) else 1) * 2) / unit:mass()))
+		)
 
 		if complete and damage >= 9999999 and unit:isPlayer() then
 			Events.fire(EventType.Trigger.exclusionDeath)
@@ -547,8 +834,9 @@ function Damage.tileDamage(team: any?, tx: number, ty: number, baseRadius: numbe
 				if build ~= nil and build.team ~= team then
 					--damage dealt at circle edge
 					local edgeScale = f32(0.6)
-					local mult =
-						f32(f32(f32(1 - f32(Mathf.dst2(startX, startY, x, y) / rad2)) + edgeScale) / f32(1 + edgeScale))
+					local mult = f32(
+						f32(f32(1 - f32(Mathf.dst2(startX, startY, x, y) / rad2)) + edgeScale) / f32(1 + edgeScale)
+					)
 					local next = f32(f32(damage * mult) - dealt)
 					--register damage dealt
 					local p = Point2.pack(startX, startY)
