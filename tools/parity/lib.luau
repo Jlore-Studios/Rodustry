@@ -8,15 +8,12 @@
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
 local fs = require("@lune/fs")
-local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
-local Core = require("../../src/core/arc/Core")
 local EntityGroup = require("../../src/core/entities/EntityGroup")
 local Events = require("../../src/core/arc/Events")
 local EventType = require("../../src/core/game/EventType")
 local Groups: any = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
-local Logic = require("../../src/core/core/Logic")
 local PathClock = require("../../src/core/ai/PathClock")
 local Mathf = require("../../src/core/arc/math/Mathf")
 local Num = require("../../src/core/java/Num")
@@ -24,14 +21,10 @@ local Point2 = require("../../src/core/arc/math/geom/Point2")
 local PowerNode = require("../../src/core/world/blocks/power/PowerNode")
 local Pools = require("../../src/core/arc/util/pooling/Pools")
 local Rules = require("../../src/core/game/Rules")
-local MockApplication = require("../../src/core/arc/mock/MockApplication")
-local MockSettings = require("../../src/core/arc/mock/MockSettings")
-local TaskQueue = require("../../src/core/arc/util/TaskQueue")
 local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
 local digest = require("./digest")
-local listeners = require("../listeners")
 
 local lib = {}
 
@@ -123,57 +116,19 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	weather = allow("weather intensity duration"),
 }
 
--- The application, for what upstream posts to it: that runs as the next frame starts. The api lane's
--- HeadlessApplication takes its place.
-local posted = TaskQueue.new()
-local App = MockApplication.new()
-function App.post(_self: any, runnable: () -> ())
-	posted:post(runnable)
-end
+-- The game the scenarios run in. It is in the port's globals only while one runs (Host.enter): other users of the port in
+-- this process, the specs, have their own, or none.
+local host: Host.Host? = nil
 
-local ownSettings = MockSettings.new()
-
-local logic: Logic.Logic? = nil
--- The content the last launch made: another user of the port in this process may have replaced it since, in Vars or in
--- the static fields (Blocks.air).
-local launched: any = nil
--- The harness's own world and what goes with it, by their names in Vars. They are there only while a scenario runs:
--- other users of the port in this process, the specs, start without a world.
-local WORLD_FIELDS = { "world", "universe", "spawner", "indexer", "pathfinder", "controlPath", "fogControl" }
-local own: { [string]: any } = {}
--- What those and the logic listen to, only while a scenario runs.
-local ownListeners: listeners.Listeners = {}
-
--- ParityRun.launch(): Mindustry's own start, once per process.
-local function launch(): Logic.Logic
-	if logic == nil or Vars.content ~= launched or launched:block("air") ~= Blocks.air then
-		Vars.init()
-		Vars.content:createBaseContent()
-		Vars.content:init()
-		local _, registered = listeners.capture(function()
-			-- The universe is made where there are settings to keep its time in.
-			local settings = Core.settings
-			Core.settings = ownSettings
-			Vars.initWorld()
-			Core.settings = settings
-			logic = Logic.new()
-			Events.on(EventType.GameOverEvent, function(e: any)
-				table.insert(digest.overs, `{e.winner.name} at {Vars.state.updateId}`)
-			end)
-		end)
-		for _, field in WORLD_FIELDS do
-			own[field], (Vars :: any)[field] = (Vars :: any)[field], nil
-		end
-		ownListeners = registered
-		launched = Vars.content
+-- ParityRun.launch(): Mindustry's own start, once per process, unless a spec has loaded other content since.
+local function enter(): Host.Host
+	if host ~= nil and not host:isStale() then
+		host:enter()
+		return host
 	end
-	return logic :: Logic.Logic
-end
-
--- Whether a scenario has anything for a world to hold: a plain floor has no tiles the ported loop reads yet.
--- Not yet ported: World.beginMapLoad and Tile.setFloor (M4). Every scenario loads its map once they are.
-local function needsWorld(scenario: Scenario): boolean
-	return scenario.map.tiles ~= nil or scenario.blocks ~= nil or scenario.units ~= nil or scenario.actions ~= nil
+	local launched = Host.launch()
+	host = launched
+	return launched
 end
 
 -- Checks a scenario's shape; errors naming the first thing wrong.
@@ -642,7 +597,7 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 		setRules(Vars.state.rules, a.rules)
 	end,
 	runWave = function(_)
-		(logic :: any):runWave()
+		(Host.current() :: Host.Host).logic:runWave()
 	end,
 	bullet = function(a)
 		Vars.content
@@ -726,8 +681,11 @@ local function setSector(rules: any, values: Object)
 end
 
 -- ParityRun.runScenario(), step for step, in Vars.world.
-local function play(current: any, name: string, scenario: Scenario): Digest
+local function play(game: Host.Host, name: string, scenario: Scenario): Digest
+	local current = game.logic
 	current:reset()
+	-- What was posted for a next frame that never came.
+	game.app.runnables:run()
 	-- A pooled entity draws its random fields when it's made and when it's freed, so none carries over, nor waits to be
 	-- freed.
 	Groups.updatePooling()
@@ -765,9 +723,7 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 		setSector(rules, scenario.sector)
 	end
 
-	if needsWorld(scenario) then
-		loadMap(scenario)
-	end
+	loadMap(scenario)
 
 	for _, b in scenario.blocks or {} do
 		eachPlace(b, function(x, y)
@@ -814,8 +770,7 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 			end
 			act(a)
 		end
-		posted:run()
-		Host.frame(current)
+		game:frame()
 		if tick % scenario.sample == 0 then
 			table.insert(samples, sample(tick))
 		end
@@ -826,25 +781,21 @@ end
 -- Runs `scenario` in the port and returns its digest.
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
-	local current = launch()
-	local headless, steps, maxRange = Vars.headless, PathClock.maxSteps, PowerNode.maxRange
-	local app, settings = Core.app, Core.settings
-	Core.app, Core.settings = App, ownSettings
-	local before: { [string]: any } = {}
-	for _, field in WORLD_FIELDS do
-		before[field], (Vars :: any)[field] = (Vars :: any)[field], own[field]
-	end
-	-- ParityRun runs headless.
-	Vars.headless = true
-	listeners.add(ownListeners)
-	local ok, result = pcall(play, current, name, scenario)
-	listeners.remove(ownListeners)
-	Vars.headless, PathClock.maxSteps, PowerNode.maxRange = headless, steps, maxRange
-	Core.app, Core.settings = app, settings
-	posted:clear()
-	for _, field in WORLD_FIELDS do
-		(Vars :: any)[field] = before[field]
-	end
+	local steps, maxRange = PathClock.maxSteps, PowerNode.maxRange
+	local game = enter()
+	local ok, result
+	local stop = Events.collect(function()
+		Events.on(EventType.GameOverEvent, function(e: any)
+			table.insert(digest.overs, `{e.winner.name} at {Vars.state.updateId}`)
+		end)
+		ok, result = pcall(play, game, name, scenario)
+	end)
+	stop()
+	game:leave()
+	PathClock.maxSteps, PowerNode.maxRange = steps, maxRange
+	Time.setDeltaProvider(function()
+		return 1
+	end)
 	if not ok then
 		error(result, 0)
 	end
