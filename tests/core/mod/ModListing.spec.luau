@@ -1,8 +1,10 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- ModListing, by ModListing.java: its text, and the releases it can't choose from yet.
+-- ModListing, by ModListing.java: its text, and the release it chooses. ModsDialog.spec holds the choice to Java.
 local assert = require("../../assert")
+local ArrayMap = require("../../../src/core/arc/struct/ArrayMap")
 local ModListing = require("../../../src/core/mod/ModListing") :: any
+local Version = require("../../../src/core/core/Version") :: any
 
 return {
 	["a listing's text is Java's"] = function()
@@ -23,12 +25,25 @@ return {
 		assert.equal(tostring(release), "ModRelease{id='5', version='1.0'}")
 	end,
 
-	["choosing a release waits for ModsDialog, but no releases need no choice"] = function()
+	["the release for this build is the first that matches, as ModsDialog's rules say"] = function()
+		local build, revision = Version.build, Version.revision
+		Version.build, Version.revision = 160, 8
 		local listing = ModListing.new()
 		assert.equal(listing:getMatchingRelease(), nil)
-		listing.releases = {}
-		assert.errors(function()
-			listing:getMatchingRelease()
-		end, "not yet ported (ModsDialog)")
+		listing.releases = ArrayMap.new()
+		local none = listing:getMatchingRelease()
+		for _, version in { "159", "160.7", "160.8", "160", "abc" } do
+			local release = ModListing.ModRelease.new()
+			release.id = version
+			listing.releases:put(version, release)
+		end
+		local exact = listing:getMatchingRelease().id
+		Version.revision = 9
+		local any = listing:getMatchingRelease().id
+		Version.build = 161
+		-- What is no version matches every build.
+		local other = listing:getMatchingRelease().id
+		Version.build, Version.revision = build, revision
+		assert.equal({ tostring(none), exact, any, other }, { "nil", "160.8", "160", "abc" })
 	end,
 }

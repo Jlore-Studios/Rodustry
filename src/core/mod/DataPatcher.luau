@@ -12,8 +12,8 @@
 --   BaseGenerator's cores and tiles, and a BuildVisibility's function.
 -- - An error that says "not yet ported" passes through every catch (ContentParser.caught), so it is never a warning in
 --   the patch. What was applied before it is still undone by unapply().
+-- - An array with a null in it says how long it is in n, as table.pack's does. One without n has no null.
 -- - The parser is made on first use: it loads the classes' data, which a game without patches has no need of.
--- - An array with nulls in it has its length as n, as the ones Json reads.
 local Attribute = require("../world/meta/Attribute")
 local Attributes = require("../world/blocks/Attributes")
 local Class = require("../java/Class")
@@ -101,11 +101,6 @@ local function isArray(x: any): boolean
 	return type(x) == "table" and getmetatable(x) == nil and (Class.of(x) :: any):isArray()
 end
 
--- Array.getLength.
-local function lengthOf(array: any): number
-	return array.n or #array
-end
-
 local function isJson(x: any): boolean
 	return Obj.instanceOf(x, JsonValue)
 end
@@ -122,9 +117,9 @@ local function text(x: any): any
 	elseif x == root then
 		return string.format("java.lang.Object@%x", Obj.hashCode(x))
 	elseif isArray(x) then
-		local out = table.create(lengthOf(x))
-		for i = 1, lengthOf(x) do
-			out[i] = if x[i] == nil then "null" else text(x[i])
+		local out = table.create(#x)
+		for i, item in x do
+			out[i] = text(item)
 		end
 		return out
 	elseif type(x.toString) == "function" then
@@ -187,7 +182,12 @@ local function write(object: any, field: any, value: any)
 	end
 end
 
--- Array.set, but that i can be the array's length, for a copy that is one longer.
+-- A Java array's length. One with a null in it has it as n, as table.pack's have.
+local function lengthOf(array: any): number
+	return array.n or #array
+end
+
+-- array[i] = value, where i can be the array's length, for a copy with room for one more.
 local function setAt(array: any, i: number, value: any)
 	local length = math.max(lengthOf(array), i + 1)
 	array[i + 1] = value
@@ -723,17 +723,15 @@ local function assignAdded(
 			-- create copy array, put the new object in the last slot, and assign the parent's field to it
 			local copy = table.clone(object)
 			if multiAdd then
-				local length, more = lengthOf(object), lengthOf(val)
-				table.move(val, 1, more, length + 1, copy)
-				if (object :: any).n ~= nil or val.n ~= nil then
-					(copy :: any).n = length + more
+				for i = 1, lengthOf(val) do
+					setAt(copy, lengthOf(copy), val[i])
 				end
 			else
 				if val == nil and meta.type:isPrimitive() then
 					local e = Throwable.new("java.lang.IllegalArgumentException", nil)
 					error(Throwable.new("java.lang.RuntimeException", e:toString(), e), 0)
 				end
-				setAt(copy, lengthOf(object), val)
+				setAt(copy, lengthOf(copy), val)
 			end
 
 			self:assign(parentObject, parentField, copy, nil, nil, nil)
@@ -1196,7 +1194,7 @@ function DataPatcher.resolve(self: DataPatcher, object: any, field: string, meta
 			if isSeq then
 				object:set(i, prev)
 			else
-				setAt(object, i, prev)
+				object[i + 1] = prev
 			end
 		end)
 
@@ -1271,7 +1269,7 @@ function DataPatcher.modifiedField(self: DataPatcher, target: any, field: string
 			if Seq.instanceOf(target) then
 				target:set(i, value)
 			else
-				setAt(target, i, value)
+				target[i + 1] = value
 			end
 		end)
 	else

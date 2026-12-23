@@ -4,7 +4,7 @@
 
 -- A flying unit: it goes for what its type's targetFlags name, circling or standing off, and carries units there.
 --
--- In targetFlags, null means "the closest target". An array with nulls in it has its length as n (UnitType's header).
+-- In targetFlags, null means "the closest target". The array's n says how many flags and nulls it has (UnitType's header).
 local AIController = require("../../entities/units/AIController")
 local BlockFlag = require("../../world/meta/BlockFlag")
 local Mathf = require("../../arc/math/Mathf")
@@ -91,19 +91,17 @@ function FlyingAI.findMainTarget(self: any, x: number, y: number, range: number,
 			return result
 		end
 	else
-		local targetFlags = unit.type.targetFlags
-		for i = 1, targetFlags.n or #targetFlags do
-			local flag = targetFlags[i]
+		local flags = unit.type.targetFlags
+		for i = 1, flags.n or #flags do
+			local flag = flags[i]
+			local result = nil
 			if flag == nil then
-				local result = self:target(x, y, range, air, ground)
-				if result ~= nil then
-					return result
-				end
+				result = self:target(x, y, range, air, ground)
 			elseif ground then
-				local result = self:targetFlagActive(x, y, flag, true)
-				if result ~= nil then
-					return result
-				end
+				result = self:targetFlagActive(x, y, flag, true)
+			end
+			if result ~= nil then
+				return result
 			end
 		end
 	end

@@ -84,6 +84,14 @@ font can't show. Only `TargetDummy` is still partial in the lane's own folders, 
 - What looks pressed for a while after a click does so by the machine's clock, so a slow recording could differ from a
   fast one. The harness sets that while to none, and `held` keeps the canvas's own until `wait`.
 
+`lane/defense-11-locales`: the dialog of a map's texts in each language, and the one of its world processors.
+
+- A language's name is `Locale:getDisplayName`'s, which Java takes from Unicode's CLDR. `src/core/java/LocaleNames.luau`
+  has the names the game can ask for, made by `tools/locale-data.luau` from Java's own; `LICENSES.md` has their row.
+- Upstream's search for an icon goes through a map that it removes from, and throws at almost any text when every icon is
+  there. The port searches a copy. The vectors search among a few icons, where Java's doesn't throw.
+- `VectorsEditorLocales` and `VectorsEditorProcessors` play them on `VectorsEditorObjectives`' harness.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream

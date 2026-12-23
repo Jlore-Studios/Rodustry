@@ -6,7 +6,8 @@
 -- a type holds data and doesn't implement components).
 --
 -- The translation:
---   - targetFlags' Java arrays have nulls, so its length is its n: {null} is { n = 1 }. Read it from 1 to n.
+--   - targetFlags' Java arrays end in null, which a Luau array drops: n is the array's length, as table.pack's is, so
+--     {null} is { n = 1 }. An array without n has no null in it.
 --   - The constructor comes from EntityMapping by the type's name (constructorOf), as upstream's does.
 --   - aiController and controller make the AI types, which need the units: each is required on first use. The ones
 --     UnitTypes.java gives a type are set in content/UnitTypes.
@@ -501,7 +502,7 @@ function UnitType.construct(self: UnitType, name: string)
 
 	-- Flags to target based on priority. Null indicates that the closest target should be found. The closest enemy
 	-- core is used as a fallback.
-	self.targetFlags = { n = 1 } :: any
+	self.targetFlags = { n = 1 }
 
 	-- A value of false is used to hide command changing UI in unit factories.
 	self.allowChangeCommands = true

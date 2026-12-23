@@ -98,8 +98,6 @@ M4's last check is done ([production.md](production.md), slice 8). Left: `Legacy
 - `ui`: `UI`'s `showConfirm`, `showInfo`, `showInfoFade`, `showErrorMessage`, `showException`, `showTextInput` and
   `loadAnd`, which `editor/data` calls. Its spec has stand-ins for them.
 - `ui`: `JoinDialog.Server`, for `LegacyIO.readServers`.
-- `maps`: the planets' generators. `SectorInfo.prepare`, as `Logic`, passes over the ones that aren't there in a headless
-  game, and errors in any other.
 - `mod`: `DataImagePacker`, for an image's region.
 - Any lane whose buildings have a config:
   - `config()` returns arrays through `JavaArray.of("Point2", ...)`: an empty one has no type otherwise, and
