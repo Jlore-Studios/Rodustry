@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/ScatterFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: apply(GenerateInput) is applyGenerateInput.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: apply(GenerateInput) is applyGenerateInput; leaves() is added.
 local Blocks = require("../../content/Blocks")
 local FilterOption = require("./FilterOption")
 local GenerateFilter = require("./GenerateFilter")
@@ -55,6 +55,12 @@ end
 -- Iconc.blockBoulder.
 function ScatterFilter.icon(_self: any): string
 	return utf8.char(63435)
+end
+
+function ScatterFilter.leaves(self: any, floor: any, block: any, _overlay: any): boolean
+	local flooronto = self.flooronto
+	return (flooronto ~= Blocks.air and floor ~= flooronto)
+		or (self.floor == Blocks.air and (self.block == Blocks.air or block ~= Blocks.air))
 end
 
 function ScatterFilter.applyGenerateInput(self: any, input: any)

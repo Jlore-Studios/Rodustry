@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/Pathfinder.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the thread's loop runs in the game update, on PathClock's ticks and steps.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the thread's loop runs in the game update, on PathClock's ticks and steps; a preloaded field is searched cheapest tile first.
 
 -- The flow fields that wave units follow: for a team, a way of moving (a cost type) and a kind of target, the cost of
 -- getting from each tile to the nearest target.
@@ -683,10 +683,107 @@ local function registerPath(self: Pathfinder, path: Flowfield)
 	end
 end
 
+-- Runs a path's search to its end, for the same weights as updateFrontier's. That one takes the tiles in the order they
+-- were found, and each again whenever a cheaper way to it turns up, which on a large map is many times for most. Once
+-- nothing is left to take, a tile's weight is that of its cheapest way whatever the order was. So this takes the cheapest
+-- first, and each tile once.
+--
+-- The targets come first, as upstream takes them: one is given a weight of its own when a neighbor reaches it, so what
+-- a target passes on depends on whether another beside it was taken before.
+local function finishSearch(self: Pathfinder, path: Flowfield)
+	local frontier = path.frontier
+	updateFrontier(self, path, frontier.size)
+
+	local tiles, weights, searches = self.tiles, path.weights, path.searches
+	local cost, team, search = path.cost, path.team.id, path.search
+	local w = path.width
+	local count = w * path.height
+	local costs: { [number]: number } = {}
+
+	-- The tiles to take, by their weight.
+	local found: { [number]: { number } } = {}
+	local left = 0
+	local function add(tile: number, weight: number)
+		local same = found[weight]
+		if same == nil then
+			found[weight] = { tile }
+		else
+			table.insert(same, tile)
+		end
+		left += 1
+	end
+	while frontier.size > 0 do
+		local tile = frontier:removeLast()
+		add(tile, readi32(weights, tile * 4))
+	end
+
+	local steps = 0
+	local weight = 0
+	while left > 0 do
+		local same = found[weight]
+		if same == nil then
+			weight += 1
+			continue
+		end
+		found[weight] = nil
+		left -= #same
+		for _, tile in same do
+			steps += 1
+			if steps % REST == 0 then
+				Threads.rest()
+			end
+			-- A cheaper way was found since.
+			if readi32(weights, tile * 4) ~= weight then
+				continue
+			end
+			local x = tile % w
+			for i = 0, 3 do
+				local newPos: number
+				if i == 0 then
+					newPos = if x + 1 < w then tile + 1 else -1
+				elseif i == 1 then
+					newPos = if tile + w < count then tile + w else -1
+				elseif i == 2 then
+					newPos = if x > 0 then tile - 1 else -1
+				else
+					newPos = tile - w
+				end
+				if newPos < 0 then
+					continue
+				end
+
+				local reached = readi16(searches, newPos * 2) >= search
+				if reached and readi32(weights, newPos * 4) <= weight then
+					continue
+				end
+				local other = readi32(tiles, newPos * 4)
+				local otherCost = costs[other]
+				if otherCost == nil then
+					otherCost = cost(team, other)
+					costs[other] = otherCost
+				end
+				if otherCost ~= impassable then
+					local newCost = weight + otherCost
+					if not reached or readi32(weights, newPos * 4) > newCost then
+						writei32(weights, newPos * 4, newCost)
+						writei16(searches, newPos * 2, search)
+						add(newPos, newCost)
+					end
+				end
+			end
+		end
+	end
+
+	buffer.copy(path.completeWeights, 0, weights)
+	path.hasComplete = true
+end
+
 local function preloadPath(self: Pathfinder, path: Flowfield)
 	(path :: any):updateTargetPositions()
 	registerPath(self, path)
-	updateFrontier(self, path, -1)
+	if path.frontier.size > 0 then
+		finishSearch(self, path)
+	end
 end
 
 function Pathfinder.new(): Pathfinder
