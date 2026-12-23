@@ -1,0 +1,94 @@
+{"scenario": "unit-builder", "samples": [
+{"tick": 0, "cores": {"sharded": {"copper": 400, "lead": 400, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 400, "lead": 400, "graphite": 100}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 128.0, "y": 128.0, "rotation": 0.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 3, "updateBuilding": true}], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 30, "cores": {"sharded": {"copper": 376, "lead": 400, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 376, "lead": 400, "graphite": 100}},
+  {"at": "18,18", "block": "build1", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.68571407, "buildCost": 17.5, "current": "duo"}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 86.0823, "y": 85.38228, "rotation": 45.34416, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 3, "updateBuilding": true}], "rand": "2c0c29df0b39a216,c80f009cd532dbfd"},
+{"tick": 60, "cores": {"sharded": {"copper": 363, "lead": 399, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 363, "lead": 399, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "19,18", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "20,18", "block": "build1", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.7777778, "buildCost": 7.2000003, "current": "sorter"}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 30.759958, "y": 31.070951, "rotation": 41.14681, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 1, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 90, "cores": {"sharded": {"copper": 362, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 362, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "19,18", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": -0.8167494, "y": -0.9796924, "rotation": 320.5495, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 120, "cores": {"sharded": {"copper": 362, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 362, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "19,18", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 8.389641, "y": 6.1405535, "rotation": 41.885456, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 150, "cores": {"sharded": {"copper": 362, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 362, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 10.145395, "y": 9.497757, "rotation": 41.88546, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 180, "cores": {"sharded": {"copper": 362, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 362, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 11.664623, "y": 10.90368, "rotation": 41.88546, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 210, "cores": {"sharded": {"copper": 362, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 362, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 13.043418, "y": 10.389051, "rotation": 41.88546, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 240, "cores": {"sharded": {"copper": 362, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 362, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 12.959915, "y": 9.001592, "rotation": 41.88546, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 270, "cores": {"sharded": {"copper": 362, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 362, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 11.6142845, "y": 8.594729, "rotation": 41.88546, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 300, "cores": {"sharded": {"copper": 362, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 362, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 10.742701, "y": 9.705354, "rotation": 41.88546, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 330, "cores": {"sharded": {"copper": 362, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 362, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 11.460994, "y": 10.920992, "rotation": 41.88546, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 360, "cores": {"sharded": {"copper": 362, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 362, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 12.8540535, "y": 10.692149, "rotation": 41.88546, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 390, "cores": {"sharded": {"copper": 362, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 362, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 13.145533, "y": 9.310866, "rotation": 41.88546, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 420, "cores": {"sharded": {"copper": 366, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 366, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "build1", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.7714287, "buildCost": 17.5, "current": "duo"},
+  {"at": "19,18", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 11.963739, "y": 8.538687, "rotation": 45.733562, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 1, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 450, "cores": {"sharded": {"copper": 378, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 378, "lead": 398, "graphite": 100}},
+  {"at": "18,18", "block": "build1", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.0857147, "buildCost": 17.5, "current": "duo"},
+  {"at": "19,18", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 1.1145802, "y": -0.3018915, "rotation": 45.282585, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 1, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 480, "cores": {"sharded": {"copper": 380, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 380, "lead": 398, "graphite": 100}},
+  {"at": "19,18", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 0.31112158, "y": 2.524402, "rotation": 45.110653, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 510, "cores": {"sharded": {"copper": 380, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 380, "lead": 398, "graphite": 100}},
+  {"at": "19,18", "block": "conveyor", "team": "sharded", "rotation": 1, "health": 45.0, "efficiency": 1.0, "items": {}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 1.4847763, "y": 3.026906, "rotation": 45.110653, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 540, "cores": {"sharded": {"copper": 380, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 380, "lead": 398, "graphite": 100}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 2.1016798, "y": 1.8535513, "rotation": 45.110653, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 570, "cores": {"sharded": {"copper": 380, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 380, "lead": 398, "graphite": 100}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 1.1722307, "y": 0.7972473, "rotation": 45.110653, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 600, "cores": {"sharded": {"copper": 380, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 380, "lead": 398, "graphite": 100}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": -0.12508479, "y": 1.2687476, "rotation": 45.110653, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 630, "cores": {"sharded": {"copper": 380, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 380, "lead": 398, "graphite": 100}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 0.8217533, "y": 2.6803985, "rotation": 45.110653, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 660, "cores": {"sharded": {"copper": 380, "lead": 398, "graphite": 100}}, "builds": [
+  {"at": "12,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 380, "lead": 398, "graphite": 100}}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 2.348857, "y": 3.2348897, "rotation": 45.110653, "health": 400.0, "shield": 0.0, "elevation": 1.0, "plans().size": 0, "updateBuilding": true}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"}
+]}
