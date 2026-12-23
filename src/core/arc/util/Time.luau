@@ -121,7 +121,7 @@ function Time.setInternalTime(timeInternal: number)
 	Time.time = f32(timeInternal)
 end
 
--- The frames' time in nanoseconds: exact for a hundred days of play. Java's is the system's timer.
+-- The frames' time in nanoseconds: good to a nanosecond for a hundred days of play. Java's is the system's timer.
 function Time.nanos(): number
 	return math.floor(globalTimeRaw * 1e9 / 60)
 end

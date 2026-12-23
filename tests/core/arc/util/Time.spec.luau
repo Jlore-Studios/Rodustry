@@ -17,7 +17,9 @@ return {
 		Time.setDeltaProvider(function()
 			return 1
 		end)
-		-- Another spec may have left a part of a tick, so this one counts from where it starts, over whole seconds.
+		-- Another spec may have left a part of a tick, so this one counts from where it starts, over whole seconds, and from
+		-- a time past 0.
+		frames(7)
 		local nanos, millis = Time.nanos(), Time.millis()
 		assert.equal(Time.timeSinceMillis(millis), 0)
 		Time.update()
@@ -30,6 +32,12 @@ return {
 		frames(1)
 		-- 1066.67 ms, cut to whole ones as Java's clock is; within one of it, from wherever this started.
 		assert.truthy(math.abs(Time.timeSinceMillis(millis) - 1066.5) < 1)
+		for _ = 1, 3 do
+			assert.equal(Time.millis() % 1, 0, "whole milliseconds")
+			assert.equal(Time.nanos() % 1, 0, "whole nanoseconds")
+			assert.truthy(math.abs(Time.nanosToMillis(Time.nanos()) - Time.millis()) <= 1)
+			frames(1)
+		end
 	end,
 
 	["conversions truncate, as Java's long division does"] = function()

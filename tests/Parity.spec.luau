@@ -68,6 +68,16 @@ return {
 		assert.equal(problems, {})
 	end,
 
+	["a relative tolerance grows with Java's value, whatever its sign"] = function()
+		local tolerances = { wavetime = { abs = 0.5, rel = 0.01 } }
+		local java = wavetimeDigest({ 200, -200, 0 })
+		assert.equal(lib.compare(SCENARIO, java, wavetimeDigest({ 202.4, -202.4, 0.4 }), tolerances), {})
+		assert.equal(lib.compare(SCENARIO, java, wavetimeDigest({ 202.6, -197.4, 0.6 }), tolerances), {
+			"tick 0: wavetime is 200 in Java, 202.6 in Luau",
+			"tick 1: wavetime is -200 in Java, -197.4 in Luau",
+			"tick 2: wavetime is 0 in Java, 0.6 in Luau",
+		})
+	end,
 	["compare goes into records, by place, with each metric's tolerance"] = function()
 		local scenario = table.clone(SCENARIO)
 		scenario.metrics = { "builds" }
