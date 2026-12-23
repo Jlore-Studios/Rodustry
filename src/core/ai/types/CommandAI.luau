@@ -462,7 +462,7 @@ function CommandAI.defaultBehavior(self: CommandAI)
 						if u == unit or not u:within(unit, f32(f32(u.hitSize / 2 + unit.hitSize / 2) + margin)) then
 							return false
 						end
-						local ai = u:controller()
+						local ai = u.controller
 						return CommandAI.instanceOf(ai)
 							and ai.targetPos ~= nil
 							-- stop for other unit only if it's closer to the target
