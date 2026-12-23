@@ -8,7 +8,7 @@
 local Levels = {}
 Levels.__index = Levels
 
--- A cell's size: a tile, in world units.
+-- A cell's size, without another: a tile, in world units.
 local CELL = 8
 -- A sprite over more cells than this is over everything.
 local MOST_CELLS = 1024
@@ -17,6 +17,7 @@ local ACROSS = 65536
 
 export type Levels = typeof(setmetatable(
 	{} :: {
+		cell: number,
 		cells: { [number]: number },
 		-- What everything is above, and the highest level so far.
 		base: number,
@@ -25,8 +26,9 @@ export type Levels = typeof(setmetatable(
 	Levels
 ))
 
-function Levels.new(): Levels
-	return setmetatable({ cells = {}, base = 0, top = 0 }, Levels)
+-- cell: how wide the cells are, in the units of the sprites.
+function Levels.new(cell: number?): Levels
+	return setmetatable({ cell = cell or CELL, cells = {}, base = 0, top = 0 }, Levels)
 end
 
 -- Starts a frame.
@@ -43,10 +45,11 @@ function Levels.place(self: Levels, x: number, y: number, width: number, height:
 		local cos, sin = math.abs(math.cos(math.rad(rotation))), math.abs(math.sin(math.rad(rotation)))
 		halfX, halfY = cos * halfX + sin * halfY, sin * halfX + cos * halfY
 	end
+	local cell = self.cell
 	-- A sprite that ends on a cell's edge doesn't touch the next cell.
-	local left, bottom = (x - halfX) // CELL, (y - halfY) // CELL
-	local right = math.max(left, math.ceil((x + halfX) / CELL) - 1)
-	local up = math.max(bottom, math.ceil((y + halfY) / CELL) - 1)
+	local left, bottom = (x - halfX) // cell, (y - halfY) // cell
+	local right = math.max(left, math.ceil((x + halfX) / cell) - 1)
+	local up = math.max(bottom, math.ceil((y + halfY) / cell) - 1)
 
 	if (right - left + 1) * (up - bottom + 1) > MOST_CELLS then
 		local level = self.top + 1
