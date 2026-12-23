@@ -27,6 +27,7 @@ local DataInputStream = require("../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../src/core/java/DataOutputStream")
 local Effect = require("../../../src/core/entities/Effect")
 local EmptyDataAbility = require("../../../src/core/entities/abilities/EmptyDataAbility")
+local GroundAI = require("../../../src/core/ai/types/GroundAI")
 local IntSeq = require("../../../src/core/arc/struct/IntSeq")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local JavaArray = require("../../../src/core/java/JavaArray")
@@ -459,20 +460,21 @@ return keep({}, {
 		local function reads(hex: string): any
 			return Reads.new(DataInputStream.new(ByteArrayInputStream.new(io.unhex(hex))))
 		end
-		for name, hex in { readUnit = "0200000005", readObject = "1100000005", readController = "0000000005" } do
-			assert.errors(function()
-				(TypeIO :: any)[name](reads(hex))
-			end, "not yet ported")
-		end
+		-- A snapshot of a unit the client doesn't have asks its NetClient.
 		assert.errors(function()
-			TypeIO.readController(reads("02"), nil)
-		end, "not yet ported")
-		assert.errors(function()
-			TypeIO.UnitBox.new(5):unbox()
-		end, "not yet ported")
-		-- A formation's controller is skipped, and a player's is written.
+			TypeIO.readUnitContainer(reads("7ffffff003"))
+		end, "not yet ported (NetClient)")
+		-- An id that no unit, player or entity has.
+		assert.equal(TypeIO.readUnit(reads("027ffffff0")), nil)
+		assert.equal(TypeIO.readPosEntity(reads("7ffffff0")), nil)
+		assert.equal(TypeIO.readEntity(reads("ffffffff")), nil)
+		assert.equal(TypeIO.UnitBox.new(0x7ffffff0):unbox(), nil)
+		-- A formation's controller is skipped, as a player's who left is, and a player's is written. Any other in the place
+		-- of a player's becomes a GroundAI's. tests/core/entities/EntitySaves.spec.luau has every form.
 		local prev = {}
 		assert.truthy(rawequal(TypeIO.readController(reads("0100000005"), prev), prev))
+		assert.truthy(rawequal(TypeIO.readController(reads("007ffffff0"), prev), prev))
+		assert.truthy(GroundAI.instanceOf(TypeIO.readController(reads("02"), prev)))
 		assert.equal(written("writeController", { components = { PlayerComp = true }, id = 9 }), "0000000009")
 	end,
 
