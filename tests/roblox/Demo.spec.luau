@@ -7,7 +7,6 @@ local Api = require("../../src/api")
 local assert = require("../assert")
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
-local host = require("./host")
 local keep = require("../keep")
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
