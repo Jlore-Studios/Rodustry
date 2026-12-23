@@ -1917,9 +1917,9 @@ end
 function InputHandler.tryRepairDerelict(self: any, selected: any?): boolean
 	if selected ~= nil and self:canRepairDerelict(selected) then
 		local build = selected.build
-		Vars.player
-			:unit()
-			:addBuild(BuildPlan.new(build:tileX(), build:tileY(), build.rotation, selected:block(), build:config()))
+		Vars.player.unit:addBuild(
+			BuildPlan.new(build:tileX(), build:tileY(), build.rotation, selected:block(), build:config())
+		)
 		return true
 	end
 	return false

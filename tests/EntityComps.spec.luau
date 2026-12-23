@@ -338,6 +338,7 @@ return {
 		local player = Player.create()
 		assert.equal({ type(player.unit) == "function", type(player.team) == "function" }, { false, false })
 		assert.equal(source.playerMethods("a.player:unit():item() Vars.player:team() localPlayer:unit()"), 3)
+		assert.equal(source.playerMethods("player\n\t\t:unit()\n\t\t:item()"), 1)
 		assert.equal(source.playerMethods("player.team tile:team() player:setUnit(unit) player:dead()"), 0)
 		local found: { string } = {}
 		for _, dir in { "src", "roblox" } do

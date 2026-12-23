@@ -310,9 +310,10 @@ function ConstructBuild.tapped(self: any)
 			input.isBuilding = true
 		end
 		local BuildPlan = (require :: any)("../../entities/units/BuildPlan")
-		player
-			:unit()
-			:addBuild(BuildPlan.new(self.tile.x, self.tile.y, self.rotation, self.current, self.lastConfig), false)
+		player.unit:addBuild(
+			BuildPlan.new(self.tile.x, self.tile.y, self.rotation, self.current, self.lastConfig),
+			false
+		)
 	end
 end
 
