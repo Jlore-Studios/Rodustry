@@ -290,6 +290,31 @@ return {
 		end)
 	end,
 
+	["a line bridges a crossing belt only when told to avoid it, and an area of one tile keeps its rotation"] = function()
+		runWorld({ w = 10, h = 10, planet = "sun", tiles = {} }, function()
+			local belt = block("conveyor")
+			local tile = Vars.world:tile(3, 3)
+			tile.blockField = belt
+			tile.build = stubBuild(tile, Team.sharded, 1, false)
+			for _, avoided in { false, true } do
+				local plans = Seq.new()
+				for x = 0, 5 do
+					plans:add(BuildPlan.new(x, 3, 0, belt))
+				end
+				local before = planText(plans)
+				if avoided then
+					Placement.calculateBridges(plans, block("duct-bridge"), false, Conveyor.instanceOf)
+				else
+					Placement.calculateBridges(plans, block("duct-bridge"))
+				end
+				assert.equal(planText(plans) == before, not avoided)
+			end
+			for rotation = 0, 3 do
+				assert.equal(Placement.normalizeArea(4, 4, 4, 4, rotation, true, 10).rotation, rotation)
+			end
+		end)
+	end,
+
 	["a bridge that isn't unlocked, an empty line and a diagonal one change nothing"] = function()
 		runWorld({ w = 10, h = 10, planet = "sun", tiles = {} }, function()
 			local belt = block("conveyor")

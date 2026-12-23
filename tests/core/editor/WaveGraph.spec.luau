@@ -17,6 +17,7 @@ local float = Num.intBitsToFloat
 -- Runs fn with the content loaded. Upstream has 70 units, and a unit's color depends on how many there are. The last is
 -- BuildTurret's, so until it makes one here a stand-in takes its place.
 local function withContent(fn: () -> ())
+	assert.equal(WaveGraph.scale, 1)
 	Vars.init()
 	Vars.content:createBaseContent()
 	Vars.content:init()
@@ -159,6 +160,72 @@ return {
 					end
 					checkFrame(graph, case, frame, `graph {g} frame {i}`)
 				end
+			end
+		end)
+	end,
+
+	["the edges of the graph's box count, and each wave lists its own amounts"] = function()
+		withContent(function()
+			for i, name in { "counts", "totals", "health" } do
+				assert.equal(WaveGraph.modes[i].name, name)
+				assert.equal(WaveGraph.modes[i].ordinal, i - 1)
+			end
+			local graph = WaveGraph.new()
+			local dagger, flare = Vars.content:unit("dagger"), Vars.content:unit("flare")
+			graph.groups:add({
+				type = dagger,
+				getSpawned = function(_self: any, wave: number): number
+					return if wave >= 0 then wave + 1 else 0
+				end,
+			})
+			graph.groups:add({
+				type = flare,
+				getSpawned = function(_self: any, wave: number): number
+					return if wave == 3 then 7 else 0
+				end,
+			})
+			local function amounts(x: number, y: number): string
+				local out = {}
+				local got = graph:layout(640, 300, x, y, 13)
+				for _, entry in got.selectedAmounts do
+					table.insert(out, `{entry.type.name} {entry.amount}`)
+				end
+				return `{if got.selected < 0 then "none" else got.selected + graph.from}: {table.concat(out, ", ")}`
+			end
+			graph:layout(640, 300, -1, -1, 13)
+			-- Wave n is at 40 + 40n.
+			assert.equal(amounts(40, 100), "0: dagger 1")
+			assert.equal(amounts(120, 100), "2: dagger 3")
+			assert.equal(amounts(160, 100), "3: dagger 4, flare 7")
+			assert.equal(amounts(200, 100), "4: dagger 5")
+			-- The box's own edges are in it, and just past them isn't.
+			assert.equal(amounts(640, 0), "15: dagger 16")
+			assert.equal(amounts(640, 300), "15: dagger 16")
+			assert.equal(amounts(640.5, 100), "none: ")
+			assert.equal(amounts(640, -0.5), "none: ")
+			assert.equal(amounts(640, 300.5), "none: ")
+			-- At its left edge the wave would be the one before the first.
+			assert.equal(amounts(0, 100), "none: ")
+			-- Panned right by three waves, the left edge is wave 2.
+			graph:panBy(-120)
+			assert.equal(amounts(0, 100), "2: dagger 3")
+			assert.equal(amounts(-0.5, 100), "none: ")
+		end)
+	end,
+
+	["zoom stops at a half and at forty, over the UI's scale"] = function()
+		withContent(function()
+			for _, scale in { 1, 2 } do
+				WaveGraph.scale = scale
+				local graph = WaveGraph.new()
+				for _ = 1, 100 do
+					graph:scroll(1)
+				end
+				assert.equal(graph.zoom, 0.5 / scale)
+				for _ = 1, 100 do
+					graph:scroll(-1)
+				end
+				assert.equal(graph.zoom, 40 / scale)
 			end
 		end)
 	end,
