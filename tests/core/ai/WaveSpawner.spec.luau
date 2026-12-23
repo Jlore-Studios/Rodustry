@@ -185,12 +185,57 @@ return pathworlds.tests({
 			assert.truthy(ticks < 200)
 		end
 		Time.delta = delta
-		assert.truthy(ticks >= 120 and ticks <= 122, `{ticks} ticks`)
+		assert.equal(ticks, 121)
 		spawner:spawnEnemies()
 		spawner:reset()
 		assert.equal(spawner:isSpawning(), false, "reset")
 		assert.equal(spawner:countSpawns(), 2)
 		Time.clear()
+	end,
+
+	["ground units look for room by a core in 30 steps toward the players' core"] = function()
+		local size = 90
+		local spawner = load({
+			w = size,
+			h = size,
+			floors = { "stone" },
+			floor = table.create(size * size, 0),
+			wall = table.create(size * size, 0),
+			wallBlock = "stone-wall",
+			spawns = {},
+			builds = { { "core-shard", 5, 45, 1 }, { "core-shard", 80, 45, 2 } },
+		})
+		local rules = Vars.state.rules
+		rules.attackMode, rules.wavesSpawnAtCores = true, true
+		local core = rules.waveTeam:core()
+		-- As if everything within so many tiles of the core were a wall.
+		local around = 0
+		(Vars.world :: any).solid = function(_self: any, x: number, y: number): boolean
+			return math.sqrt((x - 80) ^ 2 + (y - 45) ^ 2) < around
+		end
+		-- How many times the way was made longer, or -1.
+		local function steps(): number
+			local found = -1
+			spawner:eachGroundSpawn(-1, function(x: number, y: number)
+				assert.equal(y, core.y)
+				found = (core.x - x - (16 + 12 * Mathf.sqrt2)) / 8.8
+			end)
+			return found
+		end
+		local most, ended = 0, false
+		for tiles = 0, 60 do
+			around = tiles
+			local found = steps()
+			if found < 0 and tiles > 0 then
+				ended = true
+			else
+				assert.equal(ended, false)
+				assert.truthy(math.abs(found - math.round(found)) < 0.001, `{found} steps`)
+				most = math.max(most, math.round(found))
+			end
+		end
+		assert.equal(ended, true)
+		assert.equal(most, 29, "the first of the 30 is the place itself")
 	end,
 
 	["a player is near a spawn inside its drop zone, unless they're of the wave team"] = function()
@@ -266,7 +311,10 @@ return pathworlds.tests({
 			local before =
 				{ { "unmoving", 30 }, { "invincible", 60 }, "unloaded", "event", { "unitSpawn", 10, 20, 30, "dagger" } }
 			assert.equal(log, before :: any)
-			Time.delta = 31
+			Time.delta = 29.5
+			Time.update()
+			assert.equal(log, before :: any, "not before 30 ticks")
+			Time.delta = 0.5
 			Time.update()
 			table.insert(before :: any, { "spawn", 10, 20 })
 			assert.equal(log, before :: any)

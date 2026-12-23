@@ -1070,6 +1070,40 @@ return tests({
 		assert.equal(path.fields.size, 1)
 	end,
 
+	["a broken path is calculated again for every unit on its way to the same place"] = function()
+		local path = load(worlds[1])
+		local first, second = newUnit(worlds[1].units[1]), newUnit(worlds[1].units[1])
+		second.x += 16
+		path:getPathPosition(first, first.dest)
+		path:getPathPosition(second, first.dest)
+		path:run()
+		local one, two = path.unitRequests:get(first), path.unitRequests:get(second)
+		assert.equal(one.destination, two.destination)
+		local searched: { any } = {}
+		path.clusterAstar = function(self: any, request: any, ...: any): any
+			table.insert(searched, request)
+			return ControlPathfinder.clusterAstar(self, request, ...)
+		end
+		path.invalidRequests:add(one)
+		path.lastInvalidCheck = -math.huge
+		path:run()
+		assert.equal(#searched, 0)
+		one.resultPath:clear()
+		two.resultPath:clear()
+		path:run()
+		assert.truthy(#searched > 0)
+		assert.truthy(one.resultPath.size > 0 and two.resultPath.size > 0, "a way for each")
+	end,
+
+	["the ids of the costs"] = function()
+		assert.equal({
+			ControlPathfinder.costIdGround,
+			ControlPathfinder.costIdHover,
+			ControlPathfinder.costIdLegs,
+			ControlPathfinder.costIdNaval,
+		}, { 0, 1, 2, 3 })
+	end,
+
 	["rays hit what Java's hit"] = function()
 		for _, w in worlds do
 			load(w)
@@ -1314,6 +1348,44 @@ return tests({
 				`cluster {entry.key}`
 			)
 		end
+	end,
+
+	["a way asked for again within a second is kept if it ends at most 4 tiles off, and answers don't mix"] = function()
+		local w = worlds[1]
+		local path = load(w)
+		local unit = newUnit(w.units[1])
+		path:getPathPosition(unit, unit.dest)
+		path:run()
+		assert.equal(path:getPathPosition(unit, unit.dest).move, true)
+		-- The answer is one table for all: a unit that has no way yet doesn't take the last one's.
+		local result = path:getPathPosition(newUnit(w.units[1]), unit.dest)
+		assert.equal({ result.move, result.unreachable }, { false, false })
+		assert.equal({ result.dest.x, result.dest.y }, { 0, 0 })
+
+		local x, y = Vars.world.toTile(unit.dest.x), Vars.world.toTile(unit.dest.y)
+		local function destination(): number
+			return path.unitRequests:get(unit).destination
+		end
+		local first = destination()
+		assert.equal(first, x + y * w.w)
+		local side = if x >= 5 then -1 else 1
+		path:getPathPosition(unit, Vec2.new((x + 4 * side) * 8, y * 8))
+		assert.equal(destination(), first, "4 tiles off")
+		path:getPathPosition(unit, Vec2.new((x + 5 * side) * 8, y * 8))
+		assert.equal(destination(), first + 5 * side, "5 tiles off")
+
+		-- A cluster by its place is the one by its index.
+		path:run()
+		local found = 0
+		for cy = 0, path.cheight - 1 do
+			for cx = 0, path.cwidth - 1 do
+				local cluster = path:getCluster(unit.team.id, unit.type.pathCostId, cx, cy)
+				local index = cx + cy * path.cwidth
+				assert.truthy(rawequal(cluster, path:getClusterAt(unit.team.id, unit.type.pathCostId, index)))
+				found += if cluster ~= nil and cy > 0 then 1 else 0
+			end
+		end
+		assert.truthy(found > 0)
 	end,
 
 	["getPathPositionOut fills a vector and says whether there is a way"] = function()
