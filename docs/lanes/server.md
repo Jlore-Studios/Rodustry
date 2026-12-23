@@ -59,7 +59,9 @@ What goes over the remotes (`shared/Remotes`):
 5. `lane/server-06-card`: what the server says of itself before a player joins, for the Join dialog's card. `Rounds` gives a
    round's map a name.
 6. `lane/server-07-full-place`: a full place under Lune, measured, and what that showed to be too much ("A full place",
-   below). Mutation check: MUTATIONS
+   below). Mutation check: some 90 deliberate faults in the changed code, 9 of which no test caught at first. One
+   mattered, and is tested now. The other 8 change nothing that anyone could see, or a limit by a little. Four of the
+   places where the server lets go of a player were also broken by hand, and `FullPlace.spec` caught each.
 
 ## A full place
 
@@ -70,7 +72,29 @@ sends junk: random bytes, intents of nonsense, ones that are too large, and twic
 `tests/roblox/FullPlace.spec` is a short form with 14 players and two rounds. It fails if anything of a player who left is
 still in memory.
 
-RESULTS
+An hour of six rounds, the modules compiled as a Roblox server does (`as=server`), on a cloud machine's core that other
+work shared. 26 to 27 of the 30 are in the world at a time.
+
+| Round | A tick, ms | What players send, ms a tick | Snapshots: write, send, ms a tick | KB a second to each | The most in a second | MB after it |
+|---|---|---|---|---|---|---|
+| 1 | 3.50 | 1.00 | 0.19 + 0.06 | 27.8 | 36.1 | 101.2 |
+| 2 | 3.68 | 1.10 | 0.21 + 0.07 | 28.5 | 34.9 | 101.3 |
+| 3 | 3.91 | 1.14 | 0.21 + 0.07 | 28.4 | 35.6 | 101.8 |
+| 4 | 3.78 | 1.09 | 0.21 + 0.07 | 28.7 | 36.3 | 101.8 |
+| 5 | 4.69 | 1.33 | 0.25 + 0.08 | 28.5 | 37.3 | 101.8 |
+| 6 | 4.45 | 1.18 | 0.23 + 0.07 | 29.3 | 37.6 | |
+
+- **Time:** the snapshots take 0.3 ms of a tick, but all in every twelfth: some 3.5 ms then. A Roblox server's core is
+  slower than this one by an unknown factor.
+- **Bytes,** each second to each player: the entity snapshots 26,500, other players' plans 630, block snapshots 490, state
+  snapshots 390, a world to load 130, all else together 550. A client doesn't send its plans to the others yet
+  (`clientPlanSnapshot`), so those are empty now and will grow.
+- **Memory** is taken once what nothing uses is collected, just after the next round has begun. It is flat, also over
+  twelve rounds in which every visit is another person's: 100.1 MB after the first and 100.5 after the eleventh, between
+  100.1 and 103.4. The last round of a run has no round after it. Its figure, 105 to 107 MB, has a full world in it.
+- **What players send** is some 660 intents a second, 0.08 ms for a `clientSnapshot`. The dearest are those that have the
+  world written: `enter` and `/sync`, 20 ms.
+- Nothing failed: no error in any thread, no warning from the server, no round given up.
 
 What it showed, and what was done:
 
