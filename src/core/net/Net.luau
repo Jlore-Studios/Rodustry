@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/net/Net.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but pings, packet ids and the error dialog; a stream is whole.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: no pings, packet ids or chunks of streams, which are transport.
 
 -- The network module: whether this game is a server, a client or neither, who is sent what, and what becomes of what
 -- arrives. How packets travel is its NetProvider's, which a host makes out of Roblox's remotes (docs/PLAN.md, M16).
@@ -10,9 +10,8 @@
 -- host hands over the whole packet, so those, and the packet ids, pings and server lists, are transport and not here.
 --
 -- send(object, reliable) and send(object, connections, reliable) are one method, as are NetProvider.sendAllServer's.
---
--- Not yet ported: showError's dialog, which only a client with a UI shows.
 local Call = require("../gen/Call")
+local Core = require("../arc/Core") :: any
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Log = require("../arc/util/Log")
@@ -20,6 +19,7 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local Packets = require("./Packets")
 local Remote = require("../gen/Remote")
 local Seq = require("../arc/struct/Seq")
+local Strings = require("../arc/util/Strings")
 local Throwable = require("../java/Throwable")
 
 -- Packet's priorities.
@@ -150,11 +150,77 @@ local function netClient(): any
 	return vars().netClient or error("Net: a client's host makes Vars.netClient", 3)
 end
 
+-- Whether an exception is Java's IndexOutOfBoundsException, or one of the classes that extend it.
+local OUT_OF_BOUNDS = {
+	["java.lang.IndexOutOfBoundsException"] = true,
+	["java.lang.ArrayIndexOutOfBoundsException"] = true,
+	["java.lang.StringIndexOutOfBoundsException"] = true,
+}
+
 -- Display a network error.
-function Net.showError(_self: Net, e: any)
+function Net.showError(self: Net, e: Throwable.Throwable)
 	if not vars().headless then
-		error("Net: not yet ported (showError's dialog)", 2)
+		local ui, bundle = Vars.ui, Core.bundle
+		local cause = e:getCause()
+		local frame: any = e.stackTrace[1]
+		local type_ = "class " .. string.lower(Strings.getFinalCause(e).className)
+		local err = string.lower(Strings.getFinalMessage(e) or "")
+		local isError = false
+
+		local function has(text: string): boolean
+			return string.find(err, text, 1, true) ~= nil
+		end
+
+		if
+			e.className == "java.nio.BufferUnderflowException"
+			or e.className == "java.nio.BufferOverflowException"
+			or (cause ~= nil and cause.className == "java.io.EOFException")
+		then
+			err = bundle:get("error.io")
+		elseif
+			err == "mismatch"
+			or e.className == "net.jpountz.lz4.LZ4Exception"
+			or (
+				OUT_OF_BOUNDS[e.className]
+				and frame ~= nil
+				and string.find(frame:getClassName(), "java.nio", 1, true) ~= nil
+			)
+		then
+			err = bundle:get("error.mismatch")
+		elseif
+			has("port out of range")
+			or has("invalid argument")
+			or (has("invalid") and has("address"))
+			or string.find(Strings.neatError(e), "address associated", 1, true) ~= nil
+		then
+			err = bundle:get("error.invalidaddress")
+		elseif
+			has("connection refused")
+			or has("route to host")
+			or string.find(type_, "unknownhost", 1, true) ~= nil
+		then
+			err = bundle:get("error.unreachable")
+		elseif string.find(type_, "timeout", 1, true) ~= nil then
+			err = bundle:get("error.timedout")
+		elseif err == "alreadyconnected" or has("connection is closed") then
+			err = bundle:get("error.alreadyconnected")
+		elseif err ~= "" then
+			err = bundle:get("error.any")
+			isError = true
+		end
+
+		if isError then
+			ui:showException("@error.any", e)
+		else
+			ui:showText("", bundle:format("connectfail", { err }))
+		end
+		ui.loadfrag:hide()
+
+		if self:client() then
+			netClient():disconnectQuietly()
+		end
 	end
+
 	Log.errThrowable(e)
 end
 

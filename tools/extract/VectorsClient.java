@@ -3,6 +3,8 @@
 // Writes data/upstream/vectors/net-client.json, for tests/core/core/NetClient.spec.luau: random scripts on Java's own
 // NetClient, with a real world, units, players and rules. Its interface, connection and input only write down what they
 // are asked.
+//   "errors": [[[[class, message], ...] of an exception and its causes, the class its first line is in or null], whether
+//     the game is a client, what happened], ...], of Net.showError.
 //   "runs": [steps, ...]. A step is [operation, its arguments, what happened, what changed]. What happened is, in order,
 //     each call of the interface ("ui.join.hide"), of the connection ("connection closes"), log line and event as text, and
 //     each packet sent as [name, whether reliable, [[field, value], ...]], without the fields that are null.
@@ -188,6 +190,7 @@ public class VectorsClient{
     static class Screens extends UI{
         @Override public void showErrorMessage(String text){ VectorsClient.ui("showErrorMessage", text); }
         @Override public void showSmall(String title, String text){ VectorsClient.ui("showSmall", title, text); }
+        @Override public void showException(String text, Throwable e){ VectorsClient.ui("showException", text, e.getClass().getName()); }
         @Override public void showText(String title, String text){ VectorsClient.ui("showText", title, text); }
         @Override public void showText(String title, String text, int align){ VectorsClient.ui("showText", title, text, align); }
     }
@@ -749,7 +752,61 @@ public class VectorsClient{
             }
             runs.add("[\n" + String.join(",\n", steps) + "\n]");
         }
-        return "{\n\"runs\": [\n" + String.join(",\n", runs) + "\n]\n}\n";
+        return "{\n\"errors\": [\n" + String.join(",\n", errors()) + "\n],\n\"runs\": [\n" + String.join(",\n", runs) + "\n]\n}\n";
+    }
+
+    static Throwable error(String type, String message) throws Exception{
+        Class<?> kind = Class.forName(type);
+        if(message == null) return (Throwable)kind.getConstructor().newInstance();
+        return (Throwable)kind.getConstructor(String.class).newInstance(message);
+    }
+
+    static List<String> errors() throws Exception{
+        Object[][] all = {
+            {"java.nio.BufferUnderflowException", null}, {"java.nio.BufferOverflowException", null},
+            {"java.lang.RuntimeException", "Outer", "java.io.EOFException", null}, {"java.io.EOFException", null},
+            {"java.io.EOFException", "end"}, {"java.lang.RuntimeException", "a", "java.lang.RuntimeException", "b", "java.io.EOFException", null},
+            {"java.io.IOException", "Mismatch"}, {"java.io.IOException", "a mismatch"}, {"net.jpountz.lz4.LZ4Exception", "bad"},
+            {"java.lang.RuntimeException", "x", "net.jpountz.lz4.LZ4Exception", "bad"},
+            {"java.lang.IndexOutOfBoundsException", null}, {"java.lang.IndexOutOfBoundsException", "5"},
+            {"java.lang.ArrayIndexOutOfBoundsException", "5"}, {"java.lang.StringIndexOutOfBoundsException", "5"},
+            {"java.lang.IllegalArgumentException", "Port out of range: 99999"}, {"java.net.SocketException", "Invalid argument"},
+            {"java.io.IOException", "Invalid address"}, {"java.io.IOException", "invalid name"}, {"java.io.IOException", "the address"},
+            {"java.net.UnknownHostException", "No address associated with hostname"}, {"java.net.UnknownHostException", "nowhere"},
+            {"java.lang.RuntimeException", "No address associated", "java.io.IOException", "other"},
+            {"java.lang.RuntimeException", null, "java.net.UnknownHostException", null},
+            {"java.net.ConnectException", "Connection refused: connect"}, {"java.net.NoRouteToHostException", "No route to host"},
+            {"java.net.SocketTimeoutException", null}, {"java.net.SocketTimeoutException", "Connected, but timed out"},
+            {"java.lang.RuntimeException", "x", "java.util.concurrent.TimeoutException", null},
+            {"java.lang.IllegalStateException", "alreadyconnected"}, {"java.lang.IllegalStateException", "is alreadyconnected"},
+            {"java.io.IOException", "The connection is closed."}, {"java.lang.IllegalStateException", "Something else"},
+            {"java.lang.IllegalStateException", null}, {"java.lang.IllegalStateException", ""},
+            {"java.lang.RuntimeException", "Outer message", "java.lang.IllegalStateException", null},
+        };
+        Vars.headless = false;
+        var words = Core.bundle.getProperties();
+        words.put("connectfail", "Failed: {0}");
+        List<String> out = new ArrayList<>();
+        for(Object[] one : all) for(String frame : new String[]{null, "java.nio.HeapByteBuffer", "java.util.ArrayList"}) for(boolean joined : new boolean[]{false, true}){
+            if(joined && frame != null) continue;
+            Throwable e = null;
+            List<Object> chain = new ArrayList<>();
+            for(int i = one.length - 2; i >= 0; i -= 2){
+                Throwable outer = error((String)one[i], (String)one[i + 1]);
+                if(e != null) outer.initCause(e);
+                e = outer;
+                e.setStackTrace(frame == null ? new StackTraceElement[0] : new StackTraceElement[]{new StackTraceElement(frame, "get", null, -1)});
+                chain.add(0, row(one[i], e.getMessage()));
+            }
+            Vars.net = new Net(new Provider());
+            if(joined) Vars.net.connect("10.0.0.1", 1, () -> {});
+            happened.clear();
+            Vars.net.showError(e);
+            out.add(json(row(row(chain, frame), joined, happened)));
+        }
+        words.remove("connectfail");
+        Vars.headless = true;
+        return out;
     }
 
     // A server and what a client says of itself --------------------------------------------------------------------------

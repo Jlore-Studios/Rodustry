@@ -43,6 +43,7 @@ local Remote = require("../../../src/core/gen/Remote")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Streams = require("../../../src/core/arc/util/io/Streams")
 local Team = require("../../../src/core/game/Team")
+local Throwable = require("../../../src/core/java/Throwable")
 local Tiles = require("../../../src/core/world/Tiles")
 local Time = require("../../../src/core/arc/util/Time") :: any
 local Timer = require("../../../src/core/arc/util/Timer")
@@ -671,18 +672,17 @@ local function expected(all: { any }): { any }
 	return out
 end
 
-local runs: { any }? = nil
+local loaded: any = nil
 
-local function vectors(): { any }
-	local all = runs or json.decode(fs.readFile("data/upstream/vectors/net-client.json")).runs
-	runs = all
-	return all
+local function vectors(): any
+	loaded = loaded or json.decode(fs.readFile("data/upstream/vectors/net-client.json"))
+	return loaded
 end
 
 for r = 1, 12 do
 	tests[`script {r} does as Java's client does`] = function()
 		local known: { [string]: any } = {}
-		for i, step in vectors()[r] do
+		for i, step in vectors().runs[r] do
 			local op, args = step[1], step[2]
 			local at = `step {i}, {op}`
 			table.clear(happened)
@@ -701,6 +701,32 @@ for r = 1, 12 do
 			end
 		end
 	end
+end
+
+tests["what went wrong with a connection is told as Java tells it"] = function()
+	Core.bundle:getProperties():put("connectfail", "Failed: {0}")
+	Vars.ui.showException = function(_: any, text: string, e: any)
+		ui("showException", text, e.className)
+	end
+	Vars.headless = false
+	for i, case in vectors().errors do
+		local e: any = nil
+		local chain, frame = case[1][1], case[1][2]
+		for k = #chain, 1, -1 do
+			e = Throwable.new(chain[k][1], if chain[k][2] == null then nil else chain[k][2], e)
+			if frame ~= null then
+				e.stackTrace = { Throwable.StackTraceElement.new(frame, "get", nil, -1) }
+			end
+		end
+		Vars.net = Net.new(provider)
+		if case[2] then
+			Vars.net:connect("10.0.0.1", 1, function() end)
+		end
+		table.clear(happened)
+		Vars.net:showError(e)
+		assert.equal(happened, case[3], `error {i}`)
+	end
+	Vars.headless = true
 end
 
 -- Joins 10.0.0.1, and forgets what that showed.
