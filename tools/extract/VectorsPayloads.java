@@ -145,6 +145,7 @@ public class VectorsPayloads{
             logic.reset();
             Groups.clear();
             emptyPools();
+            created.clear();
             Time.setInternalTime(0);
             Time.time = 0f;
             Time.delta = 1f;
@@ -337,6 +338,45 @@ public class VectorsPayloads{
         void senseObject(int x, int y, LAccess type){
             Object out = build(x, y).senseObject(type);
             op("senseObject", at(x, y) + ", \"type\": " + quote(type.name()) + ", \"out\": " + (out == mindustry.logic.Senseable.noSensed ? "\"noSensed\"" : value(out)));
+        }
+
+        /** An int field of a building, as an old save could leave it. */
+        void set(int x, int y, String name, int value) throws Exception{
+            Building b = build(x, y);
+            b.getClass().getField(name).setInt(b, value);
+            op("set", at(x, y) + ", \"name\": " + quote(name) + ", \"value\": " + value);
+        }
+
+        /** A flag of a block, which the scenario puts back. */
+        void flag(String block, String name, boolean value) throws Exception{
+            block(block).getClass().getField(name).setBoolean(block(block), value);
+            op("flag", "\"block\": " + quote(block) + ", \"name\": " + quote(name) + ", \"value\": " + value);
+        }
+
+        /** What each unit was told: its command and where to. */
+        void commands(){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(Unit u : Groups.unit){
+                if(!(u.controller() instanceof mindustry.ai.types.CommandAI ai)) out.add("[" + u.id + "]");
+                else out.add("[" + u.id + ", " + (ai.command == null ? "null" : quote(ai.command.name)) + ", "
+                    + (ai.targetPos == null ? "null" : "[" + bits(ai.targetPos.x) + ", " + bits(ai.targetPos.y) + "]") + "]");
+            }
+            op("commands", "\"out\": " + out);
+        }
+
+        /** The units buildings said they made since the last time this was asked. */
+        void created(){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(EventType.UnitCreateEvent e : created){
+                out.add("[" + e.unit.id + ", " + quote(e.unit.type.name) + ", " + e.spawner.tile.x + ", " + e.spawner.tile.y + "]");
+            }
+            created.clear();
+            op("created", "\"out\": " + out);
+        }
+
+        static final Seq<EventType.UnitCreateEvent> created = new Seq<>();
+        static{
+            Events.on(EventType.UnitCreateEvent.class, created::add);
         }
 
         /** Bans a unit type. */
@@ -963,7 +1003,7 @@ public class VectorsPayloads{
         // Only flying units are commanded: one on the ground asks ControlPathfinder's thread, which answers when it can.
         s = new Scenario("factory orders", 60, 40);
         s.rule("unitCap", 20);
-        s.rule("unitBuildSpeedMultiplier", 8f);
+        s.rule("unitBuildSpeedMultiplier", 7.3f);
         s.rule("unitCostMultiplier", 1.3f);
         s.rule("unitFactoryActivationDelay", 30f);
         s.watchUnits().watch("ground-factory", factoryOrderFields).watch("air-factory", factoryOrderFields);
@@ -971,6 +1011,11 @@ public class VectorsPayloads{
         s.place("power-source", 8, 6, 0);
         s.place("air-factory", 8, 20, 1);
         s.place("power-source", 8, 18, 0);
+        s.place("air-factory", 24, 8, 0);
+        s.place("power-source", 24, 6, 0);
+        s.config(24, 8, named(ContentType.unit, "mono"));
+        s.items(24, 8, "silicon", 60);
+        s.items(24, 8, "lead", 30);
         s.place("container", 40, 30, 0);
         s.place("container", 30, 34, 0, Team.crux);
         s.ask(8, 8, asked);
@@ -978,10 +1023,11 @@ public class VectorsPayloads{
         s.items(8, 8, "silicon", 13);
         s.items(8, 8, "lead", 12);
         s.accepts(8, 8, "item", "lead");
-        s.items(8, 8, "lead", 13);
+        s.items(8, 8, "lead", 39);
         s.accepts(8, 8, "item", "lead");
         s.items(8, 8, "lead", 1);
         s.accepts(8, 8, "item", "lead");
+        s.accepts(8, 8, "item", "coal");
         s.items(8, 20, "silicon", 70);
         s.config(8, 20, 0);
         s.config(8, 20, UnitCommand.enterPayloadCommand);
@@ -989,7 +1035,9 @@ public class VectorsPayloads{
         s.ask(8, 20, asked);
         s.step(29, 10, 1f);
         s.ask(8, 8, asked);
-        s.step(150, 5, 1f);
+        s.step(115, 10, 1f);
+        s.step(35, 1, 1f);
+        s.commands();
         s.ask(8, 8, asked);
         s.sense(8, 8, LAccess.itemCapacity);
         s.sense(8, 8, LAccess.progress);
@@ -1001,6 +1049,21 @@ public class VectorsPayloads{
         s.command(8, 20, 100f, 30f);
         s.rule("unitCap", 3);
         s.step(200, 10, 1f);
+        s.commands();
+        s.created();
+        s.config(8, 8, -1);
+        s.accepts(8, 8, "item", "lead");
+        s.set(8, 8, "currentPlan", 3);
+        s.step(3, 1, 1f);
+        s.set(8, 8, "currentPlan", 7);
+        s.step(3, 1, 1f);
+        s.config(8, 8, 1);
+        s.flag("ground-factory", "configurable", false);
+        s.step(3, 1, 1f);
+        s.config(8, 8, 2);
+        s.ask(8, 8, asked);
+        s.step(3, 1, 1f);
+        s.flag("ground-factory", "configurable", true);
         for(int i = -1; i < 4; i++){
             s.config(8, 8, i);
             s.ask(8, 8, asked);
@@ -1017,7 +1080,7 @@ public class VectorsPayloads{
         // Reconstructors the same way, handed units they can't take, and one that stands where another was.
         s = new Scenario("reconstructor orders", 60, 40);
         s.rule("unitCap", 20);
-        s.rule("unitBuildSpeedMultiplier", 6f);
+        s.rule("unitBuildSpeedMultiplier", 7.3f);
         s.rule("unitCostMultiplier", 1.3f);
         s.rule("unitFactoryActivationDelay", 30f);
         s.watchUnits().watch("additive-reconstructor", reconstructorOrderFields);
@@ -1032,10 +1095,20 @@ public class VectorsPayloads{
         s.items(11, 8, "silicon", 60);
         s.items(11, 8, "graphite", 51);
         s.items(11, 24, "silicon", 7);
+        s.items(30, 24, "silicon", 5);
+        s.overwrote(11, 8, 11, 24);
+        s.overwrote(11, 8, 30, 24);
+        s.step(2, 1, 1f);
+        s.accepts(11, 8, "item", "graphite");
+        s.items(11, 8, "graphite", 52);
+        s.accepts(11, 8, "item", "graphite");
+        s.items(11, 8, "graphite", 1);
         s.accepts(11, 8, "item", "graphite");
         s.accepts(11, 8, "item", "lead");
         s.sense(11, 8, LAccess.itemCapacity);
         s.config(11, 8, UnitCommand.enterPayloadCommand);
+        s.command(11, 8, 100f, 190f);
+        s.ask(11, 8, "getCommandPosition");
         s.command(11, 8, 322f, 270f);
         s.unitPayload(11, 8, 11, 8, "flare");
         s.unitPayload(11, 8, 11, 8, "flare");
@@ -1044,10 +1117,29 @@ public class VectorsPayloads{
         s.step(29, 10, 1f);
         s.step(20, 5, 1f);
         s.ask(11, 8, asked);
-        s.items(11, 8, "graphite", 60);
-        s.step(100, 5, 1f);
+        s.step(40, 5, 1f);
         s.sense(11, 8, LAccess.progress);
-        s.step(100, 5, 1f);
+        s.step(80, 1, 1f);
+        s.commands();
+        s.created();
+        s.step(40, 5, 1f);
+        // One that was told nothing takes its own type's command, and one that shows only its unit's commands.
+        s.flag("additive-reconstructor", "showAllCommands", false);
+        s.ask(11, 24, "canSetCommand");
+        s.place("power-source", 11, 22, 0);
+        s.items(11, 24, "silicon", 60);
+        s.items(11, 24, "graphite", 60);
+        s.unitPayload(11, 24, 11, 24, "mono");
+        s.ask(11, 24, "canSetCommand");
+        s.unitPayload(11, 8, 11, 8, "flare");
+        s.ask(11, 8, "canSetCommand");
+        s.place("additive-reconstructor", 40, 8, 0);
+        s.unitPayload(40, 8, 40, 8, "dagger");
+        s.ask(40, 8, "canSetCommand");
+        s.flag("additive-reconstructor", "showAllCommands", true);
+        s.step(160, 5, 0.9f);
+        s.commands();
+        s.created();
         s.config(11, 8, UnitCommand.moveCommand);
         s.command(11, 8, 242f, 270f);
         s.items(11, 8, "silicon", 60);
@@ -1063,9 +1155,6 @@ public class VectorsPayloads{
         s.unitPayload(11, 8, 11, 8, "mono");
         s.ask(11, 8, asked);
         s.step(100, 10, 1f);
-        s.overwrote(11, 8, 11, 24);
-        s.overwrote(11, 8, 30, 24);
-        s.step(10, 5, 1f);
         out.add(s.end());
 
         // An assembler that is off, then on, loses a drone, is read back, and has a unit where it builds: one of its own
@@ -1073,8 +1162,10 @@ public class VectorsPayloads{
         s = new Scenario("assembler orders", 60, 50);
         s.cheat(Team.sharded);
         s.rule("unitCap", 40);
-        s.rule("unitBuildSpeedMultiplier", 10f);
-        s.watchUnits().watch("tank-assembler", assemblerFields).watch("mech-assembler", assemblerFields);
+        s.rule("unitBuildSpeedMultiplier", 9.7f);
+        s.rule("unitCostMultiplier", 1.3f);
+        s.watchUnits().watch("tank-assembler", assemblerFields).watch("mech-assembler", assemblerFields)
+            .watch("basic-assembler-module", moduleFields);
         s.place("tank-assembler", 12, 24, 1);
         s.place("power-source", 9, 24, 0);
         s.place("mech-assembler", 44, 12, 2, Team.crux);
@@ -1087,10 +1178,9 @@ public class VectorsPayloads{
         s.load(12, 24);
         s.step(20, 4, 1f);
         s.ask(12, 24, "status", "unit", "getCommandPosition", "shouldConsume");
-        for(int i = 0; i < 10; i++) s.payload(12, 24, 12, 24, "tungsten-wall-large");
-        for(int i = 0; i < 4; i++){
+        for(int i = 0; i < 14; i++){
             s.payload(12, 24, 12, 24, "tungsten-wall-large");
-            s.step(40, 20, 1f);
+            s.step(30, 30, 1f);
         }
         Vec2 spawn = ((mindustry.world.blocks.units.UnitAssembler.UnitAssemblerBuild)Scenario.build(12, 24)).getUnitSpawn().cpy();
         s.unit("vanquish", spawn.x + 4f, spawn.y - 6f, 90f, 500f, Team.sharded);
@@ -1100,6 +1190,40 @@ public class VectorsPayloads{
         s.step(20, 5, 1f);
         s.unit("fortress", spawn.x - 10f, spawn.y + 6f, 0f, 500f, Team.sharded);
         s.step(120, 8, 0.7f);
+        s.unitPayload(12, 24, 12, 24, "stell");
+        s.step(40, 20, 1f);
+        s.accepts(12, 24, "payload", "tungsten-wall-large");
+        s.removeUnits();
+        s.step(150, 10, 1f);
+        for(int i = 0; i < 5; i++){
+            s.unitPayload(12, 24, 12, 24, "stell");
+            s.step(80, 20, 0.9f);
+        }
+        s.ask(12, 24, "status", "shouldConsume");
+        s.step(60, 5, 0.9f);
+        s.sense(12, 24, LAccess.progress);
+        // A module halfway through a unit starts the next tier's from nothing.
+        s.place("basic-assembler-module", 3, 33, 0);
+        s.step(4, 1, 1f);
+        s.accepts(12, 24, "payload", "carbide-wall-large");
+        s.accepts(3, 33, "payload", "carbide-wall-large");
+        s.ask(12, 24, "unit");
+        s.remove(3, 33);
+        s.step(290, 20, 1f);
+        s.command(12, 24, 130f, 380f);
+        s.step(60, 1, 1f);
+        s.commands();
+        s.created();
+        // Outside the map's limits it stops, and its drones die.
+        s.rule("limitX", 30);
+        s.rule("limitY", 0);
+        s.rule("limitWidth", 30);
+        s.rule("limitHeight", 50);
+        s.rule("limitMapArea", true);
+        s.step(20, 2, 1f);
+        s.rule("limitMapArea", false);
+        s.enabled(12, 24, true);
+        s.step(60, 5, 1f);
         s.remove(9, 24);
         s.step(30, 5, 1f);
         s.enabled(12, 24, false);

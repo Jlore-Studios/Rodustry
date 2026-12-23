@@ -12,9 +12,12 @@ local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
 local ControlPathfinder = require("../src/core/ai/ControlPathfinder")
 local Core = require("../src/core/arc/Core")
+local CommandAI = require("../src/core/ai/types/CommandAI")
 local ContentType = require("../src/core/ctype/ContentType")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
+local Events = require("../src/core/arc/Events")
+local EventType = require("../src/core/game/EventType")
 local EntityGroup = require("../src/core/entities/EntityGroup")
 local EntityProcess = require("../src/core/entities/EntityProcess")
 local GameState = require("../src/core/core/GameState")
@@ -133,6 +136,9 @@ local function launch()
 	Vars.world = launched.world
 end
 
+-- The UnitCreateEvents fired since the log last asked.
+local created: { any } = {}
+
 -- Runs a test in the launched game and leaves none of it to the next spec in its process but the content.
 local function launchedFor<T...>(test: () -> T...): T...
 	local headless, world, settings, indexer = Vars.headless, Vars.world, Core.settings, Vars.indexer
@@ -147,6 +153,9 @@ local function launchedFor<T...>(test: () -> T...): T...
 		Vars.indexer = BlockIndexer.new()
 		Vars.pathfinder = Pathfinder.new()
 		Vars.controlPath = ControlPathfinder.new()
+		Events.on(EventType.UnitCreateEvent, function(event: any)
+			table.insert(created, event)
+		end)
 	end)
 	listeners.add(listening)
 	local results = table.pack(pcall(test :: any))
@@ -526,6 +535,41 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 	elseif kind == "senseObject" then
 		local sensed = buildAt(op.x, op.y):senseObject((LAccess :: any)[op.type])
 		same(`senses {op.type}`, if sensed == Senseable.noSensed then "noSensed" else logged("", sensed), op.out)
+	elseif kind == "set" then
+		local b = buildAt(op.x, op.y)
+		assert(type(b[op.name]) == "number", op.name)
+		b[op.name] = op.value
+	elseif kind == "flag" then
+		local of = block(op.block)
+		assert(type(of[op.name]) == "boolean", op.name)
+		of[op.name] = op.value
+	elseif kind == "commands" then
+		local told = {}
+		for _, unit in Groups.unit do
+			local ai = unit.controller
+			if not CommandAI.instanceOf(ai) then
+				table.insert(told, { unit.id })
+				continue
+			end
+			local at = ai.targetPos
+			table.insert(
+				told,
+				{
+					unit.id,
+					if ai.commandField == nil then "null" else ai.commandField.name,
+					if at == nil then "null" else { toBits(at.x), toBits(at.y) },
+				} :: { any }
+			)
+		end
+		same("commands", told, op.out)
+	elseif kind == "created" then
+		local made = {}
+		for _, event in created do
+			local tile = event.spawner.tile
+			table.insert(made, { event.unit.id, event.unit.type.name, tile.x, tile.y } :: { any })
+		end
+		table.clear(created)
+		same("created", made, op.out)
 	elseif kind == "ban" then
 		Vars.state.rules.bannedUnits:add(named(ContentType.unit, op.type))
 	elseif kind == "killUnit" then
@@ -594,6 +638,7 @@ local function run(scenario: Scenario): number
 	Vars.world:endMapLoad()
 	Vars.state:set(GameState.State.playing)
 
+	table.clear(created)
 	local watch, clock = {}, { tick = 0, units = false, unwritten = 0 }
 	for i, op in scenario.ops do
 		local ok, err = xpcall(perform, function(message: any): string
