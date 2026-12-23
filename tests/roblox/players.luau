@@ -214,8 +214,8 @@ function players.setup(): Player
 	}
 	world.task = {
 		wait = function() end,
-		spawn = function(run: () -> ())
-			run()
+		spawn = function(run: (...any) -> (), ...: any)
+			run(...)
 		end,
 	}
 	function world.makers.TextBox(): any
