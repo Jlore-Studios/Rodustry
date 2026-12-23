@@ -120,6 +120,21 @@ return keep({ Core, Vars }, {
 		end
 	),
 
+	["it is nobody's if the place doesn't say whose"] = hostcampaign.closing(function()
+		setup(function(it)
+			it.place.server.load("roblox/server/Files").use = function() end
+			it.start({
+				rounds = function(): any
+					return { campaign = {}, planets = { "serpulo" }, seed = 3 }
+				end,
+			})
+			local ana = it.enter("ana")
+			it.beat(1)
+			ana.link:send({ type = "renameSector", sector = "groundZero", name = "Mine" })
+			assert.truthy(it.server:campaign().sector.name ~= "Mine")
+		end)
+	end),
+
 	["a text that was filtered once its sector was left isn't for the next"] = hostcampaign.closing(function()
 		setup(function(it)
 			start(it, {})
