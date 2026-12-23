@@ -185,13 +185,32 @@ return keep({ Vars }, {
 				rw:b(7)
 			end))
 		end, "Unknown payload type: 7")
-		assert.errors(function()
-			Payload.read(readsOf(function(rw: any)
-				rw:bool(true)
-				rw:b(Payload.payloadUnit)
-				rw:b(3)
-			end))
-		end, "EntityIO: not yet ported (TypeIO)")
+		-- A real unit, there and back (UnitSaves.spec holds its bytes to Java's).
+		local held = UnitTypes.flare:create(Team.crux)
+		held.health = 21
+		held.rotation = 45
+		-- Its controller looks for its target's tile.
+		local world = Vars.world
+		Vars.world = {
+			tile = function()
+				return nil
+			end,
+		} :: any
+		local ok, back: any = pcall(
+			Payload.read,
+			readsOf(function(rw: any)
+				Payload.write(UnitPayload.new(held), rw)
+			end)
+		)
+		Vars.world = world
+		assert.truthy(ok, tostring(back))
+		assert.truthy(UnitPayload.instanceOf(back))
+		assert.equal({ back.unit.type.name, back.unit.team.id, back.unit.health, back.unit.rotation }, {
+			"flare",
+			Team.crux.id,
+			21,
+			45,
+		})
 		-- The id's class is made and reads itself from what follows.
 		EntityMapping.idMap[99] = function()
 			return {

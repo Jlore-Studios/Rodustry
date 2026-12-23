@@ -31,24 +31,22 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   - parity: `payload-conveyors`, `payload-deconstructor`, `payload-loaders`, `payload-mass-driver`, `reconstructors`,
     `unit-builder` and `unit-miner`, and `reactor-neoplasia`, `reactor-thorium`, `turret-segment` and `weather-rain` of
     others'. The harness counts entity ids from 0 in each scenario, so what ran before one can't change it.
-- Slice 6, `lane/payloads-06-worlds` (contains slice 5 and `lane/game-04-logic`): the other six parity scenarios,
-  `payload-exit`, `repair-blocks`, `unit-assembler`, `unit-assembler-module`, `unit-cargo` and `unit-factory`. No pull
-  request yet.
+- Slice 6, `lane/payloads-06-worlds` (contains slice 5, `lane/game-04-logic`, `lane/ai-04-input` and
+  `lane/entities-05-io`): the lane's last parity scenarios, `payload-exit`, `repair-blocks`, `unit-assembler`,
+  `unit-assembler-module`, `unit-cargo` and `unit-factory`, and with the whole `Logic` 119 of all 123. A building that
+  holds a unit saves Java's bytes, and reads them back, in every world. Nothing of the unit blocks' worlds is exempt.
 
 ## Next
 
-1. When `EntityIO` writes and reads units: empty `UNWRITTEN` in `UnitBuildings.spec` and take "waits for TypeIO" off
-   `UnitSaves.spec`. Until then the bytes of a building that holds a unit aren't compared, only the rest of it.
-2. Finish slice 6, once `lane/game-04-logic` is ready: it needs `Logic.play`'s loadout and `Logic.update`'s team stats.
-3. A unit taken apart by a deconstructor (`UnitPayload.drawShadow`), once `UnitType.drawSoftShadow` is ported: add its
+1. Open slice 6's pull request, once `lane/game-04-logic` has its finished `Logic`.
+2. A unit taken apart by a deconstructor (`UnitPayload.drawShadow`), once `UnitType.drawSoftShadow` is ported: add its
    case to `Draws.payloads`.
-4. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
+3. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
 
 ## Needs
 
-- `entities` and `saves`: `EntityIO`'s and `TypeIO`'s `read` and `write` of a unit (`TypeIO`'s controllers).
-- `game` (in `lane/game-04-logic`, a checkpoint so far): `Logic.play` giving each core the rules' loadout, and
-  `Logic.update` calling `Teams.updateTeamStats`.
+- `game` (in `lane/game-04-logic`, a checkpoint so far): the finished `Logic`. `Logic.spec`'s "the timer waits for
+  enemies" and "what isn't ported yet" fail on it.
 - `units`: `UnitType.drawSoftShadow`.
 - `ui`: `gen.Icon`, for the warnings of a deconstructor and a unit payload; every `buildConfiguration`, `setBars` and
   `display`; fonts, for `Block.drawPlaceText`.

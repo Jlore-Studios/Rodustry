@@ -37,6 +37,7 @@ PosComp.component = {
 	name = "PosComp",
 	depends = { EntityComp } :: { any },
 	sync = { x = "lerp", y = "lerp" },
+	syncLocal = { x = true, y = true },
 }
 
 PosComp.angleTo = Position.angleTo

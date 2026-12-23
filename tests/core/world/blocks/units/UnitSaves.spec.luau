@@ -14,18 +14,11 @@ local scenarios: { any } =
 
 local tests: { [string]: () -> () } = {}
 for _, scenario in scenarios do
-	local function saves()
+	tests[scenario.name] = function()
 		assert.truthy(
 			payloadreplay.saves(scenario, { ["unit-cargo-loader"] = true, ["tank-assembler"] = true }) > 0,
 			"it saved something"
 		)
 	end
-	-- A payload's unit reads itself, with EntityIO's generated method (entities' lane).
-	local waits = scenario.name == "factories" or scenario.name == "reconstructors"
-	tests[if waits then `{scenario.name} (waits for TypeIO)` else scenario.name] = if waits
-		then function()
-			payloadreplay.waiting("TypeIO", saves)
-		end
-		else saves
 end
 return tests

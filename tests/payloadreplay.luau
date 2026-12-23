@@ -193,18 +193,6 @@ local function hexOf(build: any): string
 	return hex
 end
 
--- A building's bytes, or nil, which the clock counts, when it holds a unit: EntityIO can't write one yet.
-local function bytesOf(build: any, clock: { unwritten: number }): string?
-	local ok, hex = pcall(hexOf, build)
-	if ok then
-		return hex
-	elseif string.find(tostring(hex), "EntityIO: not yet ported (TypeIO)", 1, true) == nil then
-		error(hex, 0)
-	end
-	clock.unwritten += 1
-	return nil
-end
-
 -- Long.toHexString of a long's halves.
 local function hexLong(hi: number, lo: number): string
 	return if hi == 0 then string.format("%x", lo) else string.format("%x%08x", hi, lo)
@@ -410,10 +398,7 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 							same(`{at}: {name}`, logged(name, b[RENAMED[name] or name]), java[5][f])
 						end
 					end
-					local hex = bytesOf(b, clock)
-					if hex ~= nil then
-						same(`{at}: bytes`, hex, java[4])
-					end
+					same(`{at}: bytes`, hexOf(b), java[4])
 				end
 				same(`tick {clock.tick}: buildings`, index, #expected.builds)
 				if clock.units then
@@ -501,16 +486,9 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			index += 1
 			local other = b.block:newBuilding():create(b.block, b.team)
 			other.tile = b.tile
-			local hex = bytesOf(b, clock)
-			if hex ~= nil then
-				local input = DataInputStream.new(ByteArrayInputStream.new(longhex.hexToBytes(hex)))
-				other:readAll(Reads.new(input), b:version())
-				same(`{b.block.name} at {b.tile.x}, {b.tile.y} read again`, hexOf(other), op.out[index])
-			else
-				-- Java's read makes a unit and its controller, whose timers are random.
-				local unit = b.payload.unit.type.constructor()
-				unit:setType(b.payload.unit.type)
-			end
+			local input = DataInputStream.new(ByteArrayInputStream.new(longhex.hexToBytes(hexOf(b))))
+			other:readAll(Reads.new(input), b:version())
+			same(`{b.block.name} at {b.tile.x}, {b.tile.y} read again`, hexOf(other), op.out[index])
 		end
 		same("buildings read again", index, #op.out)
 	else
@@ -519,7 +497,7 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 end
 
 -- Runs a scenario from the log, and errors at the first thing that differs from Java's.
-local function run(scenario: Scenario): number
+local function run(scenario: Scenario)
 	logic:reset()
 	Groups.clear()
 	-- An earlier spec's entities may still wait to be pooled, and a fire draws new timers as it is.
@@ -544,7 +522,7 @@ local function run(scenario: Scenario): number
 	Vars.state:set(GameState.State.playing)
 
 	table.clear(created)
-	local watch, clock = {}, { tick = 0, units = false, unwritten = 0 }
+	local watch, clock = {}, { tick = 0, units = false }
 	for i, op in scenario.ops do
 		local ok, err = xpcall(perform, function(message: any): string
 			return if type(message) == "string" and string.find(message, "^%S+:%d+: ") == nil
@@ -561,21 +539,18 @@ local function run(scenario: Scenario): number
 			error(`{scenario.name}: the random numbers' state {half} is {text}, not {scenario.rand[half + 1]}`, 0)
 		end
 	end
-	return clock.unwritten
 end
 
 -- Runs a scenario, with settings of its own, as the Java harness has: what a campaign unlocks is saved there.
--- Returns how many samples of a building with a unit in it had no bytes to compare: EntityIO can't write a unit yet.
-function replay.run(scenario: Scenario): number
-	local unwritten = launchedFor(function()
-		return run(scenario)
+function replay.run(scenario: Scenario)
+	launchedFor(function()
+		run(scenario)
 	end)
 	for _, list in { Vars.content:items(), Vars.content:liquids() } do
 		for _, content in list do
 			content.unlocked = false
 		end
 	end
-	return unwritten
 end
 
 -- A building's bytes read into a new building of its block and written again.
@@ -630,15 +605,6 @@ function replay.saves(scenario: Scenario, holdsUnits: { [string]: boolean }?): n
 	return launchedFor(function()
 		return saves(scenario, holdsUnits)
 	end)
-end
-
--- A test that waits for a part of the port, which its errors name ("not yet ported (what)"), as a parity scenario's
--- "pending" does: it may stop there and nowhere else. Once the part lands, whatever is wrong shows.
-function replay.waiting(what: string, test: () -> ())
-	local ok, err = pcall(test)
-	if not ok and string.find(tostring(err), `not yet ported ({what})`, 1, true) == nil then
-		error(err, 0)
-	end
 end
 
 -- For tests/blockdraws.luau and the revisions' spec.

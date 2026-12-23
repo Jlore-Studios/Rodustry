@@ -10,9 +10,13 @@
 -- Java times the moves by the clock (Time.millis()). The core reads no clock (CLAUDE.md, rule 2), so millis() is the
 -- game's own time, which passes while a game is paused too. It starts at 1, since Java takes 0 for "never updated".
 --
--- Not yet ported: read, write, readSync and writeSync, which go through TypeIO.
+-- Java generates read, write, readSync and writeSync as source. Here each entity's saved fields, revision by revision, are
+-- gen/EntityRevisions.luau's, and a revision becomes a list of steps when it is first read or written. A step knows how
+-- its field's Java type goes through a stream, as io() in the Java file does: a primitive by its own method, content by its
+-- ID, a type TypeIO handles by TypeIO's method, and any other Seq or Queue as its size and its items.
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local lazy = require("../java/lazy")
 local Time = require("../arc/util/Time")
 
 local f32 = Num.f32
@@ -25,17 +29,169 @@ export type SyncField = {
 	angle: boolean,
 }
 
-local function notPorted(what: string): never
-	error(`EntityIO: not yet ported ({what})`, 3)
+export type Fields = {
+	-- The entity's save ID, which its revisions are kept by.
+	classId: number?,
+	-- Its synced fields in name order.
+	synced: { SyncField },
+	syncLocal: { [string]: boolean },
+	noSync: { [string]: boolean },
+	noSerialize: { [string]: boolean },
+	-- Every field the entity has.
+	owned: { [string]: any }?,
+}
+
+type Read = (read: any, prev: any) -> any
+type Write = (write: any, value: any) -> ()
+-- How a type is read, given the field's value, or false to read past it; and how it is written.
+type Kind = { read: Read, write: Write }
+
+type Step = { field: string, kind: Kind, present: boolean }
+
+local revisions = lazy(function(): any
+	return (require :: any)("../gen/EntityRevisions")
+end)
+local typeIO = lazy(function(): any
+	return (require :: any)("../io/TypeIO")
+end)
+local vars = lazy(function(): any
+	return (require :: any)("../Vars")
+end)
+local contentType = lazy(function(): any
+	return (require :: any)("../ctype/ContentType")
+end)
+
+-- A primitive by the stream's own method.
+local function primitive(method: string): Kind
+	return {
+		read = function(read)
+			return read[method](read)
+		end,
+		write = function(write, value)
+			write[method](write, value)
+		end,
+	}
+end
+
+-- Content by its ID, or -1.
+local function content(kind: string): Kind
+	return {
+		read = function(read)
+			return vars().content:getByID(contentType()[kind], read:s())
+		end,
+		write = function(write, value)
+			write:s(if value == nil then -1 else value.id)
+		end,
+	}
+end
+
+-- A type by TypeIO's methods. mutates says its reader takes the field's value.
+local function typed(reader: string, writer: string, mutates: boolean?): Kind
+	return {
+		read = if mutates
+			then function(read, prev)
+				return typeIO()[reader](read, prev)
+			end
+			else function(read)
+				return typeIO()[reader](read)
+			end,
+		write = function(write, value)
+			typeIO()[writer](write, value)
+		end,
+	}
+end
+
+-- A Seq or a Queue: its size, then its items. Read, it is cleared and filled, and an item that is null is left out.
+local function many(item: Kind): Kind
+	return {
+		read = function(read, prev)
+			local length = read:i()
+			if prev ~= nil then
+				prev:clear()
+			end
+			for _ = 1, length do
+				local value = item.read(read, nil)
+				if prev ~= nil and value ~= nil then
+					prev:add(value)
+				end
+			end
+			return prev
+		end,
+		write = function(write, value)
+			write:i(value.size)
+			for i = 0, value.size - 1 do
+				item.write(write, value:get(i))
+			end
+		end,
+	}
+end
+
+local plans = many(typed("readPlan", "writePlan"))
+
+-- The types saved entities have, without their packages.
+local KINDS: { [string]: Kind } = {
+	float = primitive("f"),
+	double = primitive("d"),
+	boolean = primitive("bool"),
+	byte = primitive("b"),
+	int = primitive("i"),
+	Block = content("block"),
+	Liquid = content("liquid"),
+	UnitType = content("unit"),
+	Weather = content("weather"),
+	["Ability[]"] = typed("readAbilities", "writeAbilities", true),
+	Building = typed("readBuilding", "writeBuilding"),
+	Color = typed("readColor", "writeColor", true),
+	ItemStack = typed("readItems", "writeItems", true),
+	Posc = typed("readPosEntity", "writePosEntity"),
+	["Queue<BuildPlan>"] = { read = typed("readPlansQueue", "").read, write = plans.write },
+	["Seq<ItemStack>"] = many(typed("readItems", "writeItems")),
+	["Seq<Payload>"] = many(typed("readPayload", "writePayload")),
+	["Seq<StatusEntry>"] = many(typed("readStatus", "writeStatus")),
+	String = typed("readString", "writeString"),
+	Team = typed("readTeam", "writeTeam"),
+	Tile = typed("readTile", "writeTile"),
+	Unit = typed("readUnit", "writeUnit"),
+	UnitCommand = typed("readCommand", "writeCommand"),
+	UnitController = typed("readController", "writeController", true),
+	Vec2 = typed("readVec2", "writeVec2", true),
+	["WeaponMount[]"] = typed("readMounts", "writeMounts", true),
+}
+
+-- The types a snapshot has a form of its own for.
+local NET_KINDS: { [string]: Kind } = {
+	["Queue<BuildPlan>"] = typed("readPlansQueueNet", "writePlansQueueNet"),
+}
+
+-- A revision's fields as steps, without those in `without`. A field the entity no longer has is read past.
+local function stepsOf(
+	revision: string,
+	present: { [string]: boolean },
+	without: { [string]: boolean },
+	net: boolean
+): { Step }
+	local steps = {}
+	for name: any, type_: any in string.gmatch(revision, "([^ :]+):([^ ]+)") do
+		if without[name] then
+			continue
+		end
+		local kind = (if net then NET_KINDS[type_] else nil) or KINDS[type_]
+		if kind == nil then
+			error(`EntityIO: not yet ported ({name}, a {type_})`)
+		end
+		table.insert(steps, { field = name, kind = kind, present = present[name] == true })
+	end
+	return steps
 end
 
 function EntityIO.millis(): number
 	return 1 + math.floor(Time.globalTime * 1000 / 60)
 end
 
--- Adds the generated methods to a class. fields are its synced fields in name order. Any body the components gave a
--- method runs after the generated one, as Java's does; those are all empty but afterSync, which readSync calls.
-function EntityIO.define(class: any, fields: { SyncField })
+-- Adds the generated methods to a class. Any body the components gave a method runs after the generated one, as Java's
+-- does: afterRead's after read's, and afterSync's after readSync's. The others are empty.
+function EntityIO.define(class: any, entity: Fields)
+	local fields = entity.synced
 	local names: { string } = {}
 	local targets: { string } = {}
 	local lasts: { string } = {}
@@ -45,24 +201,104 @@ function EntityIO.define(class: any, fields: { SyncField })
 		lasts[i] = `{field.name}_LAST_`
 	end
 
-	function class.read(_self: any, _read: any)
-		notPorted("TypeIO")
+	-- What is saved, made on first use: a class loads before TypeIO can.
+	local saved = lazy(function(): any
+		local entry = if entity.classId == nil then nil else revisions()[entity.classId]
+		if entry == nil then
+			error(`EntityIO: {class.className} has no revisions`)
+		end
+		local present: { [string]: boolean } = {}
+		local newest = entry.revisions[#entry.revisions]
+		for name in string.gmatch(newest, "([^ :]+):[^ ]+") do
+			if (entity.owned :: any)[name] == nil then
+				error(`EntityIO: {class.className} has no field {name}`)
+			end
+			present[name] = true
+		end
+		return {
+			name = entry.name,
+			texts = entry.revisions,
+			present = present,
+			steps = {} :: { [number]: { Step } },
+			sync = lazy(function(): any
+				return stepsOf(newest, present, entity.noSync, true)
+			end),
+		}
+	end)
+
+	-- The steps of a revision, from 0, or nil.
+	local function stepsAt(revision: number): { Step }?
+		local all = saved()
+		if all.steps[revision] == nil and all.texts[revision + 1] ~= nil then
+			all.steps[revision] = stepsOf(all.texts[revision + 1], all.present, entity.noSerialize, false)
+		end
+		return all.steps[revision]
 	end
 
-	function class.write(_self: any, _write: any)
-		notPorted("TypeIO")
+	function class.read(self: any, read: any)
+		local revision = read:s()
+		local steps = stepsAt(revision)
+		if steps == nil then
+			error(`IllegalArgumentException: Unknown revision '{revision}' for entity type '{saved().name}'`, 0)
+		end
+		for _, step in steps :: { Step } do
+			if step.present then
+				self[step.field] = step.kind.read(read, self[step.field])
+			else
+				step.kind.read(read, nil)
+			end
+		end
+		self:afterRead()
+	end
+
+	function class.write(self: any, write: any)
+		local revision = #saved().texts - 1
+		write:s(revision)
+		for _, step in stepsAt(revision) :: { Step } do
+			step.kind.write(write, self[step.field])
+		end
 	end
 
 	if class.interpolate == nil then
 		return
 	end
 
-	function class.readSync(_self: any, _read: any)
-		notPorted("TypeIO")
+	local target: { [string]: string } = {}
+	local last: { [string]: string } = {}
+	for i, name in names do
+		target[name], last[name] = targets[i], lasts[i]
 	end
 
-	function class.writeSync(_self: any, _write: any)
-		notPorted("TypeIO")
+	function class.readSync(self: any, read: any)
+		if self.lastUpdated ~= 0 then
+			self.updateSpacing = EntityIO.millis() - self.lastUpdated
+		end
+		self.lastUpdated = EntityIO.millis()
+		local islocal = self:isLocal()
+		for _, step in saved().sync() :: { Step } do
+			local name = step.field
+			local to = target[name]
+			if islocal and entity.syncLocal[name] then
+				step.kind.read(read, nil)
+				-- just assign the two values so jumping does not occur on de-possession
+				if to ~= nil then
+					self[last[name]] = self[name]
+					self[to] = self[name]
+				end
+			elseif to ~= nil then
+				self[last[name]] = self[name]
+				self[to] = step.kind.read(read, nil)
+			else
+				self[name] = step.kind.read(read, self[name])
+			end
+		end
+		self:afterSync()
+	end
+
+	function class.writeSync(self: any, write: any)
+		for _, step in saved().sync() :: { Step } do
+			step.kind.write(write, self[step.field])
+		end
 	end
 
 	function class.readSyncManual(self: any, buf: any)
