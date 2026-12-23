@@ -161,10 +161,10 @@ function Modes.view(world: any, id: string): (number?, number?)
 	if player == nil then
 		return nil, nil
 	end
-	local core = player.team:core()
-	if core ~= nil then
+	local own = player.team:core()
+	if own ~= nil then
 		if #world:hexes() > 0 then
-			return core.x, core.y
+			return own.x, own.y
 		end
 		return nil, nil
 	end
