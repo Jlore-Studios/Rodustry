@@ -72,13 +72,7 @@ local function isConstructBuild(build: any): boolean
 	if build == nil then
 		return false
 	end
-	local ConstructBlock = (require :: any)("../../world/blocks/ConstructBlock")
-	if ConstructBlock.ConstructBuild ~= nil then
-		return Building.instanceOf(build, ConstructBlock.ConstructBuild)
-	elseif ConstructBlock.instanceOf(build.block) then
-		return notPorted("ConstructBuild")
-	end
-	return false
+	return Building.instanceOf(build, (require :: any)("../../world/blocks/ConstructBlock").ConstructBuild)
 end
 
 -- Whether the core has less than needed(stack) of an item the block takes. nil needs nothing.
@@ -339,8 +333,7 @@ function BuilderComp.updateBuildLogic(entity: any)
 		if current.breaking then
 			construct:deconstruct(entity, core, bs)
 		elseif allowBuildCurrent then --only allow building unlocked blocks
-			-- construct(Unit, CoreBuild, float, Object): construct alone is what sets up a building's fields.
-			construct:constructWith(entity, core, bs, current.config)
+			construct:constructUnit(entity, core, bs, current.config)
 		end
 
 		current.stuck = Mathf.equal(current.progress, construct.progressField)

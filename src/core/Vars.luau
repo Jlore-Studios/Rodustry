@@ -121,6 +121,9 @@ Vars.logicVars = nil :: any
 Vars.assetCacheDirectory = nil :: any
 Vars.assetCache = nil :: any
 
+-- Maximum distance between mine and core that supports automatic transferring.
+Vars.mineTransferRange = 220
+
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000
 

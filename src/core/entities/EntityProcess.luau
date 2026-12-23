@@ -9,7 +9,8 @@
 --   depends     the components it implements (EntityComp is implied)
 --   base        @Component(base = true)
 --   nulls       its object fields without an initializer: nil when made, and nil again when a pool resets them
---   fresh       its fields whose initializer runs for each instance, in declaration order: { name, make, primitive }.
+--   fresh       its fields whose initializer runs for each instance: { name, make, primitive }. A class makes all of
+--               its components' in the order of their names, as the generated class declares them, so random ones draw so.
 --               A pool's reset runs a primitive's again and leaves an object's alone, as Java's reset does
 --   sync        its @SyncField fields, each "lerp" or, for an angle, "slerp"
 --   replace     its @Replace methods
@@ -254,7 +255,7 @@ function EntityProcess.define(def: EntityDef): any
 	local class: any = {}
 	class.__index = class
 
-	-- What each instance starts as: the constant fields. The rest are made in declaration order.
+	-- What each instance starts as: the constant fields. The rest are made in name order.
 	local template: { [string]: any } = {}
 	local owners: { [string]: string } = {}
 	local fresh: { Fresh } = {}
@@ -299,10 +300,12 @@ function EntityProcess.define(def: EntityDef): any
 			end
 		end
 	end
-	-- Java resets in name order, which decides the order the initializers that draw random numbers run in.
-	table.sort(resets, function(a, b)
+	-- Java makes and resets fields in name order, which decides the order the initializers that draw random numbers run in.
+	local function byName(a: { name: string }, b: { name: string }): boolean
 		return a.name < b.name
-	end)
+	end
+	table.sort(resets, byName :: any)
+	table.sort(fresh, byName :: any)
 
 	local groups = EntityProcess.groupsOf(components, def.excludeGroups)
 	local indices: { string } = {}

@@ -16,7 +16,6 @@ import arc.struct.*;
 import arc.util.*;
 import arc.util.pooling.*;
 import mindustry.*;
-import mindustry.ai.types.*;
 import mindustry.async.*;
 import mindustry.content.*;
 import mindustry.core.*;
@@ -656,8 +655,16 @@ public class VectorsEntities{
         LAccess.flag, LAccess.speed, LAccess.controlled, LAccess.payloadCount, LAccess.totalPayload, LAccess.payloadCapacity, LAccess.size,
         LAccess.selectedRotation, LAccess.cameraX, LAccess.ammo, LAccess.heat};
 
+    /** Seeds what pushes units on one spot apart, as the port does (PhysicsProcess.luau): upstream leaves it unseeded. */
+    static void seedPhysics() throws Exception{
+        var worlds = PhysicsProcess.class.getDeclaredField("physics");
+        worlds.setAccessible(true);
+        Object[] physics = (Object[])worlds.get(Vars.unitPhysics);
+        for(int i = 0; i < physics.length; i++) ((Rand)field(physics[i], "rand")).setSeed(i);
+    }
+
     /** A map with ponds, tar, slag, ore, walls of stone, both teams' cores and some buildings. */
-    static void makeMap(Rand rand){
+    static void makeMap(Rand rand) throws Exception{
         Vars.logic.reset();
         Groups.clear();
         Time.clear();
@@ -695,15 +702,21 @@ public class VectorsEntities{
             if(free) tile.setBlock(block, team, 0);
         }
         Vars.world.endMapLoad();
+        seedPhysics();
         for(Team team : new Team[]{Team.sharded, Team.crux}){
             for(Item item : Vars.content.items()) team.core().items.set(item, 500);
         }
         Vars.state.set(GameState.State.playing);
     }
 
+    /** An AI that leaves its unit to the run. Carriers take only units that have one. */
+    static class IdleAI extends AIController{
+        @Override public void updateUnit(){}
+    }
+
     /** Takes a unit's AI away, and the weapons that shoot by themselves or at death: bullets have vectors of their own. */
     static void tame(Unit u){
-        if(!(u.controller() instanceof NoAI)) u.controller(new NoAI());
+        if(!(u.controller() instanceof IdleAI)) u.controller(new IdleAI());
         List<WeaponMount> kept = new ArrayList<>();
         for(WeaponMount m : u.mounts) if(m.weapon.controllable && !m.weapon.alwaysShooting && !m.weapon.shootOnDeath) kept.add(m);
         if(kept.size() != u.mounts.length) u.mounts = kept.toArray(new WeaponMount[0]);
@@ -715,6 +728,7 @@ public class VectorsEntities{
         u.set(x, y);
         u.rotation = rand.random(360f);
         if(u instanceof BuildingTetherc t) t.building(team.core());
+        if(u instanceof TargetDummyUnit t) t.building = team.core();
         u.add();
         return u;
     }
@@ -767,9 +781,13 @@ public class VectorsEntities{
 
     static int spot(Rand rand){ return rand.random(MAP * 8); }
 
+    /** What is done to a unit on a job, by act's numbers: anything, building, mining and carrying. */
+    static final int[][] JOBS = {{}, {13, 13, 13, 14, 15, 16, 0}, {11, 11, 31, 31, 10, 0}, {17, 17, 18, 18, 19, 19, 20, 0, 23}};
+
     /** One thing done to a unit, by the player, an enemy or its AI. */
-    static void act(Unit u, Rand rand){
-        int op = rand.random(30);
+    static void act(Unit u, Rand rand, int job){
+        int[] jobs = JOBS[job];
+        int op = job == 0 ? rand.random(30) : jobs[rand.random(jobs.length - 1)];
         log.row(OP, op);
         Team other = u.team == Team.sharded ? Team.crux : Team.sharded;
         switch(op){
@@ -839,7 +857,12 @@ public class VectorsEntities{
             case 27 -> { u.setProp(Items.lead, rand.random(30f)); u.setProp(StatusEffects.wet, rand.random(3f)); u.setProp(LAccess.flag, 1.5); }
             case 28 -> { if(rand.random(2) == 0) u.kill(); }
             case 29 -> u.set(rand.random(1) == 0 ? -rand.random(400f) : MAP * 8 + rand.random(400f), spot(rand));
-            default -> { u.setProp(LAccess.team, other.id); if(u instanceof BuildingTetherc t) t.building(other.core()); }
+            case 31 -> {
+                // as if it had mined for a while
+                Item item = u.getMineResult(u.mineTile);
+                if(item != null && u.acceptsItem(item)) u.addItem(item, rand.random(1, u.maxAccepted(item)));
+            }
+            default -> { u.setProp(LAccess.team, other.id); if(u instanceof BuildingTetherc t) t.building(other.core()); if(u instanceof TargetDummyUnit t) t.building = other.core(); }
         }
     }
 
@@ -856,12 +879,14 @@ public class VectorsEntities{
         }
     }
 
-    static String unitCase(UnitType type, int caseSeed, float delta) throws Exception{
+    static String unitCase(UnitType type, int job, int caseSeed, float delta) throws Exception{
         Rand rand = new Rand(caseSeed);
         log = new Log(37);
         Mathf.rand.setSeed(caseSeed);
         Time.clear();
         Time.time = 0f;
+        // PayloadComp.canDropPayload reads what this was last used for
+        Tmp.v1.setZero();
         Time.setDeltaProvider(() -> delta);
         Groups.unit.each(Unit::remove);
         Groups.unit.clear();
@@ -878,6 +903,8 @@ public class VectorsEntities{
         rules.teams.get(Team.sharded).unitDamageMultiplier = 1.5f;
         rules.dragMultiplier = rand.random(3) == 0 ? 0.5f : 1f;
         rules.dropZoneRadius = 80f;
+        // the usual radius would cover the map
+        rules.enemyCoreBuildRadius = 60f;
         if(rand.random(4) == 0){
             rules.limitMapArea = true;
             rules.limitX = 3; rules.limitY = 4; rules.limitWidth = 40; rules.limitHeight = 38;
@@ -893,9 +920,11 @@ public class VectorsEntities{
             if(u == null || !u.isAdded()){
                 if(tick > TICKS - 40) break;
                 Team team = Team.get(rand.random(1, 2));
-                u = make(type, team, spot(rand), spot(rand), rand);
+                // a worker starts by its core
+                u = job == 0 ? make(type, team, spot(rand), spot(rand), rand)
+                    : make(type, team, team.core().x + rand.range(60f), team.core().y + rand.range(60f), rand);
                 // company: something to carry, to push and to crash on
-                for(int i = 0; i < 3; i++){
+                for(int i = 0; i < (job == 3 ? 7 : 3); i++){
                     Unit near = make(rand.random(1) == 0 ? UnitTypes.dagger : UnitTypes.flare, rand.random(3) == 0 ? Team.crux : team, u.x + rand.range(40f), u.y + rand.range(40f), rand);
                     logUnit(near);
                 }
@@ -903,14 +932,14 @@ public class VectorsEntities{
                 left = 0;
             }
             if(left-- <= 0){
-                mode = rand.random(7);
+                mode = job == 0 ? rand.random(7) : rand.random(1) == 0 ? 7 : rand.random(3);
                 left = rand.random(5, 40);
                 vec.trns(rand.random(360f), rand.random(1) == 0 ? u.speed() : rand.random(4f));
                 angle = rand.random(360f);
                 log.row(OP, 100 + mode);
             }
             if(!u.dead) steer(u, mode, vec, angle);
-            if(rand.random(5) == 0 && !u.dead) act(u, rand);
+            if(rand.random(job == 0 ? 5 : 12) == 0 && !u.dead) act(u, rand, job);
             Groups.unit.updatePhysics();
             Vars.state.teams.updateTeamStats();
             Vars.asyncCore.begin();
@@ -922,14 +951,19 @@ public class VectorsEntities{
         }
         // what the runs did to the map
         for(Tile tile : Vars.world.tiles) if(tile.build != null && tile.isCenter()) log.row(TILE, tile.pos(), tile.block().id, tile.build.team.id, tile.build.health, tile.build.rotation);
+        for(Team team : new Team[]{Team.sharded, Team.crux}) for(Item item : Vars.content.items()) log.row(TILE, team.core().items.get(item));
         log.row(END, Groups.unit.size(), Groups.all.size(), (int)Mathf.rand.getState(0), (int)Mathf.rand.getState(1));
-        return "{\"unit\": \"" + type.name + "\", \"class\": \"" + type.constructor.get().getClass().getSimpleName() + "\", \"seed\": " + caseSeed
+        return "{\"unit\": \"" + type.name + "\", \"class\": \"" + type.constructor.get().getClass().getSimpleName() + "\", \"job\": " + job + ", \"seed\": " + caseSeed
             + ", \"delta\": " + Float.floatToRawIntBits(delta) + ", \"log\": " + log.json() + "}";
     }
 
-    /** Every unit type of the base game, moved, hurt, healed, drowned, built with, loaded and killed at random. */
+    /** Every unit type of the base game, moved, hurt, healed, drowned, loaded and killed at random, then each builder, miner and carrier at its job. */
     static String units() throws Exception{
         List<String> cases = new ArrayList<>();
+        // a build sound's pitch goes by the real clock: none is due before the end of time
+        var played = mindustry.world.blocks.ConstructBlock.class.getDeclaredField("lastPlayed");
+        played.setAccessible(true);
+        played.setLong(null, Long.MAX_VALUE);
         Events.on(EventType.UnitDestroyEvent.class, e -> { if(log != null) log.row(EVENT, 0, e.unit.id); });
         Events.on(EventType.UnitDrownEvent.class, e -> { if(log != null) log.row(EVENT, 1, e.unit.id); });
         Events.on(EventType.PickupEvent.class, e -> { if(log != null) log.row(EVENT, 2, e.carrier.id, e.unit == null ? -1 : e.unit.id, e.build == null ? -1 : e.build.block.id); });
@@ -938,15 +972,19 @@ public class VectorsEntities{
         Events.on(EventType.BuildSelectEvent.class, e -> { if(log != null) log.row(EVENT, 5, e.tile.pos(), e.breaking); });
         int count = 0;
         float[] deltas = {1f, 1.25f, 0.6f, 2.5f};
-        for(UnitType type : Vars.content.units()){
-            // a block's own unit is never in the game's groups
-            if(type.constructor.get() instanceof BlockUnitc) continue;
-            if(count % 10 == 0){
-                log = null;
-                makeMap(new Rand(seed + 1000 + count / 10));
+        for(int job = 0; job < JOBS.length; job++){
+            for(UnitType type : Vars.content.units()){
+                Unit made = type.constructor.get();
+                // a block's own unit is never in the game's groups
+                if(made instanceof BlockUnitc) continue;
+                if(job == 1 && type.buildSpeed <= 0 || job == 2 && type.mineTier < 0 || job == 3 && !(made instanceof Payloadc)) continue;
+                if(count % 10 == 0){
+                    log = null;
+                    makeMap(new Rand(seed + 1000 + count / 10));
+                }
+                cases.add(unitCase(type, job, seed + count, deltas[count % deltas.length]));
+                count++;
             }
-            cases.add(unitCase(type, seed + count, deltas[count % deltas.length]));
-            count++;
         }
         log = null;
         return "[\n" + String.join(",\n", cases) + "\n]\n";
