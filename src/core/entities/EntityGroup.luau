@@ -1,0 +1,380 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/entities/EntityGroup.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but fixedUpdate and draw, which read the frame clock and the camera.
+
+-- Represents a group of a certain type of entity.
+--
+-- The translation:
+--   - Java's Class argument only types the backing array, so new(spatial, mapping, indexer?) leaves it out.
+--   - A method that shares its name with a private field takes the name and the field a Field suffix: tree() and
+--     treeField, index(i) and indexField.
+--   - update(filter) and each(filter, cons) are their methods' longer forms: update(filter?), each(a, b?).
+--   - intersect(x, y, width, height, Cons) and intersect(x, y, width, height) are one intersect(..., out?), and the
+--     Boolf one is intersectBoolf, as QuadTree's is.
+--   - Every loop runs on the group's own indexField, as Java's does, so removing an entity mid-loop moves it back and a
+--     loop inside another on the same group moves the outer one.
+--
+-- Partial (port/status.json), each erroring "not yet ported": fixedUpdate, which times itself by Core.graphics' frames
+-- and which nothing upstream calls, and draw, which reads Core.camera (the presentation model, M14).
+local EntityIndexer = require("./EntityIndexer")
+local IntMap = require("../arc/struct/IntMap")
+local IntSet = require("../arc/struct/IntSet")
+local QuadTree = require("../arc/math/geom/QuadTree")
+local Rect = require("../arc/math/geom/Rect")
+local Seq = require("../arc/struct/Seq")
+
+local EntityGroup = {}
+EntityGroup.__index = EntityGroup
+
+type Fields = {
+	array: Seq.Seq,
+	intersectArray: Seq.Seq,
+	intersectRect: Rect.Rect,
+	indexer: EntityIndexer.EntityIndexer?,
+	map: IntMap.IntMap?,
+	treeField: QuadTree.QuadTree?,
+	clearing: boolean,
+	indexField: number,
+}
+
+export type EntityGroup = typeof(setmetatable({} :: Fields, EntityGroup))
+
+local INT_MAX = 2147483647
+
+local lastId = 0
+
+local function notPorted(what: string): never
+	error(`EntityGroup: not yet ported ({what})`, 3)
+end
+
+function EntityGroup.nextId(): number
+	if lastId >= INT_MAX - 2 then
+		lastId = 0
+	end
+	local id = lastId
+	lastId += 1
+	return id
+end
+
+-- Makes sure the next ID counter is higher than this number, so future entities cannot possibly use this ID.
+function EntityGroup.checkNextId(id: number)
+	lastId = math.max(lastId, id + 1)
+end
+
+function EntityGroup.new(spatial: boolean, mapping: boolean, indexer: EntityIndexer.EntityIndexer?): EntityGroup
+	return setmetatable(
+		{
+			array = Seq.new(false, 32),
+			intersectArray = Seq.new(),
+			intersectRect = Rect.new(),
+			indexer = indexer,
+			map = if mapping then IntMap.new() else nil,
+			treeField = if spatial then QuadTree.new(Rect.new(0, 0, 0, 0)) else nil,
+			clearing = false,
+			indexField = 0,
+		} :: Fields,
+		EntityGroup
+	)
+end
+
+-- Entities with colliding IDs, or an empty array.
+function EntityGroup.checkIDCollisions(self: EntityGroup): Seq.Seq
+	local out = Seq.new()
+	local ints = IntSet.new()
+	self:each(function(u: any)
+		if not ints:add(u.id) then
+			out:add(u)
+		end
+	end)
+	return out
+end
+
+function EntityGroup.sort(self: EntityGroup, comp: (any, any) -> number)
+	self.array:sort(comp)
+end
+
+-- Vars.collisions, on first use: Vars requires the groups.
+local function collisions(): any
+	return ((require :: any)("../Vars") :: any).collisions
+end
+
+function EntityGroup.collide(self: EntityGroup)
+	collisions():collideEntityGroup(self)
+end
+
+function EntityGroup.updatePhysics(self: EntityGroup)
+	collisions():updatePhysics(self)
+end
+
+-- update() and update(filter).
+function EntityGroup.update(self: EntityGroup, filter: ((any) -> boolean)?)
+	local array = self.array
+	self.indexField = 0
+	while self.indexField < array.size do
+		local item = array.items[self.indexField + 1]
+		if filter == nil or filter(item) then
+			item:update()
+		end
+		self.indexField += 1
+	end
+end
+
+function EntityGroup.fixedUpdate(_self: EntityGroup, _targetUps: number, _maxUpdatesPerFrame: number?)
+	notPorted("Core.graphics' frames")
+end
+
+-- copy() and copy(arr).
+function EntityGroup.copy(self: EntityGroup, arr: Seq.Seq?): Seq.Seq
+	local out: Seq.Seq = if arr ~= nil then arr else Seq.new()
+	out:addAll(self.array)
+	return out
+end
+
+-- each(cons) and each(filter, cons).
+function EntityGroup.each(self: EntityGroup, a: (any) -> ...any, b: ((any) -> ())?)
+	local array = self.array
+	self.indexField = 0
+	while self.indexField < array.size do
+		local item = array.items[self.indexField + 1]
+		if b == nil then
+			a(item)
+		elseif a(item) then
+			-- Java reads the array again, and the filter may have changed it
+			b(array.items[self.indexField + 1])
+		end
+		self.indexField += 1
+	end
+end
+
+function EntityGroup.draw(_self: EntityGroup, _cons: (any) -> ())
+	notPorted("Core.camera")
+end
+
+function EntityGroup.useTree(self: EntityGroup): boolean
+	return self.treeField ~= nil
+end
+
+function EntityGroup.mappingEnabled(self: EntityGroup): boolean
+	return self.map ~= nil
+end
+
+local function mapOf(self: EntityGroup, id: number): IntMap.IntMap
+	local map = self.map
+	if map == nil then
+		error(`Mapping is not enabled for group {id}!`, 3)
+	end
+	return map
+end
+
+function EntityGroup.getByID(self: EntityGroup, id: number): any?
+	return mapOf(self, id):get(id)
+end
+
+function EntityGroup.removeByID(self: EntityGroup, id: number)
+	local t = mapOf(self, id):get(id)
+	if t ~= nil then --remove if present in map already
+		t:remove()
+	end
+end
+
+-- intersect(x, y, width, height, out) and intersect(x, y, width, height), which returns a list the next call reuses.
+function EntityGroup.intersect(
+	self: EntityGroup,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	out: ((any) -> ())?
+): Seq.Seq
+	if out ~= nil then
+		-- don't waste time for empty groups
+		if not self:isEmpty() then
+			self:tree():intersect(x, y, width, height, out)
+		end
+		return self.intersectArray
+	end
+	self.intersectArray:clear()
+	-- don't waste time for empty groups
+	if self:isEmpty() then
+		return self.intersectArray
+	end
+	self:tree():intersect(self.intersectRect:set(x, y, width, height), self.intersectArray)
+	return self.intersectArray
+end
+
+function EntityGroup.intersectBoolf(
+	self: EntityGroup,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	out: (any) -> boolean
+): boolean
+	-- don't waste time for empty groups
+	if self:isEmpty() then
+		return false
+	end
+	return self:tree():intersectBoolf(x, y, width, height, out)
+end
+
+function EntityGroup.tree(self: EntityGroup): QuadTree.QuadTree
+	local tree = self.treeField
+	if tree == nil then
+		error("This group does not support quadtrees! Enable quadtrees when creating it.", 2)
+	end
+	return tree
+end
+
+function EntityGroup.rawSeq(self: EntityGroup): Seq.Seq
+	return self.array
+end
+
+-- Resizes the internal quadtree, if it is enabled.
+function EntityGroup.resize(self: EntityGroup, x: number, y: number, w: number, h: number)
+	if self.treeField ~= nil then
+		self.treeField = QuadTree.new(Rect.new(x, y, w, h))
+	end
+end
+
+function EntityGroup.isEmpty(self: EntityGroup): boolean
+	return self.array.size == 0
+end
+
+function EntityGroup.index(self: EntityGroup, i: number): any
+	return self.array:get(i)
+end
+
+function EntityGroup.size(self: EntityGroup): number
+	return self.array.size
+end
+
+function EntityGroup.contains(self: EntityGroup, pred: (any) -> boolean): boolean
+	return self.array:containsBoolf(pred)
+end
+
+function EntityGroup.count(self: EntityGroup, pred: (any) -> boolean): number
+	return self.array:count(pred)
+end
+
+function EntityGroup.add(self: EntityGroup, type_: any)
+	if type_ == nil then
+		error("Cannot add a null entity!", 2)
+	end
+	self.array:add(type_)
+
+	if self.map ~= nil then
+		self.map:put(type_.id, type_)
+	end
+end
+
+function EntityGroup.addIndex(self: EntityGroup, type_: any): number
+	local index = self.array.size
+	self:add(type_)
+	return index
+end
+
+function EntityGroup.remove(self: EntityGroup, type_: any)
+	if self.clearing then
+		return
+	end
+	if type_ == nil then
+		error("Cannot remove a null entity!", 2)
+	end
+	local array = self.array
+	local idx = array:indexOf(type_, true)
+	if idx ~= -1 then
+		array:removeInt(idx)
+
+		-- fix incorrect HEAD index since it was swapped
+		if array.size > 0 and idx ~= array.size then
+			local swapped = array.items[idx + 1]
+			if self.indexer ~= nil then
+				self.indexer(swapped, idx)
+			end
+		end
+
+		if self.map ~= nil then
+			self.map:remove(type_.id)
+		end
+
+		-- fix iteration index when removing
+		if self.indexField >= idx then
+			self.indexField -= 1
+		end
+	end
+end
+
+function EntityGroup.removeIndex(self: EntityGroup, type_: any, position: number)
+	if self.clearing then
+		return
+	end
+	if type_ == nil then
+		error("Cannot remove a null entity!", 2)
+	end
+	local array = self.array
+	if position ~= -1 and position < array.size then
+		-- rarely the entity index is wrong; fallback to slow implementation
+		if array.items[position + 1] ~= type_ then
+			self:remove(type_)
+			return
+		end
+
+		-- swap head with current
+		if array.size > 1 then
+			local head = array.items[array.size]
+			if self.indexer ~= nil then
+				self.indexer(head, position)
+			end
+			array.items[position + 1] = head
+		end
+
+		array.size -= 1
+		array.items[array.size + 1] = nil
+
+		if self.map ~= nil then
+			self.map:remove(type_.id)
+		end
+
+		-- fix iteration index when removing
+		if self.indexField >= position then
+			self.indexField -= 1
+		end
+	end
+end
+
+function EntityGroup.clear(self: EntityGroup)
+	self.clearing = true
+
+	self.array:each(function(entity: any)
+		entity:remove()
+	end)
+	self.array:clear()
+	if self.map ~= nil then
+		self.map:clear()
+	end
+
+	self.clearing = false
+end
+
+function EntityGroup.find(self: EntityGroup, pred: (any) -> boolean): any?
+	return self.array:find(pred)
+end
+
+function EntityGroup.first(self: EntityGroup): any
+	return self.array:first()
+end
+
+function EntityGroup.iterator(self: EntityGroup): any
+	return self.array:iterator()
+end
+
+function EntityGroup.toString(self: EntityGroup): string
+	return self.array:toString()
+end
+
+-- An Iterable yields the item second (CLAUDE.md, rule 3), as Seq does.
+function EntityGroup.__iter(self: EntityGroup): any
+	return (Seq :: any).__iter(self.array)
+end
+
+return EntityGroup
