@@ -40,26 +40,26 @@ Where this list differs from the table above, this list wins.
 
 | Lane | Now |
 |---|---|
-| `world` | A sweep of `src/` for what still errors as not yet ported; then bugs that others find in its folders |
-| `production` | What is left of maps and saves on `src/api` |
+| `world` | A second reading, next to the Java, of `editor` and `graphics`; bugs that others find in its folders |
+| `production` | A second reading, next to the Java, of `logic` and `ctype` |
 | `saves` | A second reading, next to the Java, of `world/blocks/{distribution,storage,power,logic,sandbox,environment}` and `world/{meta,modules,consumers,draw}`; bugs in saves |
 | `entities` | M17 for bullets, statuses and `Groups`, with `maps` |
-| `distribution` | M17 for `world/blocks/{distribution,storage,power}` once `CoreBlock` is in |
+| `distribution` | A second reading, next to the Java, of `world/blocks/{production,heat,liquid,units}` |
 | `maps` | M17 for `src/core/entities` and the parts of `src/core/arc` under it: units, weapons, bullets, collisions, quadtrees |
 | `liquids` | M17 for the client's frame: `src/core/graphics` and what blocks and units draw (`lune run tools/frame`); `core/Control` takes `DesktopInput` and `MobileInput` |
 | `mod` | Content packs on `src/api`, `ModListing`, `GenericModTest` |
 | `pathfinding` | M17 for `src/core/ai` and the path threads |
-| `view` | The client's world on Roblox (M16): `roblox/client/render`, `tools/sprites`, lights, particles, sounds |
-| `arc` | `SchematicsDialog`, and the save, load, pause and game over dialogs into `UI.init` |
+| `view` | A second reading, next to the Java, of `arc/scene` and `arc/graphics`; then the client's world on Roblox (M16) as before |
+| `arc` | A second reading, next to the Java, of `arc/{struct,math,util,files}` |
 | `ui` | The client's launcher, screens and input on Roblox (M16): the rest of `roblox/client` |
-| `systems` | M17 for `src/core/logic` |
-| `power` | Small gaps in `world/blocks/{environment,heat,production}`, then a second reading, next to the Java, of `src/core/entities/comp` |
-| `ai` | `InputHandler` and `SettingsMenuDialog`, the last paths that error, then M17 for `mindustry/input` |
-| `units` | A second reading, next to the Java, of `src/core/ai` without the pathfinders, `src/core/game`, `src/core/maps`, `src/core/type` and `entities/abilities` |
+| `systems` | A second reading, next to the Java, of `io`, `core` and `async` |
+| `power` | A second reading, next to the Java, of `entities` itself and `entities/{bullet,effect,part,pattern,units}` |
+| `ai` | M17 for `mindustry/input` |
+| `units` | A second reading, next to the Java, of `world/blocks/{payloads,campaign}` and `input` |
 | `defense` | `EditorWaves.spec` in a full run, mutation checks of the last three dialogs, then M17 for `BlockIndexer` and `Teams` |
-| `game` | `LaunchLoadoutDialog`, once `SchematicsDialog.SchematicImage` is there; then the campaign played through, on `src/api` |
+| `game` | `LaunchLoadoutDialog`, the last partial file; then the campaign played through, on `src/api` |
 | `bullets` | The server side of M16: `roblox/server`, `roblox/shared`, `demo.project.json`; now a full place of 30 players over several rounds: time, bytes and memory |
-| `payloads` | M17 for `src/core/world/consumers`, `src/core/world/modules` and `world/blocks/{defense,production,liquid,units,payloads}` |
+| `payloads` | A second reading, next to the Java, of `world/blocks/defense` with its turrets |
 | `bench` | M17: `bench/` with its scenarios and baseline, then `BuildingComp`, `core/World`, and what crosses every folder, such as `--!native` |
 | `api` | Snapshots, presets, schematics, appearance (M15) |
 

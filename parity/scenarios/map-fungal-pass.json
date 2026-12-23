@@ -1,0 +1,20 @@
+{
+  "about": "An enemy base of upstream's under attack from the ground and the air, while its own units come out.",
+  "map": {"file": "serpulo/fungalPass"},
+  "units": [
+    {"type": "dagger", "team": "sharded", "x": 70, "y": 112, "rotation": 90, "ai": "GroundAI"},
+    {"type": "dagger", "team": "sharded", "x": 72, "y": 112, "rotation": 90, "ai": "GroundAI"},
+    {"type": "dagger", "team": "sharded", "x": 74, "y": 112, "rotation": 90, "ai": "GroundAI"},
+    {"type": "dagger", "team": "sharded", "x": 76, "y": 112, "rotation": 90, "ai": "GroundAI"},
+    {"type": "dagger", "team": "sharded", "x": 78, "y": 112, "rotation": 90, "ai": "GroundAI"},
+    {"type": "fortress", "team": "sharded", "x": 76, "y": 108, "rotation": 90, "ai": "GroundAI"},
+    {"type": "quasar", "team": "sharded", "x": 80, "y": 108, "rotation": 90, "ai": "GroundAI"},
+    {"type": "zenith", "team": "sharded", "x": 70, "y": 100, "rotation": 90, "ai": "FlyingAI"},
+    {"type": "zenith", "team": "sharded", "x": 84, "y": 100, "rotation": 90, "ai": "FlyingAI"},
+    {"type": "horizon", "team": "sharded", "x": 77, "y": 98, "rotation": 90, "ai": "FlyingAI"},
+    {"type": "mega", "team": "sharded", "x": 77, "y": 96, "rotation": 90}
+  ],
+  "ticks": 1500,
+  "sample": 100,
+  "metrics": ["game", "objectives", "wave", "enemies", "updateId", "rand", "cores", "bases", "unitList", "bulletList", "fires", "puddles", "weather"]
+}
