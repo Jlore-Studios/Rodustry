@@ -7,6 +7,7 @@
 -- Roblox alike. "@self/x" is src/api/x.
 
 local Packs = require("@self/Packs")
+local PacketCodec = require("./net/PacketCodec")
 local Upstream = require("./core/Upstream")
 local World = require("@self/World")
 
@@ -20,11 +21,18 @@ export type Intent = World.Intent
 export type PackInfo = Packs.Info
 export type Pack = Packs.Loaded
 export type Sprite = Packs.Sprite
+export type Sent = World.Sent
+
+-- What a server's packet is, for the client's Net.handleClientReceived; nil if it is none.
+local function readPacket(data: buffer): any
+	return PacketCodec.read(data, true)
+end
 
 local Api = {
 	upstream = Upstream,
 	createWorld = World.create,
 	readPack = Packs.read,
+	readPacket = readPacket,
 }
 
 return table.freeze(Api)

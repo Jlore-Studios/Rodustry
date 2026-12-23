@@ -340,7 +340,7 @@ function LStatement.col(_self: LStatement, table: any, value: string, setter: (a
 					end
 				end
 
-				Vars.ui.picker:show(current, setter)
+				Vars.ui.picker:showColor(current, setter)
 			end)
 		end, "logict")
 		:size(40)

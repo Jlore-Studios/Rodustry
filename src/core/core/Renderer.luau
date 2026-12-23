@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Renderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the minimap it has and a screenshot's pixels.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but a map picture's pixels.
 
 -- Draws the game.
 --
@@ -12,9 +12,8 @@
 -- - bubbles, splashes and fluidFrames are Luau arrays, from 1.
 -- - What draw() runs at each layer is made once, by passes(), and not every frame.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
--- - minimap is nil until graphics/MinimapRenderer is there, or a host sets one.
--- - takeMapScreenshot() draws the picture and stops there: its pixels, and writing them to a file, are the host's.
+-- Partial (port/status.json): takeMapScreenshot() draws the picture and errors there, "not yet ported". Its pixels, and
+-- writing them to a file, are the host's.
 local Bloom = require("../arc/graphics/g2d/Bloom")
 local Color = require("../arc/graphics/Color")
 local Core = require("../arc/Core")
@@ -47,20 +46,20 @@ local Trigger = (EventType :: any).Trigger
 local classes: any = nil
 local function load()
 	if classes == nil then
-		local get: any = require
 		classes = {
-			BlockRenderer = get("../graphics/BlockRenderer"),
-			CacheLayer = get("../graphics/CacheLayer"),
-			DebugCollisionRenderer = get("../graphics/DebugCollisionRenderer"),
-			EnvRenderers = get("../graphics/EnvRenderers"),
-			FogRenderer = get("../graphics/FogRenderer"),
-			Groups = get("../gen/Groups"),
-			LightRenderer = get("../graphics/LightRenderer"),
-			Liquid = get("../type/Liquid"),
-			MapPreviewLoader = get("../maps/MapPreviewLoader"),
-			OverlayRenderer = get("../graphics/OverlayRenderer"),
-			Pixelator = get("../graphics/Pixelator"),
-			PlanetRenderer = get("../graphics/g3d/PlanetRenderer"),
+			BlockRenderer = (require :: any)("../graphics/BlockRenderer"),
+			CacheLayer = (require :: any)("../graphics/CacheLayer"),
+			DebugCollisionRenderer = (require :: any)("../graphics/DebugCollisionRenderer"),
+			EnvRenderers = (require :: any)("../graphics/EnvRenderers"),
+			FogRenderer = (require :: any)("../graphics/FogRenderer"),
+			Groups = (require :: any)("../gen/Groups"),
+			LightRenderer = (require :: any)("../graphics/LightRenderer"),
+			Liquid = (require :: any)("../type/Liquid"),
+			MapPreviewLoader = (require :: any)("../maps/MapPreviewLoader"),
+			MinimapRenderer = (require :: any)("../graphics/MinimapRenderer"),
+			OverlayRenderer = (require :: any)("../graphics/OverlayRenderer"),
+			Pixelator = (require :: any)("../graphics/Pixelator"),
+			PlanetRenderer = (require :: any)("../graphics/g3d/PlanetRenderer"),
 		}
 	end
 end
@@ -191,7 +190,7 @@ function Renderer.construct(self: Renderer)
 	load()
 	self.blocks = classes.BlockRenderer.new()
 	self.fog = classes.FogRenderer.new()
-	self.minimap = nil
+	self.minimap = classes.MinimapRenderer.new()
 	self.overlays = classes.OverlayRenderer.new()
 	self.lights = classes.LightRenderer.new()
 	self.pixelator = classes.Pixelator.new()
@@ -391,9 +390,6 @@ function Renderer.update(self: Renderer)
 		self.landTime = 0
 		graphics:clear(Color.black)
 	else
-		if self.minimap == nil then
-			notPorted("MinimapRenderer")
-		end
 		self.minimap:update()
 
 		if self.shakeTime > 0 then

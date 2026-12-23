@@ -70,6 +70,21 @@ return {
 		assert.equal(Time.elapsed(), -1)
 	end,
 
+	["nextMinute goes on to a whole minute, one away or more, and leaves the game's time"] = function()
+		for _ = 1, 5 do
+			Time.updateGlobal()
+		end
+		local time, millis = Time.time, Time.millis()
+		Time.nextMinute()
+		local passed = Time.timeSinceMillis(millis)
+		assert.truthy(passed >= 60000 and passed <= 120000)
+		assert.equal(Time.globalTime % 3600, 0)
+		assert.equal(Time.time, time)
+		millis = Time.millis()
+		Time.nextMinute()
+		assert.equal(Time.timeSinceMillis(millis), 120000)
+	end,
+
 	["nanos and millis convert as Java's longs do"] = function()
 		assert.equal(Time.nanosToMillis(1999999), 1)
 		assert.equal(Time.nanosToMillis(-1999999), -1)

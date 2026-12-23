@@ -1,15 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/OreBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no bundle; constructors are construct(self, a, ore?).
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: constructors are construct(self, a, ore?).
 
 -- An ore: an overlay that drills mine its item from.
 --
 -- The translation: OreBlock(name, ore), OreBlock(ore) (named "ore-" and the item's name) and OreBlock(name), "for mod
 -- use only", are construct(self, a, ore?), told apart by their arguments: a name and an item, an item, or a name.
---
--- Partial (port/status.json): the bundle isn't ported: a wall ore's
--- name reads "???wallore???" for the word Core.bundle.get("wallore") gives, as Java's does with no bundle loaded
--- (which the content dump shows); text comes with the UI.
 local Color = require("../../../arc/graphics/Color")
 local Core = require("../../../arc/Core")
 local MultiPacker = require("../../../graphics/MultiPacker")
@@ -21,11 +17,6 @@ local OreBlock = setmetatable({}, OverlayFloor)
 OreBlock.__index = OreBlock
 
 export type OreBlock = any
-
--- Core.bundle.get(key) with no bundle loaded: I18NBundle's text for a missing key.
-local function bundleGet(key: string): string
-	return "???" .. key .. "???"
-end
 
 -- OreBlock(name, ore), OreBlock(ore) and OreBlock(name).
 function OreBlock.construct(self: OreBlock, a: any, b: any?)
@@ -53,7 +44,7 @@ function OreBlock.new(a: any, b: any?): OreBlock
 end
 
 function OreBlock.setup(self: OreBlock, ore: any)
-	self.localizedName = ore.localizedName .. (if self.wallOre then " " .. bundleGet("wallore") else "")
+	self.localizedName = ore.localizedName .. (if self.wallOre then " " .. Core.bundle:get("wallore") else "")
 	self.itemDrop = ore
 	self.mapColor:set(ore.color)
 end

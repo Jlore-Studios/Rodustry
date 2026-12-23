@@ -21,6 +21,10 @@ return function(modules: { any }, tests: Tests): Tests
 				before[i] = table.clone(module)
 			end
 			local ok, err = pcall(test)
+			local cleared, why = pcall(globals.clearGroups, hidden)
+			if ok and not cleared then
+				ok, err = false, why
+			end
 			for i, module in modules do
 				for field in table.clone(module) do
 					if before[i][field] == nil then
@@ -31,7 +35,10 @@ return function(modules: { any }, tests: Tests): Tests
 					module[field] = value
 				end
 			end
-			globals.restoreHidden(hidden)
+			local restored, reason = pcall(globals.restoreHidden, hidden)
+			if ok and not restored then
+				ok, err = false, reason
+			end
 			if not ok then
 				error(err, 0)
 			end

@@ -40,15 +40,10 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
   | `save-maps.json` | `Map` | what a map says of itself, and the order maps sort in |
   | `save-list.json` | `Maps` | the list of maps, the next one to play, imports and previews |
   | `save-previews.json` | `MapIO` | maps' pictures |
-  | `save-slots.json` | `Saves` | a client's saves: slots, playtime, autosaving, pictures, importing, what a client keeps of itself, and which save is which sector's |
 
   Some checks take seconds a file, so the specs take a sample: a second load and a play of every eighth file
   (`AGAIN`, `PLAYED`), and the pictures of every seventh (`EVERY`). Set those to 1 to check every file, as was done when
   they were written.
-- `game/Saves`. `Control` makes one, saves the game that is played as it closes, and saves a new one under its map's name
-  and the date; `Logic.sectorCapture` saves the sector on a client. A host that knows the device's language and time zone
-  sets `Saves.dateFormat` and `Saves.nameFormat`, which are English and UTC without one.
-- An array with nulls in it has its length as `n` (`Json`), and `InputHandler.controlGroups` is one.
 - In saves, the port differs from Java in this only: a patch from before patches had names is named by its text and not
   at random, and `Reads` raises an `IOException` without a `RuntimeException` around it (`savefiles.plainCauses`).
   Content-keyed sets have another order in every run of Java, so the comparison sorts them.
@@ -88,10 +83,8 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
 lane's. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and `MapObjectivesCanvas` are the `defense`
 lane's.
 
-1. M4's last check with `production`, once its save format is in `main`: every built-in map loads, and a save round-trips
-   byte for byte. `BundledMaps1` to `8` hold all 120 files to Java already; what is left is to run them with `AGAIN` and
-   `PLAYED` at 1.
-2. `LegacyIO.readServers`, once `ui` has `JoinDialog.Server`.
+M4's last check is done ([production.md](production.md), slice 8). Left: `LegacyIO.readServers`, once `ui` has
+`JoinDialog.Server`.
 
 ## Needs
 

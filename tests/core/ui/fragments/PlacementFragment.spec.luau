@@ -82,7 +82,21 @@ local BUTTONS = {
 	"blockinfo",
 	"category-units",
 }
-local ARMY = { "dagger", "dagger", "nova", "mono", "poly", "mega", "flare", "crawler", "fortress", "horizon" }
+local ARMY = {
+	"dagger",
+	"dagger",
+	"nova",
+	"mono",
+	"poly",
+	"mega",
+	"flare",
+	"crawler",
+	"fortress",
+	"horizon",
+	"renale",
+	"dummy",
+	"scathe-missile",
+}
 
 local function shows(text: string): (any, any) -> ()
 	return function(_self, into)
@@ -106,7 +120,8 @@ local function play(name: string)
 	local function block(of: string): any
 		return content:block(of)
 	end
-	local screen = { hud = true, chat = false, console = false, shift = false, x = 142, y = 379, tapped = -1 }
+	local screen =
+		{ hud = true, chat = false, console = false, shift = false, control = false, x = 142, y = 379, tapped = -1 }
 	local function says(field: string): () -> any
 		return function()
 			return (screen :: any)[field]
@@ -129,7 +144,7 @@ local function play(name: string)
 	state:set(GameState.State.playing)
 	local rules = state.rules
 	local groundZero = SectorPresets.groundZero.sector
-	rules.sector = if name == "placement0" then nil else groundZero
+	rules.sector = if name == "placement0" or name == "placement5" then nil else groundZero
 	rules.planet = Planets.serpulo
 	for i = 1, 5 do
 		rules.researched:add(unlocks[i])
@@ -147,6 +162,8 @@ local function play(name: string)
 	world.tiles:get(1, 14).overlayField = Blocks.oreCopper
 	world.tiles:get(2, 14).blockField = Blocks.sandWall
 	world.tiles:get(3, 14).floorField = Blocks.water
+	world.tiles:get(4, 14).overlayField = Blocks.characterOverlayWhite
+	world.tiles:get(4, 14).overlayData = 5 - 64 -- the letter 5, turned three times, as a byte
 
 	Vars.indexer = {
 		isBlockPresent = function(): boolean
@@ -225,6 +242,8 @@ local function play(name: string)
 
 	local flier = content:unit("flare"):create(Team.sharded)
 	flier.x, flier.y = 8, 40
+	-- only what is in the world can be hovered over
+	flier.added, units[1].added = true, true
 	flier.display = shows("flier")
 
 	local army: { any } = {}
@@ -250,6 +269,7 @@ local function play(name: string)
 	local input: any = {
 		selectedUnits = Seq.new(),
 		commandMode = false,
+		rotation = 0,
 		block = nil,
 		buildPlacementUI = function(_self: any, into: any)
 			into:add("abc"):left()
@@ -275,6 +295,9 @@ local function play(name: string)
 	}
 	Events.on(EventType.BlockInfoEvent, function()
 		tell("blockInfoEvent")
+	end)
+	Events.on(EventType.Trigger.unitCommandChange, function()
+		tell("changed")
 	end)
 	Core.app.setClipboardText = function(_self: any, text: string)
 		tell("clipboard", string.format("%x", utf8.codepoint(text)), utf8.len(text))
@@ -309,7 +332,7 @@ local function play(name: string)
 		return screen.tapped >= 0 and keys[screen.tapped + 1] == key
 	end
 	at.keyDown = function(_self: any, key: any): boolean
-		return screen.shift and key == KeyCode.shiftLeft
+		return screen.shift and key == KeyCode.shiftLeft or screen.control and key == KeyCode.controlLeft
 	end
 
 	local f = PlacementFragment.new()
@@ -339,8 +362,26 @@ local function play(name: string)
 			local event = InputEvent.new()
 			event.type = kind
 			event.keyCode = key
-			local to = e:localToStageCoordinates(Vec2.new(2, 3))
+			-- over its icon: what isn't touchable isn't clicked
+			local to = e:localToStageCoordinates(Vec2.new(e:getWidth() / 2, e:getHeight() / 2))
 			event.stageX, event.stageY = to.x, to.y
+			e:fire(event)
+		end
+	end
+	local function commands(): { any }
+		local buttons = {}
+		f.commandTable:forEach(function(e: any)
+			if Obj.instanceOf(e, ImageButton) then
+				table.insert(buttons, e)
+			end
+		end)
+		return buttons
+	end
+	local function touched(e: any)
+		if e ~= nil and e:getScene() ~= nil then
+			local event = InputEvent.new()
+			event.type = Type.enter
+			event.pointer = 0
 			e:fire(event)
 		end
 	end
@@ -355,6 +396,10 @@ local function play(name: string)
 			return "null"
 		elseif of == flier then
 			return "flier"
+		elseif type(of) == "number" then
+			return tostring(of)
+		elseif table.find(units, of) ~= nil then
+			return of.type.name
 		end
 		local i = table.find(builds, of)
 		if i ~= nil then
@@ -402,6 +447,47 @@ local function play(name: string)
 			screen.tapped = -1
 		end,
 		shift = truly(screen, "shift"),
+		control = truly(screen, "control"),
+		close = function()
+			for _, of in unlocks do
+				of.unlocked = false
+			end
+			rules.researched:clear()
+		end,
+		turned = function()
+			tell(input.rotation)
+		end,
+		self = function(v)
+			units[1]:set(8, 40)
+			local tree = Team.sharded:data():tree()
+			tree:clear()
+			if v > 0 then
+				tree:insert(units[1])
+			end
+		end,
+		hoverable = function(v)
+			flier.type.hoverable = v > 0
+		end,
+		away = function(v)
+			flier:set(8 + v, 40)
+		end,
+		name = function(v)
+			local long = "abc cab abc cab abc cab abc cab abc"
+			unlocks[1].localizedName = if v > 0 then long else "conveyor"
+			content:item("copper").localizedName = if v > 0 then long else "copper"
+		end,
+		hold = function(v)
+			touched(stackAt(v))
+		end,
+		holdCommand = function(v)
+			touched(commands()[v + 1])
+		end,
+		wheel = function()
+			Core.scene:setScrollFocus(f.blockPane)
+		end,
+		wheeled = function()
+			tell(Core.scene:getScrollFocus() == f.blockPane)
+		end,
 		mouse = function(v)
 			screen.x, screen.y = v // 1000, v % 1000
 		end,
@@ -542,22 +628,17 @@ local function play(name: string)
 		end,
 		order = function(v)
 			local unit = army[v // 10 + 1]
-			local commands = Seq.with()
+			local all = Seq.with()
 			for _, command in unit.type.commands do
-				commands:add(command)
+				all:add(command)
 			end
-			unit.controller.commandField = commands:get(v % 10 % commands.size)
+			unit.controller.commandField = all:get(v % 10 % all.size)
 		end,
 		stance = function(v)
 			army[v // 10 + 1].controller:setStance(content:unitStances():get(v % 10))
 		end,
 		command = function(v)
-			local buttons = {}
-			f.commandTable:forEach(function(e: any)
-				if Obj.instanceOf(e, ImageButton) then
-					table.insert(buttons, e)
-				end
-			end)
+			local buttons = commands()
 			if fragments.client and buttons[v + 1] ~= nil then
 				buttons[v + 1]:fireClick()
 			end
@@ -608,7 +689,7 @@ local function played(from: number, to: number): () -> ()
 		end
 		-- the statics of the content classes are those of the content loaded last
 		local content = ContentLoader.new()
-		local icons = Fonts.unicodeIcons
+		local unicode = Fonts.getUnicode
 		local billions, millions, thousands = UI.billions, UI.millions, UI.thousands
 		local ok, e = pcall(screens.hosted, vectors, function()
 			Events.clear()
@@ -636,7 +717,9 @@ local function played(from: number, to: number): () -> ()
 					of.localizedName = of.name
 				end
 			end
-			Fonts.unicodeIcons = { conveyor = 0xe801, duo = 0xf8ff }
+			Fonts.getUnicode = function(of: string): number
+				return if of == "conveyor" then 0xe801 elseif of == "duo" then 0xf8ff else 0
+			end
 			local function client(): boolean
 				return fragments.client
 			end
@@ -651,7 +734,7 @@ local function played(from: number, to: number): () -> ()
 				play(`placement{i}`)
 			end
 		end)
-		Fonts.unicodeIcons = icons
+		Fonts.getUnicode = unicode
 		UI.billions, UI.millions, UI.thousands = billions, millions, thousands
 		if not ok then
 			error(e, 0)
@@ -661,5 +744,6 @@ end
 
 return keep({ Core, Vars }, {
 	["blocks are picked, hovered over and units commanded as Java's"] = played(0, 0),
+	["long combos, what is picked with its config and units of few orders"] = played(5, 5),
 	["and through random steps"] = played(1, 4),
 })
