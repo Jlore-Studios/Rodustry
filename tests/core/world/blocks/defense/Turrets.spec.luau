@@ -149,9 +149,13 @@ return {
 		assert.errors(function()
 			turret:icons()
 		end, "not yet ported (Core.atlas)", "no regions loaded, so finalIcons reaches for the atlas")
-		assert.errors(function()
-			turret:placeEnded({}, nil, 0, nil)
-		end, "not yet ported")
+		-- Placed facing up, the turret's own building starts turned up. Any other is left as it is.
+		local placed: any = setmetatable({ rotation = 1, rotationField = 0 }, Turret.TurretBuild)
+		turret:placeEnded({ build = placed }, nil, 1, nil)
+		assert.equal(placed.rotationField, 90)
+		local other: any = { rotation = 1, rotationField = 0 }
+		turret:placeEnded({ build = other }, nil, 1, nil)
+		assert.equal(other.rotationField, 0)
 	end,
 
 	["a ground-blind turret skips the overlap check, and a negative cooldown takes the reload"] = function()
@@ -216,12 +220,13 @@ return {
 		assert.equal(consumer.filter(copper), true)
 		assert.equal(consumer.filter(coal), false)
 		consumer:display({}) -- upstream's anonymous override shows nothing
-		local fakeBuild: any = {
+		-- Upstream's filter asks for an ItemTurretBuild.
+		local fakeBuild: any = setmetatable({
 			ammo = Seq.new(),
 			cheating = function(_self: any): boolean
 				return false
 			end,
-		}
+		}, ItemTurret.ItemTurretBuild)
 		assert.equal(consumer:efficiency(fakeBuild), 0, "no ammo held")
 		fakeBuild.ammo:add({ amount = 2 })
 		assert.equal(consumer:efficiency(fakeBuild), 0, "less than a shot held")

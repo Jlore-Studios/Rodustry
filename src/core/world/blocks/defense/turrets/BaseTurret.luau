@@ -126,7 +126,9 @@ function BaseTurret.setBars(self: BaseTurret)
 	Block.setBars(self)
 
 	if self.activationTime > 0 then
-		notPorted("UI")
+		self:addBar("activationtimer", function(_entity: any): any
+			return notPorted("UI")
+		end)
 	end
 end
 

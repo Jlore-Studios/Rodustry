@@ -15,8 +15,8 @@
 --   - Java's (int) cast of a float is Num.toInt, Math.max of floats Num.max, and every float step of calculateRange
 --     and init Num.f32.
 --   - Sounds (Sounds.none, blockHeal, explosion, ...) aren't ported (LICENSES.md): the fields stay nil, which the
---     content check skips. unitSort (UnitSorts.closest) and shootPattern aren't ported either: the fields stay nil,
---     which the dump reads back as a lambda marker.
+--     content check skips. unitSort is a function, which the dump only marks as one: titan's bullets get theirs in
+--     Blocks.sorts.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The bullet entity (M9): create, createNet, createBullet, init(bullet), update and its kin, hit and its kin,
@@ -38,6 +38,7 @@ local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local Seq = require("../../arc/struct/Seq")
 local StatusEffects = require("../../content/StatusEffects")
+local UnitSorts = require("../UnitSorts")
 local Vars = require("../../Vars")
 
 local f32 = Num.f32
@@ -149,7 +150,7 @@ function BulletType.construct(self: BulletType, speed: number?, damage: number?)
 	-- Intensity of applied status effect in terms of duration.
 	self.statusDuration = 480
 	-- Turret only. Function for choosing which unit to target. Overrides turret sorting
-	self.unitSort = nil
+	self.unitSort = UnitSorts.closest
 	-- Chance for this bullet to apply a status effect
 	self.statusChance = 1
 	-- Turret only. If false, blocks will not be targeted.
