@@ -5,6 +5,7 @@
 -- here, so the list can only shrink.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local replay = require("../../../../productionreplay")
 
 -- The error a scenario stops at. None waits now.
@@ -27,4 +28,4 @@ for _, scenario in replay.scenarios do
 	end
 end
 
-return tests
+return keep({}, tests)

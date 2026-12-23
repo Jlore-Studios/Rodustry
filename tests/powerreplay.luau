@@ -38,6 +38,7 @@ local NuclearReactor = require("../src/core/world/blocks/power/NuclearReactor")
 local Num = require("../src/core/java/Num")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local PowerGenerator = require("../src/core/world/blocks/power/PowerGenerator")
+local Lightning = require("../src/core/entities/Lightning")
 local Pools = require("../src/core/arc/util/pooling/Pools")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Puddles = require("../src/core/entities/Puddles")
@@ -452,6 +453,8 @@ local function reset(scenario: any)
 	Time.time = 0
 	Time.delta = 1
 	PowerNode.maxRange = 0
+	-- Java's static, which each lightning raises: its branches follow from it.
+	Lightning.lastSeed = 0
 	Vars.state = GameState.new()
 	Mathf.rand:setSeed(20261223)
 	Vars.world, worldListening = listeners.capture(World.new)

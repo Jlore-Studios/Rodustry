@@ -8,6 +8,7 @@
 -- that they stop at the missing module instead. Once they are, the probes below take their functions' place.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local Blocks: any = require("../../../../../src/core/content/Blocks")
 local AutoDoor: any = require("../../../../../src/core/world/blocks/defense/AutoDoor")
 local BaseShield: any = require("../../../../../src/core/world/blocks/defense/BaseShield")
@@ -1103,4 +1104,4 @@ tests["TargetDummy pulls its unit back and counts the damage"] = function()
 	end)
 end
 
-return tests
+return keep({}, tests)

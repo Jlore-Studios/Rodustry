@@ -8,6 +8,7 @@
 -- first ones, every sixteenth and the last, each with the hash up to it, so a failure says where the two part.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local Angles = require("../../../src/core/arc/math/Angles")
 local Blocks = require("../../../src/core/content/Blocks")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
@@ -348,7 +349,7 @@ local KINDS: { [string]: any } = {
 }
 local TARGETS: { [string]: boolean } = { auto = true, defense = true, defenseBullet = true, ["repair"] = true }
 
-return {
+return keep({}, {
 	["every unit type's weapons fire as Java's do"] = function()
 		withGame(function()
 			local data = read("weapons")
@@ -435,4 +436,4 @@ return {
 			end
 		end)
 	end,
-}
+})

@@ -4,8 +4,9 @@
 -- (tests/productiondraws.luau, over upstream's own sprites).
 
 local draws = require("../../../../productiondraws")
+local keep = require("../../../../keep")
 
-return {
+return keep({}, {
 	["the buildings draw as Java's do"] = function()
 		draws.with(draws.builds)
 	end,
@@ -18,4 +19,4 @@ return {
 	["a crafter shows where its liquids come out"] = function()
 		draws.with(draws.overlays)
 	end,
-}
+})

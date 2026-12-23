@@ -16,9 +16,19 @@ See [LANES.md](../LANES.md).
     Double boxed, so a value that was read is written back the same.
   - `src/core/java/JavaArray.luau`: an array's element type, and its length if it holds nulls. A byte[] is a `buffer`.
 
+- `JsonIO`, and what reads and writes through it: `Rules.copy`, `TeamRules`, `SpawnGroup.read`, `Attributes`,
+  `MapMarkers.read` and `write`, `TypeIO`'s rules, objectives and markers, and `Maps`' filters and waves (`Maps` is
+  partial: no list of maps). `save-json.json` holds Java's answers. For other lanes:
+  - `JsonIO.write(object, class?)` takes the class of an array, which Luau can't tell.
+  - Tags and serializers take a `Class.forName(...)` while a module loads. A class table makes `Class` load every ported
+    module, which hangs if one of them is still loading.
+  - A number read with no type to say what it is (a tag `c:3`) is a boxed Float, as Java's is.
+- `ContentLoader.setTemporaryMapper` takes, by type, `{ n = length, [id + 1] = content }`.
+
 ## Next
 
-1. `SaveVersion` and every version, then `SaveIO` and `MapIO`, with `SaveMeta` and `Map`.
+1. `SaveVersion` and every version, then `SaveIO` and `MapIO`, with `SaveMeta` and `Map`. `world`'s
+   `lane/world-02-building-behavior` has Tile's writes and World's map load.
 2. `Schematic` and `Schematics`, `Maps`, `game/Saves`.
 3. With `world`: every built-in map loads, and a save round-trips byte for byte.
 4. `TypeIO`'s missing paths, as the lanes below land.
@@ -34,12 +44,12 @@ See [LANES.md](../LANES.md).
   - A config or a value read from a save can be a boxed `JavaNumber`. Read it with `JavaNumber.toDouble`, and ask
     `JavaNumber.instanceOf` where Java asks `instanceof Number`.
   - Where Java calls `TypeIO.writeObject` with a `double` (`LogicBlock`), call `TypeIO.writeObjectDouble`.
-- `world`: `ContentLoader.setTemporaryMapper`, and `World`'s loading calls, for `SaveVersion`.
-- `arc`: `Json`'s field reflection (`readFields`, `writeFields`, `setElementType`), for `JsonIO`, `SaveMeta` and rules.
-- `game`: the whole of `Rules`, for `JsonIO`.
+- `view`: `PlanetParams` (`Rules.planetBackground`) and `SoundControl.findMusic` (`MusicContainer.get`).
 - `ai`: `LogicAI`, `CommandAI`, `AssemblerAI` and `GroundAI`. `systems`: `LMarkerControl`. Both for `TypeIO`.
 
 ## Open problems
 
 - `Effect.get(id)` finds none of the game's effects: `ContentData` keeps them out of `Effect.all`. `TypeIO.readEffect`
   reads `ContentData.effects()` instead.
+- Java writes the class of a number whose type nothing says, even one the game set itself (`{class: java.lang.Integer,
+  value: 1}`). `JsonIO` writes it for a boxed number only, and a plain one bare.
