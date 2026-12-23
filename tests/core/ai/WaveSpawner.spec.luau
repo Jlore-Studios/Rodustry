@@ -20,6 +20,7 @@ local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
+local WaveSpawner = require("../../../src/core/ai/WaveSpawner")
 
 local worlds: any = json.decode(fs.readFile("data/upstream/vectors/pathspawner.json"))
 
@@ -127,13 +128,15 @@ return pathworlds.tests({
 	["a wave asks each group for Java's units, in its order"] = function()
 		for _, w in worlds do
 			local spawner = load(w)
-			-- What a shockwave does waits for Damage; Java's killed nothing here.
+			-- The shockwaves are small here, as Java's were: they would destroy the player's core.
 			local shocks = 0
-			spawner.doShockwave = function()
+			spawner.doShockwave = function(...: any)
 				shocks += 1
+				WaveSpawner.doShockwave(...)
 			end
 			local state = Vars.state
 			state.rules.attackMode = true
+			state.rules.dropZoneRadius = 4
 			for _, want in w.waves do
 				local out: { any } = {}
 				state.rules.spawns = groups(w, out)
@@ -275,8 +278,52 @@ return pathworlds.tests({
 		end
 	end,
 
-	["a shockwave's damage isn't ported yet"] = function()
-		local spawner = load(worlds[1])
+	["a loaded world has a prebuild AI's plans in Java's order, if its team has a core"] = function()
+		local planned = {
+			"router",
+			"duo",
+			"conveyor",
+			"mechanical-drill",
+			"core-shard",
+			"silicon-smelter",
+			"conveyor",
+			"combustion-generator",
+			"power-node",
+			"ground-factory",
+			"copper-wall",
+			"pneumatic-drill",
+			"salvo",
+			"mender",
+			"duo",
+			"container",
+		}
+		local sorted = 0
+		for _, w in worlds do
+			load(w)
+			local teams = { Team.sharded, Team.crux, Team.green }
+			for _, team in teams do
+				Vars.state.rules.teams:get(team).prebuildAi = true
+				local plans = Vars.state.teams:get(team).plans
+				for at, name in planned do
+					plans:addLast({ x = at - 1, y = 3, rotation = 0, block = Vars.content:block(name), removed = false })
+				end
+			end
+			Events.fire(EventType.WorldLoadEvent.new())
+			for i, team in teams do
+				local order = {}
+				for _, plan in Vars.state.teams:get(team).plans do
+					table.insert(order, plan.x)
+				end
+				assert.equal(order, w.plans[i], `{w.name}, team {team.id}`)
+				if order[1] ~= 0 then
+					sorted += 1
+				end
+			end
+		end
+		assert.truthy(sorted > 0)
+	end,
+
+	["a shockwave leaves the buildings Java's leaves"] = function()
 		local shockwave = Fx.spawnShockwave
 		local shown: any
 		Fx.spawnShockwave = {
@@ -284,10 +331,29 @@ return pathworlds.tests({
 				shown = { ... }
 			end,
 		}
-		local ok, err = pcall(spawner.doShockwave, spawner, 5, 6)
+		local ok, err = pcall(function()
+			for _, w in worlds do
+				local spawner = load(w)
+				for _, op in w.overlayOps do
+					pathworlds.apply(op.op)
+				end
+				for _, shock in w.shocks do
+					Vars.state.rules.dropZoneRadius = shock.radius
+					spawner:doShockwave(100.5, 90.25)
+					assert.equal(shown, { 100.5, 90.25, shock.radius })
+					local left = {}
+					for _, tile in Vars.world.tiles do
+						if tile.build ~= nil and tile:isCenter() then
+							table.insert(left, { tile.x, tile.y, tile:team().id, tile.build.health })
+						end
+					end
+					assert.equal(left, shock.left, `{w.name}, {shock.radius}`)
+				end
+			end
+		end)
 		Fx.spawnShockwave = shockwave
-		assert.equal(shown, { 5, 6, 300 })
-		assert.equal(ok, false)
-		assert.truthy(string.find(tostring(err), "WaveSpawner: not yet ported (Damage.damage)", 1, true) ~= nil)
+		if not ok then
+			error(err, 0)
+		end
 	end,
 })
