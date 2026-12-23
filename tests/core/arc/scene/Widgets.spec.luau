@@ -680,7 +680,7 @@ end
 ops["@tooltip"] = function(o)
 	local tip = Tooltip.new(
 		function(t: any)
-			t:add(leaf(o, 1))
+			t:add(leaf(o, if o.m == 7 then 6 else 1))
 		end,
 		if o.m < 3
 			then function()
@@ -1048,6 +1048,20 @@ cases["the widgets do what Java's do"] = function()
 			error(e, 0)
 		end
 	end)
+end
+
+cases["the tooltips start with upstream's times and distances"] = function()
+	local t: any
+	scenes.hosted(function()
+		t = Tooltips.new()
+	end)
+	assert.equal(t.initialTime, 2)
+	assert.equal(t.time, 2)
+	assert.equal(t.subsequentTime, 0)
+	assert.equal(t.resetTime, 1.5)
+	assert.equal(t.offsetX, 15)
+	assert.equal(t.offsetY, 19)
+	assert.equal(t.edgeDistance, 7)
 end
 
 return cases
