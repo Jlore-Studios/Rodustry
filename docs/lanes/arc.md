@@ -140,7 +140,7 @@ sibling read whole. What it found is held to `arcreading.json` (`tools/extract/V
 - A float parameter that Java rounds as it's passed (`Interval`, `Strings.fixed`, `Ridged`'s frequency) isn't rounded here:
   pass a float.
 - `Simplex.rawTiled`'s last digit, which is the platform's sine's. Nothing calls it.
-- `Time.update` called by a task that `Time.update` runs: Java then runs the finished tasks again, and errors.
+- `Time.update` called by a task that `Time.update` runs: Java then leaves finished tasks in its list. Nothing calls it so.
 
 An array with nulls is a Luau array with its length in `n` (`table.pack`), for `ObjectSet.addAll`, `ObjectMap.putAll`,
 `Sort.sort`, `Log.infoList`, `Strings.join` and `Json`. A `JsonValue`'s `toJson` of a null is nil. `JsonWriter.value` takes a whole
