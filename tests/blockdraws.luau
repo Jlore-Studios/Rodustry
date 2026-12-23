@@ -7,6 +7,7 @@
 local assert = require("./assert")
 local AssemblerAI = require("../src/core/ai/types/AssemblerAI")
 local Block: any = require("../src/core/world/Block")
+local blockmenus = require("./blockmenus")
 local BuildPayload = require("../src/core/world/blocks/payloads/BuildPayload")
 local BuildPlan = require("../src/core/entities/units/BuildPlan")
 local Color = require("../src/core/arc/graphics/Color")
@@ -15,6 +16,8 @@ local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local drawn = require("./drawn")
 local DrawList: any = require("../src/view/DrawList")
+local Fonts = require("../src/core/ui/Fonts")
+local I18NBundle = require("../src/core/arc/util/I18NBundle")
 local Icon = require("../src/core/gen/Icon")
 local Items = require("../src/core/content/Items")
 local LaunchPad = require("../src/core/world/blocks/campaign/LaunchPad")
@@ -502,6 +505,66 @@ local function launches(file: any)
 	assert.equal(difference, nil)
 end
 
+-- What drawing gives with a font and the bundle's own texts, on an empty map of 60 by 60 (Draws.written).
+local function written(list: any, drawing: () -> ())
+	local bundle, outline = Core.bundle, Fonts.outline
+	Core.bundle = I18NBundle.createEmptyBundle()
+	Core.bundle:getProperties():put("bar.cargounitcap", "Too many Units")
+	Core.bundle:getProperties():put("bar.nobatterypower", "no Power, 0")
+	Fonts.outline = blockmenus.font()
+	Vars.renderer = { pixelate = false } :: any
+	Vars.world.tiles = Tiles.new(60, 60)
+	Vars.world.tiles:fill()
+	Draw.reset()
+	Draw.scl()
+	Draw.z(Layer.block)
+	list:begin()
+	local ok, err = pcall(drawing)
+	probe()
+	Core.bundle, Fonts.outline = bundle, outline
+	if not ok then
+		error(err, 0)
+	end
+end
+
+-- A cargo loader being placed, where there may be no more units and where there may be one.
+local function full(file: any)
+	local list = setup(file.regions)
+	local loader, rules = block("unit-cargo-loader"), Vars.state.rules
+	local variable, cap, player = rules.unitCapVariable, rules.unitCap, Vars.player
+	rules.unitCapVariable = false
+	Vars.player = { team = Team.sharded } :: any
+	local difference: string? = nil
+	for _, case in file.full do
+		rules.unitCap = case[1]
+		written(list, function()
+			loader:drawPlace(1004, 7, 0, case[2])
+		end)
+		difference = difference or drawn.difference(list, case[3])
+	end
+	rules.unitCapVariable, rules.unitCap, Vars.player = variable, cap, player
+	assert.equal(difference, nil)
+end
+
+-- An accelerator that is looked at, short of power or not, launching or not.
+local function lacking(file: any)
+	local list = setup(file.regions)
+	local kind = block("interplanetary-accelerator")
+	local need = kind.powerBufferRequirement
+	local difference: string? = nil
+	for _, case in file.lacking do
+		kind.powerBufferRequirement = fromBits(case[1])
+		local build = building(kind.name, 14, 15, 903)
+		build.launching = case[2]
+		written(list, function()
+			build:drawSelect()
+		end)
+		difference = difference or drawn.difference(list, case[3])
+	end
+	kind.powerBufferRequirement = need
+	assert.equal(difference, nil)
+end
+
 -- Runs a test in the replay's game, which it leaves as it was.
 local function scoped(test: (...any) -> ()): (...any) -> ()
 	return function(...: any)
@@ -527,6 +590,8 @@ blockdraws.clips = scoped(clips)
 blockdraws.pods = scoped(pods)
 blockdraws.beam = scoped(beam)
 blockdraws.launches = scoped(launches)
+blockdraws.full = scoped(full)
+blockdraws.lacking = scoped(lacking)
 
 -- A spec's tests: one for each case, by its block and its place among that block's.
 function blockdraws.tests(file: any, before: ((case: any) -> ())?): { [string]: () -> () }
@@ -552,6 +617,16 @@ function blockdraws.tests(file: any, before: ((case: any) -> ())?): { [string]: 
 	if file.pods ~= nil then
 		tests["a launch pad's pod draws as Java's does"] = function()
 			blockdraws.pods(file)
+		end
+	end
+	if file.full ~= nil then
+		tests["a cargo loader placed at the cap says so, as Java's does"] = function()
+			blockdraws.full(file)
+		end
+	end
+	if file.lacking ~= nil then
+		tests["an accelerator short of power says so, as Java's does"] = function()
+			blockdraws.lacking(file)
 		end
 	end
 	if file.launches ~= nil then

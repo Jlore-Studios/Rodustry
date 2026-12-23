@@ -1392,7 +1392,7 @@ function FetchI.run(self: any, _exec: LExecutor)
 		result:setobj(at(if isUnitType(extra) then data:unitCache(extra) else data.units))
 	elseif type == FetchType.player then
 		local player = at(data.players)
-		local unit: any = if player == nil then nil else player:unit()
+		local unit: any = if player == nil then nil else player.unit
 		result:setobj(if EntityProcess.is(unit, "BlockUnitComp") then unit.tile else unit)
 	elseif type == FetchType.core then
 		result:setobj(at(data.cores))

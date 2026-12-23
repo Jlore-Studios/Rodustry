@@ -81,7 +81,10 @@ return keep({ Core, Vars }, {
 		for _, list in { kinds.item, kinds.liquid, kinds.status, kinds.block, kinds.unit } do
 			for _, content in list do
 				content:loadIcon()
-				content:load()
+				local ok, why: any = pcall(content.load, content)
+				if not ok then
+					error(`{content.name}: {why}`, 0)
+				end
 			end
 		end
 

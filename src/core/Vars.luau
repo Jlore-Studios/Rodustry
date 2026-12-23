@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/Vars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no loading of settings, languages or loggers.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no list of locales or BeControl.
 
 -- The game's globals. Upstream keeps them as static fields that Vars.init() and the launcher fill in; here they are
 -- this module's fields, which a host (and each test) sets up the same way.
@@ -8,8 +8,8 @@
 -- tests/core/Vars.spec.luau holds the constants to Java's (world-vars.json).
 --
 -- Partial (port/status.json). Not yet ported:
--- - The launcher's part: loadSettings and the loggers, and the screens' languages (locales).
--- - The globals whose classes aren't: emptyMap (Map), becontrol and netClient.
+-- - locales, the languages a player can pick: init() sorts them by the names LanguageDialog has for them.
+-- - The globals whose classes aren't: becontrol.
 -- charset, mainExecutor, javaPath, the caches of the server list and the web addresses are Java's own, or the platform's.
 local Color = require("./arc/graphics/Color")
 local ContentLoader = require("./core/ContentLoader")
@@ -19,15 +19,25 @@ local Env = require("./world/meta/Env")
 local EventType = require("./game/EventType")
 local Events = require("./arc/Events")
 local GameState = require("./core/GameState")
+local Log = require("./arc/util/Log")
 local Net = require("./net/Net")
+local Num = require("./java/Num")
 local PhysicsProcess = require("./async/PhysicsProcess")
 local Rules = require("./game/Rules")
+local Throwable = require("./java/Throwable")
 local Waves = require("./game/Waves")
 local Version = require("./core/Version")
 local World = require("./core/World")
 
+local f32 = Num.f32
+
 local Vars = {}
 
+-- Whether to load locales.
+Vars.loadLocales = true
+-- Whether the logger is loaded.
+Vars.loadedLogger = false
+Vars.loadedFileLogger = false
 -- Whether the game failed to launch last time.
 Vars.failedToLaunch = false
 -- Name of current Steam player.
@@ -274,7 +284,7 @@ Vars.schematicDirectory = nil :: any
 Vars.tmpDirectory = nil :: any
 
 -- Where custom maps, their previews and saves are kept. Null in upstream until init() runs, and the same here: init()
--- makes them in the settings' data directory, or beside the asset cache where the host has made no settings.
+-- makes them in the settings' data directory, or beside the asset cache where the host has made no settings or files.
 Vars.customMapDirectory = nil :: any
 Vars.mapPreviewDirectory = nil :: any
 Vars.saveDirectory = nil :: any
@@ -289,6 +299,9 @@ Vars.bufferSize = 8192
 
 -- Whether most autosaving is disabled. Internal use only!
 Vars.disableSave = false
+
+-- Empty map, indicates no current map. Null in upstream until init() runs, and the same here.
+Vars.emptyMap = nil :: any
 
 -- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
 Vars.schematics = nil :: any
@@ -384,6 +397,8 @@ function Vars.init()
 	Vars.customMapDirectory = directory("maps/")
 	Vars.mapPreviewDirectory = directory("previews/")
 	Vars.saveDirectory = directory("saves/")
+	Vars.emptyMap = (require :: any)("./maps/Map").new((require :: any)("./arc/struct/StringMap").new())
+	GameState.emptyMap = Vars.emptyMap
 	initDirectories()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
@@ -447,6 +462,187 @@ function Vars.finishLaunch()
 
 	if Vars.launchIDFile ~= nil then
 		Vars.launchIDFile:delete()
+	end
+end
+
+-- By a level's ordinal, from 1.
+local TAGS = { "[green][D][]", "[royal][I][]", "[yellow][W][]", "[scarlet][E][]", "" }
+local STAGS = { "&lc&fb[D]", "&lb&fb[I]", "&ly&fb[W]", "&lr&fb[E]", "" }
+
+-- Prints what is logged, and shows it in the console, which gets what was logged before it was there once the client has
+-- loaded.
+function Vars.loadLogger()
+	if Vars.loadedLogger then
+		return
+	end
+
+	local ColorCodes = (require :: any)("./arc/util/ColorCodes")
+	local OS = (require :: any)("./arc/util/OS")
+	local Strings = (require :: any)("./arc/util/Strings")
+
+	local logBuffer: { string } = {}
+	Log.logger = function(level, text)
+		local result = text
+		print(Log.format(STAGS[level.ordinal + 1] .. "&fr " .. text))
+
+		result = TAGS[level.ordinal + 1] .. " " .. result
+
+		if not Vars.headless and (Vars.ui == nil or Vars.ui.consolefrag == nil) then
+			table.insert(logBuffer, result)
+		elseif not Vars.headless then
+			if not OS.isWindows then
+				for _, code in ColorCodes.values do
+					result = Strings.replace(result, code, "")
+				end
+			end
+
+			Vars.ui.consolefrag:addMessage(Log.removeColors(result))
+		end
+	end
+
+	Events.on(EventType.ClientLoadEvent, function()
+		for _, message in logBuffer do
+			Vars.ui.consolefrag:addMessage(message)
+		end
+	end)
+
+	Vars.loadedLogger = true
+end
+
+-- Writes what is logged to a file too: last_log.txt in the data directory without one.
+function Vars.loadFileLogger(to: any?)
+	if Vars.loadedFileLogger then
+		return
+	end
+
+	local file: any = to
+	if file == nil then
+		local store = (require :: any)("./arc/Core").settings
+		store:setAppName(Vars.appName)
+
+		file = store:getDataDirectory():child("last_log.txt")
+	end
+
+	if not file:parent():exists() then
+		file:parent():mkdirs()
+	end
+
+	local ok, e = pcall(function()
+		local writer = file:writer(false)
+		local log = Log.logger
+		Log.logger = function(level, text)
+			log(level, text)
+
+			-- A line that can't be written is ignored. Upstream prints the error.
+			pcall(function()
+				writer:write(`[{string.upper(string.sub(level.name, 1, 1))}] {Log.removeColors(text)}\n`)
+				writer:flush()
+			end)
+		end
+	end)
+	if not ok then
+		-- handle log file not being found
+		Log.errThrowable(Throwable.of(e))
+	end
+
+	Vars.loadedFileLogger = true
+end
+
+-- Loads the settings and the key bindings, and the text of the player's language.
+function Vars.loadSettings()
+	local Core = (require :: any)("./arc/Core")
+	local I18NBundle = (require :: any)("./arc/util/I18NBundle")
+	local KeyBind = (require :: any)("./arc/input/KeyBind")
+	local Locale = (require :: any)("./java/Locale")
+	local Scl = (require :: any)("./arc/scene/ui/layout/Scl")
+	local Time = (require :: any)("./arc/util/Time")
+	local store = Core.settings
+	store:setJson((require :: any)("./io/JsonIO").json)
+	store:setAppName(Vars.appName)
+
+	if Vars.steam or Version.isSteam then
+		store:setDataDirectory(Core.files:localString("saves/"))
+	end
+
+	--needed to make sure binding values are correct
+	Vars.android = Core.app:isAndroid()
+	store:defaults({ "locale", "default", "blocksync", true } :: { any })
+	store:setAutosave(false)
+	store:load()
+
+	--this should not be necessary, but in case Binding is initialized before Settings#load(), do that here
+	for _, bind in KeyBind.all do
+		bind:load()
+	end
+
+	local Binding = (require :: any)("./input/Binding")
+	Binding.init()
+
+	--https://github.com/Anuken/Mindustry/issues/8483
+	if store:getInt("uiscale") == 5 then
+		store:put("uiscale", 100)
+	end
+
+	Scl.setProduct(f32(math.max(store:getInt("uiscale", 100), 25) / 100))
+
+	if not Vars.loadLocales then
+		return
+	end
+
+	--try loading external bundle
+	local handle = Core.files:localString("bundle")
+	local external = pcall(function()
+		Core.bundle = I18NBundle.createBundle(handle, Locale.ENGLISH)
+
+		Log.info("NOTE: external translation bundle has been loaded.")
+
+		if not Vars.headless then
+			Time.run(10, function()
+				Vars.ui:showInfo(Core.bundle:format("bundle.external", { handle:absolutePath() }))
+			end)
+		end
+	end)
+	if not external then
+		--no external bundle found
+
+		handle = Core.files:internal("bundles/bundle")
+		local locale
+		local loc = store:getString("locale")
+		if loc == "default" then
+			locale = Locale.getDefault()
+		elseif string.find(loc, "_", 1, true) ~= nil then
+			local split = string.split(loc, "_")
+			locale = Locale.new(split[1], split[2])
+		else
+			locale = Locale.new(loc)
+		end
+
+		Locale.setDefault(locale)
+		Core.bundle = I18NBundle.createBundle(handle, locale)
+
+		--router
+		if locale:toString() == "router" then
+			local Strings = (require :: any)("./arc/util/Strings")
+			local defBundle = I18NBundle.createBundle(Core.files:internal("bundles/bundle"))
+			local router = utf8.char((require :: any)("./gen/Iconc").blockRouter)
+			for _, s in Core.bundle:getKeys() do
+				local text = string.gsub(Strings.stripColors(defBundle:get(s)), utf8.charpattern, function(char)
+					return if string.find(char, "%s") ~= nil then char else router
+				end)
+				Core.bundle:getProperties():put(s, text)
+			end
+		end
+	end
+
+	local globalBundle = (require :: any)("./arc/struct/StringMap").new()
+	local PropertiesUtils = (require :: any)("./arc/util/io/PropertiesUtils")
+	PropertiesUtils.load(globalBundle, Core.files:internal("bundles/global.properties"):reader("UTF-8"))
+	Core.bundle:getProperties():putAll(globalBundle)
+
+	if not Vars.headless then
+		Core.app:post(function()
+			(require :: any)("./ui/Fonts").loadExtraFonts()
+		end)
 	end
 end
 

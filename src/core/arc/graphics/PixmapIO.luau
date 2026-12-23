@@ -257,6 +257,10 @@ local function paeth(a: number, b: number, c: number): number
 end
 
 local function getImage(self: PngReader, bb: buffer)
+	if self.imgData == nil then
+		-- No IHDR chunk made it: Inflater.setInput's exception.
+		error('NullPointerException: Cannot read the array length because "input" is null', 0)
+	end
 	local width, height, bitDepth, colorType = self.width, self.height, self.bitDepth, self.colorType
 	-- bpx bytes per pixel, wT total output width, v scanline width
 	local bpx = if colorType == ctypePalette then 1 elseif colorType == ctypeRgb then 3 else 4

@@ -16,15 +16,19 @@ import arc.backend.headless.*;
 import arc.files.*;
 import arc.func.*;
 import arc.graphics.*;
+import arc.graphics.g2d.*;
 import arc.input.*;
 import arc.input.KeyBind;
+import arc.input.GestureDetector.*;
 import arc.math.*;
 import arc.math.geom.*;
 import arc.mock.*;
 import arc.scene.*;
+import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
+import mindustry.ai.*;
 import mindustry.ai.types.*;
 import mindustry.audio.*;
 import mindustry.content.*;
@@ -37,6 +41,7 @@ import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
+import mindustry.graphics.*;
 import mindustry.input.*;
 import mindustry.net.*;
 import mindustry.net.Net;
@@ -80,6 +85,7 @@ public class VectorsAiInput{
                     add(Vars.netServer = new NetServer());
                     Vars.content.init();
                     java.nio.file.Files.write(dir.resolve("ai-input.json"), input().getBytes(StandardCharsets.UTF_8));
+                    java.nio.file.Files.write(dir.resolve("ai-input-draws.json"), draws().getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -101,6 +107,7 @@ public class VectorsAiInput{
     static class Log{
         static final int KEEP = 4, STEP = 48;
         int hash = 0x811c9dc5, rows = 0;
+        boolean all;
         List<String> kept = new ArrayList<>();
 
         void row(Object... values){
@@ -111,7 +118,7 @@ public class VectorsAiInput{
                 join.add(Integer.toString(b));
             }
             // [its index, the hash after it, its values]
-            if(rows < KEEP || rows % STEP == 0 || Integer.valueOf(LAST).equals(values[0])) kept.add("[" + rows + "," + hash + "," + join + "]");
+            if(all || rows < KEEP || rows % STEP == 0 || Integer.valueOf(LAST).equals(values[0])) kept.add("[" + rows + "," + hash + "," + join + "]");
             rows++;
         }
 
@@ -193,6 +200,8 @@ public class VectorsAiInput{
     static class PlayerProbe extends Player{
         Unit of;
         boolean gone;
+        final Seq<BuildPlan> previews = new Seq<>();
+        @Override public Seq<BuildPlan> getPreviewPlans(){ return previews; }
         @Override public Unit unit(){ return of; }
         @Override public boolean dead(){ return gone; }
         @Override public boolean isBuilder(){ return !gone && of.canBuild(); }
@@ -230,6 +239,7 @@ public class VectorsAiInput{
     }
 
     static class Inventory extends BlockInventoryFragment{
+        @Override public void build(Group parent){ log.row(CALLED, 16); }
         @Override public void showFor(Building b){ log.row(CALLED, 10, code(b)); }
         @Override public void hide(){ if(log != null) log.row(CALLED, 11); }
     }
@@ -237,6 +247,7 @@ public class VectorsAiInput{
     static class Config extends BlockConfigFragment{
         boolean shown, mouse;
         Building on;
+        @Override public void build(Group parent){ log.row(CALLED, 17); }
         @Override public void forceHide(){ log.row(CALLED, 12); shown = false; on = null; }
         @Override public boolean isShown(){ return shown; }
         @Override public Building getSelected(){ return on; }
@@ -246,6 +257,7 @@ public class VectorsAiInput{
     }
 
     static class PlanConfig extends PlanConfigFragment{
+        @Override public void build(Group parent){ log.row(CALLED, 18); }
         @Override public void hide(){ log.row(CALLED, 15); }
     }
 
@@ -860,5 +872,528 @@ public class VectorsAiInput{
             cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + "}");
         }
         return "{\"w\": " + W + ", \"h\": " + H + ", \"ops\": " + OPS + ", \"fresh\": " + fresh + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+    }
+
+    // What the handler draws.
+
+    static final class Tex extends Texture{
+        final String name;
+
+        Tex(String name, int width, int height){
+            this.name = name;
+            this.width = width;
+            this.height = height;
+        }
+
+        @Override public boolean isDisposed(){ return false; }
+        @Override public String toString(){ return name; }
+    }
+
+    /** Has a region for every name, but for some that end in "-full", so that content's icons differ. Its size is the name's. */
+    static final class Atlas extends TextureAtlas{
+        final Set<String> asked = new HashSet<>();
+
+        void ask(String name){
+            if(name.isEmpty() || !asked.add(name)) return;
+            int hash = 0;
+            for(char c : name.toCharArray()) hash = (hash * 31 + c) & 0xffff;
+            if(name.endsWith("-full") && hash % 3 != 0) return;
+            // Not square, so that a width can't pass for a height.
+            int w = 5 + hash % 36, h = w + 1 + hash % 9;
+            addRegion(name, new Tex(name, w, h), 0, 0, w, h);
+        }
+
+        @Override public AtlasRegion find(String name){ ask(name); return super.find(name); }
+        @Override public TextureRegion find(String name, String def){ ask(name); return super.find(name, def); }
+        @Override public TextureRegion find(String name, TextureRegion def){ ask(name); return super.find(name, def); }
+        @Override public boolean has(String name){ return name.equals("error"); }
+    }
+
+    /** Writes down every call that reaches the batch, in the form tests/drawn.luau reads. */
+    static final class Recorder extends Batch{
+        final Seq<String> out = new Seq<>();
+        /** Of what matches exactly, the names and the colors: a place matches within a tolerance. */
+        int hash = 0x811c9dc5;
+
+        void note(String name, float... colors){
+            for(char c : name.toCharArray()) hash = (hash ^ c) * 0x01000193;
+            for(float color : colors){
+                int bits = Float.floatToRawIntBits(color);
+                for(int i = 0; i < 4; i++) hash = (hash ^ ((bits >>> (i * 8)) & 255)) * 0x01000193;
+            }
+        }
+
+        @Override
+        protected void draw(Texture texture, float[] v, int offset, int count){
+            for(int i = offset; i < offset + count; i += 24){
+                StringBuilder s = new StringBuilder("[\"q\", \"" + texture + "\", " + z + ", " + blend(blending) + ", " + packed(v[i + 5]));
+                for(int c = i; c < i + 24; c += 6){
+                    s.append(", ").append(f(v[c])).append(", ").append(f(v[c + 1])).append(", ").append(packed(v[c + 2]))
+                        .append(", ").append(f(v[c + 3])).append(", ").append(f(v[c + 4]));
+                }
+                out.add(s.append("]").toString());
+                note(texture.toString(), v[i + 5], v[i + 2], v[i + 8], v[i + 14], v[i + 20]);
+            }
+        }
+
+        @Override
+        protected void draw(TextureRegion region, float x, float y, float ox, float oy, float w, float h, float rot){
+            String name = region instanceof TextureAtlas.AtlasRegion a ? a.name : region.texture.toString();
+            note(name, colorPacked, mixColorPacked);
+            out.add("[\"r\", \"" + name + "\", " + f(x) + ", " + f(y) + ", " + f(ox) + ", " + f(oy) + ", " + f(w) + ", " + f(h)
+                + ", " + f(rot) + ", " + packed(colorPacked) + ", " + packed(mixColorPacked) + ", " + z + ", " + blend(blending)
+                + (region.u == 0f && region.v == 0f && region.u2 == 1f && region.v2 == 1f ? "" : ", " + region.u + ", " + region.v + ", " + region.u2 + ", " + region.v2) + "]");
+        }
+
+        @Override
+        protected void flush(){
+        }
+    }
+
+    /** Places, to four decimals: the spec compares them within a tolerance. */
+    static String f(float value){
+        if(Float.isNaN(value) || Float.isInfinite(value)) return "\"" + value + "\"";
+        return new java.math.BigDecimal(value).setScale(4, java.math.RoundingMode.HALF_EVEN).stripTrailingZeros().toPlainString();
+    }
+
+    static String packed(float color){
+        return Integer.toUnsignedString(Float.floatToRawIntBits(color));
+    }
+
+    static String blend(Blending b){
+        return b == Blending.normal ? "\"normal\"" : b == Blending.additive ? "\"additive\"" : "\"other\"";
+    }
+
+    static final int SHOWN = 5;
+
+    /** What was drawn since the last take: all of it, or how much there is and an even few. A last sprite and a line show what state it left. */
+    static String take(){
+        Draw.rect("probe", 1f, 2f);
+        Lines.line(3f, 4f, 5f, 6f);
+        Recorder recorder = (Recorder)Core.batch;
+        Seq<String> out = recorder.out;
+        String text;
+        if(out.size <= SHOWN){
+            text = "[" + out.toString(", ") + "]";
+        }else{
+            int every = (out.size - 1) / (SHOWN - 1);
+            StringJoiner some = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < out.size; i += every) some.add(out.get(i));
+            text = "{\"count\": " + out.size + ", \"every\": " + every + ", \"some\": " + some + "}";
+        }
+        text += ", " + recorder.hash;
+        recorder.hash = 0x811c9dc5;
+        out.clear();
+        Draw.reset();
+        Draw.z(0f);
+        return text;
+    }
+
+    static final int DRAWS = 40, STEPS = 30, KINDS = 12;
+    static PlayerProbe[] others;
+
+    static Position spot(Rand rand){
+        int at = rand.random(3);
+        return at == 0 ? units[rand.random(units.length - 1)] : at == 1 ? builds.get(rand.random(builds.size - 1)) : null;
+    }
+
+    /** Orders for the units and buildings that are selected. */
+    static void orders(Rand rand){
+        handler.commandMode = !one(rand, 5);
+        handler.selectedUnits.clear();
+        for(int i = 0; i < 6; i++){
+            Unit unit = units[i];
+            if(one(rand, 3)) continue;
+            handler.selectedUnits.add(unit);
+            if(!(unit.controller() instanceof CommandAI ai)) continue;
+            // The icons of loopPayloadCommand need fonts.
+            int command = rand.random(3);
+            ai.command(command == 0 ? UnitCommand.enterPayloadCommand : command == 1 ? UnitCommand.repairCommand : UnitCommand.moveCommand);
+            Position on = spot(rand);
+            float x = rand.random(W * 8f), y = rand.random(H * 8f);
+            ai.targetPos = one(rand, 3) ? null : on != null ? new Vec2(on.getX(), on.getY()) : new Vec2(x, y);
+            if(command == 0 && one(rand, 1)){
+                // into a building that takes units, or may
+                Seq<Building> take = builds.select(b -> b.block.acceptsUnitPayloads);
+                if(take.size > 0){
+                    Building into = take.get(rand.random(take.size - 1));
+                    ai.targetPos = new Vec2(into.x, into.y);
+                }
+            }
+            Position attack = one(rand, 1) ? spot(rand) : null;
+            ai.attackTarget = (Teamc)attack;
+            ai.commandQueue.clear();
+            for(int j = rand.random(3); j > 0; j--){
+                Position next = spot(rand);
+                x = rand.random(W * 8f);
+                y = rand.random(H * 8f);
+                ai.commandQueue.add(next != null ? next : new Vec2(x, y));
+            }
+        }
+        handler.commandBuildings.clear();
+        for(Building build : builds){
+            if(!build.isCommandable() || one(rand, 2)) continue;
+            float x = rand.random(W * 8f), y = rand.random(H * 8f);
+            if(!one(rand, 2)) build.onCommand(new Vec2(x, y));
+            handler.commandBuildings.add(build);
+        }
+    }
+
+    static BuildPlan drawnPlan(Rand rand){
+        Block block = block(rand, placed);
+        int x = rand.random(W - 1), y = rand.random(H - 1), rotation = rand.random(3);
+        BuildPlan plan = one(rand, 5) ? new BuildPlan(x, y) : new BuildPlan(x, y, rotation, block, plannedConfig(rand, block));
+        plan.animScale = rand.random(1f);
+        if(one(rand, 5)) plan.progress = rand.random(1f);
+        plan.initialized = one(rand, 1);
+        return plan;
+    }
+
+    /** Plans that draw by each other: a bridge and its end, or belts side by side, where the camera looks. */
+    static BuildPlan[] linked(Rand rand){
+        int x = Mathf.clamp((int)(Core.camera.position.x / 8f), 1, W - 6), y = Mathf.clamp((int)(Core.camera.position.y / 8f), 1, H - 2);
+        if(one(rand, 1)){
+            int to = rand.random(1, 3);
+            return new BuildPlan[]{new BuildPlan(x, y, 0, Blocks.itemBridge, new Point2(to, 0)), new BuildPlan(x + to, y, 0, Blocks.itemBridge)};
+        }
+        return new BuildPlan[]{new BuildPlan(x, y, 0, Blocks.conveyor), new BuildPlan(x + 1, y, 1, Blocks.conveyor), new BuildPlan(x + 1, y - 1, 1, Blocks.conveyor)};
+    }
+
+    static void sprite(Rand rand, int kind){
+        if(one(rand, 2)){
+            // after something that left its colors and stroke
+            Draw.color(Pal.heal);
+            Draw.mixcol(Pal.sap, 0.5f);
+            Lines.stroke(3f);
+        }
+        int x = rand.random(W - 1), y = rand.random(H - 1), x2 = x + rand.random(-12, 12), y2 = y + rand.random(-12, 12), rotation = rand.random(3);
+        Block block = block(rand, placed);
+        boolean valid = one(rand, 1);
+        switch(kind){
+            case 0 -> {
+                handler.drawCommand(units[rand.random(units.length - 1)]);
+                handler.drawCommand(builds.get(rand.random(builds.size - 1)));
+            }
+            case 1 -> {
+                orders(rand);
+                handler.drawCommanded();
+            }
+            case 2 -> {
+                orders(rand);
+                handler.commandRect = one(rand, 1);
+                handler.multi = one(rand, 1);
+                handler.commandRectX = rand.random(W * 8f);
+                handler.commandRectY = rand.random(H * 8f);
+                handler.drawUnitSelection();
+            }
+            case 3 -> {
+                for(int i = 0; i < others.length; i++){
+                    PlayerProbe other = others[i];
+                    other.team(one(rand, 5) ? Team.crux : Team.sharded);
+                    other.of = units[rand.random(1, 5)];
+                    other.set(rand.random(W * 8f), rand.random(H * 8f));
+                    if(other.of.canBuild() && one(rand, 1)){
+                        // Upstream compares a player's place with the tile's, so this is where nothing is drawn.
+                        BuildPlan own = new BuildPlan(rand.random(1, W - 1), rand.random(1, H - 1), 0, Blocks.copperWall);
+                        other.of.plans.addFirst(own);
+                        other.of.updateBuilding = true;
+                        other.set(own.x + (one(rand, 3) ? 1 : 0), own.y + (one(rand, 3) ? 1 : 0));
+                        if(one(rand, 1)) other.of.set(own.drawx(), own.drawy());
+                    }
+                    if(!one(rand, 2)){
+                        other.previewPlansDirty = true;
+                        if(one(rand, 1)) other.previews.clear();
+                        // the same plan again, new to this player
+                        for(int j = 0; j < other.previews.size; j++){
+                            if(!one(rand, 1)) continue;
+                            BuildPlan again = other.previews.get(j).copy();
+                            again.animScale = rand.random(1f);
+                            other.previews.set(j, again);
+                        }
+                        for(int j = rand.random(5); j > 0; j--) other.previews.add(drawnPlan(rand));
+                        if(one(rand, 1)) other.previews.addAll(linked(rand));
+                    }
+                }
+                Seq<BuildPlan> plans = others[rand.random(others.length - 1)].previews;
+                if(plans.size > 0 && !one(rand, 2)){
+                    BuildPlan on = plans.get(rand.random(plans.size - 1));
+                    pointer.x = 400;
+                    pointer.y = 300;
+                    Core.camera.position.set(on.drawx(), on.drawy());
+                    Core.camera.update();
+                }
+                handler.drawOtherBuildPlans();
+                Player over = (Player)get(handler, "overlappingPlayer");
+                log.row(RESULT, code(get(handler, "overlappingPlan")), over == null ? -1 : over.id, others[0].previewPlansDirty, others[1].previewPlansDirty);
+                for(PlayerProbe other : others) plans(5, other.previews);
+            }
+            case 4 -> {
+                if(player.of.canBuild()) for(int j = rand.random(5); j > 0; j--) player.of.plans.addLast(drawnPlan(rand));
+                if(player.of.canBuild() && one(rand, 1)) for(BuildPlan plan : linked(rand)){
+                    // some begun, some to break, which draw no links of their own
+                    if(one(rand, 3)) plan.progress = rand.random(0.02f);
+                    if(one(rand, 3)) plan.breaking = true;
+                    player.of.plans.addLast(plan);
+                }
+                @SuppressWarnings("unchecked")
+                QuadTree<BuildPlan> tree = (QuadTree<BuildPlan>)get(handler, "playerPlanTree");
+                tree.clear();
+                for(BuildPlan plan : player.of.plans) tree.insert(plan);
+                handler.drawBuildPlans();
+                plans(6, player.of.plans);
+            }
+            case 5 -> {
+                handler.drawBreaking(drawnPlan(rand));
+                handler.drawBreaking(x2, y2);
+                handler.drawSelected(x, y, block, Pal.accent);
+            }
+            case 6 -> {
+                for(Building build : builds) build.wasVisible = one(rand, 1);
+                if(one(rand, 2)) Vars.state.rules.placeRangeCheck = true;
+                handler.drawOverlapCheck(block, x, y, one(rand, 5));
+            }
+            case 7 -> {
+                for(int j = rand.random(3); j > 0; j--) handler.selectPlans.add(drawnPlan(rand));
+                if(valid) call("drawBreakSelection", x, y, x2, y2);
+                else if(rotation == 0) call("drawBreakSelection", x, y, x2, y2, rand.random(8));
+                else call("drawBreakSelection", x, y, x2, y2, rand.random(40), one(rand, 1));
+            }
+            case 8 -> call("drawRebuildSelection", x, y, x2, y2);
+            case 9 -> call("drawSelection", x, y, x2, y2, rand.random(12), Pal.heal, Pal.sap, false);
+            case 10 -> {
+                BuildPlan plan = drawnPlan(rand);
+                if(plan.block == null) plan.block = block;
+                if(one(rand, 1)){
+                    // one that draws where it links to
+                    plan.block = one(rand, 1) ? Blocks.itemBridge : Blocks.powerNode;
+                    Point2 to = new Point2(rand.random(1, 3), 0);
+                    plan.config = plan.block == Blocks.itemBridge ? to : new Point2[]{to};
+                    handler.selectPlans.add(new BuildPlan(plan.x + to.x, plan.y, 0, plan.block));
+                    handler.updateSelectQuadtree();
+                }
+                call("drawPlan", plan);
+                log.row(RESULT, plan.cachedValid);
+                call("drawPlan", plan, valid);
+                call("drawOverPlan", plan);
+                call("drawOverPlan", plan, valid);
+                block.lastConfig = plannedConfig(rand, block);
+                call("drawPlan", x2, y2, block, rotation);
+            }
+            case 11 -> {
+                handler.drawArrow(block, x, y, rotation);
+                handler.drawArrow(block, x2, y2, rotation, valid);
+            }
+        }
+    }
+
+    // The handler's place in the scene and among the processors.
+
+    /** Says what is asked of it, and claims nothing. */
+    static class Told extends Handler{
+        @Override public void buildPlacementUI(Table table){ log.row(CALLED, 20, table.getChildren().size); table.addChild(named("placement")); }
+        @Override public void buildUI(Group group){ log.row(CALLED, 21, group.parent == null ? -1 : group.parent.getChildren().indexOf(group)); }
+        @Override public boolean keyDown(KeyCode key){ log.row(CALLED, 22, key.ordinal()); return false; }
+        @Override public boolean touchDown(int x, int y, int pointer, KeyCode button){ log.row(CALLED, 23, x, y, pointer, button.ordinal()); return false; }
+        @Override public boolean touchDown(float x, float y, int pointer, KeyCode button){ log.row(CALLED, 24, x, y, pointer, button.ordinal()); return false; }
+        @Override public boolean touchUp(int x, int y, int pointer, KeyCode button){ log.row(CALLED, 25, x, y, pointer, button.ordinal()); return false; }
+        @Override public boolean tap(float x, float y, int count, KeyCode button){ log.row(CALLED, 26, x, y, count, button.ordinal()); return false; }
+        @Override public boolean pan(float x, float y, float dx, float dy){ log.row(CALLED, 27, x, y, dx, dy); return false; }
+        @Override public boolean panStop(float x, float y, int pointer, KeyCode button){ log.row(CALLED, 28, x, y, pointer, button.ordinal()); return false; }
+        @Override public boolean zoom(float from, float to){ log.row(CALLED, 29, from, to); return false; }
+        @Override public boolean pinch(Vec2 a, Vec2 b, Vec2 c, Vec2 d){ log.row(CALLED, 30, a.x, b.x, c.x, d.x); return false; }
+        @Override public void pinchStop(){ log.row(CALLED, 31); }
+    }
+
+    static Element named(String name){
+        Element element = new Element();
+        element.name = name;
+        return element;
+    }
+
+    static int kind(Object o, Handler of){
+        return o == of ? 1 : o instanceof GestureDetector d ? d.getListener() == of ? 2 : 3 : 4;
+    }
+
+    static void scenery(Handler of, Group hud, Table table){
+        for(InputProcessor p : Core.input.getInputProcessors()) log.row(RESULT, 1, kind(p, of));
+        log.row(RESULT, 2, of.detector == null, of.uiGroup == null);
+        if(of.detector != null){
+            log.row(RESULT, 6, get(of.detector, "tapRectangleWidth"), get(of.detector, "tapRectangleHeight"), get(of.detector, "longPressSeconds"),
+                (int)(long)(Long)get(of.detector, "tapCountInterval"), (int)(long)(Long)get(of.detector, "maxFlingDelay"));
+        }
+        // the trees are new, and empty
+        QuadTree<?> plans = (QuadTree<?>)get(of, "playerPlanTree"), select = (QuadTree<?>)get(of, "selectPlanTree");
+        log.row(RESULT, 7, plans.bounds.width, plans.bounds.height, select.bounds.width, plans.totalObjects, select.totalObjects);
+        of.selectPlans.clear();
+        of.selectPlans.add(new BuildPlan(1, 1, 0, Blocks.router));
+        of.updateSelectQuadtree();
+        if(hud == null) return;
+        Group group = (Group)get(of, "group");
+        for(Element e : hud.getChildren()){
+            log.row(RESULT, 3, e == group ? 1 : e == of.uiGroup ? 2 : e == table ? 3 : "overlaymarker".equals(e.name) ? 4 : 5, e.touchable.ordinal(), e.fillParent);
+        }
+        for(Element e : table.getChildren()) log.row(RESULT, 4, "placement".equals(e.name));
+        log.row(RESULT, 5, group.parent == hud, group.getChildren().size);
+    }
+
+    static void touches(){
+        InputMultiplexer all = Core.input.getInputMultiplexer();
+        all.keyDown(KeyCode.a);
+        // a tap, a drag, and two fingers
+        all.touchDown(100, 50, 0, KeyCode.mouseLeft);
+        all.touchUp(100, 50, 0, KeyCode.mouseLeft);
+        all.touchDown(100, 50, 0, KeyCode.mouseRight);
+        all.touchDragged(150, 60, 0);
+        all.touchDragged(170, 90, 0);
+        all.touchUp(170, 90, 0, KeyCode.mouseRight);
+        all.touchDown(10, 20, 0, KeyCode.mouseLeft);
+        all.touchDown(60, 20, 1, KeyCode.mouseLeft);
+        all.touchDragged(90, 20, 1);
+        all.touchUp(90, 20, 1, KeyCode.mouseLeft);
+        all.touchUp(10, 20, 0, KeyCode.mouseLeft);
+    }
+
+    static String placed() throws Exception{
+        Scene was = Core.scene;
+        log = new Log();
+        log.all = true;
+        Told told = new Told();
+        set(told, "inv", new Inventory());
+        set(told, "config", new Config());
+        set(told, "planConfig", new PlanConfig());
+        Core.input.getInputProcessors().clear();
+        InputProcessor other = new InputProcessor(){};
+        Core.input.addProcessor(other);
+        Vars.world.resize(23, 17);
+        // detectors of something else, and of nothing
+        Core.input.addProcessor(new GestureDetector(new GestureListener(){}));
+        Core.input.addProcessor(new GestureDetector(null));
+        // without a scene
+        Core.scene = null;
+        told.add();
+        scenery(told, null, null);
+        // one with no listener can't be touched
+        Core.input.getInputProcessors().remove(p -> p instanceof GestureDetector d && d.getListener() == null);
+        touches();
+        told.add();
+        scenery(told, null, null);
+        told.remove();
+        scenery(told, null, null);
+        // with one, and a table of the last handler's
+        Core.gl = Core.gl20 = new MockGL20();
+        Core.scene = new Scene();
+        Core.gl = Core.gl20 = null;
+        WidgetGroup hud = new WidgetGroup();
+        Core.scene.root.addChild(hud);
+        Vars.ui.hudGroup = hud;
+        Table table = new Table();
+        table.name = "inputTable";
+        table.addChild(named("old"));
+        hud.addChild(named("first"));
+        hud.addChild(table);
+        hud.addChild(named("overlaymarker"));
+        hud.addChild(named("last"));
+        told.add();
+        scenery(told, hud, table);
+        // another handler, as a game that turns from touch to mouse makes
+        Told next = new Told();
+        set(next, "inv", new Inventory());
+        set(next, "config", new Config());
+        set(next, "planConfig", new PlanConfig());
+        next.add();
+        scenery(told, hud, table);
+        scenery(next, hud, table);
+        told.remove();
+        scenery(told, hud, table);
+        next.remove();
+        scenery(next, hud, table);
+        next.remove();
+        scenery(next, hud, table);
+        // without the table
+        table.remove();
+        told.add();
+        scenery(told, hud, table);
+        told.remove();
+        scenery(told, hud, table);
+        Core.input.removeProcessor(other);
+        String text = log.json();
+        Core.scene = was;
+        return text;
+    }
+
+    static String draws() throws Exception{
+        Core.batch = new Recorder();
+        Core.atlas = new Atlas();
+        Core.atlas.find("error");
+        Core.atlas.setErrorRegion("error");
+        renderer.pixelate = true; // the names of players need fonts, unless this is on
+        for(String[] names : new String[][]{ground, ores, built, placed, {"core-shard", "air", "stone-wall"}}){
+            for(String name : names){
+                Block block = Vars.content.block(name);
+                block.load();
+                block.loadIcon();
+            }
+        }
+        for(ContentType type : new ContentType[]{ContentType.item, ContentType.liquid, ContentType.unit}){
+            for(Content content : Vars.content.getBy(type)) ((UnlockableContent)content).loadIcon();
+        }
+        for(Block block : Vars.content.blocks()){
+            // a plan to break something has the block that stands there
+            if(block instanceof mindustry.world.blocks.ConstructBlock){
+                block.load();
+                block.loadIcon();
+            }
+        }
+        others = new PlayerProbe[]{new PlayerProbe(), new PlayerProbe()};
+        for(int i = 0; i < others.length; i++){
+            others[i].id = 301 + i;
+            others[i].name = "other";
+            others[i].color.set(0.25f + i * 0.5f, 0.5f, 0.75f, 1f);
+        }
+
+        List<String> cases = new ArrayList<>();
+        for(int number = 0; number < DRAWS; number++){
+            int caseSeed = seed + 1000 + number;
+            Rand rand = new Rand(caseSeed);
+            log = new Log();
+            Time.clear();
+            Time.setInternalTime(1000);
+            Time.time = 1000f;
+            Mathf.rand.setSeed(caseSeed + 2);
+            makeCase(rand);
+            clearHandler(rand);
+            log = new Log();
+            Mathf.rand.setSeed(caseSeed + 1);
+            for(PlayerProbe other : others){
+                other.previews.clear();
+                set(other, "previewPlanTree", null);
+                set(other, "planEachable", null);
+                other.previewPlansDirty = false;
+            }
+            StringJoiner drawn = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 0; i < STEPS; i++){
+                aim(rand);
+                operate(rand, i == 0 ? 0 : rand.random(32));
+                updateTeams();
+                aim(rand);
+                Time.globalTime = rand.random(200f);
+                Time.time = rand.random(200f);
+                Time.delta = one(rand, 1) ? 1f : 2.5f;
+                Groups.player.add(player);
+                for(PlayerProbe other : others) Groups.player.add(other);
+                int kind = rand.random(KINDS - 1);
+                sprite(rand, kind);
+                Groups.player.remove(player);
+                for(PlayerProbe other : others) Groups.player.remove(other);
+                drawn.add("[" + kind + ", " + take() + "]");
+                Time.delta = 1f;
+                Time.time = 1000f;
+                state();
+            }
+            log.row(LAST, Mathf.rand.nextInt(), rand.nextInt());
+            Time.clear();
+            cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + ", \"drawn\": " + drawn + "}");
+        }
+        return "{\"steps\": " + STEPS + ", \"scene\": " + placed() + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
     }
 }

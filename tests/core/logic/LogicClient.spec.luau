@@ -89,11 +89,7 @@ return keep({ Core, Vars }, {
 		-- Players come with the entities lane: this is what fetch reads of one.
 		local players = Vars.state.teams:get(Team.sharded).players
 		for _, unit in { flare, false, block } :: { any } do
-			players:add({
-				unit = function()
-					return if unit == false then nil else unit
-				end,
-			})
+			players:add({ unit = if unit == false then nil else unit })
 		end
 		for _, want in vectors.players do
 			local exec = run(`fetch player p @sharded {want[1]}\nfetch playerCount c @sharded 0`)
@@ -214,9 +210,7 @@ return keep({ Core, Vars }, {
 					name = name,
 					locale = locale,
 					team = Team.all[team + 1],
-					unit = function(): any
-						return if unit == "flare" then flare else nil
-					end,
+					unit = if unit == "flare" then flare else nil,
 				}
 			Vars.mobile = mobile
 			music = if file == "null" then nil elseif file == "" then {} else { file = Fi.new("music/" .. file) }

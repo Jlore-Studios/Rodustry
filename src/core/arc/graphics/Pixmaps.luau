@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Arc arc-core/src/arc/graphics/Pixmaps.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads that differ in how many arguments they take, or their classes, are one method.
 
@@ -21,8 +22,8 @@ local TextureRegion = require("./g2d/TextureRegion")
 local Tmp = require("../util/Tmp")
 local Vec2 = require("../math/geom/Vec2")
 
-local band, rshift = bit32.band, bit32.rshift
-local readu8, writeu8 = buffer.readu8, buffer.writeu8
+local band, byteswap, rshift = bit32.band, bit32.byteswap, bit32.rshift
+local readu8, readu32, writeu8 = buffer.readu8, buffer.readu32, buffer.writeu8
 local f32, toInt = Num.f32, Num.toInt
 
 local Pixmaps = {}
@@ -303,22 +304,72 @@ local function floats(val: number): (number, number, number, number)
 		f32(band(val, 0xff) / 255)
 end
 
+-- The color of a pixel made of nine: antialias's last part.
+local function average(p: { number }): number
+	local sumr, sumg, sumb, suma = 0, 0, 0, 0
+
+	for _, val in p do
+		local r, g, b, a = floats(val)
+
+		sumr = f32(sumr + f32(r * a))
+		sumg = f32(sumg + f32(g * a))
+		sumb = f32(sumb + f32(b * a))
+		suma = f32(suma + a)
+	end
+
+	local fm = if suma <= f32(0.001) then 0 else f32(1 / suma)
+	sumr = f32(sumr * fm)
+	sumg = f32(sumg * fm)
+	sumb = f32(sumb * fm)
+
+	local total = 0
+	local tr, tg, tb, ta = 0, 0, 0, 0
+
+	for _, val in p do
+		local r, g, b, a = floats(val)
+
+		local t = f32(1 - a)
+
+		r = f32(r + f32(t * f32(sumr - r)))
+		g = f32(g + f32(t * f32(sumg - g)))
+		b = f32(b + f32(t * f32(sumb - b)))
+
+		tr = f32(tr + r)
+		tg = f32(tg + g)
+		tb = f32(tb + b)
+		ta = f32(ta + a)
+		total += 1
+	end
+
+	fm = f32(1 / total)
+	return Color.rgba8888(f32(tr * fm), f32(tg * fm), f32(tb * fm), f32(ta * fm))
+end
+
 function Pixmaps.antialias(pixmap: Pixmap.Pixmap)
 	local prev = pixmap:copy()
+	local width, height, pixels = prev.width, prev.height, prev.pixels
+
+	-- prev.getClamp(x, y), read here since it is asked nine times a pixel.
+	local function get(x: number, y: number): number
+		local cx = if x < 0 then 0 elseif x >= width then width - 1 else x
+		local cy = if y < 0 then 0 elseif y >= height then height - 1 else y
+		return byteswap(readu32(pixels, (cx + cy * width) * 4))
+	end
 
 	local p: { number } = table.create(9, 0)
+	local plain: { [number]: number } = {}
 
-	for y = 0, prev.height - 1 do
-		for x = 0, prev.width - 1 do
-			local A = prev:getClamp(x - 1, y + 1)
-			local B = prev:getClamp(x, y + 1)
-			local C = prev:getClamp(x + 1, y + 1)
-			local D = prev:getClamp(x - 1, y)
-			local E = prev:getClamp(x, y)
-			local F = prev:getClamp(x + 1, y)
-			local G = prev:getClamp(x - 1, y - 1)
-			local H = prev:getClamp(x, y - 1)
-			local I = prev:getClamp(x + 1, y - 1)
+	for y = 0, height - 1 do
+		for x = 0, width - 1 do
+			local A = get(x - 1, y + 1)
+			local B = get(x, y + 1)
+			local C = get(x + 1, y + 1)
+			local D = get(x - 1, y)
+			local E = get(x, y)
+			local F = get(x + 1, y)
+			local G = get(x - 1, y - 1)
+			local H = get(x, y - 1)
+			local I = get(x + 1, y - 1)
 
 			for i = 1, 9 do
 				p[i] = E
@@ -349,43 +400,22 @@ function Pixmaps.antialias(pixmap: Pixmap.Pixmap)
 				p[9] = F
 			end
 
-			local sumr, sumg, sumb, suma = 0, 0, 0, 0
-
-			for _, val in p do
-				local r, g, b, a = floats(val)
-
-				sumr = f32(sumr + f32(r * a))
-				sumg = f32(sumg + f32(g * a))
-				sumb = f32(sumb + f32(b * a))
-				suma = f32(suma + a)
+			-- Most pixels are nine of their own color, which come out the same for each of that color.
+			local same = true
+			for i = 1, 9 do
+				if p[i] ~= E then
+					same = false
+					break
+				end
 			end
-
-			local fm = if suma <= f32(0.001) then 0 else f32(1 / suma)
-			sumr = f32(sumr * fm)
-			sumg = f32(sumg * fm)
-			sumb = f32(sumb * fm)
-
-			local total = 0
-			local tr, tg, tb, ta = 0, 0, 0, 0
-
-			for _, val in p do
-				local r, g, b, a = floats(val)
-
-				local t = f32(1 - a)
-
-				r = f32(r + f32(t * f32(sumr - r)))
-				g = f32(g + f32(t * f32(sumg - g)))
-				b = f32(b + f32(t * f32(sumb - b)))
-
-				tr = f32(tr + r)
-				tg = f32(tg + g)
-				tb = f32(tb + b)
-				ta = f32(ta + a)
-				total += 1
+			local color: number? = if same then plain[E] else nil
+			if color == nil then
+				color = average(p)
+				if same then
+					plain[E] = color :: number
+				end
 			end
-
-			fm = f32(1 / total)
-			pixmap:setRaw(x, y, Color.rgba8888(f32(tr * fm), f32(tg * fm), f32(tb * fm), f32(ta * fm)))
+			pixmap:setRaw(x, y, color :: number)
 		end
 	end
 
