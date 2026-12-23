@@ -9,7 +9,9 @@ See [LANES.md](../LANES.md).
   goes in `roblox/`. A file that is only layout is `replaced`, by the `roblox/` module that gives the player its
   function.
 - **Vectors.** `tools/extract/VectorsUi.java` holds the lane's. Run it alone with
-  `RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUi.java` (about 10 seconds).
+  `RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUi.java` (about 10 seconds). `inGame` boots a
+  headless game with content. Upstream's scene elements run there too, given a scene, styles and an empty font: see
+  `waveGraph()`.
 - **Remotes.** Nothing stands in for the generated `Call` yet. Code that sends errors "not yet ported (Call.x)".
 
 ## Done
@@ -20,15 +22,23 @@ See [LANES.md](../LANES.md).
     a sum added to a leaf's zero mode; the `and` that also threads a leaf whose thread is nil, which 2,000 random trees
     don't tell apart; and the first level's starting size, which is always written over.
 
+- Slice 2, `lane/ui-02-placement`: `input/Placement`, and `editor/WaveGraph` as the first view-model: `layout()` returns
+  what upstream's `draw` draws, held to upstream's own graph drawn into a recording batch.
+  - A block's `changePlacementPath` and `handlePlacementLine` can now call `Placement` (they error "not yet ported
+    (Placement)"): `ItemBridge`, `DirectionBridge`, `Conveyor`, `Duct`, `Conduit`, `BeamNode`, `PowerNode`,
+    `LightBlock`. Their lanes wire them. `tests/core/input/Placement.spec.luau` has each call.
+  - The wave graph's spec adds a stand-in 70th unit until `BuildTurret` (`defense`) makes `turret-unit-build-tower`.
+  - Mutants that survive are equivalent: larger scratch arrays and `infCost`, a cost every path has, swaps of equal ends,
+    the graph's first values, what lies off its box, and an `f32` whose loss is under the drawing tolerance.
+
 ## Next
 
-- `input/Placement`, then the editor's tools (`OperationStack`, `DrawOperation`, `EditorTool`, `EditorTile`, `MapEditor`).
-- The view-models: `WaveGraph`, `ResearchDialog`, `HintsFragment`, `PlacementFragment`, `Menus`.
-- The Roblox layer: the camera, the renderer's backend, remotes, input, screens.
+- The Roblox layer: the renderer's backend for `src/view/DrawList`, the camera, the runner, remotes, input, then screens.
+- The editor's tools (`OperationStack`, `DrawOperation`, `EditorTool`, `EditorTile`, `MapEditor`), once Tile's writes are in.
+- The view-models: `ResearchDialog`, `HintsFragment`, `PlacementFragment`, `ChatFragment` (needs `systems`' `Iconc`), `Menus`.
 
 ## Needs
 
-- `units`: `BuildPlan`, for `Placement`, `InputHandler` and the schematics screen.
 - `world`: `Tile`'s and `World`'s writes (`setBlock`, `setFloor`, `getLinkedTiles`), for the editor.
 - `arc`: `KeyCode` and `KeyBind` for `Binding` and `EditorTool`, `I18NBundle` for `IntFormat` and the dialogs' text.
 
