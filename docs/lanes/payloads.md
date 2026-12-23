@@ -66,6 +66,9 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   write in the world, a cargo loader's at the unit cap and an accelerator's short of power (`unitdraws.json`,
   `campaigndraws.json`). With it every file of the lane is `tested`. `lane/payloads-09-bars` was the same on other lanes' branches: leave it.
 
+  Checked: the full run gave 3485 passed and 0 failed, content parity has no mismatch, and all 137 parity scenarios
+  agree.
+
 ## Next
 
 No file of the lane is `partial` or `todo`. What is left waits for other lanes (Needs), and is theirs to land. Once each
@@ -124,8 +127,9 @@ a sector of another planet, a unit whose command can't be changed, an import und
 that is cleared before its buttons are, a row ended twice, a check that `isFake` makes again, a step of two that ends the
 same rows of five.
 
-The bars: 121 changes. What survives is `init`'s, which other specs of the lane catch, or adds a bar that is there already. The
-two texts: five changes, none survives.
+The bars: 121 changes. What survives `BlockBars.spec` and the blocks' own specs: two in a block
+producer's `init`, which `PayloadBuildings.spec` catches, one in a landing pad's stats, which `StatElements.spec` catches, a power use for a loader without power, which no loader is, and a liquid bar
+that a landing pad has already. The two texts: five changes, none survives.
 
 ## Open problems
 
